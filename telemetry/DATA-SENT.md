@@ -106,6 +106,15 @@ No screenshots, no accessibility-tree content, no keystrokes or typed text, no a
 email address, and no `device_id` field in `header`. The telemetry sender is a small,
 fixed-shape event pipeline — not a general-purpose data exfiltration channel.
 
+## Related: the browser extension and daemon
+
+This page covers the **macOS app's** telemetry only. The KimiCU browser extension and its local
+`kimi-webbridge` daemon are separate programs with their own telemetry to the same
+`gator.volces.com` endpoint, under different app ids and device ids, and with no opt-out. They
+also handle page content (screenshots, DOM/accessibility trees, network bodies) in ways this
+page does not describe. See
+[`../docs/KIMI-WEBBRIDGE-EXTENSION.md`](../docs/KIMI-WEBBRIDGE-EXTENSION.md).
+
 ## Caveats
 
 - `device_model` is described as the hardware model (`hw.model`); its exact source call was
