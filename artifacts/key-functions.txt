@@ -1,0 +1,1230 @@
+# address	demangled symbol (KimiCU 0.7.6, kimi-cu)
+0x10011a438	MacCapture.WebBridgeCaptureSource.__allocating_init(configuration: MacCapture.WebBridgeCaptureSource.Configuration, captureId: Swift.String, filter: RecordReplayCore.RecordFilter, transport: (@Sendable (MacCapture.WebBridgeCaptureSource.Request) throws -> MacCapture.WebBridgeCaptureSource.Response)?, receive: @Sendable (RecordReplayCore.BrowserCaptureEvent) -> (), available: @Sendable (Swift.Bool, Swift.Bool) -> (), diagnostic: @Sendable (RecordReplayCore.RecordedEvent) -> ()) -> MacCapture.WebBridgeCaptureSource
+0x1005aca38	method descriptor for MacCapture.WebBridgeCaptureSource.__allocating_init(configuration: MacCapture.WebBridgeCaptureSource.Configuration, captureId: Swift.String, filter: RecordReplayCore.RecordFilter, transport: (@Sendable (MacCapture.WebBridgeCaptureSource.Request) throws -> MacCapture.WebBridgeCaptureSource.Response)?, receive: @Sendable (RecordReplayCore.BrowserCaptureEvent) -> (), available: @Sendable (Swift.Bool, Swift.Bool) -> (), diagnostic: @Sendable (RecordReplayCore.RecordedEvent) -> ()) -> MacCapture.WebBridgeCaptureSource
+0x10011bbd0	MacCapture.WebBridgeCaptureSource.init(configuration: MacCapture.WebBridgeCaptureSource.Configuration, captureId: Swift.String, filter: RecordReplayCore.RecordFilter, transport: (@Sendable (MacCapture.WebBridgeCaptureSource.Request) throws -> MacCapture.WebBridgeCaptureSource.Response)?, receive: @Sendable (RecordReplayCore.BrowserCaptureEvent) -> (), available: @Sendable (Swift.Bool, Swift.Bool) -> (), diagnostic: @Sendable (RecordReplayCore.RecordedEvent) -> ()) -> MacCapture.WebBridgeCaptureSource
+0x1001067bc	static MacCapture.WebBridgeCaptureSource.make(service: RecordReplayCore.RecordingService, coordinator: MacCapture.RecordingCoordinator) -> MacCapture.WebBridgeCaptureSource?
+0x10010debc	MacCapture.RecordingCoordinator.__allocating_init(service: RecordReplayCore.RecordingService, resolver: MacCapture.AXTargetResolver, contextResolver: MacCapture.ApplicationContextResolving, webAreaProbe: MacCapture.AXWebAreaProbe, recorderPID: Swift.Int32, frontmostPID: @Sendable () -> Swift.Int32?, idleTextFlushMs: Swift.Int?, secureInputProbe: MacCapture.SecureInputProbing?, secureInputPollMs: Swift.Int) -> MacCapture.RecordingCoordinator
+0x1005ac8a8	method descriptor for MacCapture.RecordingCoordinator.__allocating_init(service: RecordReplayCore.RecordingService, resolver: MacCapture.AXTargetResolver, contextResolver: MacCapture.ApplicationContextResolving, webAreaProbe: MacCapture.AXWebAreaProbe, recorderPID: Swift.Int32, frontmostPID: @Sendable () -> Swift.Int32?, idleTextFlushMs: Swift.Int?, secureInputProbe: MacCapture.SecureInputProbing?, secureInputPollMs: Swift.Int) -> MacCapture.RecordingCoordinator
+0x10010df64	MacCapture.RecordingCoordinator.init(service: RecordReplayCore.RecordingService, resolver: MacCapture.AXTargetResolver, contextResolver: MacCapture.ApplicationContextResolving, webAreaProbe: MacCapture.AXWebAreaProbe, recorderPID: Swift.Int32, frontmostPID: @Sendable () -> Swift.Int32?, idleTextFlushMs: Swift.Int?, secureInputProbe: MacCapture.SecureInputProbing?, secureInputPollMs: Swift.Int) -> MacCapture.RecordingCoordinator
+0x10021046c	static Screenshot.Screenshot.captureWindowRegionPixels(windowID: Swift.UInt32, rectInWindow: __C.CGRect) async -> Screenshot.RegionPixels?
+0x10065c088	async function pointer to static Screenshot.Screenshot.captureWindowRegionPixels(windowID: Swift.UInt32, rectInWindow: __C.CGRect) async -> Screenshot.RegionPixels?
+0x100204524	static Screenshot.Screenshot.capture(mode: Screenshot.CaptureMode, cropToRect: __C.CGRect?, windowID: Swift.UInt32?, subregion: __C.CGRect?, detail: Screenshot.ScreenshotDetail, maintainWindowCapture: Swift.Bool, captureSessionOwner: Screenshot.WindowCaptureSessions.Owner?, progress: Screenshot.CaptureProgress?) async throws -> Screenshot.CaptureResult
+0x10065c050	async function pointer to static Screenshot.Screenshot.capture(mode: Screenshot.CaptureMode, cropToRect: __C.CGRect?, windowID: Swift.UInt32?, subregion: __C.CGRect?, detail: Screenshot.ScreenshotDetail, maintainWindowCapture: Swift.Bool, captureSessionOwner: Screenshot.WindowCaptureSessions.Owner?, progress: Screenshot.CaptureProgress?) async throws -> Screenshot.CaptureResult
+0x1002e7a7c	ServiceIPC.startServiceListener(delegate: ServiceIPC.ServiceListenerDelegate) -> __C.NSXPCListener
+0x1002e7860	ServiceIPC.ServiceListenerDelegate.__allocating_init(recordingHost: ServiceIPC.CURecordingHost?) -> ServiceIPC.ServiceListenerDelegate
+0x1005b0800	method descriptor for ServiceIPC.ServiceListenerDelegate.__allocating_init(recordingHost: ServiceIPC.CURecordingHost?) -> ServiceIPC.ServiceListenerDelegate
+0x1002e78ac	ServiceIPC.ServiceListenerDelegate.init(recordingHost: ServiceIPC.CURecordingHost?) -> ServiceIPC.ServiceListenerDelegate
+0x1002e78f8	ServiceIPC.ServiceListenerDelegate.listener(_: __C.NSXPCListener, shouldAcceptNewConnection: __C.NSXPCConnection) -> Swift.Bool
+0x1002e7758	ServiceIPC.ServiceListenerDelegate.__allocating_init() -> ServiceIPC.ServiceListenerDelegate
+0x1002e7778	ServiceIPC.ServiceListenerDelegate.init() -> ServiceIPC.ServiceListenerDelegate
+0x1002e7e48	type metadata accessor for ServiceIPC.ServiceListenerDelegate
+0x1005b07cc	nominal type descriptor for ServiceIPC.ServiceListenerDelegate
+0x10064dd00	type metadata for ServiceIPC.ServiceListenerDelegate
+0x1002e7a38	ServiceIPC.ServiceListenerDelegate.__deallocating_deinit
+0x1002e6400	ServiceIPC.ServiceHandler.hideCursor() -> ()
+0x1002e6360	ServiceIPC.ServiceHandler.showCursor(x: Swift.Double, y: Swift.Double) -> ()
+0x1002e304c	ServiceIPC.ServiceHandler.__allocating_init(recordingHost: ServiceIPC.CURecordingHost?) -> ServiceIPC.ServiceHandler
+0x1005b0780	method descriptor for ServiceIPC.ServiceHandler.__allocating_init(recordingHost: ServiceIPC.CURecordingHost?) -> ServiceIPC.ServiceHandler
+0x1002e307c	ServiceIPC.ServiceHandler.init(recordingHost: ServiceIPC.CURecordingHost?) -> ServiceIPC.ServiceHandler
+0x1002e2cb4	static ServiceIPC.ServiceHandler.openControlPanel.modify : (@Swift.MainActor (ServiceIPC.ControlPanelOpenSource) -> ())?
+0x1002e2bec	ServiceIPC.ServiceHandler.openControlPanel.unsafeMutableAddressor : (@Swift.MainActor (ServiceIPC.ControlPanelOpenSource) -> ())?
+0x1002e2c74	static ServiceIPC.ServiceHandler.openControlPanel.getter : (@Swift.MainActor (ServiceIPC.ControlPanelOpenSource) -> ())?
+0x100699888	static ServiceIPC.ServiceHandler.openControlPanel : (@Swift.MainActor (ServiceIPC.ControlPanelOpenSource) -> ())?
+0x1002e2c9c	static ServiceIPC.ServiceHandler.openControlPanel.setter : (@Swift.MainActor (ServiceIPC.ControlPanelOpenSource) -> ())?
+0x1002e58e8	ServiceIPC.ServiceHandler.permissionStatus(reply: (Swift.Bool, Swift.Bool) -> ()) -> ()
+0x1002e3688	ServiceIPC.ServiceHandler.recordingRequest(_: Foundation.Data, reply: (Foundation.Data?, Swift.String?) -> ()) -> ()
+0x1002e5dcc	ServiceIPC.ServiceHandler.ensurePermissions(needsAX: Swift.Bool, needsScreen: Swift.Bool, reply: (Swift.Bool, Swift.Bool, Swift.String?) -> ()) -> ()
+0x1002e3b20	ServiceIPC.ServiceHandler.performWithContext(tool: Swift.String, args: Foundation.Data, context: Foundation.Data, reply: (Foundation.Data?, Swift.String?) -> ()) -> ()
+0x1002e2d34	static ServiceIPC.ServiceHandler.openBrowserUsePanel.modify : (@Swift.MainActor () -> ())?
+0x1002e2cf8	ServiceIPC.ServiceHandler.openBrowserUsePanel.unsafeMutableAddressor : (@Swift.MainActor () -> ())?
+0x1002e2d04	static ServiceIPC.ServiceHandler.openBrowserUsePanel.getter : (@Swift.MainActor () -> ())?
+0x100699898	static ServiceIPC.ServiceHandler.openBrowserUsePanel : (@Swift.MainActor () -> ())?
+0x1002e2d1c	static ServiceIPC.ServiceHandler.openBrowserUsePanel.setter : (@Swift.MainActor () -> ())?
+0x1002e6470	ServiceIPC.ServiceHandler.runtimeSocketStatus(reply: (Swift.String) -> ()) -> ()
+0x10023f9d0	variable initialization expression of ServiceIPC.ServiceHandler.(observationContextID in _9D3A55ED10A0181CAD73B44E3E6B5BC1) : Swift.String
+0x1002e3418	ServiceIPC.ServiceHandler.recordingCapabilities(reply: (Foundation.Data?, Swift.String?) -> ()) -> ()
+0x1002e2ebc	ServiceIPC.ServiceHandler.invalidateInputSession() -> ()
+0x1002e5900	ServiceIPC.ServiceHandler.recordingPermissionStatus(reply: (Swift.Bool, Swift.Bool) -> ()) -> ()
+0x1002e2e7c	static ServiceIPC.ServiceHandler.runtimeSocketStatusProvider.modify : (() -> Swift.String)?
+0x1002e2d74	ServiceIPC.ServiceHandler.runtimeSocketStatusProvider.unsafeMutableAddressor : (() -> Swift.String)?
+0x1002e2d80	static ServiceIPC.ServiceHandler.runtimeSocketStatusProvider.getter : (() -> Swift.String)?
+0x1006998a8	static ServiceIPC.ServiceHandler.runtimeSocketStatusProvider : (() -> Swift.String)?
+0x1002e2df8	static ServiceIPC.ServiceHandler.runtimeSocketStatusProvider.setter : (() -> Swift.String)?
+0x1002e59d4	ServiceIPC.ServiceHandler.showRecordingAccessibilityGuide(reply: (Swift.Bool) -> ()) -> ()
+0x1002e3b0c	ServiceIPC.ServiceHandler.perform(tool: Swift.String, args: Foundation.Data, reply: (Foundation.Data?, Swift.String?) -> ()) -> ()
+0x1002e2f80	ServiceIPC.ServiceHandler.__allocating_init() -> ServiceIPC.ServiceHandler
+0x1002e2fa0	ServiceIPC.ServiceHandler.init() -> ServiceIPC.ServiceHandler
+0x1002e74a4	type metadata accessor for ServiceIPC.ServiceHandler
+0x1005b074c	nominal type descriptor for ServiceIPC.ServiceHandler
+0x10064dc28	type metadata for ServiceIPC.ServiceHandler
+0x1002e6624	ServiceIPC.ServiceHandler.__deallocating_deinit
+0x1003f1ff4	static ServiceIPC.ToolRouter.shouldAdoptEditReceipt(_: BackgroundInput.BackgroundInput.AXEditReceipt?, requestText: Swift.String) -> Swift.Bool
+0x1004077b8	ServiceIPC.ToolRouter.run(tool: Swift.String, args: Foundation.Data, observationContextID: Swift.String?, inputSession: ServiceIPC.InputSession?, inputRequestID: Foundation.UUID, shouldCancel: () -> Swift.Bool, requiresDesktopAccess: Swift.Bool, recordingClient: RecordReplayCore.RecordedActionClient?) -> Foundation.Data
+0x10056753c	protocol conformance descriptor for ServiceIPC.CURecordingClient : RRServiceIPC.RecordingServiceClient in ServiceIPC
+0x10062c000	protocol witness table for ServiceIPC.CURecordingClient : RRServiceIPC.RecordingServiceClient in ServiceIPC
+0x10025ceec	ServiceIPC.CURecordingClient.__allocating_init(installation: InstallationIdentity.CUInstallation, taskID: Foundation.UUID?, clientHandlesPermissionGuide: Swift.Bool) -> ServiceIPC.CURecordingClient
+0x10023f8bc	variable initialization expression of ServiceIPC.RuntimeSocketServer.(boundSocketIdentity in _7BCEBD394AB78D98BDCDA0693C17C1FC) : (device: Swift.Int32, inode: Swift.UInt64)?
+0x10023f8e8	variable initialization expression of ServiceIPC.RuntimeSocketServer.(menuOwners in _7BCEBD394AB78D98BDCDA0693C17C1FC) : ServiceIPC.RuntimeMenuOwners
+0x10023f8dc	variable initialization expression of ServiceIPC.RuntimeSocketServer.(connections in _7BCEBD394AB78D98BDCDA0693C17C1FC) : [Swift.ObjectIdentifier : ServiceIPC.(RuntimeSocketConnection in _7BCEBD394AB78D98BDCDA0693C17C1FC)]
+0x10023f888	variable initialization expression of ServiceIPC.RuntimeSocketServer.(healthQueue in _7BCEBD394AB78D98BDCDA0693C17C1FC) : __C.OS_dispatch_queue
+0x10023f910	variable initialization expression of ServiceIPC.RuntimeSocketServer.probeTimeout : Swift.Double
+0x10023f938	variable initialization expression of ServiceIPC.RuntimeSocketServer.(probeInFlight in _7BCEBD394AB78D98BDCDA0693C17C1FC) : Swift.Bool
+0x10023f928	variable initialization expression of ServiceIPC.RuntimeSocketServer.(rebindAttempt in _7BCEBD394AB78D98BDCDA0693C17C1FC) : Swift.Int
+0x10023f930	variable initialization expression of ServiceIPC.RuntimeSocketServer.(rebindPending in _7BCEBD394AB78D98BDCDA0693C17C1FC) : Swift.Bool
+0x10023f920	variable initialization expression of ServiceIPC.RuntimeSocketServer.(listenerHealthy in _7BCEBD394AB78D98BDCDA0693C17C1FC) : Swift.Bool
+0x10023f908	variable initialization expression of ServiceIPC.RuntimeSocketServer.rebindBaseDelay : Swift.Double
+0x10023f8b4	variable initialization expression of ServiceIPC.RuntimeSocketServer.(endpointOwnership in _7BCEBD394AB78D98BDCDA0693C17C1FC) : ServiceIPC.RuntimeSocketOwnership?
+0x1002cba98	ServiceIPC.RuntimeSocketServer.isListenerHealthy.getter : Swift.Bool
+0x10056a50c	property descriptor for ServiceIPC.RuntimeSocketServer.isListenerHealthy : Swift.Bool
+0x1002ca068	ServiceIPC.RuntimeSocketServer.statusDescription.getter : Swift.String
+0x10056a50c	property descriptor for ServiceIPC.RuntimeSocketServer.statusDescription : Swift.String
+0x10023f96c	variable initialization expression of ServiceIPC.RuntimeSocketServer.telemetryRecorder : ((Telemetry.TelemetryEvent) -> ())?
+0x10023f940	variable initialization expression of ServiceIPC.RuntimeSocketServer.(listenerGeneration in _7BCEBD394AB78D98BDCDA0693C17C1FC) : Swift.Int
+0x10023f948	variable initialization expression of ServiceIPC.RuntimeSocketServer.toolRunnerOverride : ((Swift.String, Foundation.Data) -> Foundation.Data)?
+0x10023f8fc	variable initialization expression of ServiceIPC.RuntimeSocketServer.menuHandoffOverride : ((ServiceIPC.InputSession, ServiceIPC.InputSession, Swift.Bool) -> Swift.Bool)?
+0x10023f960	variable initialization expression of ServiceIPC.RuntimeSocketServer.inputToolRunnerOverride : ((Swift.String, Foundation.Data, Swift.String, ServiceIPC.InputSession, Foundation.UUID, ServiceIPC.ToolExecutionCancellation) -> Foundation.Data)?
+0x10023f954	variable initialization expression of ServiceIPC.RuntimeSocketServer.contextualToolRunnerOverride : ((Swift.String, Foundation.Data, Swift.String) -> Foundation.Data)?
+0x1002c9e9c	ServiceIPC.RuntimeSocketServer.__allocating_init(path: Swift.String, tokenPath: Swift.String, runtimeVersion: Swift.String, peerPolicy: ServiceIPC.RuntimePeerPolicy, approvalTokenPath: Swift.String?, approvalToken: Swift.String?, healthCheckInterval: Swift.Double, executableURL: Foundation.URL?) throws -> ServiceIPC.RuntimeSocketServer
+0x1005b0578	method descriptor for ServiceIPC.RuntimeSocketServer.__allocating_init(path: Swift.String, tokenPath: Swift.String, runtimeVersion: Swift.String, peerPolicy: ServiceIPC.RuntimePeerPolicy, approvalTokenPath: Swift.String?, approvalToken: Swift.String?, healthCheckInterval: Swift.Double, executableURL: Foundation.URL?) throws -> ServiceIPC.RuntimeSocketServer
+0x1002ca31c	ServiceIPC.RuntimeSocketServer.init(path: Swift.String, tokenPath: Swift.String, runtimeVersion: Swift.String, peerPolicy: ServiceIPC.RuntimePeerPolicy, approvalTokenPath: Swift.String?, approvalToken: Swift.String?, healthCheckInterval: Swift.Double, executableURL: Foundation.URL?) throws -> ServiceIPC.RuntimeSocketServer
+0x1002c9f60	ServiceIPC.RuntimeSocketServer.stop() -> ()
+0x10023f864	variable initialization expression of ServiceIPC.RuntimeSocketServer.(queue in _7BCEBD394AB78D98BDCDA0693C17C1FC) : __C.OS_dispatch_queue
+0x1002ca0b8	ServiceIPC.RuntimeSocketServer.start() -> ()
+0x10023f8cc	variable initialization expression of ServiceIPC.RuntimeSocketServer.(source in _7BCEBD394AB78D98BDCDA0693C17C1FC) : __C.OS_dispatch_source_read?
+0x10023f918	variable initialization expression of ServiceIPC.RuntimeSocketServer.(started in _7BCEBD394AB78D98BDCDA0693C17C1FC) : Swift.Bool
+0x10023f8ac	variable initialization expression of ServiceIPC.RuntimeSocketServer.(listenFD in _7BCEBD394AB78D98BDCDA0693C17C1FC) : Swift.Int32
+0x10023f8d4	variable initialization expression of ServiceIPC.RuntimeSocketServer.(watchdog in _7BCEBD394AB78D98BDCDA0693C17C1FC) : __C.OS_dispatch_source_timer?
+0x1002d747c	type metadata accessor for ServiceIPC.RuntimeSocketServer
+0x100663e98	metaclass for ServiceIPC.RuntimeSocketServer
+0x1005b0544	nominal type descriptor for ServiceIPC.RuntimeSocketServer
+0x100663ed8	type metadata for ServiceIPC.RuntimeSocketServer
+0x1002cb0a8	ServiceIPC.RuntimeSocketServer.__deallocating_deinit
+0x1002caef0	ServiceIPC.RuntimeSocketServer.deinit
+0x10029c004	static ServiceIPC.RecordingActivityLease.directory(installation: InstallationIdentity.CUInstallation, home: Swift.String) -> Foundation.URL
+0x10023f818	variable initialization expression of ServiceIPC.RuntimeSocketLifecycle.(server in _BF8008E0F4256F61F9EB1AF8F51F3F8E) : ServiceIPC.RuntimeSocketServer?
+0x100263b18	static ServiceIPC.CURecordingRuntimeFactory.recordingRoot(installation: InstallationIdentity.CUInstallation, home: Swift.String) -> Foundation.URL
+0x1002637bc	static ServiceIPC.CURecordingRuntimeFactory.makeHost(runtimeVersion: Swift.String, installation: InstallationIdentity.CUInstallation, actionJournal: RRCaptureRuntime.RecordingActionJournal?) -> ServiceIPC.CURecordingHost
+0x10012c814	variable initialization expression of Permissions.PermissionFlow.(controller in _FF90FBF5804E5E60326F1A45A38621C7) : Permissions.OnboardingController
+0x10012ebe4	Permissions.PermissionFlow.guideRecordingAccessibilityIfIdle(trigger: Permissions.RecordingAccessibilityGuideTrigger) -> Permissions.RecordingAccessibilityGuideOutcome
+0x10012eff4	Permissions.PermissionFlow.guide(_: Permissions.PermissionKind, sourceFrame: __C.CGRect?, timeout: Swift.Double, completion: (Swift.Bool, Swift.Bool) -> ()) -> ()
+0x10012c840	variable initialization expression of Permissions.PermissionFlow.(model in _FF90FBF5804E5E60326F1A45A38621C7) : Permissions.PermissionModel?
+0x10012c838	variable initialization expression of Permissions.PermissionFlow.(timer in _FF90FBF5804E5E60326F1A45A38621C7) : __C.NSTimer?
+0x10012e74c	Permissions.PermissionFlow.ensure(needsAX: Swift.Bool, needsScreen: Swift.Bool, timeout: Swift.Double, completion: (Swift.Bool, Swift.Bool) -> ()) -> ()
+0x10012e6cc	Permissions.PermissionFlow.shared.unsafeMutableAddressor : Permissions.PermissionFlow
+0x10012e70c	static Permissions.PermissionFlow.shared.getter : Permissions.PermissionFlow
+0x100699748	static Permissions.PermissionFlow.shared : Permissions.PermissionFlow
+0x10012c848	variable initialization expression of Permissions.PermissionFlow.(waiters in _FF90FBF5804E5E60326F1A45A38621C7) : [Permissions.PermissionWaiter]
+0x100130370	type metadata accessor for Permissions.PermissionFlow
+0x100656680	metaclass for Permissions.PermissionFlow
+0x1005acd90	nominal type descriptor for Permissions.PermissionFlow
+0x1006566c0	type metadata for Permissions.PermissionFlow
+0x10012fe58	Permissions.PermissionFlow.__deallocating_deinit
+0x10012fe24	Permissions.PermissionFlow.deinit
+0x100167240	RRMCPServer.RPCMessage.id.modify : RRMCPServer.RPCID?
+0x1001671bc	RRMCPServer.RPCMessage.id.getter : RRMCPServer.RPCID?
+0x100560060	property descriptor for RRMCPServer.RPCMessage.id : RRMCPServer.RPCID?
+0x1001671ac	variable initialization expression of RRMCPServer.RPCMessage.id : RRMCPServer.RPCID?
+0x100167200	RRMCPServer.RPCMessage.id.setter : RRMCPServer.RPCID?
+0x1001672b4	RRMCPServer.RPCMessage.method.modify : Swift.String
+0x100167254	RRMCPServer.RPCMessage.method.getter : Swift.String
+0x100560060	property descriptor for RRMCPServer.RPCMessage.method : Swift.String
+0x100167280	RRMCPServer.RPCMessage.method.setter : Swift.String
+0x1001672f8	RRMCPServer.RPCMessage.params.modify : [Swift.String : Any]
+0x1001672c8	RRMCPServer.RPCMessage.params.getter : [Swift.String : Any]
+0x100560060	property descriptor for RRMCPServer.RPCMessage.params : [Swift.String : Any]
+0x1001672d0	RRMCPServer.RPCMessage.params.setter : [Swift.String : Any]
+0x100169448	type metadata accessor for RRMCPServer.RPCMessage
+0x1005ad764	nominal type descriptor for RRMCPServer.RPCMessage
+0x100624f50	type metadata for RRMCPServer.RPCMessage
+0x10016759c	RRMCPServer.RPCErrorCode.parseError.unsafeMutableAddressor : Swift.Int
+0x1001675a8	static RRMCPServer.RPCErrorCode.parseError.getter : Swift.Int
+0x10055ff80	static RRMCPServer.RPCErrorCode.parseError : Swift.Int
+0x1001675ec	RRMCPServer.RPCErrorCode.internalError.unsafeMutableAddressor : Swift.Int
+0x1001675f8	static RRMCPServer.RPCErrorCode.internalError.getter : Swift.Int
+0x10055ffa0	static RRMCPServer.RPCErrorCode.internalError : Swift.Int
+0x1001675d8	RRMCPServer.RPCErrorCode.invalidParams.unsafeMutableAddressor : Swift.Int
+0x1001675e4	static RRMCPServer.RPCErrorCode.invalidParams.getter : Swift.Int
+0x10055ff98	static RRMCPServer.RPCErrorCode.invalidParams : Swift.Int
+0x1001675b0	RRMCPServer.RPCErrorCode.invalidRequest.unsafeMutableAddressor : Swift.Int
+0x1001675bc	static RRMCPServer.RPCErrorCode.invalidRequest.getter : Swift.Int
+0x10055ff88	static RRMCPServer.RPCErrorCode.invalidRequest : Swift.Int
+0x1001675c4	RRMCPServer.RPCErrorCode.methodNotFound.unsafeMutableAddressor : Swift.Int
+0x1001675d0	static RRMCPServer.RPCErrorCode.methodNotFound.getter : Swift.Int
+0x10055ff90	static RRMCPServer.RPCErrorCode.methodNotFound : Swift.Int
+0x100169678	type metadata accessor for RRMCPServer.RPCErrorCode
+0x1005ad79c	nominal type descriptor for RRMCPServer.RPCErrorCode
+0x100625008	type metadata for RRMCPServer.RPCErrorCode
+0x100168858	RRMCPServer.mcpToolError(id: RRMCPServer.RPCID, message: Swift.String) -> Swift.String
+0x1001682dc	RRMCPServer.mcpToolResult(id: RRMCPServer.RPCID, payload: [Swift.String : Any], isError: Swift.Bool) -> Swift.String
+0x100167600	RRMCPServer.parseRPCStrict(Swift.String) -> Swift.Result<RRMCPServer.RPCMessage, RRMCPServer.RPCProtocolError>
+0x10016743c	RRMCPServer.RPCProtocolError.description.getter : Swift.String
+0x100560060	property descriptor for RRMCPServer.RPCProtocolError.description : Swift.String
+0x1001674c0	static RRMCPServer.RPCProtocolError.__derived_struct_equals(RRMCPServer.RPCProtocolError, RRMCPServer.RPCProtocolError) -> Swift.Bool
+0x100167390	RRMCPServer.RPCProtocolError.id.modify : RRMCPServer.RPCID
+0x10016730c	RRMCPServer.RPCProtocolError.id.getter : RRMCPServer.RPCID
+0x100560060	property descriptor for RRMCPServer.RPCProtocolError.id : RRMCPServer.RPCID
+0x100167350	RRMCPServer.RPCProtocolError.id.setter : RRMCPServer.RPCID
+0x1001673b4	RRMCPServer.RPCProtocolError.code.modify : Swift.Int
+0x1001673a4	RRMCPServer.RPCProtocolError.code.getter : Swift.Int
+0x100560060	property descriptor for RRMCPServer.RPCProtocolError.code : Swift.Int
+0x1001673ac	RRMCPServer.RPCProtocolError.code.setter : Swift.Int
+0x100167428	RRMCPServer.RPCProtocolError.message.modify : Swift.String
+0x1001673c8	RRMCPServer.RPCProtocolError.message.getter : Swift.String
+0x100560060	property descriptor for RRMCPServer.RPCProtocolError.message : Swift.String
+0x1001673f4	RRMCPServer.RPCProtocolError.message.setter : Swift.String
+0x100169668	type metadata accessor for RRMCPServer.RPCProtocolError
+0x1005ad780	nominal type descriptor for RRMCPServer.RPCProtocolError
+0x100624fd8	type metadata for RRMCPServer.RPCProtocolError
+0x100560010	protocol conformance descriptor for RRMCPServer.RPCProtocolError : Swift.Equatable in RRMCPServer
+0x10055ffd0	protocol conformance descriptor for RRMCPServer.RPCProtocolError : Swift.Error in RRMCPServer
+0x100560038	protocol conformance descriptor for RRMCPServer.RPCProtocolError : Swift.CustomStringConvertible in RRMCPServer
+0x1001716d8	static RRMCPServer.RecordingStopResult.make(_: [Swift.String : Any], environment: [Swift.String : Swift.String], timeout: Swift.Double) -> [Swift.String : Any]
+0x100173c80	type metadata accessor for RRMCPServer.RecordingStopResult
+0x1005ad7f4	nominal type descriptor for RRMCPServer.RecordingStopResult
+0x1006251d8	type metadata for RRMCPServer.RecordingStopResult
+0x100168cb8	variable initialization expression of RRMCPServer.RecordReplayMCPServer.(shuttingDown in _1BAA33E8705C176BC52859DCD51B4778) : Swift.Bool
+0x1001697dc	RRMCPServer.RecordReplayMCPServer.__allocating_init(consentPrompt: Swift.String, client: RRServiceIPC.RecordingServiceClient, taskBindingAvailable: Swift.Bool, notificationClient: RRCaptureRuntime.RecordingNotificationClient, serviceRecoveryGuidance: Swift.String, stopResult: ([Swift.String : Any]) -> [Swift.String : Any]) -> RRMCPServer.RecordReplayMCPServer
+0x1005ad7ec	method descriptor for RRMCPServer.RecordReplayMCPServer.__allocating_init(consentPrompt: Swift.String, client: RRServiceIPC.RecordingServiceClient, taskBindingAvailable: Swift.Bool, notificationClient: RRCaptureRuntime.RecordingNotificationClient, serviceRecoveryGuidance: Swift.String, stopResult: ([Swift.String : Any]) -> [Swift.String : Any]) -> RRMCPServer.RecordReplayMCPServer
+0x1001698a4	RRMCPServer.RecordReplayMCPServer.init(consentPrompt: Swift.String, client: RRServiceIPC.RecordingServiceClient, taskBindingAvailable: Swift.Bool, notificationClient: RRCaptureRuntime.RecordingNotificationClient, serviceRecoveryGuidance: Swift.String, stopResult: ([Swift.String : Any]) -> [Swift.String : Any]) -> RRMCPServer.RecordReplayMCPServer
+0x100168c88	variable initialization expression of RRMCPServer.RecordReplayMCPServer.(elicitationID in _1BAA33E8705C176BC52859DCD51B4778) : Swift.Int
+0x100168c98	variable initialization expression of RRMCPServer.RecordReplayMCPServer.(pendingConsent in _1BAA33E8705C176BC52859DCD51B4778) : (elicitationId: RRMCPServer.RPCID, startId: RRMCPServer.RPCID, sourceWorkspace: Swift.String?, taskOnly: Swift.Bool, notificationLanguage: Swift.String?)?
+0x100168c90	variable initialization expression of RRMCPServer.RecordReplayMCPServer.(clientSupportsElicitation in _1BAA33E8705C176BC52859DCD51B4778) : Swift.Bool
+0x100169948	RRMCPServer.RecordReplayMCPServer.run(input: __C.NSFileHandle, output: __C.NSFileHandle) -> ()
+0x10016f0ac	type metadata accessor for RRMCPServer.RecordReplayMCPServer
+0x100658040	metaclass for RRMCPServer.RecordReplayMCPServer
+0x1005ad7b8	nominal type descriptor for RRMCPServer.RecordReplayMCPServer
+0x100658080	type metadata for RRMCPServer.RecordReplayMCPServer
+0x10016f03c	RRMCPServer.RecordReplayMCPServer.__deallocating_deinit
+0x10016ef6c	RRMCPServer.RecordReplayMCPServer.deinit
+0x10016718c	static RRMCPServer.RPCID.__derived_enum_equals(RRMCPServer.RPCID, RRMCPServer.RPCID) -> Swift.Bool
+0x1001690ec	type metadata accessor for RRMCPServer.RPCID
+0x1005ad748	nominal type descriptor for RRMCPServer.RPCID
+0x100624ed8	type metadata for RRMCPServer.RPCID
+0x10055ffa8	protocol conformance descriptor for RRMCPServer.RPCID : Swift.Equatable in RRMCPServer
+0x100168a54	RRMCPServer.rpcError(id: RRMCPServer.RPCID, code: Swift.Int, message: Swift.String) -> Swift.String
+0x100167d9c	RRMCPServer.rpcResult(id: RRMCPServer.RPCID, result: Any) -> Swift.String
+0x100176c60	RRServiceIPC.RRServiceHandler.permissionStatus(reply: (Swift.Bool, Swift.Bool) -> ()) -> ()
+0x100177278	RRServiceIPC.RRServiceHandler.completedRecording(startedAt: Swift.String, reply: (Foundation.Data?, Swift.String?) -> ()) -> ()
+0x100176d14	RRServiceIPC.RRServiceHandler.startWithNotification(target: Foundation.Data, reply: (Foundation.Data?, Swift.String?) -> ()) -> ()
+0x100176498	RRServiceIPC.RRServiceHandler.__allocating_init(store: RecordReplayCore.SessionStore) -> RRServiceIPC.RRServiceHandler
+0x10017660c	RRServiceIPC.RRServiceHandler.record(command: Swift.String, reply: (Foundation.Data?, Swift.String?) -> ()) -> ()
+0x100176574	RRServiceIPC.RRServiceHandler.__allocating_init(runtime: RRCaptureRuntime.RecordingRuntime) -> RRServiceIPC.RRServiceHandler
+0x1005ad904	method descriptor for RRServiceIPC.RRServiceHandler.__allocating_init(runtime: RRCaptureRuntime.RecordingRuntime) -> RRServiceIPC.RRServiceHandler
+0x1001765c0	RRServiceIPC.RRServiceHandler.init(runtime: RRCaptureRuntime.RecordingRuntime) -> RRServiceIPC.RRServiceHandler
+0x1001777b4	RRServiceIPC.RRServiceHandler.shutdown() -> ()
+0x1001777dc	RRServiceIPC.RRServiceHandler.__allocating_init() -> RRServiceIPC.RRServiceHandler
+0x1001777fc	RRServiceIPC.RRServiceHandler.init() -> RRServiceIPC.RRServiceHandler
+0x100177898	type metadata accessor for RRServiceIPC.RRServiceHandler
+0x1005ad8d0	nominal type descriptor for RRServiceIPC.RRServiceHandler
+0x10064d2e8	type metadata for RRServiceIPC.RRServiceHandler
+0x100177854	RRServiceIPC.RRServiceHandler.__deallocating_deinit
+0x1005603b8	protocol conformance descriptor for RRServiceIPC.ServiceClient : RRServiceIPC.RecordingServiceClient in RRServiceIPC
+0x1006256c0	protocol witness table for RRServiceIPC.ServiceClient : RRServiceIPC.RecordingServiceClient in RRServiceIPC
+0x10017a170	RRServiceIPC.startServiceListener(delegate: RRServiceIPC.ServiceListenerDelegate) -> __C.NSXPCListener
+0x1005ad928	protocol descriptor for RRServiceIPC.RecordingServiceClient
+0x100177b04	(extension in RRServiceIPC):RRServiceIPC.RecordingServiceClient.completedRecording(startedAt: Swift.String, timeout: Swift.Double) -> Swift.Result<RRControlContract.RRRecordReply, RRServiceIPC.ServiceClientError>
+0x100177a94	(extension in RRServiceIPC):RRServiceIPC.RecordingServiceClient.startTaskRecording(notificationTarget: RRControlContract.RecordingNotificationTarget?, timeout: Swift.Double) -> Swift.Result<RRControlContract.RRRecordReply, RRServiceIPC.ServiceClientError>
+0x100177b68	(extension in RRServiceIPC):RRServiceIPC.RecordingServiceClient.start(notificationTarget: RRControlContract.RecordingNotificationTarget, timeout: Swift.Double) -> Swift.Result<RRControlContract.RRRecordReply, RRServiceIPC.ServiceClientError>
+0x1005ad938	protocol requirements base descriptor for RRServiceIPC.RecordingServiceClient
+0x100179f7c	RRServiceIPC.ServiceListenerDelegate.__allocating_init(handlerFactory: () -> RRServiceIPC.RRServiceXPC) -> RRServiceIPC.ServiceListenerDelegate
+0x1005ad9d0	method descriptor for RRServiceIPC.ServiceListenerDelegate.__allocating_init(handlerFactory: () -> RRServiceIPC.RRServiceXPC) -> RRServiceIPC.ServiceListenerDelegate
+0x100179fd8	RRServiceIPC.ServiceListenerDelegate.init(handlerFactory: () -> RRServiceIPC.RRServiceXPC) -> RRServiceIPC.ServiceListenerDelegate
+0x10017a034	RRServiceIPC.ServiceListenerDelegate.listener(_: __C.NSXPCListener, shouldAcceptNewConnection: __C.NSXPCConnection) -> Swift.Bool
+0x10017a0b0	RRServiceIPC.ServiceListenerDelegate.__allocating_init() -> RRServiceIPC.ServiceListenerDelegate
+0x10017a0d0	RRServiceIPC.ServiceListenerDelegate.init() -> RRServiceIPC.ServiceListenerDelegate
+0x10017a3e0	type metadata accessor for RRServiceIPC.ServiceListenerDelegate
+0x1005ad99c	nominal type descriptor for RRServiceIPC.ServiceListenerDelegate
+0x10064d3a8	type metadata for RRServiceIPC.ServiceListenerDelegate
+0x10017a128	RRServiceIPC.ServiceListenerDelegate.__deallocating_deinit
+0x100177bb0	RRServiceIPC.requireIdleRecordingService(RRServiceIPC.RecordingServiceClient) -> Swift.Result<(), RRServiceIPC.ServiceClientError>
+0x100437c74	static SignedKeyboard.SignedKeyboard.trySignedPost(_: __C.CGEventRef, pid: Swift.Int32) -> Swift.Bool
+0x100437c2c	static SignedKeyboard.SignedKeyboard.isAvailable() -> Swift.Bool
+0x1004382fc	type metadata accessor for SignedKeyboard.SignedKeyboard
+0x1005b1470	nominal type descriptor for SignedKeyboard.SignedKeyboard
+0x100635020	type metadata for SignedKeyboard.SignedKeyboard
+0x10006a3c8	variable initialization expression of BackgroundInput.BackgroundWindowFocusLease.(releaseOperation in _D26CBEBA61D51C189C73B4C6755C1206) : (() -> ())?
+0x10006a3a4	variable initialization expression of BackgroundInput.BackgroundWindowFocusLease.(lock in _D26CBEBA61D51C189C73B4C6755C1206) : __C.NSLock
+0x1000aca90	BackgroundInput.BackgroundWindowFocusLease.release() -> ()
+0x1000adf8c	type metadata accessor for BackgroundInput.BackgroundWindowFocusLease
+0x100651d78	metaclass for BackgroundInput.BackgroundWindowFocusLease
+0x1005abbfc	nominal type descriptor for BackgroundInput.BackgroundWindowFocusLease
+0x100651db8	type metadata for BackgroundInput.BackgroundWindowFocusLease
+0x1000acbd0	BackgroundInput.BackgroundWindowFocusLease.__deallocating_deinit
+0x1000acb2c	BackgroundInput.BackgroundWindowFocusLease.deinit
+0x1000aaef8	BackgroundInput.BackgroundInputError.description.getter : Swift.String
+0x10055bce4	property descriptor for BackgroundInput.BackgroundInputError.description : Swift.String
+0x1000ae21c	type metadata accessor for BackgroundInput.BackgroundInputError
+0x1005abb54	nominal type descriptor for BackgroundInput.BackgroundInputError
+0x10061e9a0	type metadata for BackgroundInput.BackgroundInputError
+0x10055bbec	protocol conformance descriptor for BackgroundInput.BackgroundInputError : Swift.Error in BackgroundInput
+0x10055bc2c	protocol conformance descriptor for BackgroundInput.BackgroundInputError : Swift.CustomStringConvertible in BackgroundInput
+0x1000b0728	BackgroundInput.KeycodePress.carbonModifiers.getter : Swift.UInt32
+0x10055c014	property descriptor for BackgroundInput.KeycodePress.carbonModifiers : Swift.UInt32
+0x1000b0768	static BackgroundInput.KeycodePress.__derived_struct_equals(BackgroundInput.KeycodePress, BackgroundInput.KeycodePress) -> Swift.Bool
+0x1000b0730	BackgroundInput.KeycodePress.flags.getter : __C.CGEventFlags
+0x10055c014	property descriptor for BackgroundInput.KeycodePress.flags : __C.CGEventFlags
+0x1000b0738	BackgroundInput.KeycodePress.string.getter : Swift.String
+0x10055c014	property descriptor for BackgroundInput.KeycodePress.string : Swift.String
+0x1000b0724	BackgroundInput.KeycodePress.keyCode.getter : Swift.UInt16
+0x10055c014	property descriptor for BackgroundInput.KeycodePress.keyCode : Swift.UInt16
+0x1000b2d30	type metadata accessor for BackgroundInput.KeycodePress
+0x1005abd50	nominal type descriptor for BackgroundInput.KeycodePress
+0x10061efd0	type metadata for BackgroundInput.KeycodePress
+0x10055bfc4	protocol conformance descriptor for BackgroundInput.KeycodePress : Swift.Equatable in BackgroundInput
+0x1000b14cc	static BackgroundInput.KeycodeTextTyping.cgEventFlags(carbonModifiers: Swift.UInt32) -> __C.CGEventFlags
+0x1000b1524	static BackgroundInput.KeycodeTextTyping.eventIntervalMicros(environment: [Swift.String : Swift.String]) -> Swift.UInt32
+0x1000b1510	BackgroundInput.KeycodeTextTyping.defaultEventIntervalMicros.unsafeMutableAddressor : Swift.UInt32
+0x1000b151c	static BackgroundInput.KeycodeTextTyping.defaultEventIntervalMicros.getter : Swift.UInt32
+0x10055bfc0	static BackgroundInput.KeycodeTextTyping.defaultEventIntervalMicros : Swift.UInt32
+0x1000b1528	static BackgroundInput.KeycodeTextTyping.segments(for: Swift.String, translator: BackgroundInput.KeycodeLayoutTranslator) -> [BackgroundInput.KeycodeTextSegment]
+0x1000b2f24	type metadata accessor for BackgroundInput.KeycodeTextTyping
+0x1005abdc4	nominal type descriptor for BackgroundInput.KeycodeTextTyping
+0x10061f090	type metadata for BackgroundInput.KeycodeTextTyping
+0x1000b0820	static BackgroundInput.KeycodeTextSegment.__derived_enum_equals(BackgroundInput.KeycodeTextSegment, BackgroundInput.KeycodeTextSegment) -> Swift.Bool
+0x1000b2ef4	type metadata accessor for BackgroundInput.KeycodeTextSegment
+0x1005abd6c	nominal type descriptor for BackgroundInput.KeycodeTextSegment
+0x10061f070	type metadata for BackgroundInput.KeycodeTextSegment
+0x10055bfec	protocol conformance descriptor for BackgroundInput.KeycodeTextSegment : Swift.Equatable in BackgroundInput
+0x1000b84ac	static BackgroundInput.SyntheticActivation.postWindowInputActivation(pid: Swift.Int32, window: Swift.Int64, activate: Swift.Bool, activationPoint: __C.CGPoint?) -> Swift.Bool
+0x1000bab70	static BackgroundInput.SyntheticActivation.permitsWindowInputPreparation(window: Swift.Int64, targetIsFrontmost: Swift.Bool) -> Swift.Bool
+0x1000b8900	static BackgroundInput.SyntheticActivation.postAnonymousActivationPair(pid: Swift.Int32) -> Swift.Bool
+0x1000bab8c	static BackgroundInput.SyntheticActivation.releasePublicPointerActivation(pid: Swift.Int32) -> ()
+0x1000ba444	static BackgroundInput.SyntheticActivation.endBackgroundFocus(pid: Swift.Int32, window: Swift.Int64, began: Swift.Bool) -> ()
+0x1000b88f4	static BackgroundInput.SyntheticActivation.hasBackgroundFocusScope(pid: Swift.Int32, window: Swift.Int64) -> Swift.Bool
+0x1000b8904	static BackgroundInput.SyntheticActivation.postActivationPair(pid: Swift.Int32, window: Swift.Int64, activationPoint: __C.CGPoint?, windowInput: Swift.Bool) -> Swift.Bool
+0x1000b88f8	static BackgroundInput.SyntheticActivation.postSyntheticActivation(pid: Swift.Int32, window: Swift.Int64, activate: Swift.Bool, activationPoint: __C.CGPoint?) -> Swift.Bool
+0x1000b95e0	static BackgroundInput.SyntheticActivation.beginBackgroundFocus(pid: Swift.Int32, window: Swift.Int64, owner: Foundation.UUID?, request: Foundation.UUID?, requestSession: Foundation.UUID?) -> Swift.Bool
+0x1000b92c8	static BackgroundInput.SyntheticActivation.handoffBackgroundFocus(from: Foundation.UUID, to: Foundation.UUID) -> ()
+0x1000b838c	static BackgroundInput.SyntheticActivation.makeAppActivationEvent(window: Swift.Int64, activate: Swift.Bool, location: __C.CGPoint) -> __C.NSEvent?
+0x1000b9164	static BackgroundInput.SyntheticActivation.releaseBackgroundFocus(owner: Foundation.UUID, request: Foundation.UUID?) -> ()
+0x1000bab6c	static BackgroundInput.SyntheticActivation.appKitPoint(forScreenPoint: __C.CGPoint) -> __C.CGPoint
+0x1000bafdc	static BackgroundInput.SyntheticActivation.endInteraction(pid: Swift.Int32, window: Swift.Int64) -> ()
+0x1000b8a14	BackgroundInput.SyntheticActivation.activatedSubtype.unsafeMutableAddressor : Swift.Int16
+0x1000b8a20	static BackgroundInput.SyntheticActivation.activatedSubtype.getter : Swift.Int16
+0x10055c1e0	static BackgroundInput.SyntheticActivation.activatedSubtype : Swift.Int16
+0x1000b84a4	static BackgroundInput.SyntheticActivation.beginInteraction(pid: Swift.Int32, window: Swift.Int64, activationPoint: __C.CGPoint?) -> ()
+0x1000b89ec	BackgroundInput.SyntheticActivation.appKitDefinedType.unsafeMutableAddressor : Swift.UInt
+0x1000b89f8	static BackgroundInput.SyntheticActivation.appKitDefinedType.getter : Swift.UInt
+0x10055c1d0	static BackgroundInput.SyntheticActivation.appKitDefinedType : Swift.UInt
+0x1000b8410	static BackgroundInput.SyntheticActivation.makeKeyFocusEvent(window: Swift.Int64, focusTaken: Swift.Bool) -> __C.NSEvent?
+0x1000b8a28	BackgroundInput.SyntheticActivation.deactivatedSubtype.unsafeMutableAddressor : Swift.Int16
+0x1000b8a34	static BackgroundInput.SyntheticActivation.deactivatedSubtype.getter : Swift.Int16
+0x10055c1e2	static BackgroundInput.SyntheticActivation.deactivatedSubtype : Swift.Int16
+0x1000b8a7c	static BackgroundInput.SyntheticActivation.rendererFocusEvents(window: Swift.Int64, focused: Swift.Bool) -> [__C.NSEvent]
+0x1000b8c2c	static BackgroundInput.SyntheticActivation.frontmostPidProvider.modify : () -> Swift.Int32?
+0x1000b8c00	BackgroundInput.SyntheticActivation.frontmostPidProvider.unsafeMutableAddressor : () -> Swift.Int32?
+0x1000b8c0c	static BackgroundInput.SyntheticActivation.frontmostPidProvider.getter : () -> Swift.Int32?
+0x100651fb8	static BackgroundInput.SyntheticActivation.frontmostPidProvider : () -> Swift.Int32?
+0x1000b8c1c	static BackgroundInput.SyntheticActivation.frontmostPidProvider.setter : () -> Swift.Int32?
+0x1000b8a3c	BackgroundInput.SyntheticActivation.keyFocusTakenSubtype.unsafeMutableAddressor : Swift.Int16
+0x1000b8a48	static BackgroundInput.SyntheticActivation.keyFocusTakenSubtype.getter : Swift.Int16
+0x10055c1e4	static BackgroundInput.SyntheticActivation.keyFocusTakenSubtype : Swift.Int16
+0x1000b8488	static BackgroundInput.SyntheticActivation.activationPointEnabled(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000b8a50	BackgroundInput.SyntheticActivation.keyFocusReturnedSubtype.unsafeMutableAddressor : Swift.Int16
+0x1000b8a5c	static BackgroundInput.SyntheticActivation.keyFocusReturnedSubtype.getter : Swift.Int16
+0x10055c1e6	static BackgroundInput.SyntheticActivation.keyFocusReturnedSubtype : Swift.Int16
+0x1000b8a00	BackgroundInput.SyntheticActivation.processNotificationType.unsafeMutableAddressor : Swift.UInt
+0x1000b8a0c	static BackgroundInput.SyntheticActivation.processNotificationType.getter : Swift.UInt
+0x10055c1d8	static BackgroundInput.SyntheticActivation.processNotificationType : Swift.UInt
+0x1000b84b4	static BackgroundInput.SyntheticActivation.postKeyFocusNotification(pid: Swift.Int32, window: Swift.Int64, focusTaken: Swift.Bool) -> Swift.Bool
+0x1000b94c0	static BackgroundInput.SyntheticActivation.afterRendererScopeRelease(pid: Swift.Int32, completion: () -> ()) -> ()
+0x1000b8d74	static BackgroundInput.SyntheticActivation.teardownRetryDelayProvider.modify : (Swift.Double) -> ()
+0x1000b8a70	BackgroundInput.SyntheticActivation.teardownRetryDelayProvider.unsafeMutableAddressor : (Swift.Double) -> ()
+0x1000b8d54	static BackgroundInput.SyntheticActivation.teardownRetryDelayProvider.getter : (Swift.Double) -> ()
+0x100651fd8	static BackgroundInput.SyntheticActivation.teardownRetryDelayProvider : (Swift.Double) -> ()
+0x1000b8d64	static BackgroundInput.SyntheticActivation.teardownRetryDelayProvider.setter : (Swift.Double) -> ()
+0x1000b8ce0	static BackgroundInput.SyntheticActivation.realMouseButtonDownProvider.modify : () -> Swift.Bool
+0x1000b8a64	BackgroundInput.SyntheticActivation.realMouseButtonDownProvider.unsafeMutableAddressor : () -> Swift.Bool
+0x1000b8cc0	static BackgroundInput.SyntheticActivation.realMouseButtonDownProvider.getter : () -> Swift.Bool
+0x100651fc8	static BackgroundInput.SyntheticActivation.realMouseButtonDownProvider : () -> Swift.Bool
+0x1000b8cd0	static BackgroundInput.SyntheticActivation.realMouseButtonDownProvider.setter : () -> Swift.Bool
+0x1000b93a0	static BackgroundInput.SyntheticActivation.requestRendererScopeRelease(pid: Swift.Int32) -> ()
+0x1000b8e8c	static BackgroundInput.SyntheticActivation.preparationSettleDelayProvider.modify : (Swift.Double) -> ()
+0x1000b8db4	BackgroundInput.SyntheticActivation.preparationSettleDelayProvider.unsafeMutableAddressor : (Swift.Double) -> ()
+0x1000b8dc0	static BackgroundInput.SyntheticActivation.preparationSettleDelayProvider.getter : (Swift.Double) -> ()
+0x100651fe8	static BackgroundInput.SyntheticActivation.preparationSettleDelayProvider : (Swift.Double) -> ()
+0x1000b8e20	static BackgroundInput.SyntheticActivation.preparationSettleDelayProvider.setter : (Swift.Double) -> ()
+0x1000b890c	static BackgroundInput.SyntheticActivation.isEnabled(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000c1b50	type metadata accessor for BackgroundInput.SyntheticActivation
+0x1005abe84	nominal type descriptor for BackgroundInput.SyntheticActivation
+0x10061f410	type metadata for BackgroundInput.SyntheticActivation
+0x1000af5a4	static BackgroundInput.ForegroundActivation.frontmostPID() -> Swift.Int32?
+0x1000af6a0	BackgroundInput.ForegroundActivation.Failure.missingWindow.getter : Swift.Bool
+0x10055bf90	property descriptor for BackgroundInput.ForegroundActivation.Failure.missingWindow : Swift.Bool
+0x1000af688	BackgroundInput.ForegroundActivation.Failure.axError.getter : __C.AXError?
+0x10055bf90	property descriptor for BackgroundInput.ForegroundActivation.Failure.axError : __C.AXError?
+0x1000af658	BackgroundInput.ForegroundActivation.Failure.operation.getter : Swift.String
+0x10055bf90	property descriptor for BackgroundInput.ForegroundActivation.Failure.operation : Swift.String
+0x1000b04bc	type metadata accessor for BackgroundInput.ForegroundActivation.Failure
+0x1005abd34	nominal type descriptor for BackgroundInput.ForegroundActivation.Failure
+0x10061ef20	type metadata for BackgroundInput.ForegroundActivation.Failure
+0x1000af6a8	BackgroundInput.ForegroundActivation.Failure.init(_: Swift.String, _: __C.AXError?, missingWindow: Swift.Bool) -> BackgroundInput.ForegroundActivation.Failure
+0x10055bf50	protocol conformance descriptor for BackgroundInput.ForegroundActivation.Failure : Swift.Error in BackgroundInput
+0x1000af6e0	static BackgroundInput.ForegroundActivation.activate(pid: Swift.Int32, windowID: Swift.UInt32?, cancelled: () -> Swift.Bool) -> Swift.Result<(), BackgroundInput.ForegroundActivation.Failure>
+0x1000b0310	type metadata accessor for BackgroundInput.ForegroundActivation
+0x1005abd18	nominal type descriptor for BackgroundInput.ForegroundActivation
+0x10061eea8	type metadata for BackgroundInput.ForegroundActivation
+0x1000b08ec	BackgroundInput.KeycodeLayoutTranslator.carbonModifierTable.unsafeMutableAddressor : [Swift.UInt32]
+0x1000b092c	static BackgroundInput.KeycodeLayoutTranslator.carbonModifierTable.getter : [Swift.UInt32]
+0x100699590	static BackgroundInput.KeycodeLayoutTranslator.carbonModifierTable : [Swift.UInt32]
+0x1000b143c	BackgroundInput.KeycodeLayoutTranslator.press(for: Swift.UInt16, string: Swift.String) -> BackgroundInput.KeycodePress?
+0x1000b096c	BackgroundInput.KeycodeLayoutTranslator.__allocating_init() -> BackgroundInput.KeycodeLayoutTranslator?
+0x1005abdbc	method descriptor for BackgroundInput.KeycodeLayoutTranslator.__allocating_init() -> BackgroundInput.KeycodeLayoutTranslator?
+0x1000b099c	BackgroundInput.KeycodeLayoutTranslator.init() -> BackgroundInput.KeycodeLayoutTranslator?
+0x1000b2f04	type metadata accessor for BackgroundInput.KeycodeLayoutTranslator
+0x100651ec8	metaclass for BackgroundInput.KeycodeLayoutTranslator
+0x1005abd88	nominal type descriptor for BackgroundInput.KeycodeLayoutTranslator
+0x100651f08	type metadata for BackgroundInput.KeycodeLayoutTranslator
+0x1000b14ec	BackgroundInput.KeycodeLayoutTranslator.__deallocating_deinit
+0x1000b14d0	BackgroundInput.KeycodeLayoutTranslator.deinit
+0x100091f18	static BackgroundInput.BackgroundInput.markRendererInputWarm(pid: Swift.Int32, window: Swift.Int64, now: Swift.Double) -> ()
+0x1000a8d38	static BackgroundInput.BackgroundInput.prepareWindowForBackgroundKeyInput(pid: Swift.Int32, window: Swift.Int64, activateChromium: Swift.Bool) -> ()
+0x1000a8d08	static BackgroundInput.BackgroundInput.prepareWindowForBackgroundInput(pid: Swift.Int32, window: Swift.Int64, activateChromium: Swift.Bool, primeClick: Swift.Bool) -> ()
+0x1000a7f5c	static BackgroundInput.BackgroundInput.withPreparedWindowForBackgroundInput<A>(pid: Swift.Int32, window: Swift.Int64, activateChromium: Swift.Bool, primeClick: Swift.Bool, keyboardFocusOnly: Swift.Bool, allowGrab: Swift.Bool, _: () throws -> A) throws -> A
+0x100081a10	static BackgroundInput.BackgroundInput.withFrontRestoredAfterBackgroundAction<A>(delays: [Swift.Double], targetPid: Swift.Int32?, _: () throws -> A) throws -> A
+0x1000810a4	static BackgroundInput.BackgroundInput.shouldPrimeClickBeforeMouseClick(button: Swift.String, activateChromium: Swift.Bool) -> Swift.Bool
+0x100080e78	static BackgroundInput.BackgroundInput.shouldPrimeClickBeforeMouseClick(button: Swift.String, count: Swift.UInt32, activateChromium: Swift.Bool, forcePrimer: Swift.Bool) -> Swift.Bool
+0x1000aa9bc	BackgroundInput.BackgroundInput.shouldFocusWindowBeforeNativeFocusClick.unsafeMutableAddressor : Swift.Bool
+0x1000add6c	static BackgroundInput.BackgroundInput.shouldFocusWindowBeforeNativeFocusClick.getter : Swift.Bool
+0x10055bbeb	static BackgroundInput.BackgroundInput.shouldFocusWindowBeforeNativeFocusClick : Swift.Bool
+0x100082f70	static BackgroundInput.BackgroundInput.pressKeyInNativeModalWithWindowKeyFocus(pid: Swift.Int32, window: Swift.Int64, clientPid: Swift.Int32, clientWindow: Swift.Int64, keycode: Swift.UInt16, flags: Swift.UInt64, characters: Swift.String) throws -> ()
+0x100081b8c	static BackgroundInput.BackgroundInput.shouldFocusWindowBeforeKeyboardInput(keyboardFocusOnly: Swift.Bool, window: Swift.Int64, explicitActivate: Swift.Bool) -> Swift.Bool
+0x100081ba8	static BackgroundInput.BackgroundInput.shouldActivateProcessNoRaiseBeforeKeyboardInput(keyboardFocusOnly: Swift.Bool, window: Swift.Int64, activateChromium: Swift.Bool, explicitActivate: Swift.Bool) -> Swift.Bool
+0x100081ba4	static BackgroundInput.BackgroundInput.shouldSendWindowActivationEventForPreparedInput(keyboardFocusOnly: Swift.Bool, explicitActivate: Swift.Bool) -> Swift.Bool
+0x1000ad580	static BackgroundInput.BackgroundInput.lastBackgroundInteractionTarget.getter : (pid: Swift.Int32, window: Swift.Int64)?
+0x1000ad1fc	static BackgroundInput.BackgroundInput.withBackgroundInteraction<A>(pid: Swift.Int32, window: Swift.Int64, activateProcess: Swift.Bool, _: () throws -> A) throws -> A
+0x1000ad620	static BackgroundInput.BackgroundInput.acquireBackgroundInteractionHold(pid: Swift.Int32, window: Swift.Int64) -> BackgroundInput.BackgroundWindowFocusLease?
+0x100091e40	static BackgroundInput.BackgroundInput.rendererInputWarm(pid: Swift.Int32, window: Swift.Int64, now: Swift.Double) -> Swift.Bool
+0x1000a9da4	static BackgroundInput.BackgroundInput.axRaiseApp(pid: Swift.Int32, window: Swift.Int64) -> Swift.Bool
+0x100082648	static BackgroundInput.BackgroundInput.bgPressKey(pid: Swift.Int32, window: Swift.Int64, keycode: Swift.UInt16, flags: Swift.UInt64, activateChromium: Swift.Bool, allowGrab: Swift.Bool, prepareBrowserOpenPanel: Swift.Bool) throws -> ()
+0x100096e48	static BackgroundInput.BackgroundInput.bgTypeText(pid: Swift.Int32, window: Swift.Int64, text: Swift.String, activateChromium: Swift.Bool) throws -> ()
+0x1000779a0	static BackgroundInput.BackgroundInput.bgDragPaths(pid: Swift.Int32, window: Swift.Int64, paths: [[BackgroundInput.BackgroundInput.PathPoint]], pressSeconds: Swift.Double, gapSeconds: Swift.Double, pathGapSeconds: Swift.Double, activateChromium: Swift.Bool, onPathDone: ((Swift.Int) -> ())?) throws -> Swift.Int
+0x10006d664	static BackgroundInput.BackgroundInput.isAvailable() -> Swift.Bool
+0x100082e84	static BackgroundInput.BackgroundInput.KeyPressStep.__derived_enum_equals(BackgroundInput.BackgroundInput.KeyPressStep, BackgroundInput.BackgroundInput.KeyPressStep) -> Swift.Bool
+0x100086cc4	type metadata accessor for BackgroundInput.BackgroundInput.KeyPressStep
+0x1005ab8a4	nominal type descriptor for BackgroundInput.BackgroundInput.KeyPressStep
+0x10061dd30	type metadata for BackgroundInput.BackgroundInput.KeyPressStep
+0x10055b328	protocol conformance descriptor for BackgroundInput.BackgroundInput.KeyPressStep : Swift.Equatable in BackgroundInput
+0x100096ed4	BackgroundInput.BackgroundInput.TypeTextMode.init(rawValue: Swift.String) -> BackgroundInput.BackgroundInput.TypeTextMode?
+0x100096f38	BackgroundInput.BackgroundInput.TypeTextMode.rawValue.getter : Swift.String
+0x10055b77c	property descriptor for BackgroundInput.BackgroundInput.TypeTextMode.rawValue : Swift.String
+0x10009cff4	type metadata accessor for BackgroundInput.BackgroundInput.TypeTextMode
+0x1005ab984	nominal type descriptor for BackgroundInput.BackgroundInput.TypeTextMode
+0x10061e2c0	type metadata for BackgroundInput.BackgroundInput.TypeTextMode
+0x10055b6dc	protocol conformance descriptor for BackgroundInput.BackgroundInput.TypeTextMode : Swift.Hashable in BackgroundInput
+0x10055b754	protocol conformance descriptor for BackgroundInput.BackgroundInput.TypeTextMode : Swift.Equatable in BackgroundInput
+0x10055b71c	protocol conformance descriptor for BackgroundInput.BackgroundInput.TypeTextMode : Swift.RawRepresentable in BackgroundInput
+0x1000a0278	static BackgroundInput.BackgroundInput.WindowZEntry.__derived_struct_equals(BackgroundInput.BackgroundInput.WindowZEntry, BackgroundInput.BackgroundInput.WindowZEntry) -> Swift.Bool
+0x1000a0274	BackgroundInput.BackgroundInput.WindowZEntry.init(pid: Swift.Int32, window: Swift.Int64) -> BackgroundInput.BackgroundInput.WindowZEntry
+0x1000a0268	BackgroundInput.BackgroundInput.WindowZEntry.pid.getter : Swift.Int32
+0x10055bb9c	property descriptor for BackgroundInput.BackgroundInput.WindowZEntry.pid : Swift.Int32
+0x1000a026c	BackgroundInput.BackgroundInput.WindowZEntry.window.getter : Swift.Int64
+0x10055bb9c	property descriptor for BackgroundInput.BackgroundInput.WindowZEntry.window : Swift.Int64
+0x1000a3618	type metadata accessor for BackgroundInput.BackgroundInput.WindowZEntry
+0x1005aba9c	nominal type descriptor for BackgroundInput.BackgroundInput.WindowZEntry
+0x10061e838	type metadata for BackgroundInput.BackgroundInput.WindowZEntry
+0x10055bb4c	protocol conformance descriptor for BackgroundInput.BackgroundInput.WindowZEntry : Swift.Equatable in BackgroundInput
+0x100097720	static BackgroundInput.BackgroundInput.axAppendEdit(currentValue: Swift.String, selection: __C.CFRange, insert: Swift.String) -> (text: Swift.String, caret: Swift.Int)?
+0x100071664	static BackgroundInput.BackgroundInput.bgMouseClick(pid: Swift.Int32, window: Swift.Int64, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, button: Swift.String, count: Swift.UInt32, activateChromium: Swift.Bool, menuTracking: Swift.Bool, forceDualDelivery: Swift.Bool, primeBeforeClick: Swift.Bool, sendWindowActivationEvent: Swift.Bool, webviewEnforcer: Swift.Bool, allowFrontProcessActivation: Swift.Bool, hoverMs: Swift.Int?, holdMs: Swift.Int?, suppressClickCmd: Swift.Bool) throws -> ()
+0x1000a8cf0	static BackgroundInput.BackgroundInput.hostWindowID(of: __C.AXUIElementRef) -> Swift.Int64?
+0x10009ddec	static BackgroundInput.BackgroundInput.legacyClickY.modify : Swift.Bool
+0x10009dcc0	BackgroundInput.BackgroundInput.legacyClickY.unsafeMutableAddressor : Swift.Bool
+0x10009dd00	static BackgroundInput.BackgroundInput.legacyClickY.getter : Swift.Bool
+0x10069957a	static BackgroundInput.BackgroundInput.legacyClickY : Swift.Bool
+0x10009dd70	static BackgroundInput.BackgroundInput.legacyClickY.setter : Swift.Bool
+0x100097148	static BackgroundInput.BackgroundInput.typeTextMode(environment: [Swift.String : Swift.String]) -> BackgroundInput.BackgroundInput.TypeTextMode
+0x100097794	BackgroundInput.BackgroundInput.AXEditReceipt.expectedText.getter : Swift.String
+0x10055b77c	property descriptor for BackgroundInput.BackgroundInput.AXEditReceipt.expectedText : Swift.String
+0x1000977c0	BackgroundInput.BackgroundInput.AXEditReceipt.insertedText.getter : Swift.String
+0x10055b77c	property descriptor for BackgroundInput.BackgroundInput.AXEditReceipt.insertedText : Swift.String
+0x1000977f4	BackgroundInput.BackgroundInput.AXEditReceipt.caretVerified.getter : Swift.Bool
+0x10055b77c	property descriptor for BackgroundInput.BackgroundInput.AXEditReceipt.caretVerified : Swift.Bool
+0x1000977fc	BackgroundInput.BackgroundInput.AXEditReceipt.at.getter : Foundation.Date
+0x10055b77c	property descriptor for BackgroundInput.BackgroundInput.AXEditReceipt.at : Foundation.Date
+0x100097724	BackgroundInput.BackgroundInput.AXEditReceipt.init(pid: Swift.Int32, window: Swift.Int64, expectedText: Swift.String, insertedText: Swift.String, caret: Swift.Int, caretVerified: Swift.Bool, at: Foundation.Date) -> BackgroundInput.BackgroundInput.AXEditReceipt
+0x100097784	BackgroundInput.BackgroundInput.AXEditReceipt.pid.getter : Swift.Int32
+0x10055b77c	property descriptor for BackgroundInput.BackgroundInput.AXEditReceipt.pid : Swift.Int32
+0x1000977ec	BackgroundInput.BackgroundInput.AXEditReceipt.caret.getter : Swift.Int
+0x10055b77c	property descriptor for BackgroundInput.BackgroundInput.AXEditReceipt.caret : Swift.Int
+0x10009778c	BackgroundInput.BackgroundInput.AXEditReceipt.window.getter : Swift.Int64
+0x10055b77c	property descriptor for BackgroundInput.BackgroundInput.AXEditReceipt.window : Swift.Int64
+0x10009ccbc	type metadata accessor for BackgroundInput.BackgroundInput.AXEditReceipt
+0x1005ab9a0	nominal type descriptor for BackgroundInput.BackgroundInput.AXEditReceipt
+0x100651a20	type metadata for BackgroundInput.BackgroundInput.AXEditReceipt
+0x100087298	BackgroundInput.BackgroundInput.DragEventSpec.delayAfter.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventSpec.delayAfter : Swift.Double
+0x100087288	BackgroundInput.BackgroundInput.DragEventSpec.eventNumber.getter : Swift.Int64
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventSpec.eventNumber : Swift.Int64
+0x1000872b8	static BackgroundInput.BackgroundInput.DragEventSpec.__derived_struct_equals(BackgroundInput.BackgroundInput.DragEventSpec, BackgroundInput.BackgroundInput.DragEventSpec) -> Swift.Bool
+0x1000872a0	BackgroundInput.BackgroundInput.DragEventSpec.init(phase: BackgroundInput.BackgroundInput.DragEventPhase, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, eventNumber: Swift.Int64, pressure: Swift.Double, delayAfter: Swift.Double) -> BackgroundInput.BackgroundInput.DragEventSpec
+0x100087260	BackgroundInput.BackgroundInput.DragEventSpec.phase.getter : BackgroundInput.BackgroundInput.DragEventPhase
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventSpec.phase : BackgroundInput.BackgroundInput.DragEventPhase
+0x100087278	BackgroundInput.BackgroundInput.DragEventSpec.localX.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventSpec.localX : Swift.Double
+0x100087280	BackgroundInput.BackgroundInput.DragEventSpec.localY.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventSpec.localY : Swift.Double
+0x100087268	BackgroundInput.BackgroundInput.DragEventSpec.screenX.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventSpec.screenX : Swift.Double
+0x100087270	BackgroundInput.BackgroundInput.DragEventSpec.screenY.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventSpec.screenY : Swift.Double
+0x100087290	BackgroundInput.BackgroundInput.DragEventSpec.pressure.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventSpec.pressure : Swift.Double
+0x100086fe4	BackgroundInput.BackgroundInput.DragEventSpec.eventType.getter : __C.CGEventType
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventSpec.eventType : __C.CGEventType
+0x100089020	type metadata accessor for BackgroundInput.BackgroundInput.DragEventSpec
+0x1005ab8f8	nominal type descriptor for BackgroundInput.BackgroundInput.DragEventSpec
+0x10061dee0	type metadata for BackgroundInput.BackgroundInput.DragEventSpec
+0x10055b40c	protocol conformance descriptor for BackgroundInput.BackgroundInput.DragEventSpec : Swift.Equatable in BackgroundInput
+0x10007cf60	static BackgroundInput.BackgroundInput.clickDebugLog(Swift.String) -> ()
+0x100086fd4	static BackgroundInput.BackgroundInput.DragEventPhase.__derived_enum_equals(BackgroundInput.BackgroundInput.DragEventPhase, BackgroundInput.BackgroundInput.DragEventPhase) -> Swift.Bool
+0x100087138	BackgroundInput.BackgroundInput.DragEventPhase.hash(into: inout Swift.Hasher) -> ()
+0x10008715c	BackgroundInput.BackgroundInput.DragEventPhase.hashValue.getter : Swift.Int
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.DragEventPhase.hashValue : Swift.Int
+0x100088f34	type metadata accessor for BackgroundInput.BackgroundInput.DragEventPhase
+0x1005ab8dc	nominal type descriptor for BackgroundInput.BackgroundInput.DragEventPhase
+0x10061de68	type metadata for BackgroundInput.BackgroundInput.DragEventPhase
+0x10055b3a4	protocol conformance descriptor for BackgroundInput.BackgroundInput.DragEventPhase : Swift.Hashable in BackgroundInput
+0x10055b3e4	protocol conformance descriptor for BackgroundInput.BackgroundInput.DragEventPhase : Swift.Equatable in BackgroundInput
+0x1000773e4	static BackgroundInput.BackgroundInput.bgChromiumDrag(pid: Swift.Int32, window: Swift.Int64, fromScreenX: Swift.Double, fromScreenY: Swift.Double, fromLocalX: Swift.Double, fromLocalY: Swift.Double, toScreenX: Swift.Double, toScreenY: Swift.Double, toLocalX: Swift.Double, toLocalY: Swift.Double, steps: Swift.Int, via: [BackgroundInput.BackgroundInput.PathPoint], holdMs: Swift.Int?, stepIntervalMs: Swift.Int?) throws -> ()
+0x100086fc8	static BackgroundInput.BackgroundInput.dragEventSpecs(fromScreenX: Swift.Double, fromScreenY: Swift.Double, fromLocalX: Swift.Double, fromLocalY: Swift.Double, toScreenX: Swift.Double, toScreenY: Swift.Double, toLocalX: Swift.Double, toLocalY: Swift.Double, steps: Swift.Int, via: [BackgroundInput.BackgroundInput.PathPoint], hold: Swift.Double?, stepInterval: Swift.Double?) -> [BackgroundInput.BackgroundInput.DragEventSpec]
+0x1000a02ec	BackgroundInput.BackgroundInput.WindowZSnapshot.frontProcess.getter : [Swift.UInt32]?
+0x10055bb9c	property descriptor for BackgroundInput.BackgroundInput.WindowZSnapshot.frontProcess : [Swift.UInt32]?
+0x1000a02e4	BackgroundInput.BackgroundInput.WindowZSnapshot.targetWindows.getter : Swift.Set<Swift.Int64>?
+0x10055bb9c	property descriptor for BackgroundInput.BackgroundInput.WindowZSnapshot.targetWindows : Swift.Set<Swift.Int64>?
+0x1000a030c	static BackgroundInput.BackgroundInput.WindowZSnapshot.__derived_struct_equals(BackgroundInput.BackgroundInput.WindowZSnapshot, BackgroundInput.BackgroundInput.WindowZSnapshot) -> Swift.Bool
+0x1000a02bc	BackgroundInput.BackgroundInput.WindowZSnapshot.above.getter : [BackgroundInput.BackgroundInput.WindowZEntry]
+0x10055bb9c	property descriptor for BackgroundInput.BackgroundInput.WindowZSnapshot.above : [BackgroundInput.BackgroundInput.WindowZEntry]
+0x1000a02f4	BackgroundInput.BackgroundInput.WindowZSnapshot.init(target: Swift.Int64, above: [BackgroundInput.BackgroundInput.WindowZEntry], targetPid: Swift.Int32?, targetWindows: Swift.Set<Swift.Int64>?, frontProcess: [Swift.UInt32]?) -> BackgroundInput.BackgroundInput.WindowZSnapshot
+0x1000a02b4	BackgroundInput.BackgroundInput.WindowZSnapshot.target.getter : Swift.Int64
+0x10055bb9c	property descriptor for BackgroundInput.BackgroundInput.WindowZSnapshot.target : Swift.Int64
+0x1000a02c4	BackgroundInput.BackgroundInput.WindowZSnapshot.targetPid.getter : Swift.Int32?
+0x10055bb9c	property descriptor for BackgroundInput.BackgroundInput.WindowZSnapshot.targetPid : Swift.Int32?
+0x1000a385c	type metadata accessor for BackgroundInput.BackgroundInput.WindowZSnapshot
+0x1005abab8	nominal type descriptor for BackgroundInput.BackgroundInput.WindowZSnapshot
+0x10061e8b8	type metadata for BackgroundInput.BackgroundInput.WindowZSnapshot
+0x10055bb74	protocol conformance descriptor for BackgroundInput.BackgroundInput.WindowZSnapshot : Swift.Equatable in BackgroundInput
+0x100074174	static BackgroundInput.BackgroundInput.bgChromiumClick(pid: Swift.Int32, window: Swift.Int64, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, count: Swift.UInt32, holdMs: Swift.Int?, channelOverride: Swift.String?, forceClickCmd: Swift.Bool, bindPrimerWindow: Swift.Bool, primeAccessibility: Swift.Bool) throws -> ()
+0x1000811d0	static BackgroundInput.BackgroundInput.bgChromiumHover(pid: Swift.Int32, window: Swift.Int64, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double) -> ()
+0x1000898bc	static BackgroundInput.BackgroundInput.isFullyOccluded(window: Swift.Int64) -> Swift.Bool
+0x100089170	static BackgroundInput.BackgroundInput.nextEventNumber() -> Swift.Int64
+0x10006d668	static BackgroundInput.BackgroundInput.primeChromiumAX(Swift.Int32) -> ()
+0x100087028	static BackgroundInput.BackgroundInput.dragHoldInterval() -> Swift.Double
+0x10008702c	static BackgroundInput.BackgroundInput.dragStepInterval() -> Swift.Double
+0x100086f68	static BackgroundInput.BackgroundInput.mouseEventSource(isMenuTracking: Swift.Bool) -> __C.CGEventSourceRef?
+0x1000a9da8	static BackgroundInput.BackgroundInput.axRaiseAllWindows(pid: Swift.Int32) -> ()
+0x1000810bc	static BackgroundInput.BackgroundInput.chordWakeEligible(activateChromium: Swift.Bool, bundleID: Swift.String?, flags: Swift.UInt64, environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x100080fa4	static BackgroundInput.BackgroundInput.clickDownPressure(environment: [Swift.String : Swift.String]) -> Swift.Double
+0x1000891f4	static BackgroundInput.BackgroundInput.clickPressSeconds(holdMs: Swift.Int?) -> Swift.Double
+0x1000774d4	static BackgroundInput.BackgroundInput.dragUsePublicPost(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x10008c1c0	static BackgroundInput.BackgroundInput.keyboardTargetPid(focusedHostPid: Swift.Int32?, appPid: Swift.Int32, keycode: Swift.UInt16, flags: Swift.UInt64, isChromium: Swift.Bool) -> Swift.Int32
+0x10008c1d8	static BackgroundInput.BackgroundInput.keyboardTargetPid(focusedHostPid: Swift.Int32?, appPid: Swift.Int32) -> Swift.Int32
+0x10008c1ec	static BackgroundInput.BackgroundInput.keyboardTargetPid(appPid: Swift.Int32) -> Swift.Int32
+0x1000771ac	BackgroundInput.BackgroundInput.DragWakeComponents.appActivation.unsafeMutableAddressor : BackgroundInput.BackgroundInput.DragWakeComponents
+0x1000775c8	static BackgroundInput.BackgroundInput.DragWakeComponents.appActivation.getter : BackgroundInput.BackgroundInput.DragWakeComponents
+0x10055af90	static BackgroundInput.BackgroundInput.DragWakeComponents.appActivation : BackgroundInput.BackgroundInput.DragWakeComponents
+0x1000775d8	BackgroundInput.BackgroundInput.DragWakeComponents.both.unsafeMutableAddressor : BackgroundInput.BackgroundInput.DragWakeComponents
+0x1000775e4	static BackgroundInput.BackgroundInput.DragWakeComponents.both.getter : BackgroundInput.BackgroundInput.DragWakeComponents
+0x10055afa0	static BackgroundInput.BackgroundInput.DragWakeComponents.both : BackgroundInput.BackgroundInput.DragWakeComponents
+0x1000771b8	BackgroundInput.BackgroundInput.DragWakeComponents.keyFocus.unsafeMutableAddressor : BackgroundInput.BackgroundInput.DragWakeComponents
+0x1000775d0	static BackgroundInput.BackgroundInput.DragWakeComponents.keyFocus.getter : BackgroundInput.BackgroundInput.DragWakeComponents
+0x10055af98	static BackgroundInput.BackgroundInput.DragWakeComponents.keyFocus : BackgroundInput.BackgroundInput.DragWakeComponents
+0x1000775c4	BackgroundInput.BackgroundInput.DragWakeComponents.init(rawValue: Swift.Int) -> BackgroundInput.BackgroundInput.DragWakeComponents
+0x1000775c0	BackgroundInput.BackgroundInput.DragWakeComponents.rawValue.getter : Swift.Int
+0x10055b138	property descriptor for BackgroundInput.BackgroundInput.DragWakeComponents.rawValue : Swift.Int
+0x10007c708	type metadata accessor for BackgroundInput.BackgroundInput.DragWakeComponents
+0x1005ab834	nominal type descriptor for BackgroundInput.BackgroundInput.DragWakeComponents
+0x10061d9a0	type metadata for BackgroundInput.BackgroundInput.DragWakeComponents
+0x10055b0e0	protocol conformance descriptor for BackgroundInput.BackgroundInput.DragWakeComponents : Swift.Equatable in BackgroundInput
+0x10055afe0	protocol conformance descriptor for BackgroundInput.BackgroundInput.DragWakeComponents : Swift.RawRepresentable in BackgroundInput
+0x10055b018	protocol conformance descriptor for BackgroundInput.BackgroundInput.DragWakeComponents : Swift.SetAlgebra in BackgroundInput
+0x10055b108	protocol conformance descriptor for BackgroundInput.BackgroundInput.DragWakeComponents : Swift.ExpressibleByArrayLiteral in BackgroundInput
+0x10055afa8	protocol conformance descriptor for BackgroundInput.BackgroundInput.DragWakeComponents : Swift.OptionSet in BackgroundInput
+0x1000965a8	static BackgroundInput.BackgroundInput.bgScrollNoActivate(pid: Swift.Int32, window: Swift.Int64, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, dy: Swift.Int32, dx: Swift.Int32, pixelDeltas: Swift.Bool) throws -> ()
+0x100076fe0	static BackgroundInput.BackgroundInput.dragWakeComponents(environment: [Swift.String : Swift.String]) -> BackgroundInput.BackgroundInput.DragWakeComponents
+0x10007d0ec	static BackgroundInput.BackgroundInput.isFrameStripLocalY(Swift.Double) -> Swift.Bool
+0x100082e80	static BackgroundInput.BackgroundInput.keyPressEventSteps(flags: Swift.UInt64) -> [BackgroundInput.BackgroundInput.KeyPressStep]
+0x10008c18c	static BackgroundInput.BackgroundInput.soleCefRendererPid(appPid: Swift.Int32) -> Swift.Int32?
+0x1000a0358	static BackgroundInput.BackgroundInput.zOrderWindowsAbove(_: Swift.Int64, in: [BackgroundInput.BackgroundInput.WindowZEntry]) -> [BackgroundInput.BackgroundInput.WindowZEntry]?
+0x10006d56c	BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec.registerObserver.getter : Swift.Bool
+0x10055aee0	property descriptor for BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec.registerObserver : Swift.Bool
+0x10006d574	static BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec.__derived_struct_equals(BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec, BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec) -> Swift.Bool
+0x10006d564	BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec.reassertAccessibilityAttributes.getter : Swift.Bool
+0x10055aee0	property descriptor for BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec.reassertAccessibilityAttributes : Swift.Bool
+0x10006dc78	type metadata accessor for BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec
+0x1005ab7fc	nominal type descriptor for BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec
+0x10061d8b0	type metadata for BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec
+0x10055ae90	protocol conformance descriptor for BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec : Swift.Equatable in BackgroundInput
+0x1000870d4	BackgroundInput.BackgroundInput.ClickHoverEventSpec.delayAfter.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.ClickHoverEventSpec.delayAfter : Swift.Double
+0x1000870cc	BackgroundInput.BackgroundInput.ClickHoverEventSpec.eventNumber.getter : Swift.Int64
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.ClickHoverEventSpec.eventNumber : Swift.Int64
+0x1000870f0	static BackgroundInput.BackgroundInput.ClickHoverEventSpec.__derived_struct_equals(BackgroundInput.BackgroundInput.ClickHoverEventSpec, BackgroundInput.BackgroundInput.ClickHoverEventSpec) -> Swift.Bool
+0x1000870bc	BackgroundInput.BackgroundInput.ClickHoverEventSpec.localX.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.ClickHoverEventSpec.localX : Swift.Double
+0x1000870c4	BackgroundInput.BackgroundInput.ClickHoverEventSpec.localY.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.ClickHoverEventSpec.localY : Swift.Double
+0x1000870dc	BackgroundInput.BackgroundInput.ClickHoverEventSpec.init(screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, eventNumber: Swift.Int64, delayAfter: Swift.Double) -> BackgroundInput.BackgroundInput.ClickHoverEventSpec
+0x1000870ac	BackgroundInput.BackgroundInput.ClickHoverEventSpec.screenX.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.ClickHoverEventSpec.screenX : Swift.Double
+0x1000870b4	BackgroundInput.BackgroundInput.ClickHoverEventSpec.screenY.getter : Swift.Double
+0x10055b434	property descriptor for BackgroundInput.BackgroundInput.ClickHoverEventSpec.screenY : Swift.Double
+0x100088dc4	type metadata accessor for BackgroundInput.BackgroundInput.ClickHoverEventSpec
+0x1005ab8c0	nominal type descriptor for BackgroundInput.BackgroundInput.ClickHoverEventSpec
+0x10061ddc0	type metadata for BackgroundInput.BackgroundInput.ClickHoverEventSpec
+0x10055b37c	protocol conformance descriptor for BackgroundInput.BackgroundInput.ClickHoverEventSpec : Swift.Equatable in BackgroundInput
+0x100077910	static BackgroundInput.BackgroundInput.activeStateProvider.modify : (Swift.Int32) -> Swift.Bool?
+0x10007785c	BackgroundInput.BackgroundInput.activeStateProvider.unsafeMutableAddressor : (Swift.Int32) -> Swift.Bool?
+0x100077868	static BackgroundInput.BackgroundInput.activeStateProvider.getter : (Swift.Int32) -> Swift.Bool?
+0x1006517f8	static BackgroundInput.BackgroundInput.activeStateProvider : (Swift.Int32) -> Swift.Bool?
+0x1000778b8	static BackgroundInput.BackgroundInput.activeStateProvider.setter : (Swift.Int32) -> Swift.Bool?
+0x10006d654	static BackgroundInput.BackgroundInput.chromiumAXPrimeSpec(observerAlreadyRegistered: Swift.Bool) -> BackgroundInput.BackgroundInput.ChromiumAXPrimeSpec
+0x100086ff8	static BackgroundInput.BackgroundInput.dragEventClickState(__C.CGEventType) -> Swift.Int64
+0x10009d6b4	static BackgroundInput.BackgroundInput.focusClickStampsCmd(isPressPhase: Swift.Bool, pid: Swift.Int32, environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x100089278	static BackgroundInput.BackgroundInput.mouseDownUpInterval() -> Swift.Double
+0x100076da0	static BackgroundInput.BackgroundInput.nsFactoryMouseEvent(type: __C.CGEventType, screen: __C.CGPoint, local: __C.CGPoint, window: Swift.Int64, eventNumber: Swift.Int64, clickState: Swift.Int64, factoryWindowNumber: Swift.Int, pid: Swift.Int32, forceClickCmd: Swift.Bool) -> __C.CGEventRef?
+0x100093458	static BackgroundInput.BackgroundInput.resetChromiumWarmup(pid: Swift.Int32) -> ()
+0x1000a04c4	static BackgroundInput.BackgroundInput.zOrderRestoreDelays() -> [Swift.Double]
+0x10007cfa4	BackgroundInput.BackgroundInput.MouseRoutingFieldSet.stampsPrivateRouting.getter : Swift.Bool
+0x10055b1e0	property descriptor for BackgroundInput.BackgroundInput.MouseRoutingFieldSet.stampsPrivateRouting : Swift.Bool
+0x10007cf94	BackgroundInput.BackgroundInput.MouseRoutingFieldSet.stampsTargetPid.getter : Swift.Bool
+0x10055b1e0	property descriptor for BackgroundInput.BackgroundInput.MouseRoutingFieldSet.stampsTargetPid : Swift.Bool
+0x10007cfac	static BackgroundInput.BackgroundInput.MouseRoutingFieldSet.__derived_struct_equals(BackgroundInput.BackgroundInput.MouseRoutingFieldSet, BackgroundInput.BackgroundInput.MouseRoutingFieldSet) -> Swift.Bool
+0x10007cf9c	BackgroundInput.BackgroundInput.MouseRoutingFieldSet.stampsTargetWindowNumber.getter : Swift.Bool
+0x10055b1e0	property descriptor for BackgroundInput.BackgroundInput.MouseRoutingFieldSet.stampsTargetWindowNumber : Swift.Bool
+0x10007fa94	type metadata accessor for BackgroundInput.BackgroundInput.MouseRoutingFieldSet
+0x1005ab888	nominal type descriptor for BackgroundInput.BackgroundInput.MouseRoutingFieldSet
+0x10061dc50	type metadata for BackgroundInput.BackgroundInput.MouseRoutingFieldSet
+0x10055b1b8	protocol conformance descriptor for BackgroundInput.BackgroundInput.MouseRoutingFieldSet : Swift.Equatable in BackgroundInput
+0x10009e144	BackgroundInput.BackgroundInput.NativeFocusEventSpec.delayAfter.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec.delayAfter : Swift.Double
+0x10009e12c	BackgroundInput.BackgroundInput.NativeFocusEventSpec.eventNumber.getter : Swift.Int64
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec.eventNumber : Swift.Int64
+0x10009e13c	BackgroundInput.BackgroundInput.NativeFocusEventSpec.routingSlot.getter : Swift.Int
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec.routingSlot : Swift.Int
+0x10009e16c	static BackgroundInput.BackgroundInput.NativeFocusEventSpec.__derived_struct_equals(BackgroundInput.BackgroundInput.NativeFocusEventSpec, BackgroundInput.BackgroundInput.NativeFocusEventSpec) -> Swift.Bool
+0x10009e14c	BackgroundInput.BackgroundInput.NativeFocusEventSpec.init(phase: BackgroundInput.BackgroundInput.NativeFocusEventPhase, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, eventNumber: Swift.Int64, pressure: Swift.Double, routingSlot: Swift.Int, delayAfter: Swift.Double) -> BackgroundInput.BackgroundInput.NativeFocusEventSpec
+0x10009e104	BackgroundInput.BackgroundInput.NativeFocusEventSpec.phase.getter : BackgroundInput.BackgroundInput.NativeFocusEventPhase
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec.phase : BackgroundInput.BackgroundInput.NativeFocusEventPhase
+0x10009e11c	BackgroundInput.BackgroundInput.NativeFocusEventSpec.localX.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec.localX : Swift.Double
+0x10009e124	BackgroundInput.BackgroundInput.NativeFocusEventSpec.localY.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec.localY : Swift.Double
+0x10009e10c	BackgroundInput.BackgroundInput.NativeFocusEventSpec.screenX.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec.screenX : Swift.Double
+0x10009e114	BackgroundInput.BackgroundInput.NativeFocusEventSpec.screenY.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec.screenY : Swift.Double
+0x10009e134	BackgroundInput.BackgroundInput.NativeFocusEventSpec.pressure.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec.pressure : Swift.Double
+0x10009fef4	type metadata accessor for BackgroundInput.BackgroundInput.NativeFocusEventSpec
+0x1005aba48	nominal type descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec
+0x10061e5e0	type metadata for BackgroundInput.BackgroundInput.NativeFocusEventSpec
+0x10055b9b8	protocol conformance descriptor for BackgroundInput.BackgroundInput.NativeFocusEventSpec : Swift.Equatable in BackgroundInput
+0x100095dcc	BackgroundInput.BackgroundInput.ScrollWheelEventSpec.wheelCount.getter : Swift.UInt32
+0x10055b66c	property descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventSpec.wheelCount : Swift.UInt32
+0x100095dec	static BackgroundInput.BackgroundInput.ScrollWheelEventSpec.__derived_struct_equals(BackgroundInput.BackgroundInput.ScrollWheelEventSpec, BackgroundInput.BackgroundInput.ScrollWheelEventSpec) -> Swift.Bool
+0x100095dc8	BackgroundInput.BackgroundInput.ScrollWheelEventSpec.units.getter : __C.CGScrollEventUnit
+0x10055b66c	property descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventSpec.units : __C.CGScrollEventUnit
+0x100095dd4	BackgroundInput.BackgroundInput.ScrollWheelEventSpec.wheel1.getter : Swift.Int32
+0x10055b66c	property descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventSpec.wheel1 : Swift.Int32
+0x100095ddc	BackgroundInput.BackgroundInput.ScrollWheelEventSpec.wheel2.getter : Swift.Int32
+0x10055b66c	property descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventSpec.wheel2 : Swift.Int32
+0x100095de4	BackgroundInput.BackgroundInput.ScrollWheelEventSpec.wheel3.getter : Swift.Int32
+0x10055b66c	property descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventSpec.wheel3 : Swift.Int32
+0x100096c1c	type metadata accessor for BackgroundInput.BackgroundInput.ScrollWheelEventSpec
+0x1005ab968	nominal type descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventSpec
+0x10061e1d8	type metadata for BackgroundInput.BackgroundInput.ScrollWheelEventSpec
+0x10055b644	protocol conformance descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventSpec : Swift.Equatable in BackgroundInput
+0x100089224	static BackgroundInput.BackgroundInput.actionDownUpInterval() -> Swift.Double
+0x10007d1d8	static BackgroundInput.BackgroundInput.clickDebugLogEnabled.getter : Swift.Bool
+0x100086fbc	static BackgroundInput.BackgroundInput.clickHoverEventSpecs(screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, dwell: Swift.Double?, approach: (x: Swift.Double, y: Swift.Double)?) -> [BackgroundInput.BackgroundInput.ClickHoverEventSpec]
+0x1000978dc	static BackgroundInput.BackgroundInput.consumeAXEditReceipt(pid: Swift.Int32, window: Swift.Int64, maxAge: Swift.Double) -> BackgroundInput.BackgroundInput.AXEditReceipt?
+0x10007cffc	static BackgroundInput.BackgroundInput.mouseRoutingFieldSet(legacyFields: Swift.Bool) -> BackgroundInput.BackgroundInput.MouseRoutingFieldSet
+0x10008a938	static BackgroundInput.BackgroundInput.neverFrontedByPolicy(pid: Swift.Int32) -> Swift.Bool
+0x1000a021c	static BackgroundInput.BackgroundInput.recordZOrderSnapshot(window: Swift.Int64, forced: Swift.Bool, requireDirectPredecessorNonFront: Swift.Bool, trackNewWindowsForPid: Swift.Int32?) -> BackgroundInput.BackgroundInput.WindowZSnapshot?
+0x1000a0374	static BackgroundInput.BackgroundInput.zOrderReplaySequence(recordedAbove: [BackgroundInput.BackgroundInput.WindowZEntry], currentAbove: [BackgroundInput.BackgroundInput.WindowZEntry], frontmostPID: Swift.Int32?) -> [BackgroundInput.BackgroundInput.WindowZEntry]
+0x1000a050c	static BackgroundInput.BackgroundInput.zOrderRestoreEnabled(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x10009e0ac	static BackgroundInput.BackgroundInput.NativeFocusEventPhase.__derived_enum_equals(BackgroundInput.BackgroundInput.NativeFocusEventPhase, BackgroundInput.BackgroundInput.NativeFocusEventPhase) -> Swift.Bool
+0x10009e088	BackgroundInput.BackgroundInput.NativeFocusEventPhase.hash(into: inout Swift.Hasher) -> ()
+0x10009e0bc	BackgroundInput.BackgroundInput.NativeFocusEventPhase.hashValue.getter : Swift.Int
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.NativeFocusEventPhase.hashValue : Swift.Int
+0x10009fdf8	type metadata accessor for BackgroundInput.BackgroundInput.NativeFocusEventPhase
+0x1005aba2c	nominal type descriptor for BackgroundInput.BackgroundInput.NativeFocusEventPhase
+0x10061e568	type metadata for BackgroundInput.BackgroundInput.NativeFocusEventPhase
+0x10055b950	protocol conformance descriptor for BackgroundInput.BackgroundInput.NativeFocusEventPhase : Swift.Hashable in BackgroundInput
+0x10055b990	protocol conformance descriptor for BackgroundInput.BackgroundInput.NativeFocusEventPhase : Swift.Equatable in BackgroundInput
+0x100095cb0	static BackgroundInput.BackgroundInput.ScrollWheelEventShape.__derived_enum_equals(BackgroundInput.BackgroundInput.ScrollWheelEventShape, BackgroundInput.BackgroundInput.ScrollWheelEventShape) -> Swift.Bool
+0x100095c8c	BackgroundInput.BackgroundInput.ScrollWheelEventShape.hash(into: inout Swift.Hasher) -> ()
+0x100095cc0	BackgroundInput.BackgroundInput.ScrollWheelEventShape.hashValue.getter : Swift.Int
+0x10055b66c	property descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventShape.hashValue : Swift.Int
+0x100096bac	type metadata accessor for BackgroundInput.BackgroundInput.ScrollWheelEventShape
+0x1005ab94c	nominal type descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventShape
+0x10061e160	type metadata for BackgroundInput.BackgroundInput.ScrollWheelEventShape
+0x10055b5dc	protocol conformance descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventShape : Swift.Hashable in BackgroundInput
+0x10055b61c	protocol conformance descriptor for BackgroundInput.BackgroundInput.ScrollWheelEventShape : Swift.Equatable in BackgroundInput
+0x100077400	static BackgroundInput.BackgroundInput.dragUseNSEventFactory(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x10008c180	static BackgroundInput.BackgroundInput.focusedElementHostPid(appPid: Swift.Int32) -> Swift.Int32?
+0x10007cf64	BackgroundInput.BackgroundInput.framePressStripHeight.unsafeMutableAddressor : Swift.Double
+0x10007d0e4	static BackgroundInput.BackgroundInput.framePressStripHeight.getter : Swift.Double
+0x10055b1b0	static BackgroundInput.BackgroundInput.framePressStripHeight : Swift.Double
+0x10009e33c	static BackgroundInput.BackgroundInput.nativeFocusEventSpecs(screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, pressSeconds: Swift.Double) -> [BackgroundInput.BackgroundInput.NativeFocusEventSpec]
+0x10009d6b0	static BackgroundInput.BackgroundInput.primerAppliesToTarget(pid: Swift.Int32) -> Swift.Bool
+0x1000a0a74	static BackgroundInput.BackgroundInput.restoreZOrderSnapshot(_: BackgroundInput.BackgroundInput.WindowZSnapshot, forced: Swift.Bool, delays: [Swift.Double]?) -> ()
+0x100097208	static BackgroundInput.BackgroundInput.typeTextModeForTarget(isElectron: Swift.Bool, nativeTextFocusConfirmed: Swift.Bool, environment: [Swift.String : Swift.String]) -> BackgroundInput.BackgroundInput.TypeTextMode
+0x1000898b8	static BackgroundInput.BackgroundInput.windowVisibleFraction(window: Swift.Int64) -> Swift.Double
+0x10006ec8c	static BackgroundInput.BackgroundInput.cefActivationIsLatched(pid: Swift.Int32, window: Swift.Int64) -> Swift.Bool
+0x10009dad4	static BackgroundInput.BackgroundInput.clickRecordWakeEnabled.modify : Swift.Bool
+0x10009d6cc	BackgroundInput.BackgroundInput.clickRecordWakeEnabled.unsafeMutableAddressor : Swift.Bool
+0x10009da9c	static BackgroundInput.BackgroundInput.clickRecordWakeEnabled.getter : Swift.Bool
+0x100699579	static BackgroundInput.BackgroundInput.clickRecordWakeEnabled : Swift.Bool
+0x10009dab8	static BackgroundInput.BackgroundInput.clickRecordWakeEnabled.setter : Swift.Bool
+0x100076f04	static BackgroundInput.BackgroundInput.clickUseNSEventFactory(chromiumInput: Swift.Bool, environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x100087030	static BackgroundInput.BackgroundInput.dragHoverDwellInterval() -> Swift.Double
+0x1000771c4	static BackgroundInput.BackgroundInput.dragWakeSettleInterval(environment: [Swift.String : Swift.String]) -> Swift.Double
+0x10008927c	static BackgroundInput.BackgroundInput.seasonBurstInteraction(pid: Swift.Int32, window: Swift.Int64, windowX: Swift.Double, windowY: Swift.Double, channelOverride: Swift.String?) -> ()
+0x100093680	static BackgroundInput.BackgroundInput.ContextMenuWakeTransfer.__derived_enum_equals(BackgroundInput.BackgroundInput.ContextMenuWakeTransfer, BackgroundInput.BackgroundInput.ContextMenuWakeTransfer) -> Swift.Bool
+0x10009365c	BackgroundInput.BackgroundInput.ContextMenuWakeTransfer.hash(into: inout Swift.Hasher) -> ()
+0x100093690	BackgroundInput.BackgroundInput.ContextMenuWakeTransfer.hashValue.getter : Swift.Int
+0x10055b574	property descriptor for BackgroundInput.BackgroundInput.ContextMenuWakeTransfer.hashValue : Swift.Int
+0x100095bb8	type metadata accessor for BackgroundInput.BackgroundInput.ContextMenuWakeTransfer
+0x1005ab930	nominal type descriptor for BackgroundInput.BackgroundInput.ContextMenuWakeTransfer
+0x10061e090	type metadata for BackgroundInput.BackgroundInput.ContextMenuWakeTransfer
+0x10055b50c	protocol conformance descriptor for BackgroundInput.BackgroundInput.ContextMenuWakeTransfer : Swift.Hashable in BackgroundInput
+0x10055b54c	protocol conformance descriptor for BackgroundInput.BackgroundInput.ContextMenuWakeTransfer : Swift.Equatable in BackgroundInput
+0x10008269c	static BackgroundInput.BackgroundInput.bgPressKeyToApplication(pid: Swift.Int32, keycode: Swift.UInt16, flags: Swift.UInt64) throws -> ()
+0x10006eb68	static BackgroundInput.BackgroundInput.cefClickEnforcerEnabled(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x10009de5c	static BackgroundInput.BackgroundInput.clampedContentTopOffset(measured: Swift.Double) -> Swift.Double
+0x100087070	static BackgroundInput.BackgroundInput.clickHoverDwellInterval() -> Swift.Double
+0x10008706c	static BackgroundInput.BackgroundInput.dragInterpolationPoints(fallback: Swift.Int) -> Swift.Int
+0x10008c3fc	static BackgroundInput.BackgroundInput.isChromiumEditMenuChord(keycode: Swift.UInt16, flags: Swift.UInt64) -> Swift.Bool
+0x100081970	static BackgroundInput.BackgroundInput.restoreFrontIfUnchanged(_: (Swift.UInt32, Swift.UInt32), targetPid: Swift.Int32?) -> ()
+0x100076fdc	static BackgroundInput.BackgroundInput.shouldStampClickCmdFlag(pid: Swift.Int32, environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000adc4c	static BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute.__derived_enum_equals(BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute, BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute) -> Swift.Bool
+0x1000adc28	BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute.hash(into: inout Swift.Hasher) -> ()
+0x1000adc5c	BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute.hashValue.getter : Swift.Int
+0x10055bce4	property descriptor for BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute.hashValue : Swift.Int
+0x1000ae53c	type metadata accessor for BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute
+0x1005abc70	nominal type descriptor for BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute
+0x10061eba0	type metadata for BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute
+0x10055bc7c	protocol conformance descriptor for BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute : Swift.Hashable in BackgroundInput
+0x10055bcbc	protocol conformance descriptor for BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute : Swift.Equatable in BackgroundInput
+0x100086f8c	static BackgroundInput.BackgroundInput.chromiumFamilyHoverDwell(isChromiumFamily: Swift.Bool, environment: [Swift.String : Swift.String]) -> Swift.Double?
+0x100086fa4	static BackgroundInput.BackgroundInput.clickHoverApproachOffset(environment: [Swift.String : Swift.String]) -> (x: Swift.Double, y: Swift.Double)?
+0x100089258	BackgroundInput.BackgroundInput.clickPressDurationMicros.unsafeMutableAddressor : Swift.UInt32
+0x100089264	static BackgroundInput.BackgroundInput.clickPressDurationMicros.getter : Swift.UInt32
+0x10055b474	static BackgroundInput.BackgroundInput.clickPressDurationMicros : Swift.UInt32
+0x10007d108	static BackgroundInput.BackgroundInput.frameStripCmdFlagEnabled(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x10007d018	static BackgroundInput.BackgroundInput.legacyMouseFieldsEnabled(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000aa9c8	BackgroundInput.BackgroundInput.nativeFocusDeliveryRoute.unsafeMutableAddressor : BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute
+0x1000add64	static BackgroundInput.BackgroundInput.nativeFocusDeliveryRoute.getter : BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute
+0x10055bbea	static BackgroundInput.BackgroundInput.nativeFocusDeliveryRoute : BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute
+0x1000aa9b0	static BackgroundInput.BackgroundInput.nativeModalModifierFlags(pressed: Swift.Bool, requestedFlags: Swift.UInt64) -> Swift.UInt64
+0x100082f34	static BackgroundInput.BackgroundInput.pressKeyInPreparedWindow(pid: Swift.Int32, window: Swift.Int64, keycode: Swift.UInt16, flags: Swift.UInt64) throws -> ()
+0x100092fcc	static BackgroundInput.BackgroundInput.shouldSkipChromiumWarmup(lastClick: (pid: Swift.Int32, window: Swift.Int64, at: Foundation.Date)?, pid: Swift.Int32, window: Swift.Int64, now: Foundation.Date, environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x100080e98	static BackgroundInput.BackgroundInput.shouldUsePublicMousePost(button: Swift.String, count: Swift.UInt32) -> Swift.Bool
+0x100081bc0	static BackgroundInput.BackgroundInput.shouldUsePublicMousePost(button: Swift.String) -> Swift.Bool
+0x1000a0118	static BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase.__derived_enum_equals(BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase, BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase) -> Swift.Bool
+0x1000a0120	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase.hash(into: inout Swift.Hasher) -> ()
+0x10009e1c8	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase.hashValue.getter : Swift.Int
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase.hashValue : Swift.Int
+0x1000a0054	type metadata accessor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase
+0x1005aba64	nominal type descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase
+0x10061e698	type metadata for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase
+0x10055b9e0	protocol conformance descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase : Swift.Hashable in BackgroundInput
+0x10055ba20	protocol conformance descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase : Swift.Equatable in BackgroundInput
+0x1000a0114	static BackgroundInput.BackgroundInput.WindowActivationEventMode.__derived_enum_equals(BackgroundInput.BackgroundInput.WindowActivationEventMode, BackgroundInput.BackgroundInput.WindowActivationEventMode) -> Swift.Bool
+0x1000a011c	BackgroundInput.BackgroundInput.WindowActivationEventMode.hash(into: inout Swift.Hasher) -> ()
+0x10009d710	BackgroundInput.BackgroundInput.WindowActivationEventMode.hashValue.getter : Swift.Int
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.WindowActivationEventMode.hashValue : Swift.Int
+0x10009fb0c	type metadata accessor for BackgroundInput.BackgroundInput.WindowActivationEventMode
+0x1005ab9f4	nominal type descriptor for BackgroundInput.BackgroundInput.WindowActivationEventMode
+0x10061e448	type metadata for BackgroundInput.BackgroundInput.WindowActivationEventMode
+0x10055b880	protocol conformance descriptor for BackgroundInput.BackgroundInput.WindowActivationEventMode : Swift.Hashable in BackgroundInput
+0x10055b8c0	protocol conformance descriptor for BackgroundInput.BackgroundInput.WindowActivationEventMode : Swift.Equatable in BackgroundInput
+0x10008926c	static BackgroundInput.BackgroundInput.clickPressDurationSeconds.getter : Swift.Double
+0x10008c228	static BackgroundInput.BackgroundInput.inputRequiresFrontProcess(pid: Swift.Int32) -> Swift.Bool
+0x100091e3c	static BackgroundInput.BackgroundInput.keyboardWakePrimerEnabled(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x10006ec94	static BackgroundInput.BackgroundInput.prepareCEFClickActivation(pid: Swift.Int32, window: Swift.Int64) -> Swift.Bool
+0x100093b14	static BackgroundInput.BackgroundInput.prepareNativeControlClick(pid: Swift.Int32, window: Swift.Int64) -> ()
+0x10006ec90	static BackgroundInput.BackgroundInput.releaseCEFClickActivation(pid: Swift.Int32, window: Swift.Int64) -> ()
+0x100081088	static BackgroundInput.BackgroundInput.shouldTakeMouseFocusLease(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000a04e8	static BackgroundInput.BackgroundInput.webLeftClickRestoreDelays() -> [Swift.Double]
+0x10009da0c	static BackgroundInput.BackgroundInput.windowActivationEventMode.modify : BackgroundInput.BackgroundInput.WindowActivationEventMode
+0x10009d8f8	BackgroundInput.BackgroundInput.windowActivationEventMode.unsafeMutableAddressor : BackgroundInput.BackgroundInput.WindowActivationEventMode
+0x10009d938	static BackgroundInput.BackgroundInput.windowActivationEventMode.getter : BackgroundInput.BackgroundInput.WindowActivationEventMode
+0x100699578	static BackgroundInput.BackgroundInput.windowActivationEventMode : BackgroundInput.BackgroundInput.WindowActivationEventMode
+0x10009d9a0	static BackgroundInput.BackgroundInput.windowActivationEventMode.setter : BackgroundInput.BackgroundInput.WindowActivationEventMode
+0x10009d740	static BackgroundInput.BackgroundInput.WindowActivationEventScene.__derived_enum_equals(BackgroundInput.BackgroundInput.WindowActivationEventScene, BackgroundInput.BackgroundInput.WindowActivationEventScene) -> Swift.Bool
+0x10009d71c	BackgroundInput.BackgroundInput.WindowActivationEventScene.hash(into: inout Swift.Hasher) -> ()
+0x10009d750	BackgroundInput.BackgroundInput.WindowActivationEventScene.hashValue.getter : Swift.Int
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.WindowActivationEventScene.hashValue : Swift.Int
+0x10009fc80	type metadata accessor for BackgroundInput.BackgroundInput.WindowActivationEventScene
+0x1005aba10	nominal type descriptor for BackgroundInput.BackgroundInput.WindowActivationEventScene
+0x10061e4d8	type metadata for BackgroundInput.BackgroundInput.WindowActivationEventScene
+0x10055b8e8	protocol conformance descriptor for BackgroundInput.BackgroundInput.WindowActivationEventScene : Swift.Hashable in BackgroundInput
+0x10055b928	protocol conformance descriptor for BackgroundInput.BackgroundInput.WindowActivationEventScene : Swift.Equatable in BackgroundInput
+0x100082688	static BackgroundInput.BackgroundInput.bgPressKeyInPreparedWindow(pid: Swift.Int32, window: Swift.Int64, keycode: Swift.UInt16, flags: Swift.UInt64, activateChromium: Swift.Bool, prepareBrowserOpenPanel: Swift.Bool) throws -> ()
+0x100096ec0	static BackgroundInput.BackgroundInput.bgTypeTextInPreparedWindow(pid: Swift.Int32, window: Swift.Int64, text: Swift.String, activateChromium: Swift.Bool, axAppendTarget: __C.AXUIElementRef?) throws -> ()
+0x10008106c	static BackgroundInput.BackgroundInput.clickRecordWakeLeaseLinger() -> Swift.Double
+0x100091cc8	static BackgroundInput.BackgroundInput.multiClickWakePrimerNeeded(count: Swift.UInt32, activateChromium: Swift.Bool, pid: Swift.Int32, window: Swift.Int64, environment: [Swift.String : Swift.String], now: Swift.Double) -> Swift.Bool
+0x1000b4f74	static BackgroundInput.BackgroundInput.prepareASCIITextInRenderer(pid: Swift.Int32, window: Swift.Int64, text: Swift.String, mayContinue: () -> Swift.Bool) throws -> () throws -> ()
+0x1000a035c	static BackgroundInput.BackgroundInput.shouldRecordZOrderSnapshot(above: [BackgroundInput.BackgroundInput.WindowZEntry]?, frontmostPID: Swift.Int32?, requireDirectPredecessorNonFront: Swift.Bool) -> Swift.Bool
+0x100081c38	static BackgroundInput.BackgroundInput.shouldUseMenuTrackingClick(windowLayer: Swift.Int) -> Swift.Bool
+0x100082ee4	static BackgroundInput.BackgroundInput.unicodeStringForVirtualKey(_: Swift.UInt16, flags: Swift.UInt64) -> Swift.String?
+0x100097304	static BackgroundInput.BackgroundInput.axAppendWindowBindingAllows(host: Swift.Int64?, window: Swift.Int64) -> Swift.Bool
+0x100094304	static BackgroundInput.BackgroundInput.bgChromiumFocusClickNoRaise(pid: Swift.Int32, window: Swift.Int64, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, pressSeconds: Swift.Double) throws -> ()
+0x1000b7294	static BackgroundInput.BackgroundInput.completeRendererPreparation(pid: Swift.Int32, window: Swift.Int64, windowX: Swift.Double, windowY: Swift.Double) throws -> ()
+0x100091e48	static BackgroundInput.BackgroundInput.multiClickWakePrimerEnabled(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000839c4	static BackgroundInput.BackgroundInput.pressKeyToNativeModalHelper(pid: Swift.Int32, window: Swift.Int64, keycode: Swift.UInt16, flags: Swift.UInt64, characters: Swift.String, routeKeyToWindow: Swift.Bool, sendModifierTransitions: Swift.Bool, attachCharacters: Swift.Bool) throws -> ()
+0x100080f10	static BackgroundInput.BackgroundInput.shouldPostBothForMouseClick(button: Swift.String, count: Swift.UInt32, menuTracking: Swift.Bool) -> Swift.Bool
+0x1000aa9d4	static BackgroundInput.BackgroundInput.withWindowFocusWithoutRaise<A>(pid: Swift.Int32, window: Swift.Int64, _: () throws -> A) throws -> A
+0x10006d5c8	BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec.init(retainPerPID: Swift.Bool, runOnDedicatedThread: Swift.Bool, checkRemoteRegistration: Swift.Bool) -> BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec
+0x10006d5b0	BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec.retainPerPID.getter : Swift.Bool
+0x10055aee0	property descriptor for BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec.retainPerPID : Swift.Bool
+0x10006d5b8	BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec.runOnDedicatedThread.getter : Swift.Bool
+0x10055aee0	property descriptor for BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec.runOnDedicatedThread : Swift.Bool
+0x10006d5ec	static BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec.__derived_struct_equals(BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec, BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec) -> Swift.Bool
+0x10006d5c0	BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec.checkRemoteRegistration.getter : Swift.Bool
+0x10055aee0	property descriptor for BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec.checkRemoteRegistration : Swift.Bool
+0x10006dd94	type metadata accessor for BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec
+0x1005ab818	nominal type descriptor for BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec
+0x10061d930	type metadata for BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec
+0x10055aeb8	protocol conformance descriptor for BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec : Swift.Equatable in BackgroundInput
+0x100071b4c	static BackgroundInput.BackgroundInput.bgMouseClickInPreparedWindow(pid: Swift.Int32, window: Swift.Int64, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, button: Swift.String, count: Swift.UInt32, activateChromium: Swift.Bool, menuTracking: Swift.Bool, sendWindowActivationEvent: Swift.Bool, forceDualDelivery: Swift.Bool, primeBeforeClick: Swift.Bool, webviewEnforcer: Swift.Bool, allowFrontProcessActivation: Swift.Bool, hoverMs: Swift.Int?, holdMs: Swift.Int?, suppressClickCmd: Swift.Bool) throws -> ()
+0x10006d63c	BackgroundInput.BackgroundInput.chromiumObserverLifetimeSpec.unsafeMutableAddressor : BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec
+0x10006d648	static BackgroundInput.BackgroundInput.chromiumObserverLifetimeSpec.getter : BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec
+0x10055ae8a	static BackgroundInput.BackgroundInput.chromiumObserverLifetimeSpec : BackgroundInput.BackgroundInput.ChromiumObserverLifetimeSpec
+0x1000a10d8	static BackgroundInput.BackgroundInput.pointCoveredByOtherAppWindow(x: Swift.Double, y: Swift.Double, appPid: Swift.Int32) -> Swift.Bool
+0x1000b4df8	static BackgroundInput.BackgroundInput.prepareUnicodeTextInRenderer(pid: Swift.Int32, window: Swift.Int64, text: Swift.String, mayContinue: () -> Swift.Bool) throws -> () throws -> ()
+0x1000a10b8	static BackgroundInput.BackgroundInput.shouldRepairFrontAfterReplay(newFrontPID: Swift.Int32?, beforePID: Swift.Int32?, raisePIDs: Swift.Set<Swift.Int32>) -> Swift.Bool
+0x100092fd0	static BackgroundInput.BackgroundInput.wakeColdChromiumGateForClick(pid: Swift.Int32, window: Swift.Int64, windowX: Swift.Double, windowY: Swift.Double, channelOverride: Swift.String?, frameStrip: Swift.Bool) -> ()
+0x10009e2d4	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.delayAfter.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.delayAfter : Swift.Double
+0x10009e2c4	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.eventNumber.getter : Swift.Int64
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.eventNumber : Swift.Int64
+0x10009e2dc	static BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.__derived_struct_equals(BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec, BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec) -> Swift.Bool
+0x10009e29c	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.phase.getter : BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.phase : BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusPhase
+0x10009e2b4	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.localX.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.localX : Swift.Double
+0x10009e2bc	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.localY.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.localY : Swift.Double
+0x10009e2a4	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.screenX.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.screenX : Swift.Double
+0x10009e2ac	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.screenY.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.screenY : Swift.Double
+0x10009e2cc	BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.pressure.getter : Swift.Double
+0x10055ba70	property descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec.pressure : Swift.Double
+0x1000a00fc	type metadata accessor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec
+0x1005aba80	nominal type descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec
+0x10061e710	type metadata for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec
+0x10055ba48	protocol conformance descriptor for BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec : Swift.Equatable in BackgroundInput
+0x100082640	static BackgroundInput.BackgroundInput.backgroundKeyboardEventSource() -> __C.CGEventSourceRef?
+0x10007d104	static BackgroundInput.BackgroundInput.frameStripFullIllusionBundles(environment: [Swift.String : Swift.String]) -> Swift.Set<Swift.String>
+0x10006df40	static BackgroundInput.BackgroundInput.prepareBrowserOpenPanelWindow(pid: Swift.Int32, window: Swift.Int64) throws -> Swift.Bool
+0x10007cf70	static BackgroundInput.BackgroundInput.shouldStampTargetWindowNumber(local: __C.CGPoint) -> Swift.Bool
+0x10009df14	static BackgroundInput.BackgroundInput.suppressWindowActivationEvent.modify : Swift.Bool
+0x10009de84	BackgroundInput.BackgroundInput.suppressWindowActivationEvent.unsafeMutableAddressor : Swift.Bool
+0x10009de90	static BackgroundInput.BackgroundInput.suppressWindowActivationEvent.getter : Swift.Bool
+0x10069957b	static BackgroundInput.BackgroundInput.suppressWindowActivationEvent : Swift.Bool
+0x10009ded0	static BackgroundInput.BackgroundInput.suppressWindowActivationEvent.setter : Swift.Bool
+0x10009397c	static BackgroundInput.BackgroundInput.takePointerWakeForPublicClick(pid: Swift.Int32, window: Swift.Int64) -> ()
+0x1000aa8d4	static BackgroundInput.BackgroundInput.acquireWindowFocusWithoutRaise(pid: Swift.Int32, window: Swift.Int64) -> BackgroundInput.BackgroundWindowFocusLease?
+0x10009d70c	static BackgroundInput.BackgroundInput.chromiumNoRaiseFocusEventSpecs(screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, pressSeconds: Swift.Double, includePrimer: Swift.Bool) -> [BackgroundInput.BackgroundInput.ChromiumNoRaiseFocusEventSpec]
+0x10006dddc	static BackgroundInput.BackgroundInput.validateBrowserOpenPanelWindow(pid: Swift.Int32, window: Swift.Int64) throws -> ()
+0x100081078	static BackgroundInput.BackgroundInput.chromiumOverlayPrimerLocalPoint() -> __C.CGPoint
+0x100093794	static BackgroundInput.BackgroundInput.detachPointerWakeForContextMenu(pid: Swift.Int32, window: Swift.Int64) -> BackgroundInput.BackgroundInput.ContextMenuWakeTransfer
+0x10008c32c	static BackgroundInput.BackgroundInput.keyboardHostPidTargetingEnabled(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000b4828	static BackgroundInput.BackgroundInput.prepareLiteralTabTextInRenderer(pid: Swift.Int32, window: Swift.Int64, text: Swift.String, mayContinue: () -> Swift.Bool, didPostCharacter: (Swift.Int) throws -> ()) throws -> () throws -> ()
+0x10009df54	static BackgroundInput.BackgroundInput.shouldSendWindowActivationEvent(sendActivationEvent: Swift.Bool, scene: BackgroundInput.BackgroundInput.WindowActivationEventScene) -> Swift.Bool
+0x10008bd8c	static BackgroundInput.BackgroundInput.withFrontGatedProcessActivation<A>(pid: Swift.Int32, force: Swift.Bool, _: () throws -> A) throws -> A
+0x100093ecc	static BackgroundInput.BackgroundInput.postOcclusionActivationHandshake(pid: Swift.Int32, window: Swift.Int64, activationPoint: __C.CGPoint?, windowClick: Swift.Bool, frameStrip: Swift.Bool, webContent: Swift.Bool) -> ()
+0x100091e44	static BackgroundInput.BackgroundInput.rendererKeyboardWakePrimerNeeded(pid: Swift.Int32, window: Swift.Int64, environment: [Swift.String : Swift.String], now: Swift.Double) -> Swift.Bool
+0x100080e8c	static BackgroundInput.BackgroundInput.shouldWakeDialogIllusionForClick(button: Swift.String, isChromiumInput: Swift.Bool, isMainContent: Swift.Bool, appPid: Swift.Int32, environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000a0a1c	static BackgroundInput.BackgroundInput.zOrderSnapshotHasNewTargetWindow(_: BackgroundInput.BackgroundInput.WindowZSnapshot, in: [BackgroundInput.BackgroundInput.WindowZEntry]) -> Swift.Bool
+0x1000ada1c	static BackgroundInput.BackgroundInput.backgroundInteractionHoldIsActive(pid: Swift.Int32, window: Swift.Int64) -> Swift.Bool
+0x10009e328	BackgroundInput.BackgroundInput.chromiumNoRaiseFocusDeliveryRoute.unsafeMutableAddressor : BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute
+0x10009e334	static BackgroundInput.BackgroundInput.chromiumNoRaiseFocusDeliveryRoute.getter : BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute
+0x10055b87e	static BackgroundInput.BackgroundInput.chromiumNoRaiseFocusDeliveryRoute : BackgroundInput.BackgroundInput.NativeFocusDeliveryRoute
+0x100081988	static BackgroundInput.BackgroundInput.frontRestoreDelaysAfterMouseClick(activateChromium: Swift.Bool, menuTracking: Swift.Bool) -> [Swift.Double]
+0x100093ed4	static BackgroundInput.BackgroundInput.nativeWindowClickHandshakeEnabled(pid: Swift.Int32, environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x100080e70	static BackgroundInput.BackgroundInput.shouldFocusWindowBeforeMouseClick(activateChromium: Swift.Bool, menuTracking: Swift.Bool, forceDualDelivery: Swift.Bool) -> Swift.Bool
+0x1000adb08	BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.attachCharacters.getter : Swift.Bool
+0x10055bce4	property descriptor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.attachCharacters : Swift.Bool
+0x1000adaf8	BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.routeKeyToWindow.getter : Swift.Bool
+0x10055bce4	property descriptor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.routeKeyToWindow : Swift.Bool
+0x1000adb10	BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.primeClientProxyClick.getter : Swift.Bool
+0x10055bce4	property descriptor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.primeClientProxyClick : Swift.Bool
+0x1000adaf0	BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.activateProcessNoRaise.getter : Swift.Bool
+0x10055bce4	property descriptor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.activateProcessNoRaise : Swift.Bool
+0x1000adb18	static BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.__derived_struct_equals(BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec, BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec) -> Swift.Bool
+0x1000adae0	BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.focusWindowWithoutRaise.getter : Swift.Bool
+0x10055bce4	property descriptor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.focusWindowWithoutRaise : Swift.Bool
+0x1000adb00	BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.sendModifierTransitions.getter : Swift.Bool
+0x10055bce4	property descriptor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.sendModifierTransitions : Swift.Bool
+0x1000adae8	BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.sendWindowActivationEvent.getter : Swift.Bool
+0x10055bce4	property descriptor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec.sendWindowActivationEvent : Swift.Bool
+0x1000ae3c8	type metadata accessor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec
+0x1005abc54	nominal type descriptor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec
+0x10061eaf0	type metadata for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec
+0x10055bc54	protocol conformance descriptor for BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec : Swift.Equatable in BackgroundInput
+0x10009e354	static BackgroundInput.BackgroundInput.bgNativeFocusClickInPreparedWindow(pid: Swift.Int32, window: Swift.Int64, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, sendWindowActivationEvent: Swift.Bool, pressSeconds: Swift.Double) throws -> ()
+0x10006dda4	static BackgroundInput.BackgroundInput.browserOpenPanelPreparationApplies(bundleID: Swift.String?, keycode: Swift.UInt16, flags: Swift.UInt64) -> Swift.Bool
+0x1000adc18	static BackgroundInput.BackgroundInput.nativeModalModifierTransitionCount(sendModifierTransitions: Swift.Bool) -> Swift.Int
+0x1000aa9a0	static BackgroundInput.BackgroundInput.nativeModalShortcutPreparationSpec() -> BackgroundInput.BackgroundInput.NativeModalShortcutPreparationSpec
+0x1000b442c	static BackgroundInput.BackgroundInput.prepareSelectionDeletionInRenderer(pid: Swift.Int32, window: Swift.Int64, mayContinue: () -> Swift.Bool) throws -> () throws -> ()
+0x1000810b8	static BackgroundInput.BackgroundInput.shouldDeliverBrowserCmdChordPublic(bundleID: Swift.String?, environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000810ac	static BackgroundInput.BackgroundInput.shouldSendChromiumHoverBeforeClick(count: Swift.UInt32) -> Swift.Bool
+0x1000aa8d8	static BackgroundInput.BackgroundInput.backgroundInteractionHoldIsSeasoned(pid: Swift.Int32, window: Swift.Int64) -> Swift.Bool
+0x100081890	static BackgroundInput.BackgroundInput.shouldActivateProcessForMouseAction(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000972f4	static BackgroundInput.BackgroundInput.shouldUseSegmentedUnicodeTextEvents(activateChromium: Swift.Bool, text: Swift.String) -> Swift.Bool
+0x100093fa4	static BackgroundInput.BackgroundInput.reenforceActivationHandshakeIfNeeded(pid: Swift.Int32, window: Swift.Int64, isChromiumFamily: Swift.Bool, windowClick: Swift.Bool) -> ()
+0x1000819cc	static BackgroundInput.BackgroundInput.frontRestoreDelaysAfterCoordinateAXPress(isCoordinateClick: Swift.Bool) -> [Swift.Double]
+0x1000972fc	static BackgroundInput.BackgroundInput.shouldAttachUnicodeTextPayloadToKeyEvent(isKeyDown: Swift.Bool) -> Swift.Bool
+0x100080dfc	static BackgroundInput.BackgroundInput.shouldRecordWakeChromiumBeforeMouseClick(activateChromium: Swift.Bool) -> Swift.Bool
+0x100081c44	static BackgroundInput.BackgroundInput.shouldUseChromiumMainWindowUserGestureClick(windowLayer: Swift.Int, isChromiumMainWindow: Swift.Bool, button: Swift.String, count: Swift.UInt32, isChromiumAuxiliaryDialogButton: Swift.Bool) -> Swift.Bool
+0x1000a3870	static BackgroundInput.BackgroundInput.shouldSendWindowActivationEventForMouseAction(environment: [Swift.String : Swift.String]) -> Swift.Bool
+0x1000acc7c	BackgroundInput.BackgroundInput.shouldSendWindowActivationEventForGenericPrimer.unsafeMutableAddressor : Swift.Bool
+0x1000acc88	static BackgroundInput.BackgroundInput.shouldSendWindowActivationEventForGenericPrimer.getter : Swift.Bool
+0x10055bbe9	static BackgroundInput.BackgroundInput.shouldSendWindowActivationEventForGenericPrimer : Swift.Bool
+0x10009e340	BackgroundInput.BackgroundInput.shouldSendWindowActivationEventForNativeFocusClick.unsafeMutableAddressor : Swift.Bool
+0x10009e34c	static BackgroundInput.BackgroundInput.shouldSendWindowActivationEventForNativeFocusClick.getter : Swift.Bool
+0x10055b87f	static BackgroundInput.BackgroundInput.shouldSendWindowActivationEventForNativeFocusClick : Swift.Bool
+0x100076da4	static BackgroundInput.BackgroundInput.bgDrag(pid: Swift.Int32, window: Swift.Int64, fromScreenX: Swift.Double, fromScreenY: Swift.Double, fromLocalX: Swift.Double, fromLocalY: Swift.Double, toScreenX: Swift.Double, toScreenY: Swift.Double, toLocalX: Swift.Double, toLocalY: Swift.Double, steps: Swift.Int, activateChromium: Swift.Bool, via: [BackgroundInput.BackgroundInput.PathPoint], holdMs: Swift.Int?, stepIntervalMs: Swift.Int?) throws -> ()
+0x10008c11c	static BackgroundInput.BackgroundInput.isQtApp(pid: Swift.Int32) -> Swift.Bool
+0x1000a386c	static BackgroundInput.BackgroundInput.axWindow(pid: Swift.Int32, cgWindow: Swift.Int64) -> __C.AXUIElementRef?
+0x100096184	static BackgroundInput.BackgroundInput.bgScroll(pid: Swift.Int32, window: Swift.Int64, screenX: Swift.Double, screenY: Swift.Double, localX: Swift.Double, localY: Swift.Double, dy: Swift.Int32, dx: Swift.Int32, activateChromium: Swift.Bool) throws -> ()
+0x100077988	BackgroundInput.BackgroundInput.PathPoint.local.modify : __C.CGPoint
+0x100077974	BackgroundInput.BackgroundInput.PathPoint.local.getter : __C.CGPoint
+0x10055b138	property descriptor for BackgroundInput.BackgroundInput.PathPoint.local : __C.CGPoint
+0x100077980	BackgroundInput.BackgroundInput.PathPoint.local.setter : __C.CGPoint
+0x10007799c	BackgroundInput.BackgroundInput.PathPoint.init(screen: __C.CGPoint, local: __C.CGPoint) -> BackgroundInput.BackgroundInput.PathPoint
+0x100077960	BackgroundInput.BackgroundInput.PathPoint.screen.modify : __C.CGPoint
+0x100077954	BackgroundInput.BackgroundInput.PathPoint.screen.getter : __C.CGPoint
+0x10055b138	property descriptor for BackgroundInput.BackgroundInput.PathPoint.screen : __C.CGPoint
+0x100077958	BackgroundInput.BackgroundInput.PathPoint.screen.setter : __C.CGPoint
+0x10007c794	type metadata accessor for BackgroundInput.BackgroundInput.PathPoint
+0x1005ab850	nominal type descriptor for BackgroundInput.BackgroundInput.PathPoint
+0x10061da20	type metadata for BackgroundInput.BackgroundInput.PathPoint
+0x1000ae308	type metadata accessor for BackgroundInput.BackgroundInput
+0x1005abc38	nominal type descriptor for BackgroundInput.BackgroundInput
+0x10061ea78	type metadata for BackgroundInput.BackgroundInput
+0x100158560	RRCaptureRuntime.RecordingRuntimeEnvironment.loadFilter.modify : () -> (filter: RecordReplayCore.RecordFilter, error: Swift.String?)
+0x100158500	RRCaptureRuntime.RecordingRuntimeEnvironment.loadFilter.getter : () -> (filter: RecordReplayCore.RecordFilter, error: Swift.String?)
+0x10055f770	property descriptor for RRCaptureRuntime.RecordingRuntimeEnvironment.loadFilter : () -> (filter: RecordReplayCore.RecordFilter, error: Swift.String?)
+0x10015852c	RRCaptureRuntime.RecordingRuntimeEnvironment.loadFilter.setter : () -> (filter: RecordReplayCore.RecordFilter, error: Swift.String?)
+0x1001581e8	RRCaptureRuntime.RecordingRuntimeEnvironment.init(makeCapture: (RecordReplayCore.RecordingService) -> RRCaptureRuntime.RecordingCaptureSession, controls: RRCaptureRuntime.RecordingControls, scheduleLimit: (Swift.Double, () -> ()) -> RRCaptureRuntime.RecordingDeadline, loadFilter: () -> (filter: RecordReplayCore.RecordFilter, error: Swift.String?), validateStart: () throws -> (), acquireLease: (() throws -> RRCaptureRuntime.RecordingRuntimeLease)?, notificationClient: RRCaptureRuntime.RecordingNotificationClient, actionJournal: RRCaptureRuntime.RecordingActionJournal?, recorderPID: Swift.Int32, recorderBundleIdentifier: Swift.String?, log: (Swift.String) -> ()) -> RRCaptureRuntime.RecordingRuntimeEnvironment
+0x10015840c	RRCaptureRuntime.RecordingRuntimeEnvironment.makeCapture.modify : (RecordReplayCore.RecordingService) -> RRCaptureRuntime.RecordingCaptureSession
+0x1001583ac	RRCaptureRuntime.RecordingRuntimeEnvironment.makeCapture.getter : (RecordReplayCore.RecordingService) -> RRCaptureRuntime.RecordingCaptureSession
+0x10055f770	property descriptor for RRCaptureRuntime.RecordingRuntimeEnvironment.makeCapture : (RecordReplayCore.RecordingService) -> RRCaptureRuntime.RecordingCaptureSession
+0x1001583d8	RRCaptureRuntime.RecordingRuntimeEnvironment.makeCapture.setter : (RecordReplayCore.RecordingService) -> RRCaptureRuntime.RecordingCaptureSession
+0x100149fac	static RRCaptureRuntime.RRRecordReplies.ended(_: RecordReplayCore.SessionMeta, service: RecordReplayCore.RecordingService, store: RecordReplayCore.SessionStore) -> RRControlContract.RRRecordReply
+0x100149e78	static RRCaptureRuntime.RRRecordReplies.active(_: RecordReplayCore.SessionMeta, service: RecordReplayCore.RecordingService, store: RecordReplayCore.SessionStore, alreadyActive: Swift.Bool) -> RRControlContract.RRRecordReply
+0x100149f00	static RRCaptureRuntime.RRRecordReplies.status(service: RecordReplayCore.RecordingService, store: RecordReplayCore.SessionStore) -> RRControlContract.RRRecordReply
+0x10014b888	RRCaptureRuntime.RecordingActionJournal.beginSession(meta: RecordReplayCore.SessionMeta, store: RecordReplayCore.SessionStore, filter: RecordReplayCore.RecordFilter, taskID: Foundation.UUID?) throws -> ()
+0x1001e1614	RecordReplayCore.RecordFilter.disposition(for: RecordReplayCore.RecordedEvent) -> RecordReplayCore.RecordDisposition
+0x1001e196c	RecordReplayCore.RecordFilter.disposition(pid: Swift.Int32?, app: RecordReplayCore.EventApp?, window: RecordReplayCore.EventWindow?) -> RecordReplayCore.RecordDisposition
+0x1001e1440	RecordReplayCore.RecordFilter.recorderPID.modify : Swift.Int32?
+0x1001e1410	RecordReplayCore.RecordFilter.recorderPID.getter : Swift.Int32?
+0x100564104	property descriptor for RecordReplayCore.RecordFilter.recorderPID : Swift.Int32?
+0x10017b390	variable initialization expression of RecordReplayCore.RecordFilter.recorderPID : Swift.Int32?
+0x1001e1430	RecordReplayCore.RecordFilter.recorderPID.setter : Swift.Int32?
+0x1001e1d28	static RecordReplayCore.RecordFilter.defaultConfigURL.getter : Foundation.URL
+0x1001e12f8	RecordReplayCore.RecordFilter.recorderBundleID.unsafeMutableAddressor : Swift.String
+0x1001e1304	static RecordReplayCore.RecordFilter.recorderBundleID.getter : Swift.String
+0x100628718	static RecordReplayCore.RecordFilter.recorderBundleID : Swift.String
+0x1001e13d8	RecordReplayCore.RecordFilter.blockedURLDomains.modify : [Swift.String]
+0x1001e13a8	RecordReplayCore.RecordFilter.blockedURLDomains.getter : [Swift.String]
+0x100564104	property descriptor for RecordReplayCore.RecordFilter.blockedURLDomains : [Swift.String]
+0x1001e13b0	RecordReplayCore.RecordFilter.blockedURLDomains.setter : [Swift.String]
+0x1001e1394	RecordReplayCore.RecordFilter.excludedURLDomains.modify : [Swift.String]
+0x1001e1364	RecordReplayCore.RecordFilter.excludedURLDomains.getter : [Swift.String]
+0x100564104	property descriptor for RecordReplayCore.RecordFilter.excludedURLDomains : [Swift.String]
+0x1001e136c	RecordReplayCore.RecordFilter.excludedURLDomains.setter : [Swift.String]
+0x1001e1454	RecordReplayCore.RecordFilter.init(excludedApplications: Swift.Set<Swift.String>, excludedURLDomains: [Swift.String], blockedURLDomains: [Swift.String], excludePrivateBrowsing: Swift.Bool, recorderPID: Swift.Int32?) -> RecordReplayCore.RecordFilter
+0x1001e1350	RecordReplayCore.RecordFilter.excludedApplications.modify : Swift.Set<Swift.String>
+0x1001e1320	RecordReplayCore.RecordFilter.excludedApplications.getter : Swift.Set<Swift.String>
+0x100564104	property descriptor for RecordReplayCore.RecordFilter.excludedApplications : Swift.Set<Swift.String>
+0x1001e1328	RecordReplayCore.RecordFilter.excludedApplications.setter : Swift.Set<Swift.String>
+0x1001e13fc	RecordReplayCore.RecordFilter.excludePrivateBrowsing.modify : Swift.Bool
+0x1001e13ec	RecordReplayCore.RecordFilter.excludePrivateBrowsing.getter : Swift.Bool
+0x100564104	property descriptor for RecordReplayCore.RecordFilter.excludePrivateBrowsing : Swift.Bool
+0x1001e13f4	RecordReplayCore.RecordFilter.excludePrivateBrowsing.setter : Swift.Bool
+0x1001e23b0	static RecordReplayCore.RecordFilter.__derived_struct_equals(RecordReplayCore.RecordFilter, RecordReplayCore.RecordFilter) -> Swift.Bool
+0x1001e1278	RecordReplayCore.RecordFilter.systemExcludedApplications.unsafeMutableAddressor : Swift.Set<Swift.String>
+0x1001e12b8	static RecordReplayCore.RecordFilter.systemExcludedApplications.getter : Swift.Set<Swift.String>
+0x1006997b0	static RecordReplayCore.RecordFilter.systemExcludedApplications : Swift.Set<Swift.String>
+0x1001e2000	static RecordReplayCore.RecordFilter.load(from: Foundation.URL) -> (filter: RecordReplayCore.RecordFilter, error: Swift.String?)
+0x1001e1548	RecordReplayCore.RecordFilter.standard.unsafeMutableAddressor : RecordReplayCore.RecordFilter
+0x1001e1588	static RecordReplayCore.RecordFilter.standard.getter : RecordReplayCore.RecordFilter
+0x1006997b8	static RecordReplayCore.RecordFilter.standard : RecordReplayCore.RecordFilter
+0x1001e3154	type metadata accessor for RecordReplayCore.RecordFilter
+0x1005ae450	nominal type descriptor for RecordReplayCore.RecordFilter
+0x1006288b0	type metadata for RecordReplayCore.RecordFilter
+0x1005640dc	protocol conformance descriptor for RecordReplayCore.RecordFilter : Swift.Equatable in RecordReplayCore
+0x1001b987c	static RecordReplayCore.EventSurface.isKimiWork(bundleIdentifier: Swift.String?) -> Swift.Bool
+0x1001b9918	static RecordReplayCore.EventSurface.isHTTPPageURL(Swift.String?) -> Swift.Bool
+0x1001b97e0	RecordReplayCore.EventSurface.kimiWorkBundleID.unsafeMutableAddressor : Swift.String
+0x1001b97ec	static RecordReplayCore.EventSurface.kimiWorkBundleID.getter : Swift.String
+0x1006278c8	static RecordReplayCore.EventSurface.kimiWorkBundleID : Swift.String
+0x1001b9820	RecordReplayCore.EventSurface.kimiWorkBundleIDs.unsafeMutableAddressor : Swift.Set<Swift.String>
+0x1001b9860	static RecordReplayCore.EventSurface.kimiWorkBundleIDs.getter : Swift.Set<Swift.String>
+0x100699790	static RecordReplayCore.EventSurface.kimiWorkBundleIDs : Swift.Set<Swift.String>
+0x1001b9998	RecordReplayCore.EventSurface.externalBrowserBundleIDs.unsafeMutableAddressor : Swift.Set<Swift.String>
+0x1001b99d8	static RecordReplayCore.EventSurface.externalBrowserBundleIDs.getter : Swift.Set<Swift.String>
+0x100699798	static RecordReplayCore.EventSurface.externalBrowserBundleIDs : Swift.Set<Swift.String>
+0x1001b9a2c	static RecordReplayCore.EventSurface.classify(app: RecordReplayCore.EventApp?, window: RecordReplayCore.EventWindow?) -> RecordReplayCore.EventSurface
+0x1001b9a30	RecordReplayCore.EventSurface.init(rawValue: Swift.String) -> RecordReplayCore.EventSurface?
+0x1001b9a34	RecordReplayCore.EventSurface.rawValue.getter : Swift.String
+0x100562c1c	property descriptor for RecordReplayCore.EventSurface.rawValue : Swift.String
+0x1001ba334	type metadata accessor for RecordReplayCore.EventSurface
+0x1005ae0b4	nominal type descriptor for RecordReplayCore.EventSurface
+0x100627958	type metadata for RecordReplayCore.EventSurface
+0x100562bcc	protocol conformance descriptor for RecordReplayCore.EventSurface : Swift.Encodable in RecordReplayCore
+0x100562b2c	protocol conformance descriptor for RecordReplayCore.EventSurface : Swift.Hashable in RecordReplayCore
+0x100562bf4	protocol conformance descriptor for RecordReplayCore.EventSurface : Swift.Equatable in RecordReplayCore
+0x100562b6c	protocol conformance descriptor for RecordReplayCore.EventSurface : Swift.RawRepresentable in RecordReplayCore
+0x100562ba4	protocol conformance descriptor for RecordReplayCore.EventSurface : Swift.Decodable in RecordReplayCore
+0x1001a48c0	RecordReplayCore.RecordedEvent.init(id: Foundation.UUID, timestampMs: Swift.Int64, kind: RecordReplayCore.EventKind, source: RecordReplayCore.EventSource, target: RecordReplayCore.TargetIdentity?, app: RecordReplayCore.EventApp?, window: RecordReplayCore.EventWindow?, value: Swift.String?, key: Swift.String?, url: Swift.String?, x: Swift.Double?, y: Swift.Double?, ax: RecordReplayCore.AXPayload?, mouseButton: Swift.String?, clickCount: Swift.Int?, keyboardModifiers: [Swift.String]?, noise: Swift.Bool, surface: RecordReplayCore.EventSurface?, secureInput: Swift.Bool?, mouseModifiers: [Swift.String]?, dragDestination: RecordReplayCore.DragEndpoint?, selectedItems: [Swift.String]?, selectedRange: RecordReplayCore.TextRange?, pointerOffset: RecordReplayCore.PointerOffset?, browser: RecordReplayCore.BrowserEvidence?) -> RecordReplayCore.RecordedEvent
+0x1001a8c7c	RecordReplayCore.RecordedEvent.surface.modify : RecordReplayCore.EventSurface?
+0x1001a8c30	RecordReplayCore.RecordedEvent.surface.getter : RecordReplayCore.EventSurface?
+0x10056212c	property descriptor for RecordReplayCore.RecordedEvent.surface : RecordReplayCore.EventSurface?
+0x10017af8c	variable initialization expression of RecordReplayCore.RecordedEvent.surface : RecordReplayCore.EventSurface?
+0x1001a8c50	RecordReplayCore.RecordedEvent.surface.setter : RecordReplayCore.EventSurface?
+0x1001ca348	RecordReplayCore.PersistedEvent.init(schemaVersion: Swift.Int, id: Foundation.UUID, timestamp: Swift.String, kind: RecordReplayCore.EventKind, app: RecordReplayCore.EventApp?, window: RecordReplayCore.EventWindow?, ax: RecordReplayCore.AXPayload?, mouse: RecordReplayCore.PersistedMouse?, keyboard: RecordReplayCore.PersistedKeyboard?, selection: RecordReplayCore.PersistedSelection?, diagnostic: RecordReplayCore.PersistedDiagnostic?, noise: Swift.Bool?, surface: RecordReplayCore.EventSurface?, browser: RecordReplayCore.BrowserEvidence?) -> RecordReplayCore.PersistedEvent
+0x1001ca278	RecordReplayCore.PersistedEvent.surface.modify : RecordReplayCore.EventSurface?
+0x1001ca22c	RecordReplayCore.PersistedEvent.surface.getter : RecordReplayCore.EventSurface?
+0x1005630d8	property descriptor for RecordReplayCore.PersistedEvent.surface : RecordReplayCore.EventSurface?
+0x10017b264	variable initialization expression of RecordReplayCore.PersistedEvent.surface : RecordReplayCore.EventSurface?
+0x1001ca24c	RecordReplayCore.PersistedEvent.surface.setter : RecordReplayCore.EventSurface?
+0x1001f2204	RecordReplayCore.RecordingService.isRecording(sessionID: Swift.String) -> Swift.Bool
+0x1001f2184	RecordReplayCore.RecordingService.isRecording() -> Swift.Bool
+0x1001f0e30	RecordReplayCore.RecordingService.ServiceError.description.getter : Swift.String
+0x100564cd8	property descriptor for RecordReplayCore.RecordingService.ServiceError.description : Swift.String
+0x1001f5734	type metadata accessor for RecordReplayCore.RecordingService.ServiceError
+0x1005ae68c	nominal type descriptor for RecordReplayCore.RecordingService.ServiceError
+0x1006291b0	type metadata for RecordReplayCore.RecordingService.ServiceError
+0x100564c70	protocol conformance descriptor for RecordReplayCore.RecordingService.ServiceError : Swift.Error in RecordReplayCore
+0x100564cb0	protocol conformance descriptor for RecordReplayCore.RecordingService.ServiceError : Swift.CustomStringConvertible in RecordReplayCore
+0x1001f31f0	RecordReplayCore.RecordingService.eventCount(sessionID: Swift.String, taskOnly: Swift.Bool) -> Swift.Int
+0x1001f1f48	RecordReplayCore.RecordingService.disposition(pid: Swift.Int32?, app: RecordReplayCore.EventApp?, window: RecordReplayCore.EventWindow?) -> RecordReplayCore.RecordDisposition
+0x10017b610	variable initialization expression of RecordReplayCore.RecordingService.(sessionLock in _D383ABAD915A6D0BD6A73B7AC6715A26) : RecordReplayCore.SessionLock?
+0x10017b618	variable initialization expression of RecordReplayCore.RecordingService.(endedEventCount in _D383ABAD915A6D0BD6A73B7AC6715A26) : (sessionID: Swift.String, count: Swift.Int)?
+0x10017b6b4	variable initialization expression of RecordReplayCore.RecordingService.(suppressedCounts in _D383ABAD915A6D0BD6A73B7AC6715A26) : [RecordReplayCore.SuppressionReason : Swift.Int]
+0x1001f2084	RecordReplayCore.RecordingService.suppressedEventCount(for: RecordReplayCore.SessionMeta) -> Swift.Int?
+0x1001f34f0	RecordReplayCore.RecordingService.recoverInterruptedSessions(taskOnly: Swift.Bool) -> [RecordReplayCore.SessionMeta]
+0x10017b5ec	variable initialization expression of RecordReplayCore.RecordingService.(lock in _D383ABAD915A6D0BD6A73B7AC6715A26) : __C.NSLock
+0x1001f0f08	RecordReplayCore.RecordingService.meta.getter : RecordReplayCore.SessionMeta?
+0x100564cd8	property descriptor for RecordReplayCore.RecordingService.meta : RecordReplayCore.SessionMeta?
+0x100564ce0	direct field offset for RecordReplayCore.RecordingService.meta : RecordReplayCore.SessionMeta?
+0x10017b5cc	variable initialization expression of RecordReplayCore.RecordingService.meta : RecordReplayCore.SessionMeta?
+0x1001f22f0	RecordReplayCore.RecordingService.stop(reason: RecordReplayCore.RecordingEndReason) throws -> RecordReplayCore.SessionMeta
+0x1001f11f0	RecordReplayCore.RecordingService.start(filter: RecordReplayCore.RecordFilter, taskOnly: Swift.Bool) throws -> RecordReplayCore.SessionMeta
+0x1001f1084	RecordReplayCore.RecordingService.__allocating_init(store: RecordReplayCore.SessionStore) -> RecordReplayCore.RecordingService
+0x1005ae684	method descriptor for RecordReplayCore.RecordingService.__allocating_init(store: RecordReplayCore.SessionStore) -> RecordReplayCore.RecordingService
+0x1001f10c0	RecordReplayCore.RecordingService.init(store: RecordReplayCore.SessionStore) -> RecordReplayCore.RecordingService
+0x1001f0ffc	RecordReplayCore.RecordingService.filter.getter : RecordReplayCore.RecordFilter
+0x100564cd8	property descriptor for RecordReplayCore.RecordingService.filter : RecordReplayCore.RecordFilter
+0x1006997e8	direct field offset for RecordReplayCore.RecordingService.filter : RecordReplayCore.RecordFilter
+0x10017b628	variable initialization expression of RecordReplayCore.RecordingService.filter : RecordReplayCore.RecordFilter
+0x1001f1c14	RecordReplayCore.RecordingService.ingest(_: RecordReplayCore.RecordedEvent, expectedSessionID: Swift.String?) -> RecordReplayCore.NormalizerDecision?
+0x1001f2fec	RecordReplayCore.RecordingService.latest() -> RecordReplayCore.SessionMeta?
+0x1001f0fc8	RecordReplayCore.RecordingService.pipeline.getter : RecordReplayCore.RecordingPipeline?
+0x100564cd8	property descriptor for RecordReplayCore.RecordingService.pipeline : RecordReplayCore.RecordingPipeline?
+0x100564ce8	direct field offset for RecordReplayCore.RecordingService.pipeline : RecordReplayCore.RecordingPipeline?
+0x10017b5e4	variable initialization expression of RecordReplayCore.RecordingService.pipeline : RecordReplayCore.RecordingPipeline?
+0x1001f54c4	type metadata accessor for RecordReplayCore.RecordingService
+0x10065b540	metaclass for RecordReplayCore.RecordingService
+0x1005ae644	nominal type descriptor for RecordReplayCore.RecordingService
+0x10065b590	type metadata for RecordReplayCore.RecordingService
+0x1001f4018	RecordReplayCore.RecordingService.__deallocating_deinit
+0x1001f3f3c	RecordReplayCore.RecordingService.deinit
+0x1001efbbc	RecordReplayCore.RecordingPipeline.normalizer.getter : RecordReplayCore.EventNormalizer
+0x100564c20	property descriptor for RecordReplayCore.RecordingPipeline.normalizer : RecordReplayCore.EventNormalizer
+0x100564c28	direct field offset for RecordReplayCore.RecordingPipeline.normalizer : RecordReplayCore.EventNormalizer
+0x1001efdd4	RecordReplayCore.RecordingPipeline.__allocating_init(store: RecordReplayCore.JSONLStore, options: RecordReplayCore.NormalizerOptions) -> RecordReplayCore.RecordingPipeline
+0x1005ae63c	method descriptor for RecordReplayCore.RecordingPipeline.__allocating_init(store: RecordReplayCore.JSONLStore, options: RecordReplayCore.NormalizerOptions) -> RecordReplayCore.RecordingPipeline
+0x1001efeb0	RecordReplayCore.RecordingPipeline.init(store: RecordReplayCore.JSONLStore, options: RecordReplayCore.NormalizerOptions) -> RecordReplayCore.RecordingPipeline
+0x1001efda8	RecordReplayCore.RecordingPipeline.store.getter : RecordReplayCore.JSONLStore
+0x100564c20	property descriptor for RecordReplayCore.RecordingPipeline.store : RecordReplayCore.JSONLStore
+0x1006997e0	direct field offset for RecordReplayCore.RecordingPipeline.store : RecordReplayCore.JSONLStore
+0x1001eff68	RecordReplayCore.RecordingPipeline.ingest(RecordReplayCore.RecordedEvent) -> RecordReplayCore.NormalizerDecision
+0x10017b5c0	variable initialization expression of RecordReplayCore.RecordingPipeline.(lineEnds in _9A99F2F8E574467622AAEFCB6F65E2C1) : [Swift.UInt64]
+0x1001f095c	type metadata accessor for RecordReplayCore.RecordingPipeline
+0x10065b450	metaclass for RecordReplayCore.RecordingPipeline
+0x1005ae5fc	nominal type descriptor for RecordReplayCore.RecordingPipeline
+0x10065b4a0	type metadata for RecordReplayCore.RecordingPipeline
+0x1001f0730	RecordReplayCore.RecordingPipeline.__deallocating_deinit
+0x1001f06b4	RecordReplayCore.RecordingPipeline.deinit
+0x1000c2e58	InstallationIdentity.CUInstallation.socketPath(home: Swift.String) -> Swift.String
+0x1000c2854	InstallationIdentity.CUInstallation.displayName.getter : Swift.String
+0x10055c294	property descriptor for InstallationIdentity.CUInstallation.displayName : Swift.String
+0x1000c2920	InstallationIdentity.CUInstallation.serviceName.getter : Swift.String
+0x10055c294	property descriptor for InstallationIdentity.CUInstallation.serviceName : Swift.String
+0x1000c2894	InstallationIdentity.CUInstallation.mcpServerName.getter : Swift.String
+0x10055c294	property descriptor for InstallationIdentity.CUInstallation.mcpServerName : Swift.String
+0x1000c2cdc	InstallationIdentity.CUInstallation.stateDirectory(home: Swift.String) -> Swift.String
+0x1000c2600	InstallationIdentity.CUInstallation.init(bundleIdentifier: Swift.String?) -> InstallationIdentity.CUInstallation
+0x1000c2938	InstallationIdentity.CUInstallation.servicePlistName.getter : Swift.String
+0x10055c294	property descriptor for InstallationIdentity.CUInstallation.servicePlistName : Swift.String
+0x1000c2bd4	InstallationIdentity.CUInstallation.supportDirectory(home: Swift.String) -> Swift.String
+0x1000c2aa8	InstallationIdentity.CUInstallation.overlaySocketPath(uid: Swift.UInt32) -> Swift.String
+0x1000c2bc8	InstallationIdentity.CUInstallation.allowsReleaseUpgrade.getter : Swift.Bool
+0x10055c294	property descriptor for InstallationIdentity.CUInstallation.allowsReleaseUpgrade : Swift.Bool
+0x1000c28d8	InstallationIdentity.CUInstallation.codeactMCPServerName.getter : Swift.String
+0x10055c294	property descriptor for InstallationIdentity.CUInstallation.codeactMCPServerName : Swift.String
+0x1000c2844	static InstallationIdentity.CUInstallation.__derived_enum_equals(InstallationIdentity.CUInstallation, InstallationIdentity.CUInstallation) -> Swift.Bool
+0x1000c29f8	InstallationIdentity.CUInstallation.controlPanelNotification.getter : Swift.String
+0x10055c294	property descriptor for InstallationIdentity.CUInstallation.controlPanelNotification : Swift.String
+0x1000c2fb8	InstallationIdentity.CUInstallation.hash(into: inout Swift.Hasher) -> ()
+0x1000c2da4	InstallationIdentity.CUInstallation.appPath(home: Swift.String) -> Swift.String
+0x1000c2784	InstallationIdentity.CUInstallation.current.unsafeMutableAddressor : InstallationIdentity.CUInstallation
+0x1000c27c4	static InstallationIdentity.CUInstallation.current.getter : InstallationIdentity.CUInstallation
+0x100699598	static InstallationIdentity.CUInstallation.current : InstallationIdentity.CUInstallation
+0x1000c2804	InstallationIdentity.CUInstallation.bundleID.getter : Swift.String
+0x10055c294	property descriptor for InstallationIdentity.CUInstallation.bundleID : Swift.String
+0x1000c2fdc	InstallationIdentity.CUInstallation.hashValue.getter : Swift.Int
+0x10055c294	property descriptor for InstallationIdentity.CUInstallation.hashValue : Swift.Int
+0x1000c2e6c	InstallationIdentity.CUInstallation.tokenPath(home: Swift.String) -> Swift.String
+0x1000c3290	type metadata accessor for InstallationIdentity.CUInstallation
+0x1005abeac	nominal type descriptor for InstallationIdentity.CUInstallation
+0x10061f540	type metadata for InstallationIdentity.CUInstallation
+0x10055c22c	protocol conformance descriptor for InstallationIdentity.CUInstallation : Swift.Hashable in InstallationIdentity
+0x10055c26c	protocol conformance descriptor for InstallationIdentity.CUInstallation : Swift.Equatable in InstallationIdentity
+0x1000c3b60	static InstallationIdentity.DesktopAccessSettings.setEnabled(_: Swift.Bool, at: Foundation.URL) throws -> ()
+0x1000c3910	static InstallationIdentity.DesktopAccessSettings.url.getter : Foundation.URL
+0x1000c3b5c	static InstallationIdentity.DesktopAccessSettings.read(from: Foundation.URL) -> Swift.Bool
+0x1000c3ad8	static InstallationIdentity.DesktopAccessSettings.enabled.getter : Swift.Bool
+0x1000c55b0	type metadata accessor for InstallationIdentity.DesktopAccessSettings
+0x1005abec8	nominal type descriptor for InstallationIdentity.DesktopAccessSettings
+0x10061f598	type metadata for InstallationIdentity.DesktopAccessSettings
+0x10005cf44	AXTree.AxSnapshot.renderAppState(bundleID: Swift.String?, windowTitle: Swift.String?, mapping: AXTree.ImageMapping?, screenshotAvailable: Swift.Bool, preferNativeSheet: Swift.Bool, view: AXTree.AXObservationView, onNodeLine: ((Swift.Int, Swift.String) -> ())?) -> Swift.String
+0x10005fb98	AXTree.AxSnapshot.renderNodePage(offset: Swift.Int, limit: Swift.Int, onNodeLine: ((Swift.Int, Swift.String) -> ())?) -> Swift.String
+0x100438fc8	static SkyLight.SkyLight.processPSN(pid: Swift.Int32) -> (Swift.UInt32, Swift.UInt32)?
+0x1004393f8	static SkyLight.SkyLight.focusWindow(pid: Swift.Int32, window: Swift.UInt32) -> Swift.Bool
+0x100438e64	static SkyLight.SkyLight.getFrontPID() -> Swift.Int32?
+0x100438e4c	static SkyLight.SkyLight.getFrontPSN() -> (Swift.UInt32, Swift.UInt32)?
+0x10043892c	static SkyLight.SkyLight.isAvailable() -> Swift.Bool
+0x100439388	static SkyLight.SkyLight.defocusWindow(pid: Swift.Int32, window: Swift.UInt32) -> Swift.Bool
+0x100438468	static SkyLight.SkyLight.focusDebugLog(Swift.String) -> ()
+0x1004392f4	SkyLight.SkyLight.keepTargetKey.unsafeMutableAddressor : Swift.Bool
+0x100439334	static SkyLight.SkyLight.keepTargetKey.getter : Swift.Bool
+0x1006999a9	static SkyLight.SkyLight.keepTargetKey : Swift.Bool
+0x100438b8c	static SkyLight.SkyLight.postEventToPid(Swift.Int32, __C.CGEventRef) -> Swift.Bool
+0x100438a10	static SkyLight.SkyLight.primeConnection() -> ()
+0x100438c24	static SkyLight.SkyLight.setIntegerField(_: __C.CGEventRef, field: Swift.UInt32, value: Swift.Int64) -> Swift.Bool
+0x100438cc4	static SkyLight.SkyLight.setWindowLocation(__C.CGEventRef, __C.CGPoint) -> Swift.Bool
+0x100439524	static SkyLight.SkyLight.bringToFrontRaising(pid: Swift.Int32) -> Swift.Bool
+0x100439190	SkyLight.SkyLight.frontDefocusOnFocus.unsafeMutableAddressor : Swift.Bool
+0x1004391d0	static SkyLight.SkyLight.frontDefocusOnFocus.getter : Swift.Bool
+0x1006999a8	static SkyLight.SkyLight.frontDefocusOnFocus : Swift.Bool
+0x100439520	static SkyLight.SkyLight.restoreFrontNoWindows(_: (Swift.UInt32, Swift.UInt32), caller: Swift.String) -> Swift.Bool
+0x100439098	static SkyLight.SkyLight.activateProcessNoRaise(pid: Swift.Int32, caller: Swift.String) -> Swift.Bool
+0x100439400	static SkyLight.SkyLight.focusWindowWithoutRaise(pid: Swift.Int32, window: Swift.UInt32) -> Swift.Bool
+0x100438a38	static SkyLight.SkyLight.windowLocationAvailable() -> Swift.Bool
+0x1004389a4	static SkyLight.SkyLight.releaseTemporaryKeyFocus(id: Swift.UInt32) -> Swift.Bool
+0x100438948	static SkyLight.SkyLight.canReleaseTemporaryKeyFocus.getter : Swift.Bool
+0x10043a5fc	type metadata accessor for SkyLight.SkyLight
+0x1005b14bc	nominal type descriptor for SkyLight.SkyLight
+0x100635148	type metadata for SkyLight.SkyLight
+0x1000ca1bc	MCPServer.runMCPServer(recordingTaskID: Foundation.UUID?, agentNotice: @Sendable () -> Swift.String?) -> Swift.Never
+0x1000c7de8	MCPServer.RPCMessage.id.modify : MCPServer.RPCID?
+0x1000c7d64	MCPServer.RPCMessage.id.getter : MCPServer.RPCID?
+0x10055c7d0	property descriptor for MCPServer.RPCMessage.id : MCPServer.RPCID?
+0x1000c7d54	variable initialization expression of MCPServer.RPCMessage.id : MCPServer.RPCID?
+0x1000c7da8	MCPServer.RPCMessage.id.setter : MCPServer.RPCID?
+0x1000c7e5c	MCPServer.RPCMessage.method.modify : Swift.String
+0x1000c7dfc	MCPServer.RPCMessage.method.getter : Swift.String
+0x10055c7d0	property descriptor for MCPServer.RPCMessage.method : Swift.String
+0x1000c7e28	MCPServer.RPCMessage.method.setter : Swift.String
+0x1000c7ea0	MCPServer.RPCMessage.params.modify : [Swift.String : Any]
+0x1000c7e70	MCPServer.RPCMessage.params.getter : [Swift.String : Any]
+0x10055c7d0	property descriptor for MCPServer.RPCMessage.params : [Swift.String : Any]
+0x1000c7e78	MCPServer.RPCMessage.params.setter : [Swift.String : Any]
+0x1000c9b7c	type metadata accessor for MCPServer.RPCMessage
+0x1005ac008	nominal type descriptor for MCPServer.RPCMessage
+0x10061fc28	type metadata for MCPServer.RPCMessage
+0x1000c8144	MCPServer.RPCErrorCode.parseError.unsafeMutableAddressor : Swift.Int
+0x1000c8150	static MCPServer.RPCErrorCode.parseError.getter : Swift.Int
+0x10055c6f0	static MCPServer.RPCErrorCode.parseError : Swift.Int
+0x1000c8194	MCPServer.RPCErrorCode.internalError.unsafeMutableAddressor : Swift.Int
+0x1000c81a0	static MCPServer.RPCErrorCode.internalError.getter : Swift.Int
+0x10055c710	static MCPServer.RPCErrorCode.internalError : Swift.Int
+0x1000c8180	MCPServer.RPCErrorCode.invalidParams.unsafeMutableAddressor : Swift.Int
+0x1000c818c	static MCPServer.RPCErrorCode.invalidParams.getter : Swift.Int
+0x10055c708	static MCPServer.RPCErrorCode.invalidParams : Swift.Int
+0x1000c8158	MCPServer.RPCErrorCode.invalidRequest.unsafeMutableAddressor : Swift.Int
+0x1000c8164	static MCPServer.RPCErrorCode.invalidRequest.getter : Swift.Int
+0x10055c6f8	static MCPServer.RPCErrorCode.invalidRequest : Swift.Int
+0x1000c816c	MCPServer.RPCErrorCode.methodNotFound.unsafeMutableAddressor : Swift.Int
+0x1000c8178	static MCPServer.RPCErrorCode.methodNotFound.getter : Swift.Int
+0x10055c700	static MCPServer.RPCErrorCode.methodNotFound : Swift.Int
+0x1000c9dac	type metadata accessor for MCPServer.RPCErrorCode
+0x1005ac040	nominal type descriptor for MCPServer.RPCErrorCode
+0x10061fce0	type metadata for MCPServer.RPCErrorCode
+0x1000c8220	MCPServer.parseRPCStrict(Swift.String) -> Swift.Result<MCPServer.RPCMessage, MCPServer.RPCProtocolError>
+0x1000c7fe4	MCPServer.RPCProtocolError.description.getter : Swift.String
+0x10055c7d0	property descriptor for MCPServer.RPCProtocolError.description : Swift.String
+0x1000c8068	static MCPServer.RPCProtocolError.__derived_struct_equals(MCPServer.RPCProtocolError, MCPServer.RPCProtocolError) -> Swift.Bool
+0x1000c7f38	MCPServer.RPCProtocolError.id.modify : MCPServer.RPCID
+0x1000c7eb4	MCPServer.RPCProtocolError.id.getter : MCPServer.RPCID
+0x10055c7d0	property descriptor for MCPServer.RPCProtocolError.id : MCPServer.RPCID
+0x1000c7ef8	MCPServer.RPCProtocolError.id.setter : MCPServer.RPCID
+0x1000c7f5c	MCPServer.RPCProtocolError.code.modify : Swift.Int
+0x1000c7f4c	MCPServer.RPCProtocolError.code.getter : Swift.Int
+0x10055c7d0	property descriptor for MCPServer.RPCProtocolError.code : Swift.Int
+0x1000c7f54	MCPServer.RPCProtocolError.code.setter : Swift.Int
+0x1000c7fd0	MCPServer.RPCProtocolError.message.modify : Swift.String
+0x1000c7f70	MCPServer.RPCProtocolError.message.getter : Swift.String
+0x10055c7d0	property descriptor for MCPServer.RPCProtocolError.message : Swift.String
+0x1000c7f9c	MCPServer.RPCProtocolError.message.setter : Swift.String
+0x1000c9d9c	type metadata accessor for MCPServer.RPCProtocolError
+0x1005ac024	nominal type descriptor for MCPServer.RPCProtocolError
+0x10061fcb0	type metadata for MCPServer.RPCProtocolError
+0x10055c780	protocol conformance descriptor for MCPServer.RPCProtocolError : Swift.Equatable in MCPServer
+0x10055c740	protocol conformance descriptor for MCPServer.RPCProtocolError : Swift.Error in MCPServer
+0x10055c7a8	protocol conformance descriptor for MCPServer.RPCProtocolError : Swift.CustomStringConvertible in MCPServer
+0x1000c7d34	static MCPServer.RPCID.__derived_enum_equals(MCPServer.RPCID, MCPServer.RPCID) -> Swift.Bool
+0x1000c9820	type metadata accessor for MCPServer.RPCID
+0x1005abfec	nominal type descriptor for MCPServer.RPCID
+0x10061fbb0	type metadata for MCPServer.RPCID
+0x10055c718	protocol conformance descriptor for MCPServer.RPCID : Swift.Equatable in MCPServer
+0x1000c81a8	MCPServer.parseRPC(Swift.String) -> MCPServer.RPCMessage?
+0x1000c8fb0	MCPServer.rpcError(id: MCPServer.RPCID, code: Swift.Int, message: Swift.String) -> Swift.String
+0x1000c8a40	MCPServer.rpcResult(id: MCPServer.RPCID, result: Any) -> Swift.String
+0x10043bb80	Telemetry.URLSessionTelemetryTransport.send(_: Foundation.URLRequest, completion: @Sendable (Swift.Error?) -> ()) -> ()
+0x10043bb7c	Telemetry.URLSessionTelemetryTransport.init(session: __C.NSURLSession) -> Telemetry.URLSessionTelemetryTransport
+0x10056ed48	protocol conformance descriptor for Telemetry.URLSessionTelemetryTransport : Telemetry.TelemetryTransport in Telemetry
+0x100635270	protocol witness table for Telemetry.URLSessionTelemetryTransport : Telemetry.TelemetryTransport in Telemetry
+0x1004404e0	type metadata accessor for Telemetry.URLSessionTelemetryTransport
+0x1005b158c	nominal type descriptor for Telemetry.URLSessionTelemetryTransport
+0x1006353a8	type metadata for Telemetry.URLSessionTelemetryTransport
+0x10043c794	Telemetry.TelemetrySender.makeRequest(event: Telemetry.TelemetryEvent) throws -> Foundation.URLRequest
+0x10043c080	Telemetry.TelemetrySender.configuration.getter : Telemetry.TelemetryConfiguration
+0x10056ed58	property descriptor for Telemetry.TelemetrySender.configuration : Telemetry.TelemetryConfiguration
+0x1006999d0	direct field offset for Telemetry.TelemetrySender.configuration : Telemetry.TelemetryConfiguration
+0x10043c094	variable initialization expression of Telemetry.TelemetrySender.(queue in _6B15D47FD8C0CD59F70BCBD629797533) : __C.OS_dispatch_queue
+0x10043c404	Telemetry.TelemetrySender.enqueue(Telemetry.TelemetryEvent) -> ()
+0x10043c248	Telemetry.TelemetrySender.__allocating_init(identity: Swift.String, metadata: Telemetry.TelemetryMetadata, configuration: Telemetry.TelemetryConfiguration, transport: Telemetry.TelemetryTransport) -> Telemetry.TelemetrySender
+0x1005b15e8	method descriptor for Telemetry.TelemetrySender.__allocating_init(identity: Swift.String, metadata: Telemetry.TelemetryMetadata, configuration: Telemetry.TelemetryConfiguration, transport: Telemetry.TelemetryTransport) -> Telemetry.TelemetrySender
+0x10043c330	Telemetry.TelemetrySender.init(identity: Swift.String, metadata: Telemetry.TelemetryMetadata, configuration: Telemetry.TelemetryConfiguration, transport: Telemetry.TelemetryTransport) -> Telemetry.TelemetrySender
+0x10043c048	Telemetry.TelemetrySender.identity.getter : Swift.String
+0x10056ed58	property descriptor for Telemetry.TelemetrySender.identity : Swift.String
+0x10056ee20	direct field offset for Telemetry.TelemetrySender.identity : Swift.String
+0x10043c074	Telemetry.TelemetrySender.metadata.getter : Telemetry.TelemetryMetadata
+0x10056ed58	property descriptor for Telemetry.TelemetrySender.metadata : Telemetry.TelemetryMetadata
+0x10056ee28	direct field offset for Telemetry.TelemetrySender.metadata : Telemetry.TelemetryMetadata
+0x10043f818	type metadata accessor for Telemetry.TelemetrySender
+0x100665a60	metaclass for Telemetry.TelemetrySender
+0x1005b15a8	nominal type descriptor for Telemetry.TelemetrySender
+0x100665aa0	type metadata for Telemetry.TelemetrySender
+0x10043d4fc	Telemetry.TelemetrySender.__deallocating_deinit
+0x10043d46c	Telemetry.TelemetrySender.deinit
+0x10043d6d8	variable initialization expression of Telemetry.Telemetry.(sender in _6B15D47FD8C0CD59F70BCBD629797533) : Telemetry.TelemetrySender?
+0x10064dc28	OBJC_CLASS_$_ServiceIPC.ServiceHandler
+0x10064dd00	OBJC_CLASS_$_ServiceIPC.ServiceListenerDelegate
+0x10064d2e8	OBJC_CLASS_$_RRServiceIPC.RRServiceHandler
+0x10064d3a8	OBJC_CLASS_$_RRServiceIPC.ServiceListenerDelegate
+0x1006644f0	OBJC_METACLASS_$_ServiceIPC.ServiceHandler
+0x1006645e8	OBJC_METACLASS_$_ServiceIPC.ServiceListenerDelegate
+0x100658238	OBJC_METACLASS_$_RRServiceIPC.RRServiceHandler
+0x100658348	OBJC_METACLASS_$_RRServiceIPC.ServiceListenerDelegate

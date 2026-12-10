@@ -1,0 +1,203 @@
+{
+  "protocol": "KimiCU-UDS-1",
+  "version": 1,
+  "transport": "unix-domain socket, JSON messages",
+  "messages": {
+    "RuntimeHelloRequest": {
+      "protocolName": "String",
+      "versions": "[Int]",
+      "clientName": "String",
+      "clientVersion": "String?"
+    },
+    "RuntimeHelloResponse": {
+      "protocolName": "String",
+      "version": "Int",
+      "runtimeVersion": "String",
+      "sessionID": "String",
+      "capabilities": "RuntimeCapabilities"
+    },
+    "RuntimeInvokeRequest": {
+      "requestID": "String",
+      "sessionID": "String",
+      "method": "String",
+      "arguments": "[String: JSONValue]",
+      "deadlineMS": "Int?",
+      "approvalToken": "String?"
+    },
+    "RuntimeInvokeResponse": {
+      "requestID": "String",
+      "ok": "Bool",
+      "value": "JSONValue?",
+      "attachments": "[RuntimeAttachment]",
+      "errorCode": "String?",
+      "error": "String?",
+      "meta": "[String: JSONValue]"
+    },
+    "RuntimeCancelRequest": {
+      "requestID": "String",
+      "sessionID": "String"
+    },
+    "RuntimeAttachment": {
+      "id": "String",
+      "mimeType": "String",
+      "byteLength": "Int",
+      "sha256": "String?",
+      "dataBase64": "String?"
+    },
+    "RuntimeCapabilities": {
+      "inputMode": "String",
+      "movesRealPointer": "Bool",
+      "foregroundRequired": "Bool",
+      "foregroundFallbackSupported": "Bool",
+      "supportsStateDiff": "Bool",
+      "supportsCancellation": "Bool",
+      "supportsAttachments": "Bool",
+      "supportsObservationContexts": "Bool",
+      "supportsSnapshotBinding": "Bool"
+    }
+  },
+  "handshakeGates": [
+    "hello.ok == true",
+    "protocol == 'KimiCU-UDS-1'",
+    "version == 1",
+    "non-empty session_id",
+    "observation_context is a UUID",
+    "negotiated: observation_contexts, snapshot_binding, supports_cancellation"
+  ],
+  "observation": {
+    "snapshotTTLSeconds": 60,
+    "axMaxNodes": 4000,
+    "axMaxDepth": 64,
+    "axMaxAttributeTextBytes": 2097152,
+    "binding": "snapshot_id + index + screenshot_id (+ window_id)"
+  },
+  "tools": [
+    "list_apps",
+    "list_windows",
+    "get_window",
+    "get_app_state",
+    "get_window_state",
+    "launch_app",
+    "activate_window",
+    "click",
+    "type_text",
+    "press_key",
+    "scroll",
+    "set_value",
+    "select_text",
+    "perform_secondary_action",
+    "paste",
+    "drag",
+    "drag_paths",
+    "debug_tap"
+  ],
+  "source": "KimiCU 0.7.6 /Applications/KimiCU.app/Contents/MacOS/kimi-cu (sha256 47eef14f\u2026)",
+  "framing": {
+    "header": "4-byte little-endian body length",
+    "maxBodyBytes": 8388608,
+    "recvChunkBytes": 65536,
+    "sendFlags": "MSG_DONTWAIT (0x80)",
+    "sendEagainRetries": 200,
+    "sendRetrySleepSeconds": 0.01,
+    "oversizeBehavior": "close() with no error frame",
+    "recvErrorBehavior": "close() on 0 or -1, no retry"
+  },
+  "messageTypes": [
+    "hello",
+    "finish_cell",
+    "cancel",
+    "invoke"
+  ],
+  "handshake": {
+    "requires": {
+      "protocol": "KimiCU-UDS-1",
+      "versions": "contains 1",
+      "token": "shared secret, constant-time compare"
+    },
+    "optional": [
+      "observation_context (UUID)",
+      "recording_task_id (UUID)",
+      "context_menu_owner (\"create\" mints a token)"
+    ],
+    "replyFields": [
+      "protocol",
+      "version",
+      "runtime_version",
+      "session_id",
+      "observation_context",
+      "methods",
+      "capabilities",
+      "context_menu_owner?",
+      "service_identity?"
+    ],
+    "clientNameNormalization": "trim whitespace/newlines; empty => \"unknown\""
+  },
+  "wireCapabilities": {
+    "state_diff": true,
+    "attachments": true,
+    "moves_real_pointer": false,
+    "observation_contexts": true,
+    "snapshot_binding": true,
+    "foreground_fallback_supported": true,
+    "supports_cancellation": true,
+    "requires_approval_token": "policy flag (self+0x38)",
+    "supports_audio_recording": false,
+    "supports_window_objects": true,
+    "supports_app_policy": false,
+    "supports_plain_text_paste": true,
+    "supports_rich_paste": true,
+    "context_menu_handoff": true
+  },
+  "approvalExemptTools": [
+    "list_apps",
+    "get_app_state"
+  ],
+  "errorCodes": [
+    "unauthorized",
+    "invalid_request",
+    "invalid_menu_owner",
+    "duplicate_request",
+    "request_not_found",
+    "deadline_exceeded",
+    "approval_required",
+    "cancelled"
+  ],
+  "methodsInEnumOrder": [
+    "list_apps",
+    "list_windows",
+    "get_window",
+    "launch_app",
+    "get_app_state",
+    "get_window_state",
+    "activate_window",
+    "click",
+    "type_text",
+    "press_key",
+    "scroll",
+    "set_value",
+    "perform_secondary_action",
+    "select_text",
+    "drag",
+    "paste",
+    "drag_paths",
+    "debug_tap"
+  ],
+  "dynamicVerification": {
+    "date": "2026-12-10",
+    "socket": "~/Library/Application Support/KimiCU/runtime.sock",
+    "tokenFile": "~/Library/Application Support/KimiCU/runtime.token",
+    "client": "unsigned python3 same-user",
+    "result": "hello ok, invoke list_apps ok",
+    "requires_approval_token_observed": false,
+    "runtime_version": "0.7.6",
+    "service_identity": "sha256 of the executable",
+    "list_apps_timing_fields": [
+      "queue_ms",
+      "permission_ms",
+      "ax_ms",
+      "capture_ms",
+      "stage"
+    ],
+    "note": "UDS is gated by the token file + same-user access by default, not by SecCode."
+  }
+}

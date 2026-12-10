@@ -1,0 +1,1164 @@
+{
+  "schemas": [
+    {
+      "name": "list_apps",
+      "description": "List targetable apps (name, bundle_id, pid, is_running). Prefer running_only=true to locate an open app: returns a smaller list and skips installed-app discovery. Omitted/false also includes installed user-facing apps (pid=0 means not running), excluding internal helpers, background services and invalid registrations. Standalone menu-bar apps and system utilities are retained. This list does not inspect application frameworks or return framework-type flags; use get_app_state for the selected app to obtain is_electron, has_cef and has_chromium_input_surface.",
+      "inputSchema": {
+        "properties": {
+          "running_only": {
+            "description": "Only list running targetable apps, including minimized apps and accessory apps with visible windows. Skips installed-app scanning. Default false also discovers installed user-facing apps, filtering internal components.",
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_windows",
+      "description": "List targetable on-screen windows, including window ids and titles, optionally filtered by app or pid.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_window",
+      "description": "Resolve a Window2 window handle to its current app, pid, id, and title. Returns an error when the window has closed.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "window_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "window_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "launch_app",
+      "description": "Launch an installed app without activating it.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_app_state",
+      "description": "Convergent Accessibility tree by default, with optional screenshots for an app scoped to its primary window. Requires app or pid. Omitted mode defaults to ax and returns only AX text; mode=full explicitly returns AX text plus a screenshot; mode=image returns only a screenshot. Other windows are listed under `windows:` in full/ax output \u00e2\u0080\u0094 pass window_id to inspect one. AX text usually shows one element per line; consecutive plain text, text-only table rows and the closed menu bar may share a rendered line while retaining action indexes. A line break inside UI text is shown as the two characters \\n. AX observations also return bounded structured `nodes` for clients to query without parsing the display text. Caches the snapshot for index-based actions when AX is included. Output includes is_electron, has_cef, and has_chromium_input_surface so callers can route around Chromium-like input surfaces. Optional AX pagination: mode=ax with offset=0 (or limit) captures one bounded historical tree without the compact fanout/offscreen pruning. Continue with returned snapshot_id and next_offset; pages never re-sample AX or replace action indexes. has_more only describes saved nodes, not completeness of the app AX tree. The truncated flag reports capture/filter choices that can omit task content; closed-menu probing alone does not set it. `view` selects compact (default) or interactive presentation (action targets and labels with structured nodes unchanged). Complete recovery remains explicit AX pagination with mode=ax and offset=0; it is unrelated to screenshots or disable_diff. Saved pages expire after 60 seconds or replacement by another AX observation. Each AX observation returns a fresh snapshot_id; pass it with index-based actions (it is separate from screenshot_id and diff revision). In ax-only output (no image attached), bbox `@x,y w\u00c3\u0097h` values are window-local points (origin = window top-left, 1:1 points \u00e2\u0080\u0094 NOT screenshot pixels; the ratio depends on screenshot scaling). Do NOT feed them to click/scroll/drag x,y \u00e2\u0080\u0094 those resolve as screenshot pixels against the most recent image observation's anchor (error if none). Use index-based actions, or re-observe with mode:\"full\"/\"image\" to get pixel coordinates.",
+      "inputSchema": {
+        "properties": {
+          "additional_window_ids": {
+            "description": "extra window ids to include as bounded screenshots; same-app transient windows are included automatically (max 3)",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "app": {
+            "description": "bundle id",
+            "type": "string"
+          },
+          "ax_filter": {
+            "description": "case-insensitive substring filter applied to rendered AX lines",
+            "type": "string"
+          },
+          "disable_diff": {
+            "description": "Return the full tree instead of the default session diff. Use after a missed or invalid diff base. Diff output omits unchanged nodes \u00e2\u0080\u0094 verifying content or locating indexes against a diff can silently miss them; use disable_diff:true for verification or before index actions when unsure.",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "ax (default, AX text only), full (AX text plus screenshot), or image-only",
+            "enum": [
+              "full",
+              "image",
+              "ax"
+            ],
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "rect": {
+            "description": "capture only this window-local sub-region in points {x, y, width, height} (origin = window top-left), at NATIVE resolution (no long-edge downscale before cropping) \u00e2\u0080\u0094 use it to read small/dense UI. The returned image's origin/size metadata is adjusted, so click coordinates taken from it still map to the real screen",
+            "properties": {
+              "height": {
+                "type": "number"
+              },
+              "width": {
+                "type": "number"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "type": "object"
+          },
+          "window_id": {
+            "description": "inspect a specific window from the `windows:` directory instead of the primary one",
+            "type": "integer"
+          },
+          "screenshot_detail": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "high"
+            ],
+            "description": "standard (default) and high share the same dual caps: long edge \u00e2\u0089\u00a42048, short edge \u00e2\u0089\u00a41536 \u00e2\u0080\u0094 use either for dense text or small targets; larger images may cost more. Native pixels are never upscaled. Use returned image pixels and its screenshot_id for actions."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4000,
+            "description": "Zero-based raw DFS node offset (not rendered lines). Start at 0; nonzero offsets require snapshot_id. AX pagination requires mode=ax; all pages use the same saved tree."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 120,
+            "description": "Raw nodes per page (default 120; only an explicit limit changes the page size), before ax_filter. Opts into pagination; capture remains bounded to 4000 nodes, depth 64, 5 seconds and 2 MiB of attribute text."
+          },
+          "snapshot_id": {
+            "type": "string",
+            "description": "For saved AX pages only: use the ID returned by the first paginated observation. Must match this app/window/context and original ax_filter. No live re-sampling; stale/expired IDs fail."
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "interactive"
+            ],
+            "default": "compact",
+            "description": "AX presentation view for live observations. compact keeps actionable elements and meaningful read-only text. interactive shows action targets and their labels without changing the structured nodes available to queries. Not valid with image-only observations or pagination; complete recovery uses mode=ax with offset=0 and snapshot_id."
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_window_state",
+      "description": "Capture a selected window by window_id. Defaults to a screenshot; set include_text=true for AX text, or both for the combined state. Its AX output follows the get_app_state coordinate and snapshot_id rules; see that tool's description.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "include_screenshot": {
+            "type": "boolean"
+          },
+          "include_text": {
+            "type": "boolean"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "rect": {
+            "description": "capture only this window-local sub-region in points {x, y, width, height} (origin = window top-left), at NATIVE resolution (no long-edge downscale before cropping) \u00e2\u0080\u0094 use it to read small/dense UI. The returned image's origin/size metadata is adjusted, so click coordinates taken from it still map to the real screen",
+            "properties": {
+              "height": {
+                "type": "number"
+              },
+              "width": {
+                "type": "number"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "type": "object"
+          },
+          "window_id": {
+            "type": "integer"
+          },
+          "screenshot_detail": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "high"
+            ],
+            "description": "standard (default) and high share the same dual caps: long edge \u00e2\u0089\u00a42048, short edge \u00e2\u0089\u00a41536 \u00e2\u0080\u0094 use either for dense text or small targets; larger images may cost more. Native pixels are never upscaled. Use returned image pixels and its screenshot_id for actions."
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "activate_window",
+      "description": "Explicitly bring a selected app/window to the foreground. Use only when a task requires visible interaction.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "window_id": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "click",
+      "description": "Click by snapshot index (from get_app_state) or by screenshot-pixel coordinates. Requires app or pid. Uses background targeted input. Foreground recovery is opt-in: it is attempted only when allow_foreground_fallback=true and service policy permits it; an omitted field stays background-only. A delivered click with an unobserved effect is never automatically repeated. It never uses a HID tap or moves the real pointer. mouse_button/button can be left (default), right, or middle.",
+      "inputSchema": {
+        "properties": {
+          "allow_foreground_fallback": {
+            "description": "Allow one foreground retry on background delivery failure only if service policy also permits it (service default: never-front). False always disables this retry. Does not retry an unobserved effect.",
+            "type": "boolean"
+          },
+          "app": {
+            "type": "string"
+          },
+          "button": {
+            "description": "mouse button alias",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "type": "string"
+          },
+          "channel": {
+            "description": "Explicit mouse channel for a single left click on a supported renderer/canvas target. Requires x/y plus window_id and screenshot_id from the same observation; index, hover_ms, native controls, dialogs, overlays and protected AXTextArea targets are rejected before input (use auto). auto (default) retains existing routing. public sends the click sequence via postToPid with window fields; preparation is held by the input connection and released on input-route/target changes, disconnect or target/window exit, yielding to real user activation. Old click/drag burst expiry cannot release the new public preparation. skylight sends the sequence through SkyLight and refuses an unavailable channel without cross-channel fallback. Neither channel guarantees a UI effect or frozen-renderer recovery. No automatic retry; re-observe before repeating an uncertain action.",
+            "enum": [
+              "auto",
+              "skylight",
+              "public"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "description": "1..3",
+            "type": "integer"
+          },
+          "hold_ms": {
+            "description": "mouse-down\u00e2\u0086\u0092up press duration in ms (0-500, default 40). The default spans two 60fps frames so frame-sampled canvas/game UIs register the click, while staying below press-and-hold thresholds \u00e2\u0080\u0094 short-tap gesture UIs (media-card corner buttons) misread \u00e2\u0089\u00a5100ms as press-and-hold; use 2-5 there",
+            "type": "integer"
+          },
+          "hover_ms": {
+            "description": "pre-down hover dwell in ms. Chromium-family mouse routes default to no dwell (a single or zero hover move before down; KIMI_CU_CHROMIUM_HOVER_MS adds a dwell back); other routes default to KIMI_CU_CLICK_HOVER_MS or 16ms. Warm canvas clicks may skip hover. Explicit timing also bypasses some semantic click shortcuts; a no-op does not by itself prove a missing dwell.",
+            "type": "integer"
+          },
+          "index": {
+            "description": "node index from get_app_state",
+            "type": "integer"
+          },
+          "mouse_button": {
+            "description": "mouse button (alias for `button`)",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "screenshot_id": {
+            "description": "optional id from the exact screenshot used for these coordinates; stale ids are rejected",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "description": "AX snapshot identity from the observation that supplied index; stale or other-context IDs are rejected",
+            "type": "string"
+          },
+          "verify_after": {
+            "description": "Opt in to AX postcondition verification. No pixel-diff verification is performed. An unobserved effect returns ok:true, verified:false, effect:unverifiable and verification_required; re-observe before deciding whether to click again. Never automatically repeats a delivered click. Default false.",
+            "type": "boolean"
+          },
+          "window_id": {
+            "description": "window id from list_windows/get_window_state",
+            "type": "integer"
+          },
+          "x": {
+            "description": "screenshot pixel x (origin = top-left of the get_app_state screenshot); tool rescales to the real window",
+            "type": "number"
+          },
+          "y": {
+            "description": "screenshot pixel y",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "type_text",
+      "description": "Type Unicode text into an app. Requires app or pid. Pass index (snapshot index) or x,y (screenshot pixels) to target an input. Omit index/x,y to inject into the target app's current focus. Uses background input first; verified recovery may reconstruct the complete field through AX. A failed recovery does not clear the field or automatically activate the app; inspect partial input before retrying. Cursor-safe with no HID or real-pointer movement. Use clear+submit to replace-and-send in one call. Some renderer inputs expose no AX text readback; completed event posting then returns ok:true, verified:false, effect:\"unverifiable\", verification_required:\"screenshot\". No pixel-diff success/failure detection or pixel-based input cooldown is used. Re-observe the intended field before claiming success or deciding on another write; do not retry blindly. Automatic submit is skipped when this coordinate input cannot verify text adoption.",
+      "inputSchema": {
+        "properties": {
+          "activate": {
+            "description": "Force the foreground input path for this call. Normally omit it: KimiCU uses background input and does not automatically activate the app after a failed text recovery. This briefly raises the target window and is reported as used_backend=foreground_targeted.",
+            "type": "boolean"
+          },
+          "app": {
+            "type": "string"
+          },
+          "clear": {
+            "description": "select-all + delete first, replacing the field's contents instead of appending at the cursor",
+            "type": "boolean"
+          },
+          "index": {
+            "description": "snapshot index (from get_app_state) to click-focus before typing",
+            "type": "integer"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "screenshot_id": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "description": "AX snapshot identity from the observation that supplied index; stale or other-context IDs are rejected",
+            "type": "string"
+          },
+          "submit": {
+            "description": "press Return after typing (submits single-line fields like search/address bars; inserts a newline in multi-line editors). For targeted inputs (index or x,y), typed text is readback-verified before Return is sent; post-submit side effects are not verified because successful submit often clears or changes the field.",
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          },
+          "window_id": {
+            "type": "integer"
+          },
+          "x": {
+            "description": "screenshot pixel x to click-focus before typing (with y)",
+            "type": "number"
+          },
+          "y": {
+            "description": "screenshot pixel y to click-focus before typing (with x)",
+            "type": "number"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "paste",
+      "description": "Paste once into the target app's current focus without activating the system foreground. An explicit window_id overrides the observed keyboard window. Delivery does not verify content or formatting; observe before dependent actions or retries. Restores the clipboard after input settles while preserving newer user copies. If completion is uncertain, reports retained temporary contents.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "format": {
+            "description": "Omit for plain text. md preserves Markdown source; html provides rich-text clipboard representations.",
+            "default": "text",
+            "enum": [
+              "text",
+              "md",
+              "html"
+            ],
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "screenshot_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "window_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "press_key",
+      "description": "Press a key or chord (xdotool-style DSL, e.g. \"return\", \"cmd+a\", \"cmd+shift+t\"). Whitespace separates a batch pressed in order (\"cmd+a backspace\"); spell the space key as \"space\". Cmd chords that match a native app's menu command (cmd+w, cmd+1, cmd+q\u00e2\u0080\u00a6) are performed by pressing that menu item directly \u00e2\u0080\u0094 background key events never reach the macOS menu key layer \u00e2\u0080\u0094 so they really execute now; on macOS text controls, \"ctrl+a\" also uses a verified Select All compatibility path when a text target is focused; apps without an AX text target keep native Control+A behavior. Requires app or pid. Focus must be on the target. Cursor-safe; background.",
+      "inputSchema": {
+        "properties": {
+          "activate": {
+            "description": "FALLBACK ONLY \u00e2\u0080\u0094 avoid unless needed. press_key posts keys in the background by default, which lands even when the target window is fully covered by other windows (verified for native apps on macOS 26). Setting this briefly raises a fully covered window (a visible flash) to flush input for apps that drop occluded keys. Default false = pure background, never raises. Try a normal press_key first; only set activate:true if the key did not land.",
+            "type": "boolean"
+          },
+          "app": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "screenshot_id": {
+            "type": "string"
+          },
+          "window_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "scroll",
+      "description": "Scroll by snapshot index or screenshot-pixel point. Requires app or pid. Prefer page: 1 to scroll up one page, page: -1 down, page: 3 three pages. Legacy dy/dx are still accepted for line-style wheel compatibility. Cursor-safe. Returns ok:false when no movement is detected or the target is already at the end.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "dx": {
+            "description": "legacy: positive scrolls right",
+            "type": "integer"
+          },
+          "dy": {
+            "description": "legacy: positive scrolls up",
+            "type": "integer"
+          },
+          "index": {
+            "description": "node index from get_app_state; use this for scroll areas/lists when available",
+            "type": "integer"
+          },
+          "page": {
+            "description": "preferred: positive scrolls up, negative scrolls down, absolute value is the page count",
+            "type": "integer"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "screenshot_id": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "description": "AX snapshot identity from the observation that supplied index; stale or other-context IDs are rejected",
+            "type": "string"
+          },
+          "window_id": {
+            "type": "integer"
+          },
+          "x": {
+            "description": "screenshot pixel x",
+            "type": "number"
+          },
+          "y": {
+            "description": "screenshot pixel y",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "set_value",
+      "description": "Set the value on the element at snapshot index (from get_app_state). Requires app or pid. Native controls use AXValue. Electron/Web text controls use a no-raise background replacement path so existing content is cleared instead of appended; it never moves the real cursor; background-only delivery is the default, including AX-focus and editing-command fallbacks for covered windows. Some fields cannot confirm delivery: check verified and verification_required before retrying. Numeric controls (slider/stepper) accept a numeric string, e.g. \"42\". autosubmit=true on an AXSearchField additionally submits the field with a background Return after the write verifies.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "autosubmit": {
+            "description": "After a verified write into an AXSearchField, submit it with Return. Aliases: autosubmit_search_fields, autosubmitSearchFields.",
+            "type": "boolean"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "screenshot_id": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "description": "AX snapshot identity from the observation that supplied index; stale or other-context IDs are rejected",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "window_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "value"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "perform_secondary_action",
+      "description": "Perform an element's secondary AX action (default AXShowMenu) at snapshot index. Requires app or pid.",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "screenshot_id": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "description": "AX snapshot identity from the observation that supplied index; stale or other-context IDs are rejected",
+            "type": "string"
+          },
+          "window_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "select_text",
+      "description": "Select text in the text element at snapshot index. Requires app or pid. Use start+length for exact offsets, or text (with optional prefix/suffix to disambiguate) to select by visible content. selection can be text (default), cursor_before, or cursor_after. Content selections echo selected_text.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "length": {
+            "type": "integer"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "screenshot_id": {
+            "type": "string"
+          },
+          "selection": {
+            "enum": [
+              "text",
+              "cursor_before",
+              "cursor_after"
+            ],
+            "type": "string"
+          },
+          "snapshot_id": {
+            "description": "AX snapshot identity from the observation that supplied index; stale or other-context IDs are rejected",
+            "type": "string"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "suffix": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "window_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "drag",
+      "description": "Drag from (from_x,from_y) to (to_x,to_y) in screenshot pixels (from get_app_state). Requires app or pid. Cursor-safe; unreliable on Chromium. hold_ms sets a press-and-hold after mouse-down before the move starts (timeline editors use it to tell clip-move from marquee selection); step_ms sets the gap between interpolated move points. A drag starting in a native window's title bar moves the window via a verified AXPosition write (synthetic events cannot engage the WindowServer move session).",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "from_x": {
+            "type": "number"
+          },
+          "from_y": {
+            "type": "number"
+          },
+          "hold_ms": {
+            "description": "press-and-hold after mouse-down before moving (ms); nil \u00e2\u0086\u0092 KIMI_CU_DRAG_HOLD_MS env or 0",
+            "type": "integer"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "screenshot_id": {
+            "type": "string"
+          },
+          "step_ms": {
+            "description": "gap between interpolated dragged events (ms); nil \u00e2\u0086\u0092 KIMI_CU_DRAG_STEP_MS env or 12",
+            "type": "integer"
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "to_x": {
+            "type": "number"
+          },
+          "to_y": {
+            "type": "number"
+          },
+          "window_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_x",
+          "from_y",
+          "to_x",
+          "to_y"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "drag_paths",
+      "description": "Batched multi-path drag in one call. Requires app or pid. Each path is a stroke: points are screenshot pixels (same convention as drag); a dab is a 2-point path ([x,y] \u00e2\u0086\u0092 [x+1,y]); each stroke visits every supplied point in order with one mouse-down and one mouse-up. steps is the total interpolation budget, increased when needed to preserve all waypoints. Intermediate waypoints dwell for at least 35ms to resist event coalescing; two-point timing is unchanged. Returns {ok, results:[bool...], delivered, total, ms, cursor_in_window?}. Real-cursor guard: by default the batch is refused up front or aborted mid-flight when the user's real cursor moves inside the target window or a real button is pressed there (posted strokes are not rolled back; resume from the first false entry). abort_if_cursor_in_window=false opts out per call.",
+      "inputSchema": {
+        "properties": {
+          "abort_if_cursor_in_window": {
+            "description": "abort the batch on real-cursor intrusion into the target window; nil \u00e2\u0086\u0092 on unless KIMI_CU_DRAG_PATHS_CURSOR_ABORT=0",
+            "type": "boolean"
+          },
+          "app": {
+            "type": "string"
+          },
+          "paths": {
+            "description": "1...500 strokes",
+            "items": {
+              "properties": {
+                "hold_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "points": {
+                  "description": "2...1024 ordered [x,y] pairs in screenshot pixels; every waypoint is preserved",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 1024
+                },
+                "step_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "steps": {
+                  "type": "integer",
+                  "description": "Total interpolation budget for the stroke (1...500); at least one move per segment preserves every waypoint. Default min(12, point count). Existing backend minimums still apply.",
+                  "minimum": 1,
+                  "maximum": 500
+                }
+              },
+              "required": [
+                "points"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "screenshot_id": {
+            "description": "id of the exact screenshot used for all paths; stale ids are rejected before any stroke",
+            "type": "string"
+          },
+          "window_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "debug_tap",
+      "description": "DEBUG: start an annotated-session event tap on a pid inside the service for N seconds (default 30), logging every event delivered to that pid to /tmp/kimicu-pidtap-<pid>.log. Read-only.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ],
+  "native": {
+    "list_apps": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "running_only",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "list_windows": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "get_window": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "launch_app": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "get_app_state": [
+      "additionalScreenshotWindowIDs",
+      "additional_screenshot_window_ids",
+      "additional_window_ids",
+      "app",
+      "ax_filter",
+      "disableDiff",
+      "disable_diff",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "limit",
+      "mode",
+      "offset",
+      "pid",
+      "rect",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_detail",
+      "screenshot_id",
+      "snapshot_id",
+      "view",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "get_window_state": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "include_screenshot",
+      "include_text",
+      "index",
+      "pid",
+      "rect",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_detail",
+      "screenshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "activate_window": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "click": [
+      "allowForegroundFallback",
+      "allow_foreground_fallback",
+      "app",
+      "button",
+      "channel",
+      "clickCount",
+      "click_count",
+      "count",
+      "elementIndex",
+      "element_index",
+      "hold_ms",
+      "hover_ms",
+      "id",
+      "index",
+      "mouseButton",
+      "mouse_button",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "snapshot_id",
+      "verifyAfter",
+      "verify_after",
+      "window",
+      "windowId",
+      "window_id",
+      "x",
+      "y"
+    ],
+    "type_text": [
+      "activate",
+      "app",
+      "clear",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "snapshot_id",
+      "submit",
+      "text",
+      "window",
+      "windowId",
+      "window_id",
+      "x",
+      "y"
+    ],
+    "paste": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "format",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "text",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "press_key": [
+      "activate",
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "key",
+      "keys",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "scroll": [
+      "app",
+      "direction",
+      "dx",
+      "dy",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "page",
+      "pages",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "snapshot_id",
+      "window",
+      "windowId",
+      "window_id",
+      "x",
+      "y"
+    ],
+    "set_value": [
+      "app",
+      "autosubmit",
+      "autosubmitSearchFields",
+      "autosubmit_search_fields",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "snapshot_id",
+      "value",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "perform_secondary_action": [
+      "action",
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "snapshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "select_text": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "length",
+      "pid",
+      "prefix",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "selection",
+      "selectionType",
+      "selection_type",
+      "snapshot_id",
+      "start",
+      "suffix",
+      "text",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "drag": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "fromX",
+      "fromY",
+      "from_x",
+      "from_y",
+      "hold_ms",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "step_ms",
+      "steps",
+      "toX",
+      "toY",
+      "to_x",
+      "to_y",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "drag_paths": [
+      "abort_if_cursor_in_window",
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "paths",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "debug_tap": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "seconds",
+      "window",
+      "windowId",
+      "window_id"
+    ]
+  },
+  "aliases": {
+    "window_id": [
+      "windowId",
+      "id"
+    ],
+    "screenshot_id": [
+      "screenshotId",
+      "screenshotID"
+    ],
+    "index": [
+      "element_index",
+      "elementIndex"
+    ],
+    "count": [
+      "click_count",
+      "clickCount"
+    ],
+    "mouse_button": [
+      "mouseButton"
+    ],
+    "allow_foreground_fallback": [
+      "allowForegroundFallback"
+    ],
+    "verify_after": [
+      "verifyAfter"
+    ],
+    "disable_diff": [
+      "disableDiff"
+    ],
+    "additional_window_ids": [
+      "additionalScreenshotWindowIDs",
+      "additional_screenshot_window_ids"
+    ],
+    "keys": [
+      "key"
+    ],
+    "selection": [
+      "selection_type",
+      "selectionType"
+    ],
+    "autosubmit": [
+      "autosubmit_search_fields",
+      "autosubmitSearchFields"
+    ],
+    "from_x": [
+      "fromX"
+    ],
+    "from_y": [
+      "fromY"
+    ],
+    "to_x": [
+      "toX"
+    ],
+    "to_y": [
+      "toY"
+    ]
+  }
+}

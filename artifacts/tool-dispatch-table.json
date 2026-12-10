@@ -1,0 +1,51 @@
+{
+  "function": "ServiceIPC.ToolRouter.dispatch",
+  "address": "0x10040927c",
+  "switch_site": "0x10040bb80",
+  "jump_table": {
+    "kind": "u16 offsets, scaled by 4",
+    "table_vaddr": "0x10056bc10",
+    "base_pc": "0x10040bb9c",
+    "formula": "target = 0x10040bb9c + entry_u16 * 4",
+    "entries": [
+      0, 32, 75, 117, 122, 128, 169, 187,
+      194, 207, 213, 219, 225, 231, 237, 243,
+      249, 298
+    ]
+  },
+  "note": "Ghidra 12.2 leaves this switch unrecovered (ghidra-10154). Table recovered by reading r2 disassembly at the br x10 site.",
+  "rawvalue_table": {
+    "function": "ServiceIPC.ToolName.rawValue.getter",
+    "address": "0x10040e000",
+    "switch_site": "0x10040e020",
+    "table_vaddr": "0x10056bec0",
+    "kind": "u8 offsets, scaled by 4",
+    "base_pc": "0x10040e03c",
+    "entries": [
+      "0x73", "0x00", "0x08", "0x10", "0x17", "0x20", "0x27", "0x30", "0x35",
+      "0x3b", "0x41", "0x46", "0x4d", "0x55", "0x5d", "0x61", "0x66", "0x6e"
+    ],
+    "note": "Tag 0 is set up in the function prologue and jumps to a bare ret at 0x10040e208. Tag 12 uses the immortal-string literal at 0x100586860 (length 24)."
+  },
+  "cases": [
+    { "tag": 0,  "tool": "list_apps",                "handler": "ToolRouter.listApps",             "address": "0x1003a1a78", "block": "0x10040bb9c" },
+    { "tag": 1,  "tool": "list_windows",             "handler": "ToolRouter.listWindows",          "address": "0x1003922a8", "block": "0x10040bc1c" },
+    { "tag": 2,  "tool": "get_window",               "handler": "ToolRouter.getWindow",            "address": "0x1003a2758", "block": "0x10040bcc8" },
+    { "tag": 3,  "tool": "launch_app",               "handler": "ToolRouter.launchApp",            "address": "0x1003a2b5c", "block": "0x10040bd70" },
+    { "tag": 4,  "tool": "get_app_state",            "handler": "ToolRouter.getAppState",          "address": "0x100393234", "block": "0x10040bd84" },
+    { "tag": 5,  "tool": "get_window_state",         "handler": "ToolRouter.getWindowState",       "address": "0x10039293c", "block": "0x10040bd9c" },
+    { "tag": 6,  "tool": "activate_window",          "handler": "ToolRouter.activateWindow",       "address": "0x10039c61c", "block": "0x10040be40" },
+    { "tag": 7,  "tool": "click",                    "handler": "ToolRouter.click",                "address": "0x100305dcc", "block": "0x10040be88" },
+    { "tag": 8,  "tool": "type_text",                "handler": "ToolRouter.typeTextAdaptiveImpl", "address": "0x1003f800c", "block": "0x10040bea4", "note": "reads cursor location via CGEventCreate/CGEventGetLocation first, then calls typeTextAdaptiveImpl and annotateUserIntervention" },
+    { "tag": 9,  "tool": "press_key",                "handler": "ToolRouter.pressKey",             "address": "0x10034fe58", "block": "0x10040bed8" },
+    { "tag": 10, "tool": "scroll",                   "handler": "ToolRouter.scroll",               "address": "0x1003cc254", "block": "0x10040bef0" },
+    { "tag": 11, "tool": "set_value",                "handler": "ToolRouter.setValue",             "address": "0x1003d3d28", "block": "0x10040bf08" },
+    { "tag": 12, "tool": "perform_secondary_action", "handler": "ToolRouter.secondaryAction",      "address": "0x1002f9490", "block": "0x10040bf20" },
+    { "tag": 13, "tool": "select_text",              "handler": "ToolRouter.selectText",           "address": "0x1002faed8", "block": "0x10040bf38" },
+    { "tag": 14, "tool": "drag",                     "handler": "ToolRouter.drag",                 "address": "0x100331638", "block": "0x10040bf50" },
+    { "tag": 15, "tool": "paste",                    "handler": "ToolRouter.paste",                "address": "0x1003a8d2c", "block": "0x10040bf68" },
+    { "tag": 16, "tool": "drag_paths",               "handler": "ToolRouter.dragPaths",            "address": "0x100332eec", "block": "0x10040bf80" },
+    { "tag": 17, "tool": "debug_tap",                "handler": "ToolRouter.debugTap",             "address": "0x10040cf44", "block": "0x10040c044" },
+    { "tag": 18, "tool": null,                       "handler": "unknown-tool failure path",       "address": null,          "block": "0x10040c058", "note": "\"unknown tool: <name>\" JSON failure; cmp w25,0x12 guards this" }
+  ]
+}

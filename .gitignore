@@ -1,0 +1,9 @@
+# Local-only reverse-engineering evidence (do not publish)
+docs/re/
+
+# REA vendor clone
+vendor/
+
+# macOS / editor noise
+.DS_Store
+*.log
