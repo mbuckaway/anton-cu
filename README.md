@@ -57,6 +57,8 @@ Reverse engineering of the original binary is complete (see [`STATUS.md`](STATUS
   identified.
 - [`telemetry/PROTOCOL.md`](telemetry/PROTOCOL.md) — full protocol, field tables, evidence map.
 - [`telemetry/pdg/`](telemetry/pdg/) — decompiled telemetry sender pseudocode.
+- [`docs/KIMI-WEBBRIDGE-EXTENSION.md`](docs/KIMI-WEBBRIDGE-EXTENSION.md) — the Kimi/WebBridge
+  browser extension: install flow, permissions, tools, daemon, and its own telemetry.
 
 ## Repository layout
 

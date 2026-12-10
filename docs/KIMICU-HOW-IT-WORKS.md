@@ -462,6 +462,7 @@ telemetry, analytics, or event upload in the client.
   `KIMI_CU_UPDATE_STATE_DIR`, `KIMI_CU_NO_UPDATE_CHECK`, `KIMICU_SETUP_ALLOW_UNSIGNED`. **[obs]**
 - Browser-extension install drives Chrome/Edge to the store pages and confirms the
   extension card; webbridge has its own `https://cdn.kimi.com/webbridge/latest/version.json`. **[obs]**
+  Full analysis of the extension and its daemon: [`KIMI-WEBBRIDGE-EXTENSION.md`](KIMI-WEBBRIDGE-EXTENSION.md).
 - Launch agent register/unregister via `SMAppService.registerAndReturnError:` /
   `unregisterAndReturnError:` in `RRServiceIPC.LaunchAgent`. **[obs]**
 
