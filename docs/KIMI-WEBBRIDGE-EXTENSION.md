@@ -195,9 +195,9 @@ Notable capabilities:
 
 ## 5. Local daemon (`kimi-webbridge`)
 
-Analyzed with REA on the v2.0.41 `darwin-arm64` binary (see §12 for the pinned hash). Full
-function-level analysis, route table, protocol, storage, telemetry and the outbound-traffic
-audit: [`KIMI-WEBBRIDGE-DAEMON.md`](KIMI-WEBBRIDGE-DAEMON.md).
+Analyzed with REA on the v2.0.41 `darwin-arm64` binary (see §12 for the pinned hash). Design
+and flow analysis (actors, trust boundaries, tool-call flow, storage, telemetry, update, and the
+outbound-traffic audit): [`KIMI-WEBBRIDGE-DAEMON.md`](KIMI-WEBBRIDGE-DAEMON.md).
 
 - Go 1.24.11, `CGO_ENABLED=0`, module **`dev.msh.team/harness/agent-extension`** (private
   intranet Git host), built in GitLab CI, `-s -w` stripped.
