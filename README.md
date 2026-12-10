@@ -59,6 +59,9 @@ Reverse engineering of the original binary is complete (see [`STATUS.md`](STATUS
 - [`telemetry/pdg/`](telemetry/pdg/) — decompiled telemetry sender pseudocode.
 - [`docs/KIMI-WEBBRIDGE-EXTENSION.md`](docs/KIMI-WEBBRIDGE-EXTENSION.md) — the Kimi/WebBridge
   browser extension: install flow, permissions, tools, daemon, and its own telemetry.
+- [`docs/KIMI-WEBBRIDGE-DAEMON.md`](docs/KIMI-WEBBRIDGE-DAEMON.md) — function-level analysis of
+  the local `kimi-webbridge` daemon: routes, WebSocket protocol, storage, telemetry, update flow,
+  and the outbound-traffic audit.
 
 ## Repository layout
 
