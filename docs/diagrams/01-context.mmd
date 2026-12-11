@@ -1,0 +1,17 @@
+%% 01 - System context, C4 level 1
+flowchart LR
+  user["Local user"]
+  agent["Local agent host<br/>MCP client or UDS client"]
+  tcc["macOS TCC and window server"]
+  releases["GitHub Releases<br/>release assets and signature files"]
+  system["Anton-cu<br/>menu-bar app and per-user service"]
+
+  user -->|"grants permissions, toggles desktop access, records"| system
+  agent -->|"tool calls over ANTON-CU-UDS-1"| system
+  system -->|"prompts, reads grants, captures, posts input to one pid"| tcc
+  user -->|"asks to check for updates"| system
+  system -->|"user-initiated download only"| releases
+
+  subgraph excluded["Excluded by design"]
+    none["No telemetry<br/>No cloud<br/>No TCP listener"]
+  end

@@ -1,0 +1,54 @@
+%% 03 - Components and crate graph, C4 level 3
+flowchart TB
+  subgraph swift["apps/AntonCU - SwiftUI, presentation only"]
+    udsClient["UDS client actor"]
+    panel["Panel route stack"]
+    hud["Recording HUD"]
+    preview["Operation preview"]
+    onboarding["Onboarding card"]
+  end
+
+  subgraph svc["crates/cu-service - binary anton-cu"]
+    cli["CLI verbs: service, mcp, update"]
+    server["UDS server<br/>accept, framing, watchdog"]
+    dispatcher["Dispatcher<br/>gate, deadline, cancel, pending"]
+    handlers["18 tool handlers"]
+    admin["Admin messages<br/>status, permissions, preview, recording, update"]
+  end
+
+  subgraph core["crates/cu-core - no platform types"]
+    protocol["Protocol and wire types"]
+    state["Sessions, pending, menu owners"]
+    tools["Tool catalog, alias map, schemas"]
+    observe["Observation model<br/>snapshot, index, page lease, pin"]
+    admit["Admission and cancellation"]
+    record["Recording pipeline"]
+    errors["Result and error taxonomy"]
+  end
+
+  subgraph plat["crates/cu-macos - platform implementation"]
+    ax["Accessibility capture"]
+    capture["ScreenCaptureKit capture"]
+    input["Input: CGEventPostToPid and SkyLight"]
+    perms["TCC and permissions"]
+    codesign["Peer code-signature check"]
+    proc["Apps, windows, launch"]
+  end
+
+  panel --> udsClient
+  hud --> udsClient
+  preview --> udsClient
+  onboarding --> udsClient
+  udsClient -->|"ANTON-CU-UDS-1"| server
+  cli --> server
+  cli --> dispatcher
+  server --> dispatcher
+  dispatcher --> handlers
+  dispatcher --> admin
+  handlers --> tools
+  handlers --> observe
+  handlers --> record
+  dispatcher --> admit
+  handlers --> errors
+  plat -->|"implements traits defined in"| core
+  svc -->|"depends on"| plat

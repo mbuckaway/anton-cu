@@ -1,0 +1,541 @@
+# Anton-cu — design
+
+| Item | Value |
+|---|---|
+| Status | Target design. The fact base is `docs/source-inventory.md`; the target architecture is `docs/ARCHITECTURE.md`. |
+| Companions | `docs/ARCHITECTURE.md` (RD register, planes, flows), `docs/source-inventory.md` (evidence), `docs/ANTON-CU-DESIGN-AND-FLOW.md` (narrative), `mockups/README.md` (UI) |
+| Platform | macOS 14+ arm64 first; Windows and Linux later behind the same core traits |
+
+**Purpose.** This document is the how. It turns the architecture into implementable decisions: port strategy, crate layout, concurrency, the frozen data contract, errors, tests, migration and the open questions an implementer must not guess.
+
+> **Review corrections**
+> - The original had two transports and one handler. The port keeps one handler and one transport (RD-2).
+> - "Port" here means behaviour and contract, not source: no application source exists in this workspace (`docs/source-inventory.md:718`).
+> - The source has no oracle and no test suite (`docs/source-inventory.md:652`). Parity rows are authored from committed contracts, never discovered from a golden transcript.
+> - Recordings use a new state root; nothing is imported from the original application.
+
+## 1. Purpose and non-goals
+
+**Purpose**
+
+- Give an agent a reliable observe, act and verify loop on macOS through one local control plane.
+- Keep the capability in one engine, the presentation in one thin shell, and the platform behind six traits.
+- Make every boundary explicit: wire names, limits, error codes, permissions and storage.
+- Make the port testable without an oracle by turning every observed fact into a fixture and every divergence into a recorded decision.
+
+**Non-goals**
+
+- No cloud, account, telemetry, analytics, crash reporting, remote configuration or update poll (RD-7).
+- No TCP listener, no loopback listener, LAN mode, wildcard bind or remote client.
+- No browser-bridge functionality; the panel route is a seam only (RD-10).
+- No vendor agent kernel, no prompt orchestration and no model hosting.
+- No deterministic playback engine; the source has none (`docs/source-inventory.md:712`).
+- No Windows or Linux implementation in this phase; only the seam they will use.
+- No UI framework migration beyond the thin SwiftUI shell (RD-3).
+- No binary compatibility with the original application's private state or signatures.
+
+## 2. Port strategy
+
+### 2.1 Strangler, not big-bang
+
+The port replaces behaviour seam by seam. A seam is a wire object, a tool, a capture path, an input path, a recording path or a panel surface. Each seam has a parity row and a gate test; the seam is not "done" because code compiles.
+
+A seam flips only when all four conditions hold:
+
+1. Its parity rows read `match` or `fixed`; no owned row is `mismatch` or `unverified`.
+2. Its gate test is in the merge gate and green, including the failure paths.
+3. The rollback path is rehearsed: previous bundle, previous agent registration, state directory intact.
+4. No identity is shared with the original: distinct bundle, launch label, socket, token, state directory and recordings root (RD-11).
+
+The first vertical slice is a walking skeleton: `hello` plus `invoke` of `list_apps` over the real socket, with the shell showing service status, one gate test per step, and no other tool implemented. It proves the plane, the peer gate, the envelope, the engine and the shell transport before any observation or input code exists.
+
+### 2.2 Port order
+
+Proven, low-risk cores first; each step leaves a runnable service.
+
+| Step | Seam | Why first | Exit evidence |
+|---|---|---|---|
+| 1 | Framing, envelopes, `hello`, response envelope | Every later seam rides on it | Conformance tests against the committed protocol artifact |
+| 2 | Sessions, pending registry, menu owners, deadline, cancel | The lifecycle every tool depends on | Duplicate, cancel, deadline and disconnect tests |
+| 3 | Admission gate and dispatcher | Serialises execution and protects every handler | Gate order and maintenance-drain tests |
+| 4 | Observation: AX capture, snapshot store, page lease, pinning, paging | Input cannot be correct without it | 4000-node fixture, lease expiry, stale binding |
+| 5 | Screenshot capture and attachments | Completes the observe half | JPEG shape, masks, size cap, extra-window cap |
+| 6 | Input: activation, click, type, keys, scroll, set, select, secondary action, paste, drag, drag_paths | Highest risk; needs 4 and 5 | Per-tool success and refusal fixtures, cursor-safety checks |
+| 7 | Recording pipeline and HUD control ops | Depends on observation and input events | Filter, redaction, session finalise, discard |
+| 8 | MCP stdio front-end, admin ops, shell routes, update | Edge surfaces over a proven engine | End-to-end MCP call, nine route snapshots, update rollback |
+
+`debug_tap` is ported last and stays release-gated. The browser route is built with the shell but has no backend (RD-10; Q11).
+
+### 2.3 Disposition
+
+| Source component | Evidence | Disposition | Target | Note |
+|---|---|---|---|---|
+| UDS server, framing, watchdog, rebind | `docs/source-inventory.md:30-54` | Ported | `cu-service::server`, `cu-service::conn`, `cu-core::wire` | Behaviour preserved; framing and the accept loop stay in the service, wire types in the core; bind owned by the service (RD-2A) |
+| `hello`, `invoke`, `cancel`, `finish_cell` | `docs/source-inventory.md:60-67` | Ported | `cu-service::conn`, `cu-core::session` | Gate order preserved; admin tier added beside it (RD-4A) |
+| XPC Mach services and XPC peer validation | `docs/source-inventory.md:443-446` | Dropped | — | Replaced by the UDS peer gate (RD-2); parity rows `fixed` |
+| Shared service-handler entry | `docs/source-inventory.md:147-149` | Ported | `cu-service::dispatcher` | One entry behind UDS only |
+| 18-tool engine and dispatch table | `docs/source-inventory.md:165-192` | Ported | `cu-service::handlers`, `cu-core::catalog` | Tag order frozen; catalog order is metadata only |
+| Alias map and tool schemas | `docs/source-inventory.md:221-239` | Ported | `cu-core::alias` | Names verbatim; snake_case wire (RD-5A) |
+| Admission gate and maintenance queue | `docs/source-inventory.md:92-96` | Ported | `cu-core::admission` | Bounded lock waits preserved |
+| Deadline, cancellation, interruption records | `docs/source-inventory.md:102-106` | Ported | `cu-core::pending` | First-wins completion latch |
+| Pending registry and menu-owner tokens | `docs/source-inventory.md:112-116,503-507` | Ported | `cu-core::pending`, `cu-core::menuowners` | Opaque 72-char token preserved |
+| Snapshot store, page lease, pinning, burst context | `docs/source-inventory.md:122-141` | Ported | `cu-core::observe` | Depth 63 (RD-5; Q1) |
+| AX capture and text rendering | `docs/source-inventory.md:283-309` | Ported | `cu-macos::ax`, `cu-core::observe::render` | Multi-attribute reads, 0.2 s timeout, bounds |
+| Chromium/Electron flags and priming | `docs/source-inventory.md:315-317` | Ported | `cu-macos::apps` | Flags are load-bearing for routing |
+| ScreenCaptureKit capture, JPEG, masks | `docs/source-inventory.md:336-359` | Ported | `cu-macos::capture` | Auth dialog masks preserved |
+| Input substrate: `CGEventPostToPid`, SkyLight | `docs/source-inventory.md:372-376` | Ported | `cu-macos::input`, `cu-macos::skylight` | No global post, no cursor warp (RD-6) |
+| Context-menu recovery | `docs/source-inventory.md:409-416` | Ported | `cu-macos::input::ctxmenu` | 2.5 s deadline, guard conditions preserved |
+| Pending editor writes | `docs/source-inventory.md:422-426` | Ported | `cu-core::input` state machine | Decision ladder and replay predicate |
+| Recording capture, normalise, filter, redact, JSONL | `docs/source-inventory.md:529-584` | Ported | `cu-core::record`, `cu-service::recording` | Consent enforced by the service (Q8) |
+| Recording action journal | `docs/source-inventory.md:583` | Ported | `cu-service::recording` | Sidecar of agent tool calls |
+| Recording playback | `docs/source-inventory.md:712` | Not ported | — | Did not exist; not invented |
+| Browser bridge: extension, relay, installer | `docs/source-inventory.md:617-627` | Dropped | `apps/AntonCU` route seam only | RD-10 |
+| Telemetry: app, daemon, extension stacks | `docs/source-inventory.md:604-615` | Dropped | — | RD-7; zero retained surfaces |
+| MCP stdio front-end | `docs/source-inventory.md:268-269` | Rewritten | `cu-service::mcp` | UDS client, not XPC client (RD-4) |
+| Menu-bar app, panel, onboarding, HUD | `docs/source-inventory.md:482-497` | Rewritten | `apps/AntonCU` | SwiftUI, presentation only (RD-3; Q7) |
+| Updater | `docs/source-inventory.md:513-515` | Rewritten | `cu-service::update` | User-initiated GitHub Releases (RD-9; Q13) |
+| `debug_tap` | `docs/source-inventory.md:215` | Ported, gated | `cu-service::handlers::debug` | Release-disabled unless explicitly enabled |
+| Permissions flow and TCC probes | `docs/source-inventory.md:462-467` | Ported | `cu-macos::permissions`, shell onboarding | Probe without prompting |
+| Desktop-access settings | `docs/source-inventory.md:473-475` | Ported | `cu-service::admin`, `cu-macos::paths` | New versioned schema (RD-14; Q6) |
+| Launch agent and registration | `docs/source-inventory.md:441-442` | Rewritten | `cu-macos::launchd` | No MachServices; service binds (RD-2A) |
+| Agent detection and connect toggles | `docs/source-inventory.md:488` | Partial | `cu-service::admin` | Copy-only until a config-write contract exists (Q12) |
+
+Deliberate wire divergences from the source, each recorded as `fixed` with the deciding RD rather than silently matched:
+
+| Divergence | Decision | Why |
+|---|---|---|
+| No XPC transport; every client is UDS | RD-2 | Both source transports converged on one handler (`docs/source-inventory.md:191-192`); the port keeps the handler and one authenticated plane |
+| Token compared in constant time | RD-2 | The source evidence contradicts itself (`docs/source-inventory.md:656`) |
+| Wire keys snake_case, explicitly mapped | RD-5A | The source's mapping strategy is unknown (`docs/source-inventory.md:661`) |
+| Attachment `sha256` populated | RD-12 | Declared but never populated in the source (`docs/source-inventory.md:684`); every attachment carries a digest over the decoded bytes so integrity is checkable locally |
+| `drag_paths` result carries a top-level `ok` | RD-13 | The source result struct omits it while its schema promises it (`docs/source-inventory.md:668`); `ok` is uniform across every other tool result |
+| Recording start requires a service-side consent assertion | Q8 | The source enforced consent only in one front-end (`docs/source-inventory.md:711`) |
+| Desktop-access file has a versioned envelope | RD-14 | The source schema is unrecovered (`docs/source-inventory.md:700`); R-73 already requires the write to be versioned (Q6) |
+
+## 3. Crate graph and workspace layout
+
+### 3.1 Graph
+
+```
+apps/
+  AntonCU/                     SwiftUI shell, presentation only, UDS client
+crates/
+  cu-core/                     protocol, state, tools, observation model, recording, errors
+  cu-macos/                    AX, capture, input, permissions, launchd, code-signing
+  cu-service/                  binary anton-cu: server, dispatcher, handlers, admin, mcp, update
+
+apps/AntonCU  --ANTON-CU-UDS-1-->  cu-service
+                                      |-- cu-core
+                                      |-- cu-macos
+                                             |-- cu-core
+```
+
+Rules:
+
+- `cu-core` has no platform dependency and no network dependency.
+- `cu-macos` depends on `cu-core`; it implements traits and returns core types.
+- `cu-service` depends on both; it is the only crate that composes platform and core.
+- UDS framing, the accept/server loop and the admin tier live in `cu-service` (`server`, `conn`, `admin`); wire types and their snake_case mapping live in `cu-core` (`protocol`, `wire`); the peer audit token and SecCode policy live in `cu-macos::codesign`. There is no `cu-macos::uds::peer`; the platform crate never frames or routes a message.
+- The Swift app depends on neither; it speaks the wire only.
+- Windows and Linux crates (`cu-windows`, `cu-linux`, owned elsewhere) depend on `cu-core` and implement the same six traits. No core API changes for them.
+
+### 3.2 Target layout
+
+```
+crates/cu-core/src/
+  protocol.rs      envelope, hello, invoke, result wire types
+  wire.rs          serde types, snake_case mapping, fixtures
+  dispatch.rs      tool dispatch and tag order
+  bounds.rs        capture and traversal bounds
+  catalog.rs       18 tools, tag order, schemas, alias map
+  session.rs       session id, observation context, connection state
+  pending.rs       pending requests, deadlines, completion latch
+  menuowners.rs    opaque menu-owner tokens
+  admission.rs     recursive gate, job queue, maintenance drain
+  observe/         snapshot, page lease, pin, binding, render, bounds
+  input/           channels, effect and verification types, editor-write ladder
+  record/          normaliser, filter, redactor, projector, JSONL types
+  result.rs        ok, verified, effect, verification_required
+  error.rs         transport, policy, tool and platform errors
+  clock.rs         monotonic clock trait
+  paths.rs         state path trait
+
+crates/cu-macos/src/
+  ax.rs            AX reads, multi-attribute copy, 0.2 s timeout, traversal
+  capture.rs       ScreenCaptureKit, JPEG, crop, masks
+  input.rs         CGEventPostToPid delivery, verification helpers
+  skylight.rs      dlopen/dlsym bundle, availability checks
+  ctxmenu.rs       context-menu recovery tap
+  apps.rs          launch, pid resolution, app and Chromium classification
+  windows.rs       window list and identity
+  permissions.rs   TCC probes, waiter
+  launchd.rs       agent registration
+  codesign.rs      audit token, SecCode policy
+  paths.rs         state root and mode enforcement
+
+crates/cu-service/src/
+  main.rs          service | mcp | update verbs
+  server.rs        bind, chmod, accept loop
+  watchdog.rs      15 s fd and path check, rebind with backoff
+  conn.rs          per-connection read, framing, handshake, send
+  dispatcher.rs    validate, admit, deadline, cancel, reply
+  handlers/        one module per tool
+  admin.rs         status, permissions, desktop access, recording, update
+  recording.rs     coordinator, session lock, stores
+  update.rs        check, verify, stage, journal
+  mcp.rs           JSON-RPC line loop, UDS client
+```
+
+### 3.3 Source to target mapping
+
+| Source fact | Target |
+|---|---|
+| `RuntimeSocketServer` and connection lifecycle (`docs/source-inventory.md:30-54`) | `cu-service::server`, `conn`, `watchdog` |
+| `RuntimeInvokeRequest` and response envelope (`docs/source-inventory.md:268`) | `cu-core::protocol`, `wire` |
+| 18-tag dispatch table (`docs/source-inventory.md:165-185`) | `cu-core::catalog`, `cu-service::handlers` |
+| `ToolExecutionGate` (`docs/source-inventory.md:92-96`) | `cu-core::admission` |
+| `ObservedSnapshotStore`, `PageLease` (`docs/source-inventory.md:122-132`) | `cu-core::observe` |
+| `AXTree`, `TraversalBudget` (`docs/source-inventory.md:283-298`) | `cu-macos::ax` |
+| `Screenshot.Screenshot.capture` (`docs/source-inventory.md:336-348`) | `cu-macos::capture` |
+| `BackgroundInput`, SkyLight wrappers (`docs/source-inventory.md:372-376`) | `cu-macos::input`, `skylight` |
+| `PermissionFlow` (`docs/source-inventory.md:462-467`) | `cu-macos::permissions` |
+| `RecordingPipeline`, `JSONLStore` (`docs/source-inventory.md:545-584`) | `cu-core::record`, `cu-service::recording` |
+| `ControlPanelPresenter`, routes (`docs/source-inventory.md:482-497`) | `apps/AntonCU` |
+| `LaunchAgent.install` (`docs/source-inventory.md:441-442`) | `cu-macos::launchd` |
+| Telemetry and browser bridge (`docs/source-inventory.md:604-627`) | No target; excluded |
+
+### 3.4 Async boundary
+
+There is no async runtime. The workload is a handful of local clients, one admitted tool at a time, and platform APIs that are either blocking C calls or callback-based. A thread model is simpler to reason about, simpler to cancel, and avoids a runtime in a menu-bar service.
+
+| Context | Model | Notes |
+|---|---|---|
+| UDS accept | One blocking thread with a poll timeout | Also runs the 15 s watchdog tick |
+| Per connection | One reader thread | Bounded number of connections; reader closes on `recv <= 0` |
+| Writes | Serialized per connection by a send lock | Called from the dispatcher thread |
+| Engine | One worker thread with a bounded job queue | Serial execution by design; maintenance drains at depth zero |
+| Deadline | One timer thread with a small wheel | First-wins completion latch per request |
+| Recording | One tap thread with a run loop plus one pipeline thread | Tap and observer callbacks feed a channel |
+| MCP | One blocking stdio loop thread | One request line in, one response line out |
+| Platform callbacks | Channel plus timeout per call | ScreenCaptureKit completion, AX notifications, tap callbacks |
+| Swift shell | Main actor plus one UDS actor | UI never blocks on the socket |
+
+The boundary rule: a platform callback never runs engine code on its own thread. It resolves a channel; the engine or the recording pipeline consumes it. Cancellation is a plain atomic flag plus the platform's own stop call.
+
+### 3.5 Feature flags
+
+| Flag | Default | Purpose | Release rule |
+|---|---|---|---|
+| `dev-allow-unsigned` | off | Permit unsigned same-user peers for development tests | Compiled out of release; also requires `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` (Q4) |
+| `debug-tap` | off | Enable the `debug_tap` tool | Release-disabled unless `ANTON_CU_ENABLE_DEBUG_TAP=1` |
+| `test-platform` | off | Fake platform traits for functional tests | Test builds only |
+
+There are no default features. The release profile forbids `dev-allow-unsigned`; the gate asserts the binary does not contain the override string. Swift has no feature flags beyond `DEBUG` for mock data.
+
+## 4. Design review and consolidation
+
+Seven source-inventory passes were collapsed into one design. This section records what forced each consolidation and the boundary rules that keep it consolidated.
+
+**Target.** One core crate with the protocol and contracts, one platform crate per OS, one service binary with the verbs `service`, `mcp` and `update`, one presentation shell, one protocol and one engine. The rules below keep that shape from drifting back into per-surface designs.
+
+### 4.1 Evidence to decision
+
+| Evidence | Fact | Forced decision |
+|---|---|---|
+| Two transports, one handler (`docs/source-inventory.md:191-192`) | XPC and UDS converged on `ServiceHandler` | One UDS plane and one dispatcher (RD-2) |
+| 18 tags, two orderings (`docs/source-inventory.md:187-192`) | Only tag order is load-bearing | Freeze tag order in the catalog; catalog order is display metadata |
+| Wire keys are snake_case while interfaces are camelCase (`docs/source-inventory.md:661`) | No coding-key strategy recovered | Freeze snake_case on the wire (RD-5A; Q2) |
+| Capture bounds 4000 / 63 / 2 MiB / 5 s (`docs/source-inventory.md:284-288`) | Bounds are the contract | Bounds live in `cu-core::observe`, not in a handler |
+| Input is pid-scoped (`docs/source-inventory.md:372`) | No global post, no cursor warp | Input trait exposes only pid-scoped delivery (RD-6) |
+| Page lease 60 s; snapshots have no TTL (`docs/source-inventory.md:127`) | Two different lifetimes | Model them separately; never collapse to one TTL |
+| Consent enforced only in a front-end (`docs/source-inventory.md:711`) | Service accepts a start without consent | Service requires an admin consent assertion (Q8) |
+| No oracle and no tests (`docs/source-inventory.md:652`) | Parity cannot be discovered | Author fixtures from committed artifacts; parity rows are reviewed |
+| Telemetry default-on, no opt-out (`docs/source-inventory.md:604-615`) | Three independent stacks | Zero telemetry; no opt-out to design (RD-7) |
+| Bridge had unauthenticated local control (`docs/source-inventory.md:626`) | Security findings | Exclude the bridge; route seam only (RD-10) |
+| Updater had no Sparkle symbols and background state files (`docs/source-inventory.md:513-515`) | Custom background updater | User-initiated download, verify, stage, rollback (RD-9) |
+| XPC grants do not transfer across code identity (`docs/source-inventory.md:467`) | TCC binds to the signature | Expect re-prompt; never assume inherited grants |
+
+### 4.2 Boundary rules
+
+1. **No platform type in the core.** If a core signature needs an `AXUIElement`, a `CGImage` or an `NSWindow`, the design is wrong.
+2. **One engine, one gate.** Every tool call, including MCP, enters the same dispatcher and the same admission gate.
+3. **Wire names are contracts.** Tool names, result keys, error codes, capability keys, recorded filenames and protocol name are verbatim. Changes are additive.
+4. **Swift draws, Rust decides.** The shell may format, lay out and cache view state; it may not interpret a snapshot, decide a permission, or write service state.
+5. **No second transport.** A new client uses UDS. A new surface uses a tool or an admin op.
+6. **No silent fallback.** A missing SkyLight symbol, a missing permission, a failed signature and a stale reference all fail typed; none degrade to a less safe path.
+7. **Bounded everything.** Frames, nodes, depth, bytes, time, retries, backoff, queues and recordings have explicit caps.
+8. **Every divergence is recorded.** A parity row is `fixed` with an RD and a rationale, never quietly `match`.
+
+## 5. Concurrency and liveness
+
+### 5.1 Threads and ownership
+
+| Thread | Count | Owns | Wakes on | Stops on |
+|---|---|---|---|---|
+| Main | 1 | CLI verb dispatch (`service`, `mcp` or `update`) | Start | Process exit |
+| Accept and watchdog | 1 | Listen fd, connection acceptance, 15 s health tick | Readiness or timer | Shutdown signal |
+| Connection reader | 1 per client | Read buffer, framing state | Socket readability | EOF, protocol close, shutdown |
+| Engine worker | 1 | Job queue, admission depth, maintenance | Job submit | Shutdown after drain |
+| Timer | 1 | Per-request deadline entries | Earliest deadline | Shutdown |
+| Recording tap | 1 | Event tap, AX observers, run loop | System events | Stop or discard |
+| Recording pipeline | 1 | Normaliser, filter, redactor, JSONL writer | Event channel | Session end |
+| MCP loop | 1 per front-end process | stdin lines, UDS session | stdin readability | EOF |
+| Swift UI | 1 main actor | Windows, routes, drawing | User input, status replies | App quit |
+| Swift UDS | 1 actor | Socket, correlation, reconnect | Requests and replies | App quit |
+
+There is no thread pool and no work stealing. One admitted tool at a time is a feature, not a limitation: it is what makes desktop input deterministic.
+
+### 5.2 Invariants
+
+- A connection is authenticated once; the session id never changes for the life of the connection.
+- A request id is unique among in-flight requests per connection; a duplicate is refused.
+- A request completes exactly once; the first completion (reply, deadline, cancel, disconnect) wins.
+- The gate depth is incremented before a handler runs and decremented after; maintenance drains only at depth zero.
+- The socket is bound by one process; the lock file enforces single-instance.
+- No thread holds the gate while waiting on a socket write or a platform callback.
+- A recording session lock allows one live session; a second start is refused.
+
+### 5.3 Cancellation and deadlines
+
+- Every admitted request carries a cancellation token and a deadline.
+- Cancellation is polled inside AX traversal per node, inside capture stages, and inside input loops; cancel wins over deadline (`docs/source-inventory.md:290`).
+- A deadline reply marks the request completed before I/O, so the timer and the handler cannot both reply (`docs/source-inventory.md:116`).
+- Cancelling input calls the input-session cancel path; a stale input must not continue after a deadline (`docs/source-inventory.md:106`).
+- Disconnect cancels all pending requests on that connection with `disconnected` and closes the input session (`docs/source-inventory.md:54`).
+- The MCP front-end supplies a 180 s deadline when the agent omits one; the daemon still rejects a non-positive deadline (Q5).
+
+### 5.4 Backpressure and liveness
+
+- The job queue is bounded (256). A full queue refuses with `invalid_request` and a clear reason; it never grows without limit.
+- Pending requests per connection are bounded (32); a 33rd in-flight request is refused.
+- Outbound writes are non-blocking with a roughly 2 s stall budget, then the client is dropped (`docs/source-inventory.md:40`).
+- Responses over 8 MiB become `response_too_large`, then close if still oversize (`docs/source-inventory.md:41`).
+- The watchdog rebinds on an invalid fd or a replaced path with exponential backoff capped at 30 s (`docs/source-inventory.md:51-52`).
+- The service is idle without clients; the only periodic work is the watchdog. No poll of network, desktop or filesystem exists.
+- Shutdown stops accepting, cancels pending, finalises a live recording as interrupted, removes the socket, releases the lock and exits. Startup marks unfinished recordings as interrupted (`docs/source-inventory.md:576`).
+
+Deadlock avoidance: fixed lock order (connection send lock, then session lock, never the reverse), bounded gate acquisition in about 25 ms slices (`docs/source-inventory.md:94`), platform callbacks through channels with timeouts, and no blocking call while holding the gate.
+
+## 6. Data and serialization contract (frozen)
+
+### 6.1 Framing and transport
+
+| Property | Value |
+|---|---|
+| Socket | AF_UNIX stream, `~/Library/Application Support/AntonCU/runtime.sock`, 0600 |
+| Frame | 4-byte little-endian body length, then UTF-8 JSON; no tag byte |
+| Body cap | 8 MiB (8,388,608 bytes); over-cap closes with no error frame |
+| Receive | 64 KiB per readiness event, one recv per event |
+| Send | Non-blocking; `EAGAIN` retried at 10 ms for about 2 s, then drop |
+| Oversize reply | Re-encode as `{ok:false, error_code:"response_too_large"}`; still oversize closes |
+| Encoding | JSON object, snake_case keys; absent optionals are omitted, and a null is only echoed where the client sent one (the `id`) |
+
+### 6.2 Handshake
+
+Request fields: `type:"hello"`, `id?`, `protocol:"ANTON-CU-UDS-1"`, `versions:[1]`, `token`, optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`.
+
+Reply fields: `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`, `observation_context`, `methods` (18 names), `capabilities` (14 keys), optional `context_menu_owner`, optional `service_identity`.
+
+Capability keys, all observed and all frozen (`docs/source-inventory.md:73`): `state_diff`, `attachments`, `moves_real_pointer` (always false), `observation_contexts`, `snapshot_binding`, `foreground_fallback_supported`, `supports_cancellation`, `requires_approval_token`, `supports_audio_recording` (always false), `supports_window_objects`, `supports_app_policy` (always false), `supports_plain_text_paste`, `supports_rich_paste`, `context_menu_handoff`.
+
+### 6.3 Tool messages
+
+| Message | Fields and rules |
+|---|---|
+| `invoke` | `request_id` non-empty, `session_id` matches, `method` in the 18, no duplicate, `approval_token` when policy requires, `deadline_ms > 0`, `arguments` object; args are re-encoded through the schema |
+| `cancel` | `request_id` and `session_id` must match ours; unknown is `request_not_found`; a hit replies `cancelled` |
+| `finish_cell` | Live menu owner and no in-flight request; optional `preserve_context_menu`; replies `{id, ok}` |
+| Result | `id`, `ok`, `request_id`, `session_id`, `value`, `attachments`; `error` and `error_code` only on failure |
+| Attachment | `id`, `screenshot_id`, optional `window_id`, `mime_type`, `byte_length`, `data_base64`, `sha256` (populated on every attachment; RD-12) |
+
+Approval policy: when `requires_approval_token` is true, `list_apps` and `get_app_state` are exempt; all other tools require the token, compared in constant time. Failure is `approval_required` (`docs/source-inventory.md:86`). Whether `get_window_state` should be exempt is unresolved in the source (`docs/source-inventory.md:677`); the port requires the token until Q14 is answered.
+
+### 6.4 Admin messages
+
+`type:"admin"`, `admin_version: 1`, `op`, `id`, `session_id`, `args`; reply uses the result envelope.
+
+| Op | Args | Result |
+|---|---|---|
+| `status.get` | — | Runtime version, status, permissions, desktop access, detected agents, recording state, update state |
+| `settings.get` | — | Launch-at-login, menu-bar icon, UI preferences and recording limit |
+| `settings.set` | Partial settings object (`launch_at_login?`, `menu_bar_icon?`) | Persisted value or typed write error; the shell never writes `settings.json` directly |
+| `permissions.ensure` | `needs_ax`, `needs_screen`, `timeout_ms?` | Current permission values |
+| `permissions.guide` | `kind` | Guide shown; current values |
+| `desktop_access.set` | `enabled` | Persisted value or typed write error |
+| `recording.start` | `consent:true`, `task_only?` | Session id and start time |
+| `recording.stop` | `session_id` | Finalised session summary |
+| `recording.discard` | `session_id`, `confirm:true` | Directory removed |
+| `recording.status` | — | Live session or idle |
+| `preview.get` | `session_id?` | Latest bounded preview frame for the live session, or unavailable; memory only |
+| `update.check` | — | Checking result; no data sent |
+| `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written |
+
+Admin ops are refused for tool-tier peers (RD-4A). Unknown ops are `invalid_request`; adding an op is additive and does not change `admin_version` unless the envelope changes.
+
+### 6.5 Observation and recording shapes
+
+- Binding: `snapshot_id` plus `index` plus `screenshot_id`, optional `window_id`; all four are strings or integers as observed, never coerced across types.
+- Snapshot: UUID `snapshot_id`, pid, app, node count, truncation flag and reasons, nodes, windows, primary window id.
+- Page lease: pid, page id, filter, bundle, app selector, start time; valid while `0 <= now - start < 60 s`.
+- Burst context: pid, window, observation context, anchor, frame; TTL default 2000 ms, override with `ANTON_CU_BURST_CONTEXT_MS`.
+- Recording event: one JSON object per line, `schemaVersion: 2`, string timestamp, 25-field normalised record; `events.jsonl`, `session.json`, `actions.jsonl` (the action-journal filename is port-defined).
+- Session record: id, start and end, end reason, paths, suppressed counts, `task_only`, consent source.
+- Recording limit: 1800 s default enforced on the monotonic clock; expiry finalises the session with an end reason (Q9).
+- Secure input: events carry `secure_input`; payload text is redacted before write, the flag and structure remain (Q10).
+- Preview frames: the latest bounded screenshot per live session is held in memory only and served by `preview.get`; it is cleared when the session ends.
+- Settings: `settings.json` with a version field; desktop access: `desktop-access.json` with `{version, enabled, updated_at}`.
+
+### 6.6 Versioning and compatibility
+
+- Protocol name changes only on a breaking change; `version` stays 1 while fields are additive.
+- Unknown keys are ignored on read and never invented on write.
+- Unknown capability keys are ignored; clients must gate on the keys they know.
+- New tools are not added to the 18 without a protocol decision; a new capability is an admin op or a new protocol version.
+- Stored JSON has a version field. A reader that cannot understand a newer version refuses and reports, rather than guessing.
+- Settings and desktop-access writes are conditional on the loaded version and use an exclusive lock plus temp-and-rename; a version mismatch aborts the write.
+- There are no server callbacks or subscriptions. Every result is a reply to a request; the shell calls `status.get` only while the panel is visible.
+- Tool names, result keys, error codes and recorded filenames are never translated or localized (RD-5A).
+
+### 6.7 Serialization pitfalls to test
+
+- The `id` field is echoed exactly as received, including JSON null, not re-typed.
+- The token comparison is constant-time and length-safe (Q3).
+- `screenshot_id` fallback is the literal `"screenshot"` when absent; per-window attachment ids use `"screenshot:<window_id>"` and dedupe against the top-level id (`docs/source-inventory.md:356-357`).
+- `sha256` is computed over the decoded image bytes, not the base64 text.
+- Non-finite floats are rejected when encoding frames and paths; JSON has no NaN.
+- A frame length that is short, huge or non-monotonic closes the connection without a reply.
+
+## 7. Error taxonomy and retry
+
+### 7.1 Classes
+
+| Class | Codes or shape | Source | Retry policy |
+|---|---|---|---|
+| Transport | Silent close, `response_too_large` | `docs/source-inventory.md:74-75` | Reconnect; no automatic resend of an in-flight tool call |
+| Authentication | `unauthorized` | Same | Fix token or signature; never retry blindly |
+| Protocol | `invalid_request`, `duplicate_request`, `request_not_found` | Same | New request id; correct the field |
+| Policy | `approval_required`, `desktop_access_denied` | Same; `docs/source-inventory.md:474` | Obtain approval or enable desktop access, then retry |
+| Deadline and cancel | `deadline_exceeded`, `cancelled` | Same | Re-observe before retrying input |
+| Menu ownership | `invalid_menu_owner` | Same | Acquire or refresh an owner |
+| Tool | `stale_window`, `native_sheet_guard`, `ax_window_move`, `unverifiable` | `docs/source-inventory.md:382` | Re-list or re-observe; `unverifiable` requires a screenshot check |
+| Permission | Recovery record `{permission, entrypoint, retry_after}` | `docs/source-inventory.md:384` | Guide the user, then retry after the stated delay |
+| Platform | AX error, capture error, missing SkyLight symbol | `docs/source-inventory.md:297,344,374` | No fallback; report typed failure |
+| Recording | Session busy, invalid session, write failure | `docs/source-inventory.md:591` | Stop the live session or fix storage |
+| Update | Checksum, signature, staging, apply failure | RD-9 | Abort; roll back; no unattended retry |
+
+### 7.2 Typed outcomes
+
+- `ok` — the call executed without a typed failure.
+- `verified` — a postcondition was positively observed; nil is not false.
+- `effect` — `content_mismatch`, `foreground_targeted`, `background_targeted`, `unverifiable`.
+- `verification_required` — `"screenshot"` when the caller must confirm visually.
+- `error_code` — stable machine discriminator on typed failures.
+- `user_intervened` — set when the user's own input invalidated the action.
+
+The port does not retry a tool on the caller's behalf. An agent retries only after re-observation, with a fresh request id. Internal retries exist only where they are invisible and bounded: send `EAGAIN`, socket rebind, permission polling, and editor readback within its 2 s window.
+
+### 7.3 Precedence
+
+1. Authentication and protocol checks run before anything else.
+2. Admission checks (desktop access, approval, deadline) run before a handler.
+3. Binding and stale-reference checks run before input.
+4. Cancellation wins over deadline; deadline wins over a late handler result.
+5. The completion latch makes the first terminal outcome final. A late handler result is dropped, not sent.
+
+## 8. Testing design
+
+### 8.1 Tiers
+
+| Tier | Technique | What it proves | In the gate |
+|---|---|---|---|
+| Unit | `cargo test` in `cu-core` with fake traits | Framing, codecs, alias map, gate order, lease math, bounds, filter decisions, error mapping | Yes |
+| Property | Generated frames, lengths, JSON shapes, path arrays | Malformed input closes or fails typed; no panic, no unbounded allocation | Yes |
+| Functional | Real UDS server, fake platform, loopback client | Handshake, invoke, cancel, deadline, duplicate, oversize, attachments, admin refusal, watchdog with a fake clock | Yes |
+| Integration | Golden macOS host, real platform | AX capture, screenshots, masks, input delivery, TCC paths, signed and unsigned peers, socket and token modes | Yes, on the macOS runner |
+| Scaling | Large fixtures | 4000-node tree, depth 63 boundary, 2 MiB text, 8 MiB frame, 500-path drag, 64 connections | Yes |
+| Shadow | Side-by-side scenario scripts against the original on an isolated host | Behavioural parity of observation and refusal paths | Manual, per release |
+| UI | Swift snapshot tests plus accessibility identifiers | Nine routes, HUD, preview, onboarding; frozen test ids | Yes, on the macOS runner |
+| Security | Static scan, `cargo deny`, mode assertions | No TCP, no telemetry dependency, 0600 files, unsigned rejection, dev override absent | Yes |
+| Release | Update round trip | Checksum and signature verify, apply and rollback | Yes, per release |
+
+### 8.2 Coverage, TDD and parity
+
+- TDD for `cu-core` and `cu-service`: red, green, refactor, validate. A handler lands with its success case and at least one refusal case.
+- Coverage floor is 90 line and 90 branch for `cu-core`, `cu-service` and `cu-macos`, with a non-zero test count and no exclusions. The Swift shell is exempt from the Rust floor but must pass the route snapshot suite and the line-count gate.
+- Parity rows use the fixed schema `area | module | contract | source_oracle | target_impl | target_tests | tier | status | rationale`; `source_oracle` is `<binary>:<symbol>@<address>` plus the committed artifact line.
+- There is no oracle. Fixtures are authored from the committed UDS protocol, tool-schema and dispatch artifacts listed under "Evidence provenance" in `docs/source-inventory.md`, and from the inventory itself; a self-asserting round-trip test is not acceptable evidence.
+- Status vocabulary: `match`, `fixed`, `mismatch`, `unverified`. `fixed` requires an RD and a rationale; `mismatch` and `unverified` block the seam.
+- A parity row is never `unverified` without naming the fixture and the gate test that will prove it.
+
+### 8.3 Fixtures and the golden host
+
+- One golden host: macOS 14, arm64, fixed display scaling, no network, a dedicated user, synthetic test apps only.
+- AX and screenshot goldens are host-specific; they pin structure and bounds, not exact pixels where the OS version changes rendering.
+- TCC grants are never inherited from another signature; the integration suite starts by asserting the current grant state.
+- Recording tests use synthetic events and a synthetic app; no user data enters a fixture.
+- Fixture manifests record a SHA-256 per file; an offline verify re-checks them.
+
+## 9. Migration and coexistence
+
+### 9.1 No state migration
+
+- The port creates its own state root and token. Nothing is read from the original application's directories, and no original recording is imported.
+- A user can run both applications, but only one should drive the desktop at a time. The port never disables, stops or edits the other app.
+- TCC grants re-prompt because the code identity differs (`docs/source-inventory.md:467`).
+- Settings and desktop-access files are new; their schemas are versioned from day one (Q6).
+
+### 9.2 Cutover gate
+
+A seam does not flip until:
+
+1. Every parity row it owns reads `match` or `fixed`; no `mismatch` or `unverified`.
+2. The gate tests pass on the golden host, including refusals and cancellation.
+3. The shell route that exposes it has a snapshot test with frozen identifiers.
+4. The rollback rehearsal passes: previous bundle, previous agent, state intact.
+5. The security gate confirms no TCP or loopback listener, no telemetry dependency, 0600 socket and token, and unsigned peers rejected.
+
+### 9.3 Rollback
+
+- Keep the previous `.app` and the recovery journal until the new version has served one successful session (Q13).
+- Rollback restores the bundle, re-registers the agent, restarts the service and leaves the state directory untouched.
+- The state schema is forward-only within a minor version. A downgrade that cannot read the stored version refuses and tells the user; it never rewrites or discards data.
+- A live recording blocks update apply; if a rollback happens mid-session, the session is marked interrupted, not complete.
+
+## 10. Rejected alternatives
+
+| Rejected | Why |
+|---|---|
+| **Full-Rust AppKit shell** (`objc2`/AppKit for the menu bar, panel, HUD) | It duplicates the platform UI bindings the OS already ships, enlarges the unsafe FFI surface, slows UI iteration and makes the shell harder to replace. SwiftUI is the shortest correct path for `MenuBarExtra`, `NSPanel`, the onboarding card and the HUD; RD-3 keeps it thin and line-capped. |
+| **NSXPC / XPC trusted channel** | A second transport means a second peer model, Mach service registration, two lifecycle models and two test surfaces, while both paths already converged on one handler. One UDS plane with signature-checked peers is smaller and equally strict (RD-2). |
+| TCP or loopback HTTP control API | Broadens exposure, needs an HTTP auth and origin model, and contradicts RD-7. There is no cross-process need that AF_UNIX does not meet. |
+| Engine linked into the Swift app | Agents need a long-lived service without the app window open, and permissions should survive UI restarts. A daemon also gives one admission gate. |
+| MCP server embedded in the daemon | stdio lifetime belongs to the agent host; a wedged or exited agent must not affect other clients. A separate invocation is a UDS client (RD-4). |
+| Porting the browser bridge | Out of scope, and the source bridge had unauthenticated local control and broad extension permissions (`docs/source-inventory.md:626`). Only the UI seam is kept (RD-10). |
+| Telemetry with an opt-out | The prohibition is absolute (RD-7); an opt-out still creates the channel, the identity and the failure mode. |
+| Sparkle or any background updater | RD-9 requires user-initiated updates and forbids polls; a background updater is also a persistent network and privilege surface. |
+| launchd socket activation | Ties bind semantics to launchd, splits socket ownership from the code that watches and rebinds it, and has no analogue on Windows or Linux (RD-2A). |
+| Sharing the original state directory or token | Breaks identity isolation, risks cross-app control and makes TCC and rollback ambiguous (RD-11). |
+| Webview or code-generated UI from the mockups | Not a native menu-bar app, adds a runtime and a browser engine, and weakens the local-only posture. The mockups are design references, not shipped code. |
+| SQLite for settings and sessions | No query volume justifies it; JSON plus an exclusive lock and atomic rename is smaller and inspectable. |
+| An async runtime (tokio) in the service | The workload is a few local clients and one admitted tool at a time; a thread model is simpler, easier to cancel and avoids a runtime in a menu-bar process. |
+
+## 11. Open questions
+
+| # | Question | Owner | Resolution path |
+|---|---|---|---|
+| Q1 | Is the capture depth bound 63 or 64? The binary note says 63; the artifact says 64 (`docs/source-inventory.md:653`). | `cu-macos` | Fix 63 per RD-5; add a synthetic 64-deep tree fixture asserting truncation at 63; record the artifact drift in the parity row. |
+| Q2 | Which casing and coding-key strategy is canonical on the wire? (`docs/source-inventory.md:661`) | `cu-core` | RD-5A freezes snake_case; build a codec golden from the committed UDS protocol artifact; keep camelCase in memory only. |
+| Q3 | Is the wire token the file contents verbatim, and when does it rotate? (`docs/source-inventory.md:660`) | `cu-service` | Adopt the 36-byte UUID file contents verbatim; rotate on reinstall or explicit user action; test mode 0600 and constant-time compare. |
+| Q4 | What is the default peer allow-list, and is an unsigned override allowed? (`docs/source-inventory.md:658-659`) | `cu-macos` security | Default to the app's Developer ID designated requirement plus explicit bundle and team allow-lists; unsigned override off in release; capture source policy facts before marking the row `fixed`. |
+| Q5 | Does `invoke` inherit the 180 s default when `deadline_ms` is absent? (`docs/source-inventory.md:657`) | `cu-core` | `invoke` requires a positive deadline; the MCP front-end and context entry supply 180 s; record as a fixed divergence. |
+| Q6 | What is the desktop-access filename and schema? (`docs/source-inventory.md:700`) | `cu-service` | Adopt `desktop-access.json` with `{version, enabled, updated_at}`; exclusive lock plus atomic rename; parity row `fixed`. |
+| Q7 | What are the panel route enum and per-route heights? (`docs/source-inventory.md:698`) | `apps/AntonCU` | Freeze the nine route ids from the mockup registry; fixed heights in SwiftUI; one snapshot golden per route. |
+| Q8 | Where is recording consent enforced? The source enforces it only in a front-end (`docs/source-inventory.md:711`). | `cu-service` | Require `consent:true` on the admin start, refuse tool-tier peers, prompt in the MCP front-end, and test the refusal. |
+| Q9 | Is the recording limit 1800 s, and which clock enforces it? (`docs/source-inventory.md:708`) | `cu-service` | Setting with a 1800 s default; monotonic clock; expiry finalises with an end reason; test with an injected clock. |
+| Q10 | How is secure input recorded? Only the flag is proven (`docs/source-inventory.md:715`). | `cu-core` recording | Stamp `secure_input`, redact payload text, keep structure; verify with a secure-field fixture; document in `session.json`. |
+| Q11 | What feeds the Browser bridge route while the bridge is out of scope? (`docs/source-inventory.md:727`) | `apps/AntonCU` | Read only a bridge status file if a future bridge writes one; otherwise show `not-installed`; no socket, no HTTP, no polling (RD-10). |
+| Q12 | What does an agent-connection "connect" toggle change? (`docs/source-inventory.md:488`) | `cu-service` | Inventory the three agent hosts; until a config-write contract exists, ship the copyable MCP block only; never edit third-party config silently. |
+| Q13 | What is the update commit choreography and journal schema? (`docs/source-inventory.md:701`) | `cu-service` | Freeze journal fields and the stop, apply, restart, rollback steps; the shell spawns the short-lived `update` helper; test a forced rollback on the golden host. |
+| Q14 | Should `get_window_state` be exempt from the approval token? (`docs/source-inventory.md:677`) | `cu-service` | Require the token by default; capture the source's policy flag behaviour, then record `match` or `fixed`. |
+
+Questions Q1 to Q14 are owned by the named component. An answer that changes a wire shape or a security gate also updates `docs/ARCHITECTURE.md` in the same change.

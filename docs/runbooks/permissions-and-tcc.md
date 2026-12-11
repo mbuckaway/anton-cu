@@ -1,0 +1,244 @@
+# Permissions and TCC — Anton-cu
+
+**Status:** Target (RE6/RE7). The permission flow, onboarding card, and launch agent do not exist yet;
+this runbook is the contract they implement. Apple's TCC behaviour described here is stable platform
+behaviour, not a project fact.
+
+**Decides:** `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 (permissions and desktop access), RD-6
+(background input; no global event post), RD-7 (local only), RD-11 (bundle identifier, launch-agent
+label). Signing and notarization are `docs/runbooks/release-signing.md`; the app's signature is what
+TCC keys a grant to.
+
+**Applies to:** `AntonCU.app` (the `LSUIElement` shell, the only process that requests permissions),
+the per-user service (`anton-cu service`), onboarding, the control panel, and local development.
+
+**Companions:** `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5 and §13,
+`docs/runbooks/release-signing.md` (entitlements, hardened runtime),
+`docs/runbooks/local-development.md` (dev builds and the state dir),
+`docs/runbooks/protocol-compatibility.md` (peer identity is not TCC).
+
+---
+
+## The rules, up front
+
+1. **TCC is the boundary; the app never bypasses it.** No editing `TCC.db`, no disabling SIP, no
+   `sudo` trick, no private API, no "grant on behalf of". A denied permission is a refused operation.
+2. **The app requests; the service does not prompt.** TCC prompts appear in the user's GUI session. A
+   launchd-spawned background service cannot show one. The `LSUIElement` app is the requesting
+   process; the service consumes the resulting grant.
+3. **No permission is requested without a user action.** Requests happen in onboarding, from a
+   "Grant permissions" row, or from a feature the user just invoked. Never at launch, never in a loop,
+   never on a timer.
+4. **Probe without prompting; guide when denied.** `probe/ensure` checks silently and polls (~0.5 s,
+   ~240 s timeout) and returns the current values — a timeout is not an error. `guide` opens the
+   System Settings pane and shows the onboarding card.
+5. **Accessibility, Screen Recording, and Input Monitoring are TCC grants, not entitlements.** The
+   release entitlements file is empty. No `com.apple.security.*` entitlement grants any of them.
+6. **Input Monitoring is advisory, not core.** It is needed only by a feature that listens to global
+   input. The core tool path uses Accessibility + Screen Recording and posts input to a target pid.
+7. **Desktop access is an app setting, not a TCC permission.** It is a separate toggle in
+   `desktop-access.json`; tools that drive the desktop are refused with `desktop_access_denied` when it
+   is off. Turning it off lets an in-progress operation finish safely.
+8. **A grant is revocable at any moment.** The app re-probes before capture/input; it never caches
+   "granted" for the process lifetime. A revoked grant yields a typed failure, never a silent no-op.
+9. **Screen Recording may require a relaunch.** The UI says so. The app does not pretend a grant took
+   effect before the relaunch.
+10. **The service runs as the user, with no privileged helper.** The launch agent is per-user
+    (`~/Library/LaunchAgents/`), the socket and token are `0600`, and `sudo` is never part of install,
+    update, or operation.
+11. **The release carries no debug entitlement.** No `get-task-allow`; hardened runtime on; the app is
+    signed and notarized with Developer ID Application.
+12. **A permission failure is typed and visible.** The panel names the missing permission; a screenshot
+    without Screen Recording fails immediately and does not prompt behind the user's back.
+
+## How to use this file
+
+| You need to… | Read |
+|---|---|
+| Understand which permission a feature needs | §1 |
+| Implement or debug onboarding | §2 |
+| Grant/reset permissions on a dev machine | §3 |
+| Diagnose "it's on in Settings but the app can't use it" | §4 gotchas |
+| Install/start the launch agent | §5 |
+| Ship a build and keep grants stable | §6, and `release-signing.md` |
+
+## 1. The permissions
+
+| Permission | TCC service | Check (no prompt) | Request (prompts) | System Settings pane | Reset | Denied behaviour |
+|---|---|---|---|---|---|---|
+| Accessibility | `Accessibility` | `AXIsProcessTrusted()` | `AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt: true] as CFDictionary)` | `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility` | `tccutil reset Accessibility io.github.mbuckaway.anton-cu` | no AX tree, no element actions; input cannot be targeted; typed failure |
+| Screen Recording | `ScreenCapture` | `CGPreflightScreenCaptureAccess()` | `CGRequestScreenCaptureAccess()` | `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture` | `tccutil reset ScreenCapture io.github.mbuckaway.anton-cu` | screenshots fail immediately; no prompt on the capture path; relaunch after grant |
+| Input Monitoring | `ListenEvent` | `IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)` | `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)` | `x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent` | `tccutil reset ListenEvent io.github.mbuckaway.anton-cu` | global listeners unavailable; core tool path unaffected |
+| Desktop access (app) | none | read `desktop-access.json` | the toggle | the app's Computer apps route | delete/reset the setting | `desktop_access_denied`; in-progress operation finishes |
+
+- `AXIsProcessTrusted()` and the two `CG*ScreenCaptureAccess` functions cache within the process in
+  ways that are not part of the API contract. Re-probe at operation boundaries; never trust a value
+  read minutes ago.
+- `AXIsProcessTrustedWithOptions(prompt: true)` shows the system prompt **once per call**. Calling it
+  repeatedly is user-hostile and is a review failure.
+- Screen Recording: after the user grants it, the running process keeps its old (denied) state until a
+  relaunch. The onboarding card says "granted — relaunch to finish" and offers the relaunch.
+- ScreenCaptureKit can return empty or failed frames when the permission is absent. Preflight and
+  refuse; never ship a blank image as a successful screenshot.
+
+## 2. The permission flow (what the app implements)
+
+**`probe`** — read all required values with the no-prompt APIs; return a typed state per permission
+(`granted`, `denied`, `not_determined`, `restricted`) plus the desktop-access toggle. No dialog, no
+side effect.
+
+**`ensure`** — probe; if everything required is granted, complete immediately; otherwise start a
+waiter that polls (~0.5 s) until granted or ~240 s elapse. On timeout, return the current values — it is
+**not** an error, and it does not escalate to a prompt.
+
+**`guide`** — open the relevant pane (`open "x-apple.systempreferences:…"`), show the floating
+onboarding card docked beside Settings, and poll. The card explains the benefit, offers a draggable app
+icon for the TCC list, and advances through "I've turned it on" → "Finish & apply". Screen Recording
+adds the relaunch step.
+
+**Onboarding order** — Accessibility first (the core capability), then Screen Recording. Input
+Monitoring is offered only when the user enables a feature that needs it. Desktop access is explained
+in the Computer apps route, separately from TCC.
+
+**Denials do not crash the app.** The panel reports exactly which permission is missing; operations
+that need it return the typed failure.
+
+## 3. Granting and resetting on a development machine
+
+```sh
+# What the app is, and what it is signed with (the identity TCC keys the grant to).
+codesign -dvvv dist/AntonCU.app
+codesign -d --entitlements :- dist/AntonCU.app     # must be an empty <dict/>
+
+# Open the exact pane the onboarding card opens.
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+
+# Reset only this app's grant for one service (development only).
+tccutil reset Accessibility   io.github.mbuckaway.anton-cu
+tccutil reset ScreenCapture   io.github.mbuckaway.anton-cu
+tccutil reset ListenEvent     io.github.mbuckaway.anton-cu
+
+# Reset every service for this app only.
+tccutil reset All io.github.mbuckaway.anton-cu
+```
+
+Never run `tccutil reset All` **without** the bundle id: it resets every app's grants on the machine.
+Never edit `~/Library/Application Support/com.apple.TCC/TCC.db` or
+`/Library/Application Support/com.apple.TCC/TCC.db`; both are SIP-protected and editing them is both
+fragile and a security-boundary violation.
+
+## 4. Gotchas
+
+- **G-1 — the permission is on in Settings, but the app says denied.** A rebuilt ad-hoc bundle is a new
+  code identity; the old grant belongs to the previous build. Fix: sign the dev bundle with a stable
+  self-signed identity (spike 07's throwaway cert), or reset and re-grant after each rebuild. This is
+  the single most common false alarm.
+- **G-2 — Screen Recording was granted and capture still fails.** The process predates the grant. Fix:
+  relaunch the app. The onboarding card must say so; do not retry the capture in a loop.
+- **G-3 — no prompt appears from the service.** The launchd-spawned service has no UI session and
+  cannot present a TCC prompt. Fix: request from the app, and have the app hand the result to the
+  service through the state/permission surface — never call the request API from the service.
+- **G-4 — the prompt appears twice, or on every launch.** `AXIsProcessTrustedWithOptions(prompt:
+  true)` was called outside a user action. Fix: only `guide` (or an explicit "Grant") prompts; launch
+  probes silently.
+- **G-5 — the Computer apps toggle is off, and the app blames TCC.** Desktop access is a separate app
+  setting, not a TCC grant. Fix: read `desktop-access.json` and return `desktop_access_denied`; the
+  panel points at the toggle, not at System Settings.
+- **G-6 — a reset broke unrelated apps.** `tccutil reset All` ran without a bundle id. Fix: always
+  pass `io.github.mbuckaway.anton-cu`.
+- **G-7 — Accessibility is granted, but clicks land on the wrong element.** AX is trusted; the snapshot
+  binding is stale. Fix: re-observe and re-bind (snapshot id + index + screenshot id); do not post
+  input against an expired page lease (`protocol-compatibility.md` G-6).
+- **G-8 — a CI or headless run tries to test the permission flow.** TCC prompts do not exist there.
+  Fix: unit-test the state machine with injected permission probes; the GUI flow is proven manually,
+  never in CI.
+- **G-9 — the drag-to-Applications install keeps the old grant; the `dist/` copy does not.** They are
+  different bundle paths/signatures. Fix: TCC follows the signed identity, so use one signed build; for
+  ad-hoc dev, expect a fresh grant per build.
+- **G-10 — the app is notarized, but a permission still fails on a user's Mac.** Screen Recording
+  consent can be re-asked by macOS (Sequoia introduced periodic re-consent) and can be revoked at any
+  time. Fix: re-probe at every operation boundary and return the typed failure; never assume a grant is
+  permanent.
+
+## 5. The launch agent (the service's lifecycle)
+
+- Path: `~/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` (per-user, created on first
+  run). `ProgramArguments = [<bundle>/Contents/MacOS/anton-cu, service]`.
+- `SMAppService` is the modern registration path; `launchctl bootstrap` is the documented fallback.
+- Commands for development:
+
+```sh
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist"
+launchctl print    "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
+launchctl kickstart -k "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
+launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
+```
+
+- The agent binds nothing but the per-user UDS; the socket and token are `0600`; the service runs as
+  the user. If a step needs `sudo`, the design is wrong.
+- A crashed or replaced daemon rebinds the socket (the watchdog probes and rebinds); the app reports
+  the connection state rather than silently reconnecting forever.
+
+## 6. Shipping a build that keeps its grants
+
+- Sign with Developer ID Application, hardened runtime, timestamp; notarize and staple
+  (`docs/runbooks/release-signing.md`). The stable signature is what keeps a user's grants across
+  updates.
+- The entitlements file is empty; `codesign -d --entitlements :-` must show an empty dictionary.
+- No `get-task-allow`; the release never attaches a debugger.
+- The bundle id is `io.github.mbuckaway.anton-cu` and does not change between versions. A bundle-id
+  change is a new app as far as TCC is concerned, and every user re-grants.
+
+## 7. Banned here, and why
+
+| Never | Why |
+|---|---|
+| Editing `TCC.db` (user or system) | SIP-protected; a boundary violation and a fragile hack |
+| Disabling SIP, or `sudo`-ing around a permission | the security boundary is the product's premise |
+| Adding an Accessibility/Screen Recording/Input Monitoring entitlement | they are TCC grants; an entitlement changes nothing |
+| `get-task-allow` in a release | allows debugger attach; never in a notarized build |
+| Requesting a permission at launch, on a timer, or in a loop | user-hostile, and a review failure |
+| Calling the TCC request APIs from the launchd service | it has no UI session and cannot prompt |
+| Treating `ensure` timeout as an error | the design returns current values; the user decides |
+| Assuming a grant is permanent | it is revocable at any time (re-consent, revocation, a new signature) |
+| Caching "granted" for the process lifetime | Screen Recording in particular needs a relaunch/reprobe |
+| `tccutil reset All` without a bundle id | resets every app's grants on the machine |
+| Prompting behind the user's back on the capture path | `docs/ANTON-CU-DESIGN-AND-FLOW.md` §13; a screenshot without permission fails immediately |
+
+## 8. Per-unit checklist
+
+**A new feature that touches the desktop**
+
+- [ ] It names which permission it needs (AX / Screen Recording / Input Monitoring / desktop-access).
+- [ ] It probes at the operation boundary, not from a cached boolean.
+- [ ] A denied permission returns a typed failure; the panel can name it.
+- [ ] The desktop-access toggle is checked separately and returns `desktop_access_denied`.
+- [ ] It is unit-tested with an injected permission state; no CI test prompts TCC.
+
+**Onboarding / panel changes**
+
+- [ ] `probe` never prompts; `guide` opens the exact pane and shows the card.
+- [ ] Screen Recording includes the relaunch step.
+- [ ] "Granted" is re-probed before it is displayed as granted.
+- [ ] Input Monitoring is offered only for a feature that needs it.
+
+**A release build**
+
+- [ ] `codesign -d --entitlements :-` shows an empty dictionary.
+- [ ] `codesign -dvvv` shows `flags=0x10000(runtime)` and the Developer ID authority.
+- [ ] `spctl --assess --type execute` accepts the app.
+- [ ] The bundle id is unchanged; the signature is stable across the previous release.
+
+## 9. Keeping this file true
+
+| When this changes | Update |
+|---|---|
+| A TCC service, API, pane URL, or reset command | §1, §3, §4 in one PR |
+| The permission flow (`probe`/`ensure`/`guide` semantics) | §2 and `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 |
+| The desktop-access toggle or its file | Rules 7, §4 G-5, and `DESIGN.md` §3.1 |
+| The launch-agent registration path or label | §5 and `DESIGN.md` §3.1–§3.2 |
+| An entitlement decision | Rules 5 and 11, §6, and `release-signing.md` (the entitlements file) |
+| The bundle identifier | §6 and `DESIGN.md` §3.1 |
+| macOS behaviour (a new re-consent rule, a changed API) | §1, §4, and the minimum-OS statement in `CI-AND-RELEASE.md` §5.2 |

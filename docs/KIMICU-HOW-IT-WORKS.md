@@ -5,6 +5,10 @@
 > [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md). This document is the
 > function/evidence-level reference for the original 0.7.6 system.
 
+> **Local-only citations.** `docs/re/**` is gitignored and **not published**; it is absent from a
+> clean clone. Where this document cites a `docs/re/...` path it is marked `(local: docs/re/...)`
+> and the fact is stated in the sentence itself, so the claim does not depend on the local tree.
+
 Reconstructed from the shipped binary (`/Applications/KimiCU.app`, sha256
 `47eef14f…`) using REA's static/dynamic metadata readers plus r2ghidra
 (`pdg`) decompilation. Items marked **[obs]** are observed in symbols/strings/
@@ -235,7 +239,8 @@ not rolled back). **[obs/dec]**
   `ToolExecutionCancellation`; `runRecorded` checks `isCancelled` (returns a
   `ToolFailure`/`EditorWriteDiagnosis` JSON), enforces `requiresDesktopAccess`
   (returns `desktopAccessDenied`), then runs the operation under `CUAActivity`. **[dec]**
-  Pseudocode: `docs/re/ghidra/toolrouter-{run,_run,runRecorded,runAdmitted,dispatch}.c`.
+  Pseudocode (local: `docs/re/ghidra/toolrouter-{run,_run,runRecorded,runAdmitted,dispatch}.c`)
+  — decompiled bodies, not published.
 - `ToolRouter` helper surface (observed): click/verification
   (`BackgroundMenuBarClickVerification`, `CursorWitness`, `ActionPostconditionStatus`,
   `clickRaiseRetry*`), scroll (`scrollVector`, `webAXScrollAmount`, `attemptAXScroll`),
@@ -253,7 +258,8 @@ not rolled back). **[obs/dec]**
   - Two internal pseudo-tools are accepted before the normal path and are **not** MCP tools:
     `control_panel.open` and `control_panel.open_bu` (`__cstring` `0x10058c400` / `0x10058c3e0`).
     Both just hop to the main queue and reply `{"ok":true}`.
-- Per-tool behaviour (all decompiled; full notes under `docs/re/notes/`):
+- Per-tool behaviour (all decompiled; full notes are local-only, under
+  `(local: docs/re/notes/)` and not published):
   - **Observation** — `list_apps` merges `CGWindowListCopyWindowInfo(0x11,0)` owner PIDs with
     `NSWorkspace.runningApplications` (activation policy `.regular`, or `.accessory` when the
     app owns a window) and adds non-running bundles from `/Applications`,

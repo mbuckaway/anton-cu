@@ -1,0 +1,1046 @@
+# CI and release — the gate, the pipeline, and the proof
+
+| Item | Value |
+|---|---|
+| Repo | `mbuckaway/anton-cu` (public), default branch `main` |
+| Product | Anton-cu: macOS 14+, arm64 only — Rust workspace + SwiftUI shell (`AntonCU.app`, `LSUIElement`) |
+| Status | **Specification.** `.github/` does not exist yet (verified 2026-12-11). The gate lands with RE1; the release pipeline lands with RE9. Every job below is a required contract, not a present fact. |
+| Authority | This file owns gate policy, workflow inventory, release pipeline, and rollback. The workflow files are authoritative where this inventory differs; reconciliation happens in the same PR. |
+| Companions | `ARCHITECTURE.md` (crate graph, RD ids), `DESIGN.md` (test design, data contract), `REQUIREMENTS.md`, `PARITY.md`, `docs/runbooks/release-signing.md`, `docs/runbooks/local-development.md`, `docs/runbooks/permissions-and-tcc.md`, `docs/runbooks/protocol-compatibility.md` |
+| Implements | The approved plan's `## Signing and notarization process` and `## CI and release contract`, adapted from `${HOME}/.agents/runbooks/releasing-rust-applications.md` §3–§7 to GitHub Actions / `gh` |
+| Trace | RD-9 (distribution), RD-7 (only egress is a user-initiated release download), RD-11 (identifiers) |
+
+**Precedence.** Workflow files are authoritative for what runs. This document is authoritative for
+what *must* run; where the two differ, the workflow wins execution and this document wins policy, and
+the difference is closed in the same PR. An inventory that has quietly diverged is how a gate rots.
+
+**Nothing here is invented.** Every command is either copied from the approved signing section, from
+the upstream release runbook, or is a standard tool invocation named with its real flags. Every
+version that the repo has not yet fixed is an `OPEN:` in §11, never a floating channel.
+
+---
+
+## 1. Invariants
+
+These are non-negotiable. They are enforced by repository settings and by the jobs in §3; a violation
+is a red release, not a judgement call.
+
+1. **`main` is PR-only.** Direct pushes and force-pushes are disabled. Only a merge commit on
+   `origin/main` is ever tagged. *Enforced by:* branch protection (§4.5) and the release guard's
+   ancestor assertion (§5.1).
+2. **The gate is the merge gate.** The required status checks are exactly the aggregator job names in
+   §3 — one entry, `Gate success`. No softer gate hides behind it: every heavy job is a `needs:` of
+   that aggregator, and the aggregator fails unless each one reports `success`. *Enforced by:* branch
+   protection's required-checks list and §3.1's aggregator script.
+3. **A green check with nothing run is a FAILURE.** The aggregator runs `if: always()` and fails on
+   `skipped`, `cancelled`, or `failure`, naming the job. Trigger-level `paths:`/`paths-ignore:` are
+   banned: they let a required context never be created, which branch protection can render as
+   "waiting", and a human then merges around it. The same failure one level down — a gate step wrapped
+   in `if:` that is skipped while its job stays green — is banned too. *Enforced by:* §3.1, §4.3.
+4. **Never tag a red commit.** The release guard asserts the tag equals the workspace version, peels
+   annotated tags before comparing, asserts the tag is new (no release under it) or unchanged, the
+   commit is an ancestor of `origin/main`, and the `Gate success` check run on that commit is
+   `completed/success`. A tag on a red or unverified commit fails before a single artifact is built.
+   *Enforced by:* §5.1.
+5. **CI is the only publish path.** No hand-run `notarytool`, no hand-run `gh release upload`, no
+   local re-signing, no manual asset replacement. The only exception is the documented manual
+   fallback in `docs/runbooks/release-signing.md`, which runs the **same** `scripts/release-macos.sh`
+   on the release host and requires the owner's explicit approval before it is used — and it is never
+   a precedent for a routine release.
+6. **Never skip, lower, or exclude a test to pass.** No `#[ignore]`, no `--no-tests=pass`, no added
+   coverage exclusion, no lowered floor, no `continue-on-error` on a gate step, no edited `deny.toml`
+   under release pressure. A coverage or deny failure is fixed with code, or the change does not land.
+
+Two corollaries that the pipeline enforces mechanically:
+
+- **A green `Publish release` is not proof.** The release is good only when `Round-trip verify` is
+  green on assets downloaded from the published release (§5.8). This is the `publish` → `round-trip`
+  proof pair, the same shape as the fleet's `deploy` → `verify-image-live`.
+- **A signed artifact is not a verified one.** Inspect, don't assume: `codesign -dvvv`, `spctl
+  --assess`, `stapler validate`, `minisign -V`, `shasum -c`. Every one of them runs in §5.9 before
+  publish and again in §5.8 after.
+
+---
+
+## 2. Runners, pins, and credentials
+
+### 2.1 Runner labels (exact — never a floating label)
+
+**The policy is two GitHub-hosted labels plus one named, non-required exception.** That is the whole
+list; O-8 and O-13 are resolved here.
+
+| Job class | Exact label set | Why |
+|---|---|---|
+| Gate: Rust clippy/test/coverage, Swift, release `guard`/`build-sign`/`publish`/`round-trip`/`success` | `macos-15` | GitHub-hosted, **arm64**, so the product arch is the host arch and no cross-build lies about it. `macos-14` was retired 2026-11-02 and must not appear. |
+| Gate: pure-Rust core (`cu-core`), docs, UI registry, the `Gate success` aggregator | `ubuntu-24.04-arm` | Cheap, arm64, and it proves the RD-1 core/platform seam really is OS-independent. `ubuntu-latest` is banned (it floats). |
+| `tcc-integration` (not a merge gate; release-blocking) | `anton-tcc-arm64` — self-hosted, arm64 macOS, TCC grants pre-seeded | **The one self-hosted exception.** A GitHub-hosted runner has no pre-granted TCC and cannot be prompted, and editing `TCC.db` is banned (`docs/runbooks/permissions-and-tcc.md`). See "The TCC lane" below. |
+
+`macos-latest`, `ubuntu-latest`, `windows-latest`, and a self-hosted forge label (`self-hosted`,
+`linux`, `ARM64`, `light`, `fleet`, `ios`) do not appear in this repo's workflows. A job requesting a
+label no runner declares does not fail — it queues until GitHub's queue limit, which reads as "the
+release is stuck", not "the label is wrong". See §7, "A job stays queued".
+
+**O-8 — `ubuntu-24.04-arm` is the Linux label, with no amd64 fallback.** It is generally available to
+public repositories, and that availability is the plan. If GitHub ever withdraws it, the lane is
+re-hosted or RD-1's arch-seam proof is re-designed — never silently swapped to an amd64 image, because
+an amd64 `-p cu-core` run does not prove the arm64 seam it exists to prove.
+
+**The TCC lane (O-13).** `DESIGN.md` §8.1 puts TCC-dependent integration tests "on the macOS runner",
+but no GitHub-hosted runner can hold a grant. The resolution is to **split the lane, not drop or ignore
+the tests**:
+
+- TCC-*independent* integration tests stay in `test` on `macos-15` and are part of `Gate success` like
+  every other test.
+- TCC-*dependent* tests run in the `tcc-integration` job on `anton-tcc-arm64`, selected by the suite's
+  TCC filter (fixed at RE4 when the suite lands, and recorded in the §3 inventory). They are never
+  `#[ignore]`d. The job runs on `push: branches: [main]` and `workflow_dispatch`, never on
+  `pull_request`; it is **not** a required context and **not** a `needs:` of `Gate success`, so a host
+  that is offline cannot block a merge — a required context that never runs is the failure invariant 3
+  bans.
+- It is still release-blocking: §8's checklist requires the `tcc-integration` run on the tagged commit
+  to be green, and §7 names its symptom.
+
+`DESIGN.md` §8.1's "on the macOS runner" remains true — the golden host *is* a macOS host; it is the
+grant-holding host that GitHub does not provide.
+
+### 2.2 Toolchain and tool pins
+
+Pin the tool, never the channel. A pin lives in the file named below and is repeated here in the same
+PR that changes it.
+
+| Tool | Pin | Recorded in | Status |
+|---|---|---|---|
+| Rust stable | `1.100.0` (edition 2024) | `rust-toolchain.toml` | verified on the plan host (`rustc 1.100.0`) |
+| Rust nightly (branch coverage only) | dated `nightly-2026-12-01` or newer, with `llvm-tools-preview` | `NIGHTLY` env in `.github/workflows/ci.yml` and the local gate | `OPEN: RE1` — exact date fixed at workflow authoring, **never** a floating `nightly` |
+| `cargo-nextest` | exact release (`@@`-pinned in `taiki-e/install-action`) | `ci.yml` | `OPEN: RE1` |
+| `cargo-llvm-cov` | exact release | `ci.yml` | `OPEN: RE1` |
+| `cargo-deny` | exact release | `ci.yml` | `OPEN: RE1` |
+| `cargo-machete` | exact release | `ci.yml` | `OPEN: RE1` |
+| `cargo-hack` | exact release | `ci.yml` | `OPEN: RE1` |
+| Actions (`checkout`, `upload-artifact`, `download-artifact`, `install-action`) | full commit SHA | `ci.yml`, `release.yml` | `OPEN: RE1` — SHA-pinned, not `@v4` |
+| Xcode / Swift | exact Xcode build on `macos-15` via `DEVELOPER_DIR` | `ci.yml`, `release.yml` | `OPEN: RE1` |
+| `swiftformat`, `swiftlint` | exact versions | `ci.yml` | `OPEN: RE1` — a floating `brew install` is not a pin |
+| `minisign` | exact version, checksummed download | `release.yml` | `OPEN: RE9` — **must be pinned before the first signed release** |
+| Node (registry generator) | exact major/minor | `ci.yml` | `OPEN: RE1` |
+| MSRV | the value of `[workspace.package] rust-version` (edition 2024 floor 1.85) | root `Cargo.toml` | `OPEN: RE1` |
+
+### 2.3 Credentials — names only, never values
+
+Six secrets and one variable (`rules/secrets.md`; no value appears in this repo, a log, or a PR):
+
+| Kind | Name | Consumed by | Purpose |
+|---|---|---|---|
+| secret | `DEVELOPER_ID_APPLICATION_P12` | `build-sign` | base64 of the password-protected Developer ID Application `.p12` |
+| secret | `DEVELOPER_ID_APPLICATION_P12_PASSWORD` | `build-sign` | `.p12` export password |
+| secret | `APPSTORE_API_KEY_BASE64` | `build-sign` | base64 of `AuthKey_<KEY-ID>.p8` (notarization token) |
+| secret | `APPSTORE_API_KEY_ID` | `build-sign` | notarization key ID |
+| secret | `APPSTORE_API_ISSUER_ID` | `build-sign` | App Store Connect issuer ID |
+| secret | `MINISIGN_SECRET_KEY` | `build-sign` | base64 minisign secret key |
+| variable | `DEVELOPER_ID_APPLICATION_IDENTITY` | `build-sign`, `round-trip` | `Developer ID Application: <org> (<TEAMID>)` — the signer identity, not a secret |
+
+Rules that apply to every one of them:
+
+- The identity string is a **variable**; everything credential-shaped is a **secret**. A secret name
+  never contains a value, and no command echoes one. Presence is checked with `${VAR:+SET}`; lengths
+  are never printed.
+- Materialization is always `base64 -D` (BSD) into `$RUNNER_TEMP` with mode `0600` — `chmod 600` on the
+  decoded `.p12` immediately after the decode, before anything reads it — and the file is deleted in an
+  `if: always()` cleanup step of the same job.
+- Never `set -x` in a step that handles a credential. The invariant actually enforced is **never echo,
+  log, or persist a credential value**, not "never on a command line": two commands cannot honour the
+  latter, because `security create-keychain -p` and `security import -P` accept a passphrase **only**
+  as an argv argument. Those are the sole argv exposures (`docs/runbooks/release-signing.md` §2): the
+  keychain password is generated per run with `openssl rand` and never printed, the runner is
+  ephemeral, the `.p12` password rotates with the certificate, and the decoded `.p12` is `0600` from
+  the first write. Everything that has a path form uses it — the `.p8` and the minisign key never
+  appear on a command line at all.
+- GitHub reserves the `GITHUB_` prefix; it is never used for a user secret. The workflow token is
+  `${{ github.token }}` and is exposed to `gh` as `GH_TOKEN` only in the jobs that need it.
+- A missing secret fails `packaging/check-signing.sh` **before any build**. The pipeline never ships
+  an unsigned or unnotarized artifact; there is no "unsigned but green" state.
+
+`BLOCKING:` **the first signed release** — the six secrets and the identity variable are not present
+in the repo or on the plan host (verified: 0 code-signing identities, no repo secrets). Plan work
+proceeds; a real release cannot until the owner adds them. `docs/runbooks/release-signing.md` §1 is
+the one-time procedure.
+
+---
+
+## 3. Workflow inventory
+
+Two workflows. One gate workflow with one required context; one release workflow with no required
+contexts (a release is not a merge gate — its terminal `Release success` is an aggregator, not a
+required check).
+
+| Path | Trigger | Jobs, in order | Runner | Required context |
+|---|---|---|---|---|
+| `.github/workflows/ci.yml` | `pull_request` (any base), `push: branches: [main]`, `workflow_dispatch` | `lint` → `test` → `core-linux` → `swift` → `docs` → `ui-registry` → `gate`, plus `tcc-integration` in parallel (not a `needs:` of `gate`) | `macos-15` (lint, test, swift); `ubuntu-24.04-arm` (core-linux, docs, ui-registry, gate); `anton-tcc-arm64` (tcc-integration — the §2.1 self-hosted exception) | **`Gate success`** (job `gate`) |
+| `.github/workflows/release.yml` | `push: tags: ["v*"]`, `workflow_dispatch` (`version`, `publish`) | `guard` → `build-sign` → `publish` → `round-trip` → `success` | `macos-15` (all five) | none (`Release success` is terminal, not required) |
+
+### 3.1 `.github/workflows/ci.yml`
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+```
+
+That is the complete trigger. No `paths:`, no `paths-ignore:`, no `branches-ignore:`.
+
+| Job id | Job `name:` | Needs | Runs | `timeout-minutes` |
+|---|---|---|---|---|
+| `lint` | `Lint and static checks` | — | gate steps 1, 2, 3, 6, 7, 8 | 60 |
+| `test` | `Tests and coverage` | — | gate steps 4, 5 | 60 |
+| `core-linux` | `Core on Linux arm64` | — | `cargo clippy -p cu-core --all-targets --locked -- -D warnings`; `cargo nextest list -p cu-core --locked --message-format json \| jq -e '[."rust-suites"][].testcases \| length] \| add > 0'`; `cargo nextest run -p cu-core --locked` | 30 |
+| `swift` | `Swift shell` | — | gate step 9 (build, route snapshots, RD-7 static scan, format/lint, line budget) | 60 |
+| `docs` | `Docs gate` | — | gate step 10 | 30 |
+| `ui-registry` | `UI registry` | — | gate step 11 | 30 |
+| `tcc-integration` | `TCC integration` | — | the integration tier's TCC-dependent half on the golden host (§2.1), selected by the suite's TCC filter; `if: github.event_name != 'pull_request'` | 60 |
+| `gate` | `Gate success` | `lint, test, core-linux, swift, docs, ui-registry` | the aggregator below | 10 |
+
+`tcc-integration` is deliberately not an input to `gate`: it does not run on `pull_request`, is not a
+`needs:` of the aggregator, and is not a required context (§2.1, §4.3). It is release-blocking through
+§8's checklist.
+
+`gate` is `if: always()` and runs this exact body:
+
+```sh
+status=0
+check() { name="$1"; result="$2"; if [ "$result" != "success" ]; then
+  echo "FAIL: required job '$name' was '$result'"; status=1; fi; }
+check lint         "${{ needs.lint.result }}"
+check test         "${{ needs.test.result }}"
+check core-linux   "${{ needs['core-linux'].result }}"
+check swift        "${{ needs.swift.result }}"
+check docs         "${{ needs.docs.result }}"
+check ui-registry  "${{ needs['ui-registry'].result }}"
+exit "$status"
+```
+
+Aggregator behaviour, stated per case:
+
+| Case | Aggregator result |
+|---|---|
+| All six `success` | exit 0 — `Gate success` is green |
+| Any `failure` | exit 1, naming the job — the PR is blocked |
+| Any `skipped` | exit 1 — **a skipped required job is a failure**, never a pass |
+| Any `cancelled` | exit 1 |
+| Trigger-level `paths:` added and the workflow does not run | The context never appears. Branch protection leaves the PR `Expected — waiting`; it must never be merged in that state. Remove the filter; the ban is invariant 3. |
+| Non-`main` branch | Runs on every `pull_request`. Only `main` gets the `push` run, which is what the release guard later reads for the tagged commit. |
+| Fork PR | Runs with `contents: read` and no secrets. The gate consumes no secret, so a fork PR is gated identically. |
+
+Concurrency: `group: ci-${{ github.ref }}`, `cancel-in-progress: true` on `pull_request` only
+(`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`). A superseded PR run is replaced by
+the newer head SHA; the cancelled run can never be the one branch protection accepts.
+
+Permissions: top level `contents: read`. No job in `ci.yml` needs more.
+
+### 3.2 `.github/workflows/release.yml`
+
+```yaml
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version without the leading v (rehearsal)", required: true, type: string }
+      publish: { description: "Publish to an existing tag (re-run only)", required: false, type: boolean, default: false }
+```
+
+| Job id | Job `name:` | Needs | What it does | Proof it carries |
+|---|---|---|---|---|
+| `guard` | `Release guard` | — | §5.1: tag peel, tag/version, tag-new-or-unchanged, ancestor, gate-green, dispatch-tag rules; writes `tag`, `version`, `bundle_version`, `publish` outputs | the commit is releasable |
+| `build-sign` | `Build and sign` | `guard` | §5.2–§5.6: arm64 build, `.app` assembly (including the unsigned-override assert), keychain import, inside-out sign, notarize/staple app, DMG, zip, `SHA256SUMS`, `SHA256SUMS.minisig` | the artifact is signed, notarized, stapled, and checksummed |
+| `publish` | `Publish release` | `guard`, `build-sign` | §5.7: `gh release view` / `gh release create` / `gh release upload --clobber`, then assert all four asset names are attached; `if: needs.guard.outputs.publish == 'true'` | the release carries the artifacts |
+| `round-trip` | `Round-trip verify` | `guard`, `publish` | §5.8: download from the release, verify minisign then digests, DMG and zip legs, `codesign -dvvv` / `spctl` / both staplers / version asserts, two negative cases; `if: needs.guard.outputs.publish == 'true'` | **the published release installs and runs** |
+| `success` | `Release success` | `guard`, `build-sign`, `publish`, `round-trip` | the terminal aggregator below, `if: always()` | a release run whose publish **and** round-trip both succeeded — or were both withheld by a rehearsal |
+
+- **`round-trip` proves `publish`; `publish` proves `build-sign`; `build-sign` proves `guard`.**
+  A green `publish` alone proves only that four names were uploaded.
+- **`Release success` is the terminal job and is not a required context.** It runs `if: always()` so
+  it is created even when an upstream job failed or was skipped; a dependent job with a plain `needs:`
+  would itself be skipped, which reads as "no verdict". When the guard's `publish` output is `true`
+  (every tag push, and a dispatch with `publish: true`) it fails if `publish` or `round-trip` is
+  `skipped`, `cancelled`, or `failed`. When the output is `false` (a dispatch rehearsal, §3.3) it
+  fails unless both are `skipped` — a rehearsal cannot be green while a publish half ran. A release
+  run is green only when `Release success` is green. It is never added to branch protection: a
+  required context must run on every PR, and this one runs on tags only (§4.5).
+- Release jobs are **not required contexts**. A release is not a merge gate, and adding one would let
+  a tag-shaped run block ordinary PRs.
+- Concurrency: `group: release`, `cancel-in-progress: false`. A release is never cancelled mid-publish;
+  a second tag queues.
+- Permissions: top level `contents: read`, `checks: read`; `publish` adds `contents: write`.
+- `timeout-minutes`: `guard` **45**, `build-sign` 90, `publish` 20, `round-trip` 30, `success` 5.
+  `guard`'s budget sits above the 30-minute gate-wait budget in §5.1 (60 polls × 30 s) plus checkout
+  and the API calls, so that wait can never be truncated into a false `pending` verdict. A timeout
+  does not bound a job that was never picked up; see §7.
+
+`success` runs this exact body:
+
+```sh
+PUBLISH="${{ needs.guard.outputs.publish }}"
+status=0
+check() { name="$1"; want="$2"; got="$3"
+  if [ "$got" != "$want" ]; then
+    echo "FAIL: '$name' was '$got', expected '$want'"; status=1; fi; }
+
+check guard       success "${{ needs.guard.result }}"
+check build-sign  success "${{ needs['build-sign'].result }}"
+if [ "$PUBLISH" = "true" ]; then
+  check publish    success "${{ needs.publish.result }}"
+  check round-trip success "${{ needs['round-trip'].result }}"
+else
+  check publish    skipped "${{ needs.publish.result }}"     # rehearsal: withheld on purpose
+  check round-trip skipped "${{ needs['round-trip'].result }}"
+fi
+exit "$status"
+```
+
+### 3.3 The rehearsal path (`workflow_dispatch`)
+
+A dispatch run is a **rehearsal, not a release**. It takes `version` (required) and `publish`
+(default `false`). The guard turns that into its `publish` output: the input value for a dispatch run,
+and `true` for every `push: tags` run — a tag is always published, and `false` means rehearsal only.
+
+| Input | Behaviour |
+|---|---|
+| `publish: false` | The guard's `publish` output is `false`. `guard` runs all assertions against `v<version>` and `$GITHUB_SHA`; `build-sign` runs the full sign/notarize/staple/checksum sequence; `publish` and `round-trip` are `skipped` (`if: needs.guard.outputs.publish == 'true'`). `Release success` treats that pair of skips as a rehearsal and is green. The rehearsal proves the signing mechanism, not the release. |
+| `publish: true` | The guard's `publish` output is `true`. Requires `refs/tags/v<version>` to exist **and** peel to `$GITHUB_SHA` (§5.1). This is a re-run of an existing tag's pipeline, never the minting of a new release. |
+
+Dispatch from `main`: the guard's ancestor assertion applies to a rehearsal exactly as it does to a
+tag, and is never relaxed for one. The tag-new-or-unchanged assertion (§5.1) applies too: a dispatch
+against a version whose release already exists is refused, so a spent version is never built or
+published a second time.
+
+`gh release create` would otherwise create a tag at `$GITHUB_SHA` when none exists. That is why the
+dispatch assertions exist: publishing requires the tag to exist and to peel to the dispatch head, so
+implicit tag creation is unreachable. Do not replace them with `--verify-tag`; they run before any
+artifact is built and cover both paths.
+
+### 3.4 Scheduled work
+
+None today. If a scheduled lane is added (for example a weekly `cargo deny` advisory refresh), it is
+**not** a merge gate, and it is **not** a required context. A required context must run on every PR;
+a scheduled lane by definition does not.
+
+---
+
+## 4. The merge gate
+
+### 4.1 Ordered command list (the canonical order)
+
+Run in this order. Jobs run concurrently, but each job runs its steps in exactly this sequence, and a
+step never starts unless the ones before it in the same job passed.
+
+```sh
+# 1. Format
+cargo fmt --check
+
+# 2. Lints (warnings are errors)
+cargo clippy --all-targets --locked -- -D warnings
+
+# 3. Docs (warnings are errors; deps are not ours to fix)
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+# 4. Tests, and a non-zero test count
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked
+
+# 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 --fail-under-branches 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+# 6. Advisories, licenses, bans, sources (deny.toml [bans] rejects HTTP-server and telemetry crates — RD-7)
+cargo deny check
+
+# 7. Unused dependencies
+cargo machete
+
+# 8. MSRV
+cargo hack check --rust-version --workspace
+
+# 9. Swift shell
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --path apps/AntonCU
+# RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
+# the shell has grown its own transport, which the design forbids.
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]   # the scan saw a non-empty source set
+# No `.app` assembly here: assembly and signing are RE9 deliverables and run only in the release
+# workflow's `build-sign` job (§5.2). A gate step that called scripts/release-macos.sh would
+# deadlock the merge gate before that script exists.
+# RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
+test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+
+# 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
+bash scripts/check-docs.sh
+
+# 11. Generated UI registry drift
+node scripts/gen-ui-registry.mjs --check
+```
+
+### 4.2 What each step must prove
+
+| Step | Green means | Red because |
+|---|---|---|
+| 1 `cargo fmt --check` | every Rust file is rustfmt-clean, exit 0 | any formatting difference |
+| 2 `cargo clippy … -D warnings` | zero warnings on lib, bins, tests, examples, benches; the `clippy.toml` denylist rejects the loopback-only violations (O-12) | one warning |
+| 3 `RUSTDOCFLAGS="-D warnings" cargo doc` | our rustdoc builds with no warning (intra-doc links included) | a broken link or doc warning |
+| 4 `cargo nextest` | the count assert saw at least one test case, and the suite passed | zero tests, or any failing test |
+| 5 `cargo llvm-cov` | line ≥ 90 **and** branch ≥ 90, and both raw counts > 0 | a false green: `--branch` missing, a non-nightly toolchain, or a profile that ran nothing |
+| 6 `cargo deny check` | advisories/licenses/bans/sources clean under the committed `deny.toml`; its `[bans]` list rejects HTTP-server and telemetry crates (RD-7) | a new advisory, a license outside policy, or a banned crate |
+| 7 `cargo machete` | no unused dependency in any manifest | a dependency nothing uses |
+| 8 `cargo hack check --rust-version` | the workspace compiles on the declared MSRV | a feature-gated API newer than the MSRV |
+| 9 Swift | release build and `swift test` (route snapshot suite) pass; formatting and lint are clean (`--strict` makes a warning fatal); `apps/AntonCU` contains no `NWListener`/`NWConnection` (RD-7) and the scan saw a non-empty source set; the Swift line budget holds (RD-3). App assembly and signing are not part of this step — they run only in the release workflow's `build-sign` job (§5.2) | a Swift warning, a failing route snapshot, a network listener/connection in the shell, or an over-budget shell |
+| 10 `scripts/check-docs.sh` | all relative links resolve; every frozen ID is defined once and cited | a broken link or an orphan/duplicate ID |
+| 11 `gen-ui-registry.mjs --check` | `docs/ui-control-registry.json` matches the generator exactly | hand-edited registry or a UI change without regeneration |
+
+**Coverage discipline.** The single floor is 90% line **and** 90% branch. Branch coverage is measured
+on the pinned dated nightly with `llvm-tools-preview`; stable LLVM does not produce branch profiles,
+and a stable run silently reports line coverage only — that is the false green this gate exists to
+catch. The only permitted exclusion is `src/main.rs` (a binary shim); any other exclusion, any
+`#[cfg(coverage)]`-style skip, and any edit to `--fail-under-*` is a gate change that needs an RD and
+is never made in a release PR.
+
+**Tier coverage.** Step 4 runs `cargo nextest run` with **no profile selection**, so every test target
+runs; the named profiles PARITY rows cite (`-P unit`, `-P functional`, `-P integration`) are filters
+for running a subset locally, not gates that exclude tests from the default run. If
+`.config/nextest.toml` ever gives the default profile a restrictive filter, that is a gate change
+requiring an RD — a default filter that silently narrows the suite is the "green with nothing run"
+failure. Against `DESIGN.md` §8.1: unit, property, functional, integration, and scaling are steps 4–5
+(scaling fixtures are tests, not a separate lane); UI is step 9; security is steps 6–8 plus the mode
+assertions in the suites; release is §5.8. Shadow is manual, per release, and is not a gate (a shadow
+run proves nothing on a PR that cannot run it). The TCC-dependent half of the integration tier runs in
+the `tcc-integration` job on the named golden host (§2.1, O-13): it is not silently excluded from step
+4, not marked `#[ignore]`, and not a required PR context — but no release ships while its run on the
+tagged commit is red (§8).
+
+**Deviations from the plan's shorthand** (the plan writes the intent; these are the executable forms):
+
+| Plan shorthand | Executable form | Why |
+|---|---|---|
+| `cargo clippy --all-targets -- -D warnings` | `cargo clippy --all-targets --locked -- -D warnings` | `--locked` proves the committed `Cargo.lock`; a gate that updates the lockfile tests something other than the commit |
+| `cargo doc (-D warnings)` | `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked` | `--no-deps` denies warnings in *our* docs, not in dependency docs |
+| `cargo nextest` | `cargo nextest list` count assert + `cargo nextest run --locked` | nextest exits 0 on zero tests; the count assert is the missing half |
+| `cargo llvm-cov ≥90/≥90` | `--branch … --fail-under-lines 90 --fail-under-branches 90` + a jq count assert | the flags prove the percentage; jq proves the denominator is not zero |
+| `cargo hack check --rust-version` | `… --workspace` | explicit package selection in a virtual workspace |
+| `swiftlint --strict` | `swiftlint lint --strict --path apps/AntonCU` | the subcommand and path are required in current swiftlint |
+| "gate also on ubuntu-latest" | `ubuntu-24.04-arm` scoped to `-p cu-core` | `*-latest` is banned; the arm64 image matches the product arch |
+
+### 4.3 What makes a green check trustworthy
+
+- The heavy work is in `lint`, `test`, `core-linux`, `swift`, `docs`, `ui-registry` — never in
+  `gate`. `gate` does no build; it only reads `needs.*.result`. `tcc-integration` is deliberately
+  outside this set: it is not an input to `gate` (§2.1), so its absence on a PR is not a skipped
+  required job.
+- Every job the aggregator reads is unconditional. No job-level `if:` may skip one on a normal PR; if
+  one is added, the aggregator turns the skip into a red.
+- **No step-level `if:` on a gate step.** A job whose steps are conditionally skipped still reports
+  `success`, so a step guarded by `if:` is the "green with nothing run" failure of invariant 3 moved
+  one level down: the coverage run, the count assert, the static scan, or the line-budget assert silently
+  does not happen and nothing goes red. A gate step is unconditional — or its condition moves into the
+  script, where the script can exit non-zero. The only `if:` permitted in a heavy job is `if: always()`
+  on a cleanup step, which runs after the verdict rather than in place of it.
+- No trigger-level `paths:` filters. No `continue-on-error: true` anywhere in `ci.yml`.
+- A step that would be empty (for example, a docs script that finds no files and exits 0) is a bug in
+  that script, and the script must exit non-zero on an empty selection. `scripts/check-docs.sh` and
+  `scripts/gen-ui-registry.mjs --check` assert a non-empty input set.
+
+### 4.4 What a PR must carry
+
+- The gate green on the PR head, and the branch up to date with `main` (strict required check).
+- A version bump (root `Cargo.toml`, `[workspace.package] version`) only via its own merged PR, never
+  as part of another change and never at tag time.
+- No change to `.github/workflows/`, `deny.toml`, the coverage floor, or the exclusion regex without
+  an RD recorded in `ARCHITECTURE.md` and a reviewer note in the PR.
+
+### 4.5 Branch protection (the enforcement, not the intention)
+
+The repository settings must contain exactly this, and the settings page is the proof for invariant 1
+and invariant 2:
+
+| Setting | Value |
+|---|---|
+| Require a pull request before merging | on |
+| Required approvals | `OPEN:` — 0 (solo owner) or 1; set at RE1 and recorded here |
+| Require status checks to pass | on — list contains exactly `Gate success` |
+| Require branches to be up to date before merging | on |
+| Do not allow bypassing the above settings | on (applies to admins) |
+| Block force pushes | on |
+| Allow deletions of `main` | off |
+
+**One required check, by name.** `Gate success` is the job `name:` in `ci.yml`; GitHub branch
+protection matches the check-run name, not the file. Adding a second required check is a gate change
+requiring an RD. If the job is renamed, the protection rule is updated in the same PR, or the PR is
+permanently unmergeable.
+
+---
+
+## 5. Release pipeline (tag-driven, guarded, reversible)
+
+### 5.1 Trigger and guard
+
+Trigger: `push: tags: ["v*"]` plus `workflow_dispatch` (§3.3). A tag push is the only way to create a
+release. The guard job (`Release guard`, macos-15) runs before anything is built, with
+`fetch-depth: 0`:
+
+```sh
+# Tag, version, and the commit they must name.
+if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+  TAG="v${{ inputs.version }}"
+  PUBLISH="${{ inputs.publish }}"          # boolean input renders as true/false
+else
+  TAG="$GITHUB_REF_NAME"
+  PUBLISH=true                             # a tag push always publishes
+fi
+VERSION="${TAG#v}"
+
+# 1. The tag equals the workspace version. Read the ROOT manifest, never a leaf crate:
+#    a member carries `version.workspace = true`, so a leaf read yields "true" or nothing.
+WS_VERSION="$(cargo metadata --no-deps --format-version 1 --locked \
+  | jq -er '[.packages[].version] | unique
+             | if length == 1 then .[0]
+               else error("workspace member versions disagree; fix the manifest") end')"
+[ "$VERSION" = "$WS_VERSION" ] || {
+  echo "FAIL: tag $TAG does not equal workspace version $WS_VERSION"; exit 1; }
+
+# 2. The tagged commit, with annotated tags peeled. `git tag -a` creates a tag OBJECT, so
+#    `refs/tags/<TAG>` is the tag's SHA, not the commit's; `^{commit}` is the commit it names.
+#    On a tag push, $GITHUB_SHA *is* that tag object — never compare it to a commit. On a dispatch
+#    it is the branch head, and a tag that exists must name that head.
+if git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null; then
+  TAG_COMMIT="$(git rev-parse "refs/tags/$TAG^{commit}")"
+elif [ "$PUBLISH" = "true" ]; then
+  echo "FAIL: $TAG does not exist on origin"; exit 1
+else
+  TAG_COMMIT="$GITHUB_SHA"                 # rehearsal: the tag may not exist yet
+fi
+# A dispatch builds the ref it was started from; a tag that exists must name that commit.
+if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$TAG_COMMIT" != "$GITHUB_SHA" ]; then
+  echo "FAIL: $TAG peels to $TAG_COMMIT, not $GITHUB_SHA; dispatch may not mint a release"; exit 1
+fi
+
+# 3. The tag is immutable: it is new (no release under it) or unchanged (the same commit, re-run
+#    only). A tag deleted and re-pushed under an existing release is a re-point and fails here; so
+#    does a dispatch against a version that is already spent.
+if gh release view "$TAG" >/dev/null 2>&1; then
+  if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+    echo "FAIL: release $TAG already exists; a spent version is never built again — cut a new version"
+    exit 1
+  fi
+  [ "${{ github.run_attempt }}" -gt 1 ] || {
+    echo "FAIL: release $TAG already exists; a published tag is never re-pushed — fix forward (§10)"
+    exit 1; }
+  echo "note: release $TAG exists at $TAG_COMMIT; re-run of the same tag only"
+else
+  echo "note: $TAG is new; no release exists under it"
+fi
+
+# 4. The tagged commit is an ancestor of origin/main.
+git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+git merge-base --is-ancestor "$TAG_COMMIT" origin/main || {
+  echo "FAIL: $TAG_COMMIT is not an ancestor of origin/main"; exit 1; }
+
+# 5. The full gate is green on that commit. Bounded wait: the main-push gate may still be running.
+CONCLUSION=""
+for _ in $(seq 1 60); do
+  CONCLUSION="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG_COMMIT}/check-runs?per_page=100" \
+    --jq '[.check_runs[] | select(.name == "Gate success")]
+          | if length == 0 then "missing" else (.[-1].conclusion // "pending") end')"
+  case "$CONCLUSION" in
+    success) break ;;
+    failure|cancelled|timed_out|action_required|stale) break ;;
+    *) sleep 30 ;;
+  esac
+done
+[ "$CONCLUSION" = "success" ] || {
+  echo "FAIL: Gate success on $TAG_COMMIT is '$CONCLUSION'"; exit 1; }
+
+# 6. Derived outputs for the other jobs.
+BUNDLE_VERSION="$(git rev-list --count "$TAG_COMMIT")"   # monotonic integer for CFBundleVersion
+{
+  echo "tag=$TAG"
+  echo "version=$VERSION"
+  echo "bundle_version=$BUNDLE_VERSION"
+  echo "publish=$PUBLISH"
+} >> "$GITHUB_OUTPUT"
+```
+
+The guard writes `tag`, `version`, `bundle_version`, and `publish` to `$GITHUB_OUTPUT`; no downstream
+job parses a tag or a ref. `publish` is `true` for every `push: tags` run and the input value for a
+dispatch run — `false` only for a dispatch rehearsal (§3.3). That single output is what makes the
+rehearsal's `skipped` `publish`/`round-trip` legitimate for `Release success`, and nothing else.
+`BUNDLE_VERSION` is the commit count on the tagged commit: strictly increasing along `main`,
+deterministic from source, and an integer string, which is what `CFBundleVersion` requires.
+`TAG_COMMIT` — never `$GITHUB_SHA` — is the commit every assertion uses, because on a tag push
+`$GITHUB_SHA` is the annotated tag object.
+
+The guard never rewrites `Cargo.toml` or `Cargo.lock`. A release is reproducible from the committed
+source; a pipeline that edits the manifest at tag time has released something that is not in git.
+
+The gate wait is bounded at 60 polls × 30 s = 30 minutes; `guard`'s `timeout-minutes` is 45 (§3.2), so
+the wait cannot be cut short by the job timeout and reported as a false `pending`.
+
+### 5.2 Build and assemble (arm64 only)
+
+```sh
+cargo build --release --locked --target aarch64-apple-darwin --workspace
+swift build -c release --package-path apps/AntonCU --arch arm64
+```
+
+`scripts/release-macos.sh --assemble-only --version "$VERSION"` performs the assembly and the
+structural asserts. This runs only in the `build-sign` job — never in the PR merge gate (§4.1 step 9):
+the script is an RE9 deliverable, so a gate step that called it would deadlock the gate before it
+exists.
+
+- Builds `dist/AntonCU.app` with `Contents/Info.plist`, `Contents/MacOS/AntonCU` (the SwiftUI shell,
+  `CFBundleExecutable`), `Contents/MacOS/anton-cu` (the Rust service / front-end binary), and the
+  bundled launch-agent plist
+  `Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` (RD-2A; it is a bundle
+  resource, covered by the bundle signature, not a separately signed Mach-O).
+- `Info.plist` carries exactly: `CFBundleIdentifier=io.github.mbuckaway.anton-cu`,
+  `CFBundleExecutable=AntonCU`, `CFBundlePackageType=APPL`, `LSUIElement=true`,
+  `CFBundleShortVersionString=<version>`, `CFBundleVersion=<bundle_version>`,
+  `LSMinimumSystemVersion=14.0`.
+- Asserts each Mach-O is arm64 only:
+  `[ "$(lipo -archs dist/AntonCU.app/Contents/MacOS/anton-cu)" = "arm64" ]`, and the same for
+  `Contents/MacOS/AntonCU`. A universal or x86_64 slice fails the release.
+- Asserts the launch-agent plist is present and names
+  `<bundle>/Contents/MacOS/anton-cu` as the program; a missing or path-broken plist fails the build
+  (the service would never start after install).
+- Asserts the release binary carries no unsigned-peer override (`ARCHITECTURE.md` §7.3, R-03):
+  `! strings -a dist/AntonCU.app/Contents/MacOS/anton-cu | grep -q 'ANTON_CU_ALLOW_UNSIGNED_PEERS'`,
+  the same for `dev-allow-unsigned`, and the same two asserts over `nm -a` output. The override
+  exists in debug builds only; a release that can be told to accept an unsigned peer is exactly the
+  hole RD-2 closes. The assert runs at assembly time inside `build-sign`, before the keychain import
+  and the first `codesign`.
+- No signing, no secrets: `--assemble-only` proves the bundle layout and plist before a signing
+  identity is touched.
+
+### 5.3 Sign — inside-out, hardened runtime, timestamp
+
+The script signs every Mach-O before the bundle, in this order:
+
+```sh
+codesign --force --options runtime --timestamp \
+  --sign "$DEVELOPER_ID_APPLICATION_IDENTITY" \
+  "dist/AntonCU.app/Contents/MacOS/anton-cu"
+codesign --force --options runtime --timestamp \
+  --sign "$DEVELOPER_ID_APPLICATION_IDENTITY" \
+  "dist/AntonCU.app/Contents/MacOS/AntonCU"
+codesign --force --options runtime --timestamp \
+  --sign "$DEVELOPER_ID_APPLICATION_IDENTITY" \
+  "dist/AntonCU.app"
+codesign --verify --deep --strict --verbose=2 "dist/AntonCU.app"
+```
+
+- `packaging/AntonCU.entitlements` is **empty**. Accessibility, Screen Recording, and Input
+  Monitoring are TCC grants, not entitlements (`docs/runbooks/permissions-and-tcc.md`). An
+  entitlement is added only when a spike proves it necessary, with the reason recorded; never
+  `get-task-allow`, never `disable-library-validation`, never `com.apple.security.cs.allow-*` without
+  a documented need.
+- `--deep` is used for **verification only**, never for signing. Signing is inside-out, binary by
+  binary, then the bundle.
+- `--options runtime` (hardened runtime) and `--timestamp` are mandatory. A signature without a
+  timestamp cannot be validated after the certificate expires.
+
+### 5.4 Notarize and staple the app
+
+```sh
+ditto -c -k --keepParent "dist/AntonCU.app" "$RUNNER_TEMP/AntonCU-notarize.zip"
+xcrun notarytool submit "$RUNNER_TEMP/AntonCU-notarize.zip" \
+  --key "$APPSTORE_API_KEY_PATH" --key-id "$APPSTORE_API_KEY_ID" \
+  --issuer "$APPSTORE_API_ISSUER_ID" --wait
+xcrun stapler staple "dist/AntonCU.app"
+xcrun stapler validate "dist/AntonCU.app"
+codesign --verify --deep --strict --verbose=2 "dist/AntonCU.app"
+```
+
+- `--wait` is required: without it the job proceeds on a submission ID, not a verdict.
+- The notarization zip is scratch. Any zip that ships is re-made **after** stapling (§5.6), so the
+  ticket travels with the app.
+- A notarization failure is a red release. Diagnose with `xcrun notarytool log <id> --key … --key-id …
+  --issuer …`; the id is in the submit output and in `xcrun notarytool history`. Never publish an
+  unnotarized build "to unblock".
+
+### 5.5 Build, sign, notarize, staple the DMG
+
+Gatekeeper assesses the image itself; signing only the inner app is not enough.
+
+`dist/dmgroot/` contains the **stapled** `AntonCU.app` and an `Applications` symlink
+(`ln -s /Applications dist/dmgroot/Applications`) — the drag-install affordance. It contains no
+`.pkg`, no installer, no scripts.
+
+```sh
+hdiutil create -volname "AntonCU $VERSION" -srcfolder dist/dmgroot -ov -format UDZO \
+  "dist/anton-cu-$VERSION-arm64.dmg"
+codesign --force --timestamp --sign "$DEVELOPER_ID_APPLICATION_IDENTITY" \
+  "dist/anton-cu-$VERSION-arm64.dmg"
+xcrun notarytool submit "dist/anton-cu-$VERSION-arm64.dmg" \
+  --key "$APPSTORE_API_KEY_PATH" --key-id "$APPSTORE_API_KEY_ID" \
+  --issuer "$APPSTORE_API_ISSUER_ID" --wait
+xcrun stapler staple "dist/anton-cu-$VERSION-arm64.dmg"
+hdiutil verify "dist/anton-cu-$VERSION-arm64.dmg"
+codesign --verify --verbose=2 "dist/anton-cu-$VERSION-arm64.dmg"
+xcrun stapler validate "dist/anton-cu-$VERSION-arm64.dmg"
+spctl --assess --type open --context context:primary-signature -vv "dist/anton-cu-$VERSION-arm64.dmg"
+```
+
+### 5.6 Distribution zip, checksums, signature
+
+The distribution zip is made from the **stapled** app, after stapling:
+
+```sh
+ditto -c -k --keepParent "dist/AntonCU.app" "dist/anton-cu-$VERSION-arm64.zip"
+cd dist
+shasum -a 256 "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.zip" > SHA256SUMS
+minisign -Sm SHA256SUMS -s "$MINISIGN_SECRET_KEY_PATH"
+```
+
+- `packaging/minisign.pub` is committed; `MINISIGN_SECRET_KEY` exists only as a CI secret,
+  materialized to a `0600` temp file for this step and deleted in the same job's cleanup step.
+- `SHA256SUMS` names every published artifact, and nothing else. `SHA256SUMS.minisig` signs the
+  checksum file. A published release has exactly four assets: the `.dmg`, the `.zip`, `SHA256SUMS`,
+  `SHA256SUMS.minisig`.
+
+### 5.7 Publish
+
+`publish` is a separate job with `permissions: contents: write` and no signing secrets. It checks out
+the tag with `fetch-depth: 0` (so `git describe` and `git log` see the history), downloads the
+`release-dist` artifact (a `tar` of `dist/`, so file modes and the bundle's signatures survive the
+hand-off), then:
+
+```sh
+# Release notes: subjects since the previous tag, on this commit's history.
+PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+if [ -n "$PREV" ]; then git log --format='- %s' "$PREV..$TAG" > NOTES.md
+else git log --format='- %s' "$TAG" > NOTES.md; fi
+
+# Idempotent create; the guard has already made the tag immutable and present.
+gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file NOTES.md
+
+# Upload (re-run safe).
+gh release upload "$TAG" "dist/anton-cu-$VERSION-arm64.dmg" "dist/anton-cu-$VERSION-arm64.zip" \
+  dist/SHA256SUMS dist/SHA256SUMS.minisig --clobber
+
+# A green publish with missing assets is a failure: assert the exact set.
+gh release view "$TAG" --json assets --jq -r '.assets[].name' | sort > "$RUNNER_TEMP/assets.txt"
+printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.zip" "SHA256SUMS" "SHA256SUMS.minisig" \
+  | sort | diff -u - "$RUNNER_TEMP/assets.txt"
+```
+
+`--clobber` exists so a **failed** release can be repaired by re-running the same tag's pipeline. It
+is not a licence to replace a release whose round-trip is green; a published, verified version is
+immutable (§10).
+
+### 5.8 Round-trip proof (the release is green only when this is green)
+
+A fresh `macos-15` runner, the tag's `packaging/minisign.pub`, and **only** the published assets:
+
+```sh
+RT="$RUNNER_TEMP/round-trip"; mkdir -p "$RT/mnt"; cd "$RT"
+gh release download "$TAG" --dir "$RT"
+
+# Signature first, then digests. Never trust the order.
+# -p is the public-key FILE; -P takes the bare base64 key string, not the file with its comment line.
+minisign -Vm SHA256SUMS -p "$GITHUB_WORKSPACE/packaging/minisign.pub"
+shasum -a 256 -c SHA256SUMS
+
+# DMG leg
+hdiutil verify "anton-cu-$VERSION-arm64.dmg"
+hdiutil attach -nobrowse -readonly -mountpoint "$RT/mnt" "anton-cu-$VERSION-arm64.dmg"
+APP="$RT/mnt/AntonCU.app"
+codesign --verify --deep --strict --verbose=2 "$APP"
+codesign -dvvv "$APP" 2>&1 | grep -q 'flags=0x10000(runtime)'   # hardened runtime, not merely signed
+codesign -dvvv "$APP" 2>&1 | grep -q 'Authority=Developer ID Application:'
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" \
+  = "$VERSION" ]
+spctl --assess --type execute --verbose=4 "$APP"
+xcrun stapler validate "$APP"
+[ "$("$APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+hdiutil detach "$RT/mnt"
+
+# The image itself: signed, notarized, stapled, and accepted as a disk image (Gatekeeper assesses
+# the container, not only the app inside it).
+xcrun stapler validate "anton-cu-$VERSION-arm64.dmg"
+spctl --assess --type open --context context:primary-signature -vv "anton-cu-$VERSION-arm64.dmg"
+
+# Zip leg (a second channel; prove it too)
+ditto -x -k "anton-cu-$VERSION-arm64.zip" "$RT/zip"
+codesign --verify --deep --strict --verbose=2 "$RT/zip/AntonCU.app"
+codesign -dvvv "$RT/zip/AntonCU.app" 2>&1 | grep -q 'flags=0x10000(runtime)'
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+     "$RT/zip/AntonCU.app/Contents/Info.plist")" = "$VERSION" ]
+spctl --assess --type execute --verbose=4 "$RT/zip/AntonCU.app"
+xcrun stapler validate "$RT/zip/AntonCU.app"   # the ticket travelled with the zipped app
+[ "$("$RT/zip/AntonCU.app/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+
+# Negative 1: a digest check must reject a byte-appended artifact.
+mkdir "$RT/neg"; cp "anton-cu-$VERSION-arm64.zip" "$RT/neg/"
+printf 'x' >> "$RT/neg/anton-cu-$VERSION-arm64.zip"
+grep -F " anton-cu-$VERSION-arm64.zip" SHA256SUMS > "$RT/zip.sha256"
+if (cd "$RT/neg" && shasum -a 256 -c "$RT/zip.sha256"); then
+  echo "FAIL: shasum accepted a tampered artifact"; exit 1; fi
+
+# Negative 2: a modified checksum file must fail the signature.
+cp SHA256SUMS "$RT/tampered-SHA256SUMS"; printf '\n' >> "$RT/tampered-SHA256SUMS"
+if minisign -Vm "$RT/tampered-SHA256SUMS" \
+     -p "$GITHUB_WORKSPACE/packaging/minisign.pub"; then
+  echo "FAIL: minisign accepted a modified SHA256SUMS"; exit 1; fi
+```
+
+Notes that make this a proof rather than a ritual:
+
+- `CFBundleShortVersionString` equals the tag **without** the leading `v`; a mismatch fails.
+- `codesign -dvvv` is the only check that shows `flags=0x10000(runtime)` and the signer; `--verify`
+  alone accepts a signature that has neither a hardened runtime nor the expected authority.
+- Both staplers run after download: a ticket in the app does not travel to the image, and a zip made
+  before stapling carries no ticket at all.
+- The `--version` run happens from a temp prefix / a mounted DMG — that is the relocation proof: the
+  bundle does not depend on being in `/Applications` and carries no absolute self-path.
+- The generic runbook's `$<APP>_DATA_DIR` leg does not apply: the app ships no data tree, and its
+  state directory is created on first run. The explicit override (`ANTON_CU_DATA_DIR`) is exercised
+  in the gate's integration tests, not in the release round-trip.
+- The `.pkg` / `.deb` legs of the generic runbook do not apply; this project ships neither (§6).
+
+### 5.9 "Signed" — the checks that must all hold before publish
+
+| Check | Exact command | Required result |
+|---|---|---|
+| Bundle verifies | `codesign --verify --deep --strict --verbose=2 AntonCU.app` | exit 0 |
+| Hardened runtime + authority | `codesign -dvvv AntonCU.app` | `flags=0x10000(runtime)` and `Authority=Developer ID Application: <org> (<TEAMID>)` |
+| Gatekeeper accepts the app | `spctl --assess --type execute --verbose=4 AntonCU.app` | accepted / Notarized Developer ID |
+| App ticket stapled | `xcrun stapler validate AntonCU.app` | exit 0 |
+| DMG verifies | `hdiutil verify anton-cu-$VERSION-arm64.dmg` | exit 0 |
+| DMG ticket stapled | `xcrun stapler validate anton-cu-$VERSION-arm64.dmg` | exit 0 |
+| DMG accepted as a disk image | `spctl --assess --type open --context context:primary-signature -vv anton-cu-$VERSION-arm64.dmg` | accepted |
+| Checksums valid | `shasum -a 256 -c SHA256SUMS` | every line `OK` |
+| Signature valid | `minisign -Vm SHA256SUMS -p packaging/minisign.pub` | `Signature and comment signature verified` |
+| No unsigned-peer override compiled in | `strings -a AntonCU.app/Contents/MacOS/anton-cu \| grep -c ANTON_CU_ALLOW_UNSIGNED_PEERS`, the same for `dev-allow-unsigned`, and both over `nm -a` | `0` on all four — §5.2 asserts this at assembly time too |
+
+One red row means **no publish**. There is no "unsigned but attached" state.
+
+### 5.10 Script interface (CI and the manual fallback are one implementation)
+
+`scripts/release-macos.sh` is the only build/sign implementation. The CI step and the human fallback
+invoke the same file, so the two paths cannot drift.
+
+| Invocation | Does | Requires |
+|---|---|---|
+| `scripts/release-macos.sh --assemble-only --version <v>` | build + assemble + structural asserts (plist, `LSUIElement`, arm64, bundle layout, no `ANTON_CU_ALLOW_UNSIGNED_PEERS`) | Rust + Swift toolchains; no secrets |
+| `scripts/release-macos.sh --sign --version <v>` | assemble, §5.3 sign, §5.4 notarize/staple app, §5.5 DMG, §5.6 zip + checksums + minisign | an identity in the keychain, `DEVELOPER_ID_APPLICATION_IDENTITY`, `APPSTORE_API_KEY_PATH`, `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`, `MINISIGN_SECRET_KEY_PATH` |
+
+The script never imports a keychain and never uploads. The CI job imports the keychain, and the
+preflight (§5.10) runs **after** the import — `security find-identity` can only match an identity that
+is in the search list; the manual path uses the login keychain.
+
+`packaging/check-signing.sh` is the preflight: it fails if the identity variable is empty, if
+`security find-identity -v -p codesigning` does not list it, if the `.p8` or the minisign key path is
+unreadable, or if `minisign` / `xcrun notarytool` is absent. It prints *which* item is missing and
+never a value. It runs before any build.
+
+---
+
+## 6. Deliberately not in the release
+
+Each exclusion is a decision (RD-9), not an omission. Do not add one back without an RD.
+
+| Not shipped | Why | What would be needed |
+|---|---|---|
+| `.pkg` installer | the app is per-user and drag-installs to `/Applications`; no privileged install step exists | a Developer ID **Installer** cert, `productsign`, a receipt identifier, an uninstall path |
+| Developer ID Installer certificate | only `.pkg` needs it | the cert and a reason to ship a `.pkg` |
+| Privileged helper / `SMJobBless` | least privilege; the service runs as the user, the agent is per-user | a security review and an install/update story |
+| Tarball CLI channel | a menu-bar app has no tarball equivalent; the `.zip` of the `.app` serves the same purpose | a supported headless install target |
+| App Store listing | notarized Developer ID distribution is the product's channel | App Store review, sandbox story, Store entitlements |
+| Sparkle / background updater | the design forbids background polling; updates are user-initiated and verified | a design change against §0 of the design doc |
+| Linux / Debian registry | macOS-only 1.0 | a Linux product (a separate plan) |
+| CI-store-only distribution | a release asset is the durable artifact; CI artifacts expire | — |
+
+---
+
+## 7. Fail-loud table (what a human needs at 2 a.m.)
+
+| Symptom | Cause | Action |
+|---|---|---|
+| `Gate success` never appears on a PR | the workflow did not run: a trigger-level `paths:` filter was added, the workflow was disabled, or the job was renamed | Remove the filter / re-enable / restore the name. The protection rule matches the string `Gate success`. Never merge while it is absent. |
+| `Gate success` red with `FAIL: required job 'X' was 'skipped'` | a job-level `if:` skipped a heavy job, or an upstream job failed | Remove the condition, or fix the failed job. Do not "pass" the aggregator. |
+| A job stays queued for a very long time | runner-label mismatch (`macos-14` retired, `ubuntu-latest` removed, or the `anton-tcc-arm64` host is offline) | Fix the label to `macos-15` / `ubuntu-24.04-arm`, or bring the TCC host online (§2.1). `timeout-minutes` does not apply to a job that never started. |
+| `nextest` exits 0 but the count assert fails | no tests were selected (wrong package/target selection, empty archive) | Fix the selection. A suite that matched zero tests is a failure, not a pass. |
+| Coverage step red with `branches.count = 0` | `--branch` missing, or the toolchain was stable instead of the pinned dated nightly | Run with `RUSTUP_TOOLCHAIN=nightly-<date>` plus `llvm-tools-preview`; never drop the branch floor. |
+| Coverage 89.x% | real coverage loss | Add tests. Never lower `--fail-under-*`, never add an exclusion, never mark the file ignored. |
+| `cargo deny` red on a fresh advisory | a dependency advisory landed | Update/remove the dependency in a PR. `deny.toml` is edited only with an RD and a reviewer note; never in a release PR. |
+| `Release guard`: `tag vX does not equal workspace version Y` | the tag was cut before the version-bump PR merged, or a member crate declares a divergent version | Bump `[workspace.package] version` through a merged PR and push a **new** tag. Never rewrite the manifest at tag time. |
+| `Release guard`: `not an ancestor of origin/main` | the tag was cut on a branch or a stale local `main` | If — and only if — the tag is **unpublished** (no release exists under it: `gh release view <tag>` 404s, which the guard also asserts), delete it, fetch `main`, and tag `origin/main` again. A tag with a release under it is never deleted or moved; fix forward with a new patch tag (§10). |
+| `Release guard`: `release vX already exists` | a tag was deleted and re-pushed at another commit, or a fresh push landed under an existing release | A published tag is immutable. Do not re-push it. If the release is bad, mark it `--prerelease` and cut a new patch tag (§10). A genuine re-run of the same run id increments `run_attempt` and is allowed. |
+| `Release success` red with `'publish' was 'skipped'` | `publish`/`round-trip` were skipped while the guard's `publish` output was `true` (a real release run) | Find why the job skipped: a bad `if:` on `publish`/`round-trip`, or `build-sign` failed. Fix and re-run; never "pass" the aggregator. |
+| A heavy job is green while one of its steps reads `skipped` | a step-level `if:` was added to a gate step | Remove the `if:`. The step is unconditional, or its condition moves into the script with a non-zero exit (§4.3). |
+| `strings`/`nm` finds `ANTON_CU_ALLOW_UNSIGNED_PEERS` or `dev-allow-unsigned` in a release binary | the debug override was not compiled out, or a build flag re-enabled it | Fix the build. Never ship the override; the §5.2 assembly assert and the §5.9 row fail the release. |
+| `tcc-integration` red, or absent on the tagged commit | the golden host is offline, or a TCC grant was lost | Restore the grants and re-run on `anton-tcc-arm64`. It is not a merge gate, but it is release-blocking (§2.1, §8). |
+| `Release guard`: `Gate success on <sha> is 'pending'/'missing'/'failure'` | the main-push gate has not finished, or the commit is red | Wait for the gate / fix `main`. Never tag a red commit. |
+| `check-signing.sh`: `identity not found` | the `.p12` was not imported, or `DEVELOPER_ID_APPLICATION_IDENTITY` drifted from `security find-identity -v -p codesigning` | Fix the secret/variable. The check runs before the build; no artifact exists to waste. |
+| `notarytool` `403` / `invalid credentials` | the API key was revoked, or the key ID / issuer does not match the `.p8` | Re-check with `asc auth doctor`; rotate the secret. Never print the `.p8`. |
+| `notarytool` verdict `Invalid` | a signature, entitlement, hardened-runtime, or nested-binary problem | `xcrun notarytool log <id> --key … --key-id … --issuer …`; fix the cause. Do not publish. |
+| `stapler validate` fails | the submission was not Accepted, or the ticket could not be fetched | Re-notarize after the fix. A signed-but-unstapled artifact is never published. |
+| Gatekeeper rejects the DMG | the image itself was not signed / notarized / stapled | Sign, notarize, and staple the DMG, not only the app. |
+| `publish` red on the asset-set diff | an upload was skipped or an unexpected asset was attached | Read the diff. Re-run the job after the cause is fixed; `--clobber` is the documented re-run path. |
+| `Round-trip verify` red | the published artifact is bad (signature, digest, staple, version, Gatekeeper) | The release is **not** a release. Do not re-tag. Fix forward with a new patch tag (§10). |
+| A `latest`/`stable` tool version appears in a workflow | someone relaxed a pin | Restore the pin. A floating tool is how a green run becomes unreproducible. |
+
+---
+
+## 8. Release checklist (in order; every box is a gate)
+
+- [ ] The change is merged to `main` through a PR; `main` equals `origin/main` (`git fetch origin main`).
+- [ ] `Gate success` is green on that exact commit (`gh api repos/mbuckaway/anton-cu/commits/<sha>/check-runs`).
+- [ ] The version bump was its own merged PR; `[workspace.package] version` is `X.Y.Z`; no member overrides it.
+- [ ] The tag does not exist yet; the tag will be `vX.Y.Z`; `git tag vX.Y.Z origin/main`. `gh release view vX.Y.Z` 404s (the tag is new) — or this is a documented re-run of the same tag and `run_attempt` is above 1.
+- [ ] The six secrets and `DEVELOPER_ID_APPLICATION_IDENTITY` are present (names only; never print values).
+- [ ] `asc certificates developer-id-check` is clean (no cert on the pre-rotation Sub-CA, 2027-02-01).
+- [ ] The tool pins in §2.2 are resolved (no `latest`, no floating `brew install`) — this blocks the first signed release.
+- [ ] `git push origin vX.Y.Z`; `guard` green.
+- [ ] `build-sign` green; the log shows `Authority=Developer ID Application: …`, `flags=0x10000(runtime)`, an Accepted notarization, and `0` hits for `ANTON_CU_ALLOW_UNSIGNED_PEERS`.
+- [ ] `publish` green; `gh release view vX.Y.Z --json assets` lists exactly four assets.
+- [ ] `round-trip` green — this is the proof; a green `publish` is not.
+- [ ] `Release success` green — the terminal aggregator; without it the run has no verdict.
+- [ ] `tcc-integration` green on the tagged commit (not a required PR context; release-blocking, §2.1).
+- [ ] Manual spot-check: `gh release download vX.Y.Z`, `minisign -Vm SHA256SUMS`, `shasum -c`, `spctl --assess`.
+- [ ] Record the run id, the five job results, the tag, the four asset names, and the `round-trip` log lines in the release issue.
+
+---
+
+## 9. Local gate (identical to CI; copy-paste, do not improvise)
+
+```sh
+#!/bin/sh
+set -eu
+
+# 1-3: lint surface
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+# 4-5: tests + coverage (uses the pinned dated nightly)
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 --fail-under-branches 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+# 6-8: supply chain + MSRV
+cargo deny check
+cargo machete
+cargo hack check --rust-version --workspace
+
+# 9: Swift shell
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --path apps/AntonCU
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+
+# 10-11: docs + generated registry
+bash scripts/check-docs.sh
+node scripts/gen-ui-registry.mjs --check
+```
+
+The local gate is not a substitute for the PR gate: it does not run on a clean runner, and a local
+`Cargo.lock` or `target/` can hide a failure. It exists so a failure is caught before a push, not so a
+push can skip the remote gate.
+
+App assembly and signing are not in this gate. They are RE9 deliverables and live only in
+`release.yml`'s `build-sign` job (§5.2); a gate step that called `scripts/release-macos.sh` would
+deadlock the merge gate before that script exists.
+
+The gate is also the release's first half: `build-sign` repeats the same toolchain pins, and a tag
+whose commit fails this gate is refused by `Release guard` before a build starts.
+
+---
+
+## 10. Rollback
+
+- **A bad release is fixed forward.** Bump the patch version through a merged PR, then push a new
+  tag. A tag is immutable: never move, delete, re-push, or re-point one. Never rewrite `Cargo.toml` at
+  tag time. The one exception is scoped and mechanical: an **unpublished** tag — one with no release
+  under it, so no asset ever shipped, which the guard confirms with `gh release view "$TAG"` — may be
+  deleted and re-cut (§7). Deleting a tag that has a release under it is not an exception; it is the
+  re-point this rule forbids.
+- **Take a bad release out of the update path.** For a release whose round-trip is red or which is
+  found dangerous after publication, mark it as a pre-release so the app's "latest" check skips it:
+  `gh release edit vX.Y.Z --prerelease`. The assets stay downloadable for diagnosis; the updater
+  offers the last good stable version. This is the only edit ever made to a published release.
+- **Never a manual deploy.** No hand-run `notarytool`, no `gh release upload` by hand, no local
+  re-sign, no asset replacement in the web UI. The manual fallback in `docs/runbooks/release-signing.md`
+  is the same script, runs only during a CI outage, and needs the owner's approval first; it is
+  recorded in the release issue and is never a precedent.
+- **A rolled-back release keeps its tag.** The previous release's assets are untouched; users on the
+  old version stay on it, and a new patch tag is the upgrade.
+- **A pipeline bug is fixed in a PR.** Never edit `.github/workflows/release.yml` under release
+  pressure to "just get it out"; the change is reviewed like any other and lands on `main` before a
+  new tag.
+
+---
+
+## 11. Open items
+
+`OPEN` items have a default and an owner and are resolved in the PR named. `BLOCKING` items stop the
+first signed release; plan work continues. The `B-` id namespace belongs to `PARITY.md` /
+`PROJECTPLAN.md` (behavioural blocking divergences); a release blocker in this file is `SIGN-`.
+
+| Id | Item | Default until resolved | Owner / resolution |
+|---|---|---|---|
+| O-1 | Exact dated nightly for branch coverage (≥ `nightly-2026-12-01`) | `nightly-2026-12-01` | RE1 workflow PR; update §2.2 and `NIGHTLY` together |
+| O-2 | Exact versions of `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny`, `cargo-machete`, `cargo-hack` | none — a floating install is not a pin | RE1 workflow PR |
+| O-3 | SHA pins for `actions/checkout`, `actions/upload-artifact`, `actions/download-artifact`, `taiki-e/install-action` | none — `@v4` floats | RE1 workflow PR |
+| O-4 | Exact Xcode build on `macos-15` (`DEVELOPER_DIR`) | the image default | RE1 workflow PR |
+| O-5 | `swiftformat` / `swiftlint` / `minisign` / Node pins | none — `brew install` and image defaults float | RE1 (swift/node), RE9 (`minisign`); **blocks the first signed release** |
+| O-6 | MSRV value in `[workspace.package] rust-version` | edition-2024 floor 1.85 | RE1 manifest PR |
+| O-7 | Required approvals on the branch protection rule (0 or 1) | 0 (solo owner) | repository settings at RE1; record here |
+| O-8 | **`ubuntu-24.04-arm` availability — resolved in §2.1.** It is the only Linux label and is generally available to public repositories. There is no amd64 fallback: an amd64 `-p cu-core` run does not prove the arm64 seam RD-1 claims. | `ubuntu-24.04-arm` with no substitute | Resolved; if GitHub withdraws the image, re-host the lane or re-design the RD-1 proof — never swap to amd64 silently. |
+| O-9 | `CFBundleVersion` policy if a commit is ever re-tagged (forbidden) or two tags land on one commit | commit count (`git rev-list --count`) | RE9; a re-tag is already forbidden, so the policy is a guard, not a feature |
+| O-10 | Exact Swift line budget (RD-3 says "about 3,000") | 3,000, enforced in gate step 9 | RE1 Swift package PR; update §4.1 and RD-3 together |
+| O-11 | **Artifact filenames — resolved.** The release assets are `anton-cu-<version>-arm64.dmg` and `anton-cu-<version>-arm64.zip`; the app bundle inside them is `AntonCU.app`. `ARCHITECTURE.md` §8.1, §5 here, `docs/runbooks/release-signing.md`, `SHA256SUMS`, and the updater's asset pattern all use this one string. | `anton-cu-<version>-arm64.dmg` / `.zip` | Resolved; no further action. |
+| O-12 | **Static enforcement of RD-7 (no TCP/telemetry) — resolved as policy; three mechanical checks.** (1) `clippy.toml` `disallowed-types` denies `std::net::{TcpListener, TcpStream, UdpSocket}` (gate step 2). (2) Gate step 9 greps `apps/AntonCU` for `NWListener`/`NWConnection`; any hit fails. (3) `deny.toml` `[bans]` rejects HTTP-server and telemetry crates (gate step 6). | all three denials, as listed | RE1 lands `clippy.toml` and the `deny.toml` `[bans]` list; the Swift scan and `cargo deny` already run in steps 9 and 6. |
+| O-13 | **Integration-tier host — resolved in §2.1 (split lane).** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half runs in `tcc-integration` on the named self-hosted `anton-tcc-arm64` host. Not a required context; release-blocking through §8. No test is `#[ignore]`d. | the `tcc-integration` lane as specified in §2.1 | Resolved; the lane's exact test filter is fixed at RE4 with the suite. `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the golden host — it is a macOS host, and only a grant-holding host can run those tests. |
+| SIGN-1 | **The six signing secrets and the identity variable do not exist** in the repo or on the plan host (0 identities) | none | **Owner**, before the first signed release. `docs/runbooks/release-signing.md` §1 is the procedure. |
+
+---
+
+## 12. Keeping this file true
+
+Change this file in the same PR as the underlying fact:
+
+| When this changes | Update here |
+|---|---|
+| A workflow path, job id, job `name:`, trigger, or runner label | §3 inventory; §4.5 if the required context changes (never silently) |
+| The required-checks list | §1 invariant 2, §3.1, §4.5 |
+| A gate command, a tool pin, the coverage floor, or the exclusion regex | §4.1, §4.2, §2.2, and the local gate §9 — all four, or none |
+| A secret or variable name | §2.3, the release-signing runbook, and the workflow in one PR |
+| The signing, notarization, stapling, or packaging sequence | §5, and `docs/runbooks/release-signing.md` (the manual path is the same commands) |
+| The runner images (for example `macos-15` retirement) | §2.1, §3, and `docs/runbooks/local-development.md` |
+| A release exclusion (adding or removing one) | §6 and the RD that authorizes it |
+| Branch protection settings | §4.5 (the settings page is the proof; this table records it) |
+
+The workflow files win execution. If you change one and not this document, the next person reads a
+lie; if you change this document and not the workflow, the gate measures the wrong thing. Both are
+bugs, and both are fixed in one PR.

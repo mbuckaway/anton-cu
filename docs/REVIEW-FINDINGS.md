@@ -1,0 +1,106 @@
+# Review findings — Anton-cu planning doc set
+
+Round-by-round record of the adversarial review of the doc set. Findings are grouped by
+disposition. This is the skill's own review swarm (plan-create Phase 5/7), not the user-invoked
+`plan-review` skill.
+
+## Round 1 — finder swarm (6 disjoint surfaces)
+
+Six `adversarial-reviewer` agents audited disjoint surfaces, each with an evidence-backed
+refutation pass (candidate findings were self-refuted where the evidence contradicted them).
+Survivors below are the confirmed findings.
+
+### Edited inline
+
+Findings were fixed in the cited documents by five single-writer fixer agents over disjoint file
+sets; representative dispositions (full detail in the cited files):
+
+- **Attachment `sha256`** — now `RD-12` (deliberate target divergence; source omits it). Resolved
+  `B-3`; `PARITY.md` `shot11` is `fixed` (`D-19`); `REQUIREMENTS.md` `R-44` updated.
+- **`drag_paths` `ok`** — now `RD-13`; `PARITY.md` `res06` `fixed` (`D-20`); `U-17` retired.
+- **Desktop-access versioned envelope** — now `RD-14`; `U-49` retired (`D-21`); `R-73` cites it.
+- **Browser bridge exclusion** — the design narrative, architecture, requirements, parity, CI,
+  provenance docs and mockup copy now all mark the bridge excluded (`RD-10`) with only the
+  `Browser bridge` presentation-only route; the two WebBridge docs are provenance-only.
+- **Route title** — frozen title is `Browser bridge` (matches `mockups/src/screens/registry.ts`).
+- **Settings writes** — `settings.get` / `settings.set` added to the RD-4A admin op set; the shell
+  never writes service state directly.
+- **CI release correctness** — added a `Release success` aggregator, tag-new/immutability guards,
+  annotated-tag peeling, `core-linux` non-zero count assert, §5.8 round-trip checks, argv/chmod
+  fixes, Swift `NWListener` scan, unsigned-override `strings`/`nm` assert, and step-level `if:` ban.
+- **WBS-100%** — closed RE9 `up05`/`up06`, R-19 admission bounds, R-110 six core traits, RE1
+  self-dependency, Phase 2 entry, `shot08`, and the milestone/line-budget/map gaps.
+- **UI registry generator** — comment stripping, `^[a-z0-9-]+$` validation, diff sign fix, and a
+  self-test; JSON regenerated (9 screens / 83 controls).
+- **Parity citations** — the four `match` rows that cited only gitignored `docs/re/notes` gained
+  committed citations; counts corrected to 108 match / 21 fixed / 42 unverified; stray citations
+  and wrong line references fixed.
+
+### Resolved via AskUserQuestion
+
+None in round 1 — the architecture forks (UI stack, arm64, 1.0 scope) were settled before the
+review and recorded in `ARCHITECTURE.md` / `PROJECTPLAN.md`.
+
+### BLOCKING
+
+Remaining blockers are all owner- or evidence-gated and do not block the doc set itself:
+
+- `PARITY.md B-1` — MCP observation-state bound is prose-only in the source; needs a source
+  re-derivation or a design amendment.
+- `PARITY.md B-5` — `debug_tap` release-gating needs an explicit decision (target chose
+  release-disabled; needs an RD).
+- `PARITY.md B-7` — AX depth (63 vs 64) and snapshot `nodes` offset need a read-only
+  re-disassembly before `U-20`/`U-22` fixtures can be authored.
+- `PARITY.md B-8` — recording privacy semantics (disposition map, redactor, secure input) are
+  unrecovered; the recording surface cannot cut over until they are.
+- `PARITY.md B-10` — the doc set and fixtures are untracked at the pin (F-9); a clean clone cannot
+  reproduce parity capture. Closed by committing the doc set (Phase 8).
+- `CI-AND-RELEASE.md SIGN-1` — the six signing secrets and the identity variable are absent on the
+  host and in the repo; the first signed release is gated on the owner adding them.
+
+### Refuted
+
+Candidate findings dropped by the finders' own refutation pass included the "108 vs 109 match
+rows" (resolved to 108 after RD-12/13/14 moved rows to `fixed`), the "XPC still a live channel"
+and "bridge excluded" false-positive claims, and several UI/registry false positives now corrected.
+
+## Over-engineering check
+
+`none` after round 1. The fixes removed speculative surface (bridge, `ws://` address, manifest-key
+claim) rather than adding it; the crate seam and the 90/90 gate are present requirements (Windows/
+Linux by other agents; the global Rust gate); the 12-section epic sheets/prompts are the plan-create
+contract.
+
+## Round 2 — completeness critic (final gate)
+
+A `completeness-critic` audited all 51 Markdown files, both scripts, and the rendered diagrams. It
+found 21 gaps (1 P0, 6 P1, 14 P2). All P0/P1 and the material P2s were dispositioned in a
+single-writer fix pass; the doc gate now proves them.
+
+- **P0 — B-10 closure ambiguity** — RE1/RE8/RE10 disagreed on who closes B-10 (doc set untracked at
+  the pin). Canonical: B-10 is closed by the plan's close-out commit (Phase 8), which precedes RE1;
+  no epic closes it.
+- **P1 — doc-gate blind spot** — `scripts/check-docs.sh` now scans `docs/**/*.md` + `README.md` +
+  `mockups/README.md` (recursive), asserts non-empty input, and checks duplicate definitions and
+  orphans for RD/RFR/RE/RT ids.
+- **P1 — CI gate bootstrap deadlock** — the merge gate no longer calls `scripts/release-macos.sh`
+  (a RE9 deliverable); assembly/signing live only in `release.yml` `build-sign`.
+- **P1 — residual `Browser connection`** — removed from the two diagrams (`.mmd` + regenerated
+  `.svg`/`.png`), `PROJECTPLAN.md`, `RE6` sheet, and `UI-CONTRACT.md` (the frozen id
+  `toggle-browser-connection` is kept, label changed).
+- **P1 — README reachability** — added a `## Planning documents` section indexing all ten plan
+  deliverables, runbooks, spikes, and epic artifacts.
+- **P2 — runbook §-references, `.agents/` companion paths, `fixtures-verify` vs `.sh` naming,
+  `G-`/`OPEN-` namespace scoping, stale spike note, mockup subtitle over-claim, RE6 §-references** —
+  all corrected; the canonical fixture-verifier name is `scripts/fixtures-verify.sh`.
+
+The doc gate passes: `bash scripts/check-docs.sh` → links OK (51 files, 81 links), UI registry OK,
+ids OK (145 ids defined once and cited); `node scripts/gen-ui-registry.mjs --check` → 0.
+
+## Confidence
+
+**95%.** Two review rounds dispositioned every P0/P1 and the material P2s; the parity arithmetic
+(108 match / 21 fixed / 42 unverified, 171 rows) is re-parsed and consistent; crate names, route
+title, artifact names, and the ID register are clean; the doc gate proves links, registry drift, and
+ID integrity. Residual risk is the five evidence-gated blockers (B-1, B-5, B-7, B-8, B-10-pre-commit)
+and the owner-supplied signing credentials (`SIGN-1`), none of which invalidates the plan.

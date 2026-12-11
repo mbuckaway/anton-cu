@@ -1,0 +1,39 @@
+%% 08 - Panel routes and floating surfaces, state diagram
+stateDiagram-v2
+  state "Menu bar idle" as Idle
+  state "01 Dashboard" as Dashboard
+  state "02 Computer apps" as ComputerApps
+  state "03 Permissions onboarding" as Onboarding
+  state "04 Browser bridge" as Browser
+  state "05 Agent connections" as Agents
+  state "06 Recording HUD" as Hud
+  state "07 Operation preview" as Preview
+  state "08 Settings" as Settings
+  state "09 Security" as Security
+
+  [*] --> Idle
+  Idle --> Dashboard: status item click
+  Dashboard --> ComputerApps: open Computer apps
+  Dashboard --> Browser: open Browser bridge
+  Dashboard --> Agents: open Agent connections
+  Dashboard --> Settings: open settings
+  Dashboard --> Security: open security
+  Dashboard --> Onboarding: permissions required
+  ComputerApps --> Onboarding: grant permissions
+  Onboarding --> ComputerApps: finish and apply
+  Onboarding --> Dashboard: cancel
+  ComputerApps --> Dashboard: back
+  Browser --> Dashboard: back
+  Agents --> Dashboard: back
+  Settings --> Dashboard: back
+  Security --> Dashboard: back
+  Dashboard --> Idle: status item click
+  Idle --> Hud: recording starts
+  Hud --> Idle: stop or discard
+  Idle --> Preview: agent observation
+  Preview --> Idle: dismiss or unavailable
+
+  note right of Idle
+    HUD and preview are floating surfaces, not route stack entries.
+    Onboarding is a floating card returned from, not a back destination.
+  end note

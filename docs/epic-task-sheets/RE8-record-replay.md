@@ -1,0 +1,992 @@
+# RE8 — Record and replay: task sheet
+
+| Field | Value |
+|---|---|
+| Epic | `RE8` — Record and replay |
+| Phase(s) | 8 |
+| Milestone | `M8` (Recording) |
+| Size | XL — 12 tasks (`RT75`–`RT86`) |
+| Owner role(s) | `tech-lead-recording`; `tech-lead-security` for the privacy rows |
+| Status | Not started |
+| Topic branch | `topic/re8-record-replay` |
+| Plan refs | `PROJECTPLAN.md` §2.1 (`RE8` register row), §2.2 (`RE8` deliverables), §3 Phase 8, §4 `RE8` (`RT75`–`RT86`), §5.1, §5.2, §5.3, §5.6, §5.7, §5.8, §7.1 (`M8`), §7.3 (B-8); `ARCHITECTURE.md` §1.1 (RD-3, RD-4A, RD-8, RD-11), §4.2, §4.3, §5.3, §5.4, §6 Flow 4, §7.6; `DESIGN.md` §3.1, §3.2, §3.4, §6.4, §6.5, §6.6, §8.1–§8.3, §11 (Q8, Q9, Q10); `PARITY.md` §RFR register (`RFR-4`, `RFR-10`), §8, §Divergences (D-10, D-16, D-17, D-18), §Exclusions, §Unverified register (`U-37`…`U-42`), §Blocking (B-8, B-10); `REQUIREMENTS.md` §7 (`R-60`…`R-69`) and `R-87`; `CI-AND-RELEASE.md` §2.1, §2.2, §3.1, §4.1–§4.5; `ANTON-CU-DESIGN-AND-FLOW.md` §9; `docs/source-inventory.md` §Record/replay (lines 520–595) |
+
+**Companion prompt:** `docs/execution-prompts/RE8-record-replay.md`. The pair is 1:1: same tasks,
+same trace ids, same gate. A change to one without the other is a defect.
+
+---
+
+## 1 Objective & outcome
+
+**Outcome.** A user can start a recording only with explicit consent, see a floating non-activating
+HUD for the whole session, and stop or discard it. The service records synthetic mouse, keyboard and
+accessibility events into a per-session
+`~/Library/Application Support/AntonCU/recordings/<session>/events.jsonl` with `schemaVersion: 2`,
+finalises `session.json` on Stop, removes the directory on Discard, refuses a second start, marks an
+interrupted session interrupted at next start, enforces a 1800 s default on the monotonic clock, and
+attributes agent tool calls through `recording_task_id` and `actions.jsonl`. No event leaves the
+machine.
+
+**Crates and modules this epic owns**
+
+| Artifact kind | Owned path | Notes |
+|---|---|---|
+| Rust core | `cu-core::record` (`crates/cu-core/src/record/`) | The `RE8` register names `cu-core::record`; `DESIGN.md` §3.2 lays the module out as `record/` |
+| Rust service | `cu-service::recording` (`crates/cu-service/src/recording.rs`), the four recording ops in `crates/cu-service/src/admin.rs` | `DESIGN.md` §3.2 |
+| Rust MCP front-end | the recording tools module inside `cu-service::mcp` | `RE5` owns `cu-service::mcp` (`PROJECTPLAN.md` §2.1) |
+| Rust platform | the event-tap and AX-observer implementations in `cu-macos` | RD-1 forbids macOS types in `cu-core`; file placement is OPEN-2 |
+| Swift | the HUD inside `apps/AntonCU` | RD-3; route `06-recording-hud`, test ids in `UI-CONTRACT.md` §4.6 |
+| Fixtures | `fixtures/kimicu-0.7.6/recording/` | Six named fixtures, §4 below |
+| Tests | `rec01`…`rec18` (PARITY §8) and `mcp05` (PARITY §2) | Ids are frozen; never renamed |
+
+**Path note.** Every `cu-core/src/record/...` path below is the `DESIGN.md` §3.2 layout. `PARITY.md`
+§8's `target_impl` column writes `cu-core/src/recording/...`, and `PARITY.md` §2/§8 place `mcp::*`
+in `cu-core` although the registers and `DESIGN.md` §3.2 place the MCP front-end in
+`cu-service::mcp`. This is OPEN-1 in §12. The resolution changes a directory segment, nothing else:
+module names, frozen test ids and row statuses do not change.
+
+**Non-goals (explicit).**
+
+- No playback engine. The source has none (`docs/source-inventory.md` Gap 62; `PARITY.md`
+  §Exclusions); "replay" here means capture plus attribution.
+- No browser capture source. `WebBridgeCaptureSource`, browser/native fusion and browser evidence
+  are excluded with the browser bridge (RD-10; `PARITY.md` §Exclusions).
+- No telemetry, no upload, no network call, no second transport anywhere in the recording path
+  (RD-7, RD-8).
+- No reuse of `debug_tap` as the recorder (`PARITY.md` §8 row `Rec/source`; Gap 64). `debug_tap`
+  stays `RT97`'s seam.
+- No rename of any frozen name: `recording_task_id`, `session.started`, `session.ended`,
+  `events.jsonl`, `session.json`, `actions.jsonl`, `event_stream_*`, `elicitation/create`,
+  `"recording_task_id must be a UUID"`, `supports_audio_recording` (`PARITY.md` §ID integrity).
+- No new admin op beyond the four recording ops already frozen in `ARCHITECTURE.md` §4.2.
+
+**Addendum.** None. `RT75`–`RT86` are contiguous with no letter suffix, so no id was renumbered and
+no addendum block applies at this revision. WBS-100%: `RT75`–`RT86` are exactly the 12 tasks the
+plan assigns to `RE8` (`PROJECTPLAN.md` §5.7); none is added, dropped, merged, split or re-scoped.
+
+---
+
+## 2 Prerequisites & entry criteria
+
+**Conditions that must be true before `RT75` starts**
+
+1. Phase 4, Phase 5 and Phase 6 Exit gates pass (`PROJECTPLAN.md` §3 Phase 8 Entry): the input
+   plane (`RT35`–`RT47`), the full control plane and MCP front-end (`RT48`–`RT58`), and the shell
+   routes (`RT59`–`RT68`) are merged and green.
+2. `RT09` (workspace, crate skeleton, the six platform traits, the clock and path traits) and
+   `RT10` (merge gate) are merged. `RT14`, `RT18`, `RT19`, `RT53` are merged: hello, the AX
+   budget/reader, and the admin tier with app-identity admission.
+3. The privacy fixtures from `RT03` are committed, hashed and verified:
+   `fixtures/kimicu-0.7.6/recording/disposition-map.json`,
+   `fixtures/kimicu-0.7.6/recording/redactor.json`,
+   `fixtures/kimicu-0.7.6/recording/secure-input.json`, each listed in
+   `fixtures/kimicu-0.7.6/manifest.json`, and the verifier passes offline. If any is absent, or
+   `docs/spikes/12-recording-privacy.md` records a failed sub-probe, stop before `RT79` with
+   `BLOCKING: B-8 recording privacy semantics — exact decision needed: recover the RecordDisposition
+   numeric→case map, the Redactor patterns/replacement token, and secure-input payload handling, or
+   amend the design so the recording surface does not cut over on a guess` (`PARITY.md` §Blocking;
+   `PROJECTPLAN.md` §7.3; risk `PR-4`).
+4. Accessibility and Input Monitoring state on the golden host is known from the `RT06` record; the
+   recorder half of the integration tier is selected by the suite's TCC filter
+   (`CI-AND-RELEASE.md` §2.1).
+5. The pinned toolchain is installed: Rust `1.100.0`, edition 2024, the dated branch-coverage
+   nightly, and the Xcode/Swift pins (`CI-AND-RELEASE.md` §2.2). `rust-toolchain.toml` exists.
+6. `RT07`'s fixture verifier exists and passes offline from a clean checkout.
+7. The source pin is available and unchanged: repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`,
+   binary SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, runtime
+   version `0.7.6` (`PARITY.md` §Oracle pin).
+8. `B-10` / `F-9`: `B-10` is closed before `RE1` by this plan's close-out commit (Phase 8), which
+   commits the doc set; `RE8` does not close it and must not claim to. The doc set must still be
+   present, and `fixtures/kimicu-0.7.6/manifest.json` must exist from the first fixture-bearing PR.
+   If either is missing from the working tree, stop with
+   `BLOCKING: B-10 doc set and fixtures untracked — exact decision needed: restore the doc set and
+   the first fixture set so capture is reproducible from a clean clone`.
+9. The source-file header convention established by `RT09` is in the tree (licence and holder per
+   `${HOME}/.agents/standards/CODINGSTANDARDS-COPYRIGHT.md`). If `RT09` left no convention, stop
+   with `BLOCKING: source-file licence header — exact decision needed: the licence identifier and
+   copyright holder for source headers`; do not invent one.
+10. No `CODE_STRUCTURE.md` exists in this repo at this revision (verified). `DESIGN.md` §3.2 is the
+    layout authority; do not create a competing structure document.
+11. App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
+    release-macos.sh, so RE8 has no assembly-step entry dependency. `RT87` creates the script in `RE9`,
+    and the release skeleton may run concurrently with `RE8` (`PROJECTPLAN.md` §7.2). Do not add a stub
+    script, because a stub would make the assembly assert vacuous.
+
+**Scope guards — this epic must not touch**
+
+- `.github/workflows/ci.yml` job set, `.github/workflows/release.yml`, `deny.toml`, the coverage
+  floor or the exclusion regex, without an RD (`CI-AND-RELEASE.md` §4.4).
+- Any module owned by `RE1`–`RE7`: `cu-core::protocol`, `wire`, `catalog`, `dispatch`, `observe`,
+  `input`, `uds`, `pending`, `admission`; `cu-macos::ax`, `capture`, `input`, `apps`, `windows`,
+  `permissions`, `launchd`, `codesign`; the shell routes other than the HUD.
+- The 18-tool catalog, the protocol name/version, the capability map, and the admin op set beyond
+  the four recording ops.
+- `apps/AntonCU` beyond the HUD files. No recording logic in Swift; the shell draws and sends admin
+  ops (RD-3).
+- The browser-bridge route `04-browser-bridge` (RD-10) and the update engine (`RE9`).
+
+---
+
+## 3 Task breakdown
+
+Ordering within the epic (explicit, because `RT77` consumes `RT78`'s event type and the storage
+tasks feed the lifecycle tasks): `RT75` → `RT76` → `RT78` → `RT77` → `RT79` → `RT80` → `RT81` →
+`RT82` → `RT83` → `RT84` → `RT85` → `RT86`. Task ids do not change; only the landing order is
+fixed. `RT80` stops at `BLOCKING: B-8` if the `RT03` fixtures are not committed.
+
+### RT75 — Recording consent and admin lifecycle [PORT]
+
+**Build.** `crates/cu-core/src/record/consent.rs` (`ConsentDecision`, the start gate);
+`crates/cu-core/src/record/session.rs` (the per-session `SessionLock` acquire/refuse path needed
+here; `RT82` extends it with recovery); the four recording ops in
+`crates/cu-service/src/admin.rs` (`recording.start` with `consent:true` and `task_only?`,
+`recording.stop` with `session_id`, `recording.discard` with `session_id` and `confirm:true`,
+`recording.status`); the start gate and coordinator entry in
+`crates/cu-service/src/recording.rs`. Reuse `RT53`'s app-identity admission; do not add an op.
+
+**Dev-steps.**
+
+- **Red.** Add `rec16_service_consent` asserting: `recording.start` with `consent:true` from an
+  app-identity peer succeeds and returns a session id and start time; a start with no consent
+  assertion is refused with a typed error; a start from a tool-tier peer is refused; a second start
+  while one session is live is refused; an unknown recording op is `invalid_request`. Run
+  `cargo nextest run --locked -E 'test(rec16_service_consent)'` and record the failure.
+- **Green.** Implement the gate, the ops and the refusal paths; no `unwrap`/`expect`; errors are
+  typed (`cu-core::error`), never a panic.
+- **Refactor.** Remove duplicated admission checks; keep one consent decision per start.
+- **Validate.** The targeted test exits 0; `cargo clippy --all-targets --locked -- -D warnings`
+  exits 0.
+
+**Acceptance.**
+
+1. `rec16_service_consent` is red first and green.
+2. A start without `consent:true` is refused with a typed error and creates no session directory.
+3. A second start while a session is live is refused; the first session keeps running.
+4. Every recording op is refused for a tool-tier peer even when that peer is admitted for tools
+   (RD-4A).
+5. `recording.status` reports live-or-idle from service state, never from a shell value.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 `Rec/consent`, D-16); `R-60`. **Agent.** `tdd-rust-writer`.
+
+### RT76 — Capture sources [PORT]
+
+**Build.** `crates/cu-core/src/record/tap.rs` (the recorder contract: `init(sink:)`, `start()`,
+`stop()`, `map(type:event:) -> RecordedEvent?` returning `None` for unrecorded event types, the
+recorder pid embedded so self-events are dropped) and `crates/cu-core/src/record/ax.rs` (the AX
+observer contract, `AXWindowWatcher` with `debounceMs`/`maxWaitMs`/`minContentFrameIntervalMs` and
+its `(pid, app, window) -> Bool` suppression precheck, `AXTreeDiffer` storing a full tree first and
+a diff after, `AXSelectionReader`, `AXTargetResolver`). Platform implementations in `cu-macos`
+(RD-1; placement is OPEN-2). Bounds are shared with `RT18`
+(`crates/cu-core/src/bounds.rs`): 4,000 nodes, depth 63, 2,097,152 attribute bytes, 5 s monotonic
+deadline. Wire the sources into `cu-service::recording` through a channel; a platform callback never
+runs engine code on its own thread (`DESIGN.md` §3.4).
+
+**Dev-steps.**
+
+- **Red.** Add `rec01_event_tap_recorder` (a synthetic event is mapped to a `RecordedEvent`; an
+  unrecorded type maps to `None`; the recorder's own pid event is dropped) and
+  `rec02_ax_observer_and_tree_diff` (first capture stores a full tree, the next stores a diff;
+  window changes are debounced; capture stops at the shared bounds with a truncation reason). Run
+  both by name and record the failures.
+- **Green.** Implement the contracts and the macOS implementations; no global post and no cursor
+  movement (RD-6).
+- **Refactor.** One channel type for tap and observer callbacks; one stop path.
+- **Validate.** Both targeted tests exit 0; the bounds test `ax01_capture_budgets` still passes.
+
+**Acceptance.**
+
+1. `rec01_event_tap_recorder` and `rec02_ax_observer_and_tree_diff` are red first and green.
+2. The browser capture source is absent: no `WebBridgeCaptureSource`, browser fusion or browser
+   evidence symbol exists in the tree.
+3. Capture bounds match `ax01` (4,000 nodes, depth 63, 2 MiB text, 5 s monotonic deadline).
+4. `debug_tap` is not reused as the recorder; the recorder writes a `RecordedEvent` and the debug
+   tap does not.
+5. A recorder-pid self-event is dropped before normalisation.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 rows `Rec/source`); `R-61`. **Agent.** `tdd-rust-writer`.
+
+### RT77 — Normaliser and keyboard reducer [PORT]
+
+**Build.** `crates/cu-core/src/record/normalise.rs`: stateful per-session
+`EventNormalizer.ingest(_:) -> NormalizerDecision` suppressing repeated keys, duplicate
+clicks/inputs, ineffective clicks, duplicate navigation and selection re-emissions;
+`NormalizerOptions` with the recovered names `repeatedKeyWindowMs`, `duplicateClickWindowMs`,
+`duplicateInputWindowMs`, `multiClickChainWindowMs`, `ineffectiveClickRadiusPx`,
+`ineffectiveClickWindowMs`, `duplicateNavigationWindowMs`; `KeyboardReducer` coalescing printable
+runs and `flush()` emitting the pending event exactly once. Values come only from the `U-37`
+fixture.
+
+**Dev-steps.**
+
+- **Red.** Capture `fixtures/kimicu-0.7.6/recording/normalizer-tuning.json` read-only from the pin
+  per `PARITY.md` §Capture and promotion procedure, with a manifest entry naming `U-37` and
+  `rec03_normalizer_windows`; add `rec03_normalizer_windows` asserting each window/radius/cap and
+  the suppression decisions from the fixture. Run and record the failure.
+- **Green.** Implement the normaliser and reducer against the fixture values.
+- **Refactor.** No hard-coded window remains outside the options type.
+- **Validate.** Targeted test exits 0; `flush()` twice emits once.
+
+If the `U-37` value cannot be recovered from the pin, stop with `BLOCKING: U-37 normaliser tuning —
+exact decision needed: the window/radius/cap values, or a design decision to fix target values and
+record the divergence`; do not guess.
+
+**Acceptance.**
+
+1. `rec03_normalizer_windows` is red first and green with `U-37`'s fixture.
+2. A repeated key inside the window is suppressed with a stated suppression reason.
+3. `flush()` emits the pending event exactly once, including at session end.
+4. Every window/radius/cap is read from the options type; no tuning literal is duplicated in code.
+5. A suppressed event increments the suppressed count that `session.json` carries at finalisation.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 `Rec/normalise`, U-37); `R-62`. **Agent.** `tdd-rust-writer`.
+
+### RT78 — Event and persisted row [PORT]
+
+**Build.** `crates/cu-core/src/record/event.rs`: `RecordedEvent` with the recovered 25 fields —
+`id`, `timestampMs`, `kind`, `source`, `target`, `app`, `window`, `value`, `key`, `url`, `x`, `y`,
+`ax`, `mouseButton`, `clickCount`, `keyboardModifiers`, `noise`, `surface`, `secureInput?`,
+`mouseModifiers`, `dragDestination`, `selectedItems`, `selectedRange`, `pointerOffset`, `browser?`;
+`PersistedEvent` as one JSON object per line with `schemaVersion: 2`, `timestamp` as a String, and
+nested mouse/keyboard/selection/diagnostic records; `EventProjector.project`, `restore`,
+`redactURL`, lossless except restored optionality, with URL redaction on the write path.
+
+**Dev-steps.**
+
+- **Red.** Add `rec04_recorded_event_and_persisted_row` with a golden JSONL row captured from the
+  pin and compared byte-for-byte; capture
+  `fixtures/kimicu-0.7.6/recording/event-kinds.json` and add `rec05_event_kind_literals` asserting
+  the raw strings. Both fail first.
+- **Green.** Implement the structs, the projection and the URL redaction hook. Only
+  `"session.started"` and `"session.ended"` may be written before `U-38` supplies the rest.
+- **Refactor.** One projector path for write and read; no ad-hoc JSON assembly.
+- **Validate.** Both targeted tests exit 0; the golden row re-reads to an equal `RecordedEvent`.
+
+If `U-38` cannot be recovered, stop with `BLOCKING: U-38 event-kind literals — exact decision
+needed: the raw strings for EventKind beyond session.started/session.ended, and the other enums`;
+no raw enum value is guessed (`PARITY.md` §8 row `Rec/event`; Gap 57).
+
+**Acceptance.**
+
+1. `rec04_recorded_event_and_persisted_row` is red first and green; the golden JSONL row
+   byte-compares.
+2. `rec05_event_kind_literals` is fixture-gated by `U-38`; no raw string is guessed.
+3. The persisted row carries `schemaVersion: 2` and a string `timestamp`.
+4. `project` → `restore` is lossless except restored optionality.
+5. A URL is redacted on the write path, not on the read path.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 rows `Rec/event`, U-38); `R-63`. **Agent.** `tdd-rust-writer`.
+
+### RT79 — Recording filter [PORT]
+
+**Build.** `crates/cu-core/src/record/filter.rs`: `RecordFilter` with the recovered fields
+`excludedApplications: Set<String>`, `excludedURLDomains: [String]`, `blockedURLDomains: [String]`,
+`excludePrivateBrowsing: Bool`, `recorderPID: Int32?`; `disposition(for:)` suppressing
+`session.started`/`session.ended` and otherwise consulting browser evidence then the
+pid/app/window overload; the target order own pid → excluded app → excluded URL domain → blocked
+URL domain → missing app → private browsing off → non-external-browser → private-window marker →
+default; `EventSurface.classify(app:window:)`; presets `standard`, `load(from:)`,
+`defaultConfigURL`, `systemExcludedApplications`, `recorderBundleID`. The numeric→case map comes
+only from `RT03`'s `disposition-map.json`. Private browsing uses the two source signals; with the
+bridge excluded the lowercased title-marker signal is the only live one (R-64).
+
+**Dev-steps.**
+
+- **Red.** Add `rec06_filter_fields` (field set and session-boundary suppression) and
+  `rec07_disposition_order` (each branch of the order, using the `RT03` map). Capture
+  `fixtures/kimicu-0.7.6/recording/filter-defaults.json` read-only and add
+  `rec08_private_browsing_and_surfaces` asserting the marker list, external-browser bundle ids,
+  system-excluded apps and surface classification. All three fail first.
+- **Green.** Implement the filter against the fixtures. Fail closed: with `excludePrivateBrowsing`
+  on and an empty or missing marker list, a browser event is suppressed and counted, never
+  recorded (OPEN-6).
+- **Refactor.** One disposition function; no second decision path.
+- **Validate.** All three targeted tests exit 0; own-pid suppression is exact (pid, not app name).
+
+If `U-39` cannot be recovered, stop with `BLOCKING: B-8 ...`; if `U-40` cannot be recovered, stop
+with `BLOCKING: U-40 filter defaults ...`. The row stays `unverified` and no `fixed` substitute is
+invented.
+
+**Acceptance.**
+
+1. `rec06_filter_fields` and `rec07_disposition_order` are red first and green.
+2. `rec08_private_browsing_and_surfaces` is fixture-gated by `U-40`.
+3. Own-pid suppression is exact and precedes every app/URL rule.
+4. A missing marker list cannot record private content silently.
+5. No ordinal case number is fabricated from the raw `0x00`/`0x43`/`0x02`/`0x01`/`0x80` bytes.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 rows `Rec/filter`, U-39, U-40); `R-64`. **Agent.**
+`tdd-rust-writer`.
+
+### RT80 — Redaction and secure input [PORT]
+
+**Build.** `crates/cu-core/src/record/redact.rs` (`Redactor.redact(String)`,
+`redact(String?)`, `redactLines(String)`) using only the patterns, replacement token and line
+semantics in `fixtures/kimicu-0.7.6/recording/redactor.json`; URL/text redaction on the write path;
+`crates/cu-core/src/record/secure_input.rs`: the `secure_input` flag is stamped from the probe,
+payload text is redacted before write, and the flag and structure remain (`DESIGN.md` §6.5;
+`R-65`).
+
+**Dev-steps.**
+
+- **Red.** Add `rec09_redactor_rules` (each pattern, the replacement token, line semantics against
+  the byte fixture) and `rec10_secure_input_payload` (a secure field never writes plaintext; the
+  flag survives; structure is intact). Both fail first.
+- **Green.** Implement redaction at the single write boundary; never redact on read.
+- **Refactor.** One redactor instance per pipeline; no per-caller copies.
+- **Validate.** Both targeted tests exit 0; a grep for the fixture's raw sample values finds no
+  plaintext in any written row.
+
+`RT80` does not start until the `RT03` fixtures are committed. If they are absent or a sub-probe
+failed, stop with `BLOCKING: B-8 recording privacy semantics — ...`; a guess here leaks content the
+source would not.
+
+**Acceptance.**
+
+1. `rec09_redactor_rules` and `rec10_secure_input_payload` are red first and green.
+2. A secure field never writes plaintext, even when the event is otherwise recordable.
+3. A redaction fixture byte-compares.
+4. If B-8 is unresolved the task stays blocked; no fallback redactor ships.
+5. The write path is the only place redaction runs.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 rows `Rec/redact`, `Rec/secure`, U-41, U-42); `R-65`.
+**Agent.** `tdd-rust-writer`.
+
+### RT81 — Recording storage [PORT]
+
+**Build.** `crates/cu-core/src/record/store.rs`: the recordings root
+`~/Library/Application Support/AntonCU/recordings/` (0700) and one directory per session holding
+`events.jsonl`, `session.json` and the lock file (0600 files); `JSONLStore.append(_:) -> u64`
+returning the row byte offset, `readAll`, `truncate(toOffset:)`, `replaceAll(_:)`,
+`truncateToZero()`; `SessionStore.directory(for:)`, `eventsURL`, `metaURL`, `lockURL`,
+`writeMeta`, `readMeta`, `allMetas`, `scoped(toTask:)`; `RecordingService.ingest(_:expectedSessionID:)`
+dropping a mismatched session id. No path escapes the recordings root.
+
+**Dev-steps.**
+
+- **Red.** Add `rec12_jsonl_store` (append returns the byte offset; a partial tail truncates;
+  replace and zero behave as named; a mismatched session id is dropped) and
+  `rec13_storage_root_anton_cu` (the root and the basenames; mode bits; no original path). Both
+  fail first.
+- **Green.** Implement the store with temp-and-rename for `session.json` and the exclusive lock
+  (`RT72`'s primitives).
+- **Refactor.** One path builder; no string concatenation of session ids.
+- **Validate.** Both targeted tests exit 0; a `../` session id is refused.
+
+**Acceptance.**
+
+1. `rec12_jsonl_store` and `rec13_storage_root_anton_cu` are red first and green.
+2. An append returns its byte offset and the offset re-reads the same row.
+3. A partial tail truncates to the last complete row.
+4. No file escapes the recordings root; a traversal attempt is a typed error.
+5. `events.jsonl` and `session.json` basenames are unchanged from the source (D-10).
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 rows `Rec/storage`, D-10); `R-66`. **Agent.**
+`tdd-rust-writer`.
+
+### RT82 — Session lifecycle [PORT]
+
+**Build.** `crates/cu-core/src/record/session.rs` (extending `RT75`'s lock): `SessionMeta` with
+`{id, startedAtMs, endedAtMs, endReason, eventsPath, suppressedEventCount,
+suppressedEventCounts, taskOnly}`; finalise, discard, `recoverInterruptedSessions(taskOnly:)`
+scanning sessions without a clean end; `ProcessShutdown` cleanup exactly once; the
+single-live-session rule; shutdown finalises a live session as interrupted.
+
+**Dev-steps.**
+
+- **Red.** Add `rec11_session_lock_and_recovery` (a second live session is refused; an interrupted
+  directory is marked interrupted at next start; a clean stop writes the end reason; discard
+  removes only after `confirm:true`; shutdown finalises once). Fails first.
+- **Green.** Implement the lifecycle; discard is idempotent for an already-removed directory.
+- **Refactor.** One finalise function used by stop, limit expiry and shutdown.
+- **Validate.** Targeted test exits 0; a crash-simulated directory is never reported complete.
+
+**Acceptance.**
+
+1. `rec11_session_lock_and_recovery` is red first and green.
+2. A session without a clean end is marked interrupted at next start, never complete.
+3. Discard removes the directory only after `confirm:true`.
+4. A clean stop writes `endedAtMs` and an end reason.
+5. Cleanup runs exactly once on shutdown, even with two signal deliveries.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 `Rec/session`); `R-67`. **Agent.** `tdd-rust-writer`.
+
+### RT83 — Recording limit [PORT]
+
+**Build.** `crates/cu-core/src/record/limit.rs`: a 1800 s default read from settings, enforced on
+the injected monotonic clock (`cu-core::clock`, RT09), firing once and finalising the session with
+an end reason. The value is a setting, not a constant (D-17; Q9).
+
+**Dev-steps.**
+
+- **Red.** Add `rec14_time_limit_1800` with an accelerated injected clock: expiry fires once at
+  1800 s and finalises with an end reason; a user Stop before expiry wins; a setting override is
+  honoured. Fails first.
+- **Green.** Implement the timer and its cancellation on stop/discard/shutdown.
+- **Refactor.** One timer registration; no wall-clock read anywhere in the module.
+- **Validate.** Targeted test exits 0; a shortened setting is read, not hard-coded.
+
+**Acceptance.**
+
+1. `rec14_time_limit_1800` is red first and green with an accelerated clock.
+2. Expiry fires once and finalises with an end reason.
+3. A user Stop before expiry wins; no second end reason is written.
+4. The 1800 s value is a setting, not a constant (OPEN-4).
+5. No wall-clock call exists in `limit.rs`.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 `Rec/limit`, D-17); `R-68`. **Agent.** `tdd-rust-writer`.
+
+### RT84 — Action journal [PORT]
+
+**Build.** `crates/cu-core/src/record/journal.rs`: `actions.jsonl` (D-18) with `beginSession`,
+`begin(actionID:client:tool:taskID:)`, `started`, `finish`, `endSession(sessionID:discard:)`, and
+caps on queued items, bytes and pending actions; `recording_task_id` accepted on `hello` (a
+non-UUID is `invalid_request` with `recording_task_id must be a UUID` and a close) and on per-call
+context; `RecordedActionClient.taskID` and `scopedReceipts` so a repeat request returns the cached
+reply; events whose expected session id does not match are dropped.
+
+**Dev-steps.**
+
+- **Red.** Add `rec18_task_attribution` (task id binds the connection and its calls; a mismatched
+  session id drops the event; a repeat request returns the cached receipt) and
+  `rec17_action_journal_filename` (the sidecar file name and record phases). Both fail first.
+- **Green.** Implement the journal and the attribution path; reuse `RT14`'s hello, extended with
+  the optional UUID.
+- **Refactor.** One receipt cache; one cap check.
+- **Validate.** Both targeted tests exit 0; an over-cap journal drops with a counted reason, never
+  blocks the tool call.
+
+**Acceptance.**
+
+1. `rec18_task_attribution` and `rec17_action_journal_filename` are red first and green.
+2. A mismatched session id drops the event and increments the suppressed count.
+3. A repeat request returns the cached receipt; no duplicate journal record is written.
+4. The journal filename `actions.jsonl` is port-defined and documented in the PR body and
+   `DESIGN.md` §6.5 (D-18).
+5. Caps on queued items, bytes and pending actions are enforced and tested at the boundary.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 rows `Rec/journal`, `Rec/attribution`, D-18); `R-69`.
+**Agent.** `tdd-rust-writer`.
+
+### RT85 — HUD [PORT]
+
+**Build.** The recording HUD in `apps/AntonCU`: a floating, draggable, non-activating pill with a
+monospaced elapsed timer, Stop, Discard with destructive confirmation, and a local-only consent
+note, driven by `recording.status`; frozen test ids `recording-hud`, `hud-grip`, `recording-timer`,
+`stop-recording`, `discard-recording`, `cancel-discard`, `confirm-discard`
+(`UI-CONTRACT.md` §4.6; `mockups/src/screens/registry.ts:121-137`). No start control exists in the
+registry (do not invent `start-recording`). No recording logic in Swift: every action is an admin
+op.
+
+**Dev-steps.**
+
+- **Red.** Add the HUD test case carrying the frozen id `rec15_hud_controls`: the pill appears for
+  a live session and disappears on stop; Stop and Discard are available for the whole session;
+  Discard opens the confirmation and `cancel-discard` returns; the timer is local and does not poll
+  the service per tick; the panel never activates the app. Run `swift test --package-path
+  apps/AntonCU` and record the failure.
+- **Green.** Implement the HUD against the frozen ids; the elapsed timer is computed from the start
+  time the service returned, on a local display timer.
+- **Refactor.** No layout constant outside the view; no service call per tick.
+- **Validate.** `swift test`, `swiftformat --lint apps/AntonCU`, `swiftlint lint --strict --path
+  apps/AntonCU`, and the 3,000-line budget all exit 0.
+
+**Acceptance.**
+
+1. `rec15_hud_controls` is green and is registered in the gate (OPEN-3).
+2. The HUD never activates the app and remains draggable and visible for the whole session.
+3. Stop and Discard are available for the whole session; Discard requires the destructive
+   confirmation.
+4. The timer is local and does not poll the service per tick.
+5. All seven frozen test ids exist as accessibility identifiers; no `start-recording` id is added.
+
+**RFR-trace.** `RFR-10` (`PARITY.md` §8 `Rec/hud`); `R-87`; route `ui06`. **Agent.**
+`tdd-swift-writer`.
+
+### RT86 — MCP recording tools [PORT]
+
+**Build.** The recording tools module inside `cu-service::mcp` (placement per OPEN-1): the four
+tools `event_stream_start`, `event_stream_status`, `event_stream_stop`,
+`event_stream_start_task`, and the `elicitation/create` consent prompt that holds a start until it
+is answered. The front-end stays a UDS client and calls the `recording.*` admin ops; it never links
+the engine (RD-4).
+
+**Dev-steps.**
+
+- **Red.** Add `mcp05_recording_tools_and_consent`: the four exact tool names are advertised; a
+  start after an accepted consent reaches `recording.start`; a denied consent never starts and
+  returns a typed refusal; a status/stop round-trip works over the UDS session. Fails first.
+- **Green.** Implement the tools, the prompt and the mapping; no telemetry hook (`mcp06` stays
+  green).
+- **Refactor.** One consent decision per start; no second start path.
+- **Validate.** Targeted test exits 0; `mcp07_mcp_over_uds` still passes.
+
+**Acceptance.**
+
+1. `mcp05_recording_tools_and_consent` is red first and green.
+2. A denied consent never starts a recording.
+3. The four tool names are exact and never renamed.
+4. The front-end is still a separate invocation and a UDS client; no engine link.
+5. No tool-call telemetry is emitted (`mcp06` stays green).
+
+**RFR-trace.** `RFR-4` (`PARITY.md` §2 row `MCP/recording`); `R-60`, `R-69`. **Agent.**
+`tdd-rust-writer`.
+
+### Task → gate-test map
+
+| Task | Gate test(s) | Tier | Fixture(s) |
+|---|---|---|---|
+| `RT75` | `rec16_service_consent` | functional | — (D-16 retired `U-44`) |
+| `RT76` | `rec01_event_tap_recorder`, `rec02_ax_observer_and_tree_diff` | integration | — |
+| `RT77` | `rec03_normalizer_windows` | functional | `recording/normalizer-tuning.json` (`U-37`) |
+| `RT78` | `rec04_recorded_event_and_persisted_row`, `rec05_event_kind_literals` | unit | `recording/event-kinds.json` (`U-38`) |
+| `RT79` | `rec06_filter_fields`, `rec07_disposition_order`, `rec08_private_browsing_and_surfaces` | unit | `recording/disposition-map.json` (`U-39`), `recording/filter-defaults.json` (`U-40`) |
+| `RT80` | `rec09_redactor_rules`, `rec10_secure_input_payload` | unit, functional | `recording/redactor.json` (`U-41`), `recording/secure-input.json` (`U-42`) |
+| `RT81` | `rec12_jsonl_store`, `rec13_storage_root_anton_cu` | functional, unit | — (D-10 fixes the root; no fixture gate) |
+| `RT82` | `rec11_session_lock_and_recovery` | integration | — |
+| `RT83` | `rec14_time_limit_1800` | integration (scaling fixture) | — (D-17 retired `U-43`) |
+| `RT84` | `rec18_task_attribution`, `rec17_action_journal_filename` | integration, functional | — (D-18 retired `U-45`) |
+| `RT85` | `rec15_hud_controls`, `ui06_recording_hud_route` | functional (Swift) | mockup registry |
+| `RT86` | `mcp05_recording_tools_and_consent` | functional | — |
+
+### Epic RFR-trace summary
+
+| RFR | Statement (short) | Tasks | Matrix rows |
+|---|---|---|---|
+| `RFR-4` | MCP stdio front-end reproduces the tool surface and result mapping | `RT86` | `PARITY.md` §2 `MCP/recording` (1 row) |
+| `RFR-10` | Recording sources, normalisation, filtering, storage, limits, HUD, consent, attribution | `RT75`–`RT85` | `PARITY.md` §8 (18 rows) |
+
+Every task carries exactly one primary trace pointer; no `RFR` is invented and no row is left
+without a task.
+
+---
+
+## 4 TDD protocol
+
+**Test-first order.** For every code task, the named failing test is committed first (Red), the
+complete implementation makes it pass (Green), the code is cleaned up without behaviour change
+(Refactor), and the task closes only when its targeted test and the gate are green. A handler lands
+with its success case **and** at least one refusal case (`PROJECTPLAN.md` §5.1). A test that is
+`#[ignore]`d, filtered, feature-gated off or excluded from the default run does not exist for gate
+purposes. Run only the targeted test during the Red→Green cycle; run the full gate at test-complete.
+
+**Fixture sourcing.** All fixtures come from the pin (`PARITY.md` §Oracle pin) by the six-step
+procedure in `PARITY.md` §Capture and promotion procedure: pin, capture read-only, commit under
+`fixtures/kimicu-0.7.6/recording/` with a `manifest.json` entry (path, SHA-256, `kind`, exact
+capture command, source-side assertion, pin), test against the declared fidelity class, flip the
+row only in the same PR as the green gate test, re-capture on drift. Recording fixtures contain
+synthetic events and a synthetic app only (`DESIGN.md` §8.3). A transcription is not a fixture, and
+a test that compares the target to itself proves nothing.
+
+**Required negative/error matrix** (at least one test per row, in the owning task).
+
+| Negative case | Task |
+|---|---|
+| Start without `consent:true`; start from a tool-tier peer; second start | `RT75` |
+| Unrecorded event type maps to no event; recorder self-event dropped; capture bound truncated | `RT76` |
+| Repeated key suppressed; `flush()` twice emits once | `RT77` |
+| Malformed/partial JSONL tail; unknown event kind refuses rather than guessing | `RT78`, `RT81` |
+| Own pid suppressed; private-window marker suppressed; missing marker list fails closed | `RT79` |
+| Secure field redacted; redactor leaves no plaintext sample | `RT80` |
+| Path traversal refused; mismatched session id dropped | `RT81` |
+| Interrupted session marked interrupted; discard without `confirm:true` refused | `RT82` |
+| Expiry fires once; user stop wins | `RT83` |
+| Non-UUID `recording_task_id` refused and closed; journal cap reached | `RT84` |
+| Denied `elicitation/create` never starts | `RT86` |
+
+**Coverage measurement.** Rust coverage is measured exactly as the gate does it:
+`RUSTUP_TOOLCHAIN="nightly-2026-12-01" cargo llvm-cov --branch --locked --workspace --all-targets
+--ignore-filename-regex '(^|/)src/main\.rs$' --fail-under-lines 90 --fail-under-branches 90 ...`
+with the non-zero count assert from `CI-AND-RELEASE.md` §4.1. The floor is 90% line **and** 90%
+branch with non-zero raw counts; `src/main.rs` is the only exclusion; it is never lowered, never
+skipped and never satisfied by a filtered suite. `cu-core`, `cu-service` and `cu-macos` are all
+inside the floor. The Swift shell is exempt from the Rust floor but must pass the route snapshot
+suite and the 3,000-line gate.
+
+---
+
+## 5 CI updates
+
+**Workflows changed:** `.github/workflows/ci.yml` only. No job is added and no job is renamed.
+
+| Job (id / `name:`) | Change | Effect on the required context |
+|---|---|---|
+| `test` / `Tests and coverage` | The `rec01`…`rec18` and `mcp05` tests enter the default nextest run; nothing is registered under a profile filter | None — `Gate success` still requires `test` |
+| `swift` / `Swift shell` | The HUD test and the route snapshot for `06-recording-hud` run in `swift test` | None — `Gate success` still requires `swift` |
+| `tcc-integration` / `TCC integration` | If `rec01`/`rec02` need an Accessibility grant, the suite's TCC filter selects them and the selection is recorded in `CI-AND-RELEASE.md` §3 | None — not a `needs:` of `gate`, not a required context, release-blocking only |
+| `gate` / `Gate success` | Unchanged | **The only required context remains exactly `Gate success`** |
+
+No trigger-level `paths:` filter, no `continue-on-error`, no step-level `if:` on a gate step, no
+new required check, no change to `release.yml` (`CI-AND-RELEASE.md` §1, §4.3, §4.5). The recording
+tests are not a separate lane: the PARITY profiles (`-P unit`, `-P functional`, `-P integration`)
+are local selection filters, and the default `cargo nextest run --locked` runs every test.
+
+---
+
+## 6 Coding standards
+
+**Read before writing.**
+
+- `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md` — rules RS-1..RS-24; RS-13 is the
+  line+branch gate.
+- `${HOME}/.agents/standards/CODINGSTANDARDS-SWIFT.md` — rules SW-1..SW-14; SW-13 is the line gate.
+- `${HOME}/.agents/standards/CODINGSTANDARDS-COPYRIGHT.md` — the file-header rule; copy the
+  convention `RT09` established.
+- `${HOME}/.agents/standards/CODINGSTANDARDS-SIMPLELANG.md` — comments, error text, docs, PR text.
+- `${HOME}/.agents/standards/CODINGSTANDARDS-SIMPLECODE.md` — whether a comment exists.
+- `PROJECTPLAN.md` §5.6 and `DESIGN.md` §4.2 for the boundary rules.
+
+**Lint and `unsafe`.** `cargo fmt --check`; `cargo clippy --all-targets --locked -- -D warnings`;
+`RUSTDOCFLAGS="-D warnings" cargo doc`. `cu-core` and `cu-service` carry
+`#![forbid(unsafe_code)]`. `cu-macos` may use `unsafe` only inside a named FFI mapping with the
+justification comment required by `PROJECTPLAN.md` §5.6 — the event tap and AX observer need it;
+`cu-core` never does. No `unwrap`, `expect` or `panic!` in library code; test code follows the same
+rule where an assertion macro is available.
+
+**Error types.** All recording failures are typed in `cu-core::error` (session busy, invalid
+session, consent required, write failure, limit expired, journal cap) and map to the result
+envelope; no stringly error, no silent fallback. A missing permission or storage failure is
+reported, never masked.
+
+**Async boundary.** There is no async runtime (`DESIGN.md` §3.4). The recording tap runs one thread
+with a run loop; the pipeline runs one thread fed by a channel; a platform callback never runs
+engine code on its own thread. The clock is the injected monotonic trait, never `SystemTime::now`.
+
+**Dependencies.** Library first; exact pins in the root manifest; promote on first use and record
+the promotion in the PR. No new dependency is expected; if one is proposed, run `cargo deny check`
+and `cargo machete` before use. Rejected categories, repeated rather than summarized: HTTP-server
+and telemetry crates (banned by `deny.toml`, RD-7), any async runtime (`DESIGN.md` §10), any
+WebSocket/relay or browser-automation crate (RD-10), and any third-party updater framework (RD-9).
+
+**Security.** Recording storage is 0700/0600 under the recordings root only; the runtime token is
+never logged; no recording value appears in diagnostics; no network API is linked into the
+recording path. Consent is enforced in the service, not only in the front-end (D-16).
+
+**Secrets and crypto.** `RE8` adds no cryptography and no secret. No token, key or signing value is
+read, written or logged by any recording module.
+
+**Copyright.** Every new file carries the header convention `RT09` established (see §2 entry
+criterion 9). Commit and PR text carry no tool attribution.
+
+---
+
+## 7 Validation required
+
+Run from the repo root. Every command must exit 0 — **all must exit 0**.
+
+```sh
+# 1. Format
+cargo fmt --check
+
+# 2. Lints (warnings are errors)
+cargo clippy --all-targets --locked -- -D warnings
+
+# 3. Docs (warnings are errors; deps are not ours to fix)
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+# 4. Tests, and a non-zero test count
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+cargo nextest run --locked
+
+# 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 --fail-under-branches 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+# 6. Advisories, licenses, bans, sources (deny.toml [bans] rejects HTTP-server and telemetry crates — RD-7)
+cargo deny check
+
+# 7. Unused dependencies
+cargo machete
+
+# 8. MSRV
+cargo hack check --rust-version --workspace
+
+# 9. Swift shell
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --path apps/AntonCU
+# RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
+# the shell has grown its own transport, which the design forbids.
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]   # the scan saw a non-empty source set
+# App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
+# RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
+test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+
+# 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
+bash scripts/check-docs.sh
+
+# 11. Generated UI registry drift
+node scripts/gen-ui-registry.mjs --check
+```
+
+**RE8-specific assertions.** Each is unconditional: it fails non-zero rather than skipping. The
+paths below follow OPEN-1's fallback (`cu-core/src/record/`); if OPEN-1 resolves to
+`cu-core/src/recording/`, change the path segments in this block in the same PR — the assertions
+themselves do not change.
+
+```sh
+set -eu
+
+# Every recording gate test is present in the default run (no profile filter, no #[ignore]).
+cargo nextest list --locked > target/nextest-list.txt
+for t in rec01_event_tap_recorder rec02_ax_observer_and_tree_diff rec03_normalizer_windows \
+         rec04_recorded_event_and_persisted_row rec05_event_kind_literals rec06_filter_fields \
+         rec07_disposition_order rec08_private_browsing_and_surfaces rec09_redactor_rules \
+         rec10_secure_input_payload rec11_session_lock_and_recovery rec12_jsonl_store \
+         rec13_storage_root_anton_cu rec14_time_limit_1800 rec15_hud_controls rec16_service_consent \
+         rec17_action_journal_filename rec18_task_attribution; do
+  grep -q "$t" target/nextest-list.txt || { echo "FAIL: $t is not in the suite"; exit 1; }
+done
+grep -q mcp05_recording_tools_and_consent target/nextest-list.txt
+
+# The recording tests are green when run by name.
+cargo nextest run --locked -E 'test(rec)'
+cargo nextest run --locked -E 'test(mcp05_recording_tools_and_consent)'
+
+# No browser capture source and no playback engine (RD-10; PARITY §Exclusions).
+# Symbol declarations only: a comment that names an excluded symbol is not a regression.
+if grep -RInE --include='*.rs' --include='*.swift' \
+     '(struct|enum|class|actor|trait|fn|typealias) +[A-Za-z_]*[Pp]layback' crates/ apps/; then exit 1; fi
+if grep -RInE --include='*.rs' --include='*.swift' \
+     '(struct|enum|class|actor|trait|fn|typealias) +[A-Za-z_]*(WebBridgeCaptureSource|BrowserCaptureSource|BrowserEventFusion|BrowserWindowMapper)' \
+     crates/ apps/; then exit 1; fi
+if grep -RInE --include='*.rs' --include='*.swift' 'replay_engine|replayEngine' crates/ apps/; then
+  exit 1; fi
+
+# No network API in the recording path (RD-7, RD-8).
+if grep -RInE 'TcpListener|TcpStream|UdpSocket|URLSession|NSURLSession|NWConnection|NWListener' \
+     crates/cu-core/src/record crates/cu-service/src/recording.rs apps/AntonCU/src; then exit 1; fi
+
+# No code string carries a source identifier or the original recordings root (RD-11, D-10).
+if grep -RInE '"KIMICU_|"kimi-record-replay|"ai\.kimi\.cu' crates/ apps/; then exit 1; fi
+
+# No panic surface in the recording modules (comment lines excluded).
+if grep -RInE '\.unwrap\(\)|\.expect\(' \
+     crates/cu-core/src/record crates/cu-service/src/recording.rs \
+   | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)'; then exit 1; fi
+
+# The six recording fixtures exist and the manifest verifies offline.
+for f in disposition-map redactor secure-input normalizer-tuning event-kinds filter-defaults; do
+  test -f "fixtures/kimicu-0.7.6/recording/$f.json"
+done
+# RT07's verifier at its canonical path.
+scripts/fixtures-verify.sh
+
+# No recording row flips without its test: list what the PR claims, assert none is unverified.
+grep -n 'Rec/\*\*Total\*\*' docs/PARITY.md
+```
+
+The last command is read-only evidence for the reviewer: the `Rec/**Total**` line must read
+`0 mismatch · 0 unverified` before the phase Exit is claimed. If B-8 is open, the epic stops at the
+last green commit and the Exit is not claimed.
+
+---
+
+## 8 Agents used
+
+| Agent | Tasks |
+|---|---|
+| `tdd-rust-writer` | `RT75`, `RT76`, `RT77`, `RT78`, `RT79`, `RT80`, `RT81`, `RT82`, `RT83`, `RT84`, `RT86` |
+| `tdd-swift-writer` | `RT85` |
+| `pr-fix-rust-writer` | PR review fixes in `.rs` files |
+| `pr-fix-swift-writer` | PR review fixes in `.swift` files |
+| `tech-lead-recording` (epic owner) | sheet, prompt, fixture manifest review, PR body, parity flips |
+| `tech-lead-security` | privacy review of `RT79`, `RT80`, and the B-8 evidence |
+
+**Owner split.** `.rs` → `tdd-rust-writer`; `.swift` → `tdd-swift-writer`; fixtures → the writer of
+the capturing task; the sheet, prompt and parity flips → the epic owner. No other writer is
+invented; no task is assigned to an agent that does not exist.
+
+**Sequential-writer rule.** One writer at a time within a compile unit — crate, module, project.
+`cu-core::record` is one compile unit: `RT75`→`RT84` and `RT86`'s core-side types run serially
+unless the epic owner explicitly splits them by module. `apps/AntonCU` is a separate unit and runs
+in parallel with the Rust work only after `RT75`'s `recording.status` contract is merged. Two
+writers never touch the same file at once.
+
+---
+
+## 9 PR & merge
+
+**Branch.** `topic/re8-record-replay`, one PR for the epic. Squash-merge; delete the branch after
+merge. Never commit to `main`; `main` is PR-only (`CI-AND-RELEASE.md` §1, §4.5).
+
+**PR body must carry.**
+
+1. The task list with each `RTnn`, its trace id and its gate test, and a checkbox per task.
+2. The fixture table: path, SHA-256, `kind`, capture command, source-side assertion, row, pin.
+3. The OPEN resolutions (OPEN-1…OPEN-7) with the choice and the evidence, and the contract files
+   updated in the same PR.
+4. The parity rows this PR flips, each with its fixture and test, and the `Rec/**Total**` line
+   before and after (`docs/PARITY.md` §Capture and promotion procedure step 5).
+5. The coverage numbers: line %, branch %, raw counts, and the confirmation that
+   `src/main.rs` is the only exclusion.
+6. The B-8 status: either the three `RT03` fixtures are cited, or `BLOCKING: B-8 ...` and the last
+   green commit.
+7. Confirmation that no workflow, `deny.toml`, coverage floor or exclusion changed (or the RD that
+   authorises it).
+8. No `TODO`/`TBD` marker, no deferral wording, no `#[ignore]`, no `todo!()`.
+
+**Green-check and merge policy.** The only required check is `Gate success`; it must be green on
+the PR head with the branch up to date. Squash-merge; delete the branch after merge. A green check
+with a skipped job is red (`CI-AND-RELEASE.md` §4.3). A parity row flips only in the PR that lands
+its green test.
+
+---
+
+## 10 Deployment steps
+
+**What deploys.** Nothing. `RE8` ships no release artifact, no update and no tag; a release is not a
+deploy (`PROJECTPLAN.md` §5.5). `RE9` owns distribution.
+
+**Ordering of repo artifacts that does bind.**
+
+1. `fixtures/kimicu-0.7.6/recording/*.json` and their `manifest.json` entries land before the tests
+   that read them; the offline verifier passes on the same commit.
+2. Code and tests land together, test first.
+3. `docs/PARITY.md` §8 rows flip to `match` in the same PR as the green gate test; a `fixed` row
+   cites its RD and D-entry.
+4. `docs/DESIGN.md` §6.5 is updated in the same PR for the port-defined `actions.jsonl` name and any
+   OPEN resolution that changes a contract.
+5. `B-10` is not `RE8`'s to close: the plan close-out commit (Phase 8) that precedes RE1 already
+   committed the doc set. The first fixture-bearing PR adds `manifest.json`; no capture step runs
+   against an untracked tree.
+
+**Runtime effect (not a deployment).** On first successful start the service creates
+`~/Library/Application Support/AntonCU/recordings/` at 0700. No state is migrated from the original
+application and no original recording is imported (RD-8, RD-11; `REQUIREMENTS.md` R-108).
+
+---
+
+## 11 Exit criteria
+
+Restated from `PROJECTPLAN.md` §3 Phase 8 Exit as checkable conditions.
+
+- [ ] `rec01`–`rec18` are green in the default gate run, and each is present in
+      `cargo nextest list --locked` (the §7 loop).
+- [ ] `mcp05_recording_tools_and_consent` is green; the four tool names are exact.
+- [ ] `U-37`–`U-42` are closed by the `RT77`–`RT80` fixtures, or the phase is blocked by B-8 with a
+      `BLOCKING:` line naming the dependent rows.
+- [ ] Consent refusal from a tool-tier peer is green (the `RT75` refusal case).
+- [ ] The privacy fixtures prove the disposition order, private-browsing markers, redactor rules
+      and secure-input payload handling before any recording row flips.
+- [ ] The 1800 s limit fires once on an injected monotonic clock and finalises with an end reason.
+- [ ] A second start is refused; an interrupted session is marked interrupted at next start, never
+      complete.
+- [ ] The HUD is floating, non-activating, and always offers Stop and Discard with confirmation.
+- [ ] No upload, telemetry or network call exists anywhere in the recording path (the §7 scans).
+- [ ] `PARITY.md` §8 `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified`, and §2
+      `MCP/recording` remains `match`.
+- [ ] Coverage is ≥90% line and ≥90% branch with non-zero counts, `src/main.rs` the only exclusion.
+- [ ] `Gate success` is green on the epic branch; `B-10` remains closed from the plan close-out
+      commit (Phase 8) that precedes RE1; no `BLOCKING:` remains.
+
+**Status at 2026-12-11: not started. Every condition above is unverified; nothing in this sheet is
+a claim that code exists.**
+
+---
+
+## 12 Open questions & risks
+
+### Open questions
+
+Each is a decision the source tree or the plan set does not settle. The executing agent picks the
+option the source behaviour and repo constraints imply, records the choice and evidence in the PR
+body, and updates the changed contract in the same PR. An OPEN is never closed by silence.
+
+- **OPEN-1 — Recording module and file placement.** Options: (a) `cu-core/src/record/` and
+  `cu-service::mcp` per `DESIGN.md` §3.2 and the `RE5`/`RE8` registers, with `PARITY.md` §8/§2
+  `target_impl` cells updated path-only in the same PR; (b) `cu-core/src/recording/` and
+  `cu-core::mcp::*` per `PARITY.md`, with `DESIGN.md` §3.2 and the registers updated. Evidence:
+  `PROJECTPLAN.md` §2.1 names `cu-core::record` and `cu-service::mcp`; `DESIGN.md` §3.2 lays out
+  `record/` and `cu-service/src/mcp.rs`; `PARITY.md` §8 writes `cu-core/src/recording/*.rs` and
+  `PARITY.md` §2 writes `cu-core::mcp::*`. `PARITY.md` §8 also writes
+  `apps/AntonCU/src/recording/hud.rs`, but the shell is Swift (RD-3), so that file is `.swift`.
+  Owner: `tech-lead-recording`. Fallback: (a) — the registers and `DESIGN.md` are the plan of
+  record, and the frozen test ids and row statuses are unaffected by a directory segment.
+- **OPEN-2 — `cu-macos` placement for the event tap and AX observer.** Options: one
+  `crates/cu-macos/src/record.rs`, or `record_tap.rs` plus `ax_observer.rs`. Evidence: RD-1 forbids
+  macOS types in `cu-core`; `DESIGN.md` §3.2 lists no recording file under `cu-macos`;
+  `ARCHITECTURE.md` §4.4 names the Observation trait but no recording trait. Owner:
+  `tech-lead-recording`. Fallback: one `cu-macos/src/record.rs` with both FFI surfaces and the
+  trait implementation documented in its module header; record the choice in `DESIGN.md` §3.2.
+- **OPEN-3 — How `rec15_hud_controls` is registered.** Options: (a) the Swift HUD test carries the
+  frozen id and runs in `swift test` (gate step 9), with `ui06_recording_hud_route` keeping the
+  route ids, and `PARITY.md` §8's `target_tests` cell for `rec15` updated to name the Swift
+  invocation in the same PR; (b) a Rust functional test named `rec15_hud_controls` asserts the
+  `recording.status` fields the HUD renders, and the Swift test is registered under `ui06`.
+  Evidence: `PARITY.md` §8 lists `-P functional: rec::rec15_hud_controls` and tier `functional`,
+  while `PROJECTPLAN.md` §4 `RT85` assigns `tdd-swift-writer` and `ARCHITECTURE.md` §4.3 makes the
+  HUD a Swift component; the Rust nextest profiles cannot select a Swift test. Owner:
+  `tech-lead-recording`. Fallback: (a), because the HUD behaviour is Swift and the id is not
+  renumbered.
+- **OPEN-4 — Settings key for the 1800 s limit.** Options: `recording_limit_s`, or
+  `recording_limit_seconds`. Evidence: `ARCHITECTURE.md` §5.3 says `settings.json` holds the
+  "recording limit"; `DESIGN.md` §6.5 defines `settings.json` with a version field and no key names;
+  no authority doc fixes the key. Owner: `tech-lead-recording`. Fallback: `recording_limit_s`,
+  recorded in `DESIGN.md` §6.5 in the same PR; the value stays a setting and the default stays
+  1800.
+- **OPEN-5 — `recording.status` reply and the session-record extension fields.** Options: a minimal
+  `{state: "recording" | "idle", session_id?, started_at_ms?, end_reason?}`, or a richer object that
+  also carries the consent source. Evidence: `ARCHITECTURE.md` §4.2 and `DESIGN.md` §6.4 describe
+  `recording.status` as "live session or idle" and `recording.start` as returning "session id and
+  start time"; `DESIGN.md` §6.5 adds `consent source` to the session record without a field name.
+  The HUD needs the start time to run a local timer. Owner: `tech-lead-recording`. Fallback: the
+  minimal object plus `consent_source` on `session.json` only, recorded in `DESIGN.md` §6.4/§6.5.
+- **OPEN-6 — The fail-closed rule when the private-window marker list is empty.** Options: suppress
+  and count the browser event, or refuse the recording start with a typed error. Evidence: R-64
+  says a missing marker list "cannot record private content silently"; `U-40` leaves the list
+  unrecovered. Owner: `tech-lead-security`. Fallback: suppress and count, because a start refusal
+  would make a non-browser recording impossible; record the choice in the PR body.
+- **OPEN-7 — Fixture verifier path — settled, not open: `scripts/fixtures-verify.sh`.** `RT07` commits
+  that single path, as `PROJECTPLAN.md` §3 Phase 0 Exit and §4 `RT07`, and `PARITY.md` §Capture step 3,
+  all write. Evidence: `scripts/check-docs.sh` is the repo's shell naming, every `scripts/*` file is a
+  `.sh`. Owner: `tech-lead-recording`. No second script is added and no branch on a name is written.
+
+### Blocking
+
+- **BLOCKING: B-8 recording privacy semantics — exact decision needed: recover the
+  `RecordDisposition` numeric→case map (Gap 52), the `Redactor` patterns/replacement token (Gap 59)
+  and secure-input payload handling (Gap 65), or amend the design so the recording surface does not
+  cut over on a guess.** Governs `RT79`, `RT80` and the Phase 8 Exit. The epic stops at the last
+  completed task and the branch stays green. Never resolved by a fallback redactor or an ordinal
+  case map.
+- **BLOCKING: U-37 normaliser tuning — exact decision needed: the window/radius/cap values, or a
+  target decision to fix values and record the divergence.** Raised by `RT77` if the read-only
+  capture fails.
+- **BLOCKING: U-38 event-kind literals — exact decision needed: the raw strings for `EventKind`
+  beyond `session.started`/`session.ended`, and the other enums.** Raised by `RT78` if the capture
+  fails; a guessed raw value forks the JSONL schema.
+- **BLOCKING: U-40 filter defaults — exact decision needed: `privateWindowMarkers`,
+  `externalBrowserBundleIDs`, `systemExcludedApplications`, `kimiWorkBundleIDs`.** Raised by `RT79`
+  if the capture fails.
+- **BLOCKING: B-10 doc set and fixtures untracked — exact decision needed: restore the doc set and
+  the first fixture set so capture is reproducible from a clean clone.** B-10 is closed before RE1
+  by the plan close-out commit (Phase 8); RE8 does not close it. Raised at entry only if the doc set
+  or the first fixture set is absent from the working tree.
+- **BLOCKING: source-file licence header — exact decision needed: the licence identifier and
+  copyright holder for source headers.** Raised at the first `.rs` file if `RT09` left no
+  convention; do not invent a licence.
+
+### Risks
+
+| Risk | Mitigation in this epic |
+|---|---|
+| `PR-1` an unverified row survives the Exit | The Exit requires `0 unverified` in `Rec/**Total**`; B-8 blocks the Exit instead of hiding a row |
+| `PR-2` a fixture is fabricated or self-asserting | `PARITY.md` §Capture procedure; manifest with SHA-256 and source-side assertion; `scripts/fixtures-verify.sh` offline; golden rows byte-compare |
+| `PR-4` recording privacy semantics unrecovered | `RT03` fixtures are an entry condition; `RT79`/`RT80` stop at B-8; `RT102` audits `U-37`–`U-42` |
+| `PR-6` the Swift shell grows past presentation | HUD is the only shell change; the 3,000-line gate and the `NWListener` scan run in step 9 |
+| `PR-7` scope creep into a playback engine or browser bridge | The §7 scans fail on playback/browser symbols; `PARITY.md` §Exclusions cited in every relevant task |
+| `PR-10` recording starts without consent or records private/secure content | Service-side consent (`RT75`, D-16); fail-closed marker rule (OPEN-6); secure-input redaction (`RT80`); the §7 scans |
+| `PR-13` a green gate with nothing run | Every recording test is asserted present in `cargo nextest list`; no profile filter, no `#[ignore]` |
+| `PR-14` golden-host drift | One golden host, synthetic apps, hashed manifest, re-capture on drift (`DESIGN.md` §8.3) |
+| `PR-15` sizing optimism | One writer, ≤5 acceptance criteria per task, one trace pointer; a new seam takes a letter suffix rather than a widened task |
+| The recorder loses the AX grant and `rec01`/`rec02` go red on a host rebuild | The suite's TCC filter selects them for `tcc-integration`; a lost grant is reported, never `#[ignore]`d |

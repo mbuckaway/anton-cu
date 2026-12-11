@@ -1,0 +1,474 @@
+{
+  "version": 1,
+  "screens": [
+    {
+      "route": "01-panel-dashboard",
+      "title": "Menu-bar panel",
+      "controls": [
+        {
+          "id": "panel-dashboard.panel-dashboard",
+          "testid": "panel-dashboard",
+          "a11y": "anton-cu.panel-dashboard.panel-dashboard"
+        },
+        {
+          "id": "panel-dashboard.security-line",
+          "testid": "security-line",
+          "a11y": "anton-cu.panel-dashboard.security-line"
+        },
+        {
+          "id": "panel-dashboard.toggle-computer-apps",
+          "testid": "toggle-computer-apps",
+          "a11y": "anton-cu.panel-dashboard.toggle-computer-apps"
+        },
+        {
+          "id": "panel-dashboard.toggle-browser-connection",
+          "testid": "toggle-browser-connection",
+          "a11y": "anton-cu.panel-dashboard.toggle-browser-connection"
+        },
+        {
+          "id": "panel-dashboard.toggle-agent-claude",
+          "testid": "toggle-agent-claude",
+          "a11y": "anton-cu.panel-dashboard.toggle-agent-claude"
+        },
+        {
+          "id": "panel-dashboard.toggle-agent-codex",
+          "testid": "toggle-agent-codex",
+          "a11y": "anton-cu.panel-dashboard.toggle-agent-codex"
+        },
+        {
+          "id": "panel-dashboard.toggle-agent-gemini",
+          "testid": "toggle-agent-gemini",
+          "a11y": "anton-cu.panel-dashboard.toggle-agent-gemini"
+        },
+        {
+          "id": "panel-dashboard.grant-permissions",
+          "testid": "grant-permissions",
+          "a11y": "anton-cu.panel-dashboard.grant-permissions"
+        },
+        {
+          "id": "panel-dashboard.open-settings",
+          "testid": "open-settings",
+          "a11y": "anton-cu.panel-dashboard.open-settings"
+        },
+        {
+          "id": "panel-dashboard.check-updates",
+          "testid": "check-updates",
+          "a11y": "anton-cu.panel-dashboard.check-updates"
+        }
+      ]
+    },
+    {
+      "route": "02-computer-apps",
+      "title": "Computer apps",
+      "controls": [
+        {
+          "id": "computer-apps.toggle-desktop-access",
+          "testid": "toggle-desktop-access",
+          "a11y": "anton-cu.computer-apps.toggle-desktop-access"
+        },
+        {
+          "id": "computer-apps.permission-accessibility",
+          "testid": "permission-accessibility",
+          "a11y": "anton-cu.computer-apps.permission-accessibility"
+        },
+        {
+          "id": "computer-apps.open-accessibility-settings",
+          "testid": "open-accessibility-settings",
+          "a11y": "anton-cu.computer-apps.open-accessibility-settings"
+        },
+        {
+          "id": "computer-apps.open-screen-recording-settings",
+          "testid": "open-screen-recording-settings",
+          "a11y": "anton-cu.computer-apps.open-screen-recording-settings"
+        },
+        {
+          "id": "computer-apps.permission-input-monitoring",
+          "testid": "permission-input-monitoring",
+          "a11y": "anton-cu.computer-apps.permission-input-monitoring"
+        },
+        {
+          "id": "computer-apps.check-updates",
+          "testid": "check-updates",
+          "a11y": "anton-cu.computer-apps.check-updates"
+        }
+      ]
+    },
+    {
+      "route": "03-permissions-onboarding",
+      "title": "Permissions onboarding",
+      "controls": [
+        {
+          "id": "permissions-onboarding.onboarding-card",
+          "testid": "onboarding-card",
+          "a11y": "anton-cu.permissions-onboarding.onboarding-card"
+        },
+        {
+          "id": "permissions-onboarding.onboarding-guide",
+          "testid": "onboarding-guide",
+          "a11y": "anton-cu.permissions-onboarding.onboarding-guide"
+        },
+        {
+          "id": "permissions-onboarding.close-onboarding",
+          "testid": "close-onboarding",
+          "a11y": "anton-cu.permissions-onboarding.close-onboarding"
+        },
+        {
+          "id": "permissions-onboarding.permissions-turned-on",
+          "testid": "permissions-turned-on",
+          "a11y": "anton-cu.permissions-onboarding.permissions-turned-on"
+        },
+        {
+          "id": "permissions-onboarding.permissions-finish",
+          "testid": "permissions-finish",
+          "a11y": "anton-cu.permissions-onboarding.permissions-finish"
+        },
+        {
+          "id": "permissions-onboarding.settings-accessibility-toggle",
+          "testid": "settings-accessibility-toggle",
+          "a11y": "anton-cu.permissions-onboarding.settings-accessibility-toggle"
+        }
+      ]
+    },
+    {
+      "route": "04-browser-bridge",
+      "title": "Browser bridge",
+      "controls": [
+        {
+          "id": "browser-bridge.browser-bridge",
+          "testid": "browser-bridge",
+          "a11y": "anton-cu.browser-bridge.browser-bridge"
+        },
+        {
+          "id": "browser-bridge.bridge-state-not-installed",
+          "testid": "bridge-state-not-installed",
+          "a11y": "anton-cu.browser-bridge.bridge-state-not-installed"
+        },
+        {
+          "id": "browser-bridge.bridge-state-verifying",
+          "testid": "bridge-state-verifying",
+          "a11y": "anton-cu.browser-bridge.bridge-state-verifying"
+        },
+        {
+          "id": "browser-bridge.bridge-state-connected",
+          "testid": "bridge-state-connected",
+          "a11y": "anton-cu.browser-bridge.bridge-state-connected"
+        },
+        {
+          "id": "browser-bridge.bridge-state-failed",
+          "testid": "bridge-state-failed",
+          "a11y": "anton-cu.browser-bridge.bridge-state-failed"
+        },
+        {
+          "id": "browser-bridge.choose-chrome",
+          "testid": "choose-chrome",
+          "a11y": "anton-cu.browser-bridge.choose-chrome"
+        },
+        {
+          "id": "browser-bridge.choose-edge",
+          "testid": "choose-edge",
+          "a11y": "anton-cu.browser-bridge.choose-edge"
+        },
+        {
+          "id": "browser-bridge.install-extension",
+          "testid": "install-extension",
+          "a11y": "anton-cu.browser-bridge.install-extension"
+        },
+        {
+          "id": "browser-bridge.continue-verification",
+          "testid": "continue-verification",
+          "a11y": "anton-cu.browser-bridge.continue-verification"
+        },
+        {
+          "id": "browser-bridge.pin-extension",
+          "testid": "pin-extension",
+          "a11y": "anton-cu.browser-bridge.pin-extension"
+        },
+        {
+          "id": "browser-bridge.reinstall-extension",
+          "testid": "reinstall-extension",
+          "a11y": "anton-cu.browser-bridge.reinstall-extension"
+        },
+        {
+          "id": "browser-bridge.retry-connection",
+          "testid": "retry-connection",
+          "a11y": "anton-cu.browser-bridge.retry-connection"
+        },
+        {
+          "id": "browser-bridge.open-advanced-settings",
+          "testid": "open-advanced-settings",
+          "a11y": "anton-cu.browser-bridge.open-advanced-settings"
+        },
+        {
+          "id": "browser-bridge.local-service-address",
+          "testid": "local-service-address",
+          "a11y": "anton-cu.browser-bridge.local-service-address"
+        }
+      ]
+    },
+    {
+      "route": "05-agent-connections",
+      "title": "Agent connections",
+      "controls": [
+        {
+          "id": "agent-connections.agent-connections",
+          "testid": "agent-connections",
+          "a11y": "anton-cu.agent-connections.agent-connections"
+        },
+        {
+          "id": "agent-connections.agents-detected",
+          "testid": "agents-detected",
+          "a11y": "anton-cu.agent-connections.agents-detected"
+        },
+        {
+          "id": "agent-connections.agents-none",
+          "testid": "agents-none",
+          "a11y": "anton-cu.agent-connections.agents-none"
+        },
+        {
+          "id": "agent-connections.agent-claude",
+          "testid": "agent-claude",
+          "a11y": "anton-cu.agent-connections.agent-claude"
+        },
+        {
+          "id": "agent-connections.agent-codex",
+          "testid": "agent-codex",
+          "a11y": "anton-cu.agent-connections.agent-codex"
+        },
+        {
+          "id": "agent-connections.agent-gemini",
+          "testid": "agent-gemini",
+          "a11y": "anton-cu.agent-connections.agent-gemini"
+        },
+        {
+          "id": "agent-connections.agent-other",
+          "testid": "agent-other",
+          "a11y": "anton-cu.agent-connections.agent-other"
+        },
+        {
+          "id": "agent-connections.toggle-agent-claude",
+          "testid": "toggle-agent-claude",
+          "a11y": "anton-cu.agent-connections.toggle-agent-claude"
+        },
+        {
+          "id": "agent-connections.toggle-agent-codex",
+          "testid": "toggle-agent-codex",
+          "a11y": "anton-cu.agent-connections.toggle-agent-codex"
+        },
+        {
+          "id": "agent-connections.toggle-agent-gemini",
+          "testid": "toggle-agent-gemini",
+          "a11y": "anton-cu.agent-connections.toggle-agent-gemini"
+        },
+        {
+          "id": "agent-connections.rescan-agents",
+          "testid": "rescan-agents",
+          "a11y": "anton-cu.agent-connections.rescan-agents"
+        },
+        {
+          "id": "agent-connections.copy-mcp-command",
+          "testid": "copy-mcp-command",
+          "a11y": "anton-cu.agent-connections.copy-mcp-command"
+        },
+        {
+          "id": "agent-connections.copy-mcp-json",
+          "testid": "copy-mcp-json",
+          "a11y": "anton-cu.agent-connections.copy-mcp-json"
+        }
+      ]
+    },
+    {
+      "route": "06-recording-hud",
+      "title": "Recording HUD",
+      "controls": [
+        {
+          "id": "recording-hud.recording-hud",
+          "testid": "recording-hud",
+          "a11y": "anton-cu.recording-hud.recording-hud"
+        },
+        {
+          "id": "recording-hud.hud-grip",
+          "testid": "hud-grip",
+          "a11y": "anton-cu.recording-hud.hud-grip"
+        },
+        {
+          "id": "recording-hud.recording-timer",
+          "testid": "recording-timer",
+          "a11y": "anton-cu.recording-hud.recording-timer"
+        },
+        {
+          "id": "recording-hud.stop-recording",
+          "testid": "stop-recording",
+          "a11y": "anton-cu.recording-hud.stop-recording"
+        },
+        {
+          "id": "recording-hud.discard-recording",
+          "testid": "discard-recording",
+          "a11y": "anton-cu.recording-hud.discard-recording"
+        },
+        {
+          "id": "recording-hud.cancel-discard",
+          "testid": "cancel-discard",
+          "a11y": "anton-cu.recording-hud.cancel-discard"
+        },
+        {
+          "id": "recording-hud.confirm-discard",
+          "testid": "confirm-discard",
+          "a11y": "anton-cu.recording-hud.confirm-discard"
+        }
+      ]
+    },
+    {
+      "route": "07-operation-preview",
+      "title": "Operation preview",
+      "controls": [
+        {
+          "id": "operation-preview.preview-window",
+          "testid": "preview-window",
+          "a11y": "anton-cu.operation-preview.preview-window"
+        },
+        {
+          "id": "operation-preview.preview-close",
+          "testid": "preview-close",
+          "a11y": "anton-cu.operation-preview.preview-close"
+        },
+        {
+          "id": "operation-preview.preview-state-waiting",
+          "testid": "preview-state-waiting",
+          "a11y": "anton-cu.operation-preview.preview-state-waiting"
+        },
+        {
+          "id": "operation-preview.preview-state-live",
+          "testid": "preview-state-live",
+          "a11y": "anton-cu.operation-preview.preview-state-live"
+        },
+        {
+          "id": "operation-preview.preview-state-unavailable",
+          "testid": "preview-state-unavailable",
+          "a11y": "anton-cu.operation-preview.preview-state-unavailable"
+        },
+        {
+          "id": "operation-preview.preview-retry",
+          "testid": "preview-retry",
+          "a11y": "anton-cu.operation-preview.preview-retry"
+        },
+        {
+          "id": "operation-preview.preview-retry-paused",
+          "testid": "preview-retry-paused",
+          "a11y": "anton-cu.operation-preview.preview-retry-paused"
+        }
+      ]
+    },
+    {
+      "route": "08-settings-updates",
+      "title": "Settings & updates",
+      "controls": [
+        {
+          "id": "settings-updates.settings-updates",
+          "testid": "settings-updates",
+          "a11y": "anton-cu.settings-updates.settings-updates"
+        },
+        {
+          "id": "settings-updates.toggle-launch-at-login",
+          "testid": "toggle-launch-at-login",
+          "a11y": "anton-cu.settings-updates.toggle-launch-at-login"
+        },
+        {
+          "id": "settings-updates.choose-menu-bar-icon",
+          "testid": "choose-menu-bar-icon",
+          "a11y": "anton-cu.settings-updates.choose-menu-bar-icon"
+        },
+        {
+          "id": "settings-updates.settings-check-updates",
+          "testid": "settings-check-updates",
+          "a11y": "anton-cu.settings-updates.settings-check-updates"
+        },
+        {
+          "id": "settings-updates.update-state",
+          "testid": "update-state",
+          "a11y": "anton-cu.settings-updates.update-state"
+        },
+        {
+          "id": "settings-updates.privacy-telemetry",
+          "testid": "privacy-telemetry",
+          "a11y": "anton-cu.settings-updates.privacy-telemetry"
+        },
+        {
+          "id": "settings-updates.privacy-cloud",
+          "testid": "privacy-cloud",
+          "a11y": "anton-cu.settings-updates.privacy-cloud"
+        },
+        {
+          "id": "settings-updates.privacy-loopback",
+          "testid": "privacy-loopback",
+          "a11y": "anton-cu.settings-updates.privacy-loopback"
+        }
+      ]
+    },
+    {
+      "route": "09-security-local-only",
+      "title": "Security & privacy",
+      "controls": [
+        {
+          "id": "security-local-only.security-local-only",
+          "testid": "security-local-only",
+          "a11y": "anton-cu.security-local-only.security-local-only"
+        },
+        {
+          "id": "security-local-only.security-row-telemetry",
+          "testid": "security-row-telemetry",
+          "a11y": "anton-cu.security-local-only.security-row-telemetry"
+        },
+        {
+          "id": "security-local-only.security-row-cloud",
+          "testid": "security-row-cloud",
+          "a11y": "anton-cu.security-local-only.security-row-cloud"
+        },
+        {
+          "id": "security-local-only.security-row-loopback",
+          "testid": "security-row-loopback",
+          "a11y": "anton-cu.security-local-only.security-row-loopback"
+        },
+        {
+          "id": "security-local-only.security-row-remote",
+          "testid": "security-row-remote",
+          "a11y": "anton-cu.security-local-only.security-row-remote"
+        },
+        {
+          "id": "security-local-only.security-row-recording",
+          "testid": "security-row-recording",
+          "a11y": "anton-cu.security-local-only.security-row-recording"
+        },
+        {
+          "id": "security-local-only.permission-accessibility",
+          "testid": "permission-accessibility",
+          "a11y": "anton-cu.security-local-only.permission-accessibility"
+        },
+        {
+          "id": "security-local-only.permission-screen-recording",
+          "testid": "permission-screen-recording",
+          "a11y": "anton-cu.security-local-only.permission-screen-recording"
+        },
+        {
+          "id": "security-local-only.permission-input-monitoring",
+          "testid": "permission-input-monitoring",
+          "a11y": "anton-cu.security-local-only.permission-input-monitoring"
+        },
+        {
+          "id": "security-local-only.bridge-loopback",
+          "testid": "bridge-loopback",
+          "a11y": "anton-cu.security-local-only.bridge-loopback"
+        },
+        {
+          "id": "security-local-only.bridge-token",
+          "testid": "bridge-token",
+          "a11y": "anton-cu.security-local-only.bridge-token"
+        },
+        {
+          "id": "security-local-only.bridge-cloud",
+          "testid": "bridge-cloud",
+          "a11y": "anton-cu.security-local-only.bridge-cloud"
+        }
+      ]
+    }
+  ]
+}

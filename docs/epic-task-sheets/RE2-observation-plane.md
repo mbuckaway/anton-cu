@@ -1,0 +1,726 @@
+# RE2 — Observation plane (Phase 2) — epic task sheet
+
+**Pairing.** This sheet pairs 1:1 with `docs/execution-prompts/RE2-observation-plane.md`. Same epic,
+same tasks `RT17`–`RT28`, same trace ids. A change to one side is a change to both in the same PR.
+
+| Field | Value |
+|---|---|
+| Epic | `RE2` — Observation plane (epic register: `PROJECTPLAN.md` §2.1) |
+| Phase(s) | 2 (`PROJECTPLAN.md` §3, Phase 2) |
+| Milestone | `M2` (`PROJECTPLAN.md` §7.1) |
+| Size | L — 12 tasks, one writer-day each (T-shirt estimate, not a date) |
+| Owner role(s) | `tech-lead-platform` (AX) with `tech-lead-core` (store/render) |
+| Status | Not started — every task is an obligation with a named proof (`PROJECTPLAN.md` §7.4) |
+| Topic branch | `topic/re2-observation-plane` |
+| Plan refs | `PROJECTPLAN.md` §2.1, §2.2, §3 (Phase 2), §4 (RE2), §5.1, §5.6, §5.7, §6, §7.1; `ARCHITECTURE.md` §1.1 (`RD-5`, `RD-5A`), §4.1, §4.4, §5.2, §6 (Flow 3), §9.4; `DESIGN.md` §2.2 (step 4), §3.2, §3.4, §5.3, §6.5, §6.7, §7, §8, §11 (`Q1`, `Q2`); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register, §3, §4, §5, §Unverified register (`U-12`–`U-25`, `U-35`), §Blocking (`B-7`), §Capture and promotion; `CI-AND-RELEASE.md` §2.1, §2.2, §4.1, §4.4, §9, §11 (`O-13`); `source-inventory.md` 118–141, 153–271, 274–330; `ANTON-CU-DESIGN-AND-FLOW.md` §5.1, §6 |
+
+## 1 Objective & outcome
+
+**Outcome.** An agent can observe any app or window through the one local control plane: a bounded
+accessibility tree (4,000 nodes, depth 63, 2,097,152 attribute bytes, 5 s monotonic deadline), a
+rendered text page, a UUID snapshot id, a 60 s page lease, a pinned target, and the six observation and
+activation tools (`list_windows`, `get_window`, `get_app_state`, `get_window_state`, `launch_app`,
+`activate_window`) — with the frozen 18-name catalog, schemas, aliases and tag-order dispatch landed
+first so no handler depends on a name that moves afterwards.
+
+**Owned units** (epic register `PROJECTPLAN.md` §2.1; module map `ARCHITECTURE.md` §4.1):
+
+| Unit | Owns | Row-level paths (`PARITY.md` `target_impl`) |
+|---|---|---|
+| `cu-core::catalog`, `cu-core::alias`, `cu-core::dispatch` | 18-tool catalog, per-tool schemas/defaults/bounds, alias map, generic key set, tag order, unknown-tool sentinel, pseudo-tool literals | `cu-core/src/tools/*.rs`, `cu-core/src/tools/registry.rs`, `cu-core/src/tools/alias.rs`, `cu-core/src/tools/control_panel.rs` |
+| `cu-macos::ax` | traversal budget, multi-attribute reads, 0.2 s messaging timeout, Chromium classification | `cu-macos/src/ax/mod.rs`, `attrs.rs`, `read.rs`, `chromium.rs` |
+| `cu-core::observe` (`observe/` + `bounds.rs`) | snapshot store, pinning, page lease, paging, binding, renderer, capture bounds | `cu-core/src/observe/{snapshot,page,binding,render}.rs`, `cu-core/src/tools/get_app_state.rs` |
+| `cu-service::handlers` | the six observation/activation handlers at the engine edge | `cu-service/src/handlers/` (one module per tool) |
+
+`DESIGN.md` §3.2 is the layout sketch (`crates/cu-core/src/observe/`, `crates/cu-macos/src/ax.rs`);
+where it and a `PARITY.md` `target_impl` cell differ in file granularity, the row cell is the
+obligation the gate reads and the two are reconciled in the same PR (`OPEN` in §12).
+
+**Delivered at exit** (`PROJECTPLAN.md` §2.2): AX traversal/read/render; snapshot store and 60 s page
+lease; the catalog with 18 schemas and aliases; six observation/activation tools; `ax01`–`ax19` gate
+tests.
+
+**Non-goals — this epic must not deliver them.**
+
+- Screenshots, masking, JPEG and attachments (`RE3`, `RT29`–`RT34`). `get_app_state` ships `tree_text`,
+  paging state and the snapshot id only; `image_base64`/attachment keys arrive in `RE3` (`RT33`).
+- Input delivery, binding enforcement *at the input edge*, and the ten input tools (`RE4`). `RT23`
+  exposes the binding check and proves refusal-before-delivery with a spy; the input handlers call it
+  in `RT36`–`RT47`.
+- Approval policy, admission gate, `invoke` gate order, admin tier, MCP front-end (`RE5`). `Q14`
+  (`get_window_state` approval exemption) is not decided here.
+- Shell routes, onboarding, panel rendering (`RE6`). The only Swift change this epic owns is the
+  display check in `RT28` (§8).
+- Recording (`RE8`), `debug_tap` beyond its schema row (`RT97`), release packaging (`RE9`).
+
+**Addendum.** No letter-suffixed task was added: the epic is exactly `RT17`–`RT28`
+(`PROJECTPLAN.md` §4, 12 tasks; §5.7 counts `RE2` at 12). No existing id was renumbered and no trace
+id was added, so the frozen range stays contiguous.
+
+## 2 Prerequisites & entry criteria
+
+**Entry — all must be true before `RT17` starts.** Each item is checkable; a missing item is reported
+as `BLOCKING:` (§12), never worked around.
+
+1. **Phase 1 Exit passed** (`PROJECTPLAN.md` §3, Phase 1): `-P integration: uds::ws01_hello_invoke_list_apps`
+   is green on the golden host and `Gate success` is the only required check.
+   Check: `git log --oneline origin/main --grep='RE1'` shows the merged epic PR; the gate run is green.
+2. **The depth and payload fixtures are committed** (`PROJECTPLAN.md` §3, Phase 2 Entry; `RT01`, `RT02`):
+   `fixtures/kimicu-0.7.6/ax/depth-bound.json`, `fixtures/kimicu-0.7.6/ax/snapshot-payload-layout.json`,
+   each listed in `fixtures/kimicu-0.7.6/manifest.json` with its SHA-256.
+   Check: `fixtures/kimicu-0.7.6/manifest.json` names both paths; `scripts/fixtures-verify.sh` exits 0.
+3. **The probes' records exist** (`PROJECTPLAN.md` §3, Phase 0 Exit): `docs/spikes/10-ax-depth.md`
+   names the command, the observed boundary, the evidence path and the `RD-5` decision; the `RT02`
+   record names every disputed offset and the resolved layout.
+4. **Accessibility is granted on the golden host** (`docs/spikes/04-ax-observation.md` §ENTRY (RE2)):
+   a signed `AntonCU.app` or signed test harness with the Accessibility TCC grant;
+   `AXIsProcessTrusted()` returns `true` for it. No grant path exists via `tccutil`, and editing
+   `TCC.db` is banned (`docs/runbooks/permissions-and-tcc.md` §1).
+5. **The toolchain pins are available** (`CI-AND-RELEASE.md` §2.2): Rust `1.100.0`, edition 2024,
+   MSRV from `[workspace.package] rust-version`, and a dated coverage nightly ≥ `nightly-2026-12-01`
+   with `llvm-tools-preview`.
+6. **The platform seam exists** (`RT09`): the six core traits plus clock and path traits are in
+   `cu-core` with no macOS type in any signature, and the `test-platform` fake implements them.
+7. **The gate exists** (`RT10`): `.github/workflows/ci.yml` with the `Gate success` aggregator, the
+   ordered gate of `CI-AND-RELEASE.md` §4.1, and the local gate of §9.
+
+**Scope guards — this epic must not touch:**
+
+- `.github/workflows/`, `deny.toml`, `clippy.toml`, the coverage floor or the exclusion regex
+  (`CI-AND-RELEASE.md` §4.4: an RD is required).
+- The wire protocol: `ANTON-CU-UDS-1`, framing, `hello`/`invoke`/`cancel`/`finish_cell` envelopes and
+  the capability map (`ARCHITECTURE.md` §5.1). `RT17` adds catalog metadata and handler registration
+  behind the frozen 18-name list; it does not add a 19th method.
+- `cu-core::pending`, `cu-core::admission`, `cu-core::menuowners` (`RE5`) and the approval policy.
+- `cu-macos::capture` (`RE3`), `cu-macos::input` / `skylight` (`RE4`), `cu-service::recording` (`RE8`),
+  `cu-service::mcp` (`RE5`), the `update` verb (`RE9`).
+- `apps/AntonCU` route stack, onboarding and HUD (`RE6`) — except `RT28`'s display check.
+- Any state on disk: snapshots, anchors, leases and burst contexts are memory only
+  (`ARCHITECTURE.md` §5.2).
+
+## 3 Task breakdown
+
+Task contract (`PROJECTPLAN.md` §4): atomic, one writer, at most five acceptance criteria, one trace
+pointer to an `RFR-n` owned by `PARITY.md`. `[KIND]` is from the plan's legend. Every acceptance list
+below is a means of proof; every named test is the exact `target_tests` selector of its parity row.
+
+### RT17 — Tool catalog, schemas, aliases and pseudo-tools [PORT]
+
+- **Build.** `cu-core::catalog`: the frozen 18-name catalog, per-tool schemas with defaults, enums and
+  numeric bounds, `TAG_ORDER` (tags 0–17, `PROJECTPLAN.md` §4 anchor 158–217), the unknown-tool
+  sentinel; `cu-core::alias`: the 13 canonical rows and the generic key set; `cu-core::dispatch`:
+  per-tool handler selected by tag order; `cu-service` handlers for `control_panel.open` (exact 18-byte
+  literal) and `control_panel.open_bu` (exact 21-byte literal), compared before JSON parsing, one reply
+  each, outside the 18-tool method list.
+- **Dev-steps.** Red: `cargo nextest run -P unit schema::sch01_list_apps`,
+  `-P unit schema::sch24_tag_vs_catalog_order`, `-P unit schema::sch25_unknown_tool_sentinel`,
+  `-P functional schema::sch19_control_panel_open`, `-P functional schema::sch20_control_panel_open_bu`
+  fail for the right reason. Green: implement until those and
+  `-P unit schema::sch21_alias_map` pass. Refactor: one schema type per tool, no duplicated bounds;
+  catalog order kept as display metadata only. Validate: the task's gate from §7.1.
+- **Acceptance.**
+  1. `sch01`–`sch25` pass except the three fixture-open rows `sch02` (`U-12`), `sch22` (`U-13`),
+     `sch23` (`U-14`), which stay `unverified` with their named fixtures and are not flipped here.
+  2. `schema::sch21_alias_map` and `schema::sch24_tag_vs_catalog_order` are green; aliases are accepted
+     on input and never emitted on output.
+  3. `control_panel.open` and `control_panel.open_bu` preserve their exact literals and the one-reply
+     contract (`PARITY.md` matrix 3 rows `sch19`/`sch20`; `F-6`).
+  4. Catalog order is metadata only; dispatch uses tag order; an unknown name returns the exact
+     `unknown tool: <name>` failure.
+  5. Schema defaults, enums and bounds match `artifacts/tool-schemas.json` at the row's fidelity class
+     (`PARITY.md` §Fidelity classes: `semantic+trivia`); description bytes are never copied from the
+     artifact (`F-5`).
+- **RFR-trace.** `RFR-5` (`PARITY.md` §RFR register). Requirements covered: `R-20`, `R-21`, `R-22`,
+  `R-29`, `R-113` (`PROJECTPLAN.md` §5.7).
+- **Agent.** `tdd-rust-writer`.
+
+### RT18 — Traversal budget and capture bounds [PORT]
+
+- **Build.** `cu-core::bounds` + `cu-macos::ax::TraversalBudget`: 4,000 nodes (3999/4000 guard), depth
+  63 (`RD-5`), 2,097,152 UTF-8 bytes of accepted attribute text latched once, a 5 s monotonic deadline
+  read once before the first node, per-node cancellation polled in the order cancel → mode → deadline,
+  and the exact truncation reasons `time_cap`, `request_cancelled`, `menu_layout_probe_budget`,
+  `byte_cap` plus the walker tags.
+- **Dev-steps.** Red: `cargo nextest run -P integration ax::ax01_capture_budgets` and
+  `-P unit ax::ax03_truncation_reasons` fail. Green: implement against the `test-platform` fake with an
+  injected clock. Refactor: bounds live in one constant set, not in a handler (`DESIGN.md` §4.1).
+  Validate: `-P unit ax::ax03_truncation_reasons`, then the §7.1 gate.
+- **Acceptance.**
+  1. `ax01_capture_budgets` and `ax03_truncation_reasons` are red first and green.
+  2. A 4,000-node synthetic tree truncates exactly once and renders `truncated: true [reasons]` with the
+     reasons in the recovered order.
+  3. Cancellation wins over the deadline on the same node.
+  4. The clock is the injected monotonic trait (`cu-core::clock`), not wall time and not a sleep.
+- **RFR-trace.** `RFR-7`. Requirements covered: `R-30`, `R-110`, `R-112`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT19 — AX reader and attribute semantics [PORT]
+
+- **Build.** `cu-macos::ax::attrs` + `read`: one `AXUIElementCopyMultipleAttributeValues(options:0)` per
+  node, never single-attribute reads; the eight string attributes; `AXEnabled`/`AXFocused` as
+  CFBoolean only; position/size/frame only for `AXValue` types 1/2/3, with frame filling position/size
+  only if still nil; tri-state `focused`; action names always fetched (`[]` on error); `AXFullScreen`
+  only for `AXWindow`; `AXUIElementSetMessagingTimeout(element, 0.2f)` before every read in the system
+  reader, and the single-name failure asymmetry (`AXValue` type 5 vs a dropped multi-value).
+- **Dev-steps.** Red: `-P functional ax::ax04_attribute_semantics` and
+  `-P functional ax::ax05_system_reader_timeout` fail. Green: implement behind the Observation trait so
+  the functional tests run on the fake provider. Refactor: attribute names in one table. Validate:
+  §7.1 gate.
+- **Acceptance.**
+  1. `ax04_attribute_semantics` and `ax05_system_reader_timeout` are red first and green.
+  2. A single-name read failure yields the type-5 asymmetry; a multi-name failure drops the value.
+  3. `ax06_live_provider_timeout` stays `unverified` until `fixtures/kimicu-0.7.6/ax/liveax-timeout.json`
+     (`U-21`) exists; it is not asserted from assumption.
+- **RFR-trace.** `RFR-7`. Requirement covered: `R-31`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT20 — Observation renderer [PORT]
+
+- **Build.** `cu-core::observe::render`: header `"# " + (trim(bundleID) or "App") + " App State"` plus
+  the identity lines emitted only when non-empty; `active_surface`/`active_surface_title`/
+  `parent_window_id`/`is_modal`/`element_count`; `is_electron` always and `has_cef` only when true;
+  `- truncated: false` or `- truncated: true [a, b, c]`; `captured_bounds`/`window_bounds` as truncated
+  ints plus `" (screen points)"`; the 40/161/112-byte screenshot legends; the `windows.count >= 2`
+  block with `[primary|main|other] window_id=<u32> "<title>" @x,y w×h` and `(untitled)`; the node page
+  `("  " × depth) + "- " + escaped description` fenced with ` ```text `, newline-class bytes escaped as
+  the two bytes `\` `n`, empty on `offset >= count` or `limit == 0`.
+- **Dev-steps.** Red: `-P unit ax::ax07_render_header`, `-P unit ax::ax08_render_flags_bounds_windows`,
+  `-P unit ax::ax09_render_node_page` fail. Green: implement as a pure formatter over a captured
+  snapshot (no AX, no timers). Refactor: one line emitter. Validate: §7.1 gate.
+- **Acceptance.**
+  1. `ax07_render_header`, `ax08_render_flags_bounds_windows` and `ax09_render_node_page` are red first
+     and green.
+  2. Output byte-compares to the fixture at `bytes` fidelity (`PARITY.md` §Fidelity classes).
+  3. The negative-value trap is bug-compatible and covered by a test.
+- **RFR-trace.** `RFR-7`. Requirement covered: `R-32`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT21 — Snapshot store and pinning [PORT]
+
+- **Build.** `cu-core::observe::snapshot`: one entry per pid with **no entry TTL**;
+  `publish` mints a UUID snapshot id, sets `capturedAt`, clears the page lease and the
+  needs-observation flag; `invalidate` removes the entry and clears a matching action target;
+  resolution prefers the pinned `ActionTarget.snapshot` iff `target.pid == pid && target.observedID ==
+  entry.id`, else the latest entry snapshot, else nil.
+- **Dev-steps.** Red: `-P functional ax::ax11_snapshot_store_pinning` and
+  `-P functional ax::ax13_publish_invalidate` fail. Green: implement. Refactor: the snapshot id is a
+  UUID string, minted once. Validate: §7.1 gate.
+- **Acceptance.**
+  1. `ax11_snapshot_store_pinning` and `ax13_publish_invalidate` are red first and green.
+  2. No entry TTL and no eviction path exists other than `invalidate`; the 60 s TTL belongs to the page
+     lease only (`ax14`).
+  3. Invalidate clears a matching action target; snapshots never touch disk.
+  4. `ax12_snapshot_payload_layout` stays `unverified` until
+     `fixtures/kimicu-0.7.6/ax/snapshot-payload-layout.json` (`U-22`) is committed by `RT28`; the
+     `nodes` offset and the `AxSnapshot`/`Entry` layout are never guessed from a note.
+- **RFR-trace.** `RFR-7`. Requirement covered: `R-33`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT22 — Page lease and paging [PORT]
+
+- **Build.** `cu-core::observe::page`: the 60 s lease (`0.0 <= now - startedAt < 60.0`), the eight-step
+  `readPage` validation order (lease id non-empty → pid → `args.snapshot_id` → entry exists and
+  `entry.id == lease.id` → app selector → TTL → window binding → `ax_filter` → offset bound), the six
+  byte-exact failures, and `offset` 0..4000 / `limit` 1..1000 default 120 with `offset > 0` requiring a
+  snapshot id and paging requiring `mode=ax` plus an explicit app or pid.
+- **Dev-steps.** Red: `-P functional ax::ax14_page_lease_order` and `-P unit ax::ax17_binding_and_page_args`
+  fail; author `-P functional ax::ax15_page_failure_strings` and `-P functional ax::ax16_page_limit_validation`
+  red. Green: implement the order so the first failing step determines the error. Refactor: one
+  validation function, no duplicated bounds. Validate: §7.1 gate.
+- **Acceptance.**
+  1. `ax14_page_lease_order` and `ax17_binding_and_page_args` are red first and green.
+  2. `ax15_page_failure_strings` returns all six failures in the pinned order, including
+     `AX pages expired after 60 seconds; start a new AX page`; the row flips only when
+     `fixtures/kimicu-0.7.6/ax/page-failure-strings.json` (`U-23`) is committed — the four unquoted
+     strings are never typed from memory.
+  3. `ax16_page_limit_validation` stays `unverified` until `fixtures/kimicu-0.7.6/ax/readpage-limit.json`
+     (`U-24`) pins clamp vs reject and the `limit=0` behaviour.
+  4. Expiry zeroes the lease and requires a new page; `offset > 0` without a snapshot id is refused.
+- **RFR-trace.** `RFR-7`. Requirements covered: `R-34`, `R-36`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT23 — Binding refusal before input [PORT]
+
+- **Build.** `cu-core::observe::binding`: validate `snapshot_id` + `index` + `screenshot_id`
+  (+ optional `window_id`), the 120-byte stale/foreign error, the pid/window/app selector checks and
+  the 60 s age gate, exposed to input handlers through a `cu-core` API that returns a typed refusal
+  before any delivery call.
+- **Dev-steps.** Red: the refusal test fails — it drives the `test-platform` spy and asserts the
+  delivery trait method is never called. Green: implement the check behind the same API the input
+  handlers will call in `RE4`. Refactor: one error constructor for the 120-byte string. Validate:
+  `-P unit ax::ax17_binding_and_page_args` (binding half) plus §7.1.
+- **Acceptance.**
+  1. A foreign snapshot id and an expired lease are both refused before any delivery call (spy proves
+     zero calls); a valid binding resolves the pinned element.
+  2. The error text is the byte-exact 120-byte
+     `snapshot_id is stale or belongs to another observation context — call get_app_state with AX text
+     before using an index`.
+  3. The check is reached with the same arguments in the test and in `RE4`'s handlers — no second
+     binding implementation.
+- **RFR-trace.** `RFR-7`. Requirement covered: `R-35`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT24 — Window inspection tools [PORT]
+
+- **Build.** `cu-service::handlers` for `list_windows` (`pid` → `app` → all scope precedence, drop
+  sub-1×1, keep layer 0, stable sort by area desc then trimmed name, an explicit pid supplements
+  `AXStandardWindow` windows with a 0.2 s timeout) and `get_window` (`window_id` required; match
+  requires equal id and both extents > 1.0; miss → `error_code:"stale_window"` with
+  `window_id <id> is no longer available for this app — call list_windows again`; `window_id == 0` and
+  decode failure share the one 40-byte error; no implicit launch).
+- **Dev-steps.** Red: `-P unit schema::sch03_get_window` and `-P functional res::res04_get_window_stale`
+  fail. Green: implement; `-P unit schema::sch02_list_windows` is authored but not flipped. Refactor:
+  window identity is pid plus window id in one type. Validate: §7.1 gate.
+- **Acceptance.**
+  1. `sch03_get_window` and `res04_get_window_stale` are red first and green; `sch02_list_windows`
+     stays `unverified` until `fixtures/kimicu-0.7.6/tools/list-windows-extra-args.json` (`U-12`)
+     says whether extra observation args are ignored or rejected.
+  2. The `ax19_capture_cap_and_extras` window sub-case is green.
+  3. `window_id == 0` and a decode failure share the pinned error; `get_window` never launches an app.
+  4. Filters and sort are exact: sub-1×1 dropped, non-layer-0 dropped, area descending then name.
+- **RFR-trace.** `RFR-5`. Requirements covered: `R-23`, `R-27`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT25 — App lifecycle tools [PORT]
+
+- **Build.** `cu-service::handlers` for `launch_app` (`resolvePid(allowLaunch:true)` →
+  `NSWorkspace.openApplicationAtURL` with `activates=false`, ≤2 s wait, success
+  `{"ok":true,"message":"launched <app>","used_backend":"launch_services","foreground_changed":false}`)
+  and `activate_window` (window-id mode requires a pid match, else pid mode with launch; AX gate;
+  capture front pid, activate without raising, re-read front pid → `foreground_changed`; bind the
+  window in the pid-keyed dictionaries for the next action).
+- **Dev-steps.** Red: `-P unit schema::sch04_launch_app`, `-P unit schema::sch07_activate_window` fail;
+  author `-P integration in::in19_activate_effect_literal` red. Green: implement. Refactor: one
+  launch/wait helper. Validate: §7.1 gate.
+- **Acceptance.**
+  1. `sch04_launch_app` and `sch07_activate_window` are red first and green; `launch_app` never raises
+     and never activates.
+  2. `in19_activate_effect_literal` is fixture-gated: the effect bytes flip only when
+     `fixtures/kimicu-0.7.6/input/activate-window-effect.json` (`U-35`) pins them, so a decompiler
+     artefact is never encoded; the plan assigns that fixture to the Phase-4 tasks `RT37`–`RT47`.
+  3. Window binding survives for the next action; `foreground_changed` reflects the re-read front pid.
+- **RFR-trace.** `RFR-9` (`PROJECTPLAN.md` §4, `RT25`). Requirement covered: `R-24`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT26 — `get_app_state` [PORT]
+
+- **Build.** `cu-core`/`cu-service` `get_app_state`: the gate order decode → AX page validation → target
+  error → `resolvePid` → permission probe (skipped only for `mode=image`) → window list/lookup →
+  detect+prime → monitor → snapshot → 10 s capture cap → ≤3 extra windows → readback → diagnostics;
+  `mode` ∈ {full, image, ax} default ax; `view` ∈ {compact, interactive} default compact; snapshot
+  publish; rendered text; pagination state; the ~40-field `GetAppStateResult`; failure = defaults + one
+  `error` string and no invented `error_code`; a permission failure returns the
+  `{permission, entrypoint, retry_after}` recovery record.
+- **Dev-steps.** Red: `-P unit schema::sch05_get_app_state`, `-P functional res::res05_get_app_state_shape`,
+  `-P integration ax::ax19_capture_cap_and_extras` fail. Green: implement the gate in the recovered
+  order. Refactor: no field beyond those a fixture proves; the order is one function. Validate: §7.1.
+- **Acceptance.**
+  1. `sch05_get_app_state`, `ax19_capture_cap_and_extras` and `res05_get_app_state_shape` are red first
+     and green, except the sub-shape rows `U-16`, which stay `unverified` until
+     `fixtures/kimicu-0.7.6/result/get-app-state-subshapes.json` exists (re-authored in `RT99`).
+  2. `mode=image` skips AX; publish is fixture-gated by
+     `fixtures/kimicu-0.7.6/ax/image-mode-publish.json` (`U-25`) and is not asserted from assumption.
+  3. The 10 s cap and the ≤3 extra-window rule are exact and observable through the first failure.
+  4. A permission failure returns the recovery record, never a bare `ok:false`.
+- **RFR-trace.** `RFR-7`. Requirements covered: `R-25`, `R-26`, `R-27`, `R-38`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT27 — `get_window_state` and Chromium classification [PORT]
+
+- **Build.** `get_window_state` as a pure adapter encoding `WindowStateArgs` → `GetAppStateArgs` →
+  `get_app_state`, returning the same `GetAppStateResult`; the bug-compatible guard rejects iff
+  `include_screenshot == Some(false) && include_text != Some(true)`; the three local error strings
+  (80 B invalid arguments, 71 B must request text/screenshot, 29 B could not encode); app
+  classification before snapshotting (`is_electron`, `has_cef`, `has_chromium_input_surface`) and
+  conditional `primeChromiumAX` on the same capture path, before the snapshot.
+- **Dev-steps.** Red: `-P unit schema::sch06_get_window_state` and `-P functional ax::ax10_chromium_flags`
+  fail. Green: implement. Refactor: the guard is a named predicate with a test per truth-table row.
+  Validate: §7.1 gate.
+- **Acceptance.**
+  1. `sch06_get_window_state` and `ax10_chromium_flags` are red first and green.
+  2. The guard rejects exactly `include_screenshot == Some(false) && include_text != Some(true)` and
+     nothing else; all three local error strings are byte-exact.
+  3. Priming runs only on the snapshot path and never for `mode=image`; flags are emitted from one
+     classification call.
+- **RFR-trace.** `RFR-7`. Requirements covered: `R-25`, `R-37`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT28 — Observation conformance suite [TEST]
+
+- **Build.** Every `ax01`–`ax19` test and fixture: the six `U-20`–`U-25` fixtures from the `RT01`/`RT02`
+  evidence (depth-bound, snapshot payload layout) plus read-only capture for the rest; the 4,000-node
+  scaling case; lease expiry; stale binding; the six page-failure strings; the `RFR-7` gap rows closed
+  or the phase blocked.
+- **Dev-steps.** Red: list every row test and prove each fails before its implementation lands. Green:
+  land the fixtures, then the tests, then flip each row in the same PR as its test
+  (`PARITY.md` §Capture and promotion, step 5). Refactor: one fixture loader, no per-test paths.
+  Validate: §7.1 and §7.2.
+- **Acceptance.**
+  1. All `ax01`–`ax19` rows are green in the default gate with no filter and no `#[ignore]`.
+  2. `U-20`–`U-25` are closed by committed fixtures (`ax/depth-bound.json`,
+     `ax/snapshot-payload-layout.json`, `ax/liveax-timeout.json`, `ax/page-failure-strings.json`,
+     `ax/readpage-limit.json`, `ax/image-mode-publish.json`) or the phase is blocked; no row is left
+     open.
+  3. The 4,000-node case is a scaling fixture inside the integration tier and truncates at the
+     documented boundary.
+  4. The shell displays a rendered tree and the stale-page error from the service without interpreting
+     either (`PROJECTPLAN.md` §3, Phase 2 Exit; `.swift` owner split in §8).
+- **RFR-trace.** `RFR-7`.
+- **Agent.** `tdd-rust-writer` (the shell display check: `.swift` → `tdd-swift-writer`, §8).
+
+### Epic RFR-trace
+
+| RFR | Statement (owner: `PARITY.md` §RFR register) | Tasks |
+|---|---|---|
+| `RFR-5` | All 18 public tools and the 2 pseudo-tools accept the pinned schemas, aliases, defaults and validation failures; dispatch uses tag order. | `RT17`, `RT24` |
+| `RFR-7` | Accessibility capture bounds, rendering, snapshot store, pinning, page lease and AX page errors reproduce the pinned behaviour. | `RT18`, `RT19`, `RT20`, `RT21`, `RT22`, `RT23`, `RT26`, `RT27`, `RT28` |
+| `RFR-9` | Input substrate, routing, verification, editor safety, context-menu recovery and every input tool's semantics reproduce the pinned behaviour. | `RT25` |
+
+Every task maps to exactly one `RFR-n` and exactly one parent epic (`RE2`); every `RFR-n` above is
+defined once in `PARITY.md`. No task in this epic invents a trace id. The rows the epic's tests own —
+`PARITY.md` matrices 3, 4 and 5 and row `in19` of matrix 7 — are cited by their exact selector in each
+task's acceptance.
+
+## 4 TDD protocol
+
+### 4.1 Order per task
+
+1. **Red** — write the named failing test first, run it, and keep the failure message: e.g.
+   `cargo nextest run -P functional ax::ax04_attribute_semantics` must fail for the tested behaviour,
+   not for a compile error. `RS-14` (`CODINGSTANDARDS-RUST.md`): tests for a file exist before its code.
+2. **Green** — implement the complete behaviour (not a stub) until the named test and its sibling rows
+   pass.
+3. **Refactor** — remove duplication, keep constants in one place (`cu-core::bounds` for capture
+   bounds), re-run the same tests.
+4. **Validate** — run the shared gate in §7.1. Coverage and the full suite run at test-complete, not
+   per edit (`docs/runbooks/local-development.md` §3).
+5. **Flip** — change a parity row to `match` only in the PR that lands its fixture and its green gate
+   test (`PARITY.md` §Capture and promotion, step 5). A row flipped ahead of a green test is a false
+   green.
+
+### 4.2 Fixtures and the pinned oracle
+
+- The oracle is the pinned source: KimiCU 0.7.6 binary SHA-256
+  `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, repo pin
+  `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`, and the four committed artifacts with the hashes in
+  `PARITY.md` §Oracle pin. Never `main`, never "latest", never a re-signed build.
+- Fixtures live under `fixtures/kimicu-0.7.6/ax/` (this epic's area) and are listed in
+  `fixtures/kimicu-0.7.6/manifest.json` with path, SHA-256, `kind` (`runtime`/`static`/`mockup`), the
+  exact capture command, the source-side assertion and the pin.
+- Capture kinds used here: **static** for depth, payload layout and the recovered strings (read-only
+  re-disassembly of the pinned binary); **runtime** for anything the running service can answer.
+  In-process seams the shipped binary does not expose stay `unverified` with their named fixture
+  (`PARITY.md` §Oracle pin, "Evidence limit").
+- `scripts/fixtures-verify.sh` re-hashes every fixture and checks the pin offline. A missing or extra file
+  fails.
+- No hand-copied fixture, no self-asserting round-trip test, no patched source, no bumped dependency to
+  make a capture work (`PARITY.md` §Capture and promotion, "Traps").
+
+### 4.3 Required negative and error matrix
+
+Every task lands its success case **and** at least one refusal case (`PROJECTPLAN.md` §5.1). The rows
+this epic must prove:
+
+| Case | Expected | Row |
+|---|---|---|
+| 4,000 nodes reached | truncation once, `truncated: true [depth_cap]` or the fixture's reason set | `ax01`, `ax02` |
+| 5 s deadline exceeded | `time_cap`; cancellation on the same node wins | `ax01`, `ax03` |
+| 2 MiB attribute text exceeded | `byte_cap` latched once | `ax01`, `ax03` |
+| Depth 63 boundary | 64th level absent; `node_count` matches the fixture | `ax02` (`U-20`, `B-7`) |
+| Single-name AX read failure | `AXValue` type 5; multi-name failure drops the value | `ax04`, `ax05` |
+| Lease at exactly 60.0 s | expired: lease zeroed, stale-page string returned | `ax14`, `ax15` |
+| Foreign snapshot id | 120-byte binding error, refused before delivery | `ax17`; `RT23` spy |
+| `offset > 0` with no `snapshot_id` | refused by the page argument check | `ax17` |
+| `limit` outside 1..1000 / `limit = 0` | the behaviour the `U-24` fixture pins — never guessed | `ax16` |
+| `get_window` miss | `stale_window` + the pinned sentence | `res04` |
+| `window_id == 0` and decode failure | the same 40-byte error | `res04` |
+| `include_screenshot == false` and `include_text != true` | rejected; every other combination accepted | `sch06` |
+| Unknown tool name | `unknown tool: <name>` | `sch25` |
+| Alias-only input | accepted on input, never emitted on output | `sch21` |
+| Missing permission in `get_app_state` | recovery record `{permission, entrypoint, retry_after}` | `sch05`, `ax19` |
+| Extra windows beyond 3 / 10 s cap | partial result with the warning; never more than 3 attachments | `ax19` |
+| `mode=image` | no AX capture; publish behaviour per `U-25` | `ax18` |
+| Launcher never raises | typed failure instead of a thrown error | `sch04` |
+
+### 4.4 Coverage
+
+- The single floor is **90% line and 90% branch**, each measured alone, with **non-zero raw counts**,
+  on the dated nightly lane (`RS-13`; `CI-AND-RELEASE.md` §4.1 step 5). It is never lowered, never
+  skipped, and never satisfied by a filtered suite.
+- The only permitted exclusion is `src/main.rs` (the binary shim). This epic adds no exclusion.
+- Coverage is measured over the workspace with
+  `cargo llvm-cov --branch --locked --workspace --all-targets --ignore-filename-regex '(^|/)src/main\.rs$'
+  --fail-under-lines 90 --fail-under-branches 90` plus the jq count assert in §7.1.
+- The Swift shell is exempt from the Rust floor but its change in `RT28` still passes
+  `swift test --package-path apps/AntonCU` and the 3,000-line gate.
+
+## 5 CI updates
+
+**This epic adds no workflow and no job.** It adds tests and fixtures to the existing pipeline
+(`CI-AND-RELEASE.md` §3.1); the required context stays exactly `Gate success`.
+
+| Change | Where | What it proves |
+|---|---|---|
+| Unit and functional observation tests (`ax02`–`ax11`, `ax13`–`ax18`, `schema` rows, `res04`, `res05`) | `test` job, `macos-15`, default `cargo nextest run` | bounds, depth boundary, renderer bytes, store, lease, alias/catalog, envelopes — no TCC needed, platform faked |
+| Real-platform AX tests (`ax01`, `ax12`, `ax19`) and the 4,000-node scaling case | the integration tier; on a grant-holding host they run in `tcc-integration` on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1, `O-13`) | real AX traversal, real capture cap, real payload layout |
+| Fixture integrity | `scripts/fixtures-verify.sh`, run by the docs/security step (`RT07`) | every fixture hashes to the manifest and the pin |
+| No-skip invariant | the existing gate; asserted again in §7.2 | no `#[ignore]`, no default-profile filter (`CI-AND-RELEASE.md` §1 invariant 6) |
+
+Rules that bind:
+
+- No trigger-level `paths:`/`paths-ignore:` may be added (`CI-AND-RELEASE.md` §1 invariant 3).
+- No step-level `if:` on a gate step; a skipped heavy job is red (§4.3).
+- A TCC-dependent test is never `#[ignore]`d and never silently excluded; the exact `tcc-integration`
+  filter is fixed at `RE4` with the suite (`O-13`). Until it exists, a test that needs the grant fails
+  red on the host that has none — it does not skip.
+- `tcc-integration` is not a required context and is not a `needs:` of `gate`; it is release-blocking
+  and needs no workflow edit from this epic.
+
+## 6 Coding standards
+
+**Read before writing** (read-patterns): `CODINGSTANDARDS-COPYRIGHT.md`, `CODINGSTANDARDS-SIMPLELANG.md`,
+`CODINGSTANDARDS-SIMPLECODE.md`, and `CODINGSTANDARDS-RUST.md` (rules `RS-1`–`RS-24`; `RS-13` is the
+line + branch gate, `RS-14` tests-first, `RS-15` test placement, `RS-16` no skips, `RS-9` test naming).
+
+| Rule | This epic's obligation |
+|---|---|
+| Formatting / lints | `cargo fmt --check`; `cargo clippy --all-targets --locked -- -D warnings`; `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked` |
+| Unsafe | `cu-core` and `cu-service`: `#![forbid(unsafe_code)]`. `cu-macos`: `unsafe` only in the AX FFI boundary, each block with a `// SAFETY:` note and the named FFI justification (`PROJECTPLAN.md` §5.6); never in `cu-core::observe`, never in a signature. |
+| Panics | No `unwrap`, `expect`, `panic!`, `todo!` or `unreachable!` in library code; recoverable failures return typed errors. A malformed input, an unknown tool and an expired lease are all typed, never a panic. |
+| Error types | `cu-core::error` per the taxonomy in `DESIGN.md` §7.1; tool failures carry `error_code` + `error`; permission failures carry the recovery record; `ok`/`verified`/`effect` keep the nil-vs-false rule (`DESIGN.md` §7.2). |
+| Async boundary | There is **no async runtime** (`DESIGN.md` §3.4, §10): threads, channels and a plain cancellation flag. `RS-17` does not apply. A platform callback resolves a channel; it never runs engine code on its own thread. |
+| Clocks | `cu-core::clock` (the monotonic trait) only; no wall clock for a bound, lease or deadline (`ARCHITECTURE.md` §4.4). Tests inject the clock. |
+| Dependencies | Library-first, exact pins, promoted to `[workspace.dependencies]` on first use; `cargo deny check` and `cargo machete` are in the gate. No new dependency for formatting, HTTP, telemetry or async. |
+| Rejected crates / code | An async runtime (tokio and peers — `DESIGN.md` §10); any HTTP-server or telemetry crate (`deny.toml` `[bans]`, RD-7); `std::net::{TcpListener, TcpStream, UdpSocket}` (clippy `disallowed-types`); `NWListener`/`NWConnection` in Swift; a third-party updater. |
+| Test placement and naming | Unit tests in `src/**/tests.rs`; functional/integration/scaling tests under `tests/<category>/main.rs` with the matching nextest profile (`RS-15`). The frozen row names (`ax01_capture_budgets` …) are the gate's identifiers and are used verbatim; every other test follows `test_<unit>_<scenario>_<expected>` (`RS-9`). |
+| Security | No TCP, no loopback listener, no telemetry, no upload (`ARCHITECTURE.md` §7.2); snapshots and leases memory-only; no permission decided in Swift. |
+| Copyright | Every new file carries the project's copyright header per `CODINGSTANDARDS-COPYRIGHT.md`; no unresolved placeholder marker survives into a merged file. |
+
+## 7 Validation required
+
+### 7.1 The shared gate — every task
+
+Copied from `CI-AND-RELEASE.md` §9 (identical to CI; the CI document wins if they differ):
+
+```sh
+#!/bin/sh
+set -eu
+
+# 1-3: lint surface
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+# 4-5: tests + coverage (uses the pinned dated nightly)
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+cargo nextest run --locked
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 --fail-under-branches 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+# 6-8: supply chain + MSRV
+cargo deny check
+cargo machete
+cargo hack check --rust-version --workspace
+
+# 9: Swift shell
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --path apps/AntonCU
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+# App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
+test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+
+# 10-11: docs + generated registry
+bash scripts/check-docs.sh
+node scripts/gen-ui-registry.mjs --check
+```
+
+### 7.2 Epic-exit assertions — RT28 and the PR head
+
+```sh
+# Every fixture this epic needs is present, hashed and pinned (offline).
+scripts/fixtures-verify.sh
+
+# The two Phase-2 entry fixtures are in the manifest under their row paths.
+jq -e '[.fixtures[] | select(.path == "ax/depth-bound.json" or .path == "ax/snapshot-payload-layout.json")] | length == 2' \
+  fixtures/kimicu-0.7.6/manifest.json
+
+# Both crates this epic changes carry tests in the default run.
+cargo nextest list -p cu-macos --locked --message-format json \
+  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+cargo nextest list -p cu-core --locked --message-format json \
+  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+
+# Every ax row test exists in the default run (no filter, no profile selection).
+cargo nextest list --locked > target/nextest-list.txt
+for t in ax01_capture_budgets ax02_depth_bound ax03_truncation_reasons \
+         ax04_attribute_semantics ax05_system_reader_timeout ax06_live_provider_timeout \
+         ax07_render_header ax08_render_flags_bounds_windows ax09_render_node_page \
+         ax10_chromium_flags ax11_snapshot_store_pinning ax12_snapshot_payload_layout \
+         ax13_publish_invalidate ax14_page_lease_order ax15_page_failure_strings \
+         ax16_page_limit_validation ax17_binding_and_page_args ax18_image_mode_publish \
+         ax19_capture_cap_and_extras; do
+  grep -q "$t" target/nextest-list.txt || { echo "FAIL: row test $t is not in the default run"; exit 1; }
+done
+
+# No skipped test anywhere in the crates (CI invariant 6, RS-16).
+if grep -RIn '\[ignore\]' crates/; then
+  echo "FAIL: an #[ignore]d test exists"; exit 1
+fi
+```
+
+All must exit 0.
+
+## 8 Agents used
+
+| Agent | Tasks |
+|---|---|
+| `tdd-rust-writer` | `RT17`, `RT18`, `RT19`, `RT20`, `RT21`, `RT22`, `RT23`, `RT24`, `RT25`, `RT26`, `RT27`, `RT28` |
+| `tdd-swift-writer` | `RT28` — the shell display check only (renders `tree_text` and the stale-page error without interpreting either) |
+
+**Sequential-writer rule.** One writer at a time per compile unit — `cu-core`, `cu-macos`,
+`cu-service`, `apps/AntonCU`. Tasks run in id order (`RT17` → `RT28`) because `RT17` freezes the names
+and schemas every subsequent handler depends on and `RT18`+`RT19` feed the renderer, the store and the paging
+tests. Parallel writing is allowed only across disjoint units, and never on `cu-core` while two tasks
+both edit `cu-core::observe`.
+
+**Owner split.** `.rs` → `tdd-rust-writer`; `.swift` (the `RT28` display check only) →
+`tdd-swift-writer`; `.sh` and `fixtures/` capture scripts (if `RT28` needs one) → `shell-code-writer`;
+`docs/` (the spike record, the parity flips) → the epic owner under `tech-lead-platform` with
+`tech-lead-core`. No task's implementation is written by the epic owner.
+
+**PR fixes.** `pr-fix-rust-writer` (and `pr-fix-swift-writer` for the display check); a review fix does
+not change a task's scope.
+
+## 9 PR & merge
+
+- **Branch.** `topic/re2-observation-plane`, cut from `main`; one PR for the whole epic.
+- **PR body must carry:**
+  1. Every parity row flipped, with its fixture path (`fixtures/kimicu-0.7.6/...`) and its exact gate
+     test selector, quoting the row's `target_tests` cell verbatim.
+  2. Every row deliberately left `unverified`, with the closure task the plan assigns (`U-12`, `U-13`,
+     `U-14` → `RT99`; `U-16` → `RT99`; `U-35` → `RT37`–`RT47`) and the fixture that will decide it.
+  3. Every `OPEN:` decision taken, with the evidence and the contract updated in the same PR (§12).
+  4. The `Gate success` run URL for the PR head.
+  5. No AI attribution of any kind (`global-hard-rules.md`).
+- **Green-check and merge policy.** The required check is exactly `Gate success`; the branch is up to
+  date with `main` before merge (`CI-AND-RELEASE.md` §4.4, §4.5). A skipped, cancelled or failed heavy
+  job is red. Squash-merge, then delete the branch. Never commit to `main`; never merge with a required
+  context missing or "waiting".
+- **Not in this PR.** Any workflow, `deny.toml`, `clippy.toml`, coverage-floor or exclusion change; any
+  version bump (its own PR, never at tag time); any scope beyond `RT17`–`RT28`.
+
+## 10 Deployment steps
+
+**Nothing deploys.** The service is a per-user local process; this epic produces no release artifact and
+touches no release path (`RE9`). "Deployment" here is the order in which the repo artifacts must land so
+the epic's evidence is reproducible:
+
+1. **Fixtures + manifest** — `fixtures/kimicu-0.7.6/ax/*.json` and the `manifest.json` entries, so a
+   green test can never precede its oracle.
+2. **Parity rows** — the row status and rationale update for each fixture, in the same PR as its test.
+3. **Code + tests** — `cu-core`, `cu-macos`, `cu-service` in id order; every test in the default run.
+4. **The `RT28` shell display check** — after the service returns a rendered tree and the stale-page
+   error; the shell adds no logic.
+5. **Docs** — the `RT28` spike/conformance record, and any runbook line whose command this epic
+   changed (`docs/runbooks/local-development.md` §2 build/run commands are unchanged by this epic).
+
+Local verification of the delivered behaviour, from a throwaway state dir
+(`docs/runbooks/local-development.md` §2):
+
+```sh
+cargo build --workspace --locked --target aarch64-apple-darwin
+ANTON_CU_DATA_DIR="$(mktemp -d)" ./target/aarch64-apple-darwin/debug/anton-cu service
+```
+
+The service must start with `Accessibility` granted for its signed identity, and `get_app_state` on a
+synthetic app must return a rendered page, a UUID snapshot id and a page lease. This is a manual check;
+the gate proof is `ax01`–`ax19`.
+
+## 11 Exit criteria
+
+Status 2026-12-11: **Not started** — no `RE2` task has a merged PR; every row below is an obligation
+(`PARITY.md` §Gate summary: the target has no tests at this revision).
+
+The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` §3, Phase 2 Exit):
+
+1. `ax01`–`ax19` are green in the default gate with no filter and no `#[ignore]`; the six
+   fixture-gated rows `U-20`–`U-25` are closed by committed fixtures or the phase is blocked and no
+   input task starts.
+2. The 4,000-node / depth-63 / 2 MiB / 5 s fixture truncates at the documented boundary with
+   `truncated: true [reasons]`.
+3. `readPage` returns all six byte-exact failures in the pinned validation order; an expired lease
+   zeroes and requires a new page.
+4. `list_windows`, `get_window`, `launch_app` and `activate_window` pass their success and refusal
+   fixtures; `launch_app` never raises.
+5. The shell displays a rendered tree and a stale-page error from the service without interpreting
+   either.
+6. Coverage is ≥90% line **and** ≥90% branch with non-zero counts on the workspace; the only exclusion
+   is `src/main.rs`; `Gate success` is green on the PR head.
+7. Every parity row named in §3 reads `match` or `fixed`, each citing its committed fixture and its
+   gate test — except the rows the plan assigns to a downstream closure task (`U-12`, `U-13`, `U-14`,
+   `U-16` → `RT99`; `U-35` → `RT37`–`RT47`), which stay `unverified` with their named fixture and are
+   listed in the PR body. Any other unverified row blocks the phase.
+8. `docs/spikes/` holds the epic's conformance record; `scripts/fixtures-verify.sh` passes offline from a
+   clean checkout; no `BLOCKING:` is open in the PR body.
+
+## 12 Open questions & risks
+
+### Open questions
+
+- `OPEN: Which file paths win where DESIGN.md §3.2 and a PARITY.md target_impl cell differ (for
+  example cu-macos/src/ax.rs vs cu-macos/src/ax/mod.rs, attrs.rs, read.rs, chromium.rs;
+  cu-core/src/tools/<tool>.rs vs a cu-service/src/handlers/<tool>.rs split)? — options: follow the
+  PARITY.md target_impl cell and amend DESIGN.md §3.2 in the same PR, or follow DESIGN.md and update
+  the PARITY.md cells — evidence: DESIGN.md §3.2; PARITY.md §3, §4, §5 target_impl columns.`
+  Owner `tech-lead-core`; fallback: follow the `PARITY.md` cell (the gate reads it), record the chosen
+  layout in the PR body, and update `DESIGN.md` §3.2 in the same PR. Never leave both paths present.
+- `OPEN: Which task owns the Swift tree-display change required by Phase 2 Exit bullet 5? — options:
+  fold it into RT28 (owner split .swift → tdd-swift-writer), or schedule it with the RE6 route work —
+  evidence: PROJECTPLAN.md §3 Phase 2 Exit; every RT17–RT28 bullet names tdd-rust-writer.`
+  Owner `tech-lead-ui`; fallback: `RT28`, as stated in §8, because the phase cannot exit without it and
+  deferral is not a status.
+- `OPEN: Does the RT01 fixture confirm depth 63, or must U-20 become a fixed row against RD-5? —
+  options: 63 per RD-5, or the fixture's value with a new fixed row and a D-entry — evidence:
+  PROJECTPLAN.md §4 RT01 and RT28; PARITY.md U-20, Gap 3, B-7; DESIGN.md Q1.`
+  Owner `tech-lead-platform`; fallback: implement 63 per `RD-5`, and if the fixture disagrees stop with
+  `BLOCKING: RD-5 vs fixtures/kimicu-0.7.6/ax/depth-bound.json — which depth the target ships, because
+  a one-level shift changes node_count and truncation`.
+- **Fixture-verifier filename — settled: the canonical name is `scripts/fixtures-verify.sh`.** `RT07`
+  commits that one path, as `PROJECTPLAN.md` §3 Phase 0 Exit and §4 `RT07`, and `PARITY.md` §Oracle pin
+  and §Capture step 3, all write; every `scripts/*` file carries the `.sh` suffix. Owner
+  `tech-lead-core`; never create both names.
+- `OPEN: Is get_window_state exempt from the approval token (Q14)? — options: require the token by
+  default (current plan), or reproduce the source's observed exemption — evidence: DESIGN.md §6.3 and
+  Q14; PARITY.md U-09; PROJECTPLAN.md §7.3.` Owner `tech-lead-core` / `tech-lead-security`; fallback:
+  require the token until Q14 resolves. `RT27` implements the guard and the adapter only; no approval
+  code is written in this epic.
+- `OPEN: Who captures the U-12, U-13 and U-14 fixtures that RT17 excepts? — options: capture them
+  inside RT17's PR, or leave them unverified for RT99 — evidence: PROJECTPLAN.md §4 RT17 (the three rows
+  are excepted); §4 RT99 re-runs U-01…U-19; PARITY.md §Unverified register.` Owner `tech-lead-core`;
+  fallback: leave each row `unverified` with its named fixture (`tools/list-windows-extra-args.json`,
+  `tools/alias-acceptance.json`, `tools/schema-descriptions.json`) and list it in the PR body; `RT99`
+  re-authors residuals. Never flip one on a guess, and never delete the row.
+
+### Risks
+
+| Risk | Mitigation |
+|---|---|
+| `PR-3` — depth 63/64 and the snapshot payload offsets disagree, so `node_count` and truncation drift (`Gap 3`, `Gap 4`, `B-7`). | `RT01`/`RT02` run before any observation code; `ax02` and `ax12` flip only against their fixtures; a one-level shift is visible in the fixture, never in a comment. |
+| `PR-1` — a row is still `unverified` at the phase Exit and blocks cutover. | `RT28` owns all six `U-20`–`U-25` fixtures; a row that cannot be pinned blocks the phase and no input task starts; the PR body lists every remaining unverified row with its closure task. |
+| `PR-13` — the gate goes green with nothing run. | No `#[ignore]`, no default-profile filter, no step-level `if:`; the non-zero count asserts and the 19-name presence check in §7.2. |
+| `PR-14` — golden-host drift makes AX fixtures unstable. | One golden host (macOS 14, arm64, fixed scaling, synthetic apps), structural goldens rather than pixels, hashed manifest, re-capture on OS change. |
+| The Accessibility grant is missing for the signed capturing identity (spike 04 `ENTRY (RE2)`), so `ax01`/`ax12`/`ax19` cannot run. | Entry check 4 in §2; the grant is obtained once on the golden host before `RT18`; without it the epic stops with the `BLOCKING:` in §11 item 1 rather than shipping a fake. |
+| Gate-order regressions are invisible because only the final error is observed. | `ax14` asserts *which* error wins at each step; `RT26` asserts the first failing stage; one validation function per order, so a reorder changes exactly one test. |
+| The ~40-field `GetAppStateResult` tempts a struct beyond the evidence (`U-16`). | Implement only fields a fixture proves; sub-shapes stay raw/unverified until `fixtures/kimicu-0.7.6/result/get-app-state-subshapes.json` lands (`RT99`); no invented `error_code`. |
+| Two binding implementations drift (one in `RT23`, one in input). | `RT23` exposes one `cu-core` API; `RE4`'s handlers call it; the byte-exact 120-byte string has one constructor and one test. |

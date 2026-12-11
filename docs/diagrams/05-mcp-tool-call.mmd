@@ -1,0 +1,18 @@
+%% 05 - MCP tool call, sequence
+sequenceDiagram
+  autonumber
+  participant A as Agent MCP host
+  participant M as anton-cu mcp front-end
+  participant S as UDS server
+  participant E as Tool engine
+
+  A->>M: JSON-RPC tools/call on stdin, one line
+  M->>M: parse line, resolve tool name and arguments
+  M->>S: hello if this session has no token handshake yet
+  S-->>M: session_id and capabilities
+  M->>S: invoke with a new request_id and a positive deadline
+  S->>E: admitted dispatch
+  E-->>S: typed result and attachments
+  S-->>M: response envelope
+  M-->>A: JSON-RPC result on stdout, one line
+  Note over M,A: EOF on stdin exits the front-end, the service keeps running

@@ -6,13 +6,28 @@ click, type, scroll, drag, paste, and record/replay actions — through a small 
 control surfaces.
 
 This document is the implementation design for Anton-cu. It describes the processes, trust
-boundaries, control surfaces, tool pipeline, observation and input model, recording, the optional
-browser bridge, and the update path, at a level detailed enough to build the system. It is not a
-description of the original proprietary implementation; that evidence is kept separately as
-provenance (Appendix A).
+boundaries, control surfaces, tool pipeline, observation and input model, recording, and the
+update path, at a level detailed enough to build the system. The original's browser bridge is
+**excluded** (RD-10); only its `Browser bridge` panel route survives, as a presentation-only
+seam. This is not a description of the original proprietary implementation; that evidence is kept
+separately as provenance (Appendix A).
 
 **Platform:** macOS 14+ is the first implementation. Windows and Linux are planned but later;
 all OS-specific behaviour is isolated behind the platform layer described in §1.3.
+
+## Companion documents
+
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — the target architecture, the crate graph and the RD
+  register (RD-1…RD-11). Where this narrative and the register differ, the register wins.
+- [`DESIGN.md`](DESIGN.md) — implementation design: port strategy, concurrency, the frozen data
+  contract, errors, tests and the rejected alternatives.
+- [`PARITY.md`](PARITY.md) — the cutover gate: one matrix per surface, with the divergence and
+  unverified registers.
+- [`CI-AND-RELEASE.md`](CI-AND-RELEASE.md) — gate policy, the release pipeline and rollback.
+- [`source-inventory.md`](source-inventory.md) — the evidence fact base for the original
+  implementation.
+- [`../mockups/README.md`](../mockups/README.md) — the nine panel routes, their states and the
+  frozen test ids.
 
 ---
 
@@ -23,15 +38,15 @@ These rules outrank every feature, convenience, and integration in this document
 1. **Local only.** Anton-cu has no telemetry, analytics, crash reporting, event upload, or
    "usage improvement" channel. Nothing about the user, the machine, the apps, the screen, or the
    agent's actions leaves the machine.
-2. **No listener beyond loopback.** The service, the browser bridge, and every future component
-   bind to loopback only. There is no LAN mode, no wildcard bind, no remote client, no relay.
+2. **No listener beyond loopback.** The service and every future component bind to loopback only.
+   There is no LAN mode, no wildcard bind, no remote client, no relay.
 3. **No cloud dependency.** There is no account, no vendor service, no remote agent gateway, and
    no cloud-stored state. The app must work with the network disconnected.
 4. **Security is a first-class requirement.** Anything that allows access beyond the local system
    is forbidden. A feature that cannot be built within the local trust boundary is not built.
 5. **The only network egress is a user-initiated download** of published release assets from
    GitHub for installation or update. It carries no user data, runs only when the user asks, and
-   is verified before use (§10, §11).
+   is verified before use (§11).
 6. **Recording is opt-in, visible, and local.** Capture never starts silently, the user can stop
    it at any time, and recordings are stored only on the machine.
 7. **No hidden background network.** There is no periodic phone-home, no update poll, no remote
@@ -64,11 +79,14 @@ One product, several roles:
 
 - a **menu-bar app** (`LSUIElement`, no Dock icon) that owns onboarding, permissions, the control
   panel, status, and the update UI;
-- a per-user **service daemon** (`anton-cu service`) that owns the tool engine and accepts local
-  client connections;
-- **front-ends** — an MCP stdio server and optional local agents — that speak to the service over
-  XPC or the Unix-domain socket;
-- an optional **browser bridge** (extension + local bridge daemon) for browser automation.
+- a per-user **service daemon** (`anton-cu service`) that owns the tool engine and accepts
+  authenticated local clients on one Unix-domain socket;
+- **front-ends** — an MCP stdio server and local agents — that are `ANTON-CU-UDS-1` clients of the
+  service; the menu-bar app is one too (RD-2).
+
+The original's browser **bridge** — extension plus local bridge daemon — is **not** shipped
+(RD-10). It is excluded, not deferred: there is no extension, no daemon, no installer and no
+relay. Only the `Browser bridge` panel route is carried over, as a presentation-only seam (§10).
 
 The menu-bar app is the user's control surface. It is also the only place where the user grants
 desktop access and permissions.
@@ -90,13 +108,12 @@ front-end — is shared Rust. No platform-specific type leaks into the core API.
 ### 1.4 Component map
 
 ```
-                    ┌──────────────────── Anton-cu.app ────────────────────┐
+                    ┌──────────────────── AntonCU.app ─────────────────────┐
                     │  menu-bar app (panel, onboarding, permissions,       │
-                    │  status, update UI)  ───────────────XPC─────────────┐│
+                    │  status, update UI)  ───────────────UDS─────────────┐│
                     │        │ registers launch agent                     ││
                     │        ▼                                            ││
                     │  anton-cu service (per-user daemon) ◀───────────────┘│
-                    │        ├── XPC  (code-signing-validated clients)     │
                     │        ├── UDS  (same-user + token + peer check)     │
                     │        └── tool engine                               │
                     │              ├── accessibility observation           │
@@ -106,14 +123,17 @@ front-end — is shared Rust. No platform-specific type leaks into the core API.
                     │                                                      │
                     │  MCP stdio front-end (separate invocation)           │
                     └──────────────────────────────────────────────────────┘
-                         │                                   │
-              local agents / IDEs / CLIs        optional browser bridge
-                                                (extension + loopback daemon)
+                         │
+              local agents / IDEs / CLIs
 ```
 
 The MCP stdio server is a separate invocation of the same binary. It speaks JSON-RPC to an
-agent's MCP host on stdin/stdout and acts as an **XPC client** of the service. A local agent may
-instead speak the Unix-socket protocol directly.
+agent's MCP host on stdin/stdout and acts as a **UDS client** of the service. The app UI, the MCP
+front-end and local agents all use the one control plane, `ANTON-CU-UDS-1`; there is no second
+transport (RD-2).
+
+The original's browser bridge — extension plus loopback daemon — is excluded (RD-10), so no
+bridge component appears in this map.
 
 ---
 
@@ -123,27 +143,28 @@ Everything is local. The trust boundary is the machine and the user's TCC grants
 
 | Actor | Role | Trust |
 |---|---|---|
-| Local user | Grants permissions, toggles desktop access, starts/stops recording, installs the bridge | The authority |
+| Local user | Grants permissions, toggles desktop access, starts/stops recording | The authority |
 | macOS TCC | Accessibility, Screen Recording, Input Monitoring | OS-enforced |
 | Menu-bar app | UI, onboarding, permissions, control panel, update UI | Signed Anton-cu app |
-| `anton-cu service` | Tool engine, IPC servers, recording control | Signed Anton-cu app; launched by the app/launchd; same user |
-| XPC client | App UI and MCP stdio front-end | Code-signing validated against Anton-cu's designated requirement |
-| UDS client | Local agents and scripts | Same-user socket + token; peer signature validated when available |
-| MCP stdio child | An agent's MCP host front-end | Parent process; XPC to the service |
-| Browser bridge + extension | Optional browser automation | Loopback only; authenticated local API; user-installed |
+| `anton-cu service` | Tool engine, the UDS server, recording control | Signed Anton-cu app; launched by the per-user agent; same user |
+| UDS client | App UI, MCP stdio front-end, local agents and scripts | Same-user socket + `0600` token in constant-time compare + peer audit token validated against Anton-cu's designated requirement |
+| MCP stdio child | An agent's MCP host front-end | Parent process; UDS to the service |
 
-**Two trust postures:**
+**One plane, two authorization tiers:**
 
-- **XPC is the trusted channel.** Peers are validated with the code-signing APIs against
-  Anton-cu's own team/designated requirement. Only signed Anton-cu-family clients (the app UI and
-  the MCP front-end) connect.
-- **UDS is the local-agent channel.** The gate is the same-user socket (mode `0600`) plus the
-  shared runtime token (mode `0600`). Peer code-signature validation is attempted and, when the
-  peer is signed, must match the allowed identity; an unsigned same-user client is rejected by
-  default and can only be admitted by an explicit, off-by-default developer override.
+- **The channel is `ANTON-CU-UDS-1`.** Every client — the app UI, the MCP front-end and local
+  agents — connects to the same `0600` Unix socket. The gate is the same-user peer, the shared
+  `0600` runtime token compared in constant time, and the 32-byte peer audit token validated with
+  the code-signing APIs against Anton-cu's own team and designated requirement. An unsigned
+  same-user client is rejected by default and can only be admitted by an explicit, off-by-default
+  developer override (RD-2).
+- **The tiers differ by peer identity.** The 18 tools are available to any admitted peer; status,
+  permission, desktop-access, recording and update operations are `admin` messages accepted only
+  from peers matching the Anton-cu app identity (RD-4A). A local agent admitted for tools cannot
+  toggle desktop access, start a recording or drive an update.
 
-There are **no remote actors**. The browser bridge is a local component; it does not relay to a
-cloud service.
+There are **no remote actors**. The original's browser bridge is excluded (RD-10), so it adds no
+actor, no channel and no trust boundary to this system.
 
 ---
 
@@ -155,7 +176,6 @@ cloud service.
 |---|---|
 | Bundle id | `io.github.mbuckaway.anton-cu` |
 | Launch agent label | `io.github.mbuckaway.anton-cu.service` |
-| Mach services | `AntonCU.ServiceXPC`, `AntonCU.RRServiceXPC` |
 | State directory | `~/Library/Application Support/AntonCU/` |
 | Runtime socket | `…/AntonCU/runtime.sock` |
 | Runtime token | `…/AntonCU/runtime.token` |
@@ -173,12 +193,12 @@ same separation and permissions.
 The app registers a per-user launch agent:
 
 - `ProgramArguments = [anton-cu, service]`
-- `MachServices = { AntonCU.ServiceXPC = true, AntonCU.RRServiceXPC = true }`
-- `RunAtLoad = false`
+- `RunAtLoad = true`
 - `ProcessType = Interactive` — input timing depends on the priority tier.
 
-The service starts on demand for XPC connections. A UDS-only client depends on an already-running
-daemon, so the socket has its own health loop.
+The service starts at login and is restarted after an abnormal exit (RD-2A). There is no on-demand
+start: launchd socket activation is not used, so the service binds `runtime.sock` itself and the
+socket keeps its own 15 s health loop, watchdog and rebind backoff.
 
 ### 3.3 State and lifecycle
 
@@ -188,29 +208,23 @@ daemon, so the socket has its own health loop.
   or is replaced, and drops clients whose sends stall (about two seconds).
 - Desktop access is a JSON setting; enabling computer use writes a `computer-use` entry under an
   exclusive file lock.
-- The app registers the agent on first run. The daemon starts on demand. An update stops the
-  service, replaces the bundle, and restarts it (§11).
+- The app registers the agent on first run. The daemon starts at login and stays resident. An
+  update stops the service, replaces the bundle, and restarts it (§11).
 - No TCP listener exists. The only socket is the per-user UDS.
 
 ---
 
 ## 4. Control surfaces
 
-### 4.1 XPC (trusted)
+### 4.1 XPC — removed (RD-2)
 
-Two Mach services: `AntonCU.ServiceXPC` and `AntonCU.RRServiceXPC`. On accept, the daemon
-resolves the peer pid and validates its code signature (team + designated requirement).
-Untrusted peers are rejected and never resumed.
-
-The exported handler exposes, in broad terms:
-
-- two **perform** entry points — tool-only, and tool-plus-context with caller identity,
-  observation context, optional recording task, and deadline;
-- a **permission / recording** group (probe, ensure, recording capabilities/request/status);
-- **cursor** show/hide; and
-- **runtime-socket** status.
-
-The context variant is the modern entry point; the tool-only variant is the legacy shape.
+XPC and Mach services are not part of Anton-cu. The original's two Mach services
+(`AntonCU.ServiceXPC`, `AntonCU.RRServiceXPC`) and their exported handler are deliberately not
+ported: a second transport would mean a second peer model, a second lifecycle and a second test
+surface behind the same engine, and a Rust service has no NSXPC. The operations that still need a
+route — permissions, recording control, runtime status, and the context-bearing entry point —
+survive as versioned `admin` messages and `invoke` on the UDS plane (RD-4A). **§4.2 is the single
+control plane.**
 
 ### 4.2 Unix-domain socket (agent runtime)
 
@@ -259,8 +273,8 @@ Unix socket.
 
 A separate invocation of the binary runs an MCP stdio server: JSON-RPC 2.0, **line-delimited**
 (one request per line, one response line out), with a bounded observation-state tracker; EOF
-exits. It is a thin **XPC client** of the service, so an agent's MCP host reaches the tool engine
-through it without touching the UDS.
+exits. It is a thin **UDS client** of the service (RD-4): it does not link the engine, so an agent's
+MCP host reaches the tool engine through a separate process over `ANTON-CU-UDS-1`.
 
 Anton-cu does not bundle a vendor agent kernel. A third-party agent connects through the MCP
 front-end or speaks `ANTON-CU-UDS-1` directly. The MCP surface contains the same 18 tools as the
@@ -270,27 +284,28 @@ UDS surface.
 
 The app is an `LSUIElement` accessory: no Dock icon, one menu-bar status item. **Clicking the
 status item opens the control panel; there is no separate dropdown menu** — the panel *is* the
-menu. The daemon can also open the panel (or jump to the browser-use page) through a local
+menu. The daemon can also open the panel (or jump to the `Browser bridge` route) through a local
 notification, and a tool call can request it.
 
 The panel is a compact, translucent, self-sizing window with a route stack and a back button:
 
 - **Dashboard** — two module rows, each with an icon, subtitle, live status, and a switch:
-  **Computer apps** and **Browser connection**. Below them: **Automatic connection** (detected
+  **Computer apps** and **Browser bridge**. Below them: **Automatic connection** (detected
   local agents, connect toggles), a **Permissions required** row with a "Grant permissions"
   action, and a version footer with update state. A settings gear opens settings.
 - **Computer apps** — the desktop-access toggle, a warning that turning it off blocks new
   requests but lets an in-progress operation finish safely, and Accessibility/Screen Recording
   status rows.
-- **Browser connection** — install/connect/verify/pin states, extension status, and an advanced
-  section for the local service address (§10).
+- **Browser bridge** — the presentation-only route: static state copy and loopback help text.
+  There is no install, download, status poll, WebSocket or network call (§10, RD-10).
 - **Agent connection** — detected agents, per-agent connect switches, and a copyable MCP setup
-  block. States: detecting, installed, enabled (restart the agent), failed, no agents.
+  block. States: `Detected` / `None`, with per-agent `enabled` / `installed`; there is no
+  detecting or failed state.
 - **Permissions onboarding** — a separate floating card, not a route (§4.5).
 - **Settings / About** — version, user-initiated update check, provenance/licenses.
 - **Security posture** — a read-only view of the local-only guarantees (loopback-only, no
-  telemetry, no cloud, permission state, bridge authentication). This screen is an Anton-cu
-  addition; the original UI has no equivalent.
+  telemetry, no cloud, permission state). This screen is an Anton-cu addition; the original UI
+  has no equivalent.
 
 The panel is a design surface, not a fixed asset: each route supplies its own height. The
 screen inventory, states, test ids, and visual references are in
@@ -328,7 +343,7 @@ All client surfaces converge on one engine:
 
 ```
 request
-  │  (MCP stdio / UDS invoke / XPC perform)
+  │  (MCP stdio front-end / UDS invoke)
   ▼
 context entry            parse args + caller context, build cancellation token + deadline
   ▼
@@ -460,15 +475,16 @@ attachment shape do not change.
 
 Recording is an **opt-in, visible, local** feature. It never starts without consent.
 
-- **Control surface:** start/stop/status are exposed through the record/replay XPC methods and a
-  record/replay MCP front-end whose `elicitation/create` asks for consent. The UDS handshake can
-  attach a `recording_task_id` to a session so tool activity is attributed to a recording. The
-  recording HUD is the user's stop/discard control.
+- **Control surface:** start/stop/status are exposed as the `recording.*` `admin` ops on the UDS
+  plane (RD-4A, app-identity peers only) and through a record/replay MCP front-end whose
+  `elicitation/create` asks for consent. The UDS handshake can attach a `recording_task_id` to a
+  session so tool activity is attributed to a recording. The recording HUD is the user's
+  stop/discard control.
 - **Pipeline:** capture sources emit normalised events; a normaliser/projector turns them into a
   canonical stream; a redactor and a filter decide record / exclude / redact / suppress.
-- **Capture sources:** a global/pid event tap (mouse, keys, scrolling), an accessibility observer
-  with tree diffs, and a browser capture source that polls the local bridge for richer page
-  events when the bridge is connected.
+- **Capture sources:** a global/pid event tap (mouse, keys, scrolling) and an accessibility
+  observer with tree diffs. There is no browser-bridge capture source: the bridge is excluded
+  (RD-10), so no browser page events are collected.
 - **Filtering:** excluded apps, excluded/blocked URL domains, private-browsing exclusion, and the
   recorder's own pid. It also classifies the target surface (external browser, native app, HTTP
   page) and suppresses events that fail identity/evidence checks.
@@ -488,68 +504,39 @@ filters above.
 
 ---
 
-## 10. Browser bridge installation
+## 10. Browser bridge — excluded (RD-10)
 
-The browser bridge is an **optional** component that lets an agent automate Chrome or Edge. It
-has two parts: a browser **extension** and a local **bridge daemon**. Both are distributed as
-release assets of this repository; neither is fetched from a store or a vendor content network.
+The original ships a browser bridge: an MV3 extension plus a local Go relay daemon. Anton-cu
+**excludes** it entirely — no extension bundle, no relay daemon, no store or CDN installer, no
+WebSocket relay, no cloud side panel. This is a decision, not a deferral (RD-10). Evidence for
+the original is kept in [`KIMI-WEBBRIDGE-EXTENSION.md`](KIMI-WEBBRIDGE-EXTENSION.md) and
+[`KIMI-WEBBRIDGE-DAEMON.md`](KIMI-WEBBRIDGE-DAEMON.md); those documents describe the original
+system only.
 
-Runtime behaviour, the extension's permissions, the local API, and the message flow are
-documented in [`KIMI-WEBBRIDGE-EXTENSION.md`](KIMI-WEBBRIDGE-EXTENSION.md) and
-[`KIMI-WEBBRIDGE-DAEMON.md`](KIMI-WEBBRIDGE-DAEMON.md). This section defines only Anton-cu's
-installation and trust contract.
+### 10.1 Nothing is distributed
 
-### 10.1 Distribution
+There are no bridge release assets. The app's release assets are the app itself (§11); a bridge
+daemon or extension is not built, not published, and not downloaded or verified. The bridge is
+excluded; the route is a static seam.
 
-- Release assets are published on GitHub Releases in this repository:
-  `https://github.com/mbuckaway/anton-cu/releases`.
-- Each release publishes a `SHA256SUMS` file and a signature (or a signed release attestation).
-  The installer verifies both before using an asset.
-- The app, the bridge daemon, and the extension carry compatible version numbers. A release pins
-  the trio; a mismatch is refused with a clear message and no partial install.
-- There is **no** store listing, no vendor CDN, no background auto-update, and no
-  vendor-controlled extension identity. The extension uses a manifest key committed to this
-  repository, so its identity is stable and reproducible.
+### 10.2 The `Browser bridge` route is a static seam
 
-### 10.2 Install flow
+The one survivor is the `Browser bridge` panel route (route `04-browser-bridge`, frozen title
+`Browser bridge`). It is **presentation only**:
 
-Triggers: `anton-cu install-extension` (CLI), `anton-cu install`, and the control panel's
-"Browser connection" row.
+- it renders layout, state copy, security copy and the frozen test ids;
+- it performs no install, no download, no status poll, no WebSocket and no network call;
+- it shows the loopback text as copy, not as a live service address;
+- it holds no bridge credential and starts no process.
 
-1. **Short-circuit:** if the extension is installed and connected, stop (unless an override forces
-   a reinstall).
-2. If Chrome and Edge are both absent, report that and stop.
-3. **Choose a browser** (Chrome or Edge on macOS).
-4. **Download and verify** the release assets for the chosen platform; reject a checksum or
-   signature mismatch.
-5. **Install locally:** load the unpacked extension by driving the browser's own extensions page
-   (enable developer mode, "Load unpacked", choose the verified package path, confirm, reload).
-   The installer drives the browser through Anton-cu's own computer-use tool router — it is a
-   scripted local desktop operation, not a special-case automation API.
-6. **Verify:** poll the bridge daemon's local status endpoint (running, extension connected,
-   versions) **and** cross-check the browser profile's installed-extension record. A running
-   daemon alone is not proof.
-7. **Enable and optionally pin** the extension. Pinning is reported as pinned / unpinned /
-   unconfirmed; an unconfirmed pin is not presented as success.
+Its four states (`not-installed`, `verifying`, `connected`, `failed`), test ids and copy are
+specified in [`../mockups/README.md`](../mockups/README.md).
 
-### 10.3 Local security contract
+### 10.3 Non-goals
 
-- The bridge daemon binds to **loopback only**. There is no wildcard bind option and no LAN mode.
-- Its local API requires a per-install authentication token (stored `0600`), in addition to an
-  `Origin` / `Sec-Fetch-Site` check that rejects cross-site browser requests. Authentication is
-  required, not optional.
-- The extension and daemon exchange only local messages. There is no remote side panel, no cloud
-  agent gateway, and no telemetry.
-- Installing or updating the bridge is a user action. The app never enables it silently.
-
-### 10.4 Non-goals
-
-The following are explicitly out of scope and must not be added:
-
-- a store-distributed extension or a vendor-hosted extension update;
-- a cloud side panel, remote agent gateway, or account-backed browser session;
-- a bridge that listens on a non-loopback interface;
-- automatic installation or reinstallation without the user's action.
+These remain out of scope and must not be added: a store-distributed or vendor-hosted extension,
+a cloud side panel or account-backed browser session, a local relay that listens beyond loopback,
+and any automatic bridge installation.
 
 ---
 
@@ -557,8 +544,9 @@ The following are explicitly out of scope and must not be added:
 
 There is no background updater. Updates are user-initiated.
 
-1. **Check:** the user asks the app to check for updates. The app may query the GitHub Releases
-   API for this repository. It does not send machine, user, or usage data.
+1. **Check:** the user asks the app to check for updates. The app may make the one egress the
+   design allows (RD-7): an HTTPS query to the GitHub Releases API for this repository. The query
+   is user-initiated, has no background schedule, and sends no machine, user, or usage data.
 2. **Download and verify:** the release bundle and its `SHA256SUMS`/signature are downloaded and
    verified. A checksum or signature mismatch aborts the update.
 3. **Stage:** the new bundle is assembled in a temporary directory and its identity/signature is
@@ -579,16 +567,17 @@ The app never polls for updates in the background and never performs an unattend
 | Component | Language | Role |
 |---|---|---|
 | `anton-cu` app + service | Rust + platform layer | menu-bar UI, onboarding, permissions, tool engine, IPC, recording control |
-| MCP stdio front-end | Rust | JSON-RPC over stdio; XPC client of the service |
-| browser bridge daemon | Rust (or a small local service) | loopback relay between local agents and the extension |
-| browser extension | TypeScript (MV3) | browser automation; local-only messaging |
+| MCP stdio front-end | Rust | JSON-RPC over stdio; UDS client of the service |
 
-**Composition:** an agent connects to a **front-end** — the MCP stdio server (JSON-RPC over XPC)
+There is no browser-bridge daemon and no browser extension: the bridge is excluded (RD-10), and
+only the `Browser bridge` panel route is carried, presentation only (§10).
+
+**Composition:** an agent connects to a **front-end** — the MCP stdio server, itself a UDS client —
 or speaks `ANTON-CU-UDS-1` directly. The front-end turns agent intent into tool calls; the
 service executes them, observed through the accessibility tree/screenshots and acted on with
-background input. Browser tasks can route through the optional bridge to the extension.
+background input.
 
-The design keeps the **capability in the service/bridge** and the **orchestration in the
+The design keeps the **capability in the service** and the **orchestration in the
 agent/front-end** layers. Anton-cu does not bundle a vendor agent kernel; agents bring their
 own runtime.
 
@@ -605,55 +594,55 @@ following are design requirements, not aspirations.
 - **Network:** loopback only; no wildcard binds; no LAN discovery; no remote clients; no cloud
   endpoints; no telemetry, analytics, or crash reporting. The only egress is a user-initiated,
   verified GitHub Release download.
-- **Channels:** XPC peers are code-signing validated against Anton-cu's designated requirement;
-  UDS peers are same-user with a `0600` token, and signed peers must match the allowed identity.
-  Unsigned same-user clients are rejected by default.
+- **Channels:** one `ANTON-CU-UDS-1` control plane on a `0600` Unix socket. Peers must be the
+  same user; the `0600` runtime token is compared in constant time; and the 32-byte peer audit
+  token is validated with the code-signing APIs against Anton-cu's team and designated
+  requirement. Unsigned same-user clients are rejected by default, and the developer override is
+  off by default and absent from release builds (RD-2). No Mach service exists.
 - **Permissions:** Accessibility, Screen Recording, and (where needed) Input Monitoring are
   TCC-granted. The app explains each one, guides the user, and never bypasses TCC.
 - **Capability:** input is posted to a target pid (no global events); observation and screenshots
   are bounded; stale references are rejected before input; a screenshot without permission fails
   immediately and does not prompt behind the user's back.
 - **Recording:** opt-in, visibly active, stoppable, filtered, stored locally, never uploaded.
-- **Browser bridge:** loopback only; authenticated local API; no wildcard bind; no remote side
-  panel; user-installed and user-updated.
-- **Supply chain:** release assets are checksum- and signature-verified; the extension has a
-  committed manifest key; the update path keeps a backup and rolls back on failure.
+- **Browser bridge:** excluded (RD-10). No extension, daemon, installer or relay exists, so the
+  bridge adds no attack surface; the `Browser bridge` panel route is presentation only.
+- **Supply chain:** the app's release assets are checksum- and signature-verified; the update path
+  keeps a backup and rolls back on failure.
 - **Least privilege:** the service runs as the user, not root; the launch agent is per-user; no
   privileged helper is installed.
 - **Failure posture:** when a permission, token, or verification check fails, the operation is
   refused with a typed error. The system does not fall back to a less safe path.
 
-Threats considered: an untrusted local process connecting to the socket, a malicious web page
-reaching the bridge, a prompt-injected agent attempting a destructive action, token theft from
-the state directory, and a tampered update. The mitigations above are the design response.
+Threats considered: an untrusted local process connecting to the socket, a prompt-injected agent
+attempting a destructive action, token theft from the state directory, and a tampered update. The
+mitigations above are the design response.
 
 ---
 
 ## 14. Flow walkthroughs
 
-**A tool call (MCP).** Agent MCP host → MCP stdio front-end → XPC `perform` with context →
-router/admission/dispatch → handler → typed result. Failure paths: an untrusted XPC peer is
-rejected at connect; a stale snapshot is refused before input; a deadline or cancellation returns
-a typed failure.
+**A tool call (MCP).** Agent MCP host → MCP stdio front-end → UDS `invoke` with context →
+router/admission/dispatch → handler → typed result. Failure paths: a peer that fails the `hello`
+gate is rejected before any request; a stale snapshot is refused before input; a deadline or
+cancellation returns a typed failure.
 
 **A tool call (UDS).** A local agent sends `hello` with the token, then `invoke` with a session,
 tool, args, and a positive deadline → the runtime resolves the tool, enqueues it, and replies
 with the result and optional attachments. Failure paths: `unauthorized`, duplicate request id,
-`approval_required` when policy demands it, `deadline_exceeded`, and `no_extension_connected` for
-browser tasks.
+`approval_required` when policy demands it, and `deadline_exceeded`.
 
 **Observe → act → verify.** `get_app_state` returns a rendered tree plus a snapshot id; a
 `click`/`type_text`/`set_value` references that snapshot and is verified by readback or
 postcondition; a snapshot whose page lease expired (60 s) is refused as stale.
 
 **A recording session.** The user (or a consented MCP request) starts recording → event tap +
-accessibility observer (+ browser source) feed the pipeline → filters decide
-record/redact/suppress → events and a session record are written locally → the HUD shows elapsed
-time → Stop finalises the session; Discard confirms and deletes it.
+accessibility observer feed the pipeline → filters decide record/redact/suppress → events and a
+session record are written locally → the HUD shows elapsed time → Stop finalises the session;
+Discard confirms and deletes it.
 
-**Installing the browser bridge.** The user clicks "Browser connection" → choose Chrome/Edge →
-download and verify the release assets → load the unpacked extension locally → verify daemon
-status + browser profile → enable/pin. No store, no CDN, no remote service.
+**The browser bridge.** There is none (RD-10). Opening the `Browser bridge` route shows static
+state and help copy; nothing is installed, downloaded, started or polled.
 
 **Updating the app.** The user asks to check → GitHub Releases query → download and verify →
 stage → stop the service, apply with backup/recovery journal, restart the launch agent → roll
@@ -666,15 +655,17 @@ back on failure.
 These are mandatory for Anton-cu; they are the parts that make the design work.
 
 1. **Preserve the separation:** UI/app state, a service that owns the tool engine, and thin
-   front-ends (MCP over XPC, UDS for local agents). The service owns correctness and permissions.
+   front-ends (the MCP stdio server is a UDS client; local agents speak UDS directly). The service
+   owns correctness and permissions.
 2. **Keep the observation model:** snapshot id + index + screenshot id, with a page-lease TTL and
    pinning. Do not collapse it into bare coordinates.
 3. **Keep input background and cursor-safe:** post to the target pid; verify effects; never move
    the real cursor.
 4. **Keep the typed result contract:** success/verified/effect/verification-required plus stable
    error codes. Agents depend on it.
-5. **Authenticate and isolate the browser bridge:** loopback only, per-install token, no wildcard
-   bind. The bridge is optional and user-installed.
+5. **Keep the browser bridge excluded (RD-10):** no extension, daemon, installer or relay. The
+   `Browser bridge` panel route is a presentation-only seam and must stay free of install, poll,
+   WebSocket and network code.
 6. **Make recording opt-in and visible:** explicit consent, a stop/discard HUD, redaction and
    exclusion filters, local-only storage.
 7. **Be explicit about permissions:** Accessibility, Screen Recording, and Input Monitoring are
@@ -702,8 +693,26 @@ and is **not** part of Anton-cu: §0 and §13 forbid it. The original's browser 
 distribution/telemetry model are documented in
 [`KIMI-WEBBRIDGE-EXTENSION.md`](KIMI-WEBBRIDGE-EXTENSION.md) and
 [`KIMI-WEBBRIDGE-DAEMON.md`](KIMI-WEBBRIDGE-DAEMON.md); those documents describe the original
-system and are kept as provenance.
+system only, and Anton-cu excludes the bridge (RD-10).
 
 Anton-cu is a clean-room design. It reuses the *architecture and behaviour* needed to recreate a
 compatible capability, not the original's proprietary code, branding, cloud services, or
 telemetry.
+
+**Where the target deliberately diverges from the original.** The original is the behavioural
+reference, not the target contract. Divergences are recorded decisions in `ARCHITECTURE.md` §1.1:
+
+- **XPC and Mach services (RD-2).** The original's trusted channel (`AntonCU.ServiceXPC`,
+  `AntonCU.RRServiceXPC`) is not ported. Anton-cu has one authenticated local control plane,
+  `ANTON-CU-UDS-1`, and its XPC-only operations become the versioned `admin` tier (RD-4A).
+- **Bundle and launch identifiers (RD-11).** Bundle `io.github.mbuckaway.anton-cu`, launch label
+  `io.github.mbuckaway.anton-cu.service`, protocol `ANTON-CU-UDS-1`, environment prefix
+  `ANTON_CU_`; no identifier, state directory, socket or token is shared with the original.
+- **No telemetry (RD-7).** The original's default-on telemetry stacks are excluded entirely; there
+  is no opt-out to design because the channel does not exist.
+- **Browser bridge excluded (RD-10).** The original's extension, local relay daemon and store/CDN
+  installer are not ported. Only the `Browser bridge` panel route remains, presentation only.
+- **arm64-only Developer ID distribution (RD-9).** GitHub Releases only; arm64 only; a Developer ID
+  Application certificate with hardened runtime and notarization; no `.pkg`, no Installer
+  certificate, no privileged helper, no Sparkle or background updater; updates are user-initiated
+  and verified (checksum and minisign) before use.

@@ -7,10 +7,11 @@ deliberately stays at the design level: no addresses, no decompiled listing. The
 reconstructed by static analysis of the shipped daemon (v2.0.41, Go, proprietary); the goal here
 is to make the design reproducible, not to mirror the binary.
 
-> This document describes the **original** daemon, including its CDN update path and telemetry.
-> Anton-cu does not use either. Its browser bridge is loopback-only, authenticated, and installed
-> and updated only from GitHub Releases; see
-> [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md) §10–§11.
+> **Scope.** This document describes the **original Kimi system only** — the shipped
+> `kimi-webbridge` daemon, its CDN update path and its telemetry. Anton-cu **excludes** the
+> browser bridge entirely (RD-10): there is no daemon, no extension, no installer and no relay.
+> Only the `Browser bridge` panel route is in scope, as a presentation-only seam; see
+> [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md) §10.
 
 ---
 
