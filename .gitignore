@@ -4,6 +4,11 @@ docs/re/
 # REA vendor clone
 vendor/
 
+# Mockup build output and browser-capture scratch
+mockups/node_modules/
+mockups/dist/
+.playwright-cli/
+
 # macOS / editor noise
 .DS_Store
 *.log

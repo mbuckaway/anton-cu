@@ -1,0 +1,77 @@
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef0f3;
+  --desktop-a: #dde5ea;
+  --desktop-b: #c7d3da;
+  --surface: #ffffff;
+  --surface-2: #f6f7f9;
+  --glass: rgba(255, 255, 255, 0.84);
+  --glass-border: rgba(20, 24, 31, 0.1);
+  --text: #15181d;
+  --text-2: #5a616b;
+  --text-3: #8b929c;
+  --text-4: #aeb4bd;
+  --separator: #e4e7ec;
+  --fill-1: #eceff3;
+  --fill-2: #e2e6eb;
+  --primary: #1f6f5c;
+  --primary-hover: #195c4c;
+  --primary-active: #144a3e;
+  --primary-contrast: #ffffff;
+  --primary-soft: #e3f2ed;
+  --positive: #2f7d4f;
+  --positive-soft: #e5f3ea;
+  --danger: #b4402f;
+  --danger-soft: #f8e8e5;
+  --warning: #a4691a;
+  --warning-soft: #fbf0dc;
+  --focus: #2b6fd6;
+  --shadow-panel: 0 18px 50px rgba(15, 20, 28, 0.18), 0 2px 8px rgba(15, 20, 28, 0.1);
+  --shadow-soft: 0 6px 18px rgba(15, 20, 28, 0.1);
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+  --space-3xl: 40px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1216;
+  --desktop-a: #141a20;
+  --desktop-b: #0a0d11;
+  --surface: #1b1f26;
+  --surface-2: #22272f;
+  --glass: rgba(27, 31, 38, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --text: #f1f3f5;
+  --text-2: #a8afb9;
+  --text-3: #7d8590;
+  --text-4: #5f6670;
+  --separator: #2c323b;
+  --fill-1: #252b34;
+  --fill-2: #2e353f;
+  --primary: #5cc0a0;
+  --primary-hover: #74cfb2;
+  --primary-active: #8adcc2;
+  --primary-contrast: #0c1a15;
+  --primary-soft: #17352c;
+  --positive: #6ccb92;
+  --positive-soft: #173226;
+  --danger: #ec8a76;
+  --danger-soft: #3a1d18;
+  --warning: #e3b25e;
+  --warning-soft: #3a2a14;
+  --focus: #7db8ff;
+  --shadow-panel: 0 22px 60px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.35);
+  --shadow-soft: 0 8px 22px rgba(0, 0, 0, 0.35);
+}

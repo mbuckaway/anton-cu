@@ -1,0 +1,144 @@
+# Anton-cu UI mockups
+
+React 19 + TypeScript + Vite mockups for the Anton-cu control surface. They are **design review
+artifacts**, not production UI code: the product is a Rust app, and these screens exist to settle
+layout, states, copy, and the local-only security posture before implementation.
+
+The design they illustrate is [`../docs/ANTON-CU-DESIGN-AND-FLOW.md`](../docs/ANTON-CU-DESIGN-AND-FLOW.md).
+The screen structure is grounded in the reverse-engineering evidence (the original app's panel
+routes, onboarding phases, recording HUD, operation preview, and browser-connect states). Where
+the evidence is silent, the screen is marked **Proposal** and the gap is listed below. The
+original app was not launched to capture screenshots; the binary's strings, assets, and Swift
+metadata supplied the structure.
+
+## Run
+
+```bash
+cd mockups
+npm install
+npm run dev          # http://localhost:5173
+```
+
+Production-style preview and the screenshot gate:
+
+```bash
+npm run typecheck
+npm run build
+../scripts/capture-mockups.sh
+```
+
+The capture script serves `dist/` on `127.0.0.1:8766`, captures every screen in both themes with
+`playwright-cli`, and fails if any screen reports a browser console error. Screenshots land in
+`screenshots/`.
+
+## Routes and themes
+
+The app uses hash routing so every screen and theme is a deterministic URL:
+
+```
+#/01-panel-dashboard?theme=light
+#/04-browser-bridge?theme=dark
+```
+
+`#/` (or no hash) is the gallery. The fixed canvas is **1280×800**; window screens render a
+macOS-like desktop with a menu-bar strip, and the control panel is anchored under the menu-bar
+item. Floating surfaces (recording HUD, operation preview) sit directly on the desktop.
+
+Theme is a `data-theme` attribute on `<html>`, driven by the URL or the system preference. The
+review bar at the bottom of every screen provides Gallery / Prev / Next / theme.
+
+## Screens
+
+| # | Route | Screen | States shown | Origin |
+|---|---|---|---|---|
+| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off; browser connection not set up; three detected agents; permissions required; update status | evidence-backed structure |
+| 02 | `02-computer-apps` | Computer apps | desktop access on; warning; Accessibility granted / Screen Recording missing / Input Monitoring not required; capability list | evidence-backed |
+| 03 | `03-permissions-onboarding` | Permissions onboarding | card state and System Settings guide state side by side; drag-the-app hint; Finish & apply | evidence-backed |
+| 04 | `04-browser-bridge` | Browser connection | Not installed / Verifying / Connected / Failed; browser picker; GitHub Release install; pin; advanced local address | evidence-backed structure; release distribution is Anton-cu-specific |
+| 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent switches; copyable MCP stdio setup | evidence-backed structure |
+| 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits | evidence-backed |
+| 07 | `07-operation-preview` | Operation preview | Waiting / Live / Unavailable; paused secondary preview; local-only caption | evidence-backed structure |
+| 08 | `08-settings-updates` | Settings & About | general settings; user-initiated update check; privacy status; About | **Proposal** |
+| 09 | `09-security-local-only` | Security & privacy | local-only posture, permissions, browser-bridge authentication | **Proposal** |
+
+Screens `08` and `09` are additions. The original UI has no established settings route or
+security view; they exist because the design requires a visible local-only posture and a
+user-initiated update story. Everything else follows the observed panel vocabulary.
+
+## Test ids
+
+Every interactive element carries a `data-testid`. The authoritative list per screen is
+`screens/registry.ts` (`testIds`). The ids mirror the intended frozen `Action` / widget names for
+the eventual UI port, so a mockup assertion can map to a real control later.
+
+Highlights:
+
+- Panel: `panel-dashboard`, `open-settings`, `panel-back`
+- Computer apps: `toggle-desktop-access`, `permission-accessibility`,
+  `open-screen-recording-settings`
+- Onboarding: `onboarding-card`, `onboarding-guide`, `permissions-finish`
+- Browser bridge: `install-extension`, `bridge-state-connected`, `pin-extension`,
+  `local-service-address`
+- Agents: `toggle-agent-claude`, `copy-mcp-command`, `copy-mcp-json`
+- Recording: `recording-hud`, `stop-recording`, `confirm-discard`
+- Preview: `preview-window`, `preview-retry`
+- Settings: `settings-check-updates`, `privacy-telemetry`
+- Security: `security-row-telemetry`, `security-row-loopback`, `bridge-token`
+
+## Evidence and gaps
+
+Grounded in the reverse-engineering record:
+
+- the panel-as-menu model, route stack with back navigation, and per-route height;
+- the dashboard rows (Computer apps, Browser connection), agent connection section, permission
+  status row, version footer, and settings gear;
+- onboarding phases, the two TCC permission rows, drag-the-app, System Settings docking, and
+  Finish & apply;
+- browser-connect states, verification against both the local service and the browser profile,
+  enable/pin, and the advanced local address;
+- the recording HUD (timer, Stop, Discard, drag handle, 30-minute limit);
+- the operation preview (floating, top-right stack, waiting/live/unavailable retry states);
+- the design-token vocabulary (background, glass surface, labels, separators, fills, primary,
+  positive, danger, radii, spacing).
+
+Design decisions (not reconstructed facts):
+
+- exact window sizes, palette values, type scale, corner radii;
+- the full settings route and the security screen (Proposal);
+- the first-run sequence and whether onboarding opens automatically;
+- the menu-bar dropdown contents — the original evidence indicates there is no separate menu;
+  clicking the status item opens the panel;
+- the final update UX wording and release-asset naming.
+
+Screens `08` and `09` record these as proposals rather than presenting them as the original UI.
+
+## Layout
+
+```
+mockups/
+  index.html
+  package.json
+  package-lock.json
+  tsconfig.json
+  vite.config.ts
+  screenshots/            NN-slug-light.png, NN-slug-dark.png
+  src/
+    main.tsx
+    App.tsx               hash routing, gallery, review bar
+    tokens.css            light/dark design tokens
+    styles.css            base, panel, controls, HUD, preview, gallery
+    components/
+      icons.tsx           inline SVG icon set
+      ui.tsx              Panel, Row, Switch, Badge, Button, StatusRow, ...
+    screens/
+      registry.ts         ordered screen metadata + required test ids
+      01-panel-dashboard.tsx … 09-security-local-only.tsx
+```
+
+## Rules
+
+- No Kimi branding, copy, logos, or assets. The product in these screens is Anton-cu.
+- No external assets, fonts, scripts, or CDNs; icons are inline SVG.
+- No telemetry, analytics, cloud, or remote-service affordance is shown as a feature.
+- Local-only claims must stay truthful to the design: loopback only, no remote clients, recording
+  opt-in, bridge authenticated, updates user-initiated.
