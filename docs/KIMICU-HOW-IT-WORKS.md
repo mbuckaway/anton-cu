@@ -1,5 +1,9 @@
 # KimiCU 0.7.6 — how the software works
 
+> For a design-and-flow overview intended for reimplementation (no addresses or decompiled
+> listings), see [`KIMICU-DESIGN-AND-FLOW.md`](KIMICU-DESIGN-AND-FLOW.md). This document is the
+> function/evidence-level reference.
+
 Reconstructed from the shipped binary (`/Applications/KimiCU.app`, sha256
 `47eef14f…`) using REA's static/dynamic metadata readers plus r2ghidra
 (`pdg`) decompilation. Items marked **[obs]** are observed in symbols/strings/

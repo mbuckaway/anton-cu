@@ -53,6 +53,9 @@ Reverse engineering of the original binary is complete (see [`STATUS.md`](STATUS
 
 ## Documents
 
+- [`docs/KIMICU-DESIGN-AND-FLOW.md`](docs/KIMICU-DESIGN-AND-FLOW.md) — design and flow of the
+  whole KimiCU system: control surfaces, tool pipeline, observation/input/screenshots, recording,
+  browser-bridge install, and the updater.
 - [`telemetry/DATA-SENT.md`](telemetry/DATA-SENT.md) — what is sent, how, and how the user is
   identified.
 - [`telemetry/PROTOCOL.md`](telemetry/PROTOCOL.md) — full protocol, field tables, evidence map.
