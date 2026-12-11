@@ -1,0 +1,23 @@
+%% 06 - Observe, act, verify, sequence
+sequenceDiagram
+  autonumber
+  participant A as Agent
+  participant S as Service
+  participant X as AX capture
+  participant St as Snapshot store
+  participant I as Input path
+
+  A->>S: get_app_state for app or pid, mode ax
+  S->>X: bounded traversal 4000 nodes, depth 63, 2 MiB, 5 s
+  X-->>S: nodes, truncation reasons, bounds
+  S->>St: publish snapshot, mint snapshot_id, save 60 s page lease
+  S-->>A: tree text, snapshot_id, screenshot_id, page info
+  A->>S: click with snapshot_id, index, screenshot_id
+  S->>St: validate binding, lease age, pinned target
+  alt lease valid and binding matches
+    S->>I: post to target pid, never to the global stream
+    I-->>S: observed effect
+    S-->>A: ok, verified, effect
+  else lease expired or binding stale
+    S-->>A: stale reference error, re-observe required
+  end

@@ -1,0 +1,46 @@
+# Epic task sheets — index and status board
+
+Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its execution prompt in
+`docs/execution-prompts/`.
+
+| # | Sheet | Epic | Phase | Milestone | Status | Topic branch |
+|---|---|---|---|---|---|---|
+| 1 | [RE1-walking-skeleton.md](RE1-walking-skeleton.md) | RE1 Walking skeleton | 0–1 | M1 | Not started | `topic/re1-walking-skeleton` |
+| 2 | [RE2-observation-plane.md](RE2-observation-plane.md) | RE2 Observation plane | 2 | M2 | Not started | `topic/re2-observation-plane` |
+| 3 | [RE3-screenshots.md](RE3-screenshots.md) | RE3 Screenshots | 3 | M3 | Not started | `topic/re3-screenshots` |
+| 4 | [RE4-input-plane.md](RE4-input-plane.md) | RE4 Input plane | 4 | M4 | Not started | `topic/re4-input-plane` |
+| 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | Not started | `topic/re5-control-surfaces` |
+| 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | Not started | `topic/re6-menu-bar-app` |
+| 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | Not started | `topic/re7-lifecycle-install` |
+| 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | Not started | `topic/re8-record-replay` |
+| 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | Not started | `topic/re9-distribution-update` |
+| 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | Not started | `topic/re10-parity-hardening` |
+
+## ID namespace (frozen)
+
+| Prefix | Owner document |
+|---|---|
+| `RD-1`..`RD-14` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
+| `R-01`..`R-115` | `docs/REQUIREMENTS.md` |
+| `RFR-1`..`RFR-12` | `docs/PARITY.md` |
+| `U-01`..`U-50`, `D-01`..`D-21`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
+| `RE1`..`RE10`, `RT01`..`RT106`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
+| `Q1`..`Q14` | `docs/DESIGN.md` |
+| `O-1`..`O-13`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
+| `G-n` | **Scoped per document**, not global: each runbook and task sheet numbers its own gotchas, so `G-1` differs by file. Cite doc-qualified (`docs/runbooks/local-development.md` G-1). |
+| `OPEN-n` | **Scoped per document**, not global: a per-epic open item, numbered in its own sheet. Cite doc-qualified (`RE5` sheet `OPEN-3`), never as a bare global id. |
+
+## Status board
+
+| Epic | Status | Branch / PR | Dependencies green? |
+|---|---|---|---|
+| RE1 | Not started | — | Phase-0 spikes recorded (`docs/spikes/`) |
+| RE2 | Not started | — | RE1 |
+| RE3 | Not started | — | RE1 |
+| RE4 | Not started | — | RE2, RE3 |
+| RE5 | Not started | — | RE1, RE2, RE4 |
+| RE6 | Not started | — | RE5 |
+| RE7 | Not started | — | RE6 |
+| RE8 | Not started | — | RE5 |
+| RE9 | Not started | — | RE1, RE7 |
+| RE10 | Not started | — | RE2–RE9 |

@@ -1,0 +1,860 @@
+# RE10 — Parity closure and 1.0 hardening (Phase 10)
+
+| Item | Value |
+|---|---|
+| Epic | `RE10` — Parity closure and 1.0 hardening |
+| Phase(s) | Phase 10 (`docs/PROJECTPLAN.md` §3 "Phase 10 — Parity closure and 1.0") |
+| Milestone | `M10` (`docs/PROJECTPLAN.md` §7.1) |
+| Size | L (epic register §2.1; `M10` is sized M in §7.1 — the epic carries the schedule buffer) |
+| Owner role(s) | `tech-lead-program` (phase owner); with `tech-lead-security` (RT98, RT102), `tech-lead-release` (RT104, RT105), `tech-lead-core` (RT99–RT103) |
+| Status | Not started |
+| Topic branch | `topic/re10-parity-hardening` |
+| Plan refs | `docs/PROJECTPLAN.md` §1.1, §2.1–§2.2, §3 Phase 10, §4 RE10 (RT97–RT106), §5.1–§5.9, §6, §7.1, §7.3, §7.4; `docs/ARCHITECTURE.md` §1.1; `docs/DESIGN.md` §3.5, §9; `docs/PARITY.md` §Gate summary, §Divergences, §Unverified register, §Blocking, §Capture and promotion, §ID integrity; `docs/CI-AND-RELEASE.md` §1, §4, §5.8–§5.10, §8–§11; `docs/REVIEW-FINDINGS.md` |
+
+**Shared defaults (restated in full; the executing agent applies these without reading the plan).**
+
+- **Method:** strict TDD, tests first. Every code task is Red → Green → Refactor → validate; the named failing test is committed before the implementation.
+- **Writer:** `tdd-rust-writer` for every Rust task; `tdd-swift-writer` for Swift; `shell-code-writer` for shell; `config-writer` for `.toml`/`.yml`/`.json`; `docs-writer` for documents. PR fixes by `pr-fix-rust-writer` / `pr-fix-swift-writer`.
+- **Coverage:** 90% line **and** 90% branch for the Rust workspace, with non-zero raw counts, never excluded beyond `src/main.rs`, never lowered, never satisfied by a filtered or feature-off suite. Swift: 90% line (`skills/plan-create/references/language-matrix.md`), plus the route snapshot suite and the 3,000-line gate; the Rust floor does not apply to Swift (`docs/PROJECTPLAN.md` §5.1).
+- **Oracle:** the pinned KimiCU 0.7.6 binary (SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`) and the four committed artifacts under `artifacts/`. Never `main`, a branch, a date, or "latest".
+- **Fixtures:** captured from the pin, committed under `fixtures/kimicu-0.7.6/<area>/`, hashed in `fixtures/kimicu-0.7.6/manifest.json`, compared with snapshots or exact asserts.
+- **Toolchain:** Rust stable `1.100.0`, edition 2024, MSRV = `[workspace.package] rust-version` (edition-2024 floor 1.85); branch coverage on the pinned dated nightly `nightly-2026-12-01` with `llvm-tools-preview`; Swift/Xcode per `docs/CI-AND-RELEASE.md` §2.2. A floating channel is not a pin.
+- **Panics:** `#![forbid(unsafe_code)]` in `cu-core` and `cu-service`; no `unwrap`/`expect`/`panic` in library code; typed errors only.
+- **Dependencies:** library first, exact pins, promote on first use; the rejected list is repeated in §6.
+- **Branch / PR / merge:** `topic/re10-parity-hardening`; one PR per epic; squash-merge; delete the branch; the required context is exactly `Gate success`; no commit to `main`.
+- **Deferral:** not allowed; `BLOCKING:` instead.
+- **Change control:** a scope change updates `docs/PROJECTPLAN.md` and the design decision list in the same PR; ids append at the next free number and are never renumbered.
+
+---
+
+## 1 Objective & outcome
+
+**Outcome.** RE10 closes the product-level cutover gate. When it exits, `docs/PARITY.md`'s ten-matrix
+summary reads **0 `mismatch` and 0 `unverified`** over the 171 rows, every `fixed` row carries an
+`RD-n`, a `D-nn` entry and a regression test, every active requirement `R-01`…`R-115` is cited by at
+least one green gate test, `debug_tap` ships release-gated behind a recorded decision, the remaining
+blocking divergences are decided, the rollback/coexistence rehearsal is recorded on the golden host,
+and the 1.0 cutover record describes only shipped facts.
+
+**Artifacts this epic owns.**
+
+- `crates/cu-service/src/handlers/` — the `debug_tap` handler module (one module per tool,
+  `docs/DESIGN.md` §3.2), registered through `crates/cu-core/src/catalog.rs`.
+- `crates/cu-macos/src/input.rs` — the pid-scoped tap for `debug_tap` (the delivery module named in
+  `docs/DESIGN.md` §3.2).
+- `docs/ARCHITECTURE.md` §1.1 — new RD entries (B-1, B-5, B-8 decisions); appended, never renumbered.
+- `docs/PARITY.md` §Gate summary, §Divergences, §Unverified register, §Blocking — row flips,
+  `D-nn` entries, retirement status, blocker decisions.
+- `fixtures/kimicu-0.7.6/input/debug-tap-availability.json` — created by RT08 in Phase 0, read by
+  RT97 and cited by `U-34`; RE10 adds no fixture and edits no manifest hash.
+- Audit and rehearsal records under `docs/spikes/` (the `NN-<slug>.md` convention established by
+  `docs/spikes/00-README.md`; the exact file names are an `OPEN:` in §12).
+- `.github/workflows/ci.yml` — pin resolution and the unsigned-override assertion only; no new job,
+  no new required context.
+- `README.md`, `STATUS.md`, the release notes and the cutover record.
+
+**Non-goals (explicit).**
+
+- No new tool: the 18 tool names and 2 pseudo-tools are frozen (`R-20`); `debug_tap` is already the
+  18th, and this epic only gates it.
+- No playback engine (`docs/source-inventory.md` Gap 62), no browser bridge (`RD-10`), no telemetry,
+  no TCP/listener, no state migration (`R-108`).
+- No source change: the pinned binary is read-only evidence. Capture is a read-only probe,
+  re-disassembly or mockup render (`docs/PARITY.md` §Capture and promotion).
+- No re-opening the resolved divergences B-3 (`RD-12`/D-19), B-11 (`RD-13`/D-20,
+  `RD-14`/D-21) or the retired rows U-07, U-10, U-17, U-43, U-44, U-45, U-47, U-49.
+- No id renumbering, no task splitting or merging, and no letter-suffixed addendum at this revision:
+  RE10 is exactly `RT97`–`RT106`.
+
+---
+
+## 2 Prerequisites & entry criteria
+
+**Entry conditions (all must be true).**
+
+1. Phases 1–9 Exit gates pass (`docs/PROJECTPLAN.md` §3); `Gate success` is green on `main` and
+   `main` equals `origin/main`.
+2. Every row named `unverified` at plan time has been closed by its phase suite: the 42-row plan-stage
+   count in `docs/PARITY.md` §Gate summary has reached 0, and no row was flipped without a gate test in
+   the same PR (`§Capture and promotion` step 5).
+3. B-10 is already closed by this plan's close-out commit (Phase 8), which precedes RE1 — RE10
+   does not close it: the plan document set and the fixture tree are committed, `git status --short`
+   shows neither as untracked, `fixtures/kimicu-0.7.6/manifest.json` exists, and
+   `bash scripts/fixtures-verify.sh` passes offline from a clean checkout.
+4. B-7 is closed by RT01/RT02: `fixtures/kimicu-0.7.6/ax/depth-bound.json` (U-20) and
+   `fixtures/kimicu-0.7.6/ax/snapshot-payload-layout.json` (U-22) exist and are cited by the matrix.
+5. B-8 is closed by RT03 and the RE8 exit (U-39/U-41/U-42): `fixtures/kimicu-0.7.6/recording/`
+   holds `disposition-map.json`, `redactor.json` and `secure-input.json`, and `rec05`–`rec18` are
+   green. If any of the three is absent, this epic stops with the `BLOCKING:` line in §12.
+6. `SIGN-1` in `docs/CI-AND-RELEASE.md` §11 is resolved before RT105: the six signing secrets and
+   `DEVELOPER_ID_APPLICATION_IDENTITY` exist, and `packaging/check-signing.sh` passes on the release
+   host.
+7. The golden host is provisioned and reachable: macOS 14+, arm64, fixed scaling, synthetic apps,
+   TCC grants pre-seeded, and the `anton-tcc-arm64` runner online for `tcc-integration`
+   (`docs/CI-AND-RELEASE.md` §2.1).
+8. Every `fixed` row recorded through Phase 9 cites an RD and a `D-nn` entry
+   (`docs/PARITY.md` §Divergences); a fixed row without one is a defect fixed by RT98 before any
+   audit reads it.
+
+**Scope guards (what this epic must not touch).**
+
+- Do not edit a parity row before the audit task that re-runs it; an audit cannot pre-date its test.
+- Do not edit `docs/source-inventory.md`, `docs/REQUIREMENTS.md`, the source binary, or any artifact
+  under `artifacts/`.
+- Do not change the coverage floor, the `src/main.rs` exclusion, `deny.toml` bans, or the branch
+  protection list; RT104 binds them and changes none of them.
+- Do not add a workflow job, a required context, or a trigger-level `paths:` filter.
+- Do not alias, rename or renumber a source-language id, a frozen tool name, or a wire-visible string
+  (`session.started`, `session.ended`, `events.jsonl`, `session.json`, `recording_task_id`).
+
+---
+
+## 3 Task breakdown
+
+### RT97 — `debug_tap`, release-gated [PORT]
+
+**Build.** Port the source's session listen-only tap from `docs/source-inventory.md` §Per-tool
+contracts (`debug_tap` row, lines 215) and §Per-tool behaviour (line 401): `CGEventTapCreate(1,0,1,mask)`
+on one pid; mask `[1,2]` when `KIMI_CU_TAP_MOUSE_ONLY=1`, else
+`[1,2,3,4,5,6,7,22,10,11,12]`; skip event type `0x40`; a registry under a lock; `asyncAfter` auto-stop
+after `seconds` (default `30.0`); log lines of type/keycode/flags or mouse location; failure string
+`tapCreateForPid failed for pid <pid>`. The handler lives in `crates/cu-service/src/handlers/`, the
+tap in `crates/cu-macos/src/input.rs`, the registration gate in `crates/cu-core/src/catalog.rs`.
+The whole surface sits behind the `debug-tap` feature, default off (`docs/DESIGN.md` §3.5).
+
+**Dev-steps.**
+
+- **Red.** Add `in18_debug_tap_availability` to the default-feature gate: it asserts the tool is not
+  registered and a `debug_tap` invoke returns `unknown tool: debug_tap`, and it asserts the
+  availability predicate for both feature states. Run it and confirm it fails.
+- **Green.** Implement the tap, the handler and the registration gate; read
+  `fixtures/kimicu-0.7.6/input/debug-tap-availability.json` (U-34) to pin what the shipped build
+  actually gates. Make the test pass.
+- **Refactor.** Extract mask selection into a pure function with a table test; no allocation inside
+  the tap callback; no `unwrap` in the callback path.
+- **Validate.** Run the §7 gate; confirm the assembled release binary contains no `debug_tap`
+  registration and no `debug-tap` feature string.
+
+**Acceptance.**
+
+1. `in18_debug_tap_availability` is red first and green in the default gate; it is never `#[ignore]`d
+   and never filtered out.
+2. A default (feature-off) build does not expose the tool; a feature-on build does.
+3. No environment variable enables the feature in a release build; the decision that resolves the
+   `docs/DESIGN.md` §3.5 `ANTON_CU_ENABLE_DEBUG_TAP=1` sentence is recorded (see §12 OPEN-3).
+4. The availability policy is recorded as the next free `RD-n` in `docs/ARCHITECTURE.md` §1.1, with
+   the rejected option and its evidence.
+5. `fixtures/kimicu-0.7.6/input/debug-tap-availability.json` is hashed in `manifest.json` and cited by
+   `docs/PARITY.md` U-34 and `R-28`.
+
+**RFR-trace.** `RFR-9` (primary); rows `U-34` / `in18_debug_tap_availability`; requirements `R-08`,
+`R-20`, `R-28`, `R-114`.
+
+**Agent.** `tdd-rust-writer`.
+
+---
+
+### RT98 — Resolve the blocking divergences [DOC]
+
+**Build.** Register the decisions for the remaining blockers in `docs/ARCHITECTURE.md` §1.1 and
+`docs/PARITY.md`: **B-1** (MCP observation-state tracker), **B-5** (`debug_tap`, whose RD RT97
+allocates — RT98 references it, never re-allocates it) and **B-8** (recording privacy, resolved from
+the RT03 fixtures, never from prose). Add a `D-nn` entry for every row that flips to `fixed`, update
+§Blocking and the U-11 entry, and record each rejected option with the evidence that rejected it.
+Carry B-3 (`RD-12`/D-19) and B-11 (`RD-13`/D-20, `RD-14`/D-21) forward unchanged; do not reopen them.
+
+**Dev-steps.**
+
+- **Red.** Run `bash scripts/check-docs.sh` on a tree where a new `fixed` row has no `D-nn` entry or a
+  cited RD is undefined; confirm it exits non-zero.
+- **Green.** Add the RD and D-entries, retire U-11 if the tracker contract is dropped, and make the
+  docs check pass with unique ids and no orphan citation.
+- **Refactor.** Re-read the RD register for ascending order and one definition per id; re-read every
+  `fixed` row against §Divergences.
+- **Validate.** `bash scripts/check-docs.sh` exits 0; the §7 gate runs.
+
+**Acceptance.**
+
+1. Each of B-1, B-5 and B-8 has a decision, an RD id, a `D-nn` entry or an explicit exclusion
+   recorded; no blocker is left as prose.
+2. Every `fixed` row cites its RD and D-entry and has a named regression test; a missing one fails
+   the task.
+3. `bash scripts/check-docs.sh` exits 0 with unique ids, ascending order and no orphan citations.
+4. No source id is aliased; no existing id is renumbered; new ids append at the next free number.
+5. Every rejected option is recorded with the evidence that rejected it.
+
+**RFR-trace.** `RFR-6` (primary); rows `U-11` (B-1), `U-34` (B-5 decision reference), `U-39`/`U-41`/
+`U-42` (B-8); requirements `R-28`, `R-114`.
+
+**Agent.** `docs-writer`.
+
+---
+
+### RT99 — UDS/result parity audit [TEST]
+
+**Build.** Re-run `U-01`…`U-19` independently of the phase suites: the EAGAIN budget, the oversize
+response, the token compare and provenance, the deadline default, `RpcId` preservation, the peer
+`SecCode` mapping, the approval set, the `OkResult` field set, the error-code catalogue, the schema
+rows `U-12`…`U-14`, and the retired entries U-07, U-10, U-17 (confirmed retired, not reopened).
+Confirm each named fixture exists and is hashed; run each named test in the default gate; restate the
+matrix 1–4 totals against `docs/PARITY.md` §Gate summary; commit the audit report under
+`docs/spikes/`.
+
+**Dev-steps.**
+
+- **Red.** From a clean checkout, run the audit list with no profile filter and record the first
+  missing, skipped or failing test as the red state.
+- **Green.** Restore each named test to the default run (fixture first, test second); re-author a
+  residual row's test in the same PR with its fixture citation.
+- **Refactor.** Remove duplicate assertions; keep one test per named row; verify the fixture hash
+  check covers every file the audit read.
+- **Validate.** Run the §7 gate plus the audit list; `bash scripts/fixtures-verify.sh` exits 0.
+
+**Acceptance.**
+
+1. Every named fixture for `U-01`…`U-19` exists under `fixtures/kimicu-0.7.6/` and is hashed in
+   `manifest.json`.
+2. Each named gate test runs in the default gate (no `#[ignore]`, no filter, no feature gate that is
+   off in CI).
+3. A residual unverified row is re-authored here and blocks the audit; a missing fixture is a
+   `BLOCKING:` line, never an invented file.
+4. The audit report is committed under `docs/spikes/` and restates the matrix 1–4 arithmetic.
+5. The retired entries U-07, U-10 and U-17 are confirmed retired with their resolving RD/D-entry.
+
+**RFR-trace.** `RFR-1` (primary); the audited rows also exercise `RFR-2`, `RFR-3`, `RFR-4`, `RFR-5`
+and `RFR-6` (their requirement rows remain owned by the tasks in `docs/PROJECTPLAN.md` §5.7).
+
+**Agent.** `tdd-rust-writer`.
+
+---
+
+### RT100 — Observation/screenshot parity audit [TEST]
+
+**Build.** Re-run `U-20`…`U-28`: depth 63 vs 64, snapshot payload layout, page-failure strings, page
+limit, `mode=image` publish, live-provider timeout, JPEG encode, pixel payload, leased capture pool.
+A one-level depth difference or a payload offset difference must be visible in a fixture, never in a
+comment. Restate the matrix 5–6 totals against §Gate summary and commit the report under
+`docs/spikes/`.
+
+**Dev-steps.**
+
+- **Red.** Run the nine named tests from a clean checkout with no filter; record the first failure or
+  missing fixture.
+- **Green.** Fix the failing assertion against its fixture; re-author a residual row's test with its
+  fixture citation (`U-20`/`U-22` must already be closed by RT01/RT02).
+- **Refactor.** Make the depth and offset assertions read the fixture bytes, not a constant copied
+  into the test.
+- **Validate.** Run the §7 gate; the `ax`/`shot` coverage counts are non-zero and unchanged.
+
+**Acceptance.**
+
+1. Every row `U-20`…`U-28` reads green with its named fixture hashed in `manifest.json`.
+2. A one-level depth difference and a payload-offset difference fail a fixture-backed assertion, not
+   a comment.
+3. The matrix 5 and matrix 6 totals are restated and reconcile with `docs/PARITY.md` §Gate summary.
+4. A residual row blocks the audit and is re-authored here, never silently promoted.
+5. The audit report is committed under `docs/spikes/`.
+
+**RFR-trace.** `RFR-7` (primary); `RFR-8` through `U-26`…`U-28`.
+
+**Agent.** `tdd-rust-writer`.
+
+---
+
+### RT101 — Input parity audit [TEST]
+
+**Build.** Re-run `U-29`…`U-36` and `U-50`: click delivery and timing, key-batch timing, Electron
+`set_value`, paste delivery, drag synthetic fallback, debug-tap availability, the `activate_window`
+effect literal, burst tag 3, and the burst clock decision ladder. Every fixture is an event trace or a
+byte capture, not prose. Confirm the no-auto-repeat test (the static scan for `CGEventPost(`,
+`CGWarpMouseCursorPosition` and IOHID) is in the gate, and restate the matrix 7 totals.
+
+**Dev-steps.**
+
+- **Red.** Run the ten named tests from a clean checkout with no filter; record the first failure.
+- **Green.** Fix each assertion against its event-trace or byte-capture fixture; re-author a residual
+  row's test with its fixture citation.
+- **Refactor.** Keep one assertion per timing constant (56 pt, 50 ms, 2.0 pt, 0.1 s, 2.5 s) so a drift
+  names the constant.
+- **Validate.** Run the §7 gate; the static input scan exits 0.
+
+**Acceptance.**
+
+1. Every row `U-29`…`U-36` and `U-50` reads green with a fixture that is an event trace or byte
+   capture, hashed in `manifest.json`.
+2. The no-auto-repeat test passes and fails if `CGEventPost(`, `CGWarpMouseCursorPosition` or an IOHID
+   symbol is introduced.
+3. The matrix 7 totals are restated and reconcile with §Gate summary.
+4. A residual row blocks the audit and is re-authored here.
+5. The audit report is committed under `docs/spikes/`.
+
+**RFR-trace.** `RFR-9` (primary); rows `U-29`…`U-36`, `U-50` (their requirement rows remain owned by
+the tasks in `docs/PROJECTPLAN.md` §5.7).
+
+**Agent.** `tdd-rust-writer`.
+
+---
+
+### RT102 — Recording parity audit [TEST]
+
+**Build.** Re-run `U-37`…`U-42`: normaliser tuning, event-kind literals, the disposition numeric→case
+map, filter defaults and private-window markers, redactor rules, and secure-input payload handling. A
+private-browsing/redaction fixture must prove the privacy behaviour; a guessed raw enum is a finding,
+not a pass. Fixtures carry synthetic data only. Restate the matrix 8 totals.
+
+**Dev-steps.**
+
+- **Red.** Run the six named tests from a clean checkout with no filter; record the first failure or
+  absent fixture.
+- **Green.** Fix each assertion against its fixture; confirm the disposition map is read as raw bytes,
+  not as an ordinal; confirm secure-field text is redacted per the fixture.
+- **Refactor.** Keep the negative cases (consent refusal, private window, secure field) one per
+  behaviour.
+- **Validate.** Run the §7 gate; scan the fixtures for non-synthetic content before commit.
+
+**Acceptance.**
+
+1. Every row `U-37`…`U-42` reads green with its named fixture hashed in `manifest.json`.
+2. A private-browsing/redaction fixture proves the privacy behaviour end to end.
+3. A guessed raw enum (an ordinal mapped where a numeric disposition exists) is a finding and fails
+   the audit.
+4. The fixtures contain synthetic data only; a real user string is a defect.
+5. The matrix 8 totals are restated and reconcile with §Gate summary.
+
+**RFR-trace.** `RFR-10` (primary); rows `U-37`…`U-42` (their requirement rows `R-62`–`R-65` remain
+owned by RT77–RT80).
+
+**Agent.** `tdd-rust-writer`.
+
+---
+
+### RT103 — UI/update parity audit [TEST]
+
+**Build.** Re-run `U-46` (route enum cases, body heights, back-destination behaviour) from
+`mockups/src/screens/registry.ts`, `mockups/README.md` and the generated
+`docs/ui-control-registry.json`; re-run `U-48` (update-state, auto-upgrade-status,
+pending-upgrade and recovery-journal schemas) from `fixtures/kimicu-0.7.6/update/state-schemas.json`;
+confirm `U-49` stays retired under `RD-14`/D-21 and that the `ui12` test proves the 0600 mode and the
+enabled/disabled semantics.
+
+**Dev-steps.**
+
+- **Red.** Run the route snapshot suite and the update-schema tests; record the first height, case or
+  schema mismatch.
+- **Green.** Correct the Swift route assertions against the mockup measurements; re-run the existing
+  Rust update-schema tests; do not re-author a Rust test under this task.
+- **Refactor.** Keep one snapshot per route and one schema assertion per file; no duplicated height
+  literal.
+- **Validate.** Run `swift test --package-path apps/AntonCU`, the §7 gate, and
+  `node scripts/gen-ui-registry.mjs --check`.
+
+**Acceptance.**
+
+1. `U-46` is green with route heights taken from the mockup registry, not from memory.
+2. `U-48` is green with the pinned update-state and recovery-journal schemas.
+3. `U-49` is confirmed retired under `RD-14`/D-21 and the desktop-access file keeps the versioned
+   envelope.
+4. Every active matrix 9 and matrix 10 row is green and the totals reconcile with §Gate summary.
+5. A residual Rust-side row is reported before writing; it is re-authored under a letter-suffixed
+   addendum to RT103 by `tdd-rust-writer`, with no existing id renumbered.
+
+**RFR-trace.** `RFR-11` (primary); `RFR-12` through `U-48`; rows `U-46`, `U-48`, `U-49` (retired);
+their requirement rows `R-46` and `R-105` remain owned by RT34/RT67 and RT93/RT94.
+
+**Agent.** `tdd-swift-writer`.
+
+**Owner split.** `.swift` → `tdd-swift-writer`; the update-schema re-run executes the existing Rust
+tests authored under RT93/RT95 (`tdd-rust-writer`), it does not re-author them; `docs/` → `docs-writer`
+for the audit report. One writer per compile unit at a time.
+
+---
+
+### RT104 — 1.0 dependency sweep [INFRA]
+
+**Build.** Run and pin the containment and supply-chain gates on the release commit: the RD-7 static
+scan for `TcpListener`/`TcpStream`/`UdpSocket` in `cu-core`/`cu-service`/`cu-macos`
+(`clippy.toml` `disallowed-types`), `cargo deny check` with the `deny.toml` `[bans]` list rejecting
+HTTP-server and telemetry crates, `cargo machete`, the workspace 90/90 coverage gate, docs integrity
+and UI-registry drift. Assert the unsigned override is absent from the release binary with the
+`docs/CI-AND-RELEASE.md` §5.9 `strings`/`nm` rows (`ANTON_CU_ALLOW_UNSIGNED_PEERS`,
+`dev-allow-unsigned`, each count `0`). Resolve the tool pins that `docs/CI-AND-RELEASE.md` §11 still
+lists as open (`O-1`…`O-6`, `O-10`) in the same PR. Add no job: every check runs inside the existing
+`lint`, `test`, `docs`, `ui-registry` or `swift` job.
+
+**Dev-steps.**
+
+- **Red.** Introduce a temporary `TcpListener` reference and an unused dependency on a scratch branch;
+  confirm `cargo clippy` and `cargo machete` fail. Revert the probe.
+- **Green.** Pin the open versions, land the missing assertion, and make the gate pass on the release
+  commit.
+- **Refactor.** Remove every duplicate pin; one place per version (`docs/CI-AND-RELEASE.md` §2.2).
+- **Validate.** Run the §7 gate and the §5.9 rows against the assembled `AntonCU.app`.
+
+**Acceptance.**
+
+1. Every containment step is a required gate job under the existing `Gate success`; no job, context or
+   trigger filter is added.
+2. An introduced `TcpListener`/`TcpStream`/`UdpSocket` (or a telemetry/HTTP-server dependency) fails
+   the gate.
+3. Coverage is ≥90% line and ≥90% branch with non-zero counts; the only exclusion is `src/main.rs`.
+4. The assembled release binary reports `0` for both unsigned-override strings under `strings` and
+   `nm`.
+5. The open version pins named in `docs/CI-AND-RELEASE.md` §11 are resolved and recorded in §2.2.
+
+**RFR-trace.** `RFR-1` (primary); requirements `R-01`, `R-02`, `R-115`.
+
+**Agent.** `config-writer`.
+
+---
+
+### RT105 — Rollback rehearsal [TEST]
+
+**Build.** On the golden host, script and record the full rehearsal: install N, update to N+1, force a
+rollback, uninstall/reinstall, and run side-by-side with the original application without shared state.
+The record quotes the commands, the observed result and the artifact hashes, and is checked into
+`docs/spikes/` (`NN-<slug>.md` convention; exact name is OPEN-1 in §12). No local `cargo run` counts as
+a rehearsal.
+
+**Dev-steps.**
+
+- **Red.** Run the rehearsal once against a deliberately broken update payload; record that it restores
+  the previous bundle and reports typed rather than leaving the host broken.
+- **Green.** Run the full N → N+1 → forced rollback → uninstall/reinstall → side-by-side sequence and
+  record each observed state.
+- **Refactor.** Reduce the record to the commands a second operator can replay; keep every raw log
+  excerpt that proves a claim.
+- **Validate.** Re-run the record's command list from a clean host snapshot; all steps exit 0.
+
+**Acceptance.**
+
+1. Rollback restores the previous bundle and agent, leaves the state directory intact, and marks an
+   interrupted recording `interrupted`, never `complete`.
+2. Uninstall removes the launch agent; reinstall bootstraps the service again.
+3. Side-by-side with the original shares no bundle, label, socket, token, state directory or
+   recordings root (`R-108`).
+4. The rehearsal record is committed under `docs/spikes/` with the exact commands and evidence.
+5. `SIGN-1` is resolved before the first rehearsal step (see §12 `BLOCKING:`).
+
+**RFR-trace.** `RFR-12` (primary); requirements `R-107`, `R-108`.
+
+**Agent.** `shell-code-writer`.
+
+---
+
+### RT106 — Cutover record [DOC]
+
+**Build.** Publish the product-level cutover record: the ten-matrix gate summary reading zero
+`mismatch` and zero `unverified`, the RD/divergence index, the shipped-state correction to `README.md`
+and `STATUS.md`, and the 1.0 release notes. Every doc claim is either a present fact or marked as a
+planned exit criterion; the two retired requirement rows `R-47` and `R-76` are excluded by design.
+
+**Dev-steps.**
+
+- **Red.** Run `bash scripts/check-docs.sh` and read `README.md`/`STATUS.md` against the tree; list every
+  claim that is not a present fact.
+- **Green.** Correct each claim, quote the §Gate summary verbatim, publish the index and the notes;
+  the docs check passes.
+- **Refactor.** Cross-check `docs/PROJECTPLAN.md` §5.7's requirement→task map against the gate's test
+  list (`cargo nextest list --locked`); record 102/102 active requirements covered and the two retired
+  rows.
+- **Validate.** Run the §7 gate and re-read the record against the release commit.
+
+**Acceptance.**
+
+1. The record quotes the §Gate summary: 171 rows, 0 `mismatch`, 0 `unverified`.
+2. Every `fixed` row appears in the RD/divergence index with its regression test.
+3. Every active `R-id` is cited by at least one green test; `R-47` and `R-76` are excluded by design.
+4. No unfinished-work marker (the placeholder tokens that RT106 forbids) remains in the shipped docs.
+5. `README.md`, `STATUS.md`, the runbooks and the release notes describe only shipped facts.
+
+**RFR-trace.** `RFR-12` (primary); requirements `R-107`, `R-108`.
+
+**Agent.** `docs-writer`.
+
+---
+
+### Epic RFR-trace
+
+| RFR | RE10 task(s) | Rows / evidence |
+|---|---|---|
+| `RFR-1` | RT99, RT104 | U-01…U-10; containment and coverage gates |
+| `RFR-2` | RT98, RT99 | U-07 (retired), U-09; handshake and message rows |
+| `RFR-3` | RT99 | U-03, U-04, U-08, U-09; `uds21` fixed D-13 |
+| `RFR-4` | RT98, RT99 | U-11 / B-1 decision |
+| `RFR-5` | RT99 | U-12, U-13, U-14 |
+| `RFR-6` | RT98, RT99 | U-15, U-16, U-18, U-19 |
+| `RFR-7` | RT100 | U-20…U-25 |
+| `RFR-8` | RT100 | U-26, U-27, U-28 |
+| `RFR-9` | RT97, RT101 | U-29…U-36, U-50; `in18` |
+| `RFR-10` | RT102 | U-37…U-42 |
+| `RFR-11` | RT103 | U-46 |
+| `RFR-12` | RT103, RT105, RT106 | U-48; rollback; cutover |
+
+---
+
+## 4 TDD protocol
+
+**Order.** Every implementation task commits its named failing test first (Red), makes it pass
+(Green), refactors without changing behaviour, then validates through §7. Documentation tasks (RT98,
+RT106) use the docs check as their red/green signal; infrastructure (RT104) uses the gate as its
+signal; the rehearsal (RT105) uses a forced failure as its red state. No task starts from an
+implementation.
+
+**Fixture sourcing.** Every fixture is captured from the pin recorded in `docs/PARITY.md` §Oracle pin
+(binary SHA-256 `47eef14f…13c`, repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`) under the
+§Capture and promotion procedure: Pin → Capture (runtime/static/mockup) → Commit with a manifest
+entry → Test → Flip. In-process seams that the shipped binary does not expose stay `unverified` with
+a named fixture; they are never promoted on a guess. No fixture is authored from `main`, a branch, a
+date or "latest".
+
+**Required negative/error matrix.** Each audit task must prove at least one refusal per surface, not
+only the happy path:
+
+| Surface | Positive proof | Required negative/error proof | Task |
+|---|---|---|---|
+| UDS / result | U-01…U-19 | EAGAIN drop line; oversize body closes with no frame; bad token; invalid deadline; unknown tool; refused approval | RT99 |
+| Observation | U-20…U-25 | stale or foreign `snapshot_id` refused before any action; expired lease; page limit rejection; missing permission | RT100 |
+| Screenshots | U-26…U-28 | capture without Screen Recording fails immediately; over-limit response | RT100 |
+| Input | U-29…U-36, U-50 | `unverifiable` is not retried; cursor intrusion; button-down; no global post or cursor warp | RT101 |
+| Recording | U-37…U-42 | tool-tier consent refusal; private window filtered; secure-field payload redacted | RT102 |
+| UI / update | U-46, U-48 | route back-destination; forced update failure; downgrade with unreadable schema refuses | RT103 |
+
+**Coverage.** Measured only by `docs/CI-AND-RELEASE.md` §4.1 step 5: 90% line and 90% branch with
+non-zero raw counts, the only exclusion `src/main.rs`, on the pinned dated nightly. The swift suite is
+measured by its route snapshots and the 3,000-line gate. A filtered, feature-off, ignored or
+`continue-on-error` run is not coverage.
+
+**Audit independence.** An audit is a re-run from a clean checkout with no local profile selection
+(`cargo nextest run --locked`), not a reading of the phase report. The audit commit records the test
+list it ran; the report is written from that run, not from memory.
+
+---
+
+## 5 CI updates
+
+| Workflow | Job | Change this epic makes | Required context |
+|---|---|---|---|
+| `.github/workflows/ci.yml` | `lint` | resolves the `cargo-deny` / `cargo-machete` / `cargo-hack` pins (`O-1`…`O-6`) already named in `docs/CI-AND-RELEASE.md` §2.2; no new step that duplicates an existing one | inside `Gate success` |
+| `.github/workflows/ci.yml` | `test` | keeps the nextest count assert and the 90/90 coverage floor; no filter, no exclusion change | inside `Gate success` |
+| `.github/workflows/ci.yml` | `docs` | runs `bash scripts/fixtures-verify.sh` (RT07 acceptance) alongside `bash scripts/check-docs.sh` | inside `Gate success` |
+| `.github/workflows/ci.yml` | `swift` | step 9 is the Swift build/test/format/lint and the 3,000-line budget; the unsigned-override `strings`/`nm` assert runs in release.yml build-sign (RE9), not here; no job added | inside `Gate success` |
+| `.github/workflows/ci.yml` | `ui-registry` | unchanged; RT103 reads it | inside `Gate success` |
+| `.github/workflows/release.yml` | all | no change; RT105 exercises it and its `round-trip` proof | not a required context |
+| `.github/workflows/ci.yml` | `tcc-integration` | unchanged: not a required context, release-blocking through the checklist | none |
+
+The required-context set stays exactly **`Gate success`**. No trigger-level `paths:`, no
+`continue-on-error`, no step-level `if:` on a gate step, and no new workflow are added by RE10.
+
+---
+
+## 6 Coding standards
+
+**Files to read.** `~/.agents/standards/CODINGSTANDARDS-RUST.md`, `CODINGSTANDARDS-SWIFT.md`,
+`CODINGSTANDARDS-SHELL.md`, `CODINGSTANDARDS-COPYRIGHT.md`, `CODINGSTANDARDS-SIMPLELANG.md`; the
+project rules in `docs/PROJECTPLAN.md` §5.6.
+
+**Lint and unsafe.** `cargo fmt --check`; `cargo clippy --all-targets --locked -- -D warnings`;
+`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked`; `swiftformat --lint` and
+`swiftlint lint --strict`; shell scripts pass `bash -n` and the shell gate. `#![forbid(unsafe_code)]`
+in `cu-core` and `cu-service`. `cu-macos` is the only crate with FFI (`CGEventTapCreate`, the
+SkyLight `dlopen`/`dlsym` bundle); every such block carries a named justification and a SAFETY
+comment, and no new `unsafe` lands without an RD (`docs/PROJECTPLAN.md` §5.6).
+
+**Error types.** Typed errors from `crates/cu-core/src/error.rs` (transport, policy, tool, platform);
+no stringly error in a library path; no `unwrap`/`expect`/`panic` outside tests; no error frame to an
+unauthenticated peer; a missing permission, symbol, signature or stale reference fails typed
+(`R-08`).
+
+**Async boundary.** There is no async runtime (`docs/DESIGN.md` §3.4). The tap callback resolves a
+channel; it never runs engine code on its own thread. Cancellation is an atomic flag plus the platform
+stop call.
+
+**Dependencies.** Library first; exact version pins; a dependency is promoted on first use in the same
+PR; `Cargo.lock` is committed and `--locked` is mandatory. Rejected crates, repeated in full: any HTTP
+server crate, any telemetry/analytics/event-upload crate, any crate that opens a TCP or UDP listener,
+any async runtime, and any crate that would resolve to a browser-bridge relay or playback engine
+(`docs/CI-AND-RELEASE.md` §4.2 step 6; `RD-7`, `RD-10`; `docs/PARITY.md` §Exclusions).
+
+**Clocks and crypto.** Use the injected `crates/cu-core/src/clock.rs` monotonic clock; no
+`SystemTime` in library code. The token compare is constant-time (`secure_eq`); no secret is logged,
+printed, or written into an audit record; the debug tap may log event metadata only, never field text.
+
+**Tests.** Rust tests live beside the module or under `tests/` with the `uds::`, `ax::`, `shot::`,
+`in::`, `rec::`, `ui::`, `up::` module prefixes the parity rows name; Swift snapshot tests live in the
+`apps/AntonCU` package. One behaviour per test; the failure names the contract constant.
+
+**Security.** No new listener; no telemetry; the unsigned override stays out of the release binary
+(`R-114`); the `debug-tap` feature is off by default and is not enableable by environment in a
+release build; no fixture contains user data.
+
+**Copyright.** Every new file carries the SPDX/copyright line required by
+`CODINGSTANDARDS-COPYRIGHT.md`. Every path, flag and crate named in this sheet comes from the plan set
+or the repo; an unverified detail is an `OPEN:` in §12, never a guess.
+
+---
+
+## 7 Validation required
+
+Run the local gate exactly as `docs/CI-AND-RELEASE.md` §9 defines it; do not improvise, reorder, or
+substitute a flag.
+
+```sh
+#!/bin/sh
+set -eu
+
+# 1-3: lint surface
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+# 4-5: tests + coverage (uses the pinned dated nightly)
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 --fail-under-branches 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+# 6-8: supply chain + MSRV
+cargo deny check
+cargo machete
+cargo hack check --rust-version --workspace
+
+# 9: Swift shell
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --path apps/AntonCU
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+# App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
+test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+
+# 10-11: docs + generated registry
+bash scripts/check-docs.sh
+node scripts/gen-ui-registry.mjs --check
+```
+
+Then run the RE10-specific assertions:
+
+```sh
+# A. Every committed fixture re-hashes against the pin.
+bash scripts/fixtures-verify.sh
+
+# B. Every frozen id is defined once and cited; no orphan citation.
+bash scripts/check-docs.sh
+
+# C. The generated UI registry matches the frozen mockup registry.
+node scripts/gen-ui-registry.mjs --check
+
+# D. The debug_tap availability test is present in the default gate.
+cargo nextest list --locked | grep -q 'in18_debug_tap_availability'
+
+# E. No unfinished-code macro ships in the workspace.
+if grep -RInE --include='*.rs' 'todo!\(|unimplemented!\(' crates/; then
+  echo "FAIL: todo!/unimplemented! present"; exit 1
+fi
+
+# F. The assembled release binary carries no unsigned-peer override.
+for sym in ANTON_CU_ALLOW_UNSIGNED_PEERS dev-allow-unsigned; do
+  test "$(strings -a AntonCU.app/Contents/MacOS/anton-cu | grep -c "$sym" || true)" = "0"
+  test "$(nm -a AntonCU.app/Contents/MacOS/anton-cu | grep -c "$sym" || true)" = "0"
+done
+```
+
+Assertion G is reviewed, not scripted: `docs/PARITY.md` §Gate summary is read on the audit commit and
+its total row must read `171` rows with `0` `mismatch` and `0` `unverified`; the cutover record quotes
+it verbatim. No script parses that table because none exists in the repo, and an invented parser is
+not evidence.
+
+Every command in both blocks must exit 0. `grep -q`/`grep -c` lines are written so that a zero match
+is the passing state, never a non-zero exit.
+
+---
+
+## 8 Agents used
+
+| Agent | Tasks |
+|---|---|
+| `tdd-rust-writer` | RT97, RT99, RT100, RT101, RT102 |
+| `tdd-swift-writer` | RT103 |
+| `docs-writer` | RT98, RT106 (RT103's audit report) |
+| `config-writer` | RT104 |
+| `shell-code-writer` | RT105 |
+| `pr-fix-rust-writer` / `pr-fix-swift-writer` | PR review fixes for their language |
+
+**Sequential-writer rule.** One writer at a time inside a compile unit — `cu-core`, `cu-macos`,
+`cu-service`, `apps/AntonCU`, `docs/`. RT99–RT102 all write Rust test modules and run strictly in
+order (RT99 → RT100 → RT101 → RT102). RT103 may run in parallel with the Rust audits because
+`apps/AntonCU` and `cu-core` are disjoint units, but its Rust-side re-run waits for RT99–RT102 to
+finish. RT98 lands before any audit so that a `fixed` row already has its RD and D-entry. One writer
+per file at a time; a docs edit and a code edit in the same file set are split across writers.
+
+---
+
+## 9 PR & merge
+
+- **Branch:** `topic/re10-parity-hardening`, cut from `origin/main`.
+- **One PR** carries RT97–RT106. Its body states: the task checklist with each `RTnn` and its trace
+  id; the RD ids allocated in §1.1 and the rejected options; every `OPEN:` decision with its evidence;
+  the fixture hashes added or read; the audit report paths; the parity delta (the §Gate summary before
+  and after, with zero mismatch and zero unverified); the coverage numbers (line, branch, non-zero
+  counts); the rehearsal record path; the release run id if a release was rehearsed.
+- **Green policy:** the required context is exactly `Gate success`, green on the PR head with the
+  branch up to date with `main`; no bypass, no admin merge, no skipped job.
+- **Merge:** squash-merge, delete the branch. No commit is pushed to `main`; no tag is created by this
+  PR. The 1.0 version bump is its own merged PR (`docs/CI-AND-RELEASE.md` §4.4), never part of the
+  cutover PR and never at tag time.
+- **Ownership:** the PR body is signed by `tech-lead-program`; security-relevant decisions (RT98,
+  RT102) need `tech-lead-security`'s note; the release steps in RT104/RT105 need
+  `tech-lead-release`'s note.
+
+---
+
+## 10 Deployment steps
+
+RE10 deploys nothing: it is the product-level cutover gate, and a release is not a deploy. The
+ordering of repo artifacts against the eventual 1.0 release is fixed:
+
+1. RT97–RT106 merge on `main`; `Gate success` is green on that commit.
+2. The 1.0 version bump merges through its own PR; `[workspace.package] version` is `1.0.0` and no
+   member overrides it.
+3. The cutover record and the `README.md`/`STATUS.md` corrections are already in the history before
+   the tag, because the release notes are generated from the commit history.
+4. Tag `v1.0.0` on `origin/main`; `release.yml` runs `guard` → `build-sign` → `publish` →
+   `round-trip` → `success`; `tcc-integration` is green on the tagged commit.
+5. `round-trip` proves the published assets: `minisign` verifies `SHA256SUMS` before the digests, both
+   the `.dmg` and `.zip` legs pass signature, Gatekeeper, stapled ticket and `--version`, and both
+   negative tests fail closed.
+6. The updater path (RT105) has already moved N → N+1 and rolled back on the golden host before the
+   tag; the release repeats that proof on the published asset.
+7. Users install and update explicitly; nothing is pushed. The previous bundle and recovery journal
+   are retained until one successful session, then deleted.
+
+A release whose `round-trip` is red is not a release; it is fixed forward with a new patch tag, never
+by moving or re-pushing the tag (`docs/CI-AND-RELEASE.md` §10).
+
+---
+
+## 11 Exit criteria
+
+Phase 10 exits when, on the release commit:
+
+1. `docs/PARITY.md` §Gate summary reads **0 `mismatch`, 0 `unverified`** over 171 rows; every `fixed`
+   row has an RD, a `D-nn` entry and a regression test in the gate.
+2. Every active requirement `R-01`…`R-115` (102 rows) maps to at least one green test; `R-47` and
+   `R-76` are excluded by design.
+3. RT99–RT103 audit reports are committed under `docs/spikes/` and green, each independent of its
+   phase suite.
+4. `debug_tap` is release-gated behind a recorded RD; the default and release builds do not expose the
+   tool; no environment variable enables it in a release build.
+5. B-1, B-5 and B-8 are decided and recorded; B-3 and B-11 remain resolved and unopened; no blocking
+   item lacks a decision, an RD, a D-entry or an explicit exclusion.
+6. The no-TCP, no-telemetry, no-unsigned-peer and 90/90 coverage gates are green; the only coverage
+   exclusion is `src/main.rs`; `Gate success` is the only required context.
+7. RT105's rollback/coexistence rehearsal passes on the golden host and its record is committed; the
+   previous bundle is retired only after one healthy session.
+8. RT106's cutover record is published; `README.md`, `STATUS.md` and the runbooks describe the shipped
+   state, and no doc claims a not-yet-built fact.
+
+**Status at 2026-12-11: Not started.** RE10 is a plan-stage epic; no task in it has run, and every
+acceptance above is an obligation, not a present result.
+
+---
+
+## 12 Open questions & risks
+
+### Open questions
+
+- **OPEN: which file names do the audit and rehearsal records use (OPEN-1)?** — The plan requires
+  reports under `docs/spikes/` but names no file. — Options: continue the existing `NN-<slug>.md`
+  numbering from `18` (the Phase-0 evidence probes occupy 10–17), or use one report per task with a
+  task suffix. — Evidence: `docs/spikes/00-README.md` numbering convention;
+  RT99/RT100/RT101/RT102/RT103/RT105 acceptance "committed under `docs/spikes/`" — Owner:
+  `tech-lead-program`; fallback: continue from `18` and record the mapping in the PR body.
+- **OPEN: in what order are the RD ids allocated between RT97 and RT98 (OPEN-2)?** — RT97 requires an
+  RD for the `debug_tap` availability decision; RT98 registers B-1, B-5 and B-8. — Options: RT97 takes
+  the next free id and RT98 the following two, or RT98 lands first and allocates all three. —
+  Evidence: `docs/ARCHITECTURE.md` §1.1 ends at RD-14; `docs/PROJECTPLAN.md` RT97 acceptance and RT98
+  build both require an RD. — Owner: `tech-lead-program`; fallback: ascending allocation in landing
+  order, no id reused, no existing id renumbered.
+- **OPEN: how is `debug_tap` enabled in a release build (OPEN-3)?** — RT97's acceptance says the
+  feature cannot be enabled by an environment variable in release, while `docs/DESIGN.md` §3.5 says
+  release-disabled "unless `ANTON_CU_ENABLE_DEBUG_TAP=1`". — Options: (a) the `debug-tap` feature is
+  the only gate and the environment variable is compiled out of release; (b) the variable is honoured
+  in non-release builds only. — Evidence: `docs/PROJECTPLAN.md` RT97; `docs/DESIGN.md` §3.5; `R-114`;
+  `R-28`. — Owner: `tech-lead-security`; fallback: option (a), recorded in the RD and in §1.1 of
+  `ARCHITECTURE.md`, with the `DESIGN.md` sentence corrected in the same PR under change control.
+- **The fixture-verifier path — settled, not open (OPEN-4): `scripts/fixtures-verify.sh`.** The canonical
+  name is `scripts/fixtures-verify.sh` in both `docs/PROJECTPLAN.md` RT07/Phase 0 Exit and
+  `docs/PARITY.md` §Oracle pin and §Capture; `RT07` commits that single path. — No option is left:
+  every gate command here uses `scripts/fixtures-verify.sh`, and no second name is added. — Owner:
+  `tech-lead-core`.
+- **OPEN: where does the cutover record live (OPEN-5)?** — The plan says "publish the cutover record"
+  without naming a path. — Options: a new `docs/CUTOVER.md`, or `docs/PARITY.md` §Gate summary plus
+  `README.md`, `STATUS.md` and the generated release notes. — Evidence: `docs/PROJECTPLAN.md` RT106;
+  no such file exists at this revision. — Owner: `tech-lead-program`; fallback: the second option (no
+  new doc invented); a new file needs a recorded decision.
+- **OPEN: how are both `debug-tap` feature states proven without a feature-off test (OPEN-6)?** — The
+  parity gate rule says a feature-gated-off test does not count, and CI must not add a job. — Options:
+  the default-gate test asserts the feature-off contract and a second unit test asserts the
+  availability predicate for both states, or the feature-on run is an explicit local audit recorded in
+  the report and not a gate job. — Evidence: `docs/PARITY.md` §The gate rule;
+  `docs/CI-AND-RELEASE.md` §4.2 "Tier coverage". — Owner: `tdd-rust-writer` with
+  `tech-lead-program`; fallback: the first option, with no new CI job.
+- **OPEN: what shape does B-1's resolution take (OPEN-7)?** — The source has no tracker symbol, bound
+  or eviction policy (`F-7`); the plan's alternatives are "implement it in the source first"
+  (impossible: no source tree) or "amend the design so the contract drops out of `RFR-4`". — Options:
+  retire `U-11` and drop the bound from the MCP contract, or keep it and open a `BLOCKING:` line. —
+  Evidence: `docs/PARITY.md` §Blocking B-1; `docs/source-inventory.md` Gap 2. — Owner:
+  `tech-lead-program` with `tech-lead-core`; fallback: retire `U-11` with the RD and the design
+  amendment, recorded by RT98.
+- **OPEN: what evidence proves an audit is independent of the phase suites (OPEN-8)?** —
+  "Independently of the phase suites" has no named procedure. — Options: a clean-checkout re-run of
+  the default gate on the audit commit, or a re-run with the audit's test list recorded in the
+  report. — Evidence: `docs/PROJECTPLAN.md` RT99 acceptance; `docs/CI-AND-RELEASE.md` §4.2. — Owner:
+  `tech-lead-program`; fallback: clean checkout plus `cargo nextest run --locked`, with the exact
+  test list quoted in the report.
+
+### Blocking
+
+- **`BLOCKING: B-8 recording privacy — the three fixtures must exist and be proven from the pin.`**
+  At RT102, if `fixtures/kimicu-0.7.6/recording/disposition-map.json`, `…/redactor.json` or
+  `…/secure-input.json` is absent, or `U-39`/`U-41`/`U-42` has no gate test, stop the epic at the last
+  completed task, leave the branch green, and report the missing evidence. Do not encode a guessed
+  enum, a guessed redactor rule, or a guessed secure-input policy (`docs/PARITY.md` B-8; `PR-4`).
+- **`BLOCKING: SIGN-1 signing credentials — the rollback rehearsal and the 1.0 release need a signed
+  N and N+1.`** At RT105, if the six signing secrets or `DEVELOPER_ID_APPLICATION_IDENTITY` are
+  absent, or `packaging/check-signing.sh` fails, stop before the rehearsal and report the missing
+  items (`docs/CI-AND-RELEASE.md` §11 `SIGN-1`; `docs/REVIEW-FINDINGS.md` "BLOCKING").
+- **`BLOCKING: B-7 byte-layout evidence — U-20/U-22 must be closed at entry.`** If
+  `fixtures/kimicu-0.7.6/ax/depth-bound.json` or `…/snapshot-payload-layout.json` is absent at entry,
+  RT100 cannot audit the rows; stop and report the missing re-disassembly record (`docs/PARITY.md`
+  B-7; `PR-3`).
+- **`BLOCKING: B-10 doc-set and fixture commit — a clean clone must reproduce parity capture.`** If
+  the plan set or `fixtures/kimicu-0.7.6/manifest.json` is untracked, stop before RT99; the audit is
+  not reproducible from a clean clone (`docs/PARITY.md` B-10; `PR-2`).
+
+### Risks
+
+- **PR-1 — a row stays `unverified` at the exit.** Mitigation: RT99–RT103 audit every matrix
+  independently; a residual row blocks the audit; the §Gate summary is read on the release commit.
+- **PR-2 — a fixture is fabricated or self-asserting.** Mitigation: manifest SHA-256 plus
+  `bash scripts/fixtures-verify.sh`; every fixture records the source-side assertion; byte-exact
+  comparisons; the audit re-reads the fixture.
+- **PR-4 — recording privacy is guessed.** Mitigation: B-8's fixtures precede RT102; a guessed raw
+  enum is a finding; the epic stops on missing evidence.
+- **PR-11 — rollback or update leaves the host broken.** Mitigation: RT105's forced-failure rehearsal;
+  the previous bundle and journal are retained until one healthy session; the record is replayable.
+- **PR-13 — the gate is green with nothing run.** Mitigation: `Gate success` is `if: always()`; the
+  nextest and coverage count asserts; no `paths:` filter; no step-level `if:`; RT104 binds it.
+- **PR-14 — golden-host drift makes fixtures unstable.** Mitigation: one golden host, fixed scaling,
+  synthetic apps, structural goldens, hashed manifest; re-capture on OS change.
+- **PR-15 — a task spans four modules.** Mitigation: RT97–RT106 stay one boundary each; a discovered
+  split is a letter-suffixed addendum with no renumbering, reported in the PR.

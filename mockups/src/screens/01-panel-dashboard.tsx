@@ -64,8 +64,8 @@ export default function PanelDashboard() {
 
       <Row
         icon="browser"
-        title="Browser connection"
-        subtitle="Read and drive pages through the Anton-cu browser extension."
+        title="Browser bridge"
+        subtitle="Presentation only — no connection is started."
         trailing={
           <>
             <Badge tone={browserOn ? "ok" : "neutral"}>
@@ -74,7 +74,7 @@ export default function PanelDashboard() {
             <Switch
               checked={browserOn}
               onChange={() => setBrowserOn((value) => !value)}
-              label="Browser connection"
+              label="Browser bridge"
               testId="toggle-browser-connection"
             />
           </>

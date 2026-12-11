@@ -1,0 +1,25 @@
+%% 02 - Containers, C4 level 2
+flowchart TB
+  agent["Local agent host"]
+
+  subgraph host["macOS 14+ arm64 host, one user"]
+    shell["AntonCU.app<br/>SwiftUI shell<br/>menu bar, panel, onboarding, HUD, preview"]
+    service["anton-cu service<br/>per-user daemon<br/>UDS server and tool engine"]
+    mcp["anton-cu mcp<br/>MCP stdio front-end<br/>separate invocation"]
+    upd["anton-cu update<br/>short-lived helper<br/>verify, stage, apply"]
+    launchd["launchd<br/>per-user launch agent"]
+    platform["cu-macos platform layer<br/>AX, ScreenCaptureKit, input, Security"]
+    state[("Application Support/AntonCU<br/>runtime.sock, runtime.token, settings, recordings")]
+    seam["Browser bridge route<br/>presentation seam only"]
+  end
+
+  agent -->|"MCP JSON-RPC over stdio"| mcp
+  agent -->|"ANTON-CU-UDS-1"| service
+  mcp -->|"UDS client"| service
+  shell -->|"UDS client"| service
+  shell -->|"spawns on user action"| upd
+  upd -.->|"stop, apply, restart"| service
+  launchd -->|"starts and restarts"| service
+  service --> platform
+  service --> state
+  shell --> seam

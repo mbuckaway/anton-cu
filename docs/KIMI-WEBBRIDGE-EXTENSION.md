@@ -5,10 +5,11 @@ v2.0.41 (formerly "WebBridge"). Companion to
 [`KIMICU-HOW-IT-WORKS.md`](KIMICU-HOW-IT-WORKS.md) and the telemetry docs in
 [`../telemetry/`](../telemetry/).
 
-> This document describes the **original** extension, including its store/CDN distribution and
-> telemetry. Anton-cu does not use either. Its browser bridge is an optional, loopback-only,
-> authenticated component installed from GitHub Releases; the install and security contract is
-> in [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md) §10.
+> **Scope.** This document describes the **original Kimi system only** — the shipped extension,
+> its store/CDN distribution and its telemetry. Anton-cu **excludes** the browser bridge entirely
+> (RD-10): there is no extension, no bridge daemon, no installer and no relay. Only the
+> `Browser bridge` panel route is in scope, as a presentation-only seam; see
+> [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md) §10.
 
 The original app is not alone: it **installs and drives a browser extension** so an AI agent
 can control the user's browser. This document covers that whole subsystem — the app-side

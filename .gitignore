@@ -4,6 +4,9 @@ docs/re/
 # REA vendor clone
 vendor/
 
+# Isolated local tool installs (mermaid-cli + Chromium)
+.tools/
+
 # Mockup build output and browser-capture scratch
 mockups/node_modules/
 mockups/dist/

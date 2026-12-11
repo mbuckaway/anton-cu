@@ -1,0 +1,443 @@
+> Paste everything below the rule into the executing agent.
+
+---
+
+# RE4 — Input plane (Phase 4) execution prompt
+
+You are executing **RE4 — Input plane** for Anton-cu, a local-only macOS desktop-control service
+ported from KimiCU 0.7.6. RE4 owns the input plane: the pid-scoped delivery substrate, the shared
+preflight, the editor-write safety ladder, the ten input tools, context-menu recovery and burst
+context. It exists so an agent can act on the desktop safely: a bound `click` and a bound `type_text`
+drive a synthetic app, the effect is verified by readback, an unverifiable delivery reports
+`unverifiable` and is not retried, and no code path can fall back to a global event post, IOHID or a
+cursor warp. This prompt is paired 1:1 with `docs/epic-task-sheets/RE4-input-plane.md`; the epic,
+tasks (`RT35`–`RT47`), trace id (`RFR-9`) and gate commands are identical on both sides. If they
+disagree, stop and report the discrepancy — do not pick one silently.
+
+**Writer mandate.** One `tdd-rust-writer` per task, PR fixes by `pr-fix-rust-writer`. Strict TDD,
+tests first. **Coverage mandate.** ≥90% line and ≥90% branch for Rust, non-zero raw counts, never
+excluded, lowered, skipped or vacuous; the only exclusion is `src/main.rs`. **Runtime mandate.** The
+oracle is the pinned KimiCU 0.7.6 binary (SHA-256
+`47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`) at repo pin
+`f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`; port behaviour, not vibes. No telemetry, no TCP, no
+second transport, no deferral.
+
+## Read first (in order)
+
+Read these before planning. Cite the section you used in the PR body.
+
+**Repository note.** There is no `AGENTS.md` and no `CODE_STRUCTURE.md` in this repo at this revision
+(verified 2026-12-11). If either file appears before you start, read it first and treat it as binding.
+The rules below are the current authority. Do not create either file.
+
+1. `${HOME}/.agents/rules/global-hard-rules.md` — no hallucination, never defer work, no AI
+   attribution in commits or PRs.
+2. `${HOME}/.agents/rules/coding-guidelines.md` — lean TDD, the single 90% gate, the four test
+   categories, the mocking rule, the Rust rules.
+3. `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md` — RS-1…RS-24; RS-7 (unsafe/Miri), RS-9 (test
+   names), RS-13 (coverage), RS-14 (tests first), RS-15 (test placement).
+4. `${HOME}/.agents/standards/CODINGSTANDARDS-SIMPLECODE.md`,
+   `CODINGSTANDARDS-SIMPLELANG.md`, `CODINGSTANDARDS-COPYRIGHT.md`.
+5. `docs/PROJECTPLAN.md` — §1.2 (scope and change control), §2.1 (RE4 register row), §2.2 (RE4
+   deliverables), §3 Phase 4 (Entry/Prove/Exit), §4 RE4 (`RT35`–`RT47`, the exact task text), §5.1
+   (TDD and coverage), §5.2 (merge gate), §5.3 (security), §5.7 (WBS traceability), §5.8 (budgets),
+   §6 (PR-1, PR-2, PR-9, PR-13, PR-14, PR-15), §7.1 (`M4`), §7.3 (open and blocking decisions).
+6. `docs/ARCHITECTURE.md` — §1.1 (RD-5 observation binding, RD-6 background cursor-safe input,
+   RD-11 identifiers, RD-13 `drag_paths` envelope), §4.1 (crate rules), §4.2 (engine pipeline), §4.4
+   (platform traits), §5.1 (wire contract), §5.2 (observation/burst rules), §6 Flow 3 (observe, act,
+   verify), §7.2–§7.4 (containment and edge verification), §7.7 (no silent fallback).
+7. `docs/DESIGN.md` — §2.2 (port order, input is step 6), §2.3 (disposition and divergences), §3.1
+   (crate graph), §3.2 (target layout: `cu-core/src/input/`, `cu-macos/src/input.rs`,
+   `skylight.rs`, `ctxmenu.rs`, `cu-service/src/handlers/`), §3.4 (no async runtime; callbacks resolve
+   channels), §3.5 (feature flags), §5.1–§5.4 (threads, invariants, cancellation, backpressure), §6.3
+   (tool messages), §6.5 (shapes), §6.7 (serialization pitfalls), §7 (error taxonomy and retry), §8.1–
+   §8.3 (tiers, coverage, golden host), §11 (Q1, Q4, Q14 — context only; none is yours to resolve).
+8. `docs/PARITY.md` — §Oracle pin, §Fidelity classes (input event traces are `semantic` with declared
+   tolerances; exact strings are `bytes`), §4 (result envelope: `res01`, `res02`, `res06`, `res07`),
+   §7 Input semantics (all 24 rows — the contract you must reproduce), §Divergences D-19/D-20,
+   §Unverified register (`U-17` retired, `U-18`, `U-29`–`U-36`, `U-50`), §Blocking B-5, §Capture and
+   promotion (the five-step flip rule).
+9. `docs/CI-AND-RELEASE.md` — §1 (invariants), §2.1 (runner labels and O-13's TCC lane), §2.2
+   (toolchain pins), §3.1 (`ci.yml` jobs and the `Gate success` aggregator), §4.1–§4.5 (the ordered
+   gate, coverage discipline, PR requirements, branch protection), §9 (local gate), §11 (O-13).
+10. `docs/source-inventory.md` — §Control plane: Burst context (134–141); §Tool engine: Dispatch
+    (158–192), Per-tool contracts (194–217: the input rows are 205–215), Result contract (241–264);
+    §Observation & screenshots: Snapshot store (118–132, the binding you consume); §Input plane
+    (363–426: Substrate, Shared entry contract, Per-tool behaviour, Context-menu recovery, Pending
+    editor writes); §Gaps 13, 15, 18, 21, 22, 28, 40, 41, 43.
+11. `docs/KIMICU-HOW-IT-WORKS.md` — §5 tool execution (338–347) and §7 input injection (348–376).
+12. `docs/REA-FINDINGS.md:68-85` — the imported private/sensitive symbols: `CGEventPostToPid` (never
+    `CGEventPost`), the SkyLight `dlopen`/`dlsym` fact, 27 symbols.
+13. `docs/spikes/06-input-injection.md` — the `CGEventPostToPid` link proof and the `ENTRY: RE4`
+    live-injection requirement. `docs/spikes/00-README.md` — the probe status table.
+14. `docs/ANTON-CU-DESIGN-AND-FLOW.md` §7 (426–453) — the input-injection design narrative.
+15. `docs/runbooks/permissions-and-tcc.md` §1–§4 and §7 — the grant procedure; never edit `TCC.db`.
+    `docs/runbooks/local-development.md` §3 — the local gate.
+16. **Warning — no source tests exist and no fixture tree exists yet.** `docs/PARITY.md` §F-7 records
+    that the source repo has no test suite, no golden transcript and no `REQUIREMENTS.md` (the target
+    register is `docs/REQUIREMENTS.md`). The source-side
+    oracle is the pinned binary plus the committed artifacts (`artifacts/kimicu-uds-protocol.json`,
+    `artifacts/tool-schemas.json`, `artifacts/tool-dispatch-table.json`, `artifacts/key-functions.txt`)
+    plus the `docs/re/` notes and pseudo-C. Do not look for a source test, do not claim one as
+    evidence, and do not create a self-asserting round trip.
+17. **Source-oracle files (exact paths).** Per tool, read the note and the pseudo-C together:
+    - `docs/re/notes/click.md`, `docs/re/pdg/click.c`
+    - `docs/re/notes/type-text.md`, `docs/re/pdg/type-text.c`
+    - `docs/re/notes/press-key.md`, `docs/re/pdg/press-key.c`, `docs/re/pdg/pdg-keysegments.c`
+    - `docs/re/notes/scroll.md`, `docs/re/pdg/scroll.c`
+    - `docs/re/notes/set-value.md`, `docs/re/pdg/set-value.c`
+    - `docs/re/notes/select-text.md`, `docs/re/pdg/select-text.c`
+    - `docs/re/notes/secondary-action.md`, `docs/re/pdg/secondary-action.c`,
+      `docs/re/pdg/pdg-perform_ctx.c`
+    - `docs/re/notes/paste.md`, `docs/re/pdg/paste.c`
+    - `docs/re/notes/drag.md`, `docs/re/pdg/drag.c`
+    - `docs/re/notes/drag-paths.md`, `docs/re/pdg/drag-paths.c`
+    - `docs/re/notes/pending-writes-assess.md`, `docs/re/notes/pending-writes-is-replay.md`,
+      `docs/re/pdg/pending-writes-assess.c`, `docs/re/pdg/pending-writes-is-replay.c`
+    - `docs/re/notes/ctxmenu-init.md`, `docs/re/notes/ctxmenu-start.md`,
+      `docs/re/notes/ctxmenu-maintain.md`, `docs/re/notes/ctxmenu-stop.md` and the matching
+      `docs/re/pdg/ctxmenu-*.c`
+    - `docs/re/notes/burst-context-decide.md`, `docs/re/notes/burst-context-ttl.md`,
+      `docs/re/pdg/burst-context-decide.c`, `docs/re/pdg/burst-context-ttl.c`
+    - `docs/re/notes/activate-window.md`, `docs/re/pdg/activate-window.c` — read for the `in19` row
+      you consume and must not re-implement.
+    - `docs/re/pdg/pdg-signed_keyboard.c` — the signed-keyboard path.
+18. **Source-oracle tests (exact paths).** There are none. The gate tests are the target tests named
+    in `docs/PARITY.md` matrix 7: `in01`–`in24` (`-P integration|functional|unit: in::in<nn>_<name>`).
+    The fixtures you author are listed in the Mission. A fixture is evidence only when the source-side
+    assertion was recorded before the file was written.
+
+If a file named above is missing at the revision you start from, stop and report it. Do not
+substitute a similarly named file.
+
+## Mission
+
+Deliver the input plane in this order. Each task is a single `tdd-rust-writer` unit unless the entry
+says otherwise; implement the task exactly as `docs/PROJECTPLAN.md` §4 RE4 states it, with the
+acceptance below as the means of proof.
+
+1. **RT35 — Input substrate [PORT] — `RFR-9`.** Build pid-scoped `CGEventPostToPid` delivery
+   (`crates/cu-macos/src/input/post.rs`), the SkyLight `dlopen`/`dlsym` bundle with 27 lazily resolved
+   symbols (`crates/cu-macos/src/skylight.rs`), the optional signed-keyboard path, and typed
+   degradation on a missing symbol. Acceptance: `in01_post_to_pid_only` red first and green; a static
+   test finds no `CGEventPost(`, no IOHID and no cursor warp; a missing SkyLight symbol returns a
+   typed failure and never a global post; the cursor never moves in the integration trace; the
+   `ENTRY: RE4` proof (harmless post observed, no-grant refusal recorded) is committed. Also fix the
+   `tcc-integration` filter (`config-writer`) — see Validation gate.
+2. **RT36 — Input preflight [PORT] — `RFR-9`.** Build `crates/cu-core/src/input/preflight.rs`
+   (`bad args` collapse, AX/permission gate with `PermissionRecovery`, `prepareExplicitActionWindow`)
+   and `crates/cu-core/src/input/pending_writes.rs` (tags 0–4, scope with launch date, `format ==
+   "text"` continuation, `isReplay` clear asymmetry). Acceptance: `in02_decode_and_gate` and
+   `in20_pending_editor_ladder` red first and green; a relaunched app starts clean; continuation
+   requires an `edit` with `format == "text"`; every caller returns the preflight failure verbatim.
+3. **RT37 — `click` [PORT] — `RFR-9`.** Build channel validation before input, the auto route order,
+   explicit-channel bypass, indexed AX press, anchor/burst validation, delivery, verification and the
+   no-auto-repeat rule (`crates/cu-core/src/input/click.rs`, `crates/cu-macos/src/input/click_deliver.rs`,
+   `crates/cu-core/src/input/verify.rs`). Acceptance: `sch08_click` and `in03_click_routing_order` red
+   first and green; the 41-byte error `channel must be auto, skylight, or public` is exact; an
+   unconfirmed effect is `ok:true, verified:false, effect:"unverifiable"` and is not retried
+   (`in24_no_auto_repeat`); delivery timing is fixture-gated by `input/click-delivery.json` (`U-29`).
+4. **RT38 — `type_text` [PORT] — `RFR-9`.** Build the pre-read, adaptive write, raw → normalised →
+   placeholder-stripped verification, one AX redelivery plus 1.2 s re-read, and the `verified`,
+   `verification_required`, `used_backend` and `editor_write_diagnosis` fields
+   (`crates/cu-core/src/input/type_text.rs`). Acceptance: `sch09_type_text` and
+   `in05_type_verify_ladder` red first and green; failure never clears the field or raises the app; a
+   coordinate input that cannot verify adoption skips auto-submit.
+5. **RT39 — `press_key` [PORT] — `RFR-9`.** Build Unicode-whitespace tokenisation, single/batch
+   routing by token count, the `space` spelling, ordered batch dispatch, menu-command shortcuts as
+   menu items, the open-panel baseline and verified Select All for `ctrl+a`
+   (`crates/cu-core/src/input/press_key.rs`, `crates/cu-macos/src/input/key_batch.rs`). Acceptance:
+   `sch10_press_key` and `in06_key_tokenisation_and_routing` red first and green; background is the
+   default and `activate:true` is the only raise path; `input/key-batch-timing.json` (`U-30`) is
+   required before the timing row flips.
+6. **RT40 — `scroll` [PORT] — `RFR-9`.** Build the `<0.002` occlusion test, the park/focus/resolve
+   path, the 0.8 s sleep, scroll, lease release and unpark-on-error, plus the pinned worker errors
+   (`crates/cu-core/src/input/scroll.rs`). Acceptance: `sch11_scroll` and
+   `in08_scroll_park_and_thresholds` red first and green; unpark runs on the error path;
+   `scroll needs {index} or {x,y}` is exact.
+7. **RT41 — `set_value` [PORT] — `RFR-9`.** Build the native-sheet fast path, CEF role re-dispatch as
+   `type_text`, staged Electron replacement, non-Electron focus-click plus `AXValue`, and the
+   2.0 s/0.1 s readback with the exact mismatch text (`crates/cu-core/src/input/set_value.rs`).
+   Acceptance: `sch12_set_value` and `in09_set_value_readback` red first and green; the Electron order
+   is fixture-gated by `input/set-value-electron.json` (`U-31`); a mismatch is reported, never blindly
+   retried.
+8. **RT42 — AX element actions [PORT] — `RFR-9`.** Build `select_text` (text wins over range,
+   `start`+`length`, `{ok:true}` only) in `crates/cu-core/src/input/select_text.rs` and
+   `perform_secondary_action` (three-pass action match, native-sheet guard, same-window ownership,
+   ~400 ms menu verification with `unverifiable`) in `crates/cu-core/src/input/secondary_action.rs`.
+   Acceptance: `sch13_perform_secondary_action`, `sch14_select_text`, `in11_select_text_semantics` and
+   `in12_secondary_action_menu` red first and green; `selected_text` stays nil (`res07`/U-18 is not
+   your row); the menu-not-observed text is byte-exact.
+9. **RT43 — `paste` [PORT] — `RFR-9`.** Build format lowercasing and allow-list, window precedence,
+   live text-focus ownership, snapshot value/selection capture, renderer preparation within depth 64,
+   identity revalidation and delivery (`crates/cu-core/src/input/paste.rs`,
+   `crates/cu-macos/src/input/paste_deliver.rs`). Acceptance: `sch16_paste` and
+   `in13_paste_precedence_and_format` red first and green; the format error is exact; delivery and
+   clipboard restore are fixture-gated by `input/paste-delivery.json` (`U-32`); a focus loss refuses
+   instead of pasting elsewhere.
+10. **RT44 — `drag` [PORT] — `RFR-9`.** Build the title-bar gate (inside the window,
+    `dy ≤ min(height, 56.0)`, corner and 29-role rejections), `AXPosition` write, 50 ms wait, ≥2.0 pt
+    two-axis verification and synthetic fallback reporting `background_targeted`
+    (`crates/cu-core/src/input/drag.rs`, `crates/cu-macos/src/input/drag_deliver.rs`). Acceptance:
+    `sch15_drag` and `in15_drag_titlebar_gate` red first and green; the synthetic path is
+    fixture-gated by `input/drag-synthetic.json` (`U-33`); a failed move never reports success.
+11. **RT45 — `drag_paths` [PORT] — `RFR-9`.** Build full preflight, 2.0 s anchor freshness, the
+    default-on cursor guard with 0.1 s re-sampling, front-gated activation, per-stroke limits and
+    non-rollback mid-batch abort (`crates/cu-core/src/input/drag_paths.rs`). Acceptance:
+    `sch17_drag_paths` and `in17_drag_paths_cursor_guard` red first and green; the result carries
+    `delivered`/`total`/`ms` and the top-level `ok` fixed by RD-13/D-20 (`res06`; U-17 stays retired);
+    a button-down or cursor intrusion refuses.
+12. **RT46 — Context-menu recovery [PORT] — `RFR-9`.** Build the 2.5 s deadline, the
+    SPI/identity/front-window/button gates, the annotated-session listen-only tap, 20 ms maintenance
+    and idempotent stop (`crates/cu-core/src/input/context_menu.rs`, `crates/cu-macos/src/ctxmenu.rs`).
+    Acceptance: `in21_context_menu_recovery` red first and green; the tap predicates (type `0x15`,
+    field `0x40 = 0xf102`, field `0x49 = pid`, field `0x47` non-zero) are exact; a cursor move ≥1.0 pt
+    or a button press aborts.
+13. **RT47 — Burst context [PORT] — `RFR-9`.** Build the decision ladder, tag set 0–8, invalidation
+    mask, reuse refresh and `ANTON_CU_BURST_CONTEXT_MS` default 2000 ms
+    (`crates/cu-core/src/input/burst.rs`). Acceptance: `in22_burst_decision_ladder` and
+    `in23_burst_verify_after` red first and green; tag 3 does not invalidate; the clock source is
+    fixture-gated by `input/burst-clock.json` (`U-50`) and a mismatch is a finding, not a guess.
+
+**Epic exit.** `in01`–`in17` and `in20`–`in24` are green in the default gate (22 rows); `in19` is
+green from RT25; `in18`/U-34 is release-gated and closes in RT97, exactly as the Phase 4 Exit records.
+`U-29`–`U-33`, `U-36` and `U-50` are closed by the seven fixtures; the static scan shows no
+`CGEventPost(`, no cursor warp and no IOHID; the editor ladder, `drag_paths` and context-menu exit
+conditions hold; coverage is ≥90/90 with non-zero counts; no `BLOCKING:` and no `todo!()` remain.
+
+**Entry condition.** Phase 2 and Phase 3 Exit are merged; `docs/spikes/06-input-injection.md` records
+`PASS` + `ENTRY: RE4`; the golden host holds Accessibility; every fixture-gated row is committed or
+recorded `unverified` with its named fixture; `scripts/fixtures-verify.sh` passes; `cu-core/src/result.rs`,
+`cu-core/src/input/` and the RT23 binding exist. If any is false, stop with `BLOCKING:` naming it.
+
+**Gate-test inventory (frozen ids, `docs/PARITY.md` matrix 7).** RE4 owns 22 rows:
+`in01_post_to_pid_only`, `in02_decode_and_gate`, `in03_click_routing_order`,
+`in04_click_delivery_timing`, `in05_type_verify_ladder`, `in06_key_tokenisation_and_routing`,
+`in07_key_batch_timing`, `in08_scroll_park_and_thresholds`, `in09_set_value_readback`,
+`in10_set_value_electron_path`, `in11_select_text_semantics`, `in12_secondary_action_menu`,
+`in13_paste_precedence_and_format`, `in14_paste_delivery`, `in15_drag_titlebar_gate`,
+`in16_drag_synthetic_fallback`, `in17_drag_paths_cursor_guard`, `in20_pending_editor_ladder`,
+`in21_context_menu_recovery`, `in22_burst_decision_ladder`, `in23_burst_verify_after`,
+`in24_no_auto_repeat`. Not RE4's: `in18_debug_tap_availability` (RT97, RE10) and
+`in19_activate_effect_literal` (RT25, RE2). Do not mint a test id outside matrix 7.
+
+## Rules of engagement
+
+**Plan mode first.** Produce a plan before writing code. The plan names, per task: the files to
+create, the exact test ids, the fixture path(s), the parity rows to flip, the OPEN decisions consumed,
+the CI filter expression, and the PR shape. It also states the serial order and the compile unit for
+each write. Do not write production code until the plan is accepted.
+
+**Topic branch.** `topic/re4-input-plane`, cut from `main` after Phase 2 and Phase 3 Exit. One PR for
+the epic. Never commit to `main`. The branch is green at every push.
+
+**Per-task agent tags and serial writes.** Each task carries its writer in the sheet: `RT35` is
+`tdd-rust-writer` plus `config-writer` for the CI filter; every other task is `tdd-rust-writer`.
+One writer at a time within a compile unit — crate, module, project — and parallel only across
+disjoint units. `cu-core`, `cu-macos` and `cu-service` are separate compile units; a task that edits
+both `crates/cu-core/src/input/…` and `crates/cu-macos/src/input/…` is executed serially by its one
+writer. The `ci.yml` edit lands in the RT35 PR before the Rust gate is declared green.
+
+**Frozen ids.** `RT35`–`RT47` are frozen; `RFR-9` is defined once in `docs/PARITY.md` §RFR register
+and cited, never redefined. Do not renumber, alias or reorder. A new task is a letter suffix on its
+parent task; a new trace takes the next free number only if a new `RFR` is ever added, and no
+existing id is renumbered. A task maps to exactly one epic. Wire-visible names — tool names, result keys,
+error codes, env keys, filenames — are stored verbatim from the pin unless an RD renames them; a
+rename is a registered divergence, never a quiet edit.
+
+**`OPEN:` and `BLOCKING:`.** `OPEN: <question> — <options> — <evidence>`: the source tree does not
+settle it. Pick the option the source behaviour and repo constraints imply, record the choice and its
+evidence in the PR body, and update any changed contract in the same PR. `BLOCKING: <decision or
+dependency> — <exact decision needed>`: not resolvable from the repo. Stop the epic, leave the branch
+green at the last completed task, and report it. Never guess or stub. Three OPENs are listed in the
+sheet §12: OPEN-1 (input env-key prefix), OPEN-2 (FFI binding strategy) and OPEN-3 (shared
+`set_value` normaliser). OPEN-1 and OPEN-2 change contracts and are recorded in the PR body;
+OPEN-3 is local to RT38/RT41. A fixture that cannot be captured is a `BLOCKING:` naming the row, the
+fixture and the dependent task.
+
+**Do not invent APIs.** Mirror the source names and semantics: symbol names, argument order
+(`CGEventPostToPid(pid, event)` — pid first), exact error strings, byte counts, timeouts, tag
+numbers and the decision-ladder order. If the pinned evidence does not expose a body, implement the
+settled part, keep the row `unverified` until its fixture exists, and record what remains unknown.
+Do not invent an error code outside the observed catalogue, a retry, a tolerance or a fallback.
+
+**Scope discipline.** Do not build `debug_tap` (RT97/RE10), `activate_window` (RT25/RE2), tool
+schemas (RT17/RE2), the result-envelope field set (matrix 4), dispatcher gate order, cancellation
+latch or deadline (RT48/RT49), the MCP front-end (RT54), the shell (RE6), recording (RE8) or release
+work. Do not edit `crates/cu-core/src/tools/*.rs`; consume its `Args` types. Do not add a workflow, a
+job, a required context, a `paths:` filter or a step-level `if:`.
+
+## Development standards
+
+- **Edition and toolchain.** Edition 2024; `rustc 1.100.0`; MSRV from `[workspace.package] rust-version`
+  in the root `Cargo.toml`; branch coverage on dated `nightly-2026-12-01` with `llvm-tools-preview`.
+  A stable-toolchain coverage run measures line only and is the false green this gate exists to catch.
+- **Unsafe.** `#![forbid(unsafe_code)]` at the root of `crates/cu-core` and `crates/cu-service`.
+  `cu-macos` carries the workspace `unsafe_code = "deny"` and confines FFI to one `ffi`/`sys` module
+  marked `#[expect(unsafe_code, reason = "CoreGraphics/SkyLight FFI per RD-6")]`; each operation gets
+  its own `// SAFETY:` naming the precondition, the guarantee and the consequence of violation. The
+  only justification accepted is the FFI requirement in RD-6 and the link proof in
+  `docs/spikes/06-input-injection.md`. Miri cannot call foreign functions; pure-logic `unsafe` is
+  Miri-run, FFI is covered by the integration trace and the static scan.
+- **No panics.** No `unwrap`, `expect`, `panic!`, `todo!`, `unimplemented!` or `unreachable!` in
+  library code. Tests use exact assertions (`assert_eq!`, `assert!(matches!(..))`), never a lone
+  `is_ok()`.
+- **Error types.** `cu-core::error::ToolFailure` and `PermissionRecovery` for preflight; the existing
+  `cu-core::result::OkResult` for outcomes. Exact strings are bytes; assert them byte-for-byte.
+  A typed failure never degrades to a less safe path.
+- **No async runtime.** Blocking platform calls on the owning thread; a platform callback resolves a
+  channel and never runs engine code on its own thread. Cancellation is an atomic flag plus the
+  platform stop call; poll it inside input loops; cancel wins over the deadline. The completion latch
+  stays RE5's.
+- **Clocks and crypto.** Use the `cu-core::clock` trait for every TTL and budget; inject it in tests.
+  No cryptography in this epic.
+- **TDD placement and naming.** Unit tests in `src/**/tests.rs`; other tiers in
+  `tests/<category>/main.rs` (RS-15). Function names are the frozen ids
+  (`in01_post_to_pid_only` … `in24_no_auto_repeat`); the frozen selector wins over a path convention,
+  and any mapping is recorded in the PR body. No `#[ignore]`, no filter, no feature gate that is off
+  in CI.
+- **Dependencies.** Library first, exact pins, promoted on first use, `cargo machete` clean,
+  `cargo deny` clean. Enforced bans: `std::net::{TcpListener, TcpStream, UdpSocket}`, HTTP-server and
+  telemetry crates, `serde_yaml`, `async-trait` in a covered crate, any async runtime. A new crate
+  records name, version, SPDX licence, source, `build.rs`/proc-macro/`unsafe` status and why `std`
+  does not do the job.
+- **Security.** Pid-scoped posting only; no global post, IOHID or cursor warp; a missing symbol,
+  permission or stale reference fails typed. Do not log keystroke text, paste payloads, field values
+  or window contents; diagnostics carry request id, method, error code and stage timings only.
+- **Copyright.** `// SPDX-License-Identifier: <LICENSE>` on every new `.rs` file, using the value in
+  the root `Cargo.toml`. No `LICENSE` exists at this revision; if the manifest has no licence value
+  by RT35, stop with `BLOCKING:` rather than inventing one. `<!-- Copyright (c) 2026. All rights
+  reserved. -->` on every new `.md` file.
+
+## Validation gate
+
+Run the local gate exactly as `docs/CI-AND-RELEASE.md` §9 lists it, then the epic assertions. Every
+command must exit 0. Do not improvise a shorter gate.
+
+```sh
+#!/bin/sh
+set -eu
+
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+cargo nextest run --locked
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 --fail-under-branches 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+cargo deny check
+cargo machete
+cargo hack check --rust-version --workspace
+
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --path apps/AntonCU
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+# App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
+test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+
+bash scripts/check-docs.sh
+node scripts/gen-ui-registry.mjs --check
+```
+
+Epic-specific assertions:
+
+```sh
+# 22 epic-owned in:: gate tests exist; in18 is RT97's and in19 is RT25's
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | keys[]] | map(select(test("(^|::)in(01|02|03|0[4-9]|1[0-7]|2[0-4])_"))) | length == 22'
+
+# the tcc-integration filter is exactly the 17 grant-dependent rows present at RE4 completion
+cargo nextest list -E 'test(/in(01|0[4-9]|1[0-9]|21)_/)' --message-format json \
+  | jq -e '[."rust-suites"[].testcases | keys[]] | length == 17'
+
+# no global post, no IOHID, no cursor warp
+test -d crates
+if grep -RInE --include='*.rs' 'CGEventPost[[:space:]]*\(|CGWarpMouseCursorPosition|\bIOHID' crates/; then
+  echo "FAIL: a global post, IOHID symbol or cursor warp exists (RD-6)"; exit 1
+fi
+test -n "$(grep -RIl --include='*.rs' 'CGEventPostToPid' crates/cu-macos/src)"
+
+# no panic helper in input library code
+test -d crates/cu-core/src/input
+test -d crates/cu-macos/src/input
+test -f crates/cu-macos/src/skylight.rs
+test -f crates/cu-macos/src/ctxmenu.rs
+if grep -RInE --include='*.rs' --exclude='tests.rs' '\.(unwrap|expect)\(|\b(todo!|unimplemented!)' \
+     crates/cu-core/src/input crates/cu-macos/src/input crates/cu-macos/src/skylight.rs \
+     crates/cu-macos/src/ctxmenu.rs; then
+  echo "FAIL: unwrap/expect/todo/unimplemented in input library code"; exit 1
+fi
+
+# the seven fixtures are hashed and verify offline
+scripts/fixtures-verify.sh
+```
+
+CI: fix the `tcc-integration` filter in `.github/workflows/ci.yml` to
+`-E 'test(/in(01|0[4-9]|1[0-9]|21)_/)'` and record it in `docs/CI-AND-RELEASE.md` §3 in the same PR.
+Add no job and no required context. `Gate success` remains the only required check.
+
+`scripts/fixtures-verify.sh` is the canonical name (`docs/PROJECTPLAN.md` RT07 and the Phase 0 Exit;
+`docs/PARITY.md` §Capture). `RT07` commits that single path; never add a second script.
+
+App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
+release-macos.sh, so no gate step depends on RT87.
+
+## Definition of done
+
+- All 13 tasks (`RT35`–`RT47`) are complete and every named test is in the default run.
+- Every parity row this epic owns reads `match`: `in01`–`in17` and `in20`–`in24` (22 rows), each
+  citing its fixture (where it has one) and its gate test. `res06` reads `fixed` under D-20/RD-13.
+  `in19` is `match` from RT25; `in18` is not
+  claimed. No row is `mismatch` or `unverified` within the epic's ownership.
+- `U-29`, `U-30`, `U-31`, `U-32`, `U-33`, `U-36` and `U-50` are closed by their named fixtures, each
+  hashed in `fixtures/kimicu-0.7.6/manifest.json` and each cited by its test. `U-35` is green from
+  RT25; `U-34` remains RT97's.
+- Coverage is ≥90% line **and** ≥90% branch with non-zero raw counts; no exclusion beyond
+  `src/main.rs`; no `#[ignore]`, filter, feature gate or vacuous assertion.
+- The full gate is green, including the static scan (no `CGEventPost(`, no IOHID, no
+  `CGWarpMouseCursorPosition`; the only post is `CGEventPostToPid`) and the 22/17 count assertions.
+- The editor-write ladder refuses a pending write without a `format == "text"` continuation and never
+  clears the field on failure; `drag_paths` refuses on cursor intrusion or button-down, does not roll
+  back a mid-batch abort, and reports `delivered`/`total`; context-menu recovery aborts within 2.5 s
+  on an identity, cursor or button-counter change.
+- Crate READMEs: update the input section of `crates/cu-core/README.md` and
+  `crates/cu-macos/README.md` if those files exist; their absence is not an RE4 deliverable and do not
+  create one just to satisfy this line.
+- No `BLOCKING:` remains open and no `todo!()`/`unimplemented!()` exists in the input code. Every OPEN
+  decision taken is recorded in the PR body with its evidence.
+
+## Finish
+
+Hand back:
+
+- the branch `topic/re4-input-plane` and the PR link;
+- the pinned toolchain used (`rustc 1.100.0`, edition 2024, MSRV value, `nightly-2026-12-01`), with the
+  date the pins were verified;
+- the stable seams for the next epic: the preflight entry, the pending-write ladder, the ten handler
+  registrations, the `verify` outcomes and the burst/context-menu interfaces;
+- parity evidence: the 22 rows with old → new status, each fixture path + SHA-256, each test selector,
+  the `cargo nextest` count and the `cargo llvm-cov` line/branch totals;
+- the OPEN decisions taken (`OPEN-1`, `OPEN-2`, `OPEN-3`) with the evidence and the contract updates
+  made in the same PR;
+- the `tcc-integration` filter expression and its 17-row verification.
+
+If the epic is blocked: report the exact `BLOCKING: <decision/dependency> — <exact decision needed>`
+line, the last green commit, the task and row it stops at, and the branch left green at the last
+completed task. Do not hand back a partial epic as if it were complete.
+
+---
+
+<!-- Copyright (c) 2026. All rights reserved. -->

@@ -6,7 +6,7 @@ layout, states, copy, and the local-only security posture before implementation.
 
 The design they illustrate is [`../docs/ANTON-CU-DESIGN-AND-FLOW.md`](../docs/ANTON-CU-DESIGN-AND-FLOW.md).
 The screen structure is grounded in the reverse-engineering evidence (the original app's panel
-routes, onboarding phases, recording HUD, operation preview, and browser-connect states). Where
+routes, onboarding phases, recording HUD, operation preview, and browser-bridge states). Where
 the evidence is silent, the screen is marked **Proposal** and the gap is listed below. The
 original app was not launched to capture screenshots; the binary's strings, assets, and Swift
 metadata supplied the structure.
@@ -51,10 +51,10 @@ review bar at the bottom of every screen provides Gallery / Prev / Next / theme.
 
 | # | Route | Screen | States shown | Origin |
 |---|---|---|---|---|
-| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off; browser connection not set up; three detected agents; permissions required; update status | evidence-backed structure |
+| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off; browser bridge not set up; three detected agents; permissions required; update status | evidence-backed structure |
 | 02 | `02-computer-apps` | Computer apps | desktop access on; warning; Accessibility granted / Screen Recording missing / Input Monitoring not required; capability list | evidence-backed |
 | 03 | `03-permissions-onboarding` | Permissions onboarding | card state and System Settings guide state side by side; drag-the-app hint; Finish & apply | evidence-backed |
-| 04 | `04-browser-bridge` | Browser connection | Not installed / Verifying / Connected / Failed; browser picker; GitHub Release install; pin; advanced local address | evidence-backed structure; release distribution is Anton-cu-specific |
+| 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; advanced loopback copy | evidence-backed structure; presentation only (RD-10) |
 | 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent switches; copyable MCP stdio setup | evidence-backed structure |
 | 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits | evidence-backed |
 | 07 | `07-operation-preview` | Operation preview | Waiting / Live / Unavailable; paused secondary preview; local-only caption | evidence-backed structure |
@@ -64,6 +64,10 @@ review bar at the bottom of every screen provides Gallery / Prev / Next / theme.
 Screens `08` and `09` are additions. The original UI has no established settings route or
 security view; they exist because the design requires a visible local-only posture and a
 user-initiated update story. Everything else follows the observed panel vocabulary.
+
+Route 04's frozen title is `Browser bridge` (per the route registry). The route is
+**presentation only** — layout, states, copy and test ids, with no install, download, status
+poll, WebSocket or network call; the browser bridge itself is excluded (RD-10).
 
 ## Test ids
 
@@ -90,11 +94,11 @@ Highlights:
 Grounded in the reverse-engineering record:
 
 - the panel-as-menu model, route stack with back navigation, and per-route height;
-- the dashboard rows (Computer apps, Browser connection), agent connection section, permission
+- the dashboard rows (Computer apps, Browser bridge), agent connection section, permission
   status row, version footer, and settings gear;
 - onboarding phases, the two TCC permission rows, drag-the-app, System Settings docking, and
   Finish & apply;
-- browser-connect states, verification against both the local service and the browser profile,
+- browser-bridge states, verification against both the local service and the browser profile,
   enable/pin, and the advanced local address;
 - the recording HUD (timer, Stop, Discard, drag handle, 30-minute limit);
 - the operation preview (floating, top-right stack, waiting/live/unavailable retry states);
@@ -141,4 +145,4 @@ mockups/
 - No external assets, fonts, scripts, or CDNs; icons are inline SVG.
 - No telemetry, analytics, cloud, or remote-service affordance is shown as a feature.
 - Local-only claims must stay truthful to the design: loopback only, no remote clients, recording
-  opt-in, bridge authenticated, updates user-initiated.
+  opt-in, updates user-initiated, and the browser bridge excluded (RD-10).

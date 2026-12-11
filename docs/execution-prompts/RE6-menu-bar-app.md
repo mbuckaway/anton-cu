@@ -1,0 +1,346 @@
+> Paste everything below the rule into the executing agent.
+
+---
+
+# RE6 — Menu-bar app and onboarding (Phase 6): execution prompt
+
+You are the executing agent for **`RE6`**, Phase 6 of the Anton-cu port. You own the Swift shell under
+`apps/AntonCU`: one `LSUIElement` accessory, one menu-bar status item, the nine frozen panel surfaces,
+the onboarding card, the operation preview, the agent-connections and browser-bridge presentation, the
+settings and security proposal routes, and the route snapshot suite. You do **not** own the Rust
+crates, the recording HUD's live behaviour (`RT85`), the TCC runtime (`RT71`), packaging or signing
+(`RT87`–`RT90`).
+
+**Why it matters.** The shell is the only surface a user touches. It is also the place where the port
+can quietly drift into a second engine: the design forbids tool logic, observation parsing, permission
+decisions and state-directory writes in Swift (RD-3, `R-90`, `R-94`). A route that decides instead of
+drawing is a defect even when it looks right, and the 3,000-line gate exists to make the drift visible.
+
+**1:1 pairing.** This prompt is the pair of `docs/epic-task-sheets/RE6-menu-bar-app.md` (same epic,
+same ten tasks `RT59`–`RT68`, same trace `RFR-11`, same gate). If the two ever differ, the sheet and the
+plan set win; fix the pair in one pass — do not fork the scope.
+
+**Mandates you carry from the first line.**
+
+- **Method:** strict TDD, tests first, Red → Green → Refactor → validate, for every task. No test is
+  skipped, filtered out or `#if DEBUG`-guarded.
+- **Writer:** `tdd-swift-writer` (the Swift shell writer) per task; PR fixes by `pr-fix-swift-writer`.
+  One writer at a time inside `apps/AntonCU` — it is one compile unit.
+- **Coverage:** the workspace Rust floor is **90% line and 90% branch, non-zero counts, never excluded
+  beyond `src/main.rs`, never lowered, never vacuous**; it must stay green because the gate runs it.
+  The Swift shell is exempt from that Rust floor (`PROJECTPLAN.md` §5.1; `DESIGN.md` §8.2) and its
+  required proof is the route snapshot suite plus the 3,000-line gate; no Swift coverage threshold is
+  added, because CI measures none (`CI-AND-RELEASE.md` §4.1 step 9).
+- **Runtime:** Swift 6.4.2, `arm64-apple-macos14.0` (proved in `docs/spikes/02-ui-shell-boundary.md`),
+  one main actor plus one `UDSClient` actor, no async runtime, no polling while the panel is hidden.
+
+## Read first (in order)
+
+0. **`docs/epic-task-sheets/RE6-menu-bar-app.md`** — your 1:1 task sheet: the ten task blocks, the
+   `RFR-11` trace table, the `RE6-O1`–`RE6-O6` open questions and the Phase 6 exit conditions.
+1. **Repo orientation:** `README.md`, `STATUS.md`. (`AGENTS.md` does not exist in this revision; if one
+   is added before you execute, read it first.)
+2. **`docs/PROJECTPLAN.md`** — §2.1–§2.2 (`RE6` row, deliverables, depends-on `RE5`), §3 Phase 6
+   (Owner/Entry/Prove/Exit), §4 `### RE6` (`RT59`–`RT68`), §5.1–§5.2 (test tiers, merge gate), §5.6–§5.7
+   (engineering standards, WBS map), §6 (`PR-1`, `PR-6`, `PR-7`, `PR-13`, `PR-14`, `PR-15`), §7.3–§7.4.
+3. **`docs/ARCHITECTURE.md`** — §1.1 (`RD-1`, `RD-3`, `RD-4A`, `RD-10`, `RD-11`), §3 (containers and
+   shell lifecycle), §4.1–§4.3 (Swift components and the nine surfaces), §5.3–§5.4 (state, retention),
+   §6 Flow 5 (panel route lifecycle), §7.5 (operator gate).
+4. **`docs/DESIGN.md`** — §3.4 (async boundary), §4.2 (boundary rules), §5.1–§5.4, §6.4–§6.6
+   (admin ops, settings/desktop-access shapes, no callbacks), §7.1–§7.2, §8.1–§8.3 (tiers, coverage,
+   fixtures), §11 (`Q7`, `Q11`, `Q12`). There is no `docs/CODE_STRUCTURE.md` in this revision; the
+   layout is `DESIGN.md` §3.1–§3.2 and `ARCHITECTURE.md` §4.1.
+5. **`docs/PARITY.md`** — §9 (rows `ui01`–`ui14`), Gate summary, Divergences (`D-09`, `D-21`),
+   Unverified register (`U-46`), Findings (`F-1`, `F-7`), Capture and promotion procedure.
+6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 83 controls), §4 (controls per
+   screen), §5 (flows), §6 (contract gaps), §7 (change process); and **`docs/ui-control-registry.json`**
+   (generated; read it as the a11y oracle, never hand-edit it — regenerate with
+   `node scripts/gen-ui-registry.mjs --write`).
+7. **The frozen UI oracle:** `mockups/README.md`; `mockups/src/screens/registry.ts`;
+   `mockups/src/screens/01-panel-dashboard.tsx`, `02-computer-apps.tsx`,
+   `03-permissions-onboarding.tsx`, `04-browser-bridge.tsx`, `05-agent-connections.tsx`,
+   `06-recording-hud.tsx`, `07-operation-preview.tsx`, `08-settings-updates.tsx`,
+   `09-security-local-only.tsx`; `mockups/src/components/ui.tsx`; `mockups/src/styles.css`;
+   `mockups/screenshots/` (18 PNGs, light and dark).
+8. **`docs/ANTON-CU-DESIGN-AND-FLOW.md`** — §4.4 (menu-bar app and control panel), §4.5 (permissions and
+   desktop access), §11 (updating), §13 (security and privacy model).
+9. **`docs/source-inventory.md:477-497`** — panel routes and states, `ControlPanelPresenter`,
+   `ControlPanelWindow`, `PanelNavigation._bodyHeights` (values not recovered).
+10. **Source-oracle evidence for the shell:** `docs/re/notes/permissions-ensure.md`;
+    `docs/re/notes/service-handler.md:50-92,184` (`control_panel.open`, `control_panel.open_bu`);
+    `docs/re/data/rea-demangled.txt:4040-4053`; `docs/re/data/rea-dispatch.json`.
+11. **Runbooks:** `docs/runbooks/permissions-and-tcc.md` (Status: Target RE6/RE7 — exact System Settings
+    panes, probe/ensure/guide, the Screen-Recording relaunch, "the app requests; the service does not
+    prompt"); `docs/runbooks/local-development.md` (§3 local gate, G-2 for `swiftlint --strict`).
+12. **`docs/CI-AND-RELEASE.md`** — §2.2 (tool pins; Xcode, `swiftformat`, `swiftlint` are `OPEN: RE1`),
+    §3.1 (jobs; `swift`, `ui-registry`, `gate`), §4.1–§4.5 (gate, PR contents, branch protection),
+    §11 (`O-5`, `O-10` = the 3,000-line ceiling, `O-12`).
+13. **`docs/spikes/02-ui-shell-boundary.md`** — PASS; `MenuBarExtra` `.window` style, `Settings` scene,
+    `@main App`, Swift 6.4.2, macOS 14 deployment target.
+14. **Standards:** `~/.agents/standards/CODINGSTANDARDS-SWIFT.md` (SW-1..SW-14; SW-13 line gate),
+    `~/.agents/standards/CODINGSTANDARDS-UX.md`, `~/.agents/standards/CODINGSTANDARDS-SIMPLELANG.md`.
+15. **Rules and writer authority:** `~/.agents/rules/global-hard-rules.md`,
+    `~/.agents/rules/coding-guidelines.md`, `~/.agents/agents/senior-software-developer.md`,
+    `~/.agents/agents/tdd-swift-writer.md`.
+16. **Source-oracle tests: none exist.** The source is a shipped binary with no test suite
+    (`PARITY.md` Findings `F-7`, Gap 2); the oracle for this epic is the frozen UI registry plus the
+    mockups and the TCC runbook. Do not claim a source-side test and do not invent one.
+
+## Mission
+
+**Outcome.** A user opens the panel from the menu-bar status item, sees the dashboard, reaches every
+frozen route and returns with Back, completes the two-step permission onboarding and lands back on the
+route that raised it, sees the operation preview in waiting/live/unavailable, and can read a
+presentation-only browser route and a read-only security posture. Every frozen test id is an
+accessibility identifier, the snapshot suite pins all nine routes, and the shell stays under 3,000
+lines with no tool or observation logic.
+
+**Deliverables, in order.**
+
+1. **`RT59` — Shell skeleton and navigation core** (`RFR-11`, `ui10_presenter_and_status_item`;
+   `R-80`, `R-82`, `R-90`, `R-93`). Acceptance: click toggles the panel with no dropdown; a fake service
+   drives status; reconnects use bounded backoff; no tool logic and no service-state write; the line
+   budget holds.
+2. **`RT60` — Route registry and frozen identity** (`ui01`–`ui11` identity,
+   `ui11_route_stack_heights`; `R-80`, `R-81`, `R-87`, `R-92`). Acceptance: every frozen id is an
+   accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
+   (`F-1`); the registry is generated, never hand-edited; the identity tests pass; the `U-46` fixture
+   records the case names and heights.
+3. **`RT61` — Dashboard route** (`ui01_panel_dashboard`; `R-83`). Acceptance: ten frozen controls; the
+   security line renders the loopback/no-cloud copy; `status.get` is requested on open and after an
+   action, never while hidden.
+4. **`RT62` — Computer apps route** (`ui02_computer_apps`, `ui12_desktop_access_toggle`; `R-84`,
+   `R-73`, `R-94`). Acceptance: the toggle reflects the service truth and renders a typed write error;
+   the shell never decides a permission; no unregistered id.
+5. **`RT63` — Onboarding route** (`ui03_permissions_onboarding`, `ui13_permission_guidance` — shell
+   half; `R-72`, `R-82`). Acceptance: the two steps complete; the 0.5 s/240 s waiter is rendered, not
+   reimplemented; the guide returns to its origin.
+6. **`RT64` — Agent connections route** (`ui05_agent_connections`; `R-74`, `R-86`). Acceptance: the
+   copied block matches the shipped front-end invocation; the connect switch is copy-only (Q12).
+7. **`RT65` — Browser bridge route, presentation only** (`ui04_browser_bridge_presentation_only`;
+   `R-85`). Acceptance: a static test proves no install, poll, WebSocket or network call; the status
+   source is a local file if one exists, else `not-installed`.
+8. **`RT66` — Proposal routes** (`ui08_settings_updates`, `ui09_security_local_only`; `R-89`).
+   Acceptance: the six update states render; the security screen is read-only and cites no live network
+   state; route 09 is reachable.
+9. **`RT67` — Operation preview route** (`ui07_operation_preview`; `R-88`, `R-46`). Acceptance: a
+   missing frame renders `unavailable`, not a stale image; retry issues one request and does not poll.
+10. **`RT68` — Shell snapshot suite and contract gates** (`ui01`–`ui09` snapshots including
+    `ui06_recording_hud_route`, drift, line budget, static scan; `R-91`, `R-92`). Acceptance: nine
+    snapshots green on the macOS runner; a changed id fails both the snapshot and the registry check; the
+    line budget fails above 3,000; a static check finds no tool or observation logic.
+
+**Epic exit.** Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6): nine route snapshot tests green; every
+frozen test id an accessibility identifier; one accessory app with one status item, no Dock icon, no
+dropdown; the browser route performs no install/poll/WebSocket/network call; onboarding completes two
+steps and returns; the line gate is green and the shell has no tool or observation logic; `U-46` is
+closed by `RT60`/`RT68`.
+
+**Entry condition.** Phase 5 Exit has passed and `Gate success` is green on `main`; `apps/AntonCU`
+exists from RE1 and builds for `arm64-apple-macos14.0`; `docs/spikes/02-ui-shell-boundary.md` is PASS;
+`mockups/src/screens/registry.ts` is frozen and `node scripts/gen-ui-registry.mjs --check` exits 0. If
+any of these is false, stop and report it — do not create the missing upstream artifact inside this
+epic.
+
+## Rules of engagement
+
+- **Plan mode first.** Before the first edit, write a plan containing: the nine-route table (route →
+  Swift file → parity test name), the `U-46` fixture measurement method, the snapshot file names and
+  format, the exact list of OPEN resolutions you intend (with the option each one takes), and the
+  order in which `RT59`–`RT68` will land. Land `RT59`→`RT60` first: the presenter and the route enum
+  are prerequisites for every view.
+- **Topic branch:** `topic/re6-menu-bar-app`, cut from `main` after Phase 5 Exit. One PR for the epic;
+  squash-merge; delete the branch; never commit to `main`.
+- **Per-task agent tag.** Every task carries `Agent: tdd-swift-writer` (the Swift shell writer). State
+  the tag in your task log and keep one writer inside `apps/AntonCU` at a time. Parallelism is allowed
+  only across disjoint units — here, a docs-only file while the Swift writer works; never two writers
+  in the same Swift file.
+- **`OPEN:` handling.** The sheet's §12 lists `RE6-O1`–`RE6-O6`. For each: pick the option the source
+  behaviour and repo constraints imply, record the choice and its evidence in the PR body, and update
+  the changed contract in the same PR (for `RE6-O3`: `registry.ts` → `--write` → `UI-CONTRACT.md`,
+  additive only). An OPEN is never closed by silence.
+- **`BLOCKING:` handling.** If a decision or dependency cannot be resolved from the repo (for example
+  `scripts/fixtures-verify.sh` is absent, so Phase 0 Exit is not proved), stop, leave the branch green at
+  the last completed task, and report the exact line — never guess, stub or park it.
+- **Do not invent APIs.** Mirror the platform and the source names exactly: `MenuBarExtra` with
+  `.menuBarExtraStyle(.window)` (spike 02), `NSPanel`, `NSHostingView`, `NSWorkspace.shared.open`,
+  `NSPasteboard`, `Bundle.main.bundleURL`; the wire stays snake_case (RD-5A); the admin op names are
+  exactly those in `ARCHITECTURE.md` §4.2; every control id and a11y string is copied verbatim from
+  `mockups/src/screens/registry.ts` / `docs/ui-control-registry.json`. No invented control id, no
+  invented route, no invented admin op, no invented state name.
+- **Change control.** A scope change updates `docs/PROJECTPLAN.md` and the design decision list in the
+  same PR. No new `RT` id is minted: a genuinely new task would take a letter suffix on the affected
+  task with the next free trace number only if a new `RFR` were ever added — no existing id is
+  renumbered.
+
+## Development standards
+
+- **Toolchain.** Swift 6.4.2, arm64 only. The package declares `platforms: [.macOS(.v14)]` and CI
+  builds it with `swift build --package-path apps/AntonCU --arch arm64` (`CI-AND-RELEASE.md` §4.1
+  step 9); the macOS-14 floor is the one the spike proved with `-target arm64-apple-macos14.0`. The
+  exact Xcode build, `swiftformat` and `swiftlint` versions are `OPEN: RE1`; read them from
+  `.github/workflows/ci.yml` and quote them — never guess a version (`CI-AND-RELEASE.md` §2.2).
+- **Formatting and lint.** `swiftformat --lint apps/AntonCU` and
+  `swiftlint lint --strict --path apps/AntonCU` must be clean; `--strict` makes a warning fatal. A
+  `// swiftlint:disable` needs a one-line reason (`local-development.md` G-2).
+- **No unsafe idioms.** No force unwrap (`!`), no `try!`, no `as!`, no `fatalError`, no
+  `preconditionFailure` on a user-reachable path. Errors are typed `enum …: Error` values mapped from
+  the service's `error_code`; never string-match error prose.
+- **Panics.** The Rust rule is `#![forbid(unsafe_code)]`, no `unwrap`/`expect`/`panic` in library code;
+  its Swift equivalent here is the ban above. A crash on a missing permission, a nil frame or a dropped
+  socket is a defect.
+- **Async boundary.** One main actor for views and windows, one `UDSClient` actor for the socket, UI
+  never blocks on the socket (`DESIGN.md` §3.4). No `Timer` or `DispatchQueue` loop for service state;
+  view-model clocks are injected so tests are deterministic.
+- **Presentation only.** No `AXUIElement`, `AXIsProcessTrusted`, `CGEventPost`, `CGDirectDisplay`,
+  `SCStream`, `NSXPCConnection`, `URLSession`, `NWListener`, `NWConnection` in `apps/AntonCU` (RD-3,
+  RD-7, `R-90`, `R-115`). Probe and TCC waits are the service's admin ops (`RT71`, RE7); the shell opens
+  the System Settings pane and renders returned values.
+- **No service-state write.** No `FileManager` write under
+  `~/Library/Application Support/AntonCU/`; launch-at-login and the menu-bar icon go through
+  `settings.get`/`settings.set` (RD-4A, `R-94`). View state may use `UserDefaults`; service state may
+  not.
+- **Dependencies.** No third-party Swift package. If one is ever required: library first, an exact pin,
+  promoted on first use, and an RD recorded in `ARCHITECTURE.md` in the same PR. Rejected here: a
+  snapshot/pixel-testing library (pixels are host-specific, `DESIGN.md` §8.3), any networking library
+  or framework, an in-process engine, a second protocol, a webview.
+- **TDD placement and naming.** Tests live in `apps/AntonCU/Tests/AntonCUTests/`; a parity row's
+  `target_tests` name (`ui01_panel_dashboard`, …) is the exact Swift test function name; `swift test`
+  runs the whole target unfiltered, so the name is visible in the gate output. The PARITY selector
+  `-P <tier>: ui::<name>` is a Rust nextest filter; for Swift the binding is the function name plus the
+  unfiltered run.
+- **Security.** Never log a token, a user-content string, a window title or clipboard content; the
+  preview frame is memory-only and dropped on close (`R-46`). The client reads `runtime.token` only to
+  complete `hello`; it is never copied into a view, a log or an error message.
+- **Copyright.** Match the header convention RE1 establishes for `apps/AntonCU`; do not invent a new
+  one.
+
+## Validation gate
+
+Run from the repository root. The block is `docs/CI-AND-RELEASE.md` §4.1, copied command-for-command;
+**all must exit 0**.
+
+```sh
+# 1. Format
+cargo fmt --check
+
+# 2. Lints (warnings are errors)
+cargo clippy --all-targets --locked -- -D warnings
+
+# 3. Docs (warnings are errors; deps are not ours to fix)
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+# 4. Tests, and a non-zero test count
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+cargo nextest run --locked
+
+# 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 --fail-under-branches 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+# 6. Advisories, licenses, bans, sources (deny.toml [bans] rejects HTTP-server and telemetry crates — RD-7)
+cargo deny check
+
+# 7. Unused dependencies
+cargo machete
+
+# 8. MSRV
+cargo hack check --rust-version --workspace
+
+# 9. Swift shell
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --path apps/AntonCU
+# RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
+# the shell has grown its own transport, which the design forbids.
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]   # the scan saw a non-empty source set
+# App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
+# RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
+test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+
+# 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
+bash scripts/check-docs.sh
+
+# 11. Generated UI registry drift
+node scripts/gen-ui-registry.mjs --check
+```
+
+**Epic-specific assertions (RE6).**
+
+```sh
+# The nine-route snapshot suite must run by name (a skipped test is a failure).
+swift test --package-path apps/AntonCU --filter RouteSnapshotTests
+
+# The shell carries no tool, observation, TCC or network surface (RD-3, RD-7, R-90, R-115).
+if grep -RInE --include='*.swift' \
+  'AXUIElement|AXIsProcessTrusted|CGEventPost|CGDirectDisplay|SCStream|NSXPCConnection|URLSession|NWListener|NWConnection' \
+  apps/AntonCU; then
+  echo "FAIL: the shell contains tool, observation, TCC or network logic"; exit 1
+fi
+
+# The U-46 fixture and its manifest hash are present and verified offline.
+scripts/fixtures-verify.sh
+
+# The generated registry is unchanged by this PR unless RE6-O3 added one control (additive only).
+git diff --exit-code docs/ui-control-registry.json
+```
+
+**Gate notes.** The block is copied verbatim from `docs/CI-AND-RELEASE.md` §4.1; a defect in the
+canonical block is fixed in that document's own PR, never in this prompt. `scripts/fixtures-verify.sh` is
+Phase 0's artifact and exists by Phase 6; if it is absent, stop with `BLOCKING: scripts/fixtures-verify.sh
+absent — Phase 0 Exit not proved`. App assembly/signing runs only in release.yml build-sign (RE9); the
+merge gate does not call release-macos.sh, so step 9 has no assembly line for this epic to protect. The
+`cargo` steps run because the workspace exists from RE1; a Rust failure is an upstream regression, not
+something to fix by touching a crate in this epic.
+
+## Definition of done
+
+- All ten tasks are done, each with its named test in the suite and green; the PR lists every `RT59`–
+  `RT68` with its test name and evidence.
+- Every parity row this epic owns reads `match`, each citing its fixture and its test:
+  `ui01_panel_dashboard`, `ui02_computer_apps`, `ui03_permissions_onboarding`, `ui05_agent_connections`,
+  `ui07_operation_preview`, `ui08_settings_updates`, `ui09_security_local_only`,
+  `ui10_presenter_and_status_item`, `ui11_route_stack_heights`, `ui12_desktop_access_toggle`; `ui04`
+  reads `fixed` citing `D-09`/RD-10. `ui06_recording_hud_route`'s identity/layout is pinned here; its
+  floating-pill behaviour is `RT85`'s in RE8 and the PR says so. `ui11` moves
+  `unverified → match` only with the `U-46` fixture committed and the test green.
+  `ui13_permission_guidance`'s shell half is proven here; its integration half is `RT71`'s and the PR
+  says so. `ui14_desktop_access_file` is `RT72`'s and is not claimed.
+- The Rust workspace coverage floor is green: **90% line and 90% branch, non-zero counts, never
+  excluded beyond `src/main.rs`, never lowered, never vacuous**. The Swift suite reports a non-zero
+  test count (nine snapshots plus identity, drift, line-budget and static tests).
+- The full §7 gate is green, including the epic-specific assertions.
+- `apps/AntonCU/README.md`, if RE1 created one, lists the nine routes and the local build/test commands;
+  no new README is invented otherwise.
+- No `BLOCKING:` line is open; every `OPEN:` (`RE6-O1`–`RE6-O6`) is resolved with its choice, evidence
+  and any contract update in the PR.
+- No deferred-work marker, `FIXME`, `fatalError`, `try!`, force unwrap or disabled lint remains in the
+  merged shell; `swiftlint --strict` is the proof.
+
+## Finish
+
+Hand back, in this order:
+
+1. **Branch and PR:** `topic/re6-menu-bar-app` and the PR link; the head SHA that was green.
+2. **Pinned toolchain:** the Rust nightly date (`nightly-2026-12-01`), the Swift version (6.4.2), and
+   the Xcode/`swiftformat`/`swiftlint` versions quoted from `.github/workflows/ci.yml` (each is
+   `OPEN: RE1` — if the workflow does not pin one, report that, do not guess).
+3. **Stable seams:** the nine route cases, the a11y helper, `UDSClient`'s public surface, and the
+   snapshot format — the things subsequent epics (`RT85` HUD, `RT95` update UI) build on without
+   changing an id.
+4. **Parity evidence:** per row, the fixture path plus the test name and its result; the `ui11` flip
+   and the `U-46` fixture hash; `ui13`'s split and `ui14`'s non-ownership stated.
+5. **OPEN decisions:** each `RE6-O1`–`RE6-O6` with the option taken, the evidence, and the contract/file
+   updated in the same PR.
+6. **Or,** if you had to stop: the exact `BLOCKING:` line, the last green commit, and what remains
+   untouched. Nothing is parked.

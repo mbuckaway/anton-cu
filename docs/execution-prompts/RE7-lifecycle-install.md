@@ -1,0 +1,239 @@
+> Paste everything below the rule into the executing agent.
+
+---
+
+# RE7 — Lifecycle and install: execution prompt
+
+**Epic:** `RE7` — Lifecycle and install. **Phase:** 7. **Milestone:** `M7`. **Size:** M.
+
+**Role.** You are the executing engineer for RE7. You own the per-user launch agent, the service lifecycle (startup, shutdown, 15 s watchdog, rebind), the TCC runtime, mode-correct state, install/uninstall and the lifecycle gate suite. You do not own packaging, signing, notarization or the updater (RE9), the Swift shell routes (RE6) or the recording pipeline (RE8).
+
+**Why it matters.** A desktop-control service that dies at logout, leaks a stale socket, runs two instances, or silently inherits a TCC grant is not installable. This epic is the difference between "it runs in a debug session" and "a user can launch it, restart it, reinstall it and run it beside the original without sharing a byte of state."
+
+**1:1 pairing.** This prompt is paired with `docs/epic-task-sheets/RE7-lifecycle-install.md`. The sheet is the contract; this prompt is the runbook. The epic is the same, the six tasks are the same (`RT69`–`RT74`), the trace IDs are the same (`RFR-1`, `RFR-3`, `RFR-11`, `RFR-12`) and the gate commands are the same. If the two ever differ, stop and report the difference as a defect; do not silently pick one.
+
+**Writer and coverage mandates (restated, not referenced).** Strict TDD, tests first; one writer per task, `tdd-rust-writer`, and PR fixes by `pr-fix-rust-writer`. Coverage is 90% line **and** 90% branch for Rust, each checked alone, with non-zero raw counts, never excluded beyond `src/main.rs`, never lowered, never vacuous. The oracle is the pinned KimiCU 0.7.6 binary plus the committed artifacts, never `main`; port behaviour, not vibes. Fixtures are captured from the pin and compared with snapshots or exact asserts. The runtime is macOS 14+ arm64, local-only, no async runtime, no TCP, no telemetry.
+
+---
+
+## Read first (in order)
+
+Read these before writing code or plan steps. Paths are repository-relative unless marked `${HOME}`.
+
+1. **Repo instructions.** `AGENTS.md` if one exists — it does not exist at this pin (verified 2026-12-11); do not create one. The binding rules are `${HOME}/.agents/rules/global-hard-rules.md` (no hallucination, never defer work, no AI attribution) and `${HOME}/.agents/rules/coding-guidelines.md` (TDD, the four test categories, the 90% gate, the mocking rule, Rust rules).
+2. **The task sheet.** `docs/epic-task-sheets/RE7-lifecycle-install.md` — the metadata table, the six task blocks, the acceptance criteria, the OPEN/BLOCKING list and the exit criteria. This prompt repeats the operational form; the sheet wins on scope.
+3. **`docs/PROJECTPLAN.md`** — §2.1 (RE7 register row), §2.2 (deliverables and depends-on), §3 Phase 7 (Entry, Prove, Exit), §4 RE7 (`RT69`–`RT74`), §5.1–§5.4 (testing, merge gate, security, migration/coexistence), §6 (`PR-5`, `PR-8`, `PR-12`, `PR-14`), §7.1 (`M7`), §7.2 (critical path), §7.3 (`B-1`, `B-5`, `B-7`, `B-8`; `OPEN` items), §7.4 (plan status).
+4. **`docs/ARCHITECTURE.md`** — §1.1 (`RD-1`, `RD-2`, `RD-2A`, `RD-7`, `RD-9`, `RD-11`, `RD-14`), §3 (containers and the service-owned bind), §4.1 (crate graph and modules), §4.4 (Permissions and Security/installation traits), §5.3 (on-disk state, modes), §5.4 (retention/lifecycle), §7.3 (deny floor), §7.5 (operator gate), §7.6 (secrets), §8.2 (install and registration), §8.4 (coexistence), §9.4 (budgets).
+5. **`docs/DESIGN.md`** — §2.3 (disposition: permissions, desktop access, launch agent), §3.2 (target layout: `crates/cu-macos/src/launchd.rs`, `permissions.rs`, `paths.rs`; `crates/cu-service/src/main.rs`, `server.rs`, `watchdog.rs`; `crates/cu-core/src/paths.rs`), §3.4 (no async runtime; channel boundary), §5.2 (invariants: one socket, one lock, one recording session), §5.4 (shutdown/startup interruption), §6.4 (the frozen admin ops), §6.5 (settings and desktop-access shapes), §6.6 (versioning, exclusive lock, temp-and-rename), §7.1 (error classes and recovery), §8.1–§8.3 (test tiers, coverage, golden host), §9.1–§9.3 (no migration, cutover, rollback), §10 (rejected alternatives), §11 (`Q3`, `Q4`, `Q6`, `Q14`).
+6. **`docs/PARITY.md`** — the oracle pin (binary SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`), the RFR register (`RFR-1`, `RFR-3`, `RFR-11`, `RFR-12`), matrix 1 rows `uds26_server_start_stderr` (`fixed`, `D-03`), `uds27_watchdog_rebind_status` (`match`), `uds32_state_paths_anton_cu` (`fixed`, `D-06`); matrix 9 rows `ui12_desktop_access_toggle` (`match`), `ui13_permission_guidance` (`match`), `ui14_desktop_access_file` (`fixed`, `D-21`); matrix 10 rows `up08_launch_agent_identity` (`fixed`, `D-11`), `up09_tcc_reidentity` (`match`); divergences `D-03`, `D-04`, `D-06`, `D-11`, `D-21`; unverified register entries `U-46` (active), `U-48` (active), `U-49` (retired under `RD-14`); blocking `B-1`, `B-5`, `B-7`, `B-8` (none is RE7's, but do not cite a blocking item as resolved without its RD).
+7. **`docs/CI-AND-RELEASE.md`** — §2.1 (runner labels: `macos-15`, `ubuntu-24.04-arm`, the `anton-tcc-arm64` TCC lane), §2.2 (toolchain and tool pins), §2.3 (the six secrets and the identity variable; `BLOCKING` for the first signed release), §3.1 (`.github/workflows/ci.yml`, the `Gate success` aggregator), §4.1 (the ordered merge gate), §4.2 (coverage discipline), §4.3 (what makes a green check trustworthy), §4.4 (what a PR must carry), §4.5 (branch protection: exactly `Gate success`), §5.2 (the bundle layout and the launch-agent plist destination), §8 (release checklist), §9 (local gate).
+8. **The source fact base for this epic.** `docs/source-inventory.md` §Lifecycle, permissions & UI (lines 430–475: process model, state layout, permissions, desktop access). `docs/KIMICU-HOW-IT-WORKS.md` §1–§3 (lines 15–59: one binary, launch agent, `SMAppService`, state paths), §13 (lines 465–478: update/install, unregister), §15 (lines 490–496: TCC and code identity). `docs/ANTON-CU-DESIGN-AND-FLOW.md` §3 (lines 171–213: identifiers, launch agent, state/lifecycle), §4.5 (lines 314–337: permissions and desktop access), §11 (lines 543–561: updating). `docs/REA-FINDINGS.md:17-19` (the source's Developer ID identity, hardened runtime and empty entitlements). `artifacts/key-functions.txt:62` (the desktop-access gate), `artifacts/key-functions.txt:1094-1096` (the desktop-access file). `artifacts/kimicu-uds-protocol.json:185-202` (the pinned runtime/version probe).
+9. **Source-oracle files and source-oracle tests.** The source oracle is the pinned binary `/Applications/KimiCU.app/Contents/MacOS/kimi-cu` (SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`) plus the committed artifacts and the documents above. **There are no source-oracle tests.** The source has no test suite, no golden transcript and no `REQUIREMENTS.md` (Gap 2; `PARITY.md` F-7). Do not look for one and do not invent one; a self-asserting round-trip is not evidence.
+10. **Phase 0 and runbooks.** `docs/spikes/00-README.md` (host facts; the seven capability spikes; the RT01–RT08 evidence probes are still pending), `docs/spikes/07-signing-notarization.md` (the throwaway self-signed identity mechanism and the first-signed-release `BLOCKING`), `docs/runbooks/permissions-and-tcc.md` (the TCC boundary, the 0.5 s/240 s flow, the launch agent, the banned operations), `docs/runbooks/release-signing.md` §1–§2 (secrets, never echoed), `docs/runbooks/local-development.md` (the local gate).
+11. **Standards.** `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md` (RS-1…RS-24; RS-13 coverage, RS-14 TDD, RS-15 placement, RS-16 no skips, RS-19 clocks/files), `${HOME}/.agents/standards/CODINGSTANDARDS-SHELL.md` for any `.sh` host step (none planned), `${HOME}/.agents/standards/CODINGSTANDARDS-SIMPLELANG.md` for comments and messages, `${HOME}/.agents/standards/CODINGSTANDARDS-COPYRIGHT.md` for headers.
+12. **The frozen UI and wire contracts.** `mockups/src/screens/registry.ts` (the nine routes and test ids; there is no uninstall id), `docs/ui-control-registry.json` (the generated registry; do not hand-edit), `docs/UI-CONTRACT.md` (route identity), `docs/PARITY.md` §Divergences for the exact target contracts (`D-11`, `D-21`).
+
+---
+
+## Mission
+
+**Outcome.** Deliver RE7: a per-user launch agent that registers on first launch and starts the service at load; a service that binds and watches its own 0600 socket, refuses a second instance, restarts after `SIGKILL`, and shuts down cleanly; TCC probes that never prompt and a waiter that returns current values on timeout; mode-correct state with atomic writes and a non-logged token; an install/uninstall path with no state migration and no shared namespace with KimiCU 0.7.6; and a lifecycle gate suite that proves all of it on the named hosts.
+
+**Deliverables, in order.** Each entry names its task, trace ID and acceptance. The acceptance text is the means of proof; the sheet carries the full five fields.
+
+1. **`RT69` — Launch agent identity and registration** (`RFR-12`). Implement `crates/cu-macos/src/launchd.rs` (`LaunchAgent` register/unregister/status, typed `LaunchAgentError`) and the launch-agent plist: label `io.github.mbuckaway.anton-cu.service`, `ProgramArguments = [anton-cu, service]`, `RunAtLoad = true`, `ProcessType = Interactive`, `AssociatedBundleIdentifiers = [io.github.mbuckaway.anton-cu]`, **no `MachServices`**. Accept when `-P integration: up::up08_launch_agent_identity` is green and asserts the four plist facts; a failed registration returns the typed error; `plutil -lint` passes; registration survives logout/login on the golden host or `OPEN-7` records the host requirement. The bundled destination is `Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` (`CI-AND-RELEASE.md` §5.2); the in-repo source path follows `OPEN-1`.
+2. **`RT70` — Service lifecycle** (`RFR-1`). Implement startup (lock → state root 0700 → bind → chmod 0600 → start line), shutdown (stop accept, cancel pending, finalise a live recording as interrupted, remove socket, release lock) and the 15 s watchdog with `fcntl(F_GETFD)`/`fstat` dev/ino checks, rebind reasons `listen-fd-invalid` and `path-missing-or-replaced`, backoff `min(0.5 * 2^retry, 30) s`, and status `stopped` / `rebinding` / `listening` (plus `disabled` at the handler). Accept when `-P integration: uds::uds27_watchdog_rebind_status` is green; a second instance is refused by `runtime.sock.lock`; a deleted socket path triggers `path-missing-or-replaced`; shutdown leaves no socket; `uds26_server_start_stderr` remains green.
+3. **`RT71` — TCC runtime** (`RFR-11`). Implement `crates/cu-macos/src/permissions.rs`: probe Accessibility with `AXIsProcessTrustedWithOptions` prompt **false** and Screen Recording with `CGPreflightScreenCaptureAccess`; `ensure(needs_ax, needs_screen, timeout_ms)` polls every 0.5 s up to 240 s, fires each completion exactly once, and returns current values on timeout; guide entry points return the current values and open the relevant Settings pane; Input Monitoring is advisory only (the raw string and probe site are unrecovered; `OPEN-6`). Wire the frozen `permissions.ensure`/`permissions.guide` admin ops and `status.get`. Accept when `-P integration: ui::ui13_permission_guidance` is green; `-P integration: up::up09_tcc_reidentity` is green on `anton-tcc-arm64` (or `OPEN-7` with the host requirement); a timeout returns values, not an error; no new admin op.
+4. **`RT72` — Mode-correct state** (`RFR-3`). Implement 0700 root and 0600 socket/token/settings/desktop-access; the `desktop-access.json` versioned envelope `{version, enabled, updated_at}` (`RD-14`/`D-21`); settings with a version field; exclusive lock plus temp-and-rename writes; a failed rename leaves the old file intact; a version mismatch aborts the write; token 36-byte UUID, constant-time compare, never logged, rotated only on reinstall or explicit user action (`Q3`); the single-instance lock shared with RT70. Accept when the mode assertions pass; `-P integration: ui::ui12_desktop_access_toggle` and `-P functional: ui::ui14_desktop_access_file` are green; `-P unit: uds::uds32_state_paths_anton_cu` remains green. Do not reclassify `uds10_token_compare`; that row is RT12's and stays `unverified` until U-03 is pinned.
+5. **`RT73` — Install lifecycle** (`RFR-12`). Implement first-launch bootstrap (state root/token, register the agent if absent, no second instance), drag-install expectations (no `.pkg`, no Installer certificate, no privileged helper; `CFBundlePackageType=APPL`, `LSUIElement=true`, arm64-only), uninstall via `LaunchAgent::unregister` (recordings retained unless the user chooses discard with `confirm:true`), distinct bundle/label/socket/token/state/recordings root, and no state migration. The user-facing uninstall trigger is `OPEN-3`; implement the library operation and prove it by direct invocation. Accept when `up::install_uninstall_bootstrap` is green; the app runs from `/Applications` or a temporary prefix; a recording sentinel survives uninstall; a fake `KimiCU/` sentinel under a temporary HOME is never read, written or imported; TCC re-prompts on `up09`.
+6. **`RT74` — Lifecycle gate suite** (`RFR-12`). Author four tests in `crates/cu-service/tests/integration/main.rs` (`RS-15`): `up::launchd_sigkill_restart` (`SIGKILL` → relaunch), `up::state_mode_matrix`, `up09_tcc_reidentity` (frozen selector), `up::coexistence_original_app`. The TCC half runs in `tcc-integration` on `anton-tcc-arm64`; a skipped half is `OPEN-7` with the host requirement, never `#[ignore]`. Accept when all four run without manual steps on their named hosts; no test is filtered from the default run; the PR body's `## Phase 7 evidence` links each test and host run; `Gate success` is green and `tcc-integration` is green or `OPEN-7`.
+
+**Epic exit.** The Phase 7 Exit conditions in the sheet §11 are all true: launch-agent identity and restart, mode matrix, TCC re-prompt, install/uninstall, coexistence, the desktop-access versioned envelope, every owned parity row `match`/`fixed`, coverage 90/90 non-zero, `Gate success` green, `tcc-integration` green or `OPEN-7`, no unresolved `BLOCKING:` and no `todo!()`.
+
+**Entry condition.** Before task 1, verify all of the following and stop with the exact `BLOCKING:` if one is missing:
+- Phase 6 Exit is green (RE6 merged: nine route snapshots, one `LSUIElement`, the RT63 onboarding route, the Swift line budget).
+- Phase 0 Exit is green: `docs/spikes/` holds the RT01–RT08 records (the files numbered 10–17), `fixtures/kimicu-0.7.6/manifest.json` is committed, and `scripts/fixtures-verify.sh` passes offline. At this revision this is **not** true (`PROJECTPLAN.md` §7.4; `docs/spikes/00-README.md`), so this is `BLOCKING: Phase 0 fixture gate` and the epic stops before task 1.
+- Phase 7 Entry is true: a Developer ID identity and a Developer ID-signed `AntonCU.app` build exist; the golden host can hold Accessibility and Screen Recording grants across a restart. At this revision there are zero code-signing identities and no CI secrets (`CI-AND-RELEASE.md` §2.3; `docs/spikes/00-README.md`), so this is `BLOCKING: Phase 7 Entry — Developer ID identity and a Developer ID-signed AntonCU.app` and the epic stops before task 1.
+- `RT12`, `RT13`, `RT53` and `RT63` are merged; `RT06` has a recorded PASS for the re-signed-build re-prompt; `macos-15` and `anton-tcc-arm64` are available.
+
+Do not fabricate a Phase 0 pass, a signed build or a TCC grant. Do not start behind an unresolved governing probe.
+
+---
+
+## Rules of engagement
+
+**Plan mode first.** Before editing, write a plan that contains: the six tasks in the order above; the exact files each task touches; the frozen test selectors and the descriptive tests under `OPEN-4`; the OPEN/BLOCKING items and the fallback for each; the validation commands; the parity rows and their expected status; and the PR-body outline. Do not edit code, tests, the plist or the workflows in plan mode. When the plan is approved, execute one task at a time.
+
+**Topic branch.** `topic/re7-lifecycle-install`, cut from `main`. One PR for the epic. No direct commit to `main`; no second branch per task.
+
+**Per-task writer and serial writes.** Each task carries an `Agent:` tag in the task log and the PR checklist: `tdd-rust-writer` for RT69–RT74. One writer at a time within a compile unit — a crate, a module or the workspace project. Parallel writers are allowed only across disjoint compile units. Serialize `crates/cu-macos` (RT69 → RT71 → RT73), `crates/cu-service` (RT70 → RT72 → RT73 → RT74) and land `crates/cu-core` changes (RT72) before the writers that consume them. RT73 starts after RT69; RT74 starts after RT70, RT71, RT72 and RT73. Do not add an AI co-author trailer; the writer tag lives in the task log, not the commit.
+
+**`OPEN:` handling.** An `OPEN:` is a decision the source tree and the repo do not settle. Pick the option the source behaviour and the repo constraints imply, record the choice and the evidence in the PR body, and update any changed contract in the same PR. An OPEN is never closed by silence.
+
+- `OPEN-1` (RT69): the in-repo launch-agent plist path. Fallback: `apps/AntonCU/Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`; the bundled destination is fixed by `CI-AND-RELEASE.md` §5.2. Record the path in the PR body and make RT87's script copy from it when RE9 lands.
+- `OPEN-2` (RT69, RT71): `PARITY.md` `up08`/`up09` name `cu-macos/src/launch_agent.rs`/`tcc.rs`, while `DESIGN.md` §3.2 names `launchd.rs`/`permissions.rs`. Fallback: implement the `DESIGN.md` paths and reconcile the `target_impl` cells in the same PR; do not create duplicate modules.
+- `OPEN-3` (RT73): the user-facing uninstall trigger is undefined; no admin op among the frozen 11 and no uninstall test id in `mockups/src/screens/registry.ts`. Fallback: implement `LaunchAgent::unregister` and prove it by direct invocation; do not invent a UI control or a new admin op.
+- `OPEN-4` (RT73, RT74): the tests without a frozen selector. Fallback: `up::install_uninstall_bootstrap`, `up::launchd_sigkill_restart`, `up::state_mode_matrix`, `up::coexistence_original_app`, `up::single_instance_lock`; no `upNN` id is minted and no existing id is renumbered.
+- `OPEN-5` (RT71): `apps/AntonCU/src/permissions.rs` is RT63's Swift seam. Fallback: RT71 drives it and does not write Swift; if it is missing or defective, stop and raise `BLOCKING:` against RE6/RT63.
+- `OPEN-6` (RT71): the Input Monitoring raw string and probe site are unrecovered (Gap 46). Fallback: advisory-only; invent no string and no TCC API call.
+- `OPEN-7` (RT69, RT71, RT74): logout/login survival requires the golden host; the TCC re-prompt requires `anton-tcc-arm64`. Fallback: run there; if the host is offline, record `OPEN-7` with the exact host requirement and keep the branch green; never `#[ignore]`.
+
+**`BLOCKING:` handling.** A `BLOCKING:` is a decision or dependency that cannot be resolved from the repo. Stop the epic, leave the branch green at the last completed task, and report the exact blocker. Do not guess, stub, park or "handle it in a follow-up". The two entry blockers are the Developer ID identity/signed build and the Phase 0 fixture gate (see Mission → Entry condition). If either is still open, no task starts.
+
+**Do not invent.** Do not invent APIs, flags, paths, crates, workflow names, test names, admin ops or wire strings. Mirror the source names and semantics. The wire-visible and on-disk names are verbatim and never renamed:
+
+- label `io.github.mbuckaway.anton-cu.service`;
+- bundle `io.github.mbuckaway.anton-cu`;
+- protocol `ANTON-CU-UDS-1`;
+- `runtime.sock`, `runtime.token`, `runtime.sock.lock`, `settings.json`, `desktop-access.json`;
+- recordings root `~/Library/Application Support/AntonCU/recordings/`;
+- rebind reasons `listen-fd-invalid`, `path-missing-or-replaced`;
+- status `stopped`, `rebinding`, `listening` (plus `disabled` at the handler);
+- error code `desktop_access_denied`;
+- `ProgramArguments = [anton-cu, service]`.
+
+**Owner split.** `.rs` → `tdd-rust-writer`; the launch-agent `.plist` → authored inside RT69 by the task's named writer (`tdd-rust-writer`), because the plan assigns RT69 to that writer and no separate config task exists; `.sh` → `shell-code-writer` only if a host script is added (none planned); `.swift` → not in RE7 (RT63 owns `apps/AntonCU/src/permissions.rs`; a defect there is raised against RE6); docs → the epic owner.
+
+**No deferral.** Work is either done now or raised as `OPEN:`/`BLOCKING:` with the exact decision needed. No `TODO`, `TBD`, "later", "follow-up" or "park". No `#[ignore]`, no filtered test, no `cfg` gate, no `required-features` on a test (`RS-16`).
+
+**Change control.** A scope change updates `PROJECTPLAN.md` and the design decision list in `ARCHITECTURE.md`/`DESIGN.md` in the same PR. A new task takes a letter suffix on the task it extends, its trace takes the next free number, and no existing id is renumbered. A new ID definition belongs in its owner document; cite it, never redefine it.
+
+---
+
+## Development standards
+
+**Toolchain.** Edition 2024. Rust stable `1.100.0` (`CI-AND-RELEASE.md` §2.2). MSRV is the value of `[workspace.package] rust-version` (edition-2024 floor 1.85); the exact value is secured by RE1 and recorded as `OPEN: RE1` in `CI-AND-RELEASE.md` §2.2 — read it from the root `Cargo.toml`, do not choose it. Coverage uses the dated nightly in `NIGHTLY` (`nightly-2026-12-01` or newer; the exact date is `OPEN: RE1` — read it from `.github/workflows/ci.yml`, never a floating `nightly`). State the pinned values once in the PR body and use them everywhere.
+
+**Unsafe, errors and panics.** `cu-core` carries `#![forbid(unsafe_code)]`. `cu-macos` is the FFI crate: confine `unsafe` to the named platform modules (`launchd`, `permissions`, the existing FFI modules), each with `#[expect(unsafe_code, reason = "...")]`, one `// SAFETY:` comment per block naming the precondition, the guarantee and the consequence, `unsafe_op_in_unsafe_fn = "deny"`, `undocumented_unsafe_blocks = "deny"`, `multiple_unsafe_ops_per_block = "deny"`. Stop and ask before any new `unsafe` (`RS-7`). No `unwrap`/`expect`/`panic`/`todo!` in library code; return typed errors and use `?`. No stringly typed errors on a public boundary. `LaunchAgentError`, the permission recovery type and the state-write error are distinct typed outcomes; map platform status codes to them.
+
+**Async boundary.** There is no async runtime (`DESIGN.md` §3.4). `SMAppService`, TCC and `launchctl` calls are blocking. A platform callback resolves a channel; it never runs engine code on its own thread. No thread holds the admission gate while waiting on a socket write or a platform callback (`DESIGN.md` §5.2). The service is idle without clients; the only periodic work is the 15 s watchdog.
+
+**Dependencies.** Prefer the platform binding and dependencies already pinned by RT09/RT13/RT35. If `SMAppService` or a TCC call is not covered by the existing binding, promote exactly one vetted crate for it: record its name, version, SPDX licence and source, why `std` or an existing dependency cannot do the job, and whether it has a `build.rs`, a proc macro or `unsafe`; pin it exactly in `[workspace.dependencies]`, commit `Cargo.lock`, and pass `cargo deny`/`cargo machete`. Do not add a second crate where the existing binding suffices. Rejected, repeated in full: Sparkle or any third-party updater; an HTTP server or telemetry crate; any TCP/loopback listener; SQLite for settings or sessions; an async runtime (tokio) in the service; launchd socket activation; a `.pkg`/privileged helper; a second transport (XPC/Mach) (`DESIGN.md` §10; `RD-2`, `RD-2A`, `RD-7`, `RD-9`).
+
+**Clocks and crypto.** Use the monotonic `cu-core::clock::Clock`. The 15 s watchdog, the 0.5 s poll and the 240 s timeout are injected in unit tests; no real sleep in a unit test (`RS-19`). The token is a 36-byte UUID compared in constant time through RT12's `secure_eq`; never log it; redact its `Debug`; rotate only on reinstall or explicit user action (`Q3`). Do not invent a cryptographic primitive.
+
+**TDD and test placement.** Strict TDD: author the failing test first, observe the named failure locally, then implement, then refactor; commit passing tests only (`RS-14`). Unit tests live in `crates/<crate>/src/<module>/tests.rs`, declared in the parent as `#[cfg(test)] mod tests;`; non-unit tests live under `crates/cu-service/tests/<category>/main.rs` — `integration` for `up`, `ui12` and `ui13`, `functional` for `ui14` (`RS-15`). No inline `mod tests { }`, no `[[test]]` for this epic, no `#[ignore]`, no `cfg` gate, no `required-features` (`RS-16`). Test names match the frozen selectors where one exists: `up08`, `up09`, `uds26`, `uds27`, `uds32`, `ui12`, `ui13`, `ui14`. Descriptive names are used only where the plan names no test id (`OPEN-4`).
+
+**Coverage.** 90% line and 90% branch, each checked alone, non-zero raw counts, only `src/main.rs` excluded; branch coverage on the dated nightly. Never lower, exclude, skip or satisfy with a filtered suite (`RS-13`; `CI-AND-RELEASE.md` §4.2). The Swift shell is exempt from the Rust floor but must pass the route snapshot suite and the 3,000-line gate.
+
+**Security.** 0700 root; 0600 socket/token/settings/desktop-access. No `TCC.db` edit, no SIP bypass, no `sudo`, no TCC-claiming entitlement, no `get-task-allow`, no prompt at launch/on a timer/in a loop, no Mach service, no telemetry, no TCP, and no read or write of the original `~/Library/Application Support/KimiCU/` state (`docs/runbooks/permissions-and-tcc.md` §7; `RD-7`). Tests use a temporary HOME and a sentinel only under it. Never echo a credential; materialise secrets only as the runbook directs (`docs/runbooks/release-signing.md` §1–§2).
+
+**Copyright and attribution.** Follow `CODINGSTANDARDS-COPYRIGHT.md` for headers. No AI attribution, "Generated with" text or co-author trailer in a commit, PR title or PR body (`${HOME}/.agents/rules/global-hard-rules.md`).
+
+**Shared defaults (restated).** Strict TDD, tests first; one writer per task (`tdd-rust-writer`), PR fixes by `pr-fix-rust-writer`; coverage 90/90 non-zero, never excluded/lowered/vacuous; the oracle is the pinned tree, behaviour not vibes, every row citing the pin `47eef14f…` and repo commit `f798259…`, never `main`; fixtures from the pin with snapshots/exact asserts; the pinned edition, MSRV and dated nightly, stated once and used everywhere; `#![forbid(unsafe_code)]` and no `unwrap`/`expect`/`panic` in library code; library-first dependencies with exact pins, promoted on first use, and the rejected list above; branch `topic/re7-lifecycle-install`, one PR, squash-merge, delete the branch, `Gate success` required; no deferral, only `BLOCKING:`; a scope change updates the plan and the design decision list in the same PR.
+
+---
+
+## Validation gate
+
+Run the shared merge gate in this order. It is copied from `CI-AND-RELEASE.md` §4.1 and is the same gate the PR runs. Every command must exit 0.
+
+```sh
+# 1. Format
+cargo fmt --check
+
+# 2. Lints (warnings are errors)
+cargo clippy --all-targets --locked -- -D warnings
+
+# 3. Docs (warnings are errors; deps are not ours to fix)
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+# 4. Tests, and a non-zero test count
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked
+
+# 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 --fail-under-branches 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+# 6. Advisories, licenses, bans, sources (deny.toml [bans] rejects HTTP-server and telemetry crates — RD-7)
+cargo deny check
+
+# 7. Unused dependencies
+cargo machete
+
+# 8. MSRV
+cargo hack check --rust-version --workspace
+
+# 9. Swift shell
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --path apps/AntonCU
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]   # the scan saw a non-empty source set
+# App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
+test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+
+# 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
+bash scripts/check-docs.sh
+
+# 11. Generated UI registry drift
+node scripts/gen-ui-registry.mjs --check
+```
+
+RE7-specific assertions. Every command must exit 0.
+
+```sh
+# RT69: the launch-agent plist is present, lints, and carries no Mach service.
+PLIST="$(find apps/AntonCU -name 'io.github.mbuckaway.anton-cu.service.plist' -print -quit)"
+test -n "$PLIST"
+plutil -lint "$PLIST"
+! plutil -extract MachServices raw -o - "$PLIST" >/dev/null 2>&1
+[ "$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$PLIST")" = "anton-cu" ]
+[ "$(/usr/libexec/PlistBuddy -c 'Print :RunAtLoad' "$PLIST")" = "true" ]
+
+# RT69/RT70/RT71/RT72/RT73: the frozen selectors.
+# The PARITY "-P unit:" prefix names the unit tier; unit tests run in nextest's
+# default profile because RS-15 defines only the functional/integration/scaling/ui
+# profiles. Do not add a [profile.unit] just to literalise the shorthand.
+cargo nextest run --locked -E 'test(uds32_state_paths_anton_cu)'
+cargo nextest run --locked -P functional -E 'test(ui14_desktop_access_file)'
+cargo nextest run --locked -P integration -E 'test(up08_launch_agent_identity) | test(uds27_watchdog_rebind_status) | test(uds26_server_start_stderr) | test(ui12_desktop_access_toggle) | test(ui13_permission_guidance)'
+cargo nextest run --locked -P integration -E 'test(up::launchd_sigkill_restart) | test(up::state_mode_matrix) | test(up::coexistence_original_app) | test(up::install_uninstall_bootstrap) | test(up::single_instance_lock)'
+```
+
+The TCC lane is the one documented exception. `up09_tcc_reidentity` and the TCC re-prompt half run on `anton-tcc-arm64` in the `tcc-integration` job. It is release-blocking but **not** a required PR context (`CI-AND-RELEASE.md` §2.1). Run it there:
+
+```sh
+cargo nextest run --locked -P integration -E 'test(up09_tcc_reidentity)'
+```
+
+If the host is unavailable, record `OPEN-7` with the exact host requirement in the PR body; never `#[ignore]` the test and never mark the lane green without the run.
+
+**All commands above must exit 0; the TCC lane must be green or `OPEN-7` with the named host requirement.**
+
+---
+
+## Definition of done
+
+- `RT69`–`RT74` are all done, each acceptance list is satisfied, and each named test is in the gate. No task is partially landed.
+- Every parity row this epic owns reads `match` or `fixed` and cites its fixture/test: `uds26_server_start_stderr` (`fixed`, `D-03`), `uds27_watchdog_rebind_status` (`match`), `uds32_state_paths_anton_cu` (`fixed`, `D-06`), `ui12_desktop_access_toggle` (`match`), `ui13_permission_guidance` (`match`), `ui14_desktop_access_file` (`fixed`, `D-21`), `up08_launch_agent_identity` (`fixed`, `D-11`), `up09_tcc_reidentity` (`match`). No owned row is `mismatch` or `unverified`.
+- Coverage is 90% line and 90% branch with non-zero raw counts; the only exclusion is `src/main.rs`; the coverage summary is committed to the PR body.
+- `Gate success` is green on the PR head with the branch up to date with `main`. `tcc-integration` is green or `OPEN-7` with the host requirement. No required job is skipped; no test is `#[ignore]`d, filtered or excluded from its gate lane (the TCC half runs in `tcc-integration`).
+- The launch-agent plist lints, carries no `MachServices`, and matches the bundled destination in `CI-AND-RELEASE.md` §5.2. The state root is 0700; socket, token, settings and desktop-access are 0600; the token is never logged.
+- The crate README(s) for any touched crate that already has one are updated with the lifecycle/install fact; do not create a new README to satisfy this line. `docs/runbooks/permissions-and-tcc.md` and the other runbooks are RT96's; record a finding for RT96 rather than editing them.
+- No `BLOCKING:` remains unresolved; the two entry blockers are cleared before task 1. No `TODO`, `TBD`, "later" or `todo!()` exists in the changed code or docs.
+- The PR body carries the task checklist, the parity evidence, the coverage summary, the `OPEN-*` decisions with evidence, the `## Phase 7 evidence` links and the `tcc-integration` result. No AI attribution.
+
+---
+
+## Finish
+
+Hand back, in the PR body and to the caller:
+
+1. **Branch and PR link.** `topic/re7-lifecycle-install`; the PR URL; the squash-merge state or the reason it is not merged.
+2. **Pinned toolchain date.** The exact stable version, the `[workspace.package] rust-version` read from the root `Cargo.toml`, the dated `NIGHTLY`, and the `macos-15` / `anton-tcc-arm64` host facts.
+3. **Stable seams.** The `LaunchAgent` API (`register`/`unregister`/`status`, `LaunchAgentError`), the `PermissionRuntime` (`ensure`/`guide`), the `InstallPaths`/mode-write primitives, and the lifecycle state machine (startup order, shutdown, watchdog status). Name the module paths and the typed errors.
+4. **Parity evidence.** One line per owned row: row id, status, test selector, fixture or host evidence. State explicitly that `up08` is `fixed` by `D-11`, `ui14` by `D-21`, and `up09` is `match`.
+5. **OPEN decisions.** Each `OPEN-*` with the option chosen, the evidence and the contract updated in the same PR (especially `OPEN-1`'s plist path and `OPEN-2`'s `target_impl` reconciliation).
+6. **TCC lane.** The `anton-tcc-arm64` run link, or `OPEN-7` with the exact host requirement and the last green commit.
+7. **If blocked.** Report the exact `BLOCKING:` line, the last green commit on the branch, and what the owner must decide or provision. Do not claim a pass, do not stub the missing signed build or fixture, and do not merge a red or partially green epic.

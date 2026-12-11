@@ -76,7 +76,7 @@ export const screens: Screen[] = [
     slug: "04-browser-bridge",
     title: "Browser bridge",
     description:
-      "Optional extension install from GitHub Releases, verification, connection states, pinning, and the loopback/authenticated local service.",
+      "Presentation-only seam (RD-10): the four bridge states, browser picker, and loopback/authenticated security line; no bridge daemon, extension install, status poll, or network call.",
     testIds: [
       "browser-bridge",
       "bridge-state-not-installed",

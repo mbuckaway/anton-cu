@@ -55,18 +55,45 @@ Reverse engineering of the original binary is complete (see [`STATUS.md`](STATUS
 
 - [`docs/ANTON-CU-DESIGN-AND-FLOW.md`](docs/ANTON-CU-DESIGN-AND-FLOW.md) — the Anton-cu design:
   local-only macOS control, control surfaces, tool pipeline, observation/input/screenshots,
-  opt-in recording, the optional browser bridge, and the user-initiated update path.
+  opt-in recording, the `Browser bridge` route (presentation only; bridge functionality excluded,
+  RD-10), and the user-initiated update path.
 - [`mockups/README.md`](mockups/README.md) — React + TypeScript UI mockups for the Anton-cu
-  panel, onboarding, browser bridge, recording HUD, preview, settings, and security posture.
+  panel, onboarding, `Browser bridge` route, recording HUD, preview, settings, and security
+  posture.
 - [`telemetry/DATA-SENT.md`](telemetry/DATA-SENT.md) — what the original sent, how, and how it
   identified the user.
 - [`telemetry/PROTOCOL.md`](telemetry/PROTOCOL.md) — full protocol, field tables, evidence map.
 - [`telemetry/pdg/`](telemetry/pdg/) — decompiled telemetry sender pseudocode.
 - [`docs/KIMI-WEBBRIDGE-EXTENSION.md`](docs/KIMI-WEBBRIDGE-EXTENSION.md) — the original
-  Kimi/WebBridge browser extension: install flow, permissions, tools, daemon, and its telemetry.
+  Kimi/WebBridge browser extension: install flow, permissions, tools, daemon, and its telemetry
+  (original Kimi system only; the bridge is excluded from Anton-cu, RD-10).
 - [`docs/KIMI-WEBBRIDGE-DAEMON.md`](docs/KIMI-WEBBRIDGE-DAEMON.md) — design and flow analysis of
   the original local `kimi-webbridge` daemon: actors, trust boundaries, tool-call relay, storage,
-  telemetry, update flow, and the outbound-traffic audit.
+  telemetry, update flow, and the outbound-traffic audit (original Kimi system only; excluded,
+  RD-10).
+
+## Planning documents
+
+The plan deliverables — the specification this port is executed from:
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — crate graph, RD decisions, and the frozen
+  identifiers.
+- [`docs/DESIGN.md`](docs/DESIGN.md) — port strategy, data contract, error taxonomy, and test
+  design.
+- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) — the numbered requirements (`R-n`).
+- [`docs/PARITY.md`](docs/PARITY.md) — the parity matrix, divergences, and the oracle pin.
+- [`docs/CI-AND-RELEASE.md`](docs/CI-AND-RELEASE.md) — merge gate, CI workflow inventory, release
+  pipeline, and rollback.
+- [`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md) — epics, phases, tasks (`RTnn`), and milestones.
+- [`docs/UI-CONTRACT.md`](docs/UI-CONTRACT.md) — routes, states, and the frozen UI test ids.
+- [`docs/source-inventory.md`](docs/source-inventory.md) — the reverse-engineering inventory the
+  design cites.
+- [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) — the review findings and their dispositions.
+- [`docs/runbooks/`](docs/runbooks/) — local development, permissions/TCC, protocol compatibility,
+  and release signing.
+- [`docs/spikes/`](docs/spikes/) — the Phase-0 capability probes and their evidence.
+- [`docs/epic-task-sheets/`](docs/epic-task-sheets/) — one execution-ready sheet per epic.
+- [`docs/execution-prompts/`](docs/execution-prompts/) — the paired agent prompt for each sheet.
 
 ## Repository layout
 

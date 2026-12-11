@@ -1,0 +1,25 @@
+%% 07 - Recording session, sequence
+sequenceDiagram
+  autonumber
+  participant U as Local user
+  participant Sh as Anton-cu shell
+  participant S as Service
+  participant T as Event tap and AX observer
+  participant F as Filter and redactor
+  participant D as recordings directory
+
+  U->>Sh: start recording with explicit consent
+  Sh->>S: admin recording.start with consent flag
+  S->>T: arm tap and observer for this session
+  S-->>Sh: session id and started_at
+  Sh->>Sh: show HUD with elapsed timer
+  T->>F: raw events
+  F->>S: record, redact, or suppress decision
+  S->>D: append events.jsonl, update session.json
+  U->>Sh: stop
+  Sh->>S: admin recording.stop
+  S->>D: finalise session record
+  Sh->>Sh: hide HUD
+  U->>Sh: discard with confirmation
+  Sh->>S: admin recording.discard
+  S->>D: delete the session directory

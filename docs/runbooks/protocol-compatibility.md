@@ -1,0 +1,274 @@
+# Protocol compatibility — `ANTON-CU-UDS-1`
+
+**Status:** Target (RE1/RE5). The protocol is design-frozen in `DESIGN.md` §4.2 and §6; no
+implementation exists yet. Field-by-field shapes and the `match`/`fixed` disposition of every wire
+element are owned by `PARITY.md`; this runbook owns the **compatibility rules** and the pin.
+
+**Decides:** RD-2 (one authenticated UDS control plane, no NSXPC — a deliberate `fixed` divergence),
+RD-4 (capability in the service, front-ends orchestrate), RD-5 (observation contract), RD-7 (loopback
+only), RD-11 (identifiers). Where `DESIGN.md` §2 (the port disposition) and §3.2 (the target
+layout) still describe the original's XPC/Mach services, RD-2 wins; `ARCHITECTURE.md` carries the
+correction.
+
+**Applies to:** `crates/cu-service` (the server), the MCP stdio front-end, the SwiftUI shell's UDS
+client, and any third-party same-user agent that speaks the protocol directly.
+
+**Companions:** `DESIGN.md` §4.2 and §6 (the frozen data contract), `PARITY.md` (the wire matrix
+and the oracle pin), `docs/CI-AND-RELEASE.md` §4 step 11 (registry drift) and §4 step 4 (the suite that
+pins the fixtures), `docs/runbooks/local-development.md`.
+
+---
+
+## The rules, up front
+
+1. **The protocol name is a constant and `version` is `1`.** `ANTON-CU-UDS-1`, version `1`. A client
+   sends the name and the versions it understands; the server replies with the one it selected. There
+   is no silent downgrade: a client that does not know the selected version closes the connection.
+   `version` stays `1` while fields are additive; a breaking change takes a **new protocol name**
+   (`DESIGN.md` §6.6; `ARCHITECTURE.md` §9.5).
+2. **The frame is `u32` little-endian body length + UTF-8 JSON body. No tag byte, no other header, no
+   newline framing on the UDS.** The body is one JSON object.
+3. **The body cap is 8 MiB (`8388608`).** An oversized declared length closes the connection. An
+   oversized *reply* is re-encoded as `{ok:false, error_code:"response_too_large"}`; if it is still
+   oversized, the connection closes. The receive buffer is 64 KiB per readiness event; the cap is not
+   a buffer size.
+4. **`invoke` requires a positive `deadline_ms`.** Absent, zero, or negative is `invalid_request`. A
+   default deadline belongs to the higher-level context entry point, never to `invoke`.
+5. **The request id is unique per connection while in flight.** A duplicate in-flight id is
+   `duplicate_request`; an unknown id on cancellation or reply is `request_not_found`. The `id` is
+   echoed exactly as received (including JSON null), never re-typed.
+6. **The version-1 error-code vocabulary is the one in `DESIGN.md` §7.1.** It is the eight
+   handshake/protocol codes (`unauthorized`, `invalid_request`, `invalid_menu_owner`,
+   `duplicate_request`, `request_not_found`, `deadline_exceeded`, `approval_required`, `cancelled`)
+   plus `desktop_access_denied`, the transport code `response_too_large`, and the tool-level codes
+   (`stale_window`, `native_sheet_guard`, `ax_window_move`, `unverifiable`). The observed oracle
+   catalogue is incomplete (`PARITY.md` U-19); the target may add a code only by rule 7, and a client
+   maps an unknown code to `invalid_request` for control flow while surfacing the raw code.
+7. **Compatible change:** add an optional field; add a capability key; add an admin op; add an error
+   code; add a tool only by a protocol decision (`DESIGN.md` §6.6). Clients must map an unknown error
+   code to `invalid_request` for control flow and surface the raw code in diagnostics.
+   **Incompatible change:** rename or remove a key, add a required field, change the framing, change
+   the meaning of an existing code, capability, tool name, or result key. That takes a **new protocol
+   name**, negotiated, never a silent edit under version 1.
+8. **Unknown fields are ignored on read, and never invented on write.** The wire types do not use
+   `deny_unknown_fields`; strict decoding is a compatibility break.
+9. **The token is required and compared in constant time.** The socket and the token file are `0600`.
+   The token is never logged, never echoed, never placed in an error message.
+10. **The target is stricter than the oracle on peer identity.** Signed peers must match the allowed
+    team/bundle identity; unsigned same-user peers are rejected unless the explicit developer override
+    is on. The 2026-12-10 probe of KimiCU observed a token-only, same-user gate — that is a `fixed`
+    parity row, not a behaviour to copy. The admin tier is stricter still: only app-identity peers.
+11. **Loopback is the only transport.** No TCP listener, no wildcard bind, no LAN discovery. The
+    socket is the per-user UDS at `…/AntonCU/runtime.sock`.
+12. **The stable surfaces are pinned by the committed artifacts, not by prose.** A change that touches
+    the wire reaches a `PARITY.md` row and a gate test in the same PR.
+
+## How to use this file
+
+| You need to… | Read |
+|---|---|
+| Add a tool | §1, §2 (rule 7), and the checklist |
+| Add or change a field | §1 (rules 7–8), §2 |
+| Change an error code | §1 (rule 6), §2 |
+| Change a budget (nodes, depth, bytes, TTL) | §1 (rule 12), §2, §3 |
+| Re-pin the oracle or a contract artifact | §3, §4 |
+| Diagnose a handshake failure | §5 gotchas |
+| Decide whether a change is compatible | §1 rule 7; if it is not on the compatible list, it needs a new protocol name |
+
+## 1. The wire contract (version 1)
+
+Field-by-field shapes live in `DESIGN.md` §6 and `PARITY.md`. The invariants below are the parts a
+compatibility review must check on every change.
+
+### 1.1 Transport and framing
+
+| Property | Value | Source |
+|---|---|---|
+| Transport | same-user Unix-domain socket, `0600` | `DESIGN.md` §6.1; `ARCHITECTURE.md` §5 |
+| Socket path | `~/Library/Application Support/AntonCU/runtime.sock` | `DESIGN.md` §6.1 |
+| Token | `~/Library/Application Support/AntonCU/runtime.token`, `0600`, constant-time compare | `ARCHITECTURE.md` §5, §7 |
+| Header | 4-byte little-endian body length | `DESIGN.md` §6.1 |
+| Body | one JSON object, UTF-8, snake_case keys | `DESIGN.md` §6.1 |
+| Receive chunk | 65,536 bytes per readiness event | oracle `framing.recvChunkBytes` |
+| Body cap | 8,388,608 bytes; an oversize request closes with no error frame | `DESIGN.md` §6.1 |
+| Oversize reply | re-encode as `{ok:false, error_code:"response_too_large"}`; still oversize closes | `DESIGN.md` §6.1 |
+| Send behaviour | non-blocking; `EAGAIN` retried at 10 ms for about 2 s, then drop | `DESIGN.md` §6.1 |
+| Tag byte | **none** | `DESIGN.md` §6.1 |
+
+### 1.2 Handshake (`hello`)
+
+- Request fields: `type:"hello"`, optional `id`, `protocol:"ANTON-CU-UDS-1"`, `versions:[1]`, `token`,
+  and optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`.
+- Reply fields: `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`,
+  `observation_context`, `methods` (the 18 names), `capabilities` (14 keys), an optional
+  `context_menu_owner`, an optional `service_identity` (binary hash).
+- Gates, in order: `hello.ok == true` → protocol equals `ANTON-CU-UDS-1` → version `1` → non-empty
+  session id → an `observation_context` is a UUID when supplied → the negotiated capabilities include
+  observation contexts, snapshot binding, and cancellation.
+- A failed gate is `unauthorized` or `invalid_request` and closes the connection. A partial handshake
+  never becomes an authenticated session.
+
+### 1.3 Capabilities
+
+Negotiated per connection, advertised by the server, gated by clients. The 14 frozen keys
+(`DESIGN.md` §6.2): `state_diff`, `attachments`, `moves_real_pointer` (always false),
+`observation_contexts`, `snapshot_binding`, `foreground_fallback_supported`, `supports_cancellation`,
+`requires_approval_token`, `supports_audio_recording` (always false), `supports_window_objects`,
+`supports_app_policy` (always false), `supports_plain_text_paste`, `supports_rich_paste`,
+`context_menu_handoff`. A client that sees a capability absent must behave as if the feature is
+unavailable — it never assumes it and never retries until the server "catches up". Unknown capability
+keys are ignored.
+
+Adding a capability key is compatible. Changing the meaning of an existing key, or making a previously
+optional capability mandatory, requires a new protocol name.
+
+### 1.4 Methods
+
+Five version-1 message types: `hello`, `invoke`, `cancel`, `finish_cell`, and `admin` (RD-4A).
+
+- The 18 tool names are frozen by `artifacts/tool-schemas.json` and dispatched per
+  `artifacts/tool-dispatch-table.json`. `invoke` requires a non-empty `request_id`, a matching
+  `session_id`, and a `method` in the 18; arguments are re-encoded through the tool schema. An unknown
+  method is `invalid_request`; the server never guesses a near-match.
+- Approval: when `requires_approval_token` is true, `list_apps` and `get_app_state` are exempt; every
+  other tool requires the token, compared in constant time. Failure is `approval_required`.
+- `cancel` requires a matching `request_id` and `session_id`; a hit replies `cancelled`, an unknown id
+  is `request_not_found`.
+- `finish_cell` requires a live, open menu-owner input session and no in-flight request; the other
+  combinations are `invalid_menu_owner` or `invalid_request`.
+- `admin` carries `type:"admin"`, `admin_version: 1`, `op`, `id`, `session_id`, `args`, and reuses the
+  result envelope. The op set is frozen (`ARCHITECTURE.md` §4.2): `status.get`, `permissions.ensure`,
+  `permissions.guide`, `desktop_access.set`, `preview.get`, `recording.start`, `recording.stop`,
+  `recording.discard`, `recording.status`, `update.check`, `update.prepare`. Admin ops are refused for
+  tool-tier peers; only peers matching the Anton-cu app identity may call them. An unknown op is
+  `invalid_request`; adding an op is additive and does not change `admin_version` unless the envelope
+  changes.
+
+### 1.5 Observation and action binding
+
+- An action binds `snapshot_id` + element `index` + `screenshot_id` (+ optional `window_id`).
+- Snapshot entries are cached per pid **without a TTL**. The **60 s** expiry is the saved accessibility
+  **page lease**; an expired lease refuses the action.
+- Budgets (design constants, parity-pinned): ~4,000 AX nodes, depth 63, 2 MiB of attribute text, ~5 s
+  traversal deadline; accessibility messaging timeout ~0.2 s; `get_app_state` caps capture at ~10 s.
+  RD-5 fixes the target at **63**; the oracle artifact records `axMaxDepth: 64` while the disassembly
+  note reads 63, and `PARITY.md` carries that as an `unverified` row (U-20) until a fixture settles
+  it. The target does not choose freely: 63 is the design constant, and the divergence is recorded.
+- A binding that no longer resolves is refused before any input is posted. There is no "best effort"
+  click.
+
+### 1.6 Attachments
+
+A result may carry attachments with `id`, `screenshot_id`, optional `window_id`, `mime_type`,
+`byte_length`, `data_base64`, and `sha256` (`DESIGN.md` §6.3). `sha256` is computed over the decoded
+bytes, not the base64 text. Attachment bytes are data; the framing body cap still applies. A client
+that does not expect an attachment ignores it; it never treats a missing payload as an empty file.
+
+### 1.7 MCP stdio front-end
+
+JSON-RPC 2.0, **line-delimited**: one JSON object per line in, one per line out; EOF exits. The
+front-end is a **UDS client** of the service (RD-2 removes XPC). A pretty-printed body is a protocol
+error — the framing is the line.
+
+## 2. Changing the protocol
+
+| Change | Compatible? | What it must carry |
+|---|---|---|
+| Add an optional request/response field | yes | a `PARITY.md` row; both decoders ignore unknown fields; a gate test that old-shaped and new-shaped messages both decode |
+| Add a capability key | yes | a row; the default when absent is `false`; a test that an old reply (without the key) still parses |
+| Add an admin op | yes (additive) | an `ARCHITECTURE.md` §4.2 entry, the app-identity refusal test, a gate test, and a parity row |
+| Add a tool | only by a protocol decision | a `DESIGN.md` §6.6 decision, a schema, a dispatch entry, a gate test, and a parity row |
+| Add an error code | yes, with the client rule | a row; every client maps unknown → `invalid_request` for control flow; a test for the new code |
+| Rename/remove a key, add a required field, change framing, change a code's meaning | **no** | a **new protocol name**, a negotiated handshake, a migration note, and a parity row for the old name |
+| Change a budget (nodes/depth/bytes/TTL/deadlines) | only with a recorded divergence | a parity row (`match` or `fixed` + RD); the constant lives in one place and the test reads it |
+| Change the token or peer policy | only with a security review | a row; the `docs/ANTON-CU-DESIGN-AND-FLOW.md` §13 rule it enforces; a test for the unsigned-peer rejection |
+
+The default is **no**: if a change is not on the compatible list, it needs a new protocol name.
+
+## 3. Machine-readable backing (the pin)
+
+| Artifact | Bytes | SHA-256 | What it freezes |
+|---|---|---|---|
+| `artifacts/kimicu-uds-protocol.json` | 5,354 | `bea5e7d9af2297685ccca22fa19b146a1fb9a97abf1a3195bc32f785db3f2f74` | framing, handshake, capabilities, error codes, method order, observation budgets |
+| `artifacts/tool-schemas.json` | 41,053 | `c9ac2afb0aa8079c10ec9f6e6868a2f47e3849abb790143fcea513050b9a0c3f` | 18 tool input schemas |
+| `artifacts/tool-dispatch-table.json` | 4,243 | `a4aa82cbc274c6eda971a08bdd597c6b5fce7fbe2ccbcddb3c6f9aa887a2f9c8` | tool tag → name → handler, plus tag 18 = unknown |
+| `artifacts/key-functions.txt` | 150,002 | `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183` | recovered symbols/addresses (provenance) |
+
+Oracle pin: KimiCU 0.7.6, Mach-O arm64, sha256
+`47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`. `PARITY.md` owns the full pin;
+this table repeats only the protocol-facing artifacts. Re-pin (and re-hash) in the same PR that
+re-captures a fixture; never cite a branch or `main`.
+
+The gate proves the pin two ways: the fixture tests decode the committed artifacts, and
+`node scripts/gen-ui-registry.mjs --check` is the precedent for "generated file matches its source"
+(`PARITY.md`'s matrix is reviewed, not generated).
+
+## 4. Banned here, and why
+
+| Never | Why |
+|---|---|
+| Rename a JSON key, even to "clean it up" | every existing client silently misreads or fails; a rename needs a new protocol name |
+| Add a type byte or change the length prefix | the frame is `u32` LE + JSON; a second header breaks every peer |
+| Newline-delimit the UDS | that is the MCP stdio framing; the UDS is length-prefixed |
+| `#[serde(deny_unknown_fields)]` on a wire type | turns a compatible addition into a break |
+| Bump `version` under the same protocol name for a breaking change | the name is the compatibility boundary; a second version under one name is untestable |
+| Make the token optional, or skip the constant-time compare | the local trust boundary is the token + same-user + peer check |
+| Accept an unsigned same-user peer by default | RD-2 and `docs/ANTON-CU-DESIGN-AND-FLOW.md` §13; the developer override is explicit and off |
+| Let a tool-tier peer call an admin op | RD-4A; admin toggles desktop access, recording, and updates |
+| Add a TCP listener, a LAN bind, or a remote client | loopback only (RD-7) |
+| Claim or rebuild NSXPC/Mach services | RD-2 removed them; the control plane is UDS-only |
+| Hand-copy a schema from prose instead of the artifact | the artifact is the frozen contract; hand copies drift |
+| Exceed the 8 MiB body cap or buffer a whole body in the header read | the cap is the bound; the header is 4 bytes |
+| Log the token or an unredacted request body | durable logs; the token is a credential |
+| Special-case the Swift client with a different wire rule | one protocol, one set of rules; the shell is just another client |
+
+## 5. Gotchas
+
+- **G-1 — the first read returns 2 bytes.** A `recv` can split the 4-byte header. Fix: buffer until 4
+  bytes, then read exactly the declared body; never assume one `recv` equals one frame.
+- **G-2 — a "16 MiB" body arrives and the process grows.** You treated the 8 MiB cap as a buffer
+  size. Fix: validate the declared length before allocating; close on > `8388608`.
+- **G-3 — one slow client stalls the server.** A blocking send on a client that stopped reading. Fix:
+  non-blocking send with bounded retries (oracle: 200 retries, 10 ms sleep), then drop the client.
+- **G-4 — `deadline_ms` absent is treated as "no deadline".** Fix: `invoke` rejects it; only the
+  higher-level context entry point supplies a default.
+- **G-5 — a capability is assumed because the build has the feature.** Fix: read the negotiated map;
+  absence means off; the client never retries to force it.
+- **G-6 — an expired page lease is confused with a snapshot TTL.** Fix: snapshot entries have no TTL;
+  the 60 s is the page lease. Re-observe after a lease expiry; do not reuse the snapshot id.
+- **G-7 — `finish_cell` is called with a request in flight.** Fix: reject with `invalid_menu_owner` or
+  `invalid_request`; the handoff requires an idle connection and a live menu-owner session.
+- **G-8 — the reply decodes in Swift but not in Rust (or vice versa).** One side was generated from
+  the Swift type's camelCase names, the other from the frozen wire's snake_case keys (RD-5A). Fix: the
+  wire keys are the contract; generate decoders from `DESIGN.md` §6 / the `PARITY.md` row, never from a
+  language type.
+- **G-9 — a local test client that worked against KimiCU is rejected.** Expected: Anton-cu rejects
+  unsigned same-user peers by default (a `fixed` row). Fix: sign the client, or enable the explicit
+  developer override for a test.
+- **G-10 — the MCP front-end works with `jq -c` input and fails with pretty JSON.** The framing is one
+  object per line. Fix: emit compact single-line JSON; never pretty-print on the wire.
+
+## 6. Per-change checklist
+
+- [ ] The change is on §2's compatible list, or it needs a new protocol name (name it).
+- [ ] A `PARITY.md` row exists for the change (`match`, or `fixed` with the RD and rationale).
+- [ ] The artifact or schema is updated where the contract is generated from it; the hash in §3 is
+      re-recorded if an artifact changed.
+- [ ] A gate test decodes both the old and the new shape (or asserts the new version handshake).
+- [ ] Unknown-field behaviour is tested (a message with an extra field still decodes).
+- [ ] Error paths are tested: oversized frame, duplicate request id, unknown method, missing deadline,
+      expired lease.
+- [ ] The token is never in a log, an error string, or a test fixture.
+- [ ] The Swift client and the MCP front-end both still pass against the same server.
+
+## 7. Keeping this file true
+
+| When this changes | Update |
+|---|---|
+| The protocol name, version, or framing | Rules 1–3, §1.1, `DESIGN.md` §6.1/§6.6, and a new protocol name's migration note |
+| A capability, error code, method, or admin op | Rules 6–7, §1.3–§1.4, `ARCHITECTURE.md` §4.2, `PARITY.md` |
+| A budget or a TTL | §1.5 and its parity row |
+| The peer-identity policy | Rule 10, §2, and the `fixed` parity row that records the divergence |
+| An artifact's contents | §3 (bytes and SHA-256) in the same PR |
+| The MCP framing | §1.7 and `DESIGN.md` §4.2 |
+| The oracle pin | `PARITY.md` §Oracle pin; never only here |

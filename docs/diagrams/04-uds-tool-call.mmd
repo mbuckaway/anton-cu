@@ -1,0 +1,23 @@
+%% 04 - UDS tool call, sequence
+sequenceDiagram
+  autonumber
+  participant C as Client shell or agent
+  participant S as UDS server
+  participant D as Dispatcher
+  participant H as Tool handler
+  participant P as cu-macos platform
+
+  C->>S: hello with protocol, version 1, token
+  S->>S: same-user peer check, constant-time token compare, signature policy
+  S-->>C: ok, session_id, methods, capabilities
+  C->>S: invoke with request_id, session_id, method, arguments, deadline_ms
+  S->>D: check session, method, duplicate id, approval, positive deadline
+  D->>D: register pending request and deadline timer
+  D->>H: dispatch on the single engine queue
+  H->>P: observe or act through platform traits
+  P-->>H: nodes, screenshot, or observed effect
+  H-->>D: typed result with ok, verified, effect, error_code
+  D->>D: completion latch, first reply wins
+  D-->>S: result plus attachments
+  S-->>C: envelope with id, request_id, session_id, value, attachments
+  Note over S,C: An oversize result becomes response_too_large or a silent close

@@ -26,7 +26,7 @@ export default function BrowserBridge() {
     <Panel
       wide
       back={{ label: "Anton-cu", href: "#/01-panel-dashboard" }}
-      title="Browser connection"
+      title="Browser bridge"
       subtitle="Optional. Loopback and authenticated."
       testId="browser-bridge"
       footer={
@@ -45,7 +45,7 @@ export default function BrowserBridge() {
       <div
         className="segmented"
         role="group"
-        aria-label="Browser connection state"
+        aria-label="Browser bridge state"
         style={{ margin: "0 4px 10px", flexWrap: "wrap" }}
       >
         <button
