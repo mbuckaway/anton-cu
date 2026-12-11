@@ -53,26 +53,29 @@ Reverse engineering of the original binary is complete (see [`STATUS.md`](STATUS
 
 ## Documents
 
-- [`docs/KIMICU-DESIGN-AND-FLOW.md`](docs/KIMICU-DESIGN-AND-FLOW.md) — design and flow of the
-  whole KimiCU system: control surfaces, tool pipeline, observation/input/screenshots, recording,
-  browser-bridge install, and the updater.
-- [`telemetry/DATA-SENT.md`](telemetry/DATA-SENT.md) — what is sent, how, and how the user is
-  identified.
+- [`docs/ANTON-CU-DESIGN-AND-FLOW.md`](docs/ANTON-CU-DESIGN-AND-FLOW.md) — the Anton-cu design:
+  local-only macOS control, control surfaces, tool pipeline, observation/input/screenshots,
+  opt-in recording, the optional browser bridge, and the user-initiated update path.
+- [`mockups/README.md`](mockups/README.md) — React + TypeScript UI mockups for the Anton-cu
+  panel, onboarding, browser bridge, recording HUD, preview, settings, and security posture.
+- [`telemetry/DATA-SENT.md`](telemetry/DATA-SENT.md) — what the original sent, how, and how it
+  identified the user.
 - [`telemetry/PROTOCOL.md`](telemetry/PROTOCOL.md) — full protocol, field tables, evidence map.
 - [`telemetry/pdg/`](telemetry/pdg/) — decompiled telemetry sender pseudocode.
-- [`docs/KIMI-WEBBRIDGE-EXTENSION.md`](docs/KIMI-WEBBRIDGE-EXTENSION.md) — the Kimi/WebBridge
-  browser extension: install flow, permissions, tools, daemon, and its own telemetry.
+- [`docs/KIMI-WEBBRIDGE-EXTENSION.md`](docs/KIMI-WEBBRIDGE-EXTENSION.md) — the original
+  Kimi/WebBridge browser extension: install flow, permissions, tools, daemon, and its telemetry.
 - [`docs/KIMI-WEBBRIDGE-DAEMON.md`](docs/KIMI-WEBBRIDGE-DAEMON.md) — design and flow analysis of
-  the local `kimi-webbridge` daemon: actors, trust boundaries, tool-call relay, storage, telemetry,
-  update flow, and the outbound-traffic audit.
+  the original local `kimi-webbridge` daemon: actors, trust boundaries, tool-call relay, storage,
+  telemetry, update flow, and the outbound-traffic audit.
 
 ## Repository layout
 
 ```
-docs/        analysis write-ups (how it works, REA findings, runbook)
+docs/        Anton-cu design, original-system analysis, REA findings, runbook
+mockups/     React + TypeScript UI mockups and review screenshots
 telemetry/   telemetry finding — summary, protocol, sender evidence
 artifacts/   protocol schema, tool schema, key-function address map
-scripts/     env + decompile helpers
+scripts/     env, decompile, and mockup-capture helpers
 ```
 
 The raw reverse-engineering evidence (pseudocode dumps, symbol dumps, Ghidra outputs and

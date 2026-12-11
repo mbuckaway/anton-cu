@@ -1,8 +1,9 @@
 # KimiCU 0.7.6 — how the software works
 
-> For a design-and-flow overview intended for reimplementation (no addresses or decompiled
-> listings), see [`KIMICU-DESIGN-AND-FLOW.md`](KIMICU-DESIGN-AND-FLOW.md). This document is the
-> function/evidence-level reference.
+> For the Anton-cu design built from this evidence — local-only, no telemetry, with the control
+> surfaces, tool pipeline, and security model — see
+> [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md). This document is the
+> function/evidence-level reference for the original 0.7.6 system.
 
 Reconstructed from the shipped binary (`/Applications/KimiCU.app`, sha256
 `47eef14f…`) using REA's static/dynamic metadata readers plus r2ghidra

@@ -7,6 +7,11 @@ deliberately stays at the design level: no addresses, no decompiled listing. The
 reconstructed by static analysis of the shipped daemon (v2.0.41, Go, proprietary); the goal here
 is to make the design reproducible, not to mirror the binary.
 
+> This document describes the **original** daemon, including its CDN update path and telemetry.
+> Anton-cu does not use either. Its browser bridge is loopback-only, authenticated, and installed
+> and updated only from GitHub Releases; see
+> [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md) §10–§11.
+
 ---
 
 ## 1. Role in the system
