@@ -125,10 +125,10 @@ function Gallery({ theme, onTheme }: { theme: Theme; onTheme: () => void }) {
   return (
     <main className="gallery">
       <header className="gallery__header">
-        <div className="gallery__eyebrow">Anton-cu · UI mockups</div>
+        <div className="gallery__eyebrow">Anton-CU · UI mockups</div>
         <h1 className="gallery__title">A local-first desktop control surface</h1>
         <p className="gallery__intro">
-          Review mockups for Anton-cu, the clean-room Rust replacement for the original macOS
+          Review mockups for Anton-CU, the clean-room Rust replacement for the original macOS
           computer-use service. Every screen is local-only: no telemetry, no cloud, and nothing
           that reaches beyond this Mac. Screens marked <strong>Proposal</strong> are design
           additions not established by the original UI.

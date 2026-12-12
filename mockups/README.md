@@ -1,6 +1,6 @@
-# Anton-cu UI mockups
+# Anton-CU UI mockups
 
-React 19 + TypeScript + Vite mockups for the Anton-cu control surface. They are **design review
+React 19 + TypeScript + Vite mockups for the Anton-CU control surface. They are **design review
 artifacts**, not production UI code: the product is a Rust app, and these screens exist to settle
 layout, states, copy, and the local-only security posture before implementation.
 
@@ -51,10 +51,10 @@ review bar at the bottom of every screen provides Gallery / Prev / Next / theme.
 
 | # | Route | Screen | States shown | Origin |
 |---|---|---|---|---|
-| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off; browser bridge not set up; three detected agents; permissions required; update status | evidence-backed structure |
+| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off; browser bridge not set up; **Use Safari MCP** toggle off/on with per-agent status (Claude Code, Codex, Gemini); three detected agents; permissions required; update status | evidence-backed structure |
 | 02 | `02-computer-apps` | Computer apps | desktop access on; warning; Accessibility granted / Screen Recording missing / Input Monitoring not required; capability list | evidence-backed |
 | 03 | `03-permissions-onboarding` | Permissions onboarding | card state and System Settings guide state side by side; drag-the-app hint; Finish & apply | evidence-backed |
-| 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; advanced loopback copy | evidence-backed structure; presentation only (RD-10) |
+| 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; display-only Safari setup card; advanced loopback copy | evidence-backed structure; presentation only (RD-10) |
 | 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent switches; copyable MCP stdio setup | evidence-backed structure |
 | 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits | evidence-backed |
 | 07 | `07-operation-preview` | Operation preview | Waiting / Live / Unavailable; paused secondary preview; local-only caption | evidence-backed structure |
@@ -68,6 +68,11 @@ user-initiated update story. Everything else follows the observed panel vocabula
 Route 04's frozen title is `Browser bridge` (per the route registry). The route is
 **presentation only** — layout, states, copy and test ids, with no install, download, status
 poll, WebSocket or network call; the browser bridge itself is excluded (RD-10).
+
+Below the Chrome/Edge picker, route 04 shows a separate display-only **Safari — Setup required**
+card (`safari-support`, `safari-setup-steps`, `copy-safari-setup`). It is a pointer to Apple's
+Safari MCP server (`safaridriver --mcp`, Safari 27+), not an Anton-CU install — it is not a third
+browser-install tile and Anton-CU does not wrap, proxy, or bundle Apple's server.
 
 ## Test ids
 
@@ -141,7 +146,7 @@ mockups/
 
 ## Rules
 
-- No Kimi branding, copy, logos, or assets. The product in these screens is Anton-cu.
+- No Kimi branding, copy, logos, or assets. The product in these screens is Anton-CU.
 - No external assets, fonts, scripts, or CDNs; icons are inline SVG.
 - No telemetry, analytics, cloud, or remote-service affordance is shown as a feature.
 - Local-only claims must stay truthful to the design: loopback only, no remote clients, recording

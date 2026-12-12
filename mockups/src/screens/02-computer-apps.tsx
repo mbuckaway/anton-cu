@@ -18,9 +18,9 @@ export default function ComputerApps() {
   return (
     <Panel
       wide
-      back={{ label: "Anton-cu", href: "#/01-panel-dashboard" }}
+      back={{ label: "Anton-CU", href: "#/01-panel-dashboard" }}
       title="Computer apps"
-      subtitle="Let Anton-cu operate apps on this Mac."
+      subtitle="Let Anton-CU operate apps on this Mac."
       footer={
         <>
           <span className="mono">v0.1.0-dev</span>

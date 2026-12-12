@@ -37,7 +37,7 @@ export default function PermissionsOnboarding() {
           >
             <div className="inline" style={{ alignItems: "flex-start", justifyContent: "space-between" }}>
               <div>
-                <h2 className="onboarding-card__title">Enable Anton-cu Computer Use</h2>
+                <h2 className="onboarding-card__title">Enable Anton-CU Computer Use</h2>
                 <p className="onboarding-card__sub">
                   Your AI assistant operates your Mac in the background — only when you start a
                   task.
@@ -69,7 +69,7 @@ export default function PermissionsOnboarding() {
             </Card>
 
             <p className="tiny muted" style={{ margin: "8px 2px 0" }}>
-              Turning on Screen Recording may require relaunching Anton-cu.
+              Turning on Screen Recording may require relaunching Anton-CU.
             </p>
 
             <div className="inline" style={{ gap: 8, marginTop: 14, alignItems: "flex-end" }}>
@@ -101,7 +101,7 @@ export default function PermissionsOnboarding() {
                 <span>
                   {step === "checked"
                     ? "Accessibility granted. If Screen Recording still needs action, enable it, then finish."
-                    : "Permissions applied. Anton-cu can now operate apps on this Mac."}
+                    : "Permissions applied. Anton-CU can now operate apps on this Mac."}
                 </span>
               </div>
             ) : null}
@@ -143,12 +143,12 @@ export default function PermissionsOnboarding() {
                 A
               </div>
               <div className="row__text">
-                <div className="row__title">Anton-cu</div>
+                <div className="row__title">Anton-CU</div>
               </div>
               <Switch
                 checked={accessibilityOn}
                 onChange={() => setAccessibilityOn((value) => !value)}
-                label="Allow Anton-cu in Accessibility"
+                label="Allow Anton-CU in Accessibility"
                 testId="settings-accessibility-toggle"
               />
             </div>
@@ -157,8 +157,8 @@ export default function PermissionsOnboarding() {
                 <Icon name="arrow-right" size={14} />
               </span>
               <span className="tiny muted">
-                In the Accessibility list, turn on the switch for Anton-cu. If it isn&apos;t
-                listed, drag Anton-cu into the list, then turn it on.
+                In the Accessibility list, turn on the switch for Anton-CU. If it isn&apos;t
+                listed, drag Anton-CU into the list, then turn it on.
               </span>
             </div>
           </div>
@@ -177,7 +177,7 @@ export default function PermissionsOnboarding() {
               <Icon name="grip" size={13} />
             </span>
             <span className="tiny muted">
-              Drag Anton-cu into the Accessibility list above, then turn on its switch.
+              Drag Anton-CU into the Accessibility list above, then turn on its switch.
             </span>
           </div>
 
@@ -197,7 +197,7 @@ export default function PermissionsOnboarding() {
           </div>
         </div>
         <p className="tiny muted" style={{ textAlign: "center", margin: "10px 0 0" }}>
-          Guiding — Anton-cu opens the exact System Settings pane and polls until the switch is on.
+          Guiding — Anton-CU opens the exact System Settings pane and polls until the switch is on.
         </p>
       </div>
     </div>

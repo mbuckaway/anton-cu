@@ -14,10 +14,10 @@ type AgentView = "detected" | "none";
 type CopyTarget = "command" | "json" | "error";
 
 const commandText =
-  "/Applications/Anton-cu.app/Contents/MacOS/anton-cu mcp -s user --surface codex";
+  "/Applications/AntonCU.app/Contents/MacOS/anton-cu mcp -s user --surface codex";
 
 const jsonConfig =
-  '{"mcpServers":{"anton-cu":{"type":"stdio","command":"/Applications/Anton-cu.app/Contents/MacOS/anton-cu","args":["mcp","-s","user","--surface","codex"]}}}';
+  '{"mcpServers":{"anton-cu":{"type":"stdio","command":"/Applications/AntonCU.app/Contents/MacOS/anton-cu","args":["mcp","-s","user","--surface","codex"]}}}';
 
 export default function AgentConnections() {
   const [view, setView] = useState<AgentView>("detected");
@@ -38,9 +38,9 @@ export default function AgentConnections() {
   return (
     <Panel
       wide
-      back={{ label: "Anton-cu", href: "#/01-panel-dashboard" }}
+      back={{ label: "Anton-CU", href: "#/01-panel-dashboard" }}
       title="Agent connections"
-      subtitle="Give a local agent access to Anton-cu."
+      subtitle="Give a local agent access to Anton-CU."
       testId="agent-connections"
       footer={
         <>
@@ -164,7 +164,7 @@ export default function AgentConnections() {
               complete the connection.
             </div>
             <CodeBlock>{`Type: stdio
-Command: /Applications/Anton-cu.app/Contents/MacOS/anton-cu
+Command: /Applications/AntonCU.app/Contents/MacOS/anton-cu
 Args: mcp -s user --surface codex`}</CodeBlock>
             <CodeBlock>{jsonConfig}</CodeBlock>
             <div className="inline" style={{ flexWrap: "wrap" }}>

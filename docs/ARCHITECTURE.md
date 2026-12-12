@@ -61,8 +61,9 @@ Anton-cu is a local-only desktop-control service for AI agents on macOS. An agen
 | RD-12 | **Attachment integrity.** Anton-cu populates `sha256` on every attachment; the source declares the key but never populates it (`docs/source-inventory.md:356-358,684`). Deliberate target divergence; the attachment parity rows are `fixed`. |
 | RD-13 | **`drag_paths` result envelope.** The target result adds a top-level `ok`; the source result struct omits it although its schema promises it (`docs/source-inventory.md:668`). Deliberate target divergence; the row is `fixed`. |
 | RD-14 | **Desktop-access file envelope.** `desktop-access.json` uses a versioned envelope; the source schema is unrecovered (`docs/source-inventory.md:700`; Q6). Deliberate target divergence, already required by R-73; the row is `fixed`. |
+| RD-15 | **Agent MCP configuration writer — local, opt-in.** The Dashboard's `Use Safari MCP` toggle writes a `safari-mcp` stdio entry (`command = /usr/bin/safaridriver`, `args = ["--mcp"]`) into the user-scope config of detected agents through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC). Ownership is classified absent/equivalent/conflict; a user entry is never overwritten and a conflict shows a diff and is refused. Every write is journalled at `~/Library/Application Support/AntonCU/agent-setup.json` with backup, atomic write, read-back verification and rollback; removal touches only an entry that still matches what Anton-CU wrote. Anton-CU never wraps, spawns, proxies or bundles Apple's Safari MCP server and never runs `safaridriver --enable`. **Safari automation detection (extension).** There is no read-only API for Safari's Allow remote automation state: `safaridriver --diagnose` is a logging flag, not a status probe; `--enable` mutates and asks for a password (never run); the private `WebDriver.framework` exposes no public state API; and Safari's container preferences are TCC-gated. Detection is a two-step ladder. The **hint** is the boolean `AllowRemoteAutomation` in `~/Library/WebDriver/com.apple.Safari.plist`; `true` is a positive hint, while missing or `false` is never rendered as "off" (that file is also `--enable`'s authorisation cache, and the Safari 27 checkbox may not write it). The **authoritative** answer comes only from the user-initiated `mcp.safari.check` op: spawn `/usr/bin/safaridriver -p 0`, poll `GET /status` for about 3 s, then `POST /session` with `{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}`. A non-2xx `value.error == "session not created"` with a message matching `/Allow remote automation/i` is `Disabled`; a session id is `Enabled`; a timeout or any other answer is `Unknown`, never `Disabled`. Amends Q12. |
 
-The three letter-suffixed ids are additions; no id was renumbered. RD-12 to RD-14 are appended after RD-11; no existing id was renumbered or reused.
+The three letter-suffixed ids are additions; no id was renumbered. RD-12 to RD-15 are appended after RD-11; no existing id was renumbered or reused.
 
 ### 1.2 Quality attributes and trade-offs
 
@@ -129,8 +130,8 @@ Figure: `docs/diagrams/02-containers.mmd`.
 
 | Crate | Modules | Owns | Must not |
 |---|---|---|---|
-| `crates/cu-core` | `protocol`, `wire`, `session`, `pending`, `menuowners`, `catalog`, `alias`, `dispatch`, `admission`, `observe`, `bounds`, `record`, `result`, `error`, `clock`, `paths` | Wire types (framing lives in the service), 18-tool catalog and schemas, alias map, session and pending state, menu-owner tokens, admission gate, cancellation tokens, observation model, capture bounds, recording pipeline, typed results and errors | Depend on `cu-macos`, link AppKit, AX, ScreenCaptureKit, Security, or any macOS type |
-| `crates/cu-macos` | `ax`, `capture`, `input`, `skylight`, `apps`, `windows`, `permissions`, `launchd`, `codesign`, `paths` | AX reads and traversal, ScreenCaptureKit and JPEG encode, mask rules, `CGEventPostToPid`, SkyLight loading, app and window resolution, TCC probes, agent registration, peer audit token and SecCode validation | Expose macOS types across its public API except through core traits and opaque handles |
+| `crates/cu-core` | `protocol`, `wire`, `session`, `pending`, `menuowners`, `catalog`, `alias`, `dispatch`, `admission`, `observe`, `bounds`, `record`, `agentconfig`, `result`, `error`, `clock`, `paths` | Wire types (framing lives in the service), 18-tool catalog and schemas, alias map, session and pending state, menu-owner tokens, admission gate, cancellation tokens, observation model, capture bounds, recording pipeline, agent MCP configuration journal, ownership classification and adapters, typed results and errors | Depend on `cu-macos`, link AppKit, AX, ScreenCaptureKit, Security, or any macOS type |
+| `crates/cu-macos` | `ax`, `capture`, `input`, `skylight`, `apps`, `windows`, `permissions`, `launchd`, `codesign`, `agentconfig`, `paths` | AX reads and traversal, ScreenCaptureKit and JPEG encode, mask rules, `CGEventPostToPid`, SkyLight loading, app and window resolution, TCC probes, agent registration, agent-host paths and CLI detection (Claude Code, Codex, Gemini), peer audit token and SecCode validation | Expose macOS types across its public API except through core traits and opaque handles |
 | `crates/cu-service` | `main`, `server`, `conn`, `watchdog`, `dispatcher`, `handlers`, `admin`, `recording`, `update`, `mcp` | The `anton-cu` binary, accept loop, framing, connection lifecycle, deadlines and cancellation, 18 handlers, admin messages, recording controller, update engine, MCP stdio loop | Put engine logic in the shell or a second protocol |
 | `apps/AntonCU` | `App`, `StatusItem`, `Panel`, `Routes`, `Onboarding`, `HUD`, `Preview`, `UDSClient` | Menu-bar access, route stack, onboarding card, HUD, preview, drawing, local view state | Decide tool behaviour, parse snapshots, hold permissions state as truth, or write the state directory |
 
@@ -158,7 +159,7 @@ Every surface converges on one engine (`docs/ANTON-CU-DESIGN-AND-FLOW.md:327-342
 
 The pipeline is identical for UDS `invoke` and for the MCP front-end; both are UDS clients after RD-2/RD-4. There is no second engine and no direct engine call from Swift.
 
-**Admin tier (RD-4A).** `admin` messages are routed by the dispatcher but do not enter the 18-tool catalog. They carry `type: "admin"`, `op`, `id`, `session_id` and `args`, and reuse the response envelope. The ops are frozen here: `status.get`, `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`, `recording.start`, `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. The shell routes launch-at-login and menu-bar-icon writes through `settings.set`; it never writes service state directly (RD-3). Admin ops are refused for peers that do not match the Anton-cu app identity, so a local agent cannot toggle desktop access, start a recording, or drive an update even after it is admitted for tools. The admin surface has its own version field, `admin_version: 1`; adding an op is additive.
+**Admin tier (RD-4A).** `admin` messages are routed by the dispatcher but do not enter the 18-tool catalog. They carry `type: "admin"`, `op`, `id`, `session_id` and `args`, and reuse the response envelope. The ops are frozen here (16): `status.get`, `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `recording.start`, `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. The shell routes launch-at-login and menu-bar-icon writes through `settings.set`; the `Use Safari MCP` toggle routes through `mcp.safari.set` (RD-15); it never writes service state directly (RD-3). Admin ops are refused for peers that do not match the Anton-cu app identity, so a local agent cannot toggle desktop access, reconfigure another agent, start a recording, or drive an update even after it is admitted for tools. The admin surface has its own version field, `admin_version: 1`; adding an op is additive.
 
 ### 4.3 Presentation shell
 
@@ -178,11 +179,11 @@ The nine panel surfaces and their frozen route identity (`mockups/README.md:52-6
 
 | # | Route | Purpose | Backend |
 |---|---|---|---|
-| 01 | `01-panel-dashboard` | Computer apps and Browser bridge rows, detected agents, permission row, version and update state | `status.get`, `update.check` |
+| 01 | `01-panel-dashboard` | Computer apps and Browser bridge rows, `Use Safari MCP` toggle and per-agent status, Safari automation status with a user-initiated check, detected agents, permission row, version and update state | `status.get`, `update.check`, `mcp.safari.get`, `mcp.safari.check` |
 | 02 | `02-computer-apps` | Desktop-access toggle, permission status rows, capability list | `desktop_access.set`, `permissions.ensure` |
 | 03 | `03-permissions-onboarding` | Floating card plus System Settings guide; finish and apply | `permissions.guide` |
 | 04 | `04-browser-bridge` | Browser bridge states: not installed, verifying, connected, failed | None in this port (RD-10); Q11 |
-| 05 | `05-agent-connections` | Detected agents, per-agent switches, copyable MCP stdio block | `status.get`; config edit is Q12 |
+| 05 | `05-agent-connections` | Detected agents, per-agent copy-only switches, copyable MCP stdio block; the only config writer is the Dashboard toggle | `status.get`; the write is route 01's `mcp.safari.set` (RD-15; Q12) |
 | 06 | `06-recording-hud` | Recording timer, Stop, Discard with confirmation | `recording.*` admin ops |
 | 07 | `07-operation-preview` | Waiting, live, unavailable; paused secondary preview; retry | `preview.get` (memory-only frame) |
 | 08 | `08-settings-updates` | General settings, launch at login, menu-bar icon, user-initiated update check, About | `status.get`, `settings.get`, `settings.set`, `update.check`, `update.prepare` |
@@ -327,6 +328,16 @@ Figure: `docs/diagrams/07-recording.mmd`.
 
 Route identity and test ids are frozen by `mockups/src/screens/registry.ts`. Figure: `docs/diagrams/08-panel-routes.mmd`.
 
+### Flow 6 — Agent MCP configuration
+
+1. The user turns on `Use Safari MCP` on Dashboard; the toggle is off by default.
+2. The shell sends `mcp.safari.set{enabled:true}`; the service detects Claude Code, Codex and Gemini host installations and paths.
+3. For each detected agent the adapter classifies the existing `safari-mcp` entry as `absent`, `equivalent` or `conflict`. A conflict shows a diff and is refused; a user entry is never overwritten.
+4. Absent → write, and record ownership in the journal. Claude Code goes through `claude mcp add --scope user safari-mcp -- /usr/bin/safaridriver --mcp`; Codex through `~/.codex/config.toml` (`toml_edit`, `[mcp_servers.safari-mcp]`); Gemini through `~/.gemini/settings.json` (comment-preserving JSONC, `mcpServers["safari-mcp"] = { command, args }`, no `type` field).
+5. Each write is journalled at `~/Library/Application Support/AntonCU/agent-setup.json`, backed up, written atomically, read back and rolled back on mismatch. Disable removes only an entry that still matches what Anton-CU wrote; Codex uses `enabled = false` as a soft off.
+6. The service never runs `safaridriver --enable` and never wraps, spawns or proxies Apple's Safari MCP server. The user still enables Settings ▸ Advanced ▸ Show features for web developers and Settings ▸ Developer ▸ Allow remote automation.
+7. The Dashboard's `Safari automation` line is independent of the toggle: an off toggle means "no agent config written", not "automation off". The hint is `~/Library/WebDriver/com.apple.Safari.plist` `AllowRemoteAutomation`; the `Check status` button sends `mcp.safari.check`, which spawns `/usr/bin/safaridriver -p 0`, polls `GET /status`, and classifies a `POST /session` handshake as `Disabled` (non-2xx, `session not created`, `/Allow remote automation/i`), `Enabled` (session id) or `Unknown` (timeout or anything else). The enabled path opens a brief Safari automation window and may launch Safari; the disabled path has no side effect; the driver is deleted and terminated either way. Figure: none.
+
 ## 7. Security and containment
 
 ### 7.1 Trust model
@@ -344,6 +355,7 @@ The runtime token is a shared secret readable by any same-user process with file
 - There is no TCP listener, no loopback listener, no Mach service, no Bonjour, no LAN discovery and no relay.
 - The only egress is a user-initiated HTTPS request to GitHub Releases for update assets. It carries no user or machine data and runs only on an explicit user action (RD-7, RD-9).
 - Static gates: a workspace scan fails on `TcpListener`, `TcpStream`, `UdpSocket`, `NWListener` or an HTTP server dependency in `cu-core`, `cu-service` or `cu-macos`; `cargo deny` rejects network server crates.
+- The Safari automation probe (R-120) is the one short-lived loopback conversation outside GitHub Releases: the service connects only to its own `safaridriver` child on the child's ephemeral port, binds nothing, carries no user data and runs only on an explicit `mcp.safari.check`.
 
 ### 7.3 Deny floor
 

@@ -35,6 +35,19 @@ sets; representative dispositions (full detail in the cited files):
 - **Parity citations** — the four `match` rows that cited only gitignored `docs/re/notes` gained
   committed citations; counts corrected to 108 match / 21 fixed / 42 unverified; stray citations
   and wrong line references fixed.
+- **Use Safari MCP toggle** — a post-review design addition that amends Q12: the Dashboard toggle
+  (off by default) is the only writer of third-party agent config, through per-agent adapters
+  (Claude Code CLI, Codex `toml_edit`, Gemini JSONC) with absent/equivalent/conflict ownership and a
+  journal + backup + read-back + rollback contract. Recorded as `RD-15`, `RFR-13`, `R-116`–`R-119`
+  and `RT107`–`RT112`; the per-agent connect switches stay copy-only. Anton-CU never wraps, spawns
+  or proxies Apple's Safari MCP server.
+- **Safari automation status** — a post-review design addition (2026-12-12): the Dashboard's
+  `Safari automation` line and `Check status` button (`R-120`, `RT113`, the `mcp.safari.check` admin
+  op). There is no read-only API for Safari's "Allow remote automation" (`--diagnose` is a logging flag,
+  `--enable` mutates, the private `WebDriver.framework` exposes no state, the container prefs are
+  TCC-gated), so the line is a `~/Library/WebDriver/com.apple.Safari.plist` hint plus a user-initiated
+  `POST /session` probe; a missing hint or a failed handshake is never rendered as "off". UI registry
+  regenerated (9 screens / 90 controls).
 
 ### Resolved via AskUserQuestion
 

@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE6` — Menu-bar app and onboarding | 6 | `M6` | L (10 tasks, `RT59`–`RT68`) | `tech-lead-ui` (epic owner); writer `tdd-swift-writer` (the Swift shell writer) | Not started — plan of record; `apps/AntonCU` does not exist in this revision | `topic/re6-menu-bar-app` | `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phase 6, §4 RE6 (`RT59`–`RT68`), §5.1–§5.2, §5.6–§5.7, §6, §7.3–§7.4; `docs/PARITY.md` §9 + Gate summary + Divergences + Unverified register; `docs/ARCHITECTURE.md` RD-1, RD-3, RD-4A, RD-10, RD-11, §4.3, §6 Flow 5; `docs/DESIGN.md` Q7, Q11, Q12, §3.4, §4.2, §6.4–§6.6, §8.1–§8.3; `docs/UI-CONTRACT.md`; `mockups/README.md`; `docs/CI-AND-RELEASE.md` §3.1, §4.1–§4.5, §11 (O-5, O-10, O-12); `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5; `docs/runbooks/permissions-and-tcc.md` |
+| `RE6` — Menu-bar app and onboarding | 6 | `M6` | L (17 tasks, `RT59`–`RT68`, `RT107`–`RT113`) | `tech-lead-ui` (epic owner); writers `tdd-swift-writer` (the Swift shell writer) and `tdd-rust-writer` (the agent MCP configuration adapters) | Not started — plan of record; `apps/AntonCU` does not exist in this revision | `topic/re6-menu-bar-app` | `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phase 6, §4 RE6 (`RT59`–`RT68`, `RT107`–`RT113`), §5.1–§5.2, §5.6–§5.7, §6, §7.3–§7.4; `docs/PARITY.md` §9 + Gate summary + Divergences + Unverified register; `docs/ARCHITECTURE.md` RD-1, RD-3, RD-4A, RD-10, RD-11, RD-15, §4.3, §6 Flow 5–6; `docs/DESIGN.md` Q7, Q11, Q12, §3.4, §4.2, §6.4–§6.6, §8.1–§8.3; `docs/UI-CONTRACT.md`; `mockups/README.md`; `docs/CI-AND-RELEASE.md` §3.1, §4.1–§4.5, §11 (O-5, O-10, O-12); `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5; `docs/runbooks/permissions-and-tcc.md` |
 
 ---
 
@@ -52,8 +52,9 @@ prefix in the PR — never the component names.
   additive entry control, and then only additively (`docs/UI-CONTRACT.md` §7).
 - No pixel goldens and no third-party snapshot library (see §4).
 
-**Addendum.** None — no letter-suffixed task was added in this revision. `RT59`–`RT68` are the full
-set; no existing id was renumbered.
+**Addendum.** `RT107`–`RT113` are appended after `RT68` for the `Use Safari MCP` agent-configuration
+writer and Safari automation detection (`RD-15`, `RFR-13`, `R-120`); the original ten tasks `RT59`–`RT68`
+are unchanged and no existing id was renumbered.
 
 ## 2 Prerequisites & entry criteria
 
@@ -72,7 +73,7 @@ True before the first task starts:
 3. **Spike 02 passed** (`docs/spikes/02-ui-shell-boundary.md`): `MenuBarExtra` (`menuBarExtraStyle
    (.window)`), the `Settings` scene and the `@main App` shape type-check at macOS 14.0 on Swift 6.4.2.
 4. **The UI registry is frozen and in sync**: `mockups/src/screens/registry.ts` is the source of truth;
-   `docs/ui-control-registry.json` is generated (`version: 1`, nine screens, 83 controls at this
+   `docs/ui-control-registry.json` is generated (`version: 1`, nine screens, 90 controls at this
    revision) and `node scripts/gen-ui-registry.mjs --check` exits 0.
 5. **The oracle pin holds**: `docs/PARITY.md` revision `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`
    and the UI contract are the evidence set; no fixture from the source binary is claimed (the source
@@ -93,9 +94,10 @@ True before the first task starts:
 
 ## 3 Task breakdown
 
-All ten tasks are Swift (`[PORT]`, one `[TEST]`) and all trace to `RFR-11`. Each task commits its named
-failing test first in `apps/AntonCU/Tests/AntonCUTests/`, then makes it pass, then refactors, then runs
-the §7 gate.
+All ten shell tasks are Swift (`[PORT]`, one `[TEST]`) and trace to `RFR-11`; the seven appended agent
+MCP configuration and Safari automation tasks (`RT107`–`RT113`) are Rust service work plus the four
+dashboard controls, and trace to `RFR-13`. Each task commits its named failing test first in `apps/AntonCU/Tests/AntonCUTests/`
+(or `crates/*/tests/` for the Rust tasks), then makes it pass, then refactors, then runs the §7 gate.
 
 ### RT59 — Shell skeleton and navigation core [PORT]
 
@@ -173,16 +175,18 @@ requirements `R-80`, `R-81`, `R-87`, `R-92`; closes `U-46` with the fixture.
 
 ### RT61 — Dashboard route [PORT]
 
-**Build.** `Panel/DashboardView.swift` with exactly the ten registered controls of
+**Build.** `Panel/DashboardView.swift` with exactly the fourteen registered controls of
 `docs/UI-CONTRACT.md` §4.1: `panel-dashboard`, `security-line`, `toggle-computer-apps`,
-`toggle-browser-connection`, `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`,
-`grant-permissions`, `open-settings`, `check-updates`. Rows: Computer apps, Browser bridge, three
-detected agents, a permissions-required row, version/update footer. `status.get` is requested on panel
-open and after an action.
+`toggle-browser-connection`, `toggle-safari-mcp`, `safari-mcp-status`, `safari-automation-status`,
+`check-safari-automation`, `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`,
+`grant-permissions`, `open-settings`, `check-updates` (the two Safari MCP ids bind in `RT111`, the two
+automation ids in `RT113`). Rows: Computer apps, Browser bridge, the `Use Safari MCP` toggle with its
+status line, the independent `Safari automation` line, three detected agents, a permissions-required
+row, version/update footer. `status.get` is requested on panel open and after an action.
 
 **Dev-steps.**
 
-- **Red:** `DashboardRouteTests` (`ui01_panel_dashboard`): ten controls with the frozen a11y ids; the
+- **Red:** `DashboardRouteTests` (`ui01_panel_dashboard`): fourteen controls with the frozen a11y ids; the
   security line reads "Local only — nothing leaves this Mac."; three agent rows render from the fake
   status; `status.get` is issued once on open and once after an action, and zero times while hidden.
 - **Green:** the view and its view model, fed only by `status.get`.
@@ -265,10 +269,12 @@ never runs a timer of its own. No TCC write, no probe implemented in Swift.
 ### RT64 — Agent connections route [PORT]
 
 **Build.** `Panel/AgentsView.swift` with the 13 registered controls of `UI-CONTRACT.md` §4.5;
-Detected/None only (no detecting/failed states); per-agent switches are copy-only (Q12) and reveal the
-MCP setup block and the restart hint; the copyable block is the shipped front-end invocation
-(`<bundle>/Contents/MacOS/anton-cu mcp`) derived from `Bundle.main.bundleURL`, never hardcoded; copy
-success and clipboard-error states.
+Detected/None only (no detecting/failed states); per-agent switches are copy-only (Q12, amended by
+RD-15) and reveal the MCP setup block and the restart hint; the copyable block is the shipped front-end
+invocation (`<bundle>/Contents/MacOS/anton-cu mcp`) derived from `Bundle.main.bundleURL`, never
+hardcoded; copy success and clipboard-error states. The only writer of third-party agent config is the
+Dashboard's `Use Safari MCP` toggle through the `mcp.safari.get`/`mcp.safari.set` admin ops
+(`RT107`–`RT113`); this view never writes a config file.
 
 **Dev-steps.**
 
@@ -283,7 +289,8 @@ success and clipboard-error states.
 
 1. `ui05_agent_connections` is green.
 2. The copied block matches the shipped front-end invocation.
-3. The connect switch is copy-only (Q12) and never edits third-party config.
+3. The connect switch is copy-only (Q12, amended by RD-15) and never edits third-party config; the
+   only writer is the Dashboard `Use Safari MCP` toggle through `mcp.safari.set` (`RT107`–`RT113`).
 4. A static assertion proves no `FileManager` write and no third-party config path in this view.
 
 **RFR-trace.** `RFR-11` — `ui05_agent_connections`; requirements `R-74`, `R-86`; Q12.
@@ -292,15 +299,20 @@ success and clipboard-error states.
 
 ### RT65 — Browser bridge route, presentation only [PORT]
 
-**Build.** `Panel/BrowserBridgeView.swift` with the 14 registered controls of `UI-CONTRACT.md` §4.4;
+**Build.** `Panel/BrowserBridgeView.swift` with the 17 registered controls of `UI-CONTRACT.md` §4.4;
 the four states (Not installed / Verifying / Connected / Failed), the Chrome/Edge picker, the advanced
 section, and the loopback/authenticated line. Every control that would install, verify, connect, pin,
 retry or pick is disabled/display-only. The only permitted status source is a local file if one
 exists; otherwise the route renders `not-installed` (see §12 RE6-O4).
 
+The Safari setup card (`safari-support`, `safari-setup-steps`, `copy-safari-setup`) is display-only
+and informational: it points at Apple's `safaridriver --mcp` (Safari 27+) and installs nothing.
+Anton-cu does not wrap, proxy, or bundle Apple's Safari MCP server; only the copy control touches
+the clipboard.
+
 **Dev-steps.**
 
-- **Red:** `BrowserBridgeRouteTests` (`ui04_browser_bridge_presentation_only`): 14 controls; the four
+- **Red:** `BrowserBridgeRouteTests` (`ui04_browser_bridge_presentation_only`): 17 controls; the four
   states render; every action control is disabled; the route performs no install, poll, WebSocket or
   network call; the status resolver returns `not-installed` when no file is present.
 - **Green:** the view and the resolver.
@@ -312,7 +324,8 @@ exists; otherwise the route renders `not-installed` (see §12 RE6-O4).
 1. `ui04_browser_bridge_presentation_only` is green.
 2. A static test proves no install, poll, WebSocket or network call in the shell.
 3. The route reads no bridge status source other than a local file if one exists, else `not-installed`.
-4. No new id and no new state name.
+4. No new id beyond the three additive Safari ids `safari-support`, `safari-setup-steps`,
+   `copy-safari-setup` (frozen in the registry), and no new state name.
 
 **RFR-trace.** `RFR-11` — `ui04_browser_bridge_presentation_only` (`fixed`, `D-09`/RD-10);
 requirement `R-85`; Q11.
@@ -412,6 +425,198 @@ compare `identifier|role|frame` lines byte-for-byte with
 
 **Agent.** `tdd-swift-writer`.
 
+### RT107 — Agent registry, detection and ownership resolution [PORT]
+
+**Build.** `cu-core::agentconfig` contract plus `cu-macos::agentconfig` host/CLI detection for Claude
+Code, Codex and Gemini. One resolver returns, per detected agent, the host path, the adapter kind and
+the ownership of an existing `safari-mcp` entry: `absent`, `equivalent` or `conflict`. Exposed through
+the `mcp.safari.get` admin op.
+
+**Dev-steps.**
+
+- **Red:** `AgentConfigRegistryTests` (`agentconfig::detect_and_resolve`): a fake host tree detects all
+  three agents; an absent host is skipped and creates no file; an entry with different `command`/`args`
+  is `conflict`; an identical entry is `equivalent`; no prompt is issued.
+- **Green:** the detection and classification.
+- **Refactor:** one `AgentHost` value shared by the three adapters.
+- **Validate:** the §7 gate.
+
+**Acceptance.**
+
+1. `agentconfig::detect_and_resolve` is red first and green.
+2. An absent agent is skipped; no file or directory is created for it.
+3. A user entry that differs is `conflict` and is never rewritten.
+4. Detection reads only the documented CLI/file signals and never prompts.
+
+**RFR-trace.** `RFR-13`; requirement `R-116`; `RD-15`.
+
+**Agent.** `tdd-rust-writer`.
+
+### RT108 — Claude Code adapter [PORT]
+
+**Build.** `cu-core::agentconfig::claude`: detect with `claude mcp get safari-mcp`; write with
+`claude mcp add --scope user safari-mcp -- /usr/bin/safaridriver --mcp`; disable with `get` → compare
+`command`/`args` → `claude mcp remove --scope user safari-mcp`.
+
+**Dev-steps.**
+
+- **Red:** `AgentConfigClaudeTests` (`agentconfig::claude_code`): a fake CLI records `add`; `get`
+  reports the entry; remove runs only when the entry matches what Anton-CU wrote; a missing CLI reports
+  an error and leaves the agent copy-only; a differing entry is a conflict with a diff.
+- **Green:** the adapter.
+- **Refactor:** one CLI runner shared by detect/write/remove.
+- **Validate:** the §7 gate.
+
+**Acceptance.**
+
+1. `agentconfig::claude_code` is red first and green.
+2. The write is exactly `claude mcp add --scope user safari-mcp -- /usr/bin/safaridriver --mcp`.
+3. Remove runs only when `get` matches what Anton-CU wrote.
+4. A missing CLI reports and falls back to copy-only.
+
+**RFR-trace.** `RFR-13`; requirements `R-117`, `R-118`; `RD-15`.
+
+**Agent.** `tdd-rust-writer`.
+
+### RT109 — Codex adapter [PORT]
+
+**Build.** `cu-core::agentconfig::codex` with `toml_edit`: read and write `~/.codex/config.toml`,
+creating `[mcp_servers.safari-mcp]` with `command = "/usr/bin/safaridriver"` and `args = ["--mcp"]`;
+`enabled = false` is the soft off.
+
+**Dev-steps.**
+
+- **Red:** `AgentConfigCodexTests` (`agentconfig::codex`): unrelated tables, keys and comments survive;
+  soft off sets `enabled = false` without deleting the table; the table is removed only when it matches
+  what Anton-CU wrote; a differing entry is a conflict.
+- **Green:** the adapter.
+- **Refactor:** one TOML load/save helper with the backup and read-back steps.
+- **Validate:** the §7 gate.
+
+**Acceptance.**
+
+1. `agentconfig::codex` is red first and green.
+2. Unrelated TOML content and comments are preserved.
+3. `enabled = false` is a soft off; the table is removed only when it is ours.
+4. A conflict is refused with a diff.
+
+**RFR-trace.** `RFR-13`; requirements `R-117`, `R-118`; `RD-15`.
+
+**Agent.** `tdd-rust-writer`.
+
+### RT110 — Gemini adapter [PORT]
+
+**Build.** `cu-core::agentconfig::gemini`: a comment-preserving JSONC reader/writer for
+`~/.gemini/settings.json`; set `mcpServers["safari-mcp"] = { command, args }` with **no** `type` field.
+
+**Dev-steps.**
+
+- **Red:** `AgentConfigGeminiTests` (`agentconfig::gemini`): comments and unrelated keys survive; the
+  emitted object has `command`/`args` and no `type`; an untrusted folder (symlink, foreign owner,
+  group/world-writable) is refused with no partial write.
+- **Green:** the adapter.
+- **Refactor:** one JSONC round-trip helper.
+- **Validate:** the §7 gate.
+
+**Acceptance.**
+
+1. `agentconfig::gemini` is red first and green.
+2. Comments and unrelated keys are preserved; no `type` key is emitted.
+3. An untrusted `~/.gemini` is refused with no partial write.
+4. Removal is limited to an entry that matches what Anton-CU wrote.
+
+**RFR-trace.** `RFR-13`; requirements `R-117`, `R-118`; `RD-15`.
+
+**Agent.** `tdd-rust-writer`.
+
+### RT111 — Dashboard toggle, admin surface and status line [PORT]
+
+**Build.** The Dashboard `toggle-safari-mcp` / `safari-mcp-status` controls (off by default), and the
+`mcp.safari.get` / `mcp.safari.set` admin ops. On sends `enabled:true`; off removes only entries
+Anton-CU wrote. The status line names the configured agents and the Safari enablement pane.
+
+**Dev-steps.**
+
+- **Red:** `SafariMcpToggleTests` (`mcp.safari.get`/`set` + the two `ui01` ids): the toggle is off by
+  default; off writes nothing; on calls `set` once; a conflict renders the diff and refuses; the status
+  names Settings ▸ Advanced ▸ Show features for web developers and Settings ▸ Developer ▸ Allow remote
+  automation.
+- **Green:** the ops and the Swift binding.
+- **Refactor:** one status formatter shared by on/off.
+- **Validate:** the §7 gate and the `ui01` snapshot.
+
+**Acceptance.**
+
+1. `mcp.safari.get` and `mcp.safari.set` are app-identity only; the shell never writes a config file.
+2. The toggle is off by default and off writes nothing.
+3. The status names both Safari pane labels and the configured agents.
+4. The `ui01` snapshot is green for `toggle-safari-mcp` and `safari-mcp-status`.
+
+**RFR-trace.** `RFR-13`; requirements `R-116`, `R-119`; `RD-15`; `RFR-11` for the two frozen ids.
+
+**Agent.** `tdd-rust-writer` (ops/adapters); `tdd-swift-writer` for the two dashboard controls.
+
+### RT112 — Journal, rollback, conflict and Q12 acceptance [TEST]
+
+**Build.** The `agentconfig::journal_rollback_conflict` suite: journal at
+`~/Library/Application Support/AntonCU/agent-setup.json` (0600, no secrets), backup + atomic write +
+read-back + rollback, conflict diff, and removal-only-if-ours; plus the Q12 acceptance assertions.
+
+**Dev-steps.**
+
+- **Red:** a forced read-back mismatch must roll back byte-for-byte; a conflict must leave the user file
+  untouched and report a diff; the journal must contain no token or secret; the Q12 amendment must hold
+  (per-agent switches copy-only; the toggle the only writer).
+- **Green:** the journal, rollback and refusal paths.
+- **Refactor:** one journal writer shared by all adapters.
+- **Validate:** the §7 gate.
+
+**Acceptance.**
+
+1. A forced read-back mismatch rolls back byte-for-byte.
+2. A conflict leaves the user file untouched and reports a diff.
+3. The journal is 0600 and holds no token, secret or user content.
+4. The Q12 amendment and the §12 failure states are asserted; `RFR-13` tests are green.
+
+**RFR-trace.** `RFR-13`; requirements `R-118`, `R-119`; `RD-15`; `DESIGN.md` Q12/§6.4A.
+
+**Agent.** `tdd-rust-writer`.
+
+### RT113 — Safari automation detection [PORT]
+
+**Build.** The `mcp.safari.check` admin op and the Dashboard `safari-automation-status` /
+`check-safari-automation` controls. Detection ladder: read the boolean `AllowRemoteAutomation` from
+`~/Library/WebDriver/com.apple.Safari.plist` as a hint only (`true` is positive; missing or `false` is
+never "off"), then on user action spawn `/usr/bin/safaridriver -p 0`, poll `GET /status` for up to about
+3 s, `POST /session` with `{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}`, and classify
+`Disabled` (non-2xx, `value.error == "session not created"`, message matching
+`/Allow remote automation/i`), `Enabled` (a session id) or `Unknown` (timeout or anything else), then
+`DELETE /session/{id}` and terminate the driver. States: `Not verified`, `Checking…`, `Disabled`,
+`Enabled`, `Unknown`.
+
+**Dev-steps.**
+
+- **Red:** `safari_automation::hint_and_probe` plus the `ui01` snapshot assertion: a missing plist renders
+  `Not verified`; a `false` hint renders `Not verified`, never "off"; a stubbed `session not created`
+  body carrying the Allow-remote-automation message renders `Disabled`; a session id renders `Enabled`;
+  a timeout renders `Unknown`; the button is disabled while `Checking…`.
+- **Green:** the op, the probe-process supervision and the view binding.
+- **Refactor:** one classifier for the three outcomes; one process guard shared by both probe paths.
+- **Validate:** the §7 gate and the `ui01` snapshot.
+
+**Acceptance.**
+
+1. `safari_automation::hint_and_probe` is red first and green.
+2. A missing plist or a `false` hint renders `Not verified`, never "off"; a timeout renders `Unknown`.
+3. The enabled path deletes the session and always terminates the driver; the disabled path is side-effect
+   free; `--enable` appears nowhere and no Safari container preference is read.
+4. The status is independent of the `Use Safari MCP` toggle.
+5. The `ui01` snapshot is green for `safari-automation-status` and `check-safari-automation`.
+
+**RFR-trace.** `RFR-13`; requirement `R-120`; `RD-15`; `RFR-11` for the two frozen ids.
+
+**Agent.** `tdd-rust-writer` (op and probe); `tdd-swift-writer` for the two dashboard controls.
+
 ### Epic RFR-trace
 
 | Task | Gate test(s) | Requirements | Trace | Status at 2026-12-11 |
@@ -425,6 +630,13 @@ compare `identifier|role|frame` lines byte-for-byte with
 | `RT65` | `ui04_browser_bridge_presentation_only` | `R-85` | `RFR-11` | Obligation; row is `fixed` (`D-09`) |
 | `RT66` | `ui08_settings_updates`, `ui09_security_local_only` | `R-89` | `RFR-11` | Obligation — no test exists |
 | `RT67` | `ui07_operation_preview` | `R-88`, `R-46` | `RFR-11` | Obligation — no test exists |
+| `RT107` | `agentconfig::detect_and_resolve` | `R-116` | `RFR-13` | Obligation — design addition |
+| `RT108` | `agentconfig::claude_code` | `R-117`, `R-118` | `RFR-13` | Obligation — design addition |
+| `RT109` | `agentconfig::codex` | `R-117`, `R-118` | `RFR-13` | Obligation — design addition |
+| `RT110` | `agentconfig::gemini` | `R-117`, `R-118` | `RFR-13` | Obligation — design addition |
+| `RT111` | `ui01` Safari ids; `mcp.safari.get`/`set` | `R-116`, `R-119` | `RFR-13` | Obligation — design addition |
+| `RT112` | `agentconfig::journal_rollback_conflict` | `R-118`, `R-119` | `RFR-13` | Obligation — design addition |
+| `RT113` | `safari_automation::hint_and_probe`; `ui01` automation ids | `R-120` | `RFR-13` | Obligation — design addition |
 | `RT68` | nine route snapshots, `ui11` fixture, drift, line budget, static scan | `R-91`, `R-92` | `RFR-11` | Obligation — no test exists |
 
 ## 4 TDD protocol
@@ -629,7 +841,8 @@ assembly line for RE6 to protect.
 
 | Agent | Tasks |
 |---|---|
-| `tdd-swift-writer` (the Swift shell writer) | `RT59`–`RT68` |
+| `tdd-swift-writer` (the Swift shell writer) | `RT59`–`RT68`; the two dashboard controls each in `RT111` and `RT113` |
+| `tdd-rust-writer` | `RT107`–`RT113` (the `cu-core::agentconfig` / `cu-macos` detection and adapters) |
 | `pr-fix-swift-writer` | PR-fix rounds on the same files after review |
 | `docs-writer` | `docs/UI-CONTRACT.md` only, if RE6-O3 resolves to the additive entry control (same PR) |
 | `tdd-typescript-writer` | `mockups/src/screens/registry.ts` only, if RE6-O3 resolves to the additive entry control (same PR) |
@@ -649,7 +862,7 @@ same Swift file.
 
 - **Branch:** `topic/re6-menu-bar-app`, cut from `main` after Phase 5 Exit.
 - **One PR per epic.** Squash-merge; delete the branch. No commit lands on `main` directly.
-- **PR body must carry:** the `RT59`–`RT68` list with each task's test evidence; the nine snapshot names
+- **PR body must carry:** the `RT59`–`RT68` and `RT107`–`RT113` lists with each task's test evidence; the nine snapshot names
   and the `swift test` summary; the line count; the measured `swift test` test count; the fixture paths
   and SHA-256 values; the `node scripts/gen-ui-registry.mjs --check` result; the `RFR-11` rows this
   epic flips (`ui01`–`ui12`, except `ui06` whose behaviour is `RT85`'s in RE8; `ui04` stays
@@ -696,6 +909,11 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
    `ui04` (`fixed`, `D-09`) and `ui06` (its route identity is pinned here; its floating-pill behaviour
    is `RT85`'s in RE8); `ui11` moves `unverified → match` with `U-46`; `ui13`'s shell half is proven
    here and its integration half is `RT71`'s (RE7); no row this epic owns is `mismatch`.
+9. The `Use Safari MCP` toggle is off by default and is the only third-party config writer (`RFR-13`,
+   `RD-15`); `RT107`–`RT113` are green, a user entry is never overwritten, and the journal is 0600 with
+   no secrets. The `Safari automation` line reports `Not verified` / `Checking…` / `Disabled` / `Enabled`
+   / `Unknown` from a user-initiated probe, stays separate from the toggle, and never renders a missing
+   hint or a failed handshake as "off" (`R-120`).
 
 **Status at 2026-12-11: not met — plan stage.** `apps/AntonCU` does not exist, `fixtures/` does not
 exist, `docs/spikes/` holds no `RT01`–`RT08` evidence record, and no test has run. Every criterion
@@ -759,7 +977,9 @@ schema? — options: (a) one generic block derived from the running bundle, for 
 `{"command": "<bundle>/Contents/MacOS/anton-cu", "args": ["mcp"]}`, identical text on all rows;
 (b) per-host schemas (needs an RD and per-host fixtures) — evidence: `docs/ARCHITECTURE.md` §3 fixes
 the invocation `anton-cu mcp`; `docs/CI-AND-RELEASE.md` §5.2 fixes the in-bundle path
-`Contents/MacOS/anton-cu`; `docs/DESIGN.md` Q12 forbids editing third-party config and names no schema.
+`Contents/MacOS/anton-cu`; `docs/DESIGN.md` Q12 (amended by RD-15) keeps the per-agent switches
+copy-only, makes the `Use Safari MCP` toggle the only writer, and names no per-host schema for this
+copy block.
 Owner: `tech-lead-ui`. Fallback: option (a); the command string is computed from
 `Bundle.main.bundleURL`, never hardcoded to `/Applications`, and the test asserts the exact text.
 
@@ -774,6 +994,18 @@ transport; §6.6 says every result is a reply to a request; `RT29` (RE2) owns th
 task names this path.
 Owner: `tech-lead-ui` with `tech-lead-core`. Fallback: option (a); the PR records the divergence and
 the row this would affect before any implementation, and no RE6 task invents a notification or a poll.
+
+**Agent MCP configuration failure states (RD-15; resolved, not open).**
+
+- **Agent absent.** Detection (`RT107`) skips the agent: no config file is created, no directory is
+  touched, and the status line names only the detected agents. An absent agent is never a conflict and
+  never a refusal for the others.
+- **Conflict.** An existing `safari-mcp` entry whose `command`/`args` differ is never overwritten,
+  renamed or merged. `RT112` shows the diff, refuses that agent, and leaves the user file byte-identical;
+  the other detected agents still proceed. The journal records the refusal.
+- **Untrusted Gemini folder.** If `~/.gemini` or its `settings.json` is a symlink, is not owned by the
+  user, or is group/world-writable, `RT110` refuses the write and reports it; there is no partial write
+  and no fallback to a different path.
 
 ### Risks
 

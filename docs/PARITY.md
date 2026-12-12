@@ -143,6 +143,7 @@ rows summarize several).
 | RFR-10 | Recording sources, normalisation, filtering, storage, limits, HUD, consent, and task attribution reproduce the pinned behaviour. | 8 |
 | RFR-11 | The nine panel routes, their states, test ids, presenter/navigation behaviour, and the presentation-only browser route reproduce the frozen UI contract. | 9 |
 | RFR-12 | The install/update path is user-initiated only, verifies, stages, applies with backup/recovery, restarts the agent, and rolls back on failure. | 10 |
+| RFR-13 | The agent MCP configuration writer reproduces the frozen toggle contract: only detected agents, per-agent user-scope adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC), absent/equivalent/conflict ownership, and journal + backup + read-back + rollback. Design addition — no source oracle; it never wraps, spawns or proxies Apple's Safari MCP server. | 9 (design addition) |
 
 **`AP-n` is intentionally empty.** The source repo has no `REQUIREMENTS.md` and no data-access
 register (`source-inventory.md`, Gap 2); inventing `AP-1` would create an ID with no owner. If a
@@ -422,10 +423,10 @@ routes; screens 08/09 are Anton-cu proposals with no source route. Fidelity: `se
 
 | area | module | contract | source_oracle | target_impl | target_tests | tier | status | rationale |
 |---|---|---|---|---|---|---|---|---|
-| UI/route | `apps/AntonCU::panel::dashboard` | Route `01-panel-dashboard`, title "Menu-bar panel"; test ids `panel-dashboard`, `security-line`, `toggle-computer-apps`, `toggle-browser-connection`, `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `grant-permissions`, `open-settings`, `check-updates`; states: computer apps on/off, browser not set up, three detected agents, permissions required, update status. | `mockups/src/screens/registry.ts:22-41`; `mockups/src/screens/01-panel-dashboard.tsx`; `mockups/README.md:54` | `apps/AntonCU/src/panel/dashboard.rs` | `-P functional: ui::ui01_panel_dashboard` | functional | match | RFR-11 · ids and states are trivia/semantic; no pixel parity from the binary. |
+| UI/route | `apps/AntonCU::panel::dashboard` | Route `01-panel-dashboard`, title "Menu-bar panel", panel heading **"Anton-CU"**; test ids `panel-dashboard`, `security-line`, `toggle-computer-apps`, `toggle-browser-connection`, `toggle-safari-mcp`, `safari-mcp-status`, `safari-automation-status`, `check-safari-automation`, `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `grant-permissions`, `open-settings`, `check-updates`; states: computer apps on/off, browser not set up, Safari MCP off/on with per-agent absent/equivalent/conflict, Safari automation not verified/checking/disabled/enabled/unknown, three detected agents, permissions required, update status. The `Use Safari MCP` toggle writes through `mcp.safari.set` and is the only third-party config writer (RD-15; `RFR-13`). | `mockups/src/screens/registry.ts:22-45`; `mockups/src/screens/01-panel-dashboard.tsx:16-156`; `mockups/README.md:54` | `apps/AntonCU/src/panel/dashboard.rs` | `-P functional: ui::ui01_panel_dashboard` | functional | match | RFR-11 · ids and states are trivia/semantic; no pixel parity from the binary. The four Safari ids carry the design addition (`RFR-13`), not a source row. |
 | UI/route | `apps/AntonCU::panel::computer_apps` | Route `02-computer-apps`, title "Computer apps"; test ids `toggle-desktop-access`, `permission-accessibility`, `open-accessibility-settings`, `open-screen-recording-settings`, `permission-input-monitoring`, `check-updates`; desktop access on; warning that off blocks new requests but lets an in-progress operation finish; Accessibility / Screen Recording / Input Monitoring rows; capability list. | `mockups/src/screens/registry.ts:42-57`; `mockups/src/screens/02-computer-apps.tsx`; `mockups/README.md:55` | `apps/AntonCU/src/panel/computer_apps.rs` | `-P functional: ui::ui02_computer_apps` | functional | match | RFR-11 · toggle semantics cross-check ui12. |
 | UI/route | `apps/AntonCU::panel::onboarding` | Route `03-permissions-onboarding`, title "Permissions onboarding"; test ids `onboarding-card`, `onboarding-guide`, `close-onboarding`, `permissions-turned-on`, `permissions-finish`, `settings-accessibility-toggle`; floating card + System Settings guide; two-step "I've turned it on" → "Finish & apply"; drag-the-app hint; relaunch hint for Screen Recording. | `mockups/src/screens/registry.ts:58-73`; `mockups/src/screens/03-permissions-onboarding.tsx`; `mockups/README.md:56` | `apps/AntonCU/src/panel/onboarding.rs` | `-P functional: ui::ui03_permissions_onboarding` | functional | match | RFR-11 · guidance flow cross-check ui13. |
-| UI/route | `apps/AntonCU::panel::browser_bridge` | Route `04-browser-bridge`, title **"Browser bridge"** (registry; the README/design carried an older label, F-1); test ids `browser-bridge`, `bridge-state-not-installed`, `bridge-state-verifying`, `bridge-state-connected`, `bridge-state-failed`, `choose-chrome`, `choose-edge`, `install-extension`, `continue-verification`, `pin-extension`, `reinstall-extension`, `retry-connection`, `open-advanced-settings`, `local-service-address`; four-state machine, browser picker, loopback/authenticated security line. **Presentation only:** no install, no status poll, no WebSocket, no network call. | `mockups/src/screens/registry.ts:74-97`; `mockups/src/screens/04-browser-bridge.tsx:13-83,313-322`; `docs/KIMICU-WEBBRIDGE-EXTENSION.md` | `apps/AntonCU/src/panel/browser_bridge.rs` | `-P functional: ui::ui04_browser_bridge_presentation_only` | functional | fixed | RFR-11 · **D-09** (RD-10): layout, states, copy and test ids only; no bridge, extension, daemon, installer, or network. |
+| UI/route | `apps/AntonCU::panel::browser_bridge` | Route `04-browser-bridge`, title **"Browser bridge"** (registry; the README/design carried an older label, F-1); test ids `browser-bridge`, `bridge-state-not-installed`, `bridge-state-verifying`, `bridge-state-connected`, `bridge-state-failed`, `choose-chrome`, `choose-edge`, `install-extension`, `safari-support`, `safari-setup-steps`, `copy-safari-setup`, `continue-verification`, `pin-extension`, `reinstall-extension`, `retry-connection`, `open-advanced-settings`, `local-service-address`; four-state machine, browser picker, display-only Safari setup card (a pointer to Apple's Safari MCP server; Anton-cu does not wrap it), loopback/authenticated security line. **Presentation only:** no install, no status poll, no WebSocket, no network call. | `mockups/src/screens/registry.ts:74-100`; `mockups/src/screens/04-browser-bridge.tsx:13-95,135-182,373-382`; `docs/KIMICU-WEBBRIDGE-EXTENSION.md` | `apps/AntonCU/src/panel/browser_bridge.rs` | `-P functional: ui::ui04_browser_bridge_presentation_only` | functional | fixed | RFR-11 · **D-09** (RD-10): layout, states, copy and test ids only; no bridge, extension, daemon, installer, or network. |
 | UI/route | `apps/AntonCU::panel::agents` | Route `05-agent-connections`, title "Agent connections"; test ids `agent-connections`, `agents-detected`, `agents-none`, `agent-claude`, `agent-codex`, `agent-gemini`, `agent-other`, `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `rescan-agents`, `copy-mcp-command`, `copy-mcp-json`; detected/none, per-agent switches, restart hint, copyable MCP stdio block. | `mockups/src/screens/registry.ts:98-120`; `mockups/src/screens/05-agent-connections.tsx`; `mockups/README.md:58` | `apps/AntonCU/src/panel/agents.rs` | `-P functional: ui::ui05_agent_connections` | functional | match | RFR-11 · MCP copy text must match the shipped front-end invocation. |
 | UI/route | `apps/AntonCU::panel::recording_hud` | Route `06-recording-hud`, title "Recording HUD"; test ids `recording-hud`, `hud-grip`, `recording-timer`, `stop-recording`, `discard-recording`, `cancel-discard`, `confirm-discard`; floating pill with elapsed timer, Stop, Discard + confirmation, local-only consent note. | `mockups/src/screens/registry.ts:121-137`; `mockups/src/screens/06-recording-hud.tsx`; `mockups/README.md:59` | `apps/AntonCU/src/recording/hud.rs` | `-P functional: ui::ui06_recording_hud_route` | functional | match | RFR-11 · behaviour is rec15. |
 | UI/route | `apps/AntonCU::panel::preview` | Route `07-operation-preview`, title "Operation preview"; test ids `preview-window`, `preview-close`, `preview-state-waiting`, `preview-state-live`, `preview-state-unavailable`, `preview-retry`, `preview-retry-paused`; waiting/live/unavailable, paused secondary preview, retry, local-only caption. Stack limit and first-frame/idle timings are missing. | `mockups/src/screens/registry.ts:138-154`; `mockups/src/screens/07-operation-preview.tsx`; Gap 55 | `apps/AntonCU/src/panel/preview.rs` | `-P functional: ui::ui07_operation_preview` | functional | match | RFR-11 · the three states/test ids are frozen; the missing limits are noted, not invented. |
@@ -437,6 +438,18 @@ routes; screens 08/09 are Anton-cu proposals with no source route. Fidelity: `se
 | UI/permissions | `apps/AntonCU::panel::onboarding` | Probe/ensure checks Accessibility (prompt false) and Screen Recording without prompting; satisfied → immediate completion; otherwise a waiter polls every 0.5 s up to 240 s and returns current values, not an error; guide opens the relevant Settings pane, shows a floating card, offers the drag-the-app hint, advances two steps, and warns that Screen Recording may need a relaunch. | `kimi-cu:PermissionFlow.ensure@0x10012e74c`; `guide@0x10012eff4`; `ServiceHandler.ensurePermissions@0x1002e5dcc`; `permissions-ensure.md:21-25,55-135,213-249` | `apps/AntonCU/src/permissions.rs` | `-P integration: ui::ui13_permission_guidance` | integration | match | RFR-11 · 0.5 s/240 s and the two-step guide are contractual. |
 | UI/desktop | `cu-core::access` | The source desktop-access state file's **filename** and the `UnifiedState` schema are unknown; the target uses `desktop-access.json` with a versioned envelope (RD-14). | `docs/KIMICU-HOW-IT-WORKS.md:45-47`; `key-functions.txt:1094-1096`; Gap 50 | `cu-core/src/access.rs::DesktopAccessFile` | `-P functional: ui::ui14_desktop_access_file` | functional | fixed | RFR-11 · **D-21** (RD-14): the versioned envelope is a registered target divergence; enabled/disabled semantics are proven by ui12. |
 | UI/**Total** | **14 rows** | **11 match · 2 fixed · 0 mismatch · 1 unverified** | — | — | — | — | — | RFR-11 · unverified = U-46; fixed = D-09, D-21. |
+
+**Design addition — agent MCP configuration writer (`RFR-13`).** The `Use Safari MCP` toggle and the
+per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC) have **no source oracle**: the
+0.7.6 app exposed agent detection only, with no config writer. The addition is therefore recorded as
+`fixed`/design-addition, **not** `match`: `ui01` owns the four frozen dashboard ids
+(`toggle-safari-mcp`, `safari-mcp-status`, `safari-automation-status`, `check-safari-automation`), and
+the surface is pinned by `RD-15`, `RFR-13`, `R-116`–`R-120` and `RT107`–`RT113`. Safari automation
+detection belongs to the same addition: a hint from `~/Library/WebDriver/com.apple.Safari.plist` plus a
+user-initiated WebDriver `POST /session` probe, never `--enable`, and never an "off" rendered from a
+missing hint (`R-120`). It writes only a `safari-mcp` stdio entry
+(`/usr/bin/safaridriver --mcp`), never overwrites a user entry, and does **not** wrap, bundle, spawn or
+proxy Apple's Safari MCP server; the user still enables Safari itself.
 
 ---
 
@@ -509,7 +522,7 @@ defect is recorded where one exists; none of these divergences is a licence to f
 | D-11 | RD-11/RD-2A | Launch agent identity (`up08`) | Label `ai.kimi.cu.service`, `ProgramArguments [kimi-cu, service]`, MachServices `ai.kimi.cu.service`, `RunAtLoad = false`, bundle id `ai.kimi.cu`. | Label `io.github.mbuckaway.anton-cu.service`, argv `[anton-cu, service]`, bundle id `io.github.mbuckaway.anton-cu`, `RunAtLoad = true`, no MachServices (D-04). | Anton-cu identifiers (RD-11); RD-2A starts the resident daemon at load because XPC on-demand start is gone. | `-P integration: up::up08_launch_agent_identity` |
 | D-12 | RD-11 | Update env (`up05`) | `KIMI_CU_UPDATE_MANIFEST`, `KIMI_CU_UPDATE_STATE_DIR`, `KIMI_CU_NO_UPDATE_CHECK`, `KIMICU_SETUP_ALLOW_UNSIGNED`. | `ANTON_CU_UPDATE_*`; the unsigned-setup override is not carried (see §Exclusions). | Anton-cu prefix; mandatory release verification forbids an unsigned path (`DESIGN:502-512,600-624`). | `-P unit: up::up05_update_env_prefix` |
 | D-13 | RD-2 | UDS peer gate (`uds21`) | Same-user + runtime token; the probe observed no SecCode requirement and `requires_approval_token=false`. | Same-user + token + 32-byte audit-token signature policy; unsigned same-user peers are rejected unless `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` (off in release). | RD-2 makes the source's practical gate necessary but not sufficient; the developer override is off by default (`ARCHITECTURE:48,348-351`; Q4). This is a deliberate security tightening, not a source bug freeze. | `-P integration: uds::uds21_peer_signature_gate` |
-| D-14 | RD-4A | UDS admin tier (`uds33`) | 11 XPC selectors on the Mach service, no UDS admin envelope. | `type:"admin"`, `admin_version:1`, 11 frozen ops, app-identity peers only, response envelope reused. | RD-2 removes XPC; RD-4A defines the replacement service operations without extending the frozen 18-tool method set (`ARCHITECTURE:52,158`). | `-P integration: uds::uds33_admin_messages` |
+| D-14 | RD-4A | UDS admin tier (`uds33`) | 11 XPC selectors on the Mach service, no UDS admin envelope. | `type:"admin"`, `admin_version:1`, 15 frozen ops, app-identity peers only, response envelope reused. | RD-2 removes XPC; RD-4A defines the replacement service operations without extending the frozen 18-tool method set (`ARCHITECTURE:52,158`); `settings.get`/`settings.set` and (RD-15) `mcp.safari.get`/`mcp.safari.set` are additive. | `-P integration: uds::uds33_admin_messages` |
 | D-15 | RD-7/RD-9 | Update check (`up01`) | Custom updater with auto-upgrade state files; polling default not pinned. | User-initiated check only; no background poll, no unattended upgrade. | RD-7 forbids update polls and RD-9 requires user-initiated distribution (`ARCHITECTURE:56,428`; `DESIGN:252`). | `-P integration: up::up01_no_background_poll` |
 | D-16 | RD-8 | Recording consent (`rec16`) | Consent enforced only by the MCP front-end; the service start takes no consent argument. | Service requires an explicit consent assertion on `recording.start`; tool-tier peers are refused. | RD-8 makes recording opt-in; enforcing it in the service closes the Gap 61 hole (`DESIGN:248,526`; Q8). | `-P functional: rec::rec16_service_consent` |
 | D-17 | RD-8 | Recording time limit (`rec14`) | Cap passed in through `scheduleLimit`; value and clock unrecovered. | 1800 s default enforced on the monotonic clock; expiry finalises with an end reason. | RD-8 requires bounded, visible sessions; the target default is explicit (`DESIGN:378,527`; Q9). | `-P integration: rec::rec14_time_limit_1800` |
@@ -618,7 +631,7 @@ records (B-2, B-3, B-4, B-6, B-9, B-11) are retained so no ID is renumbered.
   contract drops out of RFR-4 (U-11). This is PARITY's B-1; the CI signing blocker is `SIGN-1` in
   `CI-AND-RELEASE.md`, a different register, and must not be cited as B-1 here.
 - **B-2 — RESOLVED (RD-2/RD-4A).** `ARCHITECTURE.md` §1.1/§4.2 defines the admin tier: `type:"admin"`,
-  `admin_version:1`, 11 frozen ops, app-identity peers only. `uds30`/`uds33`/`mcp07` are `fixed`
+  `admin_version:1`, 15 frozen ops, app-identity peers only. `uds30`/`uds33`/`mcp07` are `fixed`
   rows with D-04/D-08/D-14; F-2 is closed as historical, so no design correction is outstanding.
 - **B-3 — RESOLVED (RD-12).** The design and architecture promise attachment SHA-256
   (`DESIGN:110,349,404`; `ANTON-CU-DESIGN-AND-FLOW.md:258,462`; `ARCHITECTURE.md:229`), and
@@ -643,7 +656,7 @@ records (B-2, B-3, B-4, B-6, B-9, B-11) are retained so no ID is renumbered.
   mapping (Gap 52), the redactor rules (Gap 59), and secure-input payload handling (Gap 65). The
   recording surface cannot cut over while these are unknown (U-39/U-41/U-42); implementing a guess
   would record or leak content the source would not.
-- **B-9 — RESOLVED.** `ARCHITECTURE.md` §1.1 owns `RD-1`…`RD-14` (F-8). No RD citation in this
+- **B-9 — RESOLVED.** `ARCHITECTURE.md` §1.1 owns `RD-1`…`RD-15` (F-8). No RD citation in this
   matrix is orphaned; the fixed rows cite the register's text.
 - **B-10.** The plan document set and the fixture tree are untracked at the pin (F-9): `git status`
   shows `??` for `ARCHITECTURE.md`, `DESIGN.md`, `CI-AND-RELEASE.md`, `PARITY.md`,
@@ -733,9 +746,10 @@ fixture would record the patch, not the oracle).
 
 ## ID integrity
 
-- `RFR-1`…`RFR-12` are defined exactly once in §RFR register, cited by every matrix data row (one
-  primary RFR per row; `Total` rows summarize several), and each maps to at least one row. No RFR is
-  orphaned; no row cites an undefined RFR.
+- `RFR-1`…`RFR-13` are defined exactly once in §RFR register, cited by every matrix data row (one
+  primary RFR per row; `Total` rows summarize several), and each maps to at least one row. `RFR-13` is
+  the design-addition exception: it has no source oracle and therefore no data row — `ui01` cites it
+  alongside `RFR-11` for the four frozen Safari ids. No RFR is orphaned; no row cites an undefined RFR.
 - `D-01`…`D-21` are defined once in §Divergences and cited by their fixed row; every fixed row in
   §1/§2/§4/§6/§8/§9/§10 appears in §Divergences and cites an RD. Cross-references (D-04 in `up08`,
   D-14 in `uds30`) are references, not second definitions.
@@ -744,7 +758,7 @@ fixture would record the patch, not the oracle).
   U-45, U-47, U-49) are marked `Retired` with the resolving RD/D-entry and are not counted as blockers.
 - `F-1`…`F-10` are findings, defined once in §Findings; they are not parity rows and do not carry a
   pass/fail status.
-- `RD-1`…`RD-14` (including the letter-suffixed RD-2A/RD-4A/RD-5A) are owned by
+- `RD-1`…`RD-15` (including the letter-suffixed RD-2A/RD-4A/RD-5A) are owned by
   `ARCHITECTURE.md` §1.1; this document cites them by reference only (F-8 resolved).
 - New IDs append at the next free number. No ID is renumbered, inserted, or deleted; a retired
   matrix would be marked `Retired`, not removed.
@@ -756,5 +770,6 @@ fixture would record the patch, not the oracle).
 - **Completeness check.** Extract every `RFR-`, `D-`, `U-`, and `F-` token from this file; assert
   each is defined exactly once in its owner register and cited at least once; assert ascending order
   within each register. The result is the `R-id integrity` row of the completeness review. This
-  revision passes: 12 RFR, 21 D, 50 U (8 retired), 10 F, all defined and cited, no orphans. The RD
-  namespace is owned by `ARCHITECTURE.md` §1.1.
+  revision passes: 13 RFR, 21 D, 50 U (8 retired), 10 F, all defined and cited, no orphans. `RFR-13`
+  is a design addition with no source row; §RFR register says so. The RD namespace is owned by
+  `ARCHITECTURE.md` §1.1.

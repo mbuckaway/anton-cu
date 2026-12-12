@@ -20,11 +20,11 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 
 | Prefix | Owner document |
 |---|---|
-| `RD-1`..`RD-14` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
-| `R-01`..`R-115` | `docs/REQUIREMENTS.md` |
-| `RFR-1`..`RFR-12` | `docs/PARITY.md` |
+| `RD-1`..`RD-15` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
+| `R-01`..`R-120` | `docs/REQUIREMENTS.md` |
+| `RFR-1`..`RFR-13` | `docs/PARITY.md` |
 | `U-01`..`U-50`, `D-01`..`D-21`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
-| `RE1`..`RE10`, `RT01`..`RT106`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
+| `RE1`..`RE10`, `RT01`..`RT113`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
 | `Q1`..`Q14` | `docs/DESIGN.md` |
 | `O-1`..`O-13`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
 | `G-n` | **Scoped per document**, not global: each runbook and task sheet numbers its own gotchas, so `G-1` differs by file. Cite doc-qualified (`docs/runbooks/local-development.md` G-1). |

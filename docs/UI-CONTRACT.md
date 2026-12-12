@@ -74,17 +74,17 @@ Rules:
 
 | # | Route | Title | Purpose | Key states | Origin |
 |---|---|---|---|---|---|
-| 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens: computer apps, browser connection, local agents, permissions, update status. | computer apps on/off; browser connection not set up/connected; three agents enabled/installed; permissions required/granted; update status | Evidence-backed (structure) |
+| 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens (panel title `Anton-CU`): computer apps, browser connection, the `Use Safari MCP` toggle with per-agent status, local agents, permissions, update status. | computer apps on/off; browser connection not set up/connected; Safari MCP off/on (off writes nothing; on lists Claude Code, Codex and Gemini) and per-agent absent/equivalent/conflict; three agents enabled/installed; permissions required/granted; Safari automation not verified/checking/disabled/enabled/unknown; update status | Evidence-backed (structure) |
 | 02 | `#/02-computer-apps` | Computer apps | Desktop-access toggle, safety warning, TCC permission rows, and the capability list. | desktop access on/off; Accessibility granted/missing; Screen Recording granted/missing; Input Monitoring not required | Evidence-backed |
 | 03 | `#/03-permissions-onboarding` | Permissions onboarding | The floating onboarding card and its System Settings guide: Accessibility, Screen Recording, drag-the-app, Finish & apply. | card open/closed; step idle → checked → applied; guide switch off/on while polling | Evidence-backed |
-| 04 | `#/04-browser-bridge` | Browser bridge | Presentation-only connection states and pinning copy. The bridge is excluded (RD-10): there is no extension install, verification, loopback service, WebSocket or network call. | Not installed / Verifying / Connected / Failed (observed states); Chrome/Edge pick; pinned/unpinned | Evidence-backed (structure); bridge excluded by RD-10 |
+| 04 | `#/04-browser-bridge` | Browser bridge | Presentation-only connection states, pinning copy, and a display-only Safari setup card pointing at Apple's Safari MCP server. The bridge is excluded (RD-10): there is no extension install, verification, loopback service, WebSocket or network call. | Not installed / Verifying / Connected / Failed (observed states); Chrome/Edge pick; Safari setup card (display-only); pinned/unpinned | Evidence-backed (structure); bridge excluded by RD-10 |
 | 05 | `#/05-agent-connections` | Agent connections | Detected local agents, copy-only connect switches, the restart hint, and the copyable MCP stdio setup. | Detected / None; per-agent enabled/installed (no detecting/failed); copy success/error | Evidence-backed (structure) |
 | 06 | `#/06-recording-hud` | Recording HUD | The opt-in recording pill: elapsed timer, stop, discard with confirmation, and the local-only consent note. | recording (timer running); discard confirmation open/closed | Evidence-backed |
 | 07 | `#/07-operation-preview` | Operation preview | The floating live preview of the agent's target, with waiting/live/unavailable states and local-only framing. | Waiting / Live / Unavailable; paused secondary preview | Evidence-backed (structure) |
 | 08 | `#/08-settings-updates` | Settings & updates | General settings, user-initiated GitHub Release updates, privacy status, and About. Panel heading: "Settings & About". | launch at login on/off; update checking/available/verifying/applying/failed/up to date | **Proposal** |
 | 09 | `#/09-security-local-only` | Security & privacy | Read-only local-only posture: no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, threat-model summary. | granted/not-required permission rows; all posture rows read-only | **Proposal** |
 
-Nine screens, **83 registered controls** in total. Screens `03`, `06`, and `07` are floating
+Nine screens, **90 registered controls** in total. Screens `03`, `06`, and `07` are floating
 surfaces, not entries in the panel's route stack. Screens `08` and `09` are additions; the original
 UI has no established settings route or security view (`mockups/README.md`).
 
@@ -101,12 +101,27 @@ machine-readable form. Controls marked display-only are still snapshot-asserted.
 | Local-only line | `security-line` | `anton-cu.panel-dashboard.security-line` | Displays "Local only — nothing leaves this Mac." Read-only. |
 | Computer apps switch | `toggle-computer-apps` | `anton-cu.panel-dashboard.toggle-computer-apps` | Enables/disables operating apps on this Mac; badge shows On/Off. |
 | Browser bridge switch | `toggle-browser-connection` | `anton-cu.panel-dashboard.toggle-browser-connection` | Display-only (bridge excluded, RD-10); badge shows Connected/Not set up. No connection is started. |
-| Claude Code switch | `toggle-agent-claude` | `anton-cu.panel-dashboard.toggle-agent-claude` | Copy-only (Q12): shows the agent row and reveals the restart hint; never writes a connection state or third-party config. |
-| Codex switch | `toggle-agent-codex` | `anton-cu.panel-dashboard.toggle-agent-codex` | Copy-only (Q12): shows the agent row and reveals the restart hint; never writes a connection state or third-party config. |
-| Gemini switch | `toggle-agent-gemini` | `anton-cu.panel-dashboard.toggle-agent-gemini` | Copy-only (Q12): shows the agent row and reveals the restart hint; never writes a connection state or third-party config. |
+| Use Safari MCP switch | `toggle-safari-mcp` | `anton-cu.panel-dashboard.toggle-safari-mcp` | Off by default. On → `mcp.safari.set` writes a `safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) into the user-scope config of detected agents via the per-agent adapters (RD-15); on conflict, shows a diff and refuses; never overwrites a user entry. |
+| Safari MCP status | `safari-mcp-status` | `anton-cu.panel-dashboard.safari-mcp-status` | Read-only status line. Off: "no agent configuration is written." On: the configured agents plus the Safari hint (Settings ▸ Developer ▸ Allow remote automation). |
+| Safari automation status | `safari-automation-status` | `anton-cu.panel-dashboard.safari-automation-status` | `Safari automation: <badge>` — `Not verified` (default), `Checking…`, `Disabled`, `Enabled` or `Unknown`. Separate from `toggle-safari-mcp`: an off toggle means "no agent config written", not "automation disabled". The hint is `~/Library/WebDriver/com.apple.Safari.plist` `AllowRemoteAutomation`; a missing plist or `false` hint, a timeout or a failed handshake is never shown as "off". |
+| Check Safari automation | `check-safari-automation` | `anton-cu.panel-dashboard.check-safari-automation` | User-initiated only → `mcp.safari.check`: spawn `/usr/bin/safaridriver -p 0`, poll `GET /status`, probe `POST /session` and report `Disabled` / `Enabled` / `Unknown`; disabled while `Checking…`. Checking opens a brief Safari automation window when automation is enabled; the control never runs `safaridriver --enable`. |
+| Claude Code switch | `toggle-agent-claude` | `anton-cu.panel-dashboard.toggle-agent-claude` | Copy-only (Q12; the `Use Safari MCP` toggle is the only writer, RD-15): shows the agent row and reveals the restart hint; never writes a connection state or third-party config. |
+| Codex switch | `toggle-agent-codex` | `anton-cu.panel-dashboard.toggle-agent-codex` | Copy-only (Q12; the `Use Safari MCP` toggle is the only writer, RD-15): shows the agent row and reveals the restart hint; never writes a connection state or third-party config. |
+| Gemini switch | `toggle-agent-gemini` | `anton-cu.panel-dashboard.toggle-agent-gemini` | Copy-only (Q12; the `Use Safari MCP` toggle is the only writer, RD-15): shows the agent row and reveals the restart hint; never writes a connection state or third-party config. |
 | Grant permissions | `grant-permissions` | `anton-cu.panel-dashboard.grant-permissions` | Opens the permissions onboarding card and the System Settings guide (flow 5.2). |
 | Settings | `open-settings` | `anton-cu.panel-dashboard.open-settings` | Pushes the Settings & updates route (`08`). |
 | Check for updates | `check-updates` | `anton-cu.panel-dashboard.check-updates` | Starts a user-initiated update check; reports state in the footer. |
+
+The panel heading is **`Anton-CU`** (mirrors the mockup). The `Use Safari MCP` toggle writes only the
+`safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) through the per-agent adapters; it never
+overwrites a user entry, never runs `safaridriver --enable`, and never wraps, proxies or bundles
+Apple's Safari MCP server (RD-15). The `Safari automation` line is a status, not a toggle: it starts at
+`Not verified`, and `Check status` is the only trigger for the probe (plist hint first, then a
+user-initiated `POST /session`). A missing plist, a `false` hint, a timeout or a failed handshake renders
+`Not verified` or `Unknown`, never "Disabled"/"off". The side-effect warning under the line reads
+"Checking opens a brief Safari automation window when it is enabled. Anton-CU never turns it on." The
+mockup's static demo walks `Not verified → Checking… → Disabled`; `Enabled` and `Unknown` are runtime
+states (`R-120`).
 
 ### 4.2 `02-computer-apps` — Computer apps
 
@@ -142,6 +157,9 @@ machine-readable form. Controls marked display-only are still snapshot-asserted.
 | Choose Chrome | `choose-chrome` | `anton-cu.browser-bridge.choose-chrome` | Display-only browser pick; the bridge is excluded (RD-10), so no target is used. |
 | Choose Edge | `choose-edge` | `anton-cu.browser-bridge.choose-edge` | Display-only browser pick; the bridge is excluded (RD-10), so no target is used. |
 | Install from GitHub Releases | `install-extension` | `anton-cu.browser-bridge.install-extension` | Disabled in this port (bridge excluded, RD-10); display-only. No install action is implemented. |
+| Safari setup card | `safari-support` | `anton-cu.browser-bridge.safari-support` | Safari setup card — display-only pointer to Apple's Safari MCP server. |
+| Safari setup steps | `safari-setup-steps` | `anton-cu.browser-bridge.safari-setup-steps` | The three enablement steps. Display-only. |
+| Copy Safari setup | `copy-safari-setup` | `anton-cu.browser-bridge.copy-safari-setup` | Copies the steps + `/usr/bin/safaridriver --mcp`. |
 | Continue verification | `continue-verification` | `anton-cu.browser-bridge.continue-verification` | Disabled in this port (bridge excluded, RD-10); display-only. No verification poll exists. |
 | Pin to toolbar | `pin-extension` | `anton-cu.browser-bridge.pin-extension` | Display-only; no extension exists to pin (bridge excluded, RD-10). |
 | Reinstall | `reinstall-extension` | `anton-cu.browser-bridge.reinstall-extension` | Disabled in this port (bridge excluded, RD-10); display-only. No install path exists to restart. |
@@ -150,6 +168,8 @@ machine-readable form. Controls marked display-only are still snapshot-asserted.
 | Local service address | `local-service-address` | `anton-cu.browser-bridge.local-service-address` | Disabled in this port (bridge excluded, RD-10); display-only. No address is shown and no listener exists. |
 
 Controls that would install, verify, connect, pin or pick a browser are disabled and display-only: the bridge is excluded (RD-10), so none performs an install, verification, listener or network action. The identifiers stay frozen so a future bridge can reuse them.
+
+The Safari setup card (`safari-support`) is display-only and informational: it is **not** a third browser-install tile and it installs nothing. It is a pointer to Apple's Safari MCP server (`safaridriver --mcp`, Safari 27+). Anton-cu does **not** wrap, proxy, bundle, or re-expose that server; only the copy control (`copy-safari-setup`) touches the clipboard.
 
 ### 4.5 `05-agent-connections` — Agent connections
 
@@ -162,14 +182,14 @@ Controls that would install, verify, connect, pin or pick a browser are disabled
 | Codex row | `agent-codex` | `anton-cu.agent-connections.agent-codex` | Row container for Codex status and switch. Display/container. |
 | Gemini row | `agent-gemini` | `anton-cu.agent-connections.agent-gemini` | Row container for Gemini status and switch. Display/container. |
 | Other agent row | `agent-other` | `anton-cu.agent-connections.agent-other` | Points any other MCP client at the setup block. Display/container. |
-| Claude Code switch | `toggle-agent-claude` | `anton-cu.agent-connections.toggle-agent-claude` | Copy-only (Q12): reveals the MCP setup block and restart hint; never writes third-party configuration or a connection state. |
-| Codex switch | `toggle-agent-codex` | `anton-cu.agent-connections.toggle-agent-codex` | Copy-only (Q12): reveals the MCP setup block and restart hint; never writes third-party configuration or a connection state. |
-| Gemini switch | `toggle-agent-gemini` | `anton-cu.agent-connections.toggle-agent-gemini` | Copy-only (Q12): reveals the MCP setup block and restart hint; never writes third-party configuration or a connection state. |
+| Claude Code switch | `toggle-agent-claude` | `anton-cu.agent-connections.toggle-agent-claude` | Copy-only (Q12; amended by RD-15 — the Dashboard `Use Safari MCP` toggle is the only writer): reveals the MCP setup block and restart hint; never writes third-party configuration or a connection state. |
+| Codex switch | `toggle-agent-codex` | `anton-cu.agent-connections.toggle-agent-codex` | Copy-only (Q12; amended by RD-15 — the Dashboard `Use Safari MCP` toggle is the only writer): reveals the MCP setup block and restart hint; never writes third-party configuration or a connection state. |
+| Gemini switch | `toggle-agent-gemini` | `anton-cu.agent-connections.toggle-agent-gemini` | Copy-only (Q12; amended by RD-15 — the Dashboard `Use Safari MCP` toggle is the only writer): reveals the MCP setup block and restart hint; never writes third-party configuration or a connection state. |
 | Rescan | `rescan-agents` | `anton-cu.agent-connections.rescan-agents` | Re-detects local agents and returns to the detected state. |
 | Copy command | `copy-mcp-command` | `anton-cu.agent-connections.copy-mcp-command` | Copies the MCP stdio command; success and clipboard-error states. |
 | Copy JSON | `copy-mcp-json` | `anton-cu.agent-connections.copy-mcp-json` | Copies the MCP JSON config; success and clipboard-error states. |
 
-Agent state is exactly `Detected` / `None`, with per-agent `enabled` / `installed` flags; `detecting` and `failed` are not states.
+Agent state is exactly `Detected` / `None`, with per-agent `enabled` / `installed` flags; `detecting` and `failed` are not states. The per-agent switches are copy-only; the Dashboard `Use Safari MCP` toggle is the only writer of third-party agent config (Q12, amended by RD-15).
 
 ### 4.6 `06-recording-hud` — Recording HUD
 

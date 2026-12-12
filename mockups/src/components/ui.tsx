@@ -9,7 +9,7 @@ export function MenuBar({ theme }: { theme: "light" | "dark" }) {
       <div className="menubar__left">
         <span className="menubar__brand">
           <span className="menubar__mark">A</span>
-          Anton-cu
+          Anton-CU
         </span>
         <span className="menubar__item">File</span>
         <span className="menubar__item">Edit</span>
