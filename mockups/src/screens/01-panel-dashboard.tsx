@@ -16,14 +16,41 @@ import {
 export default function PanelDashboard() {
   const [computerOn, setComputerOn] = useState(true);
   const [browserOn, setBrowserOn] = useState(false);
+  const [safariMcpOn, setSafariMcpOn] = useState(false);
+  const [safariAutomation, setSafariAutomation] = useState<
+    "not-verified" | "checking" | "disabled" | "enabled"
+  >("not-verified");
   const [claudeOn, setClaudeOn] = useState(true);
   const [codexOn, setCodexOn] = useState(false);
   const [geminiOn, setGeminiOn] = useState(false);
 
+  const checkSafariAutomation = () => {
+    if (safariAutomation === "checking") return;
+    setSafariAutomation("checking");
+    window.setTimeout(() => {
+      setSafariAutomation((value) => (value === "checking" ? "disabled" : value));
+    }, 700);
+  };
+
+  const safariAutomationLabel = {
+    "not-verified": "Not verified",
+    checking: "Checking…",
+    disabled: "Disabled",
+    enabled: "Enabled",
+  }[safariAutomation];
+  const safariAutomationTone =
+    safariAutomation === "enabled"
+      ? "ok"
+      : safariAutomation === "disabled"
+        ? "warn"
+        : safariAutomation === "checking"
+          ? "primary"
+          : "neutral";
+
   return (
     <Panel
       testId="panel-dashboard"
-      title="Anton-cu"
+      title="Anton-CU"
       subtitle="Local desktop control"
       actions={
         <>
@@ -48,7 +75,7 @@ export default function PanelDashboard() {
       <Row
         icon="computer"
         title="Computer apps"
-        subtitle="Let Anton-cu operate apps on this Mac."
+        subtitle="Let Anton-CU operate apps on this Mac."
         trailing={
           <>
             <Badge tone={computerOn ? "ok" : "neutral"}>{computerOn ? "On" : "Off"}</Badge>
@@ -80,6 +107,52 @@ export default function PanelDashboard() {
           </>
         }
       />
+
+      <Row
+        icon="globe"
+        title="Use Safari MCP"
+        subtitle="Configure Safari MCP for the agents below."
+        trailing={
+          <>
+            <Badge tone={safariMcpOn ? "ok" : "neutral"}>{safariMcpOn ? "On" : "Off"}</Badge>
+            <Switch
+              checked={safariMcpOn}
+              onChange={() => setSafariMcpOn((value) => !value)}
+              label="Use Safari MCP"
+              testId="toggle-safari-mcp"
+            />
+          </>
+        }
+      />
+      <div
+        className="tiny muted"
+        data-testid="safari-mcp-status"
+        style={{ margin: "-2px 8px 8px" }}
+      >
+        {safariMcpOn
+          ? "Added to Claude Code, Codex, Gemini. Enable Safari ▸ Settings ▸ Developer (Allow remote automation)."
+          : "Off — no agent configuration is written."}
+      </div>
+      <div
+        className="inline"
+        data-testid="safari-automation-status"
+        style={{ margin: "-4px 8px 8px", gap: 8, flexWrap: "wrap" }}
+      >
+        <span className="tiny muted">Safari automation:</span>
+        <Badge tone={safariAutomationTone}>{safariAutomationLabel}</Badge>
+        <Button
+          size="sm"
+          data-testid="check-safari-automation"
+          onClick={checkSafariAutomation}
+          disabled={safariAutomation === "checking"}
+        >
+          <Icon name="refresh" size={12} />
+          {safariAutomation === "checking" ? "Checking…" : "Check status"}
+        </Button>
+      </div>
+      <div className="tiny muted" style={{ margin: "-6px 8px 8px" }}>
+        May briefly open Safari; never enables it.
+      </div>
 
       <Section title="Automatic connection">
         <Card>

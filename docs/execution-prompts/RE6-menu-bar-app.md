@@ -17,8 +17,8 @@ decisions and state-directory writes in Swift (RD-3, `R-90`, `R-94`). A route th
 drawing is a defect even when it looks right, and the 3,000-line gate exists to make the drift visible.
 
 **1:1 pairing.** This prompt is the pair of `docs/epic-task-sheets/RE6-menu-bar-app.md` (same epic,
-same ten tasks `RT59`–`RT68`, same trace `RFR-11`, same gate). If the two ever differ, the sheet and the
-plan set win; fix the pair in one pass — do not fork the scope.
+same seventeen tasks `RT59`–`RT68` and `RT107`–`RT113`, same trace `RFR-11`/`RFR-13`, same gate). If the
+two ever differ, the sheet and the plan set win; fix the pair in one pass — do not fork the scope.
 
 **Mandates you carry from the first line.**
 
@@ -36,8 +36,9 @@ plan set win; fix the pair in one pass — do not fork the scope.
 
 ## Read first (in order)
 
-0. **`docs/epic-task-sheets/RE6-menu-bar-app.md`** — your 1:1 task sheet: the ten task blocks, the
-   `RFR-11` trace table, the `RE6-O1`–`RE6-O6` open questions and the Phase 6 exit conditions.
+0. **`docs/epic-task-sheets/RE6-menu-bar-app.md`** — your 1:1 task sheet: the seventeen task blocks,
+   the `RFR-11`/`RFR-13` trace table, the `RE6-O1`–`RE6-O6` open questions and the Phase 6 exit
+   conditions.
 1. **Repo orientation:** `README.md`, `STATUS.md`. (`AGENTS.md` does not exist in this revision; if one
    is added before you execute, read it first.)
 2. **`docs/PROJECTPLAN.md`** — §2.1–§2.2 (`RE6` row, deliverables, depends-on `RE5`), §3 Phase 6
@@ -52,7 +53,7 @@ plan set win; fix the pair in one pass — do not fork the scope.
    layout is `DESIGN.md` §3.1–§3.2 and `ARCHITECTURE.md` §4.1.
 5. **`docs/PARITY.md`** — §9 (rows `ui01`–`ui14`), Gate summary, Divergences (`D-09`, `D-21`),
    Unverified register (`U-46`), Findings (`F-1`, `F-7`), Capture and promotion procedure.
-6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 83 controls), §4 (controls per
+6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 90 controls), §4 (controls per
    screen), §5 (flows), §6 (contract gaps), §7 (change process); and **`docs/ui-control-registry.json`**
    (generated; read it as the a11y oracle, never hand-edit it — regenerate with
    `node scripts/gen-ui-registry.mjs --write`).
@@ -106,8 +107,8 @@ lines with no tool or observation logic.
    accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
    (`F-1`); the registry is generated, never hand-edited; the identity tests pass; the `U-46` fixture
    records the case names and heights.
-3. **`RT61` — Dashboard route** (`ui01_panel_dashboard`; `R-83`). Acceptance: ten frozen controls; the
-   security line renders the loopback/no-cloud copy; `status.get` is requested on open and after an
+3. **`RT61` — Dashboard route** (`ui01_panel_dashboard`; `R-83`). Acceptance: fourteen frozen controls;
+   the security line renders the loopback/no-cloud copy; `status.get` is requested on open and after an
    action, never while hidden.
 4. **`RT62` — Computer apps route** (`ui02_computer_apps`, `ui12_desktop_access_toggle`; `R-84`,
    `R-73`, `R-94`). Acceptance: the toggle reflects the service truth and renders a typed write error;
@@ -116,10 +117,13 @@ lines with no tool or observation logic.
    half; `R-72`, `R-82`). Acceptance: the two steps complete; the 0.5 s/240 s waiter is rendered, not
    reimplemented; the guide returns to its origin.
 6. **`RT64` — Agent connections route** (`ui05_agent_connections`; `R-74`, `R-86`). Acceptance: the
-   copied block matches the shipped front-end invocation; the connect switch is copy-only (Q12).
+   copied block matches the shipped front-end invocation; the connect switch is copy-only and never
+   writes config (Q12, amended by RD-15: the Dashboard `Use Safari MCP` toggle is the only writer).
 7. **`RT65` — Browser bridge route, presentation only** (`ui04_browser_bridge_presentation_only`;
-   `R-85`). Acceptance: a static test proves no install, poll, WebSocket or network call; the status
-   source is a local file if one exists, else `not-installed`.
+   `R-85`). Acceptance: 17 route-04 controls, including the display-only Safari setup card
+   (`safari-support`, `safari-setup-steps`, `copy-safari-setup`) that points at Apple's
+   `safaridriver --mcp` and is not wrapped by Anton-cu; a static test proves no install, poll,
+   WebSocket or network call; the status source is a local file if one exists, else `not-installed`.
 8. **`RT66` — Proposal routes** (`ui08_settings_updates`, `ui09_security_local_only`; `R-89`).
    Acceptance: the six update states render; the security screen is read-only and cites no live network
    state; route 09 is reachable.
@@ -129,12 +133,34 @@ lines with no tool or observation logic.
     `ui06_recording_hud_route`, drift, line budget, static scan; `R-91`, `R-92`). Acceptance: nine
     snapshots green on the macOS runner; a changed id fails both the snapshot and the registry check; the
     line budget fails above 3,000; a static check finds no tool or observation logic.
+11. **`RT107` — Agent registry, detection and ownership resolution** (`agentconfig::detect_and_resolve`;
+    `R-116`). Acceptance: absent host skipped; a differing user entry is `conflict` and never rewritten.
+12. **`RT108` — Claude Code adapter** (`agentconfig::claude_code`; `R-117`, `R-118`). Acceptance:
+    `claude mcp add --scope user safari-mcp -- /usr/bin/safaridriver --mcp`; remove only when `get`
+    matches what Anton-CU wrote.
+13. **`RT109` — Codex adapter** (`agentconfig::codex`; `R-117`, `R-118`). Acceptance: `toml_edit` keeps
+    unrelated content; `enabled = false` is the soft off.
+14. **`RT110` — Gemini adapter** (`agentconfig::gemini`; `R-117`, `R-118`). Acceptance: JSONC comments
+    preserved; no `type` field; an untrusted folder is refused with no partial write.
+15. **`RT111` — Dashboard toggle, admin surface and status line** (`mcp.safari.get`/`set`, the two
+    `ui01` ids; `R-116`, `R-119`). Acceptance: off by default; off writes nothing; the status names both
+    Safari pane labels.
+16. **`RT112` — Journal, rollback, conflict and Q12 acceptance** (`agentconfig::journal_rollback_conflict`;
+    `R-118`, `R-119`). Acceptance: a read-back mismatch rolls back; a conflict leaves the user file
+    untouched; the journal is 0600 with no secrets.
+17. **`RT113` — Safari automation detection** (`safari_automation::hint_and_probe`, `mcp.safari.check`,
+    the two `ui01` automation ids; `R-120`). Acceptance: a missing plist renders `Not verified`, never
+    "off"; a timeout renders `Unknown`; the probe deletes the session, always terminates the driver and
+    never runs `safaridriver --enable`; the status is independent of the toggle.
 
 **Epic exit.** Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6): nine route snapshot tests green; every
 frozen test id an accessibility identifier; one accessory app with one status item, no Dock icon, no
 dropdown; the browser route performs no install/poll/WebSocket/network call; onboarding completes two
 steps and returns; the line gate is green and the shell has no tool or observation logic; `U-46` is
-closed by `RT60`/`RT68`.
+closed by `RT60`/`RT68`; the `Use Safari MCP` toggle is off by default, writes only detected agents
+through the adapters, refuses conflicts with a diff, and never overwrites a user entry (`RT107`–`RT113`);
+the `Safari automation` line reports the five states from a user-initiated probe and never shows a
+missing hint as off (`RT113`).
 
 **Entry condition.** Phase 5 Exit has passed and `Gate success` is green on `main`; `apps/AntonCU`
 exists from RE1 and builds for `arm64-apple-macos14.0`; `docs/spikes/02-ui-shell-boundary.md` is PASS;
@@ -147,8 +173,9 @@ epic.
 - **Plan mode first.** Before the first edit, write a plan containing: the nine-route table (route →
   Swift file → parity test name), the `U-46` fixture measurement method, the snapshot file names and
   format, the exact list of OPEN resolutions you intend (with the option each one takes), and the
-  order in which `RT59`–`RT68` will land. Land `RT59`→`RT60` first: the presenter and the route enum
-  are prerequisites for every view.
+  order in which `RT59`–`RT68` and `RT107`–`RT113` will land. Land `RT59`→`RT60` first: the presenter
+  and the route enum are prerequisites for every view; land `RT107` before the three adapters, and land
+  `RT113` after `RT111` so the automation line sits beside the toggle it must not be confused with.
 - **Topic branch:** `topic/re6-menu-bar-app`, cut from `main` after Phase 5 Exit. One PR for the epic;
   squash-merge; delete the branch; never commit to `main`.
 - **Per-task agent tag.** Every task carries `Agent: tdd-swift-writer` (the Swift shell writer). State
@@ -305,8 +332,8 @@ something to fix by touching a crate in this epic.
 
 ## Definition of done
 
-- All ten tasks are done, each with its named test in the suite and green; the PR lists every `RT59`–
-  `RT68` with its test name and evidence.
+- All sixteen tasks are done, each with its named test in the suite and green; the PR lists every
+  `RT59`–`RT68` and `RT107`–`RT113` with its test name and evidence.
 - Every parity row this epic owns reads `match`, each citing its fixture and its test:
   `ui01_panel_dashboard`, `ui02_computer_apps`, `ui03_permissions_onboarding`, `ui05_agent_connections`,
   `ui07_operation_preview`, `ui08_settings_updates`, `ui09_security_local_only`,

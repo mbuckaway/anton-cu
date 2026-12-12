@@ -481,15 +481,20 @@ Route origins: **evidence-backed** vs **proposal**. Test ids are frozen in
 
 | Route | Evidence | Recovered model / symbol | Contract |
 |---|---|---|---|
-| `01-panel-dashboard` | `mockups/README.md:54`; `mockups/src/screens/registry.ts:22-41` | `ControlPanelModel` `0x1006691b8`; `ControlPanelPresenter` `0x10064e050` | Computer apps on/off, Browser bridge, three detected agents, permissions required, update status; test ids `panel-dashboard`, `security-line`, `toggle-*`, `grant-permissions`, `open-settings`, `check-updates`. |
-| `02-computer-apps` | `mockups/README.md:55`; `mockups/src/screens/registry.ts:42-57` | `ControlPanelModel` desktop/permission fields; `DesktopAccessSettings` | Desktop access on; turning off blocks new requests but lets an in-progress operation finish; accessibility / screen recording / input-monitoring rows; capability list. |
-| `03-permissions-onboarding` | `mockups/README.md:56`; `mockups/src/screens/registry.ts:58-73` | `OnboardingController` `0x100656a88`; `PermissionFlow.guide`; `SettingsWindowTracker` | Floating card + System Settings guide; two-step "I've turned it on" → "Finish & apply"; drag-the-app hint; relaunch hint for screen recording. |
-| `04-browser-bridge` | `mockups/README.md:57`; `mockups/src/screens/registry.ts:74-97` | `BrowserUseModel` `0x100668a38`; extension state fields | The single in-scope browser seam; see [Exclusions](#exclusions). |
-| `05-agent-connections` | `mockups/README.md:58`; `mockups/src/screens/registry.ts:98-120` | `ControlPanelModel` agent-discovery fields | Detected / none; per-agent connect switches; restart hint; copyable MCP stdio block. |
-| `06-recording-hud` | `mockups/README.md:59`; `mockups/src/screens/registry.ts:121-137` | `RecordingOverlayPanel` `0x10064cad0`; `RecordingTimeLimit` | Floating pill: timer, Stop, Discard with confirmation; 30-minute limit is design intent (see Gaps). |
-| `07-operation-preview` | `mockups/README.md:60`; `mockups/src/screens/registry.ts:138-154` | `OperationPreviewModel` `0x10066add8`; window `0x10064e480`; stack `0x10066af00` | Waiting / live / unavailable; paused secondary preview; retry; local-only caption. |
-| `08-settings-updates` | `mockups/README.md:61,64-66`; `mockups/src/screens/registry.ts:155-172` | no original settings route recovered | **Proposal**: general settings, launch at login, menu-bar icon, user-initiated update check, privacy status, About. |
-| `09-security-local-only` | `mockups/README.md:62,64-66`; `mockups/src/screens/registry.ts:173-194` | no original security view recovered | **Proposal**: read-only posture — no telemetry, no cloud, loopback-only listeners, permission state, bridge authentication. |
+| `01-panel-dashboard` | `mockups/README.md:54`; `mockups/src/screens/registry.ts:22-45` | `ControlPanelModel` `0x1006691b8`; `ControlPanelPresenter` `0x10064e050` | Computer apps on/off, Browser bridge, `Use Safari MCP` toggle and per-agent status (RD-15; test ids `toggle-safari-mcp`, `safari-mcp-status`), Safari automation status and user-initiated check (`safari-automation-status`, `check-safari-automation`; plist hint plus `POST /session` probe, R-120), three detected agents, permissions required, update status; other test ids `panel-dashboard`, `security-line`, `toggle-*`, `grant-permissions`, `open-settings`, `check-updates`. |
+| `02-computer-apps` | `mockups/README.md:55`; `mockups/src/screens/registry.ts:46-61` | `ControlPanelModel` desktop/permission fields; `DesktopAccessSettings` | Desktop access on; turning off blocks new requests but lets an in-progress operation finish; accessibility / screen recording / input-monitoring rows; capability list. |
+| `03-permissions-onboarding` | `mockups/README.md:56`; `mockups/src/screens/registry.ts:62-77` | `OnboardingController` `0x100656a88`; `PermissionFlow.guide`; `SettingsWindowTracker` | Floating card + System Settings guide; two-step "I've turned it on" → "Finish & apply"; drag-the-app hint; relaunch hint for screen recording. |
+| `04-browser-bridge` | `mockups/README.md:57`; `mockups/src/screens/registry.ts:78-104` | `BrowserUseModel` `0x100668a38`; extension state fields | The single in-scope browser seam; see [Exclusions](#exclusions). |
+| `05-agent-connections` | `mockups/README.md:58`; `mockups/src/screens/registry.ts:105-127` | `ControlPanelModel` agent-discovery fields | Detected / none; per-agent connect switches; restart hint; copyable MCP stdio block. |
+| `06-recording-hud` | `mockups/README.md:59`; `mockups/src/screens/registry.ts:128-144` | `RecordingOverlayPanel` `0x10064cad0`; `RecordingTimeLimit` | Floating pill: timer, Stop, Discard with confirmation; 30-minute limit is design intent (see Gaps). |
+| `07-operation-preview` | `mockups/README.md:60`; `mockups/src/screens/registry.ts:145-161` | `OperationPreviewModel` `0x10066add8`; window `0x10064e480`; stack `0x10066af00` | Waiting / live / unavailable; paused secondary preview; retry; local-only caption. |
+| `08-settings-updates` | `mockups/README.md:61,64-66`; `mockups/src/screens/registry.ts:162-179` | no original settings route recovered | **Proposal**: general settings, launch at login, menu-bar icon, user-initiated update check, privacy status, About. |
+| `09-security-local-only` | `mockups/README.md:62,64-66`; `mockups/src/screens/registry.ts:180-201` | no original security view recovered | **Proposal**: read-only posture — no telemetry, no cloud, loopback-only listeners, permission state, bridge authentication. |
+
+The four dashboard Safari ids (`toggle-safari-mcp`, `safari-mcp-status`, `safari-automation-status`,
+`check-safari-automation`) add four lines to the `registry.ts` screen-01 block, so the blocks for routes
+`02`–`09` shift by **+4** lines from the ranges recorded before the toggle and the automation status
+landed; the ranges above are recomputed from the current file.
 
 Presenter surface: `NSPanel` subclass `ControlPanelWindow` `0x10064dfa0`; `ControlPanelPresenter`
 owns the status item and both windows and remembers the route to return to after a permission guide.
@@ -630,12 +635,12 @@ in-scope seam is the `Browser bridge` panel route, restated in [Exclusions](#exc
 
 | Element | Evidence | Contract |
 |---|---|---|
-| Route identity | `mockups/src/screens/registry.ts:74-81`; `mockups/src/screens/04-browser-bridge.tsx:26-31` | slug `04-browser-bridge`, testId `browser-bridge`, title "Browser bridge" |
-| States | `mockups/src/screens/04-browser-bridge.tsx:13,45-83` | `not-installed` / `verifying` / `connected` / `failed`, with test ids `bridge-state-*` |
-| Not-installed | `mockups/src/screens/04-browser-bridge.tsx:85-123` | browser picker; install action; copy states checksum/signature verification and no store, CDN, or auto-update |
-| Connected / advanced | `mockups/src/screens/04-browser-bridge.tsx:186-242,289-319` | extension / local service / authentication rows; read-only `ws://127.0.0.1:10086/ws`; loopback-only help |
-| Security line | `mockups/src/screens/04-browser-bridge.tsx:322` | "Loopback only · Per-install token · No cloud side panel" |
-| Scope boundary | `mockups/src/screens/04-browser-bridge.tsx:16-23` | Static component: no install, no status poll, no WebSocket, no network call — layout, state machine, copy, and test ids only |
+| Route identity | `mockups/src/screens/registry.ts:74-81`; `mockups/src/screens/04-browser-bridge.tsx:38-43` | slug `04-browser-bridge`, testId `browser-bridge`, title "Browser bridge" |
+| States | `mockups/src/screens/04-browser-bridge.tsx:13-14,57-95` | `not-installed` / `verifying` / `connected` / `failed`, with test ids `bridge-state-*` |
+| Not-installed | `mockups/src/screens/04-browser-bridge.tsx:97-182` | browser picker; install action; display-only Safari setup card (pointer to Apple's Safari MCP server, not an install); copy states checksum/signature verification and no store, CDN, or auto-update |
+| Connected / advanced | `mockups/src/screens/04-browser-bridge.tsx:246-302,349-379` | extension / local service / authentication rows; read-only `ws://127.0.0.1:10086/ws`; loopback-only help |
+| Security line | `mockups/src/screens/04-browser-bridge.tsx:382` | "Loopback only · Per-install token · No cloud side panel" |
+| Scope boundary | `mockups/src/screens/04-browser-bridge.tsx:16-35` | Static component: no install, no status poll, no WebSocket, no network call — layout, state machine, copy, and test ids only |
 
 Loopback constraint (in scope as an architectural rule, not a feature): no listener beyond loopback;
 the only egress is a user-initiated, verified release download; no hidden background network
@@ -773,10 +778,10 @@ The port inherits the `04-browser-bridge` panel route (title "Browser bridge", t
 `browser-bridge`) and its dashboard row, layout, four-state machine, copy, and test ids — nothing
 behind the buttons. The route is **presentation only** and loopback-only in its contract:
 
-- route identity and states: `mockups/src/screens/registry.ts:74-97`; `mockups/src/screens/04-browser-bridge.tsx:13,45-83`;
-- dashboard row: `mockups/src/screens/01-panel-dashboard.tsx:65-82`;
-- advanced section shows `ws://127.0.0.1:10086/ws`, with "Loopback only. Authentication is required; there is no wildcard-bind option." (`mockups/src/screens/04-browser-bridge.tsx:313-315`);
-- the mockup performs no install, poll, WebSocket, or network call (`mockups/src/screens/04-browser-bridge.tsx:16-23`);
+- route identity and states: `mockups/src/screens/registry.ts:74-100`; `mockups/src/screens/04-browser-bridge.tsx:13-14,57-95`;
+- dashboard rows: `mockups/src/screens/01-panel-dashboard.tsx:92-109` (Browser bridge) and `111-156` (the `Use Safari MCP` row, its status line and the independent `Safari automation` line, RD-15; R-120);
+- advanced section shows `ws://127.0.0.1:10086/ws`, with "Loopback only. Authentication is required; there is no wildcard-bind option." (`mockups/src/screens/04-browser-bridge.tsx:373-375`);
+- the mockup performs no install, poll, WebSocket, or network call (`mockups/src/screens/04-browser-bridge.tsx:16-35`);
 - loopback-only, authenticated, user-initiated egress is a design constraint, not a feature of this route (`docs/ANTON-CU-DESIGN-AND-FLOW.md:26-38,617-618`).
 
 **Counts:** 47 telemetry surfaces (T1–T22, D1–D10, E1–E11, G1–G4) and 56 browser-bridge surfaces

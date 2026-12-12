@@ -26,6 +26,26 @@
           "a11y": "anton-cu.panel-dashboard.toggle-browser-connection"
         },
         {
+          "id": "panel-dashboard.toggle-safari-mcp",
+          "testid": "toggle-safari-mcp",
+          "a11y": "anton-cu.panel-dashboard.toggle-safari-mcp"
+        },
+        {
+          "id": "panel-dashboard.safari-mcp-status",
+          "testid": "safari-mcp-status",
+          "a11y": "anton-cu.panel-dashboard.safari-mcp-status"
+        },
+        {
+          "id": "panel-dashboard.safari-automation-status",
+          "testid": "safari-automation-status",
+          "a11y": "anton-cu.panel-dashboard.safari-automation-status"
+        },
+        {
+          "id": "panel-dashboard.check-safari-automation",
+          "testid": "check-safari-automation",
+          "a11y": "anton-cu.panel-dashboard.check-safari-automation"
+        },
+        {
           "id": "panel-dashboard.toggle-agent-claude",
           "testid": "toggle-agent-claude",
           "a11y": "anton-cu.panel-dashboard.toggle-agent-claude"
@@ -172,6 +192,21 @@
           "id": "browser-bridge.install-extension",
           "testid": "install-extension",
           "a11y": "anton-cu.browser-bridge.install-extension"
+        },
+        {
+          "id": "browser-bridge.safari-support",
+          "testid": "safari-support",
+          "a11y": "anton-cu.browser-bridge.safari-support"
+        },
+        {
+          "id": "browser-bridge.safari-setup-steps",
+          "testid": "safari-setup-steps",
+          "a11y": "anton-cu.browser-bridge.safari-setup-steps"
+        },
+        {
+          "id": "browser-bridge.copy-safari-setup",
+          "testid": "copy-safari-setup",
+          "a11y": "anton-cu.browser-bridge.copy-safari-setup"
         },
         {
           "id": "browser-bridge.continue-verification",

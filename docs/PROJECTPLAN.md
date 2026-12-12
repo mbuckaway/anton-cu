@@ -8,9 +8,9 @@
 | Lens | macOS 14+, arm64, one local machine, local-only; Rust workspace (`cu-core` / `cu-macos` / `cu-service`) plus a thin SwiftUI shell (`apps/AntonCU`); no telemetry, no cloud; the browser bridge is a UI seam only |
 | Status | **Plan of record.** No implementation exists at this revision; every task below is an obligation with a named proof, not a claim. Phase 0 is the only phase that may run before a fixture exists, because its product *is* the fixtures. |
 
-**Companion specs:** `docs/REQUIREMENTS.md` (`R-01`..`R-115`, the frozen requirement register this plan decomposes), `docs/ARCHITECTURE.md` (RD-1..RD-11, planes, flows), `docs/DESIGN.md` (the how: crates, concurrency, data contract, tests), `docs/PARITY.md` (`RFR-1`..`RFR-12`, ten matrices, divergences, unverified register, blocking), `docs/ANTON-CU-DESIGN-AND-FLOW.md` §14–§15 (flows and design requirements), `docs/CI-AND-RELEASE.md` (merge gate and release pipeline), `mockups/README.md` and `mockups/src/screens/registry.ts` (frozen UI contract).
+**Companion specs:** `docs/REQUIREMENTS.md` (`R-01`..`R-120`, the frozen requirement register this plan decomposes), `docs/ARCHITECTURE.md` (RD-1..RD-15, planes, flows), `docs/DESIGN.md` (the how: crates, concurrency, data contract, tests), `docs/PARITY.md` (`RFR-1`..`RFR-13`, ten matrices, divergences, unverified register, blocking), `docs/ANTON-CU-DESIGN-AND-FLOW.md` §14–§15 (flows and design requirements), `docs/CI-AND-RELEASE.md` (merge gate and release pipeline), `mockups/README.md` and `mockups/src/screens/registry.ts` (frozen UI contract).
 
-**Plan realism.** This is a strangler port, not a rewrite deadline. There is no source tree, no oracle and no test suite to port (Gap 2); the port therefore moves seam by seam, and each seam flips only when its parity rows read `match` or `fixed` and its named gate test is green. "Phase done" means the Exit gate passes, never that the code compiles or the calendar ran out. Sizes are T-shirt estimates and task counts, not dates: 106 tasks of roughly one writer-day each, 11 phases, one critical path through the observe → act → verify core. Anything the pinned evidence cannot settle is carried as an `OPEN:` with options or a `BLOCKING:` with the exact decision needed — never as "later".
+**Plan realism.** This is a strangler port, not a rewrite deadline. There is no source tree, no oracle and no test suite to port (Gap 2); the port therefore moves seam by seam, and each seam flips only when its parity rows read `match` or `fixed` and its named gate test is green. "Phase done" means the Exit gate passes, never that the code compiles or the calendar ran out. Sizes are T-shirt estimates and task counts, not dates: 113 tasks of roughly one writer-day each, 11 phases, one critical path through the observe → act → verify core. Anything the pinned evidence cannot settle is carried as an `OPEN:` with options or a `BLOCKING:` with the exact decision needed — never as "later".
 
 ---
 
@@ -37,15 +37,15 @@
 
 ### 1.1 MVP vs post-port
 
-**MVP (this plan, RE1–RE10).** The 18 tools plus two pseudo-tools; `ANTON-CU-UDS-1` over a 0600 socket with a 0600 token and signature-checked peers; the MCP stdio front-end; bounded accessibility observation and paging; ScreenCaptureKit screenshots with attachments; cursor-safe background input across all ten input tools; the service-side consent and local HUD for recording; nine shell routes and onboarding; launch-agent lifecycle and install/uninstall; signed, notarized, round-trip-proven GitHub Releases; user-initiated updater with rollback; zero telemetry and zero TCP.
+**MVP (this plan, RE1–RE10).** The 18 tools plus two pseudo-tools; `ANTON-CU-UDS-1` over a 0600 socket with a 0600 token and signature-checked peers; the MCP stdio front-end; bounded accessibility observation and paging; ScreenCaptureKit screenshots with attachments; cursor-safe background input across all ten input tools; the service-side consent and local HUD for recording; nine shell routes and onboarding; the opt-in `Use Safari MCP` agent-configuration writer (RD-15); launch-agent lifecycle and install/uninstall; signed, notarized, round-trip-proven GitHub Releases; user-initiated updater with rollback; zero telemetry and zero TCP.
 
-**Post-port (not decomposed here).** `cu-windows` and `cu-linux` implementing the same six platform traits; a browser bridge as a separate, loopback-only, authenticated component with its own doc set; agent config writes behind a future config-write contract (Q12); the attachment `sha256` field as the registered target-only divergence (RD-12/D-19); richer recording playback is **not planned at all** — the source has no playback engine.
+**Post-port (not decomposed here).** `cu-windows` and `cu-linux` implementing the same six platform traits; a browser bridge as a separate, loopback-only, authenticated component with its own doc set; the attachment `sha256` field as the registered target-only divergence (RD-12/D-19); richer recording playback is **not planned at all** — the source has no playback engine.
 
 **Never.** Telemetry, analytics, crash reporting, remote configuration, background update polls, TCP/LAN control, a vendor agent kernel, prompt orchestration, model hosting, or a second transport.
 
 ### 1.2 Scope, exclusions, change control
 
-**In scope now.** Exactly `REQUIREMENTS.md` rows `R-01`..`R-115` (active). The source of truth for source behaviour is `docs/source-inventory.md`; for target design, `docs/ARCHITECTURE.md`; for cutover status, `docs/PARITY.md`.
+**In scope now.** Exactly `REQUIREMENTS.md` rows `R-01`..`R-120` (active). The source of truth for source behaviour is `docs/source-inventory.md`; for target design, `docs/ARCHITECTURE.md`; for cutover status, `docs/PARITY.md`.
 
 **Excluded, with the decision recorded.** 47 telemetry surfaces and 56 browser-bridge surfaces, zero retained (`source-inventory.md:731-781`); the browser bridge survives only as route `04-browser-bridge` (`R-85`, RD-10); the recording playback engine does not exist and is not invented (Gap 62); the XPC/Mach surface is deliberately replaced by the UDS admin tier (RD-2, RD-4A); `KIMICU_SETUP_ALLOW_UNSIGNED` is not carried (`DESIGN.md` §2.3).
 
@@ -68,7 +68,7 @@ An epic here is an **operator outcome**, not a subsystem. Each is INVEST at scal
 | `RE3` | An agent can see the screen: window, app, region and display captures with masks and JPEG attachments | M | 3 | `cu-macos::capture`, `cu-core::screenshot`/`attachment`, preview frame store | Not started |
 | `RE4` | An agent can act safely: click, type, key, scroll, set, select, secondary action, paste, drag and drag-paths, verified and cursor-safe | XL | 4 | `cu-macos::input`/`skylight`, `cu-core::input`, ten input tools, context-menu recovery, burst context | Not started |
 | `RE5` | A full client can use the complete control plane: cancel, deadlines, menu handoff, peer signatures, approval, admin ops and the MCP front-end | L | 5 | `cu-core::uds` (dispatch, cancel, deadline, pending, menu, peer, approval, admin), `cu-service::mcp` | Not started |
-| `RE6` | A user can operate Anton-cu from the menu bar: nine routes, onboarding, permissions and agent connections | L | 6 | `apps/AntonCU` panel, routes, onboarding, preview route, snapshot tests | Not started |
+| `RE6` | A user can operate Anton-CU from the menu bar: nine routes, onboarding, permissions, agent connections, and the opt-in `Use Safari MCP` agent-configuration writer | L | 6 | `apps/AntonCU` panel, routes, onboarding, preview route, snapshot tests; `cu-core::agentconfig`, `cu-macos` agent detection | Not started |
 | `RE7` | Anton-cu survives login, restart and reinstall: launch agent, TCC re-prompt, mode-correct state, watchdog and uninstall | M | 7 | `cu-macos::launchd`/`permissions`/`paths`, service lifecycle, install/coexistence | Not started |
 | `RE8` | A user can record a consented, visible, filtered and local session, and stop or discard it | XL | 8 | `cu-core::record`, `cu-service::recording`, HUD, MCP recording tools | Not started |
 | `RE9` | A user can install a signed, notarized, verified release and update it deliberately, with rollback | L | 9 | Packaging, signing/notarization, checksums/minisign, release guard, round-trip, updater | Not started |
@@ -83,7 +83,7 @@ An epic here is an **operator outcome**, not a subsystem. Each is INVEST at scal
 | `RE3` | ScreenCaptureKit capture, masks, JPEG, five-key attachments; shot01–shot13 gate tests; preview frame store | `RE2` |
 | `RE4` | Pid-scoped delivery + SkyLight; ten input tools; editor-write ladder; context-menu recovery; burst; in01–in24 gate tests | `RE2`, `RE3` |
 | `RE5` | Full UDS dispatch/cancel/deadline/menu/peer/approval/admin; MCP stdio front-end; uds01–uds33 + mcp01–mcp07 gate tests | `RE1`–`RE4` |
-| `RE6` | Nine routes, navigation, onboarding, agent connections, preview route; route snapshot suite; 3,000-line gate | `RE5` |
+| `RE6` | Nine routes, navigation, onboarding, agent connections, the `Use Safari MCP` agent-configuration writer, preview route; route snapshot suite; 3,000-line gate | `RE5` |
 | `RE7` | Launch agent, TCC runtime, mode-correct state, watchdog, install/uninstall, coexistence; up08/up09 + lifecycle integration tests | `RE6` |
 | `RE8` | Consent + session + sources + normalise + filter + redact + storage + limit + HUD; rec01–rec18 gate tests | `RE4`, `RE5`, `RE6` |
 | `RE9` | `release.yml` guard, signed/notarized/stapled assets, `SHA256SUMS` + minisign, round-trip job, updater; up01–up10 gate tests | `RE7`, `RE8` |
@@ -168,7 +168,7 @@ Every phase is a **vertical slice**: it crosses service, core, platform and (whe
 **Exit:**
 - `uds01`–`uds33` gate tests are green (`match` or `fixed`); the fixed rows carry their D-entries; no Mach service or NSXPC symbol is present.
 - Peer tests prove signed acceptance, unsigned rejection, the override's absence from release, and a 32-byte audit-token read.
-- The admin tier's 11 ops are reachable only from the app identity; unknown op → `invalid_request`; `admin_version:1` is stable.
+- The admin tier's frozen ops are reachable only from the app identity; unknown op → `invalid_request`; `admin_version:1` is stable.
 - `mcp01`–`mcp07` are green, including line-delimited JSON-RPC, the 18-tool surface, tool-vs-transport error separation and the over-UDS transport.
 - `cancel`/deadline/disconnect complete a request exactly once and emit one interruption JSON line.
 
@@ -185,6 +185,8 @@ Every phase is a **vertical slice**: it crosses service, core, platform and (whe
 - The onboarding flow completes two steps and returns to the raising route.
 - The Swift line-count gate is green; the shell contains no tool or observation logic.
 - `U-46` is closed by RT60/RT68: route heights and case names come from the measured mockup registry, not memory.
+- The `Use Safari MCP` toggle (`toggle-safari-mcp`, `safari-mcp-status`) is off by default; on, it configures only detected agents through the per-agent adapters, refuses a conflict with a diff, and never overwrites a user entry (RD-15; R-116–R-119).
+- The `Safari automation` line (`safari-automation-status`, `check-safari-automation`) reports `Not verified` / `Checking…` / `Disabled` / `Enabled` / `Unknown` from a user-initiated probe, stays separate from the toggle, never runs `safaridriver --enable`, and never renders a missing hint or a failed handshake as "off" (R-120, RT113).
 
 ### Phase 7 — Lifecycle and install (`RE7`)
 
@@ -236,7 +238,7 @@ Every phase is a **vertical slice**: it crosses service, core, platform and (whe
 
 **Exit:**
 - `PARITY.md` ten-matrix total: 0 `mismatch`, 0 `unverified`; every `fixed` row has an RD, a D-entry and a regression test.
-- All `R-01`..`R-115` active rows map to at least one green test; the two retired rows are excluded by design.
+- All `R-01`..`R-120` active rows map to at least one green test; the two retired rows are excluded by design.
 - No-TCP, no-telemetry, no-unsigned-peer and coverage gates are green on the release commit.
 - Rollback/coexistence rehearsal passes on the golden host, and the previous bundle is retired only after one healthy session.
 - `README`/`STATUS` and the runbooks describe the shipped state; no doc claims a not-yet-built fact.
@@ -270,7 +272,7 @@ Every phase is a **vertical slice**: it crosses service, core, platform and (whe
 | Input substrate, SkyLight, signed keyboard (363–376) | RT35 |
 | Input preflight, per-tool behaviour, context menu (378–426) | RT36, RT37–RT47 |
 | Lifecycle, state layout, permissions, desktop access (430–475) | RT06, RT69–RT73, RT75 |
-| Panel routes, menu owners, install/update (477–516) | RT59–RT68, RT93–RT95 |
+| Panel routes, menu owners, install/update (477–516) | RT59–RT68, RT107–RT113, RT93–RT95 |
 | Recording sources, normalise, filter, storage (520–584) | RT75–RT86, RT102 |
 | Recording control surfaces (586–595) | RT86 |
 | Telemetry/browser-bridge exclusions (599–642) | RT65, RT104 |
@@ -342,7 +344,7 @@ Every phase is a **vertical slice**: it crosses service, core, platform and (whe
 - **RT50 [PORT]** Menu-owner handoff. Implement the 72-char two-UUID registry, `finish_cell` create/adopt rules keyed by `recording_task_id`, the live-owner + no-in-flight preconditions, `preserve_context_menu` and cleanup on close. *Acceptance:* `uds13_finish_cell` and `uds28_menu_owner_token` are red first and green; an invalid owner is `invalid_menu_owner` and closes; the registry has no TTL and no capacity limit, matching the source. *RFR-2.* `tdd-rust-writer`.
 - **RT51 [PORT]** Peer gate and SecCode policy. Implement `getpeereid` against `getuid`, the 32-byte `LOCAL_PEERTOKEN` read, team/bundle/designated-requirement evaluation, and the release-compiled-out unsigned override. *Acceptance:* `uds21_peer_signature_gate` and `uds22_peer_audit_token` are red first and green; `uds23` is fixture-gated (`U-08`); a release binary does not contain the override string; an unsigned peer is closed with no reply. *RFR-3.* `tdd-rust-writer`.
 - **RT52 [PORT]** Approval policy and dynamic capabilities. Implement the `requires_approval_token` gate with `list_apps`/`get_app_state` exempt, constant-time compare, `approval_required`, and the 14-key capability map with the policy-driven flag. *Acceptance:* `uds25_approval_policy` is red first and green (exempt set fixture-gated, `U-09`); `uds12` capability keys are exact; `get_window_state` requires the token until Q14 resolves. *RFR-3.* `tdd-rust-writer`.
-- **RT53 [PORT]** Admin tier. Implement `type:"admin"`, `admin_version:1`, the 11 frozen ops, the app-identity gate, `status.get`, `desktop_access.set`, permission ops, recording ops, `preview.get` and update ops. *Acceptance:* `uds33_admin_messages` is red first and green; a tool-tier agent peer is refused every op; an unknown op is `invalid_request`; `status.get` reports runtime status, permissions, desktop access, agents, recording and update state. *RFR-2.* `tdd-rust-writer`.
+- **RT53 [PORT]** Admin tier. Implement `type:"admin"`, `admin_version:1`, the frozen admin ops, the app-identity gate, `status.get`, `desktop_access.set`, permission ops, recording ops, `preview.get` and update ops; the RD-15 `mcp.safari.get`/`mcp.safari.set` ops are additive and land with `RT107`. *Acceptance:* `uds33_admin_messages` is red first and green; a tool-tier agent peer is refused every op; an unknown op is `invalid_request`; `status.get` reports runtime status, permissions, desktop access, agents, recording and update state. *RFR-2.* `tdd-rust-writer`.
 - **RT54 [PORT]** MCP stdio front-end. Implement the line-delimited JSON-RPC 2.0 loop, the 18-tool surface, one UDS session per process, tool-vs-transport error separation, the 180 s default deadline, and exit on EOF. *Acceptance:* `mcp01_line_delimited_jsonrpc`, `mcp02_eighteen_tool_surface`, `mcp03_tool_vs_transport_error` and `mcp07_mcp_over_uds` are red first and green; no engine is linked in-process; a crashed front-end loses only its own session. *RFR-4.* `tdd-rust-writer`.
 - **RT55 [PORT]** MCP observation-state tracker. Implement the bounded tracker described by the design, with the bound/eviction pinned by RT08. *Acceptance:* `mcp04_observation_state_bound` is red first and green; memory is bounded under repeated observations; if RT08 found no source bound, the task is blocked by B-1 and the design amendment is recorded rather than a guessed cap. *RFR-4.* `tdd-rust-writer`.
 - **RT56 [PORT]** Wire-key and `id` golden. Implement the snake_case mapping test and `RpcId` preservation across envelope, deadline reply and error paths. *Acceptance:* `uds29_wire_key_naming` and `uds20_rpc_id_type_preservation` are red first and green; a numeric id stays numeric and JSON null is echoed, not stringified; the golden is generated from the committed protocol artifact. *RFR-2.* `tdd-rust-writer`.
@@ -356,11 +358,18 @@ Every phase is a **vertical slice**: it crosses service, core, platform and (whe
 - **RT61 [PORT]** Dashboard route. Implement the Computer apps and Browser bridge rows, three detected agents, permissions-required row, version/update state and the frozen test ids. *Acceptance:* `ui01_panel_dashboard` is green; the security line renders the loopback/no-cloud posture; `status.get` is requested on open and after an action, never while hidden. *RFR-11.* `tdd-swift-writer`.
 - **RT62 [PORT]** Computer apps route. Implement the desktop-access toggle, Accessibility / Screen Recording / Input Monitoring rows, the capability list and the "off blocks new requests but lets in-progress finish" warning. *Acceptance:* `ui02_computer_apps` and `ui12_desktop_access_toggle` are green; the toggle reflects the service truth and renders a typed write error; the shell never decides a permission. *RFR-11.* `tdd-swift-writer`.
 - **RT63 [PORT]** Onboarding route. Implement the floating card, System Settings guide, drag-the-app hint, two-step "I've turned it on" → "Finish & apply", relaunch hint and return to the raising route. *Acceptance:* `ui03_permissions_onboarding` and `ui13_permission_guidance` are green; the 0.5 s/240 s waiter is rendered, not reimplemented; the guide returns to its origin. *RFR-11.* `tdd-swift-writer`.
-- **RT64 [PORT]** Agent connections route. Implement detected/none, per-agent rows and switches, restart hint and copyable MCP stdio block. *Acceptance:* `ui05_agent_connections` is green; the copied block matches the shipped front-end invocation; the connect switch is copy-only (Q12) and never edits third-party config. *RFR-11.* `tdd-swift-writer`.
+- **RT64 [PORT]** Agent connections route. Implement detected/none, per-agent rows and switches, restart hint and copyable MCP stdio block. *Acceptance:* `ui05_agent_connections` is green; the copied block matches the shipped front-end invocation; the connect switch is copy-only (Q12, amended by RD-15: the `Use Safari MCP` toggle is the only writer) and never edits third-party config. *RFR-11.* `tdd-swift-writer`.
 - **RT65 [PORT]** Browser bridge route, presentation only. Implement the four states, browser picker, advanced section, loopback/authenticated line and frozen test ids. *Acceptance:* `ui04_browser_bridge_presentation_only` is green; a static test proves no install, poll, WebSocket or network call; the route reads no bridge status source other than a local file if one exists, else `not-installed`. *RFR-11.* `tdd-swift-writer`.
 - **RT66 [PORT]** Proposal routes. Implement the settings/updates and security screens: launch at login, menu-bar icon, user-initiated update check, About, and the read-only security posture. *Acceptance:* `ui08_settings_updates` and `ui09_security_local_only` are green; the six update states render; the security screen is read-only and cites no live network state. *RFR-11.* `tdd-swift-writer`.
 - **RT67 [PORT]** Operation preview route. Implement waiting / live / unavailable, paused secondary preview, retry and the local-only caption, fed by `preview.get`. *Acceptance:* `ui07_operation_preview` is green; a missing frame renders `unavailable`, not a stale image; retry issues one request and does not poll. *RFR-11.* `tdd-swift-writer`.
 - **RT68 [TEST]** Shell snapshot suite and contract gates. Author one snapshot test per route (nine), the accessibility-id assertions, the UI-registry drift check and the 3,000-line gate. *Acceptance:* every route snapshot is green on the macOS runner; a changed test id fails both the snapshot and the registry check; the line budget fails the gate; a static check finds no tool or observation logic in Swift. *RFR-11.* `tdd-swift-writer`.
+- **RT107 [PORT]** Agent registry, detection and ownership resolution. Implement the `cu-core::agentconfig` detection contract and `cu-macos` host/CLI detection for Claude Code, Codex and Gemini; classify an existing `safari-mcp` entry as `absent`/`equivalent`/`conflict` and expose it through `mcp.safari.get`. *Acceptance:* `agentconfig::detect_and_resolve` is red first and green; an absent host is skipped with no file created; a user entry is classified `conflict` and never rewritten; detection uses only the documented CLI/file signals and never prompts. *RFR-13.* `tdd-rust-writer`.
+- **RT108 [PORT]** Claude Code adapter. Implement detection with `claude mcp get safari-mcp`, the write `claude mcp add --scope user safari-mcp -- /usr/bin/safaridriver --mcp`, and disable as `get` → compare `command`/`args` → `claude mcp remove --scope user safari-mcp`. *Acceptance:* `agentconfig::claude_code` is red first and green; a missing CLI reports and leaves the agent copy-only; remove runs only when the entry matches what Anton-CU wrote; a differing entry is a conflict with a diff. *RFR-13.* `tdd-rust-writer`.
+- **RT109 [PORT]** Codex adapter. Implement the `~/.codex/config.toml` adapter with `toml_edit`: write `[mcp_servers.safari-mcp]` with `command = "/usr/bin/safaridriver"` and `args = ["--mcp"]`, and treat `enabled = false` as a soft off. *Acceptance:* `agentconfig::codex` is red first and green; unrelated tables, keys and comments survive the edit; soft off sets `enabled = false` without deleting the table; the table is removed only when it matches what Anton-CU wrote. *RFR-13.* `tdd-rust-writer`.
+- **RT110 [PORT]** Gemini adapter. Implement the comment-preserving JSONC adapter for `~/.gemini/settings.json`: `mcpServers["safari-mcp"] = { command, args }` with **no** `type` field. *Acceptance:* `agentconfig::gemini` is red first and green; comments and unrelated keys survive; no `type` key is emitted; an untrusted `~/.gemini` (symlink, foreign owner, group/world-writable) is refused with no partial write. *RFR-13.* `tdd-rust-writer`.
+- **RT111 [PORT]** Dashboard toggle, admin surface and status line. Implement `toggle-safari-mcp` and `safari-mcp-status`, the `mcp.safari.get`/`mcp.safari.set` admin ops, the off-by-default state, and the on-state line naming the configured agents plus the Safari pane. *Acceptance:* `mcp.safari.get`/`set` are app-identity only; the toggle writes through the service, never a file; off removes only entries Anton-CU wrote; the status names Settings ▸ Advanced ▸ Show features for web developers and Settings ▸ Developer ▸ Allow remote automation; the `ui01` snapshot is green for the two new ids. *RFR-13.* `tdd-rust-writer`.
+- **RT112 [TEST]** Journal, rollback, conflict and Q12 acceptance. Author the journal/rollback/conflict suite: journal at `~/Library/Application Support/AntonCU/agent-setup.json` (0600, no secrets), backup + atomic write + read-back + rollback, conflict diff, and removal-only-if-ours. *Acceptance:* a forced read-back mismatch rolls back byte-for-byte; a conflict leaves the user file untouched and reports a diff; the journal contains no token or secret; the Q12 amendment (per-agent switches copy-only; this toggle the only writer) is asserted; `RFR-13` gate tests are green. *RFR-13.* `tdd-rust-writer`.
+- **RT113 [PORT]** Safari automation detection. Implement `mcp.safari.check` and the Dashboard `safari-automation-status` / `check-safari-automation` controls: read the `AllowRemoteAutomation` hint from `~/Library/WebDriver/com.apple.Safari.plist`, then on user action spawn `/usr/bin/safaridriver -p 0`, poll `GET /status` up to ~3 s, `POST /session` with `browserName: safari`, classify `Disabled` on `session not created` plus `/Allow remote automation/i`, `Enabled` on a session id and `Unknown` otherwise, then `DELETE /session/{id}` and terminate the driver. *Acceptance:* `safari_automation::hint_and_probe` is red first and green; a missing or `false` plist key renders `Not verified`, never "off", and a timeout renders `Unknown`; the enabled path opens one automation window, deletes the session and always terminates the driver; `--enable` appears nowhere and no Safari container preference is read, and the status stays independent of the `Use Safari MCP` toggle; the `ui01` snapshot is green for the two new ids. *RFR-13.* `tdd-rust-writer` (probe); `tdd-swift-writer` for the two dashboard controls.
 
 ### RE7 — Lifecycle and install (Phase 7)
 
@@ -460,7 +469,7 @@ Rust: rustfmt, clippy `-D warnings`, rustdoc `-D warnings`, MSRV pinned, no asyn
 
 ### 5.7 WBS-100% traceability check
 
-**How the check was run.** Extract every active `R-id` from `REQUIREMENTS.md`; extract every `RTnn` from §4 and its owning `### RE…` block; assert each active `R-id` appears in at least one task acceptance/trace context; assert each task appears under exactly one epic; assert epic task counts sum to the total. Two retired requirement rows (`R-47`, `R-76`) are excluded by design. The result: **102 active requirements, 106 tasks, 10 epics, 0 orphan requirements, 0 multi-parent tasks.**
+**How the check was run.** Extract every active `R-id` from `REQUIREMENTS.md`; extract every `RTnn` from §4 and its owning `### RE…` block; assert each active `R-id` appears in at least one task acceptance/trace context; assert each task appears under exactly one epic; assert epic task counts sum to the total. Two retired requirement rows (`R-47`, `R-76`) are excluded by design. The result: **107 active requirements, 113 tasks, 10 epics, 0 orphan requirements, 0 multi-parent tasks.**
 
 | Epic | Tasks | Count |
 |---|---|---:|
@@ -469,12 +478,12 @@ Rust: rustfmt, clippy `-D warnings`, rustdoc `-D warnings`, MSRV pinned, no asyn
 | `RE3` | RT29–RT34 | 6 |
 | `RE4` | RT35–RT47 | 13 |
 | `RE5` | RT48–RT58 | 11 |
-| `RE6` | RT59–RT68 | 10 |
+| `RE6` | RT59–RT68, RT107–RT113 | 17 |
 | `RE7` | RT69–RT74 | 6 |
 | `RE8` | RT75–RT86 | 12 |
 | `RE9` | RT87–RT96 | 10 |
 | `RE10` | RT97–RT106 | 10 |
-| **Total** | | **106** |
+| **Total** | | **113** |
 
 **Requirement → task map.** Every active requirement is listed; a task may cover several requirements, and every task rolls up to exactly one epic above.
 
@@ -532,8 +541,11 @@ Rust: rustfmt, clippy `-D warnings`, rustdoc `-D warnings`, MSRV pinned, no asyn
 | R-53 | RT38 | R-115 | RT10, RT104 |
 | R-54 | RT39 | — | — |
 | R-55 | RT40 | — | — |
+| R-116 | RT111 | R-118 | RT112 |
+| R-117 | RT108, RT109, RT110 | R-119 | RT111 |
+| R-120 | RT113 | — | — |
 
-**Reverse check.** Every task has a trace pointer to one of `RFR-1`..`RFR-12` (all defined in `PARITY.md`) and a writer agent: `tdd-rust-writer`, `tdd-swift-writer`, `shell-code-writer`, `config-writer`, `docs-writer`. No task cites an undefined `RFR`; no task cites an `R-id` that is absent from `REQUIREMENTS.md`; no requirement is covered only by a retired row.
+**Reverse check.** Every task has a trace pointer to one of `RFR-1`..`RFR-13` (all defined in `PARITY.md`) and a writer agent: `tdd-rust-writer`, `tdd-swift-writer`, `shell-code-writer`, `config-writer`, `docs-writer`. No task cites an undefined `RFR`; no task cites an `R-id` that is absent from `REQUIREMENTS.md`; no requirement is covered only by a retired row.
 
 ### 5.8 Operations, diagnostics and budgets
 
@@ -547,7 +559,7 @@ Before Phase 10 exits: a forced-update rollback on the golden host, an uninstall
 
 ## 6. Risk register
 
-Risk ids use the **`PR-` prefix**, not `R-`, because `R-01`..`R-115` is the requirement namespace in `REQUIREMENTS.md` (id-namespaces.md risk-prefix rule). No risk aliases a requirement.
+Risk ids use the **`PR-` prefix**, not `R-`, because `R-01`..`R-120` is the requirement namespace in `REQUIREMENTS.md` (id-namespaces.md risk-prefix rule). No risk aliases a requirement.
 
 | ID | Risk | Mitigation | Trigger |
 |---|---|---|---|
@@ -581,7 +593,7 @@ Risk ids use the **`PR-` prefix**, not `R-`, because `R-01`..`R-115` is the requ
 | `M3` | Screenshots: capture, masks, JPEG, five-key attachments, preview store | M | M3 → M4 |
 | `M4` | Input plane: substrate, preflight/editor safety, ten input tools, context menu, burst | L | M4 → M5 |
 | `M5` | Control surfaces: full UDS, peers, approval, admin tier, MCP front-end | L | M5 → M6 |
-| `M6` | Menu-bar app: nine routes, navigation, onboarding, agents, preview, snapshots | M | M6 → M7 / M6 → M8 |
+| `M6` | Menu-bar app: nine routes, navigation, onboarding, agents, Safari MCP configuration, preview, snapshots | M | M6 → M7 / M6 → M8 |
 | `M7` | Lifecycle/install: launch agent, TCC, modes, watchdog, install/uninstall/coexistence | M | M7 → M9 |
 | `M8` | Recording: consent, sources, normalise, filter, redact, storage, limit, HUD, MCP tools | L | M8 → M9 |
 | `M9` | Distribution/update: assembly, sign, notarize, checksums, round-trip, updater, rollback | M | M9 → M10 |
@@ -589,7 +601,7 @@ Risk ids use the **`PR-` prefix**, not `R-`, because `R-01`..`R-115` is the requ
 
 ### 7.2 Sizing and sequencing
 
-- **Total:** 10 epics, 11 phases (0–10), 106 tasks. Sizes are T-shirt estimates for one writer agent at roughly one task-day; they are not calendar commitments.
+- **Total:** 10 epics, 11 phases (0–10), 113 tasks. Sizes are T-shirt estimates for one writer agent at roughly one task-day; they are not calendar commitments.
 - **Critical path:** M0 → M1 → M2 → M3 → M4 → M5 → M6 → {M7, M8} → M9 → M10. Observation precedes screenshots because attachments need a snapshot; screenshots precede input because verification reads back a frame; input precedes control surfaces because the full UDS must carry real handlers; the shell follows the control plane; lifecycle (M7) and recording (M8) both follow the shell and run in parallel, because Phase 8's Entry is Phase 4/5/6 Exit; distribution (M9) needs both lifecycle and recording Exit.
 - **Parallelisable after M6:** RE7 (lifecycle) and the RE9 release skeleton (RT87–RT92) can run concurrently with RE8 once the control plane is stable, provided no phase Exit is declared early. The RE10 parity audits (RT99–RT103) can start per matrix as soon as that matrix's fixtures and tests exist.
 - **Buffer:** Phase 0 and Phase 10 carry the schedule buffer. A failed probe consumes buffer in Phase 0, never in a port phase; an unresolved fixture consumes buffer in Phase 10, never a silent row flip.

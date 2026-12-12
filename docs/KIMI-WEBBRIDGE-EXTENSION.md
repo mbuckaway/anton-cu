@@ -55,6 +55,37 @@ Browsers supported: **Chrome** (`com.google.Chrome`) and **Edge** (`com.microsof
 only. (Brave/Vivaldi/Opera/Chromium/Arc bundle IDs exist as dead strings in the binary; the
 shipped `Browser` enum has two cases.)
 
+### Safari (setup)
+
+Safari is not a third Kimi extension install. Safari 27+ is supported by **Apple's Safari MCP
+server**, which ships with Safari. Anton-cu does **not** wrap, proxy, or bundle it: the mockup's
+Safari card on the `04-browser-bridge` route ("Safari — Setup required") is a display-only
+pointer, not an installer.
+
+Enable it in Safari:
+
+1. **Settings ▸ Advanced** — turn on **Show features for web developers**.
+2. **Settings ▸ Developer** — turn on **Allow remote automation and external agents**.
+3. Point the MCP client at **`/usr/bin/safaridriver --mcp`**, e.g.
+   `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`.
+
+Caveat: `safaridriver` runs in an **isolated automation window**. It does not access the user's
+logged-in tabs, saved passwords, or normal-session cookies.
+
+Anton-CU can pre-configure the agents it detects: the Dashboard's **Use Safari MCP** toggle (off by
+default) writes a `safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) into the user-scope config
+of Claude Code (its CLI), Codex (`~/.codex/config.toml`) and Gemini (`~/.gemini/settings.json`). It
+classifies an existing entry as absent / equivalent / conflict, never overwrites a user's entry, and
+journals, backs up, reads back and rolls back every write (RD-15; Q12). The user still enables the
+Safari setting above; Anton-CU never runs `safaridriver --enable`, and it does **not** wrap, spawn,
+proxy or bundle Apple's Safari MCP server.
+
+Anton-CU can also report whether that setting is on. The Dashboard's **Safari automation** line reads
+the `~/Library/WebDriver/com.apple.Safari.plist` `AllowRemoteAutomation` hint and, on the user's
+**Check status**, runs a short `safaridriver` probe (`GET /status` then `POST /session`) and reports
+`Disabled`, `Enabled` or `Unknown`. It never turns automation on, never runs `safaridriver --enable`,
+and a missing key or a failed handshake is never shown as off (`R-120`; `docs/ARCHITECTURE.md` RD-15).
+
 ---
 
 ## 3. Install flow (app side)

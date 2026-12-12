@@ -4,15 +4,15 @@
 |---|---|
 | Project | Anton-cu — local-only desktop-control service for AI agents on macOS |
 | Repo | `mbuckaway/anton-cu` |
-| Status | **Frozen register.** This document owns `R-01`..`R-115`. No implementation exists at this revision; every requirement is an obligation on the target, not a claim about a shipped binary. |
+| Status | **Frozen register.** This document owns `R-01`..`R-120`. No implementation exists at this revision; every requirement is an obligation on the target, not a claim about a shipped binary. |
 | Sources | `docs/source-inventory.md` (KimiCU 0.7.6 fact base, sha256 `47eef14f…13c`); `docs/PARITY.md` (the `RFR-n` register and 171-row cutover gate, pinned to `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`) |
 | Lens | macOS 14+, arm64, one local machine, no cloud; Rust workspace (`cu-core` / `cu-macos` / `cu-service`) plus a thin SwiftUI shell (`apps/AntonCU`) |
 
-**Companion documents.** `ARCHITECTURE.md` (RD-1..RD-14, planes, flows), `DESIGN.md` (the how), `PARITY.md` (`RFR-1`..`RFR-12`, matrices, divergences, blocking), `ANTON-CU-DESIGN-AND-FLOW.md` §14–§15 (flows and design requirements), `CI-AND-RELEASE.md` (gate and release), `docs/source-inventory.md` (evidence).
+**Companion documents.** `ARCHITECTURE.md` (RD-1..RD-15, planes, flows), `DESIGN.md` (the how), `PARITY.md` (`RFR-1`..`RFR-13`, matrices, divergences, blocking), `ANTON-CU-DESIGN-AND-FLOW.md` §14–§15 (flows and design requirements), `CI-AND-RELEASE.md` (gate and release), `docs/source-inventory.md` (evidence).
 
 **Precedence.** The source inventory wins for observed source behaviour. `ARCHITECTURE.md` wins for target design. `PARITY.md` wins for cutover status. This document wins for **what must be true** of the target and for the meaning of every `R-id`. A requirement that conflicts with a parity row is a finding, not an edit: file it against the owning document.
 
-**ID contract.** `R-01`..`R-09` posture and security · `R-10`..`R-19` service and control plane · `R-20`..`R-29` tools, schemas and results · `R-30`..`R-39` observation · `R-40`..`R-49` screenshots · `R-50`..`R-59` input · `R-60`..`R-69` recording · `R-70`..`R-79` permissions and onboarding · `R-80`..`R-89` UI routes · `R-90`..`R-99` presentation-shell contract · `R-100`..`R-109` update, distribution and install · `R-110`..`R-119` platform seam.
+**ID contract.** `R-01`..`R-09` posture and security · `R-10`..`R-19` service and control plane · `R-20`..`R-29` tools, schemas and results · `R-30`..`R-39` observation · `R-40`..`R-49` screenshots · `R-50`..`R-59` input · `R-60`..`R-69` recording · `R-70`..`R-79` permissions and onboarding · `R-80`..`R-89` UI routes · `R-90`..`R-99` presentation-shell contract · `R-100`..`R-109` update, distribution and install · `R-110`..`R-115` platform seam · `R-116`..`R-120` agent MCP configuration and Safari automation detection (RD-15).
 
 **Level vocabulary.** `L1` = system invariant binding every component; violation is a security or product defect. `L2` = service or wire contract binding the Rust service and every client. `L3` = surface behaviour binding one tool, route or platform implementation. All rows are mandatory; the level states the blast radius, not a priority.
 
@@ -134,7 +134,7 @@
 | R-71 | L2 | The permission waiter polls every 0.5 s for up to 240 s, fires each completion exactly once, and at timeout returns the **current values**, not an error. | `RFR-11`; `source-inventory.md:464-466` |
 | R-72 | L2 | The onboarding card docks beside System Settings, offers the drag-the-app hint, advances through "I've turned it on" → "Finish & apply", warns that Screen Recording may need a relaunch, and returns to the route that raised it. | `DESIGN.md` Q7; `RFR-11`; `source-inventory.md:486` |
 | R-73 | L2 | Desktop access is a persisted toggle: off refuses new desktop-driving requests with `desktop_access_denied` and lets an in-progress operation finish; the write is serialised under an exclusive lock, and `desktop-access.json` uses a versioned envelope per RD-14 (target divergence). | `ARCHITECTURE.md` §7.5; RD-4A, RD-14; `RFR-11`; `source-inventory.md:473-475` |
-| R-74 | L3 | Agent detection lists detected/none with per-agent rows and a copyable MCP stdio block; the per-agent connect switch is copy-only until a config-write contract exists (Q12) and never silently edits third-party configuration. | `DESIGN.md` Q12; `RFR-11`; `source-inventory.md:488` |
+| R-74 | L3 | Agent detection lists detected/none with per-agent rows and a copyable MCP stdio block; the per-agent connect switch is copy-only and never silently edits third-party configuration; the Dashboard `Use Safari MCP` toggle is the only writer (Q12, amended by RD-15). | `DESIGN.md` Q12; RD-15; `RFR-11`, `RFR-13`; `source-inventory.md:488` |
 | R-75 | L1 | TCC grants bind to code identity: a differently signed Anton-cu must re-prompt, must not inherit grants from the original or another signature, and must not assume a grant is present. | `ARCHITECTURE.md` §8.2; `RFR-12` (`up09`); `source-inventory.md:467` |
 | ~~R-76~~ | L2 | ~~Permission polling emits a user notification.~~ **Retired** — merged into R-71 (the waiter's completion contract is the observable); no id renumbered. | `source-inventory.md:464-466` |
 
@@ -177,7 +177,7 @@
 | R-107 | L1 | Rollback keeps the previous bundle and the recovery journal until the new version has served one successful session; a downgrade that cannot read the stored schema refuses rather than guessing or discarding data. | `ARCHITECTURE.md` §8.5; `DESIGN.md` §9.3; `RFR-12` |
 | R-108 | L2 | Install is drag-to-`/Applications` with first-launch bootstrap; uninstall removes the launch agent; there is **no state migration** from the original application and no original recording is imported. | `ARCHITECTURE.md` §8.2, §8.4; `DESIGN.md` §9.1; `RFR-12`; `source-inventory.md:432-438` |
 
-## 12. Platform seam and portability (R-110..R-119)
+## 12. Platform seam, portability, agent MCP configuration and Safari automation (R-110..R-120)
 
 | R-id | Level | Requirement | Trace |
 |---|---|---|---|
@@ -187,6 +187,11 @@
 | R-113 | L2 | Windows and Linux can implement the same six traits in their own crates without changing a core API; the seam is present in this phase even though those crates are owned elsewhere. | `ARCHITECTURE.md` §9.5; RD-1; `RFR-5` |
 | R-114 | L1 | Feature posture is explicit: `dev-allow-unsigned` is compiled out of release; `debug-tap` is off by default and release-gated; `test-platform` exists only in test builds. | `DESIGN.md` §3.5; `RFR-3`, `RFR-9` |
 | R-115 | L1 | Static containment gates fail the build on `TcpListener`, `TcpStream`, `UdpSocket`, `NWListener` or an HTTP-server dependency in `cu-core`, `cu-service` or `cu-macos`; `cargo deny` rejects network-server crates and telemetry dependencies. | `ARCHITECTURE.md` §7.2; RD-7; `RFR-1` |
+| R-116 | L2 | The Dashboard has a `Use Safari MCP` toggle, **off by default**; when on it configures a `safari-mcp` stdio entry (`command = /usr/bin/safaridriver`, `args = ["--mcp"]`) only for detected agents, and when off it removes only entries Anton-CU wrote. | `ARCHITECTURE.md` §6 Flow 6; `DESIGN.md` §6.4A; RD-15; `RFR-13` |
+| R-117 | L2 | Per-agent adapters write at **user scope**: Claude Code through its CLI (`claude mcp add --scope user safari-mcp -- /usr/bin/safaridriver --mcp`), Codex through `~/.codex/config.toml` (`toml_edit`, `[mcp_servers.safari-mcp]`), and Gemini through `~/.gemini/settings.json` (comment-preserving JSONC, no `type` field); every other agent stays copy-only. | `DESIGN.md` §6.4A; RD-15; `RFR-13` |
+| R-118 | L1 | Ownership is classified `absent` / `equivalent` / `conflict`; Anton-CU **never overwrites** a user's `safari-mcp` entry and refuses a conflict with a diff; each write is journalled at `~/Library/Application Support/AntonCU/agent-setup.json` with backup, atomic write, read-back verification and rollback; removal touches only an entry that still matches what Anton-CU wrote. | `DESIGN.md` §6.4A; RD-15; `RFR-13` |
+| R-119 | L1 | The user still enables Safari (Settings ▸ Advanced ▸ Show features for web developers; Settings ▸ Developer ▸ Allow remote automation); the UI names the pane and both label variants. Anton-CU never runs `safaridriver --enable` and never wraps, proxies, bundles or spawns Apple's Safari MCP server. | `ARCHITECTURE.md` §1.1 RD-15; `DESIGN.md` §6.4A; `RFR-13` |
+| R-120 | L2 | The Dashboard reports `Safari automation: Not verified / Checking… / Disabled / Enabled / Unknown`, defaulting to `Not verified` and kept separate from the `Use Safari MCP` toggle. The hint is the boolean `AllowRemoteAutomation` in `~/Library/WebDriver/com.apple.Safari.plist`; the authoritative state comes only from a **user-initiated** WebDriver probe (`/usr/bin/safaridriver -p 0`, `GET /status`, `POST /session` with `browserName: safari`), which never runs `safaridriver --enable`. A missing plist, a `false` hint, a timeout or a failed handshake is **never** rendered as "off". | `ARCHITECTURE.md` §1.1 RD-15, §6 Flow 6; `DESIGN.md` §6.4A; `RFR-13` |
 
 ---
 
@@ -194,9 +199,9 @@
 
 | Check | Result |
 |---|---|
-| Ids defined | 102 active (`R-01`..`R-115`, gaps at the retired rows and unused band slots) plus 2 retired rows |
+| Ids defined | 107 active (`R-01`..`R-120`, gaps at the retired rows and unused band slots) plus 2 retired rows |
 | Bands | 12, monotonic, each row in ascending order |
 | Retired | `R-47` → R-88; `R-76` → R-71; both struck through, no renumbering |
 | Trace coverage | Every active row cites at least one of `RFR-n`, an `ARCHITECTURE.md`/`DESIGN.md` section, or a `source-inventory.md` fact |
-| Orphan check | No active row lacks a `RFR`/design/inventory trace; `RFR-1`..`RFR-12` are defined only in `PARITY.md`; `RD-1`..`RD-14` only in `ARCHITECTURE.md` §1.1 |
+| Orphan check | No active row lacks a `RFR`/design/inventory trace; `RFR-1`..`RFR-13` are defined only in `PARITY.md`; `RD-1`..`RD-15` only in `ARCHITECTURE.md` §1.1 |
 | Task coverage | Every active row maps to at least one `RTnn` in `PROJECTPLAN.md` §5.7; the two retired rows are excluded by design |

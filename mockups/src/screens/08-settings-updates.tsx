@@ -17,9 +17,9 @@ export default function SettingsUpdates() {
     <Panel
       testId="settings-updates"
       wide
-      back={{ label: "Anton-cu", href: "#/01-panel-dashboard" }}
+      back={{ label: "Anton-CU", href: "#/01-panel-dashboard" }}
       title="Settings & About"
-      subtitle="Anton-cu 0.1.0-dev"
+      subtitle="Anton-CU 0.1.0-dev"
     >
       <div className="inline tiny muted" style={{ padding: "0 8px 2px" }}>
         <ProposalTag />
@@ -61,7 +61,7 @@ export default function SettingsUpdates() {
         <Card>
           <div className="card__body stack">
             <p className="tiny muted" style={{ margin: 0 }}>
-              Anton-cu never checks in the background. Downloads happen only when you ask.
+              Anton-CU never checks in the background. Downloads happen only when you ask.
             </p>
             <div className="inline" style={{ justifyContent: "space-between" }}>
               <div>

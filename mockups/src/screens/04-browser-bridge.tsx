@@ -17,6 +17,18 @@ export default function BrowserBridge() {
   const [state, setState] = useState<BridgeState>("not-installed");
   const [browser, setBrowser] = useState<BrowserChoice>("chrome");
   const [pinned, setPinned] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const copySafariSetup = () => {
+    const steps = [
+      "1. Safari ▸ Settings ▸ Advanced ▸ turn on Show features for web developers.",
+      "2. Safari ▸ Settings ▸ Developer ▸ turn on Allow remote automation and external agents.",
+      "3. Point your MCP client at /usr/bin/safaridriver --mcp (e.g. claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp).",
+    ].join("\n");
+    void navigator.clipboard?.writeText(steps);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
 
   const openAdvancedSettings = () => {
     document.getElementById("bridge-advanced")?.scrollIntoView({ block: "nearest" });
@@ -25,7 +37,7 @@ export default function BrowserBridge() {
   return (
     <Panel
       wide
-      back={{ label: "Anton-cu", href: "#/01-panel-dashboard" }}
+      back={{ label: "Anton-CU", href: "#/01-panel-dashboard" }}
       title="Browser bridge"
       subtitle="Optional. Loopback and authenticated."
       testId="browser-bridge"
@@ -119,6 +131,54 @@ export default function BrowserBridge() {
           <div className="tiny muted">
             The installer verifies SHA256SUMS and the release signature. No store, no CDN, no
             background auto-update.
+          </div>
+          <div data-testid="safari-support" style={{ marginTop: 4 }}>
+            <Card>
+              <div className="card__body stack">
+                <div className="inline" style={{ justifyContent: "space-between" }}>
+                  <div className="inline">
+                    <div className="row__icon" aria-hidden="true">
+                      <Icon name="browser" size={16} />
+                    </div>
+                    <div>
+                      <div className="row__title">Safari</div>
+                      <div className="row__sub">Apple&apos;s Safari MCP server</div>
+                    </div>
+                  </div>
+                  <Badge tone="warn">Setup required</Badge>
+                </div>
+                <div className="tiny muted">
+                  Safari 27+ is supported by Apple&apos;s Safari MCP server. Anton-CU does not wrap
+                  or bundle it — this is a pointer only.
+                </div>
+                <ol className="setup-steps" data-testid="safari-setup-steps">
+                  <li>
+                    In Safari, open <strong>Settings ▸ Advanced</strong> and turn on{" "}
+                    <strong>Show features for web developers</strong>.
+                  </li>
+                  <li>
+                    Open <strong>Settings ▸ Developer</strong> and turn on{" "}
+                    <strong>Allow remote automation and external agents</strong>.
+                  </li>
+                  <li>
+                    Point your MCP client at{" "}
+                    <code className="mono">/usr/bin/safaridriver --mcp</code> (e.g.{" "}
+                    <code className="mono">
+                      claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp
+                    </code>
+                    ).
+                  </li>
+                </ol>
+                <div className="tiny muted">
+                  Runs in an isolated automation window. It does not access your logged-in tabs,
+                  saved passwords, or normal-session cookies.
+                </div>
+                <Button size="sm" data-testid="copy-safari-setup" onClick={copySafariSetup}>
+                  <Icon name="copy" size={12} />
+                  {copied ? "Copied" : "Copy setup steps"}
+                </Button>
+              </div>
+            </Card>
           </div>
         </div>
       ) : null}

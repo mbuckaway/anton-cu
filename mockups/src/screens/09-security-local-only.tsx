@@ -23,7 +23,7 @@ export default function SecurityLocalOnly() {
     <Panel
       testId="security-local-only"
       wide
-      back={{ label: "Anton-cu", href: "#/01-panel-dashboard" }}
+      back={{ label: "Anton-CU", href: "#/01-panel-dashboard" }}
       title="Security & privacy"
       subtitle="Local only by design."
     >
