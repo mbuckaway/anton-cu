@@ -414,7 +414,8 @@ owned by the user, or group/world-writable) → refuse the write and report; no 
 **Q12 amendment.** The per-agent connect switches remain copy-only; this toggle is the only writer.
 Anton-CU never wraps, spawns, proxies or bundles Apple's Safari MCP server and never runs
 `safaridriver --enable`. The user still enables Settings ▸ Advanced ▸ Show features for web developers
-and Settings ▸ Developer ▸ Allow remote automation.
+and Settings ▸ Developer ▸ **Allow remote automation and external agents** (older builds label it
+"Allow remote automation"). The verified enable path is below: write the plist, then relaunch Safari.
 
 **Detecting Safari automation (`mcp.safari.check`; R-120).** There is no read-only API that reports
 whether Safari's **Allow remote automation** is on: `safaridriver --diagnose` only raises log verbosity,
@@ -422,10 +423,19 @@ whether Safari's **Allow remote automation** is on: `safaridriver --diagnose` on
 public state accessor, and Safari's container preferences are TCC-gated. The Dashboard therefore shows
 a status it can prove, not a guess.
 
-*Hint — never conclusive.* `~/Library/WebDriver/com.apple.Safari.plist`, boolean key
-`AllowRemoteAutomation`. `true` is a positive hint. The key missing or `false` is **not** evidence that
-automation is off: the file is also `--enable`'s authorisation cache, and the Safari 27 checkbox may not
-write it. A missing plist is never rendered as "off".
+*Hint — never conclusive for "off".* `~/Library/WebDriver/com.apple.Safari.plist`, boolean key
+`AllowRemoteAutomation`. `true` is a positive hint — and, verified 2026-12-12 on Safari 27.2.1 /
+macOS 27.2.1, writing it **does** enable the setting: write the key, quit Safari fully (Cmd+Q), reopen
+it, and the `POST /session` probe returns a session id; `safaridriver --enable` is not needed. The key
+missing or `false` is **not** evidence that automation is off: the file is also `--enable`'s
+authorisation cache, and the Safari 27 checkbox may not write it. A missing plist is never rendered as
+"off".
+
+*Who writes the plist.* `~/Library/WebDriver` is a protected/TCC location: a normal non-user process
+gets `EPERM` even on `mkdir`/`touch`, while the user's own shell can write it. The helper
+`scripts/enable-safari-mcp.sh` is therefore **user-run**, not invoked by Anton-CU: it backs the plist up,
+warns when Safari is running, writes the key, probes, and restores on `disable`; it never runs
+`safaridriver --enable` and never uses `sudo` (`docs/runbooks/safari-automation.md`).
 
 *Authoritative probe — user-initiated only.* `mcp.safari.check` runs the probe service-side:
 
@@ -433,8 +443,10 @@ write it. A missing plist is never rendered as "off".
 2. poll `GET /status` for up to about 3 s until the driver answers;
 3. `POST /session` with `{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}`;
 4. classify: 2xx with a session id → `Enabled`; non-2xx with `value.error == "session not created"` and a
-   `value.message` matching `/Allow remote automation/i` → `Disabled`; timeout, spawn failure or any
-   other answer → `Unknown`;
+   `value.message` matching `/Allow remote automation/i` → `Disabled`; a timeout (a running Safari can
+   accept the request and then time out after ~30 s, `requesting new automation session` →
+   `The session timed out while connecting to a Safari instance`), spawn failure or any other answer →
+   `Unknown` — never `Disabled`;
 5. clean up: `DELETE /session/{id}` on the enabled path, then terminate the driver process.
 
 `GET /status` alone is not a detector: it answers `ready` even when automation is off, which is why the

@@ -24,6 +24,7 @@ export default function BrowserBridge() {
       "1. Safari ▸ Settings ▸ Advanced ▸ turn on Show features for web developers.",
       "2. Safari ▸ Settings ▸ Developer ▸ turn on Allow remote automation and external agents.",
       "3. Point your MCP client at /usr/bin/safaridriver --mcp (e.g. claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp).",
+      "4. Quit Safari fully (Cmd+Q) and reopen it once after enabling.",
     ].join("\n");
     void navigator.clipboard?.writeText(steps);
     setCopied(true);
@@ -167,6 +168,9 @@ export default function BrowserBridge() {
                       claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp
                     </code>
                     ).
+                  </li>
+                  <li>
+                    Quit Safari fully (<strong>Cmd+Q</strong>) and reopen it once after enabling.
                   </li>
                 </ol>
                 <div className="tiny muted">

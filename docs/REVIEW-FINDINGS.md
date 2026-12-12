@@ -48,6 +48,27 @@ sets; representative dispositions (full detail in the cited files):
   TCC-gated), so the line is a `~/Library/WebDriver/com.apple.Safari.plist` hint plus a user-initiated
   `POST /session` probe; a missing hint or a failed handshake is never rendered as "off". UI registry
   regenerated (9 screens / 90 controls).
+- **Safari automation recipe — verified** (2026-12-12, Safari 27.2.1 / macOS 27.2.1): writing
+  `AllowRemoteAutomation = true` into `~/Library/WebDriver/com.apple.Safari.plist` **does** enable the
+  setting; the sequence that works is write the plist, then quit Safari fully (Cmd+Q) and reopen it,
+  after which the WebDriver probe (`safaridriver -p <port>` + `POST /session`) returns a session id
+  (`probe: ENABLED (session C065A7D1-…)`); `safaridriver --enable` was not needed. Safari 27.2 labels
+  the checkbox **Allow remote automation and external agents**. A *running* Safari can accept the
+  request and then time out after ~30 s (`The session timed out while connecting to a Safari
+  instance`), which is `Unknown`, not "not enabled" — which is why `scripts/enable-safari-mcp.sh` now
+  distinguishes `TIMED OUT / UNKNOWN` (HTTP `000` / curl `28`) from the literal
+  `Allow remote automation` gate message. `~/Library/WebDriver` is a protected/TCC location, so the
+  helper is user-run. Recorded in `R-120`, RD-15, `DESIGN.md` §6.4A, the `UI-CONTRACT` route-04 card
+  (now four steps) and the new `docs/runbooks/safari-automation.md`; the registry counts are unchanged
+  (9 screens / 90 controls).
+- **Safari helper — Kimi Code config option** (2026-12-12): `scripts/enable-safari-mcp.sh` gained a
+  `kimi` / `kimi-remove` action and a `--kimi` flag (with `enable` / `all` / `disable`) that add or
+  remove the `safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) in Kimi Code's
+  `~/.kimi-code/mcp.json` — which Kimi Code reads at startup, so a new session is needed. The helper
+  merges into `mcpServers` and preserves other servers, backs the file up, writes atomically, keeps
+  mode `0600`, and refuses (rather than overwrites) a `safari-mcp` entry with different values.
+  Tested against a temporary `mcp.json` (add, idempotent re-add, conflict refusal, remove);
+  `KIMI_MCP_FILE` overrides the path for tests.
 
 ### Resolved via AskUserQuestion
 

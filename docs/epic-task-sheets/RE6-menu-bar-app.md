@@ -306,9 +306,12 @@ retry or pick is disabled/display-only. The only permitted status source is a lo
 exists; otherwise the route renders `not-installed` (see §12 RE6-O4).
 
 The Safari setup card (`safari-support`, `safari-setup-steps`, `copy-safari-setup`) is display-only
-and informational: it points at Apple's `safaridriver --mcp` (Safari 27+) and installs nothing.
-Anton-cu does not wrap, proxy, or bundle Apple's Safari MCP server; only the copy control touches
-the clipboard.
+and informational: it points at Apple's `safaridriver --mcp` (Safari 27+) and installs nothing. Its
+four steps are: turn on Settings ▸ Advanced ▸ Show features for web developers; turn on Settings ▸
+Developer ▸ Allow remote automation and external agents; point the MCP client at
+`/usr/bin/safaridriver --mcp`; quit Safari fully (Cmd+Q) and reopen it once after enabling. The
+step count does not change the control count (17 tasks / 90 controls). Anton-cu does not wrap, proxy,
+or bundle Apple's Safari MCP server; only the copy control touches the clipboard.
 
 **Dev-steps.**
 
@@ -594,6 +597,15 @@ never "off"), then on user action spawn `/usr/bin/safaridriver -p 0`, poll `GET 
 `DELETE /session/{id}` and terminate the driver. States: `Not verified`, `Checking…`, `Disabled`,
 `Enabled`, `Unknown`.
 
+**Verified enable recipe.** The plist write is the enable path, and Safari must be relaunched once:
+write `AllowRemoteAutomation = true`, quit Safari fully (Cmd+Q), reopen it, then probe — verified
+2026-12-12 on Safari 27.2.1 / macOS 27.2.1 (`probe: ENABLED (session C065A7D1-…)`), with
+`safaridriver --enable` not needed. Safari 27.2 labels the setting **Allow remote automation and
+external agents** (older builds: "Allow remote automation"). `~/Library/WebDriver` is TCC-protected,
+so the helper `scripts/enable-safari-mcp.sh` is user-run, not invoked by Anton-CU. A running Safari can
+accept `POST /session` and then time out after ~30 s — that is `Unknown`, never `Disabled`
+(`docs/runbooks/safari-automation.md`).
+
 **Dev-steps.**
 
 - **Red:** `safari_automation::hint_and_probe` plus the `ui01` snapshot assertion: a missing plist renders
@@ -607,11 +619,14 @@ never "off"), then on user action spawn `/usr/bin/safaridriver -p 0`, poll `GET 
 **Acceptance.**
 
 1. `safari_automation::hint_and_probe` is red first and green.
-2. A missing plist or a `false` hint renders `Not verified`, never "off"; a timeout renders `Unknown`.
-3. The enabled path deletes the session and always terminates the driver; the disabled path is side-effect
+2. A missing plist or a `false` hint renders `Not verified`, never "off"; a timeout renders `Unknown`,
+   never `Disabled`.
+3. The verified enable recipe is reflected in the UI copy and the runbook: write the plist key, quit
+   Safari fully (Cmd+Q), reopen it; `safaridriver --enable` is not needed.
+4. The enabled path deletes the session and always terminates the driver; the disabled path is side-effect
    free; `--enable` appears nowhere and no Safari container preference is read.
-4. The status is independent of the `Use Safari MCP` toggle.
-5. The `ui01` snapshot is green for `safari-automation-status` and `check-safari-automation`.
+5. The status is independent of the `Use Safari MCP` toggle.
+6. The `ui01` snapshot is green for `safari-automation-status` and `check-safari-automation`.
 
 **RFR-trace.** `RFR-13`; requirement `R-120`; `RD-15`; `RFR-11` for the two frozen ids.
 

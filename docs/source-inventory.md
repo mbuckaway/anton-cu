@@ -635,12 +635,12 @@ in-scope seam is the `Browser bridge` panel route, restated in [Exclusions](#exc
 
 | Element | Evidence | Contract |
 |---|---|---|
-| Route identity | `mockups/src/screens/registry.ts:74-81`; `mockups/src/screens/04-browser-bridge.tsx:38-43` | slug `04-browser-bridge`, testId `browser-bridge`, title "Browser bridge" |
-| States | `mockups/src/screens/04-browser-bridge.tsx:13-14,57-95` | `not-installed` / `verifying` / `connected` / `failed`, with test ids `bridge-state-*` |
-| Not-installed | `mockups/src/screens/04-browser-bridge.tsx:97-182` | browser picker; install action; display-only Safari setup card (pointer to Apple's Safari MCP server, not an install); copy states checksum/signature verification and no store, CDN, or auto-update |
-| Connected / advanced | `mockups/src/screens/04-browser-bridge.tsx:246-302,349-379` | extension / local service / authentication rows; read-only `ws://127.0.0.1:10086/ws`; loopback-only help |
-| Security line | `mockups/src/screens/04-browser-bridge.tsx:382` | "Loopback only · Per-install token · No cloud side panel" |
-| Scope boundary | `mockups/src/screens/04-browser-bridge.tsx:16-35` | Static component: no install, no status poll, no WebSocket, no network call — layout, state machine, copy, and test ids only |
+| Route identity | `mockups/src/screens/registry.ts:74-81`; `mockups/src/screens/04-browser-bridge.tsx:39-44` | slug `04-browser-bridge`, testId `browser-bridge`, title "Browser bridge" |
+| States | `mockups/src/screens/04-browser-bridge.tsx:13-14,57-99` | `not-installed` / `verifying` / `connected` / `failed`, with test ids `bridge-state-*` |
+| Not-installed | `mockups/src/screens/04-browser-bridge.tsx:101-186` | browser picker; install action; display-only Safari setup card (four steps; pointer to Apple's Safari MCP server, not an install); copy states checksum/signature verification and no store, CDN, or auto-update |
+| Connected / advanced | `mockups/src/screens/04-browser-bridge.tsx:250-306,353-383` | extension / local service / authentication rows; read-only `ws://127.0.0.1:10086/ws`; loopback-only help |
+| Security line | `mockups/src/screens/04-browser-bridge.tsx:386` | "Loopback only · Per-install token · No cloud side panel" |
+| Scope boundary | `mockups/src/screens/04-browser-bridge.tsx:16-36` | Static component: no install, no status poll, no WebSocket, no network call — layout, state machine, copy, and test ids only |
 
 Loopback constraint (in scope as an architectural rule, not a feature): no listener beyond loopback;
 the only egress is a user-initiated, verified release download; no hidden background network
@@ -778,10 +778,10 @@ The port inherits the `04-browser-bridge` panel route (title "Browser bridge", t
 `browser-bridge`) and its dashboard row, layout, four-state machine, copy, and test ids — nothing
 behind the buttons. The route is **presentation only** and loopback-only in its contract:
 
-- route identity and states: `mockups/src/screens/registry.ts:74-100`; `mockups/src/screens/04-browser-bridge.tsx:13-14,57-95`;
+- route identity and states: `mockups/src/screens/registry.ts:74-100`; `mockups/src/screens/04-browser-bridge.tsx:13-14,57-99`;
 - dashboard rows: `mockups/src/screens/01-panel-dashboard.tsx:92-109` (Browser bridge) and `111-156` (the `Use Safari MCP` row, its status line and the independent `Safari automation` line, RD-15; R-120);
-- advanced section shows `ws://127.0.0.1:10086/ws`, with "Loopback only. Authentication is required; there is no wildcard-bind option." (`mockups/src/screens/04-browser-bridge.tsx:373-375`);
-- the mockup performs no install, poll, WebSocket, or network call (`mockups/src/screens/04-browser-bridge.tsx:16-35`);
+- advanced section shows `ws://127.0.0.1:10086/ws`, with "Loopback only. Authentication is required; there is no wildcard-bind option." (`mockups/src/screens/04-browser-bridge.tsx:377-379`);
+- the mockup performs no install, poll, WebSocket, or network call (`mockups/src/screens/04-browser-bridge.tsx:16-36`);
 - loopback-only, authenticated, user-initiated egress is a design constraint, not a feature of this route (`docs/ANTON-CU-DESIGN-AND-FLOW.md:26-38,617-618`).
 
 **Counts:** 47 telemetry surfaces (T1–T22, D1–D10, E1–E11, G1–G4) and 56 browser-bridge surfaces

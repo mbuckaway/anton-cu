@@ -95,7 +95,10 @@ The plan deliverables — the specification this port is executed from:
   design cites.
 - [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) — the review findings and their dispositions.
 - [`docs/runbooks/`](docs/runbooks/) — local development, permissions/TCC, protocol compatibility,
-  and release signing.
+  Safari automation, and release signing.
+- [`docs/runbooks/safari-automation.md`](docs/runbooks/safari-automation.md) — the verified Safari
+  remote-automation recipe (write `AllowRemoteAutomation`, quit and reopen Safari, probe) and the
+  `scripts/enable-safari-mcp.sh` helper, including its Kimi Code `mcp.json` option.
 - [`docs/spikes/`](docs/spikes/) — the Phase-0 capability probes and their evidence.
 - [`docs/epic-task-sheets/`](docs/epic-task-sheets/) — one execution-ready sheet per epic.
 - [`docs/execution-prompts/`](docs/execution-prompts/) — the paired agent prompt for each sheet.
@@ -103,12 +106,18 @@ The plan deliverables — the specification this port is executed from:
 ## Repository layout
 
 ```
-docs/        Anton-cu design, original-system analysis, REA findings, runbook
+docs/        Anton-cu design, original-system analysis, REA findings, runbooks
 mockups/     React + TypeScript UI mockups and review screenshots
 telemetry/   telemetry finding — summary, protocol, sender evidence
 artifacts/   protocol schema, tool schema, key-function address map
-scripts/     env, decompile, and mockup-capture helpers
+scripts/     env, decompile, mockup-capture, doc-gate and Safari-automation helpers
 ```
+
+`scripts/enable-safari-mcp.sh` is a user-run helper, not part of Anton-CU: it writes the Safari
+`AllowRemoteAutomation` plist key, probes a WebDriver session, and restores the backup on `disable`;
+with `kimi` / `kimi-remove` (or `--kimi` alongside `enable`/`all`/`disable`) it also adds or removes
+the `safari-mcp` entry in Kimi Code's `~/.kimi-code/mcp.json`, preserving other `mcpServers`
+(see [`docs/runbooks/safari-automation.md`](docs/runbooks/safari-automation.md)).
 
 The raw reverse-engineering evidence (pseudocode dumps, symbol dumps, Ghidra outputs and
 notes) lives under `docs/re/` and is **local-only** — it is intentionally not published.

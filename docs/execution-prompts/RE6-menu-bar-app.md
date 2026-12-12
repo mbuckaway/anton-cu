@@ -122,7 +122,9 @@ lines with no tool or observation logic.
 7. **`RT65` — Browser bridge route, presentation only** (`ui04_browser_bridge_presentation_only`;
    `R-85`). Acceptance: 17 route-04 controls, including the display-only Safari setup card
    (`safari-support`, `safari-setup-steps`, `copy-safari-setup`) that points at Apple's
-   `safaridriver --mcp` and is not wrapped by Anton-cu; a static test proves no install, poll,
+   `safaridriver --mcp` and is not wrapped by Anton-cu; the card has four steps (developer features,
+   **Allow remote automation and external agents**, the `--mcp` client entry, then quit Safari fully
+   with Cmd+Q and reopen it once after enabling); a static test proves no install, poll,
    WebSocket or network call; the status source is a local file if one exists, else `not-installed`.
 8. **`RT66` — Proposal routes** (`ui08_settings_updates`, `ui09_security_local_only`; `R-89`).
    Acceptance: the six update states render; the security screen is read-only and cites no live network
@@ -149,9 +151,13 @@ lines with no tool or observation logic.
     `R-118`, `R-119`). Acceptance: a read-back mismatch rolls back; a conflict leaves the user file
     untouched; the journal is 0600 with no secrets.
 17. **`RT113` — Safari automation detection** (`safari_automation::hint_and_probe`, `mcp.safari.check`,
-    the two `ui01` automation ids; `R-120`). Acceptance: a missing plist renders `Not verified`, never
-    "off"; a timeout renders `Unknown`; the probe deletes the session, always terminates the driver and
-    never runs `safaridriver --enable`; the status is independent of the toggle.
+    the two `ui01` automation ids; `R-120`). Acceptance: the verified enable recipe is followed and
+    reflected in the UI copy — write `AllowRemoteAutomation = true` in
+    `~/Library/WebDriver/com.apple.Safari.plist`, then quit Safari fully (Cmd+Q) and reopen it once,
+    with `safaridriver --enable` not needed (`docs/runbooks/safari-automation.md`); a missing plist
+    renders `Not verified`, never "off"; a timeout renders `Unknown`, never `Disabled` (a running
+    Safari can accept the request and stall ~30 s); the probe deletes the session, always terminates
+    the driver and never runs `safaridriver --enable`; the status is independent of the toggle.
 
 **Epic exit.** Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6): nine route snapshot tests green; every
 frozen test id an accessibility identifier; one accessory app with one status item, no Dock icon, no
