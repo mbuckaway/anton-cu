@@ -24,6 +24,7 @@ export default function AgentConnections() {
   const [claudeOn, setClaudeOn] = useState(true);
   const [codexOn, setCodexOn] = useState(false);
   const [geminiOn, setGeminiOn] = useState(false);
+  const [kimiOn, setKimiOn] = useState(false);
   const [copied, setCopied] = useState<CopyTarget | null>(null);
 
   const copy = async (text: string, target: "command" | "json") => {
@@ -113,6 +114,19 @@ export default function AgentConnections() {
               onToggle={() => setGeminiOn((value) => !value)}
               testId="gemini"
             />
+            <AgentRow
+              name="Kimi Code"
+              initials="KM"
+              tone="kimi"
+              detail={
+                kimiOn
+                  ? "Enabled. Start a new session to use it."
+                  : "Installed on this Mac — ~/.kimi-code/mcp.json"
+              }
+              connected={kimiOn}
+              onToggle={() => setKimiOn((value) => !value)}
+              testId="kimi"
+            />
             <div className="row" data-testid="agent-other">
               <div className="agent-logo agent-logo--other" aria-hidden="true">
                 AG
@@ -191,7 +205,27 @@ Args: mcp -s user --surface codex`}</CodeBlock>
               </div>
             ) : null}
             <div className="tiny muted">
-              The MCP front-end talks to the local service over XPC. Nothing leaves this Mac.
+              The MCP front-end talks to the local service over the authenticated local socket. Nothing
+              leaves this Mac.
+            </div>
+          </div>
+        </Card>
+      </Section>
+
+      <Section title="Kimi Code">
+        <Card>
+          <div className="card__body stack">
+            <div className="row__sub" style={{ margin: 0 }}>
+              Kimi Code reads its user-level config at session start. Anton-CU merges one entry into
+              the existing <span className="mono">mcpServers</span> object and leaves every other
+              server untouched.
+            </div>
+            <CodeBlock>{`~/.kimi-code/mcp.json
+{ "mcpServers": { "safari-mcp": { "command": "/usr/bin/safaridriver", "args": ["--mcp"] } } }`}</CodeBlock>
+            <div className="tiny muted">
+              No <span className="mono">type</span> and no <span className="mono">transport</span>:
+              Kimi infers stdio from <span className="mono">command</span>. Start a new Kimi session,
+              or restart it, after the entry is written.
             </div>
           </div>
         </Card>

@@ -73,11 +73,13 @@ Enable it in Safari — four steps, verified 2026-12-12 on Safari 27.2.1 / macOS
    fresh Safari process; a running Safari can accept the WebDriver request and then time out after
    ~30 s, which reads as "not enabled" when it is only stale.
 
-The write can be done for the user by the user-run helper `scripts/enable-safari-mcp.sh`
-(`enable` writes `AllowRemoteAutomation = true` into `~/Library/WebDriver/com.apple.Safari.plist` and
-probes; `test` probes only; `status` reads only; `disable` restores the backup). Writing the plist
-**does** enable the setting, and `safaridriver --enable` is not needed. `~/Library/WebDriver` is a
-protected/TCC location, so the helper must be run from the user's own shell; it never uses `sudo`.
+The write is performed by the Anton-CU service itself (`mcp.safari.enable`, RD-16); the user-run helper
+`scripts/enable-safari-mcp.sh` remains the manual fallback (`enable` writes
+`AllowRemoteAutomation = true` into `~/Library/WebDriver/com.apple.Safari.plist` and probes; `test`
+probes only; `status` reads only; `disable` restores the backup). Writing the plist **does** enable the
+setting, and `safaridriver --enable` is not needed. `~/Library/WebDriver` is gated by TCC
+`kTCCServiceSystemPolicyAllFiles`, so the service needs Full Disk Access and the helper must be run from
+a shell that already has it; neither ever uses `sudo` or escalates.
 Full procedure: `docs/runbooks/safari-automation.md`.
 
 To register that server with **Kimi Code**, the same helper writes the entry into
@@ -99,19 +101,19 @@ session slot, so do not probe while a Selenium/WebDriver session is active.
 
 Anton-CU can pre-configure the agents it detects: the Dashboard's **Use Safari MCP** toggle (off by
 default) writes a `safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) into the user-scope config
-of Claude Code (its CLI), Codex (`~/.codex/config.toml`) and Gemini (`~/.gemini/settings.json`). It
-classifies an existing entry as absent / equivalent / conflict, never overwrites a user's entry, and
-journals, backs up, reads back and rolls back every write (RD-15; Q12). The user still enables the
-Safari setting above; Anton-CU never runs `safaridriver --enable`, and it does **not** wrap, spawn,
-proxy or bundle Apple's Safari MCP server.
+of Claude Code (its CLI), Codex (`~/.codex/config.toml`), Gemini (`~/.gemini/settings.json`) and Kimi
+Code (`$KIMI_CODE_HOME/mcp.json` or `~/.kimi-code/mcp.json`, plain JSON, no `type`). It classifies an
+existing entry as absent / equivalent / conflict, never overwrites a user's entry, and journals, backs
+up, reads back and rolls back every write (RD-15; Q12). The same toggle turns the Safari setting on
+through the service, under Full Disk Access (RD-16); Anton-CU never runs `safaridriver --enable`, and
+it does **not** wrap, spawn, proxy or bundle Apple's Safari MCP server.
 
-Anton-CU can also report whether that setting is on. The Dashboard's **Safari automation** line reads
-the `~/Library/WebDriver/com.apple.Safari.plist` `AllowRemoteAutomation` hint and, on the user's
-**Check status**, runs a short `safaridriver` probe (`GET /status` then `POST /session`) and reports
-`Disabled`, `Enabled` or `Unknown`. A timeout (a running Safari can stall ~30 s after accepting the
-request) is `Unknown`, never `Disabled`. It never turns automation on, never runs
-`safaridriver --enable`, and a missing key or a failed handshake is never shown as off (`R-120`;
-`docs/ARCHITECTURE.md` RD-15).
+Anton-CU also reports whether that setting is on. The Dashboard's **Safari automation** line runs a
+short `safaridriver` probe (`GET /status` then `POST /session`) on the user's **Check status** and
+reports `Disabled`, `Enabled` or `Unknown`. A timeout (a running Safari can stall ~30 s after accepting
+the request) is `Unknown`, never `Disabled`. A missing key is `Not verified`, never "off". After a
+write, the panel asks the user to restart Safari and does not probe until it has; it never runs
+`safaridriver --enable` (`R-120`, `R-121`; `docs/ARCHITECTURE.md` RD-15, RD-16).
 
 ---
 

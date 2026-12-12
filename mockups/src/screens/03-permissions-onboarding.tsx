@@ -66,10 +66,19 @@ export default function PermissionsOnboarding() {
                 status={<Badge tone="warn">Needs action</Badge>}
                 testId="onboarding-permission-screen-recording"
               />
+              <StatusRow
+                icon="lock"
+                title="Full Disk Access"
+                subtitle="Only needed to turn on Safari automation"
+                status={<Badge tone="neutral">Optional</Badge>}
+                testId="onboarding-permission-full-disk-access"
+              />
             </Card>
 
             <p className="tiny muted" style={{ margin: "8px 2px 0" }}>
-              Turning on Screen Recording may require relaunching Anton-CU.
+              Turning on Screen Recording may require relaunching Anton-CU. Full Disk Access cannot be
+              prompted: add Anton-CU in System Settings ▸ Privacy &amp; Security ▸ Full Disk Access,
+              and it is only needed for Safari automation.
             </p>
 
             <div className="inline" style={{ gap: 8, marginTop: 14, alignItems: "flex-end" }}>

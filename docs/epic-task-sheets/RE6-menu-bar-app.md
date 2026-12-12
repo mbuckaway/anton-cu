@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE6` — Menu-bar app and onboarding | 6 | `M6` | L (17 tasks, `RT59`–`RT68`, `RT107`–`RT113`) | `tech-lead-ui` (epic owner); writers `tdd-swift-writer` (the Swift shell writer) and `tdd-rust-writer` (the agent MCP configuration adapters) | Not started — plan of record; `apps/AntonCU` does not exist in this revision | `topic/re6-menu-bar-app` | `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phase 6, §4 RE6 (`RT59`–`RT68`, `RT107`–`RT113`), §5.1–§5.2, §5.6–§5.7, §6, §7.3–§7.4; `docs/PARITY.md` §9 + Gate summary + Divergences + Unverified register; `docs/ARCHITECTURE.md` RD-1, RD-3, RD-4A, RD-10, RD-11, RD-15, §4.3, §6 Flow 5–6; `docs/DESIGN.md` Q7, Q11, Q12, §3.4, §4.2, §6.4–§6.6, §8.1–§8.3; `docs/UI-CONTRACT.md`; `mockups/README.md`; `docs/CI-AND-RELEASE.md` §3.1, §4.1–§4.5, §11 (O-5, O-10, O-12); `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5; `docs/runbooks/permissions-and-tcc.md` |
+| `RE6` — Menu-bar app and onboarding | 6 | `M6` | L (19 tasks, `RT59`–`RT68`, `RT107`–`RT115`) | `tech-lead-ui` (epic owner); writers `tdd-swift-writer` (the Swift shell writer) and `tdd-rust-writer` (the agent MCP configuration adapters) | Not started — plan of record; `apps/AntonCU` does not exist in this revision | `topic/re6-menu-bar-app` | `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phase 6, §4 RE6 (`RT59`–`RT68`, `RT107`–`RT115`), §5.1–§5.2, §5.6–§5.7, §6, §7.3–§7.4; `docs/PARITY.md` §9 + Gate summary + Divergences + Unverified register; `docs/ARCHITECTURE.md` RD-1, RD-3, RD-4A, RD-10, RD-11, RD-15, RD-16, §4.3, §6 Flow 5–6; `docs/DESIGN.md` Q7, Q11, Q12, §3.4, §4.2, §6.4–§6.6, §8.1–§8.3; `docs/UI-CONTRACT.md`; `mockups/README.md`; `docs/CI-AND-RELEASE.md` §3.1, §4.1–§4.5, §11 (O-5, O-10, O-12); `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5; `docs/runbooks/permissions-and-tcc.md`, `docs/runbooks/safari-automation.md` |
 
 ---
 
@@ -52,9 +52,10 @@ prefix in the PR — never the component names.
   additive entry control, and then only additively (`docs/UI-CONTRACT.md` §7).
 - No pixel goldens and no third-party snapshot library (see §4).
 
-**Addendum.** `RT107`–`RT113` are appended after `RT68` for the `Use Safari MCP` agent-configuration
-writer and Safari automation detection (`RD-15`, `RFR-13`, `R-120`); the original ten tasks `RT59`–`RT68`
-are unchanged and no existing id was renumbered.
+**Addendum.** `RT107`–`RT115` are appended after `RT68` for the `Use Safari MCP` agent-configuration
+writer, the added Kimi Code signal, and the Safari automation write and probe (`RD-15`, `RD-16`,
+`RFR-13`, `R-120`, `R-121`); the original ten tasks `RT59`–`RT68` are unchanged and no existing id was
+renumbered. Detection itself is ported from the source, not appended as a new mechanism.
 
 ## 2 Prerequisites & entry criteria
 
@@ -73,7 +74,7 @@ True before the first task starts:
 3. **Spike 02 passed** (`docs/spikes/02-ui-shell-boundary.md`): `MenuBarExtra` (`menuBarExtraStyle
    (.window)`), the `Settings` scene and the `@main App` shape type-check at macOS 14.0 on Swift 6.4.2.
 4. **The UI registry is frozen and in sync**: `mockups/src/screens/registry.ts` is the source of truth;
-   `docs/ui-control-registry.json` is generated (`version: 1`, nine screens, 90 controls at this
+   `docs/ui-control-registry.json` is generated (`version: 1`, nine screens, 101 controls at this
    revision) and `node scripts/gen-ui-registry.mjs --check` exits 0.
 5. **The oracle pin holds**: `docs/PARITY.md` revision `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`
    and the UI contract are the evidence set; no fixture from the source binary is claimed (the source
@@ -95,7 +96,7 @@ True before the first task starts:
 ## 3 Task breakdown
 
 All ten shell tasks are Swift (`[PORT]`, one `[TEST]`) and trace to `RFR-11`; the seven appended agent
-MCP configuration and Safari automation tasks (`RT107`–`RT113`) are Rust service work plus the four
+MCP configuration and Safari automation tasks (`RT107`–`RT115`) are Rust service work plus the four
 dashboard controls, and trace to `RFR-13`. Each task commits its named failing test first in `apps/AntonCU/Tests/AntonCUTests/`
 (or `crates/*/tests/` for the Rust tasks), then makes it pass, then refactors, then runs the §7 gate.
 
@@ -175,19 +176,21 @@ requirements `R-80`, `R-81`, `R-87`, `R-92`; closes `U-46` with the fixture.
 
 ### RT61 — Dashboard route [PORT]
 
-**Build.** `Panel/DashboardView.swift` with exactly the fourteen registered controls of
+**Build.** `Panel/DashboardView.swift` with exactly the nineteen registered controls of
 `docs/UI-CONTRACT.md` §4.1: `panel-dashboard`, `security-line`, `toggle-computer-apps`,
 `toggle-browser-connection`, `toggle-safari-mcp`, `safari-mcp-status`, `safari-automation-status`,
 `check-safari-automation`, `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`,
-`grant-permissions`, `open-settings`, `check-updates` (the two Safari MCP ids bind in `RT111`, the two
-automation ids in `RT113`). Rows: Computer apps, Browser bridge, the `Use Safari MCP` toggle with its
-status line, the independent `Safari automation` line, three detected agents, a permissions-required
-row, version/update footer. `status.get` is requested on panel open and after an action.
+`toggle-agent-kimi`, `restart-safari-dialog`, `check-safari-restart`, `dismiss-restart-safari`,
+`open-safari`, `grant-permissions`, `open-settings`, `check-updates` (the two Safari MCP ids bind in
+`RT111`, the two automation ids in `RT113`, the Kimi switch in `RT114`, and the four dialog ids in
+`RT115`). Rows: Computer apps, Browser bridge, the `Use Safari MCP` toggle with its status line, the
+independent `Safari automation` line, four detected agents, a permissions-required row, version/update
+footer. `status.get` is requested on panel open and after an action.
 
 **Dev-steps.**
 
-- **Red:** `DashboardRouteTests` (`ui01_panel_dashboard`): fourteen controls with the frozen a11y ids; the
-  security line reads "Local only — nothing leaves this Mac."; three agent rows render from the fake
+- **Red:** `DashboardRouteTests` (`ui01_panel_dashboard`): nineteen controls with the frozen a11y ids; the
+  security line reads "Local only — nothing leaves this Mac."; four agent rows render from the fake
   status; `status.get` is issued once on open and once after an action, and zero times while hidden.
 - **Green:** the view and its view model, fed only by `status.get`.
 - **Refactor:** row and switch components are shared with `RT62`/`RT64` by control id, not by copy.
@@ -206,16 +209,17 @@ row, version/update footer. `status.get` is requested on panel open and after an
 
 ### RT62 — Computer apps route [PORT]
 
-**Build.** `Panel/ComputerAppsView.swift` with the six registered controls of `UI-CONTRACT.md` §4.2;
+**Build.** `Panel/ComputerAppsView.swift` with the eight registered controls of `UI-CONTRACT.md` §4.2;
 the desktop-access toggle writes through `desktop_access.set` and re-reads `status.get`; the
-Accessibility / Screen Recording / Input Monitoring rows render service values; the capability list
+Accessibility / Screen Recording / Input Monitoring / Full Disk Access rows render service values; the
+Full Disk Access row's button opens `?Privacy_AllFiles` and never grants anything; the capability list
 renders the 14 capability keys from `hello`/`status.get`; the warning states that off blocks new
 requests but lets an in-progress operation finish. The unregistered `permission-screen-recording` and
 `security-line` ids observed in the mockup markup are **not** added (`UI-CONTRACT.md` §6).
 
 **Dev-steps.**
 
-- **Red:** `ComputerAppsRouteTests` (`ui02_computer_apps`): six controls; the warning copy; permission
+- **Red:** `ComputerAppsRouteTests` (`ui02_computer_apps`): eight controls; the warning copy; permission
   rows render granted/missing/advisory from the fake service; `ui12_desktop_access_toggle`: the toggle
   reflects service truth, a typed write error is rendered and the toggle reverts (no optimistic state).
 - **Green:** the view, the toggle action, the error rendering.
@@ -245,9 +249,10 @@ never runs a timer of its own. No TCC write, no probe implemented in Swift.
 
 **Dev-steps.**
 
-- **Red:** `OnboardingRouteTests` (`ui03_permissions_onboarding`): six controls; step 1 advances
+- **Red:** `OnboardingRouteTests` (`ui03_permissions_onboarding`): seven controls; step 1 advances
   `idle → checked`; step 2 completes `checked → applied`; `close-onboarding` dismisses without changing
-  permission state; the relaunch hint appears only for Screen Recording; the origin route is restored.
+  permission state; the relaunch hint appears only for Screen Recording; the Full Disk Access row is
+  guide-only and never polled; the origin route is restored.
   The guide-return test asserts the presenter's remembered destination.
 - **Green:** the card, the two-step state machine (view state only) and the return.
 - **Refactor:** the card takes a typed permission snapshot; it formats, it does not decide.
@@ -268,19 +273,22 @@ never runs a timer of its own. No TCC write, no probe implemented in Swift.
 
 ### RT64 — Agent connections route [PORT]
 
-**Build.** `Panel/AgentsView.swift` with the 13 registered controls of `UI-CONTRACT.md` §4.5;
-Detected/None only (no detecting/failed states); per-agent switches are copy-only (Q12, amended by
-RD-15) and reveal the MCP setup block and the restart hint; the copyable block is the shipped front-end
-invocation (`<bundle>/Contents/MacOS/anton-cu mcp`) derived from `Bundle.main.bundleURL`, never
-hardcoded; copy success and clipboard-error states. The only writer of third-party agent config is the
-Dashboard's `Use Safari MCP` toggle through the `mcp.safari.get`/`mcp.safari.set` admin ops
-(`RT107`–`RT113`); this view never writes a config file.
+**Build.** `Panel/AgentsView.swift` with the 15 registered controls of `UI-CONTRACT.md` §4.5;
+Detected/None only (no detecting/failed states); four per-agent rows (Claude Code, Codex, Gemini, Kimi
+Code); per-agent switches are copy-only (Q12, amended by RD-15) and reveal the MCP setup block, the
+Kimi Code config block and the restart hint; the copyable block is the shipped front-end invocation
+(`<bundle>/Contents/MacOS/anton-cu mcp`) derived from `Bundle.main.bundleURL`, never hardcoded; copy
+success and clipboard-error states. The only writer of third-party agent config is the Dashboard's
+`Use Safari MCP` toggle through the `mcp.safari.get`/`mcp.safari.set` admin ops
+(`RT107`–`RT115`); this view never writes a config file.
 
 **Dev-steps.**
 
-- **Red:** `AgentConnectionsRouteTests` (`ui05_agent_connections`): 13 controls; Detected/None; the
+- **Red:** `AgentConnectionsRouteTests` (`ui05_agent_connections`): 15 controls; Detected/None; the
   copy command equals `<bundle>/Contents/MacOS/anton-cu mcp`; the JSON block contains `["mcp"]` as the
-  argument (see §12 RE6-O5); a clipboard failure renders the error state; the switch writes nothing.
+  argument (see §12 RE6-O5); the Kimi block shows `mcpServers["safari-mcp"]` with no `type`/`transport`
+  and names `~/.kimi-code/mcp.json`; a clipboard failure renders the error state; the switch writes
+  nothing.
 - **Green:** the rows, the copy actions and the states.
 - **Refactor:** one copy control shared by both copy buttons.
 - **Validate:** the §7 gate.
@@ -290,7 +298,7 @@ Dashboard's `Use Safari MCP` toggle through the `mcp.safari.get`/`mcp.safari.set
 1. `ui05_agent_connections` is green.
 2. The copied block matches the shipped front-end invocation.
 3. The connect switch is copy-only (Q12, amended by RD-15) and never edits third-party config; the
-   only writer is the Dashboard `Use Safari MCP` toggle through `mcp.safari.set` (`RT107`–`RT113`).
+   only writer is the Dashboard `Use Safari MCP` toggle through `mcp.safari.set` (`RT107`–`RT115`).
 4. A static assertion proves no `FileManager` write and no third-party config path in this view.
 
 **RFR-trace.** `RFR-11` — `ui05_agent_connections`; requirements `R-74`, `R-86`; Q12.
@@ -310,7 +318,9 @@ and informational: it points at Apple's `safaridriver --mcp` (Safari 27+) and in
 four steps are: turn on Settings ▸ Advanced ▸ Show features for web developers; turn on Settings ▸
 Developer ▸ Allow remote automation and external agents; point the MCP client at
 `/usr/bin/safaridriver --mcp`; quit Safari fully (Cmd+Q) and reopen it once after enabling. The
-step count does not change the control count (17 tasks / 90 controls). Anton-cu does not wrap, proxy,
+step count does not change the control count (19 tasks / 101 controls), and route 04 still owns 17 ids.
+Anton-CU now performs the write itself (RD-16), so the card reads as the pane the value belongs to
+rather than an instruction to edit it by hand. Anton-cu does not wrap, proxy,
 or bundle Apple's Safari MCP server; only the copy control touches the clipboard.
 
 **Dev-steps.**
@@ -430,18 +440,22 @@ compare `identifier|role|frame` lines byte-for-byte with
 
 ### RT107 — Agent registry, detection and ownership resolution [PORT]
 
-**Build.** `cu-core::agentconfig` contract plus `cu-macos::agentconfig` host/CLI detection for Claude
-Code, Codex and Gemini. One resolver returns, per detected agent, the host path, the adapter kind and
-the ownership of an existing `safari-mcp` entry: `absent`, `equivalent` or `conflict`. Exposed through
-the `mcp.safari.get` admin op.
+**Build.** `cu-core::agentconfig` contract plus `cu-macos::agentconfig` host/CLI detection. Detection is
+**ported**: the source already found Claude Code, Codex and Gemini and the panel already reported them
+(`R-83`; `docs/source-inventory.md:484`). Keep those three signals and add Kimi Code as a fourth — host
+path `$KIMI_CODE_HOME` from the service's environment else `~/.kimi-code`, signal `bin/kimi` or `kimi` on
+`PATH`, with `/Applications/Kimi.app` explicitly not a signal. One resolver then returns, per detected
+agent, the host path, the adapter kind and the ownership of an existing `safari-mcp` entry: `absent`,
+`equivalent` or `conflict` (the ownership half is the RD-15 addition). Exposed through the
+`mcp.safari.get` admin op.
 
 **Dev-steps.**
 
 - **Red:** `AgentConfigRegistryTests` (`agentconfig::detect_and_resolve`): a fake host tree detects all
-  three agents; an absent host is skipped and creates no file; an entry with different `command`/`args`
+  four agents; an absent host is skipped and creates no file; an entry with different `command`/`args`
   is `conflict`; an identical entry is `equivalent`; no prompt is issued.
 - **Green:** the detection and classification.
-- **Refactor:** one `AgentHost` value shared by the three adapters.
+- **Refactor:** one `AgentHost` value shared by the four adapters.
 - **Validate:** the §7 gate.
 
 **Acceptance.**
@@ -585,30 +599,29 @@ read-back + rollback, conflict diff, and removal-only-if-ours; plus the Q12 acce
 
 **Agent.** `tdd-rust-writer`.
 
-### RT113 — Safari automation detection [PORT]
+### RT113 — Safari automation probe [PORT]
 
 **Build.** The `mcp.safari.check` admin op and the Dashboard `safari-automation-status` /
-`check-safari-automation` controls. Detection ladder: read the boolean `AllowRemoteAutomation` from
-`~/Library/WebDriver/com.apple.Safari.plist` as a hint only (`true` is positive; missing or `false` is
-never "off"), then on user action spawn `/usr/bin/safaridriver -p 0`, poll `GET /status` for up to about
-3 s, `POST /session` with `{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}`, and classify
-`Disabled` (non-2xx, `value.error == "session not created"`, message matching
-`/Allow remote automation/i`), `Enabled` (a session id) or `Unknown` (timeout or anything else), then
-`DELETE /session/{id}` and terminate the driver. States: `Not verified`, `Checking…`, `Disabled`,
-`Enabled`, `Unknown`.
+`check-safari-automation` controls. The probe is user-initiated only: on user action spawn
+`/usr/bin/safaridriver -p 0`, poll `GET /status` for up to about 3 s, `POST /session` with
+`{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}`, and classify `Disabled` (non-2xx,
+`value.error == "session not created"`, message matching `/Allow remote automation/i`), `Enabled` (a
+session id) or `Unknown` (timeout or anything else), then `DELETE /session/{id}` and terminate the
+driver. States: `Not verified`, `Checking…`, `Disabled`, `Enabled`, `Unknown`; a missing or `false`
+plist value is `Not verified`, never "off".
 
-**Verified enable recipe.** The plist write is the enable path, and Safari must be relaunched once:
+**Verified recipe.** The plist write is the enable path, and Safari must be relaunched once:
 write `AllowRemoteAutomation = true`, quit Safari fully (Cmd+Q), reopen it, then probe — verified
 2026-12-12 on Safari 27.2.1 / macOS 27.2.1 (`probe: ENABLED (session C065A7D1-…)`), with
 `safaridriver --enable` not needed. Safari 27.2 labels the setting **Allow remote automation and
-external agents** (older builds: "Allow remote automation"). `~/Library/WebDriver` is TCC-protected,
-so the helper `scripts/enable-safari-mcp.sh` is user-run, not invoked by Anton-CU. A running Safari can
-accept `POST /session` and then time out after ~30 s — that is `Unknown`, never `Disabled`
-(`docs/runbooks/safari-automation.md`).
+external agents** (older builds: "Allow remote automation"). Anton-CU performs the write itself in
+`RT115` (the service, under Full Disk Access); `scripts/enable-safari-mcp.sh` stays the manual
+fallback. A running Safari can accept `POST /session` and then time out after ~30 s — that is
+`Unknown`, never `Disabled` (`docs/runbooks/safari-automation.md`).
 
 **Dev-steps.**
 
-- **Red:** `safari_automation::hint_and_probe` plus the `ui01` snapshot assertion: a missing plist renders
+- **Red:** `safari_automation::probe` plus the `ui01` snapshot assertion: a missing plist renders
   `Not verified`; a `false` hint renders `Not verified`, never "off"; a stubbed `session not created`
   body carrying the Allow-remote-automation message renders `Disabled`; a session id renders `Enabled`;
   a timeout renders `Unknown`; the button is disabled while `Checking…`.
@@ -618,15 +631,78 @@ accept `POST /session` and then time out after ~30 s — that is `Unknown`, neve
 
 **Acceptance.**
 
-1. `safari_automation::hint_and_probe` is red first and green.
-2. A missing plist or a `false` hint renders `Not verified`, never "off"; a timeout renders `Unknown`,
+1. `safari_automation::probe` is red first and green.
+2. A missing plist or a `false` value renders `Not verified`, never "off"; a timeout renders `Unknown`,
    never `Disabled`.
-3. The verified enable recipe is reflected in the UI copy and the runbook: write the plist key, quit
-   Safari fully (Cmd+Q), reopen it; `safaridriver --enable` is not needed.
+3. The UI copy and the runbook name the verified recipe and the pane; the write itself lives in `RT115`.
 4. The enabled path deletes the session and always terminates the driver; the disabled path is side-effect
    free; `--enable` appears nowhere and no Safari container preference is read.
 5. The status is independent of the `Use Safari MCP` toggle.
 6. The `ui01` snapshot is green for `safari-automation-status` and `check-safari-automation`.
+
+**Agent.** `tdd-rust-writer`.
+
+### RT114 — Kimi Code adapter [PORT]
+
+**Build.** `cu-macos::agentconfig` Kimi adapter and the `agent-kimi` / `toggle-agent-kimi` binding.
+Resolve `$KIMI_CODE_HOME` from the service's environment, else `~/.kimi-code`; detect `bin/kimi` or
+`kimi` on `PATH` and confirm with `kimi --version`. Merge
+`mcpServers["safari-mcp"] = { command: "/usr/bin/safaridriver", args: ["--mcp"] }` into the user-scope
+`mcp.json` with **no** `type` and **no** `transport` (stdio is inferred from `command`), preserving
+every sibling server and top-level key. Fail closed on an unparsable file (comments, trailing commas,
+BOM) or an untrusted directory. Disable removes only an entry that still matches ours.
+
+**Dev-steps.**
+
+- **Red:** `agentconfig::kimi_code`: the real `mcp.json` shape round-trips with all siblings intact; a
+  conflicting entry yields a diff and a refusal; a comment, trailing comma or BOM is refused, not
+  reformatted; an untrusted directory (symlink, foreign owner, group/world-writable) is refused with no
+  partial write; `/Applications/Kimi.app` and the unscoped npm package are not signals.
+- **Green:** detection, the merge, the read-back and the removal rule.
+- **Refactor:** share the atomic-write helper with the Gemini and Codex adapters.
+- **Validate:** the §7 gate and the `agentconfig` suite.
+
+**Acceptance.**
+
+1. `agentconfig::kimi_code` is red first and green.
+2. Only the user-scope file is written; project-level `.kimi-code/mcp.json` and `.mcp.json` are untouched.
+3. No `type`/`transport` key is emitted and no sibling entry is lost.
+4. An unparsable or untrusted file is refused with no partial write.
+5. The UI states that Kimi reads the file at session start, so start a new session or restart Kimi Code.
+
+**Agent.** `tdd-rust-writer`.
+
+### RT115 — Safari automation write and Restart dialog [PORT]
+
+**Build.** The `mcp.safari.enable` admin op plus `cu-macos::webdriver` and the `restart-safari-dialog`
+controls. Probe Full Disk Access (`open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` on `~/Library/WebDriver`;
+`EPERM` → `webdriver_plist_denied`, `ENOENT` → absent, never `stat`), back up the plist under
+`~/Library/Application Support/AntonCU/backups/`, write `AllowRemoteAutomation = true` atomically, read
+it back, roll back on mismatch and journal the outcome. When Safari is running, show the dialog
+("Restart Safari to finish enabling Safari automation", Later / Check Again / Open Safari) and do not
+probe until it has restarted; when it is not running, show the one-line "applies next launch" note.
+Check Again re-reads `NSRunningApplication.launchDate` only.
+
+**Dev-steps.**
+
+- **Red:** `webdriver::write_and_restart_state`: a read-back mismatch restores the backup
+  byte-for-byte; `EPERM` yields `webdriver_plist_denied` with a recovery record and no partial write;
+  a running Safari opens the dialog; a restarted Safari flips to the "restarted" note without probing;
+  Safari absent shows the note, not the dialog.
+- **Green:** the op, the plist write and the dialog state machine.
+- **Refactor:** one journal writer shared with `RT112`; one backup helper for plist and agent config.
+- **Validate:** the §7 gate and the `ui01` snapshot.
+
+**Acceptance.**
+
+1. `webdriver::write_and_restart_state` is red first and green.
+2. A denied Full Disk Access grant refuses with `webdriver_plist_denied` and never reports `Enabled`.
+3. The write is atomic, backed up, read back and journalled; a mismatch rolls back.
+4. The dialog offers Later / Check Again / Open Safari and never quits Safari itself (no Automation
+   grant, no signal).
+5. `safaridriver --enable`, `sudo` and Safari container preferences appear nowhere.
+
+**Agent.** `tdd-rust-writer` (write); `tdd-swift-writer` (dialog).
 
 **RFR-trace.** `RFR-13`; requirement `R-120`; `RD-15`; `RFR-11` for the two frozen ids.
 
@@ -645,13 +721,15 @@ accept `POST /session` and then time out after ~30 s — that is `Unknown`, neve
 | `RT65` | `ui04_browser_bridge_presentation_only` | `R-85` | `RFR-11` | Obligation; row is `fixed` (`D-09`) |
 | `RT66` | `ui08_settings_updates`, `ui09_security_local_only` | `R-89` | `RFR-11` | Obligation — no test exists |
 | `RT67` | `ui07_operation_preview` | `R-88`, `R-46` | `RFR-11` | Obligation — no test exists |
-| `RT107` | `agentconfig::detect_and_resolve` | `R-116` | `RFR-13` | Obligation — design addition |
+| `RT107` | `agentconfig::detect_and_resolve` | `R-116` | `RFR-13` | Obligation — detection ported from `ui05`; ownership classification added |
 | `RT108` | `agentconfig::claude_code` | `R-117`, `R-118` | `RFR-13` | Obligation — design addition |
 | `RT109` | `agentconfig::codex` | `R-117`, `R-118` | `RFR-13` | Obligation — design addition |
 | `RT110` | `agentconfig::gemini` | `R-117`, `R-118` | `RFR-13` | Obligation — design addition |
 | `RT111` | `ui01` Safari ids; `mcp.safari.get`/`set` | `R-116`, `R-119` | `RFR-13` | Obligation — design addition |
 | `RT112` | `agentconfig::journal_rollback_conflict` | `R-118`, `R-119` | `RFR-13` | Obligation — design addition |
-| `RT113` | `safari_automation::hint_and_probe`; `ui01` automation ids | `R-120` | `RFR-13` | Obligation — design addition |
+| `RT113` | `safari_automation::probe`; `ui01` automation ids | `R-120` | `RFR-13` | Obligation — design addition |
+| `RT114` | `agentconfig::kimi_code`; `ui05` Kimi ids | `R-117`, `R-74` | `RFR-13` | Obligation — design addition |
+| `RT115` | `webdriver::write_and_restart_state`; `ui01` dialog ids | `R-119`, `R-121` | `RFR-13` | Obligation — design addition |
 | `RT68` | nine route snapshots, `ui11` fixture, drift, line budget, static scan | `R-91`, `R-92` | `RFR-11` | Obligation — no test exists |
 
 ## 4 TDD protocol
@@ -857,7 +935,7 @@ assembly line for RE6 to protect.
 | Agent | Tasks |
 |---|---|
 | `tdd-swift-writer` (the Swift shell writer) | `RT59`–`RT68`; the two dashboard controls each in `RT111` and `RT113` |
-| `tdd-rust-writer` | `RT107`–`RT113` (the `cu-core::agentconfig` / `cu-macos` detection and adapters) |
+| `tdd-rust-writer` | `RT107`–`RT115` (the `cu-core::agentconfig` / `cu-macos` detection, adapters and `webdriver` write) |
 | `pr-fix-swift-writer` | PR-fix rounds on the same files after review |
 | `docs-writer` | `docs/UI-CONTRACT.md` only, if RE6-O3 resolves to the additive entry control (same PR) |
 | `tdd-typescript-writer` | `mockups/src/screens/registry.ts` only, if RE6-O3 resolves to the additive entry control (same PR) |
@@ -877,7 +955,7 @@ same Swift file.
 
 - **Branch:** `topic/re6-menu-bar-app`, cut from `main` after Phase 5 Exit.
 - **One PR per epic.** Squash-merge; delete the branch. No commit lands on `main` directly.
-- **PR body must carry:** the `RT59`–`RT68` and `RT107`–`RT113` lists with each task's test evidence; the nine snapshot names
+- **PR body must carry:** the `RT59`–`RT68` and `RT107`–`RT115` lists with each task's test evidence; the nine snapshot names
   and the `swift test` summary; the line count; the measured `swift test` test count; the fixture paths
   and SHA-256 values; the `node scripts/gen-ui-registry.mjs --check` result; the `RFR-11` rows this
   epic flips (`ui01`–`ui12`, except `ui06` whose behaviour is `RT85`'s in RE8; `ui04` stays
@@ -925,10 +1003,12 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
    is `RT85`'s in RE8); `ui11` moves `unverified → match` with `U-46`; `ui13`'s shell half is proven
    here and its integration half is `RT71`'s (RE7); no row this epic owns is `mismatch`.
 9. The `Use Safari MCP` toggle is off by default and is the only third-party config writer (`RFR-13`,
-   `RD-15`); `RT107`–`RT113` are green, a user entry is never overwritten, and the journal is 0600 with
-   no secrets. The `Safari automation` line reports `Not verified` / `Checking…` / `Disabled` / `Enabled`
+   `RD-15`); `RT107`–`RT115` are green, a user entry is never overwritten, and the journal is 0600 with
+   no secrets. The toggle also enables Safari automation through `mcp.safari.enable` under Full Disk
+   Access (`RD-16`), and a running Safari is asked to restart through the dialog rather than probed
+   (`R-121`). The `Safari automation` line reports `Not verified` / `Checking…` / `Disabled` / `Enabled`
    / `Unknown` from a user-initiated probe, stays separate from the toggle, and never renders a missing
-   hint or a failed handshake as "off" (`R-120`).
+   value or a failed handshake as "off" (`R-120`).
 
 **Status at 2026-12-11: not met — plan stage.** `apps/AntonCU` does not exist, `fixtures/` does not
 exist, `docs/spikes/` holds no `RT01`–`RT08` evidence record, and no test has run. Every criterion
@@ -1021,6 +1101,15 @@ the row this would affect before any implementation, and no RE6 task invents a n
 - **Untrusted Gemini folder.** If `~/.gemini` or its `settings.json` is a symlink, is not owned by the
   user, or is group/world-writable, `RT110` refuses the write and reports it; there is no partial write
   and no fallback to a different path.
+- **Untrusted or unparsable Kimi folder.** If `~/.kimi-code` is a symlink, not owned by the user or
+  group/world-writable, or if `mcp.json` carries comments, trailing commas or a BOM, `RT114` refuses and
+  reports; Kimi would fail to read that file too, so it is never "fixed" by re-serialising.
+- **Missing Full Disk Access.** If the probe returns `EPERM`, `RT115` refuses the Safari write with
+  `webdriver_plist_denied`, opens the Full Disk Access pane and reports the recovery record; the agent
+  configuration still proceeds. An `ENOENT` directory is "not yet created", not a denial (`PR-16`).
+- **Safari still running.** A successful write is followed by the Restart-Safari dialog, never a probe;
+  Check Again reads the launch date only. Anton-CU does not quit Safari itself and does not fall back to
+  `safaridriver --enable`.
 
 ### Risks
 

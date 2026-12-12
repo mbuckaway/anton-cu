@@ -69,6 +69,26 @@ sets; representative dispositions (full detail in the cited files):
   mode `0600`, and refuses (rather than overwrites) a `safari-mcp` entry with different values.
   Tested against a temporary `mcp.json` (add, idempotent re-add, conflict refusal, remove);
   `KIMI_MCP_FILE` overrides the path for tests.
+- **Kimi Code becomes a fourth agent adapter** (2026-12-12): `R-117`/`RD-15`/`DESIGN.md` §6.4A now
+  cover Kimi Code at user scope — `$KIMI_CODE_HOME/mcp.json` when the service's environment sets it,
+  else `~/.kimi-code/mcp.json`; a plain JSON merge with no `type`/`transport`; detection by
+  `bin/kimi` or `kimi` on `PATH` plus `kimi --version`, with `/Applications/Kimi.app` explicitly
+  rejected as a signal; an unparsable or untrusted file refused with no partial write. UI: the
+  `agent-kimi` / `toggle-agent-kimi` rows and a Kimi config block on route 05. `RT114` added;
+  requirements 107 → 109, tasks 113 → 116.
+- **Safari automation is written by Anton-CU, not only observed** (2026-12-12): `RD-16`, `R-121`,
+  `R-77` and `RT115`/`RT116` make the service the writer (`mcp.safari.enable`), gated on Full Disk
+  Access (`kTCCServiceSystemPolicyAllFiles`, probed with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)`, never
+  `stat`), with a backup, atomic write, read-back, rollback and journal. This reverses the earlier
+  "Anton-CU never turns it on" disposition above: that text is kept as history, and the runbook,
+  `DESIGN.md` §6.4A, `README.md` and `KIMI-WEBBRIDGE-EXTENSION.md` now say the product performs the
+  write. The user-run helper remains the zero-grant manual fallback. FDA is all-or-nothing on macOS
+  27.2, which the UI copy states; `PR-16` tracks the launch-agent grant risk.
+- **Restart-Safari dialog** (2026-12-12): `restart-safari-dialog`, `check-safari-restart`,
+  `dismiss-restart-safari`, `open-safari` on route 01. Instruct + Check Again only: quitting Safari
+  for the user would need the Automation grant plus `NSAppleEventsUsageDescription`, and a signal
+  would lose private windows and downloads. Check Again re-reads `launchDate` and never probes.
+  UI registry regenerated (**9 screens / 101 controls**, from 90).
 
 ### Resolved via AskUserQuestion
 

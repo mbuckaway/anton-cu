@@ -61,6 +61,31 @@
           "a11y": "anton-cu.panel-dashboard.toggle-agent-gemini"
         },
         {
+          "id": "panel-dashboard.toggle-agent-kimi",
+          "testid": "toggle-agent-kimi",
+          "a11y": "anton-cu.panel-dashboard.toggle-agent-kimi"
+        },
+        {
+          "id": "panel-dashboard.restart-safari-dialog",
+          "testid": "restart-safari-dialog",
+          "a11y": "anton-cu.panel-dashboard.restart-safari-dialog"
+        },
+        {
+          "id": "panel-dashboard.check-safari-restart",
+          "testid": "check-safari-restart",
+          "a11y": "anton-cu.panel-dashboard.check-safari-restart"
+        },
+        {
+          "id": "panel-dashboard.dismiss-restart-safari",
+          "testid": "dismiss-restart-safari",
+          "a11y": "anton-cu.panel-dashboard.dismiss-restart-safari"
+        },
+        {
+          "id": "panel-dashboard.open-safari",
+          "testid": "open-safari",
+          "a11y": "anton-cu.panel-dashboard.open-safari"
+        },
+        {
           "id": "panel-dashboard.grant-permissions",
           "testid": "grant-permissions",
           "a11y": "anton-cu.panel-dashboard.grant-permissions"
@@ -107,6 +132,16 @@
           "a11y": "anton-cu.computer-apps.permission-input-monitoring"
         },
         {
+          "id": "computer-apps.permission-full-disk-access",
+          "testid": "permission-full-disk-access",
+          "a11y": "anton-cu.computer-apps.permission-full-disk-access"
+        },
+        {
+          "id": "computer-apps.open-full-disk-access-settings",
+          "testid": "open-full-disk-access-settings",
+          "a11y": "anton-cu.computer-apps.open-full-disk-access-settings"
+        },
+        {
           "id": "computer-apps.check-updates",
           "testid": "check-updates",
           "a11y": "anton-cu.computer-apps.check-updates"
@@ -146,6 +181,11 @@
           "id": "permissions-onboarding.settings-accessibility-toggle",
           "testid": "settings-accessibility-toggle",
           "a11y": "anton-cu.permissions-onboarding.settings-accessibility-toggle"
+        },
+        {
+          "id": "permissions-onboarding.onboarding-permission-full-disk-access",
+          "testid": "onboarding-permission-full-disk-access",
+          "a11y": "anton-cu.permissions-onboarding.onboarding-permission-full-disk-access"
         }
       ]
     },
@@ -275,6 +315,11 @@
           "a11y": "anton-cu.agent-connections.agent-gemini"
         },
         {
+          "id": "agent-connections.agent-kimi",
+          "testid": "agent-kimi",
+          "a11y": "anton-cu.agent-connections.agent-kimi"
+        },
+        {
           "id": "agent-connections.agent-other",
           "testid": "agent-other",
           "a11y": "anton-cu.agent-connections.agent-other"
@@ -293,6 +338,11 @@
           "id": "agent-connections.toggle-agent-gemini",
           "testid": "toggle-agent-gemini",
           "a11y": "anton-cu.agent-connections.toggle-agent-gemini"
+        },
+        {
+          "id": "agent-connections.toggle-agent-kimi",
+          "testid": "toggle-agent-kimi",
+          "a11y": "anton-cu.agent-connections.toggle-agent-kimi"
         },
         {
           "id": "agent-connections.rescan-agents",
@@ -487,6 +537,11 @@
           "id": "security-local-only.permission-input-monitoring",
           "testid": "permission-input-monitoring",
           "a11y": "anton-cu.security-local-only.permission-input-monitoring"
+        },
+        {
+          "id": "security-local-only.permission-full-disk-access",
+          "testid": "permission-full-disk-access",
+          "a11y": "anton-cu.security-local-only.permission-full-disk-access"
         },
         {
           "id": "security-local-only.bridge-loopback",

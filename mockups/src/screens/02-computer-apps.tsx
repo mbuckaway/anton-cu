@@ -101,7 +101,22 @@ export default function ComputerApps() {
             status={<Badge tone="neutral">Not required</Badge>}
             testId="permission-input-monitoring"
           />
+          <StatusRow
+            icon="lock"
+            title="Full Disk Access"
+            subtitle="Only for Safari automation; one plist key."
+            status={<Badge tone="warn">Needs action</Badge>}
+            action={
+              <Button size="sm" data-testid="open-full-disk-access-settings">
+                Open Settings
+              </Button>
+            }
+            testId="permission-full-disk-access"
+          />
         </Card>
+        <div className="tiny muted" style={{ padding: "5px 8px 8px" }}>
+          Not promptable — add Anton-CU in Privacy &amp; Security ▸ Full Disk Access.
+        </div>
       </Section>
 
       <Section title="What this enables">

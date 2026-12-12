@@ -127,6 +127,13 @@ export default function SecurityLocalOnly() {
             status={<Badge tone="neutral">Not required</Badge>}
             testId="permission-input-monitoring"
           />
+          <StatusRow
+            icon="lock"
+            title="Full Disk Access"
+            subtitle="Only for Safari automation; the service writes one plist key."
+            status={<Badge tone="warn">Optional</Badge>}
+            testId="permission-full-disk-access"
+          />
         </Card>
       </Section>
 
