@@ -62,15 +62,40 @@ server**, which ships with Safari. Anton-cu does **not** wrap, proxy, or bundle 
 Safari card on the `04-browser-bridge` route ("Safari — Setup required") is a display-only
 pointer, not an installer.
 
-Enable it in Safari:
+Enable it in Safari — four steps, verified 2026-12-12 on Safari 27.2.1 / macOS 27.2.1:
 
 1. **Settings ▸ Advanced** — turn on **Show features for web developers**.
-2. **Settings ▸ Developer** — turn on **Allow remote automation and external agents**.
+2. **Settings ▸ Developer** — turn on **Allow remote automation and external agents** (older builds
+   label it "Allow remote automation"; Apple's docs use the longer name).
 3. Point the MCP client at **`/usr/bin/safaridriver --mcp`**, e.g.
    `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`.
+4. **Quit Safari fully (Cmd+Q) and reopen it once** after enabling. The setting takes effect for a
+   fresh Safari process; a running Safari can accept the WebDriver request and then time out after
+   ~30 s, which reads as "not enabled" when it is only stale.
+
+The write can be done for the user by the user-run helper `scripts/enable-safari-mcp.sh`
+(`enable` writes `AllowRemoteAutomation = true` into `~/Library/WebDriver/com.apple.Safari.plist` and
+probes; `test` probes only; `status` reads only; `disable` restores the backup). Writing the plist
+**does** enable the setting, and `safaridriver --enable` is not needed. `~/Library/WebDriver` is a
+protected/TCC location, so the helper must be run from the user's own shell; it never uses `sudo`.
+Full procedure: `docs/runbooks/safari-automation.md`.
+
+To register that server with **Kimi Code**, the same helper writes the entry into
+`~/.kimi-code/mcp.json`:
+
+```sh
+bash scripts/enable-safari-mcp.sh kimi            # config only: add mcpServers["safari-mcp"]
+bash scripts/enable-safari-mcp.sh enable --kimi   # enable Safari and add the entry in one pass
+```
+
+`kimi-remove` (or `disable --kimi`) takes it back out. The helper merges
+`{"command": "/usr/bin/safaridriver", "args": ["--mcp"]}` into `mcpServers`, preserves other
+servers, backs the file up and refuses to overwrite a conflicting `safari-mcp` entry. Kimi Code
+reads `~/.kimi-code/mcp.json` at startup, so start a new session after the write.
 
 Caveat: `safaridriver` runs in an **isolated automation window**. It does not access the user's
-logged-in tabs, saved passwords, or normal-session cookies.
+logged-in tabs, saved passwords, or normal-session cookies. It takes the machine's single WebDriver
+session slot, so do not probe while a Selenium/WebDriver session is active.
 
 Anton-CU can pre-configure the agents it detects: the Dashboard's **Use Safari MCP** toggle (off by
 default) writes a `safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) into the user-scope config
@@ -83,8 +108,10 @@ proxy or bundle Apple's Safari MCP server.
 Anton-CU can also report whether that setting is on. The Dashboard's **Safari automation** line reads
 the `~/Library/WebDriver/com.apple.Safari.plist` `AllowRemoteAutomation` hint and, on the user's
 **Check status**, runs a short `safaridriver` probe (`GET /status` then `POST /session`) and reports
-`Disabled`, `Enabled` or `Unknown`. It never turns automation on, never runs `safaridriver --enable`,
-and a missing key or a failed handshake is never shown as off (`R-120`; `docs/ARCHITECTURE.md` RD-15).
+`Disabled`, `Enabled` or `Unknown`. A timeout (a running Safari can stall ~30 s after accepting the
+request) is `Unknown`, never `Disabled`. It never turns automation on, never runs
+`safaridriver --enable`, and a missing key or a failed handshake is never shown as off (`R-120`;
+`docs/ARCHITECTURE.md` RD-15).
 
 ---
 

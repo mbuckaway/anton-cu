@@ -54,7 +54,7 @@ review bar at the bottom of every screen provides Gallery / Prev / Next / theme.
 | 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off; browser bridge not set up; **Use Safari MCP** toggle off/on with per-agent status (Claude Code, Codex, Gemini); three detected agents; permissions required; update status | evidence-backed structure |
 | 02 | `02-computer-apps` | Computer apps | desktop access on; warning; Accessibility granted / Screen Recording missing / Input Monitoring not required; capability list | evidence-backed |
 | 03 | `03-permissions-onboarding` | Permissions onboarding | card state and System Settings guide state side by side; drag-the-app hint; Finish & apply | evidence-backed |
-| 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; display-only Safari setup card; advanced loopback copy | evidence-backed structure; presentation only (RD-10) |
+| 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; display-only Safari setup card (four steps); advanced loopback copy | evidence-backed structure; presentation only (RD-10) |
 | 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent switches; copyable MCP stdio setup | evidence-backed structure |
 | 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits | evidence-backed |
 | 07 | `07-operation-preview` | Operation preview | Waiting / Live / Unavailable; paused secondary preview; local-only caption | evidence-backed structure |
@@ -72,7 +72,12 @@ poll, WebSocket or network call; the browser bridge itself is excluded (RD-10).
 Below the Chrome/Edge picker, route 04 shows a separate display-only **Safari — Setup required**
 card (`safari-support`, `safari-setup-steps`, `copy-safari-setup`). It is a pointer to Apple's
 Safari MCP server (`safaridriver --mcp`, Safari 27+), not an Anton-CU install — it is not a third
-browser-install tile and Anton-CU does not wrap, proxy, or bundle Apple's server.
+browser-install tile and Anton-CU does not wrap, proxy, or bundle Apple's server. The card lists
+**four steps**: turn on Settings ▸ Advanced ▸ Show features for web developers; turn on Settings ▸
+Developer ▸ Allow remote automation and external agents; point the MCP client at
+`/usr/bin/safaridriver --mcp`; then quit Safari fully (Cmd+Q) and reopen it once after enabling.
+The last step is the one the verified recipe added (see `docs/runbooks/safari-automation.md`); it
+does not change the control count.
 
 ## Test ids
 
