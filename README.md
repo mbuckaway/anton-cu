@@ -68,10 +68,10 @@ Reverse engineering of the original binary is complete (see [`STATUS.md`](STATUS
   Kimi/WebBridge browser extension: install flow, permissions, tools, daemon, and its telemetry
   (original Kimi system only; the bridge is excluded from Anton-cu, RD-10). Safari is enabled
   through Apple's Safari MCP server (`safaridriver --mcp`, Safari 27+) and is not wrapped by
-  Anton-cu; the Dashboard's **Use Safari MCP** toggle only pre-configures the detected agents
-  (Claude Code, Codex, Gemini), and the user still enables Safari itself (RD-15). The Dashboard also
-  reports the **Safari automation** state — a `~/Library/WebDriver/com.apple.Safari.plist` hint plus a
-  user-initiated `safaridriver` probe — and never turns automation on.
+  Anton-cu; the Dashboard's **Use Safari MCP** toggle pre-configures the four detected agents
+  (Claude Code, Codex, Gemini, Kimi Code) and performs the Safari automation write itself, under
+  Full Disk Access (RD-15, RD-16). The Dashboard also reports the **Safari automation** state from a
+  user-initiated `safaridriver` probe, and asks the user to restart Safari after the write.
 - [`docs/KIMI-WEBBRIDGE-DAEMON.md`](docs/KIMI-WEBBRIDGE-DAEMON.md) — design and flow analysis of
   the original local `kimi-webbridge` daemon: actors, trust boundaries, tool-call relay, storage,
   telemetry, update flow, and the outbound-traffic audit (original Kimi system only; excluded,
@@ -113,7 +113,8 @@ artifacts/   protocol schema, tool schema, key-function address map
 scripts/     env, decompile, mockup-capture, doc-gate and Safari-automation helpers
 ```
 
-`scripts/enable-safari-mcp.sh` is a user-run helper, not part of Anton-CU: it writes the Safari
+`scripts/enable-safari-mcp.sh` is a user-run helper and the manual fallback; Anton-CU performs the same
+write itself through the service, under Full Disk Access (RD-16). The helper writes the Safari
 `AllowRemoteAutomation` plist key, probes a WebDriver session, and restores the backup on `disable`;
 with `kimi` / `kimi-remove` (or `--kimi` alongside `enable`/`all`/`disable`) it also adds or removes
 the `safari-mcp` entry in Kimi Code's `~/.kimi-code/mcp.json`, preserving other `mcpServers`

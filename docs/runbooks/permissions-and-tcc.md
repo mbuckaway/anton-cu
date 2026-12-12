@@ -26,6 +26,12 @@ the per-user service (`anton-cu service`), onboarding, the control panel, and lo
 2. **The app requests; the service does not prompt.** TCC prompts appear in the user's GUI session. A
    launchd-spawned background service cannot show one. The `LSUIElement` app is the requesting
    process; the service consumes the resulting grant.
+2a. **Full Disk Access cannot be prompted at all.** There is no request API for
+   `kTCCServiceSystemPolicyAllFiles`: the app only opens
+   `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`, the user adds the app and
+   authenticates, and the grant must be held by the process that performs the write (RD-16). Full Disk
+   Access is asked for just-in-time, only when the user turns on Safari automation, and a missing grant
+   is a typed refusal, never a silent failure.
 3. **No permission is requested without a user action.** Requests happen in onboarding, from a
    "Grant permissions" row, or from a feature the user just invoked. Never at launch, never in a loop,
    never on a timer.
@@ -69,6 +75,7 @@ the per-user service (`anton-cu service`), onboarding, the control panel, and lo
 | Accessibility | `Accessibility` | `AXIsProcessTrusted()` | `AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt: true] as CFDictionary)` | `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility` | `tccutil reset Accessibility io.github.mbuckaway.anton-cu` | no AX tree, no element actions; input cannot be targeted; typed failure |
 | Screen Recording | `ScreenCapture` | `CGPreflightScreenCaptureAccess()` | `CGRequestScreenCaptureAccess()` | `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture` | `tccutil reset ScreenCapture io.github.mbuckaway.anton-cu` | screenshots fail immediately; no prompt on the capture path; relaunch after grant |
 | Input Monitoring | `ListenEvent` | `IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)` | `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)` | `x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent` | `tccutil reset ListenEvent io.github.mbuckaway.anton-cu` | global listeners unavailable; core tool path unaffected |
+| Full Disk Access | `SystemPolicyAllFiles` | `open("~/Library/WebDriver", O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` — `EPERM` is denied, `ENOENT` is "not created yet"; `stat`/`fileExists` is never the probe | **none** — no request API; open `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` and the user adds the app | `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` | `tccutil reset SystemPolicyAllFiles io.github.mbuckaway.anton-cu` | the Safari plist write is refused with `webdriver_plist_denied`; agent config still proceeds; nothing is written |
 | Desktop access (app) | none | read `desktop-access.json` | the toggle | the app's Computer apps route | delete/reset the setting | `desktop_access_denied`; in-progress operation finishes |
 
 - `AXIsProcessTrusted()` and the two `CG*ScreenCaptureAccess` functions cache within the process in
@@ -97,8 +104,10 @@ icon for the TCC list, and advances through "I've turned it on" → "Finish & ap
 adds the relaunch step.
 
 **Onboarding order** — Accessibility first (the core capability), then Screen Recording. Input
-Monitoring is offered only when the user enables a feature that needs it. Desktop access is explained
-in the Computer apps route, separately from TCC.
+Monitoring is offered only when the user enables a feature that needs it. Full Disk Access is neither
+first-run nor polled: it is asked for just in time, only when the user turns on Safari automation, and
+only through the guide (there is no prompt). Desktop access is explained in the Computer apps route,
+separately from TCC.
 
 **Denials do not crash the app.** The panel reports exactly which permission is missing; operations
 that need it return the typed failure.
@@ -114,11 +123,13 @@ codesign -d --entitlements :- dist/AntonCU.app     # must be an empty <dict/>
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
 # Reset only this app's grant for one service (development only).
 tccutil reset Accessibility   io.github.mbuckaway.anton-cu
 tccutil reset ScreenCapture   io.github.mbuckaway.anton-cu
 tccutil reset ListenEvent     io.github.mbuckaway.anton-cu
+tccutil reset SystemPolicyAllFiles io.github.mbuckaway.anton-cu
 
 # Reset every service for this app only.
 tccutil reset All io.github.mbuckaway.anton-cu
@@ -197,7 +208,9 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 |---|---|
 | Editing `TCC.db` (user or system) | SIP-protected; a boundary violation and a fragile hack |
 | Disabling SIP, or `sudo`-ing around a permission | the security boundary is the product's premise |
-| Adding an Accessibility/Screen Recording/Input Monitoring entitlement | they are TCC grants; an entitlement changes nothing |
+| `sudo` or a root helper to write `~/Library/WebDriver` | Full Disk Access is a user grant; escalation is the same boundary violation (`docs/ARCHITECTURE.md` RD-16) |
+| Adding an Accessibility/Screen Recording/Input Monitoring/Full Disk Access entitlement | they are TCC grants; an entitlement changes nothing (Full Disk Access has no entitlement at all) |
+| Treating Full Disk Access like a promptable permission | there is no request API; the app guides only |
 | `get-task-allow` in a release | allows debugger attach; never in a notarized build |
 | Requesting a permission at launch, on a timer, or in a loop | user-hostile, and a review failure |
 | Calling the TCC request APIs from the launchd service | it has no UI session and cannot prompt |
@@ -211,9 +224,10 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 
 **A new feature that touches the desktop**
 
-- [ ] It names which permission it needs (AX / Screen Recording / Input Monitoring / desktop-access).
+- [ ] It names which permission it needs (AX / Screen Recording / Input Monitoring / Full Disk Access / desktop-access).
 - [ ] It probes at the operation boundary, not from a cached boolean.
 - [ ] A denied permission returns a typed failure; the panel can name it.
+- [ ] Full Disk Access is probed with `open(2)`, not `stat`, and a denial is not reported as "off".
 - [ ] The desktop-access toggle is checked separately and returns `desktop_access_denied`.
 - [ ] It is unit-tested with an injected permission state; no CI test prompts TCC.
 
@@ -223,6 +237,7 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 - [ ] Screen Recording includes the relaunch step.
 - [ ] "Granted" is re-probed before it is displayed as granted.
 - [ ] Input Monitoring is offered only for a feature that needs it.
+- [ ] Full Disk Access is guide-only, asked for just in time, and never polled.
 
 **A release build**
 
@@ -236,6 +251,7 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 | When this changes | Update |
 |---|---|
 | A TCC service, API, pane URL, or reset command | §1, §3, §4 in one PR |
+| A permission with no prompt API (Full Disk Access) | Rule 2a, §1, §2, §3, §7, §8 and `R-77`; `docs/ARCHITECTURE.md` RD-16 |
 | The permission flow (`probe`/`ensure`/`guide` semantics) | §2 and `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 |
 | The desktop-access toggle or its file | Rules 7, §4 G-5, and `DESIGN.md` §3.1 |
 | The launch-agent registration path or label | §5 and `DESIGN.md` §3.1–§3.2 |

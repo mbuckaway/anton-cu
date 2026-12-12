@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Card,
+  Dialog,
   IconButton,
   Panel,
   Row,
@@ -17,12 +18,14 @@ export default function PanelDashboard() {
   const [computerOn, setComputerOn] = useState(true);
   const [browserOn, setBrowserOn] = useState(false);
   const [safariMcpOn, setSafariMcpOn] = useState(false);
+  const [restartDialog, setRestartDialog] = useState(false);
   const [safariAutomation, setSafariAutomation] = useState<
     "not-verified" | "checking" | "disabled" | "enabled"
   >("not-verified");
   const [claudeOn, setClaudeOn] = useState(true);
   const [codexOn, setCodexOn] = useState(false);
   const [geminiOn, setGeminiOn] = useState(false);
+  const [kimiOn, setKimiOn] = useState(false);
 
   const checkSafariAutomation = () => {
     if (safariAutomation === "checking") return;
@@ -117,7 +120,13 @@ export default function PanelDashboard() {
             <Badge tone={safariMcpOn ? "ok" : "neutral"}>{safariMcpOn ? "On" : "Off"}</Badge>
             <Switch
               checked={safariMcpOn}
-              onChange={() => setSafariMcpOn((value) => !value)}
+              onChange={() => {
+                setSafariMcpOn((value) => {
+                  const next = !value;
+                  if (next) setRestartDialog(true);
+                  return next;
+                });
+              }}
               label="Use Safari MCP"
               testId="toggle-safari-mcp"
             />
@@ -130,7 +139,7 @@ export default function PanelDashboard() {
         style={{ margin: "-2px 8px 8px" }}
       >
         {safariMcpOn
-          ? "Added to Claude Code, Codex, Gemini. Enable Safari ▸ Settings ▸ Developer (Allow remote automation)."
+          ? "Added to Claude Code, Codex, Gemini and Kimi Code. Safari automation is written by Anton-CU; restart Safari when prompted."
           : "Off — no agent configuration is written."}
       </div>
       <div
@@ -151,7 +160,7 @@ export default function PanelDashboard() {
         </Button>
       </div>
       <div className="tiny muted" style={{ margin: "-6px 8px 8px" }}>
-        May briefly open Safari; never enables it.
+        Turning this on writes one Safari setting; a running Safari picks it up after a restart.
       </div>
 
       <Section title="Automatic connection">
@@ -182,6 +191,17 @@ export default function PanelDashboard() {
             connected={geminiOn}
             onToggle={() => setGeminiOn((value) => !value)}
             testId="gemini"
+          />
+          <AgentRow
+            name="Kimi Code"
+            initials="KM"
+            tone="kimi"
+            detail={
+              kimiOn ? "Enabled. Start a new session to use it." : "Installed on this Mac"
+            }
+            connected={kimiOn}
+            onToggle={() => setKimiOn((value) => !value)}
+            testId="kimi"
           />
         </Card>
         <div className="inline" style={{ padding: "8px 8px 0", justifyContent: "space-between" }}>
@@ -219,6 +239,48 @@ export default function PanelDashboard() {
           </div>
         </Card>
       </Section>
+
+      {restartDialog ? (
+        <Dialog
+          title="Restart Safari to finish enabling Safari automation"
+          testId="restart-safari-dialog"
+          onClose={() => setRestartDialog(false)}
+          footer={
+            <>
+              <Button size="sm" data-testid="dismiss-restart-safari" onClick={() => setRestartDialog(false)}>
+                Later
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                data-testid="check-safari-restart"
+                onClick={() => {
+                  setRestartDialog(false);
+                  setSafariAutomation("not-verified");
+                }}
+              >
+                Check Again
+              </Button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>
+            The setting is saved, but Safari only reads it when it starts. In Safari, choose
+            Safari ▸ Quit Safari (⌘Q), then open Safari again.
+          </p>
+          <div className="inline" style={{ marginTop: 10 }}>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="open-safari"
+              onClick={() => setRestartDialog(false)}
+            >
+              <Icon name="external" size={12} />
+              Open Safari
+            </Button>
+          </div>
+        </Dialog>
+      ) : null}
     </Panel>
   );
 }

@@ -51,11 +51,11 @@ review bar at the bottom of every screen provides Gallery / Prev / Next / theme.
 
 | # | Route | Screen | States shown | Origin |
 |---|---|---|---|---|
-| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off; browser bridge not set up; **Use Safari MCP** toggle off/on with per-agent status (Claude Code, Codex, Gemini); three detected agents; permissions required; update status | evidence-backed structure |
-| 02 | `02-computer-apps` | Computer apps | desktop access on; warning; Accessibility granted / Screen Recording missing / Input Monitoring not required; capability list | evidence-backed |
-| 03 | `03-permissions-onboarding` | Permissions onboarding | card state and System Settings guide state side by side; drag-the-app hint; Finish & apply | evidence-backed |
+| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off; browser bridge not set up; **Use Safari MCP** toggle off/on with per-agent status (Claude Code, Codex, Gemini, Kimi Code); four detected agents; Restart-Safari dialog open/closed (Later / Check Again / Open Safari); permissions required; update status | evidence-backed structure |
+| 02 | `02-computer-apps` | Computer apps | desktop access on; warning; Accessibility granted / Screen Recording missing / Input Monitoring not required / Full Disk Access needs action; capability list | evidence-backed |
+| 03 | `03-permissions-onboarding` | Permissions onboarding | card state and System Settings guide state side by side; drag-the-app hint; guide-only Full Disk Access row; Finish & apply | evidence-backed |
 | 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; display-only Safari setup card (four steps); advanced loopback copy | evidence-backed structure; presentation only (RD-10) |
-| 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent switches; copyable MCP stdio setup | evidence-backed structure |
+| 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent switches; copyable MCP stdio setup; Kimi Code config block | evidence-backed structure |
 | 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits | evidence-backed |
 | 07 | `07-operation-preview` | Operation preview | Waiting / Live / Unavailable; paused secondary preview; local-only caption | evidence-backed structure |
 | 08 | `08-settings-updates` | Settings & About | general settings; user-initiated update check; privacy status; About | **Proposal** |
@@ -76,8 +76,9 @@ browser-install tile and Anton-CU does not wrap, proxy, or bundle Apple's server
 **four steps**: turn on Settings ▸ Advanced ▸ Show features for web developers; turn on Settings ▸
 Developer ▸ Allow remote automation and external agents; point the MCP client at
 `/usr/bin/safaridriver --mcp`; then quit Safari fully (Cmd+Q) and reopen it once after enabling.
-The last step is the one the verified recipe added (see `docs/runbooks/safari-automation.md`); it
-does not change the control count.
+The last step is the one the verified recipe added (see `docs/runbooks/safari-automation.md`). Anton-CU
+now writes the setting itself (RD-16), so the card reads as the pane the value belongs to and the
+Restart-Safari dialog on route 01 carries the relaunch instruction.
 
 ## Test ids
 
@@ -89,11 +90,14 @@ Highlights:
 
 - Panel: `panel-dashboard`, `open-settings`, `panel-back`
 - Computer apps: `toggle-desktop-access`, `permission-accessibility`,
-  `open-screen-recording-settings`
-- Onboarding: `onboarding-card`, `onboarding-guide`, `permissions-finish`
+  `open-screen-recording-settings`, `permission-full-disk-access`
+- Onboarding: `onboarding-card`, `onboarding-guide`, `permissions-finish`,
+  `onboarding-permission-full-disk-access`
 - Browser bridge: `install-extension`, `bridge-state-connected`, `pin-extension`,
   `local-service-address`
-- Agents: `toggle-agent-claude`, `copy-mcp-command`, `copy-mcp-json`
+- Agents: `toggle-agent-claude`, `toggle-agent-kimi`, `copy-mcp-command`, `copy-mcp-json`
+- Safari write: `toggle-safari-mcp`, `safari-automation-status`, `restart-safari-dialog`,
+  `check-safari-restart`
 - Recording: `recording-hud`, `stop-recording`, `confirm-discard`
 - Preview: `preview-window`, `preview-retry`
 - Settings: `settings-check-updates`, `privacy-telemetry`
@@ -151,7 +155,9 @@ mockups/
 
 ## Rules
 
-- No Kimi branding, copy, logos, or assets. The product in these screens is Anton-CU.
+- No **Kimi product** branding, copy, logos, or assets: the product in these screens is Anton-CU.
+  Third-party agent names (Claude Code, Codex, Gemini, Kimi Code) are permitted as detected-agent
+  labels — initials only, no logos, no assets.
 - No external assets, fonts, scripts, or CDNs; icons are inline SVG.
 - No telemetry, analytics, cloud, or remote-service affordance is shown as a feature.
 - Local-only claims must stay truthful to the design: loopback only, no remote clients, recording

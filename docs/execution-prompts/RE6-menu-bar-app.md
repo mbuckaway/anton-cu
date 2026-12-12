@@ -17,7 +17,7 @@ decisions and state-directory writes in Swift (RD-3, `R-90`, `R-94`). A route th
 drawing is a defect even when it looks right, and the 3,000-line gate exists to make the drift visible.
 
 **1:1 pairing.** This prompt is the pair of `docs/epic-task-sheets/RE6-menu-bar-app.md` (same epic,
-same seventeen tasks `RT59`–`RT68` and `RT107`–`RT113`, same trace `RFR-11`/`RFR-13`, same gate). If the
+same nineteen tasks `RT59`–`RT68` and `RT107`–`RT115`, same trace `RFR-11`/`RFR-13`, same gate). If the
 two ever differ, the sheet and the plan set win; fix the pair in one pass — do not fork the scope.
 
 **Mandates you carry from the first line.**
@@ -36,7 +36,7 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
 
 ## Read first (in order)
 
-0. **`docs/epic-task-sheets/RE6-menu-bar-app.md`** — your 1:1 task sheet: the seventeen task blocks,
+0. **`docs/epic-task-sheets/RE6-menu-bar-app.md`** — your 1:1 task sheet: the nineteen task blocks,
    the `RFR-11`/`RFR-13` trace table, the `RE6-O1`–`RE6-O6` open questions and the Phase 6 exit
    conditions.
 1. **Repo orientation:** `README.md`, `STATUS.md`. (`AGENTS.md` does not exist in this revision; if one
@@ -53,7 +53,7 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
    layout is `DESIGN.md` §3.1–§3.2 and `ARCHITECTURE.md` §4.1.
 5. **`docs/PARITY.md`** — §9 (rows `ui01`–`ui14`), Gate summary, Divergences (`D-09`, `D-21`),
    Unverified register (`U-46`), Findings (`F-1`, `F-7`), Capture and promotion procedure.
-6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 90 controls), §4 (controls per
+6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 101 controls), §4 (controls per
    screen), §5 (flows), §6 (contract gaps), §7 (change process); and **`docs/ui-control-registry.json`**
    (generated; read it as the a11y oracle, never hand-edit it — regenerate with
    `node scripts/gen-ui-registry.mjs --write`).
@@ -136,7 +136,9 @@ lines with no tool or observation logic.
     snapshots green on the macOS runner; a changed id fails both the snapshot and the registry check; the
     line budget fails above 3,000; a static check finds no tool or observation logic.
 11. **`RT107` — Agent registry, detection and ownership resolution** (`agentconfig::detect_and_resolve`;
-    `R-116`). Acceptance: absent host skipped; a differing user entry is `conflict` and never rewritten.
+    `R-116`). Port the source's three detection signals (Claude Code, Codex, Gemini) and add Kimi Code
+    as a fourth. Acceptance: the three ported signals still detect their hosts; an absent host is
+    skipped; a differing user entry is `conflict` and never rewritten.
 12. **`RT108` — Claude Code adapter** (`agentconfig::claude_code`; `R-117`, `R-118`). Acceptance:
     `claude mcp add --scope user safari-mcp -- /usr/bin/safaridriver --mcp`; remove only when `get`
     matches what Anton-CU wrote.
@@ -150,23 +152,30 @@ lines with no tool or observation logic.
 16. **`RT112` — Journal, rollback, conflict and Q12 acceptance** (`agentconfig::journal_rollback_conflict`;
     `R-118`, `R-119`). Acceptance: a read-back mismatch rolls back; a conflict leaves the user file
     untouched; the journal is 0600 with no secrets.
-17. **`RT113` — Safari automation detection** (`safari_automation::hint_and_probe`, `mcp.safari.check`,
-    the two `ui01` automation ids; `R-120`). Acceptance: the verified enable recipe is followed and
-    reflected in the UI copy — write `AllowRemoteAutomation = true` in
-    `~/Library/WebDriver/com.apple.Safari.plist`, then quit Safari fully (Cmd+Q) and reopen it once,
-    with `safaridriver --enable` not needed (`docs/runbooks/safari-automation.md`); a missing plist
-    renders `Not verified`, never "off"; a timeout renders `Unknown`, never `Disabled` (a running
-    Safari can accept the request and stall ~30 s); the probe deletes the session, always terminates
-    the driver and never runs `safaridriver --enable`; the status is independent of the toggle.
+17. **`RT113` — Safari automation probe** (`safari_automation::probe`, `mcp.safari.check`,
+    the two `ui01` automation ids; `R-120`). Acceptance: a missing plist renders `Not verified`, never
+    "off"; a timeout renders `Unknown`, never `Disabled` (a running Safari can accept the request and
+    stall ~30 s); the probe deletes the session, always terminates the driver and never runs
+    `safaridriver --enable`; the status is independent of the toggle.
+18. **`RT114` — Kimi Code adapter** (`agentconfig::kimi_code`, `agent-kimi` / `toggle-agent-kimi`;
+    `R-117`, `R-74`). Acceptance: only `$KIMI_CODE_HOME/mcp.json` or `~/.kimi-code/mcp.json` is written;
+    the merge emits no `type`/`transport` and preserves every sibling server; an unparsable or untrusted
+    file is refused with no partial write; the UI says to start a new Kimi session.
+19. **`RT115` — Safari automation write and Restart dialog** (`webdriver::write_and_restart_state`,
+    `mcp.safari.enable`, the four `ui01` dialog ids; `R-119`, `R-121`). Acceptance: a missing Full Disk
+    Access grant refuses with `webdriver_plist_denied` and no partial write; the write is backed up,
+    atomic, read back and rolled back on mismatch; a running Safari gets the dialog (Later / Check Again
+    / Open Safari) instead of a probe; Anton-CU never quits Safari itself.
 
 **Epic exit.** Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6): nine route snapshot tests green; every
 frozen test id an accessibility identifier; one accessory app with one status item, no Dock icon, no
 dropdown; the browser route performs no install/poll/WebSocket/network call; onboarding completes two
 steps and returns; the line gate is green and the shell has no tool or observation logic; `U-46` is
 closed by `RT60`/`RT68`; the `Use Safari MCP` toggle is off by default, writes only detected agents
-through the adapters, refuses conflicts with a diff, and never overwrites a user entry (`RT107`–`RT113`);
+through the adapters, refuses conflicts with a diff, and never overwrites a user entry (`RT107`–`RT115`);
+the toggle also writes the Safari plist under Full Disk Access and asks for a restart (`RT115`);
 the `Safari automation` line reports the five states from a user-initiated probe and never shows a
-missing hint as off (`RT113`).
+missing value as off (`RT113`).
 
 **Entry condition.** Phase 5 Exit has passed and `Gate success` is green on `main`; `apps/AntonCU`
 exists from RE1 and builds for `arm64-apple-macos14.0`; `docs/spikes/02-ui-shell-boundary.md` is PASS;
@@ -180,8 +189,9 @@ epic.
   Swift file → parity test name), the `U-46` fixture measurement method, the snapshot file names and
   format, the exact list of OPEN resolutions you intend (with the option each one takes), and the
   order in which `RT59`–`RT68` and `RT107`–`RT113` will land. Land `RT59`→`RT60` first: the presenter
-  and the route enum are prerequisites for every view; land `RT107` before the three adapters, and land
-  `RT113` after `RT111` so the automation line sits beside the toggle it must not be confused with.
+  and the route enum are prerequisites for every view; land `RT107` before the four adapters, land
+  `RT114` after `RT110`, and land `RT113`/`RT115` after `RT111` so the automation line and the restart
+  dialog sit beside the toggle they must not be confused with.
 - **Topic branch:** `topic/re6-menu-bar-app`, cut from `main` after Phase 5 Exit. One PR for the epic;
   squash-merge; delete the branch; never commit to `main`.
 - **Per-task agent tag.** Every task carries `Agent: tdd-swift-writer` (the Swift shell writer). State
@@ -338,8 +348,8 @@ something to fix by touching a crate in this epic.
 
 ## Definition of done
 
-- All sixteen tasks are done, each with its named test in the suite and green; the PR lists every
-  `RT59`–`RT68` and `RT107`–`RT113` with its test name and evidence.
+- All nineteen tasks are done, each with its named test in the suite and green; the PR lists every
+  `RT59`–`RT68` and `RT107`–`RT115` with its test name and evidence.
 - Every parity row this epic owns reads `match`, each citing its fixture and its test:
   `ui01_panel_dashboard`, `ui02_computer_apps`, `ui03_permissions_onboarding`, `ui05_agent_connections`,
   `ui07_operation_preview`, `ui08_settings_updates`, `ui09_security_local_only`,

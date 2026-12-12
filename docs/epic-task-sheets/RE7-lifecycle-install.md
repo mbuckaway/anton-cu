@@ -2,9 +2,9 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE7` — Lifecycle and install | 7 | `M7` | M | `tech-lead-platform` with `tech-lead-release` | Not started — entry blocked (see §2 and §12) | `topic/re7-lifecycle-install` | `PROJECTPLAN.md` §2.1, §2.2, §3 Phase 7, §4 RE7 (RT69–RT74), §5.1–§5.4, §6 (`PR-5`, `PR-8`, `PR-12`, `PR-14`), §7.1–§7.3; `ARCHITECTURE.md` §1.1 (`RD-2A`, `RD-11`, `RD-14`), §3, §4.4, §5.3, §7, §8.2–§8.4, §9.4; `DESIGN.md` §2.3, §3.2, §3.4, §5.2, §5.4, §6.4, §6.6, §8, §9, §11 (`Q3`, `Q6`, `Q14`); `PARITY.md` oracle pin, RFR register, matrix 1 (`uds26`, `uds27`, `uds32`), matrix 9 (`ui12`, `ui13`, `ui14`), matrix 10 (`up08`, `up09`), divergences `D-03`, `D-04`, `D-06`, `D-11`, `D-21`; `CI-AND-RELEASE.md` §2.1–§2.3, §3.1, §4.1–§4.5, §5.2, §8, §9; `ANTON-CU-DESIGN-AND-FLOW.md` §3, §4.5, §11 |
+| `RE7` — Lifecycle and install | 7 | `M7` | M | `tech-lead-platform` with `tech-lead-release` | Not started — entry blocked (see §2 and §12) | `topic/re7-lifecycle-install` | `PROJECTPLAN.md` §2.1, §2.2, §3 Phase 7, §4 RE7 (RT69–RT74, RT116), §5.1–§5.4, §6 (`PR-5`, `PR-8`, `PR-12`, `PR-14`, `PR-16`), §7.1–§7.3; `ARCHITECTURE.md` §1.1 (`RD-2A`, `RD-11`, `RD-14`, `RD-16`), §3, §4.4, §5.3, §7, §8.2–§8.4, §9.4; `DESIGN.md` §2.3, §3.2, §3.4, §5.2, §5.4, §6.4, §6.6, §8, §9, §11 (`Q3`, `Q6`, `Q14`); `PARITY.md` oracle pin, RFR register, matrix 1 (`uds26`, `uds27`, `uds32`), matrix 9 (`ui12`, `ui13`, `ui14`), matrix 10 (`up08`, `up09`), divergences `D-03`, `D-04`, `D-06`, `D-11`, `D-21`; `CI-AND-RELEASE.md` §2.1–§2.3, §3.1, §4.1–§4.5, §5.2, §8, §9; `ANTON-CU-DESIGN-AND-FLOW.md` §3, §4.5, §11; `runbooks/permissions-and-tcc.md` |
 
-**Paired prompt:** `docs/execution-prompts/RE7-lifecycle-install.md`. The pair is 1:1: same epic, same six tasks, same trace IDs, same gate commands. If the two differ, the sheet is the contract and the difference is a defect to fix in one pass.
+**Paired prompt:** `docs/execution-prompts/RE7-lifecycle-install.md`. The pair is 1:1: same epic, same seven tasks, same trace IDs, same gate commands. If the two differ, the sheet is the contract and the difference is a defect to fix in one pass.
 
 ---
 
@@ -32,7 +32,7 @@
 - No state migration. No original KimiCU file is read, imported or rewritten (`PROJECTPLAN.md` §5.4; `DESIGN.md` §9.1; `R-108`).
 - No privileged helper, `.pkg`, Installer certificate, Mach service, NSXPC, XPC selector or launchd socket activation (`RD-2`, `RD-2A`, `RD-9`, `D-04`).
 - No TCP, loopback listener, telemetry, analytics or crash reporting (`RD-7`).
-- No new admin op. The frozen 11 ops include `status.get`, `permissions.ensure`, `permissions.guide` and `desktop_access.set`; RE7 wires the permission and status ops that RT53 already froze (`DESIGN.md` §6.4).
+- No new admin op beyond `permissions.ensure{needs_fda}`. The frozen 17 ops include `status.get`, `permissions.ensure`, `permissions.guide`, `desktop_access.set` and the `mcp.safari.*` group; RE7 wires the permission and status ops that RT53 already froze (`DESIGN.md` §6.4).
 - No user-facing uninstall control invented. The library operation is implemented and proven; the UI trigger is `OPEN-3`.
 - No change to `.github/workflows/`, `deny.toml`, the coverage floor or the exclusion regex without an RD recorded in `ARCHITECTURE.md` (`CI-AND-RELEASE.md` §4.4).
 
@@ -112,7 +112,31 @@ Each task is atomic, has one writer, one trace pointer and at most five acceptan
 
 ### RT71 — TCC runtime [PORT]
 
-**Build.** Implement `crates/cu-macos/src/permissions.rs` with a `PermissionRuntime` that probes Accessibility via `AXIsProcessTrustedWithOptions` with the prompt option **false** and Screen Recording via `CGPreflightScreenCaptureAccess`, without prompting (`source-inventory.md:462-466`; `R-70`). Implement `ensure(needs_ax, needs_screen, timeout_ms)`: if satisfied, complete immediately; otherwise append a waiter and poll every 0.5 s up to 240 s; each completion fires exactly once; timeout returns the **current values**, not an error (`R-71`). Implement the guide entry points that open the relevant System Settings pane and return the current values; the Swift onboarding card is RT63's seam and is not reimplemented. Wire the frozen admin ops `permissions.ensure` and `permissions.guide` in `crates/cu-service/src/admin.rs` (RT53 owns the tier) and report permission values through `status.get` (`DESIGN.md` §6.4). Render the Input Monitoring advisory without inventing a probe or raw string: the raw string and probe site are unrecovered (`source-inventory.md:463`; Gap 46; `OPEN-6`). Re-probe at every operation boundary; never cache "granted" for the process lifetime (`docs/runbooks/permissions-and-tcc.md` rule 8). Gate tests: `-P integration: ui::ui13_permission_guidance` and `-P integration: up::up09_tcc_reidentity`.
+**Build.** Implement `crates/cu-macos/src/permissions.rs` with a `PermissionRuntime` that probes Accessibility via `AXIsProcessTrustedWithOptions` with the prompt option **false** and Screen Recording via `CGPreflightScreenCaptureAccess`, without prompting (`source-inventory.md:462-466`; `R-70`). Implement `ensure(needs_ax, needs_screen, timeout_ms)`: if satisfied, complete immediately; otherwise append a waiter and poll every 0.5 s up to 240 s; each completion fires exactly once; timeout returns the **current values**, not an error (`R-71`). Implement the guide entry points that open the relevant System Settings pane and return the current values; the Swift onboarding card is RT63's seam and is not reimplemented. Wire the frozen admin ops `permissions.ensure` and `permissions.guide` in `crates/cu-service/src/admin.rs` (RT53 owns the tier) and report permission values through `status.get` (`DESIGN.md` §6.4). Render the Input Monitoring advisory without inventing a probe or raw string: the raw string and probe site are unrecovered (`source-inventory.md:463`; Gap 46; `OPEN-6`). Re-probe at every operation boundary; never cache "granted" for the process lifetime (`docs/runbooks/permissions-and-tcc.md` rule 8). Full Disk Access is not part of this runtime: it has no prompt API and is RT116's probe. Gate tests: `-P integration: ui::ui13_permission_guidance` and `-P integration: up::up09_tcc_reidentity`.
+
+**Agent.** `tdd-rust-writer`.
+
+### RT116 — Full Disk Access probe and guide [PORT]
+
+**Build.** Implement `cu-macos::permissions` Full Disk Access support and `permissions.ensure{needs_fda}`: probe `~/Library/WebDriver` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)`; `EPERM` is `denied`, `ENOENT` is `absent` (the directory does not exist yet), any other errno is a typed platform error. `stat`/`fileExists` must never be the probe — both succeed without the grant. Wire `open-full-disk-access-settings` to `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` and return a recovery record naming `SystemPolicyAllFiles` with no retry-after.
+
+**Dev-steps.**
+
+- **Red:** `permissions::full_disk_access_probe`: `EPERM` → denied, `ENOENT` → absent, `EACCES` → typed error; a `stat`-based implementation fails the test; a denied result carries the recovery record and no retry loop.
+- **Green:** the probe, the guide URL and the typed error.
+- **Refactor:** one probe helper shared with the Safari write path (`RT115`).
+- **Validate:** the §7 gate and the `permissions` suite.
+
+**Acceptance.**
+
+1. `permissions::full_disk_access_probe` is red first and green.
+2. `EPERM` and `ENOENT` are distinguished; neither is reported as "off" or as a file error.
+3. The guide opens `?Privacy_AllFiles`; nothing is granted, escalated or written to `TCC.db`.
+4. A denied grant yields `webdriver_plist_denied` for the caller and never a partial Safari write.
+5. `sudo` and `tccutil` appear nowhere in the service.
+
+**Agent.** `tdd-rust-writer`.
+
 
 **Dev-steps (Red → Green → Refactor → validate).**
 - **Red:** author the waiter unit test first in `crates/cu-macos/src/permissions/tests.rs` with an injected `cu-core::clock::Clock` and a timer/sleeper seam so the test advances time without real sleeps (`RS-19`); use the project's standard mocking library for the double (`rules/coding-guidelines.md`). Cases: satisfied → immediate; unsatisfied → poll at 0.5 s; timeout at 240 s returns current values exactly once. Run `cargo nextest run --locked -E 'test(permissions)'` and observe the failure locally. Do not commit red (`RS-14`).
@@ -205,7 +229,7 @@ The launchd-restart, mode-matrix, coexistence and install/uninstall test names a
 |---|---|---|
 | `RFR-1` | RT70 | `uds26_server_start_stderr` (`fixed`, `D-03`), `uds27_watchdog_rebind_status` (`match`) |
 | `RFR-3` | RT72 | `uds32_state_paths_anton_cu` (`fixed`, `D-06`); `uds10_token_compare` is RT12's row and is not reclassified by RE7 |
-| `RFR-11` | RT71, RT72 | `ui12_desktop_access_toggle` (`match`), `ui13_permission_guidance` (`match`), `ui14_desktop_access_file` (`fixed`, `D-21`) |
+| `RFR-11` | RT71, RT72, RT116 | `ui12_desktop_access_toggle` (`match`), `ui13_permission_guidance` (`match`), `ui14_desktop_access_file` (`fixed`, `D-21`); RT116 leaves `permissions::full_disk_access_probe` green for `R-77` |
 | `RFR-12` | RT69, RT73, RT74 | `up08_launch_agent_identity` (`fixed`, `D-11`), `up09_tcc_reidentity` (`match`) |
 
 No row this epic owns may read `mismatch` or `unverified` at hand-back. RT72's trace pointer is `RFR-3`; the `ui12`/`ui14` rows it also leaves green are `RFR-11` and remain owned by `RFR-11`.
@@ -365,8 +389,8 @@ If the host is unavailable, record `OPEN-7` with the host requirement in the PR 
 
 | Agent | Tasks |
 |---|---|
-| `tdd-rust-writer` | RT69, RT70, RT71, RT72, RT73, RT74 |
-| `pr-fix-rust-writer` | PR review fixes for any of the six tasks |
+| `tdd-rust-writer` | RT69, RT70, RT71, RT72, RT73, RT74, RT116 |
+| `pr-fix-rust-writer` | PR review fixes for any of the seven tasks |
 
 **Sequential-writer note.** One writer at a time within a compile unit — a crate, a module or the workspace project. Writers may run in parallel only across disjoint compile units. `crates/cu-macos` writes serialize (RT69 → RT71 → RT73; RT69 and RT71 both touch the platform layer, RT73 consumes RT69's `LaunchAgent`). `crates/cu-service` writes serialize (RT70 → RT72 → RT73 → RT74; RT70 and RT72 both touch `server.rs`). `crates/cu-core` writes (RT72) land before the `cu-service`/`cu-macos` writers that consume them. RT73 starts after RT69; RT74 starts after RT70, RT71, RT72 and RT73. The writer is recorded in the task log/PR checklist; it is never added as a commit trailer (no AI attribution).
 
@@ -436,7 +460,7 @@ The Phase 7 Exit (`PROJECTPLAN.md` §3 Phase 7) restated as checkable conditions
 
 - **`OPEN-1` — Where does the launch-agent plist live in the repo before RT87 bundles it?** — options: `apps/AntonCU/Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` (fallback) or a `packaging/launchd/` path — evidence: the bundled destination is fixed by `CI-AND-RELEASE.md` §5.2, but no in-repo source path appears in the plan set; `source-inventory.md:441` names only the source bundle path — owner: RT69 / `tech-lead-platform` — fallback: the `apps/AntonCU/Resources/LaunchAgents/` path; record the choice in the PR body and make `scripts/release-macos.sh` copy from it when RT87 lands.
 - **`OPEN-2` — Which target module paths are canonical for `up08` and `up09`?** — options: `crates/cu-macos/src/launchd.rs` and `crates/cu-macos/src/permissions.rs` (`DESIGN.md` §3.2; fallback) or the `PARITY.md` cells `cu-macos/src/launch_agent.rs` and `cu-macos/src/tcc.rs` — evidence: the two documents disagree; `DESIGN.md` owns implementation detail (`ARCHITECTURE.md` precedence) and `PARITY.md` owns the row — owner: the epic / the task that flips the row — fallback: implement the `DESIGN.md` paths and reconcile the `target_impl` cells in the same PR; do not create duplicate modules.
-- **`OPEN-3` — What triggers uninstall in the target?** — options: a library operation invoked by the test (fallback), a future settings/About control, or a CLI verb (not permitted: `R-10` freezes `service`, `mcp`, `update` only) — evidence: RT73 and `R-108` require uninstall; no admin op exists among the frozen 11 (`DESIGN.md` §6.4) and no uninstall test id exists in `mockups/src/screens/registry.ts` — owner: `tech-lead-platform` with `tech-lead-ui` — fallback: implement `LaunchAgent::unregister` and prove it by direct invocation; do not invent a UI control or a new admin op; record the missing trigger as a design input for a subsequent decision.
+- **`OPEN-3` — What triggers uninstall in the target?** — options: a library operation invoked by the test (fallback), a future settings/About control, or a CLI verb (not permitted: `R-10` freezes `service`, `mcp`, `update` only) — evidence: RT73 and `R-108` require uninstall; no uninstall op exists among the frozen 17 (`DESIGN.md` §6.4) and no uninstall test id exists in `mockups/src/screens/registry.ts` — owner: `tech-lead-platform` with `tech-lead-ui` — fallback: implement `LaunchAgent::unregister` and prove it by direct invocation; do not invent a UI control or a new admin op; record the missing trigger as a design input for a subsequent decision.
 - **`OPEN-4` — What names do the tests without a frozen selector use?** — options: descriptive `up::` test names with no new `upNN` id (fallback) or fold each into an existing frozen selector — evidence: `PARITY.md` matrix 10 names `up08` and `up09` only; RT73 and RT74 require install/uninstall, launchd-restart, mode-matrix and coexistence tests without ids — owner: RT73 / RT74 — fallback: `up::install_uninstall_bootstrap`, `up::launchd_sigkill_restart`, `up::state_mode_matrix`, `up::coexistence_original_app`, `up::single_instance_lock`; no `upNN` id is minted and no existing id is renumbered.
 - **`OPEN-5` — Who owns the `apps/AntonCU/src/permissions.rs` seam that `ui13` exercises?** — options: it is RT63's Swift seam and RT71 only drives it (fallback), or RT71 adds a Swift change — evidence: `PARITY.md` `ui13` names `apps/AntonCU/src/permissions.rs`; `PROJECTPLAN.md` RT63 owns the onboarding route and RT71's writer is `tdd-rust-writer` — owner: `tech-lead-ui` with `tech-lead-platform` — fallback: RT71 reuses the RT63 seam; if the file is missing or defective, stop and raise `BLOCKING:` against RE6/RT63 rather than writing Swift under RT71's writer tag.
 - **`OPEN-6` — How is Input Monitoring represented when its probe site and raw string are unrecovered?** — options: advisory-only, with no probe and no invented raw value (fallback), or a probe only if a source fact is subsequently recovered — evidence: `source-inventory.md:463` (raw string and probe site not recovered); Gap 46; `ANTON-CU-DESIGN-AND-FLOW.md` §4.5 (advisory) — owner: RT71 / `tech-lead-platform` — fallback: advisory-only; record the gap in the PR body; do not invent a string or a TCC API call.

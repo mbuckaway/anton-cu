@@ -74,17 +74,17 @@ Rules:
 
 | # | Route | Title | Purpose | Key states | Origin |
 |---|---|---|---|---|---|
-| 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens (panel title `Anton-CU`): computer apps, browser connection, the `Use Safari MCP` toggle with per-agent status, local agents, permissions, update status. | computer apps on/off; browser connection not set up/connected; Safari MCP off/on (off writes nothing; on lists Claude Code, Codex and Gemini) and per-agent absent/equivalent/conflict; three agents enabled/installed; permissions required/granted; Safari automation not verified/checking/disabled/enabled/unknown; update status | Evidence-backed (structure) |
-| 02 | `#/02-computer-apps` | Computer apps | Desktop-access toggle, safety warning, TCC permission rows, and the capability list. | desktop access on/off; Accessibility granted/missing; Screen Recording granted/missing; Input Monitoring not required | Evidence-backed |
-| 03 | `#/03-permissions-onboarding` | Permissions onboarding | The floating onboarding card and its System Settings guide: Accessibility, Screen Recording, drag-the-app, Finish & apply. | card open/closed; step idle → checked → applied; guide switch off/on while polling | Evidence-backed |
+| 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens (panel title `Anton-CU`): computer apps, browser connection, the `Use Safari MCP` toggle with per-agent status, local agents, permissions, update status. | computer apps on/off; browser connection not set up/connected; Safari MCP off/on (off writes nothing; on lists Claude Code, Codex, Gemini and Kimi Code) and per-agent absent/equivalent/conflict; four agents enabled/installed; permissions required/granted; Safari automation not verified/checking/disabled/enabled/unknown; Restart-Safari dialog open/closed (Later / Check Again / Open Safari); update status | Evidence-backed (structure) |
+| 02 | `#/02-computer-apps` | Computer apps | Desktop-access toggle, safety warning, TCC permission rows, Full Disk Access row, and the capability list. | desktop access on/off; Accessibility granted/missing; Screen Recording granted/missing; Input Monitoring not required; Full Disk Access granted/missing | Evidence-backed |
+| 03 | `#/03-permissions-onboarding` | Permissions onboarding | The floating onboarding card and its System Settings guide: Accessibility, Screen Recording, Full Disk Access (guide only), drag-the-app, Finish & apply. | card open/closed; step idle → checked → applied; guide switch off/on while polling | Evidence-backed |
 | 04 | `#/04-browser-bridge` | Browser bridge | Presentation-only connection states, pinning copy, and a display-only Safari setup card (four steps) pointing at Apple's Safari MCP server. The bridge is excluded (RD-10): there is no extension install, verification, loopback service, WebSocket or network call. | Not installed / Verifying / Connected / Failed (observed states); Chrome/Edge pick; Safari setup card (display-only, four steps); pinned/unpinned | Evidence-backed (structure); bridge excluded by RD-10 |
-| 05 | `#/05-agent-connections` | Agent connections | Detected local agents, copy-only connect switches, the restart hint, and the copyable MCP stdio setup. | Detected / None; per-agent enabled/installed (no detecting/failed); copy success/error | Evidence-backed (structure) |
+| 05 | `#/05-agent-connections` | Agent connections | Detected local agents, copy-only connect switches, the restart hint, the copyable MCP stdio setup and the Kimi Code config block. | Detected / None; per-agent enabled/installed (no detecting/failed); copy success/error | Evidence-backed (structure) |
 | 06 | `#/06-recording-hud` | Recording HUD | The opt-in recording pill: elapsed timer, stop, discard with confirmation, and the local-only consent note. | recording (timer running); discard confirmation open/closed | Evidence-backed |
 | 07 | `#/07-operation-preview` | Operation preview | The floating live preview of the agent's target, with waiting/live/unavailable states and local-only framing. | Waiting / Live / Unavailable; paused secondary preview | Evidence-backed (structure) |
 | 08 | `#/08-settings-updates` | Settings & updates | General settings, user-initiated GitHub Release updates, privacy status, and About. Panel heading: "Settings & About". | launch at login on/off; update checking/available/verifying/applying/failed/up to date | **Proposal** |
 | 09 | `#/09-security-local-only` | Security & privacy | Read-only local-only posture: no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, threat-model summary. | granted/not-required permission rows; all posture rows read-only | **Proposal** |
 
-Nine screens, **90 registered controls** in total. Screens `03`, `06`, and `07` are floating
+Nine screens, **101 registered controls** in total. Screens `03`, `06`, and `07` are floating
 surfaces, not entries in the panel's route stack. Screens `08` and `09` are additions; the original
 UI has no established settings route or security view (`mockups/README.md`).
 
@@ -101,28 +101,34 @@ machine-readable form. Controls marked display-only are still snapshot-asserted.
 | Local-only line | `security-line` | `anton-cu.panel-dashboard.security-line` | Displays "Local only — nothing leaves this Mac." Read-only. |
 | Computer apps switch | `toggle-computer-apps` | `anton-cu.panel-dashboard.toggle-computer-apps` | Enables/disables operating apps on this Mac; badge shows On/Off. |
 | Browser bridge switch | `toggle-browser-connection` | `anton-cu.panel-dashboard.toggle-browser-connection` | Display-only (bridge excluded, RD-10); badge shows Connected/Not set up. No connection is started. |
-| Use Safari MCP switch | `toggle-safari-mcp` | `anton-cu.panel-dashboard.toggle-safari-mcp` | Off by default. On → `mcp.safari.set` writes a `safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) into the user-scope config of detected agents via the per-agent adapters (RD-15); on conflict, shows a diff and refuses; never overwrites a user entry. |
+| Use Safari MCP switch | `toggle-safari-mcp` | `anton-cu.panel-dashboard.toggle-safari-mcp` | Off by default. On → `mcp.safari.set` writes a `safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) into the user-scope config of detected agents via the per-agent adapters (RD-15) **and** `mcp.safari.enable` performs the Safari automation write (RD-16); on conflict, shows a diff and refuses; never overwrites a user entry. When Safari is running, the Restart-Safari dialog follows the write. |
 | Safari MCP status | `safari-mcp-status` | `anton-cu.panel-dashboard.safari-mcp-status` | Read-only status line. Off: "no agent configuration is written." On: the configured agents plus the Safari hint (Settings ▸ Developer ▸ Allow remote automation and external agents; older builds say "Allow remote automation"). |
 | Safari automation status | `safari-automation-status` | `anton-cu.panel-dashboard.safari-automation-status` | `Safari automation: <badge>` — `Not verified` (default), `Checking…`, `Disabled`, `Enabled` or `Unknown`. Separate from `toggle-safari-mcp`: an off toggle means "no agent config written", not "automation disabled". The hint is `~/Library/WebDriver/com.apple.Safari.plist` `AllowRemoteAutomation` (writing it, then quitting and reopening Safari, enables the setting); a missing plist or `false` hint, a timeout (a running Safari can time out after ~30 s → `Unknown`, never `Disabled`) or a failed handshake is never shown as "off". |
 | Check Safari automation | `check-safari-automation` | `anton-cu.panel-dashboard.check-safari-automation` | User-initiated only → `mcp.safari.check`: spawn `/usr/bin/safaridriver -p 0`, poll `GET /status`, probe `POST /session` and report `Disabled` / `Enabled` / `Unknown`; disabled while `Checking…`. Checking may briefly open Safari and a Safari automation window when automation is enabled; the control never runs `safaridriver --enable`. |
 | Claude Code switch | `toggle-agent-claude` | `anton-cu.panel-dashboard.toggle-agent-claude` | Copy-only (Q12; the `Use Safari MCP` toggle is the only writer, RD-15): shows the agent row and reveals the restart hint; never writes a connection state or third-party config. |
 | Codex switch | `toggle-agent-codex` | `anton-cu.panel-dashboard.toggle-agent-codex` | Copy-only (Q12; the `Use Safari MCP` toggle is the only writer, RD-15): shows the agent row and reveals the restart hint; never writes a connection state or third-party config. |
 | Gemini switch | `toggle-agent-gemini` | `anton-cu.panel-dashboard.toggle-agent-gemini` | Copy-only (Q12; the `Use Safari MCP` toggle is the only writer, RD-15): shows the agent row and reveals the restart hint; never writes a connection state or third-party config. |
+| Kimi Code switch | `toggle-agent-kimi` | `anton-cu.panel-dashboard.toggle-agent-kimi` | Copy-only (Q12; the `Use Safari MCP` toggle is the only writer, RD-15): shows the Kimi Code row and its "start a new session" hint; never writes a connection state or third-party config. |
+| Restart-Safari dialog | `restart-safari-dialog` | `anton-cu.panel-dashboard.restart-safari-dialog` | Modal surface (`role="dialog"`, `aria-modal`), shown after a Safari write while Safari is running. States the change applies on the next Safari launch and names Safari ▸ Quit Safari (⌘Q). Anton-CU does not quit Safari for the user (that needs the Automation grant). Read-only copy. |
+| Dismiss restart | `dismiss-restart-safari` | `anton-cu.panel-dashboard.dismiss-restart-safari` | "Later": closes the dialog and leaves the one-line note; the pending flag survives a panel reopen. |
+| Check Safari restart | `check-safari-restart` | `anton-cu.panel-dashboard.check-safari-restart` | "Check Again": re-reads `NSRunningApplication.launchDate` only. It never probes; after a detected restart the line says to use Check status. |
+| Open Safari | `open-safari` | `anton-cu.panel-dashboard.open-safari` | Activates Safari through LaunchServices so the user can quit it with ⌘Q. No grant, no automation session. |
 | Grant permissions | `grant-permissions` | `anton-cu.panel-dashboard.grant-permissions` | Opens the permissions onboarding card and the System Settings guide (flow 5.2). |
 | Settings | `open-settings` | `anton-cu.panel-dashboard.open-settings` | Pushes the Settings & updates route (`08`). |
 | Check for updates | `check-updates` | `anton-cu.panel-dashboard.check-updates` | Starts a user-initiated update check; reports state in the footer. |
 
-The panel heading is **`Anton-CU`** (mirrors the mockup). The `Use Safari MCP` toggle writes only the
-`safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) through the per-agent adapters; it never
-overwrites a user entry, never runs `safaridriver --enable`, and never wraps, proxies or bundles
-Apple's Safari MCP server (RD-15). The `Safari automation` line is a status, not a toggle: it starts at
-`Not verified`, and `Check status` is the only trigger for the probe (plist hint first, then a
-user-initiated `POST /session`). A missing plist, a `false` hint, a timeout or a failed handshake renders
-`Not verified` or `Unknown`, never "Disabled"/"off"; a timeout is `Unknown` even though a running Safari
-can accept the request and stall for ~30 s. The side-effect warning under the line reads
-"Checking opens a brief Safari automation window when it is enabled. Anton-CU never turns it on." The
-mockup's static demo walks `Not verified → Checking… → Disabled`; `Enabled` and `Unknown` are runtime
-states (`R-120`).
+The panel heading is **`Anton-CU`** (mirrors the mockup). The `Use Safari MCP` toggle writes the
+`safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) through the per-agent adapters and performs
+the Safari automation write through `mcp.safari.enable`; it never overwrites a user entry, never runs
+`safaridriver --enable`, and never wraps, proxies or bundles Apple's Safari MCP server (RD-15, RD-16).
+The automation write needs Full Disk Access: without it the toggle reports `Needs Full Disk Access` and
+`webdriver_plist_denied` rather than a half-write (R-77). The `Safari automation` line is a status, not
+a toggle: it starts at `Not verified`, and `Check status` is the only trigger for the probe (a
+user-initiated `POST /session`). A missing plist, a `false` value, a timeout or a failed handshake
+renders `Not verified` or `Unknown`, never "Disabled"/"off"; a timeout is `Unknown` even though a
+running Safari can accept the request and stall for ~30 s. The side-effect warning under the line reads
+"Checking opens a brief Safari automation window when it is enabled." When Safari is running after a
+write, the Restart-Safari dialog replaces the probe until the user restarts Safari (`R-120`, `R-121`).
 
 ### 4.2 `02-computer-apps` — Computer apps
 
@@ -133,6 +139,8 @@ states (`R-120`).
 | Open Accessibility Settings | `open-accessibility-settings` | `anton-cu.computer-apps.open-accessibility-settings` | Opens the Accessibility pane in System Settings. Never grants TCC programmatically. |
 | Open Screen Recording Settings | `open-screen-recording-settings` | `anton-cu.computer-apps.open-screen-recording-settings` | Opens the Screen Recording pane in System Settings; relaunch may be required. |
 | Input Monitoring row | `permission-input-monitoring` | `anton-cu.computer-apps.permission-input-monitoring` | Displays advisory state; not required by the core tool path. Read-only. |
+| Full Disk Access row | `permission-full-disk-access` | `anton-cu.computer-apps.permission-full-disk-access` | Displays Full Disk Access state (`Granted` / `Needs action`), the grant the Safari write needs. Probed with `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` on `~/Library/WebDriver`; `stat` is never the probe. Read-only. |
+| Open Full Disk Access Settings | `open-full-disk-access-settings` | `anton-cu.computer-apps.open-full-disk-access-settings` | Opens System Settings ▸ Privacy & Security ▸ Full Disk Access (`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`). There is no prompt API; the user adds the app and authenticates. Never grants TCC programmatically, never uses `sudo`. |
 | Check for updates | `check-updates` | `anton-cu.computer-apps.check-updates` | Starts a user-initiated update check from the footer. |
 
 ### 4.3 `03-permissions-onboarding` — Permissions onboarding
@@ -145,6 +153,7 @@ states (`R-120`).
 | I've turned it on | `permissions-turned-on` | `anton-cu.permissions-onboarding.permissions-turned-on` | Step 1: confirms the user's action and re-polls Accessibility; advances to the checked state. |
 | Finish & apply | `permissions-finish` | `anton-cu.permissions-onboarding.permissions-finish` | Step 2: re-checks both permissions, applies the result, and completes onboarding. |
 | Accessibility switch (guide) | `settings-accessibility-toggle` | `anton-cu.permissions-onboarding.settings-accessibility-toggle` | Mirrors the TCC switch in the guide. In the product the user changes it in System Settings; Anton-cu only observes/polls and never writes TCC. |
+| Full Disk Access row | `onboarding-permission-full-disk-access` | `anton-cu.permissions-onboarding.onboarding-permission-full-disk-access` | Third permission row, marked optional: only needed to turn Safari automation on. Guide-only — Full Disk Access cannot be prompted, so the card names the pane and does not poll it. |
 
 ### 4.4 `04-browser-bridge` — Browser bridge
 
@@ -182,15 +191,17 @@ The Safari setup card (`safari-support`) is display-only and informational: it i
 | Claude Code row | `agent-claude` | `anton-cu.agent-connections.agent-claude` | Row container for Claude Code status and switch. Display/container. |
 | Codex row | `agent-codex` | `anton-cu.agent-connections.agent-codex` | Row container for Codex status and switch. Display/container. |
 | Gemini row | `agent-gemini` | `anton-cu.agent-connections.agent-gemini` | Row container for Gemini status and switch. Display/container. |
+| Kimi Code row | `agent-kimi` | `anton-cu.agent-connections.agent-kimi` | Row container for Kimi Code status and switch. Detection: `$KIMI_CODE_HOME` (or `~/.kimi-code`) with `bin/kimi`, or `kimi` on `PATH`; `/Applications/Kimi.app` is not a signal. Display/container. |
 | Other agent row | `agent-other` | `anton-cu.agent-connections.agent-other` | Points any other MCP client at the setup block. Display/container. |
 | Claude Code switch | `toggle-agent-claude` | `anton-cu.agent-connections.toggle-agent-claude` | Copy-only (Q12; amended by RD-15 — the Dashboard `Use Safari MCP` toggle is the only writer): reveals the MCP setup block and restart hint; never writes third-party configuration or a connection state. |
 | Codex switch | `toggle-agent-codex` | `anton-cu.agent-connections.toggle-agent-codex` | Copy-only (Q12; amended by RD-15 — the Dashboard `Use Safari MCP` toggle is the only writer): reveals the MCP setup block and restart hint; never writes third-party configuration or a connection state. |
 | Gemini switch | `toggle-agent-gemini` | `anton-cu.agent-connections.toggle-agent-gemini` | Copy-only (Q12; amended by RD-15 — the Dashboard `Use Safari MCP` toggle is the only writer): reveals the MCP setup block and restart hint; never writes third-party configuration or a connection state. |
+| Kimi Code switch | `toggle-agent-kimi` | `anton-cu.agent-connections.toggle-agent-kimi` | Copy-only (Q12; amended by RD-15 — the Dashboard `Use Safari MCP` toggle is the only writer): reveals the MCP setup block, the Kimi config block and the "start a new session" hint; never writes third-party configuration or a connection state. |
 | Rescan | `rescan-agents` | `anton-cu.agent-connections.rescan-agents` | Re-detects local agents and returns to the detected state. |
 | Copy command | `copy-mcp-command` | `anton-cu.agent-connections.copy-mcp-command` | Copies the MCP stdio command; success and clipboard-error states. |
 | Copy JSON | `copy-mcp-json` | `anton-cu.agent-connections.copy-mcp-json` | Copies the MCP JSON config; success and clipboard-error states. |
 
-Agent state is exactly `Detected` / `None`, with per-agent `enabled` / `installed` flags; `detecting` and `failed` are not states. The per-agent switches are copy-only; the Dashboard `Use Safari MCP` toggle is the only writer of third-party agent config (Q12, amended by RD-15).
+Agent state is exactly `Detected` / `None`, with per-agent `enabled` / `installed` flags; `detecting` and `failed` are not states. Four agents are listed: Claude Code, Codex, Gemini and Kimi Code. The per-agent switches are copy-only; the Dashboard `Use Safari MCP` toggle is the only writer of third-party agent config (Q12, amended by RD-15).
 
 ### 4.6 `06-recording-hud` — Recording HUD
 
@@ -284,8 +295,11 @@ automatically is a design decision, not recovered evidence).
 1. Anton-cu opens the exact System Settings pane. The guide surface (`onboarding-guide`) shows the
    pane, the accessible explanation, and the drag-the-app hint.
 2. The card (`onboarding-card`) docks beside the Settings window. It is floating, not a route.
-3. The card reports the two required TCC permissions — Accessibility and Screen Recording — and
-   says that turning Screen Recording on may require relaunching Anton-cu.
+3. The card reports the two promptable TCC permissions — Accessibility and Screen Recording — and
+   says that turning Screen Recording on may require relaunching Anton-cu. A third row,
+   `onboarding-permission-full-disk-access`, is optional and guide-only: Full Disk Access cannot be
+   prompted, so the card names System Settings ▸ Privacy & Security ▸ Full Disk Access and does not
+   poll it.
 4. The user changes the switch in System Settings. `settings-accessibility-toggle` mirrors that
    state; Anton-cu polls (about every 0.5 s, with a roughly 240 s timeout) and reports the current
    values on timeout rather than raising an error. It never writes TCC.
@@ -370,6 +384,7 @@ change.
 | Screen | Observed `data-testid` | Where | Note |
 |---|---|---|---|
 | 01 | `open-agent-connections` | `01-panel-dashboard.tsx` | "Set up" link to the agent connections route. No frozen navigation id exists for this entry. |
+| 01 | `agent-claude`, `agent-codex`, `agent-gemini`, `agent-kimi` | `01-panel-dashboard.tsx` | The agent row containers are rendered but only the switches are registered. Pre-existing for Claude/Codex/Gemini; `agent-kimi` follows the same pattern. Screen `05` registers both. |
 | 02 | `permission-screen-recording` | `02-computer-apps.tsx` | The row is rendered but not registered; only its "Open Settings" button is. |
 | 02 | `security-line` | `02-computer-apps.tsx` | Shared component id; registered only on `01`. |
 | 03 | `onboarding-permission-accessibility` | `03-permissions-onboarding.tsx` | Onboarding permission rows are unregistered. |

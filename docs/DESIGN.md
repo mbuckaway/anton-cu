@@ -155,6 +155,7 @@ crates/cu-core/src/
   observe/         snapshot, page lease, pin, binding, render, bounds
   input/           channels, effect and verification types, editor-write ladder
   record/          normaliser, filter, redactor, projector, JSONL types
+  agentconfig/     agent paths, journal, ownership classification, adapters
   result.rs        ok, verified, effect, verification_required
   error.rs         transport, policy, tool and platform errors
   clock.rs         monotonic clock trait
@@ -168,7 +169,9 @@ crates/cu-macos/src/
   ctxmenu.rs       context-menu recovery tap
   apps.rs          launch, pid resolution, app and Chromium classification
   windows.rs       window list and identity
-  permissions.rs   TCC probes, waiter
+  permissions.rs   TCC probes, waiter, Full Disk Access probe
+  webdriver.rs     Safari plist read/write, backup and read-back (RD-16)
+  agentconfig.rs   per-agent detection and file adapters
   launchd.rs       agent registration
   codesign.rs      audit token, SecCode policy
   paths.rs         state root and mode enforcement
@@ -359,7 +362,7 @@ Approval policy: when `requires_approval_token` is true, `list_apps` and `get_ap
 | `status.get` | — | Runtime version, status, permissions, desktop access, detected agents, recording state, update state |
 | `settings.get` | — | Launch-at-login, menu-bar icon, UI preferences and recording limit |
 | `settings.set` | Partial settings object (`launch_at_login?`, `menu_bar_icon?`) | Persisted value or typed write error; the shell never writes `settings.json` directly |
-| `permissions.ensure` | `needs_ax`, `needs_screen`, `timeout_ms?` | Current permission values |
+| `permissions.ensure` | `needs_ax`, `needs_screen`, `needs_fda?`, `timeout_ms?` | Current permission values; `needs_fda` probes `~/Library/WebDriver` with `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` and reports `granted`/`denied`/`absent` (RD-16) |
 | `permissions.guide` | `kind` | Guide shown; current values |
 | `desktop_access.set` | `enabled` | Persisted value or typed write error |
 | `recording.start` | `consent:true`, `task_only?` | Session id and start time |
@@ -369,7 +372,8 @@ Approval policy: when `requires_approval_token` is true, `list_apps` and `get_ap
 | `preview.get` | `session_id?` | Latest bounded preview frame for the live session, or unavailable; memory only |
 | `mcp.safari.get` | — | Detected agents and, per agent, the `safari-mcp` ownership state (`absent`, `equivalent`, `conflict`) and whether the entry is Anton-CU's |
 | `mcp.safari.set` | `enabled`, `agents?` | Journal id plus a per-agent result (`written`, `already_equivalent`, `removed`, `skipped_absent`) or a typed `conflict`/refusal with a diff; never overwrites a user entry (RD-15) |
-| `mcp.safari.check` | — | Safari automation state for the Dashboard status line: `disabled`, `enabled` or `unknown`, from the plist hint plus a user-initiated `POST /session` probe; never `--enable`, never a private API (§6.4A) |
+| `mcp.safari.check` | — | Safari automation state for the Dashboard status line: `disabled`, `enabled` or `unknown`, from a user-initiated `POST /session` probe; never `--enable`, never a private API (§6.4A) |
+| `mcp.safari.enable` | `enabled` | Journal id plus `written`, `already_equivalent`, `denied` (no Full Disk Access → `webdriver_plist_denied`), `absent` (no `~/Library/WebDriver`) or `removed`; a successful write is followed by `safari_restart_required` when Safari is running (RD-16) |
 | `update.check` | — | Checking result; no data sent |
 | `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written |
 
@@ -378,16 +382,33 @@ Admin ops are refused for tool-tier peers (RD-4A). Unknown ops are `invalid_requ
 ### 6.4A Agent MCP configuration writer (RD-15; Q12)
 
 The Dashboard `Use Safari MCP` toggle is off by default and is the only writer of third-party agent
-config; the per-agent connect switches on routes 01 and 05 stay copy-only. When it is on, the service
-writes one `safari-mcp` stdio entry — `command = /usr/bin/safaridriver`, `args = ["--mcp"]` — into the
-user-scope config of each detected agent. Other agents stay copy-only.
+config; the per-agent connect switches on routes 01 and 05 stay copy-only. Turning it on does two
+things: it writes one `safari-mcp` stdio entry — `command = /usr/bin/safaridriver`,
+`args = ["--mcp"]` — into the user-scope config of each detected agent, and it performs the Safari
+automation write (RD-16). Other agents stay copy-only.
+
+**Detection is ported, not invented.** The source already discovered local agents and reported them in
+the panel; Claude Code, Codex and Gemini are the three it detected (`R-83`;
+`docs/source-inventory.md:484`). This port keeps those three signals as they are and adds **Kimi Code**
+as a fourth, using Kimi's own data directory and `kimi` binary. What is genuinely new is the *writer*:
+the source detected agents but wrote no config, so the adapters, the ownership classification and the
+journal below are the design addition (RD-15). Keep the two halves separate when reading this section —
+adding an agent means adding a detection signal and an adapter row; it does not mean re-deriving how
+detection works.
 
 | Agent | Detection | Adapter | User-scope location | Entry | Disable |
 |---|---|---|---|---|---|
 | Claude Code | `claude mcp get safari-mcp` | its CLI | user scope, via the `claude` binary | `claude mcp add --scope user safari-mcp -- /usr/bin/safaridriver --mcp` | `get`, compare `command`/`args`, then `claude mcp remove --scope user safari-mcp` |
 | Codex | `~/.codex/config.toml` or the `codex` binary | `toml_edit` | `~/.codex/config.toml` | `[mcp_servers.safari-mcp]` with `command` and `args` | `enabled = false` (soft off), then remove the table only if it is ours |
 | Gemini | `~/.gemini/settings.json` | comment-preserving JSONC | `~/.gemini/settings.json` | `mcpServers["safari-mcp"] = { command, args }` — no `type` field at all | remove the entry only if it is ours |
+| Kimi Code | `$KIMI_CODE_HOME` when the service's environment sets it, else `~/.kimi-code`: `bin/kimi` present or `kimi` on `PATH`, confirmed with `kimi --version` | plain JSON merge (Kimi has no `mcp` subcommand; `/mcp-config` is TUI-only) | `$KIMI_CODE_HOME/mcp.json` or `~/.kimi-code/mcp.json` — user scope only, never project-level `.kimi-code/mcp.json` or `.mcp.json` | `mcpServers["safari-mcp"] = { command, args }` — no `type`, no `transport` (stdio is inferred from `command`); every sibling server and top-level key preserved; Kimi reads it at session start | remove the entry only if it is ours; no soft-off (`enabled: false` stays Codex-only) |
 | Any other agent | host presence only | none | — | — | copy-only; never written |
+
+`/Applications/Kimi.app` is not Kimi Code: it is the desktop chat product, bundle
+`com.moonshot.kimichat`, and it does not read `~/.kimi-code/mcp.json`. The unscoped npm package
+`kimi-code` is third-party, and `KimiCU.app` is an MCP server, not a CLI — none of the three is a
+detection signal. Kimi's user file is plain JSON, so comments, trailing commas or a BOM make the whole
+file unreadable for Kimi itself: the adapter fails closed and never reformats it.
 
 **Ownership.** Before any write the adapter classifies the existing entry:
 
@@ -409,13 +430,18 @@ no network, no subprocess beyond the detected agent CLI, and the service never l
 **Failure states.** Agent absent → skipped, no file created. Conflict → diff shown and refused; the
 other agents still proceed. CLI missing (Claude Code installed but `claude` not on `PATH`) → report and
 leave that agent copy-only. Untrusted Gemini folder (`~/.gemini` or the settings file is a symlink, not
-owned by the user, or group/world-writable) → refuse the write and report; no partial write.
+owned by the user, or group/world-writable) → refuse the write and report; no partial write. Untrusted
+Kimi folder or an unparsable `mcp.json` (symlink, not owned by the user, group/world-writable, comments,
+trailing commas, a BOM) → refuse and report; Kimi would fail to read the file too, so Anton-CU does not
+"fix" it. Full Disk Access missing → the Safari write is refused with `webdriver_plist_denied` while the
+agent config still proceeds.
 
 **Q12 amendment.** The per-agent connect switches remain copy-only; this toggle is the only writer.
 Anton-CU never wraps, spawns, proxies or bundles Apple's Safari MCP server and never runs
-`safaridriver --enable`. The user still enables Settings ▸ Advanced ▸ Show features for web developers
-and Settings ▸ Developer ▸ **Allow remote automation and external agents** (older builds label it
-"Allow remote automation"). The verified enable path is below: write the plist, then relaunch Safari.
+`safaridriver --enable`. It does write the Safari automation value itself (RD-16); the pane the value
+belongs to is Settings ▸ Advanced ▸ Show features for web developers and Settings ▸ Developer ▸
+**Allow remote automation and external agents** (older builds label it "Allow remote automation"). The
+verified sequence is below: check Full Disk Access, write the plist, then restart Safari.
 
 **Detecting Safari automation (`mcp.safari.check`; R-120).** There is no read-only API that reports
 whether Safari's **Allow remote automation** is on: `safaridriver --diagnose` only raises log verbosity,
@@ -423,19 +449,29 @@ whether Safari's **Allow remote automation** is on: `safaridriver --diagnose` on
 public state accessor, and Safari's container preferences are TCC-gated. The Dashboard therefore shows
 a status it can prove, not a guess.
 
-*Hint — never conclusive for "off".* `~/Library/WebDriver/com.apple.Safari.plist`, boolean key
-`AllowRemoteAutomation`. `true` is a positive hint — and, verified 2026-12-12 on Safari 27.2.1 /
-macOS 27.2.1, writing it **does** enable the setting: write the key, quit Safari fully (Cmd+Q), reopen
-it, and the `POST /session` probe returns a session id; `safaridriver --enable` is not needed. The key
-missing or `false` is **not** evidence that automation is off: the file is also `--enable`'s
-authorisation cache, and the Safari 27 checkbox may not write it. A missing plist is never rendered as
-"off".
+*The value is written, not merely observed.* `~/Library/WebDriver/com.apple.Safari.plist`, boolean key
+`AllowRemoteAutomation`. Verified 2026-12-12 on Safari 27.2.1 / macOS 27.2.1: writing the key **does**
+enable the setting — write it, quit Safari fully (Cmd+Q), reopen, and the `POST /session` probe returns
+a session id; `safaridriver --enable` is not needed. The key missing or `false` is still **not**
+evidence that automation is off (the file is also `--enable`'s authorisation cache), so it is never
+rendered as "off".
 
-*Who writes the plist.* `~/Library/WebDriver` is a protected/TCC location: a normal non-user process
-gets `EPERM` even on `mkdir`/`touch`, while the user's own shell can write it. The helper
-`scripts/enable-safari-mcp.sh` is therefore **user-run**, not invoked by Anton-CU: it backs the plist up,
-warns when Safari is running, writes the key, probes, and restores on `disable`; it never runs
-`safaridriver --enable` and never uses `sudo` (`docs/runbooks/safari-automation.md`).
+*Who writes the plist.* The **service** writes it, through `mcp.safari.enable` (RD-16): the shell is a
+UDS client and never writes service state (R-90). `~/Library/WebDriver` is gated by
+`kTCCServiceSystemPolicyAllFiles`, so the write needs Full Disk Access: probe with
+`open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` (`EPERM` = denied, `ENOENT` = the directory does not exist yet;
+`stat` succeeds without the grant and is never the probe), refuse with `webdriver_plist_denied` and open
+`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` when denied, otherwise back
+the plist up, write atomically, read back, roll back on mismatch and journal the outcome. The user-run
+helper `scripts/enable-safari-mcp.sh` remains the manual path for a shell that already has the access.
+
+*Restart Safari.* A running Safari keeps the previous value and a probe would only time out, so the
+panel shows a dialog instead: "Restart Safari to finish enabling Safari automation", with Later, Check
+Again and Open Safari. Anton-CU does not quit Safari for the user — `NSRunningApplication.terminate()`
+is an Apple Event and would need the Automation grant, and a signal would lose private windows and
+in-flight downloads. Check Again re-evaluates only `NSRunningApplication.launchDate`; it does not
+probe. If Safari was not running at write time, no dialog is shown and the note says the change applies
+the next time Safari opens.
 
 *Authoritative probe — user-initiated only.* `mcp.safari.check` runs the probe service-side:
 
@@ -515,6 +551,8 @@ API and no elevation. The probe is local, short-lived and sends nothing anywhere
 | Menu ownership | `invalid_menu_owner` | Same | Acquire or refresh an owner |
 | Tool | `stale_window`, `native_sheet_guard`, `ax_window_move`, `unverifiable` | `docs/source-inventory.md:382` | Re-list or re-observe; `unverifiable` requires a screenshot check |
 | Permission | Recovery record `{permission, entrypoint, retry_after}` | `docs/source-inventory.md:384` | Guide the user, then retry after the stated delay |
+| Full Disk Access | `webdriver_plist_denied` with a recovery record naming `SystemPolicyAllFiles` and no retry-after | RD-16; R-77 | Guide only: open the pane, the user grants and relaunches the app; never retry in a loop and never escalate |
+| Safari restart | `safari_restart_required` | RD-16; R-121 | Retry after the user has quit and reopened Safari; `Check Again` re-reads the launch date, it does not probe |
 | Platform | AX error, capture error, missing SkyLight symbol | `docs/source-inventory.md:297,344,374` | No fallback; report typed failure |
 | Recording | Session busy, invalid session, write failure | `docs/source-inventory.md:591` | Stop the live session or fix storage |
 | Update | Checksum, signature, staging, apply failure | RD-9 | Abort; roll back; no unattended retry |
@@ -630,7 +668,7 @@ A seam does not flip until:
 | Q9 | Is the recording limit 1800 s, and which clock enforces it? (`docs/source-inventory.md:708`) | `cu-service` | Setting with a 1800 s default; monotonic clock; expiry finalises with an end reason; test with an injected clock. |
 | Q10 | How is secure input recorded? Only the flag is proven (`docs/source-inventory.md:715`). | `cu-core` recording | Stamp `secure_input`, redact payload text, keep structure; verify with a secure-field fixture; document in `session.json`. |
 | Q11 | What feeds the Browser bridge route while the bridge is out of scope? (`docs/source-inventory.md:727`) | `apps/AntonCU` | Read only a bridge status file if a future bridge writes one; otherwise show `not-installed`; no socket, no HTTP, no polling (RD-10). |
-| Q12 | What does an agent-connection "connect" toggle change? (`docs/source-inventory.md:488`) | `cu-service` | **Amended by RD-15.** The per-agent connect switches stay copy-only; the Dashboard `Use Safari MCP` toggle is the only writer. It configures detected agents at user scope through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC), classifies each entry absent/equivalent/conflict, never overwrites a user entry, and journals, backs up, reads back and rolls back every write. It never runs `safaridriver --enable` and never wraps, spawns or proxies Apple's Safari MCP server. |
+| Q12 | What does an agent-connection "connect" toggle change? (`docs/source-inventory.md:488`) | `cu-service` | **Amended by RD-15 and RD-16.** The per-agent connect switches stay copy-only; the Dashboard `Use Safari MCP` toggle is the only writer. It configures detected agents at user scope through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC, Kimi Code plain-JSON merge), classifies each entry absent/equivalent/conflict, never overwrites a user entry, and journals, backs up, reads back and rolls back every write. The same toggle performs the Safari automation write through `mcp.safari.enable`, gated on Full Disk Access and followed by the Restart-Safari dialog. It never runs `safaridriver --enable` and never wraps, spawns or proxies Apple's Safari MCP server. |
 | Q13 | What is the update commit choreography and journal schema? (`docs/source-inventory.md:701`) | `cu-service` | Freeze journal fields and the stop, apply, restart, rollback steps; the shell spawns the short-lived `update` helper; test a forced rollback on the golden host. |
 | Q14 | Should `get_window_state` be exempt from the approval token? (`docs/source-inventory.md:677`) | `cu-service` | Require the token by default; capture the source's policy flag behaviour, then record `match` or `fixed`. |
 

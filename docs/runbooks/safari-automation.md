@@ -1,17 +1,20 @@
 # Safari automation — Anton-cu
 
 **Status:** Verified 2026-12-12 on Safari 27.2.1 / macOS 27.2.1. The recipe below was executed and
-the WebDriver probe returned a session id (`probe: ENABLED (session C065A7D1-…)`). Anton-CU does not
-run this itself; it is the user-facing setup that gates Apple's Safari MCP server, and the contract
-the Dashboard's `Safari automation` line reports against (`R-120`, `RT113`).
+the WebDriver probe returned a session id (`probe: ENABLED (session C065A7D1-…)`). Anton-CU performs
+the write itself through the service (`mcp.safari.enable`, RD-16) and reports the state through the
+Dashboard's `Safari automation` line (`R-120`, `R-121`); the helper below is the manual path for a
+shell that already holds the access.
 
-**Decides:** `docs/ARCHITECTURE.md` RD-15 (Safari automation detection), §6 Flow 6;
-`docs/DESIGN.md` §6.4A; `docs/REQUIREMENTS.md` `R-120`. The settings label and the WebDriver
-handshake are Apple platform behaviour, not a project fact.
+**Decides:** `docs/ARCHITECTURE.md` RD-15 (agent configuration and Safari automation) and RD-16 (the
+write and Full Disk Access), §6 Flow 6; `docs/DESIGN.md` §6.4A; `docs/REQUIREMENTS.md` `R-120`,
+`R-121`. The settings label and the WebDriver handshake are Apple platform behaviour, not a project
+fact.
 
-**Applies to:** the user's Mac (Safari 27+), `scripts/enable-safari-mcp.sh` (a user-run helper, not
-part of Anton-CU), the Dashboard `Safari automation` / `Check status` controls, and any MCP client
-configured for `/usr/bin/safaridriver --mcp`.
+**Applies to:** the user's Mac (Safari 27+), the service's `mcp.safari.enable` / `mcp.safari.check`
+ops, `scripts/enable-safari-mcp.sh` (the manual fallback), the Dashboard `Use Safari MCP` toggle and
+the `Safari automation` / `Check status` controls, and any MCP client configured for
+`/usr/bin/safaridriver --mcp`.
 
 **Companions:** `docs/runbooks/permissions-and-tcc.md` (the `~/Library/WebDriver` TCC boundary is the
 same class of gate), `docs/runbooks/local-development.md`, `docs/KIMI-WEBBRIDGE-EXTENSION.md` §Safari
@@ -27,31 +30,35 @@ same class of gate), `docs/runbooks/local-development.md`, `docs/KIMI-WEBBRIDGE-
    it.
 2. **Quit Safari fully and reopen it once after enabling.** The setting takes effect for a fresh Safari
    process. Write the plist → **Cmd+Q** → reopen → probe. Skipping the relaunch is the single most
-   common false "not enabled".
+   common false "not enabled"; the product therefore shows the Restart-Safari dialog instead of probing.
 3. **A timeout is `Unknown`, never "off".** A running Safari can accept `POST /session` and then time
    out after ~30 s (`requesting new automation session` → `The session timed out while connecting to a
    Safari instance`). That is **TIMED OUT / UNKNOWN**. Only the literal
    `Allow remote automation` gate message means "not enabled".
-4. **`~/Library/WebDriver` is protected.** A normal non-user process gets `EPERM` even on `mkdir` or
-   `touch` there. The user's own shell can write it. Run the helper from that shell (for example
-   Terminal with Full Disk Access); never work around the gate.
-5. **No `sudo`, no `--enable`, no container-preference writes.** The helper never escalates and never
-   mutates the setting through Safari's own authorisation path.
+4. **`~/Library/WebDriver` is protected.** It is gated by TCC `kTCCServiceSystemPolicyAllFiles`; a
+   process without Full Disk Access gets `EPERM` even on `mkdir` or `touch`. The **service** holds the
+   grant and writes the plist (RD-16); the user-run helper is the manual fallback for a shell that
+   already has the access (for example Terminal with Full Disk Access). Never work around the gate.
+5. **No `sudo`, no `--enable`, no container-preference writes.** Neither the service nor the helper
+   escalates, and neither mutates the setting through Safari's own authorisation path.
 6. **One WebDriver session slot per machine.** The probe takes it. Do not run it while a Selenium/WebDriver
    session is active; the helper reports `Unknown` rather than queueing.
 7. **The probe may open a Safari automation window.** It is brief, isolated from the user's logged-in
    tabs, and only runs on an explicit user action (or an explicit `test` run of the helper).
-8. **The helper is reversible.** It backs the plist up before writing and restores the backup (or removes
-   the key) on `disable`.
-9. **Anton-CU never wraps the server.** It writes agent config (RD-15) and reports the setting (R-120);
-   it does not spawn, proxy, bundle or re-expose `/usr/bin/safaridriver --mcp`.
+8. **The write is reversible.** The service backs the plist up under
+   `~/Library/Application Support/AntonCU/backups/` and rolls back on a read-back mismatch; the helper
+   backs it up and restores the backup (or removes the key) on `disable`.
+9. **Anton-CU never wraps the server.** It writes agent config (RD-15), writes one Safari key (RD-16)
+   and reports the setting (R-120); it does not spawn, proxy, bundle or re-expose
+   `/usr/bin/safaridriver --mcp`.
 
 ## How to use this file
 
 | You need to… | Read |
 |---|---|
-| Enable Safari automation from a shell | §1 |
-| Add the `safari-mcp` entry to Kimi Code's MCP config | §1.1 |
+| Turn Safari automation on from the app | §1.0 |
+| Enable Safari automation from a shell (manual fallback) | §1.1 |
+| Add the `safari-mcp` entry to Kimi Code's MCP config | §1.2 |
 | Understand the verified sequence and why the relaunch matters | §2 |
 | Read the probe states | §3 |
 | Diagnose a 30 s timeout | §4 |
@@ -60,7 +67,25 @@ same class of gate), `docs/runbooks/local-development.md`, `docs/KIMI-WEBBRIDGE-
 | Check my change before proposing it | §9 |
 | Know which documents move with this one | §10 |
 
-## 1. Enabling, by hand or with the helper
+## 1. Enabling: the product path, then the manual fallback
+
+### 1.0 The product path
+
+1. The user turns on `Use Safari MCP` on the Dashboard.
+2. The service probes Full Disk Access (`open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` on
+   `~/Library/WebDriver`). `EPERM` → `webdriver_plist_denied`; the panel opens
+   `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` and the user adds the app,
+   authenticates and relaunches. `ENOENT` means the directory does not exist yet — not a denial.
+3. With the grant, the service backs up the plist, writes `AllowRemoteAutomation = true` atomically,
+   reads it back, rolls back on mismatch and journals the outcome (`mcp.safari.enable`).
+4. If Safari is running, the panel shows **Restart Safari to finish enabling Safari automation**
+   (Later / Check Again / Open Safari) and does not probe. Anton-CU does not quit Safari itself: that
+   would need the Automation grant. If Safari is not running, the note says the change applies the next
+   time Safari opens.
+5. `Check Again` re-reads `NSRunningApplication.launchDate`; once Safari has restarted, `Check status`
+   is the only control that runs the WebDriver probe.
+
+### 1.1 The manual fallback
 
 Write the plist, then relaunch Safari, then probe:
 
@@ -101,7 +126,7 @@ plutil -extract AllowRemoteAutomation raw ~/Library/WebDriver/com.apple.Safari.p
 
 Then quit Safari (Cmd+Q), reopen it, and run the probe in §2.
 
-### 1.1 Adding the entry to Kimi Code
+### 1.2 Adding the entry to Kimi Code
 
 The same helper can write the `safari-mcp` stdio entry into **Kimi Code's** MCP config,
 `~/.kimi-code/mcp.json`. Kimi Code reads that file **at startup**, so start a new Kimi Code session
@@ -176,6 +201,16 @@ flight, button disabled). A missing plist or a `false` key is **not** "off" — 
 `Not verified`, because the key is also `--enable`'s authorisation cache and is not guaranteed to be
 written by the setting.
 
+Two further states belong to the write, not to the probe, and are shown before any probe runs:
+
+| State | Trigger | What the panel shows |
+|---|---|---|
+| `Needs Full Disk Access` | the write was requested and the probe returned `EPERM` | `webdriver_plist_denied` plus the Full Disk Access pane link; nothing was written |
+| `Restart Safari required` | the write succeeded and Safari is running | the Restart-Safari dialog (Later / Check Again / Open Safari); no probe until Safari restarts |
+
+Both are distinct from `Disabled`: neither is evidence that automation is off, and neither may be
+rendered as one.
+
 ## 4. Timeout handling
 
 The failure signature:
@@ -212,13 +247,14 @@ which reports `Disabled` only on the literal gate message.
 
 ## 6. Security
 
-- The helper is user-run, writes only `~/Library/WebDriver/com.apple.Safari.plist`, and never uses
-  `sudo`, never runs `safaridriver --enable`, and never reads Safari's container preferences.
+- The **service** writes only `~/Library/WebDriver/com.apple.Safari.plist` (`AllowRemoteAutomation`),
+  under Full Disk Access, after a backup; the helper is the manual fallback for the same one-key write.
+  Neither uses `sudo`, runs `safaridriver --enable`, or reads Safari's container preferences.
 - The probe talks only to its own `safaridriver` child on that child's local port, binds nothing, and
   sends no data anywhere.
 - The automation window is isolated: no logged-in tabs, saved passwords or normal-session cookies.
-- Anton-CU's own detection is the same shape: a plist hint plus a user-initiated `POST /session`, with
-  the driver always terminated (`docs/ARCHITECTURE.md` RD-15).
+- Anton-CU's own detection is the same shape: a user-initiated `POST /session`, with the driver always
+  terminated (`docs/ARCHITECTURE.md` RD-15, RD-16).
 
 ## 7. Banned here, and why
 
@@ -227,6 +263,8 @@ which reports `Disabled` only on the literal gate message.
 | `safaridriver --enable` (by Anton-CU, the helper, or on the user's behalf) | it mutates the setting through Apple's authorisation path and asks for a password; the plist path is verified and reversible |
 | `sudo` around `~/Library/WebDriver` | the directory is TCC-protected; escalation is a boundary violation, and the user's own shell can write it |
 | Writing Safari's container preferences | TCC-gated; a private, unsupported mutation |
+| Quitting Safari on the user's behalf | `NSRunningApplication.terminate()` is an Apple Event and needs the Automation grant; a signal loses private windows and downloads |
+| Probing while a restart is pending | the value is stale; show the Restart-Safari dialog instead |
 | Reading the plist as "off" evidence | the key missing/`false` is `Not verified`, never `Disabled` |
 | Classifying a timeout as `Disabled` | a running Safari times out on the first session; the state is `Unknown` |
 | Probing on a timer or in a loop | each probe can open an automation window and takes the single session slot |
@@ -275,7 +313,9 @@ which reports `Disabled` only on the literal gate message.
 |---|---|
 | Safari's setting label or pane location | Rule 2, §2, §8 G-4, `docs/KIMI-WEBBRIDGE-EXTENSION.md` §Safari (setup) |
 | The enable path (plist vs `--enable`) | Rules 1, §1, §7, RD-15, `DESIGN.md` §6.4A, `R-120` |
+| Who writes the plist, or the Full Disk Access gate | Rules 4, 8, §1.0, §3, §6, §7, RD-16, `R-121`, `docs/runbooks/permissions-and-tcc.md` |
+| The restart dialog or its states | §1.0, §3, §7, `docs/UI-CONTRACT.md` §4.1, `RT115` |
 | The probe states or their classification | §3, §4, `docs/UI-CONTRACT.md` §4.1, `RT113` |
-| The helper's flags, ports or backup path | §1, §1.1, §5, `README.md` (repository layout) |
-| The Kimi Code config path or entry shape | §1.1, `docs/KIMI-WEBBRIDGE-EXTENSION.md` §Safari (setup), `README.md` |
+| The helper's flags, ports or backup path | §1.1, §5, `README.md` (repository layout) |
+| The Kimi Code config path or entry shape | §1.2, `docs/KIMI-WEBBRIDGE-EXTENSION.md` §Safari (setup), `README.md` |
 | Apple changes the WebDriver handshake or the TCC gate | §2, §4, §6, and `docs/runbooks/permissions-and-tcc.md` |

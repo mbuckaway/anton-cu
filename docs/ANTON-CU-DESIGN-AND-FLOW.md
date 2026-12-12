@@ -290,17 +290,21 @@ notification, and a tool call can request it.
 The panel is a compact, translucent, self-sizing window with a route stack and a back button:
 
 - **Dashboard** — two module rows, each with an icon, subtitle, live status, and a switch:
-  **Computer apps** and **Browser bridge**. Below them: **Automatic connection** (detected
-  local agents, connect toggles), a **Permissions required** row with a "Grant permissions"
-  action, and a version footer with update state. A settings gear opens settings.
+  **Computer apps** and **Browser bridge**. Below them: the **Use Safari MCP** row with its status
+  line and the independent `Safari automation` line, **Automatic connection** (four detected local
+  agents — Claude Code, Codex, Gemini, Kimi Code — with connect toggles), a **Permissions required**
+  row with a "Grant permissions" action, and a version footer with update state. Turning on
+  `Use Safari MCP` writes the agent entries and the Safari plist; when Safari is running a
+  **Restart Safari** dialog follows instead of a probe. A settings gear opens settings.
 - **Computer apps** — the desktop-access toggle, a warning that turning it off blocks new
-  requests but lets an in-progress operation finish safely, and Accessibility/Screen Recording
-  status rows.
+  requests but lets an in-progress operation finish safely, and Accessibility / Screen Recording /
+  Input Monitoring / Full Disk Access status rows. The Full Disk Access row opens the pane and cannot
+  prompt.
 - **Browser bridge** — the presentation-only route: static state copy and loopback help text.
   There is no install, download, status poll, WebSocket or network call (§10, RD-10).
-- **Agent connection** — detected agents, per-agent connect switches, and a copyable MCP setup
-  block. States: `Detected` / `None`, with per-agent `enabled` / `installed`; there is no
-  detecting or failed state.
+- **Agent connection** — detected agents, per-agent connect switches, a copyable MCP setup block and
+  the Kimi Code config block. States: `Detected` / `None`, with per-agent `enabled` / `installed`;
+  there is no detecting or failed state.
 - **Permissions onboarding** — a separate floating card, not a route (§4.5).
 - **Settings / About** — version, user-initiated update check, provenance/licenses.
 - **Security posture** — a read-only view of the local-only guarantees (loopback-only, no
@@ -313,10 +317,14 @@ screen inventory, states, test ids, and visual references are in
 
 ### 4.5 Permissions and desktop access
 
-Two TCC permissions are required for the core capability, and one is advisory:
+Two TCC permissions are required for the core capability, one is conditional, and one is advisory:
 
 - **Accessibility** — app interfaces (click, type, scroll, read the tree).
 - **Screen Recording** — screen capture.
+- **Full Disk Access** — conditional: only the Safari automation write needs it, because
+  `~/Library/WebDriver` is gated by `kTCCServiceSystemPolicyAllFiles`. It cannot be prompted; the app
+  probes with `open(2)`, guides to the pane, and refuses the write with `webdriver_plist_denied` when
+  the grant is missing. It is asked for just in time, never at first run.
 - **Input Monitoring** — required only by listeners that observe global input; not part of the
   core tool path unless a feature needs it.
 
@@ -600,7 +608,10 @@ following are design requirements, not aspirations.
   requirement. Unsigned same-user clients are rejected by default, and the developer override is
   off by default and absent from release builds (RD-2). No Mach service exists.
 - **Permissions:** Accessibility, Screen Recording, and (where needed) Input Monitoring are
-  TCC-granted. The app explains each one, guides the user, and never bypasses TCC.
+  TCC-granted. Full Disk Access is a fourth, conditional grant: it is only needed for the Safari
+  automation write, cannot be prompted, and is refused with a typed error rather than escalated. The
+  app explains each one, guides the user, and never bypasses TCC; the release entitlements file stays
+  empty.
 - **Capability:** input is posted to a target pid (no global events); observation and screenshots
   are bounded; stale references are rejected before input; a screenshot without permission fails
   immediately and does not prompt behind the user's back.
@@ -668,8 +679,9 @@ These are mandatory for Anton-cu; they are the parts that make the design work.
    WebSocket and network code.
 6. **Make recording opt-in and visible:** explicit consent, a stop/discard HUD, redaction and
    exclusion filters, local-only storage.
-7. **Be explicit about permissions:** Accessibility, Screen Recording, and Input Monitoring are
-   first-class onboarding, not an afterthought.
+7. **Be explicit about permissions:** Accessibility, Screen Recording and Input Monitoring are
+   first-class onboarding, not an afterthought; Full Disk Access is a just-in-time, guide-only grant
+   for the Safari write and is never requested at first run.
 8. **Keep every OS-specific path behind the platform layer:** the core must not depend on macOS
    APIs, so Windows and Linux can be added without forking.
 9. **Do not add telemetry, analytics, crash reporting, remote configuration, or a background

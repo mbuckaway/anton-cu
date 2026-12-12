@@ -232,7 +232,7 @@ export function AgentRow({
 }: {
   name: string;
   initials: string;
-  tone: "claude" | "codex" | "gemini" | "other";
+  tone: "claude" | "codex" | "gemini" | "kimi" | "other";
   detail: string;
   connected: boolean;
   onToggle?: () => void;
@@ -290,3 +290,34 @@ export function ProposalTag() {
     </span>
   );
 }
+
+export function Dialog({
+  title,
+  children,
+  footer,
+  onClose,
+  testId,
+}: {
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  onClose?: () => void;
+  testId: string;
+}) {
+  const titleId = `${testId}-title`;
+  return (
+    <div className="scrim" data-testid={testId}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="inline" style={{ alignItems: "flex-start", justifyContent: "space-between" }}>
+          <h2 className="dialog__title" id={titleId}>
+            {title}
+          </h2>
+          {onClose ? <IconButton icon="x" label="Close" onClick={onClose} /> : null}
+        </div>
+        <div className="dialog__body">{children}</div>
+        {footer ? <div className="dialog__footer">{footer}</div> : null}
+      </div>
+    </div>
+  );
+}
+
