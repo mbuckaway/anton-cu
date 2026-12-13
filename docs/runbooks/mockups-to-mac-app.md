@@ -30,7 +30,9 @@ A screen is done when all of these are true, in this order:
    the verdict is recorded.
 5. `bash scripts/check-docs.sh`, `bash scripts/capture-mockups.sh` and
    `node scripts/measure-mockups.mjs --check` are green locally, and every copy key the screen renders
-   resolves at runtime (Gate L2). Geometry and capture are epic gates, not merge-gate steps (§5).
+   resolves at runtime (Gate L2). Geometry and capture are epic gates, not merge-gate steps (§5),
+   and both need the host tool `playwright-cli`; an absent tool leaves this item
+   `OPEN: geometry-check-unavailable`, not green (Phase 9).
 
 A screen with no capture is **pending**, never "pass". A snapshot records what was built, not what
 was approved; the capture ↔ mockup comparison is the only gate that catches presentation drift.
@@ -255,6 +257,22 @@ and run the round-trip proof.
 **Pitfall:** keeping capture evidence and regression goldens in one folder. The goldens are the
 regression net; the captures are the approval evidence.
 
+**Host prerequisite — `playwright-cli`, not an npm dependency.** Geometry (gate D) and the capture
+comparison both drive `playwright-cli` through `scripts/measure-mockups.mjs` and
+`scripts/capture-mockups.sh`. It is a host tool like Xcode or XcodeGen: installed on the machine,
+never listed in `mockups/package.json`, never supplied by `npm install`, and never version-pinned by
+the lockfile. Check it with `command -v playwright-cli` before a measuring or capture run. The host
+and version behind the frozen numbers are recorded in
+[`../ui/UI-GEOMETRY.md`](../ui/UI-GEOMETRY.md) §1 — a different version is a different ruler, so
+re-measure and record the host rather than mixing two rulers.
+
+**Fallback — absence is an `OPEN`, never a pass.** If `playwright-cli` is missing, do not run the
+check and do not report it green: record `OPEN: geometry-check-unavailable` in the PR and in the
+conformance matrix, and leave the affected rows unverified. Never invent a measurement — not from
+the mockup's CSS, not from its token table, not from an earlier capture, not from another host. A
+geometry value with no capture behind it is fabricated evidence and reads exactly like a verified
+one.
+
 ## 3. The XcodeGen target
 
 `project.yml` is reviewable; the generated `.xcodeproj` is disposable and gitignored. A local Swift
@@ -453,7 +471,9 @@ alias. Install from the pinned artifact above, or from a checksummed mirror of t
 | | Cross-renderer text anti-aliasing |
 
 Record the manual pass explicitly. "CI is green" is not "the app looks right" — and it is not "the
-geometry matches" either: geometry is measured locally, graded, and its result cited in the PR.
+geometry matches" either: geometry is measured locally, graded, and its result cited in the PR. That
+measurement needs the host tool `playwright-cli`; when it is absent there is no number to cite, so
+the record is `OPEN: geometry-check-unavailable` (Phase 9), never a value taken from the source.
 
 ## 6. Ordering lessons (from the prior UI program)
 

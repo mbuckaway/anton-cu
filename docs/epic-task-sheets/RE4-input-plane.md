@@ -110,9 +110,10 @@ the PR body; do not restate them.
 | `docs/ui/UI-DATA-MAP.md` | Which service message feeds each control and how a typed `error_code` becomes user-facing copy (§6); §7 fixes the shell/service boundary — the shell carries no `AXUIElement`, `AXIsProcessTrusted`, `CGEventPost`, `CGDirectDisplay`, `SCStream` or `NSXPCConnection` — which pid-scoped input must never cross. |
 | `docs/ui/UI-BEHAVIOUR.md` | Focus order, key equivalents, VoiceOver labels and announcements, and pointer/drag rules; §4 fixes the no-global-chord/no-event-tap rule and §7 fixes the two draggable surfaces and the "no right-click menu" rule that the input plane must not contradict. |
 
-RE11 owns this block and its enforcement: `RT117` writes the relevance-scoped blocks and `RT118` adds
-`scripts/check-docs.sh` check 4, which asserts that every epic sheet and execution prompt carries a
-UI-reference block naming only the ten canonical documents and fails on a missing or unknown document.
+RE11 owns this block and its enforcement: `RT117` writes the relevance-scoped blocks; `RT118`
+maintains and characterizes `scripts/check-docs.sh` check 4, which already asserts that every epic
+sheet and execution prompt carries a UI-reference block naming only the ten canonical documents and
+fails on a missing or unknown document.
 The document set and the change process are `docs/PROJECTPLAN.md` §2.3; do not add, rename or remove
 a document here.
 
@@ -459,7 +460,7 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   mismatch (anchorInvalidated) → frame mismatch (±2.0, frameChanged) → no-window nonzero rect
   (windowGone) → reuse; tags 0–8; invalidate set `1<<tag & 0xF4`; skip `0xB`; tag 8 refreshes
   `refreshedAt`; TTL from `ANTON_CU_BURST_CONTEXT_MS` (default 2000, signed i64, no clamp; the
-  source key is `KIMI_CU_BURST_CONTEXT_MS` and the prefix question is OPEN-1 in §12).
+  source key is `KIMI_CU_BURST_CONTEXT_MS`; the prefix is `ANTON_CU_` under OPEN-1, §12).
 - **Dev-steps.**
   1. **Red.** Write `in22_burst_decision_ladder` and `in23_burst_verify_after`; prove failure.
      Capture `input/burst-clock.json` (U-50) and `input/burst-tag3.json` (U-36) and hash them; hold
@@ -470,7 +471,7 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   4. **Validate.** Task selectors plus the full gate.
 - **Acceptance.**
   - `in22_burst_decision_ladder` and `in23_burst_verify_after` are red first and green.
-  - Tag 3 does not invalidate.
+  - Tag 3 does not invalidate and is fixture-gated (`input/burst-tag3.json`, U-36).
   - The clock source is fixture-gated (`input/burst-clock.json`, U-50); a mismatch is a finding, not
     a guess.
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in22`, `in23`; U-36, U-50).
@@ -589,6 +590,11 @@ cargo nextest list -E 'test(/in(01|0[4-9]|1[0-9]|21)_/)' --message-format json \
   | jq -e '[."rust-suites"[].testcases | keys[]] | length == 17'
 ```
 
+The default run and the TCC lane are different sets. The 22 default-run rows are every `inNN` RE4
+owns. The 17-row `tcc-integration` overlay is `in01`, `in04`–`in17`, `in19` and `in21`: 16 of RE4's
+rows plus RT25's `in19`. Six of RE4's rows are default-run only — `in02`, `in03`, `in20`, `in22`,
+`in23` and `in24` — and never enter the TCC lane.
+
 Record the expression in `.github/workflows/ci.yml` and in `docs/CI-AND-RELEASE.md` §3 in the same
 PR. Do not add a `paths:` filter, a `continue-on-error`, a step-level `if:` or a second required
 context. The default test profile gains no filter; every `in::` test runs in the default gate, so
@@ -629,12 +635,16 @@ over the deadline (`docs/DESIGN.md` §5.3).
 No cryptography in this epic; do not add a hashing or signing crate.
 
 **Dependencies.** Library first, exact pins, promoted to first use, `cargo machete` clean,
-`cargo deny` clean. The workspace bans are the ones recorded: `std::net::{TcpListener, TcpStream,
-UdpSocket}` (O-12), HTTP-server and telemetry crates (`deny.toml [bans]`), `serde_yaml`
+`cargo deny` clean. The workspace bans are the ones recorded: `std::net::{TcpListener, UdpSocket}`
+and `NWListener` (O-12), HTTP-server and telemetry crates (`deny.toml [bans]`), `serde_yaml`
 (`CODINGSTANDARDS-RUST.md`), `async-trait` in a covered crate, and any async runtime
-(`docs/DESIGN.md` §10). The plan set records no input-specific rejected-crate list; do not claim one.
-A new crate records name, version, SPDX licence, source, `build.rs`/proc-macro/`unsafe` status, and
-why `std` does not do the job.
+(`docs/DESIGN.md` §10). One exception is type-scoped: `TcpStream` and `NWConnection` are permitted
+only in `crates/cu-macos/src/safari_automation/`, under a module-level
+`#[allow(clippy::disallowed_types)]` citing RD-15 — one user-initiated client to the service's own
+`safaridriver` child, which binds nothing. `TcpListener`, `UdpSocket` and `NWListener` stay banned
+there and everywhere else; no second TCP path exists. The plan set records no input-specific
+rejected-crate list; do not claim one. A new crate records name, version, SPDX licence, source,
+`build.rs`/proc-macro/`unsafe` status, and why `std` does not do the job.
 
 **Security.** Pid-scoped posting only; no global post, IOHID or cursor warp; a missing symbol,
 permission or stale reference fails typed; no silent fallback. Do not log keystroke text, paste
@@ -664,7 +674,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (pinned dated nightly)
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \

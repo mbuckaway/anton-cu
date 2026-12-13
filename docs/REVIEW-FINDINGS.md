@@ -215,3 +215,78 @@ required by the self-contained epic-prompt contract. RE11 is cross-cutting, not 
 reference gate are verified by `check-docs.sh` and the finder swarm. Residual risk is confined to
 the eight recorded UI residuals in `docs/ui/UI-GAP-REGISTER.md` §4, none of which this change
 introduces.
+
+## Round — epic-prompt gap closure (2026-12-13)
+
+A 17-agent review of the eleven execution prompts (one reviewer per prompt plus six cross-cutting
+reviewers) found gate commands that cannot run, entry conditions that cannot be true, an ownership
+conflict, stale check-count claims and UI items with no owning task. Five plan-review finders,
+thirteen refuters and a confidence audit reviewed this fix plan. The plan was approved and applied.
+
+### Edited inline
+
+- **Malformed jq count assert.** Replaced the `][].testcases` form with
+  `[."rust-suites"[].testcases | length]` in seven prompt sites, eight task-sheet sites and the CI
+  `core-linux` row. RE3/RE7/RE9/RE10, CI §4.1/§9 and the local-development runbook already carried
+  the valid form and were left unchanged. RE4's exact-count asserts were preserved.
+- **RE1 entry.** HEAD equality became `git merge-base --is-ancestor f798259 HEAD`. Added the oracle
+  build gate: KimiCU 0.7.6 and `47eef14…` or `BLOCKING: ORACLE-BUILD`. The current host runs 0.7.10,
+  recorded as an open entry condition, not a pass.
+- **RE1 placement.** `ws01` runs in CI's `test` job on `macos-15`; the PARITY-row misname and the
+  "Phase 8" close-out phrase were corrected; `fixtures-verify.sh` is no longer in the `docs` job.
+- **RE4 entry.** Removed `cu-core/src/input/` from the precondition, since RT35 creates it.
+- **RE6 ownership.** The prompt now splits `tdd-swift-writer` (RT59–RT68 and the Swift halves of
+  RT111/RT113/RT115) from `tdd-rust-writer` (RT107–RT115). The sheet scope guard allows the named
+  Rust modules only. The writer table includes RT115.
+- **RE10 counts.** The audit covers `R-01`…`R-121` and 109 active rows. RD-16 exists, so the next
+  free RD is the one after it. Assertion F uses `dist/AntonCU.app` with `set -e` and a `test -f`.
+- **RE11.** Check 4 is described as the existing UI-reference check everywhere; RT118 characterizes
+  and maintains it; the two fixtures append a bogus document and strip one epic's block, asserting
+  the check-4 diagnostic; RT121 records the lock-before-tag rule.
+- **RE7.** DoD covers RT116; the plist asserts add `ProcessType` and `AssociatedBundleIdentifiers`;
+  the TCC fallback is recorded.
+- **RE8.** `rec15_hud_controls` moves to `swift test`, `ui06_recording_hud_route` is named, and
+  `PARITY.md:410` records the Swift invocation.
+- **RE9.** Blocks B and C are fail-loud; the test id is `settings-updates.update-state`; the Swift
+  coverage claim and the premature minisign gate are removed.
+- **RE5.** The override evidence is source-level with the release scan owned by RE9; D-07/D-08,
+  ARCHITECTURE §4.4, UI-BEHAVIOUR §2.2 and the menu-owner block are cited.
+- **RE3.** The four refusal cases are restored; the "five opens" count, the commit wording and the
+  TCC dispatch route are corrected.
+- **RE4.** U-36 and `input/burst-tag3.json` are added; the resolved `ANTON_CU_*` keys and the TCC row
+  split are recorded.
+- **UI ownership.** G-13 lands in RT63, motion and chrome ownership in RT59/RT68, `preview-paused`
+  and the copy/geometry citations in the RE6 tasks.
+- **Containment.** One rule now covers `R-115`, RD-7, ARCHITECTURE §2/§3/§7.2, PROJECTPLAN
+  §1.1/§5.3, CI O-12 and the four prompt ban lists: listeners are banned everywhere; one
+  user-initiated `TcpStream` client to the service's own `safaridriver` child is allowed in
+  `cu-macos::safari_automation`, with a single module allow and a planted-listener test.
+- **Dependency drift.** Removed the duplicated dependency columns from both `00-README` indexes.
+  `PROJECTPLAN` §2.2 is the single source.
+- **Stale check counts.** Replaced "five checks"/"check 6" UI-reference claims across RE3, RE7, RE9,
+  RE10 and RE11.
+
+### Refuted
+
+- "RE3/RE7/RE9/RE10 carry the malformed jq assert." Their form is
+  `[."rust-suites"[].testcases | length]`, which `jq` compiles and returns `true` on the fixture.
+- "`git diff --check` is vacuous." It runs before the per-phase commits on a non-empty working-tree
+  diff.
+
+### Over-engineering check
+
+None. The dependency columns were deleted instead of policed by a new script; no new id, gate,
+script, phase or task was added.
+
+### Verification
+
+`bash scripts/check-docs.sh` → 0 (65 files, 270 links, 10 UI docs, 164 ids); `node
+scripts/gen-ui-registry.mjs --check` → 0; `cd mockups && npm run typecheck && npm run build` → 0;
+the malformed-jq grep finds nothing; 121 unique `RT` ids and 11 register rows hold.
+
+### Confidence
+
+**95%.** The blocker set was verified by command and file reads; the plan review refuted two false
+findings and resolved twelve surviving P1 defects before approval. Residual risk is line drift in
+the edited prompts and the optional geometry check, which is recorded as an `OPEN` when
+`playwright-cli` is absent.

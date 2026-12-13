@@ -25,11 +25,11 @@ that makes it pass. Every artifact lands through its named writer: `docs-writer`
 `shell-code-writer` for `scripts/check-docs.sh`; there is no `pr-fix-*` writer for Markdown or shell,
 so PR fixes land through the same owner role and none is invented. Rust coverage stays **90% line and
 90% branch**, non-zero raw counts, never excluded beyond `src/main.rs`, never lowered, never satisfied
-by a filtered or feature-off suite; Swift stays 90% line plus the route snapshot suite and the
-3,000-line gate. RE11 adds no `.rs` or `.swift` file and changes no exclusion. The oracle is the frozen
-UI contract (`mockups/src/screens/control-spec.json`, schema 2, 119 controls), generated into
-`docs/ui-control-registry.json` and `docs/ui/UI-INVENTORY.md`, with `docs/ui/ui-measurements.json` for
-geometry; the runtime is the local-only macOS app: no telemetry, no TCP listener, and only the user-initiated GitHub Releases download (RD-7).
+by a filtered or feature-off suite. RE11 adds no `.rs` or `.swift` file and changes no exclusion. The
+oracle is the frozen UI contract (`mockups/src/screens/control-spec.json`, schema 2, 119 controls),
+generated into `docs/ui-control-registry.json` and `docs/ui/UI-INVENTORY.md`, with
+`docs/ui/ui-measurements.json` for geometry; the runtime is the local-only macOS app: no telemetry, no
+TCP listener, and only the user-initiated GitHub Releases download (RD-7).
 
 **Owner split.** `.md` → `docs-writer`; `scripts/check-docs.sh` → `shell-code-writer`; the RT119 review
 swarm is read-only and the fixes land through `docs-writer`. One writer per file at a time.
@@ -62,8 +62,8 @@ swarm is read-only and the fixes land through `docs-writer`. One writer per file
 10. `docs/CI-AND-RELEASE.md` — §1 (invariants), §4.1 **step 10** (`bash scripts/check-docs.sh`) and
     step 11 (`node scripts/gen-ui-registry.mjs --check`), §4.2 (what each step proves), §4.4 (what a PR
     carries), §4.5 (branch protection), §5.1 (tag ordering).
-11. The gate you edit and the gates you run: `scripts/check-docs.sh` (six checks; check 4 is the UI-reference check — links,
-    generated registry, naming, id definitions, orphan ids — and **no** UI-reference check),
+11. The gate you edit and the gates you run: `scripts/check-docs.sh` (six checks — links, generated
+    registry, naming, the UI-reference check at check 4, id definitions, orphan ids),
     `scripts/gen-ui-registry.mjs`, `scripts/measure-mockups.mjs`, `mockups/package.json`.
 12. `docs/REVIEW-FINDINGS.md` — the round structure you append to at RT119.
 13. **Review runbooks (the Phase 5 loop):** `~/.agents/agents/plan-create/adversarial-reviewer.md`
@@ -120,21 +120,21 @@ and both indexes are 1:1; and the 1.0 matrix is dated with counts that match the
 
 **Ordered deliverables.**
 
-1. **RT117 — UI-contract trace matrix [DOC]** (`RFR-11`; `R-81`, `R-82`, `R-83`, `R-89`, `R-92`). Keep
-   `docs/PROJECTPLAN.md` §2.3, `docs/ui/README.md` (document map and `Referenced by`),
-   `docs/ARCHITECTURE.md` §4.3 and `docs/DESIGN.md` §6.8 in sync with the canonical ten; add
-   `### 2.1 UI contract references` to every RE1–RE10 sheet and a matching `### UI contract references`
-   block under `## Read first` in every RE1–RE10 prompt. Each subset is the §2.3 union for that epic and
-   is non-empty. Accept when all ten appear in the four required tables, every epic block exists and
-   names only canonical docs, and any UI-doc or control change updates the matrix in the same PR.
-   Writer `docs-writer`.
-2. **RT118 — UI-doc reference check (maintenance) [INFRA]** (`RFR-11`; `R-92`). Add check 4 to
-   `scripts/check-docs.sh`: the ten files exist; each basename appears in ARCHITECTURE, DESIGN,
-   PROJECTPLAN, `docs/ui/README.md`, the RE6 sheet and the RE11 sheet; every epic sheet and prompt
-   carries its block with only canonical names; an empty canonical, block or file set fails. Update the
-   six-check header. Accept when check 4 exits 0 on the tree and 1 on
-   each the Validation gate fixture, with a diagnostic naming the file and the missing or unknown document.
-   Writer `shell-code-writer`.
+1. **RT117 — UI-contract trace matrix [DOC]** (`RFR-11`; `R-81`, `R-82`, `R-83`, `R-89`, `R-92`). Verify
+   that `docs/PROJECTPLAN.md` §2.3, `docs/ui/README.md` (document map and `Referenced by`),
+   `docs/ARCHITECTURE.md` §4.3 and `docs/DESIGN.md` §6.8 are present and current against the canonical
+   ten, and that the `### 2.1 UI contract references` block in every RE1–RE10 sheet and the matching
+   `### UI contract references` block under `## Read first` in every RE1–RE10 prompt are present and
+   current. Each subset is the §2.3 union for that epic and is non-empty. Accept when all ten appear in
+   the four required tables, every epic block exists and names only canonical docs, and any UI-doc or
+   control change updates the matrix in the same PR. Writer `docs-writer`.
+2. **RT118 — UI-doc reference check (maintenance) [INFRA]** (`RFR-11`; `R-92`). Maintain and
+   characterize check 4 in `scripts/check-docs.sh`; it already ships at header line 9. It asserts: the
+   ten files exist; each basename appears in ARCHITECTURE, DESIGN, PROJECTPLAN, `docs/ui/README.md`, the
+   RE6 sheet and the RE11 sheet; every epic sheet and prompt carries its block with only canonical
+   names; an empty canonical, block or file set fails. Accept when check 4 exits 0 on the tree and 1 on
+   each Validation gate fixture, with the diagnostic naming the file and the missing or unknown document
+   asserted, and the six-check header still current. Writer `shell-code-writer`.
 3. **RT119 — Cross-doc conformance audit [TEST]** (`RFR-11`; `R-81`, `R-82`, `R-83`, `R-89`, `R-92`).
    Run the Phase 5 finder/refuter/judge/completeness loop over the architecture, design, plan, epics and
    UI docs; fix every survivor in the same PR. The audit covers the reference graph, the `R-81`–`R-89`
@@ -143,18 +143,19 @@ and both indexes are 1:1; and the 1.0 matrix is dated with counts that match the
    1:1 shape. Accept when zero findings survive, every candidate has a recorded disposition, and the
    round is appended to `docs/REVIEW-FINDINGS.md`. Writer `docs-writer` for fixes; review swarm
    dispatched by the main session.
-4. **RT120 — Epic/index upkeep [DOC]** (`RFR-11`; `R-92`). Add the RE11 row to
-   `docs/epic-task-sheets/00-README.md` (sheet index and status board) and
-   `docs/execution-prompts/00-README.md` (prompt index and sequencing), with phase `6–10 (continuous)`,
-   tasks `RT117`–`RT121`, dependency `RE6`, `RE10`, the sheet's status and the topic branch. Accept when
-   the pair is 1:1, both rows exist, and no index row is orphaned or artifact unindexed. Writer
-   `docs-writer`.
+4. **RT120 — Epic/index upkeep [DOC]** (`RFR-11`; `R-92`). Verify that the RE11 row in
+   `docs/epic-task-sheets/00-README.md` (sheet index and status board) and in
+   `docs/execution-prompts/00-README.md` (prompt index and sequencing) is present and current — phase
+   `6–10 (continuous)`, tasks `RT117`–`RT121`, dependency `RE6`, `RE10`, the sheet's status and the topic
+   branch — and correct only what has drifted. Accept when the pair is 1:1, both rows exist and are
+   current, and no index row is orphaned or artifact unindexed. Writer `docs-writer`.
 5. **RT121 — 1.0 UI-contract lock (at RE10 exit) [DOC]** (`RFR-11`; `R-92`). Before the 1.0 cutover,
    re-run check 4, the registry check, the mockups typecheck/build and the geometry check; freeze the
    dated matrix in `docs/PROJECTPLAN.md` §2.3 (and the matching note in `docs/ui/README.md`) quoting the
    registry's printed control count; update `README.md`, `STATUS.md` and `TODO.md`. Accept when the four
-   gates are green, the matrix is dated and committed with the freeze commit/tag named, and no
-   current-state count is stale. Writer `docs-writer`.
+   gates are green, the matrix is dated and committed with the freeze commit/tag named, no current-state
+   count is stale, the lock commit is on `main` before `v1.0.0`, and no tag is moved. Writer
+   `docs-writer`.
 
 **Epic exit.** All five tasks done; check 4 green on the tree and red on both fixtures; the ten
 referenced from all four required tables; every epic block present, canonical and non-empty; the audit
@@ -172,7 +173,7 @@ stop with a `BLOCKING:` line — do not fabricate a pass.
 **Plan mode first.** Before editing, produce a plan that contains: (a) the read set above, confirmed
 line by line; (b) the task order `RT117` → `RT118` → `RT119` → `RT120` → `RT121`; (c) for each task the
 exact files it will touch and the check or reference walk that starts it red; (d) the §2.3 rows and the
-per-epic subsets it will write; (e) the four check-6 assertions and the two fixture mutations; (f) the
+per-epic subsets it will write; (e) the four check-4 assertions and the two fixture mutations; (f) the
 review surfaces and the disposition record shape; (g) every `OPEN:` below with the chosen option and its
 evidence; (h) the gate commands from the Validation gate. Do not write a document or a check before the
 plan is recorded.
@@ -196,7 +197,7 @@ plan is recorded.
     (OPEN-2)?** — Options: add a `README.md` row to the document map, or exempt README from the
     self-reference clause. — Evidence: `docs/ui/README.md` lines 38–49 and 56–63; `R-92`. — Fallback:
     add the row, so check 4 needs no exception list.
-  - **OPEN: where does the check-6 negative fixture live (OPEN-3)?** — Options: derive tree copies in
+  - **OPEN: where does the check-4 negative fixture live (OPEN-3)?** — Options: derive tree copies in
     `mktemp -d` with the the Validation gate mutations, or commit two fixture trees under `scripts/`. —
     Evidence: RT118 acceptance; `scripts/check-docs.sh`'s existing empty-input rule; there is no
     `scripts/fixtures/` directory. — Fallback: the derived copy; no duplicate tree is committed.
@@ -224,8 +225,8 @@ plan is recorded.
 - **Shell (RT118).** Bash 3.2-compatible (`/bin/bash` on macOS): no `mapfile`, no `${var,,}`, no
   associative arrays, no `grep -P`. `set -euo pipefail`; quote every expansion; `mktemp -d` with
   cleanup; a one-line diagnostic to stderr naming the file and the missing or unknown document; exit 1.
-  `bash -n scripts/check-docs.sh` must pass. Keep checks 1–3 and 5–6 and their messages unchanged; update the
-  header and progress line to six checks.
+  `bash -n scripts/check-docs.sh` must pass. Keep checks 1–3 and 5–6 and their messages unchanged;
+  keep the header and progress line at six checks with check 4 named.
 - **Docs.** Relative links resolve (check 1); every cited id is defined once (check 5) and cited
   elsewhere (check 6); tables are in ascending order; a purpose, count or date lives once — in
   `docs/PROJECTPLAN.md` §2.3 or the owning UI doc — and is cited, not copied. No new document file.
@@ -242,9 +243,10 @@ plan is recorded.
   90% line and 90% branch with non-zero counts, `src/main.rs` the only exclusion, measured at
   `docs/CI-AND-RELEASE.md` §4.1 step 5. Never cite a docs gate as coverage evidence.
 - **Oracle and fixtures.** The UI oracle is the frozen control spec, the generated registry and the
-  measured geometry; never `main`, a branch, a date or "latest". The check-6 fixtures are derived tree
-  copies with one exact mutation each and an exit-code assertion — a mutation that matches nothing
-  fails the fixture rather than passing it.
+  measured geometry; never `main`, a branch, a date or "latest". The check-4 fixtures are copies of the
+  committed tree with one exact mutation each — an appended non-canonical reference, or every `docs/ui/`
+  line removed from one epic prompt — and an assertion on the check-4 diagnostic text. A mutation that
+  matches nothing fails the fixture rather than passing it.
 - **Security.** No new listener, no telemetry, no network call, no secret in a doc or a log. The UI
   security posture in `docs/ui/README.md` is a requirement, not a slogan; a UI change that violates it
   is rejected.
@@ -273,58 +275,74 @@ node scripts/measure-mockups.mjs --check
 bash -n scripts/check-docs.sh
 ```
 
-Then the two check-6 fixtures. Each must end with `bash scripts/check-docs.sh` exiting non-zero; the
-fixture script itself must exit 0.
+Then the two check-4 fixtures, run after the phase commit so `HEAD` contains the phase's work. The
+preflight `bash scripts/check-docs.sh` must be green first; each fixture then builds a copy with
+`git archive HEAD | tar -x -C "$tmp"`, applies one exact mutation to one epic prompt, and asserts the
+check-4 diagnostic text — a non-zero exit alone is not the proof. The fixture shell itself must exit 0.
 
 ```sh
-set -eu
+set -euo pipefail
 
-# Fixture A — one canonical reference removed from PROJECTPLAN §2.3.
-tmp=$(mktemp -d)
-cp -R README.md mockups docs scripts "$tmp"/
-grep -v '^| `docs/ui/UI-GEOMETRY.md` |' "$tmp/docs/PROJECTPLAN.md" > "$tmp/P" && \
-  mv "$tmp/P" "$tmp/docs/PROJECTPLAN.md"
-if (cd "$tmp" && bash scripts/check-docs.sh); then
-  echo "FAIL: check 4 accepted a removed UI reference"; rm -rf "$tmp"; exit 1
-fi
-rm -rf "$tmp"
+# Preflight: the committed tree is green before any fixture mutates a copy of it.
+bash scripts/check-docs.sh
 
-# Fixture B — empty reference input: all ten §2.3 rows removed.
+tmp=""
+cleanup() { [ -z "$tmp" ] || rm -rf "$tmp"; }
+trap cleanup EXIT
+
+# Fixture A — one epic prompt names a non-canonical UI doc.
 tmp=$(mktemp -d)
-cp -R README.md mockups docs scripts "$tmp"/
-grep -v '^| `docs/ui/' "$tmp/docs/PROJECTPLAN.md" > "$tmp/P" && \
-  mv "$tmp/P" "$tmp/docs/PROJECTPLAN.md"
-if (cd "$tmp" && bash scripts/check-docs.sh); then
-  echo "FAIL: check 4 accepted empty input"; rm -rf "$tmp"; exit 1
+git archive HEAD | tar -x -C "$tmp"
+printf '\nUI contract: `docs/ui/UI-%s.md`.\n' BOGUS >> "$tmp/docs/execution-prompts/RE6-menu-bar-app.md"
+if out=$(cd "$tmp" && bash scripts/check-docs.sh 2>&1); then
+  printf 'FAIL: check 4 accepted a non-canonical UI doc\n' >&2; exit 1
 fi
-rm -rf "$tmp"
+printf '%s\n' "$out" | grep -q 'an epic names a non-canonical UI doc' || {
+  printf 'FAIL: fixture A diagnostic missing:\n%s\n' "$out" >&2; exit 1; }
+rm -rf "$tmp"; tmp=""
+
+# Fixture B — one epic prompt with every docs/ui/ reference removed.
+tmp=$(mktemp -d)
+git archive HEAD | tar -x -C "$tmp"
+grep -v 'docs/ui/' "$tmp/docs/execution-prompts/RE6-menu-bar-app.md" > "$tmp/P" && \
+  mv "$tmp/P" "$tmp/docs/execution-prompts/RE6-menu-bar-app.md"
+if out=$(cd "$tmp" && bash scripts/check-docs.sh 2>&1); then
+  printf 'FAIL: check 4 accepted an unreferenced epic prompt\n' >&2; exit 1
+fi
+printf '%s\n' "$out" | grep -q 'UI design docs are missing or unreferenced' || {
+  printf 'FAIL: fixture B diagnostic missing:\n%s\n' "$out" >&2; exit 1; }
+rm -rf "$tmp"; tmp=""
 ```
 
-`node scripts/measure-mockups.mjs --check` requires the built mockups and the existing `playwright-cli`
-install (`scripts/measure-mockups.mjs` header; the same harness `scripts/capture-mockups.sh` uses). If
-the harness is absent, the gate is not green: install it as the script documents — never skip the check
-or mark it passed.
+`node scripts/measure-mockups.mjs --check` requires the built mockups and the host `playwright-cli`
+tool (`scripts/measure-mockups.mjs` header; the same harness `scripts/capture-mockups.sh` uses). If the
+tool is absent, record `OPEN: geometry-check-unavailable` in the PR body and do not claim the geometry
+check as green. Do not invent measurements.
 
 All five commands and both fixture blocks must exit 0.
 
 ## Definition of done
 
-- `RT117`–`RT121` are all done, each through its named writer, each with its check or reference walk red
-  first and green.
+- `RT117`–`RT121` are all done, each through its named writer. RT117, RT119, RT120 and RT121 show
+  their reference walk or check; RT118 characterizes the existing check 4 with both fixtures and makes
+  no fabricated Red claim.
 - All ten canonical UI documents appear in `docs/PROJECTPLAN.md` §2.3, `docs/ui/README.md`,
   `docs/ARCHITECTURE.md` §4.3 and `docs/DESIGN.md` §6.8, in the frozen order.
 - Every epic RE1–RE11 has a non-empty UI-reference block in its sheet and its prompt; every block names
   only canonical documents; each subset matches the §2.3 union for that epic (reviewed, recorded in the
   PR body).
-- Check 6 exits 0 on the tree and 1 on both fixtures, with a diagnostic naming the file and the missing
-  or unknown document; the header and progress line say six checks; checks 1–3 and 5–6 are unchanged.
+- Check 4 exits 0 on the tree and 1 on both fixtures, with the asserted diagnostic naming the file and
+  the missing or unknown document; the header and progress line say six checks; checks 1–3 and 5–6 are
+  unchanged.
 - The RT119 round is committed in `docs/REVIEW-FINDINGS.md` with zero surviving findings and a
   disposition for every candidate, including the commands and surfaces it ran.
 - This sheet and this prompt are 1:1, and both index files carry the RE11 row with the `RE6`, `RE10`
   dependency.
+- The RE11 PR has its own `Gate success` run, green on the PR head, with its URL recorded.
 - At the 1.0 lock: the four gates are green, the matrix is dated and committed with the freeze
-  commit/tag named, the stated control count matches the registry's printed count, and no current-state
-  count in `README.md`, `STATUS.md`, `TODO.md`, §2.3 or `docs/ui/README.md` is stale.
+  commit/tag named, the stated control count matches the registry's printed count, no current-state
+  count in `README.md`, `STATUS.md`, `TODO.md`, §2.3 or `docs/ui/README.md` is stale, the lock commit is
+  on `main` before `v1.0.0`, and no tag is moved.
 - No new workflow, job, required context, trigger filter or `continue-on-error` exists; `Gate success`
   is still the only required context.
 - No `BLOCKING:` line is open, and no `todo!()`/`unimplemented!()` or placeholder marker was introduced.
@@ -335,10 +353,10 @@ Hand back:
 
 1. The branch `topic/re11-ui-contract-conformance` and the PR link (plus, when RT121 has run, the lock
    PR link), with the PR body carrying the task checklist (`RT117`–`RT121`) and `RFR-11`, the §2.3 diff
-   and the list of epic blocks added with each epic's subset and the §2.3 rows it comes from, the
-   check-6 assertions and both fixture runs with their exit codes, the RT119 round and every
-   disposition, the index rows added, the dated 1.0 matrix and the registry count, and every `OPEN`
-   decision with its evidence.
+   and the list of epic blocks verified with each epic's subset and the §2.3 rows it comes from, the
+   check-4 assertions and both fixture runs with their diagnostics and exit codes, the RT119 round and
+   every disposition, the index rows verified, the dated 1.0 matrix and the registry count, the `Gate
+   success` run URL for this PR, and every `OPEN` decision with its evidence.
 2. The pinned toolchain, stated once: Rust `1.100.0` (edition 2024), MSRV `[workspace.package]
    rust-version`, nightly `nightly-2026-12-01`, the Swift/Xcode pin from `docs/CI-AND-RELEASE.md` §2.2,
    and Node at the `ci.yml` pin (currently `OPEN: RE1` — no invented version).

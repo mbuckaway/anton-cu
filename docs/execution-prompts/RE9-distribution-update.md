@@ -29,8 +29,8 @@ do not pick one silently.
   (`docs/`). The plan assigns `config-writer` to `RT87`–`RT91`: keep that assignment. PR fixes go to
   the matching `pr-fix-<lang>-writer`.
 - **Coverage:** 90% line **and** 90% branch for Rust, measured on the pinned dated nightly with
-  `--fail-under-lines 90 --fail-under-branches 90` and a non-zero-count assert. Swift: line ≥90,
-  route snapshot suite, `swiftlint --strict`, 3,000-line gate. The only permitted exclusion is
+  `--fail-under-lines 90 --fail-under-branches 90` and a non-zero-count assert. Swift: route
+  snapshot suite, `swiftlint --strict`, 3,000-line gate. The only permitted exclusion is
   `src/main.rs`. Never lowered, never skipped, never vacuous, never satisfied by a filtered suite.
 - **Oracle:** the pinned source — KimiCU 0.7.6, binary SHA-256
   `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, repo commit
@@ -171,10 +171,10 @@ entry cites `RFR-12`; no task changes another epic's scope.
    the backup, re-registers the agent and reports typed; no unattended retry; a downgrade that
    cannot read the schema refuses; cleanup only after the healthy session.
 9. **`RT95` — Update fence and six UI states [PORT].** `cu-core::update::fence` activity lease
-   (recording/maintenance block apply and exec); the six frozen states at test id
-   `anton-cu.settings-updates.update-state`; a live recording or in-flight operation blocks apply
-   and the UI says so. Acceptance: `up07` and `up10` red first and green; a live recording blocks;
-   a completed operation does not; no poll while idle.
+   (recording/maintenance block apply and exec); the six frozen states at control id
+   `settings-updates.update-state` (test id `update-state`); a live recording or in-flight operation
+   blocks apply and the UI says so. Acceptance: `up07` and `up10` red first and green; a live
+   recording blocks; a completed operation does not; no poll while idle.
    *UI contract:* the six state strings and blocked sentences are fixed by
    `docs/ui/UI-COPY-DECK.md` §4.2, the focus order and `update-state` VoiceOver label by
    `docs/ui/UI-BEHAVIOUR.md` §3.8, §4.1, §6.2, the op bindings by `docs/ui/UI-DATA-MAP.md` §3.8, and
@@ -195,8 +195,12 @@ pinned update-state and journal schemas; `up01`–`up07` and `up10` read `match`
 
 **Entry condition.** Phase 7 and Phase 8 Exit pass; the `RT04` fixture is committed and hashed with
 `scripts/fixtures-verify.sh` green; the workspace and `Gate success` exist; the six signing secrets and
-`DEVELOPER_ID_APPLICATION_IDENTITY` are provisioned (else the `SIGN-1` `BLOCKING:` stops RT88);
-`minisign` is pinned (`O-5`). Verify each before starting and record the result in the PR body.
+`DEVELOPER_ID_APPLICATION_IDENTITY` are provisioned (else the `SIGN-1` `BLOCKING:` stops RT88 while
+RT91's guard rehearsal and RT96's runbooks still complete against a `workflow_dispatch` rehearsal).
+The `minisign` pin (`O-5`) is an entry `OPEN:` decision, not a precondition: choose the exact version
+with a checksummed download, record it in `docs/CI-AND-RELEASE.md` §2.2 and
+`docs/runbooks/release-signing.md` §1 in this PR, and never leave the tool floating. Verify each
+condition before starting and record the result in the PR body.
 
 ## Rules of engagement
 
@@ -313,15 +317,18 @@ bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
 
-**B. RE9 assembler checks.** `bash -n` runs in the merge gate once `RT87` lands the script; the
-assembly and output asserts run in `build-sign`. App assembly/signing runs only in release.yml
-build-sign (RE9); the merge gate does not call release-macos.sh. The assembler is invoked there as
-`scripts/release-macos.sh` with `--assemble-only --version 0.0.0`; these asserts then run against its
-output.
+**B. RE9 assembler checks.** `bash -n` is a local gate step run by the executor once `RT87` lands the
+script; it is not a CI §4.1 step. The assembly and output asserts run in `build-sign`. App
+assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
+release-macos.sh. The assembler is invoked there as `scripts/release-macos.sh` with
+`--assemble-only --version 0.0.0`; these asserts then run against its output.
 
 ```sh
+set -euo pipefail
+
 bash -n scripts/release-macos.sh
 bash -n packaging/check-signing.sh
+test -f dist/AntonCU.app/Contents/MacOS/anton-cu
 lipo -archs dist/AntonCU.app/Contents/MacOS/anton-cu | grep -qx arm64
 lipo -archs dist/AntonCU.app/Contents/MacOS/AntonCU | grep -qx arm64
 test -f dist/AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist
@@ -351,6 +358,7 @@ printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.zip" "SHA25
   | sort | diff -u - "$RUNNER_TEMP/assets.txt"
 
 RT="${RT:-$RUNNER_TEMP/round-trip}"; mkdir -p "$RT"
+gh release download "$TAG" --dir "$RT"
 mkdir -p "$RT/neg"; cp "$RT/anton-cu-$VERSION-arm64.zip" "$RT/neg/"
 printf 'x' >> "$RT/neg/anton-cu-$VERSION-arm64.zip"
 grep -F " anton-cu-$VERSION-arm64.zip" "$RT/SHA256SUMS" > "$RT/zip.sha256"
@@ -361,15 +369,17 @@ cp "$RT/SHA256SUMS" "$RT/tampered-SHA256SUMS"; printf '\n' >> "$RT/tampered-SHA2
 
 A `workflow_dispatch` rehearsal (`publish:false`) must be green before a tag is cut; a tagged run is
 green only when `Release success` is green. If credentials are absent, run A and B only and record
-the `SIGN-1` `BLOCKING:`.
+the `SIGN-1` `BLOCKING:`; `RT91` and `RT96` can still complete against a recorded
+`workflow_dispatch` rehearsal and the docs, so stop after them rather than before them.
 
 ## Definition of done
 
 - All ten tasks (`RT87`–`RT96`) are complete, each with the test or recorded assert its acceptance
   names.
-- Every parity row RE9 owns reads `match` or `fixed`, each citing its fixture and green test:
-  `up01`, `up02`, `up03`, `up04` (fixture `fixtures/kimicu-0.7.6/update/state-schemas.json`),
-  `up05`, `up06`, `up07`, `up10`. `up08`/`up09` remain green under RE7 and are not re-owned.
+- Every parity row RE9 owns reads `match` or `fixed`, each citing its green test; a fixture is
+  required only where `PARITY.md` records one: `up04` (`fixtures/kimicu-0.7.6/update/state-schemas.json`).
+  `up01`–`up03`, `up05`–`up07` and `up10` are proven by their named test; `up08`/`up09` remain green
+  under RE7 and are not re-owned.
 - Coverage is ≥90% line and ≥90% branch with non-zero `lines.count` and `branches.count`, only
   `src/main.rs` excluded; the Swift route suite, lint and 3,000-line gate are green.
 - The gate (A + B) is green on the merged commit, and the release path (C) is green on the tag or a
@@ -385,14 +395,16 @@ the `SIGN-1` `BLOCKING:`.
 
 Hand back, in this order:
 
-1. The branch name and PR link.
+1. The branch name, the PR link, and the green `Gate success` run URL on the PR head.
 2. The pinned toolchain date (`nightly-2026-12-01`) and the resolved `minisign` pin.
 3. The stable seams downstream epics can rely on: `scripts/release-macos.sh` (`--assemble-only`,
    `--sign`), `packaging/check-signing.sh`, the four release asset names, the update admin ops
    `update.check`/`update.prepare`, and the six update state strings.
-4. Parity evidence: each owned row with its fixture path + SHA-256 and its green test name; the
-   round-trip run id and the verification lines.
-5. Every `OPEN:` decision with the evidence, and every contract file you updated in the same PR.
+4. Coverage evidence: the raw `lines.count` and `branches.count` with their percentages from
+   `target/coverage-summary.json`, and the gate result they support.
+5. Parity evidence: each owned row with its green test name and, only where `PARITY.md` records a
+   fixture, its fixture path + SHA-256; the round-trip run id and the verification lines.
+6. Every `OPEN:` decision with the evidence, and every contract file you updated in the same PR.
 
 If you stopped on a blocker: the exact `BLOCKING: <id> — <decision needed>`, the last green commit,
 and the commands that still pass on it. Do not report success for a task whose acceptance needs a

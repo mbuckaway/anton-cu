@@ -4,12 +4,14 @@
 
 # RE6 — Menu-bar app and onboarding (Phase 6): execution prompt
 
-You are the executing agent for **`RE6`**, Phase 6 of the Anton-CU port. You own the Swift shell under
-`apps/AntonCU`: one `LSUIElement` accessory, one menu-bar status item, nine UI surfaces (six panel routes plus the onboarding card, HUD and preview),
-the operation preview, the agent-connections and browser-bridge presentation, the
-settings and security proposal routes, and the route snapshot suite. You do **not** own the Rust
-crates, the recording HUD's live behaviour (`RT85`), the TCC runtime (`RT71`), packaging or signing
-(`RT87`–`RT90`).
+You are the executing agent for **`RE6`**, Phase 6 of the Anton-CU port. `tdd-swift-writer` owns the
+Swift shell under `apps/AntonCU`: one `LSUIElement` accessory, one menu-bar status item, nine UI
+surfaces (six panel routes plus the onboarding card, HUD and preview), the operation preview, the
+agent-connections and browser-bridge presentation, the settings and security proposal routes, and the
+route snapshot suite; it also owns the Swift halves of `RT111`, `RT113` and `RT115`. `tdd-rust-writer`
+owns `RT107`–`RT115`: the agent-configuration adapters, the `mcp.safari.*` admin ops and the
+`safari_automation`/`webdriver` service work. Neither writer owns the recording HUD's live behaviour
+(`RT85`), the TCC runtime (`RT71`), or packaging and signing (`RT87`–`RT90`).
 
 **Why it matters.** The shell is the only surface a user touches. It is also the place where the port
 can quietly drift into a second engine: the design forbids tool logic, observation parsing, permission
@@ -24,8 +26,9 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
 
 - **Method:** strict TDD, tests first, Red → Green → Refactor → validate, for every task. No test is
   skipped, filtered out or `#if DEBUG`-guarded.
-- **Writer:** `tdd-swift-writer` (the Swift shell writer) per task; PR fixes by `pr-fix-swift-writer`.
-  One writer at a time inside `apps/AntonCU` — it is one compile unit.
+- **Writers:** `tdd-swift-writer` owns `RT59`–`RT68` and the Swift halves of `RT111`, `RT113` and
+  `RT115`; `tdd-rust-writer` owns `RT107`–`RT115`. PR fixes by `pr-fix-swift-writer` for the Swift
+  files. One writer at a time inside `apps/AntonCU` — it is one compile unit.
 - **Coverage:** the workspace Rust floor is **90% line and 90% branch, non-zero counts, never excluded
   beyond `src/main.rs`, never lowered, never vacuous**; it must stay green because the gate runs it.
   The Swift shell is exempt from that Rust floor (`PROJECTPLAN.md` §5.1; `DESIGN.md` §8.2) and its
@@ -74,17 +77,20 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
     `docs/re/data/rea-demangled.txt:4040-4053`; `docs/re/data/rea-dispatch.json`.
 11. **Runbooks:** `docs/runbooks/permissions-and-tcc.md` (Status: Target RE6/RE7 — exact System Settings
     panes, probe/ensure/guide, the Screen-Recording relaunch, "the app requests; the service does not
-    prompt"); `docs/runbooks/local-development.md` (§3 local gate, G-2 for `swiftlint --strict`).
+    prompt"); `docs/runbooks/safari-automation.md` (the verified plist/relaunch recipe, the five probe
+    states, Full Disk Access and the Restart-Safari rule); `docs/runbooks/local-development.md` (§3 local
+    gate, G-2 for `swiftlint --strict`).
 12. **`docs/CI-AND-RELEASE.md`** — §2.2 (tool pins; Xcode, `swiftformat`, `swiftlint` are `OPEN: RE1`),
     §3.1 (jobs; `swift`, `ui-registry`, `gate`), §4.1–§4.5 (gate, PR contents, branch protection),
     §11 (`O-5`, `O-10` = the 3,000-line ceiling, `O-12`).
 13. **`docs/spikes/02-ui-shell-boundary.md`** — PASS; `MenuBarExtra` `.window` style, `Settings` scene,
     `@main App`, Swift 6.4.2, macOS 14 deployment target.
 14. **Standards:** `~/.agents/standards/CODINGSTANDARDS-SWIFT.md` (SW-1..SW-14; SW-13 line gate),
+    `~/.agents/standards/CODINGSTANDARDS-RUST.md` (for `RT107`–`RT115`),
     `~/.agents/standards/CODINGSTANDARDS-UX.md`, `~/.agents/standards/CODINGSTANDARDS-SIMPLELANG.md`.
 15. **Rules and writer authority:** `~/.agents/rules/global-hard-rules.md`,
     `~/.agents/rules/coding-guidelines.md`, `~/.agents/agents/senior-software-developer.md`,
-    `~/.agents/agents/tdd-swift-writer.md`.
+    `~/.agents/agents/tdd-swift-writer.md`, `~/.agents/agents/tdd-rust-writer.md`.
 16. **Source-oracle tests: none exist.** The source is a shipped binary with no test suite
     (`PARITY.md` Findings `F-7`, Gap 2); the oracle for this epic is the frozen UI registry plus the
     mockups and the TCC runbook. Do not claim a source-side test and do not invent one.
@@ -122,15 +128,18 @@ lines with no tool or observation logic.
 1. **`RT59` — Shell skeleton and navigation core** (`RFR-11`, `ui10_presenter_and_status_item`;
    `R-80`, `R-82`, `R-90`, `R-93`). Acceptance: click toggles the panel with no dropdown; a fake service
    drives status; reconnects use bounded backoff; no tool logic and no service-state write; the line
-   budget holds.
+   budget holds; `chrome.*` ids are host-owned and never registered per route, and `chrome.toggle-theme`
+   never exists as a screen control (`G-12`).
 
    **UI contract:** `docs/ui/UI-BEHAVIOUR.md` (panel focus and keyboard behaviour);
+   `docs/ui/UI-GEOMETRY.md` §5 (panel sizing, anchoring and non-activation);
    `docs/ui/UI-PLATFORM-SEAM.md` (the status item is macOS-only).
 2. **`RT60` — Route registry and frozen identity** (`ui01`–`ui11` identity,
    `ui11_route_stack_heights`; `R-80`, `R-81`, `R-87`, `R-92`). Acceptance: every frozen id is an
    accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
    (`F-1`); the registry is generated, never hand-edited; the identity tests pass; the `U-46` fixture
-   records the case names and heights.
+   `fixtures/kimicu-0.7.6/ui/panel-navigation.json` records the case names and heights, and its SHA-256
+   is entered in `fixtures/kimicu-0.7.6/manifest.json` for `scripts/fixtures-verify.sh`.
 
    **UI contract:** `docs/ui/UI-INVENTORY.md` (frozen ids, roles and copy keys);
    `docs/ui/UI-GEOMETRY.md` (per-route height); `docs/ui/UI-LOCALISATION.md` (copy-key and plural rules).
@@ -139,16 +148,20 @@ lines with no tool or observation logic.
    action, never while hidden.
 
    **UI contract:** `docs/ui/UI-DATA-MAP.md` (`status.get` and the shell-never-writes rule);
-   `docs/ui/UI-DESIGN-SYSTEM.md` (dashboard tokens and icons).
+   `docs/ui/UI-COPY-DECK.md` (dashboard strings); `docs/ui/UI-DESIGN-SYSTEM.md` (dashboard tokens and
+   icons).
 4. **`RT62` — Computer apps route** (`ui02_computer_apps`, `ui12_desktop_access_toggle`; `R-84`,
    `R-73`, `R-94`). Acceptance: the toggle reflects the service truth and renders a typed write error;
    the shell never decides a permission; no unregistered id.
 
    **UI contract:** `docs/ui/UI-DATA-MAP.md` (`desktop_access.set` binding);
+   `docs/ui/UI-COPY-DECK.md` (warning and permission-row copy);
    `docs/ui/UI-GAP-REGISTER.md` (the Computer apps route-root and permission-row decisions).
 5. **`RT63` — Onboarding route** (`ui03_permissions_onboarding`, `ui13_permission_guidance` — shell
    half; `R-72`, `R-82`). Acceptance: the two steps complete; the 0.5 s/240 s waiter is rendered, not
-   reimplemented; the guide returns to its origin.
+   reimplemented; the guide returns to its origin; `G-13` auto-opens the card once per install when a
+   required permission is missing, dismissal writes `onboarding.completed` to `UserDefaults`, and a
+   second launch does not open it.
 
    **UI contract:** `docs/ui/UI-BEHAVIOUR.md` (focus and VoiceOver for the card);
    `docs/ui/UI-COPY-DECK.md` (permission copy); `docs/ui/UI-GEOMETRY.md` (card size).
@@ -176,14 +189,19 @@ lines with no tool or observation logic.
    **UI contract:** `docs/ui/UI-DATA-MAP.md` (`update.check` and status bindings);
    `docs/ui/UI-COPY-DECK.md` (the six update states).
 9. **`RT67` — Operation preview route** (`ui07_operation_preview`; `R-88`, `R-46`). Acceptance: a
-   missing frame renders `unavailable`, not a stale image; retry issues one request and does not poll.
+   missing frame renders `unavailable`, not a stale image; retry issues one request and does not poll;
+   the paused surface uses the registered `preview-paused` container and never aliases the live preview.
 
    **UI contract:** `docs/ui/UI-GEOMETRY.md` (preview size and clamping);
-   `docs/ui/UI-DATA-MAP.md` (`preview.get`); `docs/ui/UI-DESIGN-SYSTEM.md` (preview materials).
+   `docs/ui/UI-DATA-MAP.md` (`preview.get`); `docs/ui/UI-COPY-DECK.md` (preview states and the
+   local-only caption); `docs/ui/UI-DESIGN-SYSTEM.md` (preview materials).
 10. **`RT68` — Shell snapshot suite and contract gates** (`ui01`–`ui09` snapshots including
     `ui06_recording_hud_route`, drift, line budget, static scan; `R-91`, `R-92`). Acceptance: nine
     snapshots green on the macOS runner; a changed id fails both the snapshot and the registry check; the
-    line budget fails above 3,000; a static check finds no tool or observation logic.
+    line budget fails above 3,000; a static check finds no tool or observation logic; animation uses only
+    the `Motion` tokens of `docs/ui/UI-DESIGN-SYSTEM.md` §6 behind an `accessibilityReduceMotion` gate,
+    and a static test fails on a numeric animation duration outside the tokens; `chrome.*` ids stay
+    host-owned and `chrome.toggle-theme` is never a screen control.
 
     **UI contract:** `docs/ui/UI-INVENTORY.md` (id set); `docs/ui/UI-BEHAVIOUR.md` (a11y assertions);
     `docs/ui/UI-DESIGN-SYSTEM.md` (snapshot structure); `docs/ui/UI-LOCALISATION.md` (copy-key drift).
@@ -232,7 +250,7 @@ lines with no tool or observation logic.
 18. **`RT114` — Kimi Code adapter** (`agentconfig::kimi_code`, `agent-kimi` / `toggle-agent-kimi`;
     `R-117`, `R-74`). Acceptance: only `$KIMI_CODE_HOME/mcp.json` or `~/.kimi-code/mcp.json` is written;
     the merge emits no `type`/`transport` and preserves every sibling server; an unparsable or untrusted
-    file is refused with no partial write; the UI says to start a new Kimi session.
+    file is refused with no partial write; the UI says to start a new Kimi Code session.
 
     **UI contract:** `docs/ui/UI-DATA-MAP.md` (Kimi Code row state);
     `docs/ui/UI-COPY-DECK.md` (new-session instruction).
@@ -245,6 +263,22 @@ lines with no tool or observation logic.
     **UI contract:** `docs/ui/UI-COPY-DECK.md` (dialog buttons);
     `docs/ui/UI-BEHAVIOUR.md` (dialog focus); `docs/ui/UI-PLATFORM-SEAM.md` (Full Disk Access is
     macOS-only).
+
+**Task acceptance — required negative/error matrix.** Every route test includes at least one refusal,
+absence or failure path; a route with no negative case is not done (sheet §4).
+
+| Route | Negative case | Required result |
+|---|---|---|
+| `01` | service disconnected | typed unavailable state; no crash; no request while hidden |
+| `02` | `desktop_access.set` write error | typed error rendered; toggle reverts to service truth |
+| `03` | permission still missing at Finish | named missing permission; no crash; card stays open |
+| `04` | no status file | `not-installed`; zero network calls |
+| `05` | clipboard failure | error state; no partial success |
+| `07` | nil frame | `unavailable`; no stale image |
+| `08` | update check fails | `failed` state; no retry loop |
+| `09` | any row | read-only; no mutation path |
+| `06` (snapshot) | — | identity/layout only; no live behaviour claimed |
+| shell | shell scan token present | the static test fails the build |
 
 **Epic exit.** Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6): nine route snapshot tests green; every
 frozen test id an accessibility identifier; one accessory app with one status item, no Dock icon, no
@@ -274,14 +308,18 @@ epic.
   dialog sit beside the toggle they must not be confused with.
 - **Topic branch:** `topic/re6-menu-bar-app`, cut from `main` after Phase 5 Exit. One PR for the epic;
   squash-merge; delete the branch; never commit to `main`.
-- **Per-task agent tag.** Every task carries `Agent: tdd-swift-writer` (the Swift shell writer). State
-  the tag in your task log and keep one writer inside `apps/AntonCU` at a time. Parallelism is allowed
-  only across disjoint units — here, a docs-only file while the Swift writer works; never two writers
-  in the same Swift file.
-- **`OPEN:` handling.** The sheet's §12 lists `RE6-O1`–`RE6-O6`. For each: pick the option the source
+- **Per-task agent tag.** `RT59`–`RT68` carry `Agent: tdd-swift-writer`; `RT107`–`RT115` carry
+  `Agent: tdd-rust-writer`, with the Swift halves of `RT111`, `RT113` and `RT115` tagged to
+  `tdd-swift-writer` in the task log. Keep one writer inside `apps/AntonCU` at a time. Parallelism is
+  allowed only across disjoint units — here, a Rust crate while the Swift writer works; never two
+  writers in the same Swift file.
+- **`OPEN:` handling.** The sheet's §12 lists `RE6-O1`–`RE6-O6`. `RE6-O1` (route heights and case
+  names), `RE6-O3` (the `open-security` entry) and `RE6-O6` (no service push channel) are **resolved**:
+  heights come from the measured mockups and `docs/ui/UI-GEOMETRY.md`, `open-security` is registered on
+  `08-settings-updates` so no control id is minted here, and the panel opens only from the status item
+  and the shell's own actions. For `RE6-O2`, `RE6-O4` and `RE6-O5`, pick the option the source
   behaviour and repo constraints imply, record the choice and its evidence in the PR body, and update
-  the changed contract in the same PR (`RE6-O3` is already closed: `open-security` is registered on
-  `08-settings-updates`, so no control id is minted in this epic). An OPEN is never closed by silence.
+  the changed contract in the same PR. An OPEN is never closed by silence.
 - **`BLOCKING:` handling.** If a decision or dependency cannot be resolved from the repo (for example
   `scripts/fixtures-verify.sh` is absent, so Phase 0 Exit is not proved), stop, leave the branch green at
   the last completed task, and report the exact line — never guess, stub or park it.
@@ -355,7 +393,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4. Tests, and a non-zero test count
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
 
 # 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
@@ -439,12 +477,14 @@ something to fix by touching a crate in this epic.
 - Every parity row this epic owns reads `match`, each citing its fixture and its test:
   `ui01_panel_dashboard`, `ui02_computer_apps`, `ui03_permissions_onboarding`, `ui05_agent_connections`,
   `ui07_operation_preview`, `ui08_settings_updates`, `ui09_security_local_only`,
-  `ui10_presenter_and_status_item`, `ui11_route_stack_heights`, `ui12_desktop_access_toggle`; `ui04`
+  `ui10_presenter_and_status_item`, `ui11_route_stack_heights`; `ui04`
   reads `fixed` citing `D-09`/RD-10. `ui06_recording_hud_route`'s identity/layout is pinned here; its
   floating-pill behaviour is `RT85`'s in RE8 and the PR says so. `ui11` moves
   `unverified → match` only with the `U-46` fixture committed and the test green.
   `ui13_permission_guidance`'s shell half is proven here; its integration half is `RT71`'s and the PR
   says so. `ui14_desktop_access_file` is `RT72`'s and is not claimed.
+  `ui12_desktop_access_toggle` is rendered here by `RT62`, but its row flips `unverified → match` in RE7
+  with `RT72`; this epic does not claim the flip.
 - The Rust workspace coverage floor is green: **90% line and 90% branch, non-zero counts, never
   excluded beyond `src/main.rs`, never lowered, never vacuous**. The Swift suite reports a non-zero
   test count (nine snapshots plus identity, drift, line-budget and static tests).
@@ -463,7 +503,8 @@ something to fix by touching a crate in this epic.
 
 Hand back, in this order:
 
-1. **Branch and PR:** `topic/re6-menu-bar-app` and the PR link; the head SHA that was green.
+1. **Branch and PR:** `topic/re6-menu-bar-app` and the PR link; the head SHA that was green and the
+   `Gate success` check URL for it — a green claim without the URL is not evidence.
 2. **Pinned toolchain:** the Rust nightly date (`nightly-2026-12-01`), the Swift version (6.4.2), and
    the Xcode/`swiftformat`/`swiftlint` versions quoted from `.github/workflows/ci.yml` (each is
    `OPEN: RE1` — if the workflow does not pin one, report that, do not guess).
@@ -471,8 +512,12 @@ Hand back, in this order:
    snapshot format — the things subsequent epics (`RT85` HUD, `RT95` update UI) build on without
    changing an id.
 4. **Parity evidence:** per row, the fixture path plus the test name and its result; the `ui11` flip
-   and the `U-46` fixture hash; `ui13`'s split and `ui14`'s non-ownership stated.
-5. **OPEN decisions:** each `RE6-O1`–`RE6-O6` with the option taken, the evidence, and the contract/file
-   updated in the same PR.
-6. **Or,** if you had to stop: the exact `BLOCKING:` line, the last green commit, and what remains
+   and the `U-46` fixture hash; `ui13`'s split, `ui12`'s RE7 ownership and `ui14`'s non-ownership stated.
+5. **Coverage:** the line and branch percentages with their raw counts from
+   `target/coverage-summary.json`; a percentage without its counts is not evidence, and a non-zero test
+   count for the Swift suite.
+6. **OPEN decisions:** `RE6-O1`, `RE6-O3` and `RE6-O6` as resolved with their decided option; `RE6-O2`,
+   `RE6-O4` and `RE6-O5` with the option taken, the evidence, and the contract/file updated in the same
+   PR.
+7. **Or,** if you had to stop: the exact `BLOCKING:` line, the last green commit, and what remains
    untouched. Nothing is parked.

@@ -12,7 +12,7 @@ tasks `RT29`–`RT34`, same trace ids. A change to one side is a change to both 
 | Owner role(s) | `tech-lead-platform` (Phase 3 owner, capture). Writer for all six tasks: `tdd-rust-writer`. |
 | Status | **Not started** (`PROJECTPLAN.md` §2.1 register). Sheet status line, 2026-12-11: not started, no task landed. |
 | Topic branch | `topic/re3-screenshots` (base: `main`) |
-| Plan refs | `PROJECTPLAN.md` §2.1 (`RE3` row), §2.2 (`RE3` deliverables/depends-on), §3 Phase 3 (Owner/Entry/Prove/Exit), §4 "RE3 — Screenshots and attachments" (RT29–RT34), §5.1 (integration tier), §5.2 (merge gate), §5.3 (security and containment), §5.6 (engineering standards), §5.7 (WBS-100%), §6 (`PR-2`, `PR-14`, `PR-15`), §7.1 (`M3`), §7.3 (RESOLVED B-3 / RD-12); `ARCHITECTURE.md` §1.1 (RD-1, RD-3, RD-4A, RD-5, RD-11, RD-12), §4.1 (crate graph), §4.2 (`admin` tier incl. `preview.get`), §4.4 (Capture row), §5.1 (Attachment), §5.2 (Screenshot), §6 Flow 3, §7.6 (screenshots never persisted), §9.3 (preview frames memory-only), §9.4 (10 s cap, ≤3 extra windows); `DESIGN.md` §2.2 (port-order step 5), §2.3 (attachment `sha256`), §3.1–§3.2 (layout), §3.4 (async boundary), §4.2 (boundary rules), §5.2, §6.1 (oversize reply), §6.3–§6.5 (attachment, admin, preview), §6.7 (serialization pitfalls), §8.1–§8.3 (tiers, coverage, fixtures); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register (`RFR-8`; `RFR-6` on `shot11`), §6 (all 13 rows), §Divergences (`D-19`), §Unverified register (`U-26`–`U-28`), §Capture and promotion, §ID integrity; `REQUIREMENTS.md` `R-09`, `R-40`–`R-46`, `R-110`, `R-112`; `CI-AND-RELEASE.md` §2.1 (TCC lane), §2.2 (toolchain pins), §4.1 (canonical gate), §4.2–§4.4; `docs/source-inventory.md` §ScreenCaptureKit (332–348), §Screenshot attachments (350–359), Gaps 33–35/39 (683–689); `docs/re/notes/screenshot-capture.md`; `docs/re/notes/uds-send-result.md:119-207`; `docs/spikes/05-screencapturekit.md`; `docs/runbooks/permissions-and-tcc.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §8 |
+| Plan refs | `PROJECTPLAN.md` §2.1 (`RE3` row), §2.2 (`RE3` deliverables/depends-on), §3 Phase 3 (Owner/Entry/Prove/Exit), §4 "RE3 — Screenshots and attachments" (RT29–RT34), §5.1 (integration tier), §5.2 (merge gate), §5.3 (security and containment), §5.6 (engineering standards), §5.7 (WBS-100%), §6 (`PR-2`, `PR-14`, `PR-15`), §7.1 (`M3`), §7.3 (RESOLVED B-3 / RD-12); `ARCHITECTURE.md` §1.1 (RD-1, RD-3, RD-4A, RD-5, RD-11, RD-12), §4.1 (crate graph), §4.2 (`admin` tier incl. `preview.get`), §4.4 (Capture row), §5.1 (Attachment), §5.2 (Screenshot), §6 Flow 3, §7.6 (screenshots never persisted), §9.3 (preview frames memory-only), §9.4 (10 s cap, ≤3 extra windows); `DESIGN.md` §2.2 (port-order step 5), §2.3 (attachment `sha256`), §3.1–§3.2 (layout), §3.4 (async boundary), §4.2 (boundary rules), §5.2, §6.1 (oversize reply), §6.3–§6.5 (attachment, admin, preview), §6.7 (serialization pitfalls), §8.1–§8.3 (tiers, coverage, fixtures); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register (`RFR-8`; `RFR-6` on `shot11`), §6 (all 13 rows), §Divergences (`D-19`), §Unverified register (`U-26`–`U-28`), §Capture and promotion, §ID integrity; `REQUIREMENTS.md` `R-09`, `R-40`–`R-46`, `R-110`, `R-112`; `CI-AND-RELEASE.md` §2.1 (TCC lane), §2.2 (toolchain pins), §4.1 (canonical gate), §4.2–§4.4; `docs/source-inventory.md` §ScreenCaptureKit (332–348), §Screenshot attachments (350–359), Gaps 33–35/39 (683–689); `docs/re/notes/screenshot-capture.md` and `docs/re/notes/uds-send-result.md:119-207` (local-only and optional; when absent, use the committed `artifacts/`, `fixtures/` and `docs/source-inventory.md`); `docs/spikes/05-screencapturekit.md`; `docs/runbooks/permissions-and-tcc.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §8 |
 
 ## 1 Objective & outcome
 
@@ -69,10 +69,9 @@ It cites three canonical UI documents (`docs/PROJECTPLAN.md` §2.3):
 - `docs/ui/UI-GEOMETRY.md` — measured panel/HUD/preview/card geometry, per-route height, scroll policy
   and display clamping; the preview 320 × 278 / 280 × 210 surfaces and their 16 : 10 canvas.
 
-RE11 owns these documents and adds `scripts/check-docs.sh` check 4, which enforces that every epic
-sheet and prompt cites its relevant UI docs; at this revision the script runs checks 1–5, so the PR
-reviewer verifies this list until check 4 lands. This block changes no task, id or acceptance: RE3 still
-owns RT29–RT34.
+RE11 owns these documents, and `scripts/check-docs.sh` check 4 — one of the script's six checks —
+enforces that every epic sheet and prompt cites its relevant UI docs. This block changes no task, id
+or acceptance: RE3 still owns RT29–RT34.
 
 **Conditions true before RT29 starts.**
 
@@ -140,7 +139,8 @@ validated through §7. No task starts before the previous task's tests are green
   2. **Red:** commit four failing tests — `shot::shot01_permission_preflight` (integration),
      `shot::shot02_capture_modes`, `shot::shot03_shareable_content`,
      `shot::shot04_geometry_and_crop_errors` (functional, against the `test-platform` fake). Assert
-     the byte-exact strings from `docs/re/notes/screenshot-capture.md:268-277`:
+     the byte-exact strings from `docs/re/notes/screenshot-capture.md:268-277` (local-only and
+     optional; when absent, use the committed `artifacts/`, `fixtures/` and `docs/source-inventory.md`):
      `window <id> not found`, `panel proxy window <id> not found`,
      `region <CGRect> intersects no display`, `no app for pid <pid>`, `no display`, and case-1
      `requested window crop is outside the captured display`.
@@ -406,11 +406,13 @@ stays exactly one: **`Gate success`**.
 | Lane | Runner | RE3 rows that land there |
 |---|---|---|
 | `test` (step 4–5, part of `Gate success`) | `macos-15` | `shot01`–`shot05`, `shot07`–`shot12`, `rt33_observation_attachments`' non-TCC cases, `rt34_preview_frame_store` |
-| `tcc-integration` (not a required context; release-blocking, `CI-AND-RELEASE.md` §2.1) | `anton-tcc-arm64`, grants pre-seeded | the TCC-dependent half: `shot06`, `shot13`, and RT33's masked-auth-dialog end-to-end case |
+| `tcc-integration` / `TCC integration` (not a required context; release-blocking, `CI-AND-RELEASE.md` §2.1) | `anton-tcc-arm64`, grants pre-seeded | the TCC-dependent half: `shot06`, `shot13`, and RT33's masked-auth-dialog end-to-end case |
 
-The `tcc-integration` run on the branch head is linked in the PR body; a skipped or red run there
-blocks Phase 3 Exit even though it does not block the merge (`CI-AND-RELEASE.md` §8). No
-`.config/nextest.toml` change is made: the default profile runs every test target.
+Once `.github/workflows/ci.yml` lands, dispatch the lane on the branch head with
+`gh workflow run ci.yml --ref <branch>` and link the `TCC integration` job of that run in the PR
+body. A skipped or red run there blocks Phase 3 Exit even though it does not block the merge
+(`CI-AND-RELEASE.md` §8). No `.config/nextest.toml` change is made: the default profile runs every
+test target.
 
 ## 6 Coding standards
 
@@ -446,11 +448,15 @@ platform stop call.
 
 **Dependencies.** Library-first, exact pins (`=`), promoted on first use; `cargo machete` clean;
 `cargo deny check` clean. Banned by policy: HTTP-server and telemetry crates (`deny.toml [bans]`,
-RD-7), `std::net::{TcpListener, TcpStream, UdpSocket}` (`clippy.toml` disallowed-types), an async
-runtime in the service (`DESIGN.md` §10), third-party updater frameworks (RD-9). Banned by this
-epic's contract: an image crate that replaces ImageIO as the encoder, a shell-out to
-`screencapture(1)` or any silent fallback when SCK fails (`PROJECTPLAN.md` §5.3 "No silent
-fallback"), and a second response cap. The SHA-256 provider is an OPEN (§12).
+RD-7); `TcpListener`, `UdpSocket` and `NWListener` anywhere, and `TcpStream`/`NWConnection` outside
+`cu-macos::safari_automation` (`clippy.toml` disallowed-types; RD-7, R-115) — no TCP listener and no
+loopback listener. The only TCP client is one user-initiated `TcpStream` from
+`cu-macos::safari_automation` to the service's own `safaridriver` child, under that module's sole
+`#[allow(clippy::disallowed_types)]` citing RD-15; RE3 adds none. Also banned: an async runtime in the
+service (`DESIGN.md` §10), third-party updater frameworks (RD-9). Banned by this epic's contract: an
+image crate that replaces ImageIO as the encoder, a shell-out to `screencapture(1)` or any silent
+fallback when SCK fails (`PROJECTPLAN.md` §5.3 "No silent fallback"), and a second response cap. The
+SHA-256 provider is an OPEN (§12).
 
 **Clocks and crypto.** Monotonic time only, through `cu-core::clock`; no wall clock in capture,
 lease or preview expiry. SHA-256 is computed over the decoded image bytes (RD-12; `DESIGN.md` §6.7).
@@ -553,11 +559,13 @@ jq -e '[.fixtures[].path] | (index("screenshots/jpeg-encode.json") != null)
   fixtures/kimicu-0.7.6/manifest.json
 
 # 7.6 No second response cap and no invented response_too_large text (R-45; U-02 owns the text).
-test "$(grep -RIl --include='*.rs' 'response_too_large' crates/ | wc -l | tr -d ' ')" -eq 1
+# Non-test sources only: tests/ dirs and *_test.rs/test_*.rs are excluded.
+test "$(grep -RIl --include='*.rs' --exclude-dir=tests --exclude='*_test.rs' --exclude='test_*.rs' 'response_too_large' crates/ | wc -l | tr -d ' ')" -eq 1
 ```
 
-Gate 7.6 expects exactly one Rust source file to mention `response_too_large` — the shared
-`crates/cu-core/src/uds/response.rs`. A hit in `attachment.rs` means the epic grew a second cap.
+Gate 7.6 expects exactly one non-test Rust source file to mention `response_too_large` — the shared
+`crates/cu-core/src/uds/response.rs`. A hit in `attachment.rs` or any other production source means
+the epic grew a second cap; test-source mentions are out of scope.
 
 ## 8 Agents used
 
@@ -579,8 +587,10 @@ across disjoint compile units, and none exist here.
 
 ## 9 PR & merge
 
-- **Branch:** `topic/re3-screenshots`, cut from `main`; one branch, six serial commits (one per task,
-  Red then Green then Refactor).
+- **Branch:** `topic/re3-screenshots`, cut from `main`; one branch. Each task lands a red-first commit
+  — its named test committed and failing for the intended reason before any implementation — then its
+  green commit and a behaviour-preserving refactor; the PR body carries each task's red commit SHA and
+  the captured failure.
 - **One PR per epic**, squash-merged; the branch is deleted after merge. No direct commit to `main`
   (`main` is PR-only).
 - **PR body must carry:** the task list RT29–RT34 with the gate rows each task turned green; the
@@ -621,7 +631,8 @@ Phase 3 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
    `match` with `U-26`, `U-27`, `U-28` closed by their fixtures, or the phase is blocked and no
    `RE4` task starts.
 2. `PARITY.md` §6 reads 13 rows, 0 `mismatch`, 0 `unverified`, 12 `match` + 1 `fixed` (`shot11`,
-   `D-19`), every row citing its fixture and its gate test.
+   `D-19`); each row cites its `PARITY.md` fixture where one is recorded, else the named source line
+   or test.
 3. The attachment dict has the five source keys (`id`, `screenshot_id`, `mime_type`, `byte_length`,
    `data_base64`) plus `sha256` over the decoded image bytes (RD-12 / `D-19`), with `byte_length` the
    decoded length.

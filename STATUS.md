@@ -3,14 +3,15 @@
 > Provenance: the reverse-engineering facts below are recovered from the original `KimiCU` 0.7.6
 > binary. The product being built is **Anton-CU**.
 
-Updated: 2026-12-12
+Updated: 2026-12-13
 
 ## Phase
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-platform`, `cu-macos`) with a SwiftUI macOS
 shell. Architecture recovery and function-level decompilation are complete and feed that build.
 
 ## Delivery
-- Branch: `topic/mac-app-ui-docs` (UI contract, diagrams, docs gate). PR: https://github.com/mbuckaway/anton-cu/pull/11
+- Branch: `topic/epic-prompt-gaps` (epic-prompt gap closure). PR: https://github.com/mbuckaway/anton-cu/pull/13
+- Prior: PR https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
 ## Non-goals — do not implement
 
@@ -52,6 +53,8 @@ shell. Architecture recovery and function-level decompilation are complete and f
 - [x] Runbook written: `docs/runbooks/mockups-to-mac-app.md` (frozen mockups → signed Mac app).
 - [x] UI docs wired into ARCHITECTURE, DESIGN, PROJECTPLAN and every epic sheet/prompt; RE11
       (UI contract conformance) added; `scripts/check-docs.sh` check 4 enforces the references.
+- [x] Epic-prompt review closed: gate commands, entry conditions, writer ownership, counts and the
+      Safari containment rule aligned; round recorded in `docs/REVIEW-FINDINGS.md`; PR #13.
 
 ## In progress
 - [x] Recovered the `dispatch` (0x10040927c) Swift enum jump table at `0x10056bc10`

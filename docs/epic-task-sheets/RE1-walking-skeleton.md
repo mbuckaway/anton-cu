@@ -94,18 +94,23 @@ item is reported as `BLOCKING:` (§12), never worked around.
 
 1. **The evidence set is present and committed at the pin** (`PROJECTPLAN.md` §3 Phase 0 Entry;
    `PARITY.md` §Oracle pin, §Blocking `B-10`).
-   Check: `git rev-parse HEAD` equals `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`;
+   Check: `git merge-base --is-ancestor f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD` exits 0;
    `shasum -a 256 artifacts/kimicu-uds-protocol.json artifacts/tool-dispatch-table.json
    artifacts/tool-schemas.json artifacts/key-functions.txt` matches the four pins;
    `shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu` equals
    `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`.
+   The installed KimiCU must report `CFBundleShortVersionString` 0.7.6
+   (`/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString'
+   /Applications/KimiCU.app/Contents/Info.plist`); any other build stops the epic with
+   `BLOCKING: ORACLE-BUILD` in §12.
    `git status --short` must be clean: the plan set, `docs/runbooks/`, `docs/diagrams/`,
-   `docs/spikes/`, `scripts/check-docs.sh` and `scripts/gen-ui-registry.mjs` are committed by this
-   plan's close-out commit (Phase 8), which precedes RE1, so `B-10` is already closed at entry.
+   `docs/spikes/`, `scripts/check-docs.sh` and `scripts/gen-ui-registry.mjs` are committed by the
+   plan-set close-out commit (pre-RE1), which precedes RE1, so `B-10` is already closed at entry.
    RE1 does not close it; if the doc set is missing from the tree, stop with `BLOCKING: B-10` in §12.
-2. **The golden host is provisioned** (`PROJECTPLAN.md` §3 Phase 0 Entry; `DESIGN.md` §8.3): macOS 14,
-   arm64, fixed display scaling, no network, a dedicated user, synthetic apps only. The recipe is
-   recorded and committed by `RT06`.
+2. **The golden host is reachable** (`PROJECTPLAN.md` §3 Phase 0 Entry; `DESIGN.md` §8.3): macOS 14,
+   arm64, fixed display scaling, no network, a dedicated user, synthetic apps only. `RT06` verifies it
+   against the recipe and provisions it if it is not yet set up. An unreachable host is
+   `BLOCKING: GOLDEN-HOST` in §12 before `RT05` starts.
 3. **Read-only probe rule is accepted** (`PARITY.md` §Capture and promotion step 2): every capture is
    a read-only runtime probe, a read-only re-disassembly or a mockup render; never an edit to the
    source, a patched test, a bumped dependency or a monkeypatch.
@@ -306,9 +311,12 @@ under `fixtures/kimicu-0.7.6/uds/`; record `docs/spikes/14-uds-probe.md`.
 
 ### RT06 — Golden-host TCC probe [TEST]
 
-**Build.** Provision the golden host, prove a re-signed build re-prompts for Accessibility and Screen
-Recording, and record the Input Monitoring probe state (Gap 46); record `docs/spikes/15-golden-host.md`
-with the host recipe.
+**Build.** Verify the golden host against the entry condition, provision it if it is not yet set up,
+prove a re-signed build re-prompts for Accessibility and Screen Recording, and record the Input
+Monitoring probe state (Gap 46); record `docs/spikes/15-golden-host.md` with the host recipe.
+
+**Read first.** `docs/runbooks/permissions-and-tcc.md` (the grant model, and why a hosted runner cannot
+hold a grant) and `docs/spikes/07-signing-notarization.md` (the re-sign mechanism this probe exercises).
 
 **Dev-steps.**
 
@@ -323,7 +331,8 @@ with the host recipe.
 
 **Acceptance.**
 
-1. The host recipe is committed and re-runnable.
+1. The host recipe is committed and re-runnable, and the host is reachable and matches the entry
+   condition or the task provisions it from the recipe and records the result.
 2. The grant matrix (before/after re-sign) is recorded for both permissions.
 3. The Input Monitoring raw string is recorded as observed, or explicitly missing.
 4. No user data, window title or screenshot is captured.
@@ -349,15 +358,16 @@ The script takes an optional fixture root (`scripts/fixtures-verify.sh [root]`, 
    extra file, and make no network call.
 3. `#!/bin/bash`, Bash 3.2 syntax only (`CODINGSTANDARDS-SHELL.md`); description header; `chmod +x`.
 4. Run against the real tree and against the tampered copy (Green); confirm the empty-selection case.
-5. Record in the spike the command, the manifest shape it enforces, and that `RT10` wires it into the
-   `docs` job.
+5. Record in the spike the command, the manifest shape it enforces, and that it runs as a local Phase-0
+   gate step, not in the CI `docs` job.
 
 **Acceptance.**
 
 1. A clean checkout verifies offline with no network.
 2. A one-byte append fails non-zero, naming the file.
 3. An empty fixture selection fails non-zero.
-4. The script is wired into the CI docs/security step by `RT10` (recorded in the spike and §5).
+4. The script runs as a local Phase-0 gate step; the CI `docs` job stays `scripts/check-docs.sh` only
+   (`CI-AND-RELEASE.md` §3.1), recorded in the spike and §5.
 5. `docs/spikes/16-fixture-verifier.md` records the command and the enforced manifest shape.
 
 **RFR-trace.** `RFR-1` (fixture integrity; `PARITY.md` §Capture step 3).
@@ -448,7 +458,8 @@ build/test/format/lint/line budget → docs integrity → UI registry drift) and
 `core-linux`, `swift`, `docs`, `ui-registry`, `gate`; `tcc-integration` is **not** added in RE1 (its
 filter is fixed at RE4, `CI-AND-RELEASE.md` §2.1 `O-13`). Add `.config/nextest.toml` with the profile
 names `PARITY.md` rows cite (`unit`, `functional`, `integration`) as local filters, and a default
-profile with no filter (`CI-AND-RELEASE.md` §4.2). Wire `scripts/fixtures-verify.sh` into the `docs` job.
+profile with no filter (`CI-AND-RELEASE.md` §4.2). Do not add `scripts/fixtures-verify.sh` to the `docs`
+job: that job runs `scripts/check-docs.sh` only (`CI-AND-RELEASE.md` §3.1).
 
 **Dev-steps.**
 
@@ -458,7 +469,7 @@ profile with no filter (`CI-AND-RELEASE.md` §4.2). Wire `scripts/fixtures-verif
    full commit SHA and every tool to an exact version (`O-2`–`O-5`).
 3. Write the `gate` aggregator body verbatim from §3.1; it runs `if: always()` and fails on
    `skipped`/`cancelled`/`failure`, naming the job.
-4. Add `.config/nextest.toml` and the `docs`-job step `./scripts/fixtures-verify.sh`.
+4. Add `.config/nextest.toml`; keep the `docs` job to `scripts/check-docs.sh` alone (§3.1).
 5. Set the repository branch protection to exactly `CI-AND-RELEASE.md` §4.5 (PR required, required
    check `Gate success`, up to date, no bypass, no force push, no deletion); record the approval count
    per `O-7` in §4.5 in the same PR.
@@ -650,14 +661,16 @@ to RE6).
 
 **Build.** Author `-P integration: uds::ws01_hello_invoke_list_apps` on the real socket and wire it into
 the gate. The test lives in `crates/cu-service/tests/` (it needs the real binary and the real platform),
-so the `core-linux` job's `cargo nextest run -p cu-core` never runs it.
+so the `core-linux` job's `cargo nextest run -p cu-core` never runs it. It runs in CI's `test` job on
+`macos-15` (`CI-AND-RELEASE.md` §3.1); it needs no TCC grant.
 
 **Dev-steps.**
 
 1. Write the test before `RT14` lands where possible: it must fail with the dispatcher absent (Red).
-2. Drive the real flow on the golden host: connect to `runtime.sock` with the token → `hello` → `invoke
-   list_apps` with a positive `deadline_ms` → assert `id`/`request_id`/`session_id` are echoed, the 18
-   method names and the 14 capability keys match the artifact, and the `list_apps` `value` is typed.
+2. Drive the real flow in CI's `test` job on `macos-15` (no TCC grant needed): connect to `runtime.sock`
+   with the token → `hello` → `invoke list_apps` with a positive `deadline_ms` → assert
+   `id`/`request_id`/`session_id` are echoed, the 18 method names and the 14 capability keys match the
+   artifact, and the `list_apps` `value` is typed.
 3. Assert the shell path: the same reply is what the shell renders (the shell test and this test read
    the same envelope; no second protocol).
 4. Prove it is in the default gate: `cargo nextest list --locked` contains the test; no `#[ignore]`, no
@@ -673,14 +686,15 @@ so the `core-linux` job's `cargo nextest run -p cu-core` never runs it.
 3. `Gate success` is green on `main`.
 4. Coverage is ≥ 90/90.
 
-**RFR-trace.** `RFR-1` (the epic gate test; `PROJECTPLAN.md` §3 Phase 1 Exit).
+**Trace.** `PROJECTPLAN.md` §3 Phase 1 Exit (the epic gate test; no `PARITY.md` row).
 **Agent.** `tdd-rust-writer`.
 
 ### Epic RFR-trace
 
-Every task maps to exactly one trace id defined in `PARITY.md` §RFR register; every row cited below is
-defined once in its matrix. "After RE1" is the row's disposition at this epic's exit — a row is not
-flipped by a green test alone (`PARITY.md` §Capture and promotion step 5).
+Every task except `RT16` maps to exactly one trace id defined in `PARITY.md` §RFR register; every row
+cited below is defined once in its matrix. `RT16` is the Phase 1 exit gate, cited from
+`PROJECTPLAN.md` §3 Phase 1 Exit, and owns no parity row. "After RE1" is the row's disposition at this
+epic's exit — a row is not flipped by a green test alone (`PARITY.md` §Capture and promotion step 5).
 
 | Task | Trace | Parity row(s) and fixture | After RE1 |
 |---|---|---|---|
@@ -695,16 +709,17 @@ flipped by a green test alone (`PARITY.md` §Capture and promotion step 5).
 | `RT09` | `RFR-1` | — (seam; `R-110`, `R-111`, `R-113`, `R-114`) | no row |
 | `RT10` | `RFR-1` | — (gate; `R-91`, `R-115`) | no row |
 | `RT11` | `RFR-1` | `uds01`, `uds03`, `uds07` | `match` — three rows flipped |
-| `RT12` | `RFR-3` | `uds32` (`D-06`), `uds10` (`U-03`) | `uds32` `fixed`; `uds10` stays `unverified` behind `U-03` |
-| `RT13` | `RFR-1` | `uds02`, `uds04`, `uds26` (`D-03`), `uds05` (`U-01`) | `uds02`/`uds04` `match`, `uds26` `fixed`; `uds05` stays `unverified` behind `U-01` |
+| `RT12` | `RFR-3` | `uds32` (`D-06`), `uds10` (`U-03`) | `uds32` `fixed` — its flip is RE7's (`RT72`); `uds10` stays `unverified` behind `U-03` |
+| `RT13` | `RFR-1` | `uds02`, `uds04`, `uds26` (`D-03`), `uds05` (`U-01`) | `uds02`/`uds04` `match`; `uds26` `fixed` — its flip is RE7's (`RT70`); `uds05` stays `unverified` behind `U-01` |
 | `RT14` | `RFR-5` | `uds09` (`D-01`), `uds12`, `sch01`, `res03` | `uds09` `fixed`; `uds12`/`sch01`/`res03` `match` — four rows flipped |
 | `RT15` | `RFR-11` | — (status card; route rows are `RE6`) | no row |
-| `RT16` | `RFR-1` | `ws01_hello_invoke_list_apps` (the epic gate test) | gate test in the default run |
+| `RT16` | `PROJECTPLAN.md` §3 Phase 1 Exit (no `PARITY.md` row) | `ws01_hello_invoke_list_apps` — CI `test` job, `macos-15` | gate test in the default run |
 
-**Totals at exit:** 11 rows flipped — `match`: `uds01`, `uds02`, `uds03`, `uds04`, `uds07`, `uds12`,
-`sch01`, `res03`; `fixed`: `uds09` (`D-01`), `uds26` (`D-03`), `uds32` (`D-06`). Two owned rows stay
-`unverified` with their fixtures and gate tests: `uds05` (`U-01`) and `uds10` (`U-03`). No row is
-claimed `mismatch`.
+**Totals at exit:** 11 rows gated here, all reading `match`/`fixed` — `match`: `uds01`, `uds02`,
+`uds03`, `uds04`, `uds07`, `uds12`, `sch01`, `res03`; `fixed`: `uds09` (`D-01`), `uds26` (`D-03`),
+`uds32` (`D-06`). Nine are RE1's flips; `uds26` and `uds32` flip in RE7 (`RT70`, `RT72`), not here. Two
+owned rows stay `unverified` with their fixtures and gate tests: `uds05` (`U-01`) and `uds10` (`U-03`).
+No row is claimed `mismatch`.
 
 ## 4 TDD protocol
 
@@ -764,7 +779,7 @@ exempt from the Rust floor but must pass `swift test` and the 3,000-line gate (`
 | `test` | `Tests and coverage` | — | `macos-15` | gate steps 4, 5 (includes `ws01` — TCC-independent) |
 | `core-linux` | `Core on Linux arm64` | — | `ubuntu-24.04-arm` | `cargo clippy -p cu-core`, `cargo nextest list -p cu-core` + count assert, `cargo nextest run -p cu-core` |
 | `swift` | `Swift shell` | — | `macos-15` | build, `swift test`, format, lint, `NWListener` scan, non-empty assert, line budget |
-| `docs` | `Docs gate` | — | `ubuntu-24.04-arm` | `bash scripts/check-docs.sh`, then `./scripts/fixtures-verify.sh` |
+| `docs` | `Docs gate` | — | `ubuntu-24.04-arm` | `bash scripts/check-docs.sh` only |
 | `ui-registry` | `UI registry` | — | `ubuntu-24.04-arm` | `node scripts/gen-ui-registry.mjs --check` |
 | `gate` | `Gate success` | `lint, test, core-linux, swift, docs, ui-registry` | `ubuntu-24.04-arm` | the `if: always()` aggregator, verbatim from `CI-AND-RELEASE.md` §3.1 |
 
@@ -866,7 +881,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
@@ -900,11 +915,18 @@ node scripts/gen-ui-registry.mjs --check
 ### 7.2 Phase-0 assertions — `RT07` and the Phase-0 exit
 
 ```sh
-# The pin is unchanged and the tree is clean.
+# The pin is an ancestor of HEAD and the tree is clean.
 git rev-parse HEAD
+git merge-base --is-ancestor f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD
 shasum -a 256 artifacts/kimicu-uds-protocol.json artifacts/tool-dispatch-table.json \
               artifacts/tool-schemas.json artifacts/key-functions.txt
-shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu
+
+# The oracle build is 0.7.6 at the pinned sha256; any other build is BLOCKING.
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' /Applications/KimiCU.app/Contents/Info.plist)" = '0.7.6' \
+  || { echo 'BLOCKING: ORACLE-BUILD — installed KimiCU is not 0.7.6'; exit 1; }
+shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu \
+  | grep -q '^47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c' \
+  || { echo 'BLOCKING: ORACLE-BUILD — installed binary is not the pinned build'; exit 1; }
 git status --short
 
 # Every probe record exists (00-07 already land; 10-17 are this epic's).
@@ -943,7 +965,9 @@ cargo nextest run --locked -P integration ws01_hello_invoke_list_apps
 # No skipped test, no deferred code, no second transport in our crates.
 if grep -RIn '\[ignore\]' crates/ apps/AntonCU/Sources; then echo "FAIL: an #[ignore]d test exists"; exit 1; fi
 if grep -RInE 'todo!\(|unimplemented!\(' crates/; then echo "FAIL: a deferred code path exists"; exit 1; fi
-if grep -RInE 'TcpListener|TcpStream|UdpSocket|NWListener|NWConnection' crates/; then
+if grep -RInE 'TcpListener|UdpSocket|NWListener' crates/; then
+  echo "FAIL: a TCP or UDP listener exists"; exit 1; fi
+if grep -RInE 'TcpStream|NWConnection' crates/ | grep -v 'crates/cu-macos/src/safari_automation/'; then
   echo "FAIL: a second transport exists"; exit 1; fi
 
 # Coverage: both numbers, both non-zero, one exclusion.
@@ -981,9 +1005,10 @@ file kind requires; a review fix does not change a task's scope or its acceptanc
 - **Branch.** `topic/re1-walking-skeleton`, cut from `main`; one PR for the whole epic. The 16 tasks land
   as ordered commits on the branch (Phase 0 first, then Phase 1); the merge is a squash.
 - **PR body must carry:**
-  1. Every parity row flipped, quoting the row's `target_tests` cell and naming its fixture path
+  1. Every parity row this epic gates, quoting the row's `target_tests` cell and naming its fixture path
      (`fixtures/kimicu-0.7.6/...`) — `uds01`, `uds02`, `uds03`, `uds04`, `uds07`, `uds12`, `sch01`,
-     `res03` (`match`); `uds09` (`D-01`), `uds26` (`D-03`), `uds32` (`D-06`) (`fixed`).
+     `res03` (`match`); `uds09` (`D-01`) (`fixed`). `uds26` (`D-03`) and `uds32` (`D-06`) are gated
+     here and flip in RE7 (`RT70`, `RT72`), not in this PR.
   2. The two rows deliberately left `unverified` — `uds05` (`U-01`), `uds10` (`U-03`) — with the
      closure task (`RT99`) and the fixture that will decide them.
   3. Every `OPEN:` decision taken, with its evidence and the contract updated in the same PR (§12).
@@ -1037,7 +1062,8 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
 
 **Phase 1 — walking skeleton.** All must hold at the epic exit.
 
-- [ ] `-P integration: uds::ws01_hello_invoke_list_apps` drives the real socket on the golden host:
+- [ ] `-P integration: uds::ws01_hello_invoke_list_apps` runs in CI's `test` job on `macos-15`
+      (`PROJECTPLAN.md` §3 Phase 1 Exit; `CI-AND-RELEASE.md` §3.1) and drives the real socket:
       `hello` → `invoke` → `list_apps` → envelope with `id`/`request_id`/`session_id`, and the shell
       renders the reply.
 - [ ] `Gate success` is the only required check and is green; every heavy job ran or the aggregator
@@ -1047,10 +1073,11 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
 - [ ] No tool other than `list_apps` is registered; `hello.methods` advertises the frozen 18 names and
       the dispatcher refuses the other 17 with a typed error.
 - [ ] The Swift shell builds, passes its smoke test, and stays inside the 3,000-line budget.
-- [ ] The 11 rows in §3's trace table read `match`/`fixed` with their gate tests; `uds05` and `uds10`
-      are reported `unverified` with their named fixtures, not flipped.
-- [ ] No `BLOCKING:` is open against this epic (`B-10` was closed at entry by the plan's close-out
-      commit, Phase 8, before RE1); no `todo!()`, no `TBD`, no "later" in the diff.
+- [ ] The 11 rows in §3's trace table have their gate tests green; the nine RE1-owned rows read
+      `match`/`fixed`, `uds26`/`uds32` are gated here and flip in RE7, and `uds05`/`uds10` are reported
+      `unverified` with their named fixtures, not flipped.
+- [ ] No `BLOCKING:` is open against this epic (`B-10` was closed at entry by the plan-set close-out
+      commit, pre-RE1); no `todo!()`, no `TBD`, no "later" in the diff.
 
 **Status as of 2026-12-11: Not started.** Phase 0 has not run: `docs/spikes/` holds records `00`–`07`
 only, there is no `fixtures/` tree, no `scripts/fixtures-verify.sh`, no `Cargo.toml`, no `.github/` and no
@@ -1148,15 +1175,20 @@ any changed contract in the same PR. An `OPEN` is never closed by silence.
 
 ### Blocking
 
-- **B-10 is closed before this epic.** The plan set and the doc tooling are committed by this plan's
-  close-out commit (Phase 8), which precedes RE1: `docs/PROJECTPLAN.md`, `ARCHITECTURE.md`,
+- **B-10 is closed before this epic.** The plan set and the doc tooling are committed by the plan-set
+  close-out commit (pre-RE1), which precedes RE1: `docs/PROJECTPLAN.md`, `ARCHITECTURE.md`,
   `DESIGN.md`, `PARITY.md`, `CI-AND-RELEASE.md`, `source-inventory.md`, `REQUIREMENTS.md`,
   `runbooks/`, `diagrams/`, `spikes/`, `scripts/check-docs.sh` and `scripts/gen-ui-registry.mjs`.
   RE1 does not close B-10 and must not claim to. If any of them is untracked at entry, stop with
-  `BLOCKING: B-10 — the plan set or doc tooling is untracked; restore the close-out commit before the
-  branch is cut` — evidence: `git status --short`; HEAD is
-  `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`; `PARITY.md` §Capture step 1 refuses a tree missing the
-  inventory or the gate. Owner repo owner. If unresolved: `RT01` and `RT07` do not start.
+  `BLOCKING: B-10 — the plan set or doc tooling is untracked; restore the plan-set close-out commit
+  before the branch is cut` — evidence: `git status --short`; `git merge-base --is-ancestor
+  f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD` exits 0; `PARITY.md` §Capture step 1 refuses a tree
+  missing the inventory or the gate. Owner repo owner. If unresolved: `RT01` and `RT07` do not start.
+- **The oracle build and the golden host.** The installed KimiCU must be 0.7.6 at
+  `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`; any other build is
+  `BLOCKING: ORACLE-BUILD — install KimiCU 0.7.6 before RT01`. An unreachable golden host is
+  `BLOCKING: GOLDEN-HOST — provision the host from the RT06 recipe before RT05`. Neither may be worked
+  around with a fixture from another build or a substitute host.
 - `B-7`, `B-8`, `B-1` and `B-5` are live in `PARITY.md` §Blocking. `RT01`/`RT02` (`B-7`), `RT03`
   (`B-8`) and `RT08` (`B-1`, `B-5`) either close them with evidence or record them as-is; none of them
   blocks RE1's own exit, and each names the phase it does block (`RE2`, `RE8`, `RE5`, `RE10`).
