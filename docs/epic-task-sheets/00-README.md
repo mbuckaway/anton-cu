@@ -33,16 +33,18 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 
 ## Status board
 
-| Epic | Status | Branch / PR | Dependencies green? |
-|---|---|---|---|
-| RE1 | Not started | — | Phase-0 spikes recorded (`docs/spikes/`) |
-| RE2 | Not started | — | RE1 |
-| RE3 | Not started | — | RE1 |
-| RE4 | Not started | — | RE2, RE3 |
-| RE5 | Not started | — | RE1, RE2, RE4 |
-| RE6 | Not started | — | RE5 |
-| RE7 | Not started | — | RE6 |
-| RE8 | Not started | — | RE5 |
-| RE9 | Not started | — | RE1, RE7 |
-| RE10 | Not started | — | RE2–RE9 |
-| RE11 | Not started | — | RE6, RE10 |
+Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
+
+| Epic | Status | Branch / PR |
+|---|---|---|
+| RE1 | Not started | — |
+| RE2 | Not started | — |
+| RE3 | Not started | — |
+| RE4 | Not started | — |
+| RE5 | Not started | — |
+| RE6 | Not started | — |
+| RE7 | Not started | — |
+| RE8 | Not started | — |
+| RE9 | Not started | — |
+| RE10 | Not started | — |
+| RE11 | Not started | — |

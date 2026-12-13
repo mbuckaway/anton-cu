@@ -21,9 +21,9 @@ gate. If they ever differ, the sheet is the authority for scope and this prompt 
 `config-writer` for config, `docs-writer` for documents; PR fixes by `pr-fix-rust-writer` /
 `pr-fix-swift-writer`. Rust coverage is **90% line and 90% branch**, non-zero raw counts, never
 excluded beyond `src/main.rs`, never lowered, never satisfied by a filtered or feature-off suite.
-Swift is 90% line plus the route snapshot suite and the 3,000-line gate. The oracle is the pinned
-KimiCU 0.7.6 binary and the committed artifacts; the runtime is the per-user service with no async
-runtime and no telemetry.
+The Swift shell carries no percentage floor; it is measured by the route snapshot suite and the
+3,000-line budget. The oracle is the pinned KimiCU 0.7.6 binary and the committed artifacts; the
+runtime is the per-user service with no async runtime and no telemetry.
 
 **Owner split.** `.rs` → `tdd-rust-writer`; `.swift` → `tdd-swift-writer`; `.sh` → `shell-code-writer`;
 `.toml`/`.yml`/`.json` → `config-writer`; `docs/` → `docs-writer` (the epic owner signs the cutover
@@ -37,9 +37,9 @@ record). One writer per compile unit at a time.
    depends-on), §3 "Phase 10 — Parity closure and 1.0", §4 "RE10 — Parity closure and 1.0 hardening"
    (`RT97`–`RT106`), §5.1–§5.9, §6 (risk register), §7.1, §7.3 (B-1, B-5, B-7, B-8, B-10 and the
    OPEN lines), §7.4.
-3. `docs/ARCHITECTURE.md` — §1.1 (the RD register, `RD-1`…`RD-14` including `RD-2A`, `RD-4A`,
-   `RD-5A`), §4.1–§4.2 (crate graph, engine), §5.1, §7 (security), §8 (install, coexistence,
-   rollback), §9.
+3. `docs/ARCHITECTURE.md` — §1.1 (the RD register, `RD-1`…`RD-16` including `RD-2A`, `RD-4A`,
+   `RD-5A`; `RD-16` exists, so the next free `RD` id is 17), §4.1–§4.2 (crate graph, engine), §5.1,
+   §7 (security), §8 (install, coexistence, rollback), §9.
 4. `docs/DESIGN.md` — §2.3 (disposition and the two target divergences), §3.2 (target layout), §3.4
    (async boundary), §3.5 (feature flags, including `debug-tap`), §6 (frozen data contract), §8
    (testing design), §9 (cutover and rollback), §11 (`Q1`…`Q14`).
@@ -58,8 +58,9 @@ record). One writer per compile unit at a time.
 10. `docs/runbooks/release-signing.md`, `docs/runbooks/local-development.md`,
     `docs/runbooks/permissions-and-tcc.md`, `docs/runbooks/protocol-compatibility.md`.
 11. `docs/spikes/00-README.md` — the probe numbering and status vocabulary. The Phase-0 evidence
-    records numbered 10–17 under `docs/spikes/` (`RT01`–`RT08`) exist at entry; read the record for
-    every fixture your audit touches.
+    records numbered 10–17 under `docs/spikes/` (`RT01`–`RT08`) must exist at entry; if any of the
+    eight is absent, stop with `BLOCKING: Phase 0 / RE1 spike records — records 10–17 are missing`
+    before any audit reads a fixture. Read the record for every fixture your audit touches.
 12. `mockups/src/screens/registry.ts`, `mockups/README.md` and the generated
     `docs/ui-control-registry.json` — the frozen UI contract for RT103.
 13. **Source-oracle files (exact paths):** `artifacts/kimicu-uds-protocol.json`
@@ -94,15 +95,14 @@ each is the authority for the clause named.
 - `docs/ui/UI-COPY-DECK.md` — user-visible copy and error strings; the text the audit may not silently change.
 - `docs/ui/UI-GAP-REGISTER.md` — open UI decisions and residuals; where a residual audit finding is recorded.
 
-RE11 owns these documents and adds `scripts/check-docs.sh` check 4, which enforces that every epic
-cites its relevant UI docs; at this revision the script runs checks 1–5, so review this list at PR time
-until check 4 lands.
+RE11 owns these documents and maintains `scripts/check-docs.sh` check 4, which enforces that every epic
+cites its relevant UI docs. The script runs six checks; check 4 is the UI-reference check.
 
 ## Mission
 
 **Outcome.** The `docs/PARITY.md` ten-matrix gate closes: 171 rows, 0 `mismatch`, 0 `unverified`,
 every `fixed` row with an RD, a `D-nn` entry and a regression test in the gate; every active
-`R-01`…`R-115` row cited by at least one green test; `debug_tap` release-gated behind a recorded
+`R-01`…`R-121` row cited by at least one green test; `debug_tap` release-gated behind a recorded
 decision; B-1, B-5 and B-8 decided; the rollback/coexistence rehearsal recorded on the golden host;
 the cutover record published with zero unproven claims.
 
@@ -159,7 +159,7 @@ the cutover record published with zero unproven claims.
     UI facts in the record come from `docs/ui/UI-GAP-REGISTER.md` and `docs/ui/UI-INVENTORY.md`.
 
 **Epic exit.** All ten tasks done; the §Gate summary reads 0/0 over 171 rows; every `fixed` row has an
-RD, a D-entry and a regression test; 102/102 active requirements are covered; the audits are committed
+RD, a D-entry and a regression test; 109/109 active requirements are covered; the audits are committed
 and green; `debug_tap` is release-gated by an RD; the release commit passes the no-TCP, no-telemetry,
 no-unsigned-peer and 90/90 gates; the rehearsal record is committed; the cutover record is published.
 
@@ -193,12 +193,13 @@ gate. Do not write code or docs before the plan is recorded.
   body, and update any changed contract (`docs/ARCHITECTURE.md` §1.1, `docs/PARITY.md`,
   `docs/DESIGN.md`, `docs/PROJECTPLAN.md`) in the same PR. An `OPEN` is never closed by silence.
   - **OPEN: which file names do the audit and rehearsal records use (OPEN-1)?** — Options: continue
-    the `NN-<slug>.md` numbering from 18 under `docs/spikes/` (the Phase-0 probes occupy 10–17), or one
-    report per task with a task suffix. — Evidence: `docs/spikes/00-README.md`. — Fallback: continue
-    from 18.
+    the `NN-<slug>.md` numbering from 18 under `docs/spikes/` (the Phase-0 probes occupy 10–17 and must
+    exist at entry), or one report per task with a task suffix. — Evidence: `docs/spikes/00-README.md`.
+    — Fallback: continue from 18.
   - **OPEN: in what order are RD ids allocated between RT97 and RT98 (OPEN-2)?** — Options: RT97 takes
     the next free id and RT98 the following ones, or RT98 lands first and allocates all three. —
-    Evidence: `docs/ARCHITECTURE.md` §1.1 ends at RD-14. — Fallback: ascending, never reused.
+    Evidence: `docs/ARCHITECTURE.md` §1.1 ends at `RD-16`, so the next free `RD` id is 17. —
+    Fallback: ascending, never reused.
   - **OPEN: how is `debug_tap` enabled in a release build (OPEN-3)?** — Options: the feature is the
     only gate and the environment variable is compiled out of release, or the variable is honoured in
     non-release builds only. — Evidence: `docs/PROJECTPLAN.md` RT97; `docs/DESIGN.md` §3.5. —
@@ -316,6 +317,8 @@ node scripts/gen-ui-registry.mjs --check
 Then the RE10-specific assertions:
 
 ```sh
+set -euo pipefail
+
 # A. Every committed fixture re-hashes against the pin.
 bash scripts/fixtures-verify.sh
 
@@ -334,9 +337,11 @@ if grep -RInE --include='*.rs' 'todo!\(|unimplemented!\(' crates/; then
 fi
 
 # F. The assembled release binary carries no unsigned-peer override.
+binary=dist/AntonCU.app/Contents/MacOS/anton-cu
+test -f "$binary" || { echo "FAIL: $binary is absent — build the app before assertion F"; exit 1; }
 for sym in ANTON_CU_ALLOW_UNSIGNED_PEERS dev-allow-unsigned; do
-  test "$(strings -a AntonCU.app/Contents/MacOS/anton-cu | grep -c "$sym" || true)" = "0"
-  test "$(nm -a AntonCU.app/Contents/MacOS/anton-cu | grep -c "$sym" || true)" = "0"
+  test "$(strings -a "$binary" | grep -c "$sym" || true)" = "0"
+  test "$(nm -a "$binary" | grep -c "$sym" || true)" = "0"
 done
 ```
 
@@ -345,8 +350,9 @@ total row must read `171` rows with `0` `mismatch` and `0` `unverified`, and the
 it verbatim. No script parses that table because none exists in the repo; an invented parser is not
 evidence.
 
-Every command in both blocks must exit 0. The `grep -q`/`grep -c` lines are written so a zero match is
-the passing state, never a non-zero exit.
+Every command in both blocks must exit 0 under `set -euo pipefail`. D requires a match: a zero match
+for `in18_debug_tap_availability` fails it. E requires the scan to find nothing, and a hit exits
+non-zero. In F the expected `grep -c` value is `0` for both symbols.
 
 ## Definition of done
 
@@ -378,8 +384,8 @@ Hand back:
 1. The branch `topic/re10-parity-hardening` and the PR link, with the PR body carrying the task
    checklist (`RT97`–`RT106`), each trace id, the allocated RD ids and rejected options, every `OPEN`
    decision with its evidence, the fixture hashes, the audit report paths, the parity delta before and
-   after, the coverage numbers, the rehearsal record path, and the release run id if a release was
-   rehearsed.
+   after, the `Gate success` run URL on the PR head, the coverage line and branch percentages with
+   their raw counts, the rehearsal record path, and the release run id if a release was rehearsed.
 2. The pinned toolchain, stated once: Rust `1.100.0`, edition 2024, MSRV `[workspace.package]
    rust-version`, nightly `nightly-2026-12-01`, and the Swift/Xcode pin from
    `docs/CI-AND-RELEASE.md` §2.2.

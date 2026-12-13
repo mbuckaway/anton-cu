@@ -18,13 +18,13 @@ You are the executing agent for **RE5 — Control surfaces**, the epic that turn
 
 1. `docs/epic-task-sheets/RE5-control-surfaces.md` — the task sheet: 11 tasks, 40 owned parity rows, the exit conditions and the full `OPEN:`/`BLOCKING:` text.
 2. `docs/PROJECTPLAN.md` — §2.1–§2.2 (`RE5` register and deliverables), §3 **Phase 5** (Entry/Prove/Exit), §4 **RE5** (`RT48`–`RT58`), §5.1–§5.3 (testing, merge gate, security), §5.6–§5.7 (standards, WBS check), §7.3–§7.4 (blocking/open decisions; plan status).
-3. `docs/ARCHITECTURE.md` — §1.1 (RD register, especially RD-2, RD-4, RD-4A, RD-5A, RD-7, RD-11), §3 (containers and lifecycle), §4.1–§4.2 (crate rules, engine pipeline, admin tier), §5.1 (wire contract), §6 Flows 1–2 (UDS and MCP tool calls), §7.1–§7.3 (trust model, no public inbound, deny floor), §9.2 (error/result taxonomy).
+3. `docs/ARCHITECTURE.md` — §1.1 (RD register, especially RD-2, RD-4, RD-4A, RD-5A, RD-7, RD-11), §3 (containers and lifecycle), §4.1–§4.2 (crate rules, engine pipeline, admin tier), §4.4 (platform layer: the six traits and the security/installation seam `cu-macos` implements), §5.1 (wire contract), §6 Flows 1–2 (UDS and MCP tool calls), §7.1–§7.3 (trust model, no public inbound, deny floor), §9.2 (error/result taxonomy).
 4. `docs/DESIGN.md` — §3.1–§3.4 (crate graph, target layout, source mapping, async boundary), §5.1–§5.4 (threads, invariants, cancellation/deadlines, backpressure), §6.1–§6.4 (framing, handshake, tool messages, admin messages), §6.6–§6.7 (versioning, serialization pitfalls), §7.1–§7.3 (error classes, typed outcomes, precedence), §8.2 (coverage/TDD/parity).
-5. `docs/PARITY.md` — **Oracle pin**; **RFR register** (`RFR-1`–`RFR-4`); **§1 UDS control plane** (all 33 rows); **§2 MCP stdio front-end** (all 7 rows); **§Divergences** (`D-01`–`D-06`, `D-13`, `D-14`); **§Unverified register** (`U-01`–`U-11`; `U-07`/`U-10` retired); **§Blocking** (`B-1`); **§Gate summary**.
+5. `docs/PARITY.md` — **Oracle pin**; **RFR register** (`RFR-1`–`RFR-4`); **§1 UDS control plane** (all 33 rows); **§2 MCP stdio front-end** (all 7 rows); **§Divergences** (`D-01`–`D-08`, `D-13`, `D-14`, including `D-07` — no MCP tool-call telemetry, RD-7 — and `D-08` — MCP front-end is a separate UDS client, RD-2/RD-4); **§Unverified register** (`U-01`–`U-11`; `U-07`/`U-10` retired); **§Blocking** (`B-1`); **§Gate summary**.
 6. `docs/runbooks/protocol-compatibility.md` — the whole file: rules 1–12, §1.1–§1.7, §2 (compatible change list), §3 (artifact hashes), §4 (banned here), §5 (gotchas G-1…G-10), §6 (per-change checklist).
 7. `docs/runbooks/local-development.md` — rules 1–9, §2 (state dir and `ANTON_CU_DATA_DIR`), the local test commands.
 8. `docs/CI-AND-RELEASE.md` — §1 (invariants), §2.2–§2.3 (toolchain pins, `SIGN-1`), §3.1 (`ci.yml` jobs and the `Gate success` aggregator), §4.1–§4.3 (ordered gate commands, what each proves, trust), §5.2 (assembly and signing in `release.yml` `build-sign`, and the unsigned-override asserts), §9 (local gate, copied verbatim into the validation gate below), §11 (`SIGN-1`).
-9. `docs/source-inventory.md` — `## Control plane` (lines 21–151: transport/framing, lifecycle, dispatch, capabilities/errors, peer/token/approval, admission, cancellation/deadline, pending registry, menu owners, service-handler entry) and `## Tool engine` (lines 153–271: dispatch table, per-tool contracts, alias map, result contract).
+9. `docs/source-inventory.md` — `## Control plane` (lines 21–151: transport/framing, lifecycle, dispatch, capabilities/errors, peer/token/approval, admission, cancellation/deadline, pending registry, menu owners, service-handler entry), the `### Menu-owner tokens` source block (lines 499–512: `RuntimeMenuOwners` registry, `register`, `resolve`, close cleanup, and the `context_menu_owner:"create"` wire contract) and `## Tool engine` (lines 153–271: dispatch table, per-tool contracts, alias map, result contract).
 10. `docs/ANTON-CU-DESIGN-AND-FLOW.md` — §4 Control surfaces (lines 217–311: XPC removed, UDS, MCP, panel, permissions) and §5 Tool execution design (lines 340–397: one engine, admission, result contract).
 11. `docs/KIMICU-HOW-IT-WORKS.md` — §3 (daemon startup and peer validation), §4 (wire protocol exact schema), §5 (MCP front-ends), §6 (tool execution path), §15 (security/privacy notes).
 12. **Source-oracle files (exact paths, pinned):**
@@ -56,7 +56,7 @@ These are the three canonical UI documents RE5 consumes — the `Referenced from
 | Document | What it governs |
 |---|---|
 | `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores and never writes, and how a typed service error becomes copy |
-| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour (§2.2: the panel is the menu — no `NSMenu`, no dropdown and no context menu), VoiceOver labels/values/hints and announcements |
 | `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed UI gaps, their decisions, and the §4 residuals and residual control gaps |
 
 The other seven canonical documents belong to RE6–RE10; do not invent a control id, copy key or geometry value outside these three.
@@ -81,7 +81,7 @@ The other seven canonical documents belong to RE6–RE10; do not invent a contro
 
    **UI contract:** `docs/ui/UI-BEHAVIOUR.md` §2.1 fixes the shell's menu behaviour (the panel is the menu; there is no `NSMenu`, no dropdown and no context menu), so the handoff is service-side state, not a shell control.
 
-4. **`RT51` — Peer gate and SecCode policy** (`RFR-3`). Acceptance: `uds21_peer_signature_gate`, `uds22_peer_audit_token` red first and green; `uds23` fixture-gated by `U-08`; no override string in the release binary; an unsigned peer closed with no reply.
+4. **`RT51` — Peer gate and SecCode policy** (`RFR-3`). Acceptance: `uds21_peer_signature_gate`, `uds22_peer_audit_token` red first and green; `uds23` fixture-gated by `U-08`; the unsigned override (`ANTON_CU_ALLOW_UNSIGNED_PEERS`, `dev-allow-unsigned`) compiled out of the release build and proven so at source level, with the release binary `strings`/`nm` scan owned by RE9's release gate (`CI-AND-RELEASE.md` §5.2, RT87); an unsigned peer closed with no reply.
 
    **UI contract:** a peer-signature refusal reaches the shell as `unauthorized`, which `docs/ui/UI-DATA-MAP.md` §6 maps to the transport state and §6.2 says is not a registered control.
 
@@ -107,7 +107,7 @@ The other seven canonical documents belong to RE6–RE10; do not invent a contro
 
     **UI contract:** `docs/ui/UI-DATA-MAP.md` §2 records `recording.start` as host-only with no UI control, and `docs/ui/UI-GAP-REGISTER.md` `G-12` forbids a `start-recording` id; the front-end surface must not mint one.
 
-**Epic exit.** `uds01`–`uds33` and `mcp01`–`mcp07` green (`match`/`fixed`); every `fixed` row cites its D-entry and RD; signed acceptance, unsigned rejection, override absence and the 32-byte audit-token read proven; the 11 XPC-replacement admin ops (of the 17-op frozen table) reachable only from the app identity; `cancel`/deadline/disconnect complete exactly once with one interruption line; coverage ≥90/90 with non-zero counts; `Gate success` green; no owned row `unverified`; no `TODO`, `todo!()` or `#[ignore]`.
+**Epic exit.** `uds01`–`uds33` and `mcp01`–`mcp07` green (`match`/`fixed`); every `fixed` row cites its D-entry and RD; signed acceptance, unsigned rejection and the 32-byte audit-token read proven, with the unsigned override excluded at source level (the release-binary `strings`/`nm` scan is RE9's release gate, `CI-AND-RELEASE.md` §5.2); the 11 XPC-replacement admin ops (of the 17-op frozen table) reachable only from the app identity; `cancel`/deadline/disconnect complete exactly once with one interruption line; coverage ≥90/90 with non-zero counts; `Gate success` green; no owned row `unverified`; no `TODO`, `todo!()` or `#[ignore]`.
 
 **Entry condition.** Phase 1–4 Exit green; `docs/spikes/14-uds-probe.md` (RT05) present with the token, deadline and approval facts and `U-01`…`U-11` statuses; the fixtures in item 13 committed and hashed; a signed test peer on the golden host; `Gate success` the only required context. If any is missing, stop with the matching `BLOCKING:` line from §2 of the sheet — do not start RT48 behind an unresolved governing probe.
 
@@ -134,7 +134,7 @@ The other seven canonical documents belong to RE6–RE10; do not invent a contro
 | RT57 | `OPEN:` `uds27` sequencing | RT70 (RE7) implements the watchdog and owns `uds27_watchdog_rebind_status`; Phase 5 Exit requires all 33. Resolve by (a) landing the watchdog with RT13 and letting RT70 re-prove the lifecycle, or (b) carrying `uds27` to RE7 with the Phase 5 Exit and RT57 amended in this PR. Never delete the row or leave it `unverified`. |
 | RT57 | fixture-verifier path | The canonical name is `scripts/fixtures-verify.sh` (RT07/Phase 0 Exit; `PARITY.md` §Capture). Run it; never create or reference a second name, and never skip the verifier. |
 | RT58 | `OPEN:` mcp05 scheduling | RT86 (RE8) implements the recording tools. Prove `mcp05`'s front-end half here against a fake UDS service (four frozen names, `elicitation/create` before any start is forwarded, denial forwards nothing); RT86 extends the same selector end-to-end. If that is judged to weaken RT58, amend the Phase 5 Exit and the `PARITY.md` row in this PR — never leave the row unverified. |
-| Validation | `OPEN:` gate count-assert | The `jq` line copied from `CI-AND-RELEASE.md` §4.1/§9 is invalid (`jq 1.7.1`, verified 2026-12-11). Run `jq -e '[.["rust-suites"][].testcases | length] | add > 0'` and correct the CI doc in this PR; never delete the assert. |
+| Validation | gate count-assert | The gate uses the canonical `jq -e '[."rust-suites"[].testcases | length] | add > 0'` (verified with `jq 1.7.1`). `docs/CI-AND-RELEASE.md` §4.1 and §9 already carry it and are not edited. An earlier RE5 draft's malformed doubly-indexed form is gone from this prompt and its sheet; never delete the assert. |
 
 **`OPEN:` handling.** Pick the option the source behaviour and repo constraints imply, record the choice plus evidence in the PR body, and update any changed contract in the same PR. An `OPEN:` is never closed by silence. **`BLOCKING:` handling.** Stop the epic, leave the branch green at the last completed task, and report the blocker; never guess, stub, or park it as "later".
 
@@ -192,7 +192,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
@@ -224,7 +224,7 @@ bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
 
-**Count-assert note.** The `jq` expression on the `cargo nextest list` line is copied verbatim but is syntactically invalid (`jq 1.7.1`, verified 2026-12-11). Run the executable form `jq -e '[.["rust-suites"][].testcases | length] | add > 0'` and correct `docs/CI-AND-RELEASE.md` §4.1/§9 in this PR; do not delete the assert.
+**Count-assert note.** The `jq` expression on the `cargo nextest list` line above is the canonical `jq -e '[."rust-suites"[].testcases | length] | add > 0'` (`jq 1.7.1`, verified 2026-12-11). An earlier RE5 draft carried a doubly-indexed form that `jq` rejects; it is gone from this prompt and its sheet. `docs/CI-AND-RELEASE.md` §4.1 and §9 already carry the canonical form — do not edit them for this, and never delete the assert.
 
 **RE5 assertions (each must exit 0):**
 
@@ -250,8 +250,9 @@ The `uds::`/`mcp::` filters must show every row in `PARITY.md` §1–§2 and no 
 
 ## Definition of done
 
-- All 11 tasks are done, each with its named test in the default gate and green, its acceptance satisfied, its trace id and writer present.
-- Every owned parity row reads `match` or `fixed` — all 33 in `PARITY.md` §1 and all 7 in §2 — and each flipped row cites its fixture and gate test; every `fixed` row cites its D-entry and RD.
+- All 11 tasks are done, each with its named test in the default gate and green, its acceptance satisfied, its trace id and writer present — or the epic stopped on a named `BLOCKING:`, leaving the branch green at the last completed task, the remaining tasks named, and no gate, acceptance criterion or `BLOCKING:` line weakened.
+- Every parity row this epic owns reads `match` or `fixed` — the `PARITY.md` §1 rows its own selectors land and all 7 in §2 — and each flipped row cites its fixture and gate test; every `fixed` row cites its D-entry and RD.
+- **Row ownership.** RE5 does not re-claim all 33 `PARITY.md` §1 rows: a row flips once, in the epic that lands its test. `uds26`, `uds32` and `ui12` flip in RE7 (RT70/RT72), not in RE1 or RE6, so RE5 flips only the §1 rows its own selectors land plus all seven §2 rows.
 - `U-01`–`U-06`, `U-08`, `U-09` and `U-11` are closed by their named fixtures, or the phase is blocked by the named `BLOCKING:` and the branch is green at the last completed task; no owned row is `mismatch` or `unverified`.
 - Coverage is ≥90% line and ≥90% branch with non-zero raw counts; the only exclusion is `src/main.rs`; `Gate success` is green.
 - The crate README for `cu-core`/`cu-macos`/`cu-service` records the modules and tests this epic added.
@@ -267,6 +268,6 @@ Hand back, in one message:
 1. The branch `topic/re5-control-surfaces` and the PR link.
 2. The pinned toolchain: `rustc 1.100.0`, edition 2024, MSRV from `[workspace.package] rust-version`, branch coverage on `nightly-2026-12-01`; macOS 14+ arm64.
 3. The stable seams you landed: wire keys, error codes, capability keys, admin op names, menu-token shape, MCP line framing, and the module paths after the placement `OPEN:` was resolved.
-4. The parity evidence: each owned row's status with its fixture and gate test; the peer evidence (signed acceptance, unsigned rejection, 0 override hits); the coverage percentages and raw counts; the `Gate success` run id.
+4. The parity evidence: each owned row's status with its fixture and gate test; the peer evidence (signed acceptance, unsigned rejection, and the source-level override exclusion — the release-binary scan is RE9's release gate); the coverage percentages and raw counts; the `Gate success` run id.
 5. Every `OPEN:` decision with its evidence and the document corrected.
 6. If stopped: the exact `BLOCKING:` line, the last green commit, and the branch left green at the last completed task — never a guessed implementation.

@@ -14,7 +14,8 @@ in this prompt.
 **Why it matters.** Recording is the only place the product persists user content. A mistake here
 stores keystrokes the user did not consent to, or stores a password the source would have redacted.
 It is also the last user-facing plane before distribution (`RE9`), so every row it owns must read
-`match` or `fixed` with a fixture and a green test — not "unverified, pending".
+`match` or `fixed` with a green test — a `match` row cites its fixture, a `fixed` row cites its
+divergence, and a fixture is required only where `PARITY.md` records one — not "unverified, pending".
 
 **Mandates that bind every task.**
 
@@ -81,7 +82,10 @@ It is also the last user-facing plane before distribution (`RE9`), so every row 
 12. `docs/source-inventory.md` — §Record/replay (lines 520–595: capture sources, normaliser and
     persistence, redaction and filtering, session/HUD/storage, control surfaces) and §Boundary &
     exclusions (the browser capture source and the bridge).
-13. Source-oracle documents (read-only, exact paths):
+13. Source-oracle documents (read-only, exact paths). `docs/re/**` is local-only and gitignored
+    (`.gitignore:2`), so it is optional and may be absent in a clean clone. When it is absent, use
+    `artifacts/`, `fixtures/` and `docs/source-inventory.md`, and do not stop; never replace a
+    missing oracle range with a guess.
     - `docs/KIMICU-HOW-IT-WORKS.md:407-431` — the record/replay section (sources, filter,
       storage, consent, `recording_task_id`).
     - `docs/KIMICU-HOW-IT-WORKS.md:120-121,251` — the UDS `recording_task_id` coupling.
@@ -206,12 +210,13 @@ prompt. No event leaves the machine.
 task `RT81` feeds the lifecycle tasks `RT82`–`RT84`. Task ids do not change; only the landing order
 is fixed.
 
-**Epic exit.** `rec01`–`rec18` and `mcp05` green in the default gate; `U-37`–`U-42` closed by the
-`RT77`–`RT80` fixtures or the epic blocked by B-8; consent refusal from a tool-tier peer green; the
-privacy fixtures prove disposition, private browsing, redaction and secure input before any row
-flips; the 1800 s limit fires once on an injected clock; a second start is refused; an interrupted
-session is marked interrupted; the HUD is floating, non-activating and always offers Stop and
-Discard; no upload, telemetry or network call exists in the recording path; `PARITY.md` §8
+**Epic exit.** `rec01`–`rec18` and `mcp05` green in the default gate (`rec15_hud_controls` and the
+route snapshot `ui06_recording_hud_route` in `swift test`, the rest in nextest); `U-37`–`U-42`
+closed by the `RT77`–`RT80` fixtures or the epic blocked by B-8; consent refusal from a tool-tier
+peer green; the privacy fixtures prove disposition, private browsing, redaction and secure input
+before any row flips; the 1800 s limit fires once on an injected clock; a second start is refused;
+an interrupted session is marked interrupted; the HUD is floating, non-activating and always offers
+Stop and Discard; no upload, telemetry or network call exists in the recording path; `PARITY.md` §8
 `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified`.
 
 **Entry condition.** Phase 4, 5 and 6 Exit gates pass; `RT09`, `RT10`, `RT14`, `RT18`, `RT19`,
@@ -255,16 +260,15 @@ Where Rust needs a different form (a `Result` instead of a throw, an `Option<Rec
 instead of a nil return), keep the name and the semantics and document the mapping in the module
 header.
 
-**`OPEN:` handling.** Seven opens are listed in the sheet §12 (OPEN-1…OPEN-7). For each one you
-reach: pick the option the source behaviour and repo constraints imply, record the choice and the
-evidence in the PR body, and update the changed contract (`DESIGN.md` §3.2/§6.4/§6.5,
-`PARITY.md` §8 `target_impl`/`target_tests`) in the same PR. An `OPEN:` is never closed by silence
-and never answered with a guess presented as parity.
+**`OPEN:` handling.** Seven opens are listed in the sheet §12 (OPEN-1…OPEN-7); OPEN-3 and OPEN-7 are
+already settled. For each of the five that remain: pick the option the source behaviour and repo
+constraints imply, record the choice and the evidence in the PR body, and update the changed
+contract (`DESIGN.md` §3.2/§6.4/§6.5, `PARITY.md` §8 `target_impl`/`target_tests`) in the same PR.
+An `OPEN:` is never closed by silence and never answered with a guess presented as parity.
 
-**`BLOCKING:` handling.** If B-8, U-37, U-38, U-40, B-10, the licence header or the release assembly
-script blocks you, stop the epic, leave the branch green at the last completed task, and report the
-exact line from the sheet §12. Never stub, never defer, never ship a fallback redactor or an ordinal
-case map.
+**`BLOCKING:` handling.** If B-8, U-37, U-38, U-40, B-10 or the licence header blocks you, stop the
+epic, leave the branch green at the last completed task, and report the exact line from the sheet
+§12. Never stub, never defer, never ship a fallback redactor or an ordinal case map.
 
 **Scope guards.** Touch only `cu-core::record`, `cu-service::recording`, the four recording ops in
 `cu-service::admin`, the recording tools inside `cu-service::mcp`, the `cu-macos` FFI surface the
@@ -294,9 +298,8 @@ use `unsafe` only inside a named FFI mapping with the justification comment requ
 to silence a half-built seam.
 
 **Error types.** Recording failures are typed in `cu-core::error` and map to the result envelope:
-session busy, invalid session, consent required, write failure, limit expired, journal cap,
-capture-denied. A missing permission or a storage failure is reported, never masked and never
-retried blindly.
+session busy, invalid session, consent required, write failure, limit expired, journal cap. A
+missing permission or a storage failure is reported, never masked and never retried blindly.
 
 **Clocks and crypto.** Time comes from the injected monotonic clock trait (`cu-core::clock`).
 No `SystemTime::now()` in the recording path. `RE8` adds no cryptography and no secret.
@@ -347,7 +350,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4. Tests, and a non-zero test count
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
 
 # 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
@@ -370,7 +373,7 @@ cargo hack check --rust-version --workspace
 
 # 9. Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
-swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swift test --package-path apps/AntonCU          # HUD `rec15_hud_controls` + route `ui06_recording_hud_route`
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --path apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
@@ -398,21 +401,32 @@ themselves do not change.
 ```sh
 set -eu
 
-# Every recording gate test is present in the default run (no profile filter, no #[ignore]).
+# Every Rust recording gate test is present in the default run (no profile filter).
 cargo nextest list --locked > target/nextest-list.txt
 for t in rec01_event_tap_recorder rec02_ax_observer_and_tree_diff rec03_normalizer_windows \
          rec04_recorded_event_and_persisted_row rec05_event_kind_literals rec06_filter_fields \
          rec07_disposition_order rec08_private_browsing_and_surfaces rec09_redactor_rules \
          rec10_secure_input_payload rec11_session_lock_and_recovery rec12_jsonl_store \
-         rec13_storage_root_anton_cu rec14_time_limit_1800 rec15_hud_controls rec16_service_consent \
+         rec13_storage_root_anton_cu rec14_time_limit_1800 rec16_service_consent \
          rec17_action_journal_filename rec18_task_attribution; do
   grep -q "$t" target/nextest-list.txt || { echo "FAIL: $t is not in the suite"; exit 1; }
 done
 grep -q mcp05_recording_tools_and_consent target/nextest-list.txt
 
-# The recording tests are green when run by name.
+# No test is ignored: `#[ignore]`, `#[ignore = "…"]` and `#[ignore("…")]` all fail the gate.
+if grep -RnE --include='*.rs' --include='*.swift' '#\[ignore' crates/ apps/ \
+   | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)'; then
+  echo "FAIL: #[ignore] attribute found"; exit 1
+fi
+
+# The Rust recording tests are green when run by name.
 cargo nextest run --locked -E 'test(rec)'
 cargo nextest run --locked -E 'test(mcp05_recording_tools_and_consent)'
+
+# The HUD is Swift, so `rec15_hud_controls` is not a nextest case. It runs by frozen id, and the
+# route snapshot test is named `ui06_recording_hud_route`.
+swift test --package-path apps/AntonCU --filter rec15_hud_controls
+swift test --package-path apps/AntonCU --filter ui06_recording_hud_route
 
 # No browser capture source and no playback engine (RD-10; PARITY §Exclusions).
 # Symbol declarations only: a comment that names an excluded symbol is not a regression.
@@ -424,17 +438,30 @@ if grep -RInE --include='*.rs' --include='*.swift' \
 if grep -RInE --include='*.rs' --include='*.swift' 'replay_engine|replayEngine' crates/ apps/; then
   exit 1; fi
 
-# No network API in the recording path (RD-7, RD-8).
-if grep -RInE 'TcpListener|TcpStream|UdpSocket|URLSession|NSURLSession|NWConnection|NWListener' \
-     crates/cu-core/src/record crates/cu-service/src/recording.rs apps/AntonCU/src; then exit 1; fi
+# No network API in the recording path, the platform layer or the recording MCP tools (RD-7, RD-8).
+# Containment is type-scoped (RD-7, RD-15): no TCP/UDP or Network.framework listener exists anywhere,
+# and `TcpStream`/`NWConnection` fail here too — the only permitted client is the user-initiated one
+# inside `cu-macos::safari_automation`, which this scan excludes.
+for p in crates/cu-core/src/record crates/cu-service/src/recording.rs \
+         crates/cu-service/src/mcp.rs crates/cu-service/src/mcp crates/cu-macos \
+         apps/AntonCU/src; do
+  [ -e "$p" ] || continue
+  if grep -RInE 'TcpListener|UdpSocket|NWListener|URLSession|NSURLSession' "$p"; then exit 1; fi
+  if grep -RInE 'TcpStream|NWConnection' "$p" \
+     | grep -vE '^crates/cu-macos/src/safari_automation/'; then exit 1; fi
+done
 
 # No code string carries a source identifier or the original recordings root (RD-11, D-10).
 if grep -RInE '"KIMICU_|"kimi-record-replay|"ai\.kimi\.cu' crates/ apps/; then exit 1; fi
 
-# No panic surface in the recording modules (comment lines excluded).
-if grep -RInE '\.unwrap\(\)|\.expect\(' \
-     crates/cu-core/src/record crates/cu-service/src/recording.rs \
-   | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)'; then exit 1; fi
+# No panic surface in the recording modules, the platform layer or the recording MCP tools
+# (comment lines excluded).
+for p in crates/cu-core/src/record crates/cu-service/src/recording.rs \
+         crates/cu-service/src/mcp.rs crates/cu-service/src/mcp crates/cu-macos; do
+  [ -e "$p" ] || continue
+  if grep -RInE '\.unwrap\(\)|\.expect\(' "$p" \
+     | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)'; then exit 1; fi
+done
 
 # The six recording fixtures exist and the manifest verifies offline.
 for f in disposition-map redactor secure-input normalizer-tuning event-kinds filter-defaults; do
@@ -457,14 +484,16 @@ last green commit and the Exit is not claimed.
 
 - All twelve tasks (`RT75`–`RT86`) are complete, in the sheet's landing order, each with its
   acceptance satisfied and its gate test green.
-- Every parity row `RE8` owns reads `match` or `fixed`, each citing its fixture and its test:
-  `PARITY.md` §8's 18 rows, plus §2 `MCP/recording`. The six previously `unverified` rows
-  (`U-37`–`U-42`) are closed by their fixtures or the epic is blocked by B-8 — an `unverified` row
-  at the Exit means the Exit is not claimed.
+- Every parity row `RE8` owns reads `match` or `fixed` with its green test: `PARITY.md` §8's 18
+  rows, plus §2 `MCP/recording`. A `match` row cites its fixture; a `fixed` row cites its
+  divergence, and a fixture only where `PARITY.md` records one. The six previously `unverified`
+  rows (`U-37`–`U-42`) are closed by their fixtures or the epic is blocked by B-8 — an `unverified`
+  row at the Exit means the Exit is not claimed.
 - Coverage is ≥90% line and ≥90% branch with non-zero raw counts and `src/main.rs` the only
-  exclusion; the Swift HUD passes its snapshot test and the 3,000-line gate.
-- The full validation gate above is green, and `Gate success` is the only required context on the
-  PR.
+  exclusion; the Swift HUD passes `rec15_hud_controls`, the `ui06_recording_hud_route` snapshot and
+  the 3,000-line gate.
+- The full validation gate above is green and `Gate success` is green on the PR head — a green
+  check with a skipped job is red; `Gate success` remains the only required context.
 - The crate README/module documentation that `RT09` established names the recording modules (if no
   crate README exists, the crate-level `//!` doc does).
 - `fixtures/kimicu-0.7.6/recording/` holds the six fixtures, each in `manifest.json` with SHA-256,
@@ -479,15 +508,16 @@ last green commit and the Exit is not claimed.
 
 Hand back:
 
-1. The branch `topic/re8-record-replay` and the PR link.
+1. The branch `topic/re8-record-replay`, the PR link, and the `Gate success` URL on the PR head
+   showing green (a skipped job is red).
 2. The pinned toolchain dates used (Rust `1.100.0`, nightly `nightly-2026-12-01`) and the source pin
    (commit `f7982596…`, binary SHA-256 `47eef14f…`).
 3. The stable seams you created, by module and by signature, so `RE9` and `RE10` can consume them
    without reading this prompt.
-4. The parity evidence: the rows flipped, each with its fixture SHA-256 and its green test name; the
-   `Rec/**Total**` line before and after.
-5. The OPEN decisions you took (OPEN-1…OPEN-7), each with the option chosen and the evidence, and
-   the contract files you updated in the same PR.
+4. The parity evidence: the rows flipped, each with its green test name and, only where `PARITY.md`
+   records a fixture, its fixture SHA-256; the `Rec/**Total**` line before and after.
+5. The OPEN decisions you took (OPEN-1…OPEN-7; OPEN-3 and OPEN-7 were already settled), each with
+   the option chosen and the evidence, and the contract files you updated in the same PR.
 6. The coverage numbers: line %, branch %, raw counts, the exclusion list.
 7. Either the completed Definition of done, or the exact `BLOCKING:` line and the last green commit
    on the branch. Never a stub, never a deferral, never a fabricated pass.

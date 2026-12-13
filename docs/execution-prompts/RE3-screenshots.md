@@ -63,16 +63,18 @@ shared 8 MiB response cap, and an in-memory preview frame for the menu-bar route
    §4.4 (what a PR carries), §8 (release checklist).
 7. `docs/source-inventory.md` — §ScreenCaptureKit (lines 332–348), §Screenshot attachments (lines
    350–359), Gaps 33, 34, 35, 39 (lines 683–689).
-8. **Source-oracle file (primary):** `docs/re/notes/screenshot-capture.md` — read all 351 lines. It
-   is the recovered body of `Screenshot.Screenshot.capture@0x100204524`: preflight, mode table,
-   geometry, stream configuration, the leased path, post-processing order (masks → crop → encode),
-   the exact error strings, and the "what a Rust reimplementation must replicate" list.
-9. **Source-oracle file (attachments):** `docs/re/notes/uds-send-result.md` lines 119–207 — the
-   top-level `image_b64` → one attachment (5 keys), the `screenshots` hydration (6 keys, dedupe by
-   id), the response envelope, and the 8 MiB `prepare` close.
-10. **Source-oracle file (the cap and extras):** `docs/re/notes/get-app-state.md` lines 125–161 —
-    `uptime + 10.0 s`, at most 3 extra windows, and `WindowReadbackCapture` /
-    `BoundedScreenshot { bounded, anchor, refreshedAccessibility, isBlank }`.
+8. **Source-oracle file (primary, local-only and optional):** `docs/re/notes/screenshot-capture.md` —
+   read all 351 lines when present. It is the recovered body of
+   `Screenshot.Screenshot.capture@0x100204524`: preflight, mode table, geometry, stream configuration,
+   the leased path, post-processing order (masks → crop → encode), the exact error strings, and the
+   "what a Rust reimplementation must replicate" list.
+9. **Source-oracle file (attachments, local-only and optional):**
+   `docs/re/notes/uds-send-result.md` lines 119–207 — the top-level `image_b64` → one attachment
+   (5 keys), the `screenshots` hydration (6 keys, dedupe by id), the response envelope, and the 8 MiB
+   `prepare` close.
+10. **Source-oracle file (the cap and extras, local-only and optional):**
+    `docs/re/notes/get-app-state.md` lines 125–161 — `uptime + 10.0 s`, at most 3 extra windows, and
+    `WindowReadbackCapture` / `BoundedScreenshot { bounded, anchor, refreshedAccessibility, isBlank }`.
 11. `docs/KIMICU-HOW-IT-WORKS.md` lines 270–272 (the 10 s cap and 3 extra window screenshots),
     lines 401–403 (the ScreenCaptureKit backend) and `docs/REA-FINDINGS.md:154` (the
     never-populated `RuntimeAttachment.sha256`).
@@ -96,6 +98,11 @@ shared 8 MiB response cap, and an in-memory preview frame for the menu-bar route
     `~/.agents/rules/coding-guidelines.md` (lean TDD, the single 90% gate), and
     `~/.agents/rules/no-silent-failure.md` (a failure is typed and visible).
 
+**`docs/re/**` is gitignored and absent from a clean checkout.** If any of items 8–10 is missing,
+read the committed `artifacts/*.json`, `fixtures/kimicu-0.7.6/`, `docs/source-inventory.md` and
+`docs/PARITY.md` §6 instead. A missing `docs/re/` file is never a stop condition and never a
+`BLOCKING:`.
+
 **There is no source test suite.** The shipped binary is the oracle and it ships no tests (Gap 2;
 `PARITY.md` §Oracle pin "Evidence limit"). Do not look for a source test path, and do not cite one.
 Every capture asserts the source side before the fixture is written.
@@ -112,9 +119,9 @@ fork it.
 | `docs/ui/UI-BEHAVIOUR.md` | the preview surface's focus, key and VoiceOver contract: non-activating, no focus steal, `preview-close` / `preview-retry`, the announced `preview-state-*` values (§3.7, §3.10, §6.2) |
 | `docs/ui/UI-GEOMETRY.md` | the preview's measured geometry: 320 × 278 primary, 280 × 210 paused, 16 : 10 canvas, content-sized and clamped to the visible frame (§3.2, §6.2, §8) |
 
-RE11 owns these documents and adds `scripts/check-docs.sh` check 4, which enforces that every epic
-sheet and prompt cites its relevant UI docs. Until that check lands (the script runs checks 1–5 today),
-the reviewer verifies this block. No UI document changes in this epic.
+RE11 owns these documents, and `scripts/check-docs.sh` check 4 — one of the script's six checks —
+enforces that every epic sheet and prompt cites its relevant UI docs. No UI document changes in this
+epic.
 
 ## Mission
 
@@ -146,7 +153,8 @@ files it owns.
    before crop and encode and both bundle ids are byte-exact; `CaptureResult` carries the blank flag,
    pixel dimensions and `sampledRectInWindow`; `shot08_pixel_payload` (`U-27`) is fixture-gated from
    `screenshots/pixel-payload.json` and the image path fails typed rather than guessing; `detail`
-   ∈ {`standard`, `high`} with the 2048/1536 caps and no upscale.
+   ∈ {`standard`, `high`} with the 2048/1536 caps and no upscale; a window that is not an auth agent
+   is not blanked (negative mask case).
 4. **RT32 — Attachment assembly and response cap** (`RFR-8`; `R-09`, `R-44`, `R-45`). Owns
    `crates/cu-core/src/attachment.rs`; consumes `crates/cu-core/src/uds/response.rs::prepare` without
    changing it. **Acceptance:** `shot::shot09_top_level_attachment`,
@@ -155,21 +163,24 @@ files it owns.
    (`D-19`) and `byte_length` is the decoded length; the top-level dict is the five source keys plus
    `sha256`; per-window ids are `screenshot:<window_id>` (fallback index) and dedupe against the
    top-level id; over 8 MiB goes through the single shared cap (`response_too_large`, then close if
-   still oversize); no image is persisted or logged.
+   still oversize); an empty `attachments` array (never null) is returned when no image is present;
+   no image is persisted or logged.
 5. **RT33 — Wire screenshots into observation** (`RFR-8`). Owns
    `crates/cu-core/src/tools/{get_app_state,get_window_state}.rs` (attachment wiring only).
    **Acceptance:** an end-to-end `get_app_state` (`mode: "full"`) returns `tree_text` and
    `attachments` in one typed result, red first then green, in the default run as
    `cu_core::tools::get_app_state::rt33_observation_attachments` (this prompt's proof name; RT33 owns
    no parity row and adds none); the extra-window cap is exactly one primary plus three; dedupe
-   matches `shot10`; a masked auth dialog is absent from the returned image; `ax19_capture_cap_and_extras`
+   matches `shot10`; `mode: "ax"` attaches nothing; a masked auth dialog is absent from the returned
+   image; `ax19_capture_cap_and_extras`
    and the 10 s cap are unchanged and green.
 6. **RT34 — Preview frame store and `preview.get`** (`RFR-8`; `R-09`, `R-46`). Owns the store and the
    op shape in `crates/cu-service` (`admin.rs` or a sibling module — resolve the path OPEN first).
    **Acceptance:** the fake-session functional test `cu_service::admin::rt34_preview_frame_store`
    proves latest-frame-only, memory-only and clear-on-end, red first then green; the `admin`
    app-identity gate is applied (re-proven in RT53/`uds33_admin_messages`); an absent or ended session
-   returns `unavailable`, never a stale frame; no file appears under the state root.
+   returns `unavailable`, never a stale frame; no file appears under the state root; the store holds
+   one frame per live session, so a second live session does not overwrite the first.
    **UI contract:** the states RT34 serves are `docs/ui/UI-DATA-MAP.md` §3.7 and §5 — a frame reads
    `live`, no live session reads `waiting`, an absent or undecodable frame reads `unavailable`, and
    the refresh is 1 Hz while visible; the surface's non-activating focus, `preview-close` /
@@ -198,8 +209,11 @@ the preflight reads `false`, stop before RT29 with the BLOCKING line below.
    evidence; (5) confirmation that the six tasks run strictly serially; (6) the gate commands you will
    run. Do not write implementation before the plan exists. A task whose plan names a file outside its
    ownership is a scope error — fix the plan, not the boundary.
-2. **Branch and PR.** Work only on `topic/re3-screenshots`, cut from `main`. One branch, six serial
-   commits (one per task: Red, Green, Refactor), one PR per epic, squash-merge, delete the branch.
+2. **Branch and PR.** Work only on `topic/re3-screenshots`, cut from `main`. One branch: each task
+   lands a red-first commit — its named test committed and failing for the intended reason before any
+   implementation — then its green commit and a behaviour-preserving refactor; the PR body carries
+   each task's red commit SHA and the captured failure. One PR per epic, squash-merge, delete the
+   branch.
    Never commit to `main`. The only required check is `Gate success`; the branch must be up to date
    with `main` (strict). The PR body carries the task-to-row map, the flipped `PARITY.md` §6 rows with
    their fixtures, the SHA-256 and manifest entry of each fixture, every OPEN resolution, and the
@@ -285,11 +299,15 @@ channel; the engine thread waits on it with a timeout; cancellation is an `Atomi
 platform stop call. No platform callback runs engine code on its own thread.
 
 **Dependencies.** Library-first, exact pins (`=`), promoted on first use, `cargo machete` clean,
-`cargo deny check` clean. Banned: HTTP-server and telemetry crates (`deny.toml [bans]`, RD-7),
-`std::net::{TcpListener, TcpStream, UdpSocket}` (`clippy.toml` disallowed-types), an async runtime
-in the service (`DESIGN.md` §10), third-party updater frameworks (RD-9). Banned by this epic: an
-image crate that replaces ImageIO as the encoder, a shell-out to `screencapture(1)` or any silent
-fallback when SCK fails (`PROJECTPLAN.md` §5.3), and a second response cap.
+`cargo deny check` clean. Banned: HTTP-server and telemetry crates (`deny.toml [bans]`, RD-7);
+`TcpListener`, `UdpSocket` and `NWListener` anywhere, and `TcpStream`/`NWConnection` outside
+`cu-macos::safari_automation` (`clippy.toml` disallowed-types; RD-7, R-115) — no TCP listener and no
+loopback listener. The only TCP client is one user-initiated `TcpStream` from
+`cu-macos::safari_automation` to the service's own `safaridriver` child, under that module's sole
+`#[allow(clippy::disallowed_types)]` citing RD-15; RE3 adds none. Also banned: an async runtime in the
+service (`DESIGN.md` §10), third-party updater frameworks (RD-9). Banned by this epic: an image crate
+that replaces ImageIO as the encoder, a shell-out to `screencapture(1)` or any silent fallback when
+SCK fails (`PROJECTPLAN.md` §5.3), and a second response cap.
 
 **Clocks and crypto.** Monotonic time only, through `cu-core::clock`; no wall clock in capture,
 lease or preview expiry. SHA-256 is over the decoded image bytes, not the base64 text
@@ -401,25 +419,28 @@ jq -e '[.fixtures[].path] | (index("screenshots/jpeg-encode.json") != null)
   fixtures/kimicu-0.7.6/manifest.json
 
 # 7.6 One response cap only; the response_too_large text is U-02's, not this epic's.
-test "$(grep -RIl --include='*.rs' 'response_too_large' crates/ | wc -l | tr -d ' ')" -eq 1
+# Non-test sources only: tests/ dirs and *_test.rs/test_*.rs are excluded.
+test "$(grep -RIl --include='*.rs' --exclude-dir=tests --exclude='*_test.rs' --exclude='test_*.rs' 'response_too_large' crates/ | wc -l | tr -d ' ')" -eq 1
 ```
 
-Gate 7.6 expects exactly one Rust source file to mention `response_too_large`, the shared
-`crates/cu-core/src/uds/response.rs`. A hit in `attachment.rs` means a second cap grew.
+Gate 7.6 expects exactly one non-test Rust source file to mention `response_too_large`, the shared
+`crates/cu-core/src/uds/response.rs`. A hit in `attachment.rs` or any other production source means a
+second cap grew; test-source mentions are out of scope.
 
 The TCC-dependent half — `shot06`, `shot13`, and RT33's masked-auth-dialog end-to-end case — runs in
-the `tcc-integration` job on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1). It is not a required
-context, but it is release-blocking: link the run on the branch head in the PR body. A red or skipped
-run there blocks Phase 3 Exit even when `Gate success` is green.
+the `tcc-integration` job (`TCC integration`) on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1). Once
+`.github/workflows/ci.yml` lands, dispatch it on the branch head with
+`gh workflow run ci.yml --ref <branch>` and link the `TCC integration` job of that run in the PR
+body. It is not a required context, but it is release-blocking: a red or skipped run there blocks
+Phase 3 Exit even when `Gate success` is green.
 
 ## Definition of done
 
 - All six tasks are done: RT29, RT30, RT31, RT32, RT33, RT34, each with its named tests red first and
   green, and each acceptance list satisfied as written.
 - Every `PARITY.md` §6 row the epic owns reads `match` or `fixed` — 13 of 13, 0 `mismatch`, 0
-  `unverified` — and each cites its fixture (`screenshots/jpeg-encode.json`,
-  `screenshots/pixel-payload.json`, `screenshots/lease-pool.json`) and its gate test; `shot11` cites
-  `D-19`/RD-12.
+  `unverified` — and each row cites its `PARITY.md` fixture where one is recorded, else the named
+  source line or test; `shot11` cites `D-19`/RD-12.
 - Coverage is at or above the gate with **non-zero line and branch counts**, measured by gate step 5,
   with the only exclusion `src/main.rs`; no module is excluded, no floor is lowered, no suite is
   filtered.
@@ -437,8 +458,11 @@ run there blocks Phase 3 Exit even when `Gate success` is green.
 
 Hand back, in this order:
 
-1. **Branch and PR:** `topic/re3-screenshots` and the PR link; the six commits with their task ids;
-   the confirmations that the PR is squash-merged (or ready to be) and the branch deleted.
+1. **Branch, PR and gate:** `topic/re3-screenshots` and the PR link; each task's red-first commit SHA
+   with the captured failure that proves it failed before the implementation, then its green commit;
+   the `Gate success` run URL for the PR head; the four coverage numbers (line %, line count, branch
+   %, branch count); the confirmations that the PR is squash-merged (or ready to be) and the branch
+   deleted.
 2. **Pinned toolchain:** stable `1.100.0`, edition 2024, the workspace MSRV in force at the merge
    commit, and the nightly date used for branch coverage.
 3. **Stable seams:** the `Capture` trait signature, the attachment assembly entry points, the
@@ -446,7 +470,7 @@ Hand back, in this order:
    `RE5` and `RE6` can build on them without re-reading the diff.
 4. **Parity evidence:** the 13 §6 rows with their status and fixture, the three fixture SHA-256s and
    manifest entries, and the `tcc-integration` run link.
-5. **OPEN decisions:** each of the five opens with the option chosen and the evidence recorded in the
+5. **OPEN decisions:** each of the four opens with the option chosen and the evidence recorded in the
    PR body.
 6. **Or the blocker:** if a `BLOCKING:` line fired, report it verbatim with the exact decision needed,
    the last green commit on the branch, and the gate output that shows the branch is green to that

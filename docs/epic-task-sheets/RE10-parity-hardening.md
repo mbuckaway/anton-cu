@@ -15,7 +15,7 @@
 
 - **Method:** strict TDD, tests first. Every code task is Red → Green → Refactor → validate; the named failing test is committed before the implementation.
 - **Writer:** `tdd-rust-writer` for every Rust task; `tdd-swift-writer` for Swift; `shell-code-writer` for shell; `config-writer` for `.toml`/`.yml`/`.json`; `docs-writer` for documents. PR fixes by `pr-fix-rust-writer` / `pr-fix-swift-writer`.
-- **Coverage:** 90% line **and** 90% branch for the Rust workspace, with non-zero raw counts, never excluded beyond `src/main.rs`, never lowered, never satisfied by a filtered or feature-off suite. Swift: 90% line (`skills/plan-create/references/language-matrix.md`), plus the route snapshot suite and the 3,000-line gate; the Rust floor does not apply to Swift (`docs/PROJECTPLAN.md` §5.1).
+- **Coverage:** 90% line **and** 90% branch for the Rust workspace, with non-zero raw counts, never excluded beyond `src/main.rs`, never lowered, never satisfied by a filtered or feature-off suite. The Swift shell carries no percentage floor: the route snapshot suite and the 3,000-line gate are its measures, and the Rust floor does not apply to it (`docs/PROJECTPLAN.md` §5.1).
 - **Oracle:** the pinned KimiCU 0.7.6 binary (SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`) and the four committed artifacts under `artifacts/`. Never `main`, a branch, a date, or "latest".
 - **Fixtures:** captured from the pin, committed under `fixtures/kimicu-0.7.6/<area>/`, hashed in `fixtures/kimicu-0.7.6/manifest.json`, compared with snapshots or exact asserts.
 - **Toolchain:** Rust stable `1.100.0`, edition 2024, MSRV = `[workspace.package] rust-version` (edition-2024 floor 1.85); branch coverage on the pinned dated nightly `nightly-2026-12-01` with `llvm-tools-preview`; Swift/Xcode per `docs/CI-AND-RELEASE.md` §2.2. A floating channel is not a pin.
@@ -31,7 +31,7 @@
 
 **Outcome.** RE10 closes the product-level cutover gate. When it exits, `docs/PARITY.md`'s ten-matrix
 summary reads **0 `mismatch` and 0 `unverified`** over the 171 rows, every `fixed` row carries an
-`RD-n`, a `D-nn` entry and a regression test, every active requirement `R-01`…`R-115` is cited by at
+`RD-n`, a `D-nn` entry and a regression test, every active requirement `R-01`…`R-121` is cited by at
 least one green gate test, `debug_tap` ships release-gated behind a recorded decision, the remaining
 blocking divergences are decided, the rollback/coexistence rehearsal is recorded on the golden host,
 and the 1.0 cutover record describes only shipped facts.
@@ -81,9 +81,8 @@ RE10's UI/update audit (RT103) reads these six documents; each is the authority 
 - `docs/ui/UI-COPY-DECK.md` — user-visible copy and error strings; the text the audit may not silently change.
 - `docs/ui/UI-GAP-REGISTER.md` — open UI decisions and residuals; where a residual audit finding is recorded.
 
-RE11 owns these documents and adds `scripts/check-docs.sh` check 4, which enforces that every epic
-cites its relevant UI docs; at this revision the script runs checks 1–5, so the PR reviewer verifies
-this list until check 4 lands.
+RE11 owns these documents and maintains `scripts/check-docs.sh` check 4, which enforces that every epic
+cites its relevant UI docs. The script runs six checks; check 4 is the UI-reference check.
 
 **Entry conditions (all must be true).**
 
@@ -110,6 +109,9 @@ this list until check 4 lands.
 8. Every `fixed` row recorded through Phase 9 cites an RD and a `D-nn` entry
    (`docs/PARITY.md` §Divergences); a fixed row without one is a defect fixed by RT98 before any
    audit reads it.
+9. The Phase-0 evidence records numbered 10–17 under `docs/spikes/` (`RT01`–`RT08`) exist. If any of
+   the eight is absent, stop with `BLOCKING: Phase 0 / RE1 spike records — records 10–17 are
+   missing` before any audit reads a fixture.
 
 **Scope guards (what this epic must not touch).**
 
@@ -157,8 +159,9 @@ The whole surface sits behind the `debug-tap` feature, default off (`docs/DESIGN
 2. A default (feature-off) build does not expose the tool; a feature-on build does.
 3. No environment variable enables the feature in a release build; the decision that resolves the
    `docs/DESIGN.md` §3.5 `ANTON_CU_ENABLE_DEBUG_TAP=1` sentence is recorded (see §12 OPEN-3).
-4. The availability policy is recorded as the next free `RD-n` in `docs/ARCHITECTURE.md` §1.1, with
-   the rejected option and its evidence.
+4. The availability policy is recorded at the next free id (`RD-16` exists at this revision, so the
+   next free `RD` id is 17) in `docs/ARCHITECTURE.md` §1.1, with the rejected option and its
+   evidence.
 5. `fixtures/kimicu-0.7.6/input/debug-tap-availability.json` is hashed in `manifest.json` and cited by
    `docs/PARITY.md` U-34 and `R-28`.
 
@@ -476,7 +479,7 @@ planned exit criterion; the two retired requirement rows `R-47` and `R-76` are e
 - **Green.** Correct each claim, quote the §Gate summary verbatim, publish the index and the notes;
   the docs check passes.
 - **Refactor.** Cross-check `docs/PROJECTPLAN.md` §5.7's requirement→task map against the gate's test
-  list (`cargo nextest list --locked`); record 102/102 active requirements covered and the two retired
+  list (`cargo nextest list --locked`); record 109/109 active requirements covered and the two retired
   rows.
 - **Validate.** Run the §7 gate and re-read the record against the release commit.
 
@@ -665,6 +668,8 @@ node scripts/gen-ui-registry.mjs --check
 Then run the RE10-specific assertions:
 
 ```sh
+set -euo pipefail
+
 # A. Every committed fixture re-hashes against the pin.
 bash scripts/fixtures-verify.sh
 
@@ -683,9 +688,11 @@ if grep -RInE --include='*.rs' 'todo!\(|unimplemented!\(' crates/; then
 fi
 
 # F. The assembled release binary carries no unsigned-peer override.
+binary=dist/AntonCU.app/Contents/MacOS/anton-cu
+test -f "$binary" || { echo "FAIL: $binary is absent — build the app before assertion F"; exit 1; }
 for sym in ANTON_CU_ALLOW_UNSIGNED_PEERS dev-allow-unsigned; do
-  test "$(strings -a AntonCU.app/Contents/MacOS/anton-cu | grep -c "$sym" || true)" = "0"
-  test "$(nm -a AntonCU.app/Contents/MacOS/anton-cu | grep -c "$sym" || true)" = "0"
+  test "$(strings -a "$binary" | grep -c "$sym" || true)" = "0"
+  test "$(nm -a "$binary" | grep -c "$sym" || true)" = "0"
 done
 ```
 
@@ -694,8 +701,9 @@ its total row must read `171` rows with `0` `mismatch` and `0` `unverified`; the
 it verbatim. No script parses that table because none exists in the repo, and an invented parser is
 not evidence.
 
-Every command in both blocks must exit 0. `grep -q`/`grep -c` lines are written so that a zero match
-is the passing state, never a non-zero exit.
+Every command in both blocks must exit 0 under `set -euo pipefail`. D requires a match: a zero match
+for `in18_debug_tap_availability` fails it. E requires the scan to find nothing, and a hit exits
+non-zero. In F the expected `grep -c` value is `0` for both symbols.
 
 ---
 
@@ -725,8 +733,9 @@ per file at a time; a docs edit and a code edit in the same file set are split a
 - **One PR** carries RT97–RT106. Its body states: the task checklist with each `RTnn` and its trace
   id; the RD ids allocated in §1.1 and the rejected options; every `OPEN:` decision with its evidence;
   the fixture hashes added or read; the audit report paths; the parity delta (the §Gate summary before
-  and after, with zero mismatch and zero unverified); the coverage numbers (line, branch, non-zero
-  counts); the rehearsal record path; the release run id if a release was rehearsed.
+  and after, with zero mismatch and zero unverified); the `Gate success` run URL on the PR head; the
+  coverage line and branch percentages with their raw counts; the rehearsal record path; the release
+  run id if a release was rehearsed.
 - **Green policy:** the required context is exactly `Gate success`, green on the PR head with the
   branch up to date with `main`; no bypass, no admin merge, no skipped job.
 - **Merge:** squash-merge, delete the branch. No commit is pushed to `main`; no tag is created by this
@@ -769,7 +778,7 @@ Phase 10 exits when, on the release commit:
 
 1. `docs/PARITY.md` §Gate summary reads **0 `mismatch`, 0 `unverified`** over 171 rows; every `fixed`
    row has an RD, a `D-nn` entry and a regression test in the gate.
-2. Every active requirement `R-01`…`R-115` (102 rows) maps to at least one green test; `R-47` and
+2. Every active requirement `R-01`…`R-121` (109 rows) maps to at least one green test; `R-47` and
    `R-76` are excluded by design.
 3. RT99–RT103 audit reports are committed under `docs/spikes/` and green, each independent of its
    phase suite.
@@ -802,9 +811,10 @@ acceptance above is an obligation, not a present result.
 - **OPEN: in what order are the RD ids allocated between RT97 and RT98 (OPEN-2)?** — RT97 requires an
   RD for the `debug_tap` availability decision; RT98 registers B-1, B-5 and B-8. — Options: RT97 takes
   the next free id and RT98 the following two, or RT98 lands first and allocates all three. —
-  Evidence: `docs/ARCHITECTURE.md` §1.1 ends at RD-14; `docs/PROJECTPLAN.md` RT97 acceptance and RT98
-  build both require an RD. — Owner: `tech-lead-program`; fallback: ascending allocation in landing
-  order, no id reused, no existing id renumbered.
+  Evidence: `docs/ARCHITECTURE.md` §1.1 ends at `RD-16`, so the next free `RD` id is 17;
+  `docs/PROJECTPLAN.md` RT97 acceptance and RT98 build both require an RD. — Owner:
+  `tech-lead-program`; fallback: ascending allocation in landing order, no id reused, no existing id
+  renumbered.
 - **OPEN: how is `debug_tap` enabled in a release build (OPEN-3)?** — RT97's acceptance says the
   feature cannot be enabled by an environment variable in release, while `docs/DESIGN.md` §3.5 says
   release-disabled "unless `ANTON_CU_ENABLE_DEBUG_TAP=1`". — Options: (a) the `debug-tap` feature is

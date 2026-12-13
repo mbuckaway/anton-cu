@@ -499,11 +499,12 @@ op.
 
 **Dev-steps.**
 
-- **Red.** Add the HUD test case carrying the frozen id `rec15_hud_controls`: the pill appears for
-  a live session and disappears on stop; Stop and Discard are available for the whole session;
-  Discard opens the confirmation and `cancel-discard` returns; the timer is local and does not poll
-  the service per tick; the panel never activates the app. Run `swift test --package-path
-  apps/AntonCU` and record the failure.
+- **Red.** Add the HUD test carrying the frozen id `rec15_hud_controls` and the route snapshot test
+  `ui06_recording_hud_route`: the pill appears for a live session and disappears on stop; Stop and
+  Discard are available for the whole session; Discard opens the confirmation and `cancel-discard`
+  returns; the timer is local and does not poll the service per tick; the panel never activates the
+  app. Run `swift test --package-path apps/AntonCU --filter rec15_hud_controls` and `--filter
+  ui06_recording_hud_route`; record both failures.
 - **Green.** Implement the HUD against the frozen ids; the elapsed timer is computed from the start
   time the service returned, on a local display timer.
 - **Refactor.** No layout constant outside the view; no service call per tick.
@@ -512,7 +513,8 @@ op.
 
 **Acceptance.**
 
-1. `rec15_hud_controls` is green and is registered in the gate (OPEN-3).
+1. `rec15_hud_controls` and `ui06_recording_hud_route` are green in `swift test` and are the gate
+   tests for `RT85` (OPEN-3, settled).
 2. The HUD never activates the app and remains draggable and visible for the whole session.
 3. Stop and Discard are available for the whole session; Discard requires the destructive
    confirmation.
@@ -630,8 +632,8 @@ suite and the 3,000-line gate.
 
 | Job (id / `name:`) | Change | Effect on the required context |
 |---|---|---|
-| `test` / `Tests and coverage` | The `rec01`…`rec18` and `mcp05` tests enter the default nextest run; nothing is registered under a profile filter | None — `Gate success` still requires `test` |
-| `swift` / `Swift shell` | The HUD test and the route snapshot for `06-recording-hud` run in `swift test` | None — `Gate success` still requires `swift` |
+| `test` / `Tests and coverage` | `rec01`–`rec14`, `rec16`–`rec18` and `mcp05` enter the default nextest run; `rec15_hud_controls` is Swift and does not enter it; nothing is registered under a profile filter | None — `Gate success` still requires `test` |
+| `swift` / `Swift shell` | `rec15_hud_controls` and the route snapshot `ui06_recording_hud_route` for `06-recording-hud` run in `swift test` | None — `Gate success` still requires `swift` |
 | `tcc-integration` / `TCC integration` | If `rec01`/`rec02` need an Accessibility grant, the suite's TCC filter selects them and the selection is recorded in `CI-AND-RELEASE.md` §3 | None — not a `needs:` of `gate`, not a required context, release-blocking only |
 | `gate` / `Gate success` | Unchanged | **The only required context remains exactly `Gate success`** |
 
@@ -705,7 +707,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4. Tests, and a non-zero test count
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
 
 # 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
@@ -728,7 +730,7 @@ cargo hack check --rust-version --workspace
 
 # 9. Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
-swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swift test --package-path apps/AntonCU          # HUD `rec15_hud_controls` + route `ui06_recording_hud_route`
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --path apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
@@ -756,21 +758,32 @@ themselves do not change.
 ```sh
 set -eu
 
-# Every recording gate test is present in the default run (no profile filter, no #[ignore]).
+# Every Rust recording gate test is present in the default run (no profile filter).
 cargo nextest list --locked > target/nextest-list.txt
 for t in rec01_event_tap_recorder rec02_ax_observer_and_tree_diff rec03_normalizer_windows \
          rec04_recorded_event_and_persisted_row rec05_event_kind_literals rec06_filter_fields \
          rec07_disposition_order rec08_private_browsing_and_surfaces rec09_redactor_rules \
          rec10_secure_input_payload rec11_session_lock_and_recovery rec12_jsonl_store \
-         rec13_storage_root_anton_cu rec14_time_limit_1800 rec15_hud_controls rec16_service_consent \
+         rec13_storage_root_anton_cu rec14_time_limit_1800 rec16_service_consent \
          rec17_action_journal_filename rec18_task_attribution; do
   grep -q "$t" target/nextest-list.txt || { echo "FAIL: $t is not in the suite"; exit 1; }
 done
 grep -q mcp05_recording_tools_and_consent target/nextest-list.txt
 
-# The recording tests are green when run by name.
+# No test is ignored: `#[ignore]`, `#[ignore = "…"]` and `#[ignore("…")]` all fail the gate.
+if grep -RnE --include='*.rs' --include='*.swift' '#\[ignore' crates/ apps/ \
+   | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)'; then
+  echo "FAIL: #[ignore] attribute found"; exit 1
+fi
+
+# The Rust recording tests are green when run by name.
 cargo nextest run --locked -E 'test(rec)'
 cargo nextest run --locked -E 'test(mcp05_recording_tools_and_consent)'
+
+# The HUD is Swift, so `rec15_hud_controls` is not a nextest case. It runs by frozen id, and the
+# route snapshot test is named `ui06_recording_hud_route`.
+swift test --package-path apps/AntonCU --filter rec15_hud_controls
+swift test --package-path apps/AntonCU --filter ui06_recording_hud_route
 
 # No browser capture source and no playback engine (RD-10; PARITY §Exclusions).
 # Symbol declarations only: a comment that names an excluded symbol is not a regression.
@@ -782,17 +795,30 @@ if grep -RInE --include='*.rs' --include='*.swift' \
 if grep -RInE --include='*.rs' --include='*.swift' 'replay_engine|replayEngine' crates/ apps/; then
   exit 1; fi
 
-# No network API in the recording path (RD-7, RD-8).
-if grep -RInE 'TcpListener|TcpStream|UdpSocket|URLSession|NSURLSession|NWConnection|NWListener' \
-     crates/cu-core/src/record crates/cu-service/src/recording.rs apps/AntonCU/src; then exit 1; fi
+# No network API in the recording path, the platform layer or the recording MCP tools (RD-7, RD-8).
+# Containment is type-scoped (RD-7, RD-15): no TCP/UDP or Network.framework listener exists anywhere,
+# and `TcpStream`/`NWConnection` fail here too — the only permitted client is the user-initiated one
+# inside `cu-macos::safari_automation`, which this scan excludes.
+for p in crates/cu-core/src/record crates/cu-service/src/recording.rs \
+         crates/cu-service/src/mcp.rs crates/cu-service/src/mcp crates/cu-macos \
+         apps/AntonCU/src; do
+  [ -e "$p" ] || continue
+  if grep -RInE 'TcpListener|UdpSocket|NWListener|URLSession|NSURLSession' "$p"; then exit 1; fi
+  if grep -RInE 'TcpStream|NWConnection' "$p" \
+     | grep -vE '^crates/cu-macos/src/safari_automation/'; then exit 1; fi
+done
 
 # No code string carries a source identifier or the original recordings root (RD-11, D-10).
 if grep -RInE '"KIMICU_|"kimi-record-replay|"ai\.kimi\.cu' crates/ apps/; then exit 1; fi
 
-# No panic surface in the recording modules (comment lines excluded).
-if grep -RInE '\.unwrap\(\)|\.expect\(' \
-     crates/cu-core/src/record crates/cu-service/src/recording.rs \
-   | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)'; then exit 1; fi
+# No panic surface in the recording modules, the platform layer or the recording MCP tools
+# (comment lines excluded).
+for p in crates/cu-core/src/record crates/cu-service/src/recording.rs \
+         crates/cu-service/src/mcp.rs crates/cu-service/src/mcp crates/cu-macos; do
+  [ -e "$p" ] || continue
+  if grep -RInE '\.unwrap\(\)|\.expect\(' "$p" \
+     | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)'; then exit 1; fi
+done
 
 # The six recording fixtures exist and the manifest verifies offline.
 for f in disposition-map redactor secure-input normalizer-tuning event-kinds filter-defaults; do
@@ -845,7 +871,8 @@ merge. Never commit to `main`; `main` is PR-only (`CI-AND-RELEASE.md` §1, §4.5
 2. The fixture table: path, SHA-256, `kind`, capture command, source-side assertion, row, pin.
 3. The OPEN resolutions (OPEN-1…OPEN-7) with the choice and the evidence, and the contract files
    updated in the same PR.
-4. The parity rows this PR flips, each with its fixture and test, and the `Rec/**Total**` line
+4. The parity rows this PR flips, each with its green test — and its fixture only where
+   `docs/PARITY.md` records one; a `fixed` row names its D-entry — plus the `Rec/**Total**` line
    before and after (`docs/PARITY.md` §Capture and promotion procedure step 5).
 5. The coverage numbers: line %, branch %, raw counts, and the confirmation that
    `src/main.rs` is the only exclusion.
@@ -890,8 +917,9 @@ application and no original recording is imported (RD-8, RD-11; `REQUIREMENTS.md
 
 Restated from `PROJECTPLAN.md` §3 Phase 8 Exit as checkable conditions.
 
-- [ ] `rec01`–`rec18` are green in the default gate run, and each is present in
-      `cargo nextest list --locked` (the §7 loop).
+- [ ] `rec01`–`rec14` and `rec16`–`rec18` are green in the default nextest run and each is present
+      in `cargo nextest list --locked` (the §7 loop); `rec15_hud_controls` and
+      `ui06_recording_hud_route` are green in `swift test`.
 - [ ] `mcp05_recording_tools_and_consent` is green; the four tool names are exact.
 - [ ] `U-37`–`U-42` are closed by the `RT77`–`RT80` fixtures, or the phase is blocked by B-8 with a
       `BLOCKING:` line naming the dependent rows.
@@ -938,16 +966,13 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
   `ARCHITECTURE.md` §4.4 names the Observation trait but no recording trait. Owner:
   `tech-lead-recording`. Fallback: one `cu-macos/src/record.rs` with both FFI surfaces and the
   trait implementation documented in its module header; record the choice in `DESIGN.md` §3.2.
-- **OPEN-3 — How `rec15_hud_controls` is registered.** Options: (a) the Swift HUD test carries the
-  frozen id and runs in `swift test` (gate step 9), with `ui06_recording_hud_route` keeping the
-  route ids, and `PARITY.md` §8's `target_tests` cell for `rec15` updated to name the Swift
-  invocation in the same PR; (b) a Rust functional test named `rec15_hud_controls` asserts the
-  `recording.status` fields the HUD renders, and the Swift test is registered under `ui06`.
-  Evidence: `PARITY.md` §8 lists `-P functional: rec::rec15_hud_controls` and tier `functional`,
-  while `PROJECTPLAN.md` §4 `RT85` assigns `tdd-swift-writer` and `ARCHITECTURE.md` §4.3 makes the
-  HUD a Swift component; the Rust nextest profiles cannot select a Swift test. Owner:
-  `tech-lead-recording`. Fallback: (a), because the HUD behaviour is Swift and the id is not
-  renumbered.
+- **OPEN-3 — How `rec15_hud_controls` is registered — settled, not open: option (a).** The Swift
+  HUD test carries the frozen id and runs in `swift test` with `--filter rec15_hud_controls`;
+  `ui06_recording_hud_route` is the route snapshot test and keeps the route ids; `PARITY.md` §8's
+  `target_tests` cell names the Swift invocation (updated in the same PR). Evidence:
+  `PROJECTPLAN.md` §4 `RT85` assigns `tdd-swift-writer`, `ARCHITECTURE.md` §4.3 makes the HUD a Swift
+  component, and the Rust nextest profiles cannot select a Swift test. Owner:
+  `tech-lead-recording`. The id is not renumbered.
 - **OPEN-4 — Settings key for the 1800 s limit.** Options: `recording_limit_s`, or
   `recording_limit_seconds`. Evidence: `ARCHITECTURE.md` §5.3 says `settings.json` holds the
   "recording limit"; `DESIGN.md` §6.5 defines `settings.json` with a version field and no key names;
@@ -1006,7 +1031,7 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
 | `PR-6` the Swift shell grows past presentation | HUD is the only shell change; the 3,000-line gate and the `NWListener` scan run in step 9 |
 | `PR-7` scope creep into a playback engine or browser bridge | The §7 scans fail on playback/browser symbols; `PARITY.md` §Exclusions cited in every relevant task |
 | `PR-10` recording starts without consent or records private/secure content | Service-side consent (`RT75`, D-16); fail-closed marker rule (OPEN-6); secure-input redaction (`RT80`); the §7 scans |
-| `PR-13` a green gate with nothing run | Every recording test is asserted present in `cargo nextest list`; no profile filter, no `#[ignore]` |
+| `PR-13` a green gate with nothing run | Every Rust recording test is asserted present in `cargo nextest list`; `rec15_hud_controls` runs by id in `swift test`; no profile filter, no `#[ignore]` |
 | `PR-14` golden-host drift | One golden host, synthetic apps, hashed manifest, re-capture on drift (`DESIGN.md` §8.3) |
 | `PR-15` sizing optimism | One writer, ≤5 acceptance criteria per task, one trace pointer; a new seam takes a letter suffix rather than a widened task |
 | The recorder loses the AX grant and `rec01`/`rec02` go red on a host rebuild | The suite's TCC filter selects them for `tcc-integration`; a lost grant is reported, never `#[ignore]`d |
