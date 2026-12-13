@@ -48,6 +48,23 @@ generated [`UI-INVENTORY.md`](UI-INVENTORY.md) and the JSON both come from it. E
 | [`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md) | The portable seam row by row: what a Windows/Linux shell copies verbatim (ids, copy keys, state tokens, action verbs, admin ops, error codes, tokens) and what only the macOS shell implements. |
 | [`../runbooks/mockups-to-mac-app.md`](../runbooks/mockups-to-mac-app.md) | The process for taking a frozen mockup set to a signed Mac app. |
 
+## Referenced by
+
+`scripts/check-docs.sh` check 4 asserts that each document in this set is referenced from the plan
+and the UI epics. The authoritative mapping is:
+
+| Where | References |
+|---|---|
+| [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | Companion list + §4.3 concern table (all ten) |
+| [`../DESIGN.md`](../DESIGN.md) | Companion list + §6.8 UI presentation contract (all ten) |
+| [`../PROJECTPLAN.md`](../PROJECTPLAN.md) | §2.3 UI contract references (all ten) |
+| [`../epic-task-sheets/RE6-menu-bar-app.md`](../epic-task-sheets/RE6-menu-bar-app.md) | Full set — the shell is the UI implementation |
+| [`../epic-task-sheets/RE11-ui-contract-conformance.md`](../epic-task-sheets/RE11-ui-contract-conformance.md) | Full set — cross-doc conformance |
+| Other epic sheets/prompts | A relevance-scoped subset (see PROJECTPLAN §2.3) |
+
+If a document is added, renamed or removed, update this list, `PROJECTPLAN` §2.3 and check 4 in the
+same PR — check 4 fails on an unknown or orphan UI doc.
+
 ## Naming rules
 
 | Form | Use | Never change |

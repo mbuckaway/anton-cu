@@ -1,7 +1,7 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `topic/mac-app-ui-docs` (UI contract, diagrams, docs gate). PR: https://github.com/mbuckaway/anton-cu/pull/10
+- Branch: `topic/mac-app-ui-docs` (UI contract, diagrams, docs gate). PR: https://github.com/mbuckaway/anton-cu/pull/11
 
 ## Non-goals — do not implement
 
@@ -69,4 +69,6 @@
       localisation, and gap register.
 - [x] Mockup geometry measured (`docs/ui/ui-measurements.json`, `scripts/measure-mockups.mjs`).
 - [x] Runbook written: `docs/runbooks/mockups-to-mac-app.md` (frozen mockups → signed Mac app).
+- [x] UI docs referenced from architecture, design, project plan and every epic sheet/prompt; RE11
+      conformance epic added (`RT117`–`RT121`); `scripts/check-docs.sh` check 4 enforces the wiring.
 - [ ] Residual open UI items: see `docs/ui/UI-GAP-REGISTER.md` §4.

@@ -68,6 +68,26 @@ plan assigns to `RE8` (`PROJECTPLAN.md` §5.7); none is added, dropped, merged, 
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+RE8 owns the recording HUD (route `06-recording-hud`) and the state and copy it renders, so it cites
+these five of the ten frozen UI documents (`PROJECTPLAN.md` §2.3):
+
+- `docs/ui/UI-DATA-MAP.md` — §2 and §3.6 bind `recording.status`, `recording.stop` and
+  `recording.discard` to the HUD controls, record the shell-local timer and HUD position, and state
+  that start has no control.
+- `docs/ui/UI-BEHAVIOUR.md` — §3.6 and §5.2 own the HUD focus order, the grip's arrow-key move, the
+  non-activating behaviour and the discard-confirmation key guard.
+- `docs/ui/UI-GEOMETRY.md` — §3.2 and §6.1 fix the HUD at 319 × 42, bottom-centre 54 pt above the
+  visible frame, with the drag and display-clamping rules.
+- `docs/ui/UI-COPY-DECK.md` — §4.4 and §5.6 own every recording state, HUD, consent and
+  discard-confirmation string and its copy key.
+- `docs/ui/UI-GAP-REGISTER.md` — `G-12` records the HUD and recording-start as host-owned chrome, so
+  no `start-recording` id is invented.
+
+RE11 and `scripts/check-docs.sh` check 4 enforce these references: a sheet or prompt whose block is
+missing, empty or names a non-canonical document fails the docs gate.
+
 **Conditions that must be true before `RT75` starts**
 
 1. Phase 4, Phase 5 and Phase 6 Exit gates pass (`PROJECTPLAN.md` §3 Phase 8 Entry): the input

@@ -35,6 +35,16 @@
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+RE5 consumes three of the ten canonical UI documents — the `Referenced from` subset for this epic in `docs/PROJECTPLAN.md` §2.3. `RE11` keeps the cross-document references current, and the `scripts/check-docs.sh` check 4 it adds enforces them.
+
+| Document | Governs | Used for |
+|---|---|---|
+| `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores and never writes, and how a typed service error becomes copy | RT53's 17 admin ops and `status.get` fields are the bindings the shell renders; RT48/RT49/RT51 error codes and RT56's reply envelope are the shapes it consumes |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements | RT50's menu-owner handoff and RT53's update/recording state changes are presented and announced as that document specifies |
+| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed UI gaps, their decisions, and the §4 residuals and residual control gaps | RT53's 17-op admin split, RT57's `RC-01` transport-state residual and RT58's no-`start-recording` boundary are the decisions this epic must not reopen |
+
 Every condition below must be true before RT48 starts. The "State at 2026-12-11" column is the verified plan-stage state, not a claim that the condition holds.
 
 | Prerequisite | Evidence / exact path | State at 2026-12-11 |

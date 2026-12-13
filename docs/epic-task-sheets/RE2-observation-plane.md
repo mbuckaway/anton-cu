@@ -59,6 +59,20 @@ id was added, so the frozen range stays contiguous.
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+This epic consumes three of the ten frozen UI documents (`R-92`; subset fixed by `PROJECTPLAN.md`
+§2.3). Each path below is canonical; check 4 counts these three and no others.
+
+| Document | What it governs | Used for here |
+|---|---|---|
+| `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores, what it must never write, and how a typed service error becomes copy | the observation op → shell-state bindings this epic feeds: `list_windows`, `get_window`, `get_app_state`, `get_window_state`, `launch_app`, `activate_window`, the snapshot id and the page lease |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements | the `RT28` display check and the surfaces that render `tree_text` or the stale-page error; the shell announces what the service returns and never re-derives it |
+| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy and clamping; backed by `docs/ui/ui-measurements.json` | the `RT28` display-check surface size and the scroll policy for a rendered tree or page that exceeds its surface |
+
+These references are maintained by `RE11`; `scripts/check-docs.sh` check 4 enforces them. The subset is
+fixed by `PROJECTPLAN.md` §2.3 and is not re-derived here.
+
 **Entry — all must be true before `RT17` starts.** Each item is checkable; a missing item is reported
 as `BLOCKING:` (§12), never worked around.
 

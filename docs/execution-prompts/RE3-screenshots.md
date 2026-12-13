@@ -100,6 +100,22 @@ shared 8 MiB response cap, and an in-memory preview frame for the menu-bar route
 `PARITY.md` §Oracle pin "Evidence limit"). Do not look for a source test path, and do not cite one.
 Every capture asserts the source side before the fixture is written.
 
+### UI contract (read first)
+
+RE3 produces the frames and preview state the shell renders. Read the subset that binds this epic;
+`docs/PROJECTPLAN.md` §2.3 owns the full ten-document matrix, and this block cites it — it does not
+fork it.
+
+| Document | Purpose in RE3 |
+|---|---|
+| `docs/ui/UI-DATA-MAP.md` | service op to shell state: the `preview.get` states (`live` / `waiting` / `unavailable`), the 1 Hz freshness rule, and the rule that a missing frame is never rendered as the previous image (§3.7, §5, §8) |
+| `docs/ui/UI-BEHAVIOUR.md` | the preview surface's focus, key and VoiceOver contract: non-activating, no focus steal, `preview-close` / `preview-retry`, the announced `preview-state-*` values (§3.7, §3.10, §6.2) |
+| `docs/ui/UI-GEOMETRY.md` | the preview's measured geometry: 320 × 278 primary, 280 × 210 paused, 16 : 10 canvas, content-sized and clamped to the visible frame (§3.2, §6.2, §8) |
+
+RE11 owns these documents and adds `scripts/check-docs.sh` check 4, which enforces that every epic
+sheet and prompt cites its relevant UI docs. Until that check lands (the script runs checks 1–5 today),
+the reviewer verifies this block. No UI document changes in this epic.
+
 ## Mission
 
 **Outcome.** `PARITY.md` §6 reads 13 of 13 rows `match` or `fixed`, every row backed by its named
@@ -154,6 +170,12 @@ files it owns.
    proves latest-frame-only, memory-only and clear-on-end, red first then green; the `admin`
    app-identity gate is applied (re-proven in RT53/`uds33_admin_messages`); an absent or ended session
    returns `unavailable`, never a stale frame; no file appears under the state root.
+   **UI contract:** the states RT34 serves are `docs/ui/UI-DATA-MAP.md` §3.7 and §5 — a frame reads
+   `live`, no live session reads `waiting`, an absent or undecodable frame reads `unavailable`, and
+   the refresh is 1 Hz while visible; the surface's non-activating focus, `preview-close` /
+   `preview-retry` and announced values are `docs/ui/UI-BEHAVIOUR.md` §3.7, §3.10 and §6.2; the
+   frame's size and clamping are `docs/ui/UI-GEOMETRY.md` §3.2, §6.2 and §8. The acceptance wording
+   above is unchanged.
 
 **Epic exit.** Phase 3 Exit (`PROJECTPLAN.md` §3): `shot01`–`shot13` green — including
 `shot08_pixel_payload` from `screenshots/pixel-payload.json` — with `U-26`–`U-28` closed by the

@@ -82,6 +82,22 @@ record). One writer per compile unit at a time.
     `~/.agents/rules/coding-guidelines.md` (lean TDD, one 90% gate, the mocking rule).
 17. This pair: `docs/epic-task-sheets/RE10-parity-hardening.md` (scope authority) and this prompt.
 
+### UI contract (read first)
+
+RE10's UI/update work (RT103, with RT104 and RT106 consuming the result) reads these six documents;
+each is the authority for the clause named.
+
+- `docs/ui/UI-INVENTORY.md` — controls, roles, states and frozen ids; the registry RT103 audits against.
+- `docs/ui/UI-GEOMETRY.md` — panel/HUD/preview geometry and route heights; the measurements `U-46` asserts.
+- `docs/ui/UI-DATA-MAP.md` — service operation ↔ shell state mapping; what the shell derives from each op.
+- `docs/ui/UI-BEHAVIOUR.md` — focus, keyboard and VoiceOver behaviour; the interaction contract the audit preserves.
+- `docs/ui/UI-COPY-DECK.md` — user-visible copy and error strings; the text the audit may not silently change.
+- `docs/ui/UI-GAP-REGISTER.md` — open UI decisions and residuals; where a residual audit finding is recorded.
+
+RE11 owns these documents and adds `scripts/check-docs.sh` check 4, which enforces that every epic
+cites its relevant UI docs; at this revision the script runs checks 1–5, so review this list at PR time
+until check 4 lands.
+
 ## Mission
 
 **Outcome.** The `docs/PARITY.md` ten-matrix gate closes: 171 rows, 0 `mismatch`, 0 `unverified`,
@@ -123,10 +139,13 @@ the cutover record published with zero unproven claims.
    come from the mockup measurements; update-state and journal schemas are pinned; the desktop-access
    file keeps the `RD-14`/D-21 versioned envelope. Writer `tdd-swift-writer`; the Rust schema re-run
    executes the existing RT93/RT95 tests and does not re-author them.
+   UI inputs: `docs/ui/UI-INVENTORY.md`, `docs/ui/UI-GEOMETRY.md`, `docs/ui/UI-DATA-MAP.md`,
+   `docs/ui/UI-BEHAVIOUR.md`, `docs/ui/UI-COPY-DECK.md`, `docs/ui/UI-GAP-REGISTER.md`.
 8. **RT104 — 1.0 dependency sweep [INFRA]** (`RFR-1`; `R-01`, `R-02`, `R-115`). Run and pin the
    no-TCP/no-telemetry scan, `cargo deny`, `cargo machete`, the 90/90 coverage gate, docs integrity and
    UI-registry drift; assert the unsigned override is absent with the `docs/CI-AND-RELEASE.md` §5.9
    `strings`/`nm` rows; resolve `O-1`…`O-6` and `O-10`. Add no job. Writer `config-writer`.
+   UI-registry drift is read against `docs/ui/UI-INVENTORY.md`.
 9. **RT105 — Rollback rehearsal [TEST]** (`RFR-12`; `R-107`, `R-108`). Install N, update to N+1, force
    a rollback, uninstall/reinstall, run side-by-side with the original without shared state; record the
    commands and evidence under `docs/spikes/`. Accept when rollback restores the bundle and agent,
@@ -137,6 +156,7 @@ the cutover record published with zero unproven claims.
     unverified), the RD/divergence index, the shipped-state `README.md`/`STATUS.md` correction and the
     1.0 release notes. Accept when every active `R-id` is cited by a green test, the two retired rows
     are excluded by design, and no unfinished-work marker remains. Writer `docs-writer`.
+    UI facts in the record come from `docs/ui/UI-GAP-REGISTER.md` and `docs/ui/UI-INVENTORY.md`.
 
 **Epic exit.** All ten tasks done; the §Gate summary reads 0/0 over 171 rows; every `fixed` row has an
 RD, a D-entry and a regression test; 102/102 active requirements are covered; the audits are committed

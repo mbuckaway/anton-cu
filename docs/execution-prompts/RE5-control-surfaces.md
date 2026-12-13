@@ -49,6 +49,18 @@ You are the executing agent for **RE5 — Control surfaces**, the epic that turn
 14. **Standards and rules:** `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md`; `${HOME}/.agents/standards/CODINGSTANDARDS-COPYRIGHT.md`; `${HOME}/.agents/rules/global-hard-rules.md`; `${HOME}/.agents/rules/coding-guidelines.md`. (The repo has no `AGENTS.md` at this revision — verified 2026-12-11; do not look for one.)
 15. `docs/REVIEW-FINDINGS.md` — why `settings.get`/`settings.set` are part of the admin op set, and the doc-set dispositions that bound the decisions below.
 
+### UI contract (read first)
+
+These are the three canonical UI documents RE5 consumes — the `Referenced from` subset for this epic in `docs/PROJECTPLAN.md` §2.3. Read them beside the read-stack above before planning a task that produces or consumes shell state, a copy key or geometry. `RE11` keeps the cross-document references current, and the `scripts/check-docs.sh` check 4 it adds enforces them.
+
+| Document | What it governs |
+|---|---|
+| `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores and never writes, and how a typed service error becomes copy |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements |
+| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed UI gaps, their decisions, and the §4 residuals and residual control gaps |
+
+The other seven canonical documents belong to RE6–RE10; do not invent a control id, copy key or geometry value outside these three.
+
 ---
 
 ## Mission
@@ -58,16 +70,42 @@ You are the executing agent for **RE5 — Control surfaces**, the epic that turn
 **Deliverables, in order** (one entry per task; the full acceptance is in the sheet and in `PROJECTPLAN.md` §4):
 
 1. **`RT48` — Invoke gate** (`RFR-2`). Acceptance: `uds08_envelope_and_message_types`, `uds15_invoke_gate_order` and `uds19_pending_and_logical_close` red first and green; the exact `recording_task_id must be a UUID` close; gate order asserted through which error wins; 257 queued jobs and 33 pending requests refused typed; ~25 ms lock slices observed.
+
+   **UI contract:** the errors this task defines are the ones `docs/ui/UI-DATA-MAP.md` §6 maps to shell controls (`unauthorized`, `invalid_request`, `disconnected`) and §6.2 leaves without a dedicated transport control; do not invent one.
+
 2. **`RT49` — Request lifecycle** (`RFR-2`). Acceptance: `uds14_cancel`, `uds17_deadline_expiry_once`, `uds18_interruption_json_line` red first and green; reply and deadline cannot both fire; a disconnect cancels pending with `disconnected`; the 79-byte expiry text and one interruption JSON line per request.
+
+   **UI contract:** `docs/ui/UI-DATA-MAP.md` §6 maps `deadline_exceeded` and `disconnected` to the acting control and the panel surface; the shell neither auto-retries nor shows a new control (§6.2).
+
 3. **`RT50` — Menu-owner handoff** (`RFR-2`). Acceptance: `uds13_finish_cell`, `uds28_menu_owner_token` red first and green; the 72-character token and the `recording_task_id` adoption rule; `invalid_menu_owner` closes; no TTL and no capacity limit.
+
+   **UI contract:** `docs/ui/UI-BEHAVIOUR.md` §2.1 fixes the shell's menu behaviour (the panel is the menu; there is no `NSMenu`, no dropdown and no context menu), so the handoff is service-side state, not a shell control.
+
 4. **`RT51` — Peer gate and SecCode policy** (`RFR-3`). Acceptance: `uds21_peer_signature_gate`, `uds22_peer_audit_token` red first and green; `uds23` fixture-gated by `U-08`; no override string in the release binary; an unsigned peer closed with no reply.
+
+   **UI contract:** a peer-signature refusal reaches the shell as `unauthorized`, which `docs/ui/UI-DATA-MAP.md` §6 maps to the transport state and §6.2 says is not a registered control.
+
 5. **`RT52` — Approval policy and dynamic capabilities** (`RFR-3`). Acceptance: `uds25_approval_policy` red first and green (exempt set fixture-gated by `U-09`); `uds12` capability keys exact; `get_window_state` requires the token until Q14 resolves.
+
+   **UI contract:** `docs/ui/UI-DATA-MAP.md` §6 maps `approval_required` as tool-tier only, and §1 records that the shell never holds an `approval_token`; do not add an approval control.
+
 6. **`RT53` — Admin tier** (`RFR-2`). Acceptance: `uds33_admin_messages` red first and green; a tool-tier peer refused every op; an unknown op is `invalid_request`; `status.get` reports runtime status, permissions, desktop access, agents, recording and update state; `admin_version:1` stable.
+
+   **UI contract:** `docs/ui/UI-DATA-MAP.md` §2 is the op-to-control table for these 17 ops, `docs/ui/UI-BEHAVIOUR.md` §6.3 owns the update and recording state announcements, and `docs/ui/UI-GAP-REGISTER.md` records the 11→17 op decision.
+
 7. **`RT54` — MCP stdio front-end** (`RFR-4`). Acceptance: `mcp01_line_delimited_jsonrpc`, `mcp02_eighteen_tool_surface`, `mcp03_tool_vs_transport_error`, `mcp07_mcp_over_uds` red first and green; no engine in-process; a crashed front-end loses only its own session; the 180 s default is supplied by the front-end.
 8. **`RT55` — MCP observation-state tracker** (`RFR-4`). Acceptance: `mcp04_observation_state_bound` red first and green; memory bounded under repeated observations at the fixture's bound; if RT08 found no source bound, stop on the `BLOCKING: B-1` line — never guess a cap.
 9. **`RT56` — Wire-key and `id` golden** (`RFR-2`). Acceptance: `uds29_wire_key_naming`, `uds20_rpc_id_type_preservation` red first and green; numeric id stays numeric and JSON null is echoed; the golden is generated from `artifacts/kimicu-uds-protocol.json`.
+
+   **UI contract:** `docs/ui/UI-DATA-MAP.md` §1 fixes the admin envelope the shell parses and the `id` echo; use the wire names the map cites, never a Swift-side alias.
+
 10. **`RT57` — UDS conformance suite** (`RFR-1`). Acceptance: all 33 rows green in the default run; every `fixed` row cites its D-entry and RD; a row that cannot be pinned blocks the phase; no `#[ignore]` or filter; `uds30` proves no Mach/NSXPC surface and `uds31` proves no service telemetry.
+
+    **UI contract:** `docs/ui/UI-GAP-REGISTER.md` §4 `RC-01` decides the transport state (reconnect is reopening the panel), and `docs/ui/UI-DATA-MAP.md` §6.2 exposes no transport control; the conformance suite must not require one.
+
 11. **`RT58` — MCP conformance suite** (`RFR-4`). Acceptance: all seven rows green; stdout carries protocol output only; `mcp06_no_tool_call_telemetry` proves no event is emitted; `mcp05` proves the four recording tool names and consent-before-start at the front-end tier (resolution in the decisions table).
+
+    **UI contract:** `docs/ui/UI-DATA-MAP.md` §2 records `recording.start` as host-only with no UI control, and `docs/ui/UI-GAP-REGISTER.md` `G-12` forbids a `start-recording` id; the front-end surface must not mint one.
 
 **Epic exit.** `uds01`–`uds33` and `mcp01`–`mcp07` green (`match`/`fixed`); every `fixed` row cites its D-entry and RD; signed acceptance, unsigned rejection, override absence and the 32-byte audit-token read proven; the 11 XPC-replacement admin ops (of the 17-op frozen table) reachable only from the app identity; `cancel`/deadline/disconnect complete exactly once with one interruption line; coverage ≥90/90 with non-zero counts; `Gate success` green; no owned row `unverified`; no `TODO`, `todo!()` or `#[ignore]`.
 

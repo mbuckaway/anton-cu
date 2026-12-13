@@ -407,7 +407,7 @@ node scripts/gen-ui-registry.mjs --check
 | 7 `cargo machete` | no unused dependency in any manifest | a dependency nothing uses |
 | 8 `cargo hack check --rust-version` | the workspace compiles on the declared MSRV | a feature-gated API newer than the MSRV |
 | 9 Swift | release build and `swift test` (route snapshot suite) pass; formatting and lint are clean (`--strict` makes a warning fatal); `apps/AntonCU` contains no `NWListener`/`NWConnection` (RD-7) and the scan saw a non-empty source set; the Swift line budget holds (RD-3). App assembly and signing are not part of this step — they run only in the release workflow's `build-sign` job (§5.2) | a Swift warning, a failing route snapshot, a network listener/connection in the shell, or an over-budget shell |
-| 10 `scripts/check-docs.sh` | all relative links resolve; every frozen ID is defined once and cited | a broken link or an orphan/duplicate ID |
+| 10 `scripts/check-docs.sh` | all relative links resolve; every frozen ID is defined once and cited; the ten UI design docs exist and are referenced from the architecture, design, plan and UI epics | a broken link, an orphan/duplicate ID, or a missing/unreferenced UI doc |
 | 11 `gen-ui-registry.mjs --check` | `docs/ui-control-registry.json` matches the generator exactly | hand-edited registry or a UI change without regeneration |
 
 **Coverage discipline.** The single floor is 90% line **and** 90% branch. Branch coverage is measured

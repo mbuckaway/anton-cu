@@ -76,6 +76,19 @@ epic owner. No task's implementation is written by the epic owner.
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+RE1 consumes three of the ten frozen `docs/ui/` build-contract documents (`R-92`;
+`PROJECTPLAN.md` §2.3). They bind the shell task (`RT15`), not the probes or the service tasks. Cite
+them; do not restate them, and do not add a control, a height or a copy key here — RE11 keeps this
+reference graph current and `scripts/check-docs.sh` check 4 enforces the references.
+
+| Document | What it governs | Used for in RE1 |
+|---|---|---|
+| `docs/ui/README.md` | the index and authority order, the document map, naming rules, the non-negotiable security posture, evidence labels and the change process for the contract | the authority order and the presentation-only, local-only posture `RT15` must hold: no tool logic, no second protocol |
+| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy and display clamping, backed by `docs/ui/ui-measurements.json` | the panel and card measurements that bound `RT15`'s `NSPanel` and status card; RE1 builds no route stack |
+| `docs/ui/UI-INVENTORY.md` | every control: id, role, kind, owner, origin, default, states, visibility, enablement, action and copy key. Generated from the control spec; never hand-edited | the frozen control ids, roles and states any shell surface must reuse rather than invent, so `RT15` forks no id and adds no control |
+
 **Phase 0 entry — all must be true before `RT01`/`RT07` starts.** Each item is checkable; a missing
 item is reported as `BLOCKING:` (§12), never worked around.
 

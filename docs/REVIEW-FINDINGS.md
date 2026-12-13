@@ -169,3 +169,49 @@ ids OK (145 ids defined once and cited); `node scripts/gen-ui-registry.mjs --che
 title, artifact names, and the ID register are clean; the doc gate proves links, registry drift, and
 ID integrity. Residual risk is the five evidence-gated blockers (B-1, B-5, B-7, B-8, B-10-pre-commit)
 and the owner-supplied signing credentials (`SIGN-1`), none of which invalidates the plan.
+
+## Round — UI doc wiring conformance (2026-12-13)
+
+Ran the plan-create finder/refuter/completeness review over the UI-doc wiring change (ARCHITECTURE,
+DESIGN, PROJECTPLAN, REQUIREMENTS R-92, all 11 epic sheets/prompts, the RE11 pair, `check-docs.sh`
+check 4). Four finders returned findings; every P0/P1 was resolved inline.
+
+### Edited inline
+
+- **Check numbering.** The UI-reference check is `check-docs.sh` **check 4** (id definition = 5,
+  orphan = 6); all 77 doc references were corrected from "check 6" to "check 4", and RE11's id-check
+  lines were corrected to 5/6.
+- **Stale RE11 starting state.** The RE11 sheet/prompt claimed "five checks, no epic blocks, no
+  index rows"; corrected to the current state (check 4 exists, blocks and index rows are present),
+  and RE11 stays Not started for the recurring audit/lock tasks only.
+- **§2.3 subset vs epic blocks.** The "Referenced from" column was corrected to match the actual
+  per-epic blocks (README RE1/RE6/RE11; GEOMETRY excludes RE4/RE5; DATA-MAP/BEHAVIOUR include RE10;
+  GAP includes RE6; COPY-DECK RE6–RE11).
+- **Weak check.** `check-docs.sh` check 4 now asserts: exactly ten canonical files; each referenced
+  from ARCHITECTURE/DESIGN/PROJECTPLAN/RE6/RE11/README; every epic sheet and prompt carries a
+  `docs/ui/` block; and no epic names a non-canonical UI doc. Negative and empty fixtures pass/fail
+  accordingly.
+- **Naming blind spot.** The naming scan now includes `STATUS.md` and `TODO.md`.
+- **Copy/naming.** RE6 "Kimi row" → "Kimi Code row"; RE11 prompt runtime wording aligned to RD-7
+  (no telemetry, no TCP listener, one user-initiated release download); prompt UI-contract heading
+  standardised to `### UI contract (read first)`.
+
+### Refuted
+
+- "The UI-reference check is check 6" — it is check 4 in the script.
+- "No epic sheet/prompt outside RE11 carries a UI-reference block" — all 11 do.
+- "Neither index carries the RE11 row" — both do.
+- "check 6 enforces each epic's block with only canonical names" — the original check only grepped
+  the whole file; the strengthened check 4 now enforces block presence and canonical names.
+
+### Over-engineering check
+
+None. The check is inline in `check-docs.sh` (no separate script); the per-epic `### 2.1` block is
+required by the self-contained epic-prompt contract. RE11 is cross-cutting, not a fabricated phase.
+
+### Confidence
+
+**95%.** Counts (121 tasks / 11 epics / 11 phases), the ten-doc set (R-92), RT117–RT121, and the
+reference gate are verified by `check-docs.sh` and the finder swarm. Residual risk is confined to
+the eight recorded UI residuals in `docs/ui/UI-GAP-REGISTER.md` §4, none of which this change
+introduces.

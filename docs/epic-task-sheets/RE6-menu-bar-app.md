@@ -60,6 +60,26 @@ renumbered. Detection itself is ported from the source, not appended as a new me
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+The ten documents below are the frozen UI build contract (`docs/PROJECTPLAN.md` §2.3). RE6 is the UI
+implementation epic and cites all ten. RE11 (`RT117`, `RT118`) keeps this block true and adds
+`scripts/check-docs.sh` check 4, which verifies every epic's references and fails on an empty or
+unknown document.
+
+| Document | What it governs |
+|---|---|
+| `docs/ui/README.md` | the index and authority order, document map, naming rules and non-negotiable security posture |
+| `docs/ui/UI-INVENTORY.md` | every control's id, role, states, visibility and copy key; generated from the control spec and never hand-edited |
+| `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores, and what it must never write |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements |
+| `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the icon map and motion |
+| `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules |
+| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height and scroll policy |
+| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, plurals, XLIFF and the English-only posture |
+| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items |
+| `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row |
+
 True before the first task starts:
 
 1. **Phase 5 Exit passed** (`docs/PROJECTPLAN.md` §3 Phase 5): `uds01`–`uds33` and `mcp01`–`mcp07`
@@ -1007,7 +1027,8 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
 2. Every frozen test id is an accessibility identifier; `node scripts/gen-ui-registry.mjs --check`
    exits 0 and the Swift id set equals `docs/ui-control-registry.json`. The four UI doc gates are green:
    `gen-ui-registry.mjs --check`, `check-docs.sh`, `capture-mockups.sh` (18 screenshots, zero console
-   errors) and `measure-mockups.mjs --check`.
+   errors) and `measure-mockups.mjs --check`. RE11's `scripts/check-docs.sh` check 4 verifies that
+   this sheet cites all ten `docs/ui/` contract documents and fails on a removed or unknown reference.
 3. The presenter is one accessory app with one status item: no Dock icon (activation policy assertion)
    and no dropdown menu.
 4. The browser route performs no install, poll, WebSocket or network call (static assertion green).
