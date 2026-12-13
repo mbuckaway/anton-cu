@@ -15,18 +15,19 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | Not started | `topic/re8-record-replay` |
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | Not started | `topic/re9-distribution-update` |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | Not started | `topic/re10-parity-hardening` |
+| 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | Not started | `topic/re11-ui-contract-conformance` |
 
 ## ID namespace (frozen)
 
 | Prefix | Owner document |
 |---|---|
-| `RD-1`..`RD-15` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
-| `R-01`..`R-120` | `docs/REQUIREMENTS.md` |
+| `RD-1`..`RD-16` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
+| `R-01`..`R-121` | `docs/REQUIREMENTS.md` |
 | `RFR-1`..`RFR-13` | `docs/PARITY.md` |
 | `U-01`..`U-50`, `D-01`..`D-21`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
-| `RE1`..`RE10`, `RT01`..`RT113`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
+| `RE1`..`RE11`, `RT01`..`RT121`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
 | `Q1`..`Q14` | `docs/DESIGN.md` |
-| `O-1`..`O-13`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
+| `O-1`..`O-15`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
 | `G-n` | **Scoped per document**, not global: each runbook and task sheet numbers its own gotchas, so `G-1` differs by file. Cite doc-qualified (`docs/runbooks/local-development.md` G-1). |
 | `OPEN-n` | **Scoped per document**, not global: a per-epic open item, numbered in its own sheet. Cite doc-qualified (`RE5` sheet `OPEN-3`), never as a bare global id. |
 
@@ -44,3 +45,4 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | RE8 | Not started | — | RE5 |
 | RE9 | Not started | — | RE1, RE7 |
 | RE10 | Not started | — | RE2–RE9 |
+| RE11 | Not started | — | RE6, RE10 |

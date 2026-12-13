@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Status | Target design. The fact base is `docs/source-inventory.md`; the target architecture is `docs/ARCHITECTURE.md`. |
-| Companions | `docs/ARCHITECTURE.md` (RD register, planes, flows), `docs/source-inventory.md` (evidence), `docs/ANTON-CU-DESIGN-AND-FLOW.md` (narrative), `docs/ui/README.md` (the UI build contract) and `mockups/README.md` (UI) |
+| Companions | `docs/ARCHITECTURE.md` (RD register, planes, flows), `docs/source-inventory.md` (evidence), `docs/ANTON-CU-DESIGN-AND-FLOW.md` (narrative), `docs/ui/README.md` (the UI build contract index) and its set — `UI-INVENTORY`, `UI-DATA-MAP`, `UI-BEHAVIOUR`, `UI-DESIGN-SYSTEM`, `UI-COPY-DECK`, `UI-GEOMETRY`, `UI-LOCALISATION`, `UI-GAP-REGISTER`, `UI-PLATFORM-SEAM` — and `mockups/README.md` (UI) |
 | Platform | macOS 14+ arm64 first; Windows and Linux later behind the same core traits |
 
 **Purpose.** This document is the how. It turns the architecture into implementable decisions: port strategy, crate layout, concurrency, the frozen data contract, errors, tests, migration and the open questions an implementer must not guess.
@@ -538,6 +538,26 @@ API and no elevation. The probe is local, short-lived and sends nothing anywhere
 - `sha256` is computed over the decoded image bytes, not the base64 text.
 - Non-finite floats are rejected when encoding frames and paths; JSON has no NaN.
 - A frame length that is short, huge or non-monotonic closes the connection without a reply.
+
+### 6.8 UI presentation contract
+
+The shell is presentation-only (RD-1, RD-3) and renders from the UI build contract, not from ad-hoc
+code constants. The ten documents and their concern:
+
+| Concern | Document |
+|---|---|
+| Control inventory, roles, states, ids | [`docs/ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) |
+| Service op / shell-state bindings | [`docs/ui/UI-DATA-MAP.md`](ui/UI-DATA-MAP.md) |
+| Focus, keyboard, VoiceOver | [`docs/ui/UI-BEHAVIOUR.md`](ui/UI-BEHAVIOUR.md) |
+| Tokens, icons, materials, motion | [`docs/ui/UI-DESIGN-SYSTEM.md`](ui/UI-DESIGN-SYSTEM.md) |
+| Copy and error text | [`docs/ui/UI-COPY-DECK.md`](ui/UI-COPY-DECK.md) |
+| Panel/HUD/preview geometry | [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md) |
+| String catalog and localisation | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
+| Closed UI decisions and residuals | [`docs/ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) |
+| Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
+| Index and change process | [`docs/ui/README.md`](ui/README.md) |
+
+RE11 keeps the cross-doc references current; `scripts/check-docs.sh` check 4 enforces them.
 
 ## 7. Error taxonomy and retry
 

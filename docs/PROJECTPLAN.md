@@ -8,9 +8,9 @@
 | Lens | macOS 14+, arm64, one local machine, local-only; Rust workspace (`cu-core` / `cu-macos` / `cu-service`) plus a thin SwiftUI shell (`apps/AntonCU`); no telemetry, no cloud; the browser bridge is a UI seam only |
 | Status | **Plan of record.** No implementation exists at this revision; every task below is an obligation with a named proof, not a claim. Phase 0 is the only phase that may run before a fixture exists, because its product *is* the fixtures. |
 
-**Companion specs:** `docs/REQUIREMENTS.md` (`R-01`..`R-121`, the frozen requirement register this plan decomposes), `docs/ARCHITECTURE.md` (RD-1..RD-16, planes, flows), `docs/DESIGN.md` (the how: crates, concurrency, data contract, tests), `docs/PARITY.md` (`RFR-1`..`RFR-13`, ten matrices, divergences, unverified register, blocking), `docs/ANTON-CU-DESIGN-AND-FLOW.md` §14–§15 (flows and design requirements), `docs/CI-AND-RELEASE.md` (merge gate and release pipeline), `mockups/README.md`, `mockups/src/screens/control-spec.json` and the generated `docs/ui-control-registry.json` (frozen UI contract, schema 2, 119 controls).
+**Companion specs:** `docs/REQUIREMENTS.md` (`R-01`..`R-121`, the frozen requirement register this plan decomposes), `docs/ARCHITECTURE.md` (RD-1..RD-16, planes, flows), `docs/DESIGN.md` (the how: crates, concurrency, data contract, tests), `docs/PARITY.md` (`RFR-1`..`RFR-13`, ten matrices, divergences, unverified register, blocking), `docs/ANTON-CU-DESIGN-AND-FLOW.md` §14–§15 (flows and design requirements), `docs/CI-AND-RELEASE.md` (merge gate and release pipeline), `mockups/README.md`, `mockups/src/screens/control-spec.json`, the generated `docs/ui-control-registry.json` (frozen UI contract, schema 2, 119 controls), and `docs/ui/README.md` + its UI document set (the UI build contract; see §2.3).
 
-**Plan realism.** This is a strangler port, not a rewrite deadline. There is no source tree, no oracle and no test suite to port (Gap 2); the port therefore moves seam by seam, and each seam flips only when its parity rows read `match` or `fixed` and its named gate test is green. "Phase done" means the Exit gate passes, never that the code compiles or the calendar ran out. Sizes are T-shirt estimates and task counts, not dates: 113 tasks of roughly one writer-day each, 11 phases, one critical path through the observe → act → verify core. Anything the pinned evidence cannot settle is carried as an `OPEN:` with options or a `BLOCKING:` with the exact decision needed — never as "later".
+**Plan realism.** This is a strangler port, not a rewrite deadline. There is no source tree, no oracle and no test suite to port (Gap 2); the port therefore moves seam by seam, and each seam flips only when its parity rows read `match` or `fixed` and its named gate test is green. "Phase done" means the Exit gate passes, never that the code compiles or the calendar ran out. Sizes are T-shirt estimates and task counts, not dates: 121 tasks of roughly one writer-day each, 11 phases, one critical path through the observe → act → verify core. Anything the pinned evidence cannot settle is carried as an `OPEN:` with options or a `BLOCKING:` with the exact decision needed — never as "later".
 
 ---
 
@@ -73,6 +73,7 @@ An epic here is an **operator outcome**, not a subsystem. Each is INVEST at scal
 | `RE8` | A user can record a consented, visible, filtered and local session, and stop or discard it | XL | 8 | `cu-core::record`, `cu-service::recording`, HUD, MCP recording tools | Not started |
 | `RE9` | A user can install a signed, notarized, verified release and update it deliberately, with rollback | L | 9 | Packaging, signing/notarization, checksums/minisign, release guard, round-trip, updater | Not started |
 | `RE10` | The gate is closed: zero unverified/mismatch rows, all blockers decided, 1.0 rehearsed and documented | L | 10 | `debug_tap`, blocking RDs, fixture closure, security sweep, rollback drill, cutover record | Not started |
+| `RE11` | The UI build contract stays wired and drift-gated: every UI doc referenced from the plan and epics, the trace matrix current, and the reference check green through 1.0 | S | 6–10 (continuous) | UI doc trace matrix, reference gate, cross-doc audit, index upkeep, 1.0 lock | Not started |
 
 ### 2.2 Epic → deliverables → depends-on
 
@@ -88,8 +89,27 @@ An epic here is an **operator outcome**, not a subsystem. Each is INVEST at scal
 | `RE8` | Consent + session + sources + normalise + filter + redact + storage + limit + HUD; rec01–rec18 gate tests | `RE4`, `RE5`, `RE6` |
 | `RE9` | `release.yml` guard, signed/notarized/stapled assets, `SHA256SUMS` + minisign, round-trip job, updater; up01–up10 gate tests | `RE7`, `RE8` |
 | `RE10` | `debug_tap` gated; blocking RDs; U-01…U-50 audited green; security sweep; rollback drill; cutover record and 1.0 notes | `RE1`–`RE9` |
+| `RE11` | UI-contract trace matrix; check-docs UI-reference check; cross-doc conformance audit; index upkeep; 1.0 UI lock | `RE6`, `RE10` |
 
 ---
+
+### 2.3 UI contract references
+
+The shell and its controls are specified by the ten `docs/ui/` documents. Each epic cites the subset
+it consumes; RE6 and RE11 cite all ten. `scripts/check-docs.sh` check 4 enforces the references.
+
+| Doc | Purpose | Referenced from |
+|---|---|---|
+| `docs/ui/README.md` | index, authority, naming, security | ARCHITECTURE, DESIGN, PROJECTPLAN, RE1, RE6, RE11 |
+| `docs/ui/UI-INVENTORY.md` | controls, roles, states, ids | ARCHITECTURE §4.3, DESIGN §6.8, RE1, RE6, RE10, RE11 |
+| `docs/ui/UI-DATA-MAP.md` | service op / shell-state bindings | ARCHITECTURE §4.3, DESIGN §6.8, RE2–RE11 |
+| `docs/ui/UI-BEHAVIOUR.md` | focus, keyboard, VoiceOver | ARCHITECTURE §4.3, DESIGN §6.8, RE2–RE11 |
+| `docs/ui/UI-DESIGN-SYSTEM.md` | tokens, icons, materials, motion | ARCHITECTURE §4.3, DESIGN §6.8, RE6, RE11 |
+| `docs/ui/UI-COPY-DECK.md` | copy and error text | ARCHITECTURE §4.3, DESIGN §6.8, RE6–RE11 |
+| `docs/ui/UI-GEOMETRY.md` | panel/HUD/preview geometry | ARCHITECTURE §4.3, DESIGN §6.8, RE1, RE2, RE3, RE6–RE11 |
+| `docs/ui/UI-LOCALISATION.md` | string catalog and localisation | ARCHITECTURE §4.3, DESIGN §6.8, RE6, RE11 |
+| `docs/ui/UI-GAP-REGISTER.md` | closed decisions and residuals | ARCHITECTURE §4.3, DESIGN §6.8, RE5, RE6, RE7, RE8, RE10, RE11 |
+| `docs/ui/UI-PLATFORM-SEAM.md` | portable vs macOS-only surface | ARCHITECTURE §4.3, DESIGN §6.8, RE6, RE11 |
 
 ## 3. PHASES
 
@@ -428,6 +448,32 @@ Every phase is a **vertical slice**: it crosses service, core, platform and (whe
 - **RT105 [TEST]** Rollback rehearsal. On the golden host install N, update to N+1, force a rollback, uninstall/reinstall, and run side-by-side with the original without shared state. *Acceptance:* rollback restores the previous bundle and agent, leaves the state directory intact and marks an interrupted recording interrupted; uninstall removes the agent; no namespace is shared; the rehearsal record is checked into `docs/spikes/`. *RFR-12.* `shell-code-writer`.
 - **RT106 [DOC]** Cutover record. Publish the parity gate summary (zero mismatch, zero unverified), the RD/divergence index, the shipped-state `README`/`STATUS` correction and the 1.0 release notes. *Acceptance:* every doc claim is either a present fact or marked as a planned exit criterion; no `TBD`/`TODO`/"later" remains; every active `R-id` is cited by at least one green test; the two retired rows are excluded by design. *RFR-12.* `docs-writer`.
 
+
+### RE11 — UI contract conformance (Phase 6–10, continuous)
+
+- **RT117 [DOC]** UI-contract trace matrix. Keep `PROJECTPLAN` §2.3, `docs/ui/README.md`, the
+  ARCHITECTURE §4.3 and DESIGN §6.8 tables, and every epic reference block in sync with the
+  canonical ten. *Acceptance:* all ten docs in the matrix; every epic has a non-empty subset; no
+  unknown UI doc; the matrix is updated in the same PR as any UI-doc or control change. *RFR-11.*
+  `docs-writer`.
+- **RT118 [INFRA]** UI-doc reference check (maintenance). Maintain `check-docs.sh` check 4: the ten
+  canonical docs exist and appear in ARCHITECTURE, DESIGN, PROJECTPLAN, RE6, RE11 and
+  `docs/ui/README.md`; every epic sheet and prompt has a UI-reference block with only canonical
+  names; empty input fails. *Acceptance:* check 4 exits 0 on the tree and 1 on a removed-reference
+  or empty fixture. *RFR-11.* `shell-code-writer`.
+- **RT119 [TEST]** Cross-doc conformance audit. Run the plan-create Phase 5 finder/refuter/judge/
+  completeness loop over architecture, design, plan, epics and UI docs; fix every surviving finding;
+  record dispositions in `REVIEW-FINDINGS.md`. *Acceptance:* zero new findings; every disposition
+  recorded. *RFR-11.* `docs-writer` (the review swarm is dispatched by the main session, not a
+  writer).
+- **RT120 [DOC]** Epic/index upkeep. Keep the RE11 sheet/prompt, `00-README` status board,
+  execution-prompt index and dependency table current. *Acceptance:* 1:1 sheet/prompt; RE11 row and
+  dependency; no orphan index row. *RFR-11.* `docs-writer`.
+- **RT121 [DOC]** 1.0 UI-contract lock (at RE10 exit). Before the 1.0 cutover, re-run check 4 and
+  the registry/geometry gates, freeze the dated trace matrix, and update `README`/`STATUS`/`TODO`.
+  *Acceptance:* gates green; matrix dated and committed; no stale current-state count. *RFR-11.*
+  `docs-writer`.
+
 ---
 
 ## 5. CROSS-CUTTING
@@ -476,7 +522,7 @@ Rust: rustfmt, clippy `-D warnings`, rustdoc `-D warnings`, MSRV pinned, no asyn
 
 ### 5.7 WBS-100% traceability check
 
-**How the check was run.** Extract every active `R-id` from `REQUIREMENTS.md`; extract every `RTnn` from §4 and its owning `### RE…` block; assert each active `R-id` appears in at least one task acceptance/trace context; assert each task appears under exactly one epic; assert epic task counts sum to the total. Two retired requirement rows (`R-47`, `R-76`) are excluded by design. The result: **109 active requirements, 116 tasks, 10 epics, 0 orphan requirements, 0 multi-parent tasks.**
+**How the check was run.** Extract every active `R-id` from `REQUIREMENTS.md`; extract every `RTnn` from §4 and its owning `### RE…` block; assert each active `R-id` appears in at least one task acceptance/trace context; assert each task appears under exactly one epic; assert epic task counts sum to the total. Two retired requirement rows (`R-47`, `R-76`) are excluded by design. The result: **109 active requirements, 121 tasks, 11 epics, 0 orphan requirements, 0 multi-parent tasks.**
 
 | Epic | Tasks | Count |
 |---|---|---:|
@@ -490,7 +536,8 @@ Rust: rustfmt, clippy `-D warnings`, rustdoc `-D warnings`, MSRV pinned, no asyn
 | `RE8` | RT75–RT86 | 12 |
 | `RE9` | RT87–RT96 | 10 |
 | `RE10` | RT97–RT106 | 10 |
-| **Total** | | **116** |
+| `RE11` | RT117–RT121 | 5 |
+| **Total** | | **121** |
 
 **Requirement → task map.** Every active requirement is listed; a task may cover several requirements, and every task rolls up to exactly one epic above.
 
@@ -528,7 +575,7 @@ Rust: rustfmt, clippy `-D warnings`, rustdoc `-D warnings`, MSRV pinned, no asyn
 | R-30 | RT18 | R-89 | RT66 |
 | R-31 | RT19 | R-90 | RT59 |
 | R-32 | RT20 | R-91 | RT10, RT68 |
-| R-33 | RT21 | R-92 | RT60, RT68 |
+| R-33 | RT21 | R-92 | RT60, RT68, RT117–RT121 |
 | R-34 | RT22 | R-93 | RT59 |
 | R-35 | RT23 | R-94 | RT59, RT62 |
 | R-36 | RT22 | R-100 | RT09, RT69, RT73, RT93 |
@@ -612,7 +659,7 @@ Risk ids use the **`PR-` prefix**, not `R-`, because `R-01`..`R-121` is the requ
 
 ### 7.2 Sizing and sequencing
 
-- **Total:** 10 epics, 11 phases (0–10), 116 tasks. Sizes are T-shirt estimates for one writer agent at roughly one task-day; they are not calendar commitments.
+- **Total:** 11 epics, 11 phases (0–10), 121 tasks. Sizes are T-shirt estimates for one writer agent at roughly one task-day; they are not calendar commitments.
 - **Critical path:** M0 → M1 → M2 → M3 → M4 → M5 → M6 → {M7, M8} → M9 → M10. Observation precedes screenshots because attachments need a snapshot; screenshots precede input because verification reads back a frame; input precedes control surfaces because the full UDS must carry real handlers; the shell follows the control plane; lifecycle (M7) and recording (M8) both follow the shell and run in parallel, because Phase 8's Entry is Phase 4/5/6 Exit; distribution (M9) needs both lifecycle and recording Exit.
 - **Parallelisable after M6:** RE7 (lifecycle) and the RE9 release skeleton (RT87–RT92) can run concurrently with RE8 once the control plane is stable, provided no phase Exit is declared early. The RE10 parity audits (RT99–RT103) can start per matrix as soon as that matrix's fixtures and tests exist.
 - **Buffer:** Phase 0 and Phase 10 carry the schedule buffer. A failed probe consumes buffer in Phase 0, never in a port phase; an unresolved fixture consumes buffer in Phase 10, never a silent row flip.

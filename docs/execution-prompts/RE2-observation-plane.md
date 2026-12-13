@@ -89,6 +89,18 @@ The repository has **no `AGENTS.md` and no `CODE_STRUCTURE.md`**. Do not invent 
 14. `docs/epic-task-sheets/RE2-observation-plane.md` — this epic's sheet: metadata, the twelve tasks
     with their five fields, the negative matrix, the gate, the exit criteria, the open questions.
 
+### UI contract (read first)
+
+This epic consumes three of the ten frozen UI documents (`R-92`; subset fixed by `docs/PROJECTPLAN.md`
+§2.3). `RE11` maintains these references; `scripts/check-docs.sh` check 4 enforces them. Read them
+before plan mode: they decide what the shell does with every value this epic returns.
+
+| Document | What it governs | Used for here |
+|---|---|---|
+| `docs/ui/UI-DATA-MAP.md` | service op ↔ shell-state bindings; what the shell stores, what it must never write, and typed error → copy | the six observation/activation ops, the snapshot id and the page lease: what the shell reads and what it may never derive |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints, announcements | the `RT28` display check and the surfaces that show `tree_text` or the stale-page error |
+| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy, clamping | the `RT28` display-check surface size and the scroll policy for a page that exceeds it |
+
 ## Mission
 
 Deliver the observation plane: the frozen 18-name catalog first, then bounded AX capture, a byte-exact
@@ -109,27 +121,46 @@ Deliver in this order (id order; the order is load-bearing):
    until its fixture.
 4. **`RT20` — Observation renderer** (`RFR-7`). `ax07`, `ax08`, `ax09` green; output byte-compares;
    `windows.count >= 2` block; the negative-value trap is bug-compatible.
+   *UI:* `docs/ui/UI-DATA-MAP.md` — the rendered page is the `tree_text` the shell displays; the shell
+   never rewrites or re-renders it.
 5. **`RT21` — Snapshot store and pinning** (`RFR-7`). `ax11`, `ax13` green; no entry TTL; `publish`
    mints a UUID and clears the lease; `invalidate` clears a matching target; nothing on disk.
+   *UI:* `docs/ui/UI-DATA-MAP.md` — the snapshot id is shell-held state passed back into later ops; the
+   shell never mints, persists or rewrites it.
 6. **`RT22` — Page lease and paging** (`RFR-7`). `ax14`, `ax17` green; `ax15` authored and flipped only
    with its fixture; `ax16` unverified until `U-24`; expiry zeroes the lease; `offset > 0` needs a
    snapshot id.
+   *UI:* `docs/ui/UI-DATA-MAP.md` — lease age and expiry are the shell's stale-page state; the shell
+   reads them and never extends a lease itself.
 7. **`RT23` — Binding refusal before input** (`RFR-7`). A foreign id and an expired lease are refused
    before any delivery call (spy proves zero calls); the 120-byte error is byte-exact; one API for
    `RE4`.
+   *UI:* `docs/ui/UI-DATA-MAP.md` — a foreign id or an expired lease reaches the shell as a typed
+   failure; the shell shows the recovery and never bypasses the refusal.
 8. **`RT24` — Window inspection tools** (`RFR-5`). `sch03`, `res04` green, `sch02` unverified; scope
    precedence, sub-1×1 and non-layer-0 filtering, area-desc/name sort; `stale_window` string; no
    implicit launch.
+   *UI:* `docs/ui/UI-DATA-MAP.md` — the window list feeds the window picker; order and filtering are the
+   service's, never the shell's.
 9. **`RT25` — App lifecycle tools** (`RFR-9`). `sch04`, `sch07` green; launch never raises,
    `activates=false`, ≤2 s; `activate_window` re-reads the front pid; `in19` only with `U-35`.
+   *UI:* `docs/ui/UI-DATA-MAP.md` — `launch_app` and `activate_window` bind to the lifecycle controls;
+   the shell reports the result and never re-targets.
 10. **`RT26` — `get_app_state`** (`RFR-7`). `sch05`, `ax19`, `res05` green except `U-16`; the pinned
     gate order; 10 s cap; ≤3 extra windows; `mode=image` per `U-25`; permission recovery record.
+    *UI:* `docs/ui/UI-DATA-MAP.md` — the result fields are shell-read state; a field no fixture proves
+    stays unverified and is not surfaced as copy.
 11. **`RT27` — `get_window_state` and Chromium classification** (`RFR-7`). `sch06`, `ax10` green; the
     guard rejects exactly `include_screenshot == Some(false) && include_text != Some(true)`; three
     local error strings; priming only on the snapshot path.
+    *UI:* `docs/ui/UI-DATA-MAP.md` — the three local errors reach the shell as typed failures; the shell
+    does not branch on the Chromium flags.
 12. **`RT28` — Observation conformance suite** (`RFR-7`). Every `ax01`–`ax19` fixture and test, the
     six `U-20`–`U-25` fixtures, the 4,000-node scaling case, lease expiry, stale binding, page
     failures; the shell displays a rendered tree and the stale-page error without interpreting either.
+    *UI:* `docs/ui/UI-BEHAVIOUR.md` and `docs/ui/UI-GEOMETRY.md` — the display check renders `tree_text`
+    and the stale-page error with the frozen focus/announcement behaviour and at the frozen surface
+    geometry and scroll policy.
 
 **Epic exit** (`PROJECTPLAN.md` §3 Phase 2 Exit, restated in the sheet §11): `ax01`–`ax19` green in the
 default run; `U-20`–`U-25` closed by fixtures or the phase blocked; the 4,000-node case truncates at the

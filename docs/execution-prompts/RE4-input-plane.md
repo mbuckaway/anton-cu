@@ -30,6 +30,24 @@ Read these before planning. Cite the section you used in the PR body.
 (verified 2026-12-11). If either file appears before you start, read it first and treat it as binding.
 The rules below are the current authority. Do not create either file.
 
+### UI contract (read first)
+
+RE4 implements none of the shell, but two of the ten frozen UI build-contract documents fix the
+boundary the input plane must respect. Read both before planning and cite the section you used in the
+PR body.
+
+- `docs/ui/UI-DATA-MAP.md` — which service message feeds each control, what the shell stores, how a
+  typed `error_code` becomes copy (§6), and the shell/service boundary in §7 (no `AXUIElement`,
+  `AXIsProcessTrusted`, `CGEventPost`, `CGDirectDisplay`, `SCStream` or `NSXPCConnection` in the
+  shell).
+- `docs/ui/UI-BEHAVIOUR.md` — focus order, key equivalents, VoiceOver labels and announcements, and
+  pointer/drag rules; §4 forbids a global chord or event tap, and §7 limits drag to the HUD grip and
+  the preview title bar and gives the shell no right-click menu.
+
+RE11 owns these blocks and `scripts/check-docs.sh` check 4 enforces them (`RT117` writes the blocks,
+`RT118` adds the check). Do not add, rename or remove a UI document; the subset and change process
+are `docs/PROJECTPLAN.md` §2.3.
+
 1. `${HOME}/.agents/rules/global-hard-rules.md` — no hallucination, never defer work, no AI
    attribution in commits or PRs.
 2. `${HOME}/.agents/rules/coding-guidelines.md` — lean TDD, the single 90% gate, the four test
@@ -124,12 +142,18 @@ acceptance below as the means of proof.
    typed failure and never a global post; the cursor never moves in the integration trace; the
    `ENTRY: RE4` proof (harmless post observed, no-grant refusal recorded) is committed. Also fix the
    `tcc-integration` filter (`config-writer`) — see Validation gate.
+   UI contract: `docs/ui/UI-DATA-MAP.md` §7 (the shell carries no `CGEventPost`) and
+   `docs/ui/UI-BEHAVIOUR.md` §4 (no global chord or event tap) — pid-scoped posting is the only
+   delivery path, and no global input path is added.
 2. **RT36 — Input preflight [PORT] — `RFR-9`.** Build `crates/cu-core/src/input/preflight.rs`
    (`bad args` collapse, AX/permission gate with `PermissionRecovery`, `prepareExplicitActionWindow`)
    and `crates/cu-core/src/input/pending_writes.rs` (tags 0–4, scope with launch date, `format ==
    "text"` continuation, `isReplay` clear asymmetry). Acceptance: `in02_decode_and_gate` and
    `in20_pending_editor_ladder` red first and green; a relaunched app starts clean; continuation
    requires an `edit` with `format == "text"`; every caller returns the preflight failure verbatim.
+   UI contract: `docs/ui/UI-DATA-MAP.md` §6 — the `desktop_access_denied` and `approval_required`
+   `error_code`s the preflight returns are rendered by the shell as copy; the service returns them
+   verbatim and never decides a permission for the UI.
 3. **RT37 — `click` [PORT] — `RFR-9`.** Build channel validation before input, the auto route order,
    explicit-channel bypass, indexed AX press, anchor/burst validation, delivery, verification and the
    no-auto-repeat rule (`crates/cu-core/src/input/click.rs`, `crates/cu-macos/src/input/click_deliver.rs`,
@@ -150,6 +174,8 @@ acceptance below as the means of proof.
    `sch10_press_key` and `in06_key_tokenisation_and_routing` red first and green; background is the
    default and `activate:true` is the only raise path; `input/key-batch-timing.json` (`U-30`) is
    required before the timing row flips.
+   UI contract: `docs/ui/UI-BEHAVIOUR.md` §4 — panel chords are local and never global; `press_key`
+   routing adds no `RegisterEventHotKey` and no event tap.
 6. **RT40 — `scroll` [PORT] — `RFR-9`.** Build the `<0.002` occlusion test, the park/focus/resolve
    path, the 0.8 s sleep, scroll, lease release and unpark-on-error, plus the pinned worker errors
    (`crates/cu-core/src/input/scroll.rs`). Acceptance: `sch11_scroll` and
@@ -181,6 +207,8 @@ acceptance below as the means of proof.
     (`crates/cu-core/src/input/drag.rs`, `crates/cu-macos/src/input/drag_deliver.rs`). Acceptance:
     `sch15_drag` and `in15_drag_titlebar_gate` red first and green; the synthetic path is
     fixture-gated by `input/drag-synthetic.json` (`U-33`); a failed move never reports success.
+    UI contract: `docs/ui/UI-BEHAVIOUR.md` §7 — drag exists only on the HUD grip and the preview
+    title bar; the tool's title-bar gate follows the same "title bar, not the whole window" rule.
 11. **RT45 — `drag_paths` [PORT] — `RFR-9`.** Build full preflight, 2.0 s anchor freshness, the
     default-on cursor guard with 0.1 s re-sampling, front-gated activation, per-stroke limits and
     non-rollback mid-batch abort (`crates/cu-core/src/input/drag_paths.rs`). Acceptance:
@@ -193,6 +221,8 @@ acceptance below as the means of proof.
     Acceptance: `in21_context_menu_recovery` red first and green; the tap predicates (type `0x15`,
     field `0x40 = 0xf102`, field `0x49 = pid`, field `0x47` non-zero) are exact; a cursor move ≥1.0 pt
     or a button press aborts.
+    UI contract: `docs/ui/UI-BEHAVIOUR.md` §7 — the shell has no right-click menu and the only context
+    menu is the system text menu; recovery targets app menus and adds no shell context menu.
 13. **RT47 — Burst context [PORT] — `RFR-9`.** Build the decision ladder, tag set 0–8, invalidation
     mask, reuse refresh and `ANTON_CU_BURST_CONTEXT_MS` default 2000 ms
     (`crates/cu-core/src/input/burst.rs`). Acceptance: `in22_burst_decision_ladder` and

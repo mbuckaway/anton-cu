@@ -89,6 +89,25 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
     (`PARITY.md` Findings `F-7`, Gap 2); the oracle for this epic is the frozen UI registry plus the
     mockups and the TCC runbook. Do not claim a source-side test and do not invent one.
 
+### UI contract (read first)
+
+Read these before the first edit. The ten documents below are the frozen UI build contract. RE6 is the
+UI implementation epic and reads all ten; each mission task below names the ones that govern its
+state, copy or geometry. RE11 and `scripts/check-docs.sh` check 4 enforce these references.
+
+| Document | Purpose |
+|---|---|
+| `docs/ui/README.md` | index and authority order, document map, naming rules and security posture |
+| `docs/ui/UI-INVENTORY.md` | every control's id, role, states, visibility and copy key; generated, never hand-edited |
+| `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores, and what it must never write |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements |
+| `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the icon map and motion |
+| `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules |
+| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height and scroll policy |
+| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, plurals, XLIFF and the English-only posture |
+| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items |
+| `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row |
+
 ## Mission
 
 **Outcome.** A user opens the panel from the menu-bar status item, sees the dashboard, reaches every
@@ -104,23 +123,41 @@ lines with no tool or observation logic.
    `R-80`, `R-82`, `R-90`, `R-93`). Acceptance: click toggles the panel with no dropdown; a fake service
    drives status; reconnects use bounded backoff; no tool logic and no service-state write; the line
    budget holds.
+
+   **UI contract:** `docs/ui/UI-BEHAVIOUR.md` (panel focus and keyboard behaviour);
+   `docs/ui/UI-PLATFORM-SEAM.md` (the status item is macOS-only).
 2. **`RT60` — Route registry and frozen identity** (`ui01`–`ui11` identity,
    `ui11_route_stack_heights`; `R-80`, `R-81`, `R-87`, `R-92`). Acceptance: every frozen id is an
    accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
    (`F-1`); the registry is generated, never hand-edited; the identity tests pass; the `U-46` fixture
    records the case names and heights.
+
+   **UI contract:** `docs/ui/UI-INVENTORY.md` (frozen ids, roles and copy keys);
+   `docs/ui/UI-GEOMETRY.md` (per-route height); `docs/ui/UI-LOCALISATION.md` (copy-key and plural rules).
 3. **`RT61` — Dashboard route** (`ui01_panel_dashboard`; `R-83`). Acceptance: twenty-six frozen controls;
    the security line renders the loopback/no-cloud copy; `status.get` is requested on open and after an
    action, never while hidden.
+
+   **UI contract:** `docs/ui/UI-DATA-MAP.md` (`status.get` and the shell-never-writes rule);
+   `docs/ui/UI-DESIGN-SYSTEM.md` (dashboard tokens and icons).
 4. **`RT62` — Computer apps route** (`ui02_computer_apps`, `ui12_desktop_access_toggle`; `R-84`,
    `R-73`, `R-94`). Acceptance: the toggle reflects the service truth and renders a typed write error;
    the shell never decides a permission; no unregistered id.
+
+   **UI contract:** `docs/ui/UI-DATA-MAP.md` (`desktop_access.set` binding);
+   `docs/ui/UI-GAP-REGISTER.md` (the Computer apps route-root and permission-row decisions).
 5. **`RT63` — Onboarding route** (`ui03_permissions_onboarding`, `ui13_permission_guidance` — shell
    half; `R-72`, `R-82`). Acceptance: the two steps complete; the 0.5 s/240 s waiter is rendered, not
    reimplemented; the guide returns to its origin.
+
+   **UI contract:** `docs/ui/UI-BEHAVIOUR.md` (focus and VoiceOver for the card);
+   `docs/ui/UI-COPY-DECK.md` (permission copy); `docs/ui/UI-GEOMETRY.md` (card size).
 6. **`RT64` — Agent connections route** (`ui05_agent_connections`; `R-74`, `R-86`). Acceptance: the
    copied block matches the shipped front-end invocation; the connect switch is copy-only and never
    writes config (Q12, amended by RD-15: the Dashboard `Use Safari MCP` toggle is the only writer).
+
+   **UI contract:** `docs/ui/UI-INVENTORY.md` (agent rows and ids); `docs/ui/UI-COPY-DECK.md`
+   (copied block and labels); `docs/ui/UI-DATA-MAP.md` (copy-only, never writes config).
 7. **`RT65` — Browser bridge route, presentation only** (`ui04_browser_bridge_presentation_only`;
    `R-85`). Acceptance: 19 route-04 controls, including the display-only Safari setup card
    (`safari-support`, `safari-setup-steps`, `copy-safari-setup`) that points at Apple's
@@ -128,46 +165,86 @@ lines with no tool or observation logic.
    **Allow remote automation and external agents**, the `--mcp` client entry, then quit Safari fully
    with Cmd+Q and reopen it once after enabling); a static test proves no install, poll,
    WebSocket or network call; the status source is a local file if one exists, else `not-installed`.
+
+   **UI contract:** `docs/ui/UI-INVENTORY.md` (19 route-04 controls); `docs/ui/UI-COPY-DECK.md`
+   (Safari setup card copy); `docs/ui/UI-GAP-REGISTER.md` (the route-entry, security-line and
+   update-id decisions).
 8. **`RT66` — Proposal routes** (`ui08_settings_updates`, `ui09_security_local_only`; `R-89`).
    Acceptance: the six update states render; the security screen is read-only and cites no live network
    state; route 09 is reachable.
+
+   **UI contract:** `docs/ui/UI-DATA-MAP.md` (`update.check` and status bindings);
+   `docs/ui/UI-COPY-DECK.md` (the six update states).
 9. **`RT67` — Operation preview route** (`ui07_operation_preview`; `R-88`, `R-46`). Acceptance: a
    missing frame renders `unavailable`, not a stale image; retry issues one request and does not poll.
+
+   **UI contract:** `docs/ui/UI-GEOMETRY.md` (preview size and clamping);
+   `docs/ui/UI-DATA-MAP.md` (`preview.get`); `docs/ui/UI-DESIGN-SYSTEM.md` (preview materials).
 10. **`RT68` — Shell snapshot suite and contract gates** (`ui01`–`ui09` snapshots including
     `ui06_recording_hud_route`, drift, line budget, static scan; `R-91`, `R-92`). Acceptance: nine
     snapshots green on the macOS runner; a changed id fails both the snapshot and the registry check; the
     line budget fails above 3,000; a static check finds no tool or observation logic.
+
+    **UI contract:** `docs/ui/UI-INVENTORY.md` (id set); `docs/ui/UI-BEHAVIOUR.md` (a11y assertions);
+    `docs/ui/UI-DESIGN-SYSTEM.md` (snapshot structure); `docs/ui/UI-LOCALISATION.md` (copy-key drift).
 11. **`RT107` — Agent registry, detection and ownership resolution** (`agentconfig::detect_and_resolve`;
     `R-116`). Port the source's three detection signals (Claude Code, Codex, Gemini) and add Kimi Code
     as a fourth. Acceptance: the three ported signals still detect their hosts; an absent host is
     skipped; a differing user entry is `conflict` and never rewritten.
+
+    **UI contract:** `docs/ui/UI-DATA-MAP.md` (detected-agent state);
+    `docs/ui/UI-INVENTORY.md` (the agent rows and ids).
 12. **`RT108` — Claude Code adapter** (`agentconfig::claude_code`; `R-117`, `R-118`). Acceptance:
     `claude mcp add --scope user safari-mcp -- /usr/bin/safaridriver --mcp`; remove only when `get`
     matches what Anton-CU wrote.
+
+    **UI contract:** `docs/ui/UI-DATA-MAP.md` (toggle state); `docs/ui/UI-COPY-DECK.md`
+    (conflict and refusal copy).
 13. **`RT109` — Codex adapter** (`agentconfig::codex`; `R-117`, `R-118`). Acceptance: `toml_edit` keeps
     unrelated content; `enabled = false` is the soft off.
+
+    **UI contract:** `docs/ui/UI-DATA-MAP.md` (toggle state); `docs/ui/UI-COPY-DECK.md` (soft-off copy).
 14. **`RT110` — Gemini adapter** (`agentconfig::gemini`; `R-117`, `R-118`). Acceptance: JSONC comments
     preserved; no `type` field; an untrusted folder is refused with no partial write.
+
+    **UI contract:** `docs/ui/UI-DATA-MAP.md` (toggle state); `docs/ui/UI-COPY-DECK.md`
+    (untrusted-folder refusal).
 15. **`RT111` — Dashboard toggle, admin surface and status line** (`mcp.safari.get`/`set`, the two
     `ui01` ids; `R-116`, `R-119`). Acceptance: off by default; off writes nothing; the status names both
     Safari pane labels.
+
+    **UI contract:** `docs/ui/UI-INVENTORY.md` (the two `ui01` ids);
+    `docs/ui/UI-DATA-MAP.md` (`mcp.safari.get`/`set`); `docs/ui/UI-COPY-DECK.md` (status line).
 16. **`RT112` — Journal, rollback, conflict and Q12 acceptance** (`agentconfig::journal_rollback_conflict`;
     `R-118`, `R-119`). Acceptance: a read-back mismatch rolls back; a conflict leaves the user file
     untouched; the journal is 0600 with no secrets.
+
+    **UI contract:** `docs/ui/UI-COPY-DECK.md` (conflict diff and refusal);
+    `docs/ui/UI-GAP-REGISTER.md` (the conflict-diff display decision, `RC-02`).
 17. **`RT113` — Safari automation probe** (`safari_automation::probe`, `mcp.safari.check`,
     the two `ui01` automation ids; `R-120`). Acceptance: a missing plist renders `Not verified`, never
     "off"; a timeout renders `Unknown`, never `Disabled` (a running Safari can accept the request and
     stall ~30 s); the probe deletes the session, always terminates the driver and never runs
     `safaridriver --enable`; the status is independent of the toggle.
+
+    **UI contract:** `docs/ui/UI-DATA-MAP.md` (`mcp.safari.check`);
+    `docs/ui/UI-COPY-DECK.md` (the five status strings).
 18. **`RT114` — Kimi Code adapter** (`agentconfig::kimi_code`, `agent-kimi` / `toggle-agent-kimi`;
     `R-117`, `R-74`). Acceptance: only `$KIMI_CODE_HOME/mcp.json` or `~/.kimi-code/mcp.json` is written;
     the merge emits no `type`/`transport` and preserves every sibling server; an unparsable or untrusted
     file is refused with no partial write; the UI says to start a new Kimi session.
+
+    **UI contract:** `docs/ui/UI-DATA-MAP.md` (Kimi Code row state);
+    `docs/ui/UI-COPY-DECK.md` (new-session instruction).
 19. **`RT115` — Safari automation write and Restart dialog** (`webdriver::write_and_restart_state`,
     `mcp.safari.enable`, the four `ui01` dialog ids; `R-119`, `R-121`). Acceptance: a missing Full Disk
     Access grant refuses with `webdriver_plist_denied` and no partial write; the write is backed up,
     atomic, read back and rolled back on mismatch; a running Safari gets the dialog (Later / Check Again
     / Open Safari) instead of a probe; Anton-CU never quits Safari itself.
+
+    **UI contract:** `docs/ui/UI-COPY-DECK.md` (dialog buttons);
+    `docs/ui/UI-BEHAVIOUR.md` (dialog focus); `docs/ui/UI-PLATFORM-SEAM.md` (Full Disk Access is
+    macOS-only).
 
 **Epic exit.** Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6): nine route snapshot tests green; every
 frozen test id an accessibility identifier; one accessory app with one status item, no Dock icon, no
@@ -177,7 +254,8 @@ closed by `RT60`/`RT68`; the `Use Safari MCP` toggle is off by default, writes o
 through the adapters, refuses conflicts with a diff, and never overwrites a user entry (`RT107`–`RT115`);
 the toggle also writes the Safari plist under Full Disk Access and asks for a restart (`RT115`);
 the `Safari automation` line reports the five states from a user-initiated probe and never shows a
-missing value as off (`RT113`).
+missing value as off (`RT113`). RE11's `scripts/check-docs.sh` check 4 verifies that this prompt cites
+all ten `docs/ui/` contract documents and fails on a removed or unknown reference.
 
 **Entry condition.** Phase 5 Exit has passed and `Gate success` is green on `main`; `apps/AntonCU`
 exists from RE1 and builds for `arm64-apple-macos14.0`; `docs/spikes/02-ui-shell-boundary.md` is PASS;

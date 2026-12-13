@@ -7,7 +7,7 @@
 | Ports | macOS 14+ arm64 first. Windows and Linux later behind the same `cu-core` traits; their platform crates are owned by other agents. |
 | Region | One local machine. No region, no cloud, no server. |
 
-**Companion documents.** `docs/source-inventory.md` — the fact base. `docs/ANTON-CU-DESIGN-AND-FLOW.md` — the target design narrative. `docs/DESIGN.md` — the how. `docs/ui/README.md` — the UI build contract (control inventory, data map, design system, behaviour, copy deck, geometry, localisation, gap register), with `docs/runbooks/mockups-to-mac-app.md` for the path from a frozen mockup set to a signed Mac app. `mockups/README.md` — UI routes, states and test ids.
+**Companion documents.** `docs/source-inventory.md` — the fact base. `docs/ANTON-CU-DESIGN-AND-FLOW.md` — the target design narrative. `docs/DESIGN.md` — the how. `docs/ui/README.md` — the UI build contract index; its set is `UI-INVENTORY.md` (controls), `UI-DATA-MAP.md` (service bindings), `UI-BEHAVIOUR.md` (focus/VoiceOver), `UI-DESIGN-SYSTEM.md` (tokens/icons/motion), `UI-COPY-DECK.md` (copy), `UI-GEOMETRY.md` (measured geometry), `UI-LOCALISATION.md` (string catalog), `UI-GAP-REGISTER.md` (decisions and residuals) and `UI-PLATFORM-SEAM.md` (portable vs macOS-only surface). `docs/runbooks/mockups-to-mac-app.md` is the path from a frozen mockup set to a signed Mac app. `mockups/README.md` — UI routes, states and test ids.
 
 **Precedence.** For observed source behaviour, `docs/source-inventory.md` wins. For target design, this document wins. For implementation detail, `docs/DESIGN.md` wins. Inside this document, the RD register in §1.1 wins over prose.
 
@@ -191,6 +191,23 @@ The nine UI surfaces (six panel routes and three floating surfaces) and their fr
 | 09 | `09-security-local-only` | Read-only local-only posture: permissions, no telemetry, no TCP or loopback listener, bridge excluded (RD-10) | `status.get` |
 
 Routes 08 and 09 are Anton-CU additions, not recovered UI (`mockups/README.md:61-66`). Route case names and heights are not recovered (`docs/source-inventory.md:698`); the shell owns layout and Q7 records the resolution, with the measured heights frozen in [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md). The onboarding card, HUD and preview are floating surfaces, not entries in the route stack. The presentation contract is `mockups/src/screens/control-spec.json` (schema 2), generated into `docs/ui-control-registry.json` and [`docs/ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md); its test ids become accessibility identifiers. A Swift line-count gate enforces RD-3.
+
+The shell renders from the UI build contract, one document per concern:
+
+| Concern | Document |
+|---|---|
+| Control inventory, roles, states, ids | [`docs/ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) |
+| Service op / shell-state bindings | [`docs/ui/UI-DATA-MAP.md`](ui/UI-DATA-MAP.md) |
+| Focus, keyboard, VoiceOver | [`docs/ui/UI-BEHAVIOUR.md`](ui/UI-BEHAVIOUR.md) |
+| Tokens, icons, materials, motion | [`docs/ui/UI-DESIGN-SYSTEM.md`](ui/UI-DESIGN-SYSTEM.md) |
+| Copy and error text | [`docs/ui/UI-COPY-DECK.md`](ui/UI-COPY-DECK.md) |
+| Panel/HUD/preview geometry | [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md) |
+| String catalog and localisation | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
+| Closed UI decisions and residuals | [`docs/ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) |
+| Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
+| Index and change process | [`docs/ui/README.md`](ui/README.md) |
+
+`docs/ui/README.md` lists the same set; the cross-doc conformance epic RE11 keeps the references current and `scripts/check-docs.sh` check 4 enforces them.
 
 Figure: `docs/diagrams/08-panel-routes.mmd`.
 

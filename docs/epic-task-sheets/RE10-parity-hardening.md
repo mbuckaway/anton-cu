@@ -70,6 +70,21 @@ and the 1.0 cutover record describes only shipped facts.
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+RE10's UI/update audit (RT103) reads these six documents; each is the authority for the clause named.
+
+- `docs/ui/UI-INVENTORY.md` — controls, roles, states and frozen ids; the registry RT103 audits against.
+- `docs/ui/UI-GEOMETRY.md` — panel/HUD/preview geometry and route heights; the measurements `U-46` asserts.
+- `docs/ui/UI-DATA-MAP.md` — service operation ↔ shell state mapping; what the shell derives from each op.
+- `docs/ui/UI-BEHAVIOUR.md` — focus, keyboard and VoiceOver behaviour; the interaction contract the audit preserves.
+- `docs/ui/UI-COPY-DECK.md` — user-visible copy and error strings; the text the audit may not silently change.
+- `docs/ui/UI-GAP-REGISTER.md` — open UI decisions and residuals; where a residual audit finding is recorded.
+
+RE11 owns these documents and adds `scripts/check-docs.sh` check 4, which enforces that every epic
+cites its relevant UI docs; at this revision the script runs checks 1–5, so the PR reviewer verifies
+this list until check 4 lands.
+
 **Entry conditions (all must be true).**
 
 1. Phases 1–9 Exit gates pass (`docs/PROJECTPLAN.md` §3); `Gate success` is green on `main` and
@@ -336,6 +351,12 @@ owned by RT77–RT80).
 pending-upgrade and recovery-journal schemas) from `fixtures/kimicu-0.7.6/update/state-schemas.json`;
 confirm `U-49` stays retired under `RD-14`/D-21 and that the `ui12` test proves the 0600 mode and the
 enabled/disabled semantics.
+
+**UI audit inputs (cite these, never reconstruct from memory).** `docs/ui/UI-INVENTORY.md` for the
+controls, roles, states and ids; `docs/ui/UI-GEOMETRY.md` for panel/HUD/preview geometry and route
+heights; `docs/ui/UI-DATA-MAP.md` for the service-op ↔ shell-state mapping; `docs/ui/UI-BEHAVIOUR.md`
+for focus, keyboard and VoiceOver behaviour; `docs/ui/UI-COPY-DECK.md` for copy and error strings;
+`docs/ui/UI-GAP-REGISTER.md` for the UI decisions and residuals this audit must close or record.
 
 **Dev-steps.**
 

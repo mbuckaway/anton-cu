@@ -109,6 +109,20 @@ report, not a gap you fill.
     `docs/spikes/07-signing-notarization.md` (mechanism PASS, credentials BLOCKING) and
     `docs/spikes/00-README.md`.
 
+### UI contract (read first)
+
+`docs/PROJECTPLAN.md` §2.3 assigns RE9 these four UI documents; they are the frozen contract for the
+update surface, and `RE11` + `scripts/check-docs.sh` check 4 keep the reference current.
+
+- `docs/ui/UI-DATA-MAP.md` — `update.check` / `update.prepare` bindings, the shell's update presentation
+  state, and typed `error_code` → copy (§3.8, §4, §6).
+- `docs/ui/UI-BEHAVIOUR.md` — route 08 focus order, the one multi-state `settings-check-updates` action,
+  and the `update-state` VoiceOver label and values (§3.8, §4.1, §6.2–§6.3).
+- `docs/ui/UI-GEOMETRY.md` — route 08's fixed 560 × 714 panel (634 body, exact fit, no scrollbar)
+  (§3.1, §7).
+- `docs/ui/UI-COPY-DECK.md` — the six `state.update.*` strings, the blocked-recording and
+  blocked-operation sentences, and the three `settings.check-updates` labels (§4.2).
+
 ## Mission
 
 Deliver ten tasks in order, on `topic/re9-distribution-update`, with the proof each names. Every
@@ -149,6 +163,8 @@ entry cites `RFR-12`; no task changes another epic's scope.
    Acceptance: `up01`, `up02`, `up03` red first and green; a signature mismatch aborts typed; no
    request carries user/machine data; `up04` fixture-gated (`U-48`); `up05` and `up06` red first and
    green.
+   *UI contract:* the `update.check` / `update.prepare` bindings and the resulting `state.update.*`
+   copy are fixed by `docs/ui/UI-DATA-MAP.md` §3.8, §6 and `docs/ui/UI-COPY-DECK.md` §4.2.
 8. **`RT94` — Update apply [PORT].** The short-lived `anton-cu update` helper: stop the agent, swap
    the bundle, restart (with `launchctl bootstrap` fallback), verify health, retain the previous
    bundle until one healthy session, roll back on failure. Acceptance: a forced failure restores
@@ -159,6 +175,10 @@ entry cites `RFR-12`; no task changes another epic's scope.
    `anton-cu.settings-updates.update-state`; a live recording or in-flight operation blocks apply
    and the UI says so. Acceptance: `up07` and `up10` red first and green; a live recording blocks;
    a completed operation does not; no poll while idle.
+   *UI contract:* the six state strings and blocked sentences are fixed by
+   `docs/ui/UI-COPY-DECK.md` §4.2, the focus order and `update-state` VoiceOver label by
+   `docs/ui/UI-BEHAVIOUR.md` §3.8, §4.1, §6.2, the op bindings by `docs/ui/UI-DATA-MAP.md` §3.8, and
+   route 08 at 560 × 714 by `docs/ui/UI-GEOMETRY.md` §7.
 10. **`RT96` — Release runbooks [DOC].** Refresh the four runbooks and the release checklist; each
     states Status, Decides, Applies-to, Companions and the machine-backed pins; the manual fallback
     runs the same script with owner approval; the checklist matches the workflow one-for-one.

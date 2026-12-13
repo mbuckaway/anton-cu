@@ -70,6 +70,20 @@ UDS wire, or the `Gate success` required-context list.
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+`docs/PROJECTPLAN.md` §2.3 assigns RE9 the four UI documents below. They are read, not restated, and
+this block names no other UI document. `RE11` adds `scripts/check-docs.sh` check 4, which asserts that
+each epic's reference block names only canonical UI documents and that every canonical document is
+referenced from the plan and the UI epics; at this revision the gate still runs five checks.
+
+| UI document | What it governs for RE9 |
+|---|---|
+| `docs/ui/UI-DATA-MAP.md` | `update.check` / `update.prepare` bindings, the shell's update presentation state, and typed `error_code` → copy (§3.8, §4, §6). |
+| `docs/ui/UI-BEHAVIOUR.md` | Route 08 focus order, the single `settings-check-updates` multi-state action, and the `update-state` VoiceOver label and values (§3.8, §4.1, §6.2–§6.3). |
+| `docs/ui/UI-GEOMETRY.md` | Route 08's fixed 560 × 714 panel (634 body, exact fit, no scrollbar) (§3.1, §7). |
+| `docs/ui/UI-COPY-DECK.md` | The six `state.update.*` strings, the blocked-recording and blocked-operation sentences, and the three `settings.check-updates` labels (§4.2). |
+
 **Entry conditions — all must be true before RT87 starts.**
 
 1. Phase 7 Exit and Phase 8 Exit pass (`docs/PROJECTPLAN.md` §3 Phase 7, Phase 8). RE9 consumes

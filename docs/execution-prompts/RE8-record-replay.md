@@ -117,6 +117,27 @@ It is also the last user-facing plane before distribution (`RE9`), so every row 
 16. This epic's sheet: `docs/epic-task-sheets/RE8-record-replay.md` (§3 task blocks, §7 gate, §12
     OPEN/BLOCKING).
 
+### UI contract (read first)
+
+RE8 renders the recording HUD, so these five of the ten frozen UI documents (`PROJECTPLAN.md` §2.3)
+bind the shell side of this epic. Read them before `RT85`, and cite the ones a task consumes in the
+PR body:
+
+- `docs/ui/UI-DATA-MAP.md` — the service op ↔ shell-state bindings for the HUD: `recording.status`,
+  the shell-local timer and HUD position, the Stop/Discard ops, and the deliberate absence of a start
+  control.
+- `docs/ui/UI-BEHAVIOUR.md` — the HUD's focus order, the grip's arrow-key move, the non-activating
+  behaviour, the VoiceOver announcement and the discard-confirmation key guard.
+- `docs/ui/UI-GEOMETRY.md` — the HUD's measured 319 × 42 size, bottom-centre placement, drag and
+  display clamping, and the 30-minute timer rule.
+- `docs/ui/UI-COPY-DECK.md` — every recording, consent, timer and discard string with its stable copy
+  key.
+- `docs/ui/UI-GAP-REGISTER.md` — `G-12`: the HUD and recording-start are host-owned chrome, so no
+  `start-recording` id is added.
+
+`scripts/check-docs.sh` check 4 verifies this block; a missing, empty or non-canonical reference fails
+the docs gate.
+
 ---
 
 ## Mission
@@ -134,6 +155,8 @@ prompt. No event leaves the machine.
 1. `RT75` — Recording consent and admin lifecycle. Trace `RFR-10` (`rec16_service_consent`).
    Acceptance: consent required; tool-tier refusal; second start refused; four ops app-identity
    only; `recording.status` from service state.
+   UI contract: `docs/ui/UI-DATA-MAP.md` §2 and §3.6 bind `recording.status` to the HUD and keep
+   `recording.start` host-only; `docs/ui/UI-COPY-DECK.md` §5.6 owns the consent and recording strings.
 2. `RT76` — Capture sources. Trace `RFR-10` (`rec01_event_tap_recorder`,
    `rec02_ax_observer_and_tree_diff`). Acceptance: tap + AX observer + window watcher + tree differ +
    selection reader + target resolver; recorder self-events dropped; browser source absent; bounds
@@ -156,14 +179,24 @@ prompt. No event leaves the machine.
 8. `RT82` — Session lifecycle. Trace `RFR-10` (`rec11_session_lock_and_recovery`). Acceptance:
    single live session; interrupted marked interrupted; discard requires `confirm:true`; shutdown
    finalises once.
+   UI contract: `docs/ui/UI-DATA-MAP.md` §3.6 maps Stop and Discard to `recording.stop` /
+   `recording.discard{confirm:true}`; `docs/ui/UI-BEHAVIOUR.md` §5.2 fixes the discard-confirmation
+   focus and key guard; `docs/ui/UI-COPY-DECK.md` §4.4 owns the confirmation copy.
 9. `RT83` — Recording limit. Trace `RFR-10` (`rec14_time_limit_1800`). Acceptance: 1800 s default
    from settings; monotonic clock; expiry fires once; user stop wins.
+   UI contract: `docs/ui/UI-DATA-MAP.md` §3.6 keeps the HUD timer shell-local (one tick per second
+   from the start time, never a per-tick `recording.status`); `docs/ui/UI-GEOMETRY.md` §6.1 records
+   the 30-minute limit and the HUD's hide-on-finalisation rule.
 10. `RT84` — Action journal. Trace `RFR-10` (`rec18_task_attribution`,
     `rec17_action_journal_filename`). Acceptance: `recording_task_id` binds the connection and its
     calls; mismatched session id dropped; cached receipt on repeat; `actions.jsonl` with caps.
 11. `RT85` — HUD. Trace `RFR-10` (`rec15_hud_controls`; route `ui06`). Acceptance: floating,
     draggable, non-activating pill; local timer; Stop and Discard with confirmation for the whole
     session; seven frozen test ids; no start control.
+    UI contract: `docs/ui/UI-DATA-MAP.md` §3.6 (bindings and shell state), `docs/ui/UI-BEHAVIOUR.md`
+    §3.6 and §5.2 (focus, keys, VoiceOver, discard confirmation), `docs/ui/UI-GEOMETRY.md` §6.1
+    (319 × 42, placement, clamping), `docs/ui/UI-COPY-DECK.md` §4.4 and §5.6 (state and HUD strings)
+    and `docs/ui/UI-GAP-REGISTER.md` `G-12` (host-owned chrome; no start control).
 12. `RT86` — MCP recording tools. Trace `RFR-4` (`mcp05_recording_tools_and_consent`). Acceptance:
     four exact tool names; `elicitation/create`; denied consent never starts; front-end stays a UDS
     client; no telemetry.

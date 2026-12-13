@@ -42,6 +42,18 @@
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+The relevance-scoped UI slice for RE7 is these five documents. They are the shell-facing contract that this epic's service state, TCC recovery and install lifecycle must preserve; RE7 writes no UI, so each is a boundary it must not contradict, not a deliverable.
+
+- `docs/ui/UI-DATA-MAP.md` — the service-message → control map, the one-launch-agent/socket/token transport row, the shell-owned state (`onboarding.completed`, per-route height, HUD and preview frames), and the rule that the shell never writes the service state directory.
+- `docs/ui/UI-BEHAVIOUR.md` — panel and status-item behaviour, the absence of a service-initiated open (the protocol has no push channel), the rendered 0.5 s/240 s permission waiter, and the destructive-action rules the uninstall discard path mirrors.
+- `docs/ui/UI-COPY-DECK.md` — the frozen permission-state and error sentences (`desktop_access_denied`; `webdriver_plist_denied` guide-only, no retry, no `sudo`); the service returns codes and the shell renders these keys.
+- `docs/ui/UI-GEOMETRY.md` — the frozen per-route heights and floating-surface frames, which are shell constants the service never writes or derives.
+- `docs/ui/UI-GAP-REGISTER.md` — the closed decisions RE7 depends on: `G-13` (the onboarding card auto-opens once per install, gated by `onboarding.completed`) and `G-05` (the onboarding Full Disk Access row is guide-only).
+
+RE11 adds check 4 to `scripts/check-docs.sh`, and check 4 enforces that each epic sheet and its paired execution prompt cite exactly their assigned `docs/ui/` set. Until that check lands, the script stops after its five existing checks and this list is the authoritative reference set for RE7.
+
 **Authority and gate conditions true before work starts.**
 
 1. **Phase 0 fixture gate.** `docs/spikes/` holds the `RT01`–`RT08` evidence records (the pending files numbered 10–17 in `PROJECTPLAN.md` §3 Phase 0), `fixtures/kimicu-0.7.6/manifest.json` is committed with a SHA-256 per file, and `scripts/fixtures-verify.sh` passes offline from a clean checkout. At this revision the records and manifest do not exist (`PROJECTPLAN.md` §7.4; `docs/spikes/00-README.md` §Scope and reconciliation notes). This is a `BLOCKING:` in §12.

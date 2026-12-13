@@ -105,6 +105,21 @@ detail. If you change one side, change both in the same PR.
     no `dist/`); `scripts/check-docs.sh` and `scripts/gen-ui-registry.mjs` (both exist and run in the
     gate); `docs/spikes/` holds records `00`–`07` only.
 
+### UI contract (read first)
+
+RE1 consumes three of the ten frozen `docs/ui/` build-contract documents (`R-92`;
+`docs/PROJECTPLAN.md` §2.3). They bind `RT15` only; read them before you write the plan-mode plan.
+
+| Document | One-line purpose |
+|---|---|
+| `docs/ui/README.md` | index and authority order, the document map, naming rules, the non-negotiable security posture, evidence labels and the change process for the contract |
+| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy and display clamping, backed by `docs/ui/ui-measurements.json` |
+| `docs/ui/UI-INVENTORY.md` | every control: id, role, kind, owner, origin, default, states, visibility, enablement, action and copy key; generated from the control spec, never hand-edited |
+
+`docs/runbooks/mockups-to-mac-app.md` is the process companion, not one of the ten; RE1 cites the
+three above and no more. RE11 keeps the reference graph current and `scripts/check-docs.sh` check 4
+enforces the references.
+
 ## Mission
 
 **Outcome.** A real shell connects to a real service over the real `ANTON-CU-UDS-1` socket on the
@@ -259,6 +274,8 @@ acceptance invokes the verifier it builds.
     spinner; the line budget holds.
     *Writer:* `tdd-swift-writer`. `OPEN: O-10`: the exact budget is 3,000 lines (RD-3 "about 3,000");
     keep total `.swift` lines ≤ 3000.
+    *UI contract:* control ids, roles and states → `docs/ui/UI-INVENTORY.md`; panel and status-card
+    geometry → `docs/ui/UI-GEOMETRY.md`; presentation-only posture → `docs/ui/README.md`.
 15. **`RT10` — merge gate** (`RFR-1`; `R-91`, `R-115`). `.github/workflows/ci.yml` with `lint`, `test`,
     `core-linux`, `swift`, `docs`, `ui-registry`, `gate` (`Gate success`), triggers verbatim
     (`pull_request`, `push: branches: [main]`, `workflow_dispatch`), no `paths:`, no

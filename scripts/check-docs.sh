@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # check-docs.sh — docs integrity gate (CI-AND-RELEASE.md §4.1 step 10).
 #
-# Five deterministic checks; the script stops at the first failure:
+# Six deterministic checks; the script stops at the first failure:
 #   1. every relative Markdown link in README.md, mockups/README.md and docs/**/*.md resolves
 #   2. docs/ui-control-registry.json and docs/ui/UI-INVENTORY.md match control-spec.json
 #   3. the product name and target env prefixes are consistent (no `Anton-cu` in Markdown,
 #      Mermaid sources or helper scripts; no KIMI_CU_* target keys)
-#   4. every cited RD/RFR/RE/RT id is defined exactly once in its owner document
-#   5. every defined id is cited somewhere outside its definition (no orphan ids)
+#   4. the ten UI design docs exist and are referenced from the plan and the UI epics
+#   5. every cited RD/RFR/RE/RT id is defined exactly once in its owner document
+#   6. every defined id is cited somewhere outside its definition (no orphan ids)
 #
 # Runs from anywhere; the repository root is resolved from this script's path.
 # Bash 3.2 compatible (macOS /bin/bash).
@@ -25,7 +26,7 @@ fail() {
 # Ids the plan names only as future/example names in change-control prose, never as
 # defined rows (an epic that does not exist yet, a task letter-suffix that was never
 # allocated). Every other RD/RFR/RE/RT citation must resolve to a definition.
-ALLOWED_IDS="RE11 RT16A RT42A RT57A RT96A"
+ALLOWED_IDS="RT16A RT42A RT57A RT96A"
 
 # --- 1. relative Markdown links -------------------------------------------------
 # Recursive over the documentation tree. `docs/re/` is excluded: it is the local-only,
@@ -93,7 +94,7 @@ printf 'check-docs: UI registry OK\n'
 # is the local-only provenance dump and keeps the source spellings.
 naming_bad=$(
   {
-    grep -RIn 'Anton-cu' README.md mockups/README.md docs \
+    grep -RIn 'Anton-cu' README.md STATUS.md TODO.md mockups/README.md docs \
       --include='*.md' --include='*.mmd' --exclude-dir=re || true
     grep -RIn 'Anton-cu' scripts --exclude='check-docs.sh' || true
   }
@@ -112,7 +113,58 @@ if [ -n "$env_bad" ]; then
 fi
 printf 'check-docs: naming OK (Anton-CU prose in docs, diagrams and scripts; ANTON_CU_* target keys)\n'
 
-# --- 4. frozen id integrity -----------------------------------------------------
+# --- 4. UI design-doc references -------------------------------------------------
+# The ten UI documents are the frozen build contract (R-92). Each must exist and be referenced
+# from the architecture, design, plan, RE6, RE11 and the UI README; every epic sheet and prompt
+# must carry a docs/ui/ reference block; no epic may name a non-canonical UI doc.
+UI_DOC_FILES=(README.md UI-INVENTORY.md UI-DATA-MAP.md UI-BEHAVIOUR.md UI-DESIGN-SYSTEM.md \
+              UI-COPY-DECK.md UI-GEOMETRY.md UI-LOCALISATION.md UI-GAP-REGISTER.md UI-PLATFORM-SEAM.md)
+[ "${#UI_DOC_FILES[@]}" -eq 10 ] || fail "UI doc list must be exactly ten files"
+
+ui_doc_missing=""
+for file in "${UI_DOC_FILES[@]}"; do
+  [ -f "docs/ui/${file}" ] || { ui_doc_missing="${ui_doc_missing}missing:${file} "; continue; }
+  if [ "$file" = "README.md" ]; then needle="ui/README.md"; else needle="${file}"; fi
+  for g in docs/ARCHITECTURE.md docs/DESIGN.md docs/PROJECTPLAN.md \
+           docs/epic-task-sheets/RE6-menu-bar-app.md \
+           docs/epic-task-sheets/RE11-ui-contract-conformance.md docs/ui/README.md; do
+    # README is the index; it is not required to cite itself, but the nine others are.
+    [ "$file" = "README.md" ] && [ "$g" = "docs/ui/README.md" ] && continue
+    grep -Fq "${needle}" "$g" || ui_doc_missing="${ui_doc_missing}${file}@${g} "
+  done
+  if ! grep -lF "${needle}" docs/epic-task-sheets/RE[0-9]*.md docs/execution-prompts/RE[0-9]*.md >/dev/null 2>&1; then
+    ui_doc_missing="${ui_doc_missing}${file}@epics "
+  fi
+done
+
+# Every epic sheet and prompt carries a docs/ui/ reference block.
+for f in docs/epic-task-sheets/RE[0-9]*.md docs/execution-prompts/RE[0-9]*.md; do
+  grep -Fq 'docs/ui/' "$f" || ui_doc_missing="${ui_doc_missing}${f}@no-block "
+done
+
+# No epic names a UI doc outside the canonical ten.
+unknown_tmp="$(mktemp)"
+for f in docs/epic-task-sheets/RE[0-9]*.md docs/execution-prompts/RE[0-9]*.md; do
+  while IFS= read -r name; do
+    ok=0
+    for canonical in "${UI_DOC_FILES[@]}"; do [ "$name" = "$canonical" ] && ok=1; done
+    [ "$ok" -eq 1 ] || printf '%s: unknown:%s\n' "$f" "$name" >> "$unknown_tmp"
+  done < <(grep -hoE 'docs/ui/[A-Za-z0-9._-]+\.md' "$f" 2>/dev/null | sed 's#docs/ui/##' | sort -u)
+done
+if [ -s "$unknown_tmp" ]; then
+  cat "$unknown_tmp" >&2
+  rm -f "$unknown_tmp"
+  fail "an epic names a non-canonical UI doc (see matches above)"
+fi
+rm -f "$unknown_tmp"
+
+if [ -n "$ui_doc_missing" ]; then
+  printf '%s\n' "$ui_doc_missing" >&2
+  fail "UI design docs are missing or unreferenced (see matches above)"
+fi
+printf 'check-docs: UI doc references OK (%d docs wired into the plan and epics)\n' "${#UI_DOC_FILES[@]}"
+
+# --- 5. frozen id integrity -----------------------------------------------------
 # Definitions (exactly one row each):
 #   RD-n   table row in ARCHITECTURE.md or PROJECTPLAN.md
 #   RFR-n  table row in PARITY.md

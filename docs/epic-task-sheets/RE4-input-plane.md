@@ -99,6 +99,23 @@ id is renumbered or aliased.
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+RE4 is service-side and implements none of the shell, but two of the ten frozen UI build-contract
+documents fix the boundary the input plane must respect and the states its results feed. Cite them in
+the PR body; do not restate them.
+
+| Document | What it governs for RE4 |
+|---|---|
+| `docs/ui/UI-DATA-MAP.md` | Which service message feeds each control and how a typed `error_code` becomes user-facing copy (§6); §7 fixes the shell/service boundary — the shell carries no `AXUIElement`, `AXIsProcessTrusted`, `CGEventPost`, `CGDirectDisplay`, `SCStream` or `NSXPCConnection` — which pid-scoped input must never cross. |
+| `docs/ui/UI-BEHAVIOUR.md` | Focus order, key equivalents, VoiceOver labels and announcements, and pointer/drag rules; §4 fixes the no-global-chord/no-event-tap rule and §7 fixes the two draggable surfaces and the "no right-click menu" rule that the input plane must not contradict. |
+
+RE11 owns this block and its enforcement: `RT117` writes the relevance-scoped blocks and `RT118` adds
+`scripts/check-docs.sh` check 4, which asserts that every epic sheet and execution prompt carries a
+UI-reference block naming only the ten canonical documents and fails on a missing or unknown document.
+The document set and the change process are `docs/PROJECTPLAN.md` §2.3; do not add, rename or remove
+a document here.
+
 Entry criteria — all must be true before RT35 starts.
 
 1. **Phase 0 record.** `docs/spikes/06-input-injection.md` exists with status `PASS` for

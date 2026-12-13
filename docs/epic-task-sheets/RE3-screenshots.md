@@ -55,6 +55,25 @@ RT29–RT34, and no existing id is renumbered.
 
 ## 2 Prerequisites & entry criteria
 
+### 2.1 UI contract references
+
+RE3 is a service-side epic: it produces the frames, attachments and preview state the shell renders.
+It cites three canonical UI documents (`docs/PROJECTPLAN.md` §2.3):
+
+- `docs/ui/UI-DATA-MAP.md` — which service op feeds which control, what the shell stores, what it must
+  never write, and how a typed error becomes copy; the `preview.get` states and the 1 Hz freshness rule
+  RT34 serves.
+- `docs/ui/UI-BEHAVIOUR.md` — focus order, key equivalents, non-activating panel behaviour, VoiceOver
+  labels/values/hints and announcements; the preview surface (`preview-close`, `preview-retry`,
+  `preview-state-*`) that RT34's frames feed.
+- `docs/ui/UI-GEOMETRY.md` — measured panel/HUD/preview/card geometry, per-route height, scroll policy
+  and display clamping; the preview 320 × 278 / 280 × 210 surfaces and their 16 : 10 canvas.
+
+RE11 owns these documents and adds `scripts/check-docs.sh` check 4, which enforces that every epic
+sheet and prompt cites its relevant UI docs; at this revision the script runs checks 1–5, so the PR
+reviewer verifies this list until check 4 lands. This block changes no task, id or acceptance: RE3 still
+owns RT29–RT34.
+
 **Conditions true before RT29 starts.**
 
 1. **Phase 2 Exit passes** (`PROJECTPLAN.md` §3 Phase 2): `ax01`–`ax19` green, including
