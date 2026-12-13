@@ -10,7 +10,7 @@ Building **Anton-CU**: a Rust service (`cu-core`, `cu-platform`, `cu-macos`) wit
 shell. Architecture recovery and function-level decompilation are complete and feed that build.
 
 ## Delivery
-- Branch: `topic/mac-app-ui-docs` (UI contract, diagrams, docs gate). PR pending.
+- Branch: `topic/mac-app-ui-docs` (UI contract, diagrams, docs gate). PR: https://github.com/mbuckaway/anton-cu/pull/10
 
 ## Non-goals — do not implement
 
