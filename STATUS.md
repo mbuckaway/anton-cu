@@ -10,7 +10,7 @@ Building **Anton-CU**: a Rust service (`cu-core`, `cu-platform`, `cu-macos`) wit
 shell. Architecture recovery and function-level decompilation are complete and feed that build.
 
 ## Delivery
-- Branch: `topic/epic-prompt-gaps` (epic-prompt gap closure; stacked on the UI-doc wiring). PR: https://github.com/mbuckaway/anton-cu/pull/12
+- Branch: `topic/epic-prompt-gaps` (epic-prompt gap closure). PR: https://github.com/mbuckaway/anton-cu/pull/13
 - Prior: PR https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
 ## Non-goals — do not implement
@@ -54,7 +54,7 @@ shell. Architecture recovery and function-level decompilation are complete and f
 - [x] UI docs wired into ARCHITECTURE, DESIGN, PROJECTPLAN and every epic sheet/prompt; RE11
       (UI contract conformance) added; `scripts/check-docs.sh` check 4 enforces the references.
 - [x] Epic-prompt review closed: gate commands, entry conditions, writer ownership, counts and the
-      Safari containment rule aligned; round recorded in `docs/REVIEW-FINDINGS.md`; PR #12.
+      Safari containment rule aligned; round recorded in `docs/REVIEW-FINDINGS.md`; PR #13.
 
 ## In progress
 - [x] Recovered the `dispatch` (0x10040927c) Swift enum jump table at `0x10056bc10`
