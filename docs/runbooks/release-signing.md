@@ -1,4 +1,4 @@
-# Release signing and notarization — Anton-cu
+# Release signing and notarization — Anton-CU
 
 **Status:** Target (RE9). The CI pipeline and `scripts/release-macos.sh` do not exist yet; this runbook
 is the executable procedure they must implement, and the manual fallback for a CI outage. No signing
@@ -183,7 +183,7 @@ Do not run any command in this section by hand for a normal release.
    merged through a PR. No member crate overrides it.
 2. **Confirm the gate.** `Gate success` is green on `origin/main`'s head; `git fetch origin main` and
    confirm the local `main` equals it.
-3. **Tag and push.** `git tag -a "vX.Y.Z" -m "Anton-cu X.Y.Z" origin/main && git push origin vX.Y.Z`.
+3. **Tag and push.** `git tag -a "vX.Y.Z" -m "Anton-CU X.Y.Z" origin/main && git push origin vX.Y.Z`.
 4. **The guard runs first.** `Release guard` peels the annotated tag, asserts tag = workspace version,
    asserts the tag is new (no release under it) or unchanged, asserts ancestor-of-`main`, and asserts
    `Gate success` on the tagged commit. A red guard means nothing was built.

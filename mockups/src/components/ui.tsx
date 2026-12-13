@@ -147,8 +147,20 @@ export function Switch({
   );
 }
 
-export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`badge badge--${tone}`}>{children}</span>;
+export function Badge({
+  tone = "neutral",
+  testId,
+  children,
+}: {
+  tone?: Tone;
+  testId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className={`badge badge--${tone}`} data-testid={testId}>
+      {children}
+    </span>
+  );
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -227,7 +239,6 @@ export function AgentRow({
   tone,
   detail,
   connected,
-  onToggle,
   testId,
 }: {
   name: string;
@@ -235,7 +246,6 @@ export function AgentRow({
   tone: "claude" | "codex" | "gemini" | "kimi" | "other";
   detail: string;
   connected: boolean;
-  onToggle?: () => void;
   testId: string;
 }) {
   return (
@@ -249,12 +259,14 @@ export function AgentRow({
       </div>
       <div className="row__trailing">
         {connected ? <Badge tone="ok">Enabled</Badge> : null}
-        <Switch
-          checked={connected}
-          onChange={onToggle ?? (() => undefined)}
-          label={`Connect ${name}`}
-          testId={`toggle-agent-${testId}`}
-        />
+        <Button
+          size="sm"
+          aria-label={`Copy setup for ${name}`}
+          data-testid={`toggle-agent-${testId}`}
+          onClick={() => undefined}
+        >
+          Copy setup
+        </Button>
       </div>
     </div>
   );

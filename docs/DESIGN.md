@@ -1,9 +1,9 @@
-# Anton-cu — design
+# Anton-CU — design
 
 | Item | Value |
 |---|---|
 | Status | Target design. The fact base is `docs/source-inventory.md`; the target architecture is `docs/ARCHITECTURE.md`. |
-| Companions | `docs/ARCHITECTURE.md` (RD register, planes, flows), `docs/source-inventory.md` (evidence), `docs/ANTON-CU-DESIGN-AND-FLOW.md` (narrative), `mockups/README.md` (UI) |
+| Companions | `docs/ARCHITECTURE.md` (RD register, planes, flows), `docs/source-inventory.md` (evidence), `docs/ANTON-CU-DESIGN-AND-FLOW.md` (narrative), `docs/ui/README.md` (the UI build contract) and `mockups/README.md` (UI) |
 | Platform | macOS 14+ arm64 first; Windows and Linux later behind the same core traits |
 
 **Purpose.** This document is the how. It turns the architecture into implementable decisions: port strategy, crate layout, concurrency, the frozen data contract, errors, tests, migration and the open questions an implementer must not guess.
@@ -32,6 +32,8 @@
 - No deterministic playback engine; the source has none (`docs/source-inventory.md:712`).
 - No Windows or Linux implementation in this phase; only the seam they will use.
 - No UI framework migration beyond the thin SwiftUI shell (RD-3).
+- No synthetic cursor overlay: the service posts no cursor warp (RD-6) and the shell draws no cursor (`D-13`).
+- No second detail window: the preview is one floating window whose paused surface is a card inside it (`preview-paused`), not a companion window (`D-13`).
 - No binary compatibility with the original application's private state or signatures.
 
 ## 2. Port strategy
@@ -663,7 +665,7 @@ A seam does not flip until:
 | Q4 | What is the default peer allow-list, and is an unsigned override allowed? (`docs/source-inventory.md:658-659`) | `cu-macos` security | Default to the app's Developer ID designated requirement plus explicit bundle and team allow-lists; unsigned override off in release; capture source policy facts before marking the row `fixed`. |
 | Q5 | Does `invoke` inherit the 180 s default when `deadline_ms` is absent? (`docs/source-inventory.md:657`) | `cu-core` | `invoke` requires a positive deadline; the MCP front-end and context entry supply 180 s; record as a fixed divergence. |
 | Q6 | What is the desktop-access filename and schema? (`docs/source-inventory.md:700`) | `cu-service` | Adopt `desktop-access.json` with `{version, enabled, updated_at}`; exclusive lock plus atomic rename; parity row `fixed`. |
-| Q7 | What are the panel route enum and per-route heights? (`docs/source-inventory.md:698`) | `apps/AntonCU` | Freeze the nine route ids from the mockup registry; fixed heights in SwiftUI; one snapshot golden per route. |
+| Q7 | What are the panel route enum and per-route heights? (`docs/source-inventory.md:698`) | `apps/AntonCU` | **Resolved.** The route enum stands — the nine frozen ids are the panel's only routes, and 03/06/07 are content-sized floating surfaces outside the stack. Per-route heights and scroll policy are measured, not chosen, and are frozen in [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md); the shell sets each route's content size from the table below and keeps one snapshot golden per route. |
 | Q8 | Where is recording consent enforced? The source enforces it only in a front-end (`docs/source-inventory.md:711`). | `cu-service` | Require `consent:true` on the admin start, refuse tool-tier peers, prompt in the MCP front-end, and test the refusal. |
 | Q9 | Is the recording limit 1800 s, and which clock enforces it? (`docs/source-inventory.md:708`) | `cu-service` | Setting with a 1800 s default; monotonic clock; expiry finalises with an end reason; test with an injected clock. |
 | Q10 | How is secure input recorded? Only the flag is proven (`docs/source-inventory.md:715`). | `cu-core` recording | Stamp `secure_input`, redact payload text, keep structure; verify with a secure-field fixture; document in `session.json`. |
@@ -673,3 +675,21 @@ A seam does not flip until:
 | Q14 | Should `get_window_state` be exempt from the approval token? (`docs/source-inventory.md:677`) | `cu-service` | Require the token by default; capture the source's policy flag behaviour, then record `match` or `fixed`. |
 
 Questions Q1 to Q14 are owned by the named component. An answer that changes a wire shape or a security gate also updates `docs/ARCHITECTURE.md` in the same change.
+
+### Q7 resolution — panel geometry and shell-owned presentation state
+
+The nine route ids, their order and their membership in the stack are frozen by R-81 and R-82; what was open was the height. The mockup set was measured (1280 × 800 canvas, light and dark, body `scrollHeight` against `clientHeight`) and the result is now the contract, not a proposal (`docs/ui/ui-measurements.json`, re-checked by `node scripts/measure-mockups.mjs --check`). A panel route's height is `2 + header (62, or 78 with a back row) + body + footer (44 or 0)`; the frozen height is the natural height clamped to 736.
+
+| Route | Surface | Frozen size | Body (scroll / client) | Policy |
+|---|---|---|---|---|
+| 01 `01-panel-dashboard` | panel, dashboard width | 420 × 736 | 712 / 628 | scrolls inside the body — 84 px clipped |
+| 02 `02-computer-apps` | panel, wide | 560 × 714 | 590 / 590 | fixed — exact fit, no indicator |
+| 04 `04-browser-bridge` | panel, wide | 560 × 736 | 637 / 612 | scrolls inside the body — 25 px clipped |
+| 05 `05-agent-connections` | panel, wide | 560 × 736 | 855 / 612 | scrolls inside the body — 243 px clipped |
+| 08 `08-settings-updates` | panel, wide | 560 × 714 | 634 / 634 | fixed — exact fit, no indicator |
+| 09 `09-security-local-only` | panel, wide | 560 × 736 | 660 / 656 | scrolls inside the body — 4 px clipped |
+| 03 / 06 / 07 | floating card / HUD / preview | content-sized: 430 wide (367 and 246 tall); 319 × 42; 320 × 278 primary and 280 × 210 paused | fits | never scrolls |
+
+The panel has one scroll container, the body; header and footer never move, and the whole window never scrolls. Route 01's overflow is the only one with a proposed copy-fit remediation, and it is recorded as a proposal, not applied (`docs/ui/UI-GEOMETRY.md` §4).
+
+Two presentation rules ride with the same decision and are shell state, not service state (RD-3, R-90). **Preview refresh is 1 Hz while visible**: one `preview.get` per second while `07` is on screen, stopping on close, on hide and while `unavailable` renders, with retry the only way back (`docs/ui/UI-DATA-MAP.md` §5). **Onboarding auto-opens once per install**: after first launch, and only while a required permission is missing; the shell persists `onboarding.completed` in its own `UserDefaults` domain and writes it when the card is applied or dismissed, so the card never reopens on its own (`docs/ui/UI-GAP-REGISTER.md` `G-13`). Neither rule caches permission truth across launches, and neither adds a service op.

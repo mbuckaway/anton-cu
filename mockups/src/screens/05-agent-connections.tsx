@@ -21,10 +21,10 @@ const jsonConfig =
 
 export default function AgentConnections() {
   const [view, setView] = useState<AgentView>("detected");
-  const [claudeOn, setClaudeOn] = useState(true);
-  const [codexOn, setCodexOn] = useState(false);
-  const [geminiOn, setGeminiOn] = useState(false);
-  const [kimiOn, setKimiOn] = useState(false);
+  const [claudeOn] = useState(true);
+  const [codexOn] = useState(false);
+  const [geminiOn] = useState(false);
+  const [kimiOn] = useState(false);
   const [copied, setCopied] = useState<CopyTarget | null>(null);
 
   const copy = async (text: string, target: "command" | "json") => {
@@ -49,7 +49,7 @@ export default function AgentConnections() {
           <span aria-hidden="true">·</span>
           <span>Up to date</span>
           <span className="panel__footer-spacer" />
-          <Button size="sm" data-testid="check-updates-agents">
+          <Button size="sm" data-testid="check-updates">
             <Icon name="refresh" size={12} />
             Check for updates
           </Button>
@@ -91,8 +91,7 @@ export default function AgentConnections() {
                 claudeOn ? "Enabled. Restart your agent to use it." : "Installed on this Mac"
               }
               connected={claudeOn}
-              onToggle={() => setClaudeOn((value) => !value)}
-              testId="claude"
+                testId="claude"
             />
             <AgentRow
               name="Codex"
@@ -100,8 +99,7 @@ export default function AgentConnections() {
               tone="codex"
               detail={codexOn ? "Enabled. Restart your agent to use it." : "Installed on this Mac"}
               connected={codexOn}
-              onToggle={() => setCodexOn((value) => !value)}
-              testId="codex"
+                testId="codex"
             />
             <AgentRow
               name="Gemini"
@@ -111,8 +109,7 @@ export default function AgentConnections() {
                 geminiOn ? "Enabled. Restart your agent to use it." : "Installed on this Mac"
               }
               connected={geminiOn}
-              onToggle={() => setGeminiOn((value) => !value)}
-              testId="gemini"
+                testId="gemini"
             />
             <AgentRow
               name="Kimi Code"
@@ -124,8 +121,7 @@ export default function AgentConnections() {
                   : "Installed on this Mac — ~/.kimi-code/mcp.json"
               }
               connected={kimiOn}
-              onToggle={() => setKimiOn((value) => !value)}
-              testId="kimi"
+                testId="kimi"
             />
             <div className="row" data-testid="agent-other">
               <div className="agent-logo agent-logo--other" aria-hidden="true">

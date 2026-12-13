@@ -137,10 +137,11 @@ Five version-1 message types: `hello`, `invoke`, `cancel`, `finish_cell`, and `a
 - `finish_cell` requires a live, open menu-owner input session and no in-flight request; the other
   combinations are `invalid_menu_owner` or `invalid_request`.
 - `admin` carries `type:"admin"`, `admin_version: 1`, `op`, `id`, `session_id`, `args`, and reuses the
-  result envelope. The op set is frozen (`ARCHITECTURE.md` §4.2): `status.get`, `permissions.ensure`,
-  `permissions.guide`, `desktop_access.set`, `preview.get`, `recording.start`, `recording.stop`,
-  `recording.discard`, `recording.status`, `update.check`, `update.prepare`. Admin ops are refused for
-  tool-tier peers; only peers matching the Anton-cu app identity may call them. An unknown op is
+  result envelope. The op set is frozen (`ARCHITECTURE.md` §4.2, 17 ops): `status.get`, `settings.get`,
+  `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`,
+  `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, `recording.start`,
+  `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. Admin ops are refused for
+  tool-tier peers; only peers matching the Anton-CU app identity may call them. An unknown op is
   `invalid_request`; adding an op is additive and does not change `admin_version` unless the envelope
   changes.
 
@@ -242,7 +243,7 @@ The gate proves the pin two ways: the fixture tests decode the committed artifac
   the Swift type's camelCase names, the other from the frozen wire's snake_case keys (RD-5A). Fix: the
   wire keys are the contract; generate decoders from `DESIGN.md` §6 / the `PARITY.md` row, never from a
   language type.
-- **G-9 — a local test client that worked against KimiCU is rejected.** Expected: Anton-cu rejects
+- **G-9 — a local test client that worked against KimiCU is rejected.** Expected: Anton-CU rejects
   unsigned same-user peers by default (a `fixed` row). Fix: sign the client, or enable the explicit
   developer override for a test.
 - **G-10 — the MCP front-end works with `jq -c` input and fails with pretty JSON.** The framing is one

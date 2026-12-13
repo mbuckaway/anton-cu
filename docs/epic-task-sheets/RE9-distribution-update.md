@@ -37,7 +37,7 @@ No ID is renumbered. No task in RE9 is letter-suffixed.
 
 ## 1 Objective & outcome
 
-**Outcome.** A user installs a signed, notarized, verified release of Anton-cu, and updates it
+**Outcome.** A user installs a signed, notarized, verified release of Anton-CU, and updates it
 deliberately — with a backup, a recovery journal, a health check and a rollback — from GitHub
 Releases only. Nothing is pushed to a machine, nothing polls, and nothing installs unsigned.
 
@@ -367,8 +367,8 @@ exactly `RFR-12`.
   recording and maintenance acquisitions block update apply and exec, inherited by a child
   descriptor (`PARITY.md` §10 `up07`). In `apps/AntonCU`, render the six frozen states — checking,
   available, verifying, applying, failed, up to date — at the registered test id
-  `anton-cu.settings-updates.update-state` (`docs/UI-CONTRACT.md` §4.8; `mockups/src/screens/
-  registry.ts` lines 155–172), driven by `update.check`/`update.prepare`; a live recording or
+  `anton-cu.settings-updates.update-state` (`docs/UI-CONTRACT.md` §3 row 08; `mockups/src/screens/
+  control-spec.json` screen 08), driven by `update.check`/`update.prepare`; a live recording or
   in-flight operation blocks apply and the UI says so. No poll while idle; no shell-side update
   decision.
 - **Dev-steps.**

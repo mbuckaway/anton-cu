@@ -1,0 +1,229 @@
+# Anton-CU UI gap register
+
+**Status:** frozen. This register closes the thirteen points the previous UI contract left unfrozen:
+nine id-level gaps (`G-01`–`G-09`), two route entries the shell was told to invent (`G-10`,
+`G-11`), the host-owned chrome that existed only in prose (`G-12`), and the one behaviour the prose
+deferred (`G-13`). Every decision below is already in the source of truth,
+[`../../mockups/src/screens/control-spec.json`](../../mockups/src/screens/control-spec.json), and in
+the generated [`UI-INVENTORY.md`](UI-INVENTORY.md). This document records *why* each id exists, so a
+later reader does not relitigate it.
+
+The rule for reading the tables: an id is **registered** (it has a screen-scoped control row and an
+`anton-cu.<id>` accessibility identifier) or **host-owned** (it is chrome, outside the per-screen
+registry). There is no third state. A control may be disabled or hidden at runtime; it never loses
+its id.
+
+## 1. The thirteen gaps
+
+| Gap | Gap as observed | Observed id(s) | Decision | Closure | Evidence | Gate |
+|---|---|---|---|---|---|---|
+| `G-01` | The dashboard's agent-connections entry is rendered but unregistered. | `open-agent-connections` | Promote. It is a real navigation control, not copy. | Registered on `01` (row 19), `nav:agent-connections`, copy `panel.open-agent-connections`. | `01-panel-dashboard.tsx`; §6 row 1. | A, C |
+| `G-02` | The dashboard renders agent rows but registers only their switches. | `agent-claude`, `agent-codex`, `agent-gemini`, `agent-kimi` | Promote the four containers on `01`, reusing the ids already frozen on `05`. The row is the snapshot-asserted container; the switch is its child. | Registered on `01` rows 11, 13, 15, 17, interleaved with their `toggle-agent-*` switches. | `01-panel-dashboard.tsx:189,198,207,216`; `components/ui.tsx:244` (`agent-<name>`); §6 row 2. | A, C |
+| `G-03` | The Computer apps Screen Recording row is rendered but unregistered; only its button is. | `permission-screen-recording` | Promote the row, as Accessiblity and Input Monitoring already are. | Registered on `02` (row 5), display-only, states `Granted` / `Missing`. | `02-computer-apps.tsx:96`; §6 row 3. | A, C |
+| `G-04` | The shared local-only line is a registered id on `01` and an unregistered one on `02` and `04`. | `security-line` | Promote per screen. One shared component, three screen-scoped ids; never chrome. | Registered on `02` (row 10) and `04` (row 18); `01` row 2 unchanged. Copy differs per route. | `components/ui.tsx:263-276`; `02-computer-apps.tsx:167`; `04-browser-bridge.tsx`; §6 rows 4 and 9. | A, B, C |
+| `G-05` | The onboarding card's permission rows are unregistered. | `onboarding-permission-accessibility`, `onboarding-permission-screen-recording` | Promote both. The third row, `onboarding-permission-full-disk-access`, was already registered and stays guide-only. | Registered on `03` rows 4 and 5; the card reports two promptable TCC permissions plus the optional FDA row. | `03-permissions-onboarding.tsx:60,67`; §6 rows 5–6; flow 5.2 step 3. | A, C |
+| `G-06` | Each route footer invented its own update id. | `check-updates-browser` (04), `check-updates-agents` (05) | One id everywhere: `check-updates`. The ghost ids are deleted from the markup, not aliased. Net +2 registrations of an existing name. | Registered on `04` (row 19) and `05` (row 16); `01` row 26 and `02` row 11 already had it. | `04-browser-bridge.tsx:51`; `05-agent-connections.tsx:52`; §6 rows 7 and 10. | A, C |
+| `G-07` | The paused secondary preview's container is unregistered, and §5.4 told the shell to reuse the live window's ids. | `preview-paused` | Register the container. Aliasing two surfaces to one id makes the paused card indistinguishable from the live preview in a snapshot. | Registered on `07` (row 8), after `preview-retry-paused`; supersedes §5.4 item 4. | `07-operation-preview.tsx:173`; §6 row 11. | A, C |
+| `G-08` | The About/provenance row is unregistered. | `provenance-row` | Promote. It is the version string the update story needs on screen. | Registered on `08` (row 9), between `privacy-loopback` and `open-security`, display-only. | `08-settings-updates.tsx:133`; §6 row 12. | A, C |
+| `G-09` | The Computer apps route has no registered root control, unlike every other route. | `computer-apps` | Register the route root. | Registered on `02` row 1, copy `computer-apps.title`. | `02-computer-apps.tsx:21`; §4.2 table omitted it. | A, C |
+| `G-10` | No registered control opens `02` or `04` from the dashboard; the shell was told to invent row activation. | `open-computer-apps`, `open-browser-bridge` | Two trailing icon buttons on the rows they open; no hidden gesture, no invented activation. | Registered on `01` rows 4 and 6, `nav:computer-apps` and `nav:browser-bridge`. | `01-panel-dashboard.tsx`; §5.1 step 3; §6 "Other route-entry gaps". | A, C |
+| `G-11` | `09` has no navigation control at all, so the route was reachable only from tests. | `open-security` | One row inside the `08` Privacy card. Not a tenth screen, not a tab, not a menu-bar item. | Registered on `08` row 10, `nav:security`, copy `settings.open-security`. | `08-settings-updates.tsx:119`; §5.5 item 1; §6 "Security & privacy (09)". | A, B, C |
+| `G-12` | Shared chrome (menu bar, back, theme toggle, status item, recording start, floating HUD and preview hosting) was described only in prose. | `menu-bar`, `panel-back`, `toggle-theme`, `status-item` | Declare host-owned chrome in the spec, so the shell has one written answer for each surface it must not register per screen. | `control-spec.json` → `chrome[]`: `chrome.menu-bar`, `chrome.panel-back`, `chrome.toggle-theme`, `chrome.status-item`, `chrome.recording-start`, `chrome.hud-host`, `chrome.preview-host`. | `control-spec.json` chrome section; `components/ui.tsx`; `App.tsx`; §4.6 (no start control); §5.1 items 4–5. | A, B |
+| `G-13` | Whether the onboarding card opens by itself on first launch was an explicitly open design question. | none (behaviour, no control) | Auto-open **once per install**, after first launch, when a required permission is missing. The completion flag is `onboarding.completed` in `UserDefaults` (bundle domain), written when the card is applied **or** dismissed. Manual entry stays `grant-permissions`. | Declared host-owned behaviour: flow 5.2 step 0 and the behaviour document; no control, no id, no `onboarding-open`. | §5.2 entry-points paragraph; flow 5.2; `OnboardingRouteTests` injects the flag. | E, F |
+
+`chrome.panel-back` covers the shared back affordance on every pushed route; `chrome.toggle-theme` is
+gallery review chrome and must never exist in the shell; `chrome.status-item` is the `NSStatusItem`
+whose click toggles the panel; `chrome.recording-start` exists so nobody invents a `start-recording`
+id; `chrome.hud-host` and `chrome.preview-host` are why `06` and `07` are floating surfaces and not
+entries in the route stack.
+
+### Why a mockup-only id was a gap
+
+None of the id families in [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §6 was cosmetic. An id that
+exists in the markup but not in the registry cannot be snapshot-asserted, cannot be found by an
+accessibility audit, and cannot be cited by a data-map row. The shell then either invents a different
+id — breaking the snapshot before it is written — or ships the surface unasserted. The previous
+contract recorded the divergence and told the shell to guess at the entry control; this freeze
+removes the guess.
+
+Three of the thirteen resolve the other way, and that is deliberate: `G-12` (chrome) and `G-13`
+(first-run behaviour) have no per-screen control to add, and the recording-start absence inside
+`G-12` is a *prohibition*, not an omission. Writing them down as chrome entries and a behaviour rule
+is the closure; adding an id there would be the defect.
+
+The origins stay honest. Of the 18 new rows, fourteen are `structure` — the layout is recovered, the
+copy is design — and four are `proposal`: `security-line` on `02` and on `04`, `provenance-row` and
+`open-security` on `08`. None is `evidence`, and `G-13` is a design decision in the same sense: the
+card's contents are recovered, the first-run rule is not. Do not describe it as recovered behaviour.
+
+## 2. Count delta
+
+| Screen | Registered now | Added | Closed by |
+|---|---|---|---|
+| `01-panel-dashboard` | 26 | +7 | `G-01`, `G-02` (×4), `G-10` (×2) |
+| `02-computer-apps` | 11 | +3 | `G-03`, `G-04`, `G-09` |
+| `03-permissions-onboarding` | 9 | +2 | `G-05` (×2) |
+| `04-browser-bridge` | 19 | +2 | `G-04`, `G-06` |
+| `05-agent-connections` | 16 | +1 | `G-06` |
+| `06-recording-hud` | 7 | 0 | — |
+| `07-operation-preview` | 8 | +1 | `G-07` |
+| `08-settings-updates` | 10 | +2 | `G-08`, `G-11` |
+| `09-security-local-only` | 13 | 0 | — |
+| **Total** | **119** | **+18** | **101 → 119** |
+
+The 18 added registrations split into **11 new-side registrations and 7 cross-screen testid
+reuses**:
+
+- **New side (11):** `open-computer-apps`, `open-browser-bridge`, `open-agent-connections`,
+  `computer-apps`, `onboarding-permission-accessibility`,
+  `onboarding-permission-screen-recording`, `check-updates` on `04`, `check-updates` on `05`,
+  `preview-paused`, `provenance-row`, `open-security`.
+- **Reuses (7):** `agent-claude`, `agent-codex`, `agent-gemini`, `agent-kimi` on `01` (already on
+  `05`); `security-line` on `02` and on `04` (already on `01`); `permission-screen-recording` on
+  `02` (already on `09`).
+
+`check-updates` is the only name counted twice on the new side — it is one testid registered on two
+more screens (`G-06`, net +2), so the 11 entries are 10 distinct testids. Fourteen testid names now
+appear on more than one screen (`security-line` on three; `check-updates` on four). Screen-scoping
+keeps the full ids distinct, so the reuses are not collisions; §2 of the contract is corrected from
+"may appear on two screens" to "may appear on several".
+
+### Registered order on the changed screens
+
+Order is part of the contract — the shell renders in registry order and a reviewer diffs the
+inventory top to bottom — so each new row has a fixed place, not just a fixed name.
+
+| Screen | Row | Registered id | Why that position |
+|---|---|---|---|
+| `01` | 4 | `open-computer-apps` | directly after `toggle-computer-apps`, the row whose route it opens |
+| `01` | 6 | `open-browser-bridge` | directly after `toggle-browser-connection` |
+| `01` | 11 | `agent-claude` | row/switch pairs interleaved, as the panel renders them |
+| `01` | 13 | `agent-codex` | same |
+| `01` | 15 | `agent-gemini` | same |
+| `01` | 17 | `agent-kimi` | same |
+| `01` | 19 | `open-agent-connections` | after the four agent pairs, before the Safari-restart dialog |
+| `02` | 1 | `computer-apps` | route root first, as on every other route |
+| `02` | 5 | `permission-screen-recording` | after `open-accessibility-settings`, before `open-screen-recording-settings` |
+| `02` | 10 | `security-line` | after the permission rows, before the footer |
+| `04` | 18 | `security-line` | after the advanced controls, before the footer |
+| `04` | 19 | `check-updates` | footer, last |
+| `05` | 16 | `check-updates` | footer, last |
+| `07` | 8 | `preview-paused` | after `preview-retry-paused`; the container `G-07` registers |
+| `08` | 9 | `provenance-row` | between `privacy-loopback` and `open-security` |
+| `08` | 10 | `open-security` | last, the Privacy card's exit to `09` |
+
+## 3. Contract defects corrected alongside
+
+The freeze surfaced prose that described the old, 101-control registry. These are corrections to
+existing text, not new decisions.
+
+| Defect | Was | Now |
+|---|---|---|
+| §4.1 order and coverage | 19 rows; the four agent switches grouped together; no route-entry controls. | 26 rows in exactly the spec order: `security-line` second, the two nav buttons directly after the rows they open (4 and 6), the four `agent-*` / `toggle-agent-*` pairs interleaved (11–18). |
+| §4.2 coverage | 8 rows; the route root and the Screen Recording row absent. | 11 rows, `computer-apps` first. |
+| §4.4 / §4.5 coverage | 17 and 15 rows; the footer update row absent from both. | 19 and 16 rows, `check-updates` last on each. |
+| §4.9 coverage | 12 rows; `permission-full-disk-access` registered but missing from the table. | 13 rows, the FDA row between `permission-input-monitoring` and `bridge-loopback`. |
+| §5.4 item 4 | "Its container (`preview-paused`) is not in the frozen registry; the shell may reuse the preview window's identifiers." | `preview-paused` is registered; the shell must use it and must not alias the live preview. |
+| §6 shared-chrome row | Listed `security-line` among unregistered shared chrome. | Removed from that row; it is per-screen on `01`, `02` and `04` (`G-04`). The row keeps `menu-bar` and `panel-back`. |
+| §0 "machine-checked"; §2 schema | "The contract is machine-checked", schema `version: 1`. | Machine-checked for spec → JSON → inventory only; the prose and the mockup markup are not scanned, which is how §6 drifted. Schema is `version: 2`. |
+| `RE6` task sheet | RT59 prerequisite 4 (`registry.ts` as source, `version: 1`, 101 controls); RT61 nineteen, RT62 eight, RT63 seven, RT64 15, RT65 17 plus "19 tasks / 101 controls" and "route 04 still owns 17 ids"; RT66 "eight and twelve"; RT67 seven and "`preview-paused` … is not added". | 26 / 11 / 9 / 19 / 16 / 7 / 8 / 10 / 13 at 119 controls; source is `control-spec.json`, schema 2. The task count is unchanged (19: RT59–RT68, RT107–RT115), and the `14 capability keys` figure in RT62 is a service capability count, not a UI count, so it stands. |
+| Protocol runbook §1.4 | 11 admin ops. | 17: adds `settings.get`, `settings.set`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, matching [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4.2. |
+
+## 4. Residual open items (not gaps)
+
+These four are open on purpose. None of them leaves a control unregistered, so none blocks the
+freeze. The control-shaped residuals in the subsection at the end of this section are a separate
+class: they are decisions or cross-links, not unresolved values.
+
+| Item | What stays open | Why it is not a gap here | Tracked by |
+|---|---|---|---|
+| `D-13` | The synthetic cursor overlay and a second detail window are **v1 non-goals**. | There is no cursor warp (RD-6), so the shell draws no cursor at all; the preview is one floating window and the paused surface is a card inside it (`preview-paused`). Neither is a control to register. | `D-13`; [`../DESIGN.md`](../DESIGN.md) §1 non-goals; RD-6. |
+| `OPEN-1` | Safari's Developer-features prerequisite — Settings ▸ Advanced ▸ Show features for web developers must be on before automation can be enabled. Anton-CU cannot detect it. | It stays copy in `safari-setup-steps`; no probe, no control, no state. A failed or timed-out probe renders `Unknown`, never `Disabled`. | Safari automation runbook; RT65 acceptance. |
+| `PR-16` | Full Disk Access may not reach the launch-agent child that performs the Safari write, and an update may lose it. | The UI is already honest: `permission-full-disk-access` reports `Granted` / `Needs action` from a real `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` probe, and a denial renders `webdriver_plist_denied` plus the pane guide. The ids do not change with the answer. | `PR-16`; RT115/RT116; the implementation spike must prove the grant before the write ships. |
+| `RE6-O4` | The shape of the preview frame on the wire (`preview.get`). | `07` freezes the surface, not the payload: `preview-state-waiting` / `-live` / `-unavailable` hold whatever the frame shape resolves to, and a missing frame renders `unavailable`, never a stale image. | RE6 §12 `RE6-O4`. |
+
+`D-13` is the decision identifier recorded in this register (the plan uses D-13 for the same
+non-goal); it is not an R or RD identifier.
+
+The difference is what each item blocks. A gap left an *id* ambiguous, so an implementer could not
+write the view. These four leave a *value* or a *behaviour* undecided while the ids, states and copy
+stay fixed: `07` ships without knowing the frame shape, and `02` ships without knowing whether
+`PR-16` resolves in the app's favour, because both answers render inside controls that already exist.
+
+### Residual control gaps
+
+The thirteen gaps left ids ambiguous. These residuals are the other shape: places where a reviewer
+might expect a control and the frozen registry deliberately has none. Every row is either a
+**decision** (do not add an id) or a **cross-link** to the document that owns the answer; two are now
+resolved inside ids that already exist.
+
+| Id | Residual | Status | Tracked by |
+|---|---|---|---|
+| `RC-01` | Transport state (`disconnected`, `unauthorized`) and Reconnect | **Decision:** no control. Reconnect is **reopen the panel** — closing it drops the socket, and the first request from the reopened surface reconnects under bounded backoff; errors render per control plus a VoiceOver announcement. | Cross-link: [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §6.2 item 1. |
+| `RC-02` | Safari ownership conflict diff | **Decision:** no control. The diff renders inside `panel-dashboard.safari-mcp-status`, which already carries each agent's `absent` / `equivalent` / `conflict` state. | Cross-link: [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §6 and §6.2 item 2. |
+| `RC-03` | Update download/apply | **Resolved:** `settings-updates.settings-check-updates` is the single multi-state action (Check for updates → Download update → Apply update); `update.prepare` is its download/apply press, so no separate apply control exists. | Cross-link: [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §2.1 and §3.8. |
+| `RC-04` | Restart-Safari dialog close X | **Decision:** not a frozen control. The dialog's three buttons are the contract; the shell must not add a silent fourth control. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 4. |
+| `RC-05` | Quit reachability | **Open decision:** `⌘Q` is menu-only and the accessory app is almost never active, so a keyboard-only user cannot quit; a fix needs a registered entry point, not an interception of `⌘Q`. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 1. |
+| `RC-06` | `hud-grip` keyboard move | **Open decision:** the arrow nudge is this document set's choice, not recovered behaviour; if rejected, the HUD position must persist instead. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 2. |
+| `RC-07` | Accessibility mirror | **Resolved:** `settings-accessibility-toggle` is a button (role `button`, action `host:system-settings`) that opens Settings rather than flipping a grant, so no second switch exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 3; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §3.3. |
+| `RC-08` | App-menu copy keys (**Settings…**, **Close Window**, **Quit Anton-CU**) | **Decision:** host chrome, not per-screen controls. If a menu item needs a copy key it is recorded here, never as a control. | Cross-link: [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §1. |
+
+## 5. How each closure is gated
+
+| Gate | Command | What it proves | What it does not prove |
+|---|---|---|---|
+| **A** registry | `node scripts/gen-ui-registry.mjs --check` | Spec → `docs/ui-control-registry.json` → `UI-INVENTORY.md` agree; ids unique; roles, owners, origins and copy keys valid. | Nothing about the mockup markup. |
+| **B** docs | `bash scripts/check-docs.sh` | Relative links resolve (so this register and the inventory are reachable); gate A passes; every cited RD/RFR/RE/RT id is defined once and cited; no orphan id. | Nothing about pixels or about prose that names an id without linking it. |
+| **C** screenshots | `bash scripts/capture-mockups.sh` | 18 screenshots (9 screens × light and dark), zero console errors: the control is on the screen it is registered on. | It does not read ids; it proves the surface renders. |
+| **D** measurement | `node scripts/measure-mockups.mjs --check` | Per-route rects match [`ui-measurements.json`](ui-measurements.json). | Nothing about ids. |
+| **E** markup review | `grep` of `data-testid` / `testId` per screen against the inventory | The markup id equals the registered id — the check §6 used to be. | Not automated; this is the residual weakness gate A leaves open. |
+| **F** behaviour | `OnboardingRouteTests` with the flag injected; the Swift snapshot suite once `apps/AntonCU` lands | `G-13` opens once, not twice; every registered id is snapshot-asserted. | Not a registry check; it is a Swift test. |
+
+Per gap: `G-01`–`G-11` are gated by **A + C**; `G-04` and `G-11` also by **B** (their rows are
+cross-screen and their entry point is cited); `G-12` by **A + B** (the chrome table is generated by A
+and rendered by the inventory this register links, which B resolves; `gen-ui-registry.mjs:168-180`
+rejects a chrome id that is not `chrome.*` or is duplicated); `G-13` by **E + F** only. Rows added to
+the panel routes `01`, `02`, `03`, `04`, `05` and `08` change rendered height, so **D** must
+re-measure before a geometry value is frozen; **C** must pass before a screenshot in
+`mockups/screenshots/` is treated as current.
+
+### Change set for one control
+
+A control is frozen only when all seven artifacts move in one change:
+
+1. `control-spec.json` — the row, with its role, kind, owner, origin, default, states,
+   `visibleWhen`, `enabledWhen`, action and `copyKey`, at its registered position.
+2. The mockup component — `data-testid` (or the `testId` prop) equal to the spec testid, on the
+   screen the row names.
+3. `node scripts/gen-ui-registry.mjs --write` — the registry JSON and the inventory row.
+4. `docs/ui/UI-COPY-DECK.md` — the `copyKey` with context and any plural rule.
+5. `docs/ui/UI-DATA-MAP.md` — the op or local source that feeds it, or "display-only".
+6. `docs/ui/UI-GEOMETRY.md` plus `node scripts/measure-mockups.mjs --write` — when the row changes
+   height.
+7. `mockups/screenshots/` — re-captured for the affected screens.
+
+Then gates A, B, C and D. Anything short of that is a proposal, not a frozen control.
+
+Two limits worth stating plainly, because they are how the previous contract rotted:
+
+1. Gate A is a *spec* check. It cannot see a mockup that renders an id the spec never mentions. The
+   §6 table stayed invisible to CI for exactly that reason; the remedy is gate E at review time.
+2. Gate A also checks copy-key coverage once [`UI-COPY-DECK.md`](UI-COPY-DECK.md) is present
+   (`gen-ui-registry.mjs:358-370` skips that half only when the deck is absent). The deck is present
+   and all 18 new `copyKey`s resolve, so a control added without its deck entry now fails gate A
+   immediately instead of shipping an untranslatable string.
+
+## 6. Do not reopen
+
+- **Hidden or disabled at runtime keeps its id.** State lives in the control's value, never in a new
+  identifier. `safari-automation-status` renders `Not verified` / `Checking…` / `Disabled` /
+  `Enabled` / `Unknown` under one id; `install-extension` stays `install-extension` while disabled.
+- **Adding is additive.** A new control needs a spec entry, a `copyKey`, a regenerated inventory row
+  and its gates; it does not touch an existing id.
+- **Renaming or removing is a contract break.** It needs a version note, a snapshot update and a
+  JSON `version` bump if the shell must migrate. `check-updates-browser` and `check-updates-agents`
+  are deleted and must not return; `security-line` is a per-screen control, not chrome.
+- **Some ids are absent on purpose.** There is no `start-recording` (recording starts from a
+  consented action — `chrome.recording-start`), no `onboarding-open` (the card is opened by
+  `grant-permissions` or the `G-13` first-run rule), no tenth screen, and no control that mutates
+  state on `09`.

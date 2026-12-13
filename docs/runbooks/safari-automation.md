@@ -1,4 +1,4 @@
-# Safari automation — Anton-cu
+# Safari automation — Anton-CU
 
 **Status:** Verified 2026-12-12 on Safari 27.2.1 / macOS 27.2.1. The recipe below was executed and
 the WebDriver probe returned a session id (`probe: ENABLED (session C065A7D1-…)`). Anton-CU performs
@@ -18,7 +18,7 @@ the `Safari automation` / `Check status` controls, and any MCP client configured
 
 **Companions:** `docs/runbooks/permissions-and-tcc.md` (the `~/Library/WebDriver` TCC boundary is the
 same class of gate), `docs/runbooks/local-development.md`, `docs/KIMI-WEBBRIDGE-EXTENSION.md` §Safari
-(setup), `docs/UI-CONTRACT.md` §4.1 and §4.4.
+(setup), `docs/UI-CONTRACT.md` §5.1 and §3 row 01.
 
 ---
 
@@ -314,8 +314,8 @@ which reports `Disabled` only on the literal gate message.
 | Safari's setting label or pane location | Rule 2, §2, §8 G-4, `docs/KIMI-WEBBRIDGE-EXTENSION.md` §Safari (setup) |
 | The enable path (plist vs `--enable`) | Rules 1, §1, §7, RD-15, `DESIGN.md` §6.4A, `R-120` |
 | Who writes the plist, or the Full Disk Access gate | Rules 4, 8, §1.0, §3, §6, §7, RD-16, `R-121`, `docs/runbooks/permissions-and-tcc.md` |
-| The restart dialog or its states | §1.0, §3, §7, `docs/UI-CONTRACT.md` §4.1, `RT115` |
-| The probe states or their classification | §3, §4, `docs/UI-CONTRACT.md` §4.1, `RT113` |
+| The restart dialog or its states | §1.0, §3, §7, `docs/UI-CONTRACT.md` §5.1, `RT115` |
+| The probe states or their classification | §3, §4, `docs/UI-CONTRACT.md` §5.1, `RT113` |
 | The helper's flags, ports or backup path | §1.1, §5, `README.md` (repository layout) |
 | The Kimi Code config path or entry shape | §1.2, `docs/KIMI-WEBBRIDGE-EXTENSION.md` §Safari (setup), `README.md` |
 | Apple changes the WebDriver handshake or the TCC gate | §2, §4, §6, and `docs/runbooks/permissions-and-tcc.md` |

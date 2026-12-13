@@ -4,7 +4,7 @@
 
 # RE3 — Screenshots and attachments (Phase 3): execution prompt
 
-You are the executing agent for **`RE3` — Screenshots and attachments**, Phase 3 of the Anton-cu
+You are the executing agent for **`RE3` — Screenshots and attachments**, Phase 3 of the Anton-CU
 port. You own six tasks: **RT29, RT30, RT31, RT32, RT33, RT34**, and nothing else. This prompt is the
 1:1 pair of `docs/epic-task-sheets/RE3-screenshots.md`; if the two disagree, the sheet and
 `docs/PROJECTPLAN.md` §4 govern and you report the drift before writing code.

@@ -23,7 +23,7 @@ struct MenuBarSpike: App {
     @State private var status = "idle"
 
     var body: some Scene {
-        MenuBarExtra("Anton-cu spike", systemImage: "sparkles") {
+        MenuBarExtra("Anton-CU spike", systemImage: "sparkles") {
             Text("status: \(status)")
             Divider()
             Button("Quit") { NSApplication.shared.terminate(nil) }

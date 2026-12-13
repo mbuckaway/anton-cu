@@ -35,7 +35,7 @@ machine.
 | Rust service | `cu-service::recording` (`crates/cu-service/src/recording.rs`), the four recording ops in `crates/cu-service/src/admin.rs` | `DESIGN.md` §3.2 |
 | Rust MCP front-end | the recording tools module inside `cu-service::mcp` | `RE5` owns `cu-service::mcp` (`PROJECTPLAN.md` §2.1) |
 | Rust platform | the event-tap and AX-observer implementations in `cu-macos` | RD-1 forbids macOS types in `cu-core`; file placement is OPEN-2 |
-| Swift | the HUD inside `apps/AntonCU` | RD-3; route `06-recording-hud`, test ids in `UI-CONTRACT.md` §4.6 |
+| Swift | the HUD inside `apps/AntonCU` | RD-3; route `06-recording-hud`, test ids in `UI-CONTRACT.md` §3 row 06 |
 | Fixtures | `fixtures/kimicu-0.7.6/recording/` | Six named fixtures, §4 below |
 | Tests | `rec01`…`rec18` (PARITY §8) and `mcp05` (PARITY §2) | Ids are frozen; never renamed |
 
@@ -473,7 +473,7 @@ reply; events whose expected session id does not match are dropped.
 monospaced elapsed timer, Stop, Discard with destructive confirmation, and a local-only consent
 note, driven by `recording.status`; frozen test ids `recording-hud`, `hud-grip`, `recording-timer`,
 `stop-recording`, `discard-recording`, `cancel-discard`, `confirm-discard`
-(`UI-CONTRACT.md` §4.6; `mockups/src/screens/registry.ts:121-137`). No start control exists in the
+(`UI-CONTRACT.md` §3 row 06; `mockups/src/screens/control-spec.json` screen 06). No start control exists in the
 registry (do not invent `start-recording`). No recording logic in Swift: every action is an admin
 op.
 

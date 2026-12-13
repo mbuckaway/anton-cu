@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Capture every Anton-cu mockup screen in light and dark themes and gate on
+# Capture every Anton-CU mockup screen in light and dark themes and gate on
 # a clean browser console. Run after `npm run build` in mockups/.
 set -euo pipefail
 

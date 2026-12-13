@@ -93,7 +93,7 @@ the cutover record published with zero unproven claims.
 **Ordered deliverables.**
 
 1. **RT97 — `debug_tap`, release-gated [PORT]** (`RFR-9`; rows `U-34`/`in18`). Port the session
-   listen-only tap, mask `[1,2]` under `KIMI_CU_TAP_MOUSE_ONLY=1` else
+   listen-only tap, mask `[1,2]` under `ANTON_CU_TAP_MOUSE_ONLY=1` else
    `[1,2,3,4,5,6,7,22,10,11,12]`, the `/tmp` log, the `seconds` auto-stop and the
    `tapCreateForPid failed for pid <pid>` failure text behind the `debug-tap` feature. Accept when
    `in18_debug_tap_availability` is red first and green, a feature-off build does not expose the tool,

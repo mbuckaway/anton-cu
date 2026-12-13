@@ -1,0 +1,603 @@
+# UI behaviour, focus and accessibility — Anton-CU
+
+**Status:** frozen for the Swift shell. This is the behaviour contract beside [`UI-INVENTORY.md`](UI-INVENTORY.md)
+(every control) and [`../UI-CONTRACT.md`](../UI-CONTRACT.md) (routes and identifiers). It answers one
+question per control: how does it behave under a keyboard, under VoiceOver, and under a pointer?
+
+Authority follows [`README.md`](README.md) §"Authority order": this document wins on behaviour where a
+mockup disagrees, and the generated registry wins on whether a control exists. Spoken strings here say
+*what* is announced; `UI-COPY-DECK.md` owns the wording, so no string is forked into Swift. Every
+identifier below is the frozen `testid`; the Swift identifier is `anton-cu.<screen>.<testid>` and is
+never spoken.
+
+## 1. Principles
+
+- **P-1 Keyboard-first where practical.** Every pointer action has a keyboard path — a tab stop, a chord,
+  or both. Nothing is keyboard-exclusive; every flow completes with a mouse alone.
+- **P-2 No hover-only essentials.** Hover may add emphasis, never information, a control or an action.
+  The only `title=` in the mockups duplicates an accessible label
+  (`mockups/src/components/ui.tsx:94`); the shell keeps the label, not the dependency.
+- **P-3 Focus is always visible.** A 2 pt ring at a 2 pt offset in `--focus`
+  (`mockups/src/styles.css:30-33`; light `mockups/src/tokens.css:29`, dark `:74`), never removed or
+  animated in, at least 3:1 against the surface behind it in both themes. Focus is a shape, not a tint.
+  With Reduce Motion nothing slides, scales or animates (`styles.css:1063-1073`); with Reduce Transparency
+  the panel is opaque and the layout unchanged.
+- **P-4 No focus stealing.** Opening the panel, card, HUD, preview or a dialog never moves focus out of the
+  app the user is working in. The app calls `NSApp.activate(ignoringOtherApps:)` only from an explicit
+  click on its own window, and never raises a window to grab keys.
+- **P-5 Full Keyboard Access is a user setting.** macOS decides whether Tab visits non-text controls;
+  Anton-CU must not force it, fake it, or compensate for it. §3 is the FKA-on behaviour; with it off the
+  platform degrades to text-field tabbing and the app must not hijack Tab. A control Tab cannot reach
+  therefore stays reachable by pointer and VoiceOver, and the app owns only the chords in §4.
+- **P-6 Destructive actions are never ambient.** Never the default button, never the initial focus, never
+  on a chord, never fired from a surface that is not key (§5.3).
+
+**Decisions frozen here** (the mockups settle layout and copy, not these): surfaces open with focus on the
+**surface root, never a control**, so a stray Space or Return cannot mutate state; tab order is the spec
+order bracketed by shared chrome — `panel-back` first on pushed routes, the footer button last, and the
+header gear's drawing position is not its tab position; and `hud-grip` gets a keyboard equivalent — arrows
+nudge the HUD 8 pt, 1 pt with Shift — because a drag has no keyboard path.
+
+## 2. The panel and the menu-bar item
+
+### 2.1 One accessory, one status item
+
+`AntonCU.app` ships `LSUIElement=true`: no Dock icon, no app-switcher entry, one `NSStatusItem`
+(`docs/REQUIREMENTS.md` R-80, `docs/ARCHITECTURE.md:107`). The status item is host chrome outside the
+registry (`mockups/src/screens/control-spec.json:1897-1901`) with no screen-scoped id.
+`choose-menu-bar-icon` (`mockups/src/screens/08-settings-updates.tsx:44-55`) swaps the template image on
+that one item and never creates a second.
+
+### 2.2 Open: a panel, not a dropdown
+
+Clicking the status item toggles a `NSPanel` anchored under it. **There is no `NSMenu` and no dropdown** —
+the panel is the menu (`docs/UI-CONTRACT.md:266-270`, `docs/ANTON-CU-DESIGN-AND-FLOW.md:285`). Right-click
+does nothing; no context menu, no hidden "Quit" item. The window is configured so this works: `NSPanel`
+subclass with `canBecomeKey = true` and `canBecomeMain = false`; `styleMask` including
+`.nonactivatingPanel`; `level = .statusBar`, `isFloatingPanel = true`, `hidesOnDeactivate = false`,
+`isReleasedWhenClosed = false`; `collectionBehavior` with `.moveToActiveSpace` and `.fullScreenAuxiliary`,
+so it appears over a full-screen space as well as the desktop. The panel opens on `01` from the status
+item; a shell action may open it on a named route through the same window and stack. A
+service-initiated open is **not implemented** (`RE6-O6`): the protocol has no push channel, so do not
+invent a notification path.
+
+### 2.3 Dismissal
+
+Exactly four triggers: a second click on the status item while open (suppress that click's own open in the
+same run-loop turn so the panel does not flicker); `windowDidResignKey`, the click-outside path (no global
+mouse monitor); `Escape` while the panel is key and no dialog is open; and the presenter withdrawing it.
+Closing does not quit, stop the service, stop a recording, or cancel an operation.
+`NSApplication.didResignActiveNotification` is **not** a trigger — a non-activating accessory never
+activates, so it never fires. A dialog owns `Escape` while open and leaves the panel open behind it.
+
+### 2.4 Activation and focus
+
+Show with `orderFrontRegardless()` then `makeKey()`; never `makeKeyAndOrderFront` plus activation, never
+`NSApp.activate`. The menu bar keeps belonging to the user's frontmost app while the panel is interactive —
+correct, since the panel is a popover over their work, not a document — and that app is never deactivated,
+so nothing needs reactivating on close. Nothing in the panel takes first responder on open. The presenter
+records the key window's owner at open: if it was one of Anton-CU's own floating surfaces, focus returns
+there on close; if it was another app, that app keeps focus throughout.
+
+### 2.5 Chord routing in an inactive app
+
+Chords normally resolve through the menu bar, because AppKit offers the event to
+`NSMenu.performKeyEquivalent` before the key window sees it. An accessory app whose panel is key but which
+is not active **does not get that pass**, so a chord defined only as a menu item is dead while the panel is
+open. Therefore the panel subclass implements the frozen chords in `performKeyEquivalent(with:)` and
+returns `false` for everything unowned; a local key-down monitor, installed while the panel is key, catches
+events AppKit consumes earlier; and `⌘Q`, `⌘Tab`, `⌘Space`, `⌘H`, media keys and every chord outside §4
+pass through unchanged. The panel must never swallow `⌘Q` — that would quit Anton-CU when the user meant to
+quit the app they are looking at. The app menu mirrors the same items; local handling is the authority.
+
+### 2.6 Route entry, back, and the remembered destination
+
+Navigation is explicit (`docs/UI-CONTRACT.md:275-285`); the presenter owns one panel and one stack.
+
+| Route | Entered by | On entry | Back |
+|---|---|---|---|
+| `01-panel-dashboard` | Status item click; a shell action | Stack reset to root; body to top; root focused | — (root) |
+| `02-computer-apps` | `open-computer-apps` | Push; root focused | `panel-back` → `01` |
+| `04-browser-bridge` | `open-browser-bridge` | Push; root focused | `panel-back` → `01` |
+| `05-agent-connections` | `open-agent-connections` | Push; root focused | `panel-back` → `01` |
+| `08-settings-updates` | `open-settings`, or `⌘,` from anywhere | Push once; a second `⌘,` does not stack a copy | `panel-back` → pushing route |
+| `09-security-local-only` | `open-security` | Push; root focused | `panel-back` → `08` |
+
+A push never animates focus into a control. `panel-back` pops one route and restores focus to the control
+that pushed it (`open-computer-apps`, `open-browser-bridge`, `open-agent-connections`, `open-settings`,
+`open-security`); a route opened by a shell action lands on the dashboard root. It is the first tab stop
+on every pushed route, and the only pointer-free exit other than `Escape`, which closes the whole panel
+rather than popping. The presenter remembers the route that opened the onboarding guide and returns there
+(`docs/PARITY.md:435`), so `grant-permissions` from `01` returns to `01`; `⌘,` from a pushed route pushes
+`08` on top and keeps the back path intact.
+
+## 3. Focus order per screen
+
+### 3.0 Rules
+
+The spec order from `control-spec.json`, minus non-focusable rows: every `status` row (`status`+`text`,
+`status`+`status-row`, `status`+`badge`, `status`+`segment` state views), `status`+`card` and `group`
+containers. `panel-back` (host chrome, `control-spec.json:1887-1891`) precedes the spec order on pushed
+routes. A `display-only` control renders disabled: announced, never a tab stop — which is why route `04`
+has a short ring despite its ten buttons. State-gated controls enter and leave the ring with their state;
+the ring never holds an invisible or disabled stop, wraps at the end, and never crosses surfaces.
+
+### 3.1 Menu-bar panel — `01-panel-dashboard`
+
+Root `panel-dashboard`, no back affordance; the body scrolls (`mockups/src/styles.css:204-208`), header and
+footer do not.
+
+| # | testid | Control | Focus behaviour |
+|---|---|---|---|
+| 1 | `toggle-computer-apps` | Switch | Space toggles; the new state is announced. |
+| 2 | `open-computer-apps` | Link | Return follows the link to `02`. |
+| 3 | `open-browser-bridge` | Link | Return follows the link to `04`. |
+| 4 | `toggle-safari-mcp` | Switch | Disabled while a check runs; turning it on may present the Restart-Safari dialog (§5.1). The only third-party config writer (RD-15). |
+| 5 | `check-safari-automation` | Button | Disabled at `Checking…` (`:177`); Return starts a check. |
+| 6-9 | `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `toggle-agent-kimi` | Button | In that order; each copies that agent's MCP setup — announced `Copied`, or `Could not copy` — and writes nothing. |
+| 10 | `open-agent-connections` | Link | Return pushes `05` (`:230-237`). |
+| 11 | `grant-permissions` | Button | Opens floating `03`; the panel stays open behind it. |
+| 12 | `open-settings` | Icon button | Drawn in the header (`:61`), tabs here after the body; `⌘,` is the fast path. |
+| 13 | `check-updates` | Button | Footer; disabled while an update is applying. |
+
+`toggle-browser-connection` is a status badge, not a control: read, never tabbed, and Space does nothing.
+The four `toggle-agent-*` controls are `Copy setup` buttons; none of them writes agent configuration, and
+"enabled" on their rows is what the `Use Safari MCP` switch produced, not what the button does (RD-15,
+Q12). `dismiss-restart-safari`, `check-safari-restart` and `open-safari` are out of this ring and form their
+own while the dialog is open (§5.1).
+
+### 3.2 Computer apps — `02-computer-apps`
+
+| # | testid | Focus behaviour |
+|---|---|---|
+| 1 | `panel-back` | Return pops to `01`. |
+| 2 | `toggle-desktop-access` | Space toggles; the warning card is static (`mockups/src/screens/02-computer-apps.tsx:57-70`). |
+| 3-5 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | In that order; each opens its System Settings pane. |
+| 6 | `check-updates` | Footer. |
+
+The four `permission-*` rows are status rows and `security-line` is text: read, never tabbed.
+
+### 3.3 Permissions onboarding — `03-permissions-onboarding` (floating)
+
+| # | testid | Focus behaviour |
+|---|---|---|
+| 1 | `close-onboarding` | Dismisses the card without changing permissions. |
+| 2 | `settings-accessibility-toggle` | Return opens Accessibility in System Settings (`host:system-settings`); the app never writes the TCC value, and the real switch is System Settings' own. |
+| 3 | `permissions-turned-on` | Enabled at step `idle`; Return advances to `checked`. |
+| 4 | `permissions-finish` | Enabled at step `checked`; Return applies and completes onboarding. |
+
+`onboarding-guide` is a static picture of the Settings pane and takes no action; `settings-accessibility-toggle`
+is its one control, a button. Non-activating exception in §3.10.
+
+### 3.4 Browser bridge — `04-browser-bridge`
+
+| # | testid | Focus behaviour |
+|---|---|---|
+| 1 | `panel-back` | Return pops to `01`. |
+| 2 | `choose-chrome` | Enabled in `not-installed`; selects Chrome for this view only, announced "Selected"; writes nothing. |
+| 3 | `choose-edge` | Same for Microsoft Edge. |
+| 4 | `copy-safari-setup` | Copies the four steps, announced "Copied". |
+| 5 | `check-updates` | Footer. |
+
+`install-extension`, `continue-verification`, `pin-extension`, `reinstall-extension`, `retry-connection` and
+`open-advanced-settings` are `display-only` and never focusable (RD-10 excludes the bridge), but are still
+announced. The four `bridge-state-*` rows are read-only state views, not controls: per
+`docs/UI-CONTRACT.md` §5.4 the mockup's segments are demonstration controls and the product carries
+their ids as state text. `local-service-address` is a static status line, not a field: it reads
+"Not available in this build", takes no focus, and its text cannot be selected. No browser bridge,
+extension or loopback service is built in this release (`mockups/src/screens/04-browser-bridge.tsx:353-364`).
+
+### 3.5 Agent connections — `05-agent-connections`
+
+| # | testid | Focus behaviour |
+|---|---|---|
+| 1 | `panel-back` | Return pops to `01`. |
+| 2-5 | `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `toggle-agent-kimi` | In that order; each is a `Copy setup` button that announces `Copied` or `Could not copy`. None writes configuration. |
+| 6 | `rescan-agents` | Visible in `view-none`; rescans and returns to `Detected`. |
+| 7-8 | `copy-mcp-command`, `copy-mcp-json` | Copy; announce "Copied" or the copy error. |
+| 9 | `check-updates` | Footer. |
+
+The five agent rows are containers; `agent-other` has no control at all
+(`mockups/src/screens/05-agent-connections.tsx:130-141`); `agents-detected`/`agents-none` are state. Each
+agent row is a group that holds its own `Copy setup` button, so VoiceOver announces the agent's name with
+the row before it reaches the button.
+
+### 3.6 Recording HUD — `06-recording-hud` (floating)
+
+| # | testid | Focus behaviour |
+|---|---|---|
+| 1 | `hud-grip` | Pointer drags the pill; arrows nudge it (§1). |
+| 2 | `stop-recording` | Stops, finalises, removes the HUD. |
+| 3 | `discard-recording` | Opens the discard confirmation (§5.2). |
+
+While `discard-confirm` is open the pill's three controls are inert and leave the ring; the confirmation
+owns it, `cancel-discard` then `confirm-discard` (§3.10, §5.2). `recording-timer` is text: announced on
+change, never focused.
+
+### 3.7 Operation preview — `07-operation-preview` (floating)
+
+| # | testid | Focus behaviour |
+|---|---|---|
+| 1 | `preview-close` | Dismisses the preview; the tool call continues under the agent's control. |
+| 2 | `preview-retry` | Visible in `unavailable`; requests frames again. |
+| 3 | `preview-retry-paused` | In the paused secondary window (`:173-200`); retries that preview. |
+
+The three `preview-state-*` rows are read-only state views; the paused container `preview-paused` is
+registered on `07` and is a container, so it is not a tab stop.
+
+### 3.8 Settings & updates — `08-settings-updates`
+
+| # | testid | Focus behaviour |
+|---|---|---|
+| 1 | `panel-back` | Pops to the pushing route. |
+| 2 | `toggle-launch-at-login` | Persists through `settings.set`. |
+| 3 | `choose-menu-bar-icon` | Opens the picker; the status item changes only on commit. |
+| 4 | `settings-check-updates` | One multi-state action (§4.1): `Check for updates` → `Download update` → `Apply update`. Disabled while a check, download, verification or apply is running. |
+| 5 | `open-security` | Return pushes `09`. |
+
+`update-state`, the three privacy rows and `provenance-row` are read-only. The route has no footer, so
+nothing follows `open-security` (`mockups/src/screens/08-settings-updates.tsx:17-23`).
+
+### 3.9 Security & privacy — `09-security-local-only`
+
+| # | testid | Focus behaviour |
+|---|---|---|
+| 1 | `panel-back` | Return pops to `08`. |
+
+Read-only (`docs/UI-CONTRACT.md` §5.5): twelve status rows are read, never focused, and Up/Down scroll
+the body when the root has focus. This is the one route where "no focusable control" is the right answer.
+
+### 3.10 Floating surfaces: initial focus and non-activating exceptions
+
+| Surface | Appears when | Initial focus | Activation | Keyboard reach |
+|---|---|---|---|---|
+| `03` card | `grant-permissions`, or first run | Card root | Non-activating; System Settings stays frontmost, which is the point of the guide | Tab only when the card is key (user clicked it); pointer and VoiceOver otherwise |
+| `06` HUD | A consented start | HUD root | Non-activating; never steals focus (`docs/REQUIREMENTS.md` R-87) | Same; the discard confirmation additionally accepts no keys while the HUD is not key |
+| `07` preview | A frame request for the target | Preview root | Non-activating; must not pull focus from the app the agent drives | Same; `preview-close` stays pointer- and VoiceOver-reachable in every state |
+
+The card docks beside the Settings window, never over it
+(`mockups/src/screens/03-permissions-onboarding.tsx:19-31`). The HUD's controls are the user's only
+stop/discard path, so the HUD stays reachable by pointer and VoiceOver while it is not key; it is not a
+keyboard-only surface.
+
+### 3.11 Default focus and first Tab
+
+| Screen | Default focus | First Tab stop | Return on the root |
+|---|---|---|---|
+| `01-panel-dashboard` | `panel-dashboard` | `toggle-computer-apps` | nothing |
+| `02-computer-apps` | `computer-apps` | `panel-back` | nothing |
+| `03-permissions-onboarding` | `onboarding-card` | `close-onboarding` | nothing |
+| `04-browser-bridge` | `browser-bridge` | `panel-back` | nothing |
+| `05-agent-connections` | `agent-connections` | `panel-back` | nothing |
+| `06-recording-hud` | `recording-hud` | `hud-grip` (HUD key only) | nothing |
+| `07-operation-preview` | `preview-window` | `preview-close` (preview key only) | nothing |
+| `08-settings-updates` | `settings-updates` | `panel-back` | nothing |
+| `09-security-local-only` | `security-local-only` | `panel-back` | nothing |
+
+"nothing" is deliberate: Return on a surface root never activates a control, so a stray Return cannot
+mutate state.
+
+## 4. Key equivalents
+
+"Menu" means also declared as an app-menu item; "local" means the panel or floating surface owns it because
+the menu pass does not run (§2.5). Each chord is implemented once, locally; the menu item mirrors it.
+
+| Chord | Scope | Action | Notices |
+|---|---|---|---|
+| `Escape` | local | Dismiss the innermost dismissible thing | Dialog open → cancel it. Confirmation open → cancel it. Otherwise → close the panel, or the key floating surface. |
+| `Return` | local | Activate the focused control; in a dialog, its default button | On a surface root, nothing (§3.11). |
+| `Tab` / `Shift-Tab` | local | Next / previous stop in the surface ring, wrapping | Subject to Full Keyboard Access (P-5); never leaves the surface. |
+| `←` `→` | local | Move within a focused segmented group | Every segmented group in the registry (`bridge-state-*`, `agents-detected`/`agents-none`, `preview-state-*`) is a read-only state view, so there is no live target today. Fixed rule for any future interactive group: one tab stop with roving focus, arrow changes the value immediately. |
+| `↑` `↓` | local | Scroll the panel body when the root has focus | A focused switch or button does not consume them, so the body still scrolls. |
+| `Space` | local | Toggle the focused switch; press the focused button | `settings-accessibility-toggle` is a button, not a switch: Space presses it and opens System Settings (§3.3). |
+| `⌘,` | local + menu ("Settings…") | Push `08` from any panel route | From a floating surface it opens the panel first, then pushes `08`; never stacks a duplicate. |
+| `⌘W` | local + menu ("Close Window") | **Hide** the key surface | Not quit: the service, a recording and in-flight work continue. |
+| `⌘Q` | menu only ("Quit Anton-CU") | Terminate the shell | Never bound locally; the panel passes it through so it reaches the frontmost app. The app menu is the only quit path. |
+
+Why `⌘Q` is menu-only: if the panel intercepted it, a user pressing "quit" in the app they are looking at
+would terminate Anton-CU's shell — the accident a non-activating panel must not cause. Quit is therefore
+reachable only while Anton-CU is active, which is rare for an accessory; an accepted trade, listed in §10.
+No chord is bound to a destructive action: not `⌘W` (hide), not `⌘Q` (quit), nothing on Stop, Discard or
+the discard confirmation. No chord is global either — no `RegisterEventHotKey`, no event tap, no `CGEvent`
+post — so the app cannot collide with another app's shortcut.
+
+### 4.1 Multi-state actions
+
+One control carries several labels when it is the only entry point for a sequence. `settings-check-updates`
+is one button whose one key, `settings.check-updates`, holds three labels in order: `Check for updates` →
+`Download update` → `Apply update`. The registry's `activity-idle` gate is what makes that safe — the button
+is enabled in `idle`, `available`, `up-to-date` and `failed`, the states where nothing is running, and
+disabled in `checking`, `verifying` and `applying`, so a second Return cannot start a step the first one
+began. The label follows the state: when a check finds a release the label becomes `Download update`, and
+once that download is verified it becomes `Apply update`. A live recording or an in-flight operation does
+not disable it; pressing `Apply update` there reports the blocked sentence from
+[`UI-COPY-DECK.md`](UI-COPY-DECK.md) §4.2 instead of applying. `update-state` narrates the same steps, and
+no other control starts a download or an apply.
+
+## 5. Dialogs
+
+Two modal surfaces, both an in-window scrim over their host (`mockups/src/styles.css:633-649`;
+`mockups/src/components/ui.tsx:309-321`) and both hiding the host content from accessibility while open — a
+scrim that blocks only the pointer is not modal for VoiceOver.
+
+### 5.1 Restart Safari — `restart-safari-dialog`
+
+Presented inside the panel when `toggle-safari-mcp` turns on while Safari is running
+(`mockups/src/screens/01-panel-dashboard.tsx:142-155`, `264-304`).
+
+| Item | Behaviour |
+|---|---|
+| Initial focus | `check-safari-restart`, the dialog's primary (`:274-285`) and non-destructive: it re-runs the check and closes. |
+| Ring | `check-safari-restart` → `dismiss-restart-safari` → `open-safari`, wrapping; nothing outside is reachable. |
+| `Return` | Activates the focused button; on the dialog root, `check-safari-restart`. |
+| `Escape` | `dismiss-restart-safari` (Later); focus returns to `toggle-safari-mcp`. |
+| `dismiss-restart-safari` | Closes, leaves the toggle on, changes nothing else. |
+| `check-safari-restart` | Closes, resets the badge to `Not verified`, re-checks. |
+| `open-safari` | Closes and opens Safari — the only action here that reaches another app, so never the default. |
+| Focus restore | Always `toggle-safari-mcp`, the control that presented the dialog. |
+| Close X | The mockup's `Dialog` renders an unfrozen close button (`mockups/src/components/ui.tsx:315`). The shell ships **no** extra close affordance; a fourth control with no id would duplicate `dismiss-restart-safari`. |
+
+### 5.2 Discard recording — `cancel-discard` / `confirm-discard`
+
+Presented inside the HUD when `discard-recording` activates
+(`mockups/src/screens/06-recording-hud.tsx:72-105`; the mockup opens it by default at line 6, a mockup
+convenience, not the product default).
+
+| Item | Behaviour |
+|---|---|
+| Initial focus | `cancel-discard` (Keep recording). The destructive button is never the initial focus. |
+| Ring | `cancel-discard` → `confirm-discard`, wrapping, inside the HUD only. |
+| `Return` | Activates the focused button; on the dialog root, `cancel-discard`. |
+| `Escape` | Cancels, same as `cancel-discard`. |
+| `confirm-discard` | Deletes irreversibly, stops the session, removes the HUD; focus goes to the app the user was working in. |
+| `cancel-discard` | Returns to the active HUD with the timer running; focus returns to `discard-recording`. |
+| Non-key guard | If the HUD is not key the confirmation accepts no keys at all — a `Return` in the user's frontmost app must never discard a recording. |
+| VoiceOver | `confirm-discard` carries the destructive trait ("Discard recording, button, destructive") and its hint says the recording cannot be recovered. |
+
+### 5.3 Rules for both
+
+1. **Focus trap.** The host ring is replaced, not extended, and the host content is `accessibilityHidden`, so VoiceOver cannot reach behind the scrim.
+2. **Focus restore.** On dismissal focus returns to the presenting control — not the surface root, not the route's first control.
+3. **Escape always cancels,** never confirms, and never cascades to close the panel while a dialog is open.
+4. **One default button,** never the destructive one.
+5. **Destructive action rule.** A destructive control is never the default button, never the initial focus, has no chord, requires activation on the control itself, states the irreversible consequence in its own copy, and carries the destructive trait for VoiceOver.
+6. **No dialog without a host.** Both are in-window; the app never presents an app-modal `NSAlert`, which would activate the app and steal focus (P-4).
+
+## 6. VoiceOver
+
+### 6.1 Rules
+
+- **Label is human copy, never an identifier.** Spoken text is the visible copy or its copy-deck value;
+  `anton-cu.…` never reaches speech. An icon-only control takes its label from the copy key
+  (`mockups/src/components/ui.tsx:88-98`).
+- **Value carries state, not identity.** A switch's value is On/Off, a status row's value is its state
+  text, a copy button's value is its copy state; no id gains a suffix, index or state name
+  (`docs/UI-CONTRACT.md:59-68`).
+- **Hints only where the action is not obvious** — one clause, never a restatement of the label, never a
+  warning that belongs in visible copy.
+- **Decorative icons are hidden.** Glyphs inside `row__icon`, `status-row__icon`, the agent monograms, the
+  HUD record dot and grip artwork are `aria-hidden` in the mockups
+  (`mockups/src/components/ui.tsx:182`, `211`, `243`; `mockups/src/screens/06-recording-hud.tsx:48`) and
+  must be `.accessibilityHidden(true)`. Only an icon that is a control's entire visible content (chevron,
+  close) contributes to its label string.
+- **Composite rows.** A row with **no** focusable descendant — status, privacy, security, provenance and
+  onboarding permission rows — is `.accessibilityElement(children: .combine)`: title, subtitle and state
+  read as one element carrying the container's id. A row **with** a focusable descendant — agent rows, the
+  desktop-access and launch-at-login rows — is `.accessibilityElement(children: .contain)`, so the control
+  stays its own element and the container's id names a group that takes no action. On an agent row the
+  group's title is what distinguishes its `Copy setup` button from the three others, so the button's own
+  label stays the same string every time.
+- **State views are not controls.** `status`+`segment` rows expose no press action and take no focus, but
+  keep their ids and report `Selected` / `Not selected`.
+- **Announcements are not focus moves.** A state change posts an announcement; it never moves focus and
+  never makes a surface key.
+- **Reading order is visual order** — top to bottom, panel header before body. The tab order in §3 is a
+  keyboard concern and may differ; the header gear is the example.
+
+The table covers every registered control, grouped by role within each screen; §3 gives the tab order.
+Ids sharing a row are identical in role, value pattern and hint, with labels in id order; "Group (combine)"
+and "Group (contain)" name the composite-row rule above.
+
+Five spoken labels have no visible text of their own to inherit, so each has an explicit `.a11y` key in the
+copy deck: `panel.safari-mcp-status.a11y` (`Safari MCP status`), `settings.update-state.a11y`
+(`Update status`), `recording.timer.a11y` (`Elapsed time`), `onboarding.finish.a11y` (`Finish & apply`) and
+`onboarding.settings.a11y` (the System Settings destination). Every hint in the table below is a catalog
+string too; the keys are `hint.<screen>.<testid>` when the catalog lands with RE6, so no hint is hard-coded
+in Swift.
+
+### 6.2 Labels, values and hints, per control
+
+| Screen | id | Role | Label | Value | Hint |
+|---|---|---|---|---|---|
+| 01 | `panel-dashboard` | Group | Anton-CU | Local desktop control | — |
+| 01 | `security-line` | Static text | Local only — nothing leaves this Mac | — | — |
+| 01 | `toggle-computer-apps` | Switch | Computer apps | On / Off | Lets Anton-CU operate apps on this Mac |
+| 01 | `open-computer-apps` | Button | Open Computer apps | — | Shows the Computer apps route |
+| 01 | `toggle-browser-connection` | Status (badge) | Browser bridge | Not set up / Connected | Presentation only; no connection is started |
+| 01 | `open-browser-bridge` | Button | Open Browser bridge | — | Shows the Browser bridge route |
+| 01 | `toggle-safari-mcp` | Switch | Use Safari MCP | On / Off | Writes Safari MCP entries for the agents below; may ask you to restart Safari |
+| 01 | `safari-mcp-status` | Static text | Safari MCP status | Off — no agent configuration is written. / Added to Claude Code, Codex, Gemini and Kimi Code… | — |
+| 01 | `safari-automation-status` | Static text | Safari automation | Not verified / Checking… / Disabled / Enabled / Unknown | Updates live |
+| 01 | `check-safari-automation` | Button | Check status | Idle / Checking… | Asks the service to verify Safari automation |
+| 01 | `agent-claude`, `agent-codex`, `agent-gemini`, `agent-kimi` | Group (contain) | Claude Code / Codex / Gemini / Kimi Code | Enabled. Restart your agent to use it. / Installed on this Mac | — |
+| 01 | `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `toggle-agent-kimi` | Button | Copy setup | Copied / Could not copy | Copies that agent's MCP setup; writes no configuration |
+| 01 | `open-agent-connections` | Link | Set up | — | Opens Agent connections |
+| 01 | `restart-safari-dialog` | Dialog | Restart Safari to finish enabling Safari automation | — | Modal; Escape chooses Later |
+| 01 | `dismiss-restart-safari` | Button | Later | — | Closes this and leaves the toggle on |
+| 01 | `check-safari-restart` | Button | Check Again | — | Checks Safari automation again |
+| 01 | `open-safari` | Button | Open Safari | — | Opens Safari so it picks up the setting |
+| 01 | `grant-permissions` | Button | Grant permissions | — | Opens the permissions guide |
+| 01 | `open-settings` | Button | Settings | — | Opens Settings and About |
+| 01 | `check-updates` | Button | Check for updates | Idle / Checking… / Update available / Up to date / Failed | Checks GitHub Releases; never in the background |
+| 02 | `computer-apps` | Group | Computer apps | Let Anton-CU operate apps on this Mac | — |
+| 02 | `toggle-desktop-access` | Switch | Desktop access | On / Off | Off blocks new requests; work in progress finishes safely |
+| 02 | `permission-accessibility` | Group (combine) | Accessibility | Granted / Missing | Click, type and scroll in app interfaces |
+| 02 | `permission-screen-recording` | Group (combine) | Screen Recording | Granted / Missing | Read the screen to identify where to act |
+| 02 | `permission-input-monitoring` | Group (combine) | Input Monitoring | Not required / Granted / Missing | Only needed by listeners that observe global input |
+| 02 | `permission-full-disk-access` | Group (combine) | Full Disk Access | Granted / Missing / Needs action | Only for Safari automation; cannot be prompted |
+| 02 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | Button | Open Settings | — | Opens Accessibility / Screen Recording / Full Disk Access in System Settings, in id order |
+| 02 | `security-line` | Static text | Screens and app content stay on this Mac | — | — |
+| 02 | `check-updates` | Button | Check for updates | Idle / Checking… / Update available / Up to date / Failed | Checks GitHub Releases; never in the background |
+| 03 | `onboarding-card` | Group | Enable Anton-CU Computer Use | — | — |
+| 03 | `onboarding-guide` | Group | System Settings · Privacy & Security · Accessibility | — | Static guide; not interactive |
+| 03 | `close-onboarding` | Button | Close | — | Dismisses the guide without changing permissions |
+| 03 | `onboarding-permission-accessibility` | Group (combine) | Accessibility | Granted / Missing | — |
+| 03 | `onboarding-permission-screen-recording` | Group (combine) | Screen Recording | Granted / Missing | Turning it on may require relaunching Anton-CU |
+| 03 | `onboarding-permission-full-disk-access` | Group (combine) | Full Disk Access | Granted / Missing / Needs action | Optional; cannot be prompted |
+| 03 | `settings-accessibility-toggle` | Button | Allow Anton-CU in Accessibility | — | Opens Accessibility in System Settings; the app never writes the permission |
+| 03 | `permissions-turned-on` | Button | I've turned it on | Idle / Checked | Step 1 of 2; reads the current permission state |
+| 03 | `permissions-finish` | Button | Finish & apply | Checked / Applied | Step 2 of 2; applies the result and finishes |
+| 04 | `browser-bridge` | Group | Browser bridge | Optional. No bridge is built in this release. | — |
+| 04 | `bridge-state-not-installed`, `bridge-state-verifying`, `bridge-state-connected`, `bridge-state-failed` | Static text | Not installed / Verifying / Connected / Failed | Selected / Not selected | Browser bridge state; read-only |
+| 04 | `choose-chrome` | Button | Chrome | Selected / Not selected | Selects Chrome for this view; writes nothing |
+| 04 | `choose-edge` | Button | Microsoft Edge | Selected / Not selected | Selects Edge for this view; writes nothing |
+| 04 | `install-extension`, `continue-verification`, `pin-extension`, `reinstall-extension`, `retry-connection`, `open-advanced-settings` | Button (disabled) | Install from GitHub Releases / Continue / Pin to toolbar / Reinstall / Retry / Open advanced settings | Disabled | Display only; this build installs no extension |
+| 04 | `safari-support` | Group (combine) | Safari, Apple's Safari MCP server | Setup required | Pointer only; Anton-CU does not bundle it |
+| 04 | `safari-setup-steps` | List | Safari setup steps | Four items | Read as a list; not focusable |
+| 04 | `copy-safari-setup` | Button | Copy setup steps | Idle / Copied / Error | Copies the four steps |
+| 04 | `local-service-address` | Status (text) | Local service address | Not available in this build | No browser bridge, extension or loopback service is built in this release |
+| 04 | `security-line` | Static text | No browser bridge, extension or loopback service is built in this release | — | — |
+| 04 | `check-updates` | Button | Check for updates | Idle / Checking… / Update available / Up to date / Failed | Checks GitHub Releases; never in the background |
+| 05 | `agent-connections` | Group | Agent connections | Give a local agent access to Anton-CU | — |
+| 05 | `agents-detected`, `agents-none` | Static text | Detected / None | Selected / Not selected | Agent detection state; read-only |
+| 05 | `agent-claude`, `agent-codex`, `agent-gemini`, `agent-kimi` | Group (contain) | Claude Code / Codex / Gemini / Kimi Code | Enabled. Restart your agent to use it. / Installed on this Mac | — |
+| 05 | `agent-other` | Group (combine) | Other agent | Not detected | Use the MCP setup below for any other MCP client |
+| 05 | `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `toggle-agent-kimi` | Button | Copy setup | Copied / Could not copy | Copies that agent's MCP setup; writes no configuration |
+| 05 | `rescan-agents` | Button | Rescan | Idle | Looks for supported agents again |
+| 05 | `copy-mcp-command` | Button | Copy command | Idle / Copied / Error | Copies the stdio command |
+| 05 | `copy-mcp-json` | Button | Copy JSON | Idle / Copied / Error | Copies the JSON block |
+| 05 | `check-updates` | Button | Check for updates | Idle / Checking… / Update available / Up to date / Failed | Checks GitHub Releases; never in the background |
+| 06 | `recording-hud` | Group | Recording controls | Recording / Discard confirmation | — |
+| 06 | `hud-grip` | Button | Move recording controls | — | Drag, or use the arrow keys, to move the recording controls |
+| 06 | `recording-timer` | Static text | Elapsed time | 00:00 … | Announces on change, not per second |
+| 06 | `stop-recording` | Button | Stop recording | — | Stops and saves the recording on this Mac |
+| 06 | `discard-recording` | Button | Discard recording | — | Asks before deleting the recording |
+| 06 | `cancel-discard` | Button | Keep recording | — | Returns to the recording |
+| 06 | `confirm-discard` | Button (destructive) | Discard recording | — | Deletes the recording; it cannot be recovered |
+| 07 | `preview-window` | Group | Operation preview | Safari — ‹target window title› | Local preview; frames stay on this Mac |
+| 07 | `preview-close` | Button | Close preview | — | Closes the preview; the operation continues |
+| 07 | `preview-state-waiting`, `preview-state-live`, `preview-state-unavailable` | Static text | Waiting / Live / Unavailable | Selected / Not selected | Preview state; read-only |
+| 07 | `preview-retry` | Button | Retry | — | Requests frames again |
+| 07 | `preview-retry-paused` | Button | Retry | — | Retries the paused preview |
+| 07 | `preview-paused` | Group | Paused preview | Paused | Registered on `07` (G-07); container only, not a tab stop |
+| 08 | `settings-updates` | Group | Settings & About | Anton-CU 0.1.0-dev | — |
+| 08 | `toggle-launch-at-login` | Switch | Launch at login | On / Off | Starts the menu-bar app when you sign in |
+| 08 | `choose-menu-bar-icon` | Button | Choose | A mark / Shield / Grid | Chooses the menu-bar icon |
+| 08 | `settings-check-updates` | Button | Check for updates / Download update / Apply update | Idle / Checking… / Update available / Verifying / Applying / Failed / Up to date | One action for check, download and apply (§4.1); nothing is downloaded without it |
+| 08 | `update-state` | Static text | Update status | Up to date / Checking… / Update available / Verifying / Applying / Failed | Also announced on change (§6.3); the spoken label is `settings.update-state.a11y` |
+| 08 | `privacy-telemetry`, `privacy-cloud`, `privacy-loopback` | Group (combine) | Telemetry / Cloud services / Network listeners | None, by design / None / Loopback only | No analytics or usage data; no accounts or relays; no wildcard bind or LAN discovery |
+| 08 | `provenance-row` | Group (combine) | Provenance | Version 0.1.0-dev, local build | Original 0.7.6 study; MIT |
+| 08 | `open-security` | Link | Open Security & privacy | — | Opens the local-only posture view |
+| 09 | `security-local-only` | Group | Security & privacy | Local only by design | Read-only |
+| 09 | `security-row-telemetry`, `security-row-cloud`, `security-row-loopback`, `security-row-remote`, `security-row-recording` | Group (combine) | No telemetry / No cloud services / Loopback only / No remote clients / Recording is opt-in | Yes | — |
+| 09 | `permission-accessibility`, `permission-screen-recording` | Group (combine) | Accessibility / Screen Recording | Granted / Missing | — |
+| 09 | `permission-input-monitoring` | Group (combine) | Input Monitoring | Not required / Granted / Missing | — |
+| 09 | `permission-full-disk-access` | Group (combine) | Full Disk Access | Granted / Missing | Only for Safari automation |
+| 09 | `bridge-loopback`, `bridge-token`, `bridge-cloud` | Group (combine) | Loopback only / Per-install token / No cloud side panel | Yes | Intended posture only; no browser bridge, extension or loopback service is built in this release |
+
+A `04` display-only button is announced "dimmed" with its hint and never as available.
+`permission-accessibility` and `permission-screen-recording` exist on `02` and `09`; the screen scope
+(`anton-cu.security-local-only.…`) keeps them distinct. The consent card in
+`mockups/src/screens/06-recording-hud.tsx:10-37` has no ids and is not shipped as a control; its content
+belongs to the HUD group label and the start announcement.
+
+### 6.3 State announcements
+
+| Event | Announcement |
+|---|---|
+| Safari automation → `Checking…` | "Safari automation, checking" |
+| → `Enabled` / `Disabled` | "Safari automation, enabled" / "Safari automation, disabled. Safari did not accept the setting." |
+| → `Unknown` / `Not verified` | "Safari automation, unknown. The check could not read Safari's setting." / "Safari automation, not verified" |
+| Recording starts | "Recording started. Keystrokes, clicks and window content stay on this Mac." |
+| Recording stops / discarded | "Recording stopped. The recording is saved on this Mac." / "Recording discarded." |
+| Update `Checking…` / `Available` | "Checking for updates" / "Update available, version X. Download is not started." |
+| Update `Verifying` / `Applying` | "Verifying the update" / "Applying the update. Anton-CU restarts when it finishes." |
+| Update blocked | "An update cannot be applied while a recording or an operation is in progress. Nothing was changed." |
+| Update `Failed` / `Up to date` | "Update failed. Nothing was changed." / "Anton-CU is up to date." |
+| Agent entry written | "‹Agent› is configured. Restart the agent to use it." |
+| Agent write conflict | "‹Agent› already has a different Anton-CU entry. It was left unchanged." Also visible in `safari-mcp-status`. |
+| Copy succeeded / failed | "Copied" / "Could not copy. Select the text and copy it manually." (`mockups/src/screens/05-agent-connections.tsx:202-206`) |
+
+Announcements are queued, not stacked: one per transition, and a burst of four agent results announces the
+count first ("Four agents checked. One conflict.") with detail on demand.
+
+## 7. Pointer, hover and drag
+
+**Hover is supplemental.** Rows tint (`mockups/src/styles.css:430-432`), buttons and icon buttons deepen one fill step (`:264`, `:321`), the HUD's buttons brighten (`:896-906`). None of it carries meaning: every state is also text, every control is drawn at rest, and the shell must not reveal a control, an essential tooltip, or a row action on hover.
+
+**The row is not the hit target; the chevron is.** On `01` the Computer apps row pairs a switch with a separate chevron link (`mockups/src/screens/01-panel-dashboard.tsx:92-101`) and the Browser bridge row pairs a status badge with one (`:112-120`); on `08` the Security row pairs a status row with one (`mockups/src/screens/08-settings-updates.tsx:113-122`). The shared `Row` has no click handler at all (`mockups/src/components/ui.tsx:167-192`) and the shell must not add one: a whole-row click makes a switch's own click ambiguous and turns a reading surface into a navigation target. A switch is its own hit target and is drawn at rest (`mockups/src/styles.css:326-359`).
+
+**Drag exists in exactly two places.** `hud-grip` moves the pill — grab cursor (`mockups/src/styles.css:853-861`), arrows nudge it, and the position persists on the display it was moved on. `preview-window` moves via its title bar, not the whole window, so the canvas keeps frame and text interaction (`mockups/src/screens/07-operation-preview.tsx:218`). Nothing else drags: the panel is not draggable or resizable, the card is not draggable, and selection in a code block is a text drag.
+
+**Cursors.** Link/button convention on buttons, links, switches, segments and HUD buttons (`mockups/src/styles.css:236`, `259`, `318`, `335`, `377`, `893`); open hand, then closed hand while dragging, on `hud-grip` only (`:859`); I-beam in code blocks; arrow on rows, status rows, cards, panel background and panel edges (no resize affordance, because it does not resize).
+
+**No hidden gestures.** No double-click action, no right-click menu, no long-press, no modifier-scroll; right-click does nothing anywhere, and the only context menu is the system text menu in a text field. **Scroll:** only the panel body scrolls (`mockups/src/styles.css:204-208`); header, footer, HUD, preview title bar and card title do not, and the app adds no custom scrolling or snap.
+
+## 8. Multi-display and window clamping
+
+**Anchor from the status item's screen** — `statusItem.button?.window?.screen ?? NSScreen.main`, never the screen under the pointer. The anchor rect is the status-item button's frame in screen coordinates. Place the panel's right edge on the status item's trailing edge and its top at `visibleFrame.maxY`: `x = min(statusItemTrailingEdge − width, visibleFrame.maxX − 8)`, floored at `visibleFrame.minX + 8`; `top = visibleFrame.maxY` (no canvas gap). The mockups' 1280×800 canvas offsets are screenshot framing, not the app.
+
+**Clamp to `visibleFrame`.** Clamp x and y into `screen.visibleFrame.insetBy(dx: 8, dy: 8)`. Clamp, do not centre: a panel that would hang off a narrow display shifts inward instead of jumping to centre. If the width exceeds the visible width, cap it and scroll the body; if the route height exceeds the visible height, cap it and scroll. Per-route heights live in `UI-GEOMETRY.md`.
+
+**Recompute on everything that can invalidate the anchor:** `didChangeScreenParametersNotification` (resolution, scale, arrangement, menu-bar height); `NSWindow.didChangeScreenNotification` (the anchor window migrated); a status-item button frame change (notch, menu-bar overflow, Stage Manager); `NSWorkspace.activeSpaceDidChangeNotification`; and display wake. Recompute is re-anchor plus re-clamp — it never changes the route, the scroll position or the focus.
+
+**No `NSEvent.mouseLocation` for a hotkey open.** The pointer may be on another display, stale after a wake, or nowhere near the status item. A shell-initiated open anchors from the status item's screen, so the panel appears where the user will look; a click-driven open uses the button's frame too. The pointer is never an input to placement. A service-initiated open is not implemented (`RE6-O6`).
+
+**Floating surfaces.** The HUD stores its offset in the coordinate space of a persistent display identifier, not a screen index, measured from that display's `visibleFrame` origin so a resolution change keeps it proportionate; if its display is gone it appears bottom-centre of `NSScreen.main.visibleFrame`. The preview stack anchors top-right of the display holding the target app's focused window, falls back to the main screen, offsets each additional preview by 4 pt, and is capped at 320 pt wide. Both clamp before ordering on screen and re-clamp on the same notifications as the panel, so neither can land entirely off-screen.
+
+## 9. Accessibility audit
+
+### 9.1 The six audit types on macOS
+
+`XCUIApplication.performAccessibilityAudit` is the only automated accessibility gate; the shell enables all
+six types macOS supports.
+
+| Audit type | Catches, here |
+|---|---|
+| `.contrast` | Text and glyphs under the floor: badge copy on tinted fills, HUD white-on-dark labels, muted `row__sub` on a translucent panel, the focus ring against both themes |
+| `.elementDetection` | Content that renders but is invisible to accessibility: a SwiftUI control with no accessible element, text drawn as a bitmap, a status view with no label |
+| `.hitRegion` | A hit area under the minimum or overlapping: the 28 pt icon buttons, the 22 pt switch, the HUD's 28 pt round buttons, a chevron sharing space with a switch |
+| `.sufficientElementDescription` | No label, a label that is only an identifier, or a label that does not describe the control |
+| `.action` | A role with no activation action, or one no assistive technology can perform — the six `04` display-only buttons and the `04` status badge are the likely findings |
+| `.parentChild` | A hierarchy that misrepresents the UI: a switch nested inside a focusable row, or dialog children still reachable in the host |
+
+`.dynamicType` does not exist on macOS, so no audit covers text scaling; that is a manual check (§9.4), not
+a silent pass.
+
+### 9.2 Coverage and allowlists
+
+Run per route per distinct state, not once per app: `01` idle and with the Restart-Safari dialog; `02`;
+`03` card and guide; `04` all four states; `05` detected and none; `06` recording and confirmation; `07`
+waiting, live, unavailable and paused; `08` idle and every update state; `09`. A route captured in one
+state proves nothing about the others. Allowlist entries are keyed by `(auditType, accessibilityIdentifier)`
+with a written reason and a gap link; `.contrast` may **not** be allowlisted (a contrast failure is a token
+fix, not a known issue); a `.hitRegion` entry records the measured size, because "small but usable" is not
+a reason; a stale entry whose control disappears fails the suite instead of silently passing.
+
+### 9.3 Absence is not a pass
+
+An audit type not requested, a route not visited, or a state not captured is **not verified** — the suite reports it and the gate fails on an unvisited route. A green audit says nothing about keyboard traversal, focus order, focus visibility, focus restoration, announcement quality or reduced motion; those are §9.4. The snapshot suite (frozen ids, `docs/REQUIREMENTS.md` R-92) proves an identifier exists, not that the element is described, reachable or operable: the two suites are separate gates and neither substitutes for the other.
+
+### 9.4 Manual checklist, per release
+
+1. FKA **on**: Tab all nine routes; §3's order, always-visible focus, no exit from the surface, no disabled stop.
+2. FKA **off**: Tab skips non-text controls, the app does not hijack Tab, every essential action stays reachable by pointer and VoiceOver.
+3. VoiceOver: §6's labels read as written, no identifier is spoken, one announcement per change, dialog traps read as modal.
+4. Dialogs: open and close by pointer, `Escape`, `Return` and Tab plus Space; focus returns to the presenting control.
+5. Panel dismissal: click-outside, status-item toggle, `Escape` and `⌘W`; none quits the app or stops a recording.
+6. Reduced motion and transparency: no thumb slide, no button scale, no panel animation, opaque panel.
+7. Two displays then unplug one: the panel re-anchors and re-clamps without losing route or focus; the HUD and preview come back on screen.
+8. Largest system text size: no truncated state label, no clipped badge.
+
+## 10. Residual points
+
+For `UI-GAP-REGISTER.md`; none may be resolved by inventing a control.
+
+1. **Quit reachability.** `⌘Q` is menu-only and the app is almost never active, so a keyboard-only user
+   cannot quit without a pointer; a fix needs a registered entry point, not an interception of `⌘Q`.
+2. **`hud-grip` keyboard move.** The arrow nudge is this document's decision, not recovered behaviour; if
+   rejected, the HUD position must instead persist so the user drags it once.
+3. **Unregistered close affordance.** The restart dialog's close X (`mockups/src/components/ui.tsx:315`)
+   has no frozen id; the shell must not add a silent fourth control beside the dialog's three buttons.
+   The paused preview container is not a gap any more: `preview-paused` is registered on `07` (G-07) and
+   stays a container, so it takes no focus and needs no close control of its own.

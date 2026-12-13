@@ -75,8 +75,8 @@ It is also the last user-facing plane before distribution (`RE9`), so every row 
    recording storage).
 10. `docs/ANTON-CU-DESIGN-AND-FLOW.md` — §9 (record/replay design), §13 (security and privacy
     model), §14 (flow walkthroughs), §15 (design requirements).
-11. `docs/UI-CONTRACT.md` — §4.6 (`06-recording-hud` and its seven frozen test ids), §5.3 (HUD
-    start, stop, discard); `mockups/src/screens/registry.ts:121-137`;
+11. `docs/UI-CONTRACT.md` — §3 row 06 (`06-recording-hud` and its seven frozen test ids), §5.3 (HUD
+    start, stop, discard); `mockups/src/screens/control-spec.json` screen 06;
     `mockups/src/screens/06-recording-hud.tsx`; `docs/ui-control-registry.json`.
 12. `docs/source-inventory.md` — §Record/replay (lines 520–595: capture sources, normaliser and
     persistence, redaction and filtering, session/HUD/storage, control surfaces) and §Boundary &

@@ -16,16 +16,15 @@ import {
 
 export default function PanelDashboard() {
   const [computerOn, setComputerOn] = useState(true);
-  const [browserOn, setBrowserOn] = useState(false);
   const [safariMcpOn, setSafariMcpOn] = useState(false);
   const [restartDialog, setRestartDialog] = useState(false);
   const [safariAutomation, setSafariAutomation] = useState<
-    "not-verified" | "checking" | "disabled" | "enabled"
+    "not-verified" | "checking" | "disabled" | "enabled" | "unknown"
   >("not-verified");
-  const [claudeOn, setClaudeOn] = useState(true);
-  const [codexOn, setCodexOn] = useState(false);
-  const [geminiOn, setGeminiOn] = useState(false);
-  const [kimiOn, setKimiOn] = useState(false);
+  const [claudeOn] = useState(true);
+  const [codexOn] = useState(false);
+  const [geminiOn] = useState(false);
+  const [kimiOn] = useState(false);
 
   const checkSafariAutomation = () => {
     if (safariAutomation === "checking") return;
@@ -40,6 +39,7 @@ export default function PanelDashboard() {
     checking: "Checking…",
     disabled: "Disabled",
     enabled: "Enabled",
+    unknown: "Unknown",
   }[safariAutomation];
   const safariAutomationTone =
     safariAutomation === "enabled"
@@ -88,6 +88,16 @@ export default function PanelDashboard() {
               label="Computer apps"
               testId="toggle-computer-apps"
             />
+            <a
+              className="icon-btn"
+              href="#/02-computer-apps"
+              aria-label="Open Computer apps"
+              title="Open Computer apps"
+              style={{ textDecoration: "none" }}
+              data-testid="open-computer-apps"
+            >
+              <Icon name="chevron-right" size={15} />
+            </a>
           </>
         }
       />
@@ -98,15 +108,19 @@ export default function PanelDashboard() {
         subtitle="Presentation only — no connection is started."
         trailing={
           <>
-            <Badge tone={browserOn ? "ok" : "neutral"}>
-              {browserOn ? "Connected" : "Not set up"}
+            <Badge tone="neutral" testId="toggle-browser-connection">
+              Not set up
             </Badge>
-            <Switch
-              checked={browserOn}
-              onChange={() => setBrowserOn((value) => !value)}
-              label="Browser bridge"
-              testId="toggle-browser-connection"
-            />
+            <a
+              className="icon-btn"
+              href="#/04-browser-bridge"
+              aria-label="Open Browser bridge"
+              title="Open Browser bridge"
+              style={{ textDecoration: "none" }}
+              data-testid="open-browser-bridge"
+            >
+              <Icon name="chevron-right" size={15} />
+            </a>
           </>
         }
       />
@@ -171,7 +185,6 @@ export default function PanelDashboard() {
             tone="claude"
             detail={claudeOn ? "Enabled. Restart your agent to use it." : "Installed on this Mac"}
             connected={claudeOn}
-            onToggle={() => setClaudeOn((value) => !value)}
             testId="claude"
           />
           <AgentRow
@@ -180,7 +193,6 @@ export default function PanelDashboard() {
             tone="codex"
             detail={codexOn ? "Enabled. Restart your agent to use it." : "Installed on this Mac"}
             connected={codexOn}
-            onToggle={() => setCodexOn((value) => !value)}
             testId="codex"
           />
           <AgentRow
@@ -189,7 +201,6 @@ export default function PanelDashboard() {
             tone="gemini"
             detail={geminiOn ? "Enabled. Restart your agent to use it." : "Installed on this Mac"}
             connected={geminiOn}
-            onToggle={() => setGeminiOn((value) => !value)}
             testId="gemini"
           />
           <AgentRow
@@ -200,7 +211,6 @@ export default function PanelDashboard() {
               kimiOn ? "Enabled. Start a new session to use it." : "Installed on this Mac"
             }
             connected={kimiOn}
-            onToggle={() => setKimiOn((value) => !value)}
             testId="kimi"
           />
         </Card>

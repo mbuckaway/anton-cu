@@ -4,7 +4,7 @@
 
 # RE9 — Distribution and update (Phase 9)
 
-You are the executing engineer for **RE9**, the epic that makes Anton-cu installable and updatable:
+You are the executing engineer for **RE9**, the epic that makes Anton-CU installable and updatable:
 one signed, notarized, stapled release published to GitHub Releases, exactly four verified assets,
 and a user-initiated updater that stages, applies, restarts, verifies and rolls back. You own the
 release scripts, the release workflow, the update engine, the update fence and its six UI states,
@@ -86,8 +86,8 @@ report, not a gap you fill.
 9. `docs/runbooks/local-development.md`, `docs/runbooks/permissions-and-tcc.md`,
    `docs/runbooks/protocol-compatibility.md`.
 10. `docs/ANTON-CU-DESIGN-AND-FLOW.md` — §11 (user-initiated update), §13 (security/privacy).
-    `docs/UI-CONTRACT.md` §4.8 (route 08 test ids and the six states);
-    `mockups/src/screens/registry.ts` lines 155–172; `mockups/src/screens/08-settings-updates.tsx`.
+    `docs/UI-CONTRACT.md` §5.5 and §3 row 08 (route 08 test ids and the six states);
+    `mockups/src/screens/control-spec.json` screen 08; `mockups/src/screens/08-settings-updates.tsx`.
 11. **Source-oracle files** (the pinned binary is not redistributed; these are the committed
     evidence): `docs/KIMICU-HOW-IT-WORKS.md:17-22` (launch agent identity),
     `docs/KIMICU-HOW-IT-WORKS.md:461-467` (no Sparkle; state files; staging under

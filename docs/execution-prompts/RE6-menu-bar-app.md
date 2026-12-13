@@ -4,9 +4,9 @@
 
 # RE6 — Menu-bar app and onboarding (Phase 6): execution prompt
 
-You are the executing agent for **`RE6`**, Phase 6 of the Anton-cu port. You own the Swift shell under
-`apps/AntonCU`: one `LSUIElement` accessory, one menu-bar status item, the nine frozen panel surfaces,
-the onboarding card, the operation preview, the agent-connections and browser-bridge presentation, the
+You are the executing agent for **`RE6`**, Phase 6 of the Anton-CU port. You own the Swift shell under
+`apps/AntonCU`: one `LSUIElement` accessory, one menu-bar status item, nine UI surfaces (six panel routes plus the onboarding card, HUD and preview),
+the operation preview, the agent-connections and browser-bridge presentation, the
 settings and security proposal routes, and the route snapshot suite. You do **not** own the Rust
 crates, the recording HUD's live behaviour (`RT85`), the TCC runtime (`RT71`), packaging or signing
 (`RT87`–`RT90`).
@@ -53,11 +53,13 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
    layout is `DESIGN.md` §3.1–§3.2 and `ARCHITECTURE.md` §4.1.
 5. **`docs/PARITY.md`** — §9 (rows `ui01`–`ui14`), Gate summary, Divergences (`D-09`, `D-21`),
    Unverified register (`U-46`), Findings (`F-1`, `F-7`), Capture and promotion procedure.
-6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 101 controls), §4 (controls per
-   screen), §5 (flows), §6 (contract gaps), §7 (change process); and **`docs/ui-control-registry.json`**
+6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 119 controls), §4 (control counts; the ordered table is `docs/ui/UI-INVENTORY.md`),
+   §5 (flows), §6 (contract status), §7 (change process); and **`docs/ui-control-registry.json`**
    (generated; read it as the a11y oracle, never hand-edit it — regenerate with
    `node scripts/gen-ui-registry.mjs --write`).
-7. **The frozen UI oracle:** `mockups/README.md`; `mockups/src/screens/registry.ts`;
+7. **The frozen UI oracle:** `mockups/src/screens/control-spec.json` (119 controls; the generated
+   registry is the schema-2 contract);
+   `mockups/README.md`; `mockups/src/screens/registry.ts`;
    `mockups/src/screens/01-panel-dashboard.tsx`, `02-computer-apps.tsx`,
    `03-permissions-onboarding.tsx`, `04-browser-bridge.tsx`, `05-agent-connections.tsx`,
    `06-recording-hud.tsx`, `07-operation-preview.tsx`, `08-settings-updates.tsx`,
@@ -107,7 +109,7 @@ lines with no tool or observation logic.
    accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
    (`F-1`); the registry is generated, never hand-edited; the identity tests pass; the `U-46` fixture
    records the case names and heights.
-3. **`RT61` — Dashboard route** (`ui01_panel_dashboard`; `R-83`). Acceptance: fourteen frozen controls;
+3. **`RT61` — Dashboard route** (`ui01_panel_dashboard`; `R-83`). Acceptance: twenty-six frozen controls;
    the security line renders the loopback/no-cloud copy; `status.get` is requested on open and after an
    action, never while hidden.
 4. **`RT62` — Computer apps route** (`ui02_computer_apps`, `ui12_desktop_access_toggle`; `R-84`,
@@ -120,9 +122,9 @@ lines with no tool or observation logic.
    copied block matches the shipped front-end invocation; the connect switch is copy-only and never
    writes config (Q12, amended by RD-15: the Dashboard `Use Safari MCP` toggle is the only writer).
 7. **`RT65` — Browser bridge route, presentation only** (`ui04_browser_bridge_presentation_only`;
-   `R-85`). Acceptance: 17 route-04 controls, including the display-only Safari setup card
+   `R-85`). Acceptance: 19 route-04 controls, including the display-only Safari setup card
    (`safari-support`, `safari-setup-steps`, `copy-safari-setup`) that points at Apple's
-   `safaridriver --mcp` and is not wrapped by Anton-cu; the card has four steps (developer features,
+   `safaridriver --mcp` and is not wrapped by Anton-CU; the card has four steps (developer features,
    **Allow remote automation and external agents**, the `--mcp` client entry, then quit Safari fully
    with Cmd+Q and reopen it once after enabling); a static test proves no install, poll,
    WebSocket or network call; the status source is a local file if one exists, else `not-installed`.
@@ -179,7 +181,7 @@ missing value as off (`RT113`).
 
 **Entry condition.** Phase 5 Exit has passed and `Gate success` is green on `main`; `apps/AntonCU`
 exists from RE1 and builds for `arm64-apple-macos14.0`; `docs/spikes/02-ui-shell-boundary.md` is PASS;
-`mockups/src/screens/registry.ts` is frozen and `node scripts/gen-ui-registry.mjs --check` exits 0. If
+`mockups/src/screens/control-spec.json` is frozen and `node scripts/gen-ui-registry.mjs --check` exits 0. If
 any of these is false, stop and report it — do not create the missing upstream artifact inside this
 epic.
 
@@ -200,8 +202,8 @@ epic.
   in the same Swift file.
 - **`OPEN:` handling.** The sheet's §12 lists `RE6-O1`–`RE6-O6`. For each: pick the option the source
   behaviour and repo constraints imply, record the choice and its evidence in the PR body, and update
-  the changed contract in the same PR (for `RE6-O3`: `registry.ts` → `--write` → `UI-CONTRACT.md`,
-  additive only). An OPEN is never closed by silence.
+  the changed contract in the same PR (`RE6-O3` is already closed: `open-security` is registered on
+  `08-settings-updates`, so no control id is minted in this epic). An OPEN is never closed by silence.
 - **`BLOCKING:` handling.** If a decision or dependency cannot be resolved from the repo (for example
   `scripts/fixtures-verify.sh` is absent, so Phase 0 Exit is not proved), stop, leave the branch green at
   the last completed task, and report the exact line — never guess, stub or park it.
@@ -209,7 +211,7 @@ epic.
   `.menuBarExtraStyle(.window)` (spike 02), `NSPanel`, `NSHostingView`, `NSWorkspace.shared.open`,
   `NSPasteboard`, `Bundle.main.bundleURL`; the wire stays snake_case (RD-5A); the admin op names are
   exactly those in `ARCHITECTURE.md` §4.2; every control id and a11y string is copied verbatim from
-  `mockups/src/screens/registry.ts` / `docs/ui-control-registry.json`. No invented control id, no
+  `mockups/src/screens/control-spec.json` / `docs/ui-control-registry.json`. No invented control id, no
   invented route, no invented admin op, no invented state name.
 - **Change control.** A scope change updates `docs/PROJECTPLAN.md` and the design decision list in the
   same PR. No new `RT` id is minted: a genuinely new task would take a letter suffix on the affected
@@ -331,10 +333,16 @@ if grep -RInE --include='*.swift' \
   echo "FAIL: the shell contains tool, observation, TCC or network logic"; exit 1
 fi
 
+# The UI docs gates: the registry and the docs are checked in the block above; these two prove the
+# mockup surfaces still render and measure. The capture is 9 screens x light and dark = 18 screenshots
+# with zero console errors.
+bash scripts/capture-mockups.sh
+node scripts/measure-mockups.mjs --check
+
 # The U-46 fixture and its manifest hash are present and verified offline.
 scripts/fixtures-verify.sh
 
-# The generated registry is unchanged by this PR unless RE6-O3 added one control (additive only).
+# The generated registry is unchanged by this PR; regenerate with --write, never hand-edit.
 git diff --exit-code docs/ui-control-registry.json
 ```
 
@@ -363,6 +371,9 @@ something to fix by touching a crate in this epic.
   excluded beyond `src/main.rs`, never lowered, never vacuous**. The Swift suite reports a non-zero
   test count (nine snapshots plus identity, drift, line-budget and static tests).
 - The full §7 gate is green, including the epic-specific assertions.
+- The four UI doc gates are green: `node scripts/gen-ui-registry.mjs --check`,
+  `bash scripts/check-docs.sh`, `bash scripts/capture-mockups.sh` (18 screenshots, zero console errors)
+  and `node scripts/measure-mockups.mjs --check`.
 - `apps/AntonCU/README.md`, if RE1 created one, lists the nine routes and the local build/test commands;
   no new README is invented otherwise.
 - No `BLOCKING:` line is open; every `OPEN:` (`RE6-O1`–`RE6-O6`) is resolved with its choice, evidence

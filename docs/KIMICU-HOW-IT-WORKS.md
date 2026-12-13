@@ -1,6 +1,6 @@
 # KimiCU 0.7.6 — how the software works
 
-> For the Anton-cu design built from this evidence — local-only, no telemetry, with the control
+> For the Anton-CU design built from this evidence — local-only, no telemetry, with the control
 > surfaces, tool pipeline, and security model — see
 > [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md). This document is the
 > function/evidence-level reference for the original 0.7.6 system.

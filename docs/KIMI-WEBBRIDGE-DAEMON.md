@@ -8,7 +8,7 @@ reconstructed by static analysis of the shipped daemon (v2.0.41, Go, proprietary
 is to make the design reproducible, not to mirror the binary.
 
 > **Scope.** This document describes the **original Kimi system only** — the shipped
-> `kimi-webbridge` daemon, its CDN update path and its telemetry. Anton-cu **excludes** the
+> `kimi-webbridge` daemon, its CDN update path and its telemetry. Anton-CU **excludes** the
 > browser bridge entirely (RD-10): there is no daemon, no extension, no installer and no relay.
 > Only the `Browser bridge` panel route is in scope, as a presentation-only seam; see
 > [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md) §10.

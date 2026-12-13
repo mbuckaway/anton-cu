@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # check-docs.sh — docs integrity gate (CI-AND-RELEASE.md §4.1 step 10).
 #
-# Four deterministic checks; the script stops at the first failure:
+# Five deterministic checks; the script stops at the first failure:
 #   1. every relative Markdown link in README.md, mockups/README.md and docs/**/*.md resolves
-#   2. docs/ui-control-registry.json matches mockups/src/screens/registry.ts
-#   3. every cited RD/RFR/RE/RT id is defined exactly once in its owner document
-#   4. every defined id is cited somewhere outside its definition (no orphan ids)
+#   2. docs/ui-control-registry.json and docs/ui/UI-INVENTORY.md match control-spec.json
+#   3. the product name and target env prefixes are consistent (no `Anton-cu` in Markdown,
+#      Mermaid sources or helper scripts; no KIMI_CU_* target keys)
+#   4. every cited RD/RFR/RE/RT id is defined exactly once in its owner document
+#   5. every defined id is cited somewhere outside its definition (no orphan ids)
 #
 # Runs from anywhere; the repository root is resolved from this script's path.
 # Bash 3.2 compatible (macOS /bin/bash).
@@ -83,7 +85,34 @@ if ! node scripts/gen-ui-registry.mjs --check; then
 fi
 printf 'check-docs: UI registry OK\n'
 
-# --- 3. frozen id integrity -----------------------------------------------------
+# --- 3. naming consistency ------------------------------------------------------
+# The product is Anton-CU in prose. `anton-cu` identifiers and `AntonCU` paths are legitimate.
+# Markdown, the Mermaid diagram sources and the helper scripts are all scanned: diagrams and
+# script comments are prose surfaces that drift just like docs. This gate file is excluded from
+# the scripts scan because it names the forbidden form by construction. `docs/re/` stays out: it
+# is the local-only provenance dump and keeps the source spellings.
+naming_bad=$(
+  {
+    grep -RIn 'Anton-cu' README.md mockups/README.md docs \
+      --include='*.md' --include='*.mmd' --exclude-dir=re || true
+    grep -RIn 'Anton-cu' scripts --exclude='check-docs.sh' || true
+  }
+)
+if [ -n "$naming_bad" ]; then
+  printf '%s\n' "$naming_bad" >&2
+  fail "product name must be 'Anton-CU' in prose (see matches above)"
+fi
+# Target requirements/tasks must use the ANTON_CU_ prefix (RD-11). Provenance docs keep the source names.
+env_bad=$(grep -RIn 'KIMI_CU_SIGNED_KEYBOARD\|KIMI_CU_TAP_MOUSE_ONLY' \
+  docs/REQUIREMENTS.md docs/PARITY.md docs/PROJECTPLAN.md \
+  docs/epic-task-sheets docs/execution-prompts || true)
+if [ -n "$env_bad" ]; then
+  printf '%s\n' "$env_bad" >&2
+  fail "target env keys must use the ANTON_CU_ prefix (see matches above)"
+fi
+printf 'check-docs: naming OK (Anton-CU prose in docs, diagrams and scripts; ANTON_CU_* target keys)\n'
+
+# --- 4. frozen id integrity -----------------------------------------------------
 # Definitions (exactly one row each):
 #   RD-n   table row in ARCHITECTURE.md or PROJECTPLAN.md
 #   RFR-n  table row in PARITY.md

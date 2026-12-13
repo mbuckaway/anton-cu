@@ -49,16 +49,22 @@ review bar at the bottom of every screen provides Gallery / Prev / Next / theme.
 
 ## Screens
 
+The nine screens carry **119 registered controls** in total (01=26, 02=11, 03=9, 04=19, 05=16,
+06=7, 07=8, 08=10, 09=13). The ordered source of truth is
+[`src/screens/control-spec.json`](src/screens/control-spec.json); `src/screens/registry.ts`
+binds each spec slug to its component and derives the `testIds` from it. [`../docs/ui/`](../docs/ui/)
+is the generated Mac-app build contract over the same spec.
+
 | # | Route | Screen | States shown | Origin |
 |---|---|---|---|---|
-| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off; browser bridge not set up; **Use Safari MCP** toggle off/on with per-agent status (Claude Code, Codex, Gemini, Kimi Code); four detected agents; Restart-Safari dialog open/closed (Later / Check Again / Open Safari); permissions required; update status | evidence-backed structure |
-| 02 | `02-computer-apps` | Computer apps | desktop access on; warning; Accessibility granted / Screen Recording missing / Input Monitoring not required / Full Disk Access needs action; capability list | evidence-backed |
-| 03 | `03-permissions-onboarding` | Permissions onboarding | card state and System Settings guide state side by side; drag-the-app hint; guide-only Full Disk Access row; Finish & apply | evidence-backed |
-| 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; display-only Safari setup card (four steps); advanced loopback copy | evidence-backed structure; presentation only (RD-10) |
-| 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent switches; copyable MCP stdio setup; Kimi Code config block | evidence-backed structure |
-| 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits | evidence-backed |
-| 07 | `07-operation-preview` | Operation preview | Waiting / Live / Unavailable; paused secondary preview; local-only caption | evidence-backed structure |
-| 08 | `08-settings-updates` | Settings & About | general settings; user-initiated update check; privacy status; About | **Proposal** |
+| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off with route chevrons (`open-computer-apps`, `open-browser-bridge`); browser bridge not set up; **Use Safari MCP** toggle off/on with per-agent status (Claude Code, Codex, Gemini, Kimi Code); four detected agents; agent-connections link (`open-agent-connections`); Restart-Safari dialog open/closed (Later / Check Again / Open Safari); permissions required; local-only `security-line`; update check (`check-updates`) | evidence-backed structure |
+| 02 | `02-computer-apps` | Computer apps | route root (`computer-apps`); desktop access on; warning; Accessibility granted / Screen Recording missing (`permission-screen-recording`) / Input Monitoring not required / Full Disk Access needs action; capability list; local-only `security-line`; update check (`check-updates`) | evidence-backed |
+| 03 | `03-permissions-onboarding` | Permissions onboarding | card state and System Settings guide state side by side; onboarding permission rows for Accessibility / Screen Recording / Full Disk Access; drag-the-app hint; Finish & apply | evidence-backed |
+| 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; display-only Safari setup card (four steps); advanced loopback copy; local-only `security-line`; update check (`check-updates`) | evidence-backed structure; presentation only (RD-10) |
+| 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent Copy setup buttons; copyable MCP stdio setup; Kimi Code config block; update check (`check-updates`) | evidence-backed structure |
+| 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits; starting a session is host/MCP-only, so the HUD has no start control | evidence-backed |
+| 07 | `07-operation-preview` | Operation preview | Waiting / Live / Unavailable; paused secondary preview (`preview-paused`); local-only caption | evidence-backed structure |
+| 08 | `08-settings-updates` | Settings & updates | general settings; user-initiated update check; privacy status; provenance row (`provenance-row`); link to Security & privacy (`open-security`) | **Proposal** |
 | 09 | `09-security-local-only` | Security & privacy | local-only posture, permissions, browser-bridge authentication | **Proposal** |
 
 Screens `08` and `09` are additions. The original UI has no established settings route or
@@ -82,25 +88,31 @@ Restart-Safari dialog on route 01 carries the relaunch instruction.
 
 ## Test ids
 
-Every interactive element carries a `data-testid`. The authoritative list per screen is
-`screens/registry.ts` (`testIds`). The ids mirror the intended frozen `Action` / widget names for
-the eventual UI port, so a mockup assertion can map to a real control later.
+Every control carries a `data-testid`. The set is defined in `src/screens/control-spec.json` —
+119 controls across the nine screens — and `src/screens/registry.ts` derives each screen's
+`testIds` from it. The ids mirror the frozen `Action` / widget names for the Mac-app port
+(`anton-cu.<screen>.<testid>`), so a mockup assertion maps to a real control later.
 
 Highlights:
 
 - Panel: `panel-dashboard`, `open-settings`, `panel-back`
-- Computer apps: `toggle-desktop-access`, `permission-accessibility`,
-  `open-screen-recording-settings`, `permission-full-disk-access`
-- Onboarding: `onboarding-card`, `onboarding-guide`, `permissions-finish`,
-  `onboarding-permission-full-disk-access`
+- Panel route entries: `open-computer-apps`, `open-browser-bridge`, `open-agent-connections`
+- Panel rows: `check-updates`, `security-line`
+- Computer apps: `computer-apps`, `toggle-desktop-access`, `permission-accessibility`,
+  `permission-screen-recording`, `open-screen-recording-settings`, `permission-full-disk-access`
+- Onboarding: `onboarding-card`, `onboarding-guide`, `onboarding-permission-accessibility`,
+  `onboarding-permission-screen-recording`, `onboarding-permission-full-disk-access`,
+  `permissions-finish`
 - Browser bridge: `install-extension`, `bridge-state-connected`, `pin-extension`,
-  `local-service-address`
-- Agents: `toggle-agent-claude`, `toggle-agent-kimi`, `copy-mcp-command`, `copy-mcp-json`
+  `local-service-address`, `security-line`, `check-updates`
+- Agents: `toggle-agent-claude`, `toggle-agent-kimi`, `copy-mcp-command`, `copy-mcp-json`,
+  `check-updates`
 - Safari write: `toggle-safari-mcp`, `safari-automation-status`, `restart-safari-dialog`,
   `check-safari-restart`
-- Recording: `recording-hud`, `stop-recording`, `confirm-discard`
-- Preview: `preview-window`, `preview-retry`
-- Settings: `settings-check-updates`, `privacy-telemetry`
+- Recording: `recording-hud`, `stop-recording`, `confirm-discard` (start is host/MCP-only;
+  `chrome.recording-start` is not a panel control)
+- Preview: `preview-window`, `preview-retry`, `preview-paused`
+- Settings: `settings-check-updates`, `privacy-telemetry`, `provenance-row`, `open-security`
 - Security: `security-row-telemetry`, `security-row-loopback`, `bridge-token`
 
 ## Evidence and gaps
@@ -149,7 +161,8 @@ mockups/
       icons.tsx           inline SVG icon set
       ui.tsx              Panel, Row, Switch, Badge, Button, StatusRow, ...
     screens/
-      registry.ts         ordered screen metadata + required test ids
+      control-spec.json   ordered screens + controls — single source of truth
+      registry.ts         binds spec slugs to components; derives testIds from the spec
       01-panel-dashboard.tsx … 09-security-local-only.tsx
 ```
 

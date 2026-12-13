@@ -117,7 +117,7 @@ export default function SecurityLocalOnly() {
             icon="eye"
             title="Screen Recording"
             subtitle="Screen and window capture."
-            status={<Badge tone="ok">Granted</Badge>}
+            status={<Badge tone="warn">Missing</Badge>}
             testId="permission-screen-recording"
           />
           <StatusRow
@@ -131,7 +131,7 @@ export default function SecurityLocalOnly() {
             icon="lock"
             title="Full Disk Access"
             subtitle="Only for Safari automation; the service writes one plist key."
-            status={<Badge tone="warn">Optional</Badge>}
+            status={<Badge tone="warn">Needs action</Badge>}
             testId="permission-full-disk-access"
           />
         </Card>
