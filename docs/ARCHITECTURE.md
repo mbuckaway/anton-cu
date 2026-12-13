@@ -53,7 +53,7 @@ Anton-CU is a local-only desktop-control service for AI agents on macOS. An agen
 | RD-5 | **Observation contract.** A snapshot id plus element index plus screenshot id binds an action; the saved accessibility page lease lives 60 s; entries are held per pid with pinning; capture is bounded to about 4,000 nodes, depth 63, 2 MiB of attribute text and about 5 s. |
 | RD-5A | **Wire casing is frozen (extension).** UDS JSON keys are snake_case verbatim as observed. Rust and Swift in-memory names may be camelCase, but the wire mapping is explicit and tested; the wire wins. |
 | RD-6 | **Background, cursor-safe input.** Input uses `CGEventPostToPid` and a runtime-loaded SkyLight layer via `dlopen`/`dlsym`; there is no global post, no IOHID and no cursor warp. Effects are verified and stale references are refused before input. |
-| RD-7 | **No telemetry, no TCP, one egress.** No telemetry, analytics, crash reporting, remote config or update poll; no TCP listener and no loopback listener; the only network egress is a user-initiated GitHub Releases download. |
+| RD-7 | **No telemetry, no TCP listener, one egress.** No telemetry, analytics, crash reporting, remote config or update poll; no TCP listener and no loopback listener. The only TCP client is one user-initiated `TcpStream` from `cu-macos::safari_automation` to the service's own `safaridriver` child (R-120); the only other network egress is a user-initiated GitHub Releases download. |
 | RD-8 | **Recording is opt-in, visible, stoppable, filtered and local.** Storage only under `~/Library/Application Support/AntonCU/recordings/`; recordings are never uploaded. |
 | RD-9 | **Distribution.** GitHub Releases; Developer ID Application certificate only, no `.pkg` or Installer certificate and no privileged helper; hardened runtime; notarized `.app` in `.dmg` and `.zip`; `SHA256SUMS` plus minisign; arm64; user-initiated update. |
 | RD-10 | **Browser bridge excluded.** No extension, daemon, installer or relay. The `Browser bridge` panel route and its four states are a presentation seam only. |
@@ -92,7 +92,7 @@ Anton-CU runs on one Mac for one logged-in user. The trust boundary is the machi
 
 Three context rules are absolute:
 
-1. Nothing listens beyond the user's Unix socket: there is no TCP socket, no loopback listener and no Mach service (RD-2, RD-7). The excluded browser bridge is the only component that would ever have used loopback, and it is not built (RD-10).
+1. Nothing listens beyond the user's Unix socket: there is no TCP listener, no loopback listener and no Mach service (RD-2, RD-7). The one TCP client is the user-initiated `TcpStream` to the service's own `safaridriver` child (§7.2). The excluded browser bridge is the only component that would ever have used loopback, and it is not built (RD-10).
 2. Every observation, input and recording path is local. No event, screenshot, tree, keystroke or recording leaves the machine (RD-7).
 3. The only egress is a user-initiated HTTPS download of release assets, verified before use (RD-9).
 
@@ -119,7 +119,7 @@ The browser bridge is not a container. It is a route seam in the shell (RD-10).
 - The service runs a 15 s watchdog: it checks the listen fd and the socket path and rebinds when the fd is invalid or the path is missing or replaced. Rebind backoff is `min(0.5 * 2^retry, 30) s` (`docs/source-inventory.md:51-52`). Status is `stopped`, `rebinding` or `listening` (`docs/source-inventory.md:53`).
 - The shell connects lazily on panel open, HUD action or preview; it reconnects with bounded backoff. It runs no background poll while the panel is closed.
 - The MCP front-end connects on the first tool call, keeps one session for the process lifetime, and exits on stdin EOF (`docs/ANTON-CU-DESIGN-AND-FLOW.md:261-267`).
-- No container opens a TCP socket or binds a loopback port; the only listener is the AF_UNIX socket. This is a review rule and a static gate, not a runtime option (RD-7).
+- No container binds a TCP or loopback port; the only listener is the AF_UNIX socket, and the only TCP client is the user-initiated `TcpStream` to the service's own `safaridriver` child (§7.2). This is a review rule and a static gate, not a runtime option (RD-7).
 
 **Why the service owns the bind.** XPC's on-demand start disappears with XPC. The alternatives were launchd socket activation or a service that binds itself. RD-2A chooses the latter: the bind, chmod, watchdog and rebind logic stay one code path in Rust, are testable on all three platforms, and do not depend on launchd-specific socket semantics. The cost is a resident per-user daemon started at login, which is the same trust and footprint class as the original.
 
@@ -375,9 +375,9 @@ The runtime token is a shared secret readable by any same-user process with file
 
 - The only listener is an `AF_UNIX` stream socket in the state directory, mode 0600. No process in this design binds a TCP or loopback port; the excluded browser bridge is the only component that would ever have used loopback, and it is not built (RD-10).
 - There is no TCP listener, no loopback listener, no Mach service, no Bonjour, no LAN discovery and no relay.
-- The only egress is a user-initiated HTTPS request to GitHub Releases for update assets. It carries no user or machine data and runs only on an explicit user action (RD-7, RD-9).
-- Static gates: a workspace scan fails on `TcpListener`, `TcpStream`, `UdpSocket`, `NWListener` or an HTTP server dependency in `cu-core`, `cu-service` or `cu-macos`; `cargo deny` rejects network server crates.
-- The Safari automation probe (R-120) is the one short-lived loopback conversation outside GitHub Releases: the service connects only to its own `safaridriver` child on the child's ephemeral port, binds nothing, carries no user data and runs only on an explicit `mcp.safari.check`. The Safari plist write (RD-16) is a local file write, not egress.
+- The only TCP client is the Safari automation probe (R-120): one user-initiated `TcpStream` from `cu-macos::safari_automation` to the ephemeral port of the service's own `safaridriver` child. It connects, binds nothing, carries no user data and runs only on an explicit `mcp.safari.check`; the module holds the single `#[allow(clippy::disallowed_types)]`, and that allow ships nowhere else (RD-15). The Safari plist write (RD-16) is a local file write, not egress.
+- The only other egress is a user-initiated HTTPS request to GitHub Releases for update assets. It carries no user or machine data and runs only on an explicit user action (RD-7, RD-9).
+- Static gates: a workspace scan fails on `TcpListener`, `UdpSocket` or `NWListener` anywhere, on `TcpStream` or `NWConnection` outside `cu-macos::safari_automation`, and on an HTTP server dependency in `cu-core`, `cu-service` or `cu-macos`; `cargo deny` rejects network server crates. A planted `TcpListener` in the probe module fails the same scan (RT104).
 
 ### 7.3 Deny floor
 
