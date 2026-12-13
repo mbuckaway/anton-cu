@@ -1,7 +1,7 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `topic/mac-app-ui-docs` (UI contract, diagrams, docs gate). PR: https://github.com/mbuckaway/anton-cu/pull/10
+- Branch: `topic/mac-app-ui-docs` (UI contract, diagrams, docs gate). PR: https://github.com/mbuckaway/anton-cu/pull/11
 
 ## Non-goals — do not implement
 
