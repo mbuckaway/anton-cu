@@ -44,8 +44,9 @@ prefix in the PR — never the component names.
   identity and its snapshot only (the split is stated in §3 `RT68` and §4).
 - No launch agent, no TCC runtime, no mode-correct state, no install lifecycle — `RT69`–`RT74` (RE7).
 - No update engine, no fencing, no packaging, no signing — `RT87`–`RT95` (RE9).
-- No Rust changes of any kind; no `.github/workflows/` change; no `deny.toml`, coverage-floor or
-  exclusion change (`docs/CI-AND-RELEASE.md` §4.4).
+- No Rust changes outside the `RT107`–`RT115` modules named in the scope guard below; no
+  `.github/workflows/` change; no `deny.toml`, coverage-floor or exclusion change
+  (`docs/CI-AND-RELEASE.md` §4.4).
 - No browser-bridge functionality: no extension, installer, relay, WebSocket, poll or network call
   (RD-10; `D-09`).
 - No mockup visual redesign and no control-spec change: the route-entry controls
@@ -105,7 +106,9 @@ True before the first task starts:
 
 **Scope guards — this epic must not touch:**
 
-- `crates/**` (no Rust change; the shell speaks the wire only — RD-3, `R-111`).
+- `crates/**` except the modules `RT107`–`RT115` land (`cu-core::agentconfig`, `cu-macos::agentconfig`,
+  `cu-macos::safari_automation`, `cu-macos::webdriver`) and their tests; no other crate change, and the
+  Swift shell still speaks the wire only (RD-3, `R-111`).
 - `.github/workflows/**`, `deny.toml`, the coverage floor or its exclusion regex
   (`docs/CI-AND-RELEASE.md` §4.4).
 - `mockups/src/screens/01-…09-*.tsx`, `mockups/src/components/ui.tsx`, `mockups/src/styles.css`
@@ -152,6 +155,8 @@ No route holds business state; no tool logic; no state-directory write.
 3. Reconnect uses bounded backoff; there is no request while the panel is hidden.
 4. The shell has no tool logic and no service-state write.
 5. The line budget holds (`≤ 3000` lines of Swift, O-10).
+6. `chrome.*` ids are host-owned and never registered per route; `chrome.toggle-theme` never exists in
+   the shell (`G-12`, `docs/ui/UI-GAP-REGISTER.md`).
 
 **RFR-trace.** `RFR-11` — `ui10_presenter_and_status_item`; requirements `R-80`, `R-82`, `R-90`,
 `R-93`; the stack/Back/remembered-destination behaviour it lands is proved by
@@ -276,8 +281,9 @@ never runs a timer of its own. No TCC write, no probe implemented in Swift.
 - **Red:** `OnboardingRouteTests` (`ui03_permissions_onboarding`): nine controls; step 1 advances
   `idle → checked`; step 2 completes `checked → applied`; `close-onboarding` dismisses without changing
   permission state; the relaunch hint appears only for Screen Recording; the Full Disk Access row is
-  guide-only and never polled; the origin route is restored.
-  The guide-return test asserts the presenter's remembered destination.
+  guide-only and never polled; the origin route is restored; the first-run auto-open fires only while
+  `onboarding.completed` is false, dismissal writes the flag, and a second launch with the flag set does
+  not open. The guide-return test asserts the presenter's remembered destination.
 - **Green:** the card, the two-step state machine (view state only) and the return.
 - **Refactor:** the card takes a typed permission snapshot; it formats, it does not decide.
 - **Validate:** the §7 gate.
@@ -289,6 +295,9 @@ never runs a timer of its own. No TCC write, no probe implemented in Swift.
 2. The 0.5 s/240 s waiter is rendered, not reimplemented: no `Timer`, no sleep loop in Swift.
 3. The guide returns to its origin route.
 4. A missing permission is named in the card and does not crash the app.
+5. `G-13`: the card auto-opens once per install when a required permission is missing, the flag is
+   `onboarding.completed` in `UserDefaults`, dismissal writes the flag, and a second launch does not
+   open the card.
 
 **RFR-trace.** `RFR-11` — `ui03_permissions_onboarding`, `ui13_permission_guidance` (co-owned with
 `RT71`); requirements `R-72`, `R-82`.
@@ -437,8 +446,10 @@ surface (`UI-CONTRACT.md` §5.4); the shell uses `preview-paused` and does not a
 the accessibility-id assertions, the UI-registry drift check, the four UI doc gates
 (`node scripts/gen-ui-registry.mjs --check`, `bash scripts/check-docs.sh`,
 `bash scripts/capture-mockups.sh` — 18 screenshots, 9 screens × light and dark, zero console errors —
-and `node scripts/measure-mockups.mjs --check`), the 3,000-line gate assertion and the static shell
-scan. Snapshot policy (§4): a deterministic, colour-free structural snapshot — render the
+and `node scripts/measure-mockups.mjs --check`), the 3,000-line gate assertion, the static shell scan
+and the motion scan (no numeric animation duration outside the `Motion` tokens of
+`docs/ui/UI-DESIGN-SYSTEM.md` §6; every transition gated on `accessibilityReduceMotion`). Snapshot
+policy (§4): a deterministic, colour-free structural snapshot — render the
 route in an `NSHostingView` at the fixture width/height, force layout, walk the accessibility tree and
 compare `identifier|role|frame` lines byte-for-byte with
 `apps/AntonCU/Tests/__Snapshots__/<slug>.txt`. No pixels, no third-party library.
@@ -465,8 +476,12 @@ compare `identifier|role|frame` lines byte-for-byte with
    (`gen-ui-registry --check`, `check-docs`, `capture-mockups` — 18 screenshots, zero console errors —
    and `measure-mockups --check`) are green.
 3. The line budget fails the gate above 3000.
-4. A static check finds no tool or observation logic in Swift.
+4. A static check finds no tool or observation logic in Swift and forbids a numeric animation duration
+   outside the `Motion` tokens (`docs/ui/UI-DESIGN-SYSTEM.md` §6); every transition is gated on
+   `accessibilityReduceMotion` (§6.1).
 5. A skipped or filtered-out test is a failure, not a pass.
+6. `chrome.*` ids stay host-owned and are never registered per route; `chrome.toggle-theme` is never a
+   screen control (`G-12`).
 
 **RFR-trace.** `RFR-11` — the nine route snapshots (`ui01`–`ui09`, including
 `ui06_recording_hud_route`), `ui11_route_stack_heights`, registry drift; requirements `R-91`, `R-92`.
@@ -675,7 +690,7 @@ fallback. A running Safari can accept `POST /session` and then time out after ~3
 5. The status is independent of the `Use Safari MCP` toggle.
 6. The `ui01` snapshot is green for `safari-automation-status` and `check-safari-automation`.
 
-**Agent.** `tdd-rust-writer`.
+**Agent.** `tdd-rust-writer` (the probe op); `tdd-swift-writer` for the two dashboard controls.
 
 ### RT114 — Kimi Code adapter [PORT]
 
@@ -837,11 +852,12 @@ trigger-level `paths:` filter and no `continue-on-error` is added; a skipped `sw
 **Read.**
 
 - `~/.agents/standards/CODINGSTANDARDS-SWIFT.md` — SW-1..SW-14; SW-13 is the line gate.
+- `~/.agents/standards/CODINGSTANDARDS-RUST.md` — the Rust standards that bind `RT107`–`RT115`.
 - `~/.agents/standards/CODINGSTANDARDS-UX.md` — content-keyed read-over for user-facing UI
   (`~/.agents/skills/plan-create/references/language-matrix.md`).
 - `~/.agents/standards/CODINGSTANDARDS-SIMPLELANG.md` — PR body, README and any user-facing prose.
-- `~/.agents/rules/coding-guidelines.md`; `~/.agents/agents/senior-software-developer.md` (writer
-  authority).
+- `~/.agents/rules/coding-guidelines.md`; `~/.agents/agents/senior-software-developer.md`;
+  `~/.agents/agents/tdd-swift-writer.md` and `~/.agents/agents/tdd-rust-writer.md` (writer authority).
 - `docs/runbooks/permissions-and-tcc.md` — the app/TCC boundary and the exact System Settings URLs.
 
 **Rules that bind this epic.**
@@ -895,7 +911,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4. Tests, and a non-zero test count
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
 
 # 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
@@ -969,14 +985,15 @@ assembly line for RE6 to protect.
 
 | Agent | Tasks |
 |---|---|
-| `tdd-swift-writer` (the Swift shell writer) | `RT59`–`RT68`; the two dashboard controls each in `RT111` and `RT113` |
+| `tdd-swift-writer` (the Swift shell writer) | `RT59`–`RT68`; the two dashboard controls each in `RT111` and `RT113`; the Restart dialog in `RT115` |
 | `tdd-rust-writer` | `RT107`–`RT115` (the `cu-core::agentconfig` / `cu-macos` detection, adapters and `webdriver` write) |
 | `pr-fix-swift-writer` | PR-fix rounds on the same files after review |
 | `docs-writer` | none — `docs/UI-CONTRACT.md` already carries the 119 controls and the entry controls |
 | `tdd-typescript-writer` | none — `control-spec.json` is unchanged; the entry controls are already registered |
 | `config-writer` | none — `docs/ui-control-registry.json` is generated, never edited |
 
-**Owner split.** `.swift` → `tdd-swift-writer`; `docs/ui-control-registry.json` → generated by
+**Owner split.** `.swift` → `tdd-swift-writer`; `.rs` inside the `RT107`–`RT115` modules →
+`tdd-rust-writer`; `docs/ui-control-registry.json` → generated by
 `node scripts/gen-ui-registry.mjs --write`; `mockups/src/screens/control-spec.json` → unchanged in this
 epic; `docs/UI-CONTRACT.md` → unchanged in this epic; all other docs →
 the epic owner (`tech-lead-ui`).
@@ -992,11 +1009,13 @@ same Swift file.
 - **One PR per epic.** Squash-merge; delete the branch. No commit lands on `main` directly.
 - **PR body must carry:** the `RT59`–`RT68` and `RT107`–`RT115` lists with each task's test evidence; the nine snapshot names
   and the `swift test` summary; the line count; the measured `swift test` test count; the fixture paths
-  and SHA-256 values; the `node scripts/gen-ui-registry.mjs --check` result; the `RFR-11` rows this
-  epic flips (`ui01`–`ui12`, except `ui06` whose behaviour is `RT85`'s in RE8; `ui04` stays
+  and SHA-256 values; the `node scripts/gen-ui-registry.mjs --check` result; the `Gate success` check URL
+  on the PR head and the Rust coverage line and branch percentages with their raw counts; the `RFR-11`
+  rows this epic flips (`ui01`–`ui11`, except `ui06` whose behaviour is `RT85`'s in RE8; `ui04` stays
   `fixed`/`D-09`; `ui11` moves `unverified → match` with `U-46`; `ui13`'s shell half is proven and its
-  integration half is recorded as `RT71`'s); every OPEN resolution with its evidence; a statement that
-  `.github/workflows/`, `deny.toml`, the coverage floor and the exclusion regex are untouched.
+  integration half is recorded as `RT71`'s; `ui12` is rendered here but flips in RE7 with `RT72`); every
+  OPEN resolution with its evidence; a statement that `.github/workflows/`, `deny.toml`, the coverage
+  floor and the exclusion regex are untouched.
 - **Green-check policy:** `Gate success` green on the PR head and the branch up to date with `main`
   (strict required check) — `docs/CI-AND-RELEASE.md` §4.4–§4.5. A green aggregator with a skipped
   `swift` job is a failure, not a pass.
@@ -1048,6 +1067,8 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
    (`R-121`). The `Safari automation` line reports `Not verified` / `Checking…` / `Disabled` / `Enabled`
    / `Unknown` from a user-initiated probe, stays separate from the toggle, and never renders a missing
    value or a failed handshake as "off" (`R-120`).
+10. `ui12_desktop_access_toggle` is rendered here by `RT62`, but its parity row flips
+    `unverified → match` in RE7 with `RT72`; RE6 does not claim the flip.
 
 **Status at 2026-12-11: not met — plan stage.** `apps/AntonCU` does not exist, `fixtures/` does not
 exist, `docs/spikes/` holds no `RT01`–`RT08` evidence record, and no test has run. Every criterion

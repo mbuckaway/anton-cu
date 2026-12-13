@@ -22,9 +22,11 @@ disagree, stop and report it — do not pick one silently.
 
 - **Method:** strict TDD. The named failing test is committed and run first (Red), the complete
   behaviour makes it pass (Green), then refactor, then validate. No code-first.
-- **Writer:** `tdd-rust-writer` for `RT17`–`RT28`; the one `.swift` display check in `RT28` goes to
-  `tdd-swift-writer`. PR fixes go to `pr-fix-rust-writer` (and `pr-fix-swift-writer`). You do not
-  write Rust or Swift yourself.
+- **Writer:** `tdd-rust-writer` for `RT17`–`RT28`. `shell-code-writer` owns any `.sh` script this epic
+  lands (a fixture capture or verification script in `RT28`). `tdd-swift-writer` is engaged only if the
+  sheet §12 `OPEN` assigns the Swift display check to `RT28`; the UI contract adds no observation
+  binding, so this epic owns no `.swift` change by default. PR fixes go to `pr-fix-rust-writer` (and
+  `pr-fix-swift-writer`). You do not write Rust, Swift or shell yourself.
 - **Coverage:** 90% line **and** 90% branch for Rust, each measured alone, non-zero counts, never
   excluded, lowered or satisfied by a filtered suite. The only exclusion is `src/main.rs`.
 - **Runtime:** there is no async runtime. Threads, channels and a plain cancellation flag. A platform
@@ -69,6 +71,10 @@ The repository has **no `AGENTS.md` and no `CODE_STRUCTURE.md`**. Do not invent 
     The source binary `/Applications/KimiCU.app/Contents/MacOS/kimi-cu` (Mach-O arm64, SHA-256
     `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`) is **read-only evidence and is
     not redistributed**.
+    `docs/re/**` is **local-only and optional**: it is gitignored and absent from a clean clone, so it
+    is never a prerequisite and its absence is never a `BLOCKING:`. When it is present, read the
+    relevant note and pseudo-C as supplementary evidence; when it is absent, use `artifacts/**`,
+    `fixtures/kimicu-0.7.6/**` and `docs/source-inventory.md` instead.
 12. **Source-oracle tests:** there are none. The source repo has no test, spec or fixture (`Gap 2`,
     `F-7`), so `source_oracle` cites a recovered symbol/address plus a committed artifact line, and the
     oracle for this epic is the pinned binary plus these fixtures:
@@ -84,8 +90,9 @@ The repository has **no `AGENTS.md` and no `CODE_STRUCTURE.md`**. Do not invent 
 13. Standards: `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md` (`RS-1`–`RS-24`; `RS-9`, `RS-13`,
     `RS-14`, `RS-15`, `RS-16` matter most here), `${HOME}/.agents/standards/CODINGSTANDARDS-SIMPLELANG.md`,
     `${HOME}/.agents/standards/CODINGSTANDARDS-SIMPLECODE.md`,
-    `${HOME}/.agents/standards/CODINGSTANDARDS-COPYRIGHT.md`, and — for `RT28`'s display check only —
-    `${HOME}/.agents/standards/CODINGSTANDARDS-SWIFT.md` (`SW-1`–`SW-14`).
+    `${HOME}/.agents/standards/CODINGSTANDARDS-COPYRIGHT.md`, and — only if the sheet §12 `OPEN`
+    assigns a Swift display check to `RT28` — `${HOME}/.agents/standards/CODINGSTANDARDS-SWIFT.md`
+    (`SW-1`–`SW-14`).
 14. `docs/epic-task-sheets/RE2-observation-plane.md` — this epic's sheet: metadata, the twelve tasks
     with their five fields, the negative matrix, the gate, the exit criteria, the open questions.
 
@@ -93,13 +100,16 @@ The repository has **no `AGENTS.md` and no `CODE_STRUCTURE.md`**. Do not invent 
 
 This epic consumes three of the ten frozen UI documents (`R-92`; subset fixed by `docs/PROJECTPLAN.md`
 §2.3). `RE11` maintains these references; `scripts/check-docs.sh` check 4 enforces them. Read them
-before plan mode: they decide what the shell does with every value this epic returns.
+before plan mode: `docs/ui/UI-DATA-MAP.md` §1 settles the binding for every value this epic returns —
+the shell is an `admin`-only UDS client, so it never sends `invoke`, never parses an observation and
+never sees a snapshot. That excludes the two bindings this epic would otherwise imply: a `tree_text`
+display and a stale-page error surface. This epic adds neither.
 
 | Document | What it governs | Used for here |
 |---|---|---|
-| `docs/ui/UI-DATA-MAP.md` | service op ↔ shell-state bindings; what the shell stores, what it must never write, and typed error → copy | the six observation/activation ops, the snapshot id and the page lease: what the shell reads and what it may never derive |
-| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints, announcements | the `RT28` display check and the surfaces that show `tree_text` or the stale-page error |
-| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy, clamping | the `RT28` display-check surface size and the scroll policy for a page that exceeds it |
+| `docs/ui/UI-DATA-MAP.md` | service op ↔ shell-state bindings; what the shell stores, what it must never write, and typed error → copy | §1 is the governing text: no route calls an observation op, and neither `tree_text` nor the stale-page failure is shell state or copy |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints, announcements | nothing in this epic binds here; any Swift display check is the sheet §12 `OPEN`, not a deliverable asserted by this prompt |
+| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy, clamping | nothing in this epic binds here for the same reason; the display-check question is the sheet §12 `OPEN` |
 
 ## Mission
 
@@ -121,17 +131,20 @@ Deliver in this order (id order; the order is load-bearing):
    until its fixture.
 4. **`RT20` — Observation renderer** (`RFR-7`). `ax07`, `ax08`, `ax09` green; output byte-compares;
    `windows.count >= 2` block; the negative-value trap is bug-compatible.
-   *UI:* `docs/ui/UI-DATA-MAP.md` — the rendered page is the `tree_text` the shell displays; the shell
-   never rewrites or re-renders it.
+   *UI:* `docs/ui/UI-DATA-MAP.md` §1 — the rendered page is a `tree_text` value the service returns;
+   the shell is an `admin`-only client and never parses an observation, so this epic adds no shell
+   display for it.
 5. **`RT21` — Snapshot store and pinning** (`RFR-7`). `ax11`, `ax13` green; no entry TTL; `publish`
    mints a UUID and clears the lease; `invalidate` clears a matching target; nothing on disk.
    *UI:* `docs/ui/UI-DATA-MAP.md` — the snapshot id is shell-held state passed back into later ops; the
    shell never mints, persists or rewrites it.
-6. **`RT22` — Page lease and paging** (`RFR-7`). `ax14`, `ax17` green; `ax15` authored and flipped only
-   with its fixture; `ax16` unverified until `U-24`; expiry zeroes the lease; `offset > 0` needs a
-   snapshot id.
-   *UI:* `docs/ui/UI-DATA-MAP.md` — lease age and expiry are the shell's stale-page state; the shell
-   reads them and never extends a lease itself.
+6. **`RT22` — Page lease and paging** (`RFR-7`). `ax14`, `ax17` green; `ax15` is authored red and
+   flips only when `fixtures/kimicu-0.7.6/ax/page-failure-strings.json` (`U-23`) is committed, so the
+   four unquoted strings are never typed from memory; `ax16` stays unverified until `U-24` pins clamp
+   vs reject and the `limit = 0` behaviour; expiry zeroes the lease; `offset > 0` needs a snapshot id.
+   *UI:* `docs/ui/UI-DATA-MAP.md` §1 — the lease and its expiry are service state; the contract has no
+   stale-page state for the shell, so the service returns the exact failure and this epic adds no UI
+   state for it.
 7. **`RT23` — Binding refusal before input** (`RFR-7`). A foreign id and an expired lease are refused
    before any delivery call (spy proves zero calls); the 120-byte error is byte-exact; one API for
    `RE4`.
@@ -143,7 +156,9 @@ Deliver in this order (id order; the order is load-bearing):
    *UI:* `docs/ui/UI-DATA-MAP.md` — the window list feeds the window picker; order and filtering are the
    service's, never the shell's.
 9. **`RT25` — App lifecycle tools** (`RFR-9`). `sch04`, `sch07` green; launch never raises,
-   `activates=false`, ≤2 s; `activate_window` re-reads the front pid; `in19` only with `U-35`.
+   `activates=false`, ≤2 s; `activate_window` re-reads the front pid; `in19` is fixture-gated — its
+   effect bytes flip only when `fixtures/kimicu-0.7.6/input/activate-window-effect.json` (`U-35`) pins
+   them, and the plan assigns that fixture to `RT37`–`RT47`, so no decompiler artefact is encoded.
    *UI:* `docs/ui/UI-DATA-MAP.md` — `launch_app` and `activate_window` bind to the lifecycle controls;
    the shell reports the result and never re-targets.
 10. **`RT26` — `get_app_state`** (`RFR-7`). `sch05`, `ax19`, `res05` green except `U-16`; the pinned
@@ -157,17 +172,18 @@ Deliver in this order (id order; the order is load-bearing):
     does not branch on the Chromium flags.
 12. **`RT28` — Observation conformance suite** (`RFR-7`). Every `ax01`–`ax19` fixture and test, the
     six `U-20`–`U-25` fixtures, the 4,000-node scaling case, lease expiry, stale binding, page
-    failures; the shell displays a rendered tree and the stale-page error without interpreting either.
-    *UI:* `docs/ui/UI-BEHAVIOUR.md` and `docs/ui/UI-GEOMETRY.md` — the display check renders `tree_text`
-    and the stale-page error with the frozen focus/announcement behaviour and at the frozen surface
-    geometry and scroll policy.
+    failures; the six page-failure strings prove the service boundary, not a shell surface.
+    *UI:* no shell binding — `docs/ui/UI-DATA-MAP.md` §1 makes the shell an `admin`-only client that
+    never parses an observation, so `tree_text` and the stale-page failure are service values. Any
+    Swift display check is the sheet §12 `OPEN`, not a deliverable asserted here.
 
 **Epic exit** (`PROJECTPLAN.md` §3 Phase 2 Exit, restated in the sheet §11): `ax01`–`ax19` green in the
 default run; `U-20`–`U-25` closed by fixtures or the phase blocked; the 4,000-node case truncates at the
 documented boundary; `readPage` returns all six byte-exact failures in order; the four window/lifecycle
-tools pass success and refusal fixtures; the shell renders a tree and a stale-page error; coverage
-≥90/90 with non-zero counts and `Gate success` green; no other row left unverified without a named
-closure task.
+tools pass success and refusal fixtures; coverage ≥90/90 with non-zero counts and `Gate success` green;
+no other row left unverified without a named closure task. The Phase 2 Exit shell-display sentence is
+not an `RE2` deliverable: the UI contract adds no observation binding (`docs/ui/UI-DATA-MAP.md` §1), and
+any Swift display work follows the sheet §12 `OPEN`.
 
 **Entry condition.** Do not start until the sheet's §2 is true: Phase 1 Exit passed, the `RT01`/`RT02`
 fixtures committed and hashed (`ax/depth-bound.json`, `ax/snapshot-payload-layout.json`), their probe
@@ -227,8 +243,12 @@ item is a `BLOCKING:` report — never a fabricated pass.
   `verification_required` keep the nil-vs-false rule (`DESIGN.md` §7.2). Precedence: auth/protocol →
   admission → binding/stale → cancellation over deadline over a late result (`DESIGN.md` §7.3).
 - **Banned.** An async runtime (tokio and peers); any HTTP-server or telemetry crate (`deny.toml`
-  `[bans]`, RD-7); `std::net::{TcpListener, TcpStream, UdpSocket}` (`clippy.toml` `disallowed-types`);
-  `NWListener`/`NWConnection` in Swift; a third-party updater; a new tool name.
+  `[bans]`, RD-7); `TcpListener`, `UdpSocket` and `NWListener` everywhere (`clippy.toml`
+  `disallowed-types`, the Swift scan); `TcpStream` and `NWConnection` everywhere except
+  `crates/cu-macos/src/safari_automation/`, where the one user-initiated probe client sits under a
+  single module-level `#[allow(clippy::disallowed_types)]` citing RD-15 — that allow ships nowhere
+  else and a listener planted there still fails the scan (`CI-AND-RELEASE.md` O-12). This epic adds no
+  such allow and no network path. A third-party updater; a new tool name.
 - **Dependencies.** Library-first, exact pins, promoted to `[workspace.dependencies]` on first use;
   `cargo deny check` and `cargo machete` must stay clean. No dependency for formatting, clocks or
   concurrency beyond the standard library and the core clock trait.
@@ -240,9 +260,10 @@ item is a `BLOCKING:` report — never a fabricated pass.
   (`ax01_capture_budgets` … `ax19_capture_cap_and_extras`, `sch01`–`sch25`, `res04`, `res05`, `in19`)
   are the gate's identifiers and are used verbatim; every other test is `test_<unit>_<scenario>_<expected>`
   (`RS-9`). Mocks at boundaries via `mockall`; the platform fake is the `test-platform` feature.
-- **Security.** No TCP, no loopback listener, no telemetry, no upload (RD-7); snapshots, anchors and
-  leases are memory-only; no permission is decided in Swift; a missing permission fails typed with the
-  recovery record, never a silent fallback.
+- **Security.** No TCP listener and no loopback listener; the only permitted TCP client is the
+  user-initiated `TcpStream` in `cu-macos::safari_automation`, which this epic does not touch. No
+  telemetry, no upload (RD-7); snapshots, anchors and leases are memory-only; no permission is decided
+  in Swift; a missing permission fails typed with the recovery record, never a silent fallback.
 - **Copyright.** The project header on every new file per `CODINGSTANDARDS-COPYRIGHT.md`; no unresolved
   placeholder marker survives into a merged file. No AI attribution in commits or the PR
   (`global-hard-rules.md`).
@@ -263,7 +284,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
@@ -307,9 +328,9 @@ jq -e '[.fixtures[] | select(.path == "ax/depth-bound.json" or .path == "ax/snap
 
 # Both crates this epic changes carry tests in the default run.
 cargo nextest list -p cu-macos --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest list -p cu-core --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 
 # Every ax row test exists in the default run (no filter, no profile selection).
 cargo nextest list --locked > target/nextest-list.txt
@@ -323,8 +344,9 @@ for t in ax01_capture_budgets ax02_depth_bound ax03_truncation_reasons \
   grep -q "$t" target/nextest-list.txt || { echo "FAIL: row test $t is not in the default run"; exit 1; }
 done
 
-# No skipped test anywhere in the crates (CI invariant 6, RS-16).
-if grep -RIn '\[ignore\]' crates/; then
+# No skipped test anywhere in the crates (CI invariant 6, RS-16). Match every form:
+# #[ignore], #[ignore = "…"] and #[ignore("…")].
+if grep -RInE '#\[ignore[[:space:]]*(\]|\(|=)' crates/; then
   echo "FAIL: an #[ignore]d test exists"; exit 1
 fi
 ```
@@ -350,7 +372,11 @@ per-edit loop.
   store and the binding API. No README claims a not-yet-built fact.
 - No `BLOCKING:` and no `todo!()` remains; every `OPEN:` taken is recorded in the PR body with its
   evidence and the contract it changed.
-- The `RT28` shell display check renders `tree_text` and the stale-page error and interprets neither.
+- `docs/spikes/` holds the Phase 2 conformance record and `scripts/fixtures-verify.sh` passes offline
+  from a clean checkout.
+- No shell binding is added for `tree_text` or the stale-page failure: the UI contract makes the shell
+  an `admin`-only client that never parses an observation (`docs/ui/UI-DATA-MAP.md` §1). Any Swift
+  display work is the sheet §12 `OPEN`, recorded in the PR body if taken.
 
 ## Finish
 

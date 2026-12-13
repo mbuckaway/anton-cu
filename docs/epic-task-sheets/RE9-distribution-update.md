@@ -52,7 +52,7 @@ Releases only. Nothing is pushed to a machine, nothing polls, and nothing instal
 | Release workflow | `.github/workflows/release.yml` — jobs `guard`, `build-sign`, `publish`, `round-trip`, `success` | RT91, RT92 |
 | Update engine (core) | `crates/cu-core/src/update/{mod,check,verify,apply,state,env,fence}.rs` (`PARITY.md` §10 `target_impl`) | RT93–RT95 |
 | Update composition and admin ops | `crates/cu-service/src/update.rs`; `crates/cu-service/src/admin.rs` (`update.check`, `update.prepare`); `crates/cu-service/src/main.rs` (`update` verb) | RT93, RT94 |
-| Update state in the shell | `apps/AntonCU` route `08-settings-updates`, test id `anton-cu.settings-updates.update-state` | RT95 |
+| Update state in the shell | `apps/AntonCU` route `08-settings-updates`, control id `settings-updates.update-state`, test id `update-state` | RT95 |
 | Runbooks and release checklist | `docs/runbooks/release-signing.md`, `local-development.md`, `permissions-and-tcc.md`, `protocol-compatibility.md`, plus the release checklist in `docs/CI-AND-RELEASE.md` §8 | RT96 |
 
 **Non-goals.** No `.pkg`, no Developer ID Installer certificate, no `productsign`, no privileged
@@ -73,9 +73,10 @@ UDS wire, or the `Gate success` required-context list.
 ### 2.1 UI contract references
 
 `docs/PROJECTPLAN.md` §2.3 assigns RE9 the four UI documents below. They are read, not restated, and
-this block names no other UI document. `RE11` adds `scripts/check-docs.sh` check 4, which asserts that
-each epic's reference block names only canonical UI documents and that every canonical document is
-referenced from the plan and the UI epics; at this revision the gate still runs five checks.
+this block names no other UI document. `RE11` maintains `scripts/check-docs.sh` check 4, which asserts
+that each epic's reference block names only canonical UI documents and that every canonical document
+is referenced from the plan and the UI epics. The script runs six checks; check 4 is the UI-reference
+check.
 
 | UI document | What it governs for RE9 |
 |---|---|
@@ -102,11 +103,13 @@ referenced from the plan and the UI epics; at this revision the gate still runs 
    `APPSTORE_API_KEY_BASE64`, `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`,
    `MINISIGN_SECRET_KEY`; variable `DEVELOPER_ID_APPLICATION_IDENTITY`. `packaging/minisign.pub`
    is committed and matches the secret. If they are absent, RT87 and the unsigned parts of the
-   epic proceed and RT88 stops with the `SIGN-1` `BLOCKING:` in §12; a self-signed identity never
-   satisfies a signing acceptance criterion (`docs/spikes/07-signing-notarization.md`).
-5. The tool pins that block a signed release are resolved: `minisign` pinned by exact version with a
-   checksummed download (`O-5`); runner labels are exactly `macos-15` / `ubuntu-24.04-arm`
-   (`CI-AND-RELEASE.md` §2.1).
+   epic proceed, RT88 stops with the `SIGN-1` `BLOCKING:` in §12, and RT91/RT96 can still complete
+   against a recorded `workflow_dispatch` rehearsal; a self-signed identity never satisfies a
+   signing acceptance criterion (`docs/spikes/07-signing-notarization.md`).
+5. The `minisign` pin (`O-5`) is an entry `OPEN:` decision, not a precondition: resolve it to an
+   exact version with a checksummed download and record it in `CI-AND-RELEASE.md` §2.2 and
+   `docs/runbooks/release-signing.md` §1 in this PR (§12 default (a)). Runner labels are exactly
+   `macos-15` / `ubuntu-24.04-arm` (`CI-AND-RELEASE.md` §2.1).
 6. `.github/workflows/release.yml` exists or is created by RT91 — see the `release.yml` existence
    question in §12; the resolution is recorded in the PR body.
 
@@ -380,9 +383,9 @@ exactly `RFR-12`.
 - **Build.** Implement the fence in `crates/cu-core/src/update/fence.rs`: an activity lease whose
   recording and maintenance acquisitions block update apply and exec, inherited by a child
   descriptor (`PARITY.md` §10 `up07`). In `apps/AntonCU`, render the six frozen states — checking,
-  available, verifying, applying, failed, up to date — at the registered test id
-  `anton-cu.settings-updates.update-state` (`docs/UI-CONTRACT.md` §3 row 08; `mockups/src/screens/
-  control-spec.json` screen 08), driven by `update.check`/`update.prepare`; a live recording or
+  available, verifying, applying, failed, up to date — at control id `settings-updates.update-state`
+  and test id `update-state` (`docs/UI-CONTRACT.md` §3 row 08; `mockups/src/screens/control-spec.json`
+  screen 08), driven by `update.check`/`update.prepare`; a live recording or
   in-flight operation blocks apply and the UI says so. No poll while idle; no shell-side update
   decision.
 - **Dev-steps.**
@@ -544,7 +547,7 @@ reordering (`CI-AND-RELEASE.md` §4.1, §4.4).
 **Added: repository files consumed by the gate and the release.**
 `scripts/release-macos.sh`, `packaging/check-signing.sh`, `packaging/AntonCU.entitlements`,
 `packaging/minisign.pub`. The docs step (`scripts/check-docs.sh`) runs over the RT96 runbooks; the
-UI-registry drift step is unaffected but RT95's test id must match
+UI-registry drift step is unaffected but RT95's control id and test id must match
 `docs/ui-control-registry.json`.
 
 **Unchanged and guarded.** No trigger-level `paths:`, no `continue-on-error` outside the
@@ -657,15 +660,18 @@ bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
 
-**B. RE9 assembler checks.** `bash -n` runs in the merge gate once `RT87` lands the script; the
-assembly and output asserts run in `build-sign`. App assembly/signing runs only in release.yml
-build-sign (RE9); the merge gate does not call release-macos.sh. The assembler is invoked there as
-`scripts/release-macos.sh` with `--assemble-only --version 0.0.0`; these asserts then run against its
-output.
+**B. RE9 assembler checks.** `bash -n` is a local gate step run by the executor once `RT87` lands the
+script; it is not a CI §4.1 step. The assembly and output asserts run in `build-sign`. App
+assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
+release-macos.sh. The assembler is invoked there as `scripts/release-macos.sh` with
+`--assemble-only --version 0.0.0`; these asserts then run against its output.
 
 ```sh
+set -euo pipefail
+
 bash -n scripts/release-macos.sh
 bash -n packaging/check-signing.sh
+test -f dist/AntonCU.app/Contents/MacOS/anton-cu
 lipo -archs dist/AntonCU.app/Contents/MacOS/anton-cu | grep -qx arm64
 lipo -archs dist/AntonCU.app/Contents/MacOS/AntonCU | grep -qx arm64
 test -f dist/AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist
@@ -697,6 +703,7 @@ printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.zip" "SHA25
 
 # Round-trip negatives (fresh download directory; `packaging/minisign.pub` from the workspace).
 RT="${RT:-$RUNNER_TEMP/round-trip}"; mkdir -p "$RT"
+gh release download "$TAG" --dir "$RT"
 mkdir -p "$RT/neg"; cp "$RT/anton-cu-$VERSION-arm64.zip" "$RT/neg/"
 printf 'x' >> "$RT/neg/anton-cu-$VERSION-arm64.zip"
 grep -F " anton-cu-$VERSION-arm64.zip" "$RT/SHA256SUMS" > "$RT/zip.sha256"
@@ -743,8 +750,9 @@ proceed after RT91's job set is fixed. Two writers never hold the same file.
 
 - **Branch:** `topic/re9-distribution-update`, cut from an up-to-date `main`; one epic, one PR.
 - **PR body must carry:** the task list `RT87`–`RT96` with the test or assert that proves each; the
-  parity rows `up01`–`up07`, `up10` with fixture + test, and a statement that `up08`/`up09` remain
-  with RE7; the raw coverage counts (`lines.count`, `branches.count`) and the gate result; the
+  parity rows `up01`–`up07`, `up10` with their green test and, only where `PARITY.md` records one,
+  the fixture, and a statement that `up08`/`up09` remain with RE7; the raw coverage counts
+  (`lines.count`, `branches.count`) and the green `Gate success` run URL; the
   release rehearsal run id (or the `SIGN-1` `BLOCKING:` with the branch green at the last completed
   task); every `OPEN:` resolution from §12 with its evidence; the `U-48` fixture path and SHA-256;
   a note that `.github/workflows/` changed and why (`CI-AND-RELEASE.md` §4.4); no AI attribution.
@@ -802,11 +810,12 @@ Phase 9 Exit, restated as checkable conditions:
       background poll exists (test) (`RT93`, `RT95`).
 - [ ] **`U-48` closed** by `RT93`/`RT95`: update state files and the recovery journal have pinned
       schemas, cited from `fixtures/kimicu-0.7.6/update/state-schemas.json`.
-- [ ] **Parity:** `up01`–`up07` and `up10` read `match` or `fixed`, each citing its fixture and green
-      test; `up08`/`up09` are closed by RE7 (`RT69`/`RT71`); no RE9 row is `unverified` or
-      `mismatch`.
+- [ ] **Parity:** `up01`–`up07` and `up10` read `match` or `fixed`, each citing its green test; a
+      fixture is required only where `PARITY.md` records one (`up04`); `up08`/`up09` are closed by
+      RE7 (`RT69`/`RT71`); no RE9 row is `unverified` or `mismatch`.
 - [ ] **Gate:** §7 A and B green on the merged commit; coverage ≥90% line and ≥90% branch with
-      non-zero counts and only `src/main.rs` excluded; Swift route suite, lint and line budget green.
+      non-zero counts and only `src/main.rs` excluded; Swift route suite, lint and line budget green;
+      the green `Gate success` run URL and raw counts are recorded in the PR body.
 - [ ] **Docs:** the four runbooks and the release checklist describe the shipped flow; every pin in
       them is machine-backed; `scripts/check-docs.sh` is green.
 

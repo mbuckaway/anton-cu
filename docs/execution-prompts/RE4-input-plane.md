@@ -44,9 +44,9 @@ PR body.
   pointer/drag rules; §4 forbids a global chord or event tap, and §7 limits drag to the HUD grip and
   the preview title bar and gives the shell no right-click menu.
 
-RE11 owns these blocks and `scripts/check-docs.sh` check 4 enforces them (`RT117` writes the blocks,
-`RT118` adds the check). Do not add, rename or remove a UI document; the subset and change process
-are `docs/PROJECTPLAN.md` §2.3.
+RE11 owns these blocks and `scripts/check-docs.sh` check 4 already enforces them (`RT117` writes the
+blocks; `RT118` maintains and characterizes the check). Do not add, rename or remove a UI document;
+the subset and change process are `docs/PROJECTPLAN.md` §2.3.
 
 1. `${HOME}/.agents/rules/global-hard-rules.md` — no hallucination, never defer work, no AI
    attribution in commits or PRs.
@@ -83,7 +83,7 @@ are `docs/PROJECTPLAN.md` §2.3.
     §Observation & screenshots: Snapshot store (118–132, the binding you consume); §Input plane
     (363–426: Substrate, Shared entry contract, Per-tool behaviour, Context-menu recovery, Pending
     editor writes); §Gaps 13, 15, 18, 21, 22, 28, 40, 41, 43.
-11. `docs/KIMICU-HOW-IT-WORKS.md` — §5 tool execution (338–347) and §7 input injection (348–376).
+11. `docs/KIMICU-HOW-IT-WORKS.md` — §6 tool execution (196–347) and §7 input injection (348–365).
 12. `docs/REA-FINDINGS.md:68-85` — the imported private/sensitive symbols: `CGEventPostToPid` (never
     `CGEventPost`), the SkyLight `dlopen`/`dlsym` fact, 27 symbols.
 13. `docs/spikes/06-input-injection.md` — the `CGEventPostToPid` link proof and the `ENTRY: RE4`
@@ -95,10 +95,13 @@ are `docs/PROJECTPLAN.md` §2.3.
     that the source repo has no test suite, no golden transcript and no `REQUIREMENTS.md` (the target
     register is `docs/REQUIREMENTS.md`). The source-side
     oracle is the pinned binary plus the committed artifacts (`artifacts/kimicu-uds-protocol.json`,
-    `artifacts/tool-schemas.json`, `artifacts/tool-dispatch-table.json`, `artifacts/key-functions.txt`)
-    plus the `docs/re/` notes and pseudo-C. Do not look for a source test, do not claim one as
-    evidence, and do not create a self-asserting round trip.
-17. **Source-oracle files (exact paths).** Per tool, read the note and the pseudo-C together:
+    `artifacts/tool-schemas.json`, `artifacts/tool-dispatch-table.json`, `artifacts/key-functions.txt`).
+    The `docs/re/` notes and pseudo-C are a local-only, gitignored aid: read them when present, but
+    they are not required. If `docs/re/` is absent, use `artifacts/`, `fixtures/` and
+    `docs/source-inventory.md`. Do not look for a source test, do not claim one as evidence, and do
+    not create a self-asserting round trip.
+17. **Source-oracle files (optional; `docs/re/**` is local-only and gitignored).** Per tool, read the
+    note and the pseudo-C together when `docs/re/` is present:
     - `docs/re/notes/click.md`, `docs/re/pdg/click.c`
     - `docs/re/notes/type-text.md`, `docs/re/pdg/type-text.c`
     - `docs/re/notes/press-key.md`, `docs/re/pdg/press-key.c`, `docs/re/pdg/pdg-keysegments.c`
@@ -125,8 +128,8 @@ are `docs/PROJECTPLAN.md` §2.3.
     The fixtures you author are listed in the Mission. A fixture is evidence only when the source-side
     assertion was recorded before the file was written.
 
-If a file named above is missing at the revision you start from, stop and report it. Do not
-substitute a similarly named file.
+If a required file named above is missing at the revision you start from, stop and report it. The
+`docs/re/**` entries in item 17 are the only optional ones. Do not substitute a similarly named file.
 
 ## Mission
 
@@ -226,8 +229,9 @@ acceptance below as the means of proof.
 13. **RT47 — Burst context [PORT] — `RFR-9`.** Build the decision ladder, tag set 0–8, invalidation
     mask, reuse refresh and `ANTON_CU_BURST_CONTEXT_MS` default 2000 ms
     (`crates/cu-core/src/input/burst.rs`). Acceptance: `in22_burst_decision_ladder` and
-    `in23_burst_verify_after` red first and green; tag 3 does not invalidate; the clock source is
-    fixture-gated by `input/burst-clock.json` (`U-50`) and a mismatch is a finding, not a guess.
+    `in23_burst_verify_after` red first and green; tag 3 does not invalidate and is fixture-gated by
+    `input/burst-tag3.json` (`U-36`); the clock source is fixture-gated by `input/burst-clock.json`
+    (`U-50`) and a mismatch is a finding, not a guess.
 
 **Epic exit.** `in01`–`in17` and `in20`–`in24` are green in the default gate (22 rows); `in19` is
 green from RT25; `in18`/U-34 is release-gated and closes in RT97, exactly as the Phase 4 Exit records.
@@ -237,8 +241,9 @@ conditions hold; coverage is ≥90/90 with non-zero counts; no `BLOCKING:` and n
 
 **Entry condition.** Phase 2 and Phase 3 Exit are merged; `docs/spikes/06-input-injection.md` records
 `PASS` + `ENTRY: RE4`; the golden host holds Accessibility; every fixture-gated row is committed or
-recorded `unverified` with its named fixture; `scripts/fixtures-verify.sh` passes; `cu-core/src/result.rs`,
-`cu-core/src/input/` and the RT23 binding exist. If any is false, stop with `BLOCKING:` naming it.
+recorded `unverified` with its named fixture; `scripts/fixtures-verify.sh` passes;
+`cu-core/src/result.rs`, the six core traits (RT09) and the RT23 binding exist. If any is false, stop
+with `BLOCKING:` naming it.
 
 **Gate-test inventory (frozen ids, `docs/PARITY.md` matrix 7).** RE4 owns 22 rows:
 `in01_post_to_pid_only`, `in02_decode_and_gate`, `in03_click_routing_order`,
@@ -250,6 +255,11 @@ recorded `unverified` with its named fixture; `scripts/fixtures-verify.sh` passe
 `in21_context_menu_recovery`, `in22_burst_decision_ladder`, `in23_burst_verify_after`,
 `in24_no_auto_repeat`. Not RE4's: `in18_debug_tap_availability` (RT97, RE10) and
 `in19_activate_effect_literal` (RT25, RE2). Do not mint a test id outside matrix 7.
+
+**Two row sets.** All 22 rows above run in the default gate on every PR. The `tcc-integration`
+overlay is 17 grant-dependent rows: `in01`, `in04`–`in17`, `in19` and `in21` — 16 of RE4's rows plus
+RT25's `in19`. Six of RE4's rows are default-run only and never enter the TCC lane: `in02`, `in03`,
+`in20`, `in22`, `in23` and `in24`. The 22-count and 17-count assertions measure different sets.
 
 ## Rules of engagement
 
@@ -281,9 +291,12 @@ evidence in the PR body, and update any changed contract in the same PR. `BLOCKI
 dependency> — <exact decision needed>`: not resolvable from the repo. Stop the epic, leave the branch
 green at the last completed task, and report it. Never guess or stub. Three OPENs are listed in the
 sheet §12: OPEN-1 (input env-key prefix), OPEN-2 (FFI binding strategy) and OPEN-3 (shared
-`set_value` normaliser). OPEN-1 and OPEN-2 change contracts and are recorded in the PR body;
-OPEN-3 is local to RT38/RT41. A fixture that cannot be captured is a `BLOCKING:` naming the row, the
-fixture and the dependent task.
+`set_value` normaliser). OPEN-1 is resolved: the input keys take the `ANTON_CU_` prefix —
+`ANTON_CU_SIGNED_KEYBOARD`, `ANTON_CU_SET_VALUE_AXWRITE_FIRST`,
+`ANTON_CU_DRAG_PATHS_CURSOR_ABORT` and `ANTON_CU_TAP_MOUSE_ONLY` — under RD-11; the `KIMI_CU_*`
+literals stay in `docs/PARITY.md` §7 and `docs/source-inventory.md` as provenance and are not
+aliased. OPEN-2 changes a contract and is recorded in the PR body; OPEN-3 is local to RT38/RT41. A
+fixture that cannot be captured is a `BLOCKING:` naming the row, the fixture and the dependent task.
 
 **Do not invent APIs.** Mirror the source names and semantics: symbol names, argument order
 (`CGEventPostToPid(pid, event)` — pid first), exact error strings, byte counts, timeouts, tag
@@ -327,10 +340,14 @@ job, a required context, a `paths:` filter or a step-level `if:`.
   and any mapping is recorded in the PR body. No `#[ignore]`, no filter, no feature gate that is off
   in CI.
 - **Dependencies.** Library first, exact pins, promoted on first use, `cargo machete` clean,
-  `cargo deny` clean. Enforced bans: `std::net::{TcpListener, TcpStream, UdpSocket}`, HTTP-server and
-  telemetry crates, `serde_yaml`, `async-trait` in a covered crate, any async runtime. A new crate
-  records name, version, SPDX licence, source, `build.rs`/proc-macro/`unsafe` status and why `std`
-  does not do the job.
+  `cargo deny` clean. Enforced bans: `std::net::{TcpListener, UdpSocket}` and `NWListener`,
+  HTTP-server and telemetry crates, `serde_yaml`, `async-trait` in a covered crate, any async runtime.
+  One exception is type-scoped: `TcpStream` and `NWConnection` are permitted only in
+  `crates/cu-macos/src/safari_automation/`, under a module-level
+  `#[allow(clippy::disallowed_types)]` citing RD-15 — one user-initiated client to the service's own
+  `safaridriver` child, which binds nothing. `TcpListener`, `UdpSocket` and `NWListener` stay banned
+  there and everywhere else; no second TCP path exists. A new crate records name, version, SPDX
+  licence, source, `build.rs`/proc-macro/`unsafe` status and why `std` does not do the job.
 - **Security.** Pid-scoped posting only; no global post, IOHID or cursor warp; a missing symbol,
   permission or stale reference fails typed. Do not log keystroke text, paste payloads, field values
   or window contents; diagnostics carry request id, method, error code and stage timings only.
@@ -353,7 +370,7 @@ cargo clippy --all-targets --locked -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"][].testcases | length] | add > 0'
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
