@@ -1,0 +1,369 @@
+# Anton-CU UI data map
+
+**Status:** frozen with the UI document set. This document answers one question only: **which service
+message feeds which control, what the shell itself holds, what it must never write, and how a typed
+error becomes user-facing copy.** It does not restate the wire contract or the control inventory; it
+points at them.
+
+| Question | Owner |
+|---|---|
+| What every screen and control is (id, role, kind, states, action, copy key) | [`UI-INVENTORY.md`](UI-INVENTORY.md) (generated) |
+| The routes, flows and contract gaps | [`../UI-CONTRACT.md`](../UI-CONTRACT.md) |
+| The frozen wire contract: framing, handshake, admin ops, error classes | [`../DESIGN.md`](../DESIGN.md) §6.1–§6.6, §7.1 |
+| The RD register, the engine pipeline and the admin tier | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §1.1, §4.2, §4.3 |
+| Which op each route is allowed to call | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4.3 |
+| Every user-visible string | [`UI-COPY-DECK.md`](UI-COPY-DECK.md) |
+| Focus, key equivalents, VoiceOver announcements | [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) |
+| Panel/HUD/preview geometry and per-route height | [`UI-GEOMETRY.md`](UI-GEOMETRY.md) |
+| The closed 119-control count, and the onboarding flag `G-13` | [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md) |
+
+Authority order is [`README.md`](README.md) §"Authority order". Where this document and the wire
+contract disagree, the wire contract wins and this document is the bug.
+
+---
+
+## 1. Process and transport
+
+The shell never speaks to a remote party. It is one UDS client of one per-user service started by one
+launch agent.
+
+| Element | Value | Owner section |
+|---|---|---|
+| Process | One per-user launch-agent service, label `io.github.mbuckaway.anton-cu.service`, `RunAtLoad`, no privileged helper, no second process | `../ARCHITECTURE.md` §1.1 RD-2A, §3 |
+| Socket | `~/Library/Application Support/AntonCU/runtime.sock`, AF_UNIX stream, mode `0600`, bound by the service itself (no launchd socket activation) | `../DESIGN.md` §6.1 |
+| Token | `runtime.token` next to the socket, mode `0600`, 36-byte UUID contents, compared in constant time, never echoed and never logged | `../ARCHITECTURE.md` §1.1 RD-2, §5.3 |
+| Frame | 4-byte little-endian body length, then UTF-8 JSON; no tag byte; `snake_case` keys (RD-5A) | `../DESIGN.md` §6.1 |
+| Body cap | 8 MiB (8,388,608 bytes). Over-cap behaviour is the service's (re-encode as `response_too_large`, then close). The shell never sends a frame near the cap. | `../DESIGN.md` §6.1 |
+| Handshake | `hello` with `protocol:"ANTON-CU-UDS-1"`, `versions:[1]`, `token`; reply carries `session_id`, the 18 `methods` and the 14 `capabilities` | `../DESIGN.md` §6.2 |
+| Admin envelope | `type:"admin"`, `admin_version:1`, `op`, `id`, `session_id`, `args`; reply reuses the result envelope (`id`, `ok`, `value`, `error_code`) | `../DESIGN.md` §6.4 |
+| Admin gate | Accepted only from peers matching the Anton-CU app identity (RD-4A). A tool-tier agent is refused every op, including `desktop_access.set`, `recording.start` and `update.*`. | `../ARCHITECTURE.md` §4.2 |
+| No other transport (shell) | The shell has no TCP, no loopback listener, no XPC, no WebSocket, no server callbacks and no server push. One carve-out, and it is the service's: a user-initiated `mcp.safari.check` opens a short-lived loopback connection from the service to its own `safaridriver` child on the child's ephemeral port; the service binds nothing, carries no user data, and the shell is not involved. The shell itself never listens and never connects. | `../ARCHITECTURE.md` §1.1 RD-2, RD-7, RD-10, §7.2 (R-120); `../DESIGN.md` §6.6 |
+
+Three consequences bind every screen:
+
+1. **Admin, not tools.** The shell sends `admin` messages only. It never sends `invoke`, so it never
+   parses an observation, never holds an `approval_token` and never sees a snapshot.
+2. **One reply per request.** There is no subscription, push or event stream (`../DESIGN.md` §6.6).
+   Everything the panel shows was asked for by the shell.
+3. **The service owns state.** The shell's only durable writes are its own `UserDefaults` view state
+   (§4). It never writes `~/Library/Application Support/AntonCU/` — not `settings.json`, not
+   `desktop-access.json`, not `agent-setup.json`, not the token, not a recording.
+
+## 2. The 17 admin ops
+
+The op set is frozen in `../ARCHITECTURE.md` §4.2 and `../DESIGN.md` §6.4. The last two columns are
+this document's contribution: where the shell calls it, and from which control.
+
+| Op | Args | Result | Screen(s) | Controls |
+|---|---|---|---|---|
+| `status.get` | — | Runtime version, status, permissions, desktop access, detected agents, recording state, update state | 01, 02, 05, 08, 09 | `panel-dashboard.toggle-computer-apps`, `panel-dashboard.agent-claude`, `panel-dashboard.agent-codex`, `panel-dashboard.agent-gemini`, `panel-dashboard.agent-kimi`, `panel-dashboard.grant-permissions`, `computer-apps.permission-*`, `agent-connections.agents-detected`, `agent-connections.agents-none`, `agent-connections.agent-*`, `settings-updates.provenance-row`, `security-local-only.permission-*` |
+| `settings.get` | — | Launch-at-login, menu-bar icon, UI preferences, recording limit | 08 | `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon` |
+| `settings.set` | Partial object (`launch_at_login?`, `menu_bar_icon?`) | Persisted value, or a typed write error | 08 | `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon` |
+| `permissions.ensure` | `needs_ax`, `needs_screen`, `needs_fda?`, `timeout_ms?` | Current permission values; the service runs the 0.5 s / 240 s waiter and returns on timeout rather than erroring | 02, 03 | `permissions-onboarding.permissions-turned-on`, `permissions-onboarding.permissions-finish`, `computer-apps.open-accessibility-settings` (re-probe on return) |
+| `permissions.guide` | `kind` | Guide shown; current values | 03 | `permissions-onboarding.onboarding-guide` |
+| `desktop_access.set` | `enabled` | Persisted value, or a typed write error | 01, 02 | `panel-dashboard.toggle-computer-apps`, `computer-apps.toggle-desktop-access` |
+| `preview.get` | `session_id?` | Latest bounded preview frame for the live session, or unavailable; memory only | 07 | `operation-preview.preview-state-live`, `operation-preview.preview-state-waiting`, `operation-preview.preview-state-unavailable`, `operation-preview.preview-retry`, `operation-preview.preview-retry-paused` |
+| `mcp.safari.get` | — | Detected agents and, per agent, `safari-mcp` ownership (`absent` / `equivalent` / `conflict`) and whether the entry is Anton-CU's | 01 | `panel-dashboard.toggle-safari-mcp`, `panel-dashboard.safari-mcp-status` |
+| `mcp.safari.set` | `enabled`, `agents?` | Journal id plus per-agent `written` / `already_equivalent` / `removed` / `skipped_absent`, or a typed conflict with a diff and a refusal | 01 | `panel-dashboard.toggle-safari-mcp`, `panel-dashboard.safari-mcp-status` |
+| `mcp.safari.check` | — | `disabled` / `enabled` / `unknown` from a user-initiated `POST /session` probe; never `--enable`, never a private API | 01 | `panel-dashboard.safari-automation-status`, `panel-dashboard.check-safari-automation` |
+| `mcp.safari.enable` | `enabled` | Journal id plus `written` / `already_equivalent` / `denied` / `absent` / `removed`; a successful write while Safari runs is followed by `safari_restart_required` | 01 | `panel-dashboard.toggle-safari-mcp`, `panel-dashboard.restart-safari-dialog`, `panel-dashboard.dismiss-restart-safari`, `panel-dashboard.check-safari-restart`, `panel-dashboard.open-safari` |
+| `recording.start` | `consent:true`, `task_only?` | Session id and start time | **host only** | **none — no UI control**; started by an explicit host action or a consented MCP request (`chrome.recording-start`, `../UI-CONTRACT.md` §5.3) |
+| `recording.stop` | `session_id` | Finalised session summary | 06 | `recording-hud.stop-recording` |
+| `recording.discard` | `session_id`, `confirm:true` | Directory removed | 06 | `recording-hud.confirm-discard` |
+| `recording.status` | — | Live session or idle; the session start time is what the HUD timer counts from | 06 | `recording-hud.recording-hud`, `recording-hud.recording-timer` |
+| `update.check` | — | Checking result; no data sent | 01, 02, 04, 05, 08 | `panel-dashboard.check-updates`, `computer-apps.check-updates`, `browser-bridge.check-updates`, `agent-connections.check-updates`, `settings-updates.settings-check-updates`, `settings-updates.update-state` |
+| `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written | 08 | `settings-updates.settings-check-updates` in its Download update state — the same control, not a second one (see §2.1) |
+
+### 2.1 The shell's action vocabulary is not the op set
+
+`mockups/src/screens/control-spec.json` mixes wire ops with shell verbs in the same `action` field.
+Read it as follows, or an engineer will send an op that does not exist.
+
+| Action form | Meaning | Example |
+|---|---|---|
+| `<op>` where op is in §2 | Admin message, exactly as listed | `desktop_access.set` |
+| `nav:<route>` | Shell route push or floating-surface open | `panel-dashboard.open-settings`, `settings-updates.open-security` |
+| `copy:<what>` | Clipboard write, no wire call | `agent-connections.copy-mcp-json` |
+| `open:<pane>` | Open a `x-apple.systempreferences:` pane; the service is not involved and TCC is never written | `computer-apps.open-full-disk-access-settings` |
+| `host:<action>` | Shell host capability: LaunchServices activate, or re-read `NSRunningApplication.launchDate` | `panel-dashboard.open-safari`, `panel-dashboard.check-safari-restart` |
+| `state:<name>` | Display-only state segment; no action | `operation-preview.preview-state-live` |
+| `dismiss` / `drag` / `rescan` | Local view action | `permissions-onboarding.close-onboarding` |
+| `permissions.finish` | **Not a wire op.** The `checked → applied` step, run in the shell after a final `permissions.ensure` | `permissions-onboarding.permissions-finish` |
+| `recording.discard.confirm` | **Not a wire op.** Maps to `recording.discard` with `confirm:true` | `recording-hud.confirm-discard` |
+
+`recording.start` has no control by design: the HUD is a consequence of a consented start, never a
+start button. Do not add a `start-recording` id.
+
+`settings-updates.settings-check-updates` is the **single multi-state update action** — one control,
+not a check button with a missing apply sibling. It walks Check for updates → Download update → Apply
+update:
+
+1. `idle` / `up-to-date` — the press sends `update.check`. The reply moves the control to
+   `available`, or leaves it `up-to-date` / `failed`.
+2. `available` — the label becomes **Download update**; the press sends `update.prepare` with
+   `version`, `asset_url`, `sha256` and `signature_url`. That press is the download/apply step: the
+   service stages the asset and verifies the hash and the signature, and the update coordinator then
+   applies the staged build (stop, backup and recovery journal, restart, roll back on failure —
+   `../UI-CONTRACT.md` §5.5 item 4).
+3. `verifying` / `applying` — progress of that same press, rendered by
+   `settings-updates.update-state`; `failed` returns the control to `available` with the error copy.
+
+There is no separate apply control. The registry row's `action` is `update.check` because that is the
+first press; the second is the same id in its `available` state, so no `apply-update` /
+`download-update` id exists or may be invented. A condition that blocks apply (a live recording, an
+in-progress operation) is refused with copy, never by disabling a phantom control.
+
+`rescan-agents` has no dedicated op. It re-issues `status.get` and re-renders the detected list. If
+the service ever caches detection across calls, a rescan op is needed; until then the shell adds no
+wire vocabulary (see §6.2).
+
+## 3. Per-screen data
+
+Every read below is a reply to a request the shell made. "Shell-owned" means the value never crosses
+the socket in either direction; the service has no opinion about it.
+
+### 3.1 `01-panel-dashboard` — Menu-bar panel (26 controls)
+
+| Item | Binding |
+|---|---|
+| Reads | `status.get` → `panel-dashboard.toggle-computer-apps` (desktop access), `panel-dashboard.agent-*` (four detected rows), `panel-dashboard.grant-permissions` (permissions-required state), `panel-dashboard.check-updates` (update state). `mcp.safari.get` → `panel-dashboard.toggle-safari-mcp` and `panel-dashboard.safari-mcp-status` (per-agent ownership). Last `mcp.safari.check` → `panel-dashboard.safari-automation-status`, defaulting to `Not verified`. `panel-dashboard.toggle-browser-connection` reads **nothing** (RD-10; its `connected` / `not-set-up` badge is a shell constant). |
+| Writes | `panel-dashboard.toggle-computer-apps` → `desktop_access.set{enabled}`. `panel-dashboard.toggle-safari-mcp` → `mcp.safari.set{enabled}` then `mcp.safari.enable{enabled}`. `panel-dashboard.check-safari-automation` → `mcp.safari.check`. `panel-dashboard.check-updates` → `update.check`. `nav:*` for `open-computer-apps`, `open-browser-bridge`, `open-agent-connections`, `grant-permissions`, `open-settings`. `host:*` for `check-safari-restart` and `open-safari`. `copy:*` for the four per-agent copy buttons — a clipboard write, and no config or state write of any kind. |
+| Shell state | restart-pending note and the Safari `launchDate` baseline (set from `safari_restart_required`, cleared when `host:relaunch-check` sees a newer launch date); which agent row shows a copy result; the update presentation state; per-control busy flags. |
+| Persistence | None to disk. The restart note survives a panel close/reopen within the app session (`../UI-CONTRACT.md` §5.1) and is dropped on relaunch; nothing is written after a relaunch because Check Again is the only re-check. |
+
+### 3.2 `02-computer-apps` — Computer apps (11 controls)
+
+| Item | Binding |
+|---|---|
+| Reads | `status.get.permissions` → `computer-apps.permission-accessibility`, `computer-apps.permission-screen-recording`, `computer-apps.permission-input-monitoring`, `computer-apps.permission-full-disk-access`; `status.get.desktop_access` → `computer-apps.toggle-desktop-access`. `permissions.ensure{needs_fda:true}` re-probes Full Disk Access after the user returns from System Settings. |
+| Writes | `computer-apps.toggle-desktop-access` → `desktop_access.set`. `open:accessibility` / `open:screen-recording` / `open:full-disk-access` → host pane open, no service call, no TCC write. `computer-apps.check-updates` → `update.check`. |
+| Shell state | Which row is mid-probe (busy); nothing else. The four permission rows are rendered values, never decided locally. |
+| Persistence | None. `desktop-access.json` is service-owned; the shell writes neither it nor the toggle's value. |
+
+### 3.3 `03-permissions-onboarding` — Permissions onboarding (9 controls)
+
+| Item | Binding |
+|---|---|
+| Reads | `permissions.guide{kind}` → `permissions-onboarding.onboarding-guide` (pane name, drag-the-app hint). `permissions.ensure{needs_ax:true, needs_screen:true, needs_fda:true}` → `permissions-onboarding.onboarding-permission-accessibility`, `permissions-onboarding.onboarding-permission-screen-recording`, `permissions-onboarding.onboarding-permission-full-disk-access`. |
+| Writes | `permissions-onboarding.permissions-turned-on` → `permissions.ensure` (step `idle → checked`). `permissions-onboarding.permissions-finish` → one final `permissions.ensure`, then the shell's `checked → applied` step; `permissions.finish` is not on the wire. `permissions-onboarding.settings-accessibility-toggle` → `host:system-settings`, guide-only. `permissions-onboarding.close-onboarding` → `dismiss`, which also writes the completion flag. |
+| Shell state | Two-step status (`idle` / `checked` / `applied`); the returned origin route; the `onboarding.completed` flag. |
+| Persistence | `onboarding.completed` (Bool) in the shell's `UserDefaults` domain — gap `G-13` in [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md): written when the card is applied **or** dismissed, so the first-run auto-open happens once per install. Nothing else; permission truth is never cached across launches. |
+
+The 0.5 s / 240 s waiter is the **service's**. The card renders its result. No `Timer`, no sleep loop,
+no probe in Swift (`../epic-task-sheets/RE6-menu-bar-app.md` RT63).
+
+### 3.4 `04-browser-bridge` — Browser bridge (19 controls)
+
+| Item | Binding |
+|---|---|
+| Reads | None. The bridge is excluded (RD-10), so `browser-bridge.bridge-state-*` are shell constants: `not-installed` is rendered unconditionally unless a future bridge writes a local file (Q11, `RE6-O4` fallback (a): no file read, no poll). `browser-bridge.check-updates` reads the update state. |
+| Writes | `browser-bridge.check-updates` → `update.check`. `browser-bridge.copy-safari-setup` → clipboard. Every install/verify/connect/pin/retry/pick control is disabled and performs nothing (`install-extension`, `continue-verification`, `pin-extension`, `reinstall-extension`, `retry-connection`, `local-service-address`, `choose-chrome`, `choose-edge`). |
+| Shell state | Selected browser (presentation only), advanced section expanded, copy success/error. |
+| Persistence | None. `browser-bridge.local-service-address` shows `Not available in this build` as a frozen placeholder; no listener exists to address. |
+
+### 3.5 `05-agent-connections` — Agent connections (16 controls)
+
+| Item | Binding |
+|---|---|
+| Reads | `status.get.agents` → `agent-connections.agents-detected` / `agent-connections.agents-none`, the rows `agent-connections.agent-claude`, `agent-connections.agent-codex`, `agent-connections.agent-gemini`, `agent-connections.agent-kimi`, `agent-connections.agent-other`, and each row's enabled/installed flags. |
+| Writes | `agent-connections.rescan-agents` → re-issue `status.get` (no dedicated op, §2.1). The four copy buttons `toggle-agent-*` → `copy:*` only: clipboard and reveal. `agent-connections.copy-mcp-command` and `agent-connections.copy-mcp-json` → clipboard. `agent-connections.check-updates` → `update.check`. |
+| Shell state | Which agent's setup block is revealed; per-button copy state (`idle` / `copied` / `error`). |
+| Persistence | None. This route never writes a third-party config; the only writer is `panel-dashboard.toggle-safari-mcp` through `mcp.safari.set` (RD-15, Q12). |
+
+### 3.6 `06-recording-hud` — Recording HUD (7 controls)
+
+| Item | Binding |
+|---|---|
+| Reads | `recording.status` → `recording-hud.recording-hud` (present only while live) and the session start time. `recording-hud.recording-timer` is computed **locally** from that start time, once per second on the shell's clock; there is no per-tick `recording.status`. |
+| Writes | `recording-hud.stop-recording` → `recording.stop{session_id}`. `recording-hud.confirm-discard` → `recording.discard{session_id, confirm:true}`. `recording-hud.discard-recording` opens the confirmation (shell only). `recording-hud.cancel-discard` closes it. `recording-hud.hud-grip` drags the window. Start is host-only (§2). |
+| Shell state | HUD position; discard-confirm open; the timer origin and its tick. |
+| Persistence | None. The HUD's dragged position is session-only view state ([`UI-GEOMETRY.md`](UI-GEOMETRY.md) §6.1). No frame, no screenshot, no path, no session content is stored by the shell. |
+
+### 3.7 `07-operation-preview` — Operation preview (8 controls)
+
+| Item | Binding |
+|---|---|
+| Reads | `preview.get{session_id?}` while the window is visible, at 1 Hz (§5, the refresh rule this document owns). A frame → `operation-preview.preview-state-live`; no live session → `operation-preview.preview-state-waiting`; unavailable, or a frame that fails to decode → `operation-preview.preview-state-unavailable`. A missing frame is never rendered as the previous image. `operation-preview.preview-paused` is the paused secondary card and reads only the retried paused frame. |
+| Writes | `operation-preview.preview-retry` and `operation-preview.preview-retry-paused` → exactly one `preview.get` each. `operation-preview.preview-close` → `dismiss`; the frame is dropped. |
+| Shell state | Preview position; the current frame, in memory; the waiting/live/unavailable selector. |
+| Persistence | None. The window position is session-only view state. **Frames are never written**, not to disk, not to a cache, not to `UserDefaults` (`R-46`, RD-8). |
+
+### 3.8 `08-settings-updates` — Settings & updates (10 controls)
+
+| Item | Binding |
+|---|---|
+| Reads | `settings.get` → `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon`; `status.get` → `settings-updates.provenance-row` (version, `runtime_version`) and the permission context; `update.check` / `update.prepare` results → `settings-updates.update-state` (`checking` / `available` / `verifying` / `applying` / `failed` / `up-to-date`). |
+| Writes | `settings-updates.toggle-launch-at-login` → `settings.set{launch_at_login}`. `settings-updates.choose-menu-bar-icon` → `settings.set{menu_bar_icon}`. `settings-updates.settings-check-updates` is one multi-state control (§2.1): `update.check` while `idle` / `up-to-date`, then `update.prepare` on the Download update press once the reply is `available`; the apply step is that same press, and there is no second control. `settings-updates.open-security` → `nav:security`. The three privacy rows are static copy. |
+| Shell state | `menu_bar_icon` allow-list (`a-mark` / `shield` / `grid`); an unknown value from the service falls back to the default and is reported, never coerced silently. Which state the multi-state update control is showing (`check` / `download`) and the `update-state` badge value. |
+| Persistence | None. `settings.json` is service-owned; the shell reads it through `settings.get` and writes it only through `settings.set`. |
+
+### 3.9 `09-security-local-only` — Security & privacy (13 controls)
+
+| Item | Binding |
+|---|---|
+| Reads | `status.get.permissions` → `security-local-only.permission-accessibility`, `security-local-only.permission-screen-recording`, `security-local-only.permission-input-monitoring`, `security-local-only.permission-full-disk-access`. The posture rows (`security-row-telemetry`, `security-row-cloud`, `security-row-loopback`, `security-row-remote`, `security-row-recording`, `bridge-loopback`, `bridge-token`, `bridge-cloud`) are static copy: the shell has no live network value to render, by construction. |
+| Writes | None. No row mutates state; grant actions stay on `02` and `03`. |
+| Shell state | None. |
+| Persistence | None. |
+
+## 4. Shell-owned state and persistence
+
+Eight things belong to the shell. Everything else on every screen is a service value.
+
+| State | Lives in | Set by | Cleared by | Note |
+|---|---|---|---|---|
+| Route stack and current route | `Panel/Presenter` + `Panel/Navigation`, memory | `nav:*` actions, panel open | Panel close | Root is `01-panel-dashboard`; HUD and preview are floating surfaces and are **not** on the stack (`R-82`) |
+| Remembered back destination | `Panel/Navigation`, memory | Each route push; a raising route when the onboarding card opens | Return | One destination, not a history: `03` returns to the route that raised it |
+| Per-route height | `Panel/Route`, constants | The frozen heights in [`UI-GEOMETRY.md`](UI-GEOMETRY.md) §3, pinned by the `U-46` fixture | — | Q7 and `RE6-O1`. The registry has no height field and no op provides one |
+| HUD position | `NSPanel` frame, memory | `recording-hud.hud-grip` drag | App quit | Local UI state (`../UI-CONTRACT.md` §5.3). Session-only by default; persisting it across launches is a design choice owned by [`UI-GEOMETRY.md`](UI-GEOMETRY.md) §6.1 |
+| Preview position | `NSPanel` frame, memory | Window drag | App quit | Same rule; the frame itself is never persisted |
+| `onboarding.completed` | `UserDefaults` — `onboarding.completed` (Bool) | `permissions-onboarding.permissions-finish` reaching `applied`, or `permissions-onboarding.close-onboarding` dismissing the card | — | Gap `G-13`; it gates the once-per-install auto-open and never suppresses a missing-permission row elsewhere |
+| Restart-pending note | Shell memory + `launchDate` baseline | A `mcp.safari.enable` reply carrying `safari_restart_required` | `host:relaunch-check` seeing a newer launch date, or relaunch | Survives a panel reopen, not an app relaunch; Check Again re-reads the launch date and never probes |
+| Update presentation | Shell memory | `update.check` / `update.prepare` replies | `update.prepare` terminal state | Live recording or an in-progress operation blocks apply; the shell says so instead of forcing it |
+
+Rules for persistence:
+
+- The defaults domain is the app's own (`io.github.mbuckaway.anton-cu`). `onboarding.completed` is the
+  only key this document freezes; adding another is a change to this table.
+- **The shell must never write the service state directory.** No `FileManager` write under
+  `~/Library/Application Support/AntonCU/`, in any mode, for any reason — including "repairing" a
+  malformed `settings.json`, `desktop-access.json` or `agent-setup.json`. A malformed file is a
+  service-side typed error, rendered by the shell.
+- No token, window title, clipboard content, recording path or preview bytes are logged or persisted.
+- View state that is not in this table (busy flags, expanded sections, copy confirmations) is
+  memory-only and is expected to reset.
+
+## 5. Event model
+
+There are no events. Every value the UI shows is a reply to a request it made (`../DESIGN.md` §6.6).
+The rules below are the whole behaviour.
+
+| Rule | Detail |
+|---|---|
+| No callbacks, no subscriptions | The protocol has no push channel. A surface that needs new data asks again. A service-initiated panel open is **not** implemented in this epic (`RE6-O6` fallback (a)): the panel opens on the status item and on the shell's own actions. |
+| Lazy connect | One `actor UDSClient` connects on the first request from a visible surface: panel open, a HUD action, or the preview opening (`R-93`). No connection is held for a hidden panel. |
+| `status.get` only while visible | On panel open and after each action that can change status. Never on a timer, never while the panel is hidden, never on app launch in the background. |
+| No poll while hidden | Closing the panel ends the read loop. Reconnection attempts stop with it. No idle keepalive, no heartbeat, no `status.get` "just in case". |
+| Reconnect with bounded backoff | A dropped connection fails every outstanding request with `disconnected`, then retries with exponential backoff capped at a small ceiling, and only on behalf of a visible surface. An in-flight request is **not** resent automatically; the user's action is the retry (`../DESIGN.md` §7.2). |
+| HUD timer is local | One tick per second on the shell's clock, computed from the returned start time. `recording.status` is called on open and after each HUD action, not per tick (`RT85`). |
+| Preview refresh is 1 Hz while visible | `preview.get` once per second while `07` is on screen; this is the freshness rule for `preview.get`, so it lives here, and [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) owns the surface's focus and visibility behaviour. It stops on close, on hide, and while `unavailable` is showing; `preview-retry` is the only way back. |
+| Permission waiter is rendered | The service's 0.5 s / 240 s poll returns current values on timeout. The card shows them; it does not run its own timer or decide a grant. |
+| Safari probe is user-initiated | `mcp.safari.check` runs only from `panel-dashboard.check-safari-automation`, never on open, never after a write while the restart dialog is pending. |
+| Update checks are user-initiated | `update.check` runs only from a `check-updates` control, and `update.prepare` only from the second press of `settings-updates.settings-check-updates` (§2.1). There is no startup check and no background poll (`R-01`, `R-105`, RD-7). |
+| One request in flight per control | A control disables itself until its reply or its typed failure arrives; the second click is not queued. |
+
+## 6. Error codes → user-facing behaviour
+
+The service's `error_code` is a stable machine discriminator (`../DESIGN.md` §7.1). The shell maps it
+to a typed Swift `enum …: Error`, never string-matches prose, and renders copy from the deck.
+
+| `error_code` | Reachable from a shell request? | Shell behaviour | Required copy key | Rendered at |
+|---|---|---|---|---|
+| `unauthorized` | Yes — handshake token or peer-signature refusal | Do not retry; the connection is unusable. Drop the socket, show the transport state, and keep every control disabled until a reconnect succeeds | `error.unauthorized` | Panel surface; no dedicated control exists (see §6.2) |
+| `invalid_request` | Yes — unknown op, malformed arg, or a rejected `menu_bar_icon` value | Revert the control to its last **service** value; show the inline error; keep the surface usable | `error.invalid_request` | The acting control: `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon`, `panel-dashboard.toggle-safari-mcp` |
+| `deadline_exceeded` | Possible — a service-side deadline on a long op | Revert; offer the surface's retry affordance; never auto-retry | `error.deadline_exceeded` | The acting control; `operation-preview.preview-retry` for `preview.get` |
+| `disconnected` | Yes — close, over-cap frame, or a short/invalid frame length | Fail all outstanding requests, revert every optimistic control, show the transport state, start bounded backoff | `error.disconnected` | Panel surface / HUD / preview as a whole; the HUD and preview keep running locally without service data |
+| `desktop_access_denied` | No — tool tier only (`invoke`) | Defensive mapping: revert the acting control and show the policy message; the shell must never produce it | `error.desktop_access_denied` | `panel-dashboard.toggle-computer-apps`, `computer-apps.toggle-desktop-access` |
+| `webdriver_plist_denied` | Yes — `mcp.safari.enable` without Full Disk Access | Revert `panel-dashboard.toggle-safari-mcp`; set `panel-dashboard.safari-mcp-status` to the Full-Disk-Access refusal; leave `computer-apps.permission-full-disk-access` at `Needs action`; guide via `computer-apps.open-full-disk-access-settings`. Never retry in a loop, never report `Enabled` | `error.webdriver_plist_denied` | `panel-dashboard.toggle-safari-mcp`, `panel-dashboard.safari-mcp-status` |
+| `safari_restart_required` | Yes — `mcp.safari.enable` succeeded while Safari is running | Keep the toggle at its new value (the write did land), open the blocking dialog, set the restart-pending note, and refuse to probe until Safari restarts | `error.safari_restart_required` (the dialog body already has `panel.restart-safari-dialog` and its three buttons) | `panel-dashboard.restart-safari-dialog` |
+| `approval_required` | No — tool tier only | Defensive mapping: revert and show the policy message; render exactly like `desktop_access_denied` for the user, distinct in the log | `error.approval_required` | Same as above |
+| `cancelled` | Yes — a `cancel` or a service-side teardown of the request | Return the control to idle with no error chrome; a cancellation the user caused is not a failure | `error.cancelled` | The acting control |
+| Any other code | — | Never print the raw code. Show the generic failure with the same revert behaviour, and log the code without user content | `error.unexpected` | The acting control |
+
+`mcp.safari.set` conflicts are **not** a transport error: `conflict` is a per-agent ownership state
+returned with a diff, and the shell refuses that agent while the others proceed. It renders through
+the Safari MCP status family — `panel-dashboard.safari-mcp-status` with badge `state.agent.conflict`
+and the sentence `error.conflict` — so it is listed in the deck's error table but never in the
+transport table above.
+
+### 6.1 The copy deck's error keys
+
+[`UI-COPY-DECK.md`](UI-COPY-DECK.md) §6 owns every user-visible string. None of the strings above is a
+control label, so none is a `copyKey` in `mockups/src/screens/control-spec.json` and none is covered by
+the generated registry; the keys are `error.<wire code>` with the code spelling unchanged (RD-5A). The
+table below is the closed list this document requires, and it is the cross-reference the deck cites in
+its §6 — an implementer never invents an error key mid-task.
+
+| Key | Where used | Note |
+|---|---|---|
+| `error.unauthorized` | Transport state | Names the local connection only; never mentions a token value |
+| `error.invalid_request` | Inline, acting control | One string, no per-field variants |
+| `error.deadline_exceeded` | Inline, acting control | — |
+| `error.disconnected` | Transport state | Must not imply data left the Mac |
+| `error.desktop_access_denied` | Desktop-access controls | Names the toggle the user can change |
+| `error.webdriver_plist_denied` | Safari MCP status | Points at Full Disk Access, not at a retry |
+| `error.safari_restart_required` | Restart dialog | The dialog body and its buttons already have keys |
+| `error.approval_required` | Defensive | Same user-facing shape as `desktop_access_denied` |
+| `error.cancelled` | Acting control | Not an error surface; no icon, no colour |
+| `error.conflict` | Safari MCP status | Ownership conflict, not a failure; the diff is the user's next view |
+| `error.unexpected` | Acting control | The only place a code may be ellipsised into copy |
+
+The registry's copy-key coverage check walks control `copyKey` values only, so these keys are additive
+to the deck and do not change `docs/ui-control-registry.json`.
+
+### 6.2 Residual control gaps this map exposes
+
+1. **No frozen control carries the transport state.** A disconnected or unauthorized service has no
+   registered row on any screen, and the deck's `error.unauthorized` / `error.disconnected` rows both
+   promise a **Reconnect** action that the registry has no control for. Reconnect is not a control: it
+   is **reopen the panel**. Closing the panel drops the socket (§5), and the first request from the
+   reopened surface reconnects under bounded backoff. Until the contract owner registers a control
+   (the additive path in `../UI-CONTRACT.md` §7), transport errors render as each affected control's
+   own unavailable state plus a VoiceOver announcement ([`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md)). Do not
+   smuggle a banner or button id in as a "container".
+2. **An ownership conflict has no control of its own.** The diff returned by `mcp.safari.set` renders
+   inside `panel-dashboard.safari-mcp-status`, the row that already carries each agent's
+   `absent` / `equivalent` / `conflict` state (§6, above). No diff pane, sheet or button id is added;
+   that row is the user's next view.
+3. **`rescan-agents` has no dedicated op.** It re-issues `status.get` and re-renders the detected
+   list; if the service ever caches detection across calls, an op is needed. Recorded as open, not
+   worked around in Swift. (`update.prepare` was the other half of this item; it is resolved by the
+   multi-state `settings-updates.settings-check-updates` control in §2.1.)
+4. **`recording.start` has no control and must not get one.** It is listed here because it is the one
+   op whose UI absence is deliberate: the HUD appears as a consequence of a consented start, so an
+   implementer looking for the "start button" has to find this note before inventing one.
+
+Items 1–3 are `tech-lead-ui` decisions, alongside `RE6-O4` and `RE6-O6` in
+`../epic-task-sheets/RE6-menu-bar-app.md` §12. Item 4 is a prohibition, not a gap.
+
+## 7. The SwiftUI/Rust boundary
+
+| Rule | Shape |
+|---|---|
+| One transport actor | Exactly one `actor UDSClient` (`apps/AntonCU/Sources/AntonCU/UDSClient.swift`): connect, frame, correlate by `id`, decode, bounded-backoff reconnect. No second socket, no second protocol, no per-view client. |
+| Views on the main actor | All views, windows and view models are main-actor isolated. The UI never blocks on the socket; a read happens in the actor and arrives as a value (`../DESIGN.md` §3.4). |
+| No optimistic UI | A toggle or button shows its new value only from the service's reply. The one exception is a drag, which is pure geometry. |
+| Revert on typed error | On any non-`ok` reply the control returns to its last service value and the error copy appears. A switch never stays flipped because the write failed. |
+| Typed errors only | `error_code` → a Swift error enum. No string matching, no matching on `error` prose, no "if it contains …". |
+| No unsafe idioms | No force unwrap (`!`), `try!`, `as!`, `fatalError`, or `preconditionFailure` on a user-reachable path. Errors are typed values. |
+| No platform capability in the shell | No `AXUIElement`, `AXIsProcessTrusted`, `CGEventPost`, `CGDirectDisplay`, `SCStream`, `NSXPCConnection`, `URLSession`, `NWListener`, `NWConnection`. `RT68` and gate step 9 grep for these; a hit fails CI. |
+| No third-party dependency | No Swift package is added for networking, snapshots or a webview. |
+| 3,000-line budget | `find apps/AntonCU -name '*.swift' -exec cat {} + \| wc -l` ≤ 3000 (RD-3, O-10), asserted by `RT68`. A feature that would blow the budget is a service capability, not a shell shortcut. |
+| One identifier helper | `anton-cu.<screen>.<testid>` is spelled in exactly one place (`Route.swift`), so a control id can never drift from `docs/ui-control-registry.json`. |
+| Snapshot, not pixel | Route snapshots compare `identifier\|role\|frame` lines at the fixture size; no pixel goldens, no snapshot library (`../DESIGN.md` §8.3). |
+
+Every value on every screen comes from an admin op or from the table in §4. If a designer asks for a
+value that is neither, the answer is a service op, not a Swift computation.
+
+## 8. What the UI must never do
+
+1. **Never write TCC.** No `AXIsProcessTrusted` shortcut, no TCC database access, no "grant" call. The
+   four grant-related controls open a System Settings pane and then re-read a value.
+2. **Never run `safaridriver --enable`**, and never `sudo`. The enable path is `mcp.safari.enable`,
+   a service write of `AllowRemoteAutomation`, gated on Full Disk Access (RD-16).
+3. **Never wrap, spawn, proxy or bundle Apple's Safari MCP server.** `safari-setup-steps` and
+   `copy-safari-setup` point at `/usr/bin/safaridriver --mcp`; nothing in the shell executes it.
+4. **Never open a listener or a connection of its own.** One UDS client, one socket path. No TCP, no
+   loopback, no WebSocket, no `NWListener`/`NWConnection`, no `URLSession`.
+5. **Never poll in the background.** No `status.get` while the panel is hidden, no startup check, no
+   update poll, no preview refresh after the preview closes, no HUD timer that asks the service.
+6. **Never store a screenshot or a preview frame** — not on disk, not in `UserDefaults`, not in a
+   cache, not in a log. Frames are memory-only and dropped on close (`R-46`).
+7. **Never write the service state directory**, including "fixing" a malformed file. Settings and
+   desktop access go through `settings.set` and `desktop_access.set`; the agent journal and the
+   Safari plist belong to the service.
+8. **Never write a third-party agent config.** The per-agent connect switches are copy-only; the only
+   writer is `panel-dashboard.toggle-safari-mcp` through `mcp.safari.set` (RD-15, Q12).
+9. **Never decide a permission, parse an observation, or infer a service state** from a file, a
+   process list, or a window title. The service answers; the shell draws (`R-90`, `R-94`).
+10. **Never log the token, a window title, clipboard content, a recording path or preview bytes.**

@@ -4,7 +4,7 @@
 
 # RE2 — Observation plane (Phase 2): execution prompt
 
-You are the executing agent for **`RE2` — Observation plane**, one epic of the Anton-cu port
+You are the executing agent for **`RE2` — Observation plane**, one epic of the Anton-CU port
 (KimiCU 0.7.6 → a local-only Rust service plus a SwiftUI shell). You own `RT17`–`RT28`: the frozen
 tool catalog, the platform AX layer, the observation store/lease/binding, the renderer, and the six
 observation and activation tools.

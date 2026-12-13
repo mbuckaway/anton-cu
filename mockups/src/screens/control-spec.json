@@ -1,0 +1,1929 @@
+{
+  "schema": 2,
+  "screens": [
+    {
+      "number": "01",
+      "slug": "01-panel-dashboard",
+      "title": "Menu-bar panel",
+      "description": "The dashboard the menu-bar item opens: computer apps, browser connection, the Use Safari MCP toggle with per-agent status, local agents, permissions, and update status.",
+      "surface": "panel",
+      "origin": "structure",
+      "controls": [
+        {
+          "testid": "panel-dashboard",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.dashboard"
+        },
+        {
+          "testid": "security-line",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Local only — nothing leaves this Mac.",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.security-line"
+        },
+        {
+          "testid": "toggle-computer-apps",
+          "role": "switch",
+          "kind": "switch",
+          "owner": "screen",
+          "origin": "structure",
+          "default": true,
+          "states": [
+            "on",
+            "off"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "desktop_access.set",
+          "copyKey": "panel.computer-apps"
+        },
+        {
+          "testid": "open-computer-apps",
+          "role": "link",
+          "kind": "link",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:computer-apps",
+          "copyKey": "panel.open-computer-apps"
+        },
+        {
+          "testid": "toggle-browser-connection",
+          "role": "status",
+          "kind": "badge",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Not set up",
+          "states": [
+            "not-set-up",
+            "connected"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.browser-connection"
+        },
+        {
+          "testid": "open-browser-bridge",
+          "role": "link",
+          "kind": "link",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:browser-bridge",
+          "copyKey": "panel.open-browser-bridge"
+        },
+        {
+          "testid": "toggle-safari-mcp",
+          "role": "switch",
+          "kind": "switch",
+          "owner": "screen",
+          "origin": "structure",
+          "default": false,
+          "states": [
+            "off",
+            "on"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "not-checking",
+          "action": "mcp.safari.set;mcp.safari.enable",
+          "copyKey": "panel.safari-mcp"
+        },
+        {
+          "testid": "safari-mcp-status",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Off — no agent configuration is written.",
+          "states": [
+            "off",
+            "on"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-mcp-status"
+        },
+        {
+          "testid": "safari-automation-status",
+          "role": "status",
+          "kind": "badge",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Not verified",
+          "states": [
+            "Not verified",
+            "Checking…",
+            "Disabled",
+            "Enabled",
+            "Unknown"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-automation"
+        },
+        {
+          "testid": "check-safari-automation",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "status-not-checking",
+          "action": "mcp.safari.check",
+          "copyKey": "panel.check-safari-automation"
+        },
+        {
+          "testid": "agent-claude",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.agent-claude"
+        },
+        {
+          "testid": "toggle-agent-claude",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:claude",
+          "copyKey": "panel.toggle-claude"
+        },
+        {
+          "testid": "agent-codex",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.agent-codex"
+        },
+        {
+          "testid": "toggle-agent-codex",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:codex",
+          "copyKey": "panel.toggle-codex"
+        },
+        {
+          "testid": "agent-gemini",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.agent-gemini"
+        },
+        {
+          "testid": "toggle-agent-gemini",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:gemini",
+          "copyKey": "panel.toggle-gemini"
+        },
+        {
+          "testid": "agent-kimi",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.agent-kimi"
+        },
+        {
+          "testid": "toggle-agent-kimi",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:kimi",
+          "copyKey": "panel.toggle-kimi"
+        },
+        {
+          "testid": "open-agent-connections",
+          "role": "link",
+          "kind": "link",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:agent-connections",
+          "copyKey": "panel.open-agent-connections"
+        },
+        {
+          "testid": "restart-safari-dialog",
+          "role": "dialog",
+          "kind": "dialog",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "closed",
+            "open"
+          ],
+          "visibleWhen": "safari-restart-pending",
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.restart-safari-dialog"
+        },
+        {
+          "testid": "dismiss-restart-safari",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "dialog-open",
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "panel.dismiss-restart-safari"
+        },
+        {
+          "testid": "check-safari-restart",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "dialog-open",
+          "enabledWhen": null,
+          "action": "host:relaunch-check",
+          "copyKey": "panel.check-safari-restart"
+        },
+        {
+          "testid": "open-safari",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "dialog-open",
+          "enabledWhen": null,
+          "action": "host:open-safari",
+          "copyKey": "panel.open-safari"
+        },
+        {
+          "testid": "grant-permissions",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:onboarding",
+          "copyKey": "panel.grant-permissions"
+        },
+        {
+          "testid": "open-settings",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:settings",
+          "copyKey": "panel.open-settings"
+        },
+        {
+          "testid": "check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "up-to-date",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "update-not-applying",
+          "action": "update.check",
+          "copyKey": "panel.check-updates"
+        }
+      ]
+    },
+    {
+      "number": "02",
+      "slug": "02-computer-apps",
+      "title": "Computer apps",
+      "description": "Desktop-access toggle, the safety warning, TCC permission rows, Full Disk Access, and the capability list the service enables.",
+      "surface": "route",
+      "origin": "structure",
+      "controls": [
+        {
+          "testid": "computer-apps",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.title"
+        },
+        {
+          "testid": "toggle-desktop-access",
+          "role": "switch",
+          "kind": "switch",
+          "owner": "screen",
+          "origin": "structure",
+          "default": true,
+          "states": [
+            "on",
+            "off"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "desktop_access.set",
+          "copyKey": "computer-apps.desktop-access"
+        },
+        {
+          "testid": "permission-accessibility",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.permission-accessibility"
+        },
+        {
+          "testid": "open-accessibility-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "open:accessibility",
+          "copyKey": "computer-apps.open-accessibility"
+        },
+        {
+          "testid": "permission-screen-recording",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Missing",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.permission-screen-recording"
+        },
+        {
+          "testid": "open-screen-recording-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "open:screen-recording",
+          "copyKey": "computer-apps.open-screen-recording"
+        },
+        {
+          "testid": "permission-input-monitoring",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Not required",
+          "states": [
+            "Not required",
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.permission-input-monitoring"
+        },
+        {
+          "testid": "permission-full-disk-access",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Needs action",
+          "states": [
+            "Granted",
+            "Missing",
+            "Needs action"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.permission-full-disk-access"
+        },
+        {
+          "testid": "open-full-disk-access-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "open:full-disk-access",
+          "copyKey": "computer-apps.open-full-disk-access"
+        },
+        {
+          "testid": "security-line",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Screens and app content stay on this Mac.",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.security-line"
+        },
+        {
+          "testid": "check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "up-to-date",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "update-not-applying",
+          "action": "update.check",
+          "copyKey": "computer-apps.check-updates"
+        }
+      ]
+    },
+    {
+      "number": "03",
+      "slug": "03-permissions-onboarding",
+      "title": "Permissions onboarding",
+      "description": "The floating onboarding card and its System Settings guide: Accessibility, Screen Recording, Full Disk Access (guide only), drag-the-app, and Finish & apply.",
+      "surface": "floating",
+      "origin": "structure",
+      "controls": [
+        {
+          "testid": "onboarding-card",
+          "role": "group",
+          "kind": "card",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "open",
+            "closed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.card"
+        },
+        {
+          "testid": "onboarding-guide",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "visible",
+            "hidden"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.guide"
+        },
+        {
+          "testid": "close-onboarding",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "onboarding.close"
+        },
+        {
+          "testid": "onboarding-permission-accessibility",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.accessibility"
+        },
+        {
+          "testid": "onboarding-permission-screen-recording",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Needs action",
+          "states": [
+            "Granted",
+            "Missing",
+            "Needs action"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.screen-recording"
+        },
+        {
+          "testid": "onboarding-permission-full-disk-access",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Optional",
+          "states": [
+            "Granted",
+            "Missing",
+            "Needs action",
+            "Optional"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.full-disk-access"
+        },
+        {
+          "testid": "settings-accessibility-toggle",
+          "role": "button",
+          "kind": "row",
+          "owner": "host",
+          "origin": "structure",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:system-settings",
+          "copyKey": "onboarding.settings-toggle"
+        },
+        {
+          "testid": "permissions-turned-on",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checked"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "step-idle",
+          "action": "permissions.ensure",
+          "copyKey": "onboarding.turned-on"
+        },
+        {
+          "testid": "permissions-finish",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "checked",
+            "applied"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "step-checked",
+          "action": "permissions.finish",
+          "copyKey": "onboarding.finish"
+        }
+      ]
+    },
+    {
+      "number": "04",
+      "slug": "04-browser-bridge",
+      "title": "Browser bridge",
+      "description": "Presentation-only seam (RD-10): the four bridge states, browser picker, and loopback/authenticated security line; no bridge daemon, extension install, status poll, or network call.",
+      "surface": "route",
+      "origin": "structure",
+      "controls": [
+        {
+          "testid": "browser-bridge",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "not-installed",
+            "verifying",
+            "connected",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.title"
+        },
+        {
+          "testid": "bridge-state-not-installed",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "active",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:not-installed",
+          "copyKey": "browser-bridge.state.not-installed"
+        },
+        {
+          "testid": "bridge-state-verifying",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:verifying",
+          "copyKey": "browser-bridge.state.verifying"
+        },
+        {
+          "testid": "bridge-state-connected",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:connected",
+          "copyKey": "browser-bridge.state.connected"
+        },
+        {
+          "testid": "bridge-state-failed",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:failed",
+          "copyKey": "browser-bridge.state.failed"
+        },
+        {
+          "testid": "choose-chrome",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "selected",
+            "unselected"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "state-not-installed",
+          "action": "none",
+          "copyKey": "browser-bridge.choose-chrome"
+        },
+        {
+          "testid": "choose-edge",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "selected",
+            "unselected"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "state-not-installed",
+          "action": "none",
+          "copyKey": "browser-bridge.choose-edge"
+        },
+        {
+          "testid": "install-extension",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-not-installed",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.install"
+        },
+        {
+          "testid": "safari-support",
+          "role": "status",
+          "kind": "card",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.safari-support"
+        },
+        {
+          "testid": "safari-setup-steps",
+          "role": "list",
+          "kind": "list",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.safari-steps"
+        },
+        {
+          "testid": "copy-safari-setup",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:safari-setup",
+          "copyKey": "browser-bridge.copy-safari"
+        },
+        {
+          "testid": "continue-verification",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-verifying",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.continue"
+        },
+        {
+          "testid": "pin-extension",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-connected",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.pin"
+        },
+        {
+          "testid": "reinstall-extension",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-failed",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.reinstall"
+        },
+        {
+          "testid": "retry-connection",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-failed",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.retry"
+        },
+        {
+          "testid": "open-advanced-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-connected",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.advanced"
+        },
+        {
+          "testid": "local-service-address",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Not available in this build",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.address"
+        },
+        {
+          "testid": "security-line",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No browser bridge is built in this release.",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.security-line"
+        },
+        {
+          "testid": "check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "up-to-date",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "update-not-applying",
+          "action": "update.check",
+          "copyKey": "browser-bridge.check-updates"
+        }
+      ]
+    },
+    {
+      "number": "05",
+      "slug": "05-agent-connections",
+      "title": "Agent connections",
+      "description": "Detected local agents, connect switches, the restart hint, the copyable MCP stdio setup and the Kimi Code config block.",
+      "surface": "route",
+      "origin": "structure",
+      "controls": [
+        {
+          "testid": "agent-connections",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.title"
+        },
+        {
+          "testid": "agents-detected",
+          "role": "status",
+          "kind": "group",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "detected",
+            "none"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.detected"
+        },
+        {
+          "testid": "agents-none",
+          "role": "status",
+          "kind": "group",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "detected",
+            "none"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.none"
+        },
+        {
+          "testid": "agent-claude",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-claude"
+        },
+        {
+          "testid": "agent-codex",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-codex"
+        },
+        {
+          "testid": "agent-gemini",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-gemini"
+        },
+        {
+          "testid": "agent-kimi",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-kimi"
+        },
+        {
+          "testid": "agent-other",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "installed",
+            "not-detected"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-other"
+        },
+        {
+          "testid": "toggle-agent-claude",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:claude",
+          "copyKey": "agents.toggle-claude"
+        },
+        {
+          "testid": "toggle-agent-codex",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:codex",
+          "copyKey": "agents.toggle-codex"
+        },
+        {
+          "testid": "toggle-agent-gemini",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:gemini",
+          "copyKey": "agents.toggle-gemini"
+        },
+        {
+          "testid": "toggle-agent-kimi",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:kimi",
+          "copyKey": "agents.toggle-kimi"
+        },
+        {
+          "testid": "rescan-agents",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "view-none",
+          "enabledWhen": null,
+          "action": "rescan",
+          "copyKey": "agents.rescan"
+        },
+        {
+          "testid": "copy-mcp-command",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:mcp-command",
+          "copyKey": "agents.copy-command"
+        },
+        {
+          "testid": "copy-mcp-json",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:mcp-json",
+          "copyKey": "agents.copy-json"
+        },
+        {
+          "testid": "check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "up-to-date",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "update-not-applying",
+          "action": "update.check",
+          "copyKey": "agents.check-updates"
+        }
+      ]
+    },
+    {
+      "number": "06",
+      "slug": "06-recording-hud",
+      "title": "Recording HUD",
+      "description": "The opt-in recording pill: elapsed timer, stop, discard with confirmation, and the local-only consent note.",
+      "surface": "hud",
+      "origin": "structure",
+      "controls": [
+        {
+          "testid": "recording-hud",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "recording",
+            "discard-confirm"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "recording.hud"
+        },
+        {
+          "testid": "hud-grip",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "drag",
+          "copyKey": "recording.grip"
+        },
+        {
+          "testid": "recording-timer",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "00:00",
+          "states": [
+            "running",
+            "stopped"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "recording.timer"
+        },
+        {
+          "testid": "stop-recording",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "recording.stop",
+          "copyKey": "recording.stop"
+        },
+        {
+          "testid": "discard-recording",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "recording.discard",
+          "copyKey": "recording.discard"
+        },
+        {
+          "testid": "cancel-discard",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "confirm-open",
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "recording.cancel-discard"
+        },
+        {
+          "testid": "confirm-discard",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "confirm-open",
+          "enabledWhen": null,
+          "action": "recording.discard.confirm",
+          "copyKey": "recording.confirm-discard"
+        }
+      ]
+    },
+    {
+      "number": "07",
+      "slug": "07-operation-preview",
+      "title": "Operation preview",
+      "description": "The floating live preview of the agent's target, with waiting/live/unavailable states and local-only framing.",
+      "surface": "preview",
+      "origin": "structure",
+      "controls": [
+        {
+          "testid": "preview-window",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "waiting",
+            "live",
+            "unavailable"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "preview.window"
+        },
+        {
+          "testid": "preview-close",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "preview.close"
+        },
+        {
+          "testid": "preview-state-waiting",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "active",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:waiting",
+          "copyKey": "preview.state.waiting"
+        },
+        {
+          "testid": "preview-state-live",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:live",
+          "copyKey": "preview.state.live"
+        },
+        {
+          "testid": "preview-state-unavailable",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:unavailable",
+          "copyKey": "preview.state.unavailable"
+        },
+        {
+          "testid": "preview-retry",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-unavailable",
+          "enabledWhen": null,
+          "action": "preview.get",
+          "copyKey": "preview.retry"
+        },
+        {
+          "testid": "preview-retry-paused",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "paused-visible",
+          "enabledWhen": null,
+          "action": "preview.get",
+          "copyKey": "preview.retry-paused"
+        },
+        {
+          "testid": "preview-paused",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "visible",
+            "hidden"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "preview.paused"
+        }
+      ]
+    },
+    {
+      "number": "08",
+      "slug": "08-settings-updates",
+      "title": "Settings & updates",
+      "description": "Proposal: general settings, user-initiated GitHub Release updates, privacy status, About, and the Security entry.",
+      "surface": "route",
+      "origin": "proposal",
+      "controls": [
+        {
+          "testid": "settings-updates",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.title"
+        },
+        {
+          "testid": "toggle-launch-at-login",
+          "role": "switch",
+          "kind": "switch",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": true,
+          "states": [
+            "on",
+            "off"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "settings.set",
+          "copyKey": "settings.launch-at-login"
+        },
+        {
+          "testid": "choose-menu-bar-icon",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "shield",
+          "states": [
+            "a-mark",
+            "shield",
+            "grid"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "settings.set",
+          "copyKey": "settings.menu-bar-icon"
+        },
+        {
+          "testid": "settings-check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "verifying",
+            "applying",
+            "failed",
+            "up-to-date"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "activity-idle",
+          "action": "update.check",
+          "copyKey": "settings.check-updates"
+        },
+        {
+          "testid": "update-state",
+          "role": "status",
+          "kind": "badge",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Up to date",
+          "states": [
+            "checking",
+            "available",
+            "verifying",
+            "applying",
+            "failed",
+            "up-to-date"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.update-state"
+        },
+        {
+          "testid": "privacy-telemetry",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "None, by design",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.privacy-telemetry"
+        },
+        {
+          "testid": "privacy-cloud",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "None",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.privacy-cloud"
+        },
+        {
+          "testid": "privacy-loopback",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Loopback only",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.privacy-loopback"
+        },
+        {
+          "testid": "provenance-row",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Provenance: original 0.7.6 study",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.provenance"
+        },
+        {
+          "testid": "open-security",
+          "role": "link",
+          "kind": "link",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:security",
+          "copyKey": "settings.open-security"
+        }
+      ]
+    },
+    {
+      "number": "09",
+      "slug": "09-security-local-only",
+      "title": "Security & privacy",
+      "description": "Proposal: the product's local-only posture — no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, and the threat model.",
+      "surface": "route",
+      "origin": "proposal",
+      "controls": [
+        {
+          "testid": "security-local-only",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.title"
+        },
+        {
+          "testid": "security-row-telemetry",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No telemetry",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.telemetry"
+        },
+        {
+          "testid": "security-row-cloud",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No cloud services",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.cloud"
+        },
+        {
+          "testid": "security-row-loopback",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Loopback only",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.loopback"
+        },
+        {
+          "testid": "security-row-remote",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No remote clients",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.remote"
+        },
+        {
+          "testid": "security-row-recording",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Opt-in, local only",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.recording"
+        },
+        {
+          "testid": "permission-accessibility",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.permission-accessibility"
+        },
+        {
+          "testid": "permission-screen-recording",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Missing",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.permission-screen-recording"
+        },
+        {
+          "testid": "permission-input-monitoring",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Not required",
+          "states": [
+            "Not required",
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.permission-input-monitoring"
+        },
+        {
+          "testid": "permission-full-disk-access",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Needs action",
+          "states": [
+            "Granted",
+            "Missing",
+            "Needs action"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.permission-full-disk-access"
+        },
+        {
+          "testid": "bridge-loopback",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Loopback only",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.bridge-loopback"
+        },
+        {
+          "testid": "bridge-token",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Per-install token",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.bridge-token"
+        },
+        {
+          "testid": "bridge-cloud",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No cloud side panel",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.bridge-cloud"
+        }
+      ]
+    }
+  ],
+  "chrome": [
+    {
+      "id": "chrome.menu-bar",
+      "owner": "host",
+      "note": "Mockup/gallery menu bar only; the shell uses the real macOS menu bar. No dropdown."
+    },
+    {
+      "id": "chrome.panel-back",
+      "owner": "host",
+      "note": "Shared back affordance on pushed routes; one shell implementation."
+    },
+    {
+      "id": "chrome.toggle-theme",
+      "owner": "host",
+      "note": "Gallery review-bar control; never exists in the shell."
+    },
+    {
+      "id": "chrome.status-item",
+      "owner": "host",
+      "note": "NSStatusItem; click toggles the panel. Outside the per-screen registry."
+    },
+    {
+      "id": "chrome.recording-start",
+      "owner": "host",
+      "note": "Consented MCP request or host action starts a session; no panel control."
+    },
+    {
+      "id": "chrome.hud-host",
+      "owner": "host",
+      "note": "Floating HUD hosting; not a route."
+    },
+    {
+      "id": "chrome.preview-host",
+      "owner": "host",
+      "note": "Floating preview stack hosting; not a route."
+    }
+  ]
+}

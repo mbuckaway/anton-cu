@@ -816,15 +816,12 @@ fixtures; the phase gate has not run. No implementation exists at this revision.
 
 ### Open questions
 
-**OPEN-1 — Do the input environment keys take the Anton-cu prefix?** — options: (a) rename
-`KIMI_CU_SIGNED_KEYBOARD`, `KIMI_CU_SET_VALUE_AXWRITE_FIRST`, `KIMI_CU_DRAG_PATHS_CURSOR_ABORT` and
-`KIMI_CU_TAP_MOUSE_ONLY` to `ANTON_CU_*` under RD-11 and register the divergence entries; (b) keep the
-source keys verbatim for compatibility — evidence: RD-11 fixes the environment prefix `ANTON_CU_`;
-D-02 and D-12 rename the peer and update keys; RT47 already names `ANTON_CU_BURST_CONTEXT_MS`, while
-`docs/PARITY.md` §7 and `docs/source-inventory.md:140,210,214-215,375` record the `KIMI_CU_*` source
-literals. Owner: `tech-lead-input`. Fallback: prefix `ANTON_CU_*` per RD-11, record each renamed key
-with its source name in the PR body and in `docs/DESIGN.md` §2.3, and do not alias the source key.
-A choice is recorded; it is never closed by silence.
+**OPEN-1 — Resolved: the input environment keys take the ANTON_CU_ prefix.** The target uses
+`ANTON_CU_SIGNED_KEYBOARD`, `ANTON_CU_SET_VALUE_AXWRITE_FIRST`,
+`ANTON_CU_DRAG_PATHS_CURSOR_ABORT` and `ANTON_CU_TAP_MOUSE_ONLY` under RD-11. The source literals
+(`KIMI_CU_*`) stay recorded in `docs/PARITY.md` §7 and `docs/source-inventory.md` as provenance;
+they are not aliased in the target. The PR that lands the code records each renamed key with its
+source name. A choice is recorded; it is never closed by silence.
 
 **OPEN-2 — Which FFI binding strategy does `cu-macos` use?** — options: (a) hand-written
 `unsafe extern "C"` declarations for the CoreGraphics/AX/SkyLight entry points, as

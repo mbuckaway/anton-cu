@@ -1,4 +1,4 @@
-# Review findings — Anton-cu planning doc set
+# Review findings — Anton-CU planning doc set
 
 Round-by-round record of the adversarial review of the doc set. Findings are grouped by
 disposition. This is the skill's own review swarm (plan-create Phase 5/7), not the user-invoked
@@ -89,6 +89,17 @@ sets; representative dispositions (full detail in the cited files):
   for the user would need the Automation grant plus `NSAppleEventsUsageDescription`, and a signal
   would lose private windows and downloads. Check Again re-reads `launchDate` and never probes.
   UI registry regenerated (**9 screens / 101 controls**, from 90).
+- **Control spec frozen at 119 controls, schema 2** (2026-12-12): `mockups/src/screens/control-spec.json`
+  is the single UI source — 119 controls (26/11/9/19/16/7/8/10/13 by screen), schema `version: 2` —
+  generated into `docs/ui-control-registry.json` and `docs/ui/UI-INVENTORY.md`. The frozen `docs/ui/`
+  set is `README`, `UI-INVENTORY`, `UI-DATA-MAP`, `UI-DESIGN-SYSTEM`, `UI-BEHAVIOUR`, `UI-COPY-DECK`,
+  `UI-GEOMETRY`, `UI-LOCALISATION` and `UI-GAP-REGISTER`, with `node scripts/gen-ui-registry.mjs
+  --check` and `node scripts/measure-mockups.mjs --check` as the drift checks (the geometry check is a
+  local/epic gate, not a merge-gate step). All thirteen previously unfrozen UI points are closed
+  (`UI-CONTRACT.md` §6; `ui/UI-GAP-REGISTER.md`). The **83**, **90** and **101** control figures
+  recorded earlier in this file are historical counts from intermediate revisions, not the current
+  contract; the per-route section is now `UI-CONTRACT.md` §3 and the generated inventory, not the
+  retired §4 tables.
 
 ### Resolved via AskUserQuestion
 

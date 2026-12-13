@@ -1,4 +1,4 @@
-# Local development — Anton-cu
+# Local development — Anton-CU
 
 **Status:** Target (RE1). The Cargo workspace, `Package.swift`, and the gate scripts do not exist yet
 (verified 2026-12-11: no `Cargo.toml`, no `.github/`, no `packaging/`, no `scripts/check-docs.sh`).
@@ -167,7 +167,8 @@ cd ..
 scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 ```
 
-- `mockups/src/screens/registry.ts` is the source of truth for routes and control/test ids.
+- `mockups/src/screens/control-spec.json` is the source of truth for routes, control/test ids and
+  their semantics. `registry.ts` only binds each slug to its React component.
 - `docs/ui-control-registry.json` is **generated**: `node scripts/gen-ui-registry.mjs --write`.
   Never hand-edit it; `node scripts/gen-ui-registry.mjs --check` fails on drift, and CI runs it.
 - The capture script requires `mockups/node_modules` and `mockups/dist`; both are gitignored. It starts

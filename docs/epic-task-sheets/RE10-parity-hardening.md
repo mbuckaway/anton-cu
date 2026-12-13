@@ -115,7 +115,7 @@ and the 1.0 cutover record describes only shipped facts.
 
 **Build.** Port the source's session listen-only tap from `docs/source-inventory.md` §Per-tool
 contracts (`debug_tap` row, lines 215) and §Per-tool behaviour (line 401): `CGEventTapCreate(1,0,1,mask)`
-on one pid; mask `[1,2]` when `KIMI_CU_TAP_MOUSE_ONLY=1`, else
+on one pid; mask `[1,2]` when `ANTON_CU_TAP_MOUSE_ONLY=1`, else
 `[1,2,3,4,5,6,7,22,10,11,12]`; skip event type `0x40`; a registry under a lock; `asyncAfter` auto-stop
 after `seconds` (default `30.0`); log lines of type/keycode/flags or mouse location; failure string
 `tapCreateForPid failed for pid <pid>`. The handler lives in `crates/cu-service/src/handlers/`, the

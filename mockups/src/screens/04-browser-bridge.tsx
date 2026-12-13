@@ -48,7 +48,7 @@ export default function BrowserBridge() {
           <span aria-hidden="true">·</span>
           <span>Up to date</span>
           <span className="panel__footer-spacer" />
-          <Button size="sm" data-testid="check-updates-browser">
+          <Button size="sm" data-testid="check-updates">
             <Icon name="refresh" size={12} />
             Check for updates
           </Button>
@@ -292,13 +292,10 @@ export default function BrowserBridge() {
               </Button>
               <Button
                 size="sm"
-                data-testid="reinstall-extension"
-                onClick={() => {
-                  setPinned(false);
-                  setState("not-installed");
-                }}
+                data-testid="open-advanced-settings"
+                onClick={openAdvancedSettings}
               >
-                Reinstall
+                Open advanced settings
               </Button>
             </div>
           </div>
@@ -339,10 +336,13 @@ export default function BrowserBridge() {
                 </Button>
                 <Button
                   size="sm"
-                  data-testid="open-advanced-settings"
-                  onClick={openAdvancedSettings}
+                  data-testid="reinstall-extension"
+                  onClick={() => {
+                    setPinned(false);
+                    setState("not-installed");
+                  }}
                 >
-                  Open advanced settings
+                  Reinstall
                 </Button>
               </div>
             </div>
@@ -354,28 +354,12 @@ export default function BrowserBridge() {
         <Section title="Advanced">
           <Card>
             <div className="card__body stack">
-              <label className="row__title" htmlFor="local-service-address-input">
-                Local service address
-              </label>
-              <input
-                id="local-service-address-input"
-                data-testid="local-service-address"
-                className="mono"
-                readOnly
-                value="ws://127.0.0.1:10086/ws"
-                aria-describedby="local-service-help"
-                style={{
-                  width: "100%",
-                  padding: "6px 8px",
-                  border: "1px solid var(--separator)",
-                  borderRadius: "var(--radius-sm)",
-                  background: "var(--fill-1)",
-                  color: "var(--text-2)",
-                  fontSize: 11,
-                }}
-              />
-              <div id="local-service-help" className="tiny muted">
-                Loopback only. Authentication is required; there is no wildcard-bind option.
+              <div className="row__title">Local service address</div>
+              <div className="mono" data-testid="local-service-address">
+                Not available in this build
+              </div>
+              <div className="tiny muted">
+                The browser bridge is not built in this release. No listener or address is exposed.
               </div>
             </div>
           </Card>
@@ -383,7 +367,7 @@ export default function BrowserBridge() {
       </div>
 
       <div style={{ marginTop: 14 }}>
-        <SecurityLine>Loopback only · Per-install token · No cloud side panel</SecurityLine>
+        <SecurityLine>No browser bridge is built in this release.</SecurityLine>
       </div>
     </Panel>
   );

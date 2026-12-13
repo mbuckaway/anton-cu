@@ -1,4 +1,7 @@
-# TODO — KimiCU 0.7.6
+# TODO — Anton-CU
+
+## Delivery
+- Branch: `topic/mac-app-ui-docs` (UI contract, diagrams, docs gate). PR: https://github.com/mbuckaway/anton-cu/pull/10
 
 ## Non-goals — do not implement
 
@@ -50,10 +53,20 @@
 - [ ] Cross-check against `codeact/domains/computer-use` + `uds.mjs` handshake gates.
 - [ ] Write conformance vectors (hello/invoke/cancel/responses) for a compatible client.
 
-## P2 — rewrite decision
-- [ ] Compare Swift-native vs Rust-core+Swift-backend on effort/risk.
-- [ ] If Rust: scaffold `cu-core` (protocol/MCP/state), `cu-platform` (traits),
+## P2 — build the stack (decided)
+- [x] Stack decided: Rust service (`cu-core` / `cu-platform` / `cu-macos`) + SwiftUI macOS shell.
+- [ ] Scaffold `cu-core` (protocol/MCP/state), `cu-platform` (traits),
       `cu-macos` (AX, ScreenCaptureKit, CGEvent, SkyLight, NSXPC, SMAppService).
 - [ ] Record the hard constraints: TCC identity, private APIs, SMAppService,
       `ProcessType=Interactive` timing sensitivity.
 - [ ] Hard constraint: no telemetry, analytics, or event upload of any kind.
+
+## UI contract (mockups → Mac app)
+- [x] Control spec at **119 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,
+      07=8, 08=10, 09=13 (`mockups/src/screens/control-spec.json`).
+- [x] Generated `docs/ui-control-registry.json` and `docs/ui/UI-INVENTORY.md` from the spec.
+- [x] `docs/ui/` build contract written: data map, design system, behaviour, copy deck, geometry,
+      localisation, and gap register.
+- [x] Mockup geometry measured (`docs/ui/ui-measurements.json`, `scripts/measure-mockups.mjs`).
+- [x] Runbook written: `docs/runbooks/mockups-to-mac-app.md` (frozen mockups → signed Mac app).
+- [ ] Residual open UI items: see `docs/ui/UI-GAP-REGISTER.md` §4.

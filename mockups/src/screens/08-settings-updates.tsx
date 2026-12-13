@@ -105,6 +105,23 @@ export default function SettingsUpdates() {
             testId="privacy-loopback"
             trailing={<span className="tiny muted">Loopback only</span>}
           />
+          <Row
+            icon="shield-check"
+            title="Security & privacy"
+            subtitle="Local-only posture, permissions and bridge authentication."
+            trailing={
+              <a
+                className="icon-btn"
+                href="#/09-security-local-only"
+                aria-label="Open Security & privacy"
+                title="Open Security & privacy"
+                style={{ textDecoration: "none" }}
+                data-testid="open-security"
+              >
+                <Icon name="chevron-right" size={15} />
+              </a>
+            }
+          />
         </Card>
       </Section>
 

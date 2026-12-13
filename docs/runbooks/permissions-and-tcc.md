@@ -1,4 +1,4 @@
-# Permissions and TCC — Anton-cu
+# Permissions and TCC — Anton-CU
 
 **Status:** Target (RE6/RE7). The permission flow, onboarding card, and launch agent do not exist yet;
 this runbook is the contract they implement. Apple's TCC behaviour described here is stable platform

@@ -1,6 +1,6 @@
-# Source inventory — KimiCU 0.7.6 → Anton-cu
+# Source inventory — KimiCU 0.7.6 → Anton-CU
 
-Merged, deduplicated source inventory for the Anton-cu port plan. Seven subsystem passes over the
+Merged, deduplicated source inventory for the Anton-CU port plan. Seven subsystem passes over the
 shipped binary, collapsed into one design fact base: component, recovered symbol/address, and the
 seam or wire contract each component owns. Pseudocode bodies and disassembly are deliberately
 omitted — only identifiers, addresses, bounds, strings, and protocol facts are retained.
@@ -476,25 +476,25 @@ tokens, and install/update.
 
 ### Panel routes and states
 
-Route origins: **evidence-backed** vs **proposal**. Test ids are frozen in
-`mockups/src/screens/registry.ts`; screen files are the design reference, not recovered binary UI.
+Route origins: **evidence-backed** vs **proposal**. Test ids are frozen in the control spec
+`mockups/src/screens/control-spec.json` (schema 2); screen files are design reference, not recovered UI.
 
 | Route | Evidence | Recovered model / symbol | Contract |
 |---|---|---|---|
-| `01-panel-dashboard` | `mockups/README.md:54`; `mockups/src/screens/registry.ts:22-50` | `ControlPanelModel` `0x1006691b8`; `ControlPanelPresenter` `0x10064e050` | Computer apps on/off, Browser bridge, `Use Safari MCP` toggle and per-agent status (RD-15; test ids `toggle-safari-mcp`, `safari-mcp-status`), Safari automation status and user-initiated check (`safari-automation-status`, `check-safari-automation`; `POST /session` probe, R-120), the Safari write and Restart-Safari dialog (`restart-safari-dialog`, `check-safari-restart`, `dismiss-restart-safari`, `open-safari`; RD-16, R-121), four detected agents (`toggle-agent-kimi`), permissions required, update status; other test ids `panel-dashboard`, `security-line`, `toggle-*`, `grant-permissions`, `open-settings`, `check-updates`. |
-| `02-computer-apps` | `mockups/README.md:55`; `mockups/src/screens/registry.ts:51-68` | `ControlPanelModel` desktop/permission fields; `DesktopAccessSettings` | Desktop access on; turning off blocks new requests but lets an in-progress operation finish; accessibility / screen recording / input-monitoring rows, plus the Full Disk Access row and its pane link (`permission-full-disk-access`, `open-full-disk-access-settings`; RD-16, R-77); capability list. |
-| `03-permissions-onboarding` | `mockups/README.md:56`; `mockups/src/screens/registry.ts:69-85` | `OnboardingController` `0x100656a88`; `PermissionFlow.guide`; `SettingsWindowTracker` | Floating card + System Settings guide; two-step "I've turned it on" → "Finish & apply"; drag-the-app hint; relaunch hint for screen recording; guide-only Full Disk Access row (`onboarding-permission-full-disk-access`). |
-| `04-browser-bridge` | `mockups/README.md:57`; `mockups/src/screens/registry.ts:86-112` | `BrowserUseModel` `0x100668a38`; extension state fields | The single in-scope browser seam; see [Exclusions](#exclusions). |
-| `05-agent-connections` | `mockups/README.md:58`; `mockups/src/screens/registry.ts:113-137` | `ControlPanelModel` agent-discovery fields | Detected / none; four per-agent connect switches (Claude Code, Codex, Gemini, Kimi Code; `agent-kimi`, `toggle-agent-kimi`); restart hint; copyable MCP stdio block and the Kimi config block. |
-| `06-recording-hud` | `mockups/README.md:59`; `mockups/src/screens/registry.ts:138-154` | `RecordingOverlayPanel` `0x10064cad0`; `RecordingTimeLimit` | Floating pill: timer, Stop, Discard with confirmation; 30-minute limit is design intent (see Gaps). |
-| `07-operation-preview` | `mockups/README.md:60`; `mockups/src/screens/registry.ts:155-171` | `OperationPreviewModel` `0x10066add8`; window `0x10064e480`; stack `0x10066af00` | Waiting / live / unavailable; paused secondary preview; retry; local-only caption. |
-| `08-settings-updates` | `mockups/README.md:61,64-66`; `mockups/src/screens/registry.ts:172-189` | no original settings route recovered | **Proposal**: general settings, launch at login, menu-bar icon, user-initiated update check, privacy status, About. |
-| `09-security-local-only` | `mockups/README.md:62,64-66`; `mockups/src/screens/registry.ts:190-212` | no original security view recovered | **Proposal**: read-only posture — no telemetry, no cloud, loopback-only listeners, permission state (including Full Disk Access), bridge authentication. |
+| `01-panel-dashboard` | `mockups/README.md:54`; `mockups/src/screens/control-spec.json` (screen `01`) | `ControlPanelModel` `0x1006691b8`; `ControlPanelPresenter` `0x10064e050` | Computer apps on/off, Browser bridge, `Use Safari MCP` toggle and per-agent status (RD-15; test ids `toggle-safari-mcp`, `safari-mcp-status`), Safari automation status and user-initiated check (`safari-automation-status`, `check-safari-automation`; `POST /session` probe, R-120), the Safari write and Restart-Safari dialog (`restart-safari-dialog`, `check-safari-restart`, `dismiss-restart-safari`, `open-safari`; RD-16, R-121), four detected agents (`toggle-agent-kimi`), permissions required, update status; other test ids `panel-dashboard`, `security-line`, `toggle-*`, `grant-permissions`, `open-settings`, `check-updates`. |
+| `02-computer-apps` | `mockups/README.md:55`; `mockups/src/screens/control-spec.json` (screen `02`) | `ControlPanelModel` desktop/permission fields; `DesktopAccessSettings` | Desktop access on; turning off blocks new requests but lets an in-progress operation finish; accessibility / screen recording / input-monitoring rows, plus the Full Disk Access row and its pane link (`permission-full-disk-access`, `open-full-disk-access-settings`; RD-16, R-77); capability list. |
+| `03-permissions-onboarding` | `mockups/README.md:56`; `mockups/src/screens/control-spec.json` (screen `03`) | `OnboardingController` `0x100656a88`; `PermissionFlow.guide`; `SettingsWindowTracker` | Floating card + System Settings guide; two-step "I've turned it on" → "Finish & apply"; drag-the-app hint; relaunch hint for screen recording; guide-only Full Disk Access row (`onboarding-permission-full-disk-access`). |
+| `04-browser-bridge` | `mockups/README.md:57`; `mockups/src/screens/control-spec.json` (screen `04`) | `BrowserUseModel` `0x100668a38`; extension state fields | The single in-scope browser seam; see [Exclusions](#exclusions). |
+| `05-agent-connections` | `mockups/README.md:58`; `mockups/src/screens/control-spec.json` (screen `05`) | `ControlPanelModel` agent-discovery fields | Detected / none; four per-agent connect switches (Claude Code, Codex, Gemini, Kimi Code; `agent-kimi`, `toggle-agent-kimi`); restart hint; copyable MCP stdio block and the Kimi Code config block. |
+| `06-recording-hud` | `mockups/README.md:59`; `mockups/src/screens/control-spec.json` (screen `06`) | `RecordingOverlayPanel` `0x10064cad0`; `RecordingTimeLimit` | Floating pill: timer, Stop, Discard with confirmation; 30-minute limit is design intent (see Gaps). |
+| `07-operation-preview` | `mockups/README.md:60`; `mockups/src/screens/control-spec.json` (screen `07`) | `OperationPreviewModel` `0x10066add8`; window `0x10064e480`; stack `0x10066af00` | Waiting / live / unavailable; paused secondary preview; retry; local-only caption. |
+| `08-settings-updates` | `mockups/README.md:61,64-66`; `mockups/src/screens/control-spec.json` (screen `08`) | no original settings route recovered | **Proposal**: general settings, launch at login, menu-bar icon, user-initiated update check, privacy status, About. |
+| `09-security-local-only` | `mockups/README.md:62,64-66`; `mockups/src/screens/control-spec.json` (screen `09`) | no original security view recovered | **Proposal**: read-only posture — no telemetry, no cloud, loopback-only listeners, permission state (including Full Disk Access), bridge authentication. |
 
-The dashboard's design-addition ids — the two Safari toggle ids, the two automation ids, the Kimi switch
-and the four Restart-dialog ids — add lines to the `registry.ts` screen-01 block, and the Full Disk
-Access pairs add lines to `02`, `03` and `09`; the ranges above are recomputed from the current file
-(101 controls across nine screens).
+The dashboard's design-addition ids — the two Safari toggle ids, the two automation ids, the Kimi Code
+switch and the four Restart-dialog ids — are registered in the `control-spec.json` screen-01 block, and
+the Full Disk Access pairs in the `02`, `03` and `09` blocks. The spec is the frozen source: 119
+controls across nine screens (26/11/9/19/16/7/8/10/13).
 
 Presenter surface: `NSPanel` subclass `ControlPanelWindow` `0x10064dfa0`; `ControlPanelPresenter`
 owns the status item and both windows and remembers the route to return to after a permission guide.
@@ -517,7 +517,7 @@ not recovered.
 |---|---|---|---|
 | Custom updater | `docs/KIMICU-HOW-IT-WORKS.md:461-467` | no Sparkle symbols | Manifest check, state files `update-state.json`, `auto-upgrade-status.json`, `pending-upgrade.txt`, `manual-upgrade-v2.lock`; staging `$TMPDIR/kimi-cu-upgrade-<UUID>`; `ditto`/`rm`; `launchctl bootstrap` fallback; recovery journal + backup bundle. |
 | Environment overrides | `docs/KIMICU-HOW-IT-WORKS.md:466-467` | `KIMI_CU_UPDATE_MANIFEST`, `KIMI_CU_UPDATE_STATE_DIR`, `KIMI_CU_NO_UPDATE_CHECK`, `KIMICU_SETUP_ALLOW_UNSIGNED` | Four keys; the last is a security-sensitive unsigned-setup override. |
-| Anton-cu update path | `docs/ANTON-CU-DESIGN-AND-FLOW.md:556-570,658-660` | no original settings route | User-initiated only: check GitHub Releases → download and verify → stage → stop service, apply with backup/recovery journal, restart agent → roll back on failure. No background poll. |
+| Anton-CU update path | `docs/ANTON-CU-DESIGN-AND-FLOW.md:556-570,658-660` | no original settings route | User-initiated only: check GitHub Releases → download and verify → stage → stop service, apply with backup/recovery journal, restart agent → roll back on failure. No background poll. |
 | Recording privacy filter | `docs/KIMICU-HOW-IT-WORKS.md:405-431` | `RecordFilter` | Owning contract is in [Record/replay](#recordreplay); this section does not duplicate it. |
 
 ---
@@ -635,7 +635,7 @@ in-scope seam is the `Browser bridge` panel route, restated in [Exclusions](#exc
 
 | Element | Evidence | Contract |
 |---|---|---|
-| Route identity | `mockups/src/screens/registry.ts:74-81`; `mockups/src/screens/04-browser-bridge.tsx:39-44` | slug `04-browser-bridge`, testId `browser-bridge`, title "Browser bridge" |
+| Route identity | `mockups/src/screens/control-spec.json` (screen `04`); `mockups/src/screens/04-browser-bridge.tsx:39-44` | slug `04-browser-bridge`, testId `browser-bridge`, title "Browser bridge" |
 | States | `mockups/src/screens/04-browser-bridge.tsx:13-14,57-99` | `not-installed` / `verifying` / `connected` / `failed`, with test ids `bridge-state-*` |
 | Not-installed | `mockups/src/screens/04-browser-bridge.tsx:101-186` | browser picker; install action; display-only Safari setup card (four steps; pointer to Apple's Safari MCP server, not an install); copy states checksum/signature verification and no store, CDN, or auto-update |
 | Connected / advanced | `mockups/src/screens/04-browser-bridge.tsx:250-306,353-383` | extension / local service / authentication rows; read-only `ws://127.0.0.1:10086/ws`; loopback-only help |
@@ -708,7 +708,7 @@ bounds it.
 53. **Filter default sets and markers are unknown.** `standard`, `systemExcludedApplications`, `privateWindowMarkers`, `externalBrowserBundleIDs`, `kimiWorkBundleIDs` contents are not recovered. `(local: docs/re/data/rea-demangled.txt:5312,5334-5339)`; `docs/KIMICU-HOW-IT-WORKS.md:423`.
 54. **Menu-owner reply key is not decoded for every path.** The `hello` echo is settled; the general reply-assembly site is not. `(local: docs/re/notes/menuowners-register.md:253-254)`.
 55. **Operation-preview stack limit and timings are missing.** `limit`, first-frame timeout, and idle dismissal are fields without values. `(local: docs/re/data/rea-dispatch.json:1)`.
-56. **UI copy origin is mixed.** Screens 08 and 09 are explicit proposals; screen 04's release distribution is Anton-cu-specific; do not treat mockup copy as recovered strings. `mockups/README.md:61-66`.
+56. **UI copy origin is mixed.** Screens 08 and 09 are explicit proposals; screen 04's release distribution is Anton-CU-specific; do not treat mockup copy as recovered strings. `mockups/README.md:61-66`.
 57. **Recording enum raw strings are mostly missing.** `EventSource`, `EventSurface`, `RecordedAction.Phase`, `RecordingEndReason`, `SuppressionReason`, `RecordingStatus`, `ConsentDecision`, and `RecordingOverlayPanel.Action` raw values are unrecovered. `(local: docs/re/pdg/pdg-recordfilter_disp.c:40-59)`; `(local: docs/re/data/rea-demangled.txt:5358-5368,6739-6750)`.
 58. **The 30-minute recording default is not pinned.** Only one `RecordingLimits` field exists, with no numeric constant; 1800 s is a design decision, and limit timing (wall clock vs event count) is unresolved. `docs/ANTON-CU-DESIGN-AND-FLOW.md:478`; `mockups/README.md:99`; `(local: docs/re/data/rea-demangled.txt:6441-6446)`.
 59. **Redactor semantics are invisible.** No patterns, replacement token, or URL-component policy are recovered. `docs/REA-FINDINGS.md:118`.
@@ -731,7 +731,7 @@ bounds it.
 74. **Windows/Linux daemon builds and platform skill installers were not inspected.** `docs/KIMI-WEBBRIDGE-EXTENSION.md:485`.
 75. **`background.js` offsets are doc-sourced.** The bundle is a single line; string presence was confirmed, exact offsets were not. `docs/KIMI-WEBBRIDGE-EXTENSION.md:467-469`.
 76. **The telemetry app key is absent from the tree.** It exists only at a binary offset; extraction was not run and the value is deliberately unreproduced. `telemetry/PROTOCOL.md:56-60`.
-77. **The install flow's implementable semantics belong to the separate doc set.** The Anton-cu GitHub-Releases flow needs its own inventory before the in-scope route's actions are implemented. `docs/ANTON-CU-DESIGN-AND-FLOW.md:654-656`.
+77. **The install flow's implementable semantics belong to the separate doc set.** The Anton-CU GitHub-Releases flow needs its own inventory before the in-scope route's actions are implemented. `docs/ANTON-CU-DESIGN-AND-FLOW.md:654-656`.
 
 ---
 
@@ -778,7 +778,7 @@ The port inherits the `04-browser-bridge` panel route (title "Browser bridge", t
 `browser-bridge`) and its dashboard row, layout, four-state machine, copy, and test ids — nothing
 behind the buttons. The route is **presentation only** and loopback-only in its contract:
 
-- route identity and states: `mockups/src/screens/registry.ts:74-100`; `mockups/src/screens/04-browser-bridge.tsx:13-14,57-99`;
+- route identity and states: `mockups/src/screens/control-spec.json` (screen `04`); `mockups/src/screens/04-browser-bridge.tsx:13-14,57-99`;
 - dashboard rows: `mockups/src/screens/01-panel-dashboard.tsx:92-109` (Browser bridge) and `111-156` (the `Use Safari MCP` row, its status line and the independent `Safari automation` line, RD-15; R-120);
 - advanced section shows `ws://127.0.0.1:10086/ws`, with "Loopback only. Authentication is required; there is no wildcard-bind option." (`mockups/src/screens/04-browser-bridge.tsx:377-379`);
 - the mockup performs no install, poll, WebSocket, or network call (`mockups/src/screens/04-browser-bridge.tsx:16-36`);
@@ -801,7 +801,7 @@ behind the buttons. The route is **presentation only** and loopback-only in its 
 | `artifacts/key-functions.txt` | Curated address→symbol list (not a census) |
 | `docs/KIMICU-HOW-IT-WORKS.md` | Function-level record: process model, IPC, tools, observation, input, screenshots, recording, bridge, updater |
 | `docs/REA-FINDINGS.md` | Symbol recovery summary, module census, dependency and companion inventory |
-| `docs/ANTON-CU-DESIGN-AND-FLOW.md` | Anton-cu target design; §0 rules, §13 security model, Appendix A provenance |
+| `docs/ANTON-CU-DESIGN-AND-FLOW.md` | Anton-CU target design; §0 rules, §13 security model, Appendix A provenance |
 | `telemetry/DATA-SENT.md`, `telemetry/PROTOCOL.md`, `telemetry/README.md` | Telemetry finding: endpoint, identity, events, cadence, field tables, evidence map |
 | `docs/KIMI-WEBBRIDGE-EXTENSION.md`, `docs/KIMI-WEBBRIDGE-DAEMON.md` | Original bridge provenance: extension, daemon, install flow, telemetry |
 | `mockups/**` | Panel routes, states, copy, frozen test ids, screenshots |

@@ -1,11 +1,11 @@
-# Anton-cu — design and flow
+# Anton-CU — design and flow
 
-Anton-cu is a **local-only desktop-control service for AI agents** on macOS. It lets an agent
+Anton-CU is a **local-only desktop-control service for AI agents** on macOS. It lets an agent
 observe and drive the Mac — list apps and windows, read the accessibility tree, take screenshots,
 click, type, scroll, drag, paste, and record/replay actions — through a small set of local
 control surfaces.
 
-This document is the implementation design for Anton-cu. It describes the processes, trust
+This document is the implementation design for Anton-CU. It describes the processes, trust
 boundaries, control surfaces, tool pipeline, observation and input model, recording, and the
 update path, at a level detailed enough to build the system. The original's browser bridge is
 **excluded** (RD-10); only its `Browser bridge` panel route survives, as a presentation-only
@@ -26,8 +26,8 @@ all OS-specific behaviour is isolated behind the platform layer described in §1
 - [`CI-AND-RELEASE.md`](CI-AND-RELEASE.md) — gate policy, the release pipeline and rollback.
 - [`source-inventory.md`](source-inventory.md) — the evidence fact base for the original
   implementation.
-- [`../mockups/README.md`](../mockups/README.md) — the nine panel routes, their states and the
-  frozen test ids.
+- [`../mockups/README.md`](../mockups/README.md) — the nine UI routes (six panel routes plus the
+  floating onboarding card, HUD and preview), their states and the frozen test ids.
 
 ---
 
@@ -35,7 +35,7 @@ all OS-specific behaviour is isolated behind the platform layer described in §1
 
 These rules outrank every feature, convenience, and integration in this document.
 
-1. **Local only.** Anton-cu has no telemetry, analytics, crash reporting, event upload, or
+1. **Local only.** Anton-CU has no telemetry, analytics, crash reporting, event upload, or
    "usage improvement" channel. Nothing about the user, the machine, the apps, the screen, or the
    agent's actions leaves the machine.
 2. **No listener beyond loopback.** The service and every future component bind to loopback only.
@@ -56,11 +56,11 @@ If a proposed change conflicts with any of these rules, the change is rejected.
 
 ---
 
-## 1. What Anton-cu is
+## 1. What Anton-CU is
 
 ### 1.1 Capability
 
-Anton-cu gives an agent a reliable observe → act → verify loop on the desktop:
+Anton-CU gives an agent a reliable observe → act → verify loop on the desktop:
 
 - **Observe** — enumerate apps and windows, capture a bounded accessibility snapshot, take
   screenshots, and read the focused/selected content.
@@ -145,9 +145,9 @@ Everything is local. The trust boundary is the machine and the user's TCC grants
 |---|---|---|
 | Local user | Grants permissions, toggles desktop access, starts/stops recording | The authority |
 | macOS TCC | Accessibility, Screen Recording, Input Monitoring | OS-enforced |
-| Menu-bar app | UI, onboarding, permissions, control panel, update UI | Signed Anton-cu app |
-| `anton-cu service` | Tool engine, the UDS server, recording control | Signed Anton-cu app; launched by the per-user agent; same user |
-| UDS client | App UI, MCP stdio front-end, local agents and scripts | Same-user socket + `0600` token in constant-time compare + peer audit token validated against Anton-cu's designated requirement |
+| Menu-bar app | UI, onboarding, permissions, control panel, update UI | Signed Anton-CU app |
+| `anton-cu service` | Tool engine, the UDS server, recording control | Signed Anton-CU app; launched by the per-user agent; same user |
+| UDS client | App UI, MCP stdio front-end, local agents and scripts | Same-user socket + `0600` token in constant-time compare + peer audit token validated against Anton-CU's designated requirement |
 | MCP stdio child | An agent's MCP host front-end | Parent process; UDS to the service |
 
 **One plane, two authorization tiers:**
@@ -155,12 +155,12 @@ Everything is local. The trust boundary is the machine and the user's TCC grants
 - **The channel is `ANTON-CU-UDS-1`.** Every client — the app UI, the MCP front-end and local
   agents — connects to the same `0600` Unix socket. The gate is the same-user peer, the shared
   `0600` runtime token compared in constant time, and the 32-byte peer audit token validated with
-  the code-signing APIs against Anton-cu's own team and designated requirement. An unsigned
+  the code-signing APIs against Anton-CU's own team and designated requirement. An unsigned
   same-user client is rejected by default and can only be admitted by an explicit, off-by-default
   developer override (RD-2).
 - **The tiers differ by peer identity.** The 18 tools are available to any admitted peer; status,
   permission, desktop-access, recording and update operations are `admin` messages accepted only
-  from peers matching the Anton-cu app identity (RD-4A). A local agent admitted for tools cannot
+  from peers matching the Anton-CU app identity (RD-4A). A local agent admitted for tools cannot
   toggle desktop access, start a recording or drive an update.
 
 There are **no remote actors**. The original's browser bridge is excluded (RD-10), so it adds no
@@ -218,7 +218,7 @@ socket keeps its own 15 s health loop, watchdog and rebind backoff.
 
 ### 4.1 XPC — removed (RD-2)
 
-XPC and Mach services are not part of Anton-cu. The original's two Mach services
+XPC and Mach services are not part of Anton-CU. The original's two Mach services
 (`AntonCU.ServiceXPC`, `AntonCU.RRServiceXPC`) and their exported handler are deliberately not
 ported: a second transport would mean a second peer model, a second lifecycle and a second test
 surface behind the same engine, and a Rust service has no NSXPC. The operations that still need a
@@ -276,7 +276,7 @@ A separate invocation of the binary runs an MCP stdio server: JSON-RPC 2.0, **li
 exits. It is a thin **UDS client** of the service (RD-4): it does not link the engine, so an agent's
 MCP host reaches the tool engine through a separate process over `ANTON-CU-UDS-1`.
 
-Anton-cu does not bundle a vendor agent kernel. A third-party agent connects through the MCP
+Anton-CU does not bundle a vendor agent kernel. A third-party agent connects through the MCP
 front-end or speaks `ANTON-CU-UDS-1` directly. The MCP surface contains the same 18 tools as the
 UDS surface.
 
@@ -284,8 +284,8 @@ UDS surface.
 
 The app is an `LSUIElement` accessory: no Dock icon, one menu-bar status item. **Clicking the
 status item opens the control panel; there is no separate dropdown menu** — the panel *is* the
-menu. The daemon can also open the panel (or jump to the `Browser bridge` route) through a local
-notification, and a tool call can request it.
+menu. The panel opens from the status item and from the shell's own actions only: a
+service-initiated open is **not implemented**, because the protocol has no push channel.
 
 The panel is a compact, translucent, self-sizing window with a route stack and a back button:
 
@@ -306,14 +306,14 @@ The panel is a compact, translucent, self-sizing window with a route stack and a
   the Kimi Code config block. States: `Detected` / `None`, with per-agent `enabled` / `installed`;
   there is no detecting or failed state.
 - **Permissions onboarding** — a separate floating card, not a route (§4.5).
-- **Settings / About** — version, user-initiated update check, provenance/licenses.
-- **Security posture** — a read-only view of the local-only guarantees (loopback-only, no
-  telemetry, no cloud, permission state). This screen is an Anton-cu addition; the original UI
-  has no equivalent.
+- **Settings & updates** (panel heading "Settings & About") — version, user-initiated update
+  check, provenance/licenses.
+- **Security & privacy** — a read-only view of the local-only guarantees (loopback-only, no
+  telemetry, no cloud, permission state). An Anton-CU addition; the original has no equivalent.
 
-The panel is a design surface, not a fixed asset: each route supplies its own height. The
-screen inventory, states, test ids, and visual references are in
-[`../mockups/README.md`](../mockups/README.md).
+The panel is a design surface, not a fixed asset: route heights are frozen in
+[`ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md) from the measured mockups, not chosen per route at runtime.
+The screen inventory, states, test ids, and visual references are in [`../mockups/README.md`](../mockups/README.md).
 
 ### 4.5 Permissions and desktop access
 
@@ -386,9 +386,9 @@ Design points:
 | Input | `click`, `type_text`, `press_key`, `scroll`, `set_value`, `select_text`, `perform_secondary_action`, `paste`, `drag`, `drag_paths` |
 | Debug | `debug_tap` |
 
-An alias map normalises caller spellings (`windowId`/`id` → `window_id`, `element_index` →
-`index`, `key` → `keys`, and so on). Two internal pseudo-tools (`control_panel.open` and its
-alias) open the UI and are not part of the public MCP set.
+An alias map normalises caller spellings (`windowId` → `window_id`, `key` → `keys`). The two internal
+pseudo-tools (`control_panel.open`, `control_panel.open_bu`) keep their literals and one reply but are
+not public MCP tools and do not open the UI: the panel opens only from the status item and shell actions.
 
 - **`launch_app`** opens an application through the workspace launch services and waits briefly
   for a pid. **`activate_window`** activates the owning process without raising a window unless a
@@ -514,7 +514,7 @@ filters above.
 
 ## 10. Browser bridge — excluded (RD-10)
 
-The original ships a browser bridge: an MV3 extension plus a local Go relay daemon. Anton-cu
+The original ships a browser bridge: an MV3 extension plus a local Go relay daemon. Anton-CU
 **excludes** it entirely — no extension bundle, no relay daemon, no store or CDN installer, no
 WebSocket relay, no cloud side panel. This is a decision, not a deferral (RD-10). Evidence for
 the original is kept in [`KIMI-WEBBRIDGE-EXTENSION.md`](KIMI-WEBBRIDGE-EXTENSION.md) and
@@ -548,7 +548,7 @@ and any automatic bridge installation.
 
 ---
 
-## 11. Updating Anton-cu
+## 11. Updating Anton-CU
 
 There is no background updater. Updates are user-initiated.
 
@@ -586,7 +586,7 @@ service executes them, observed through the accessibility tree/screenshots and a
 background input.
 
 The design keeps the **capability in the service** and the **orchestration in the
-agent/front-end** layers. Anton-cu does not bundle a vendor agent kernel; agents bring their
+agent/front-end** layers. Anton-CU does not bundle a vendor agent kernel; agents bring their
 own runtime.
 
 The platform layer is the only place with OS APIs. Adding Windows or Linux means implementing the
@@ -604,7 +604,7 @@ following are design requirements, not aspirations.
   verified GitHub Release download.
 - **Channels:** one `ANTON-CU-UDS-1` control plane on a `0600` Unix socket. Peers must be the
   same user; the `0600` runtime token is compared in constant time; and the 32-byte peer audit
-  token is validated with the code-signing APIs against Anton-cu's team and designated
+  token is validated with the code-signing APIs against Anton-CU's team and designated
   requirement. Unsigned same-user clients are rejected by default, and the developer override is
   off by default and absent from release builds (RD-2). No Mach service exists.
 - **Permissions:** Accessibility, Screen Recording, and (where needed) Input Monitoring are
@@ -663,7 +663,7 @@ back on failure.
 
 ## 15. Design requirements for the implementation
 
-These are mandatory for Anton-cu; they are the parts that make the design work.
+These are mandatory for Anton-CU; they are the parts that make the design work.
 
 1. **Preserve the separation:** UI/app state, a service that owns the tool engine, and thin
    front-ends (the MCP stdio server is a UDS client; local agents speak UDS directly). The service
@@ -691,7 +691,7 @@ These are mandatory for Anton-cu; they are the parts that make the design work.
 
 ## Appendix A — Provenance
 
-Anton-cu's design was informed by a static reverse-engineering study of the proprietary macOS
+Anton-CU's design was informed by a static reverse-engineering study of the proprietary macOS
 application **KimiCU 0.7.6** (`/Applications/KimiCU.app`). That study reconstructed the process
 model, IPC, tool engine, observation/input/screenshot paths, recording pipeline, browser-bridge
 installer, and updater from the shipped binary and bundled companions. The function/evidence-level
@@ -701,13 +701,13 @@ record is in [`KIMICU-HOW-IT-WORKS.md`](KIMICU-HOW-IT-WORKS.md), the recovery no
 
 The original shipped telemetry that transmitted installation and usage data without an opt-out.
 That behaviour is documented separately in [`../telemetry/DATA-SENT.md`](../telemetry/DATA-SENT.md)
-and is **not** part of Anton-cu: §0 and §13 forbid it. The original's browser bridge and its
+and is **not** part of Anton-CU: §0 and §13 forbid it. The original's browser bridge and its
 distribution/telemetry model are documented in
 [`KIMI-WEBBRIDGE-EXTENSION.md`](KIMI-WEBBRIDGE-EXTENSION.md) and
 [`KIMI-WEBBRIDGE-DAEMON.md`](KIMI-WEBBRIDGE-DAEMON.md); those documents describe the original
-system only, and Anton-cu excludes the bridge (RD-10).
+system only, and Anton-CU excludes the bridge (RD-10).
 
-Anton-cu is a clean-room design. It reuses the *architecture and behaviour* needed to recreate a
+Anton-CU is a clean-room design. It reuses the *architecture and behaviour* needed to recreate a
 compatible capability, not the original's proprietary code, branding, cloud services, or
 telemetry.
 
@@ -715,7 +715,7 @@ telemetry.
 reference, not the target contract. Divergences are recorded decisions in `ARCHITECTURE.md` §1.1:
 
 - **XPC and Mach services (RD-2).** The original's trusted channel (`AntonCU.ServiceXPC`,
-  `AntonCU.RRServiceXPC`) is not ported. Anton-cu has one authenticated local control plane,
+  `AntonCU.RRServiceXPC`) is not ported. Anton-CU has one authenticated local control plane,
   `ANTON-CU-UDS-1`, and its XPC-only operations become the versioned `admin` tier (RD-4A).
 - **Bundle and launch identifiers (RD-11).** Bundle `io.github.mbuckaway.anton-cu`, launch label
   `io.github.mbuckaway.anton-cu.service`, protocol `ANTON-CU-UDS-1`, environment prefix

@@ -18,6 +18,7 @@ export default function ComputerApps() {
   return (
     <Panel
       wide
+      testId="computer-apps"
       back={{ label: "Anton-CU", href: "#/01-panel-dashboard" }}
       title="Computer apps"
       subtitle="Let Anton-CU operate apps on this Mac."

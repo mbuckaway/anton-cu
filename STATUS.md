@@ -1,9 +1,16 @@
-# Status — KimiCU 0.7.6 reverse engineering
+# Status — Anton-CU
 
-Updated: 2026-12-10
+> Provenance: the reverse-engineering facts below are recovered from the original `KimiCU` 0.7.6
+> binary. The product being built is **Anton-CU**.
+
+Updated: 2026-12-12
 
 ## Phase
-Architecture recovery + function-level decompilation, feeding a possible Rust rewrite.
+Building **Anton-CU**: a Rust service (`cu-core`, `cu-platform`, `cu-macos`) with a SwiftUI macOS
+shell. Architecture recovery and function-level decompilation are complete and feed that build.
+
+## Delivery
+- Branch: `topic/mac-app-ui-docs` (UI contract, diagrams, docs gate). PR: https://github.com/mbuckaway/anton-cu/pull/10
 
 ## Non-goals — do not implement
 
@@ -34,6 +41,15 @@ Architecture recovery + function-level decompilation, feeding a possible Rust re
 - [x] Decompiled `AxSnapshot.renderAppState` (0x10005cf44) →
       `docs/re/ghidra/ax-renderAppState.c` (72k chars), and extracted its output format and
       constants into `docs/re/notes/render-app-state-behavior.md`.
+
+## Done (UI contract)
+- [x] Control spec frozen at **119 controls** over nine screens: 01=26, 02=11, 03=9, 04=19,
+      05=16, 06=7, 07=8, 08=10, 09=13 (`mockups/src/screens/control-spec.json`).
+- [x] `docs/ui/` build contract written: inventory, data map, design system, behaviour, copy deck,
+      geometry, localisation, and gap register.
+- [x] Mockup geometry recorded (`docs/ui/ui-measurements.json`, `docs/ui/UI-GEOMETRY.md`) with a
+      `scripts/measure-mockups.mjs --check` gate.
+- [x] Runbook written: `docs/runbooks/mockups-to-mac-app.md` (frozen mockups → signed Mac app).
 
 ## In progress
 - [x] Recovered the `dispatch` (0x10040927c) Swift enum jump table at `0x10056bc10`
@@ -74,8 +90,8 @@ Architecture recovery + function-level decompilation, feeding a possible Rust re
 ## Next
 - [ ] Cross-check `artifacts/tool-schemas.json` against `codeact/domains/computer-use`
       and the `uds.mjs` handshake gates; write conformance vectors.
-- [ ] Decide rewrite scope: Swift-native vs Rust core + Swift macOS backend.
-- [ ] If Rust is approved: scaffold `cu-core` / `cu-platform` / `cu-macos`.
+- [ ] Scaffold `cu-core` / `cu-platform` / `cu-macos` and the SwiftUI shell on top of the frozen
+      UI contract.
 
 ## Key facts
 

@@ -6,7 +6,6 @@ import {
   Card,
   IconButton,
   StatusRow,
-  Switch,
 } from "../components/ui";
 
 type Step = "idle" | "checked" | "applied";
@@ -14,7 +13,6 @@ type Step = "idle" | "checked" | "applied";
 export default function PermissionsOnboarding() {
   const [cardOpen, setCardOpen] = useState(true);
   const [step, setStep] = useState<Step>("idle");
-  const [accessibilityOn, setAccessibilityOn] = useState(true);
 
   return (
     <div
@@ -154,12 +152,9 @@ export default function PermissionsOnboarding() {
               <div className="row__text">
                 <div className="row__title">Anton-CU</div>
               </div>
-              <Switch
-                checked={accessibilityOn}
-                onChange={() => setAccessibilityOn((value) => !value)}
-                label="Allow Anton-CU in Accessibility"
-                testId="settings-accessibility-toggle"
-              />
+              <Button size="sm" data-testid="settings-accessibility-toggle">
+                Open Settings
+              </Button>
             </div>
             <div className="settings-pane__row" style={{ alignItems: "flex-start" }}>
               <span style={{ color: "var(--primary)", display: "inline-flex", marginTop: 2 }}>
@@ -194,15 +189,11 @@ export default function PermissionsOnboarding() {
             className="inline tiny"
             style={{
               marginTop: 10,
-              color: accessibilityOn ? "var(--positive)" : "var(--warning)",
+              color: "var(--positive)",
             }}
           >
-            <Icon name={accessibilityOn ? "check-circle" : "clock"} size={13} />
-            <span>
-              {accessibilityOn
-                ? "Accessibility is on."
-                : "Waiting for the Accessibility switch to be turned on."}
-            </span>
+            <Icon name="check-circle" size={13} />
+            <span>Accessibility is on.</span>
           </div>
         </div>
         <p className="tiny muted" style={{ textAlign: "center", margin: "10px 0 0" }}>

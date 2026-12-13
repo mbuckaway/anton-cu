@@ -1,6 +1,6 @@
 # 00-README
 
-Phase-0 environment and capability probes for the Anton-cu port. Each record answers one question
+Phase-0 environment and capability probes for the Anton-CU port. Each record answers one question
 that a later phase would otherwise discover the hard way: does the pinned toolchain exist, does the
 SwiftUI shell API exist, can the peer-validation and input symbols be linked, is the machine already
 trusted for Accessibility and Screen Recording, and can a signed artifact be produced at all.

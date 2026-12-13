@@ -1,564 +1,2158 @@
 {
-  "version": 1,
+  "version": 2,
   "screens": [
     {
+      "number": "01",
       "route": "01-panel-dashboard",
       "title": "Menu-bar panel",
+      "surface": "panel",
+      "origin": "structure",
       "controls": [
         {
           "id": "panel-dashboard.panel-dashboard",
           "testid": "panel-dashboard",
-          "a11y": "anton-cu.panel-dashboard.panel-dashboard"
+          "a11y": "anton-cu.panel-dashboard.panel-dashboard",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.dashboard"
         },
         {
           "id": "panel-dashboard.security-line",
           "testid": "security-line",
-          "a11y": "anton-cu.panel-dashboard.security-line"
+          "a11y": "anton-cu.panel-dashboard.security-line",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Local only — nothing leaves this Mac.",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.security-line"
         },
         {
           "id": "panel-dashboard.toggle-computer-apps",
           "testid": "toggle-computer-apps",
-          "a11y": "anton-cu.panel-dashboard.toggle-computer-apps"
+          "a11y": "anton-cu.panel-dashboard.toggle-computer-apps",
+          "role": "switch",
+          "kind": "switch",
+          "owner": "screen",
+          "origin": "structure",
+          "default": true,
+          "states": [
+            "on",
+            "off"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "desktop_access.set",
+          "copyKey": "panel.computer-apps"
+        },
+        {
+          "id": "panel-dashboard.open-computer-apps",
+          "testid": "open-computer-apps",
+          "a11y": "anton-cu.panel-dashboard.open-computer-apps",
+          "role": "link",
+          "kind": "link",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:computer-apps",
+          "copyKey": "panel.open-computer-apps"
         },
         {
           "id": "panel-dashboard.toggle-browser-connection",
           "testid": "toggle-browser-connection",
-          "a11y": "anton-cu.panel-dashboard.toggle-browser-connection"
+          "a11y": "anton-cu.panel-dashboard.toggle-browser-connection",
+          "role": "status",
+          "kind": "badge",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Not set up",
+          "states": [
+            "not-set-up",
+            "connected"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.browser-connection"
+        },
+        {
+          "id": "panel-dashboard.open-browser-bridge",
+          "testid": "open-browser-bridge",
+          "a11y": "anton-cu.panel-dashboard.open-browser-bridge",
+          "role": "link",
+          "kind": "link",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:browser-bridge",
+          "copyKey": "panel.open-browser-bridge"
         },
         {
           "id": "panel-dashboard.toggle-safari-mcp",
           "testid": "toggle-safari-mcp",
-          "a11y": "anton-cu.panel-dashboard.toggle-safari-mcp"
+          "a11y": "anton-cu.panel-dashboard.toggle-safari-mcp",
+          "role": "switch",
+          "kind": "switch",
+          "owner": "screen",
+          "origin": "structure",
+          "default": false,
+          "states": [
+            "off",
+            "on"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "not-checking",
+          "action": "mcp.safari.set;mcp.safari.enable",
+          "copyKey": "panel.safari-mcp"
         },
         {
           "id": "panel-dashboard.safari-mcp-status",
           "testid": "safari-mcp-status",
-          "a11y": "anton-cu.panel-dashboard.safari-mcp-status"
+          "a11y": "anton-cu.panel-dashboard.safari-mcp-status",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Off — no agent configuration is written.",
+          "states": [
+            "off",
+            "on"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-mcp-status"
         },
         {
           "id": "panel-dashboard.safari-automation-status",
           "testid": "safari-automation-status",
-          "a11y": "anton-cu.panel-dashboard.safari-automation-status"
+          "a11y": "anton-cu.panel-dashboard.safari-automation-status",
+          "role": "status",
+          "kind": "badge",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Not verified",
+          "states": [
+            "Not verified",
+            "Checking…",
+            "Disabled",
+            "Enabled",
+            "Unknown"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-automation"
         },
         {
           "id": "panel-dashboard.check-safari-automation",
           "testid": "check-safari-automation",
-          "a11y": "anton-cu.panel-dashboard.check-safari-automation"
+          "a11y": "anton-cu.panel-dashboard.check-safari-automation",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "status-not-checking",
+          "action": "mcp.safari.check",
+          "copyKey": "panel.check-safari-automation"
+        },
+        {
+          "id": "panel-dashboard.agent-claude",
+          "testid": "agent-claude",
+          "a11y": "anton-cu.panel-dashboard.agent-claude",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.agent-claude"
         },
         {
           "id": "panel-dashboard.toggle-agent-claude",
           "testid": "toggle-agent-claude",
-          "a11y": "anton-cu.panel-dashboard.toggle-agent-claude"
+          "a11y": "anton-cu.panel-dashboard.toggle-agent-claude",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:claude",
+          "copyKey": "panel.toggle-claude"
+        },
+        {
+          "id": "panel-dashboard.agent-codex",
+          "testid": "agent-codex",
+          "a11y": "anton-cu.panel-dashboard.agent-codex",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.agent-codex"
         },
         {
           "id": "panel-dashboard.toggle-agent-codex",
           "testid": "toggle-agent-codex",
-          "a11y": "anton-cu.panel-dashboard.toggle-agent-codex"
+          "a11y": "anton-cu.panel-dashboard.toggle-agent-codex",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:codex",
+          "copyKey": "panel.toggle-codex"
+        },
+        {
+          "id": "panel-dashboard.agent-gemini",
+          "testid": "agent-gemini",
+          "a11y": "anton-cu.panel-dashboard.agent-gemini",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.agent-gemini"
         },
         {
           "id": "panel-dashboard.toggle-agent-gemini",
           "testid": "toggle-agent-gemini",
-          "a11y": "anton-cu.panel-dashboard.toggle-agent-gemini"
+          "a11y": "anton-cu.panel-dashboard.toggle-agent-gemini",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:gemini",
+          "copyKey": "panel.toggle-gemini"
+        },
+        {
+          "id": "panel-dashboard.agent-kimi",
+          "testid": "agent-kimi",
+          "a11y": "anton-cu.panel-dashboard.agent-kimi",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.agent-kimi"
         },
         {
           "id": "panel-dashboard.toggle-agent-kimi",
           "testid": "toggle-agent-kimi",
-          "a11y": "anton-cu.panel-dashboard.toggle-agent-kimi"
+          "a11y": "anton-cu.panel-dashboard.toggle-agent-kimi",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:kimi",
+          "copyKey": "panel.toggle-kimi"
+        },
+        {
+          "id": "panel-dashboard.open-agent-connections",
+          "testid": "open-agent-connections",
+          "a11y": "anton-cu.panel-dashboard.open-agent-connections",
+          "role": "link",
+          "kind": "link",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:agent-connections",
+          "copyKey": "panel.open-agent-connections"
         },
         {
           "id": "panel-dashboard.restart-safari-dialog",
           "testid": "restart-safari-dialog",
-          "a11y": "anton-cu.panel-dashboard.restart-safari-dialog"
-        },
-        {
-          "id": "panel-dashboard.check-safari-restart",
-          "testid": "check-safari-restart",
-          "a11y": "anton-cu.panel-dashboard.check-safari-restart"
+          "a11y": "anton-cu.panel-dashboard.restart-safari-dialog",
+          "role": "dialog",
+          "kind": "dialog",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "closed",
+            "open"
+          ],
+          "visibleWhen": "safari-restart-pending",
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.restart-safari-dialog"
         },
         {
           "id": "panel-dashboard.dismiss-restart-safari",
           "testid": "dismiss-restart-safari",
-          "a11y": "anton-cu.panel-dashboard.dismiss-restart-safari"
+          "a11y": "anton-cu.panel-dashboard.dismiss-restart-safari",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "dialog-open",
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "panel.dismiss-restart-safari"
+        },
+        {
+          "id": "panel-dashboard.check-safari-restart",
+          "testid": "check-safari-restart",
+          "a11y": "anton-cu.panel-dashboard.check-safari-restart",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "dialog-open",
+          "enabledWhen": null,
+          "action": "host:relaunch-check",
+          "copyKey": "panel.check-safari-restart"
         },
         {
           "id": "panel-dashboard.open-safari",
           "testid": "open-safari",
-          "a11y": "anton-cu.panel-dashboard.open-safari"
+          "a11y": "anton-cu.panel-dashboard.open-safari",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "dialog-open",
+          "enabledWhen": null,
+          "action": "host:open-safari",
+          "copyKey": "panel.open-safari"
         },
         {
           "id": "panel-dashboard.grant-permissions",
           "testid": "grant-permissions",
-          "a11y": "anton-cu.panel-dashboard.grant-permissions"
+          "a11y": "anton-cu.panel-dashboard.grant-permissions",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:onboarding",
+          "copyKey": "panel.grant-permissions"
         },
         {
           "id": "panel-dashboard.open-settings",
           "testid": "open-settings",
-          "a11y": "anton-cu.panel-dashboard.open-settings"
+          "a11y": "anton-cu.panel-dashboard.open-settings",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:settings",
+          "copyKey": "panel.open-settings"
         },
         {
           "id": "panel-dashboard.check-updates",
           "testid": "check-updates",
-          "a11y": "anton-cu.panel-dashboard.check-updates"
+          "a11y": "anton-cu.panel-dashboard.check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "up-to-date",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "update-not-applying",
+          "action": "update.check",
+          "copyKey": "panel.check-updates"
         }
       ]
     },
     {
+      "number": "02",
       "route": "02-computer-apps",
       "title": "Computer apps",
+      "surface": "route",
+      "origin": "structure",
       "controls": [
+        {
+          "id": "computer-apps.computer-apps",
+          "testid": "computer-apps",
+          "a11y": "anton-cu.computer-apps.computer-apps",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.title"
+        },
         {
           "id": "computer-apps.toggle-desktop-access",
           "testid": "toggle-desktop-access",
-          "a11y": "anton-cu.computer-apps.toggle-desktop-access"
+          "a11y": "anton-cu.computer-apps.toggle-desktop-access",
+          "role": "switch",
+          "kind": "switch",
+          "owner": "screen",
+          "origin": "structure",
+          "default": true,
+          "states": [
+            "on",
+            "off"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "desktop_access.set",
+          "copyKey": "computer-apps.desktop-access"
         },
         {
           "id": "computer-apps.permission-accessibility",
           "testid": "permission-accessibility",
-          "a11y": "anton-cu.computer-apps.permission-accessibility"
+          "a11y": "anton-cu.computer-apps.permission-accessibility",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.permission-accessibility"
         },
         {
           "id": "computer-apps.open-accessibility-settings",
           "testid": "open-accessibility-settings",
-          "a11y": "anton-cu.computer-apps.open-accessibility-settings"
+          "a11y": "anton-cu.computer-apps.open-accessibility-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "open:accessibility",
+          "copyKey": "computer-apps.open-accessibility"
+        },
+        {
+          "id": "computer-apps.permission-screen-recording",
+          "testid": "permission-screen-recording",
+          "a11y": "anton-cu.computer-apps.permission-screen-recording",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Missing",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.permission-screen-recording"
         },
         {
           "id": "computer-apps.open-screen-recording-settings",
           "testid": "open-screen-recording-settings",
-          "a11y": "anton-cu.computer-apps.open-screen-recording-settings"
+          "a11y": "anton-cu.computer-apps.open-screen-recording-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "open:screen-recording",
+          "copyKey": "computer-apps.open-screen-recording"
         },
         {
           "id": "computer-apps.permission-input-monitoring",
           "testid": "permission-input-monitoring",
-          "a11y": "anton-cu.computer-apps.permission-input-monitoring"
+          "a11y": "anton-cu.computer-apps.permission-input-monitoring",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Not required",
+          "states": [
+            "Not required",
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.permission-input-monitoring"
         },
         {
           "id": "computer-apps.permission-full-disk-access",
           "testid": "permission-full-disk-access",
-          "a11y": "anton-cu.computer-apps.permission-full-disk-access"
+          "a11y": "anton-cu.computer-apps.permission-full-disk-access",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Needs action",
+          "states": [
+            "Granted",
+            "Missing",
+            "Needs action"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.permission-full-disk-access"
         },
         {
           "id": "computer-apps.open-full-disk-access-settings",
           "testid": "open-full-disk-access-settings",
-          "a11y": "anton-cu.computer-apps.open-full-disk-access-settings"
+          "a11y": "anton-cu.computer-apps.open-full-disk-access-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "open:full-disk-access",
+          "copyKey": "computer-apps.open-full-disk-access"
+        },
+        {
+          "id": "computer-apps.security-line",
+          "testid": "security-line",
+          "a11y": "anton-cu.computer-apps.security-line",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Screens and app content stay on this Mac.",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "computer-apps.security-line"
         },
         {
           "id": "computer-apps.check-updates",
           "testid": "check-updates",
-          "a11y": "anton-cu.computer-apps.check-updates"
+          "a11y": "anton-cu.computer-apps.check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "up-to-date",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "update-not-applying",
+          "action": "update.check",
+          "copyKey": "computer-apps.check-updates"
         }
       ]
     },
     {
+      "number": "03",
       "route": "03-permissions-onboarding",
       "title": "Permissions onboarding",
+      "surface": "floating",
+      "origin": "structure",
       "controls": [
         {
           "id": "permissions-onboarding.onboarding-card",
           "testid": "onboarding-card",
-          "a11y": "anton-cu.permissions-onboarding.onboarding-card"
+          "a11y": "anton-cu.permissions-onboarding.onboarding-card",
+          "role": "group",
+          "kind": "card",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "open",
+            "closed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.card"
         },
         {
           "id": "permissions-onboarding.onboarding-guide",
           "testid": "onboarding-guide",
-          "a11y": "anton-cu.permissions-onboarding.onboarding-guide"
+          "a11y": "anton-cu.permissions-onboarding.onboarding-guide",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "visible",
+            "hidden"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.guide"
         },
         {
           "id": "permissions-onboarding.close-onboarding",
           "testid": "close-onboarding",
-          "a11y": "anton-cu.permissions-onboarding.close-onboarding"
+          "a11y": "anton-cu.permissions-onboarding.close-onboarding",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "onboarding.close"
         },
         {
-          "id": "permissions-onboarding.permissions-turned-on",
-          "testid": "permissions-turned-on",
-          "a11y": "anton-cu.permissions-onboarding.permissions-turned-on"
+          "id": "permissions-onboarding.onboarding-permission-accessibility",
+          "testid": "onboarding-permission-accessibility",
+          "a11y": "anton-cu.permissions-onboarding.onboarding-permission-accessibility",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.accessibility"
         },
         {
-          "id": "permissions-onboarding.permissions-finish",
-          "testid": "permissions-finish",
-          "a11y": "anton-cu.permissions-onboarding.permissions-finish"
-        },
-        {
-          "id": "permissions-onboarding.settings-accessibility-toggle",
-          "testid": "settings-accessibility-toggle",
-          "a11y": "anton-cu.permissions-onboarding.settings-accessibility-toggle"
+          "id": "permissions-onboarding.onboarding-permission-screen-recording",
+          "testid": "onboarding-permission-screen-recording",
+          "a11y": "anton-cu.permissions-onboarding.onboarding-permission-screen-recording",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Needs action",
+          "states": [
+            "Granted",
+            "Missing",
+            "Needs action"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.screen-recording"
         },
         {
           "id": "permissions-onboarding.onboarding-permission-full-disk-access",
           "testid": "onboarding-permission-full-disk-access",
-          "a11y": "anton-cu.permissions-onboarding.onboarding-permission-full-disk-access"
+          "a11y": "anton-cu.permissions-onboarding.onboarding-permission-full-disk-access",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Optional",
+          "states": [
+            "Granted",
+            "Missing",
+            "Needs action",
+            "Optional"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.full-disk-access"
+        },
+        {
+          "id": "permissions-onboarding.settings-accessibility-toggle",
+          "testid": "settings-accessibility-toggle",
+          "a11y": "anton-cu.permissions-onboarding.settings-accessibility-toggle",
+          "role": "button",
+          "kind": "row",
+          "owner": "host",
+          "origin": "structure",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:system-settings",
+          "copyKey": "onboarding.settings-toggle"
+        },
+        {
+          "id": "permissions-onboarding.permissions-turned-on",
+          "testid": "permissions-turned-on",
+          "a11y": "anton-cu.permissions-onboarding.permissions-turned-on",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checked"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "step-idle",
+          "action": "permissions.ensure",
+          "copyKey": "onboarding.turned-on"
+        },
+        {
+          "id": "permissions-onboarding.permissions-finish",
+          "testid": "permissions-finish",
+          "a11y": "anton-cu.permissions-onboarding.permissions-finish",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "checked",
+            "applied"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "step-checked",
+          "action": "permissions.finish",
+          "copyKey": "onboarding.finish"
         }
       ]
     },
     {
+      "number": "04",
       "route": "04-browser-bridge",
       "title": "Browser bridge",
+      "surface": "route",
+      "origin": "structure",
       "controls": [
         {
           "id": "browser-bridge.browser-bridge",
           "testid": "browser-bridge",
-          "a11y": "anton-cu.browser-bridge.browser-bridge"
+          "a11y": "anton-cu.browser-bridge.browser-bridge",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "not-installed",
+            "verifying",
+            "connected",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.title"
         },
         {
           "id": "browser-bridge.bridge-state-not-installed",
           "testid": "bridge-state-not-installed",
-          "a11y": "anton-cu.browser-bridge.bridge-state-not-installed"
+          "a11y": "anton-cu.browser-bridge.bridge-state-not-installed",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "active",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:not-installed",
+          "copyKey": "browser-bridge.state.not-installed"
         },
         {
           "id": "browser-bridge.bridge-state-verifying",
           "testid": "bridge-state-verifying",
-          "a11y": "anton-cu.browser-bridge.bridge-state-verifying"
+          "a11y": "anton-cu.browser-bridge.bridge-state-verifying",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:verifying",
+          "copyKey": "browser-bridge.state.verifying"
         },
         {
           "id": "browser-bridge.bridge-state-connected",
           "testid": "bridge-state-connected",
-          "a11y": "anton-cu.browser-bridge.bridge-state-connected"
+          "a11y": "anton-cu.browser-bridge.bridge-state-connected",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:connected",
+          "copyKey": "browser-bridge.state.connected"
         },
         {
           "id": "browser-bridge.bridge-state-failed",
           "testid": "bridge-state-failed",
-          "a11y": "anton-cu.browser-bridge.bridge-state-failed"
+          "a11y": "anton-cu.browser-bridge.bridge-state-failed",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:failed",
+          "copyKey": "browser-bridge.state.failed"
         },
         {
           "id": "browser-bridge.choose-chrome",
           "testid": "choose-chrome",
-          "a11y": "anton-cu.browser-bridge.choose-chrome"
+          "a11y": "anton-cu.browser-bridge.choose-chrome",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "selected",
+            "unselected"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "state-not-installed",
+          "action": "none",
+          "copyKey": "browser-bridge.choose-chrome"
         },
         {
           "id": "browser-bridge.choose-edge",
           "testid": "choose-edge",
-          "a11y": "anton-cu.browser-bridge.choose-edge"
+          "a11y": "anton-cu.browser-bridge.choose-edge",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "selected",
+            "unselected"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "state-not-installed",
+          "action": "none",
+          "copyKey": "browser-bridge.choose-edge"
         },
         {
           "id": "browser-bridge.install-extension",
           "testid": "install-extension",
-          "a11y": "anton-cu.browser-bridge.install-extension"
+          "a11y": "anton-cu.browser-bridge.install-extension",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-not-installed",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.install"
         },
         {
           "id": "browser-bridge.safari-support",
           "testid": "safari-support",
-          "a11y": "anton-cu.browser-bridge.safari-support"
+          "a11y": "anton-cu.browser-bridge.safari-support",
+          "role": "status",
+          "kind": "card",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.safari-support"
         },
         {
           "id": "browser-bridge.safari-setup-steps",
           "testid": "safari-setup-steps",
-          "a11y": "anton-cu.browser-bridge.safari-setup-steps"
+          "a11y": "anton-cu.browser-bridge.safari-setup-steps",
+          "role": "list",
+          "kind": "list",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.safari-steps"
         },
         {
           "id": "browser-bridge.copy-safari-setup",
           "testid": "copy-safari-setup",
-          "a11y": "anton-cu.browser-bridge.copy-safari-setup"
+          "a11y": "anton-cu.browser-bridge.copy-safari-setup",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:safari-setup",
+          "copyKey": "browser-bridge.copy-safari"
         },
         {
           "id": "browser-bridge.continue-verification",
           "testid": "continue-verification",
-          "a11y": "anton-cu.browser-bridge.continue-verification"
+          "a11y": "anton-cu.browser-bridge.continue-verification",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-verifying",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.continue"
         },
         {
           "id": "browser-bridge.pin-extension",
           "testid": "pin-extension",
-          "a11y": "anton-cu.browser-bridge.pin-extension"
+          "a11y": "anton-cu.browser-bridge.pin-extension",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-connected",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.pin"
         },
         {
           "id": "browser-bridge.reinstall-extension",
           "testid": "reinstall-extension",
-          "a11y": "anton-cu.browser-bridge.reinstall-extension"
+          "a11y": "anton-cu.browser-bridge.reinstall-extension",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-failed",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.reinstall"
         },
         {
           "id": "browser-bridge.retry-connection",
           "testid": "retry-connection",
-          "a11y": "anton-cu.browser-bridge.retry-connection"
+          "a11y": "anton-cu.browser-bridge.retry-connection",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-failed",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.retry"
         },
         {
           "id": "browser-bridge.open-advanced-settings",
           "testid": "open-advanced-settings",
-          "a11y": "anton-cu.browser-bridge.open-advanced-settings"
+          "a11y": "anton-cu.browser-bridge.open-advanced-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-connected",
+          "enabledWhen": "display-only",
+          "action": "none",
+          "copyKey": "browser-bridge.advanced"
         },
         {
           "id": "browser-bridge.local-service-address",
           "testid": "local-service-address",
-          "a11y": "anton-cu.browser-bridge.local-service-address"
+          "a11y": "anton-cu.browser-bridge.local-service-address",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Not available in this build",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.address"
+        },
+        {
+          "id": "browser-bridge.security-line",
+          "testid": "security-line",
+          "a11y": "anton-cu.browser-bridge.security-line",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No browser bridge is built in this release.",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.security-line"
+        },
+        {
+          "id": "browser-bridge.check-updates",
+          "testid": "check-updates",
+          "a11y": "anton-cu.browser-bridge.check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "up-to-date",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "update-not-applying",
+          "action": "update.check",
+          "copyKey": "browser-bridge.check-updates"
         }
       ]
     },
     {
+      "number": "05",
       "route": "05-agent-connections",
       "title": "Agent connections",
+      "surface": "route",
+      "origin": "structure",
       "controls": [
         {
           "id": "agent-connections.agent-connections",
           "testid": "agent-connections",
-          "a11y": "anton-cu.agent-connections.agent-connections"
+          "a11y": "anton-cu.agent-connections.agent-connections",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.title"
         },
         {
           "id": "agent-connections.agents-detected",
           "testid": "agents-detected",
-          "a11y": "anton-cu.agent-connections.agents-detected"
+          "a11y": "anton-cu.agent-connections.agents-detected",
+          "role": "status",
+          "kind": "group",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "detected",
+            "none"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.detected"
         },
         {
           "id": "agent-connections.agents-none",
           "testid": "agents-none",
-          "a11y": "anton-cu.agent-connections.agents-none"
+          "a11y": "anton-cu.agent-connections.agents-none",
+          "role": "status",
+          "kind": "group",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "detected",
+            "none"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.none"
         },
         {
           "id": "agent-connections.agent-claude",
           "testid": "agent-claude",
-          "a11y": "anton-cu.agent-connections.agent-claude"
+          "a11y": "anton-cu.agent-connections.agent-claude",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-claude"
         },
         {
           "id": "agent-connections.agent-codex",
           "testid": "agent-codex",
-          "a11y": "anton-cu.agent-connections.agent-codex"
+          "a11y": "anton-cu.agent-connections.agent-codex",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-codex"
         },
         {
           "id": "agent-connections.agent-gemini",
           "testid": "agent-gemini",
-          "a11y": "anton-cu.agent-connections.agent-gemini"
+          "a11y": "anton-cu.agent-connections.agent-gemini",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-gemini"
         },
         {
           "id": "agent-connections.agent-kimi",
           "testid": "agent-kimi",
-          "a11y": "anton-cu.agent-connections.agent-kimi"
+          "a11y": "anton-cu.agent-connections.agent-kimi",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "enabled",
+            "installed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-kimi"
         },
         {
           "id": "agent-connections.agent-other",
           "testid": "agent-other",
-          "a11y": "anton-cu.agent-connections.agent-other"
+          "a11y": "anton-cu.agent-connections.agent-other",
+          "role": "row",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "installed",
+            "not-detected"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "agents.agent-other"
         },
         {
           "id": "agent-connections.toggle-agent-claude",
           "testid": "toggle-agent-claude",
-          "a11y": "anton-cu.agent-connections.toggle-agent-claude"
+          "a11y": "anton-cu.agent-connections.toggle-agent-claude",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:claude",
+          "copyKey": "agents.toggle-claude"
         },
         {
           "id": "agent-connections.toggle-agent-codex",
           "testid": "toggle-agent-codex",
-          "a11y": "anton-cu.agent-connections.toggle-agent-codex"
+          "a11y": "anton-cu.agent-connections.toggle-agent-codex",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:codex",
+          "copyKey": "agents.toggle-codex"
         },
         {
           "id": "agent-connections.toggle-agent-gemini",
           "testid": "toggle-agent-gemini",
-          "a11y": "anton-cu.agent-connections.toggle-agent-gemini"
+          "a11y": "anton-cu.agent-connections.toggle-agent-gemini",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:gemini",
+          "copyKey": "agents.toggle-gemini"
         },
         {
           "id": "agent-connections.toggle-agent-kimi",
           "testid": "toggle-agent-kimi",
-          "a11y": "anton-cu.agent-connections.toggle-agent-kimi"
+          "a11y": "anton-cu.agent-connections.toggle-agent-kimi",
+          "role": "button",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "port",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:kimi",
+          "copyKey": "agents.toggle-kimi"
         },
         {
           "id": "agent-connections.rescan-agents",
           "testid": "rescan-agents",
-          "a11y": "anton-cu.agent-connections.rescan-agents"
+          "a11y": "anton-cu.agent-connections.rescan-agents",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "view-none",
+          "enabledWhen": null,
+          "action": "rescan",
+          "copyKey": "agents.rescan"
         },
         {
           "id": "agent-connections.copy-mcp-command",
           "testid": "copy-mcp-command",
-          "a11y": "anton-cu.agent-connections.copy-mcp-command"
+          "a11y": "anton-cu.agent-connections.copy-mcp-command",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:mcp-command",
+          "copyKey": "agents.copy-command"
         },
         {
           "id": "agent-connections.copy-mcp-json",
           "testid": "copy-mcp-json",
-          "a11y": "anton-cu.agent-connections.copy-mcp-json"
+          "a11y": "anton-cu.agent-connections.copy-mcp-json",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:mcp-json",
+          "copyKey": "agents.copy-json"
+        },
+        {
+          "id": "agent-connections.check-updates",
+          "testid": "check-updates",
+          "a11y": "anton-cu.agent-connections.check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "up-to-date",
+            "failed"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "update-not-applying",
+          "action": "update.check",
+          "copyKey": "agents.check-updates"
         }
       ]
     },
     {
+      "number": "06",
       "route": "06-recording-hud",
       "title": "Recording HUD",
+      "surface": "hud",
+      "origin": "structure",
       "controls": [
         {
           "id": "recording-hud.recording-hud",
           "testid": "recording-hud",
-          "a11y": "anton-cu.recording-hud.recording-hud"
+          "a11y": "anton-cu.recording-hud.recording-hud",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "recording",
+            "discard-confirm"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "recording.hud"
         },
         {
           "id": "recording-hud.hud-grip",
           "testid": "hud-grip",
-          "a11y": "anton-cu.recording-hud.hud-grip"
+          "a11y": "anton-cu.recording-hud.hud-grip",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "drag",
+          "copyKey": "recording.grip"
         },
         {
           "id": "recording-hud.recording-timer",
           "testid": "recording-timer",
-          "a11y": "anton-cu.recording-hud.recording-timer"
+          "a11y": "anton-cu.recording-hud.recording-timer",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "00:00",
+          "states": [
+            "running",
+            "stopped"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "recording.timer"
         },
         {
           "id": "recording-hud.stop-recording",
           "testid": "stop-recording",
-          "a11y": "anton-cu.recording-hud.stop-recording"
+          "a11y": "anton-cu.recording-hud.stop-recording",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "recording.stop",
+          "copyKey": "recording.stop"
         },
         {
           "id": "recording-hud.discard-recording",
           "testid": "discard-recording",
-          "a11y": "anton-cu.recording-hud.discard-recording"
+          "a11y": "anton-cu.recording-hud.discard-recording",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "recording.discard",
+          "copyKey": "recording.discard"
         },
         {
           "id": "recording-hud.cancel-discard",
           "testid": "cancel-discard",
-          "a11y": "anton-cu.recording-hud.cancel-discard"
+          "a11y": "anton-cu.recording-hud.cancel-discard",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "confirm-open",
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "recording.cancel-discard"
         },
         {
           "id": "recording-hud.confirm-discard",
           "testid": "confirm-discard",
-          "a11y": "anton-cu.recording-hud.confirm-discard"
+          "a11y": "anton-cu.recording-hud.confirm-discard",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "confirm-open",
+          "enabledWhen": null,
+          "action": "recording.discard.confirm",
+          "copyKey": "recording.confirm-discard"
         }
       ]
     },
     {
+      "number": "07",
       "route": "07-operation-preview",
       "title": "Operation preview",
+      "surface": "preview",
+      "origin": "structure",
       "controls": [
         {
           "id": "operation-preview.preview-window",
           "testid": "preview-window",
-          "a11y": "anton-cu.operation-preview.preview-window"
+          "a11y": "anton-cu.operation-preview.preview-window",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "waiting",
+            "live",
+            "unavailable"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "preview.window"
         },
         {
           "id": "operation-preview.preview-close",
           "testid": "preview-close",
-          "a11y": "anton-cu.operation-preview.preview-close"
+          "a11y": "anton-cu.operation-preview.preview-close",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "preview.close"
         },
         {
           "id": "operation-preview.preview-state-waiting",
           "testid": "preview-state-waiting",
-          "a11y": "anton-cu.operation-preview.preview-state-waiting"
+          "a11y": "anton-cu.operation-preview.preview-state-waiting",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "active",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:waiting",
+          "copyKey": "preview.state.waiting"
         },
         {
           "id": "operation-preview.preview-state-live",
           "testid": "preview-state-live",
-          "a11y": "anton-cu.operation-preview.preview-state-live"
+          "a11y": "anton-cu.operation-preview.preview-state-live",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:live",
+          "copyKey": "preview.state.live"
         },
         {
           "id": "operation-preview.preview-state-unavailable",
           "testid": "preview-state-unavailable",
-          "a11y": "anton-cu.operation-preview.preview-state-unavailable"
+          "a11y": "anton-cu.operation-preview.preview-state-unavailable",
+          "role": "status",
+          "kind": "segment",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "inactive",
+          "states": [
+            "active",
+            "inactive"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "state:unavailable",
+          "copyKey": "preview.state.unavailable"
         },
         {
           "id": "operation-preview.preview-retry",
           "testid": "preview-retry",
-          "a11y": "anton-cu.operation-preview.preview-retry"
+          "a11y": "anton-cu.operation-preview.preview-retry",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "state-unavailable",
+          "enabledWhen": null,
+          "action": "preview.get",
+          "copyKey": "preview.retry"
         },
         {
           "id": "operation-preview.preview-retry-paused",
           "testid": "preview-retry-paused",
-          "a11y": "anton-cu.operation-preview.preview-retry-paused"
+          "a11y": "anton-cu.operation-preview.preview-retry-paused",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "paused-visible",
+          "enabledWhen": null,
+          "action": "preview.get",
+          "copyKey": "preview.retry-paused"
+        },
+        {
+          "id": "operation-preview.preview-paused",
+          "testid": "preview-paused",
+          "a11y": "anton-cu.operation-preview.preview-paused",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [
+            "visible",
+            "hidden"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "preview.paused"
         }
       ]
     },
     {
+      "number": "08",
       "route": "08-settings-updates",
       "title": "Settings & updates",
+      "surface": "route",
+      "origin": "proposal",
       "controls": [
         {
           "id": "settings-updates.settings-updates",
           "testid": "settings-updates",
-          "a11y": "anton-cu.settings-updates.settings-updates"
+          "a11y": "anton-cu.settings-updates.settings-updates",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.title"
         },
         {
           "id": "settings-updates.toggle-launch-at-login",
           "testid": "toggle-launch-at-login",
-          "a11y": "anton-cu.settings-updates.toggle-launch-at-login"
+          "a11y": "anton-cu.settings-updates.toggle-launch-at-login",
+          "role": "switch",
+          "kind": "switch",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": true,
+          "states": [
+            "on",
+            "off"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "settings.set",
+          "copyKey": "settings.launch-at-login"
         },
         {
           "id": "settings-updates.choose-menu-bar-icon",
           "testid": "choose-menu-bar-icon",
-          "a11y": "anton-cu.settings-updates.choose-menu-bar-icon"
+          "a11y": "anton-cu.settings-updates.choose-menu-bar-icon",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "shield",
+          "states": [
+            "a-mark",
+            "shield",
+            "grid"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "settings.set",
+          "copyKey": "settings.menu-bar-icon"
         },
         {
           "id": "settings-updates.settings-check-updates",
           "testid": "settings-check-updates",
-          "a11y": "anton-cu.settings-updates.settings-check-updates"
+          "a11y": "anton-cu.settings-updates.settings-check-updates",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [
+            "idle",
+            "checking",
+            "available",
+            "verifying",
+            "applying",
+            "failed",
+            "up-to-date"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": "activity-idle",
+          "action": "update.check",
+          "copyKey": "settings.check-updates"
         },
         {
           "id": "settings-updates.update-state",
           "testid": "update-state",
-          "a11y": "anton-cu.settings-updates.update-state"
+          "a11y": "anton-cu.settings-updates.update-state",
+          "role": "status",
+          "kind": "badge",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Up to date",
+          "states": [
+            "checking",
+            "available",
+            "verifying",
+            "applying",
+            "failed",
+            "up-to-date"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.update-state"
         },
         {
           "id": "settings-updates.privacy-telemetry",
           "testid": "privacy-telemetry",
-          "a11y": "anton-cu.settings-updates.privacy-telemetry"
+          "a11y": "anton-cu.settings-updates.privacy-telemetry",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "None, by design",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.privacy-telemetry"
         },
         {
           "id": "settings-updates.privacy-cloud",
           "testid": "privacy-cloud",
-          "a11y": "anton-cu.settings-updates.privacy-cloud"
+          "a11y": "anton-cu.settings-updates.privacy-cloud",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "None",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.privacy-cloud"
         },
         {
           "id": "settings-updates.privacy-loopback",
           "testid": "privacy-loopback",
-          "a11y": "anton-cu.settings-updates.privacy-loopback"
+          "a11y": "anton-cu.settings-updates.privacy-loopback",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Loopback only",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.privacy-loopback"
+        },
+        {
+          "id": "settings-updates.provenance-row",
+          "testid": "provenance-row",
+          "a11y": "anton-cu.settings-updates.provenance-row",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Provenance: original 0.7.6 study",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "settings.provenance"
+        },
+        {
+          "id": "settings-updates.open-security",
+          "testid": "open-security",
+          "a11y": "anton-cu.settings-updates.open-security",
+          "role": "link",
+          "kind": "link",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "nav:security",
+          "copyKey": "settings.open-security"
         }
       ]
     },
     {
+      "number": "09",
       "route": "09-security-local-only",
       "title": "Security & privacy",
+      "surface": "route",
+      "origin": "proposal",
       "controls": [
         {
           "id": "security-local-only.security-local-only",
           "testid": "security-local-only",
-          "a11y": "anton-cu.security-local-only.security-local-only"
+          "a11y": "anton-cu.security-local-only.security-local-only",
+          "role": "group",
+          "kind": "panel",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.title"
         },
         {
           "id": "security-local-only.security-row-telemetry",
           "testid": "security-row-telemetry",
-          "a11y": "anton-cu.security-local-only.security-row-telemetry"
+          "a11y": "anton-cu.security-local-only.security-row-telemetry",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No telemetry",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.telemetry"
         },
         {
           "id": "security-local-only.security-row-cloud",
           "testid": "security-row-cloud",
-          "a11y": "anton-cu.security-local-only.security-row-cloud"
+          "a11y": "anton-cu.security-local-only.security-row-cloud",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No cloud services",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.cloud"
         },
         {
           "id": "security-local-only.security-row-loopback",
           "testid": "security-row-loopback",
-          "a11y": "anton-cu.security-local-only.security-row-loopback"
+          "a11y": "anton-cu.security-local-only.security-row-loopback",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Loopback only",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.loopback"
         },
         {
           "id": "security-local-only.security-row-remote",
           "testid": "security-row-remote",
-          "a11y": "anton-cu.security-local-only.security-row-remote"
+          "a11y": "anton-cu.security-local-only.security-row-remote",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No remote clients",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.remote"
         },
         {
           "id": "security-local-only.security-row-recording",
           "testid": "security-row-recording",
-          "a11y": "anton-cu.security-local-only.security-row-recording"
+          "a11y": "anton-cu.security-local-only.security-row-recording",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Opt-in, local only",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.recording"
         },
         {
           "id": "security-local-only.permission-accessibility",
           "testid": "permission-accessibility",
-          "a11y": "anton-cu.security-local-only.permission-accessibility"
+          "a11y": "anton-cu.security-local-only.permission-accessibility",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.permission-accessibility"
         },
         {
           "id": "security-local-only.permission-screen-recording",
           "testid": "permission-screen-recording",
-          "a11y": "anton-cu.security-local-only.permission-screen-recording"
+          "a11y": "anton-cu.security-local-only.permission-screen-recording",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Missing",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.permission-screen-recording"
         },
         {
           "id": "security-local-only.permission-input-monitoring",
           "testid": "permission-input-monitoring",
-          "a11y": "anton-cu.security-local-only.permission-input-monitoring"
+          "a11y": "anton-cu.security-local-only.permission-input-monitoring",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Not required",
+          "states": [
+            "Not required",
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.permission-input-monitoring"
         },
         {
           "id": "security-local-only.permission-full-disk-access",
           "testid": "permission-full-disk-access",
-          "a11y": "anton-cu.security-local-only.permission-full-disk-access"
+          "a11y": "anton-cu.security-local-only.permission-full-disk-access",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Needs action",
+          "states": [
+            "Granted",
+            "Missing",
+            "Needs action"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.permission-full-disk-access"
         },
         {
           "id": "security-local-only.bridge-loopback",
           "testid": "bridge-loopback",
-          "a11y": "anton-cu.security-local-only.bridge-loopback"
+          "a11y": "anton-cu.security-local-only.bridge-loopback",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Loopback only",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.bridge-loopback"
         },
         {
           "id": "security-local-only.bridge-token",
           "testid": "bridge-token",
-          "a11y": "anton-cu.security-local-only.bridge-token"
+          "a11y": "anton-cu.security-local-only.bridge-token",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "Per-install token",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.bridge-token"
         },
         {
           "id": "security-local-only.bridge-cloud",
           "testid": "bridge-cloud",
-          "a11y": "anton-cu.security-local-only.bridge-cloud"
+          "a11y": "anton-cu.security-local-only.bridge-cloud",
+          "role": "status",
+          "kind": "status-row",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "No cloud side panel",
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "security.bridge-cloud"
         }
       ]
+    }
+  ],
+  "chrome": [
+    {
+      "id": "chrome.menu-bar",
+      "owner": "host",
+      "note": "Mockup/gallery menu bar only; the shell uses the real macOS menu bar. No dropdown."
+    },
+    {
+      "id": "chrome.panel-back",
+      "owner": "host",
+      "note": "Shared back affordance on pushed routes; one shell implementation."
+    },
+    {
+      "id": "chrome.toggle-theme",
+      "owner": "host",
+      "note": "Gallery review-bar control; never exists in the shell."
+    },
+    {
+      "id": "chrome.status-item",
+      "owner": "host",
+      "note": "NSStatusItem; click toggles the panel. Outside the per-screen registry."
+    },
+    {
+      "id": "chrome.recording-start",
+      "owner": "host",
+      "note": "Consented MCP request or host action starts a session; no panel control."
+    },
+    {
+      "id": "chrome.hud-host",
+      "owner": "host",
+      "note": "Floating HUD hosting; not a route."
+    },
+    {
+      "id": "chrome.preview-host",
+      "owner": "host",
+      "note": "Floating preview stack hosting; not a route."
     }
   ]
 }

@@ -21,7 +21,7 @@ exit=0
 
 $ openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
     -keyout /tmp/.../key.pem -out /tmp/.../cert.pem \
-    -subj "/CN=Anton-cu Spike Self-Signed" \
+    -subj "/CN=Anton-CU Spike Self-Signed" \
     -addext "basicConstraints=critical,CA:false" \
     -addext "keyUsage=critical,digitalSignature" \
     -addext "extendedKeyUsage=critical,codeSigning"
@@ -48,7 +48,7 @@ $ security find-identity -p codesigning /tmp/.../spike.keychain-db
 
 Policy: Code Signing
   Matching identities
-  1) DA2B9098A97049876DA89AE1DC4160BA857EB139 "Anton-cu Spike Self-Signed" (CSSMERR_TP_NOT_TRUSTED)
+  1) DA2B9098A97049876DA89AE1DC4160BA857EB139 "Anton-CU Spike Self-Signed" (CSSMERR_TP_NOT_TRUSTED)
      1 identities found
 
   Valid identities only

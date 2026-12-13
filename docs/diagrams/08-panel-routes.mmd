@@ -13,19 +13,18 @@ stateDiagram-v2
 
   [*] --> Idle
   Idle --> Dashboard: status item click
-  Dashboard --> ComputerApps: open Computer apps
-  Dashboard --> Browser: open Browser bridge
+  Dashboard --> ComputerApps: chevron opens Computer apps
+  Dashboard --> Browser: chevron opens Browser bridge
   Dashboard --> Agents: open Agent connections
   Dashboard --> Settings: open settings
-  Dashboard --> Security: open security
-  Dashboard --> Onboarding: permissions required
-  ComputerApps --> Onboarding: grant permissions
-  Onboarding --> ComputerApps: finish and apply
+  Dashboard --> Onboarding: grant-permissions or first run
+  Onboarding --> Dashboard: finish and apply
   Onboarding --> Dashboard: cancel
   ComputerApps --> Dashboard: back
   Browser --> Dashboard: back
   Agents --> Dashboard: back
   Settings --> Dashboard: back
+  Settings --> Security: chevron opens Security
   Security --> Dashboard: back
   Dashboard --> Idle: status item click
   Idle --> Hud: recording starts
@@ -36,4 +35,5 @@ stateDiagram-v2
   note right of Idle
     HUD and preview are floating surfaces, not route stack entries.
     Onboarding is a floating card returned from, not a back destination.
+    A switch row is a reading surface: the chevron, never the row, is the route entry.
   end note

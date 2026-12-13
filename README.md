@@ -53,11 +53,11 @@ Reverse engineering of the original binary is complete (see [`STATUS.md`](STATUS
 
 ## Documents
 
-- [`docs/ANTON-CU-DESIGN-AND-FLOW.md`](docs/ANTON-CU-DESIGN-AND-FLOW.md) — the Anton-cu design:
+- [`docs/ANTON-CU-DESIGN-AND-FLOW.md`](docs/ANTON-CU-DESIGN-AND-FLOW.md) — the Anton-CU design:
   local-only macOS control, control surfaces, tool pipeline, observation/input/screenshots,
   opt-in recording, the `Browser bridge` route (presentation only; bridge functionality excluded,
   RD-10), and the user-initiated update path.
-- [`mockups/README.md`](mockups/README.md) — React + TypeScript UI mockups for the Anton-cu
+- [`mockups/README.md`](mockups/README.md) — React + TypeScript UI mockups for the Anton-CU
   panel, onboarding, `Browser bridge` route, recording HUD, preview, settings, and security
   posture.
 - [`telemetry/DATA-SENT.md`](telemetry/DATA-SENT.md) — what the original sent, how, and how it
@@ -66,9 +66,9 @@ Reverse engineering of the original binary is complete (see [`STATUS.md`](STATUS
 - [`telemetry/pdg/`](telemetry/pdg/) — decompiled telemetry sender pseudocode.
 - [`docs/KIMI-WEBBRIDGE-EXTENSION.md`](docs/KIMI-WEBBRIDGE-EXTENSION.md) — the original
   Kimi/WebBridge browser extension: install flow, permissions, tools, daemon, and its telemetry
-  (original Kimi system only; the bridge is excluded from Anton-cu, RD-10). Safari is enabled
+  (original Kimi system only; the bridge is excluded from Anton-CU, RD-10). Safari is enabled
   through Apple's Safari MCP server (`safaridriver --mcp`, Safari 27+) and is not wrapped by
-  Anton-cu; the Dashboard's **Use Safari MCP** toggle pre-configures the four detected agents
+  Anton-CU; the Dashboard's **Use Safari MCP** toggle pre-configures the four detected agents
   (Claude Code, Codex, Gemini, Kimi Code) and performs the Safari automation write itself, under
   Full Disk Access (RD-15, RD-16). The Dashboard also reports the **Safari automation** state from a
   user-initiated `safaridriver` probe, and asks the user to restart Safari after the write.
@@ -91,6 +91,9 @@ The plan deliverables — the specification this port is executed from:
   pipeline, and rollback.
 - [`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md) — epics, phases, tasks (`RTnn`), and milestones.
 - [`docs/UI-CONTRACT.md`](docs/UI-CONTRACT.md) — routes, states, and the frozen UI test ids.
+- [`docs/ui/README.md`](docs/ui/README.md) — the Mac-app UI build contract: the 119-control
+  inventory, data map, design system, behaviour, copy deck, geometry, localisation, and gap register,
+  all derived from [`mockups/src/screens/control-spec.json`](mockups/src/screens/control-spec.json).
 - [`docs/source-inventory.md`](docs/source-inventory.md) — the reverse-engineering inventory the
   design cites.
 - [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) — the review findings and their dispositions.
@@ -99,6 +102,8 @@ The plan deliverables — the specification this port is executed from:
 - [`docs/runbooks/safari-automation.md`](docs/runbooks/safari-automation.md) — the verified Safari
   remote-automation recipe (write `AllowRemoteAutomation`, quit and reopen Safari, probe) and the
   `scripts/enable-safari-mcp.sh` helper, including its Kimi Code `mcp.json` option.
+- [`docs/runbooks/mockups-to-mac-app.md`](docs/runbooks/mockups-to-mac-app.md) — the mockups →
+  signed Mac app runbook (XcodeGen, Rust service, signing/TCC, snapshots, conformance).
 - [`docs/spikes/`](docs/spikes/) — the Phase-0 capability probes and their evidence.
 - [`docs/epic-task-sheets/`](docs/epic-task-sheets/) — one execution-ready sheet per epic.
 - [`docs/execution-prompts/`](docs/execution-prompts/) — the paired agent prompt for each sheet.
@@ -106,7 +111,7 @@ The plan deliverables — the specification this port is executed from:
 ## Repository layout
 
 ```
-docs/        Anton-cu design, original-system analysis, REA findings, runbooks
+docs/        Anton-CU design, original-system analysis, REA findings, runbooks
 mockups/     React + TypeScript UI mockups and review screenshots
 telemetry/   telemetry finding — summary, protocol, sender evidence
 artifacts/   protocol schema, tool schema, key-function address map

@@ -4,7 +4,7 @@
 
 # RE4 — Input plane (Phase 4) execution prompt
 
-You are executing **RE4 — Input plane** for Anton-cu, a local-only macOS desktop-control service
+You are executing **RE4 — Input plane** for Anton-CU, a local-only macOS desktop-control service
 ported from KimiCU 0.7.6. RE4 owns the input plane: the pid-scoped delivery substrate, the shared
 preflight, the editor-write safety ladder, the ten input tools, context-menu recovery and burst
 context. It exists so an agent can act on the desktop safely: a bound `click` and a bound `type_text`

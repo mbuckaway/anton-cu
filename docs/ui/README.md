@@ -1,0 +1,110 @@
+# Anton-CU Mac app UI
+
+This directory is the build contract for the **macOS SwiftUI shell**. It turns the nine React
+mockups in [`../mockups`](../../mockups) into a specification an engineer or an agent can implement
+without guessing: every control, role, state, string, geometry value, focus rule, VoiceOver label,
+token, icon, motion behaviour and localisation key.
+
+The product is **Anton-CU**, a local-only desktop-control app for macOS. A Rust service owns the
+desktop capability and state; the SwiftUI shell is a thin client that renders the service over a
+Unix-domain socket. There is **no telemetry, no cloud service, no remote listener and no background
+network call**. The only network egress is a user-initiated download of a published GitHub Release,
+verified before use.
+
+Windows and Linux shells are future work. Every document keeps the portable seam explicit so those
+shells can reuse the ids, copy keys, state machines and protocol; only the menu/window/TCC adapter
+changes. [`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md) is that seam row by row: what ports verbatim
+and what a new shell rebuilds against its own platform API.
+
+## Authority order
+
+When two documents disagree, the higher item wins:
+
+1. [`../ARCHITECTURE.md`](../ARCHITECTURE.md) — the RD register (RD-1, RD-3, RD-7, RD-10, RD-15, RD-16 in particular).
+2. [`../DESIGN.md`](../DESIGN.md) — the frozen wire/admin contract and the design decisions (Q7, Q11, Q12).
+3. [`../REQUIREMENTS.md`](../REQUIREMENTS.md) — R-80…R-94 and R-116…R-121.
+4. [`../UI-CONTRACT.md`](../UI-CONTRACT.md) and the generated
+   [`../ui-control-registry.json`](../ui-control-registry.json).
+5. This directory's narrative documents.
+6. [`../../mockups`](../../mockups) — the visual source; copy and interactions there are illustrative.
+
+Do not fork the control list. The single source of truth is
+[`../../mockups/src/screens/control-spec.json`](../../mockups/src/screens/control-spec.json); the
+generated [`UI-INVENTORY.md`](UI-INVENTORY.md) and the JSON both come from it. Edit the spec, then run
+`node scripts/gen-ui-registry.mjs --write`.
+
+## Document map
+
+| Document | Answers |
+|---|---|
+| [`UI-INVENTORY.md`](UI-INVENTORY.md) | What every screen and control is: id, role, kind, owner, origin, default, states, visibility, enablement, action, copy key. **Generated.** |
+| [`UI-DATA-MAP.md`](UI-DATA-MAP.md) | Which service op feeds each control, what the shell stores, what it must never write, and how typed errors become copy. |
+| [`UI-DESIGN-SYSTEM.md`](UI-DESIGN-SYSTEM.md) | Colour, typography, spacing, radii, materials, the 34-icon SF Symbols map, and motion. |
+| [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) | Focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints, and announcements. |
+| [`UI-COPY-DECK.md`](UI-COPY-DECK.md) | Every user-visible string with a stable key, context and plural rules. |
+| [`UI-GEOMETRY.md`](UI-GEOMETRY.md) | Measured panel/HUD/preview/card geometry, per-route height and scroll policy, display clamping. |
+| [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | String Catalog layout, key rules, plurals, XLIFF export/import, English-only posture. |
+| [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md) | The 13 previously unfrozen points, their decisions, and the residual open items. |
+| [`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md) | The portable seam row by row: what a Windows/Linux shell copies verbatim (ids, copy keys, state tokens, action verbs, admin ops, error codes, tokens) and what only the macOS shell implements. |
+| [`../runbooks/mockups-to-mac-app.md`](../runbooks/mockups-to-mac-app.md) | The process for taking a frozen mockup set to a signed Mac app. |
+
+## Naming rules
+
+| Form | Use | Never change |
+|---|---|---|
+| **Anton-CU** | Product display name in prose, panel heading, About, docs. | — |
+| `anton-cu` | Repo, binary, protocol (`ANTON-CU-UDS-1`), environment prefix (`ANTON_CU_*`). | yes |
+| `AntonCU` | Bundle name, state directory, launch-agent component (`apps/AntonCU`, `AntonCU.app`). | yes |
+| `anton-cu.<screen>.<testid>` | Swift accessibility identifier and snapshot id. | yes |
+| `Kimi Code` | A detected third-party agent label only. | — |
+| `KimiCU`, `kimi-cu`, `ai.kimi.cu` | Historical provenance in the reverse-engineering docs only. | yes |
+
+Identifiers are ASCII, lowercase, hyphen-separated and locale-independent. Never translate an
+identifier, and never derive a copy key from one.
+
+## Security posture (non-negotiable)
+
+These are requirements, not slogans. A UI change that violates one is rejected.
+
+1. **Local only.** No analytics, crash reporting, event upload or "usage improvement" channel. Nothing
+   about the user, machine, apps, screen or agent actions leaves the Mac.
+2. **Loopback only.** The service binds a Unix-domain socket. There is no TCP listener, no LAN mode,
+   no wildcard bind, no relay and no remote client. The shell never opens a listener.
+3. **No cloud dependency.** No account, vendor service, hosted state or remote configuration. The app
+   works with the network disconnected.
+4. **One egress.** A user-initiated download of published GitHub Release assets for install or
+   update. It carries no user data and is verified before use.
+5. **Recording is opt-in, visible and local.** Capture never starts silently; the HUD is visible; the
+   user can stop it; files stay on the machine.
+6. **The shell is presentation only.** No tool logic, no observation parsing, no permission decision,
+   no direct write to the service state directory, no second protocol.
+7. **Access beyond the local system is forbidden.** A feature that cannot be built inside the local
+   trust boundary is not built.
+
+The security route (09) is a read-only posture view. It must never grow a control that mutates
+permissions or opens a network path.
+
+## How the contract is gated
+
+```sh
+node scripts/gen-ui-registry.mjs --check     # spec ↔ JSON ↔ inventory, plus copy-key coverage
+bash scripts/check-docs.sh                   # links, registry, id integrity, naming scan
+cd mockups && npm run typecheck && npm run build
+bash scripts/capture-mockups.sh              # 18 screenshots, zero console errors
+node scripts/measure-mockups.mjs --check     # geometry matches the recorded measurement
+```
+
+A control may be disabled or hidden at runtime, but it keeps its identifier. Adding a control is
+additive; renaming or removing one is a contract break and needs a version note.
+
+## Evidence labels
+
+The mockups were not captured from a running original app. Each screen and control carries an
+`origin` value in the spec:
+
+- `evidence` — structure or behaviour recovered from the original binary, assets or Swift metadata.
+- `structure` — the structure is recovered; labels and exact copy are design.
+- `proposal` — an Anton-CU addition with no original equivalent (screens 08 and 09).
+- `port` — an Anton-CU extension of a recovered pattern (for example the fourth detected agent).
+
+Do not present a design decision as recovered evidence.

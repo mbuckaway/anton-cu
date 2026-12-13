@@ -10,7 +10,7 @@
 
 ## 1 Objective & outcome
 
-**Outcome.** Anton-cu survives login, restart and reinstall. First launch registers a per-user launch agent; the service starts at load, binds and watches its own 0600 socket, is killed with `SIGKILL`, and is restarted by launchd. State is mode-correct (0700 root; 0600 socket, token, settings and desktop-access files) and single-instance. TCC probes never prompt, the 0.5 s/240 s waiter returns current values on timeout, and a re-signed build receives no inherited grant. Uninstall removes the agent and leaves recordings unless the user chooses otherwise. The original KimiCU 0.7.6 can coexist with no shared bundle, launch label, socket, token, state directory or recordings root, and no state migration.
+**Outcome.** Anton-CU survives login, restart and reinstall. First launch registers a per-user launch agent; the service starts at load, binds and watches its own 0600 socket, is killed with `SIGKILL`, and is restarted by launchd. State is mode-correct (0700 root; 0600 socket, token, settings and desktop-access files) and single-instance. TCC probes never prompt, the 0.5 s/240 s waiter returns current values on timeout, and a re-signed build receives no inherited grant. Uninstall removes the agent and leaves recordings unless the user chooses otherwise. The original KimiCU 0.7.6 can coexist with no shared bundle, launch label, socket, token, state directory or recordings root, and no state migration.
 
 **Exact ownership.**
 
@@ -190,7 +190,7 @@ Each task is atomic, has one writer, one trace pointer and at most five acceptan
 1. `up::install_uninstall_bootstrap` is green: first launch creates the state root/token, registers the agent, refuses a second instance, uninstalls by unregistering the agent and leaves the recording sentinel.
 2. The assembled app runs from `/Applications` or a temporary prefix with no `.pkg`, Installer certificate or privileged helper; `CFBundlePackageType=APPL`, `LSUIElement=true`, arm64-only.
 3. Uninstall removes the agent and leaves `recordings/` unless the user chooses discard with `confirm:true`.
-4. Anton-cu and KimiCU share no bundle, launch label, socket, token, state directory or recordings root; a temporary-HOME sentinel under `KimiCU/` is neither read nor imported.
+4. Anton-CU and KimiCU share no bundle, launch label, socket, token, state directory or recordings root; a temporary-HOME sentinel under `KimiCU/` is neither read nor imported.
 5. TCC re-prompts for the differently signed build (`up09`) and the onboarding path handles it; no grant is assumed.
 
 **RFR-trace.** `RFR-12` (`PARITY.md` matrix 10, `up08`; `R-100`, `R-108`). The install/uninstall test is not a new frozen `upNN` row; it is an additional test in the `up` suite (`OPEN-4`).
@@ -203,7 +203,7 @@ Each task is atomic, has one writer, one trace pointer and at most five acceptan
 1. `up::launchd_sigkill_restart` — start the service through the registered agent, read its pid, `kill -9` it, assert launchd restarts it, the socket is rebound and `launchctl print "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"` reports the job. No manual step.
 2. `up::state_mode_matrix` — assert the mode matrix from RT72 on a temporary HOME: root 0700; socket, token, settings and desktop-access 0600; the lock refuses a second instance.
 3. `up09_tcc_reidentity` (frozen selector) — a re-signed build receives no inherited Accessibility or Screen Recording grant; the onboarding path handles the re-prompt. This test is TCC-dependent and runs in the `tcc-integration` lane on `anton-tcc-arm64`, selected by the suite's TCC filter; it is not `#[ignore]`d, and the lane is release-blocking but not a required PR context (`CI-AND-RELEASE.md` §2.1).
-4. `up::coexistence_original_app` — create a temporary HOME with a fake `KimiCU/` state directory and sentinel token/recording; run Anton-cu; assert no file under the fake `KimiCU/` tree is read, written or imported, and that every Anton-cu path is under `AntonCU/`.
+4. `up::coexistence_original_app` — create a temporary HOME with a fake `KimiCU/` state directory and sentinel token/recording; run Anton-CU; assert no file under the fake `KimiCU/` tree is read, written or imported, and that every Anton-CU path is under `AntonCU/`.
 The launchd-restart, mode-matrix, coexistence and install/uninstall test names are descriptive and mint no `upNN` id (`OPEN-4`). The phase report is the PR body section `## Phase 7 evidence`; it links each test and each run (local, `macos-15`, `anton-tcc-arm64`).
 
 **Dev-steps (Red → Green → Refactor → validate).**

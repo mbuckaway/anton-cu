@@ -10,7 +10,7 @@
 
 ## 1 Objective & outcome
 
-**Outcome.** A user operates Anton-cu from the menu bar. One `LSUIElement` accessory shows one status
+**Outcome.** A user operates Anton-CU from the menu bar. One `LSUIElement` accessory shows one status
 item; a click opens the control panel at Dashboard; the panel carries exactly the nine frozen routes
 with Back, remembered destinations, frozen titles and frozen test ids, plus the floating onboarding
 card and the operation preview; the browser route is presentation only. A Swift snapshot suite pins
@@ -48,8 +48,9 @@ prefix in the PR — never the component names.
   exclusion change (`docs/CI-AND-RELEASE.md` §4.4).
 - No browser-bridge functionality: no extension, installer, relay, WebSocket, poll or network call
   (RD-10; `D-09`).
-- No mockup visual redesign. `mockups/src/screens/registry.ts` changes only if RE6-O3 resolves to the
-  additive entry control, and then only additively (`docs/UI-CONTRACT.md` §7).
+- No mockup visual redesign and no control-spec change: the route-entry controls
+  `open-computer-apps`, `open-browser-bridge`, `open-agent-connections` and `open-security` are already
+  registered, so no additive id is minted here (`docs/UI-CONTRACT.md` §7).
 - No pixel goldens and no third-party snapshot library (see §4).
 
 **Addendum.** `RT107`–`RT115` are appended after `RT68` for the `Use Safari MCP` agent-configuration
@@ -73,9 +74,9 @@ True before the first task starts:
    script (it is `RT87`, RE9); it must not break it.
 3. **Spike 02 passed** (`docs/spikes/02-ui-shell-boundary.md`): `MenuBarExtra` (`menuBarExtraStyle
    (.window)`), the `Settings` scene and the `@main App` shape type-check at macOS 14.0 on Swift 6.4.2.
-4. **The UI registry is frozen and in sync**: `mockups/src/screens/registry.ts` is the source of truth;
-   `docs/ui-control-registry.json` is generated (`version: 1`, nine screens, 101 controls at this
-   revision) and `node scripts/gen-ui-registry.mjs --check` exits 0.
+4. **The UI registry is frozen and in sync**: `mockups/src/screens/control-spec.json` is the source of
+   truth; `docs/ui-control-registry.json` is generated (`version: 2` — the schema-2 contract — nine
+   screens, 119 controls at this revision) and `node scripts/gen-ui-registry.mjs --check` exits 0.
 5. **The oracle pin holds**: `docs/PARITY.md` revision `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`
    and the UI contract are the evidence set; no fixture from the source binary is claimed (the source
    has no test suite — `PARITY.md` Findings F-7).
@@ -141,13 +142,13 @@ No route holds business state; no tool logic; no state-directory write.
 ### RT60 — Route registry and frozen identity [PORT]
 
 **Build.** `Panel/Route.swift`: the nine route cases named by the frozen slugs (`01-panel-dashboard`
-… `09-security-local-only`), the nine titles from `mockups/src/screens/registry.ts`, the per-route
+… `09-security-local-only`), the nine titles from `mockups/src/screens/control-spec.json`, the per-route
 width/height read from `fixtures/kimicu-0.7.6/ui/panel-navigation.json`, and the accessibility helper
 `anton-cu.<screen>.<testid>` (`docs/UI-CONTRACT.md` §2). Commit the fixture. Regenerate
 `docs/ui-control-registry.json` with `node scripts/gen-ui-registry.mjs --write` if it has drifted;
 **never hand-edit it**; the tests read it as the a11y oracle.
 
-Note: the registry carries slugs, titles and test ids; it carries no height field (`registry.ts:12-19`).
+Note: the spec carries slugs, titles and test ids; it carries no height field (`control-spec.json`).
 The heights and the route-case names are the `U-46` fixture's content, resolved per §12 RE6-O1 — not a
 value recalled from memory.
 
@@ -176,12 +177,14 @@ requirements `R-80`, `R-81`, `R-87`, `R-92`; closes `U-46` with the fixture.
 
 ### RT61 — Dashboard route [PORT]
 
-**Build.** `Panel/DashboardView.swift` with exactly the nineteen registered controls of
-`docs/UI-CONTRACT.md` §4.1: `panel-dashboard`, `security-line`, `toggle-computer-apps`,
-`toggle-browser-connection`, `toggle-safari-mcp`, `safari-mcp-status`, `safari-automation-status`,
-`check-safari-automation`, `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`,
-`toggle-agent-kimi`, `restart-safari-dialog`, `check-safari-restart`, `dismiss-restart-safari`,
-`open-safari`, `grant-permissions`, `open-settings`, `check-updates` (the two Safari MCP ids bind in
+**Build.** `Panel/DashboardView.swift` with exactly the twenty-six registered controls of
+`docs/UI-CONTRACT.md` §3 row 01 (`docs/ui/UI-INVENTORY.md` §01): `panel-dashboard`, `security-line`, `toggle-computer-apps`,
+`open-computer-apps`, `toggle-browser-connection`, `open-browser-bridge`, `toggle-safari-mcp`,
+`safari-mcp-status`, `safari-automation-status`, `check-safari-automation`, `agent-claude`,
+`toggle-agent-claude`, `agent-codex`, `toggle-agent-codex`, `agent-gemini`, `toggle-agent-gemini`,
+`agent-kimi`, `toggle-agent-kimi`, `open-agent-connections`, `restart-safari-dialog`,
+`dismiss-restart-safari`, `check-safari-restart`, `open-safari`, `grant-permissions`, `open-settings`,
+`check-updates` (the two Safari MCP ids bind in
 `RT111`, the two automation ids in `RT113`, the Kimi switch in `RT114`, and the four dialog ids in
 `RT115`). Rows: Computer apps, Browser bridge, the `Use Safari MCP` toggle with its status line, the
 independent `Safari automation` line, four detected agents, a permissions-required row, version/update
@@ -189,7 +192,7 @@ footer. `status.get` is requested on panel open and after an action.
 
 **Dev-steps.**
 
-- **Red:** `DashboardRouteTests` (`ui01_panel_dashboard`): nineteen controls with the frozen a11y ids; the
+- **Red:** `DashboardRouteTests` (`ui01_panel_dashboard`): twenty-six controls with the frozen a11y ids; the
   security line reads "Local only — nothing leaves this Mac."; four agent rows render from the fake
   status; `status.get` is issued once on open and once after an action, and zero times while hidden.
 - **Green:** the view and its view model, fed only by `status.get`.
@@ -209,17 +212,18 @@ footer. `status.get` is requested on panel open and after an action.
 
 ### RT62 — Computer apps route [PORT]
 
-**Build.** `Panel/ComputerAppsView.swift` with the eight registered controls of `UI-CONTRACT.md` §4.2;
-the desktop-access toggle writes through `desktop_access.set` and re-reads `status.get`; the
-Accessibility / Screen Recording / Input Monitoring / Full Disk Access rows render service values; the
+**Build.** `Panel/ComputerAppsView.swift` with the eleven registered controls of `UI-CONTRACT.md` §3 row 02,
+the route root `computer-apps` first; the desktop-access toggle writes through `desktop_access.set` and
+re-reads `status.get`; the Accessibility / Screen Recording / Input Monitoring / Full Disk Access rows
+render service values; the
 Full Disk Access row's button opens `?Privacy_AllFiles` and never grants anything; the capability list
 renders the 14 capability keys from `hello`/`status.get`; the warning states that off blocks new
-requests but lets an in-progress operation finish. The unregistered `permission-screen-recording` and
-`security-line` ids observed in the mockup markup are **not** added (`UI-CONTRACT.md` §6).
+requests but lets an in-progress operation finish. `permission-screen-recording` and `security-line`
+are registered on this route (`UI-CONTRACT.md` §3 row 02, §6).
 
 **Dev-steps.**
 
-- **Red:** `ComputerAppsRouteTests` (`ui02_computer_apps`): eight controls; the warning copy; permission
+- **Red:** `ComputerAppsRouteTests` (`ui02_computer_apps`): eleven controls; the warning copy; permission
   rows render granted/missing/advisory from the fake service; `ui12_desktop_access_toggle`: the toggle
   reflects service truth, a typed write error is rendered and the toggle reverts (no optimistic state).
 - **Green:** the view, the toggle action, the error rendering.
@@ -249,7 +253,7 @@ never runs a timer of its own. No TCC write, no probe implemented in Swift.
 
 **Dev-steps.**
 
-- **Red:** `OnboardingRouteTests` (`ui03_permissions_onboarding`): seven controls; step 1 advances
+- **Red:** `OnboardingRouteTests` (`ui03_permissions_onboarding`): nine controls; step 1 advances
   `idle → checked`; step 2 completes `checked → applied`; `close-onboarding` dismisses without changing
   permission state; the relaunch hint appears only for Screen Recording; the Full Disk Access row is
   guide-only and never polled; the origin route is restored.
@@ -273,10 +277,11 @@ never runs a timer of its own. No TCC write, no probe implemented in Swift.
 
 ### RT64 — Agent connections route [PORT]
 
-**Build.** `Panel/AgentsView.swift` with the 15 registered controls of `UI-CONTRACT.md` §4.5;
+**Build.** `Panel/AgentsView.swift` with the 16 registered controls of `UI-CONTRACT.md` §3 row 05;
 Detected/None only (no detecting/failed states); four per-agent rows (Claude Code, Codex, Gemini, Kimi
 Code); per-agent switches are copy-only (Q12, amended by RD-15) and reveal the MCP setup block, the
-Kimi Code config block and the restart hint; the copyable block is the shipped front-end invocation
+Kimi Code config block and the restart hint, with the footer update row (`check-updates`) last;
+the copyable block is the shipped front-end invocation
 (`<bundle>/Contents/MacOS/anton-cu mcp`) derived from `Bundle.main.bundleURL`, never hardcoded; copy
 success and clipboard-error states. The only writer of third-party agent config is the Dashboard's
 `Use Safari MCP` toggle through the `mcp.safari.get`/`mcp.safari.set` admin ops
@@ -284,7 +289,7 @@ success and clipboard-error states. The only writer of third-party agent config 
 
 **Dev-steps.**
 
-- **Red:** `AgentConnectionsRouteTests` (`ui05_agent_connections`): 15 controls; Detected/None; the
+- **Red:** `AgentConnectionsRouteTests` (`ui05_agent_connections`): 16 controls; Detected/None; the
   copy command equals `<bundle>/Contents/MacOS/anton-cu mcp`; the JSON block contains `["mcp"]` as the
   argument (see §12 RE6-O5); the Kimi block shows `mcpServers["safari-mcp"]` with no `type`/`transport`
   and names `~/.kimi-code/mcp.json`; a clipboard failure renders the error state; the switch writes
@@ -307,9 +312,9 @@ success and clipboard-error states. The only writer of third-party agent config 
 
 ### RT65 — Browser bridge route, presentation only [PORT]
 
-**Build.** `Panel/BrowserBridgeView.swift` with the 17 registered controls of `UI-CONTRACT.md` §4.4;
+**Build.** `Panel/BrowserBridgeView.swift` with the 19 registered controls of `UI-CONTRACT.md` §3 row 04;
 the four states (Not installed / Verifying / Connected / Failed), the Chrome/Edge picker, the advanced
-section, and the loopback/authenticated line. Every control that would install, verify, connect, pin,
+section, the loopback/authenticated `security-line` and the footer `check-updates` row. Every control that would install, verify, connect, pin,
 retry or pick is disabled/display-only. The only permitted status source is a local file if one
 exists; otherwise the route renders `not-installed` (see §12 RE6-O4).
 
@@ -318,14 +323,14 @@ and informational: it points at Apple's `safaridriver --mcp` (Safari 27+) and in
 four steps are: turn on Settings ▸ Advanced ▸ Show features for web developers; turn on Settings ▸
 Developer ▸ Allow remote automation and external agents; point the MCP client at
 `/usr/bin/safaridriver --mcp`; quit Safari fully (Cmd+Q) and reopen it once after enabling. The
-step count does not change the control count (19 tasks / 101 controls), and route 04 still owns 17 ids.
+step count does not change the control count (19 tasks / 119 controls), and route 04 still owns 19 ids.
 Anton-CU now performs the write itself (RD-16), so the card reads as the pane the value belongs to
-rather than an instruction to edit it by hand. Anton-cu does not wrap, proxy,
+rather than an instruction to edit it by hand. Anton-CU does not wrap, proxy,
 or bundle Apple's Safari MCP server; only the copy control touches the clipboard.
 
 **Dev-steps.**
 
-- **Red:** `BrowserBridgeRouteTests` (`ui04_browser_bridge_presentation_only`): 17 controls; the four
+- **Red:** `BrowserBridgeRouteTests` (`ui04_browser_bridge_presentation_only`): 19 controls; the four
   states render; every action control is disabled; the route performs no install, poll, WebSocket or
   network call; the status resolver returns `not-installed` when no file is present.
 - **Green:** the view and the resolver.
@@ -337,8 +342,8 @@ or bundle Apple's Safari MCP server; only the copy control touches the clipboard
 1. `ui04_browser_bridge_presentation_only` is green.
 2. A static test proves no install, poll, WebSocket or network call in the shell.
 3. The route reads no bridge status source other than a local file if one exists, else `not-installed`.
-4. No new id beyond the three additive Safari ids `safari-support`, `safari-setup-steps`,
-   `copy-safari-setup` (frozen in the registry), and no new state name.
+4. No new id beyond the registered route-04 controls (the three additive Safari ids `safari-support`,
+   `safari-setup-steps`, `copy-safari-setup` among them), and no new state name.
 
 **RFR-trace.** `RFR-11` — `ui04_browser_bridge_presentation_only` (`fixed`, `D-09`/RD-10);
 requirement `R-85`; Q11.
@@ -347,19 +352,21 @@ requirement `R-85`; Q11.
 
 ### RT66 — Proposal routes [PORT]
 
-**Build.** `Panel/SettingsView.swift` and `Panel/SecurityView.swift` with the eight and twelve
-registered controls of `UI-CONTRACT.md` §4.8 and §4.9. Settings: launch at login and menu-bar icon via
+**Build.** `Panel/SettingsView.swift` and `Panel/SecurityView.swift` with the ten and thirteen
+registered controls of `UI-CONTRACT.md` §3 rows 08 and 09. Settings: launch at login and menu-bar icon via
 `settings.get`/`settings.set` (never a direct write), user-initiated update check, the six update
-states (checking / available / verifying / applying / failed / up to date), About, and the three
-privacy rows. Security: read-only posture rows, permission rows, bridge posture rows; no control
+states (checking / available / verifying / applying / failed / up to date), About, the three privacy
+rows, the provenance row (`provenance-row`) and the `open-security` entry control. Security: read-only
+posture rows, the four permission rows (including `permission-screen-recording` and
+`permission-full-disk-access`), bridge posture rows; no control
 mutates state.
 
 **Dev-steps.**
 
-- **Red:** `SettingsRouteTests` (`ui08_settings_updates`): eight controls; six update states render
+- **Red:** `SettingsRouteTests` (`ui08_settings_updates`): ten controls; six update states render
   from injected state; `settings.set` is the only write path; the menu-bar icon value is validated
   against the shell's allow-list and an unknown value falls back to the default with a reported state.
-  `SecurityRouteTests` (`ui09_security_local_only`): twelve controls; every row is read-only; no live
+  `SecurityRouteTests` (`ui09_security_local_only`): thirteen controls; every row is read-only; no live
   network value is rendered.
 - **Green:** both views and their view models.
 - **Refactor:** the privacy row and permission row are shared components.
@@ -370,7 +377,7 @@ mutates state.
 1. `ui08_settings_updates` and `ui09_security_local_only` are green.
 2. The six update states render.
 3. The security screen is read-only and cites no live network state.
-4. Route `09` is reachable (entry point resolved per §12 RE6-O3).
+4. Route `09` is reachable through the registered `open-security` control on `08` (§12 RE6-O3).
 
 **RFR-trace.** `RFR-11` — `ui08_settings_updates`, `ui09_security_local_only`; requirement `R-89`.
 
@@ -381,12 +388,12 @@ mutates state.
 **Build.** `Preview/PreviewWindow.swift`: floating, top-right stack, draggable, capped; waiting / live /
 unavailable; the paused secondary preview; retry; the local-only caption. Frames come from the
 `preview.get` admin op and are held in view memory only; a missing frame renders `unavailable`, never a
-stale image. Only `preview-retry-paused` is frozen for the paused surface; the container
-`preview-paused` is not registered (`UI-CONTRACT.md` §5.4, §6) and is not added.
+stale image. `preview-retry-paused` and its container `preview-paused` are registered for the paused
+surface (`UI-CONTRACT.md` §5.4); the shell uses `preview-paused` and does not alias the live preview.
 
 **Dev-steps.**
 
-- **Red:** `PreviewRouteTests` (`ui07_operation_preview`): seven controls; the three states; a nil
+- **Red:** `PreviewRouteTests` (`ui07_operation_preview`): eight controls; the three states; a nil
   frame renders `unavailable`; retry issues exactly one `preview.get` request and does not poll; the
   image is dropped when the preview closes.
 - **Green:** the window, the state machine and the retry.
@@ -407,8 +414,11 @@ stale image. Only `preview-retry-paused` is frozen for the paused surface; the c
 ### RT68 — Shell snapshot suite and contract gates [TEST]
 
 **Build.** `apps/AntonCU/Tests/AntonCUTests/RouteSnapshotTests.swift`: one snapshot per route (nine),
-the accessibility-id assertions, the UI-registry drift check, the 3,000-line gate assertion and the
-static shell scan. Snapshot policy (§4): a deterministic, colour-free structural snapshot — render the
+the accessibility-id assertions, the UI-registry drift check, the four UI doc gates
+(`node scripts/gen-ui-registry.mjs --check`, `bash scripts/check-docs.sh`,
+`bash scripts/capture-mockups.sh` — 18 screenshots, 9 screens × light and dark, zero console errors —
+and `node scripts/measure-mockups.mjs --check`), the 3,000-line gate assertion and the static shell
+scan. Snapshot policy (§4): a deterministic, colour-free structural snapshot — render the
 route in an `NSHostingView` at the fixture width/height, force layout, walk the accessibility tree and
 compare `identifier|role|frame` lines byte-for-byte with
 `apps/AntonCU/Tests/__Snapshots__/<slug>.txt`. No pixels, no third-party library.
@@ -419,16 +429,21 @@ compare `identifier|role|frame` lines byte-for-byte with
   reviewed view; the drift test reads `docs/ui-control-registry.json` (located from `#filePath`) and
   fails on any added, removed or renamed id, and fails when the Swift a11y constants and the JSON
   diverge; the line-budget test counts `apps/AntonCU/**/*.swift` and fails above 3000; the static test
-  fails on any token in the shell scan list.
+  fails on any token in the shell scan list; the four UI doc gates exit 0.
 - **Green:** goldens committed for all nine routes, including `ui06_recording_hud_route` (the HUD
   surface's identity/layout half; `RT85` binds live state in RE8 and must not change an id).
 - **Refactor:** one snapshot helper, one id walker, one source scanner.
-- **Validate:** `swift test --package-path apps/AntonCU --filter RouteSnapshotTests`, then the §7 gate.
+- **Validate:** `swift test --package-path apps/AntonCU --filter RouteSnapshotTests`,
+  `node scripts/gen-ui-registry.mjs --check`, `bash scripts/check-docs.sh`,
+  `bash scripts/capture-mockups.sh` (18 screenshots, zero console errors) and
+  `node scripts/measure-mockups.mjs --check`, then the §7 gate.
 
 **Acceptance.**
 
 1. Every route snapshot is green on the macOS runner (nine; `swift test` unfiltered still runs them).
-2. A changed test id fails both the snapshot and the registry check.
+2. A changed test id fails both the snapshot and the registry check, and the four UI doc gates
+   (`gen-ui-registry --check`, `check-docs`, `capture-mockups` — 18 screenshots, zero console errors —
+   and `measure-mockups --check`) are green.
 3. The line budget fails the gate above 3000.
 4. A static check finds no tool or observation logic in Swift.
 5. A skipped or filtered-out test is a failure, not a pass.
@@ -748,10 +763,10 @@ nextest filter; for the Swift suite the binding is the function name plus the un
 
 | Fixture | Source | Capture rule |
 |---|---|---|
-| `fixtures/kimicu-0.7.6/ui/panel-navigation.json` | `mockups/src/screens/registry.ts`, `mockups/src/styles.css`, `mockups/screenshots/*.png`, `docs/source-inventory.md:494-497` | Measure the panel at the mockup's fixed canvas; record width/height per route and the nine case names; SHA-256 in `manifest.json`; `scripts/fixtures-verify.sh` offline |
+| `fixtures/kimicu-0.7.6/ui/panel-navigation.json` | `mockups/src/screens/control-spec.json`, `docs/ui/UI-GEOMETRY.md` (`docs/ui/ui-measurements.json`), `mockups/src/styles.css`, `mockups/screenshots/*.png`, `docs/source-inventory.md:494-497` | Measure the panel at the mockup's fixed canvas; record width/height per route and the nine case names; SHA-256 in `manifest.json`; `scripts/fixtures-verify.sh` offline |
 | `apps/AntonCU/Tests/__Snapshots__/<slug>.txt` | The reviewed route view | Committed only from a reviewed build; structure and bounds, never pixels (`docs/DESIGN.md` §8.3) |
 
-The a11y oracle is `docs/ui-control-registry.json` itself (generated from `registry.ts`); it is read by
+The a11y oracle is `docs/ui-control-registry.json` itself (generated from `control-spec.json`); it is read by
 the drift test, never copied into a second hand-maintained fixture.
 
 The source binary is not an oracle for layout: route heights and case names are not recovered (Gap 48,
@@ -937,13 +952,13 @@ assembly line for RE6 to protect.
 | `tdd-swift-writer` (the Swift shell writer) | `RT59`–`RT68`; the two dashboard controls each in `RT111` and `RT113` |
 | `tdd-rust-writer` | `RT107`–`RT115` (the `cu-core::agentconfig` / `cu-macos` detection, adapters and `webdriver` write) |
 | `pr-fix-swift-writer` | PR-fix rounds on the same files after review |
-| `docs-writer` | `docs/UI-CONTRACT.md` only, if RE6-O3 resolves to the additive entry control (same PR) |
-| `tdd-typescript-writer` | `mockups/src/screens/registry.ts` only, if RE6-O3 resolves to the additive entry control (same PR) |
+| `docs-writer` | none — `docs/UI-CONTRACT.md` already carries the 119 controls and the entry controls |
+| `tdd-typescript-writer` | none — `control-spec.json` is unchanged; the entry controls are already registered |
 | `config-writer` | none — `docs/ui-control-registry.json` is generated, never edited |
 
 **Owner split.** `.swift` → `tdd-swift-writer`; `docs/ui-control-registry.json` → generated by
-`node scripts/gen-ui-registry.mjs --write`; `mockups/src/screens/registry.ts` → `tdd-typescript-writer`
-only on the RE6-O3 path; `docs/UI-CONTRACT.md` → `docs-writer` only on the RE6-O3 path; all other docs →
+`node scripts/gen-ui-registry.mjs --write`; `mockups/src/screens/control-spec.json` → unchanged in this
+epic; `docs/UI-CONTRACT.md` → unchanged in this epic; all other docs →
 the epic owner (`tech-lead-ui`).
 
 **Sequential-writer rule.** One writer at a time inside `apps/AntonCU` — the package is one compile
@@ -978,8 +993,8 @@ must not create packaging, a `.dmg`, or a release workflow.
 Repo-artifact ordering (all in the one PR):
 
 1. The `U-46` fixture and its `manifest.json` SHA-256 entry.
-2. The generated registry (`--write`) and, only on the RE6-O3 path, the additive `registry.ts` change
-   plus the `UI-CONTRACT.md` update.
+2. The generated registry (`--write`) only; the control spec and `UI-CONTRACT.md` are unchanged (the
+   entry controls are already registered).
 3. The Swift sources and the snapshot goldens.
 4. The PR body's evidence table.
 
@@ -990,14 +1005,17 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
 1. Nine route snapshot tests are green on the macOS runner — `01-panel-dashboard` …
    `09-security-local-only`, including `ui06_recording_hud_route`.
 2. Every frozen test id is an accessibility identifier; `node scripts/gen-ui-registry.mjs --check`
-   exits 0 and the Swift id set equals `docs/ui-control-registry.json`.
+   exits 0 and the Swift id set equals `docs/ui-control-registry.json`. The four UI doc gates are green:
+   `gen-ui-registry.mjs --check`, `check-docs.sh`, `capture-mockups.sh` (18 screenshots, zero console
+   errors) and `measure-mockups.mjs --check`.
 3. The presenter is one accessory app with one status item: no Dock icon (activation policy assertion)
    and no dropdown menu.
 4. The browser route performs no install, poll, WebSocket or network call (static assertion green).
 5. The onboarding flow completes two steps and returns to the raising route (`ui03` green).
 6. The Swift line-count gate is green (`≤ 3000`) and the static scan finds no tool or observation logic.
-7. `U-46` is closed by `RT60`/`RT68`: route heights and case names come from the measured fixture, not
-   memory; `ui11_route_stack_heights` is green.
+7. `U-46` is answered by `RT60`/`RT68` (route heights from `docs/ui/UI-GEOMETRY.md`, case names the
+   frozen slugs, not memory) and closes when `fixtures/kimicu-0.7.6/ui/panel-navigation.json` lands;
+   `ui11_route_stack_heights` is green and `RT103` re-runs it.
 8. `Gate success` is green on the PR head. Every `RFR-11` row this epic owns reads `match`, except
    `ui04` (`fixed`, `D-09`) and `ui06` (its route identity is pinned here; its floating-pill behaviour
    is `RT85`'s in RE8); `ui11` moves `unverified → match` with `U-46`; `ui13`'s shell half is proven
@@ -1019,18 +1037,17 @@ above is an obligation, not a result.
 ### Open questions
 
 **RE6-O1 — Route heights and route-case names (`U-46`).**
-OPEN: What are the nine routes' body heights and case names, given that `registry.ts` carries slugs,
-titles and test ids but no height field (`mockups/src/screens/registry.ts:12-19`) and the source's
-`PanelNavigation._bodyHeights` values were not recovered (Gap 48)? — options: (a) measure the panel
-height per route from the committed mockup components, `mockups/src/styles.css` and
-`mockups/screenshots/*.png`, commit `fixtures/kimicu-0.7.6/ui/panel-navigation.json`, and use the
-frozen slugs as the case names; (b) add an explicit height field to `registry.ts`, regenerate the JSON
-and update `UI-CONTRACT.md` under its §7 change process — evidence: `docs/source-inventory.md:494-497`
-records `_bodyHeights` but not the values; `docs/DESIGN.md` Q7 gives the shell layout and heights;
-`docs/PARITY.md` Unverified register names the fixture `ui/panel-navigation.json`.
-Owner: `tech-lead-ui` (`apps/AntonCU`). Fallback: option (a); a height that cannot be measured is
-recorded as the shell's chosen value in the fixture with the measurement note, never left `unverified`
-without the fixture and the `ui11` test.
+**Resolved (Q7).** Route heights come from the measured mockups, frozen in
+`docs/ui/UI-GEOMETRY.md` over the machine-checked `docs/ui/ui-measurements.json`; the route-case
+names are the frozen slugs (`01-panel-dashboard` … `09-security-local-only`). `control-spec.json`
+carries slugs, titles and test ids but no height field (Gap 48), so no height is read from it or
+recalled from memory. `RT60` writes the values into
+`fixtures/kimicu-0.7.6/ui/panel-navigation.json`; `U-46` closes when that fixture lands, and
+`RT103` (RE10) re-runs it. Owner: `tech-lead-ui` (`apps/AntonCU`). History: the options were (a)
+measure the panel height per route from the committed mockup components,
+`mockups/src/styles.css` and `mockups/screenshots/*.png`, commit the fixture, and use the frozen
+slugs as the case names; (b) add an explicit height field to the spec, regenerate the JSON and
+update `UI-CONTRACT.md` under its §7 change process. Option (a) was taken.
 
 **RE6-O2 — PARITY §9 paths and the `ui13` split.**
 OPEN: How should the Swift shell's parity rows cite their implementation, when every `RFR-11` row's
@@ -1045,17 +1062,11 @@ Owner: `tech-lead-ui` with the parity reviewer. Fallback: option (a); no id, tes
 renamed; the PR states that `ui13`'s integration half lands with `RT71` and is not faked in Swift.
 
 **RE6-O3 — Entry point for the security route.**
-OPEN: Which control opens `09-security-local-only`? — options: (a) register one additive control id
-(the name is chosen by the contract owner in this PR and is not pre-empted here) on
-`08-settings-updates` in `mockups/src/screens/registry.ts`, run
-`node scripts/gen-ui-registry.mjs --write`, and update `docs/UI-CONTRACT.md` in the same PR; (b) leave
-the route reachable only from the snapshot suite — evidence: `docs/UI-CONTRACT.md` §5.5 item 2 says the
-registry contains no navigation control and the shell "must not fabricate one silently"; §6 records the
-gap; Phase 6 Prove requires "every route is reachable and returns with Back", which rules out (b).
-Owner: `tech-lead-ui` (contract change reviewed with the UI owner). Fallback: option (a), additive
-only — no rename, no removal, no renumbering; the control count in `UI-CONTRACT.md` §3 is updated.
-Route `02` needs no new id: the shell defines the dashboard row activation while keeping the rows'
-existing switch ids (`UI-CONTRACT.md` §5.1 item 3).
+**Resolved.** The contract registers `open-security` on `08-settings-updates` (`UI-CONTRACT.md` §5.5
+item 1, §3 row 08), so this epic mints no id: route `09` is reachable from the Settings screen and
+returns with Back. Route `02`'s dashboard entry is the registered `open-computer-apps` control; the
+row keeps its existing switch id (`UI-CONTRACT.md` §5.1 item 3). Owner: `tech-lead-ui` (contract
+change reviewed with the UI owner).
 
 **RE6-O4 — What feeds the browser route (Q11).**
 OPEN: What is the bridge-status source while the bridge is excluded? — options: (a) render
@@ -1079,16 +1090,13 @@ Owner: `tech-lead-ui`. Fallback: option (a); the command string is computed from
 `Bundle.main.bundleURL`, never hardcoded to `/Applications`, and the test asserts the exact text.
 
 **RE6-O6 — Service-initiated panel open.**
-OPEN: How does the shell react when the daemon or a `control_panel.open` tool call asks to open the
-panel or jump to a route (`docs/UI-CONTRACT.md` §5.1 item 2; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4)? —
-options: (a) no push channel in this epic: the panel opens on the status item and on the shell's own
-actions; a service-initiated open needs an RD because the port has no server callbacks
-(`docs/DESIGN.md` §6.6) and the source's main-queue hop was in-process; (b) a local notification
-mechanism registered as an RD and implemented service-side — evidence: RD-2 forbids a second control
-transport; §6.6 says every result is a reply to a request; `RT29` (RE2) owns the pseudo-tools and no RE6
-task names this path.
-Owner: `tech-lead-ui` with `tech-lead-core`. Fallback: option (a); the PR records the divergence and
-the row this would affect before any implementation, and no RE6 task invents a notification or a poll.
+**Resolved (option a): no push channel.** The protocol has no server callbacks
+(`docs/DESIGN.md` §6.6), and the source's main-queue hop was in-process, so the panel opens on the
+status item and on the shell's own actions only. A service-initiated open is **not implemented**;
+no RE6 task invents a notification or a poll. The two `control_panel.*` pseudo-tools keep their exact
+literals and one-reply contract (`RT29`, RE2) without a UI effect. Evidence: RD-2 forbids a second
+control transport; `docs/UI-CONTRACT.md` §5.1 item 2 records the same. Owner: `tech-lead-ui` with
+`tech-lead-core`.
 
 **Agent MCP configuration failure states (RD-15; resolved, not open).**
 
@@ -1121,5 +1129,5 @@ the row this would affect before any implementation, and no RE6 task invents a n
 | `PR-13` | A green `Gate success` with the `swift` job skipped or empty | No `paths:`, no `continue-on-error`; the suite must report a non-zero test count; aggregator names the job |
 | `PR-14` | Snapshot drift as the OS or Xcode changes rendering | Structure-and-bounds snapshots, not pixels (`DESIGN.md` §8.3); fixed fixture sizes; re-capture only with the fixture in the same PR |
 | `PR-15` | Sizing optimism: a route task spans more than one surface | One route per task, ≤5 acceptance criteria, one writer; a split appends a letter suffix to the affected task and takes the next free trace number only if a new `RFR` were ever added — no existing id is renumbered |
-| — | SwiftUI exposes accessibility elements lazily, so a snapshot can miss an off-screen control | The panel is fully laid out at the fixture size (no scrolling); the walker asserts the exact id set and fails on a missing id rather than skipping it |
-| — | The additive RE6-O3 control changes the registry and the UI contract | One additive id, `--write`, `UI-CONTRACT.md` updated in the same PR, no rename; `RT68`'s drift test proves the JSON and the Swift constants agree |
+| — | SwiftUI exposes accessibility elements lazily, so a snapshot can miss an off-screen control | Four routes overflow the frozen height (`01` 84 px, `04` 25 px, `05` 243 px, `09` 4 px; `02` and `08` fit — `docs/ui/UI-GEOMETRY.md` §2), so the walker scrolls each control into view before asserting it; the exact id set is asserted and a missing id fails rather than being skipped |
+| — | Route `09` has no entry control, so it is unreachable outside the snapshot suite | Resolved (`RE6-O3`): `open-security` is already registered on `08-settings-updates` (`UI-CONTRACT.md` §3 row 08), so this epic mints no id and the registry is unchanged; `RT66` renders the row and `RT68`'s drift test proves the JSON and the Swift constants agree |

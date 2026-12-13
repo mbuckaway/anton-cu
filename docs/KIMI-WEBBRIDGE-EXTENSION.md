@@ -6,7 +6,7 @@ v2.0.41 (formerly "WebBridge"). Companion to
 [`../telemetry/`](../telemetry/).
 
 > **Scope.** This document describes the **original Kimi system only** — the shipped extension,
-> its store/CDN distribution and its telemetry. Anton-cu **excludes** the browser bridge entirely
+> its store/CDN distribution and its telemetry. Anton-CU **excludes** the browser bridge entirely
 > (RD-10): there is no extension, no bridge daemon, no installer and no relay. Only the
 > `Browser bridge` panel route is in scope, as a presentation-only seam; see
 > [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md) §10.
@@ -58,7 +58,7 @@ shipped `Browser` enum has two cases.)
 ### Safari (setup)
 
 Safari is not a third Kimi extension install. Safari 27+ is supported by **Apple's Safari MCP
-server**, which ships with Safari. Anton-cu does **not** wrap, proxy, or bundle it: the mockup's
+server**, which ships with Safari. Anton-CU does **not** wrap, proxy, or bundle it: the mockup's
 Safari card on the `04-browser-bridge` route ("Safari — Setup required") is a display-only
 pointer, not an installer.
 
