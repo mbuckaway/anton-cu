@@ -119,7 +119,7 @@ scrolls the whole window.
 | 02 | 714 | Fixed content — no scrollbar | 590 / 590, exact fit. No indicator, not even transiently. |
 | 04 | 736 | Scroll inside the body | 25 px hidden: the tail of the Safari setup card and the Advanced section. Accepted. |
 | 05 | 736 | Scroll inside the body | 243 px hidden: two code blocks plus the Kimi Code section. Accepted; this is the longest route and the reason the cap is 736 rather than content height. |
-| 08 | 714 | Fixed content — no scrollbar | 634 / 634, exact fit. No indicator. |
+| 08 | 714 | Fixed content — no scrollbar (English only) | 634 / 634, exact fit. No indicator. If an additional localization makes `choose-language` visible, the route must be re-measured and frozen then; use the standard 736 cap with body scroll until measured. |
 | 09 | 736 | Scroll inside the body | 4 px hidden — under one text line, the last row's descender. Accepted rather than fudged: do not shave padding to hide it, do not grow the panel. |
 | 03 | — | Content-sized, never scrolls | Two cards at 367 and 246, each fitting its own content. |
 | 06 | — | Content-sized, never scrolls | 42 px pill; the consent card is a separate floating card, not part of the pill. |
@@ -129,6 +129,12 @@ One `ScrollView` in the body covers both policies: `.scrollBounceBehavior(.based
 `.scrollIndicators(overflows ? .automatic : .hidden)`, where `overflows` is a static per-route constant
 from the table. Deriving it at runtime from `GeometryReader` is unnecessary — the heights are frozen —
 and would let an unbounded string silently change the layout.
+
+**Route 08 with an additional localization (not applied).** The frozen 08 numbers — 560 × 714,
+634 / 634, no scrollbar — are the English-only baseline, where `choose-language` is hidden. When an
+additional localization makes `choose-language` visible, route 08 gains a row and must be re-measured
+and frozen before it ships, using the standard 736 cap with body scroll until measured. The frozen
+baseline numbers and `ui-measurements.json` do not change.
 
 **Proposed copy-fit for 01 (not applied).** Dropping the two trailing helper blocks under the toggle
 (`01-panel-dashboard.tsx:166-185`) returns roughly 84 px and makes 01 fixed-content like 02 and 08. It

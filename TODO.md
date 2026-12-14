@@ -93,8 +93,8 @@
       remainder of O-5) is required before the first signed release.
 
 ## UI contract (mockups → Mac app)
-- [x] Control spec at **119 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,
-      07=8, 08=10, 09=13 (`mockups/src/screens/control-spec.json`).
+- [x] Control spec at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,
+      07=8, 08=11, 09=13 (`mockups/src/screens/control-spec.json`).
 - [x] Generated `docs/ui-control-registry.json` and `docs/ui/UI-INVENTORY.md` from the spec.
 - [x] `docs/ui/` build contract written: data map, design system, behaviour, copy deck, geometry,
       localisation, and gap register.

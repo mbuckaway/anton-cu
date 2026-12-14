@@ -77,7 +77,7 @@ unknown document.
 | `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the icon map and motion |
 | `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height and scroll policy |
-| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and the English-only policy |
+| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and extensible localisation (English ships; the language picker appears when more than one localization is present) |
 | `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row |
 
@@ -97,7 +97,7 @@ True before the first task starts:
    (.window)`), the `Settings` scene and the `@main App` shape type-check at macOS 14.0 on Swift 6.4.2.
 4. **The UI registry is frozen and in sync**: `mockups/src/screens/control-spec.json` is the source of
    truth; `docs/ui-control-registry.json` is generated (`version: 2` — the schema-2 contract — nine
-   screens, 119 controls at this revision) and `node scripts/gen-ui-registry.mjs --check` exits 0.
+   screens, 120 controls at this revision) and `node scripts/gen-ui-registry.mjs --check` exits 0.
 5. **The oracle pin holds**: `docs/PARITY.md` revision `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`
    and the UI contract are the evidence set; no fixture from the source binary is claimed (the source
    has no test suite — `PARITY.md` Findings F-7).
@@ -188,7 +188,7 @@ value recalled from memory.
 
 **Acceptance.**
 
-1. Every frozen test id exists as an accessibility identifier.
+1. Every frozen test id (120 controls across nine routes) exists as an accessibility identifier.
 2. The nine titles match the registry; route `04` is **"Browser bridge"** (`F-1`).
 3. The registry is generated, never hand-edited (`node scripts/gen-ui-registry.mjs --check` exits 0).
 4. `ui01`–`ui11` route identity tests pass (identity half: slug, title, a11y prefix).
@@ -352,7 +352,7 @@ and informational: it points at Apple's `safaridriver --mcp` (Safari 27+) and in
 four steps are: turn on Settings ▸ Advanced ▸ Show features for web developers; turn on Settings ▸
 Developer ▸ Allow remote automation and external agents; point the MCP client at
 `/usr/bin/safaridriver --mcp`; quit Safari fully (Cmd+Q) and reopen it once after enabling. The
-step count does not change the control count (19 tasks / 119 controls), and route 04 still owns 19 ids.
+step count does not change the control count (19 tasks / 120 controls), and route 04 still owns 19 ids.
 Anton-CU now performs the write itself (RD-16), so the card reads as the pane the value belongs to
 rather than an instruction to edit it by hand. Anton-CU does not wrap, proxy,
 or bundle Apple's Safari MCP server; only the copy control touches the clipboard.
@@ -381,20 +381,23 @@ requirement `R-85`; Q11.
 
 ### RT66 — Proposal routes [PORT]
 
-**Build.** `Panel/SettingsView.swift` and `Panel/SecurityView.swift` with the ten and thirteen
+**Build.** `Panel/SettingsView.swift` and `Panel/SecurityView.swift` with the eleven and thirteen
 registered controls of `UI-CONTRACT.md` §3 rows 08 and 09. Settings: launch at login and menu-bar icon via
-`settings.get`/`settings.set` (never a direct write), user-initiated update check, the six update
-states (checking / available / verifying / applying / failed / up to date), About, the three privacy
-rows, the provenance row (`provenance-row`) and the `open-security` entry control. Security: read-only
+`settings.get`/`settings.set` (never a direct write), the conditional language picker
+(`choose-language`, shown only when more than one localization is present and persisted shell-locally
+through `host:set-language`), user-initiated update check, the six update states (checking / available /
+verifying / applying / failed / up to date), About, the three privacy rows, the provenance row
+(`provenance-row`) and the `open-security` entry control. Security: read-only
 posture rows, the four permission rows (including `permission-screen-recording` and
 `permission-full-disk-access`), bridge posture rows; no control
 mutates state.
 
 **Dev-steps.**
 
-- **Red:** `SettingsRouteTests` (`ui08_settings_updates`): ten controls; six update states render
+- **Red:** `SettingsRouteTests` (`ui08_settings_updates`): eleven controls; six update states render
   from injected state; `settings.set` is the only write path; the menu-bar icon value is validated
-  against the shell's allow-list and an unknown value falls back to the default with a reported state.
+  against the shell's allow-list and an unknown value falls back to the default with a reported state;
+  `choose-language` is hidden with English only and appears when more than one localization is present.
   `SecurityRouteTests` (`ui09_security_local_only`): thirteen controls; every row is read-only; no live
   network value is rendered.
 - **Green:** both views and their view models.
@@ -407,6 +410,9 @@ mutates state.
 2. The six update states render.
 3. The security screen is read-only and cites no live network state.
 4. Route `09` is reachable through the registered `open-security` control on `08` (§12 RE6-O3).
+5. The language picker (`choose-language`) is visible only when more than one localization is
+   present, hidden with English only, and persists the choice shell-locally through
+   `host:set-language`.
 
 **RFR-trace.** `RFR-11` — `ui08_settings_updates`, `ui09_security_local_only`; requirement `R-89`.
 
@@ -988,7 +994,7 @@ assembly line for RE6 to protect.
 | `tdd-swift-writer` (the Swift shell writer) | `RT59`–`RT68`; the two dashboard controls each in `RT111` and `RT113`; the Restart dialog in `RT115` |
 | `tdd-rust-writer` | `RT107`–`RT115` (the `cu-core::agentconfig` / `cu-macos` detection, adapters and `webdriver` write) |
 | `pr-fix-swift-writer` | PR-fix rounds on the same files after review |
-| `docs-writer` | none — `docs/UI-CONTRACT.md` already carries the 119 controls and the entry controls |
+| `docs-writer` | none — `docs/UI-CONTRACT.md` already carries the 120 controls and the entry controls |
 | `tdd-typescript-writer` | none — `control-spec.json` is unchanged; the entry controls are already registered |
 | `config-writer` | none — `docs/ui-control-registry.json` is generated, never edited |
 

@@ -10,8 +10,29 @@ import {
   Switch,
 } from "../components/ui";
 
+function readLanguages(): string[] {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  const [, query] = raw.split("?");
+  const value = new URLSearchParams(query ?? "").get("languages");
+  if (!value) return ["en"];
+  const languages = value
+    .split(",")
+    .map((code) => code.trim())
+    .filter(Boolean);
+  return languages.length > 0 ? languages : ["en"];
+}
+
+function languageLabel(code: string): string {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 export default function SettingsUpdates() {
   const [launchAtLogin, setLaunchAtLogin] = useState(true);
+  const languages = readLanguages();
 
   return (
     <Panel
@@ -54,6 +75,21 @@ export default function SettingsUpdates() {
               </>
             }
           />
+          {languages.length > 1 ? (
+            <Row
+              icon="globe"
+              title="Language"
+              subtitle="Language used by Anton-CU. Appears when more than one language is available."
+              trailing={
+                <>
+                  <span className="tiny muted">{languageLabel(languages[0])}</span>
+                  <Button size="sm" data-testid="choose-language">
+                    Choose
+                  </Button>
+                </>
+              }
+            />
+          ) : null}
         </Card>
       </Section>
 

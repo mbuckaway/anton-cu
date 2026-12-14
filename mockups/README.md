@@ -47,10 +47,13 @@ item. Floating surfaces (recording HUD, operation preview) sit directly on the d
 Theme is a `data-theme` attribute on `<html>`, driven by the URL or the system preference. The
 review bar at the bottom of every screen provides Gallery / Prev / Next / theme.
 
+`#/08-settings-updates?theme=light&languages=en,fr` previews the >1 localization state (the
+conditional `choose-language` row appears); the default `languages=en` omits the row.
+
 ## Screens
 
-The nine screens carry **119 registered controls** in total (01=26, 02=11, 03=9, 04=19, 05=16,
-06=7, 07=8, 08=10, 09=13). The ordered source of truth is
+The nine screens carry **120 registered controls** in total (01=26, 02=11, 03=9, 04=19, 05=16,
+06=7, 07=8, 08=11, 09=13). The ordered source of truth is
 [`src/screens/control-spec.json`](src/screens/control-spec.json); `src/screens/registry.ts`
 binds each spec slug to its component and derives the `testIds` from it. [`../docs/ui/`](../docs/ui/)
 is the generated Mac-app build contract over the same spec.
@@ -64,7 +67,7 @@ is the generated Mac-app build contract over the same spec.
 | 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent Copy setup buttons; copyable MCP stdio setup; Kimi Code config block; update check (`check-updates`) | evidence-backed structure |
 | 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits; starting a session is host/MCP-only, so the HUD has no start control | evidence-backed |
 | 07 | `07-operation-preview` | Operation preview | Waiting / Live / Unavailable; paused secondary preview (`preview-paused`); local-only caption | evidence-backed structure |
-| 08 | `08-settings-updates` | Settings & updates | general settings; user-initiated update check; privacy status; provenance row (`provenance-row`); link to Security & privacy (`open-security`) | **Proposal** |
+| 08 | `08-settings-updates` | Settings & updates | general settings; conditional language picker (`choose-language`, visible when >1 localization; route accepts `?languages=en,fr` preview hook); user-initiated update check; privacy status; provenance row (`provenance-row`); link to Security & privacy (`open-security`) | **Proposal** |
 | 09 | `09-security-local-only` | Security & privacy | local-only posture, permissions, browser-bridge authentication | **Proposal** |
 
 Screens `08` and `09` are additions. The original UI has no established settings route or
@@ -89,7 +92,7 @@ Restart-Safari dialog on route 01 carries the relaunch instruction.
 ## Test ids
 
 Every control carries a `data-testid`. The set is defined in `src/screens/control-spec.json` —
-119 controls across the nine screens — and `src/screens/registry.ts` derives each screen's
+120 controls across the nine screens — and `src/screens/registry.ts` derives each screen's
 `testIds` from it. The ids mirror the frozen `Action` / widget names for the Mac-app port
 (`anton-cu.<screen>.<testid>`), so a mockup assertion maps to a real control later.
 
@@ -112,7 +115,8 @@ Highlights:
 - Recording: `recording-hud`, `stop-recording`, `confirm-discard` (start is host/MCP-only;
   `chrome.recording-start` is not a panel control)
 - Preview: `preview-window`, `preview-retry`, `preview-paused`
-- Settings: `settings-check-updates`, `privacy-telemetry`, `provenance-row`, `open-security`
+- Settings: `settings-check-updates`, `privacy-telemetry`, `provenance-row`, `open-security`,
+  `choose-language` (visible when >1 localization)
 - Security: `security-row-telemetry`, `security-row-loopback`, `bridge-token`
 
 ## Evidence and gaps

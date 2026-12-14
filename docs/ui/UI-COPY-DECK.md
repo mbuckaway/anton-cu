@@ -2,7 +2,9 @@
 
 **Status:** frozen with the UI contract. **Scope:** every user-visible string in the nine routes,
 the floating surfaces (onboarding card, recording HUD, operation preview) and the shared chrome.
-**Language:** English (United States) only. No other language is supported or planned.
+**Language:** English (United States) is the only language shipped in this project; additional
+languages are supported by catalog resources and a language picker appears automatically when more
+than one localization is available; French is likely first but out of scope.
 
 This deck is the single source for the Swift shell's string catalog (`Localizable.xcstrings`). The
 catalog is generated from it, never hand-edited in Xcode. Every `copyKey` in
@@ -19,7 +21,7 @@ Authority order is the one in [`README.md`](README.md): `ARCHITECTURE.md`, `DESI
 the mockups. Where a mockup and the contract disagree, the contract wins and the row says so. Where
 neither shows a string, the row is marked **design copy** — a decision, not recovered evidence.
 
-This deck does not create controls. There are **119 registered controls** and **119 control copy
+This deck does not create controls. There are **120 registered controls** and **120 control copy
 keys**; every other key below is chrome, section, state, error or accessibility-label copy attached
 to a control that already exists.
 
@@ -63,7 +65,7 @@ that is document prose, not UI copy, and this deck does not retro-fit it.
 
 ## 3. Control copy — one row per `copyKey`
 
-119 rows, in spec order. The value matches the mockup where the mockup renders one; where the
+120 rows, in spec order. The value matches the mockup where the mockup renders one; where the
 control renders nothing on its own, the value is the label or accessibility name the mockup supplies
 (the switch `label`, `aria-label` or `title`). The eight per-agent buttons share one visible label,
 `Copy setup`, and are told apart by the agent row they sit in, so the label is fixed copy here rather
@@ -170,6 +172,7 @@ than a runtime join.
 | `settings.title` | Settings & About | `settings-updates` · panel heading and accessibility label | — |
 | `settings.launch-at-login` | Launch at login | `toggle-launch-at-login` · row title and switch label | — |
 | `settings.menu-bar-icon` | Choose | `choose-menu-bar-icon` · button label; accessibility label in §5.8 | — |
+| `settings.language` | Choose | `choose-language` · button label; accessibility label in §5.8 | — |
 | `settings.check-updates` | Check for updates / Download update / Apply update | `settings-check-updates` · the route's single multi-state action, one label per step in that order (§4.2). Never a second control for download or apply | — |
 | `settings.update-state` | Up to date · v%@ | `update-state` · badge; base value `Up to date`, version appended as ` · v%@`. Other states in §4.2 | `%@` = version string |
 | `settings.privacy-telemetry` | None, by design | `privacy-telemetry` · row value | — |
@@ -470,6 +473,10 @@ consented MCP request; the HUD is a consequence (contract §4.6).
 | `settings.menu-bar-icon.subtitle` | Status item shown in the menu bar. | Row subtitle |
 | `settings.menu-bar-icon.value` | Shield | Current icon name beside the button |
 | `settings.menu-bar-icon.a11y` | Choose menu-bar icon | Button accessibility label |
+| `settings.language.title` | Language | Row title |
+| `settings.language.subtitle` | Language used by Anton-CU. Appears when more than one language is available. | Row subtitle |
+| `settings.language.value` | English | Current language beside button |
+| `settings.language.a11y` | Choose language | Button accessibility label |
 | `settings.updates.note` | Anton-CU never checks in the background. Downloads happen only when you ask. | Note above the update row |
 | `settings.updates.row` | Software update | Row title; the state badge follows it |
 | `settings.updates.verify-note` | Release assets are verified against SHA256SUMS and the release signature. | Note under the update row |
@@ -589,9 +596,11 @@ Product names are never localised and never replaced with a different product na
 
 ## 9. Catalog wiring and checks
 
-1. The Swift shell ships one `Localizable.xcstrings` with `en` as its only localization; no other
-   language is supported or added (English-only policy). This deck is the review surface; the catalog is the
-   build artifact.
+1. The Swift shell ships one `Localizable.xcstrings` with `en` as the only localization in this
+   project; adding another language adds a `localizations` table for the same keys, needs no
+   Swift/key/deck change, and makes the picker appear automatically when more than one localization
+   is available. French is likely first; out of scope. This deck is the review surface; the catalog
+   is the build artifact.
 2. Keys are the catalog keys verbatim, including dots and hyphens. Developer-facing comments in the
    catalog carry this deck's "Where it renders" column. Identifiers, paths and wire values are never
    keys; where one appears inside a rendered string it is a literal segment or a `%@` argument, and

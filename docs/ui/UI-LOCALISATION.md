@@ -1,9 +1,12 @@
-# UI localisation — English only
+# UI localisation — English ships now, additional languages by resource
 
-**Status:** contract. **English (United States) is the only supported language of Anton-CU.** No
-other language is supported, offered or planned: the shell ships one `en` string catalog, has no
-language picker, no locale override and no non-English resources. Every user-visible string is
-still externalised behind a stable key so copy edits stay data changes and the key set is testable.
+**Status:** contract. **English (United States) is the only language shipped in this project.** The
+localization mechanism must not assume one language: adding a language later is resource-only — a
+`localizations` table for the same keys in the catalog plus the compiled `<locale>.lproj` — with no
+Swift, key or deck change. French is likely first and out of scope; no French copy ships. The
+language picker appears if and only if more than one localization is available; with English only it
+is hidden. Every user-visible string is externalised behind a stable key so copy edits stay data
+changes and the key set is testable.
 
 This fixes the string scheme for the macOS shell: one development region, one String Catalog, stable
 dotted keys from the copy deck, the API rules for keyed text, resource ownership, and the review
@@ -18,14 +21,20 @@ and a future shell compiles the same English key list to its own format —
 
 ## 1. Decision
 
-**One language, English.** The app ships exactly one localization, `en` (United States). Do not add
-a second locale, a translation file, a language switch, a locale preference or a non-English
-`Localizable.xcstrings` entry, and do not add copy for any non-English language.
+**This project ships only `en`.** The app ships exactly one localization, `en` (United States). Do
+not add non-English copy now: no non-English catalog table, no non-English `.lproj`, no French
+strings. The mechanism stays extensible: adding a language later adds its catalog table and
+compiles `<locale>.lproj`; keys and deck are unchanged and no Swift or shell change is needed.
+
+Available localizations are read from `Bundle.main.localizations` minus `Base`, deduplicated and
+sorted. The `choose-language` control on Settings is visible iff that count is greater than 1; with
+English only it is absent. Adding a language adds its catalog table, compiles `<locale>.lproj`, and
+makes the picker appear automatically once more than one localization exists.
 
 One development region, `en`. One string format, the **String Catalog** (`Localizable.xcstrings`),
 plus `InfoPlist.xcstrings` if the app's `Info.plist` ever carries user-visible text. No `.strings`,
 no `.stringsdict`, no committed `.lproj`: those are build products, and a checked-in one forks the
-source of truth. The only compiled locale directory is `en.lproj`.
+source of truth. The only compiled locale directory this project ships is `en.lproj`.
 
 | Setting | Value | Why |
 |---|---|---|
@@ -33,8 +42,8 @@ source of truth. The only compiled locale directory is `en.lproj`.
 | `SWIFT_EMIT_LOC_STRINGS` | `YES` | The Swift compiler extracts literals and interpolation, so catalog extraction sees the keys the source uses instead of a `genstrings` guess. |
 | `LOCALIZATION_PREFERS_STRING_CATALOGS` | `YES` | Catalog extraction writes catalog-shaped tables, not legacy `.strings` tables. Xcode's default is `NO`; unset, the project slides back to `.strings`. |
 | `LOCALIZATION_EXPORT_SUPPORTED` | `YES` (Xcode default) | Set explicitly so no target is excluded from catalog extraction by accident. |
-| `CFBundleLocalizations` | **absent** | The single `en` localization is the only resource set; listing languages in the plist duplicates that and drifts. |
-| `CFBundleDevelopmentRegion` | `en` | The only localization and the bundle fallback. |
+| `CFBundleLocalizations` | **absent** | The `.lproj` directories compiled from the catalog tables are the available-localization list; listing languages in the plist duplicates that and drifts. |
+| `CFBundleDevelopmentRegion` | `en` | The development region and the bundle fallback. |
 
 `scripts/release-macos.sh` assembles `AntonCU.app` with a fixed `Info.plist` key list
 ([`../CI-AND-RELEASE.md`](../CI-AND-RELEASE.md) §5.2); that list gains `CFBundleDevelopmentRegion`
@@ -45,7 +54,7 @@ plural variants and review comments in one diffable file
 `InfoPlist.xcstrings` appears only when the plist grows user-visible text — today it has none: the
 bundle name is `AntonCU`, and TCC and the launch agent read the identifier, never a display name.
 When it does, `xcstringstool compile` emits `Contents/Resources/en.lproj/InfoPlist.strings` alongside
-the app catalog.
+the app catalog (and a matching `<locale>.lproj/InfoPlist.strings` for each later localization).
 
 ## 2. Key rules
 
@@ -117,9 +126,9 @@ renders verbatim — is what ports to another shell.
 
 ## 4. Plurals, inflection and formatting
 
-**English only.** English has two plural categories, `one` and `other`; no other plural categories
-exist in the catalog. Zero uses `other` and is the empty state (`agents.empty.title`), not a plural
-row.
+**English first.** English has two plural categories, `one` and `other`; this project ships only
+those English categories. A later locale adds its own plural categories in its own catalog table
+for the same keys, with keys and arguments unchanged.
 
 **Plurals.** One key per count phrase, and the variations live in the catalog. The deck reserves
 `agents.count` for the first count surface; set **Vary by Plural** on that key. The specifier follows
@@ -143,7 +152,7 @@ and `other` forms, and zero is the empty state (`agents.empty.title`), not a plu
 bracket the phrase and attach the `inflect: true` attribute (`^[\(count) agent]` immediately followed
 by `(inflect: true)`) — rather than building the sentence in code. The markup belongs to the English
 value (the `defaultValue:` when the key is explicit), and the catalog marks the string for
-inflection.
+inflection. A later locale supplies its own inflection in its own table.
 
 **Formatting is not concatenation.**
 
@@ -190,7 +199,7 @@ apps/AntonCU/
     App.swift  StatusItem.swift  Panel/  Onboarding/  Preview/
     Resources/
       Assets.xcassets
-      Localizable.xcstrings           ← the only string catalog in the repository (en only)
+      Localizable.xcstrings           ← the only string catalog in the repository (ships `en`)
   Packages/ShellKit/
     Package.swift                     no resources: — ShellKit ships no catalog
     Sources/ShellKit/                 view models, key constants, LocalizedStringResource builders
@@ -199,14 +208,15 @@ apps/AntonCU/
 - **`ShellKit` returns keys and resources, never resolved text.** A `LocalizedStringResource` built
   with the default `bundle:` resolves against the main bundle, and so does `String(localized:)`
   without a bundle — which is why the package can name copy the app owns.
-- **Compilation and assembly.** `swift build` compiles the catalog to
-  `AntonCU_AntonCU.bundle/Contents/Resources/en.lproj/Localizable.strings`, with plural entries in a
-  sibling `.stringsdict` (verified locally with Swift 6.4); SwiftPM names the bundle
-  `<package>_<target>`. `Bundle.module` looks for that bundle under `Bundle.main.resourceURL`,
-  i.e. `AntonCU.app/Contents/Resources/`, so `scripts/release-macos.sh --assemble-only` must copy it
+- **Compilation and assembly.** `swift build` compiles each catalog table to
+  `AntonCU_AntonCU.bundle/Contents/Resources/<locale>.lproj/Localizable.strings`, with plural entries
+  in a sibling `.stringsdict` (verified locally with Swift 6.4); this project ships only `en`, so
+  that is `en.lproj/Localizable.strings`. SwiftPM names the bundle `<package>_<target>`.
+  `Bundle.module` looks for that bundle under `Bundle.main.resourceURL`, i.e.
+  `AntonCU.app/Contents/Resources/`, so `scripts/release-macos.sh --assemble-only` must copy it
   there: a missing copy traps on the first string lookup rather than rendering an empty label, and
-  assembly asserts the bundle and an `en.lproj/Localizable.strings` inside it, with no other
-  `.lproj`.
+  assembly asserts the bundle, an `en.lproj/Localizable.strings` inside it (the project ships only
+  `en.lproj`), and that every `.lproj` present matches a catalog table.
 - **The bundle that owns the catalog is the app's.** `Bundle.module` is synthesised only in a target
   that declares resources. `ShellKit` declares none (§ above) and neither does the `AntonCUTests`
   target, so neither has a `Bundle.module` accessor; code and tests resolve the app bundle instead —
@@ -214,28 +224,45 @@ apps/AntonCU/
   runtime gate is written that way.
 - **No catalog exists yet.** `apps/AntonCU` and `ShellKit` are still plan; the catalog and its first
   keys land with the RE6 shell tasks that render the nine routes
-  ([`../epic-task-sheets/RE6-menu-bar-app.md`](../epic-task-sheets/RE6-menu-bar-app.md)). The first PR
-  that renders a route adds its keys to the catalog; it does not add a temporary `.strings`.
+  ([`../epic-task-sheets/RE6-menu-bar-app.md`](../epic-task-sheets/RE6-menu-bar-app.md)); the `en`
+  localization ships with it. The first PR that renders a route adds its keys to the catalog; it
+  does not add a temporary `.strings`.
 
-## 7. English-only scope
+## 7. Language scope, picker and adding a language
 
-There is no translation workflow and no second-language catalog. Copy changes are made in one place:
-edit the deck's English value, update the matching catalog entry, then the view. The catalog's `en`
-table is the only table.
+This project ships only `en`: no French copy and no non-English catalog table. Copy changes are
+made in one place: edit the deck's English value, update the matching catalog entry, then the view.
+The catalog's `en` table is the only table shipped in this project.
 
-- Do not add a locale directory other than `en.lproj`.
-- Do not add a `CFBundleLocalizations` list or a language switcher.
-- Do not add copy keys for another language or plural categories outside English `one`/`other`.
-- Do not ship a language setting, a locale override or a "language" preference.
-- Non-English text anywhere in the app or repository is a defect.
+- **Available localizations.** `Bundle.main.localizations` minus `Base`, deduplicated and sorted.
+- **Picker visibility.** `choose-language` on Settings is visible iff that count is greater than 1;
+  with English only it is absent — not rendered, not disabled.
+- **Options.** Each available localization is shown by its autonym (its own language name).
+- **Stored preference.** The saved code is validated against the available list; if absent or not
+  available, use the system preferred language when it is available, otherwise `en`.
+- **Persistence.** The shell persists the choice in `UserDefaults` under key `language` (BCP-47
+  `String`) and applies it immediately.
+- **Action and control.** The picker action is `host:set-language`; the registered control is
+  `choose-language` with copy key `settings.language`.
+- **Adding a language.** Add a `localizations` table for the same keys in `Localizable.xcstrings`
+  and compile `<locale>.lproj`; keys, deck, Swift and shell are unchanged, and the picker appears
+  automatically when more than one localization is available. French is likely first; out of scope.
+- Do not add a `CFBundleLocalizations` list; the compiled `.lproj` directories are the available
+  list.
+- Do not ship non-English copy in this project. Non-English text in shipped copy is a defect.
 
 ## 8. Review and test
 
-Two gates are pass/fail, and both run before review. An English-only check guards the policy.
+Three checks run before review: Gate L0 guards release locale scope and picker visibility, and
+Gates L1 and L2 are the pass/fail catalog gates.
 
-**Gate L0 — English only.** The catalog's `localizations` objects contain only `en`; the app bundle
-contains only `en.lproj` and has no `CFBundleLocalizations`; no `.lproj` other than `en.lproj` is
-present.
+**Gate L0 — release locale scope and picker visibility.** This release ships `en` and no
+non-English catalog tables are in scope; the catalog's `localizations` objects contain only `en`;
+the app bundle contains only `en.lproj` and has no `CFBundleLocalizations`; no `.lproj` other than
+`en.lproj` is present. Test the picker with an injected available-localization list: one
+localization (`en`) hides the picker, and two (`en` plus a test code such as `fr`) shows it — no
+French resources are needed for the test. A later approved language adds its catalog table and
+`<locale>.lproj` and updates the release-scope assertion while keeping the picker tests.
 
 **Gate L1 — static: the catalog's keys equal the deck's keys.** `xcstringstool print` emits the
 catalog's keys, one per line. Diff that against the deck's Key column, both `LC_ALL=C sort -u`; an
@@ -283,14 +310,15 @@ then the view; an untracked copy change fails review.
 
 ## 9. When the Windows and Linux shells arrive
 
-A future shell keeps the same English keys and deck and replaces only the format and the tooling:
-WinUI compiles the key list to `.resx`, GTK/Qt to `.po`, one English table per platform, with that
-platform's plural machinery for the two English categories. Where the rendered string differs, the
-deck carries a platform variant key (`.macos` / `.win`), not a branch in a view; where a concept
-does not exist (Full Disk Access), the control is absent, not reworded. English remains the only
-supported language on every platform; no other language catalog is added. The service never
-localises on any platform: tool names, result keys and error codes are English by contract (RD-5A),
-and the accessibility id `anton-cu.<screen>.<testid>` is unchanged.
+A future shell keeps the same keys and deck and replaces only the format and the tooling: WinUI
+compiles the key list to `.resx`, GTK/Qt to `.po`, one table per language, with that platform's
+plural machinery for the two English categories. Where the rendered string differs, the deck
+carries a platform variant key (`.macos` / `.win`), not a branch in a view; where a concept does
+not exist (Full Disk Access), the control is absent, not reworded. English remains the only
+localization shipped in this project on every platform; adding a language later adds its catalog
+table and the picker appears automatically when more than one localization is available. The
+service never localises on any platform: tool names, result keys and error codes are English by
+contract (RD-5A), and the accessibility id `anton-cu.<screen>.<testid>` is unchanged.
 
 This section is a note, not a format design: no Windows or Linux catalog exists yet, and no key is
 renamed. The full portable/Mac-only split is [`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md).

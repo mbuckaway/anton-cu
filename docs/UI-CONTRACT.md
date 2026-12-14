@@ -93,17 +93,17 @@ Rules:
 | 05 | `#/05-agent-connections` | Agent connections | Detected local agents, copy-only Copy setup buttons, the restart hint, the copyable MCP stdio setup and the Kimi Code config block. | Detected / None; per-agent enabled/installed (no detecting/failed); copy success/error | 16 | Evidence-backed (structure) |
 | 06 | `#/06-recording-hud` | Recording HUD | The opt-in recording pill: elapsed timer, stop, discard with confirmation, and the local-only consent note. | recording (timer running); discard confirmation open/closed | 7 | Evidence-backed |
 | 07 | `#/07-operation-preview` | Operation preview | The floating live preview of the agent's target, with waiting/live/unavailable states, a paused secondary preview and local-only framing. | Waiting / Live / Unavailable; paused secondary preview | 8 | Evidence-backed (structure) |
-| 08 | `#/08-settings-updates` | Settings & updates | General settings, user-initiated GitHub Release updates, privacy status, About/provenance, and the Security entry. Panel heading: "Settings & About". | launch at login on/off; update checking/available/verifying/applying/failed/up to date; security row present | 10 | **Proposal** |
+| 08 | `#/08-settings-updates` | Settings & updates | General settings including a conditional language picker, user-initiated GitHub Release updates, privacy status, About/provenance, and the Security entry. Panel heading: "Settings & About". | launch at login on/off; language picker visible only when more than one localization is available; update checking/available/verifying/applying/failed/up to date; security row present | 11 | **Proposal** |
 | 09 | `#/09-security-local-only` | Security & privacy | Read-only local-only posture: no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, threat-model summary. | granted/not-required permission rows; all posture rows read-only | 13 | **Proposal** |
 
-Nine screens, **119 registered controls** in total. Screens `03`, `06`, and `07` are floating
+Nine screens, **120 registered controls** in total. Screens `03`, `06`, and `07` are floating
 surfaces, not entries in the panel's route stack. Screens `08` and `09` are additions; the original
 UI has no established settings route or security view (`mockups/README.md`).
 
 ## 4. Controls per screen
 
 The ordered per-control table is generated and must not be hand-edited:
-[`ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) is the generated inventory of all 119 controls in registry
+[`ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) is the generated inventory of all 120 controls in registry
 order, with id, testid, accessibility identifier, role, kind, owner, origin, default, states,
 visibility, enablement, action and copy key. The machine-readable form is
 [`ui-control-registry.json`](ui-control-registry.json); regenerate both with
@@ -118,9 +118,9 @@ visibility, enablement, action and copy key. The machine-readable form is
 | 05 | `05-agent-connections` | 16 |
 | 06 | `06-recording-hud` | 7 |
 | 07 | `07-operation-preview` | 8 |
-| 08 | `08-settings-updates` | 10 |
+| 08 | `08-settings-updates` | 11 |
 | 09 | `09-security-local-only` | 13 |
-| | **Total** | **119** |
+| | **Total** | **120** |
 
 The hand-maintained per-screen tables that used to live here were removed: they drifted from the
 registry (§4.9 was one row short and §4.1 was out of order). One generated list replaces them. The
@@ -232,6 +232,12 @@ local and memory-only. It refreshes at 1 Hz while visible and stops on hide (`R-
    The app never polls in the background and never performs an unattended upgrade.
 5. Privacy rows (`privacy-telemetry`, `privacy-cloud`, `privacy-loopback`), `provenance-row` and
    `open-security` are read-only or navigation; none mutates service state.
+6. `choose-language` is visible only when the app bundle offers more than one localization
+   (`Bundle.main.localizations` minus `Base`, unique); with English only it is hidden/absent. It
+   persists shell-locally via `host:set-language` in `UserDefaults` key `language` (BCP-47 string;
+   default: stored valid > system preferred if available > `en`). It is not a service op: the
+   service never localises or receives the preference. Adding a language later is
+   catalog/resource-only and the picker appears automatically.
 
 **Security & privacy (`09`).**
 

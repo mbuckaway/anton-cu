@@ -488,13 +488,13 @@ Route origins: **evidence-backed** vs **proposal**. Test ids are frozen in the c
 | `05-agent-connections` | `mockups/README.md:58`; `mockups/src/screens/control-spec.json` (screen `05`) | `ControlPanelModel` agent-discovery fields | Detected / none; four per-agent connect switches (Claude Code, Codex, Gemini, Kimi Code; `agent-kimi`, `toggle-agent-kimi`); restart hint; copyable MCP stdio block and the Kimi Code config block. |
 | `06-recording-hud` | `mockups/README.md:59`; `mockups/src/screens/control-spec.json` (screen `06`) | `RecordingOverlayPanel` `0x10064cad0`; `RecordingTimeLimit` | Floating pill: timer, Stop, Discard with confirmation; 30-minute limit is design intent (see Gaps). |
 | `07-operation-preview` | `mockups/README.md:60`; `mockups/src/screens/control-spec.json` (screen `07`) | `OperationPreviewModel` `0x10066add8`; window `0x10064e480`; stack `0x10066af00` | Waiting / live / unavailable; paused secondary preview; retry; local-only caption. |
-| `08-settings-updates` | `mockups/README.md:61,64-66`; `mockups/src/screens/control-spec.json` (screen `08`) | no original settings route recovered | **Proposal**: general settings, launch at login, menu-bar icon, user-initiated update check, privacy status, About. |
+| `08-settings-updates` | `mockups/README.md:61,64-66`; `mockups/src/screens/control-spec.json` (screen `08`) | no original settings route recovered | **Proposal**: general settings, launch at login, menu-bar icon, language picker when more than one localization is present, user-initiated update check, privacy status, About. |
 | `09-security-local-only` | `mockups/README.md:62,64-66`; `mockups/src/screens/control-spec.json` (screen `09`) | no original security view recovered | **Proposal**: read-only posture — no telemetry, no cloud, loopback-only listeners, permission state (including Full Disk Access), bridge authentication. |
 
 The dashboard's design-addition ids — the two Safari toggle ids, the two automation ids, the Kimi Code
 switch and the four Restart-dialog ids — are registered in the `control-spec.json` screen-01 block, and
-the Full Disk Access pairs in the `02`, `03` and `09` blocks. The spec is the frozen source: 119
-controls across nine screens (26/11/9/19/16/7/8/10/13).
+the Full Disk Access pairs in the `02`, `03` and `09` blocks. The spec is the frozen source: 120
+controls across nine screens (26/11/9/19/16/7/8/11/13).
 
 Presenter surface: `NSPanel` subclass `ControlPanelWindow` `0x10064dfa0`; `ControlPanelPresenter`
 owns the status item and both windows and remembers the route to return to after a permission guide.

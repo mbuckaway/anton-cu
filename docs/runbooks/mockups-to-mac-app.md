@@ -47,7 +47,7 @@ was approved; the capture ↔ mockup comparison is the only gate that catches pr
 | Focus, keyboard, VoiceOver | [`../ui/UI-BEHAVIOUR.md`](../ui/UI-BEHAVIOUR.md) |
 | Strings | [`../ui/UI-COPY-DECK.md`](../ui/UI-COPY-DECK.md) |
 | Geometry | [`../ui/UI-GEOMETRY.md`](../ui/UI-GEOMETRY.md) and `ui-measurements.json` |
-| Localisation (English only) | [`../ui/UI-LOCALISATION.md`](../ui/UI-LOCALISATION.md) |
+| Localisation (English ships; picker when >1 localization) | [`../ui/UI-LOCALISATION.md`](../ui/UI-LOCALISATION.md) |
 | Wire contract | [`../DESIGN.md`](../DESIGN.md) §6 |
 | Architecture and RD register | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §1.1, §4 |
 | Live gate and release (target state) | [`../CI-AND-RELEASE.md`](../CI-AND-RELEASE.md) §4, §5 |
@@ -465,7 +465,7 @@ alias. Install from the pinned artifact above, or from a checksummed mirror of t
 | Registry/spec/inventory drift, copy-key coverage | The manual markup ↔ registry review (**gate E**): a `data-testid` the spec never mentions. `grep` per screen at review time; no job reads the mockup markup |
 | Link and id integrity, naming scan | Visual approval — capture ↔ mockup is human-recorded |
 | Rust clippy, tests, coverage, deny | Geometry: `measure-mockups --check` is a **local/epic gate** (gate D), not a merge-gate step — no CI job runs it |
-| | Localisation (English only): **gate L1** (catalog keys vs deck keys) and **gate L2** (runtime key resolution in the app-hosted tests) are epic gates; no workflow runs either today |
+| | Localisation (English ships; picker when >1 localization): **gate L0** (catalog scope — `en` only in this project, and the picker appears only when more than one localization exists), **gate L1** (static catalog keys vs deck keys) and **gate L2** (runtime key resolution in the app-hosted tests) are epic gates; no workflow runs either today |
 | | A notarization round trip until the release workflow runs |
 | | Native menus, Dock restore, the status item under space pressure |
 | | Cross-renderer text anti-aliasing |

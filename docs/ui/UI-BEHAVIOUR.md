@@ -45,7 +45,7 @@ nudge the HUD 8 pt, 1 pt with Shift — because a drag has no keyboard path.
 `AntonCU.app` ships `LSUIElement=true`: no Dock icon, no app-switcher entry, one `NSStatusItem`
 (`docs/REQUIREMENTS.md` R-80, `docs/ARCHITECTURE.md:107`). The status item is host chrome outside the
 registry (`mockups/src/screens/control-spec.json:1897-1901`) with no screen-scoped id.
-`choose-menu-bar-icon` (`mockups/src/screens/08-settings-updates.tsx:44-55`) swaps the template image on
+`choose-menu-bar-icon` (`mockups/src/screens/08-settings-updates.tsx:65-77`) swaps the template image on
 that one item and never creates a second.
 
 ### 2.2 Open: a panel, not a dropdown
@@ -232,11 +232,14 @@ registered on `07` and is a container, so it is not a tab stop.
 | 1 | `panel-back` | Pops to the pushing route. |
 | 2 | `toggle-launch-at-login` | Persists through `settings.set`. |
 | 3 | `choose-menu-bar-icon` | Opens the picker; the status item changes only on commit. |
-| 4 | `settings-check-updates` | One multi-state action (§4.1): `Check for updates` → `Download update` → `Apply update`. Disabled while a check, download, verification or apply is running. |
-| 5 | `open-security` | Return pushes `09`. |
+| 4 | `choose-language` | Opens the language menu; the chosen language applies immediately and is persisted. Present and focusable only when a second localization is available; otherwise skipped. |
+| 5 | `settings-check-updates` | One multi-state action (§4.1): `Check for updates` → `Download update` → `Apply update`. Disabled while a check, download, verification or apply is running. |
+| 6 | `open-security` | Return pushes `09`. |
 
-`update-state`, the three privacy rows and `provenance-row` are read-only. The route has no footer, so
-nothing follows `open-security` (`mockups/src/screens/08-settings-updates.tsx:17-23`).
+`update-state`, the three privacy rows and `provenance-row` are read-only. `choose-language` is
+present and focusable only when a second localization is available; with English only it is skipped.
+The route has no footer, so nothing follows `open-security`
+(`mockups/src/screens/08-settings-updates.tsx:38-44`).
 
 ### 3.9 Security & privacy — `09-security-local-only`
 
@@ -483,6 +486,7 @@ in Swift.
 | 08 | `settings-updates` | Group | Settings & About | Anton-CU 0.1.0-dev | — |
 | 08 | `toggle-launch-at-login` | Switch | Launch at login | On / Off | Starts the menu-bar app when you sign in |
 | 08 | `choose-menu-bar-icon` | Button | Choose | A mark / Shield / Grid | Chooses the menu-bar icon |
+| 08 | `choose-language` | Button | Choose (accessibility label: Choose language) | English | Chooses the display language; appears only when more than one language is installed |
 | 08 | `settings-check-updates` | Button | Check for updates / Download update / Apply update | Idle / Checking… / Update available / Verifying / Applying / Failed / Up to date | One action for check, download and apply (§4.1); nothing is downloaded without it |
 | 08 | `update-state` | Static text | Update status | Up to date / Checking… / Update available / Verifying / Applying / Failed | Also announced on change (§6.3); the spoken label is `settings.update-state.a11y` |
 | 08 | `privacy-telemetry`, `privacy-cloud`, `privacy-loopback` | Group (combine) | Telemetry / Cloud services / Network listeners | None, by design / None / Loopback only | No analytics or usage data; no accounts or relays; no wildcard bind or LAN discovery |
@@ -525,7 +529,7 @@ count first ("Four agents checked. One conflict.") with detail on demand.
 
 **Hover is supplemental.** Rows tint (`mockups/src/styles.css:430-432`), buttons and icon buttons deepen one fill step (`:264`, `:321`), the HUD's buttons brighten (`:896-906`). None of it carries meaning: every state is also text, every control is drawn at rest, and the shell must not reveal a control, an essential tooltip, or a row action on hover.
 
-**The row is not the hit target; the chevron is.** On `01` the Computer apps row pairs a switch with a separate chevron link (`mockups/src/screens/01-panel-dashboard.tsx:92-101`) and the Browser bridge row pairs a status badge with one (`:112-120`); on `08` the Security row pairs a status row with one (`mockups/src/screens/08-settings-updates.tsx:113-122`). The shared `Row` has no click handler at all (`mockups/src/components/ui.tsx:167-192`) and the shell must not add one: a whole-row click makes a switch's own click ambiguous and turns a reading surface into a navigation target. A switch is its own hit target and is drawn at rest (`mockups/src/styles.css:326-359`).
+**The row is not the hit target; the chevron is.** On `01` the Computer apps row pairs a switch with a separate chevron link (`mockups/src/screens/01-panel-dashboard.tsx:92-101`) and the Browser bridge row pairs a status badge with one (`:112-120`); on `08` the Security row pairs a status row with one (`mockups/src/screens/08-settings-updates.tsx:144-160`). The shared `Row` has no click handler at all (`mockups/src/components/ui.tsx:167-192`) and the shell must not add one: a whole-row click makes a switch's own click ambiguous and turns a reading surface into a navigation target. A switch is its own hit target and is drawn at rest (`mockups/src/styles.css:326-359`).
 
 **Drag exists in exactly two places.** `hud-grip` moves the pill — grab cursor (`mockups/src/styles.css:853-861`), arrows nudge it, and the position persists on the display it was moved on. `preview-window` moves via its title bar, not the whole window, so the canvas keeps frame and text interaction (`mockups/src/screens/07-operation-preview.tsx:218`). Nothing else drags: the panel is not draggable or resizable, the card is not draggable, and selection in a code block is a text drag.
 

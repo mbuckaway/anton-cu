@@ -190,7 +190,7 @@ The nine UI surfaces (six panel routes and three floating surfaces) and their fr
 | 05 | `05-agent-connections` | Detected agents (Claude Code, Codex, Gemini, Kimi Code), per-agent copy-only switches, copyable MCP stdio block and the Kimi Code config block; the only config writer is the Dashboard toggle | `status.get`; the write is route 01's `mcp.safari.set` (RD-15; Q12) |
 | 06 | `06-recording-hud` | Recording timer, Stop, Discard with confirmation | `recording.*` admin ops |
 | 07 | `07-operation-preview` | Waiting, live, unavailable; paused secondary preview; retry | `preview.get` (memory-only frame) |
-| 08 | `08-settings-updates` | General settings, launch at login, menu-bar icon, user-initiated update check, About | `status.get`, `settings.get`, `settings.set`, `update.check`, `update.prepare` |
+| 08 | `08-settings-updates` | General settings, launch at login, menu-bar icon, conditional language picker (visible when more than one localization is available), user-initiated update check, About | `status.get`, `settings.get`, `settings.set`, `update.check`, `update.prepare` |
 | 09 | `09-security-local-only` | Read-only local-only posture: permissions, no telemetry, no TCP or loopback listener, bridge excluded (RD-10) | `status.get` |
 
 Routes 08 and 09 are Anton-CU additions, not recovered UI (`mockups/README.md:61-66`). Route case names and heights are not recovered (`docs/source-inventory.md:698`); the shell owns layout and Q7 records the resolution, with the measured heights frozen in [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md). The onboarding card, HUD and preview are floating surfaces, not entries in the route stack. The presentation contract is `mockups/src/screens/control-spec.json` (schema 2), generated into `docs/ui-control-registry.json` and [`docs/ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md); its test ids become accessibility identifiers. A Swift line-count gate enforces RD-3.
@@ -205,7 +205,7 @@ The shell renders from the UI build contract, one document per concern:
 | Tokens, icons, materials, motion | [`docs/ui/UI-DESIGN-SYSTEM.md`](ui/UI-DESIGN-SYSTEM.md) |
 | Copy and error text | [`docs/ui/UI-COPY-DECK.md`](ui/UI-COPY-DECK.md) |
 | Panel/HUD/preview geometry | [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md) |
-| String catalog (English only) | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
+| String catalog (English ships; additional languages by resource) | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
 | Closed UI decisions and residuals | [`docs/ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) |
 | Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
 | Index and change process | [`docs/ui/README.md`](ui/README.md) |

@@ -52,8 +52,8 @@ that build.
       constants into `docs/re/notes/render-app-state-behavior.md`.
 
 ## Done (UI contract)
-- [x] Control spec frozen at **119 controls** over nine screens: 01=26, 02=11, 03=9, 04=19,
-      05=16, 06=7, 07=8, 08=10, 09=13 (`mockups/src/screens/control-spec.json`).
+- [x] Control spec frozen at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19,
+      05=16, 06=7, 07=8, 08=11, 09=13 (`mockups/src/screens/control-spec.json`).
 - [x] `docs/ui/` build contract written: inventory, data map, design system, behaviour, copy deck,
       geometry, localisation, and gap register.
 - [x] Mockup geometry recorded (`docs/ui/ui-measurements.json`, `docs/ui/UI-GEOMETRY.md`) with a

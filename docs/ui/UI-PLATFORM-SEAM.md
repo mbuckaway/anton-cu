@@ -37,7 +37,7 @@ right column is this shell's adapter and is replaced, not rewritten.
 | Accessibility | Per-control label, value, hint and announcement text; focus order; the "absence is not a pass" rule | `NSAccessibility`, VoiceOver announcements, the six macOS audit types and their allowlists |
 | Display clamping | The rules: anchor on the screen of record, `top = visibleFrame.maxY` with gap 0, 8 px side margin, vertical shrink before scroll, recompute on change | `NSScreen.visibleFrame`, `didChangeScreenParametersNotification`, menu-bar, Dock, notch and Stage Manager geometry |
 | Materials and motion | The semantic roles (glass chrome, opaque content, 120–320 ms timings) and both gates (Reduce Motion, Reduce Transparency) | `.regularMaterial` / `.glassEffect`, `NSVisualEffectView`, and `NSPanel` shadow behaviour |
-| String resources | The English key list, the deck and plural arguments | String Catalogs and `xcstringstool`; `en` is the only localization |
+| String resources | The English key list, the deck and plural arguments | String Catalogs and `xcstringstool`; `en` is the only localization shipped in this project |
 
 ## 2. Rules that keep it portable
 
@@ -87,7 +87,9 @@ the shell must keep.
 7. **Materials and motion** — `UI-DESIGN-SYSTEM.md` §2 and §6. Provide an equivalent glass-or-opaque
    chrome and a reduced-motion path; the token durations and the 320 ms ceiling do not change.
 8. **String resources** — `UI-LOCALISATION.md` §1, §7 and §9. Compile the same English key list into
-   the platform's format; the deck stays the source of truth and no other language is added.
+   the platform's format; the deck stays the source of truth. English is the only locale shipped in
+   this project; adding a language later is a catalog/resource change, and the picker appears when
+   more than one localization exists.
 
 ## 4. Where the seam is marked
 
@@ -97,7 +99,7 @@ The Mac-only sections carry a one-line note; nothing was rewritten to make them 
 |---|---|
 | [`UI-GEOMETRY.md`](UI-GEOMETRY.md) | §5 AppKit window configuration, §6 floating-window behaviour, §8 display clamping and notifications |
 | [`UI-DESIGN-SYSTEM.md`](UI-DESIGN-SYSTEM.md) | Platform paragraph, §2 materials and system colours, §5 SF Symbols |
-| [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | Header note, §1 String Catalog (English only), §3 SwiftUI API rules, §9 future shells |
+| [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | Header note, §1 String Catalog (English ships; additional languages by table), §3 SwiftUI API rules, §9 future shells |
 | [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) | Mac-only by construction: §2 panel and status item, §4 chords, §6 VoiceOver, §9 audit types |
 
 `UI-BEHAVIOUR.md` is the interaction contract for this shell and is not split by seam; a future
@@ -110,7 +112,8 @@ its own event and accessibility APIs.
   inventory agree; a shell that adds a control without a deck key fails it. The seam adds no second
   list.
 - **Key gate.** `UI-LOCALISATION.md` §8 diffs the catalog against the deck; a platform catalog is
-  judged the same way, key for key, and holds `en` only.
+  judged the same way, key for key, and holds `en` in this project; a second localization adds a
+  table without changing keys and shows the picker.
 - **Geometry gate.** `node scripts/measure-mockups.mjs --check` holds the mockup numbers; a shell's
   implementation is checked against the frozen values in §2, not against its own measurements.
 - **Seam audit.** Before a non-Apple shell ships, walk §1 row by row: every portable cell must match

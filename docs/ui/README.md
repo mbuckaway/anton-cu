@@ -43,7 +43,7 @@ generated [`UI-INVENTORY.md`](UI-INVENTORY.md) and the JSON both come from it. E
 | [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) | Focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints, and announcements. |
 | [`UI-COPY-DECK.md`](UI-COPY-DECK.md) | Every user-visible string with a stable key, context and plural rules. |
 | [`UI-GEOMETRY.md`](UI-GEOMETRY.md) | Measured panel/HUD/preview/card geometry, per-route height and scroll policy, display clamping. |
-| [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | String Catalog layout, key rules, English plurals and formatting, and the English-only policy. |
+| [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | String catalog layout, key rules, English plurals/formatting, and how additional languages are added (picker appears when >1 localization). |
 | [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md) | The 13 previously unfrozen points, their decisions, and the residual open items. |
 | [`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md) | The portable seam row by row: what a Windows/Linux shell copies verbatim (ids, copy keys, state tokens, action verbs, admin ops, error codes, tokens) and what only the macOS shell implements. |
 | [`../runbooks/mockups-to-mac-app.md`](../runbooks/mockups-to-mac-app.md) | The process for taking a frozen mockup set to a signed Mac app. |

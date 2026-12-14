@@ -530,7 +530,7 @@ API and no elevation. The probe is local, short-lived and sends nothing anywhere
 - Stored JSON has a version field. A reader that cannot understand a newer version refuses and reports, rather than guessing.
 - Settings and desktop-access writes are conditional on the loaded version and use an exclusive lock plus temp-and-rename; a version mismatch aborts the write.
 - There are no server callbacks or subscriptions. Every result is a reply to a request; the shell calls `status.get` only while the panel is visible.
-- Tool names, result keys, error codes and recorded filenames are never localised (RD-5A). English is the only supported language; the shell ships one `en` string catalog and no other locale.
+- Tool names, result keys, error codes and recorded filenames are never localised (RD-5A). English ships as the only language in this project; the shell ships the `en` string catalog. Adding a language later is a catalog/resource-only change, and the Settings language picker appears when more than one localization is available.
 
 ### 6.7 Serialization pitfalls to test
 
@@ -554,7 +554,7 @@ code constants. The ten documents and their concern:
 | Tokens, icons, materials, motion | [`docs/ui/UI-DESIGN-SYSTEM.md`](ui/UI-DESIGN-SYSTEM.md) |
 | Copy and error text | [`docs/ui/UI-COPY-DECK.md`](ui/UI-COPY-DECK.md) |
 | Panel/HUD/preview geometry | [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md) |
-| String catalog (English only) | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
+| String catalog (English ships; additional languages by resource) | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
 | Closed UI decisions and residuals | [`docs/ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) |
 | Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
 | Index and change process | [`docs/ui/README.md`](ui/README.md) |

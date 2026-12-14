@@ -15,7 +15,7 @@ points at them.
 | Every user-visible string | [`UI-COPY-DECK.md`](UI-COPY-DECK.md) |
 | Focus, key equivalents, VoiceOver announcements | [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) |
 | Panel/HUD/preview geometry and per-route height | [`UI-GEOMETRY.md`](UI-GEOMETRY.md) |
-| The closed 119-control count, and the onboarding flag `G-13` | [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md) |
+| The closed 120-control count, and the onboarding flag `G-13` | [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md) |
 
 Authority order is [`README.md`](README.md) §"Authority order". Where this document and the wire
 contract disagree, the wire contract wins and this document is the bug.
@@ -85,7 +85,7 @@ Read it as follows, or an engineer will send an op that does not exist.
 | `nav:<route>` | Shell route push or floating-surface open | `panel-dashboard.open-settings`, `settings-updates.open-security` |
 | `copy:<what>` | Clipboard write, no wire call | `agent-connections.copy-mcp-json` |
 | `open:<pane>` | Open a `x-apple.systempreferences:` pane; the service is not involved and TCC is never written | `computer-apps.open-full-disk-access-settings` |
-| `host:<action>` | Shell host capability: LaunchServices activate, or re-read `NSRunningApplication.launchDate` | `panel-dashboard.open-safari`, `panel-dashboard.check-safari-restart` |
+| `host:<action>` | Shell host capability: LaunchServices activate, re-read `NSRunningApplication.launchDate`, or persist the shell-local language preference | `panel-dashboard.open-safari`, `panel-dashboard.check-safari-restart`, `settings-updates.choose-language` |
 | `state:<name>` | Display-only state segment; no action | `operation-preview.preview-state-live` |
 | `dismiss` / `drag` / `rescan` | Local view action | `permissions-onboarding.close-onboarding` |
 | `permissions.finish` | **Not a wire op.** The `checked → applied` step, run in the shell after a final `permissions.ensure` | `permissions-onboarding.permissions-finish` |
@@ -188,14 +188,14 @@ no probe in Swift (`../epic-task-sheets/RE6-menu-bar-app.md` RT63).
 | Shell state | Preview position; the current frame, in memory; the waiting/live/unavailable selector. |
 | Persistence | None. The window position is session-only view state. **Frames are never written**, not to disk, not to a cache, not to `UserDefaults` (`R-46`, RD-8). |
 
-### 3.8 `08-settings-updates` — Settings & updates (10 controls)
+### 3.8 `08-settings-updates` — Settings & updates (11 controls)
 
 | Item | Binding |
 |---|---|
-| Reads | `settings.get` → `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon`; `status.get` → `settings-updates.provenance-row` (version, `runtime_version`) and the permission context; `update.check` / `update.prepare` results → `settings-updates.update-state` (`checking` / `available` / `verifying` / `applying` / `failed` / `up-to-date`). |
-| Writes | `settings-updates.toggle-launch-at-login` → `settings.set{launch_at_login}`. `settings-updates.choose-menu-bar-icon` → `settings.set{menu_bar_icon}`. `settings-updates.settings-check-updates` is one multi-state control (§2.1): `update.check` while `idle` / `up-to-date`, then `update.prepare` on the Download update press once the reply is `available`; the apply step is that same press, and there is no second control. `settings-updates.open-security` → `nav:security`. The three privacy rows are static copy. |
-| Shell state | `menu_bar_icon` allow-list (`a-mark` / `shield` / `grid`); an unknown value from the service falls back to the default and is reported, never coerced silently. Which state the multi-state update control is showing (`check` / `download`) and the `update-state` badge value. |
-| Persistence | None. `settings.json` is service-owned; the shell reads it through `settings.get` and writes it only through `settings.set`. |
+| Reads | `settings.get` → `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon`; `status.get` → `settings-updates.provenance-row` (version, `runtime_version`) and the permission context; `update.check` / `update.prepare` results → `settings-updates.update-state` (`checking` / `available` / `verifying` / `applying` / `failed` / `up-to-date`). `settings-updates.choose-language` reads the shell's own available localizations (`Bundle.main.localizations` minus `Base`, unique) and stored language preference, not the service. |
+| Writes | `settings-updates.toggle-launch-at-login` → `settings.set{launch_at_login}`. `settings-updates.choose-menu-bar-icon` → `settings.set{menu_bar_icon}`. `settings-updates.choose-language` → `host:set-language` (shell `UserDefaults` only, never the service). `settings-updates.settings-check-updates` is one multi-state control (§2.1): `update.check` while `idle` / `up-to-date`, then `update.prepare` on the Download update press once the reply is `available`; the apply step is that same press, and there is no second control. `settings-updates.open-security` → `nav:security`. The three privacy rows are static copy. |
+| Shell state | `menu_bar_icon` allow-list (`a-mark` / `shield` / `grid`); an unknown value from the service falls back to the default and is reported, never coerced silently. The available localizations and the selected language. Which state the multi-state update control is showing (`check` / `download`) and the `update-state` badge value. |
+| Persistence | Language preference is shell-local in `UserDefaults` key `language` (BCP-47 string), written by `choose-language` via `host:set-language`; it never crosses the socket. `settings.json` is service-owned; the shell reads it through `settings.get` and writes it only through `settings.set`. |
 
 ### 3.9 `09-security-local-only` — Security & privacy (13 controls)
 
@@ -208,7 +208,7 @@ no probe in Swift (`../epic-task-sheets/RE6-menu-bar-app.md` RT63).
 
 ## 4. Shell-owned state and persistence
 
-Eight things belong to the shell. Everything else on every screen is a service value.
+Nine things belong to the shell. Everything else on every screen is a service value.
 
 | State | Lives in | Set by | Cleared by | Note |
 |---|---|---|---|---|
@@ -218,13 +218,14 @@ Eight things belong to the shell. Everything else on every screen is a service v
 | HUD position | `NSPanel` frame, memory | `recording-hud.hud-grip` drag | App quit | Local UI state (`../UI-CONTRACT.md` §5.3). Session-only by default; persisting it across launches is a design choice owned by [`UI-GEOMETRY.md`](UI-GEOMETRY.md) §6.1 |
 | Preview position | `NSPanel` frame, memory | Window drag | App quit | Same rule; the frame itself is never persisted |
 | `onboarding.completed` | `UserDefaults` — `onboarding.completed` (Bool) | `permissions-onboarding.permissions-finish` reaching `applied`, or `permissions-onboarding.close-onboarding` dismissing the card | — | Gap `G-13`; it gates the once-per-install auto-open and never suppresses a missing-permission row elsewhere |
+| Language preference | `UserDefaults` — `language` (BCP-47 String) | `settings-updates.choose-language` via `host:set-language` | User selecting English | Shell-local only and never sent to the service; the picker is hidden unless more than one localization is available |
 | Restart-pending note | Shell memory + `launchDate` baseline | A `mcp.safari.enable` reply carrying `safari_restart_required` | `host:relaunch-check` seeing a newer launch date, or relaunch | Survives a panel reopen, not an app relaunch; Check Again re-reads the launch date and never probes |
 | Update presentation | Shell memory | `update.check` / `update.prepare` replies | `update.prepare` terminal state | Live recording or an in-progress operation blocks apply; the shell says so instead of forcing it |
 
 Rules for persistence:
 
-- The defaults domain is the app's own (`io.github.mbuckaway.anton-cu`). `onboarding.completed` is the
-  only key this document freezes; adding another is a change to this table.
+- The defaults domain is the app's own (`io.github.mbuckaway.anton-cu`). `onboarding.completed` and
+  `language` are the only keys this document freezes; adding another is a change to this table.
 - **The shell must never write the service state directory.** No `FileManager` write under
   `~/Library/Application Support/AntonCU/`, in any mode, for any reason — including "repairing" a
   malformed `settings.json`, `desktop-access.json` or `agent-setup.json`. A malformed file is a
