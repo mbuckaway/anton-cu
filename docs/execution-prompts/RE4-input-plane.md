@@ -5,7 +5,7 @@
 # RE4 — Input plane (Phase 4) execution prompt
 
 You are executing **RE4 — Input plane** for Anton-CU, a local-only macOS desktop-control service
-ported from KimiCU 0.7.6. RE4 owns the input plane: the pid-scoped delivery substrate, the shared
+ported from KimiCU 0.7.10. RE4 owns the input plane: the pid-scoped delivery substrate, the shared
 preflight, the editor-write safety ladder, the ten input tools, context-menu recovery and burst
 context. It exists so an agent can act on the desktop safely: a bound `click` and a bound `type_text`
 drive a synthetic app, the effect is verified by readback, an unverifiable delivery reports
@@ -17,8 +17,8 @@ disagree, stop and report the discrepancy — do not pick one silently.
 **Writer mandate.** One `tdd-rust-writer` per task, PR fixes by `pr-fix-rust-writer`. Strict TDD,
 tests first. **Coverage mandate.** ≥90% line and ≥90% branch for Rust, non-zero raw counts, never
 excluded, lowered, skipped or vacuous; the only exclusion is `src/main.rs`. **Runtime mandate.** The
-oracle is the pinned KimiCU 0.7.6 binary (SHA-256
-`47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`) at repo pin
+oracle is the pinned KimiCU 0.7.10 binary (SHA-256
+`30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`) at repo pin
 `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`; port behaviour, not vibes. No telemetry, no TCP, no
 second transport, no deferral.
 
@@ -450,7 +450,7 @@ release-macos.sh, so no gate step depends on RT87.
   `in19` is `match` from RT25; `in18` is not
   claimed. No row is `mismatch` or `unverified` within the epic's ownership.
 - `U-29`, `U-30`, `U-31`, `U-32`, `U-33`, `U-36` and `U-50` are closed by their named fixtures, each
-  hashed in `fixtures/kimicu-0.7.6/manifest.json` and each cited by its test. `U-35` is green from
+  hashed in `fixtures/kimicu-0.7.10/manifest.json` and each cited by its test. `U-35` is green from
   RT25; `U-34` remains RT97's.
 - Coverage is ≥90% line **and** ≥90% branch with non-zero raw counts; no exclusion beyond
   `src/main.rs`; no `#[ignore]`, filter, feature gate or vacuous assertion.

@@ -48,8 +48,14 @@ machine's hardware model, OS version, and CPU architecture. Full details are in
 
 ## Status
 
-Reverse engineering of the original binary is complete (see [`STATUS.md`](STATUS.md) and
-[`TODO.md`](TODO.md)); the Rust scaffolding is the next step.
+The porting oracle is **KimiCU 0.7.10** (Mach-O arm64, sha256
+`30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); its `hello` reply
+advertises **21 tools** and 14 capabilities. Captures are pinned under
+[`fixtures/kimicu-0.7.10/`](fixtures/kimicu-0.7.10/) (`manifest.json` carries the per-fixture
+hashes). Delivery is in progress on `topic/re1-walking-skeleton`: **RE1 (walking skeleton)** is
+being executed, with `RT16A` (oracle re-pin and 21-tool contract) and `RT17A` (the three
+system-state subscription tools) added to [`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md). See
+[`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md).
 
 ## Documents
 
@@ -115,6 +121,7 @@ docs/        Anton-CU design, original-system analysis, REA findings, runbooks
 mockups/     React + TypeScript UI mockups and review screenshots
 telemetry/   telemetry finding — summary, protocol, sender evidence
 artifacts/   protocol schema, tool schema, key-function address map
+fixtures/    pinned KimiCU 0.7.10 captures (`uds/`, `manifest.json`)
 scripts/     env, decompile, mockup-capture, doc-gate and Safari-automation helpers
 ```
 
@@ -137,5 +144,5 @@ scripts/decompile.sh 0x1004077b8
 
 See [`docs/REA-RUNBOOK.md`](docs/REA-RUNBOOK.md) for tool setup (REA, Ghidra, r2ghidra).
 
-Target: `kimi-cu` v0.7.6, Mach-O arm64, sha256
-`47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`.
+Target: `kimi-cu` v0.7.10, Mach-O arm64, sha256
+`30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`.

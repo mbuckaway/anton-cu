@@ -15,9 +15,9 @@
 `tdd-rust-writer` per task (PR fixes by `pr-fix-rust-writer`). Coverage is ≥90% line **and** ≥90%
 branch for Rust, with non-zero raw counts, never excluded, lowered, skipped or made vacuous; the only
 exclusion is `src/main.rs`. The oracle is the pinned source tree — binary SHA-256
-`47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, repo pin
+`30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, repo pin
 `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` — never `main`. Fixtures are captured from that pin,
-committed under `fixtures/kimicu-0.7.6/input/`, hashed in `fixtures/kimicu-0.7.6/manifest.json`, and
+committed under `fixtures/kimicu-0.7.10/input/`, hashed in `fixtures/kimicu-0.7.10/manifest.json`, and
 compared with snapshots or exact assertions. Toolchain: edition 2024, `rustc 1.100.0`, MSRV from
 `[workspace.package] rust-version`, branch coverage on dated `nightly-2026-12-01`. Panics:
 `#![forbid(unsafe_code)]` in `cu-core` and `cu-service`; no `unwrap`/`expect`/`panic` in library
@@ -51,7 +51,7 @@ source does, and the editor-write ladder, context-menu recovery and burst contex
 | `cu-macos` | `crates/cu-macos/src/skylight.rs` | `dlopen`/`dlsym` bundle, 27 lazily resolved symbols, availability gate |
 | `cu-macos` | `crates/cu-macos/src/ctxmenu.rs` | annotated-session listen-only tap |
 | `cu-service` | `crates/cu-service/src/handlers/` | registration of the ten input handlers on the RT14 dispatcher entry |
-| Fixtures | `fixtures/kimicu-0.7.6/input/*.json` | the seven fixture files this epic authors (see §3) |
+| Fixtures | `fixtures/kimicu-0.7.10/input/*.json` | the seven fixture files this epic authors (see §3) |
 | CI | `.github/workflows/ci.yml` | the `tcc-integration` suite filter fixed at RE4 (`docs/CI-AND-RELEASE.md` §2.1 / O-13) |
 | Parity | `docs/PARITY.md` §7 Input semantics | the 22 rows this epic flips |
 
@@ -139,7 +139,7 @@ Entry criteria — all must be true before RT35 starts.
    delivery fixtures as `RT34`, `RT36`, `RT44`. Of those, only RT44 owns an input delivery fixture
    (`input/drag-synthetic.json`, U-33); RT34 is the preview frame store and RT36 is preflight. Read
    the Entry as: every fixture-gated input row this epic consumes — U-29, U-30, U-31, U-32, U-33,
-   U-36, U-50 — is either committed under `fixtures/kimicu-0.7.6/input/` or explicitly recorded
+   U-36, U-50 — is either committed under `fixtures/kimicu-0.7.10/input/` or explicitly recorded
    `unverified` with its named fixture and a blocking note. Do not invent a fixture to satisfy RT34
    or RT36.
 6. **Pins.** `rustc 1.100.0`, edition 2024, the MSRV recorded in the root `Cargo.toml`, and
@@ -766,7 +766,7 @@ non-Rust artifact and lands in the RT35 PR before the Rust gate is declared gree
 
 **Owner split.** `.rs` → `tdd-rust-writer`; `.github/workflows/ci.yml` → `config-writer`; the matching
 `docs/CI-AND-RELEASE.md` §3 inventory line → the epic owner (status-only doc edit); `.json` fixtures
-under `fixtures/kimicu-0.7.6/input/` and their `manifest.json` entries → the task's `tdd-rust-writer`
+under `fixtures/kimicu-0.7.10/input/` and their `manifest.json` entries → the task's `tdd-rust-writer`
 (evidence, not configuration); `docs/PARITY.md` §7 status flips → the task owner in the same PR, as a
 status-only edit (`docs/PARITY.md` §Capture step 5).
 
@@ -818,7 +818,7 @@ The Phase 4 Exit restated as checkable conditions:
    `in18` / U-34 is release-gated and closes in RT97 as the Phase 4 Exit itself records. No row this
    epic owns is `mismatch` or `unverified`.
 2. `U-29`, `U-30`, `U-31`, `U-32`, `U-33`, `U-36` and `U-50` are closed by
-   `fixtures/kimicu-0.7.6/input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,burst-tag3,burst-clock}.json`,
+   `fixtures/kimicu-0.7.10/input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,burst-tag3,burst-clock}.json`,
    each hashed in the manifest, each cited by its gate test, and each row reads `match`.
    `U-35` is green from RT25. `U-34` remains RT97's.
 3. Static test: no `CGEventPost(`, no `CGWarpMouseCursorPosition`, no IOHID symbol; the only post is

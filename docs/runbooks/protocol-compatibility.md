@@ -56,8 +56,9 @@ pins the fixtures), `docs/runbooks/local-development.md`.
    The token is never logged, never echoed, never placed in an error message.
 10. **The target is stricter than the oracle on peer identity.** Signed peers must match the allowed
     team/bundle identity; unsigned same-user peers are rejected unless the explicit developer override
-    is on. The 2026-12-10 probe of KimiCU observed a token-only, same-user gate — that is a `fixed`
-    parity row, not a behaviour to copy. The admin tier is stricter still: only app-identity peers.
+    is on. The 2026-12-13 probe of KimiCU 0.7.10 admitted an unsigned same-user client on the token
+    gate (`requires_approval_token:false`) — that is a `fixed` parity row, not a behaviour to copy.
+    The admin tier is stricter still: only app-identity peers.
 11. **Loopback is the only transport.** No TCP listener, no wildcard bind, no LAN discovery. The
     socket is the per-user UDS at `…/AntonCU/runtime.sock`.
 12. **The stable surfaces are pinned by the committed artifacts, not by prose.** A change that touches
@@ -100,7 +101,7 @@ compatibility review must check on every change.
 - Request fields: `type:"hello"`, optional `id`, `protocol:"ANTON-CU-UDS-1"`, `versions:[1]`, `token`,
   and optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`.
 - Reply fields: `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`,
-  `observation_context`, `methods` (the 18 names), `capabilities` (14 keys), an optional
+  `observation_context`, `methods` (the 21 names), `capabilities` (14 keys), an optional
   `context_menu_owner`, an optional `service_identity` (binary hash).
 - Gates, in order: `hello.ok == true` → protocol equals `ANTON-CU-UDS-1` → version `1` → non-empty
   session id → an `observation_context` is a UUID when supplied → the negotiated capabilities include
@@ -126,9 +127,9 @@ optional capability mandatory, requires a new protocol name.
 
 Five version-1 message types: `hello`, `invoke`, `cancel`, `finish_cell`, and `admin` (RD-4A).
 
-- The 18 tool names are frozen by `artifacts/tool-schemas.json` and dispatched per
+- The 21 tool names are frozen by `artifacts/tool-schemas.json` and dispatched per
   `artifacts/tool-dispatch-table.json`. `invoke` requires a non-empty `request_id`, a matching
-  `session_id`, and a `method` in the 18; arguments are re-encoded through the tool schema. An unknown
+  `session_id`, and a `method` in the 21; arguments are re-encoded through the tool schema. An unknown
   method is `invalid_request`; the server never guesses a near-match.
 - Approval: when `requires_approval_token` is true, `list_apps` and `get_app_state` are exempt; every
   other tool requires the token, compared in constant time. Failure is `approval_required`.
@@ -190,15 +191,18 @@ The default is **no**: if a change is not on the compatible list, it needs a new
 
 | Artifact | Bytes | SHA-256 | What it freezes |
 |---|---|---|---|
-| `artifacts/kimicu-uds-protocol.json` | 5,354 | `bea5e7d9af2297685ccca22fa19b146a1fb9a97abf1a3195bc32f785db3f2f74` | framing, handshake, capabilities, error codes, method order, observation budgets |
-| `artifacts/tool-schemas.json` | 41,053 | `c9ac2afb0aa8079c10ec9f6e6868a2f47e3849abb790143fcea513050b9a0c3f` | 18 tool input schemas |
-| `artifacts/tool-dispatch-table.json` | 4,243 | `a4aa82cbc274c6eda971a08bdd597c6b5fce7fbe2ccbcddb3c6f9aa887a2f9c8` | tool tag → name → handler, plus tag 18 = unknown |
-| `artifacts/key-functions.txt` | 150,002 | `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183` | recovered symbols/addresses (provenance) |
+| `artifacts/kimicu-uds-protocol.json` | 5,945 | `728d83cad09c1196ce2a227ae74758e9b1eee665b3b5c90f8c1a86664037887d` | framing, handshake, capabilities, error codes, method order, observation budgets |
+| `artifacts/tool-schemas.json` | 45,755 | `790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685` | 21 tool input schemas |
+| `artifacts/tool-dispatch-table.json` | 5,229 | `132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3` | tool tag → name → handler, plus tag 21 = unknown (sentinel `0x15`) |
+| `artifacts/key-functions.txt` | 150,002 | `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183` | recovered symbols/addresses (provenance; unchanged by the re-pin) |
 
-Oracle pin: KimiCU 0.7.6, Mach-O arm64, sha256
-`47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`. `PARITY.md` owns the full pin;
-this table repeats only the protocol-facing artifacts. Re-pin (and re-hash) in the same PR that
-re-captures a fixture; never cite a branch or `main`.
+Oracle pin: KimiCU 0.7.10, Mach-O arm64, sha256
+`30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, probe date 2026-12-13
+(`fixtures/kimicu-0.7.10/manifest.json`). `PARITY.md` owns the full pin; this table repeats only the
+protocol-facing artifacts. Before any capture, `git merge-base --is-ancestor
+f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD` must exit 0 and the four hashes above must match
+`shasum -a 256`. Re-pin (and re-hash) in the same PR that re-captures a fixture; never cite a branch
+or `main`.
 
 The gate proves the pin two ways: the fixture tests decode the committed artifacts, and
 `node scripts/gen-ui-registry.mjs --check` is the precedent for "generated file matches its source"

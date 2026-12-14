@@ -75,23 +75,26 @@
     "list_apps",
     "list_windows",
     "get_window",
+    "launch_app",
     "get_app_state",
     "get_window_state",
-    "launch_app",
     "activate_window",
     "click",
     "type_text",
+    "paste",
     "press_key",
     "scroll",
     "set_value",
-    "select_text",
     "perform_secondary_action",
-    "paste",
+    "select_text",
     "drag",
     "drag_paths",
+    "subscribe_system_state",
+    "get_system_state",
+    "unsubscribe_system_state",
     "debug_tap"
   ],
-  "source": "KimiCU 0.7.6 /Applications/KimiCU.app/Contents/MacOS/kimi-cu (sha256 47eef14f\u2026)",
+  "source": "KimiCU 0.7.10 /Applications/KimiCU.app/Contents/MacOS/kimi-cu (sha256 30185f52…)",
   "framing": {
     "header": "4-byte little-endian body length",
     "maxBodyBytes": 8388608,
@@ -180,17 +183,20 @@
     "drag",
     "paste",
     "drag_paths",
-    "debug_tap"
+    "debug_tap",
+    "subscribe_system_state",
+    "get_system_state",
+    "unsubscribe_system_state"
   ],
   "dynamicVerification": {
-    "date": "2026-12-10",
+    "date": "2026-12-13",
     "socket": "~/Library/Application Support/KimiCU/runtime.sock",
     "tokenFile": "~/Library/Application Support/KimiCU/runtime.token",
     "client": "unsigned python3 same-user",
     "result": "hello ok, invoke list_apps ok",
     "requires_approval_token_observed": false,
-    "runtime_version": "0.7.6",
-    "service_identity": "sha256 of the executable",
+    "runtime_version": "0.7.10",
+    "service_identity": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
     "list_apps_timing_fields": [
       "queue_ms",
       "permission_ms",
@@ -198,6 +204,12 @@
       "capture_ms",
       "stage"
     ],
-    "note": "UDS is gated by the token file + same-user access by default, not by SecCode."
+    "note": "UDS is gated by the token file + same-user access by default, not by SecCode. Captured on the re-pinned 0.7.10 build; the 2026-12-10 0.7.6 observation is historical.",
+    "list_apps_observed": "feature_disabled: Computer app access is off. Enable it in the Kimi Computer Use menu to continue."
+  },
+  "toolSchemas": {
+    "artifact": "artifacts/tool-schemas.json",
+    "extraction": "embedded __cstring catalog JSON at file offset 0x6144a0",
+    "count": 21
   }
 }

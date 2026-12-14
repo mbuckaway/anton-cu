@@ -6,7 +6,7 @@
 
 You own **RE10** as `tech-lead-program`, with `tech-lead-security` (RT98, RT102),
 `tech-lead-release` (RT104, RT105) and `tech-lead-core` (RT99–RT103). RE10 is the product-level
-cutover gate: it closes `docs/PARITY.md` to **0 `mismatch` and 0 `unverified`** over 171 rows, decides
+cutover gate: it closes `docs/PARITY.md` to **0 `mismatch` and 0 `unverified`** over 177 rows, decides
 the last blocking divergences, gates `debug_tap` behind a recorded decision, rehearses rollback and
 coexistence on the golden host, and publishes a cutover record that contains only shipped facts. It
 matters because 1.0 is a claim the repo must be able to prove; no row flips on prose, and no doc claims
@@ -22,7 +22,7 @@ gate. If they ever differ, the sheet is the authority for scope and this prompt 
 `pr-fix-swift-writer`. Rust coverage is **90% line and 90% branch**, non-zero raw counts, never
 excluded beyond `src/main.rs`, never lowered, never satisfied by a filtered or feature-off suite.
 The Swift shell carries no percentage floor; it is measured by the route snapshot suite and the
-3,000-line budget. The oracle is the pinned KimiCU 0.7.6 binary and the committed artifacts; the
+3,000-line budget. The oracle is the pinned KimiCU 0.7.10 binary and the committed artifacts; the
 runtime is the per-user service with no async runtime and no telemetry.
 
 **Owner split.** `.rs` → `tdd-rust-writer`; `.swift` → `tdd-swift-writer`; `.sh` → `shell-code-writer`;
@@ -71,7 +71,7 @@ record). One writer per compile unit at a time.
     `docs/source-inventory.md` (§Dispatch 158–192, §Per-tool contracts 194–217, §Input plane 363–427,
     §Record/replay 520–597, §Gaps 646–729), `docs/KIMICU-HOW-IT-WORKS.md` and
     `docs/REA-FINDINGS.md`; the read-only binary `/Applications/KimiCU.app/Contents/MacOS/kimi-cu`
-    (Mach-O arm64, SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`).
+    (Mach-O arm64, SHA-256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`).
 14. **Source-oracle tests: none exist.** `docs/source-inventory.md` Gap 2 records that
     `git ls-files` contains no test, spec or fixture, and the source is a shipped binary. The oracle
     is the binary plus the four artifacts; every fixture must assert on the source side before it is
@@ -100,7 +100,7 @@ cites its relevant UI docs. The script runs six checks; check 4 is the UI-refere
 
 ## Mission
 
-**Outcome.** The `docs/PARITY.md` ten-matrix gate closes: 171 rows, 0 `mismatch`, 0 `unverified`,
+**Outcome.** The `docs/PARITY.md` ten-matrix gate closes: 177 rows, 0 `mismatch`, 0 `unverified`,
 every `fixed` row with an RD, a `D-nn` entry and a regression test in the gate; every active
 `R-01`…`R-121` row cited by at least one green test; `debug_tap` release-gated behind a recorded
 decision; B-1, B-5 and B-8 decided; the rollback/coexistence rehearsal recorded on the golden host;
@@ -158,14 +158,14 @@ the cutover record published with zero unproven claims.
     are excluded by design, and no unfinished-work marker remains. Writer `docs-writer`.
     UI facts in the record come from `docs/ui/UI-GAP-REGISTER.md` and `docs/ui/UI-INVENTORY.md`.
 
-**Epic exit.** All ten tasks done; the §Gate summary reads 0/0 over 171 rows; every `fixed` row has an
+**Epic exit.** All ten tasks done; the §Gate summary reads 0/0 over 177 rows; every `fixed` row has an
 RD, a D-entry and a regression test; 109/109 active requirements are covered; the audits are committed
 and green; `debug_tap` is release-gated by an RD; the release commit passes the no-TCP, no-telemetry,
 no-unsigned-peer and 90/90 gates; the rehearsal record is committed; the cutover record is published.
 
 **Entry condition.** Phases 1–9 Exit; `Gate success` green on `main`; the 42 plan-stage `unverified`
 rows already closed by their phase suites; B-7 closed by RT01/RT02; B-8 closed by RT03 and the RE8
-exit; B-10 closed (doc set and `fixtures/kimicu-0.7.6/manifest.json` committed, `bash
+exit; B-10 closed (doc set and `fixtures/kimicu-0.7.10/manifest.json` committed, `bash
 scripts/fixtures-verify.sh` green offline); `SIGN-1` resolved before RT105; the golden host and
 `anton-tcc-arm64` reachable. If any entry condition is false, stop with a `BLOCKING:` line — do not
 fabricate a pass.
@@ -262,7 +262,7 @@ gate. Do not write code or docs before the plan is recorded.
   containing user data.
 - **Copyright:** every new file carries the line required by `CODINGSTANDARDS-COPYRIGHT.md`.
 - **Fixture discipline:** fixtures are captured from the pin, committed under
-  `fixtures/kimicu-0.7.6/<area>/`, hashed in `fixtures/kimicu-0.7.6/manifest.json`, and compared at
+  `fixtures/kimicu-0.7.10/<area>/`, hashed in `fixtures/kimicu-0.7.10/manifest.json`, and compared at
   the row's declared fidelity class (`docs/PARITY.md` §Fidelity classes). No fixture is authored from
   `main`, a branch, a date or "latest"; a changed binary SHA-256 invalidates every runtime fixture.
 
@@ -346,7 +346,7 @@ done
 ```
 
 Assertion G is reviewed, not scripted: read `docs/PARITY.md` §Gate summary on the audit commit; the
-total row must read `171` rows with `0` `mismatch` and `0` `unverified`, and the cutover record quotes
+total row must read `177` rows with `0` `mismatch` and `0` `unverified`, and the cutover record quotes
 it verbatim. No script parses that table because none exists in the repo; an invented parser is not
 evidence.
 
@@ -359,7 +359,7 @@ non-zero. In F the expected `grep -c` value is `0` for both symbols.
 - `RT97`–`RT106` are all done, each through its named writer, each with its named test or check red
   first and green.
 - Every parity row the epic owns reads `match` or `fixed`, each citing its fixture and its gate test;
-  the ten-matrix total is 171 rows with 0 `mismatch` and 0 `unverified`; every `fixed` row cites an RD,
+  the ten-matrix total is 177 rows with 0 `mismatch` and 0 `unverified`; every `fixed` row cites an RD,
   a `D-nn` entry and a regression test.
 - The audit reports (RT99–RT103) and the rehearsal record (RT105) are committed under `docs/spikes/`
   and independently reproducible from a clean checkout.
@@ -392,7 +392,7 @@ Hand back:
 3. The stable seams the next phase depends on: the `debug_tap` feature gate, the RD register appended
    at `docs/ARCHITECTURE.md` §1.1, the parity summary arithmetic, and the audit/rehearsal record
    numbering.
-4. Parity evidence: the §Gate summary quoted verbatim (171 rows, 0 mismatch, 0 unverified), and for
+4. Parity evidence: the §Gate summary quoted verbatim (177 rows, 0 mismatch, 0 unverified), and for
    every `fixed` row its RD, `D-nn` and regression test.
 5. The open decisions that remain `OPEN` with the option chosen and its evidence — never an unrecorded
    choice.

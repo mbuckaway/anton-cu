@@ -1,8 +1,9 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `topic/epic-prompt-gaps` (epic-prompt gap closure). PR: https://github.com/mbuckaway/anton-cu/pull/13
-- Prior: PR https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
+- Branch: `topic/re1-walking-skeleton` (RE1 — walking skeleton, in progress).
+- Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
+  https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
 ## Non-goals — do not implement
 
@@ -18,7 +19,9 @@
       `ObservationContextWire`, `recording_task_id`, 180 s default deadline, cancellation, `toolRunner`,
       and the `control_panel.open` / `control_panel.open_bu` pseudo-tools. Notes:
       `docs/re/notes/service-handler.md`.
-- [x] Decompile all 18 `ToolRouter` handlers (r2ghidra). Notes in `docs/re/notes/<tool>.md`, pseudocode in `docs/re/pdg/<tool>.c`.
+- [x] Decompile all 18 `ToolRouter` handlers of the historical 0.7.6 build (r2ghidra). Notes in
+      `docs/re/notes/<tool>.md`, pseudocode in `docs/re/pdg/<tool>.c`; 0.7.10 adds three
+      system-state tools (`RT17A`).
 - [x] Decompile `AxSnapshot.renderAppState` (`0x10005cf44`) → `docs/re/ghidra/ax-renderAppState.c` (72k chars).
 - [x] Extract `renderAppState` behaviour (`docs/re/notes/render-app-state-behavior.md`) and decompile
       `renderNodePage` (`0x10005fb98`).
@@ -44,13 +47,23 @@
 - [x] `RuntimeMenuOwners` register/resolve/remove (72-char token, no TTL, removed on close).
 - [x] Confirm the two pseudo-tool strings: both are exact 21/18-byte literals in `__cstring`
       and are handled identically; `open_bu` appears to be a source-level alias.
-- [x] Static-vs-dynamic check: live `hello` + `list_apps` over the UDS socket succeeded;
-      18 methods in enum order, 14 capabilities, `requires_approval_token=false`,
-      `service_identity` = binary SHA-256. Result recorded in `artifacts/kimicu-uds-protocol.json`.
+- [x] Static-vs-dynamic check: the live 0.7.10 `hello` over the UDS socket returned 21 methods in
+      enum order, 14 capabilities, `requires_approval_token=false`, and `service_identity` =
+      binary SHA-256 (`30185f52…7398`); `tools/list` returned the 21-tool catalog. Recorded in
+      `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json` and `artifacts/kimicu-uds-protocol.json`.
+
+## P0c — 0.7.10 re-pin (RT16A/RT17A)
+- [x] Oracle re-pinned to KimiCU 0.7.10
+      (sha256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures pinned in
+      `fixtures/kimicu-0.7.10/` with per-fixture hashes in `manifest.json`.
+- [x] `RT16A` added to `RE1` (oracle re-pin and 21-tool contract); `RT17A` added to `RE2` for the
+      three system-state tools (`subscribe_system_state`, `get_system_state`,
+      `unsubscribe_system_state`); their handlers land in `RT17A`.
 
 ## P1 — protocol + tool schemas
-- [x] Extract the full 18-tool JSON schema from `__cstring` `0x10058ca60` → `artifacts/tool-schemas.json`
-      (28,852 bytes; keys `schemas`, `native`, `aliases`).
+- [x] Re-pinned the full 21-tool JSON schema to the 0.7.10 build → `artifacts/tool-schemas.json`
+      (keys `schemas`, `native`, `aliases`); the original 18-tool extraction from `__cstring`
+      `0x10058ca60` (28,852 bytes) is historical.
 - [ ] Cross-check against `codeact/domains/computer-use` + `uds.mjs` handshake gates.
 - [ ] Write conformance vectors (hello/invoke/cancel/responses) for a compatible client.
 

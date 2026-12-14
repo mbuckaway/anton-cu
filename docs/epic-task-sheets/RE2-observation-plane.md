@@ -1,33 +1,36 @@
 # RE2 — Observation plane (Phase 2) — epic task sheet
 
 **Pairing.** This sheet pairs 1:1 with `docs/execution-prompts/RE2-observation-plane.md`. Same epic,
-same tasks `RT17`–`RT28`, same trace ids. A change to one side is a change to both in the same PR.
+same tasks `RT17`, `RT17A` and `RT18`–`RT28`, same trace ids. A change to one side is a change to both
+in the same PR.
 
 | Field | Value |
 |---|---|
 | Epic | `RE2` — Observation plane (epic register: `PROJECTPLAN.md` §2.1) |
 | Phase(s) | 2 (`PROJECTPLAN.md` §3, Phase 2) |
 | Milestone | `M2` (`PROJECTPLAN.md` §7.1) |
-| Size | L — 12 tasks, one writer-day each (T-shirt estimate, not a date) |
+| Size | L — 13 tasks, one writer-day each (T-shirt estimate, not a date) |
 | Owner role(s) | `tech-lead-platform` (AX) with `tech-lead-core` (store/render) |
 | Status | Not started — every task is an obligation with a named proof (`PROJECTPLAN.md` §7.4) |
 | Topic branch | `topic/re2-observation-plane` |
-| Plan refs | `PROJECTPLAN.md` §2.1, §2.2, §3 (Phase 2), §4 (RE2), §5.1, §5.6, §5.7, §6, §7.1; `ARCHITECTURE.md` §1.1 (`RD-5`, `RD-5A`), §4.1, §4.4, §5.2, §6 (Flow 3), §9.4; `DESIGN.md` §2.2 (step 4), §3.2, §3.4, §5.3, §6.5, §6.7, §7, §8, §11 (`Q1`, `Q2`); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register, §3, §4, §5, §Unverified register (`U-12`–`U-25`, `U-35`), §Blocking (`B-7`), §Capture and promotion; `CI-AND-RELEASE.md` §2.1, §2.2, §4.1, §4.4, §9, §11 (`O-13`); `source-inventory.md` 118–141, 153–271, 274–330; `ANTON-CU-DESIGN-AND-FLOW.md` §5.1, §6 |
+| Plan refs | `PROJECTPLAN.md` §2.1, §2.2, §3 (Phase 2), §4 (RE2), §5.1, §5.6, §5.7, §6, §7.1; `ARCHITECTURE.md` §1.1 (`RD-5`, `RD-5A`), §4.1, §4.4, §5.2, §6 (Flow 3), §9.4; `DESIGN.md` §2.2 (step 4), §3.2, §3.4, §5.3, §6.5, §6.7, §7, §8, §11 (`Q1`, `Q2`); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register, §3, §4, §5, §Unverified register (`U-12`–`U-25`, `U-35`, `U-50A`–`U-50F`), §Blocking (`B-7`), §Capture and promotion; `CI-AND-RELEASE.md` §2.1, §2.2, §4.1, §4.4, §9, §11 (`O-13`); `source-inventory.md` 118–141, 153–271, 274–330; `ANTON-CU-DESIGN-AND-FLOW.md` §5.1, §6 |
 
 ## 1 Objective & outcome
 
 **Outcome.** An agent can observe any app or window through the one local control plane: a bounded
 accessibility tree (4,000 nodes, depth 63, 2,097,152 attribute bytes, 5 s monotonic deadline), a
-rendered text page, a UUID snapshot id, a 60 s page lease, a pinned target, and the six observation and
+rendered text page, a UUID snapshot id, a 60 s page lease, a pinned target, the six observation and
 activation tools (`list_windows`, `get_window`, `get_app_state`, `get_window_state`, `launch_app`,
-`activate_window`) — with the frozen 18-name catalog, schemas, aliases and tag-order dispatch landed
-first so no handler depends on a name that moves afterwards.
+`activate_window`), and the three system-state subscription tools (`RT17A`) — with the frozen 21-name
+catalog, schemas, aliases and tag-order dispatch landed first so no handler depends on a name that
+moves afterwards.
 
 **Owned units** (epic register `PROJECTPLAN.md` §2.1; module map `ARCHITECTURE.md` §4.1):
 
 | Unit | Owns | Row-level paths (`PARITY.md` `target_impl`) |
 |---|---|---|
-| `cu-core::catalog`, `cu-core::alias`, `cu-core::dispatch` | 18-tool catalog, per-tool schemas/defaults/bounds, alias map, generic key set, tag order, unknown-tool sentinel, pseudo-tool literals | `cu-core/src/tools/*.rs`, `cu-core/src/tools/registry.rs`, `cu-core/src/tools/alias.rs`, `cu-core/src/tools/control_panel.rs` |
+| `cu-core::catalog`, `cu-core::alias`, `cu-core::dispatch` | 21-tool catalog, per-tool schemas/defaults/bounds, alias map, generic key set, tag order, unknown-tool sentinel (`0x15`), pseudo-tool literals | `cu-core/src/tools/*.rs`, `cu-core/src/tools/registry.rs`, `cu-core/src/tools/alias.rs`, `cu-core/src/tools/control_panel.rs` |
+| `cu-core::tools::system_state` | one system-state subscription per observation context + connection, idempotent reuse, newest-reason/revision notifications, shared-observer teardown | `cu-core/src/tools/system_state.rs` |
 | `cu-macos::ax` | traversal budget, multi-attribute reads, 0.2 s messaging timeout, Chromium classification | `cu-macos/src/ax/mod.rs`, `attrs.rs`, `read.rs`, `chromium.rs` |
 | `cu-core::observe` (`observe/` + `bounds.rs`) | snapshot store, pinning, page lease, paging, binding, renderer, capture bounds | `cu-core/src/observe/{snapshot,page,binding,render}.rs`, `cu-core/src/tools/get_app_state.rs` |
 | `cu-service::handlers` | the six observation/activation handlers at the engine edge | `cu-service/src/handlers/` (one module per tool) |
@@ -37,7 +40,8 @@ where it and a `PARITY.md` `target_impl` cell differ in file granularity, the ro
 obligation the gate reads and the two are reconciled in the same PR (`OPEN` in §12).
 
 **Delivered at exit** (`PROJECTPLAN.md` §2.2): AX traversal/read/render; snapshot store and 60 s page
-lease; the catalog with 18 schemas and aliases; six observation/activation tools; `ax01`–`ax19` gate
+lease; the catalog with 21 schemas and aliases; six observation/activation tools and the three
+system-state subscription tools (`RT17A`); `ax01`–`ax19`, `uds34`–`uds36` and `sch26`–`sch28` gate
 tests.
 
 **Non-goals — this epic must not deliver them.**
@@ -54,9 +58,11 @@ tests.
   the §12 `OPEN` assigns one to `RT28` (§8).
 - Recording (`RE8`), `debug_tap` beyond its schema row (`RT97`), release packaging (`RE9`).
 
-**Addendum.** No letter-suffixed task was added: the epic is exactly `RT17`–`RT28`
-(`PROJECTPLAN.md` §4, 12 tasks; §5.7 counts `RE2` at 12). No existing id was renumbered and no trace
-id was added, so the frozen range stays contiguous.
+**Addendum.** One letter-suffixed task was added: `RT17A` — system-state subscription tools
+(`PROJECTPLAN.md` §4 `RT17A`; §5.7 counts `RE2` at 13). It extends the `RT17` catalog to 21 tools
+(tags 0–20, unknown-tool sentinel `0x15`), reuses `RFR-5`, and adds no trace id, so the frozen range
+stays contiguous and no existing id was renumbered. Its own rows are `uds34`–`uds36` and
+`sch26`–`sch28`.
 
 ## 2 Prerequisites & entry criteria
 
@@ -84,9 +90,9 @@ as `BLOCKING:` (§12), never worked around.
    is green on the golden host and `Gate success` is the only required check.
    Check: `git log --oneline origin/main --grep='RE1'` shows the merged epic PR; the gate run is green.
 2. **The depth and payload fixtures are committed** (`PROJECTPLAN.md` §3, Phase 2 Entry; `RT01`, `RT02`):
-   `fixtures/kimicu-0.7.6/ax/depth-bound.json`, `fixtures/kimicu-0.7.6/ax/snapshot-payload-layout.json`,
-   each listed in `fixtures/kimicu-0.7.6/manifest.json` with its SHA-256.
-   Check: `fixtures/kimicu-0.7.6/manifest.json` names both paths; `scripts/fixtures-verify.sh` exits 0.
+   `fixtures/kimicu-0.7.10/ax/depth-bound.json`, `fixtures/kimicu-0.7.10/ax/snapshot-payload-layout.json`,
+   each listed in `fixtures/kimicu-0.7.10/manifest.json` with its SHA-256.
+   Check: `fixtures/kimicu-0.7.10/manifest.json` names both paths; `scripts/fixtures-verify.sh` exits 0.
 3. **The probes' records exist** (`PROJECTPLAN.md` §3, Phase 0 Exit): `docs/spikes/10-ax-depth.md`
    names the command, the observed boundary, the evidence path and the `RD-5` decision; the `RT02`
    record names every disputed offset and the resolved layout.
@@ -108,7 +114,8 @@ as `BLOCKING:` (§12), never worked around.
   (`CI-AND-RELEASE.md` §4.4: an RD is required).
 - The wire protocol: `ANTON-CU-UDS-1`, framing, `hello`/`invoke`/`cancel`/`finish_cell` envelopes and
   the capability map (`ARCHITECTURE.md` §5.1). `RT17` adds catalog metadata and handler registration
-  behind the frozen 18-name list; it does not add a 19th method.
+  behind the frozen 21-name list; it does not add a 22nd method. `RT17A` adds the three subscription
+  handlers inside that same list, never a new envelope.
 - `cu-core::pending`, `cu-core::admission`, `cu-core::menuowners` (`RE5`) and the approval policy.
 - `cu-macos::capture` (`RE3`), `cu-macos::input` / `skylight` (`RE4`), `cu-service::recording` (`RE8`),
   `cu-service::mcp` (`RE5`), the `update` verb (`RE9`).
@@ -125,21 +132,25 @@ below is a means of proof; every named test is the exact `target_tests` selector
 
 ### RT17 — Tool catalog, schemas, aliases and pseudo-tools [PORT]
 
-- **Build.** `cu-core::catalog`: the frozen 18-name catalog, per-tool schemas with defaults, enums and
-  numeric bounds, `TAG_ORDER` (tags 0–17, `PROJECTPLAN.md` §4 anchor 158–217), the unknown-tool
-  sentinel; `cu-core::alias`: the 13 canonical rows and the generic key set; `cu-core::dispatch`:
+- **Build.** `cu-core::catalog`: the frozen 21-name catalog, per-tool schemas with defaults, enums and
+  numeric bounds, `TAG_ORDER` (tags 0–20, `PROJECTPLAN.md` §4 anchor 158–217), the unknown-tool
+  sentinel `0x15`; `cu-core::alias`: the 13 canonical rows and the generic key set; `cu-core::dispatch`:
   per-tool handler selected by tag order; `cu-service` handlers for `control_panel.open` (exact 18-byte
   literal) and `control_panel.open_bu` (exact 21-byte literal), compared before JSON parsing, one reply
-  each, outside the 18-tool method list.
+  each, outside the 21-tool method list.
 - **Dev-steps.** Red: `cargo nextest run -P unit schema::sch01_list_apps`,
   `-P unit schema::sch24_tag_vs_catalog_order`, `-P unit schema::sch25_unknown_tool_sentinel`,
   `-P functional schema::sch19_control_panel_open`, `-P functional schema::sch20_control_panel_open_bu`
-  fail for the right reason. Green: implement until those and
-  `-P unit schema::sch21_alias_map` pass. Refactor: one schema type per tool, no duplicated bounds;
-  catalog order kept as display metadata only. Validate: the task's gate from §7.1.
+  fail for the right reason; author the three subscription schema rows
+  (`-P unit schema::sch26_subscribe_system_state_schema`,
+  `-P unit schema::sch27_get_system_state_schema`,
+  `-P unit schema::sch28_unsubscribe_system_state_schema`) red — `RT17A` flips them. Green: implement
+  until those and `-P unit schema::sch21_alias_map` pass. Refactor: one schema type per tool, no
+  duplicated bounds; catalog order kept as display metadata only. Validate: the task's gate from §7.1.
 - **Acceptance.**
-  1. `sch01`–`sch25` pass except the three fixture-open rows `sch02` (`U-12`), `sch22` (`U-13`),
-     `sch23` (`U-14`), which stay `unverified` with their named fixtures and are not flipped here.
+  1. `sch01`–`sch28` pass except the fixture-open rows `sch02` (`U-12`), `sch22` (`U-13`), `sch23`
+     (`U-14`) and `sch26`–`sch28` (`U-50D`–`U-50F`, flipped by `RT17A`), which stay `unverified` with
+     their named fixtures and are not flipped here.
   2. `schema::sch21_alias_map` and `schema::sch24_tag_vs_catalog_order` are green; aliases are accepted
      on input and never emitted on output.
   3. `control_panel.open` and `control_panel.open_bu` preserve their exact literals and the one-reply
@@ -188,7 +199,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
 - **Acceptance.**
   1. `ax04_attribute_semantics` and `ax05_system_reader_timeout` are red first and green.
   2. A single-name read failure yields the type-5 asymmetry; a multi-name failure drops the value.
-  3. `ax06_live_provider_timeout` stays `unverified` until `fixtures/kimicu-0.7.6/ax/liveax-timeout.json`
+  3. `ax06_live_provider_timeout` stays `unverified` until `fixtures/kimicu-0.7.10/ax/liveax-timeout.json`
      (`U-21`) exists; it is not asserted from assumption.
 - **RFR-trace.** `RFR-7`. Requirement covered: `R-31`.
 - **Agent.** `tdd-rust-writer`.
@@ -230,7 +241,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
      lease only (`ax14`).
   3. Invalidate clears a matching action target; snapshots never touch disk.
   4. `ax12_snapshot_payload_layout` stays `unverified` until
-     `fixtures/kimicu-0.7.6/ax/snapshot-payload-layout.json` (`U-22`) is committed by `RT28`; the
+     `fixtures/kimicu-0.7.10/ax/snapshot-payload-layout.json` (`U-22`) is committed by `RT28`; the
      `nodes` offset and the `AxSnapshot`/`Entry` layout are never guessed from a note.
 - **RFR-trace.** `RFR-7`. Requirement covered: `R-33`.
 - **Agent.** `tdd-rust-writer`.
@@ -250,9 +261,9 @@ below is a means of proof; every named test is the exact `target_tests` selector
   1. `ax14_page_lease_order` and `ax17_binding_and_page_args` are red first and green.
   2. `ax15_page_failure_strings` returns all six failures in the pinned order, including
      `AX pages expired after 60 seconds; start a new AX page`; the row flips only when
-     `fixtures/kimicu-0.7.6/ax/page-failure-strings.json` (`U-23`) is committed — the four unquoted
+     `fixtures/kimicu-0.7.10/ax/page-failure-strings.json` (`U-23`) is committed — the four unquoted
      strings are never typed from memory.
-  3. `ax16_page_limit_validation` stays `unverified` until `fixtures/kimicu-0.7.6/ax/readpage-limit.json`
+  3. `ax16_page_limit_validation` stays `unverified` until `fixtures/kimicu-0.7.10/ax/readpage-limit.json`
      (`U-24`) pins clamp vs reject and the `limit=0` behaviour.
   4. Expiry zeroes the lease and requires a new page; `offset > 0` without a snapshot id is refused.
 - **RFR-trace.** `RFR-7`. Requirements covered: `R-34`, `R-36`.
@@ -292,7 +303,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
   window identity is pid plus window id in one type. Validate: §7.1 gate.
 - **Acceptance.**
   1. `sch03_get_window` and `res04_get_window_stale` are red first and green; `sch02_list_windows`
-     stays `unverified` until `fixtures/kimicu-0.7.6/tools/list-windows-extra-args.json` (`U-12`)
+     stays `unverified` until `fixtures/kimicu-0.7.10/tools/list-windows-extra-args.json` (`U-12`)
      says whether extra observation args are ignored or rejected.
   2. The `ax19_capture_cap_and_extras` window sub-case is green.
   3. `window_id == 0` and a decode failure share the pinned error; `get_window` never launches an app.
@@ -315,7 +326,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
   1. `sch04_launch_app` and `sch07_activate_window` are red first and green; `launch_app` never raises
      and never activates.
   2. `in19_activate_effect_literal` is fixture-gated: the effect bytes flip only when
-     `fixtures/kimicu-0.7.6/input/activate-window-effect.json` (`U-35`) pins them, so a decompiler
+     `fixtures/kimicu-0.7.10/input/activate-window-effect.json` (`U-35`) pins them, so a decompiler
      artefact is never encoded; the plan assigns that fixture to the Phase-4 tasks `RT37`–`RT47`.
   3. Window binding survives for the next action; `foreground_changed` reflects the re-read front pid.
 - **RFR-trace.** `RFR-9` (`PROJECTPLAN.md` §4, `RT25`). Requirement covered: `R-24`.
@@ -336,9 +347,9 @@ below is a means of proof; every named test is the exact `target_tests` selector
 - **Acceptance.**
   1. `sch05_get_app_state`, `ax19_capture_cap_and_extras` and `res05_get_app_state_shape` are red first
      and green, except the sub-shape rows `U-16`, which stay `unverified` until
-     `fixtures/kimicu-0.7.6/result/get-app-state-subshapes.json` exists (re-authored in `RT99`).
+     `fixtures/kimicu-0.7.10/result/get-app-state-subshapes.json` exists (re-authored in `RT99`).
   2. `mode=image` skips AX; publish is fixture-gated by
-     `fixtures/kimicu-0.7.6/ax/image-mode-publish.json` (`U-25`) and is not asserted from assumption.
+     `fixtures/kimicu-0.7.10/ax/image-mode-publish.json` (`U-25`) and is not asserted from assumption.
   3. The 10 s cap and the ≤3 extra-window rule are exact and observable through the first failure.
   4. A permission failure returns the recovery record, never a bare `ok:false`.
 - **RFR-trace.** `RFR-7`. Requirements covered: `R-25`, `R-26`, `R-27`, `R-38`.
@@ -362,6 +373,39 @@ below is a means of proof; every named test is the exact `target_tests` selector
   3. Priming runs only on the snapshot path and never for `mode=image`; flags are emitted from one
      classification call.
 - **RFR-trace.** `RFR-7`. Requirements covered: `R-25`, `R-37`.
+- **Agent.** `tdd-rust-writer`.
+
+### RT17A — System-state subscription tools [PORT]
+
+- **Build.** `cu-core::tools::system_state`: `subscribe_system_state` (`{app?: string, pid?: integer}`;
+  omitting both observes frontmost changes, supplying one adds focus, window, menu/panel and
+  process-liveness evidence) with one subscription per observation context + connection, idempotent
+  reuse of the existing `subscription_id` on a repeat call, and a reply carrying the `subscription_id`
+  plus the latest state; notifications retain only the newest reason and revision — never screen
+  contents and never text values. `get_system_state` (`subscription_id` required) returns only the
+  latest snapshot for a subscription owned by this observation context and connection — no event
+  history and no text. `unsubscribe_system_state` (`subscription_id` required) stops the subscription;
+  the shared observer stops after its last subscriber leaves.
+- **Dev-steps.** Red: `cargo nextest run -P functional uds::uds34_subscribe_system_state`,
+  `-P functional uds::uds35_get_system_state`, `-P functional uds::uds36_unsubscribe_system_state` and
+  the three schema rows `sch26`–`sch28` fail for the right reason. Green: implement the registry and the
+  shared observer behind the observation context. Refactor: one subscription registry keyed by
+  observation context + connection, and one notification serializer. Validate: §7.1 gate.
+- **Acceptance.**
+  1. `uds34`–`uds36` and `sch26`–`sch28` are red first and green; each row flips only when its fixture
+     lands — `fixtures/kimicu-0.7.10/tools/subscribe-system-state.json`,
+     `…/get-system-state.json`, `…/unsubscribe-system-state.json` and the three `…-schema.json`
+     siblings (`U-50A`–`U-50F`).
+  2. A second `subscribe_system_state` on the same observation context + connection returns the same
+     `subscription_id` and starts no second observer; a foreign `subscription_id` on
+     `get_system_state` or `unsubscribe_system_state` is refused typed.
+  3. Notifications carry the newest reason and revision only; no screen contents and no text values are
+     emitted on any path.
+  4. `get_system_state` returns the latest snapshot only (no history, no text);
+     `unsubscribe_system_state` stops the subscription, and the shared observer stops after its last
+     subscriber.
+- **RFR-trace.** `RFR-5`. Requirements covered: `R-20`, `R-21` (inherited from `RT17`: the three tools
+  extend the same frozen surface, alias map and tag-order dispatch).
 - **Agent.** `tdd-rust-writer`.
 
 ### RT28 — Observation conformance suite [TEST]
@@ -394,7 +438,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
 
 | RFR | Statement (owner: `PARITY.md` §RFR register) | Tasks |
 |---|---|---|
-| `RFR-5` | All 18 public tools and the 2 pseudo-tools accept the pinned schemas, aliases, defaults and validation failures; dispatch uses tag order. | `RT17`, `RT24` |
+| `RFR-5` | All 21 public tools and the 2 pseudo-tools accept the pinned schemas, aliases, defaults and validation failures; dispatch uses tag order. | `RT17`, `RT17A`, `RT24` |
 | `RFR-7` | Accessibility capture bounds, rendering, snapshot store, pinning, page lease and AX page errors reproduce the pinned behaviour. | `RT18`, `RT19`, `RT20`, `RT21`, `RT22`, `RT23`, `RT26`, `RT27`, `RT28` |
 | `RFR-9` | Input substrate, routing, verification, editor safety, context-menu recovery and every input tool's semantics reproduce the pinned behaviour. | `RT25` |
 
@@ -422,16 +466,18 @@ task's acceptance.
 
 ### 4.2 Fixtures and the pinned oracle
 
-- The oracle is the pinned source: KimiCU 0.7.6 binary SHA-256
-  `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, repo pin
-  `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`, and the four committed artifacts with the hashes in
-  `PARITY.md` §Oracle pin. Never `main`, never "latest", never a re-signed build.
+- The oracle is the pinned source: KimiCU 0.7.10 binary SHA-256
+  `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398` (probe date 2026-12-13), the repo
+  pin `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` verified with
+  `git merge-base --is-ancestor f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD` (must exit 0), and the
+  four committed artifacts with the hashes in `PARITY.md` §Oracle pin. Never `main`, never "latest",
+  never a re-signed build.
 - `docs/re/**` is **local-only and optional**: gitignored and absent from a clean clone, so it is never
   a prerequisite and its absence is never `BLOCKING:`. When present, read its notes and pseudo-C as
-  supplementary evidence; when absent, use `artifacts/**`, `fixtures/kimicu-0.7.6/**` and
+  supplementary evidence; when absent, use `artifacts/**`, `fixtures/kimicu-0.7.10/**` and
   `docs/source-inventory.md`.
-- Fixtures live under `fixtures/kimicu-0.7.6/ax/` (this epic's area) and are listed in
-  `fixtures/kimicu-0.7.6/manifest.json` with path, SHA-256, `kind` (`runtime`/`static`/`mockup`), the
+- Fixtures live under `fixtures/kimicu-0.7.10/ax/` (this epic's area) and are listed in
+  `fixtures/kimicu-0.7.10/manifest.json` with path, SHA-256, `kind` (`runtime`/`static`/`mockup`), the
   exact capture command, the source-side assertion and the pin.
 - Capture kinds used here: **static** for depth, payload layout and the recovered strings (read-only
   re-disassembly of the pinned binary); **runtime** for anything the running service can answer.
@@ -463,6 +509,9 @@ this epic must prove:
 | `include_screenshot == false` and `include_text != true` | rejected; every other combination accepted | `sch06` |
 | Unknown tool name | `unknown tool: <name>` | `sch25` |
 | Alias-only input | accepted on input, never emitted on output | `sch21` |
+| Duplicate `subscribe_system_state` on one context + connection | same `subscription_id`, no second observer | `uds34` |
+| Subscription notification payload | newest reason and revision only; never screen contents or text | `uds34` |
+| Foreign `subscription_id` on get/unsubscribe | refused typed; another context's observer is not torn down | `uds35`, `uds36` |
 | Missing permission in `get_app_state` | recovery record `{permission, entrypoint, retry_after}` | `sch05`, `ax19` |
 | Extra windows beyond 3 / 10 s cap | partial result with the warning; never more than 3 attachments | `ax19` |
 | `mode=image` | no AX capture; publish behaviour per `U-25` | `ax18` |
@@ -487,7 +536,7 @@ this epic must prove:
 
 | Change | Where | What it proves |
 |---|---|---|
-| Unit and functional observation tests (`ax02`–`ax11`, `ax13`–`ax18`, `schema` rows, `res04`, `res05`) | `test` job, `macos-15`, default `cargo nextest run` | bounds, depth boundary, renderer bytes, store, lease, alias/catalog, envelopes — no TCC needed, platform faked |
+| Unit and functional observation tests (`ax02`–`ax11`, `ax13`–`ax18`, `schema` rows incl. `sch26`–`sch28`, `uds34`–`uds36`, `res04`, `res05`) | `test` job, `macos-15`, default `cargo nextest run` | bounds, depth boundary, renderer bytes, store, lease, alias/catalog, envelopes, subscriptions — no TCC needed, platform faked |
 | Real-platform AX tests (`ax01`, `ax12`, `ax19`) and the 4,000-node scaling case | the integration tier; on a grant-holding host they run in `tcc-integration` on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1, `O-13`) | real AX traversal, real capture cap, real payload layout |
 | Fixture integrity | `scripts/fixtures-verify.sh`, run by the docs/security step (`RT07`) | every fixture hashes to the manifest and the pin |
 | No-skip invariant | the existing gate; asserted again in §7.2 | no `#[ignore]`, no default-profile filter (`CI-AND-RELEASE.md` §1 invariant 6) |
@@ -571,7 +620,7 @@ bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
 
-### 7.2 Epic-exit assertions — RT28 and the PR head
+### 7.2 Epic-exit assertions — RT28, RT17A and the PR head
 
 ```sh
 # Every fixture this epic needs is present, hashed and pinned (offline).
@@ -579,7 +628,7 @@ scripts/fixtures-verify.sh
 
 # The two Phase-2 entry fixtures are in the manifest under their row paths.
 jq -e '[.fixtures[] | select(.path == "ax/depth-bound.json" or .path == "ax/snapshot-payload-layout.json")] | length == 2' \
-  fixtures/kimicu-0.7.6/manifest.json
+  fixtures/kimicu-0.7.10/manifest.json
 
 # Both crates this epic changes carry tests in the default run.
 cargo nextest list -p cu-macos --locked --message-format json \
@@ -599,6 +648,13 @@ for t in ax01_capture_budgets ax02_depth_bound ax03_truncation_reasons \
   grep -q "$t" target/nextest-list.txt || { echo "FAIL: row test $t is not in the default run"; exit 1; }
 done
 
+# Every RT17A subscription row test exists in the default run.
+for t in uds34_subscribe_system_state uds35_get_system_state \
+         uds36_unsubscribe_system_state sch26_subscribe_system_state_schema \
+         sch27_get_system_state_schema sch28_unsubscribe_system_state_schema; do
+  grep -q "$t" target/nextest-list.txt || { echo "FAIL: row test $t is not in the default run"; exit 1; }
+done
+
 # No skipped test anywhere in the crates (CI invariant 6, RS-16). Match every form:
 # #[ignore], #[ignore = "…"] and #[ignore("…")].
 if grep -RInE '#\[ignore[[:space:]]*(\]|\(|=)' crates/; then
@@ -612,15 +668,16 @@ All must exit 0.
 
 | Agent | Tasks |
 |---|---|
-| `tdd-rust-writer` | `RT17`, `RT18`, `RT19`, `RT20`, `RT21`, `RT22`, `RT23`, `RT24`, `RT25`, `RT26`, `RT27`, `RT28` |
+| `tdd-rust-writer` | `RT17`, `RT17A`, `RT18`, `RT19`, `RT20`, `RT21`, `RT22`, `RT23`, `RT24`, `RT25`, `RT26`, `RT27`, `RT28` |
 | `shell-code-writer` | `RT28` — any `.sh` fixture capture or verification script |
 | `tdd-swift-writer` | `RT28` — only if the §12 `OPEN` assigns the Swift display check here; the UI contract adds no observation binding, so no `.swift` change is owned by default |
 
 **Sequential-writer rule.** One writer at a time per compile unit — `cu-core`, `cu-macos`,
 `cu-service`, `apps/AntonCU`. Tasks run in id order (`RT17` → `RT28`) because `RT17` freezes the names
 and schemas every subsequent handler depends on and `RT18`+`RT19` feed the renderer, the store and the paging
-tests. Parallel writing is allowed only across disjoint units, and never on `cu-core` while two tasks
-both edit `cu-core::observe`.
+tests; `RT17A` is the one deliberate exception — it lands after `RT27`, once the observation store and
+lease it subscribes to exist. Parallel writing is allowed only across disjoint units, and never on
+`cu-core` while two tasks both edit `cu-core::observe`.
 
 **Owner split.** `.rs` → `tdd-rust-writer`; `.swift` → `tdd-swift-writer`, only if the §12 `OPEN`
 assigns the display check to `RT28`; `.sh` and `fixtures/` capture scripts (if `RT28` needs one) →
@@ -634,7 +691,7 @@ assigns); a review fix does not change a task's scope.
 
 - **Branch.** `topic/re2-observation-plane`, cut from `main`; one PR for the whole epic.
 - **PR body must carry:**
-  1. Every parity row flipped, with its fixture path (`fixtures/kimicu-0.7.6/...`) and its exact gate
+  1. Every parity row flipped, with its fixture path (`fixtures/kimicu-0.7.10/...`) and its exact gate
      test selector, quoting the row's `target_tests` cell verbatim.
   2. Every row deliberately left `unverified`, with the closure task the plan assigns (`U-12`, `U-13`,
      `U-14` → `RT99`; `U-16` → `RT99`; `U-35` → `RT37`–`RT47`) and the fixture that will decide it.
@@ -646,7 +703,7 @@ assigns); a review fix does not change a task's scope.
   job is red. Squash-merge, then delete the branch. Never commit to `main`; never merge with a required
   context missing or "waiting".
 - **Not in this PR.** Any workflow, `deny.toml`, `clippy.toml`, coverage-floor or exclusion change; any
-  version bump (its own PR, never at tag time); any scope beyond `RT17`–`RT28`.
+  version bump (its own PR, never at tag time); any scope beyond `RT17`, `RT17A` and `RT18`–`RT28`.
 
 ## 10 Deployment steps
 
@@ -654,7 +711,7 @@ assigns); a review fix does not change a task's scope.
 touches no release path (`RE9`). "Deployment" here is the order in which the repo artifacts must land so
 the epic's evidence is reproducible:
 
-1. **Fixtures + manifest** — `fixtures/kimicu-0.7.6/ax/*.json` and the `manifest.json` entries, so a
+1. **Fixtures + manifest** — `fixtures/kimicu-0.7.10/ax/*.json` and the `manifest.json` entries, so a
    green test can never precede its oracle.
 2. **Parity rows** — the row status and rationale update for each fixture, in the same PR as its test.
 3. **Code + tests** — `cu-core`, `cu-macos`, `cu-service` in id order; every test in the default run.
@@ -705,6 +762,9 @@ The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` 
 8. `docs/spikes/` holds the Phase 2 conformance record (every `ax01`–`ax19` row with its fixture and
    selector, and the six `U-20`–`U-25` closures); `scripts/fixtures-verify.sh` passes offline from a
    clean checkout; no `BLOCKING:` is open in the PR body.
+9. `uds34`–`uds36` and `sch26`–`sch28` are green: one subscription per observation context + connection
+   with idempotent reuse, notifications carrying the newest reason and revision only, a
+   latest-snapshot-only `get_system_state`, and last-subscriber teardown of the shared observer.
 
 ## 12 Open questions & risks
 
@@ -730,7 +790,7 @@ The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` 
   options: 63 per RD-5, or the fixture's value with a new fixed row and a D-entry — evidence:
   PROJECTPLAN.md §4 RT01 and RT28; PARITY.md U-20, Gap 3, B-7; DESIGN.md Q1.`
   Owner `tech-lead-platform`; fallback: implement 63 per `RD-5`, and if the fixture disagrees stop with
-  `BLOCKING: RD-5 vs fixtures/kimicu-0.7.6/ax/depth-bound.json — which depth the target ships, because
+  `BLOCKING: RD-5 vs fixtures/kimicu-0.7.10/ax/depth-bound.json — which depth the target ships, because
   a one-level shift changes node_count and truncation`.
 - **Fixture-verifier filename — settled: the canonical name is `scripts/fixtures-verify.sh`.** `RT07`
   commits that one path, as `PROJECTPLAN.md` §3 Phase 0 Exit and §4 `RT07`, and `PARITY.md` §Oracle pin
@@ -758,5 +818,5 @@ The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` 
 | `PR-14` — golden-host drift makes AX fixtures unstable. | One golden host (macOS 14, arm64, fixed scaling, synthetic apps), structural goldens rather than pixels, hashed manifest, re-capture on OS change. |
 | The Accessibility grant is missing for the signed capturing identity (spike 04 `ENTRY (RE2)`), so `ax01`/`ax12`/`ax19` cannot run. | Entry check 4 in §2; the grant is obtained once on the golden host before `RT18`; without it the epic stops with the `BLOCKING:` in §11 item 1 rather than shipping a fake. |
 | Gate-order regressions are invisible because only the final error is observed. | `ax14` asserts *which* error wins at each step; `RT26` asserts the first failing stage; one validation function per order, so a reorder changes exactly one test. |
-| The ~40-field `GetAppStateResult` tempts a struct beyond the evidence (`U-16`). | Implement only fields a fixture proves; sub-shapes stay raw/unverified until `fixtures/kimicu-0.7.6/result/get-app-state-subshapes.json` lands (`RT99`); no invented `error_code`. |
+| The ~40-field `GetAppStateResult` tempts a struct beyond the evidence (`U-16`). | Implement only fields a fixture proves; sub-shapes stay raw/unverified until `fixtures/kimicu-0.7.10/result/get-app-state-subshapes.json` lands (`RT99`); no invented `error_code`. |
 | Two binding implementations drift (one in `RT23`, one in input). | `RT23` exposes one `cu-core` API; `RE4`'s handlers call it; the byte-exact 120-byte string has one constructor and one test. |

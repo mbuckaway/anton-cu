@@ -138,8 +138,8 @@ lines with no tool or observation logic.
    `ui11_route_stack_heights`; `R-80`, `R-81`, `R-87`, `R-92`). Acceptance: every frozen id is an
    accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
    (`F-1`); the registry is generated, never hand-edited; the identity tests pass; the `U-46` fixture
-   `fixtures/kimicu-0.7.6/ui/panel-navigation.json` records the case names and heights, and its SHA-256
-   is entered in `fixtures/kimicu-0.7.6/manifest.json` for `scripts/fixtures-verify.sh`.
+   `fixtures/kimicu-0.7.10/ui/panel-navigation.json` records the case names and heights, and its SHA-256
+   is entered in `fixtures/kimicu-0.7.10/manifest.json` for `scripts/fixtures-verify.sh`.
 
    **UI contract:** `docs/ui/UI-INVENTORY.md` (frozen ids, roles and copy keys);
    `docs/ui/UI-GEOMETRY.md` (per-route height); `docs/ui/UI-LOCALISATION.md` (copy-key and plural rules).

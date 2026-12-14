@@ -24,7 +24,7 @@ Anton-CU is a local-only desktop-control service for AI agents on macOS. An agen
 
 **In scope now**
 
-- The 18 tools: observation (`list_apps`, `list_windows`, `get_window`, `get_app_state`, `get_window_state`), activation (`launch_app`, `activate_window`), input (`click`, `type_text`, `press_key`, `scroll`, `set_value`, `select_text`, `perform_secondary_action`, `paste`, `drag`, `drag_paths`) and diagnostic (`debug_tap`) (`docs/source-inventory.md:165-185`).
+- The 21 tools: observation (`list_apps`, `list_windows`, `get_window`, `get_app_state`, `get_window_state`), system state (`subscribe_system_state`, `get_system_state`, `unsubscribe_system_state`), activation (`launch_app`, `activate_window`), input (`click`, `type_text`, `press_key`, `scroll`, `set_value`, `select_text`, `perform_secondary_action`, `paste`, `drag`, `drag_paths`) and diagnostic (`debug_tap`) (`docs/source-inventory.md:165-185`; the three system-state tools are the 0.7.10 addition, `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json`).
 - `ANTON-CU-UDS-1` over a 0600 Unix socket with a 0600 runtime token (RD-2).
 - An MCP stdio front-end as a separate invocation and a UDS client (RD-4).
 - Bounded accessibility observation, screenshot attachments and background input (RD-5, RD-6).
@@ -49,7 +49,7 @@ Anton-CU is a local-only desktop-control service for AI agents on macOS. An agen
 | RD-2A | **Autostart and socket ownership (extension).** A per-user launch agent, registered by the app, starts the service with `RunAtLoad` and restarts it after an abnormal exit. The service binds, chmods and watches the socket itself. launchd socket activation is not used, so bind ownership stays in Rust and behaves the same on Windows and Linux. |
 | RD-3 | **Thin SwiftUI shell.** The shell is a UDS client only: `MenuBarExtra`, `NSPanel`, onboarding card, HUD, preview, built to the frozen UI contract in [`docs/ui/README.md`](ui/README.md). It owns presentation state only — route stack, focus, selection, window size and visibility — and holds no tool logic, no observation logic, no permission decision and no persistence beyond that view state. Target budget: about 3,000 lines of Swift, enforced by a line-count gate. |
 | RD-4 | **Capability stays in the service.** The MCP stdio front-end is a separate invocation of the same binary and a UDS client; it does not link the engine in-process. |
-| RD-4A | **Admin messages are not tools (extension).** Status, permission, desktop-access, recording and update operations use UDS `admin` messages outside the frozen 18-tool method set. Admin messages are accepted only from peers matching the Anton-CU app identity. |
+| RD-4A | **Admin messages are not tools (extension).** Status, permission, desktop-access, recording and update operations use UDS `admin` messages outside the frozen 21-tool method set. Admin messages are accepted only from peers matching the Anton-CU app identity. |
 | RD-5 | **Observation contract.** A snapshot id plus element index plus screenshot id binds an action; the saved accessibility page lease lives 60 s; entries are held per pid with pinning; capture is bounded to about 4,000 nodes, depth 63, 2 MiB of attribute text and about 5 s. |
 | RD-5A | **Wire casing is frozen (extension).** UDS JSON keys are snake_case verbatim as observed. Rust and Swift in-memory names may be camelCase, but the wire mapping is explicit and tested; the wire wins. |
 | RD-6 | **Background, cursor-safe input.** Input uses `CGEventPostToPid` and a runtime-loaded SkyLight layer via `dlopen`/`dlsym`; there is no global post, no IOHID and no cursor warp. Effects are verified and stale references are refused before input. |
@@ -131,9 +131,9 @@ Figure: `docs/diagrams/02-containers.mmd`.
 
 | Crate | Modules | Owns | Must not |
 |---|---|---|---|
-| `crates/cu-core` | `protocol`, `wire`, `session`, `pending`, `menuowners`, `catalog`, `alias`, `dispatch`, `admission`, `observe`, `bounds`, `record`, `agentconfig`, `result`, `error`, `clock`, `paths` | Wire types (framing lives in the service), 18-tool catalog and schemas, alias map, session and pending state, menu-owner tokens, admission gate, cancellation tokens, observation model, capture bounds, recording pipeline, agent MCP configuration journal, ownership classification and adapters, typed results and errors | Depend on `cu-macos`, link AppKit, AX, ScreenCaptureKit, Security, or any macOS type |
+| `crates/cu-core` | `protocol`, `wire`, `uds`, `session`, `pending`, `menuowners`, `catalog`, `alias`, `dispatch`, `admission`, `observe`, `bounds`, `record`, `agentconfig`, `result`, `error`, `clock`, `paths` | Wire types and the frame/connection state machine in `cu-core::uds` (generic over `Read` + `Write`), 21-tool catalog and schemas, alias map, session and pending state, menu-owner tokens, admission gate, cancellation tokens, observation model, capture bounds, recording pipeline, agent MCP configuration journal, ownership classification and adapters, typed results and errors | Depend on `cu-macos`, link AppKit, AX, ScreenCaptureKit, Security, or any macOS type |
 | `crates/cu-macos` | `ax`, `capture`, `input`, `skylight`, `apps`, `windows`, `permissions`, `webdriver`, `launchd`, `codesign`, `agentconfig`, `paths` | AX reads and traversal, ScreenCaptureKit and JPEG encode, mask rules, `CGEventPostToPid`, SkyLight loading, app and window resolution, TCC probes, the Safari plist writer and Full Disk Access probe, agent registration, agent-host paths and CLI detection (Claude Code, Codex, Gemini, Kimi Code), peer audit token and SecCode validation | Expose macOS types across its public API except through core traits and opaque handles |
-| `crates/cu-service` | `main`, `server`, `conn`, `watchdog`, `dispatcher`, `handlers`, `admin`, `recording`, `update`, `mcp` | The `anton-cu` binary, accept loop, framing, connection lifecycle, deadlines and cancellation, 18 handlers, admin messages, recording controller, update engine, MCP stdio loop | Put engine logic in the shell or a second protocol |
+| `crates/cu-service` | `main`, `server`, `conn`, `watchdog`, `dispatcher`, `handlers`, `admin`, `recording`, `update`, `mcp` | The `anton-cu` binary, accept loop, connection lifecycle over `cu-core::uds`, deadlines and cancellation, 21 handlers, admin messages, recording controller, update engine, MCP stdio loop | Put engine logic in the shell or a second protocol |
 | `apps/AntonCU` | `App`, `StatusItem`, `Panel`, `Routes`, `Onboarding`, `HUD`, `Preview`, `UDSClient` | Menu-bar access, route stack, onboarding card, HUD, preview, drawing, local view state | Decide tool behaviour, parse snapshots, hold permissions state as truth, or write the state directory |
 
 Dependency direction is one-way:
@@ -160,7 +160,7 @@ Every surface converges on one engine (`docs/ANTON-CU-DESIGN-AND-FLOW.md:327-342
 
 The pipeline is identical for UDS `invoke` and for the MCP front-end; both are UDS clients after RD-2/RD-4. There is no second engine and no direct engine call from Swift.
 
-**Admin tier (RD-4A).** `admin` messages are routed by the dispatcher but do not enter the 18-tool catalog. They carry `type: "admin"`, `op`, `id`, `session_id` and `args`, and reuse the response envelope. The ops are frozen here (17): `status.get`, `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, `recording.start`, `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. The shell routes launch-at-login and menu-bar-icon writes through `settings.set`; the `Use Safari MCP` toggle routes through `mcp.safari.set` (RD-15) and the Safari write through `mcp.safari.enable` (RD-16); it never writes service state directly (RD-3). Admin ops are refused for peers that do not match the Anton-CU app identity, so a local agent cannot toggle desktop access, reconfigure another agent, start a recording, or drive an update even after it is admitted for tools. The admin surface has its own version field, `admin_version: 1`; adding an op is additive.
+**Admin tier (RD-4A).** `admin` messages are routed by the dispatcher but do not enter the 21-tool catalog. They carry `type: "admin"`, `op`, `id`, `session_id` and `args`, and reuse the response envelope. The ops are frozen here (17): `status.get`, `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, `recording.start`, `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. The shell routes launch-at-login and menu-bar-icon writes through `settings.set`; the `Use Safari MCP` toggle routes through `mcp.safari.set` (RD-15) and the Safari write through `mcp.safari.enable` (RD-16); it never writes service state directly (RD-3). Admin ops are refused for peers that do not match the Anton-CU app identity, so a local agent cannot toggle desktop access, reconfigure another agent, start a recording, or drive an update even after it is admitted for tools. The admin surface has its own version field, `admin_version: 1`; adding an op is additive.
 
 ### 4.3 Presentation shell
 
@@ -240,7 +240,7 @@ The wire and on-disk contracts are frozen here. `docs/DESIGN.md` §6 carries the
 | Receive | 64 KiB `recv` per readiness event | One recv per event; `recv <= 0` closes (`docs/source-inventory.md:35-36`) |
 | Send | Non-blocking, `EAGAIN` retried at 10 ms for about 2 s | A stalled client is dropped and closed (`docs/source-inventory.md:40`) |
 | `hello` | `type`, `id?`, `protocol`, `versions`, `token`, optional `observation_context`, `recording_task_id`, `context_menu_owner` | Requires protocol name `ANTON-CU-UDS-1`, version 1, token match; invalid recording task id is an error and close (`docs/source-inventory.md:61-63`) |
-| `hello` reply | `id`, `ok`, `protocol`, `version`, `runtime_version`, `session_id`, `observation_context`, `methods`, `capabilities`, optional `context_menu_owner`, optional `service_identity` | `methods` is the 18 tool names; `capabilities` is the 14-key map (`docs/source-inventory.md:62,73`) |
+| `hello` reply | `id`, `ok`, `protocol`, `version`, `runtime_version`, `session_id`, `observation_context`, `methods`, `capabilities`, optional `context_menu_owner`, optional `service_identity` | `methods` is the 21 tool names; `capabilities` is the 14-key map (`docs/source-inventory.md:62,73`; enum order per `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json`) |
 | `invoke` | `type`, `id`, `request_id`, `session_id`, `method`, `arguments`, `deadline_ms`, `approval_token?` | Gate order: non-empty request id, session match, method, duplicate id, approval when policy requires, positive deadline, args re-encode (`docs/source-inventory.md:66`) |
 | `cancel` | `type`, `request_id`, `session_id` | Unknown or mismatched request is `request_not_found`; a hit cancels input and replies `cancelled` (`docs/source-inventory.md:65`) |
 | `finish_cell` | `type`, optional `preserve_context_menu` | Requires a live menu owner and no in-flight request (`docs/source-inventory.md:64`) |
@@ -298,7 +298,7 @@ Settings and desktop-access writes take an exclusive file lock and use write-to-
 
 1. Client connects and sends `hello` with the protocol, version 1 and the token.
 2. The server checks the same-user peer, compares the token in constant time, reads the peer audit token and applies the signature policy (RD-2).
-3. The reply carries `session_id`, the 18 methods and the capability map.
+3. The reply carries `session_id`, the 21 methods and the capability map.
 4. Client sends `invoke` with a request id, tool, arguments and a positive `deadline_ms`.
 5. The dispatcher checks session, tool name, duplicate request id, approval policy and deadline, registers a pending record and starts the deadline timer (`docs/source-inventory.md:66`).
 6. The engine admits, dispatches, runs the handler and builds the typed result.
@@ -467,7 +467,7 @@ No `.pkg`, no Installer certificate, no privileged helper, no system extension a
 
 ### 8.4 Coexistence with the original application
 
-Anton-CU and the original v0.7.6 can be installed side by side:
+Anton-CU and the original v0.7.10 can be installed side by side:
 
 - Distinct bundle id, launch label, socket, token, state directory and recordings path (RD-11). No file or launchd namespace is shared.
 - Distinct code identity, so TCC grants do not transfer and each app re-prompts.

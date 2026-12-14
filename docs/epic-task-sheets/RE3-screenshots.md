@@ -79,7 +79,7 @@ or acceptance: RE3 still owns RT29–RT34.
    `ax19_capture_cap_and_extras` (10 s cap, ≤3 extra windows, partial-result warning), and RT26/RT27
    merged so `get_app_state`/`get_window_state` exist for RT33 to extend.
 2. **Phase-0 evidence set is present**: `docs/spikes/00-README.md` plus 01–07;
-   `fixtures/kimicu-0.7.6/manifest.json` and the offline fixture verifier `scripts/fixtures-verify.sh`
+   `fixtures/kimicu-0.7.10/manifest.json` and the offline fixture verifier `scripts/fixtures-verify.sh`
    landed by RT07; the verifier passes offline from a clean checkout.
 3. **RE3's spike hand-off is read and honoured**: `docs/spikes/05-screencapturekit.md` §"ENTRY
    (RE3)" lists the three things RT29 must do on the golden host. The file records
@@ -95,7 +95,7 @@ or acceptance: RE3 still owns RT29–RT34.
    workspace `rust-version`, `deny.toml` and `clippy.toml` are committed.
 6. **No RE3 fixture exists yet.** Each of `screenshots/jpeg-encode.json` (`U-26`),
    `screenshots/pixel-payload.json` (`U-27`) and `screenshots/lease-pool.json` (`U-28`) is captured
-   by the task that needs it, under `fixtures/kimicu-0.7.6/`, hashed in `manifest.json` with kind,
+   by the task that needs it, under `fixtures/kimicu-0.7.10/`, hashed in `manifest.json` with kind,
    capture command and source-side assertion (`PARITY.md` §Capture and promotion, steps 1–3).
 
 **Scope guards — this epic must not touch.**
@@ -173,7 +173,7 @@ validated through §7. No task starts before the previous task's tests are green
   `crates/cu-macos/src/capture/pool.rs`, take a leased session from the capture-session pool **only**
   when `maintainWindowCapture && window != nil`; otherwise use the single-shot path.
 - **Dev-steps:**
-  1. Capture `fixtures/kimicu-0.7.6/screenshots/lease-pool.json` (`U-28`): on the golden host, run
+  1. Capture `fixtures/kimicu-0.7.10/screenshots/lease-pool.json` (`U-28`): on the golden host, run
      the pinned build's window capture with `maintainWindowCapture` on and record pool lifetime,
      expiry and reuse across two captures; assert source-side before writing; hash it in
      `manifest.json`.
@@ -206,10 +206,10 @@ validated through §7. No task starts before the previous task's tests are green
   short edge ≤ 1536) with no upscale. In `crates/cu-core/src/screenshot.rs`, carry
   `CaptureResult { imageData, pixelWidth, pixelHeight, sampledRectInWindow, isBlank }`.
 - **Dev-steps:**
-  1. Capture `fixtures/kimicu-0.7.6/screenshots/jpeg-encode.json` (`U-26`): decoded dimensions and
+  1. Capture `fixtures/kimicu-0.7.10/screenshots/jpeg-encode.json` (`U-26`): decoded dimensions and
      the quality evidence selected by `standard` and `high`; assert source-side, hash in
      `manifest.json`.
-  2. Capture `fixtures/kimicu-0.7.6/screenshots/pixel-payload.json` (`U-27`): where
+  2. Capture `fixtures/kimicu-0.7.10/screenshots/pixel-payload.json` (`U-27`): where
      `image_base64`/`image_b64` is produced and how `isBlank` is derived; assert source-side, hash in
      `manifest.json`. If the fixture cannot prove both, stop at Green step 1 with a typed refusal on
      the image path and report §12 Blocking — do not guess.
@@ -359,16 +359,16 @@ reason; a test that passes before the implementation is a finding.
 
 **Oracle and fixture sourcing.** The oracle is the pinned binary plus the committed artifacts, never
 `main` or a date (`PARITY.md` §Oracle pin: binary SHA-256
-`47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, repo pin
+`30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, repo pin
 `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`). The source has no test suite (Gap 2), so every capture
 asserts the source side **before** writing (`PARITY.md` §Capture and promotion step 2). RE3's three
 fixtures and what each must prove:
 
 | Fixture | Row | Must prove |
 |---|---|---|
-| `fixtures/kimicu-0.7.6/screenshots/jpeg-encode.json` | `U-26` | JPEG quality/ImageIO call selected by `standard`/`high`; decoded dimensions |
-| `fixtures/kimicu-0.7.6/screenshots/pixel-payload.json` | `U-27` | Where `image_base64`/`image_b64` is produced and how `isBlank` is set |
-| `fixtures/kimicu-0.7.6/screenshots/lease-pool.json` | `U-28` | Leased pool lifetime/expiry and reuse across captures |
+| `fixtures/kimicu-0.7.10/screenshots/jpeg-encode.json` | `U-26` | JPEG quality/ImageIO call selected by `standard`/`high`; decoded dimensions |
+| `fixtures/kimicu-0.7.10/screenshots/pixel-payload.json` | `U-27` | Where `image_base64`/`image_b64` is produced and how `isBlank` is set |
+| `fixtures/kimicu-0.7.10/screenshots/lease-pool.json` | `U-28` | Leased pool lifetime/expiry and reuse across captures |
 
 Each lands with its `manifest.json` entry (relative path, SHA-256, kind `runtime`/`static`, exact
 capture command, the assertion made on the source side, the pin) and the test that reads it, in the
@@ -556,7 +556,7 @@ scripts/fixtures-verify.sh
 jq -e '[.fixtures[].path] | (index("screenshots/jpeg-encode.json") != null)
        and (index("screenshots/pixel-payload.json") != null)
        and (index("screenshots/lease-pool.json") != null)' \
-  fixtures/kimicu-0.7.6/manifest.json
+  fixtures/kimicu-0.7.10/manifest.json
 
 # 7.6 No second response cap and no invented response_too_large text (R-45; U-02 owns the text).
 # Non-test sources only: tests/ dirs and *_test.rs/test_*.rs are excluded.
@@ -573,7 +573,7 @@ the epic grew a second cap; test-source mentions are out of scope.
 |---|---|
 | `tdd-rust-writer` | RT29, RT30, RT31, RT32, RT33, RT34 |
 
-**Owner split.** `.rs` → `tdd-rust-writer`; `fixtures/kimicu-0.7.6/screenshots/*.json` + the
+**Owner split.** `.rs` → `tdd-rust-writer`; `fixtures/kimicu-0.7.10/screenshots/*.json` + the
 matching `manifest.json` entries → the owning task's `tdd-rust-writer` (capture command and
 source-side assertion recorded in the manifest); `docs/PARITY.md` §6 row flips and the
 `docs/spikes/05-screencapturekit.md` evidence append → the epic owner in the same PR. This epic has
@@ -627,7 +627,7 @@ release, no signed artifact, no install, no migration.
 Phase 3 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
 
 1. `shot01`–`shot13` are green in the gate — including `shot08_pixel_payload` (`U-27`) from
-   `fixtures/kimicu-0.7.6/screenshots/pixel-payload.json` — and `shot07`, `shot08`, `shot13` read
+   `fixtures/kimicu-0.7.10/screenshots/pixel-payload.json` — and `shot07`, `shot08`, `shot13` read
    `match` with `U-26`, `U-27`, `U-28` closed by their fixtures, or the phase is blocked and no
    `RE4` task starts.
 2. `PARITY.md` §6 reads 13 rows, 0 `mismatch`, 0 `unverified`, 12 `match` + 1 `fixed` (`shot11`,
@@ -692,4 +692,4 @@ and its evidence go in the PR body. None is closed by silence.
 ### Blocking
 
 - `BLOCKING: golden-host Screen Recording grant — the exact decision needed: grant Screen Recording to the signed build under test and verify CGPreflightScreenCaptureAccess() == true on the golden host, appending the observed false → prompt → true transition to docs/spikes/05-screencapturekit.md (docs/runbooks/permissions-and-tcc.md §3), or RE3 stops before RT29 at the last green commit of the merged RE2.`
-- `BLOCKING: U-27 pixel payload source — the exact decision needed: if fixtures/kimicu-0.7.6/screenshots/pixel-payload.json cannot prove where image_base64/image_b64 is produced and how isBlank is derived, register an RD for a target-side derivation, or stop at RT31 with the image path refusing typed (no RT33 image path, no Phase 3 Exit). Fail typed rather than guess the base64 source or the blank-flag derivation.`
+- `BLOCKING: U-27 pixel payload source — the exact decision needed: if fixtures/kimicu-0.7.10/screenshots/pixel-payload.json cannot prove where image_base64/image_b64 is produced and how isBlank is derived, register an RD for a target-side derivation, or stop at RT31 with the image path refusing typed (no RT33 image path, no Phase 3 Exit). Fail typed rather than guess the base64 source or the blank-flag derivation.`

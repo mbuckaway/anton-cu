@@ -61,7 +61,7 @@ third-party updater framework. No background poll, no scheduled check, no unatte
 vendor CDN manifest (`RD-7`, `RD-9`; `PARITY.md` §Exclusions). No unsigned-setup path: the
 `KIMICU_SETUP_ALLOW_UNSIGNED` behaviour is not carried and no `KIMI_CU_*` key is accepted
 (`D-12`). No App Store channel. No Windows/Linux packaging. No key or certificate provisioning
-automation — credentials are owner-provisioned (`SIGN-1`). No change to the 18-tool catalog, the
+automation — credentials are owner-provisioned (`SIGN-1`). No change to the 21-tool catalog, the
 UDS wire, or the `Gate success` required-context list.
 
 **Addendum.** None — no letter-suffixed task was added to RE9 and no existing id was renumbered.
@@ -91,8 +91,8 @@ check.
    their products: the bundled launch-agent plist `io.github.mbuckaway.anton-cu.service.plist`
    (`RT69`), the service lifecycle stop/start path (`RT70`), and the recording state that fences
    apply (`RT75`–`RT85`).
-2. The Phase-0 update fixture exists and is hashed: `fixtures/kimicu-0.7.6/update/state-schemas.json`
-   from `RT04`, listed in `fixtures/kimicu-0.7.6/manifest.json`, with `scripts/fixtures-verify.sh`
+2. The Phase-0 update fixture exists and is hashed: `fixtures/kimicu-0.7.10/update/state-schemas.json`
+   from `RT04`, listed in `fixtures/kimicu-0.7.10/manifest.json`, with `scripts/fixtures-verify.sh`
    green offline. If the fixture is absent, RT93 stops with the `U-48` `BLOCKING:` in §12.
 3. The workspace and gate exist and are green: `Cargo.toml` with `[workspace.package] version`,
    `rust-toolchain.toml` pinning stable `1.100.0`, `.github/workflows/ci.yml` with the `Gate success`
@@ -118,7 +118,7 @@ check.
 - `ci.yml`'s ordered gate, the `Gate success` name, the coverage floor, the `src/main.rs`
   exclusion regex, `deny.toml`, or the required-context list (`CI-AND-RELEASE.md` §4.1, §4.4, §4.5).
 - Any transport: no TCP/UDP listener, no Mach service, no second protocol (`RD-2`, `RD-7`).
-- Any frozen wire or storage name: `ANTON-CU-UDS-1`, the 18 tool names, the result keys, the
+- Any frozen wire or storage name: `ANTON-CU-UDS-1`, the 21 tool names, the result keys, the
   `events.jsonl` / `session.json` / `actions.jsonl` basenames, the state-root filenames (`RD-5A`,
   `RD-11`).
 - Any parity status it does not own: RE9 flips only `up01`–`up07` and `up10`, and only with the
@@ -335,7 +335,7 @@ exactly `RFR-12`.
     stop → copy → backup → journal → restart → rollback on failure, with the staging prefix and
     order asserted).
   - **Green:** implement until all five are green; `up04_update_state_schemas` is fixture-gated from
-    `fixtures/kimicu-0.7.6/update/state-schemas.json` (`U-48`) and is not guessed.
+    `fixtures/kimicu-0.7.10/update/state-schemas.json` (`U-48`) and is not guessed.
   - **Refactor:** one verification function used by both the check and the prepare path; one
     environment reader; no duplicated state-file names.
   - **Validate:** §7 gate A; tests selected by `-P unit: up::…` and `-P integration: up::…` during
@@ -481,18 +481,18 @@ opens a socket or listener (`RD-7`; the `clippy.toml` denylist applies to all ta
 release-path asserts (RT87–RT92) land before their implementations, so the release jobs are red until
 each script section exists; the merge gate is unaffected (it does not call the assembler).
 
-**Fixture sourcing from the pinned oracle.** The oracle is KimiCU 0.7.6, binary SHA-256
-`47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, pinned to repo commit
+**Fixture sourcing from the pinned oracle.** The oracle is KimiCU 0.7.10, binary SHA-256
+`30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, pinned to repo commit
 `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` (`PARITY.md` §Oracle pin). There is no source test
 suite (`PARITY.md` F-7, Gap 2) — never look for one. The update facts are
 `docs/KIMICU-HOW-IT-WORKS.md:461-467` (state files, staging prefix, `ditto`/`rm`, `launchctl
 bootstrap` fallback, recovery journal, env keys), `docs/REA-FINDINGS.md:17-19,29` (signature,
 hardened runtime, no entitlements, `RecordingActivityLease`) and
 `docs/ANTON-CU-DESIGN-AND-FLOW.md:543-561` (the user-initiated sequence). The state-file and
-journal schemas come only from `fixtures/kimicu-0.7.6/update/state-schemas.json`; a schema that is
+journal schemas come only from `fixtures/kimicu-0.7.10/update/state-schemas.json`; a schema that is
 not in the fixture is not authored, and `up04` stays blocked rather than guessed. Verification
 tests must not commit a private key and must not assert their own output: the evidence is a
-published or rehearsal artifact, or a byte fixture whose SHA-256 is in `fixtures/kimicu-0.7.6/
+published or rehearsal artifact, or a byte fixture whose SHA-256 is in `fixtures/kimicu-0.7.10/
 manifest.json`.
 
 **Required negative/error matrix.** Every row is a test, not a review note:
@@ -809,7 +809,7 @@ Phase 9 Exit, restated as checkable conditions:
 - [ ] **Fence:** a live recording or in-flight operation blocks apply and the UI says so; no
       background poll exists (test) (`RT93`, `RT95`).
 - [ ] **`U-48` closed** by `RT93`/`RT95`: update state files and the recovery journal have pinned
-      schemas, cited from `fixtures/kimicu-0.7.6/update/state-schemas.json`.
+      schemas, cited from `fixtures/kimicu-0.7.10/update/state-schemas.json`.
 - [ ] **Parity:** `up01`–`up07` and `up10` read `match` or `fixed`, each citing its green test; a
       fixture is required only where `PARITY.md` records one (`up04`); `up08`/`up09` are closed by
       RE7 (`RT69`/`RT71`); no RE9 row is `unverified` or `mismatch`.
@@ -887,8 +887,8 @@ evidence in the PR body, and any changed contract updated in the same PR. None i
   green; RT91 and RT96 can complete against a rehearsal and the docs. A self-signed identity is
   never a substitute.
 - **`BLOCKING: U-48 fixture absent` — `up04` cannot be proven.** Exact decision needed: RT04 must
-  produce `fixtures/kimicu-0.7.6/update/state-schemas.json` (update state files + recovery-journal
-  schema), hashed in `fixtures/kimicu-0.7.6/manifest.json`, with `scripts/fixtures-verify.sh` green.
+  produce `fixtures/kimicu-0.7.10/update/state-schemas.json` (update state files + recovery-journal
+  schema), hashed in `fixtures/kimicu-0.7.10/manifest.json`, with `scripts/fixtures-verify.sh` green.
   If it is missing when RT93 starts, stop at RT93 and report; never invent a schema, and never flip
   `up04` on a guess (`PARITY.md` §Unverified `U-48`; `PROJECTPLAN.md` §3 Phase 0).
 

@@ -82,6 +82,16 @@ Socket-level constants in the SDK header (`$(xcrun --show-sdk-path)/usr/include/
   via `LOCAL_PEERTOKEN` plus `SecCodeCopyGuestWithAttributes(kSecGuestAttributePid)`. The two are
   different kernel contracts: a pid is racy under pid reuse, an audit token is not.
 
+## Re-pin note (2026-12-13)
+
+The oracle was re-pinned from KimiCU 0.7.6 to **KimiCU 0.7.10** on 2026-12-13: binary SHA-256
+`30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, with the contract artifacts
+re-hashed and the `hello` fixture captured under `fixtures/kimicu-0.7.10/`. The linkability evidence
+above is unaffected — it proves SDK headers and `Security.framework` symbols, not a property of the
+KimiCU build. The `LOCAL_PEERTOKEN` + `SecCodeCopyGuestWithAttributes` note in §Observed result was
+recorded against 0.7.6 and is kept as history; it has **not** been re-derived from the 0.7.10
+binary, so the `ENTRY: RE5` below still stands for the peer-validation path.
+
 ## Decision it unblocks
 
 `RE5` can implement the same-user gate in Rust as `getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID,

@@ -32,11 +32,11 @@ do not pick one silently.
   `--fail-under-lines 90 --fail-under-branches 90` and a non-zero-count assert. Swift: route
   snapshot suite, `swiftlint --strict`, 3,000-line gate. The only permitted exclusion is
   `src/main.rs`. Never lowered, never skipped, never vacuous, never satisfied by a filtered suite.
-- **Oracle:** the pinned source — KimiCU 0.7.6, binary SHA-256
-  `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, repo commit
+- **Oracle:** the pinned source — KimiCU 0.7.10, binary SHA-256
+  `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, repo commit
   `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`. Port behaviour, not vibes. Never cite `main`, `HEAD`,
   a branch, a date, or "latest".
-- **Fixtures:** captured from the pin, committed under `fixtures/kimicu-0.7.6/`, hashed in
+- **Fixtures:** captured from the pin, committed under `fixtures/kimicu-0.7.10/`, hashed in
   `manifest.json`, compared with snapshots or exact asserts. A self-asserting round-trip test is not
   evidence.
 - **Toolchain:** Rust edition 2024; stable `1.100.0` pinned in `rust-toolchain.toml`; MSRV is
@@ -100,8 +100,8 @@ report, not a gap you fill.
     test suite, spec, fixture or `REQUIREMENTS.md`. Do not hunt for a test path and do not invent
     one; the oracle is the pinned binary plus the committed artifacts, and every fixture must carry
     a source-side observation.
-13. **Fixtures:** `fixtures/kimicu-0.7.6/update/state-schemas.json` and
-    `fixtures/kimicu-0.7.6/manifest.json` (produced by `RT04`). If the fixture is absent, the
+13. **Fixtures:** `fixtures/kimicu-0.7.10/update/state-schemas.json` and
+    `fixtures/kimicu-0.7.10/manifest.json` (produced by `RT04`). If the fixture is absent, the
     `U-48` `BLOCKING:` below applies at `RT93`; do not fabricate a schema.
 14. **Standards and rules:** `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md`,
     `CODINGSTANDARDS-SWIFT.md`, `CODINGSTANDARDS-SHELL.md`, `CODINGSTANDARDS-SIMPLELANG.md`,
@@ -377,7 +377,7 @@ the `SIGN-1` `BLOCKING:`; `RT91` and `RT96` can still complete against a recorde
 - All ten tasks (`RT87`–`RT96`) are complete, each with the test or recorded assert its acceptance
   names.
 - Every parity row RE9 owns reads `match` or `fixed`, each citing its green test; a fixture is
-  required only where `PARITY.md` records one: `up04` (`fixtures/kimicu-0.7.6/update/state-schemas.json`).
+  required only where `PARITY.md` records one: `up04` (`fixtures/kimicu-0.7.10/update/state-schemas.json`).
   `up01`–`up03`, `up05`–`up07` and `up10` are proven by their named test; `up08`/`up09` remain green
   under RE7 and are not re-owned.
 - Coverage is ≥90% line and ≥90% branch with non-zero `lines.count` and `branches.count`, only

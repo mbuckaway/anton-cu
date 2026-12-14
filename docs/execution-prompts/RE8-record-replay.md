@@ -58,7 +58,7 @@ divergence, and a fixture is required only where `PARITY.md` records one — not
    `DESIGN.md` §3.2 is the layout authority. If a subsequent revision adds one, read it before
    touching a module it describes.
 6. `docs/PARITY.md` — §Oracle pin (repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`, binary
-   SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, runtime `0.7.6`),
+   SHA-256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, runtime `0.7.10`),
    §Fidelity classes (the recording row class), §RFR register (`RFR-4`, `RFR-10`), §2 (the
    `MCP/recording` row), §8 (all 18 recording rows), §Divergences (D-10, D-16, D-17, D-18),
    §Exclusions (browser capture source and playback engine), §Unverified register (`U-37`–`U-42`),
@@ -272,8 +272,8 @@ epic, leave the branch green at the last completed task, and report the exact li
 
 **Scope guards.** Touch only `cu-core::record`, `cu-service::recording`, the four recording ops in
 `cu-service::admin`, the recording tools inside `cu-service::mcp`, the `cu-macos` FFI surface the
-recorder needs, the HUD in `apps/AntonCU`, `fixtures/kimicu-0.7.6/recording/`, and the parity/design
-cells this epic owns. Do not touch the 18-tool catalog, the protocol version, the admin op set
+recorder needs, the HUD in `apps/AntonCU`, `fixtures/kimicu-0.7.10/recording/`, and the parity/design
+cells this epic owns. Do not touch the 21-tool catalog, the protocol version, the admin op set
 beyond the four recording ops, the browser-bridge route, the update engine, `release.yml`,
 `deny.toml`, the coverage floor or the exclusion regex.
 
@@ -465,7 +465,7 @@ done
 
 # The six recording fixtures exist and the manifest verifies offline.
 for f in disposition-map redactor secure-input normalizer-tuning event-kinds filter-defaults; do
-  test -f "fixtures/kimicu-0.7.6/recording/$f.json"
+  test -f "fixtures/kimicu-0.7.10/recording/$f.json"
 done
 # RT07's verifier at its canonical path.
 scripts/fixtures-verify.sh
@@ -496,7 +496,7 @@ last green commit and the Exit is not claimed.
   check with a skipped job is red; `Gate success` remains the only required context.
 - The crate README/module documentation that `RT09` established names the recording modules (if no
   crate README exists, the crate-level `//!` doc does).
-- `fixtures/kimicu-0.7.6/recording/` holds the six fixtures, each in `manifest.json` with SHA-256,
+- `fixtures/kimicu-0.7.10/recording/` holds the six fixtures, each in `manifest.json` with SHA-256,
   `kind`, capture command, source-side assertion and row; the offline verifier passes.
 - No `BLOCKING:` remains and no `todo!()`, `unimplemented!()`, `#[ignore]` or deferral marker
   exists. If B-8 is still open, the epic stops at the last green commit and the Definition of done
@@ -511,7 +511,7 @@ Hand back:
 1. The branch `topic/re8-record-replay`, the PR link, and the `Gate success` URL on the PR head
    showing green (a skipped job is red).
 2. The pinned toolchain dates used (Rust `1.100.0`, nightly `nightly-2026-12-01`) and the source pin
-   (commit `f7982596…`, binary SHA-256 `47eef14f…`).
+   (commit `f7982596…`, binary SHA-256 `30185f52…`).
 3. The stable seams you created, by module and by signature, so `RE9` and `RE10` can consume them
    without reading this prompt.
 4. The parity evidence: the rows flipped, each with its green test name and, only where `PARITY.md`

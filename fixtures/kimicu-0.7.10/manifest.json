@@ -1,0 +1,23 @@
+{
+  "pin": {
+    "repo_commit": "bc3567cf1f4e6be44d87fa15e3e1638010de77b9",
+    "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+    "runtime_version": "0.7.10",
+    "artifacts": {
+      "kimicu-uds-protocol.json": "728d83cad09c1196ce2a227ae74758e9b1eee665b3b5c90f8c1a86664037887d",
+      "tool-dispatch-table.json": "132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3",
+      "tool-schemas.json": "790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685",
+      "key-functions.txt": "b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183"
+    }
+  },
+  "fixtures": [
+    {
+      "path": "uds/hello-0.7.10.json",
+      "sha256": "86f346f0a74ce3ce8d2a4077dc06246df6896393eac5ef507753fa6b02ad32f2",
+      "kind": "runtime",
+      "capture": "read-only UDS hello probe + kimi-cu mcp tools/list (scripts/fixtures-verify.sh pins the hash)",
+      "asserts": "hello.ok==true; runtime_version 0.7.10; 21 methods; 14 capabilities; 21 schemas match the embedded catalog",
+      "row": "uds12"
+    }
+  ]
+}

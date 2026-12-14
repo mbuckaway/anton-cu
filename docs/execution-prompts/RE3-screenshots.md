@@ -25,10 +25,10 @@ shared 8 MiB response cap, and an in-memory preview frame for the menu-bar route
   satisfied by a filtered suite, never an excluded module.
 - **Oracle:** the pinned source, never `main`. The oracle is the binary
   `/Applications/KimiCU.app/Contents/MacOS/kimi-cu` (SHA-256
-  `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, not redistributed), the
+  `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, not redistributed), the
   repo pin `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`, the committed `artifacts/*.json`, and the
   in-repo RE notes. Port behaviour, not vibes.
-- **Fixtures:** captured from the pin, hashed in `fixtures/kimicu-0.7.6/manifest.json`, compared
+- **Fixtures:** captured from the pin, hashed in `fixtures/kimicu-0.7.10/manifest.json`, compared
   with exact asserts or structural snapshots. A self-asserting round-trip is not evidence.
 - **Runtime:** no async runtime. Platform callbacks resolve a channel; cancellation is an
   `AtomicBool` plus the platform stop call.
@@ -99,7 +99,7 @@ shared 8 MiB response cap, and an in-memory preview frame for the menu-bar route
     `~/.agents/rules/no-silent-failure.md` (a failure is typed and visible).
 
 **`docs/re/**` is gitignored and absent from a clean checkout.** If any of items 8–10 is missing,
-read the committed `artifacts/*.json`, `fixtures/kimicu-0.7.6/`, `docs/source-inventory.md` and
+read the committed `artifacts/*.json`, `fixtures/kimicu-0.7.10/`, `docs/source-inventory.md` and
 `docs/PARITY.md` §6 instead. A missing `docs/re/` file is never a stop condition and never a
 `BLOCKING:`.
 
@@ -238,7 +238,7 @@ the preflight reads `false`, stop before RT29 with the BLOCKING line below.
 5. **`BLOCKING:` handling.** A blocking item stops the epic. Leave the branch green at the last
    completed task, report the exact decision needed, and do not guess, stub or park it.
    - `BLOCKING: golden-host Screen Recording grant — the exact decision needed: grant Screen Recording to the signed build under test and verify CGPreflightScreenCaptureAccess() == true on the golden host, appending the observed false → prompt → true transition to docs/spikes/05-screencapturekit.md (docs/runbooks/permissions-and-tcc.md §3), or stop before RT29 at the last green commit of the merged RE2.`
-   - `BLOCKING: U-27 pixel payload source — the exact decision needed: if fixtures/kimicu-0.7.6/screenshots/pixel-payload.json cannot prove where image_base64/image_b64 is produced and how isBlank is derived, register an RD for a target-side derivation, or stop at RT31 with the image path refusing typed (no RT33 image path, no Phase 3 Exit).`
+   - `BLOCKING: U-27 pixel payload source — the exact decision needed: if fixtures/kimicu-0.7.10/screenshots/pixel-payload.json cannot prove where image_base64/image_b64 is produced and how isBlank is derived, register an RD for a target-side derivation, or stop at RT31 with the image path refusing typed (no RT33 image path, no Phase 3 Exit).`
 6. **Do not invent APIs.** Mirror the source names and semantics exactly:
    - attachment keys `id`, `screenshot_id`, `mime_type`, `byte_length`, `data_base64`, plus `sha256`;
    - `id: "screenshot"`; `screenshot_id` fallback the literal `"screenshot"`; per-window
@@ -265,7 +265,7 @@ the preflight reads `false`, stop before RT29 with the BLOCKING line below.
    discovered gap is an `OPEN`/`BLOCKING` plus, if the plan must change, an amendment to
    `PROJECTPLAN.md` and this epic's sheet in the same PR.
 9. **Fixtures before green.** A parity row flips to `match`/`fixed` only in the PR that lands its
-   fixture (hashed in `fixtures/kimicu-0.7.6/manifest.json`) and its green gate test. A `match`
+   fixture (hashed in `fixtures/kimicu-0.7.10/manifest.json`) and its green gate test. A `match`
    written ahead of a green test is a false green and is reverted.
 10. **Report honestly.** A count you did not measure is not reported. A skipped or filtered test is a
     failure. A row you did not pin is `unverified` and it is named.
@@ -416,7 +416,7 @@ scripts/fixtures-verify.sh
 jq -e '[.fixtures[].path] | (index("screenshots/jpeg-encode.json") != null)
        and (index("screenshots/pixel-payload.json") != null)
        and (index("screenshots/lease-pool.json") != null)' \
-  fixtures/kimicu-0.7.6/manifest.json
+  fixtures/kimicu-0.7.10/manifest.json
 
 # 7.6 One response cap only; the response_too_large text is U-02's, not this epic's.
 # Non-test sources only: tests/ dirs and *_test.rs/test_*.rs are excluded.

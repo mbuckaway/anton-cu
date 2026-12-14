@@ -10,7 +10,7 @@ You are the executing agent for **RE5 — Control surfaces**, the epic that turn
 
 **Pairing.** This prompt is the 1:1 execution pair of `docs/epic-task-sheets/RE5-control-surfaces.md`. Same epic, same `RT48`–`RT58`, same trace ids (`RFR-1`–`RFR-4`), same gate. If the two ever disagree, stop and report the drift; do not pick one silently.
 
-**Mandates.** Writer: `tdd-rust-writer` for every task; PR fixes by `pr-fix-rust-writer`. Method: strict TDD, tests first. Coverage: 90% line **and** 90% branch, non-zero raw counts, never excluded, never lowered, never vacuous; the only exclusion is `src/main.rs`. Runtime: no async runtime. Oracle: the pinned KimiCU 0.7.6 binary plus the committed artifacts, never `main`. Deferral is not a status: an unresolved item is `BLOCKING:`.
+**Mandates.** Writer: `tdd-rust-writer` for every task; PR fixes by `pr-fix-rust-writer`. Method: strict TDD, tests first. Coverage: 90% line **and** 90% branch, non-zero raw counts, never excluded, never lowered, never vacuous; the only exclusion is `src/main.rs`. Runtime: no async runtime. Oracle: the pinned KimiCU 0.7.10 binary plus the committed artifacts, never `main`. Deferral is not a status: an unresolved item is `BLOCKING:`.
 
 ---
 
@@ -32,19 +32,19 @@ You are the executing agent for **RE5 — Control surfaces**, the epic that turn
     - `artifacts/tool-dispatch-table.json` — SHA-256 `a4aa82cbc274c6eda971a08bdd597c6b5fce7fbe2ccbcddb3c6f9aa887a2f9c8`.
     - `artifacts/tool-schemas.json` — SHA-256 `c9ac2afb0aa8079c10ec9f6e6868a2f47e3849abb790143fcea513050b9a0c3f`.
     - `artifacts/key-functions.txt` — SHA-256 `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183`.
-    - `/Applications/KimiCU.app/Contents/MacOS/kimi-cu` — Mach-O arm64, SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`; read-only, not redistributed.
+    - `/Applications/KimiCU.app/Contents/MacOS/kimi-cu` — Mach-O arm64, SHA-256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`; read-only, not redistributed.
     - `docs/spikes/14-uds-probe.md` — the RT05 record with the `U-01`…`U-11` statuses. **Required; absent at 2026-12-11.**
 13. **Source-oracle tests:** there are none. The source has no test suite, no golden transcript and no `REQUIREMENTS.md` (`PARITY.md` Oracle pin, "Evidence limit"; Gap 2). The oracle evidence is the captured fixtures, which you read as assertions, never regenerate from Rust:
-    `fixtures/kimicu-0.7.6/manifest.json`;
-    `fixtures/kimicu-0.7.6/uds/send-eagain-budget.json` (`U-01`);
-    `fixtures/kimicu-0.7.6/uds/response-too-large.json` (`U-02`);
-    `fixtures/kimicu-0.7.6/uds/hello-token-compare.json` (`U-03`);
-    `fixtures/kimicu-0.7.6/uds/runtime-token-provenance.json` (`U-04`);
-    `fixtures/kimicu-0.7.6/uds/invoke-deadline-default.json` (`U-05`);
-    `fixtures/kimicu-0.7.6/uds/id-type-preservation.json` (`U-06`);
-    `fixtures/kimicu-0.7.6/uds/peer-policy-seccode-errors.json` (`U-08`);
-    `fixtures/kimicu-0.7.6/uds/approval-policy.json` (`U-09`);
-    `fixtures/kimicu-0.7.6/mcp/observation-state-bound.json` (`U-11`).
+    `fixtures/kimicu-0.7.10/manifest.json`;
+    `fixtures/kimicu-0.7.10/uds/send-eagain-budget.json` (`U-01`);
+    `fixtures/kimicu-0.7.10/uds/response-too-large.json` (`U-02`);
+    `fixtures/kimicu-0.7.10/uds/hello-token-compare.json` (`U-03`);
+    `fixtures/kimicu-0.7.10/uds/runtime-token-provenance.json` (`U-04`);
+    `fixtures/kimicu-0.7.10/uds/invoke-deadline-default.json` (`U-05`);
+    `fixtures/kimicu-0.7.10/uds/id-type-preservation.json` (`U-06`);
+    `fixtures/kimicu-0.7.10/uds/peer-policy-seccode-errors.json` (`U-08`);
+    `fixtures/kimicu-0.7.10/uds/approval-policy.json` (`U-09`);
+    `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json` (`U-11`).
     If a named fixture is absent at the task that consumes it, stop that task with `BLOCKING: <U-id> fixture missing — <exact path> must be captured from the pin and hashed in manifest.json; do not guess the bytes`.
 14. **Standards and rules:** `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md`; `${HOME}/.agents/standards/CODINGSTANDARDS-COPYRIGHT.md`; `${HOME}/.agents/rules/global-hard-rules.md`; `${HOME}/.agents/rules/coding-guidelines.md`. (The repo has no `AGENTS.md` at this revision — verified 2026-12-11; do not look for one.)
 15. `docs/REVIEW-FINDINGS.md` — why `settings.get`/`settings.set` are part of the admin op set, and the doc-set dispositions that bound the decisions below.
@@ -126,9 +126,9 @@ The other seven canonical documents belong to RE6–RE10; do not invent a contro
 | Task | Form | Decision / fallback |
 |---|---|---|
 | RT48, RT54, RT55, RT58 | `OPEN:` module placement | Options: (a) RE5-owned gate/lifecycle in `cu-core::uds`, front-end in `cu-service::mcp` (plan register + `ARCHITECTURE.md` §4.1), and correct `PARITY.md` §1's `cu-core/src/uds/{frame,conn,response}.rs` cells and §2's `cu-core/src/mcp/*.rs` cells to the RE1/RE5 layout in this PR; or (b) move framing/connection and MCP into `cu-core`, contradicting `DESIGN.md` §3.1–§3.2 and RD-4. Fallback: (a); record the choice and evidence in the PR body. |
-| RT49 | `OPEN:` U-05 / Q5 | `invoke` requires a positive `deadline_ms`; the service never supplies a default; the MCP front-end supplies 180 s (R-16, `DESIGN.md` Q5, runbook rule 4, gotcha G-4). `fixtures/kimicu-0.7.6/uds/invoke-deadline-default.json` decides `match` vs `fixed` for `uds16`; record the disposition. |
+| RT49 | `OPEN:` U-05 / Q5 | `invoke` requires a positive `deadline_ms`; the service never supplies a default; the MCP front-end supplies 180 s (R-16, `DESIGN.md` Q5, runbook rule 4, gotcha G-4). `fixtures/kimicu-0.7.10/uds/invoke-deadline-default.json` decides `match` vs `fixed` for `uds16`; record the disposition. |
 | RT51 | `BLOCKING:` signed test peer | If the golden host cannot produce a signed test peer with a team-bearing identity: `BLOCKING: signed test peer — the owner must supply a Developer ID test identity or approve a bundle/designated-requirement-only peer policy for the fixture (Q4); do not enable ANTON_CU_ALLOW_UNSIGNED_PEERS on the gate host and do not mock the signature path.` Also `OPEN:` whether the team branch is proven with a throwaway identity or a bundle-only policy (`SIGN-1`). |
-| RT52 | `OPEN:` U-09 / Q14 | Require the approval token for `get_window_state` until `fixtures/kimicu-0.7.6/uds/approval-policy.json` proves the source exempts it; then record `match` or `fixed` with an RD if fixed. |
+| RT52 | `OPEN:` U-09 / Q14 | Require the approval token for `get_window_state` until `fixtures/kimicu-0.7.10/uds/approval-policy.json` proves the source exempts it; then record `match` or `fixed` with an RD if fixed. |
 | RT53 | Admin op set | Resolved: 17 ops total, 11 in this epic. Freeze and route the 11 XPC-replacement ops (`uds33`, `D-14`, runbook §1.4): `status.get`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`, `recording.start`, `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. `settings.get`/`settings.set` are additive ops (`ARCHITECTURE.md` §4.2, `DESIGN.md` §6.4, runbook §2) that land with RT66; the four `mcp.safari.*` ops land with RT107–RT115 (RD-15, RD-16). 11 + 2 + 4 = 17. `preview.get`/`recording.*`/`update.*` semantics stay with RT34/RT75–RT82/RT93. Do not implement another epic's handler in RT53. |
 | RT55 | `BLOCKING:` B-1 | `BLOCKING: MCP observation-state bound — the source has no recovered symbol, bound or eviction policy (B-1; U-11). Produce a source-side fixture that pins a bound and eviction, or amend the design so the tracker contract drops out of RFR-4. Do not invent a cap.` |
 | RT57 | `OPEN:` `uds27` sequencing | RT70 (RE7) implements the watchdog and owns `uds27_watchdog_rebind_status`; Phase 5 Exit requires all 33. Resolve by (a) landing the watchdog with RT13 and letting RT70 re-prove the lifecycle, or (b) carrying `uds27` to RE7 with the Phase 5 Exit and RT57 amended in this PR. Never delete the row or leave it `unverified`. |
@@ -138,11 +138,11 @@ The other seven canonical documents belong to RE6–RE10; do not invent a contro
 
 **`OPEN:` handling.** Pick the option the source behaviour and repo constraints imply, record the choice plus evidence in the PR body, and update any changed contract in the same PR. An `OPEN:` is never closed by silence. **`BLOCKING:` handling.** Stop the epic, leave the branch green at the last completed task, and report the blocker; never guess, stub, or park it as "later".
 
-**Do not invent APIs.** Mirror the source names and semantics exactly: snake_case wire keys; the 18 tool names; the eight error codes (`unauthorized`, `invalid_request`, `invalid_menu_owner`, `duplicate_request`, `request_not_found`, `deadline_exceeded`, `approval_required`, `cancelled`) plus `response_too_large`; the 14 capability keys; the 17 admin op names; `hello`, `invoke`, `cancel`, `finish_cell`, `admin`; `event_stream_start`/`_status`/`_stop`/`_start_task`; `elicitation/create`. No `serde(deny_unknown_fields)` on a wire type; unknown fields are ignored on read and never invented on write; the `id` is echoed exactly, including JSON null.
+**Do not invent APIs.** Mirror the source names and semantics exactly: snake_case wire keys; the 21 tool names; the eight error codes (`unauthorized`, `invalid_request`, `invalid_menu_owner`, `duplicate_request`, `request_not_found`, `deadline_exceeded`, `approval_required`, `cancelled`) plus `response_too_large`; the 14 capability keys; the 17 admin op names; `hello`, `invoke`, `cancel`, `finish_cell`, `admin`; `event_stream_start`/`_status`/`_stop`/`_start_task`; `elicitation/create`. No `serde(deny_unknown_fields)` on a wire type; unknown fields are ignored on read and never invented on write; the `id` is echoed exactly, including JSON null.
 
 **Ids and change control.** Never renumber. A needed extra task takes a letter suffix (`RT57A`) with the next free trace id, an addendum in the sheet and the plan, and no existing id changed. A correction to `PROJECTPLAN.md`, `PARITY.md`, `ARCHITECTURE.md` or `docs/runbooks/protocol-compatibility.md` prompted by an `OPEN:` lands in this PR; deferral is not a status.
 
-**Scope guards.** No tool-schema, alias, tag-order or 18-name change; no observation/capture/input handler; no recording, update, shell-route or packaging code; no protocol version, capability, error code or admin op outside the frozen set; no edit to `deny.toml`, the coverage floor, the gate order or the required-context list.
+**Scope guards.** No tool-schema, alias, tag-order or 21-name change; no observation/capture/input handler; no recording, update, shell-route or packaging code; no protocol version, capability, error code or admin op outside the frozen set; no edit to `deny.toml`, the coverage floor, the gate order or the required-context list.
 
 ---
 
@@ -153,8 +153,8 @@ The other seven canonical documents belong to RE6–RE10; do not invent a contro
 - **Method** — strict TDD, tests first: Red → Green → Refactor → validate, for every task including `[PORT]` tasks; “port” describes the obligation, not the method.
 - **Writer** — `tdd-rust-writer` for every task; PR fixes by `pr-fix-rust-writer`. No other writer.
 - **Coverage** — 90% line **and** 90% branch for Rust, with non-zero raw counts, on the pinned nightly; never excluded, never lowered, never vacuous; the only exclusion is `src/main.rs`.
-- **Oracle** — the pinned source: KimiCU 0.7.6, Mach-O arm64, SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, at repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`; port behaviour, not vibes; every row cites the pin, never `main`.
-- **Fixtures** — captured from the pin, committed under `fixtures/kimicu-0.7.6/<area>/`, hashed in `manifest.json`, compared with snapshots or exact asserts; no fixture is self-asserting.
+- **Oracle** — the pinned source: KimiCU 0.7.10, Mach-O arm64, SHA-256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, at repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`; port behaviour, not vibes; every row cites the pin, never `main`.
+- **Fixtures** — captured from the pin, committed under `fixtures/kimicu-0.7.10/<area>/`, hashed in `manifest.json`, compared with snapshots or exact asserts; no fixture is self-asserting.
 - **Toolchain** — Rust 1.100.0, edition 2024, MSRV from `[workspace.package] rust-version`; branch coverage on `nightly-2026-12-01`; macOS 14+ arm64.
 - **Runtime** — no async runtime (no tokio, async-std or smol); the thread model is `DESIGN.md` §3.4/§5.1.
 - **Panics** — `#![forbid(unsafe_code)]` in `cu-core` and `cu-service`; no `unwrap`/`expect`/`panic` in library code; `cu-macos` FFI only with a named justification and a `SAFETY:` comment.

@@ -1,7 +1,7 @@
 # PARITY — Anton-CU cutover gate
 
-**Project:** Anton-CU — Rust reimplementation of the KimiCU 0.7.6 local desktop-control service.
-**Source:** KimiCU 0.7.6 (proprietary; binary only, not redistributed).
+**Project:** Anton-CU — Rust reimplementation of the KimiCU 0.7.10 local desktop-control service.
+**Source:** KimiCU 0.7.10 (proprietary; binary only, not redistributed).
 **Target:** `cu-core` / `cu-macos` / `cu-service` / `apps/AntonCU` (planned Rust workspace).
 **Status:** Plan-stage gate. No target implementation exists in this revision; the target symbols and
 tests named below are the obligations a port unit must satisfy before it flips.
@@ -55,31 +55,31 @@ never an oracle.
 
 | Item | Pinned value | Verification |
 |---|---|---|
-| Source product | KimiCU 0.7.6 (macOS computer-use service) | `docs/REA-FINDINGS.md:10-15` |
+| Source product | KimiCU 0.7.10 (macOS computer-use service) | `docs/REA-FINDINGS.md:10-15`; re-pin 2026-12-13 |
 | Source binary | `/Applications/KimiCU.app/Contents/MacOS/kimi-cu`, Mach-O arm64, 14,025,376 B | installed build; **not redistributed** |
-| Source binary SHA-256 | `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c` | `shasum -a 256` on the capture host; to be recorded in `fixtures/kimicu-0.7.6/manifest.json` when the fixture set lands (no `fixtures/` tree exists at this revision) |
+| Source binary SHA-256 | `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398` | `shasum -a 256` on this host; recorded in `fixtures/kimicu-0.7.10/manifest.json` |
 | Repository | `github.com/mbuckaway/anton-cu` | — |
-| Repo pin (commit) | `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` (`f798259`, 2026-12-11) | `git rev-parse HEAD`; clean worktree |
-| Source runtime version | `0.7.6` (`runtime_version` in the `hello` reply) | 2026-12-10 same-user probe, `artifacts/kimicu-uds-protocol.json:185-202` |
-| Probe platform | macOS, same-user unsigned `python3` client; exact OS build not recorded | `artifacts/kimicu-uds-protocol.json:185-202`; Gap 8 |
+| Repo pin (commit) | `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` (`f798259`, 2026-12-11) is an ancestor of `HEAD`; evidence commits from `bc3567c` | `git merge-base --is-ancestor f798259… HEAD`; clean worktree |
+| Source runtime version | `0.7.10` (`runtime_version` in the `hello` reply) | 2026-12-13 same-user probe; `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json` |
+| Probe platform | macOS, same-user unsigned `python3` client; this Mac mini | `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json`; Gap 8 |
 | Target platform | macOS 14+ (first implementation); Windows/Linux later behind the §1.3 platform traits | `docs/ANTON-CU-DESIGN-AND-FLOW.md:14-16` |
-| Contract snapshot — UDS | `artifacts/kimicu-uds-protocol.json` = `bea5e7d9af2297685ccca22fa19b146a1fb9a97abf1a3195bc32f785db3f2f74` | `shasum -a 256` |
-| Contract snapshot — dispatch | `artifacts/tool-dispatch-table.json` = `a4aa82cbc274c6eda971a08bdd597c6b5fce7fbe2ccbcddb3c6f9aa887a2f9c8` | `shasum -a 256` |
-| Contract snapshot — schemas | `artifacts/tool-schemas.json` = `c9ac2afb0aa8079c10ec9f6e6868a2f47e3849abb790143fcea513050b9a0c3f` | `shasum -a 256` |
+| Contract snapshot — UDS | `artifacts/kimicu-uds-protocol.json` = `728d83cad09c1196ce2a227ae74758e9b1eee665b3b5c90f8c1a86664037887d` | `shasum -a 256` |
+| Contract snapshot — dispatch | `artifacts/tool-dispatch-table.json` = `132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3` | `shasum -a 256` |
+| Contract snapshot — schemas | `artifacts/tool-schemas.json` = `790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685` | `shasum -a 256` |
 | Contract snapshot — symbols | `artifacts/key-functions.txt` = `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183` | `shasum -a 256` |
 | UI contract | `mockups/src/screens/control-spec.json` (schema 2: slug, title, order, test ids) + screen components; screens 08/09 are proposals | `mockups/README.md:48-66`; `control-spec.json` |
-| Fixture root | `fixtures/kimicu-0.7.6/` — **not present at this revision**; the capture procedure creates it with `manifest.json` (per-fixture SHA-256, capture command, kind, pin) | created by §Capture and promotion step 3; `scripts/fixtures-verify.sh` lands with the first fixture set |
-| Capture host | a machine holding the exact binary build (SHA-256 above) and macOS; unresolved byte facts require read-only re-disassembly | §Capture and promotion |
+| Fixture root | `fixtures/kimicu-0.7.10/` with `manifest.json` (per-fixture SHA-256, capture command, kind, pin) | §Capture and promotion step 3; `scripts/fixtures-verify.sh` (RT07) |
+| Capture host | this Mac mini, holding the exact binary build (SHA-256 above) and macOS; unresolved byte facts require read-only re-disassembly | §Capture and promotion |
 
 **Pin integrity check (run before any capture):**
 
 ```bash
-git rev-parse HEAD   # must equal f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca
+git merge-base --is-ancestor f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD   # must exit 0
 shasum -a 256 artifacts/kimicu-uds-protocol.json artifacts/tool-dispatch-table.json \
               artifacts/tool-schemas.json artifacts/key-functions.txt
-# expected: bea5e7d9…f74  a4aa82cb…c8  c9ac2afb…c3f  b21bafdc…183
+# expected: 728d83ca…87d  132b9dd7…1a3  790f00a6…685  b21bafdc…183
 shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu
-# expected: 47eef14f…13c
+# expected: 30185f52…398
 ```
 
 **Evidence limit — there is no source test suite.** `git ls-files` contains no test, spec, or
@@ -135,8 +135,8 @@ rows summarize several).
 | RFR-1 | The UDS transport reproduces the pinned framing, receive/send limits, lifecycle, watchdog, and status vocabulary. | 1 |
 | RFR-2 | The UDS handshake, message set (including the frozen `admin` tier), dispatch order, deadlines, cancellation, menu handoff, and diagnostics reproduce the pinned protocol plus RD-4A. | 1 |
 | RFR-3 | UDS peer policy, runtime/approval tokens, and the approval exemption rules reproduce the pinned admission behaviour, except where an RD permits a stricter target posture. | 1 |
-| RFR-4 | The MCP stdio front-end speaks line-delimited JSON-RPC 2.0, exposes the same 18 tools, and maps results/errors faithfully. | 2 |
-| RFR-5 | All 18 public tools and the 2 pseudo-tools accept the pinned schemas, aliases, defaults, and validation failures; dispatch uses tag order. | 3 |
+| RFR-4 | The MCP stdio front-end speaks line-delimited JSON-RPC 2.0, exposes the same 21 tools, and maps results/errors faithfully. | 2 |
+| RFR-5 | All 21 public tools and the 2 pseudo-tools accept the pinned schemas, aliases, defaults, and validation failures; dispatch uses tag order. | 3 |
 | RFR-6 | The typed result contract (`ok`/`verified`/`effect`/`verification_required`/`error_code`) and every bespoke envelope reproduce the pinned shapes. | 4 |
 | RFR-7 | Accessibility capture bounds, rendering, snapshot store, pinning, page lease, and AX page errors reproduce the pinned behaviour. | 5 |
 | RFR-8 | Screen capture modes, permission preflight, masking, cropping, attachment shape, and size cap reproduce the pinned behaviour. | 6 |
@@ -161,7 +161,7 @@ contracts. They are findings, not edits: the source and the design are not chang
 | ID | Finding | Effect on the gate |
 |---|---|---|
 | F-1 | **Resolved in this revision.** Route 04's frozen title is **"Browser bridge"** (`control-spec.json`, screen `04`). `source-inventory.md` recorded it under an older label (`registry.ts:74-81` at that revision), and the mockup README carried the same older label (`README.md:57,93`). | The control spec is the frozen UI oracle (RFR-11); the route row pins `title: "Browser bridge"` and is not downgraded by a prose label. The stale labels in `source-inventory.md`/`README.md` are corrected in the PR that touches them; until then the spec wins. |
-| F-2 | **Closed (historical).** Earlier design text made XPC the trusted channel and the MCP front-end an XPC client; that text is source-only history. The committed design records XPC as dropped and the MCP front-end as a UDS client (`DESIGN:75,94,107,509`). The source UDS surface carries 4 message types and 18 tools; it does not carry the 11 XPC selectors. | No live effect on the gate: RD-2/RD-4A keep one UDS plane, the XPC operations become the versioned `admin` tier (D-14), and the 18-tool `methods` list is not extended. `uds30`/`mcp07` are `fixed` (D-04/D-08). |
+| F-2 | **Closed (historical).** Earlier design text made XPC the trusted channel and the MCP front-end an XPC client; that text is source-only history. The committed design records XPC as dropped and the MCP front-end as a UDS client (`DESIGN:75,94,107,509`). The source UDS surface carries 4 message types and (at 0.7.10) 21 tools; it does not carry the 11 XPC selectors. | No live effect on the gate: RD-2/RD-4A keep one UDS plane, the XPC operations become the versioned `admin` tier (D-14), and the 21-tool `methods` list is not extended by the admin tier. `uds30`/`mcp07` are `fixed` (D-04/D-08). |
 | F-3 | **Resolved (RD-12).** The design and architecture promise attachments with SHA-256 (`DESIGN:110,349,404`; `ANTON-CU-DESIGN-AND-FLOW.md:258,462`; `ARCHITECTURE.md:229`), but the source constructs a five-key attachment dict and never calls a hash (`source-inventory.md:356-359,684`; Gap 34). | RD-12 registers the target-only `sha256` field: the five source keys are unchanged and the digest is additive. `shot11` is `fixed` (D-19) with its own regression test; no source change is implied and no wire-visible key is added without the record. |
 | F-4 | The design says unsigned same-user UDS peers are rejected by default (`DESIGN:140-143,609-610`), but the 0.7.6 probe shows the default gate is token file + same-user only, with `requires_approval_token=false` (`artifacts/kimicu-uds-protocol.json:185-202`; Gap 8). | **Resolved by RD-2/Q4**: D-13 records the deliberate tightening to audit-token signature policy with the unsigned override off in release. The source's permissive default remains a finding, not a target contract. |
 | F-5 | `artifacts/tool-schemas.json` description strings contain double-encoded UTF-8 (e.g. `\u00e2\u0080\u0094` for an em dash, `\u00e2\u0089\u00a4` for `≤`). The extraction lost the original encoding. | Schema object shapes are usable; description **bytes** are not. The schema-description row is `unverified` and must be captured from a live `tools/list`, not copied from the artifact. |
@@ -192,10 +192,10 @@ exact strings are bytes.
 | UDS/hello | `cu-core::uds::handshake` | `hello` is accepted only once, before authentication, with `protocol`, a `versions` array containing `1`, and a token equal to the server token; optional `observation_context` and `recording_task_id` must be UUIDs (invalid → `invalid_request`/`recording_task_id must be a UUID` + close); optional `context_menu_owner`. | `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`; `secureEqual@0x1002d90fc`; `artifacts/kimicu-uds-protocol.json:111-121` | `cu-core/src/uds/handshake.rs::accept_hello` | `-P integration: uds::uds09_hello_gate` | integration | fixed | RFR-2 · **D-01** (RD-11): the protocol string becomes `ANTON-CU-UDS-1`; every other gate is reproduced. |
 | UDS/hello | `cu-core::uds::handshake` | The token compare is constant-time (XOR + length), per the HOW doc; the function note says plain `String ==`. | `kimi-cu:secureEqual@0x1002d90fc`; `docs/KIMICU-HOW-IT-WORKS.md:119`; Gap 6 | `cu-core/src/uds/handshake.rs::secure_eq` | `-P unit: uds::uds10_token_compare` | unit | unverified | RFR-3 · **U-03** (Gap 6): fixture `uds/hello-token-compare.json` (instruction-level trace) pins constant-time vs `==`. A wrong choice changes both security and timing observables. |
 | UDS/hello | `cu-core::uds::token` | The wire token is the contents of `runtime.token` (36-byte UUID, mode `0600`); whether it is verbatim or derived is not shown. | `docs/KIMICU-HOW-IT-WORKS.md:49`; `artifacts/kimicu-uds-protocol.json:188`; Gap 10 | `cu-core/src/uds/token.rs::load` | `-P integration: uds::uds11_token_provenance` | integration | unverified | RFR-3 · **U-04**: fixture `uds/runtime-token-provenance.json`; a derived token would silently break every existing client. |
-| UDS/hello | `cu-core::uds::handshake` | Reply is `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`, `observation_context`, `methods` (18, enum order), `capabilities` (14 keys), optional `context_menu_owner`, optional `service_identity` (binary SHA-256). `clientName` is trimmed; empty → `"unknown"`. | `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`; `artifacts/kimicu-uds-protocol.json:122-150,165-184` | `cu-core/src/uds/handshake.rs::reply` | `-P functional: uds::uds12_hello_reply_and_capabilities` | functional | match | RFR-2 · methods/capability maps are exact; `requires_approval_token` is the only dynamic value (U-09). |
+| UDS/hello | `cu-core::uds::handshake` | Reply is `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`, `observation_context`, `methods` (21, enum order), `capabilities` (14 keys), optional `context_menu_owner`, optional `service_identity` (binary SHA-256). `clientName` is trimmed; empty → `"unknown"`. | `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`; `artifacts/kimicu-uds-protocol.json:122-150,165-184` | `cu-core/src/uds/handshake.rs::reply` | `-P functional: uds::uds12_hello_reply_and_capabilities` | functional | match | RFR-2 · methods/capability maps are exact; `requires_approval_token` is the only dynamic value (U-09). |
 | UDS/finish-cell | `cu-core::uds::menu` | `finish_cell` requires a live open menu owner and no in-flight request; optional `preserve_context_menu` Bool; reply `{id, ok: Bool}`; otherwise `invalid_request`/`finish_cell requires a live menu owner and no in-flight requests`. | `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`; `uds-connection-handle.md:164-174` | `cu-core/src/uds/menu.rs::finish_cell` | `-P integration: uds::uds13_finish_cell` | integration | match | RFR-2 · exact refusal is bytes. |
 | UDS/cancel | `cu-core::uds::cancel` | `cancel` requires matching `request_id` + `session_id`; unknown → `request_not_found`/`request is not in flight`; found → mark cancelled (first-wins stop stamp), cancel the input request, reply with `error_code:"cancelled"`. | `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`; `recordInterruption@0x1002d77fc`; `uds-connection-handle.md:176-188` | `cu-core/src/uds/cancel.rs::cancel` | `-P integration: uds::uds14_cancel` | integration | match | RFR-2 · reply codes and strings are bytes. |
-| UDS/invoke | `cu-core::uds::invoke` | `invoke` gate order is non-empty `request_id` → session match → valid method (18 names; invalid sentinel `0x12`) → duplicate guard → approval → `deadline_ms > 0` → `arguments` re-encode (`{}` fallback) → pending registration → deadline timer → async dispatch. Duplicate → `duplicate_request`/`request_id is already in flight` (31 B). | `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`; `ToolName.init?(rawValue:)@0x10041d410`; `artifacts/tool-dispatch-table.json:30-50` | `cu-core/src/uds/invoke.rs::admit` | `-P functional: uds::uds15_invoke_gate_order` | functional | match | RFR-2 · tag order is load-bearing; see Gap 17 for the catalog/tag trap. |
+| UDS/invoke | `cu-core::uds::invoke` | `invoke` gate order is non-empty `request_id` → session match → valid method (21 names; invalid sentinel `0x15`) → duplicate guard → approval → `deadline_ms > 0` → `arguments` re-encode (`{}` fallback) → pending registration → deadline timer → async dispatch. Duplicate → `duplicate_request`/`request_id is already in flight` (31 B). | `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`; `ToolName.init?(rawValue:)@0x10041d410`; `artifacts/tool-dispatch-table.json:30-50` | `cu-core/src/uds/invoke.rs::admit` | `-P functional: uds::uds15_invoke_gate_order` | functional | match | RFR-2 · tag order is load-bearing; see Gap 17 for the catalog/tag trap. |
 | UDS/deadline | `cu-core::uds::invoke` | `deadline_ms` must be positive; the source's absent branch materialises a far-future dispatch time (no timer), while the context entry point defaults to 180 s. Whether `invoke` inherits the 180 s cap is unsettled. | `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`; `ServiceHandler.performWithContext@0x1002e3b20`; `docs/KIMICU-HOW-IT-WORKS.md:252`; Gap 7 | `cu-core/src/uds/invoke.rs::deadline` | `-P functional: uds::uds16_deadline_gate_and_default` | functional | unverified | RFR-2 · **U-05** (Gap 7): fixture `uds/invoke-deadline-default.json`; the target cannot decide between no-timer and 180 s without it. |
 | UDS/deadline | `cu-core::uds::deadline` | Expiry sets the interruption flag, `cancelled=1`, first-wins stop stamp, `completed=1` **before** I/O; cancels input; logs `deadline_exceeded`; replies six keys with `error_code:"deadline_exceeded"` and the 79-byte `runtime request deadline exceeded; if input started, re-observe before retrying`. | `kimi-cu:completeDeadline@0x1002d39ac`; `uds-deadline.md:88-158` | `cu-core/src/uds/deadline.rs::complete` | `-P integration: uds::uds17_deadline_expiry_once` | integration | match | RFR-2 · idempotency latch is the contract; reply text is bytes. |
 | UDS/diagnostics | `cu-core::uds::diagnostics` | One compact stderr JSON line per interrupted request with `request_id`, `method`, `error_code` merged over `stage`, `queue_ms`, `permission_ms`, `ax_ms`, `capture_ms`; reasons `disconnected`, `cancelled`, `deadline_exceeded`. | `kimi-cu:recordInterruption@0x1002d77fc`; `uds-interruption.md:132-138` | `cu-core/src/uds/diagnostics.rs::record` | `-P functional: uds::uds18_interruption_json_line` | functional | match | RFR-2 · one line per event; key set and reason literals are bytes. |
@@ -210,11 +210,14 @@ exact strings are bytes.
 | UDS/server | `cu-service::watchdog` | Watchdog deadline is now + 15.0 s; each tick checks `fcntl(F_GETFD)` + `fstat` dev/ino; rebind reasons are `listen-fd-invalid` and `path-missing-or-replaced`; backoff `min(0.5·2^retry, 30.0)` s; status vocab is `stopped` / `rebinding` / `listening` (+ `disabled` at the handler layer). | `kimi-cu:armWatchdogLocked@0x1002cb2ec`; `scheduleRebindLocked@0x1002cc71c`; `statusDescription@0x1002ca068`; `uds-arm-watchdog.md:80-99,132-188` | `cu-service/src/watchdog.rs::watchdog` | `-P integration: uds::uds27_watchdog_rebind_status` | integration | match | RFR-1 · intervals and status literals are bytes/semantic. |
 | UDS/menu | `cu-core::uds::menu` | `context_menu_owner:"create"` mints a 72-char token (two uppercase UUIDs, no separator); an existing token is adopted only if the session `recordingTaskID` matches; failure → `invalid_menu_owner` + close; the registry has no TTL and no capacity limit; close removes the owned token. | `kimi-cu:RuntimeMenuOwners.register@0x1002b569c`; `resolve@0x1002b5840`; `menuowners-register.md:13-188` | `cu-core/src/uds/menu.rs::MenuOwners` | `-P functional: uds::uds28_menu_owner_token` | functional | match | RFR-2 · 72 chars and adoption rule are bytes/semantic. |
 | UDS/JSON | `cu-core::uds::json` | Wire JSON keys are snake_case verbatim as observed; Rust in-memory names may be camelCase but the wire mapping is explicit and tested. `RRRecordReply` uses `sessionId`, not `sessionID`. | `artifacts/kimicu-uds-protocol.json:6-57`; `uds-connection-handle.md:55-68`; `REA-FINDINGS.md:145-158`; Gap 11; `docs/ARCHITECTURE.md:54,217-227` | `cu-core/src/uds/json.rs::WireKeys` | `-P functional: uds::uds29_wire_key_naming` | functional | match | RFR-2 · RD-5A freezes snake_case; the observed wire is snake_case, so the mapping is deterministic. |
-| UDS/control | `cu-service::server` | The source exposes a Mach service `ai.kimi.cu.service` with 11 XPC selectors; the target exposes **no NSXPC** and no Mach service. The operations move to a versioned UDS `admin` message tier (RD-4A), not to the 18-tool method set. | `kimi-cu:ServiceListenerDelegate@0x10064dd00`; `docs/REA-FINDINGS.md:41-46`; `docs/ARCHITECTURE.md:52,158` | `cu-service/src/server.rs`, `cu-service/src/admin.rs` (no `xpc` module) | `-P integration: uds::uds30_no_mach_service` | integration | fixed | RFR-2 · **D-04** (RD-2): source XPC surface is deliberately not reproduced; the admin tier is D-14 (RD-4A). |
+| UDS/control | `cu-service::server` | The source exposes a Mach service `ai.kimi.cu.service` with 11 XPC selectors; the target exposes **no NSXPC** and no Mach service. The operations move to a versioned UDS `admin` message tier (RD-4A), not to the 21-tool method set. | `kimi-cu:ServiceListenerDelegate@0x10064dd00`; `docs/REA-FINDINGS.md:41-46`; `docs/ARCHITECTURE.md:52,158` | `cu-service/src/server.rs`, `cu-service/src/admin.rs` (no `xpc` module) | `-P integration: uds::uds30_no_mach_service` | integration | fixed | RFR-2 · **D-04** (RD-2): source XPC surface is deliberately not reproduced; the admin tier is D-14 (RD-4A). |
 | UDS/service | `cu-core::service` | The source sends `cu_service_start`, `cu_service_alive`, and `cu_tool_call` to a vendor endpoint. The target has no telemetry, analytics, crash reporting, or event upload. | `telemetry/PROTOCOL.md:134-173`; `telemetry/DATA-SENT.md:73-101` | `cu-core/src/service.rs` (no telemetry module) | `-P integration: uds::uds31_no_service_telemetry_egress` | integration | fixed | RFR-1 · **D-05** (RD-7): none of the three events is emitted. |
 | UDS/paths | `cu-core::paths` | State directory is `~/Library/Application Support/KimiCU`, with `runtime.sock` (`srw-------`), `runtime.sock.lock`, and `runtime.token` (36-byte UUID, `0600`); two install identities exist. | `kimi-cu:InstallationIdentity.CUInstallation.current@0x1000c27c4`; `stateDirectory@0x1000c2cdc`; `socketPath@0x1000c2e58`; `tokenPath@0x1000c2e6c`; `docs/KIMICU-HOW-IT-WORKS.md:29-49` | `cu-core/src/paths.rs::InstallPaths` | `-P unit: uds::uds32_state_paths_anton_cu` | unit | fixed | RFR-3 · **D-06** (RD-11): `~/Library/Application Support/AntonCU/`; modes and filenames preserved. |
 | UDS/admin | `cu-service::admin` | `admin` messages carry `type:"admin"`, `admin_version:1`, `op`, `id`, `session_id`, `args` and reuse the response envelope; the frozen ops are `status.get`, `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, `recording.start`, `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`; only app-identity peers may send them; unknown op → `invalid_request`; adding an op is additive. | `kimi-cu:ServiceListenerDelegate@0x10064dd00`; `docs/REA-FINDINGS.md:41-46`; `docs/ARCHITECTURE.md:52,163` | `cu-service/src/admin.rs` | `-P integration: uds::uds33_admin_messages` | integration | fixed | RFR-2 · **D-14** (RD-4A): target-only tier replacing the XPC selectors; frozen op set and app-identity gate. |
-| UDS/**Total** | **33 rows** | **17 match · 8 fixed · 0 mismatch · 8 unverified** | — | — | — | — | — | RFR-1/2/3 · unverified = U-01…U-06, U-08, U-09; fixed = D-01…D-06, D-13, D-14. |
+| UDS/system-state | `cu-core::tools::system_state` | `subscribe_system_state` takes `{app?: string, pid?: integer}`; omitting both observes frontmost changes, supplying one adds focus, window, menu/panel and process-liveness evidence. One subscription per observation context + connection; a repeat call idempotently reuses it; the reply carries a `subscription_id` and the latest state; notifications retain only the newest reason/revision, never screen contents or text values. | `kimi-cu mcp tools/list` (0.7.10, 2026-12-13); `artifacts/tool-schemas.json` (`subscribe_system_state`); `artifacts/kimicu-uds-protocol.json` (`methodsInEnumOrder`) | `cu-core/src/tools/system_state.rs::subscribe` | `-P functional: uds::uds34_subscribe_system_state` | functional | unverified | RFR-5 · **U-50A**: the handler lands in RE2 `RT17A`; schema and description are captured from the shipped catalog. |
+| UDS/system-state | `cu-core::tools::system_state` | `get_system_state` takes `{subscription_id (required, string)}`; returns only the latest snapshot for a subscription owned by this observation context and connection; no event history and no text values. | `kimi-cu mcp tools/list` (0.7.10, 2026-12-13); `artifacts/tool-schemas.json` (`get_system_state`) | `cu-core/src/tools/system_state.rs::get` | `-P functional: uds::uds35_get_system_state` | functional | unverified | RFR-5 · **U-50B**: handler in RE2 `RT17A`. |
+| UDS/system-state | `cu-core::tools::system_state` | `unsubscribe_system_state` takes `{subscription_id (required, string)}`; stops the subscription; the underlying shared observer stops after its last subscriber leaves. | `kimi-cu mcp tools/list` (0.7.10, 2026-12-13); `artifacts/tool-schemas.json` (`unsubscribe_system_state`) | `cu-core/src/tools/system_state.rs::unsubscribe` | `-P functional: uds::uds36_unsubscribe_system_state` | functional | unverified | RFR-5 · **U-50C**: handler in RE2 `RT17A`. |
+| UDS/**Total** | **36 rows** | **17 match · 8 fixed · 0 mismatch · 11 unverified** | — | — | — | — | — | RFR-1/2/3 · unverified = U-01…U-06, U-08, U-09, U-50A…U-50C; fixed = D-01…D-06, D-13, D-14. |
 
 ---
 
@@ -226,7 +229,7 @@ semantic; exact tool names and error text bytes.
 | area | module | contract | source_oracle | target_impl | target_tests | tier | status | rationale |
 |---|---|---|---|---|---|---|---|---|
 | MCP/transport | `cu-core::mcp::server` | JSON-RPC 2.0 over stdio, **line-delimited**: one request per line, one response line out; malformed input → `rpcError(id:code:message:)`; EOF → `exit(0)`; protocol output only on stdout. | `kimi-cu:RecordReplayMCPServer.run@0x100169948`; `docs/KIMICU-HOW-IT-WORKS.md:166-172` | `cu-core/src/mcp/server.rs::run` | `-P functional: mcp::mcp01_line_delimited_jsonrpc` | functional | match | RFR-4 · line framing bytes; JSON semantic. |
-| MCP/tools | `cu-core::mcp::tools` | The front-end exposes the same 18 tools as UDS, with the pinned names and input schemas; `tools/call` maps to the tool engine and returns the tool's `value` JSON. | `artifacts/tool-schemas.json:2-767`; `docs/KIMICU-HOW-IT-WORKS.md:166-172` | `cu-core/src/mcp/tools.rs::catalogue` | `-P functional: mcp::mcp02_eighteen_tool_surface` | functional | match | RFR-4 · names are wire-visible and never renamed. |
+| MCP/tools | `cu-core::mcp::tools` | The front-end exposes the same 21 tools as UDS, with the pinned names and input schemas; `tools/call` maps to the tool engine and returns the tool's `value` JSON. | `artifacts/tool-schemas.json:2-767`; `docs/KIMICU-HOW-IT-WORKS.md:166-172` | `cu-core/src/mcp/tools.rs::catalogue` | `-P functional: mcp::mcp02_eighteen_tool_surface` | functional | match | RFR-4 · names are wire-visible and never renamed. |
 | MCP/result | `cu-core::mcp::result` | Tool success returns the handler `value`; typed tool failures return the same `ok:false`/`error`/`error_code` object, not a JSON-RPC transport error; malformed args are a tool error, not a protocol error. | `kimi-cu:RecordReplayMCPServer.run@0x100169948`; `docs/KIMICU-HOW-IT-WORKS.md:166-172`; `docs/KIMICU-HOW-IT-WORKS.md:338-340` | `cu-core/src/mcp/result.rs::map` | `-P functional: mcp::mcp03_tool_vs_transport_error` | functional | match | RFR-4 · the separation is the contract. |
 | MCP/state | `cu-core::mcp::observe` | The front-end keeps a bounded observation-state tracker so repeated observations do not grow without limit; the bound and eviction policy exist only as design prose, not a recovered symbol. | `docs/ANTON-CU-DESIGN-AND-FLOW.md:272` (prose only); no recovered symbol | `cu-core/src/mcp/observe.rs::Tracker` | `-P functional: mcp::mcp04_observation_state_bound` | functional | unverified | RFR-4 · **U-11**: prose-only contract (F-7 class). Fixture `mcp/observation-state-bound.json` must pin a source cap before the target invents one; see B-1. |
 | MCP/recording | `cu-core::mcp::recording` | The record/replay front-end exposes `event_stream_start`, `event_stream_status`, `event_stream_stop`, `event_stream_start_task`; consent is requested with `elicitation/create` before a start is honoured. | `kimi-cu:RecordReplayMCPServer.run@0x100169948`; `RecordReplayMCPServer.init@0x1001697dc`; `docs/KIMICU-HOW-IT-WORKS.md:188-190` | `cu-core/src/mcp/recording.rs` | `-P functional: mcp::mcp05_recording_tools_and_consent` | functional | match | RFR-4 · four tool names and `elicitation/create` are frozen. |
@@ -238,7 +241,7 @@ semantic; exact tool names and error text bytes.
 
 ## 3. Tool schemas and alias map
 
-Surface: all 18 public tools plus the 2 pseudo-tools, their input schemas, required/defaulted
+Surface: all 21 public tools plus the 2 pseudo-tools, their input schemas, required/defaulted
 fields, enums and limits, the alias map, the generic key set, and dispatch order. Fidelity:
 `semantic+trivia`; schema object equality, exact tool/alias names; description prose is unverified
 (F-5).
@@ -269,8 +272,11 @@ fields, enums and limits, the alias map, the generic key set, and dispatch order
 | Tools/alias | `cu-core::tools::alias` | Every tool also accepts the generic key set `app, elementIndex, element_index, id, index, pid, screenshotID, screenshotId, screenshot_id, window, windowId, window_id`; `window` and `scroll` `direction`/`pages` are accepted but undocumented. | `artifacts/tool-schemas.json:769-1105`; Gap 20 | `cu-core/src/tools/alias.rs::GENERIC_KEYS` | `-P unit: schema::sch22_generic_key_set` | unit | unverified | RFR-5 · **U-13** (Gap 20): fixture `tools/alias-acceptance.json`; `window` may mean window id or window object — the target must not guess. |
 | Tools/schema | `cu-core::mcp::descriptions` | Tool descriptions are served to MCP clients; the committed artifact's descriptions are mojibake (double-encoded UTF-8), so they cannot be the byte oracle. | `artifacts/tool-schemas.json:5,70,246,332`; F-5 | `cu-core/src/mcp/descriptions.rs` | `-P functional: schema::sch23_tool_descriptions` | functional | unverified | RFR-5 · **U-14** (F-5): fixture `tools/schema-descriptions.json` captured from a live `tools/list`; never copy the corrupted artifact bytes. |
 | Tools/dispatch | `cu-core::tools::registry` | Two orderings exist: tag/`allCases` order (load-bearing for dispatch) and catalog order (listing only); the orders differ over the full diff range — positions 3–5 (`launch_app`/`get_app_state`/`get_window_state`) and 12–15 (`perform_secondary_action`/`select_text`/`drag`/`paste`). | `artifacts/tool-dispatch-table.json:30-50`; `artifacts/kimicu-uds-protocol.json:74-93,165-184`; Gap 17 | `cu-core/src/tools/registry.rs::TAG_ORDER` | `-P unit: schema::sch24_tag_vs_catalog_order` | unit | match | RFR-5 · dispatch must use tag order; catalog order is not dispatch. |
-| Tools/dispatch | `cu-core::tools::registry` | An unknown tool name takes the sentinel path and returns the JSON failure `unknown tool: <name>`; the guard compares the tag against `0x12`. | `kimi-cu:ToolRouter.dispatch@0x10040927c`; `artifacts/tool-dispatch-table.json:49`; `ToolName.init?(rawValue:)@0x10041d410` | `cu-core/src/tools/registry.rs::resolve` | `-P unit: schema::sch25_unknown_tool_sentinel` | unit | match | RFR-5 · exact failure text is bytes. |
-| Tools/**Total** | **25 rows** | **22 match · 0 fixed · 0 mismatch · 3 unverified** | — | — | — | — | — | RFR-5 · unverified = U-12, U-13, U-14. |
+| Tools/dispatch | `cu-core::tools::registry` | An unknown tool name takes the sentinel path and returns the JSON failure `unknown tool: <name>`; the guard compares the tag against `0x15` (21) in the 0.7.10 contract. | `kimi-cu:ToolRouter.dispatch@0x10040927c`; `artifacts/tool-dispatch-table.json:49`; `ToolName.init?(rawValue:)@0x10041d410` | `cu-core/src/tools/registry.rs::resolve` | `-P unit: schema::sch25_unknown_tool_sentinel` | unit | match | RFR-5 · exact failure text is bytes. |
+| Tools/schema | `cu-core::tools::system_state` | `subscribe_system_state`: `{app?: string, pid?: integer}`; no required field; schema object equals the captured artifact entry. | `artifacts/tool-schemas.json` (`subscribe_system_state`) | `cu-core/src/tools/system_state.rs::SubscribeArgs` | `-P unit: schema::sch26_subscribe_system_state_schema` | unit | unverified | RFR-5 · **U-50D**; the schema is captured, the row flips with RE2 `RT17A`. |
+| Tools/schema | `cu-core::tools::system_state` | `get_system_state`: `{subscription_id (required, string)}`. | `artifacts/tool-schemas.json` (`get_system_state`) | `cu-core/src/tools/system_state.rs::GetArgs` | `-P unit: schema::sch27_get_system_state_schema` | unit | unverified | RFR-5 · **U-50E**. |
+| Tools/schema | `cu-core::tools::system_state` | `unsubscribe_system_state`: `{subscription_id (required, string)}`. | `artifacts/tool-schemas.json` (`unsubscribe_system_state`) | `cu-core/src/tools/system_state.rs::UnsubscribeArgs` | `-P unit: schema::sch28_unsubscribe_system_state_schema` | unit | unverified | RFR-5 · **U-50F**. |
+| Tools/**Total** | **28 rows** | **22 match · 0 fixed · 0 mismatch · 6 unverified** | — | — | — | — | — | RFR-5 · unverified = U-12, U-13, U-14, U-50D…U-50F. |
 
 ---
 
@@ -484,15 +490,15 @@ known.
 
 ## Gate summary
 
-Ten matrices, 171 rows: **108 `match` · 21 `fixed` · 0 `mismatch` · 42 `unverified`**. Cutover is
-blocked by the 42 unverified rows until each named fixture and gate test exists and passes, and by
+Ten matrices, 177 rows: **108 `match` · 21 `fixed` · 0 `mismatch` · 48 `unverified`**. Cutover is
+blocked by the 48 unverified rows until each named fixture and gate test exists and passes, and by
 the §Blocking items that require an RD or a design/source decision.
 
 | # | Matrix | Rows | match | fixed | mismatch | unverified |
 |---|---|---:|---:|---:|---:|---:|
-| 1 | UDS control plane | 33 | 17 | 8 | 0 | 8 |
+| 1 | UDS control plane | 36 | 17 | 8 | 0 | 11 |
 | 2 | MCP stdio front-end | 7 | 4 | 2 | 0 | 1 |
-| 3 | Tool schemas and alias map | 25 | 22 | 0 | 0 | 3 |
+| 3 | Tool schemas and alias map | 28 | 22 | 0 | 0 | 6 |
 | 4 | Result envelope | 8 | 3 | 1 | 0 | 4 |
 | 5 | Observation / accessibility | 19 | 13 | 0 | 0 | 6 |
 | 6 | Screenshots / attachments | 13 | 9 | 1 | 0 | 3 |
@@ -500,9 +506,9 @@ the §Blocking items that require an RD or a design/source decision.
 | 8 | Recording | 18 | 8 | 4 | 0 | 6 |
 | 9 | UI routes / states | 14 | 11 | 2 | 0 | 1 |
 | 10 | Update / install path | 10 | 6 | 3 | 0 | 1 |
-| — | **Total** | **171** | **108** | **21** | **0** | **42** |
+| — | **Total** | **177** | **108** | **21** | **0** | **48** |
 
-Tier distribution: unit 50, functional 66, integration 54, scaling 1; no row claims `shadow`
+Tier distribution: unit 53, functional 69, integration 54, scaling 1; no row claims `shadow`
 (§Tier vocabulary). Every data row names a unique gate test; every active unverified row names a
 fixture in §Unverified register; every fixed row names an RD and a D-entry in §Divergences.
 
@@ -529,7 +535,7 @@ defect is recorded where one exists; none of these divergences is a licence to f
 | D-11 | RD-11/RD-2A | Launch agent identity (`up08`) | Label `ai.kimi.cu.service`, `ProgramArguments [kimi-cu, service]`, MachServices `ai.kimi.cu.service`, `RunAtLoad = false`, bundle id `ai.kimi.cu`. | Label `io.github.mbuckaway.anton-cu.service`, argv `[anton-cu, service]`, bundle id `io.github.mbuckaway.anton-cu`, `RunAtLoad = true`, no MachServices (D-04). | Anton-CU identifiers (RD-11); RD-2A starts the resident daemon at load because XPC on-demand start is gone. | `-P integration: up::up08_launch_agent_identity` |
 | D-12 | RD-11 | Update env (`up05`) | `KIMI_CU_UPDATE_MANIFEST`, `KIMI_CU_UPDATE_STATE_DIR`, `KIMI_CU_NO_UPDATE_CHECK`, `KIMICU_SETUP_ALLOW_UNSIGNED`. | `ANTON_CU_UPDATE_*`; the unsigned-setup override is not carried (see §Exclusions). | Anton-CU prefix; mandatory release verification forbids an unsigned path (`DESIGN:502-512,600-624`). | `-P unit: up::up05_update_env_prefix` |
 | D-13 | RD-2 | UDS peer gate (`uds21`) | Same-user + runtime token; the probe observed no SecCode requirement and `requires_approval_token=false`. | Same-user + token + 32-byte audit-token signature policy; unsigned same-user peers are rejected unless `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` (off in release). | RD-2 makes the source's practical gate necessary but not sufficient; the developer override is off by default (`ARCHITECTURE:48,348-351`; Q4). This is a deliberate security tightening, not a source bug freeze. | `-P integration: uds::uds21_peer_signature_gate` |
-| D-14 | RD-4A | UDS admin tier (`uds33`) | 11 XPC selectors on the Mach service, no UDS admin envelope. | `type:"admin"`, `admin_version:1`, 17 frozen ops, app-identity peers only, response envelope reused. | RD-2 removes XPC; RD-4A defines the replacement service operations without extending the frozen 18-tool method set (`ARCHITECTURE:52,163`); `settings.get`/`settings.set`, the RD-15 `mcp.safari.*` ops and the RD-16 `mcp.safari.enable` are additive. | `-P integration: uds::uds33_admin_messages` |
+| D-14 | RD-4A | UDS admin tier (`uds33`) | 11 XPC selectors on the Mach service, no UDS admin envelope. | `type:"admin"`, `admin_version:1`, 17 frozen ops, app-identity peers only, response envelope reused. | RD-2 removes XPC; RD-4A defines the replacement service operations without extending the frozen 21-tool method set (`ARCHITECTURE:52,163`); `settings.get`/`settings.set`, the RD-15 `mcp.safari.*` ops and the RD-16 `mcp.safari.enable` are additive. | `-P integration: uds::uds33_admin_messages` |
 | D-15 | RD-7/RD-9 | Update check (`up01`) | Custom updater with auto-upgrade state files; polling default not pinned. | User-initiated check only; no background poll, no unattended upgrade. | RD-7 forbids update polls and RD-9 requires user-initiated distribution (`ARCHITECTURE:56,428`; `DESIGN:252`). | `-P integration: up::up01_no_background_poll` |
 | D-16 | RD-8 | Recording consent (`rec16`) | Consent enforced only by the MCP front-end; the service start takes no consent argument. | Service requires an explicit consent assertion on `recording.start`; tool-tier peers are refused. | RD-8 makes recording opt-in; enforcing it in the service closes the Gap 61 hole (`DESIGN:248,526`; Q8). | `-P functional: rec::rec16_service_consent` |
 | D-17 | RD-8 | Recording time limit (`rec14`) | Cap passed in through `scheduleLimit`; value and clock unrecovered. | 1800 s default enforced on the monotonic clock; expiry finalises with an end reason. | RD-8 requires bounded, visible sessions; the target default is explicit (`DESIGN:378,527`; Q9). | `-P integration: rec::rec14_time_limit_1800` |
@@ -568,7 +574,7 @@ presentation-only route `04-browser-bridge` (D-09).
 Every active `unverified` row appears here with the **named fixture** the gate test must pin and the
 `Gap`/finding that bounds it. No row is parked "for later": the fixture and test are named now; the
 row stays blocked until both exist. `Retired` entries are kept (never renumbered) with the resolving
-RD/D-entry. Fixtures live under `fixtures/kimicu-0.7.6/<area>/`.
+RD/D-entry. Fixtures live under `fixtures/kimicu-0.7.10/<area>/`.
 
 | ID | Row (test) | Gap / finding | Named fixture | What the fixture must prove |
 |---|---|---|---|---|
@@ -622,6 +628,12 @@ RD/D-entry. Fixtures live under `fixtures/kimicu-0.7.6/<area>/`.
 | U-48 | `up04_update_state_schemas` | Gap 51 | `update/state-schemas.json` | `update-state.json`, `auto-upgrade-status.json`, `pending-upgrade.txt`, recovery-journal schemas. |
 | U-49 | `ui14_desktop_access_file` | **Retired** — resolved by RD-14 (D-21) | — | The target freezes the versioned envelope; the enabled/disabled semantics are proven by ui12. |
 | U-50 | `in22_burst_decision_ladder` | Gap 13 | `input/burst-clock.json` | Whether the decision, expiry, and record paths use the same wall-clock source (or monotonic uptime). |
+| U-50A | `uds34_subscribe_system_state` | 0.7.10 addition | `tools/subscribe-system-state.json` | Runtime behaviour of the new subscription tool; the schema and description are captured, the handler is RE2 `RT17A`. |
+| U-50B | `uds35_get_system_state` | 0.7.10 addition | `tools/get-system-state.json` | Latest-snapshot semantics and error vocabulary of `get_system_state`. |
+| U-50C | `uds36_unsubscribe_system_state` | 0.7.10 addition | `tools/unsubscribe-system-state.json` | Last-subscriber teardown of the shared observer. |
+| U-50D | `sch26_subscribe_system_state_schema` | 0.7.10 addition | `tools/subscribe-system-state-schema.json` | Schema object equality for the new tool (captured from the shipped catalog). |
+| U-50E | `sch27_get_system_state_schema` | 0.7.10 addition | `tools/get-system-state-schema.json` | Schema object equality for `get_system_state`. |
+| U-50F | `sch28_unsubscribe_system_state_schema` | 0.7.10 addition | `tools/unsubscribe-system-state-schema.json` | Schema object equality for `unsubscribe_system_state`. |
 
 ---
 
@@ -691,7 +703,7 @@ source.
 2. **Capture.** Use the matching kind:
    - **Runtime (wire).** Start the pinned app/service on the capture host, connect a same-user client
      to `runtime.sock` with the token, and drive the scenario. **Assert on the source side before
-     writing**: e.g. `hello.ok == true`, 18 methods, 14 capabilities, the expected envelope keys, the
+     writing**: e.g. `hello.ok == true`, 21 methods, 14 capabilities, the expected envelope keys, the
      expected exact string. The fixture is a proven source output, not a snapshot of a crash.
    - **Static (bytes).** Run read-only r2/Ghidra commands against the pinned binary; record the tool
      invocation, the address, and the binary SHA-256. Static fixtures are labelled `kind: "static"`.
@@ -700,7 +712,7 @@ source.
    In-process seams (timers, pools, encoder internals) are not exposed by a shipped binary; a row
    that needs one stays `unverified` with its named fixture. Never patch a test, commit a stub, bump
    a dependency, or monkeypatch the source to make a capture work.
-3. **Commit.** Fixtures land under `fixtures/kimicu-0.7.6/` with `manifest.json` recording, per
+3. **Commit.** Fixtures land under `fixtures/kimicu-0.7.10/` with `manifest.json` recording, per
    fixture: relative path, SHA-256, `kind` (`runtime`/`static`/`mockup`), the exact capture command,
    the assertion made on the source side, and the pin (repo commit + binary SHA-256 + runtime
    version). `scripts/fixtures-verify.sh` re-hashes every file and checks the pin offline; a missing
@@ -722,8 +734,8 @@ source.
 {
   "pin": {
     "repo_commit": "f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca",
-    "binary_sha256": "47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c",
-    "runtime_version": "0.7.6",
+    "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+    "runtime_version": "0.7.10",
     "artifacts": {
       "kimicu-uds-protocol.json": "bea5e7d9af2297685ccca22fa19b146a1fb9a97abf1a3195bc32f785db3f2f74",
       "tool-dispatch-table.json": "a4aa82cbc274c6eda971a08bdd597c6b5fce7fbe2ccbcddb3c6f9aa887a2f9c8",
@@ -760,7 +772,7 @@ fixture would record the patch, not the oracle).
 - `D-01`…`D-21` are defined once in §Divergences and cited by their fixed row; every fixed row in
   §1/§2/§4/§6/§8/§9/§10 appears in §Divergences and cites an RD. Cross-references (D-04 in `up08`,
   D-14 in `uds30`) are references, not second definitions.
-- `U-01`…`U-50` are defined once in §Unverified register. Every active `unverified` row cites exactly
+- `U-01`…`U-50` and the `U-50A`…`U-50F` addenda are defined once in §Unverified register. Every active `unverified` row cites exactly
   one U-n and names a fixture + gate test; the eight retired entries (U-07, U-10, U-17, U-43, U-44,
   U-45, U-47, U-49) are marked `Retired` with the resolving RD/D-entry and are not counted as blockers.
 - `F-1`…`F-10` are findings, defined once in §Findings; they are not parity rows and do not carry a
