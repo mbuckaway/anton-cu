@@ -1,0 +1,7 @@
+# RD-7 / O-12: the only listener is the 0600 AF_UNIX socket.
+# The one TCP client (the safaridriver probe, RD-15) is the sole future exemption.
+disallowed-types = [
+    { path = "std::net::TcpListener", reason = "RD-7: no TCP listener; the service listens only on the AF_UNIX socket" },
+    { path = "std::net::TcpStream", reason = "RD-7: no TCP client outside the Safari probe module" },
+    { path = "std::net::UdpSocket", reason = "RD-7: no UDP socket" },
+]

@@ -1,0 +1,22 @@
+[package]
+name = "cu-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description.workspace = true
+publish.workspace = true
+
+[lib]
+# RS-21: the crate ships no doctests.
+doctest = false
+
+[features]
+# DESIGN.md §3.5: deterministic platform doubles for functional tests.
+test-platform = ["dep:mockall"]
+
+[dependencies]
+mockall = { workspace = true, optional = true }
+
+[dev-dependencies]
+mockall = { workspace = true }

@@ -12,6 +12,10 @@ mockups/node_modules/
 mockups/dist/
 .playwright-cli/
 
+# Rust and app build output
+target/
+dist/
+
 # Xcode output — the project is generated from project.yml; archives are build intermediates
 *.xcodeproj
 .build/

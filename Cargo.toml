@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/cu-core",
+    "crates/cu-macos",
+    "crates/cu-service",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+# RE1-LICENCE: the repo has no LICENSE file, so no licence is granted yet.
+# Replace this value with the SPDX id from the LICENSE file when the owner publishes one.
+license = "LicenseRef-Proprietary"
+description = "Anton-CU: a macOS computer-use service with a Rust core and a SwiftUI shell."
+# The workspace is not published, so cargo-deny does not check the workspace licences.
+publish = false
+
+[workspace.dependencies]
+# Versions resolved from crates.io on 2026-12-13 and pinned exact.
+serde = "=1.0.230"
+serde_json = "=1.0.157"
+mockall = "=0.15.0"     # dev-dependency only; the sole test-double library
+objc2 = "=0.6.5"
+objc2-foundation = "=0.3.2"
+objc2-app-kit = "=0.3.2"
