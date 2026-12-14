@@ -570,7 +570,7 @@ PR body). Project rules: `${HOME}/.agents/rules/coding-guidelines.md`,
 `clippy.toml` `disallowed-types` denying `std::net::{TcpListener, TcpStream, UdpSocket}`;
 `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked`; `cargo deny check`;
 `cargo machete`; `cargo hack check --rust-version --workspace`. Swift: `swiftformat --lint`,
-`swiftlint lint --strict --path apps/AntonCU`, no `NWListener`/`NWConnection`. Shell: `/bin/sh`-safe
+`swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU`, no `NWListener`/`NWConnection`. Shell: `/bin/sh`-safe
 where the file says `sh`, Bash 3.x syntax otherwise, `set -eu`, no Bash 4 arrays.
 
 **Unsafe and panics.** `#![forbid(unsafe_code)]` by default; `unsafe` only behind the `cu-macos`
@@ -647,7 +647,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi

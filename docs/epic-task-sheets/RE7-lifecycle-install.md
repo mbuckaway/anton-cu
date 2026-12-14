@@ -354,7 +354,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi

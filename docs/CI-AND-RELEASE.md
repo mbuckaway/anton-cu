@@ -371,7 +371,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
 # the shell has grown its own transport, which the design forbids.
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
@@ -439,7 +439,7 @@ tagged commit is red (§8).
 | `cargo nextest` | `cargo nextest list` count assert + `cargo nextest run --locked` | nextest exits 0 on zero tests; the count assert is the missing half |
 | `cargo llvm-cov ≥90/≥90` | `--branch … --fail-under-lines 90 --fail-under-branches 90` + a jq count assert | the flags prove the percentage; jq proves the denominator is not zero |
 | `cargo hack check --rust-version` | `… --workspace` | explicit package selection in a virtual workspace |
-| `swiftlint --strict` | `swiftlint lint --strict --path apps/AntonCU` | the subcommand and path are required in current swiftlint |
+| `swiftlint --strict` | `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU` | the subcommand and path are required in current swiftlint |
 | "gate also on ubuntu-latest" | `ubuntu-24.04-arm` scoped to `-p cu-core` | `*-latest` is banned; the arm64 image matches the product arch |
 
 ### 4.3 What makes a green check trustworthy
@@ -1068,7 +1068,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi

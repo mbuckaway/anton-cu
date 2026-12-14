@@ -144,7 +144,7 @@ No route holds business state; no tool logic; no state-directory write.
 - **Green:** the minimal presenter, window, stack and client that satisfy those tests.
 - **Refactor:** one navigation type, one presenter, one client actor; no duplication between routes.
 - **Validate:** `swift test --package-path apps/AntonCU`, `swiftformat --lint apps/AntonCU`,
-  `swiftlint lint --strict --path apps/AntonCU`, then the §7 gate.
+  `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU`, then the §7 gate.
 
 **Acceptance.**
 
@@ -936,7 +936,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
 # the shell has grown its own transport, which the design forbids.
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then

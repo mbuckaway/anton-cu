@@ -1,0 +1,142 @@
+# Gate contract: `Gate success` (job `gate`) is the only required check. It runs
+# if: always(), needs every heavy job, and fails when any of them reports skipped,
+# cancelled or failure, naming the job. No trigger-level path filter exists,
+# because a required context that never runs would leave a pull request waiting.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint and static checks
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny@0.22.0,cargo-machete@0.10.1,cargo-hack@0.6.46
+      - name: 1. Format
+        run: cargo fmt --check
+      - name: 2. Lints (warnings are errors)
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: 3. Docs (warnings are errors, dependency warnings are not ours to fix)
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+      - name: 6. Advisories, licenses, bans, sources
+        run: cargo deny check
+      - name: 7. Unused dependencies
+        run: cargo machete
+      - name: 8. MSRV
+        run: cargo hack check --rust-version --workspace
+
+  test:
+    name: Tests and coverage
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest@0.9.152,cargo-llvm-cov@0.9.2
+      - name: Install the coverage nightly with llvm-tools-preview
+        run: rustup toolchain install nightly-2026-12-01 --profile minimal --component llvm-tools-preview
+      - name: 4. Tests, and a non-zero test count
+        run: |
+          cargo nextest list --locked --message-format json \
+            | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+          cargo nextest run --locked
+      - name: "5. Coverage: 90% line and 90% branch, with non-zero counts"
+        run: |
+          RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+            cargo llvm-cov --branch --locked --workspace --all-targets \
+              --ignore-filename-regex '(^|/)src/main\.rs$' \
+              --fail-under-lines 90 --fail-under-branches 90 \
+              --json --summary-only --output-path target/coverage-summary.json
+          jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+            target/coverage-summary.json
+
+  core-linux:
+    name: Core on Linux arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: 2. Lints for cu-core (warnings are errors)
+        run: cargo clippy -p cu-core --all-targets --locked -- -D warnings
+      - name: 4. cu-core tests, and a non-zero test count
+        run: |
+          cargo nextest list -p cu-core --locked --message-format json \
+            | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+          cargo nextest run -p cu-core --locked
+
+  swift:
+    name: Swift shell
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # OPEN: O-5. The Xcode, swiftformat and swiftlint pins are not fixed yet (CI-AND-RELEASE.md §2.2).
+      - name: 9. Swift build, route snapshots, static scan, line budget
+        run: |
+          swift build -c release --package-path apps/AntonCU --arch arm64
+          swift test --package-path apps/AntonCU
+          swiftformat --lint apps/AntonCU
+          swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
+          if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+            echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+          fi
+          [ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+          test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+
+  docs:
+    name: Docs gate
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # scripts/fixtures-verify.sh is deliberately not called: this gate is check-docs.sh only (§3.1).
+      - name: 10. Docs integrity
+        run: bash scripts/check-docs.sh
+
+  ui-registry:
+    name: UI registry
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 11. Generated UI registry drift
+        run: node scripts/gen-ui-registry.mjs --check
+
+  gate:
+    name: Gate success
+    needs: [lint, test, core-linux, swift, docs, ui-registry]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    if: always()
+    steps:
+      - name: Require every heavy job to succeed
+        run: |
+          status=0
+          check() { name="$1"; result="$2"; if [ "$result" != "success" ]; then
+            echo "FAIL: required job '$name' was '$result'"; status=1; fi; }
+          check lint         "${{ needs.lint.result }}"
+          check test         "${{ needs.test.result }}"
+          check core-linux   "${{ needs['core-linux'].result }}"
+          check swift        "${{ needs.swift.result }}"
+          check docs         "${{ needs.docs.result }}"
+          check ui-registry  "${{ needs['ui-registry'].result }}"
+          exit "$status"

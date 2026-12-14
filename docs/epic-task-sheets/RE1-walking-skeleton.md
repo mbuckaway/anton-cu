@@ -653,7 +653,7 @@ The shell talks `hello` + `invoke list_apps` only.
 4. Keep the package arm64-only with an explicit `arm64-apple-macos14.0` deployment target; total Swift
    lines ≤ 3,000 (`O-10`).
 5. Validate: `swift build -c release --package-path apps/AntonCU --arch arm64`, `swift test`,
-   `swiftformat --lint apps/AntonCU`, `swiftlint lint --strict --path apps/AntonCU`, the `NWListener`
+   `swiftformat --lint apps/AntonCU`, `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU`, the `NWListener`
    scan and the line budget.
 
 **Acceptance.**
@@ -964,7 +964,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi

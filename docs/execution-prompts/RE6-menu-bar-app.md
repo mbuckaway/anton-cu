@@ -342,7 +342,7 @@ epic.
   exact Xcode build, `swiftformat` and `swiftlint` versions are `OPEN: RE1`; read them from
   `.github/workflows/ci.yml` and quote them — never guess a version (`CI-AND-RELEASE.md` §2.2).
 - **Formatting and lint.** `swiftformat --lint apps/AntonCU` and
-  `swiftlint lint --strict --path apps/AntonCU` must be clean; `--strict` makes a warning fatal. A
+  `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU` must be clean; `--strict` makes a warning fatal. A
   `// swiftlint:disable` needs a one-line reason (`local-development.md` G-2).
 - **No unsafe idioms.** No force unwrap (`!`), no `try!`, no `as!`, no `fatalError`, no
   `preconditionFailure` on a user-reachable path. Errors are typed `enum …: Error` values mapped from
@@ -418,7 +418,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
 # the shell has grown its own transport, which the design forbids.
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
