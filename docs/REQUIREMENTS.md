@@ -4,7 +4,7 @@
 |---|---|
 | Project | Anton-CU — local-only desktop-control service for AI agents on macOS |
 | Repo | `mbuckaway/anton-cu` |
-| Status | **Frozen register.** This document owns `R-01`..`R-121`. RE1 is in progress on `topic/re1-walking-skeleton`; every requirement is an obligation on the target, not a claim about a shipped binary. |
+| Status | **Frozen register.** This document owns `R-01`..`R-121`. RE1 is complete on `main` (merged via PR #14); every requirement is an obligation on the target, not a claim about a shipped binary. |
 | Sources | `docs/source-inventory.md` (KimiCU 0.7.6 fact base, sha256 `47eef14f…13c`); `artifacts/` + `fixtures/kimicu-0.7.10/` (KimiCU 0.7.10 re-pin, probe 2026-12-13: binary sha256 `30185f52…398`, artifacts `36245e3e…ef9` / `132b9dd7…1a3` / `790f00a6…685`, `key-functions.txt` unchanged); `docs/PARITY.md` (the `RFR-n` register and 177-row cutover gate, repo pin `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` verified as an ancestor of `HEAD`) |
 | Lens | macOS 14+, arm64, one local machine, no cloud; Rust workspace (`cu-core` / `cu-macos` / `cu-service`) plus a thin SwiftUI shell (`apps/AntonCU`) |
 

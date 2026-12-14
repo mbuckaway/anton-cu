@@ -11,7 +11,7 @@ same PR.
 | Milestone | `M0` (Phase 0 gate) → `M1` (walking skeleton) (`PROJECTPLAN.md` §7.1) |
 | Size | XL — 17 tasks, one writer-day each (T-shirt estimate, not a date) |
 | Owner role(s) | `tech-lead-re` (Phase 0 probe execution) with `cu-core` and `cu-macos` reviewers; `tech-lead-core` (Phase 1) |
-| Status | **IN PROGRESS — tasks landed.** `RT01`–`RT16` and `RT16A` have landed on `topic/re1-walking-skeleton`: `crates/` (`cu-core`, `cu-macos`, `cu-service`), `apps/AntonCU`, `.github/workflows/ci.yml`, `scripts/fixtures-verify.sh`, the `fixtures/kimicu-0.7.10/` tree and `docs/spikes/` records `10`–`17` exist; the PR, `Gate success` and merge are pending, so every unlanded obligation still carries a named proof (`PROJECTPLAN.md` §7.4). The oracle is re-pinned to KimiCU 0.7.10 (`RT16A`, captured 2026-12-13, 21 tools) |
+| Status | **DONE — merged to `main` via PR #14.** `RT01`–`RT16` and `RT16A` landed: `crates/` (`cu-core`, `cu-macos`, `cu-service`), `apps/AntonCU`, `.github/workflows/ci.yml`, `scripts/fixtures-verify.sh`, the `fixtures/kimicu-0.7.10/` tree and `docs/spikes/` records `10`–`17` exist; `Gate success` passed and the branch was deleted. The oracle is re-pinned to KimiCU 0.7.10 (`RT16A`, captured 2026-12-13, 21 tools) |
 | Topic branch | `topic/re1-walking-skeleton` |
 | Plan refs | `PROJECTPLAN.md` §1 (fixed vocabulary), §1.2, §2.1, §2.2, §3 (Phase 0, Phase 1), §4 (RE1, `RT01`–`RT16`, `RT16A`), §5.1–§5.7, §5.8, §6 (`PR-1`–`PR-15`), §7.1–§7.4; `ARCHITECTURE.md` §1.1 (`RD-1`, `RD-2`, `RD-2A`, `RD-5`, `RD-5A`, `RD-7`, `RD-11`), §2, §3, §4.1, §5.1, §5.3, §6 (Flow 1), §7.3–§7.5, §9.2, §9.4; `DESIGN.md` §2.3, §3.1–§3.5, §5.2, §6.1–§6.3, §6.7, §7, §8.1–§8.3, §9.2, §10, §11 (`Q1`–`Q5`, `Q14`); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register, §1 (`uds01`–`uds12`, `uds26`, `uds32`, `uds34`–`uds36`), §3 (`sch01`, `sch26`–`sch28`), §4 (`res03`), §Divergences (`D-01`, `D-03`, `D-06`), §Unverified register (`U-01`–`U-11`, `U-20`, `U-22`, `U-34`, `U-48`, `U-50A`–`U-50F`), §Blocking (`B-1`, `B-5`, `B-7`, `B-8`, `B-10`), §Capture and promotion, §ID integrity; `CI-AND-RELEASE.md` §1, §2.1, §2.2, §3.1, §4.1–§4.5, §9, §11 (`O-1`–`O-7`, `O-10`, `O-12`); `source-inventory.md` 21–149 (control plane), 165–217, 198; `ANTON-CU-DESIGN-AND-FLOW.md` §1.4, §3, §4.2, §14, §15; `docs/runbooks/local-development.md`; `docs/runbooks/protocol-compatibility.md` §1–§3; `docs/KIMICU-HOW-IT-WORKS.md` (historical 0.7.6 behaviour, cited as history only) |
 
@@ -1130,53 +1130,53 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
 
 **Phase 0 — de-risk spike gate.** All must hold before `RT09` starts.
 
-- [ ] `docs/spikes/` holds `00-README.md`, records `01`–`07` and the eight evidence records `10`–`17`,
+- [x] `docs/spikes/` holds `00-README.md`, records `01`–`07` and the eight evidence records `10`–`17`,
       one per probe, each with an evidence path and a status (`PASS`, `PASS (n/m checks; remainder
       deferred to RTnn)` or `FAIL`).
-- [ ] The oracle is re-pinned to KimiCU 0.7.10 at
+- [x] The oracle is re-pinned to KimiCU 0.7.10 at
       `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398` (captured 2026-12-13); the
       three artifacts carry 21 tools, 21 schemas and the `0x15` sentinel; `PARITY.md` §Oracle pin and
       `fixtures/kimicu-0.7.10/manifest.json` agree; no 0.7.6 gate reference remains; and
       `docs/KIMICU-HOW-IT-WORKS.md` is unchanged and cited as history.
-- [ ] Every captured fixture is under `fixtures/kimicu-0.7.10/<area>/`, listed in `manifest.json` with a
+- [x] Every captured fixture is under `fixtures/kimicu-0.7.10/<area>/`, listed in `manifest.json` with a
       SHA-256, and `scripts/fixtures-verify.sh` passes offline from a clean checkout.
-- [ ] `scripts/fixtures-verify.sh` fails on a tampered fixture and on an empty selection, and no
-      application code exists (`git ls-files 'crates/**' 'apps/**'` is empty).
-- [ ] `U-20`/`U-22` (fixtures captured 2026-12-14; `B-7` resolved), and the resolved `U-39`/`U-41`/`U-42`/`B-8` (RD-17),
+- [x] `scripts/fixtures-verify.sh` fails on a tampered fixture and on an empty selection at the Phase-0
+      gate; the workspace and shell landed afterwards in `RT09`–`RT16`.
+- [x] `U-20`/`U-22` (fixtures captured 2026-12-14; `B-7` resolved), and the resolved `U-39`/`U-41`/`U-42`/`B-8` (RD-17),
       `U-11`/`B-1` (RD-18) and `U-34`/`B-5` (RD-19/D-22) each have a recorded PASS result or an RD;
       `U-11`'s target test remains RE5 `RT55`, `U-34` is retired and `in18` is `fixed`; `U-48` cites its
       fixture and `U-49`/`U-17` stay retired under `RD-14`/`RD-13`.
-- [ ] The golden-host recipe and the TCC grant matrix are committed; no user data was captured.
+- [x] The golden-host recipe and the TCC grant matrix are committed; no user data was captured.
 
 **Phase 1 — walking skeleton.** All must hold at the epic exit.
 
-- [ ] `-P integration: uds::ws01_hello_invoke_list_apps` runs in CI's `test` job on `macos-15`
+- [x] `-P integration: uds::ws01_hello_invoke_list_apps` runs in CI's `test` job on `macos-15`
       (`PROJECTPLAN.md` §3 Phase 1 Exit; `CI-AND-RELEASE.md` §3.1) and drives the real socket:
       `hello` → `invoke` → `list_apps` → envelope with `id`/`request_id`/`session_id`, and the shell
       renders the reply.
-- [ ] `Gate success` is the only required check and is green; every heavy job ran or the aggregator
+- [x] `Gate success` is the only required check and is green; every heavy job ran or the aggregator
       failed (a skipped job is red).
-- [ ] Coverage is ≥ 90% line **and** ≥ 90% branch with non-zero counts on the workspace, and the only
+- [x] Coverage is ≥ 90% line **and** ≥ 90% branch with non-zero counts on the workspace, and the only
       exclusion is `src/main.rs`.
-- [ ] No tool other than `list_apps` is registered; `hello.methods` advertises the frozen 21 names and
+- [x] No tool other than `list_apps` is registered; `hello.methods` advertises the frozen 21 names and
       the dispatcher refuses the other 20 with a typed error.
-- [ ] The Swift shell builds, passes its smoke test, and stays inside the 3,000-line budget.
-- [ ] The 13 rows in §3's trace table have their gate tests green; the eleven RE1-owned rows read
+- [x] The Swift shell builds, passes its smoke test, and stays inside the 3,000-line budget.
+- [x] The 13 rows in §3's trace table have their gate tests green; the eleven RE1-owned rows read
       `match`/`fixed`, `uds26`/`uds32` are gated here and flip in RE7, and `uds05`/`uds10` are `match`
       with their capture tests (U-01/U-03 retired). The six `RT16A` rows (`uds34`–`uds36`,
       `sch26`–`sch28`) are recorded `unverified` with their `U-50A`–`U-50F` cells and their owning task
       RE2 `RT17A`.
-- [ ] No `BLOCKING:` is open against this epic (`B-10` was closed at entry by the plan-set close-out
+- [x] No `BLOCKING:` is open against this epic (`B-10` was closed at entry by the plan-set close-out
       commit, pre-RE1); no `todo!()`, no `TBD`, no "later" in the diff.
 
-**Status as of 2026-12-14: IN PROGRESS — tasks landed.** `RT16A` re-pinned the oracle to KimiCU 0.7.10
-(21 tools, sentinel `0x15`) and the Phase-0 evidence records `10`–`17` are committed. `RT01`–`RT16`
-have landed the workspace (`crates/cu-core`, `crates/cu-macos`, `crates/cu-service`), the shell
-skeleton (`apps/AntonCU`), the merge gate (`.github/workflows/ci.yml`), the offline verifier
+**Status as of 2026-12-14: DONE — merged to `main` via PR #14.** `RT16A` re-pinned the oracle to
+KimiCU 0.7.10 (21 tools, sentinel `0x15`) and the Phase-0 evidence records `10`–`17` are committed.
+`RT01`–`RT16` landed the workspace (`crates/cu-core`, `crates/cu-macos`, `crates/cu-service`), the
+shell skeleton (`apps/AntonCU`), the merge gate (`.github/workflows/ci.yml`), the offline verifier
 (`scripts/fixtures-verify.sh`) and the fixture tree (`fixtures/kimicu-0.7.10/`). The 2026-12-14
 captures resolved RT03 (RD-17, B-8) and RT08 (RD-18/RD-19, B-1/B-5), and `uds05`/`uds10` capture tests
-flipped both rows; O-4/O-5 and branch protection O-7 are closed. The epic is not DONE: the PR,
-`Gate success` and merge are pending, so the exit checklist above stays open.
+flipped both rows; O-4/O-5 and branch protection O-7 are closed. The PR head passed `Gate success`
+and was squash-merged to `main`; the topic branch was deleted. All exit criteria above are met.
 
 ## 12 Open questions & risks
 

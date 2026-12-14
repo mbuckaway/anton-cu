@@ -1,7 +1,7 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `topic/re1-walking-skeleton` (RE1 — walking skeleton, in progress).
+- Branch: `main` (RE1 complete via PR #14; next branch `topic/re2-observation-plane`).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -77,12 +77,13 @@
 ## P2 — build the stack (decided)
 - [x] Stack decided: Rust service (`cu-core` / `cu-macos` / `cu-service`) + SwiftUI macOS shell.
 - [x] Scaffold `cu-core` (protocol/MCP/state), `cu-macos` (platform seam), `cu-service` (daemon/MCP)
-      and the Swift package skeleton on `topic/re1-walking-skeleton` (RE1 tasks landed; PR/merge
-      pending).
+      and the Swift package skeleton on `topic/re1-walking-skeleton` (RE1 complete; merged to `main`
+      via PR #14).
 - [ ] Record the hard constraints: TCC identity, private APIs, SMAppService,
       `ProcessType=Interactive` timing sensitivity.
 - [ ] Hard constraint: no telemetry, analytics, or event upload of any kind.
-- [ ] Close RE1: PR, `Gate success`, merge; then start RE2 with `RT17A`.
+- [x] Close RE1: PR #14 merged (squash); `Gate success` green; branch deleted.
+- [ ] Start RE2 with `RT17A`.
 
 ## Open items (2026-12-14)
 - [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures

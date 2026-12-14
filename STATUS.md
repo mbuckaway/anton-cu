@@ -14,7 +14,7 @@ recording-privacy, observation-state and `debug_tap` evidence was captured on 20
 that build.
 
 ## Delivery
-- Branch: `topic/re1-walking-skeleton` (RE1 — walking skeleton, in progress).
+- Branch: `main` (RE1 merged via PR #14; next branch `topic/re2-observation-plane`).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -123,7 +123,7 @@ that build.
       `enforce_admins` true (no bypass), 0 approving reviews, force pushes and deletions off (verified
       2026-12-14 via the protection API).
 
-## In progress — RE1 walking skeleton
+## Done — RE1 walking skeleton
 - [x] Live UDS probe succeeded with an unsigned same-user client: `hello` returned
       `runtime_version 0.7.10`, 21 methods in enum order, 14 capabilities, and
       `service_identity` = binary SHA-256; `requires_approval_token` was false. The earlier
@@ -134,10 +134,10 @@ that build.
       contract.
 - [x] `RT17A` added to `RE2` for `subscribe_system_state`, `get_system_state` and
       `unsubscribe_system_state`.
-- [ ] **RE1 — walking skeleton** on `topic/re1-walking-skeleton`: Cargo workspace and Swift
+- [x] **RE1 — walking skeleton** on `topic/re1-walking-skeleton`: Cargo workspace and Swift
       package; `FrameCodec`, hello/invoke/`list_apps`; UDS bind/accept/send; shell status card;
       Phase-0 spike records and `scripts/fixtures-verify.sh`; CI `Gate success` aggregator all
-      landed; the PR, `Gate success` and merge are pending.
+      landed; merged to `main` via PR #14 with `Gate success` green; branch deleted.
 
 ## Open items
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
@@ -149,9 +149,9 @@ that build.
       remainder of O-5) is required before the first signed release.
 
 ## Next
-- [ ] Close `RE1` — walking skeleton green end to end on `topic/re1-walking-skeleton`
-      (`docs/PROJECTPLAN.md` §4, `RT01`–`RT16`, `RT16A`).
-- [ ] Then `RE2`, starting with `RT17A` (the three system-state subscription tools).
+- [x] Close `RE1` — walking skeleton green end to end on `topic/re1-walking-skeleton`
+      (`docs/PROJECTPLAN.md` §4, `RT01`–`RT16`, `RT16A`); merged to `main` via PR #14.
+- [ ] Start `RE2`, beginning with `RT17A` (the three system-state subscription tools).
 
 ## Key facts (historical 0.7.6)
 

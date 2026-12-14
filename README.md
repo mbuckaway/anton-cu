@@ -52,10 +52,11 @@ The porting oracle is **KimiCU 0.7.10** (Mach-O arm64, sha256
 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); its `hello` reply
 advertises **21 tools** and 14 capabilities. Captures are pinned under
 [`fixtures/kimicu-0.7.10/`](fixtures/kimicu-0.7.10/) (`manifest.json` carries the per-fixture
-hashes). Delivery is in progress on `topic/re1-walking-skeleton`: **RE1 (walking skeleton)** is
-being executed, with `RT16A` (oracle re-pin and 21-tool contract) and `RT17A` (the three
-system-state subscription tools) added to [`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md). See
-[`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md).
+hashes). **RE1 (walking skeleton)** is **DONE** and merged to `main` via PR #14 with `Gate success`
+green; the topic branch was deleted. `RT16A` (oracle re-pin and 21-tool contract) and `RT17A` (the
+three system-state subscription tools) are recorded in
+[`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md). Next is **RE2 — Observation plane**, starting with
+`RT17A`. See [`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md).
 
 ## Documents
 

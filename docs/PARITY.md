@@ -3,7 +3,7 @@
 **Project:** Anton-CU — Rust reimplementation of the KimiCU 0.7.10 local desktop-control service.
 **Source:** KimiCU 0.7.10 (proprietary; binary only, not redistributed).
 **Target:** `cu-core` / `cu-macos` / `cu-service` / `apps/AntonCU` (planned Rust workspace).
-**Status:** Plan-stage gate. RE1 is in progress on `topic/re1-walking-skeleton`: the target workspace
+**Status:** Plan-stage gate. RE1 is complete on `main` (merged via PR #14): the target workspace
 (`crates/cu-core`, `crates/cu-macos`, `crates/cu-service`, `apps/AntonCU`), the merge gate
 (`.github/workflows/ci.yml`) and the `fixtures/kimicu-0.7.10/` tree exist. The target symbols and
 tests named below remain the obligations a port unit must satisfy before it flips.
