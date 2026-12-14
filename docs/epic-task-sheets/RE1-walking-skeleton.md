@@ -128,8 +128,8 @@ item is reported as `BLOCKING:` (§12), never worked around.
 
 **Phase 1 entry — before `RT09` starts.**
 
-1. **Phase 0 Exit passes** (§11) — including the four probes that can open a `BLOCKING:` (`B-7`, `B-8`,
-   `B-1`, `B-5`) each carrying a recorded PASS, an RD, or a `BLOCKING:` that names the dependent phase.
+1. **Phase 0 Exit passes** (§11) — including the probes for `B-7` (still open) and the resolved `B-8`,
+   `B-1`, `B-5` (RD-17/RD-18/RD-19), each carrying a recorded PASS, an RD, or a `BLOCKING:` that names the dependent phase.
 2. **The fixtures framing/hello/`list_apps` need are committed** (`PROJECTPLAN.md` §3 Phase 1 Entry):
    `fixtures/kimicu-0.7.10/uds/**` from `RT05`, hashed in `manifest.json`, `scripts/fixtures-verify.sh`
    green. RE1's unit and integration tests read the committed artifacts and their own fixtures; they
@@ -240,14 +240,15 @@ and secure-input payload handling into
    recorded (Red).
 2. Run each sub-probe read-only; record the raw observed values and the bounded evidence.
 3. Write the three fixtures, then the manifest entries; `scripts/fixtures-verify.sh` (Green).
-4. If a sub-probe fails, record it as observed, open `BLOCKING B-8`, and name the design amendment
-   needed (never delete or edit a failed probe).
+4. If a sub-probe fails, record it as observed (a failed sub-probe would open `BLOCKING B-8`); the
+   fixtures captured 2026-12-14 resolve B-8 under RD-17 (never delete or edit a failed probe).
 5. Name the dependent tasks in the spike: `RT79`, `RT80`, `RT101`.
 
 **Acceptance.**
 
 1. Each fixture records the observed raw values and the bounded evidence.
-2. A failed sub-probe opens `BLOCKING B-8` and is recorded as-is.
+2. The captured fixtures resolve B-8 under RD-17; a future failed sub-probe would open `BLOCKING B-8`
+   and is recorded as-is.
 3. `docs/spikes/12-recording-privacy.md` names `RT79`/`RT80`/`RT101` as dependents.
 4. Fixtures contain synthetic data only — no user input, window titles or keystrokes.
 5. `scripts/fixtures-verify.sh` passes for every fixture that landed.
@@ -383,31 +384,31 @@ The script takes an optional fixture root (`scripts/fixtures-verify.sh [root]`, 
 
 ### RT08 — Control-surface de-risk probe [TEST]
 
-**Build.** Pin the MCP observation-state bound/eviction (`U-11`/`B-1`) and the `debug_tap` availability
-fact (`U-34`/`B-5`) into fixtures and a decision record: `docs/spikes/17-control-surfaces.md`.
+**Build.** Pin the recovered MCP observation-state tracker (`U-11`/`B-1`, RD-18) and the `debug_tap`
+availability fact (`U-34`/`B-5`, RD-19/D-22) into fixtures and a decision record:
+`docs/spikes/17-control-surfaces.md`.
 
 **Dev-steps.**
 
-1. Pin check; write the assertion for a source-side bound or eviction policy in the MCP observation
-   tracker (Red).
-2. Probe read-only; if no source bound exists, record `BLOCKING B-1` and the design amendment needed so
-   the contract drops out of `RFR-4` — do not invent a bound.
+1. Pin check; write the assertion for the recovered tracker in the MCP observation state (Red).
+2. Probe read-only; record the recovered 128-entry Surface-keyed tracker with oldest-revision eviction
+   and session scope (RD-18; fixture `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json`), never
+   an invented cap.
 3. Probe `debug_tap` availability (release guard present or absent) and write
    `fixtures/kimicu-0.7.10/input/debug-tap-availability.json`.
-4. Write `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json` only if the probe produced an
-   observation; hash whatever landed in `manifest.json`.
-5. Record the `B-5` decision path: the target posture is release-disabled and still needs an RD
-   (`RT97`/`RT98`); the availability fixture cannot decide policy.
+4. Hash both fixtures in `manifest.json`; both were captured 2026-12-14.
+5. Record the `B-5` decision: RD-19/D-22 release-disables the tap behind the `debug-tap` feature with
+   no environment override; `in18` is `fixed` and U-34 is retired; RT97 implements.
 
 **Acceptance.**
 
 1. `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json` and
-   `fixtures/kimicu-0.7.10/input/debug-tap-availability.json` are committed and hashed, or the exact
-   missing-evidence reason is recorded.
-2. If no source bound exists, the spike records `BLOCKING B-1` and the design amendment needed.
-3. `B-5` records the release-gate decision path and the owning tasks.
+   `fixtures/kimicu-0.7.10/input/debug-tap-availability.json` are committed and hashed.
+2. The recovered tracker is 128 entries keyed by Surface with oldest-revision eviction, session-scoped
+   (RD-18; B-1 resolved; U-11 test lands in RE5 `RT55`).
+3. `B-5` is resolved by RD-19/D-22 (`in18` `fixed`, U-34 retired).
 4. The record names the dependent phases (`RE5` for `U-11`, `RE10`/`RT97` for `U-34`).
-5. `scripts/fixtures-verify.sh` passes for every fixture that landed.
+5. `scripts/fixtures-verify.sh` passes for both fixtures.
 
 **RFR-trace.** `RFR-4` (`U-11`, `B-1`, `U-34`, `B-5`).
 
@@ -479,13 +480,14 @@ job: that job runs `scripts/check-docs.sh` only (`CI-AND-RELEASE.md` §3.1).
 1. Write the failing check first: a PR with no workflow produces no `Gate success` context (Red).
 2. Write `ci.yml` from `CI-AND-RELEASE.md` §3.1 (triggers verbatim: `pull_request`, `push: branches:
    [main]`, `workflow_dispatch`; no `paths:`; no `continue-on-error`), with every action pinned to a
-   full commit SHA and every tool to an exact version (`O-2`–`O-5`).
+   full commit SHA and every tool to an exact version (`O-2`–`O-5`; `O-4`/`O-5` are closed for the
+   Xcode/Node image defaults and the checksummed SwiftLint/SwiftFormat pins).
 3. Write the `gate` aggregator body verbatim from §3.1; it runs `if: always()` and fails on
    `skipped`/`cancelled`/`failure`, naming the job.
 4. Add `.config/nextest.toml`; keep the `docs` job to `scripts/check-docs.sh` alone (§3.1).
 5. Set the repository branch protection to exactly `CI-AND-RELEASE.md` §4.5 (PR required, required
-   check `Gate success`, up to date, no bypass, no force push, no deletion); record the approval count
-   per `O-7` in §4.5 in the same PR.
+   check `Gate success`, up to date, no bypass, no force push, no deletion); `O-7` is closed with 0
+   required approvals, verified 2026-12-14.
 
 **Acceptance.**
 
@@ -498,7 +500,8 @@ job: that job runs `scripts/check-docs.sh` only (`CI-AND-RELEASE.md` §3.1).
 **RFR-trace.** `RFR-1` (covers `R-91`, `R-115` per `PROJECTPLAN.md` §5.7).
 **Agent.** `config-writer`.
 
-`OPEN: O-1`, `O-2`/`O-3`, `O-4`/`O-5`, `O-7` and `RE1-GATE-SCRIPT` apply here — §12. `RE1-ASM` is
+`OPEN: O-1`, `O-2`/`O-3`, `O-10` and `RE1-GATE-SCRIPT` apply here — §12; `O-4`, `O-5` (Swift/Node)
+and `O-7` are closed (`CI-AND-RELEASE.md` §2.2, §4.5, §11). `RE1-ASM` is
 settled, not open: app assembly/signing runs only in release.yml build-sign (RE9); the merge gate does
 not call release-macos.sh, so this gate has no assembly step.
 
@@ -554,10 +557,11 @@ override for tests and development, and the constant-time token compare in
 2. Token length differences fail without a data-dependent early exit.
 3. The token is a 36-byte UUID and is absent from every diagnostic line.
 
-**RFR-trace.** `RFR-3` (rows `uds32` fixed `D-06`, `uds10` unverified `U-03`; covers `R-04`, `R-09`).
+**RFR-trace.** `RFR-3` (rows `uds32` fixed `D-06`, `uds10` `match`; covers `R-04`, `R-09`).
 **Agent.** `tdd-rust-writer`.
 
-`OPEN: RE1-SECURE-EQ` applies here — §12 (the `U-03` row cannot flip on this test alone).
+`OPEN: RE1-SECURE-EQ` is resolved: `test_uds10_capture_matches_the_token_compare` reads
+`uds/hello-token-compare.json` (captured 2026-12-13); `uds10` is `match` and U-03 is retired.
 
 ### RT13 — UDS server and connection I/O [PORT]
 
@@ -586,11 +590,12 @@ machine in `cu-core::uds::conn` generic over `Read + Write`. No unsafe: `set_non
 3. `recv <= 0` closes with no retry.
 
 **RFR-trace.** `RFR-1` (rows `uds02`, `uds04`, `uds26` — `uds02` `match`, `uds04`/`uds26` `fixed`
-`D-03`; `uds05` unverified `U-01`; covers `R-02`, `R-10`, `R-12`, `R-45`).
+`D-03`; `uds05` `match`; covers `R-02`, `R-10`, `R-12`, `R-45`).
 
 **Agent.** `tdd-rust-writer`.
 
-`OPEN: RE1-EAGAIN` applies here — §12 (the pinned retry count is `U-01`).
+`OPEN: RE1-EAGAIN` is resolved: the fixture fixes 200 sleeps of 10 ms (retry cap 1999, 2.0 s);
+`test_uds05_capture_matches_the_eagain_budget` reads it, `uds05` is `match`, and U-01 is retired.
 
 ### RT14 — Hello, invoke and `list_apps` end-to-end [PORT]
 
@@ -757,29 +762,29 @@ epic's exit — a row is not flipped by a green test alone (`PARITY.md` §Captur
 |---|---|---|---|
 | `RT01` | `RFR-7` | `ax02` / `U-20` — `ax/depth-bound.json` | `unverified`; fixture committed, row flips at `RT28` (RE2) |
 | `RT02` | `RFR-7` | `ax12` / `U-22` — `ax/snapshot-payload-layout.json` | `unverified`; fixture committed, row flips at `RT28` (RE2) |
-| `RT03` | `RFR-10` | `rec07`, `rec09`, `rec10` / `U-39`, `U-41`, `U-42`; `B-8` | `unverified`; fixtures committed or `BLOCKING B-8` opened; `rec07` flips at `RT79`, `rec09`/`rec10` at `RT80` (RE8) |
+| `RT03` | `RFR-10` | `rec07`, `rec09`, `rec10` / `U-39`, `U-41`, `U-42`; `B-8` | `unverified`; fixtures committed 2026-12-14 (B-8 resolved by RD-17); `rec07` flips at `RT79`, `rec09`/`rec10` at `RT80`/`RT101` (RE8) |
 | `RT04` | `RFR-12` | `up04` / `U-48` — `update/state-schemas.json` | `unverified`; fixture committed, row flips at `RT93` (RE9) |
-| `RT05` | `RFR-1` | `uds05`, `uds06`, `uds10`, `uds11`, `uds16`, `uds20`, `uds23`, `uds25` / `U-01`–`U-06`, `U-08`, `U-09` | `unverified`; fixtures committed, rows flip in `RT49`, `RT51`, `RT52`, `RT56` or the `RT57`/`RT99` suites |
+| `RT05` | `RFR-1` | `uds05`, `uds06`, `uds10`, `uds11`, `uds16`, `uds20`, `uds23`, `uds25` / `U-01`–`U-06`, `U-08`, `U-09` | `uds05` and `uds10` are `match` (U-01/U-03 retired by their capture tests); remaining rows `unverified`, fixtures committed, rows flip in `RT49`, `RT51`, `RT52`, `RT56` or the `RT57`/`RT99` suites |
 | `RT06` | `RFR-11` | — (host evidence for `DESIGN.md` §8.3) | no row |
 | `RT07` | `RFR-1` | — (fixture integrity, `PARITY.md` §Capture step 3) | no row |
-| `RT08` | `RFR-4` | `mcp04` / `U-11`; `in18` / `U-34` | `unverified` or `BLOCKING B-1`; `B-5` decision path recorded |
+| `RT08` | `RFR-4` | `mcp04` / `U-11`; `in18` / `U-34` | `mcp04`/U-11 fixture captured 2026-12-14 (RD-18; target test RE5 `RT55`); `in18` `fixed` (D-22/RD-19) and U-34 retired |
 | `RT09` | `RFR-1` | — (seam; `R-110`, `R-111`, `R-113`, `R-114`) | no row |
 | `RT10` | `RFR-1` | — (gate; `R-91`, `R-115`) | no row |
 | `RT11` | `RFR-1` | `uds01`, `uds03`, `uds07` | `match` — three rows flipped |
-| `RT12` | `RFR-3` | `uds32` (`D-06`), `uds10` (`U-03`) | `uds32` `fixed` — its flip is RE7's (`RT72`); `uds10` stays `unverified` behind `U-03` |
-| `RT13` | `RFR-1` | `uds02`, `uds04`, `uds26` (`D-03`), `uds05` (`U-01`) | `uds02` `match`; `uds04`/`uds26` `fixed` — `uds26` flips in RE7 (`RT70`); `uds05` stays `unverified` behind `U-01` |
+| `RT12` | `RFR-3` | `uds32` (`D-06`), `uds10` (`U-03`) | `uds32` `fixed` — its flip is RE7's (`RT72`); `uds10` `match` (fixture captured, test reads it; U-03 retired) |
+| `RT13` | `RFR-1` | `uds02`, `uds04`, `uds26` (`D-03`), `uds05` (`U-01`) | `uds02` `match`; `uds04`/`uds26` `fixed` — `uds26` flips in RE7 (`RT70`); `uds05` `match` (fixture captured, test reads it; U-01 retired) |
 | `RT14` | `RFR-5` | `uds09` (`D-01`), `uds12`, `sch01`, `res03` | `uds09` `fixed`; `uds12`/`sch01`/`res03` `match` — four rows flipped |
 | `RT15` | `RFR-11` | — (status card; route rows are `RE6`) | no row |
 | `RT16` | `PROJECTPLAN.md` §3 Phase 1 Exit (no `PARITY.md` row) | `ws01_hello_invoke_list_apps` — CI `test` job, `macos-15` | gate test in the default run |
 | `RT16A` | `RFR-5` | `uds34`–`uds36` (`U-50A`–`U-50C`), `sch26`–`sch28` (`U-50D`–`U-50F`) — `uds/hello-0.7.10.json` plus the `tools/subscribe-system-state`, `get-system-state`, `unsubscribe-system-state` runtime and schema fixtures | `unverified`; names and schemas frozen; the three handlers are RE2 `RT17A` |
 
-**Totals at exit:** 11 rows gated here, all reading `match`/`fixed` — `match`: `uds01`, `uds02`,
-`uds03`, `uds07`, `uds12`, `sch01`, `res03`; `fixed`: `uds04` (`D-03`), `uds09` (`D-01`), `uds26` (`D-03`),
-`uds32` (`D-06`). Nine are RE1's flips; `uds26` and `uds32` flip in RE7 (`RT70`, `RT72`), not here. Two
-owned rows stay `unverified` with their fixtures and gate tests: `uds05` (`U-01`) and `uds10` (`U-03`).
-`RT16A` adds six rows — `uds34`–`uds36` and `sch26`–`sch28` — that read `unverified`, carry their
-`U-50A`–`U-50F` cells, and flip with the handlers in RE2 `RT17A`; no RE1 test gates them. No row is
-claimed `mismatch`.
+**Totals at exit:** 13 rows gated here, all reading `match`/`fixed` — `match`: `uds01`, `uds02`,
+`uds03`, `uds05`, `uds07`, `uds10`, `uds12`, `sch01`, `res03`; `fixed`: `uds04` (`D-03`), `uds09`
+(`D-01`), `uds26` (`D-03`), `uds32` (`D-06`). Eleven are RE1's flips; `uds26` and `uds32` flip in RE7
+(`RT70`, `RT72`), not here. `uds05` and `uds10` are `match` with their capture tests; no owned row
+stays `unverified`. `RT16A` adds six rows — `uds34`–`uds36` and `sch26`–`sch28` — that read
+`unverified`, carry their `U-50A`–`U-50F` cells, and flip with the handlers in RE2 `RT17A`; no RE1
+test gates them. No row is claimed `mismatch`.
 
 ## 4 TDD protocol
 
@@ -1078,12 +1083,12 @@ file kind requires; a review fix does not change a task's scope or its acceptanc
   merge is a squash.
 - **PR body must carry:**
   1. Every parity row this epic gates, quoting the row's `target_tests` cell and naming its fixture path
-     (`fixtures/kimicu-0.7.10/...`) — `uds01`, `uds02`, `uds03`, `uds04`, `uds07`, `uds12`, `sch01`,
-     `res03` (`match`); `uds09` (`D-01`) (`fixed`). `uds26` (`D-03`) and `uds32` (`D-06`) are gated
-     here and flip in RE7 (`RT70`, `RT72`), not in this PR.
-  2. The two rows deliberately left `unverified` — `uds05` (`U-01`), `uds10` (`U-03`) — with the
-     closure task (`RT99`) and the fixture that will decide them; and the six `RT16A` rows
-     (`uds34`–`uds36`, `sch26`–`sch28`) with their `U-50A`–`U-50F` cells and their owner, RE2 `RT17A`.
+     (`fixtures/kimicu-0.7.10/...`) — `uds01`, `uds02`, `uds03`, `uds04`, `uds05`, `uds07`, `uds10`,
+     `uds12`, `sch01`, `res03` (`match`); `uds09` (`D-01`) (`fixed`). `uds26` (`D-03`) and `uds32`
+     (`D-06`) are gated here and flip in RE7 (`RT70`, `RT72`), not in this PR.
+  2. `uds05` and `uds10` are `match` with their capture tests (`U-01`/`U-03` retired); the six
+     `RT16A` rows (`uds34`–`uds36`, `sch26`–`sch28`) with their `U-50A`–`U-50F` cells and their
+     owner, RE2 `RT17A`.
   3. Every `OPEN:` decision taken, with its evidence and the contract updated in the same PR (§12).
   4. The re-pin evidence: 0.7.10 at the pinned sha256, the capture date 2026-12-13, the four artifact
      SHA-256s, the 21-name enum order and the `0x15` sentinel, plus the grep showing no 0.7.6 gate
@@ -1138,8 +1143,9 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
       SHA-256, and `scripts/fixtures-verify.sh` passes offline from a clean checkout.
 - [ ] `scripts/fixtures-verify.sh` fails on a tampered fixture and on an empty selection, and no
       application code exists (`git ls-files 'crates/**' 'apps/**'` is empty).
-- [ ] `U-20`/`U-22`/`B-7`, `U-39`/`U-41`/`U-42`/`B-8`, `U-11`/`B-1` and `U-34`/`B-5` each have a
-      recorded PASS result, an RD, or a `BLOCKING:` that names the dependent phase; `U-48` cites its
+- [ ] `U-20`/`U-22`/`B-7` (still open), and the resolved `U-39`/`U-41`/`U-42`/`B-8` (RD-17),
+      `U-11`/`B-1` (RD-18) and `U-34`/`B-5` (RD-19/D-22) each have a recorded PASS result or an RD;
+      `U-11`'s target test remains RE5 `RT55`, `U-34` is retired and `in18` is `fixed`; `U-48` cites its
       fixture and `U-49`/`U-17` stay retired under `RD-14`/`RD-13`.
 - [ ] The golden-host recipe and the TCC grant matrix are committed; no user data was captured.
 
@@ -1156,20 +1162,22 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
 - [ ] No tool other than `list_apps` is registered; `hello.methods` advertises the frozen 21 names and
       the dispatcher refuses the other 20 with a typed error.
 - [ ] The Swift shell builds, passes its smoke test, and stays inside the 3,000-line budget.
-- [ ] The 11 rows in §3's trace table have their gate tests green; the nine RE1-owned rows read
-      `match`/`fixed`, `uds26`/`uds32` are gated here and flip in RE7, and `uds05`/`uds10` are reported
-      `unverified` with their named fixtures, not flipped. The six `RT16A` rows (`uds34`–`uds36`,
+- [ ] The 13 rows in §3's trace table have their gate tests green; the eleven RE1-owned rows read
+      `match`/`fixed`, `uds26`/`uds32` are gated here and flip in RE7, and `uds05`/`uds10` are `match`
+      with their capture tests (U-01/U-03 retired). The six `RT16A` rows (`uds34`–`uds36`,
       `sch26`–`sch28`) are recorded `unverified` with their `U-50A`–`U-50F` cells and their owning task
       RE2 `RT17A`.
 - [ ] No `BLOCKING:` is open against this epic (`B-10` was closed at entry by the plan-set close-out
       commit, pre-RE1); no `todo!()`, no `TBD`, no "later" in the diff.
 
-**Status as of 2026-12-13: IN PROGRESS — tasks landed.** `RT16A` re-pinned the oracle to KimiCU 0.7.10
+**Status as of 2026-12-14: IN PROGRESS — tasks landed.** `RT16A` re-pinned the oracle to KimiCU 0.7.10
 (21 tools, sentinel `0x15`) and the Phase-0 evidence records `10`–`17` are committed. `RT01`–`RT16`
 have landed the workspace (`crates/cu-core`, `crates/cu-macos`, `crates/cu-service`), the shell
 skeleton (`apps/AntonCU`), the merge gate (`.github/workflows/ci.yml`), the offline verifier
-(`scripts/fixtures-verify.sh`) and the fixture tree (`fixtures/kimicu-0.7.10/`). The epic is not DONE:
-the PR, `Gate success` and merge are pending, so the exit checklist above stays open.
+(`scripts/fixtures-verify.sh`) and the fixture tree (`fixtures/kimicu-0.7.10/`). The 2026-12-14
+captures resolved RT03 (RD-17, B-8) and RT08 (RD-18/RD-19, B-1/B-5), and `uds05`/`uds10` capture tests
+flipped both rows; O-4/O-5 and branch protection O-7 are closed. The epic is not DONE: the PR,
+`Gate success` and merge are pending, so the exit checklist above stays open.
 
 ## 12 Open questions & risks
 
@@ -1193,12 +1201,10 @@ any changed contract in the same PR. An `OPEN` is never closed by silence.
    (nextest 0.9.152, llvm-cov 0.9.2, deny 0.22.0, machete 0.10.1, hack 0.6.46) or newer exact releases —
    evidence: docs/spikes/01-toolchain.md; CI-AND-RELEASE.md §2.2/O-2, O-3 (a floating install is not a
    pin).` Owner `tech-lead-core` (`RT10`); fallback: the observed versions, pinned exactly.
-3. `OPEN: O-4/O-5/O-7/O-10 — Xcode build, swiftformat/swiftlint/Node versions, required-approval count,
-   and the exact Swift line budget — options: the macos-15 image default Xcode and the newest exact tool
-   releases, with 0 approvals and a 3,000-line ceiling; or owner-named alternatives — evidence:
-   CI-AND-RELEASE.md §2.2, §4.5 (approvals "set at RE1"), O-5, O-7, O-10; RD-3 says "about 3,000" and
-   gate step 9 already enforces 3000.` Owner `tech-lead-core` (`RT10`, `RT15`); fallback: 0 approvals,
-   3,000 lines, exact versions recorded in §2.2 and §4.5 in the same PR.
+3. `OPEN: O-10 — the exact Swift line budget — options: 3,000 lines (current gate step 9; RD-3 says
+   "about 3,000") or an owner-named alternative — evidence: CI-AND-RELEASE.md §2.2, O-10; gate step 9
+   already enforces 3000.` Owner `tech-lead-core` (`RT15`); fallback: 3,000 lines. `O-4`, `O-5`
+   (Swift/Node) and `O-7` are closed (`CI-AND-RELEASE.md` §2.2, §4.5, §11).
 4. `OPEN: O-6 — the MSRV — options: 1.85 (the edition-2024 floor) or a later stable the dependency set
    requires — evidence: CI-AND-RELEASE.md §2.2/O-6; local-development.md §1; `cargo hack check
    --rust-version` is gate step 8.` Owner `tech-lead-core` (`RT09`); fallback: 1.85, raised only when a
@@ -1248,16 +1254,8 @@ any changed contract in the same PR. An `OPEN` is never closed by silence.
     improvise") and local-development.md §3 present the gate as a block; no gate script exists in the
     repo or in any task of the plan.` Owner `tech-lead-core` (`RT10`); fallback: (a); if the owner wants
     (b), it is a plan change, not an RE1 edit.
-12. `OPEN: RE1-SECURE-EQ — can uds10 flip on RT12's test? — options: no (the row needs the
-    instruction-level fixture uds/hello-token-compare.json that RT05 captures) or yes (the target test
-    alone proves constant-time) — evidence: PARITY.md uds10 tier unit, status unverified, U-03; §Capture
-    and promotion step 5 (a row flips only with its fixture).` Owner `tech-lead-core` (`RT12`, `RT99`);
-    fallback: no — the test lands, the row stays unverified until `RT05`'s fixture is read by the test.
-13. `OPEN: RE1-EAGAIN — does the 10 ms × ~200 EAGAIN budget fix at 200 or 201 retries? — options: 200
-    (the recovery note) or 201 (the syscall count) — evidence: source-inventory.md:40;
-    PARITY.md uds05, U-01; artifacts/kimicu-uds-protocol.json framing.sendEagainRetries = 200.` Owner
-    `tech-lead-core` (`RT13`, `RT99`); fallback: 200 from the artifact, with `U-01`'s fixture required
-    before the row flips.
+12. `RESOLVED: RE1-SECURE-EQ — uds10 flips on RT12's test plus the fixture.` `test_uds10_capture_matches_the_token_compare` reads `uds/hello-token-compare.json`; `uds10` is `match` and U-03 is retired. Owner `tech-lead-core` (`RT12`).
+13. `RESOLVED: RE1-EAGAIN — the EAGAIN budget is 200 sleeps of 10 ms (retry cap 1999, 2.0 s).` `test_uds05_capture_matches_the_eagain_budget` reads `uds/send-eagain-budget.json`; `uds05` is `match` and U-01 is retired. Owner `tech-lead-core` (`RT13`).
 14. `OPEN: Q5/U-05 — does invoke inherit a 180 s default when deadline_ms is absent? — options: the
     committed rule (positive deadline required; absent/zero/negative is invalid_request) or the source's
     observed absent branch (no timer) — evidence: docs/runbooks/protocol-compatibility.md rule 4;
@@ -1282,9 +1280,9 @@ any changed contract in the same PR. An `OPEN` is never closed by silence.
   `BLOCKING: ORACLE-BUILD — install KimiCU 0.7.10 before RT01`. An unreachable golden host is
   `BLOCKING: GOLDEN-HOST — provision the host from the RT06 recipe before RT05`. Neither may be worked
   around with a fixture from another build or a substitute host.
-- `B-7`, `B-8`, `B-1` and `B-5` are live in `PARITY.md` §Blocking. `RT01`/`RT02` (`B-7`), `RT03`
-  (`B-8`) and `RT08` (`B-1`, `B-5`) either close them with evidence or record them as-is; none of them
-  blocks RE1's own exit, and each names the phase it does block (`RE2`, `RE8`, `RE5`, `RE10`).
+- `B-7` is live in `PARITY.md` §Blocking; `RT01`/`RT02` serve it and name the phase it blocks (`RE2`).
+  `B-8` (RD-17), `B-1` (RD-18) and `B-5` (RD-19/D-22) are resolved with their 2026-12-14 fixtures
+  (`RT03`, `RT08`); none blocks RE1's own exit.
 
 ### Risks
 
@@ -1293,6 +1291,6 @@ any changed contract in the same PR. An `OPEN` is never closed by silence.
 | `PR-2` — no source oracle, so a fixture could be fabricated or self-asserting | Source-side assertion before every fixture write; manifest with SHA-256, `kind`, command and assertion; offline verifier; the artifact golden is read, not retyped | A fixture lacks a source-side observation, or a test asserts its own output |
 | `PR-3` — AX depth 63/64 and snapshot offsets disagree | `RT01`/`RT02` run before any observation code; `RD-5` selects 63; the fixture decides `match` vs `fixed` and the row is not flipped here | The probe and `RD-5` disagree, or `node_count` moves with a one-level shift |
 | `PR-13` — the gate goes green with nothing run | `if: always()` aggregator that fails on `skipped`; nextest and coverage count asserts; no trigger `paths:`; no `continue-on-error`; the `ws01` test must appear in `cargo nextest list` | A heavy job is skipped but `Gate success` is green, or a zero-test run passes |
-| `PR-1` — a row stays `unverified` at the exit | The epic names its 11 flipped rows and its two residual rows (`uds05`/`U-01`, `uds10`/`U-03`) in the PR body with their fixtures and closure task | A row is `unverified` without a named fixture and gate test |
+| `PR-1` — a row stays `unverified` at the exit | The epic names its 13 gated rows, including `uds05`/`uds10` (`match` from their capture tests), in the PR body with their fixtures and gate tests | A row is `unverified` without a named fixture and gate test |
 | `PR-15` — sizing optimism | Every task is one writer, at most five acceptance criteria, one trace pointer; a discovered second boundary is a letter-suffixed task in the plan, not a widened bullet | A task lists more than one boundary or more than five criteria |
 | `PR-6` — the Swift shell grows into tool logic | `RD-3` review; the `NWListener`/`NWConnection` scan; the 3,000-line gate; the shell has no route stack and no `status.get` in RE1 | The line gate fails, or Swift parses a snapshot or decides a permission |

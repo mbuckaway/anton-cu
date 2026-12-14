@@ -29,42 +29,42 @@
     },
     {
       "path": "input/debug-tap-availability.json",
-      "sha256": "848f6c003d9d014d59f3be47f09ee4cbfe6694b683baf0659801e1160a9c8315",
+      "sha256": "ca1d2d60749c15b84f4748421d64035ec94d8c9f3e1fa54b3ee05957e705368e",
       "kind": "static",
       "capture": "0.7.10 tools/list + historical decompilation",
-      "asserts": "debug_tap listed; no release guard observed (B-5)",
+      "asserts": "debug_tap listed; target release-gate fixed by RD-19/D-22",
       "row": "in18"
     },
     {
       "path": "mcp/observation-state-bound.json",
-      "sha256": "224028ba64bdf36fd25fa358019a253def4687f56eec5b7bde20b64b47f9b6bb",
+      "sha256": "a5a6d89c0fc175af9a6032c93bf1ab18c06d946c5c19be628ad7b91482554c9f",
       "kind": "static",
-      "capture": "0.7.10 tools/list + decompilation search",
-      "asserts": "no observation-state bound recovered (B-1)",
+      "capture": "0.7.10 ObservationStateTracker disassembly",
+      "asserts": "default cap 128 and oldest-revision eviction recovered",
       "row": "U-11"
     },
     {
       "path": "recording/disposition-map.json",
-      "sha256": "b756ad0eee41d298ae1ea0b9c57b3cc595365d9b25802cedc76e487576e31c2e",
+      "sha256": "3016de35862cc2938f9e3bb2d328b65680b8c7242171632a9e6a66d24fbcedfd",
       "kind": "static",
-      "capture": "historical 0.7.6 decompilation of RecordFilter.disposition",
-      "asserts": "pid keep 0x43, default drop 0x80; full map unrecovered (B-8)",
+      "capture": "0.7.10 disassembly of RecordFilter.disposition and RecordDisposition.reason",
+      "asserts": "five disposition constants and the class/payload bit layout recovered; case-level mapping in RD-17",
       "row": "rec07"
     },
     {
       "path": "recording/redactor.json",
-      "sha256": "c84eb352238c343e8f7ccd8dab88d455e37eff3d72b9ef2a96ec0e9c2a72b7b2",
+      "sha256": "c3d0a5310b843957323ebcd11ed6f39f2e1f3d93365603c406bab394bb43429f",
       "kind": "static",
-      "capture": "not recovered",
-      "asserts": "redactor rules unrecovered (B-8)",
+      "capture": "0.7.10 Redactor.swift string pool and rule table",
+      "asserts": "14 ordered rules and 7 replacement tokens recovered; validators isValidChineseID and passesLuhn",
       "row": "rec09"
     },
     {
       "path": "recording/secure-input.json",
-      "sha256": "6160b3829b466e9a4dcd56c926a3c909fd771634496a1e399e53b75df7fb2ffd",
+      "sha256": "6c30c96576f5647a1748c24e4c99fc02bfb56e74de8287ab37224f45274c2e0a",
       "kind": "static",
-      "capture": "not recovered",
-      "asserts": "secure-input handling unrecovered (B-8)",
+      "capture": "0.7.10 SecureInputProbe symbols and shipped prompt text",
+      "asserts": "secure-input probe and no-text rule recovered",
       "row": "rec10"
     },
     {

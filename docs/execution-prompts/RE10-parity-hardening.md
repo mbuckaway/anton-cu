@@ -102,24 +102,25 @@ cites its relevant UI docs. The script runs six checks; check 4 is the UI-refere
 
 **Outcome.** The `docs/PARITY.md` ten-matrix gate closes: 177 rows, 0 `mismatch`, 0 `unverified`,
 every `fixed` row with an RD, a `D-nn` entry and a regression test in the gate; every active
-`R-01`…`R-121` row cited by at least one green test; `debug_tap` release-gated behind a recorded
-decision; B-1, B-5 and B-8 decided; the rollback/coexistence rehearsal recorded on the golden host;
-the cutover record published with zero unproven claims.
+`R-01`…`R-121` row cited by at least one green test; `debug_tap` release-gated behind RD-19/D-22;
+B-1 (RD-18), B-5 (RD-19/D-22) and B-8 (RD-17) decided and recorded; the rollback/coexistence
+rehearsal recorded on the golden host; the cutover record published with zero unproven claims.
 
 **Ordered deliverables.**
 
-1. **RT97 — `debug_tap`, release-gated [PORT]** (`RFR-9`; rows `U-34`/`in18`). Port the session
+1. **RT97 — `debug_tap`, release-gated [PORT]** (`RFR-9`; rows `in18`/`U-34`). Port the session
    listen-only tap, mask `[1,2]` under `ANTON_CU_TAP_MOUSE_ONLY=1` else
    `[1,2,3,4,5,6,7,22,10,11,12]`, the `/tmp` log, the `seconds` auto-stop and the
    `tapCreateForPid failed for pid <pid>` failure text behind the `debug-tap` feature. Accept when
    `in18_debug_tap_availability` is red first and green, a feature-off build does not expose the tool,
-   no environment variable enables it in a release build (OPEN-3), and the policy is recorded as the
-   next free RD. Writer `tdd-rust-writer`.
-2. **RT98 — Resolve the blocking divergences [DOC]** (`RFR-6`). Register the RD and `D-nn` decisions
-   for B-1, B-5 (RT97's RD, referenced) and B-8, carry B-3/B-11 forward unopened, retire U-11 if B-1's
-   contract is dropped, and record every rejected option. Accept when each blocker has a decision, an
-   RD, a `D-nn` entry or an explicit exclusion; every `fixed` row cites its RD; `bash
-   scripts/check-docs.sh` exits 0 with unique ids and no orphan citation. Writer `docs-writer`.
+   no environment variable enables it in a release build (OPEN-3), and the policy is recorded in
+   RD-19/D-22 (`in18` already `fixed`; U-34 retired). Writer `tdd-rust-writer`.
+2. **RT98 — Resolve the blocking divergences [DOC]** (`RFR-6`). RD-17 (B-8), RD-18 (B-1) and
+   RD-19/D-22 (B-5) are already registered (2026-12-14); audit those entries, carry B-3/B-11 forward
+   unopened, retire U-11 when its RE5 test is green, and record every rejected option. Accept when each
+   blocker has a decision, an RD, a `D-nn` entry or an explicit exclusion; every `fixed` row cites its
+   RD; `bash scripts/check-docs.sh` exits 0 with unique ids and no orphan citation. Writer
+   `docs-writer`.
 3. **RT99 — UDS/result parity audit [TEST]** (`RFR-1`; the audited rows also exercise `RFR-2`,
    `RFR-3`, `RFR-4`, `RFR-5`, `RFR-6`; `U-01`…`U-19`). Re-run the rows independently
    of the phase suites, in the default gate, fixtures hashed, matrix 1–4 arithmetic restated, audit
@@ -133,8 +134,8 @@ the cutover record published with zero unproven claims.
    `tdd-rust-writer`.
 6. **RT102 — Recording parity audit [TEST]** (`RFR-10`; `U-37`…`U-42`). A private-browsing/redaction
    fixture proves the privacy behaviour; a guessed raw enum is a finding; fixtures are synthetic only;
-   matrix 8 totals restated. If the privacy fixtures are absent, stop on the B-8 `BLOCKING:` line.
-   Writer `tdd-rust-writer`.
+   matrix 8 totals restated. The three privacy fixtures were captured 2026-12-14 (RD-17); if any is
+   absent, stop on the B-8 `BLOCKING:` line. Writer `tdd-rust-writer`.
 7. **RT103 — UI/update parity audit [TEST]** (`RFR-11`; `U-46`, `U-48`, `U-49` retired). Route heights
    come from the mockup measurements; update-state and journal schemas are pinned; the desktop-access
    file keeps the `RD-14`/D-21 versioned envelope. Writer `tdd-swift-writer`; the Rust schema re-run
@@ -164,8 +165,9 @@ and green; `debug_tap` is release-gated by an RD; the release commit passes the 
 no-unsigned-peer and 90/90 gates; the rehearsal record is committed; the cutover record is published.
 
 **Entry condition.** Phases 1–9 Exit; `Gate success` green on `main`; the 42 plan-stage `unverified`
-rows already closed by their phase suites; B-7 closed by RT01/RT02; B-8 closed by RT03 and the RE8
-exit; B-10 closed (doc set and `fixtures/kimicu-0.7.10/manifest.json` committed, `bash
+rows already closed by their phase suites; B-7 closed by RT01/RT02; B-8 resolved by RD-17 (the three
+privacy fixtures were captured 2026-12-14 and their RE8 tests close U-39/U-41/U-42); B-10 closed
+(doc set and `fixtures/kimicu-0.7.10/manifest.json` committed, `bash
 scripts/fixtures-verify.sh` green offline); `SIGN-1` resolved before RT105; the golden host and
 `anton-tcc-arm64` reachable. If any entry condition is false, stop with a `BLOCKING:` line — do not
 fabricate a pass.
@@ -196,10 +198,8 @@ gate. Do not write code or docs before the plan is recorded.
     the `NN-<slug>.md` numbering from 18 under `docs/spikes/` (the Phase-0 probes occupy 10–17 and must
     exist at entry), or one report per task with a task suffix. — Evidence: `docs/spikes/00-README.md`.
     — Fallback: continue from 18.
-  - **OPEN: in what order are RD ids allocated between RT97 and RT98 (OPEN-2)?** — Options: RT97 takes
-    the next free id and RT98 the following ones, or RT98 lands first and allocates all three. —
-    Evidence: `docs/ARCHITECTURE.md` §1.1 ends at `RD-16`, so the next free `RD` id is 17. —
-    Fallback: ascending, never reused.
+  - **Resolved: RD id allocation (OPEN-2).** RD-17 (B-8), RD-18 (B-1) and RD-19 (B-5/D-22) are
+    allocated in ascending order; no id was reused.
   - **OPEN: how is `debug_tap` enabled in a release build (OPEN-3)?** — Options: the feature is the
     only gate and the environment variable is compiled out of release, or the variable is honoured in
     non-release builds only. — Evidence: `docs/PROJECTPLAN.md` RT97; `docs/DESIGN.md` §3.5. —
@@ -214,16 +214,17 @@ gate. Do not write code or docs before the plan is recorded.
     Options: the default-gate test asserts the feature-off contract and a second unit test asserts the
     availability predicate for both states, or the feature-on run is a recorded local audit. —
     Fallback: the first option; do not add a CI job.
-  - **OPEN: what shape does B-1's resolution take (OPEN-7)?** — Options: retire `U-11` and drop the
-    tracker bound from `RFR-4` by design amendment (no source symbol exists; Gap 2/F-7), or keep it
-    and open a `BLOCKING:` line. — Fallback: the amendment with the RD.
+  - **Resolved: B-1's resolution shape (OPEN-7).** RD-18 registers the recovered 128-entry
+    Surface-keyed tracker with oldest-revision eviction and session scope; `U-11` retires when its
+    RE5 `RT55` gate test is green.
   - **OPEN: what evidence proves audit independence (OPEN-8)?** — Options: a clean-checkout run of the
     default gate on the audit commit, or a re-run with the test list recorded. — Fallback:
     clean checkout, with the exact test list quoted in the report.
 - **`BLOCKING:` handling.** Stop the epic, leave the branch green at the last completed task, and
   report the exact decision or dependency. Never guess, stub, park the work, or convert it to prose.
-  The four checkpoints are: B-8 privacy fixtures absent at RT102; `SIGN-1` credentials absent at
-  RT105; B-7 fixtures absent at entry/RT100; B-10 doc-set or manifest untracked at entry/RT99.
+  The checkpoints are: `SIGN-1` credentials absent at RT105; B-7 fixtures absent at entry/RT100; B-10
+  doc-set or manifest untracked at entry/RT99. (B-8 is resolved by RD-17 and its fixtures were captured
+  2026-12-14; a missing fixture at RT102 still stops the epic.)
 - **Do not invent APIs.** Mirror the source names and semantics verbatim: `debug_tap`, the mask
   values, the failure string, `session.started`/`session.ended`, `events.jsonl`, `session.json`,
   `recording_task_id`. A wire-visible name is a contract and is never renamed. New file paths come
@@ -371,7 +372,7 @@ non-zero. In F the expected `grep -c` value is `0` for both symbols.
   release binary, no `NWListener`/`NWConnection` in the shell.
 - `debug_tap` is release-gated behind a recorded RD, absent from a default build, and not enableable by
   environment in release.
-- B-1, B-5 and B-8 are decided and recorded; B-3 and B-11 are untouched; no blocker is left as prose.
+- B-1 (RD-18), B-5 (RD-19/D-22) and B-8 (RD-17) are decided and recorded; B-3 and B-11 are untouched; no blocker is left as prose.
 - The workspace `README.md` and `STATUS.md` describe the shipped state; a crate without a README is not
   given one by this epic, and no doc claims a not-yet-built fact.
 - No `BLOCKING:` line is open, no `todo!()`/`unimplemented!()` exists in `crates/`, and no placeholder
@@ -397,7 +398,7 @@ Hand back:
 5. The open decisions that remain `OPEN` with the option chosen and its evidence — never an unrecorded
    choice.
 
-If a `BLOCKING:` line is hit, hand back instead: the exact blocker (`B-8`, `SIGN-1`, `B-7` or `B-10`
-as named in the sheet), the last green commit SHA, the branch left green at the last completed task,
-and the precise decision or credential needed to continue. Do not continue past a blocker, do not stub
-it, and do not describe unfinished work as done.
+If a `BLOCKING:` line is hit, hand back instead: the exact blocker (`SIGN-1`, `B-7` or `B-10` as
+named in the sheet; a missing B-8 fixture also stops RT102/RE8), the last green commit SHA, the branch
+left green at the last completed task, and the precise decision or credential needed to continue. Do
+not continue past a blocker, do not stub it, and do not describe unfinished work as done.

@@ -60,6 +60,13 @@
       three system-state tools (`subscribe_system_state`, `get_system_state`,
       `unsubscribe_system_state`); their handlers land in `RT17A`.
 
+## P0d — 0.7.10 privacy/control-surface captures (2026-12-14)
+- [x] B-8 / RD-17 recording privacy recovered: disposition encoding, 14-rule redactor table, secure-input no-text rule; fixtures `recording/{disposition-map,redactor,secure-input}.json`; RE8 `RT79`/`RT80`/`RT101` pin tests.
+- [x] B-1 / RD-18 MCP observation-state tracker recovered: 128 entries keyed by Surface, oldest-revision eviction, session-scoped; fixture `mcp/observation-state-bound.json`; RE5 `RT55` test pending.
+- [x] B-5 / RD-19 / D-22 `debug_tap` release-disabled behind the `debug-tap` feature with no env override; fixture `input/debug-tap-availability.json`; `in18` fixed, U-34 retired, RT97 implements.
+- [x] `uds05`/`uds10` capture tests read their fixtures; both rows `match`; U-01/U-03 retired.
+- [x] O-4/O-5/O-7 closed: SwiftLint 0.65.1 + SwiftFormat 0.64.7 checksum-verified in `ci.yml`; Xcode/Node image defaults printed; branch protection `Gate success` strict, 0 approvals, enforce_admins true, no force pushes/deletions.
+
 ## P1 — protocol + tool schemas
 - [x] Re-pinned the full 21-tool JSON schema to the 0.7.10 build → `artifacts/tool-schemas.json`
       (keys `schemas`, `native`, `aliases`); the original 18-tool extraction from `__cstring`
@@ -68,12 +75,22 @@
 - [ ] Write conformance vectors (hello/invoke/cancel/responses) for a compatible client.
 
 ## P2 — build the stack (decided)
-- [x] Stack decided: Rust service (`cu-core` / `cu-platform` / `cu-macos`) + SwiftUI macOS shell.
-- [ ] Scaffold `cu-core` (protocol/MCP/state), `cu-platform` (traits),
-      `cu-macos` (AX, ScreenCaptureKit, CGEvent, SkyLight, NSXPC, SMAppService).
+- [x] Stack decided: Rust service (`cu-core` / `cu-macos` / `cu-service`) + SwiftUI macOS shell.
+- [x] Scaffold `cu-core` (protocol/MCP/state), `cu-macos` (platform seam), `cu-service` (daemon/MCP)
+      and the Swift package skeleton on `topic/re1-walking-skeleton` (RE1 tasks landed; PR/merge
+      pending).
 - [ ] Record the hard constraints: TCC identity, private APIs, SMAppService,
       `ProcessType=Interactive` timing sensitivity.
 - [ ] Hard constraint: no telemetry, analytics, or event upload of any kind.
+- [ ] Close RE1: PR, `Gate success`, merge; then start RE2 with `RT17A`.
+
+## Open items (2026-12-14)
+- [ ] Blocking: B-7 (AX depth/payload U-20/U-22) remains in `PARITY.md` §Blocking; B-10 remains
+      recorded as the clean-clone doc/fixture gate.
+- [ ] Parity: 45 unverified rows remain (`U-11` pending RE5 `RT55`; `U-39`/`U-41`/`U-42` pending
+      RE8 `RT79`/`RT80`/`RT101`; the remaining fixtures and tests per matrix).
+- [ ] CI: O-1, O-2, O-3, O-6, O-9, O-10 and `SIGN-1` remain open; the `minisign` pin (the RE9
+      remainder of O-5) is required before the first signed release.
 
 ## UI contract (mockups → Mac app)
 - [x] Control spec at **119 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,

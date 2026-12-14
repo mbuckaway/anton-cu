@@ -25,7 +25,7 @@
 
 **Owner split.** Rust only: every `.rs` under `crates/cu-core`, `crates/cu-macos` and `crates/cu-service` → `tdd-rust-writer`; `docs/` (the PR body, PARITY status cells, and the reviewed corrections named in §12) → the epic owner. This epic has no `.sh`, `.toml`, `.yaml` or Swift deliverable.
 
-**Parity rows owned.** 40 rows: `PARITY.md` §1 `uds01`–`uds33` (33 rows) and §2 `mcp01`–`mcp07` (7 rows). At the epic exit every owned row reads `match` or `fixed`; no owned row is `mismatch` or `unverified`. The unverified rows this epic must close are `U-01`–`U-06`, `U-08`, `U-09` and `U-11`; `U-07` and `U-10` are retired by `D-13`/RD-2 and RD-5A.
+**Parity rows owned.** 40 rows: `PARITY.md` §1 `uds01`–`uds33` (33 rows) and §2 `mcp01`–`mcp07` (7 rows). At the epic exit every owned row reads `match` or `fixed`; no owned row is `mismatch` or `unverified`. The unverified rows this epic must close are `U-02`, `U-04`, `U-05`, `U-06`, `U-08`, `U-09` and `U-11`; `U-01` and `U-03` are retired by their 2026-12-13 capture tests (`uds05`/`uds10` `match`), and `U-07`/`U-10` by `D-13`/RD-2 and RD-5A.
 
 **Non-goals.** No tool, observation, screenshot or input handler (RE2–RE4); no SwiftUI route, panel or client beyond the RE1 transport (RE6); no recording pipeline, HUD or recording semantics (RE8); no update check, stage or apply (RE9); no browser bridge, telemetry, analytics or crash reporting (RD-7, RD-10); no second transport, Mach service or NSXPC surface (RD-2); no new protocol version, no new tool name, no change to the 21-tool method set, no rename of a wire key, error code, capability key or admin op; no state migration; no packaging, signing or notarization (RE9).
 
@@ -63,7 +63,7 @@ Every condition below must be true before RT48 starts. The "State at 2026-12-11"
 - If `docs/spikes/14-uds-probe.md` is missing or names a failed probe for token, deadline or approval: `BLOCKING: RT05 UDS probe — the record must pin the token, deadline and approval facts (U-01…U-11 statuses) before RT48 starts; supply the probe record, do not infer the facts from the design`.
 - If the golden host cannot produce a signed test peer: `BLOCKING: signed test peer — the owner must supply a Developer ID test identity or approve a bundle/designated-requirement-only peer policy for the fixture (Q4); do not enable ANTON_CU_ALLOW_UNSIGNED_PEERS on the gate host and do not mock the signature path`.
 - If a named fixture is absent at the task that consumes it: stop that task with `BLOCKING: <U-id> fixture missing — <exact path> must be captured from the pin and hashed in manifest.json; do not guess the bytes`.
-- `PARITY.md` B-1 is unresolved: RT55 stops with its `BLOCKING:` line (§3, RT55) rather than inventing a tracker bound.
+- `PARITY.md` B-1 is resolved by RD-18 (128 entries keyed by Surface, oldest-revision eviction, session-scoped; fixture `mcp/observation-state-bound.json` captured 2026-12-14); RT55 implements the recovered tracker rather than inventing a bound.
 
 **Scope guards.**
 
@@ -200,7 +200,7 @@ Every task is one writer, at most five acceptance criteria, exactly one trace po
 
 ### RT55 — MCP observation-state tracker [PORT]
 
-**Build:** Implement the front-end's bounded observation-state tracker in `cu-service::mcp` (the PARITY §2 `cu-core::mcp` cell is the module-placement drift recorded in §12): hold the observation state the front-end needs so repeated observations do not grow without limit; the bound and eviction policy come from the RT08 probe record and its fixture, never from a target guess. If RT08 recorded no source bound, this task stops on the `BLOCKING:` line below.
+**Build:** Implement the front-end's recovered observation-state tracker in `cu-service::mcp` (the PARITY §2 `cu-core::mcp` cell is the module-placement drift recorded in §12): `ServiceIPC.ObservationStateTracker` holds 128 entries keyed by Surface by default (caller `0x1000d58dc` `mov w0,#0x80`), with `nextRevision: UInt64`, an `NSLock` and a `sessionID`, plus `decorate`/`reset`; after insert, when the entry count exceeds `maxEntries`, the minimum-revision entry is removed (`min(by:)`/`removeValue`). The contract is RD-18 and the committed fixture, never a target guess.
 **Dev-steps:**
 1. Red — `mcp::mcp04_observation_state_bound` fails first, including a repeated-observation memory probe.
 2. Green — implement the bound/eviction exactly as the fixture states; selector exits 0.
@@ -208,14 +208,14 @@ Every task is one writer, at most five acceptance criteria, exactly one trace po
 4. Validate — selector, then §7; the memory bound is observed with a repeated-observation loop, not asserted by comment.
 **Acceptance:**
 1. `mcp04_observation_state_bound` is red first and green.
-2. Memory is bounded under repeated observations; the bound and eviction match `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json`.
-3. If RT08 found no source bound, the task is blocked by B-1 and the design amendment is recorded rather than a guessed cap.
+2. Memory is bounded under repeated observations; the bound and eviction match `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json` (128 entries keyed by Surface, oldest-revision eviction, session-scoped; RD-18).
+3. Eviction removes the minimum-revision entry after insert when the count exceeds `maxEntries`; no different cap is invented.
 4. The tracker is front-end-only; no engine state is added and the service's snapshot store is untouched.
 5. The bounded container has a test at the bound, one under and one over, each asserting the eviction outcome.
-**RFR-trace:** `RFR-4` — `PARITY.md` §2 row `mcp04_observation_state_bound`; `§Unverified` `U-11`; `§Blocking` B-1; `docs/ANTON-CU-DESIGN-AND-FLOW.md:272` (prose only; no recovered symbol).
+**RFR-trace:** `RFR-4` — `PARITY.md` §2 row `mcp04_observation_state_bound`; `§Unverified` `U-11`; RD-18; fixture `mcp/observation-state-bound.json` (captured 2026-12-14).
 **Agent:** `tdd-rust-writer`
 
-**BLOCKING: MCP observation-state bound** — the source has no recovered symbol, bound or eviction policy (`PARITY.md` B-1; U-11). The exact decision: produce a source-side fixture that pins a bound and eviction, or amend the design so the tracker contract drops out of `RFR-4`. Until then RT55 stops with its branch green; do not invent a cap.
+**B-1 resolved (RD-18)** — the recovered tracker is 128 entries keyed by Surface with oldest-revision eviction and session scope; RT55 implements it and pins `mcp04_observation_state_bound`, and U-11 stays active until that test is green.
 
 ### RT56 — Wire-key and `id` golden [PORT]
 
@@ -236,7 +236,7 @@ Every task is one writer, at most five acceptance criteria, exactly one trace po
 
 ### RT57 — UDS conformance suite [TEST]
 
-**Build:** Author and execute the complete `uds01`–`uds33` gate suite in the default nextest profile: framing and body cap, chunked receive, send stall and EAGAIN budget, response-too-large, result envelope, envelope/message types, hello and token compare, token provenance, hello reply/capabilities, `finish_cell`, `cancel`, invoke gate order, deadline gate/default, deadline expiry, interruption line, pending/logical close, `RpcId`, signed/unsigned peers, audit token, SecCode mapping, peer env, approval policy, server start line, watchdog/rebind/status, menu-owner token, wire-key naming, no Mach service, no service telemetry, paths, admin messages. Author any row not already landed by RT11–RT14; `uds27_watchdog_rebind_status` is RT70's row (RE7) — do not duplicate it here, and resolve the sequencing OPEN in §12 before claiming all 33 green. Close `U-01`–`U-06`, `U-08`, `U-09` with their named fixtures; assert the admin refusal matrix and the absence of any Mach service/NSXPC symbol.
+**Build:** Author and execute the complete `uds01`–`uds33` gate suite in the default nextest profile: framing and body cap, chunked receive, send stall and EAGAIN budget, response-too-large, result envelope, envelope/message types, hello and token compare, token provenance, hello reply/capabilities, `finish_cell`, `cancel`, invoke gate order, deadline gate/default, deadline expiry, interruption line, pending/logical close, `RpcId`, signed/unsigned peers, audit token, SecCode mapping, peer env, approval policy, server start line, watchdog/rebind/status, menu-owner token, wire-key naming, no Mach service, no service telemetry, paths, admin messages. Author any row not already landed by RT11–RT14; `uds27_watchdog_rebind_status` is RT70's row (RE7) — do not duplicate it here, and resolve the sequencing OPEN in §12 before claiming all 33 green. Close `U-02`, `U-04`, `U-05`, `U-06`, `U-08`, `U-09` with their named fixtures (`U-01`/`U-03` are already retired and `uds05`/`uds10` are `match`); assert the admin refusal matrix and the absence of any Mach service/NSXPC symbol.
 **Dev-steps:**
 1. Red — every row is committed before its behaviour and observed failing; `cargo nextest run --locked uds::` lists the failures.
 2. Green — after RT48–RT56 and the RE1/RE7 dependencies land, `cargo nextest run --locked uds::` is green with no filter; `uds27` is green only when its owning task (RT70) has landed or the sequencing OPEN has moved it.
@@ -248,7 +248,7 @@ Every task is one writer, at most five acceptance criteria, exactly one trace po
 3. A row that cannot be pinned blocks the phase rather than staying `unverified`.
 4. No test is `#[ignore]`d, feature-gated off, or filtered out of the default run.
 5. `uds30_no_mach_service` proves no Mach service or NSXPC surface; `uds31_no_service_telemetry_egress` proves no service telemetry.
-**RFR-trace:** `RFR-1` — `PARITY.md` §1 all 33 rows and the `§Gate summary` row `1`; `§Unverified` `U-01`–`U-06`, `U-08`, `U-09` (U-07/U-10 retired); oracle: the 33 rows' `source_oracle` cells and the pin in §4.
+**RFR-trace:** `RFR-1` — `PARITY.md` §1 all 33 rows and the `§Gate summary` row `1`; `§Unverified` `U-02`, `U-04`, `U-05`, `U-06`, `U-08`, `U-09` (`U-01`/`U-03` retired by their capture tests; `U-07`/`U-10` retired); oracle: the 33 rows' `source_oracle` cells and the pin in §4.
 **Agent:** `tdd-rust-writer`
 
 ### RT58 — MCP conformance suite [TEST]
@@ -277,7 +277,7 @@ Every task is one writer, at most five acceptance criteria, exactly one trace po
 | `RFR-3` | UDS peer policy, runtime/approval tokens, approval exemption rules. | RT51, RT52 |
 | `RFR-4` | MCP stdio front-end: line-delimited JSON-RPC 2.0, the same 21 tools, faithful result/error mapping. | RT54, RT55, RT58 |
 
-Every task cites exactly one RFR; every RE5 task appears in exactly this epic and in no other. The 40 owned rows break down as 21 `match`, 10 `fixed` and 9 `unverified` at plan stage; the 9 unverified rows are the ones this epic must close (`U-01`–`U-06`, `U-08`, `U-09`, `U-11`).
+Every task cites exactly one RFR; every RE5 task appears in exactly this epic and in no other. The 40 owned rows break down as 23 `match`, 10 `fixed` and 7 `unverified` at plan stage; the 7 unverified rows are the ones this epic must close (`U-02`, `U-04`, `U-05`, `U-06`, `U-08`, `U-09`, `U-11`); `U-01` and `U-03` are retired by their capture tests.
 
 ---
 
@@ -487,7 +487,7 @@ Phase 5 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
 4. `mcp01`–`mcp07` are green, including line-delimited JSON-RPC, the 21-tool surface, tool-vs-transport error separation and the over-UDS transport.
 5. `cancel`, deadline expiry and disconnect complete a request exactly once and emit one interruption JSON line.
 6. Coverage is ≥90% line and ≥90% branch with non-zero raw counts on the workspace; the only exclusion is `src/main.rs`; `Gate success` is green on the PR.
-7. Every owned parity row reads `match` or `fixed`; no owned row is `mismatch` or `unverified`; `U-01`–`U-06`, `U-08`, `U-09` and `U-11` are closed, or the phase is blocked by the named `BLOCKING:` and the branch is green at the last completed task.
+7. Every owned parity row reads `match` or `fixed`; no owned row is `mismatch` or `unverified`; `U-02`, `U-04`, `U-05`, `U-06`, `U-08`, `U-09` and `U-11` are closed (`U-01`/`U-03` are retired and `uds05`/`uds10` are `match`), or the phase is blocked by the named `BLOCKING:` and the branch is green at the last completed task.
 8. No `todo!()`, no `TODO`, no `#[ignore]`, no skipped gate step, and no telemetry/TCP/Mach surface exists in the diff.
 
 **Status 2026-12-11:** Not started. Plan-stage only: no Cargo workspace, no fixtures, no `.github/`, no `docs/spikes/14-uds-probe.md`; every condition above is an obligation, not a present fact.
@@ -498,7 +498,7 @@ Phase 5 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
 
 ### Blocking
 
-- **BLOCKING: MCP observation-state bound** — the source has no recovered symbol, bound or eviction policy (`PARITY.md` B-1; `U-11`). The exact decision needed: produce a source-side fixture that pins a bound and an eviction policy, or amend the design so the tracker contract drops out of `RFR-4`. RT55 stops on this line; the branch stays green at the last completed task.
+- **B-1 resolved (RD-18)** — the recovered tracker is 128 entries keyed by Surface with oldest-revision eviction and session scope (`fixtures/kimicu-0.7.10/mcp/observation-state-bound.json`, captured 2026-12-14). RT55 implements it; U-11 stays active until `mcp04_observation_state_bound` is green.
 - **BLOCKING: signed test peer** — the golden host must produce a signed test peer with a team-bearing identity. The exact decision needed: the owner supplies a Developer ID test identity, or approves a bundle/designated-requirement-only peer policy for the fixture (Q4). Do not enable `ANTON_CU_ALLOW_UNSIGNED_PEERS` on the gate host and do not mock the signature path.
 - **Gate step 9 — resolved, not blocking.** App assembly/signing runs only in release.yml build-sign
   (RE9); the merge gate does not call release-macos.sh. `RT87` creates the script in RE9 and the
@@ -530,5 +530,5 @@ Phase 5 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
 | PR-15 — RT57/RT58 are sized as one day but carry 33 and 7 rows. | The rows are mechanical from `PARITY.md`; if the work exceeds one writer-day, split with a letter suffix (`RT57A`) and the next free trace id, record the addendum, and never renumber. |
 | The shared gate's step 9 was thought to call `scripts/release-macos.sh` (RT87/RE9) before RE9 exists. | Resolved, not open: app assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh, so no gate step depends on RT87 and nothing is edited, skipped or `if:`-guarded. |
 | SIGN-1 — no signing identity means the signed-peer integration path cannot run. | Resolve through the signed-test-peer OPEN above; a local throwaway identity for the golden host, or an owner-supplied Developer ID test identity; never mock the signature path and never enable `ANTON_CU_ALLOW_UNSIGNED_PEERS` on the gate host. |
-| B-1 — the MCP tracker has no source bound. | RT55 stops on its `BLOCKING:` line; the design amendment (drop the tracker contract from `RFR-4`) is recorded rather than a cap invented; `mcp04` stays blocked, not `unverified`-by-silence. |
+| B-1 — the MCP tracker has no source bound (resolved by RD-18). | The recovered 128-entry Surface-keyed tracker with oldest-revision eviction and session scope is implemented from the committed fixture (`mcp/observation-state-bound.json`); no cap is invented and `mcp04` flips only on its green test. |
 | Wire drift — a Rust type or a Swift-facing name leaks into the JSON. | `WireKeys` is the single mapping table, the golden is generated from `artifacts/kimicu-uds-protocol.json`, `uds29`/`uds20` fail on any drift, and no wire type denies unknown fields. |

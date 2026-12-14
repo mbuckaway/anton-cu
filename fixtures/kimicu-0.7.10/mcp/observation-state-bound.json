@@ -1,10 +1,22 @@
 {
   "kind": "static",
-  "captured": "2026-12-13",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398)",
   "observed": {
-    "bound": null,
-    "eviction": null
+    "class": "ServiceIPC.ObservationStateTracker",
+    "constructor": "ObservationStateTracker.init(maxEntries:)@0x10029da6c",
+    "default_maxEntries": 128,
+    "call_site": "0x1000d58dc mov w0,#0x80; bl init(maxEntries:)",
+    "state": "entries: [Surface: Entry] + nextRevision: UInt64 + lock: NSLock + sessionID: String",
+    "eviction": "after insert, when the entry count exceeds maxEntries the tracker selects the min-by-revision entry (min(by:)@0x10029e990) and removes it (removeValue(forKey:)@0x10029ea28)",
+    "methods": [
+      "decorate(resultJSON:disableDiff:scope:nodeDelivery:)@0x10029dc18",
+      "reset(_:tree:revision:reason:)@0x1002a6a04",
+      "scope(arguments:)",
+      "nodeDelivery(arguments:)",
+      "stripInternalHandleKeys(from:)"
+    ]
   },
-  "note": "the 0.7.10 tools/list exposes no observation-state tracker; no source bound is recovered",
-  "blocking": "BLOCKING B-1 — the MCP observation-state bound/eviction is unrecovered (U-11)"
+  "decision": "RD-18: the target tracker is 128 entries keyed by observation surface with oldest-revision eviction; RE5 RT55 pins it.",
+  "asserts": "default maxEntries is 128 and eviction removes the minimum-revision entry"
 }

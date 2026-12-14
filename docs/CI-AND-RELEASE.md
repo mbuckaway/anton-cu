@@ -118,10 +118,10 @@ PR that changes it.
 | `cargo-machete` | exact release | `ci.yml` | `OPEN: RE1` |
 | `cargo-hack` | exact release | `ci.yml` | `OPEN: RE1` |
 | Actions (`checkout`, `upload-artifact`, `download-artifact`, `install-action`) | full commit SHA | `ci.yml`, `release.yml` | `OPEN: RE1` — SHA-pinned, not `@v4` |
-| Xcode / Swift | exact Xcode build on `macos-15` via `DEVELOPER_DIR` | `ci.yml`, `release.yml` | `OPEN: RE1` |
-| `swiftformat`, `swiftlint` | exact versions | `ci.yml` | `OPEN: RE1` — a floating `brew install` is not a pin |
+| Xcode / Swift | image default on `macos-15-arm64` (image `20261207.0585`); `xcodebuild -version` and `swift --version` printed in the `swift` job | `ci.yml`, `release.yml` | verified — O-4 closed 2026-12-14 |
+| `swiftformat`, `swiftlint` | `SwiftFormat 0.64.7` (`swiftformat.zip` sha256 `e82e224325cbd3403fc7b68caf6c917926dc106de3af875fca4b87e3c4634038`), `SwiftLint 0.65.1` (`portable_swiftlint.zip` sha256 `c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0`) | `ci.yml` | verified — installed checksum-verified in the `swift` job and both versions asserted (O-5 closed 2026-12-14) |
 | `minisign` | exact version, checksummed download | `release.yml` | `OPEN: RE9` — **must be pinned before the first signed release** |
-| Node (registry generator) | exact major/minor | `ci.yml` | `OPEN: RE1` |
+| Node (registry generator) | image default; `node -v` printed in the `ui-registry` job | `ci.yml` | verified — O-5 closed 2026-12-14 |
 | MSRV | the value of `[workspace.package] rust-version` (edition 2024 floor 1.85) | root `Cargo.toml` | `OPEN: RE1` |
 
 ### 2.3 Credentials — names only, never values
@@ -477,12 +477,16 @@ and invariant 2:
 | Setting | Value |
 |---|---|
 | Require a pull request before merging | on |
-| Required approvals | `OPEN:` — 0 (solo owner) or 1; set at RE1 and recorded here |
-| Require status checks to pass | on — list contains exactly `Gate success` |
+| Required approvals | 0 (solo owner) — verified 2026-12-14 |
+| Require status checks to pass | on — list contains exactly `Gate success` (strict, up to date) |
 | Require branches to be up to date before merging | on |
-| Do not allow bypassing the above settings | on (applies to admins) |
+| Do not allow bypassing the above settings | on (applies to admins; `enforce_admins` true) |
 | Block force pushes | on |
 | Allow deletions of `main` | off |
+
+Verified 2026-12-14 via the branch-protection API: `required_status_checks` has the single context
+`Gate success` with strict mode true, `enforce_admins` is true (no bypass), required approving
+reviews is 0, and force pushes and deletions are off (O-7 closed).
 
 **One required check, by name.** `Gate success` is the job `name:` in `ci.yml`; GitHub branch
 protection matches the check-run name, not the file. Adding a second required check is a gate change
@@ -1133,10 +1137,10 @@ first signed release; plan work continues. The `B-` id namespace belongs to `PAR
 | O-1 | Exact dated nightly for branch coverage (≥ `nightly-2026-12-01`) | `nightly-2026-12-01` | RE1 workflow PR; update §2.2 and `NIGHTLY` together |
 | O-2 | Exact versions of `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny`, `cargo-machete`, `cargo-hack` | none — a floating install is not a pin | RE1 workflow PR |
 | O-3 | SHA pins for `actions/checkout`, `actions/upload-artifact`, `actions/download-artifact`, `taiki-e/install-action` | none — `@v4` floats | RE1 workflow PR |
-| O-4 | Exact Xcode build on `macos-15` (`DEVELOPER_DIR`) | the image default | RE1 workflow PR |
-| O-5 | `swiftformat` / `swiftlint` / `minisign` / Node pins | none — `brew install` and image defaults float | RE1 (swift/node), RE9 (`minisign`); **blocks the first signed release** |
+| O-4 | **Exact Xcode build on `macos-15` — resolved (2026-12-14).** `macos-15` (`macos-15-arm64`, image `20261207.0585`) is the image default; `xcodebuild -version` and `swift --version` are printed in the `swift` job. | image default, recorded in CI output | Closed 2026-12-14; update §2.2 together with the workflow |
+| O-5 | **`swiftformat` / `swiftlint` / Node pins — resolved (2026-12-14); `minisign` remains OPEN under RE9.** `ci.yml` installs SwiftLint 0.65.1 (`portable_swiftlint.zip` sha256 `c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0`) and SwiftFormat 0.64.7 (`swiftformat.zip` sha256 `e82e224325cbd3403fc7b68caf6c917926dc106de3af875fca4b87e3c4634038`), checksum-verified, and asserts both versions; Node is the image default and `node -v` is printed in the `ui-registry` job. The `minisign` pin remains a first-signed-release gate. | pins recorded in `ci.yml`; `minisign` exact version | Closed for Swift/Node 2026-12-14; `minisign` pinned by RE9 before the first signed release |
 | O-6 | MSRV value in `[workspace.package] rust-version` | edition-2024 floor 1.85 | RE1 manifest PR |
-| O-7 | Required approvals on the branch protection rule (0 or 1) | 0 (solo owner) | repository settings at RE1; record here |
+| O-7 | **Required approvals on the branch protection rule — resolved (2026-12-14).** Branch protection on `main` has 0 required approving reviews; the single required status check is `Gate success` with strict (up to date) true, `enforce_admins` is true (no bypass), and force pushes and deletions are off. Verified via the protection API. | 0 required approvals | Closed 2026-12-14; recorded in §4.5 |
 | O-8 | **`ubuntu-24.04-arm` availability — resolved in §2.1.** It is the only Linux label and is generally available to public repositories. There is no amd64 fallback: an amd64 `-p cu-core` run does not prove the arm64 seam RD-1 claims. | `ubuntu-24.04-arm` with no substitute | Resolved; if GitHub withdraws the image, re-host the lane or re-design the RD-1 proof — never swap to amd64 silently. |
 | O-9 | `CFBundleVersion` policy if a commit is ever re-tagged (forbidden) or two tags land on one commit | commit count (`git rev-list --count`) | RE9; a re-tag is already forbidden, so the policy is a guard, not a feature |
 | O-10 | Exact Swift line budget (RD-3 says "about 3,000") | 3,000, enforced in gate step 9 | RE1 Swift package PR; update §4.1 and RD-3 together |

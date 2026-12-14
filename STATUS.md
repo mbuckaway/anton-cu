@@ -5,11 +5,13 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-13
+Updated: 2026-12-14
 
 ## Phase
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-platform`, `cu-macos`) with a SwiftUI macOS
-shell. Architecture recovery and function-level decompilation are complete and feed that build.
+shell. Architecture recovery and function-level decompilation are complete; the 0.7.10
+recording-privacy, observation-state and `debug_tap` evidence was captured on 2026-12-14 and feeds
+that build.
 
 ## Delivery
 - Branch: `topic/re1-walking-skeleton` (RE1 — walking skeleton, in progress).
@@ -96,6 +98,31 @@ shell. Architecture recovery and function-level decompilation are complete and f
       `PendingEditorWrites` decision ladder, `ContextMenuRecovery` (2.5 s, annotated-session
       tap, `AXRaise` restore), and `RuntimeMenuOwners` (72-char token, no TTL).
 
+## Done (0.7.10 privacy and control-surface captures — 2026-12-14)
+- [x] **B-8 / RD-17 — recording privacy recovered.** `RecordFilter.disposition` constants and
+      `[class:2][payload:6]` encoding (bits 6–7 decoded by `reason.getter`; constants `0x00`/`0x01`/
+      `0x02`/`0x43`/`0x80`; reflection names and five suppression strings), the 14-rule redactor table
+      with seven replacement tokens and validators, and the secure-input no-text rule. Fixtures:
+      `fixtures/kimicu-0.7.10/recording/{disposition-map,redactor,secure-input}.json` (captured
+      2026-12-14); RE8 `RT79`/`RT80`/`RT101` pin them.
+- [x] **B-1 / RD-18 — MCP observation-state tracker recovered.** `ServiceIPC.ObservationStateTracker`
+      defaults to 128 entries keyed by Surface, with `nextRevision`, `NSLock`, `sessionID`, and
+      oldest-revision eviction after insert. Fixture: `mcp/observation-state-bound.json` (captured
+      2026-12-14); RE5 `RT55` pins the target test.
+- [x] **B-5 / RD-19 / D-22 — `debug_tap` release-gated.** Release-disabled behind the `debug-tap`
+      Cargo feature with no environment override; absent from the release method list. Fixture:
+      `input/debug-tap-availability.json` (captured 2026-12-14); `in18` is `fixed`, U-34 retired, RT97
+      implements.
+- [x] **uds05 / uds10 rows flipped `match`, U-01 / U-03 retired.**
+      `test_uds05_capture_matches_the_eagain_budget` and
+      `test_uds10_capture_matches_the_token_compare` read the committed `uds/send-eagain-budget.json`
+      and `uds/hello-token-compare.json` fixtures.
+- [x] **O-4 / O-5 / O-7 closed.** `ci.yml` installs checksum-verified SwiftLint 0.65.1 and SwiftFormat
+      0.64.7 and asserts both versions; Xcode/Node image defaults are printed in the `swift` and
+      `ui-registry` jobs. Branch protection on `main`: required check `Gate success` (strict),
+      `enforce_admins` true (no bypass), 0 approving reviews, force pushes and deletions off (verified
+      2026-12-14 via the protection API).
+
 ## In progress — RE1 walking skeleton
 - [x] Live UDS probe succeeded with an unsigned same-user client: `hello` returned
       `runtime_version 0.7.10`, 21 methods in enum order, 14 capabilities, and
@@ -109,7 +136,16 @@ shell. Architecture recovery and function-level decompilation are complete and f
       `unsubscribe_system_state`.
 - [ ] **RE1 — walking skeleton** on `topic/re1-walking-skeleton`: Cargo workspace and Swift
       package; `FrameCodec`, hello/invoke/`list_apps`; UDS bind/accept/send; shell status card;
-      Phase-0 spike records and `scripts/fixtures-verify.sh`; CI `Gate success` aggregator.
+      Phase-0 spike records and `scripts/fixtures-verify.sh`; CI `Gate success` aggregator all
+      landed; the PR, `Gate success` and merge are pending.
+
+## Open items
+- [ ] Blocking: B-7 (AX depth/payload U-20/U-22) remains; B-10 remains recorded in `PARITY.md`
+      as the clean-clone doc/fixture gate.
+- [ ] Parity: 45 unverified rows remain (`U-11` pending RE5 `RT55`; `U-39`/`U-41`/`U-42` pending
+      RE8 `RT79`/`RT80`/`RT101`; the rest per matrix).
+- [ ] CI: O-1, O-2, O-3, O-6, O-9, O-10 and `SIGN-1` remain open; the `minisign` pin (the RE9
+      remainder of O-5) is required before the first signed release.
 
 ## Next
 - [ ] Close `RE1` — walking skeleton green end to end on `topic/re1-walking-skeleton`

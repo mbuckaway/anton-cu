@@ -182,9 +182,10 @@ builds.
    replacement token, and secure-input payload handling into
    `fixtures/kimicu-0.7.10/recording/{disposition-map,redactor,secure-input}.json`; record
    `docs/spikes/12-recording-privacy.md`.
-   *Acceptance:* raw observed values and bounded evidence per fixture; a failed sub-probe opens
-   `BLOCKING B-8` and is recorded as-is; the record names `RT79`/`RT80`/`RT101`; synthetic data only;
-   the verifier passes for what landed.
+   *Acceptance:* raw observed values and bounded evidence per fixture (fixtures captured
+   2026-12-14; B-8 resolved by RD-17); a future failed sub-probe would open `BLOCKING B-8` and be
+   recorded as-is; the record names `RT79`/`RT80`/`RT101`; synthetic data only; the verifier passes
+   for what landed.
    *Writer:* `shell-code-writer`.
 5. **`RT04` — state-schema probe** (`RFR-12`; `U-48`, `D-20`, `D-21`). Pin
    `update-state.json`, `auto-upgrade-status.json`, `pending-upgrade.txt` and the recovery journal into
@@ -217,14 +218,15 @@ builds.
    grant matrix is recorded; the Input Monitoring raw string is observed or explicitly missing; no user
    data is captured; the record names the later tasks that depend on the host.
    *Writer:* `shell-code-writer`.
-8. **`RT08` — control-surface de-risk probe** (`RFR-4`; `U-11`/`B-1`, `U-34`/`B-5`). Pin the MCP
-   observation-state bound/eviction and the `debug_tap` availability fact into fixtures and a decision
-   record `docs/spikes/17-control-surfaces.md`.
+8. **`RT08` — control-surface de-risk probe** (`RFR-4`; `U-11`/`B-1` resolved by RD-18, `U-34`/`B-5`
+   resolved by RD-19/D-22). Pin the MCP observation-state bound/eviction and the `debug_tap`
+   availability fact into fixtures and a decision record `docs/spikes/17-control-surfaces.md`.
    *Acceptance:* `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json` and
-   `fixtures/kimicu-0.7.10/input/debug-tap-availability.json` are committed and hashed or the exact
-   missing-evidence reason is recorded; no bound exists → `BLOCKING B-1` plus the design amendment
-   needed; `B-5` records the release-gate decision path (target release-disabled, RD still owed by
-   `RT97`/`RT98`); the record names the dependent phases; the verifier passes.
+   `fixtures/kimicu-0.7.10/input/debug-tap-availability.json` are committed and hashed (captured
+   2026-12-14); the recovered tracker is 128 entries keyed by Surface with oldest-revision eviction
+   and session scope (RD-18); `in18` is `fixed` (D-22/RD-19) and U-34 retired; the record names the
+   dependent phases (`RE5` `RT55` for U-11; `RE10` `RT97` for the release-gated port); the verifier
+   passes.
    *Writer:* `shell-code-writer`.
 9. **`RT09` — workspace, crate skeleton and platform seam** (`RFR-1`; `R-10`, `R-100`, `R-110`,
    `R-111`, `R-113`, `R-114`). Cargo workspace (`crates/cu-core`, `crates/cu-macos`,
@@ -253,17 +255,16 @@ builds.
     *Writer:* `tdd-rust-writer`. `OPEN: RE1-LAYOUT` applies: land the frame/connection state machine in
     `cu-core::uds` (generic over `Read + Write`) as the `PARITY.md` `target_impl` cells require, and
     correct `DESIGN.md` §3.1's prose in the same PR — never both layouts.
-11. **`RT12` — paths, token and `secure_eq`** (`RFR-3`; `uds32` fixed `D-06`, `uds10` unverified
-    `U-03`). `InstallPaths` (`~/Library/Application Support/AntonCU/` 0700; `runtime.sock`,
+11. **`RT12` — paths, token and `secure_eq`** (`RFR-3`; `uds32` fixed `D-06`, `uds10` `match`,
+    `U-03` retired). `InstallPaths` (`~/Library/Application Support/AntonCU/` 0700; `runtime.sock`,
     `runtime.token`, `runtime.sock.lock` 0600) with the explicit `ANTON_CU_DATA_DIR` override for
     tests and dev, and a constant-time token compare with no data-dependent early exit.
     *Acceptance:* `uds32_state_paths_anton_cu` and `uds10_token_compare` red first and green; length
     differences fail without an early exit; the token is a 36-byte UUID, absent from every diagnostic.
-    *Writer:* `tdd-rust-writer`. `OPEN: RE1-SECURE-EQ`: the test lands, but `uds10` cannot flip until
-    the `U-03` fixture (`uds/hello-token-compare.json`, `RT05`) is read by it — do not mark the row
-    `match`.
+    *Writer:* `tdd-rust-writer`. `test_uds10_capture_matches_the_token_compare` reads `U-03`'s fixture
+    (`uds/hello-token-compare.json`), so `uds10` is `match`; `RE1-SECURE-EQ` is resolved.
 12. **`RT13` — UDS server and connection I/O** (`RFR-1`; `uds02`, `uds04`, `uds26` fixed `D-03`,
-    `uds05` unverified `U-01`). Bind and chmod the socket; accept one connection per readiness event;
+    `uds05` `match`, `U-01` retired). Bind and chmod the socket; accept one connection per readiness event;
     receive 64 KiB per event with a partial-frame accumulator; send non-blocking with the 10 ms × ~200
     `EAGAIN` budget; enforce the 8 MiB cap; write the start line. Server loop in `cu-service::server`;
     frame/connection state machine in `cu-core::uds::conn`. Safe std only: `set_nonblocking(true)` and
@@ -272,9 +273,9 @@ builds.
     and `uds26_server_start_stderr` red first and green; a stalled client is dropped with the pinned
     line `anton-cu runtime: dropping stalled client (send blocked >2s)\n`; `recv <= 0` closes with no
     retry.
-    *Writer:* `tdd-rust-writer`. `OPEN: RE1-EAGAIN`: 200 retries from the artifact
-    (`framing.sendEagainRetries`) unless the `U-01` fixture proves 201; the row stays `unverified`
-    either way.
+    *Writer:* `tdd-rust-writer`. `test_uds05_capture_matches_the_eagain_budget` reads `U-01`'s fixture
+    (`uds/send-eagain-budget.json`: 200 sleeps of 10 ms, retry cap 1999, 2.0 s), so `uds05` is `match`;
+    `RE1-EAGAIN` is resolved.
 13. **`RT14` — hello, invoke and `list_apps` end-to-end** (`RFR-5`; `uds09` fixed `D-01`, `uds12`,
     `sch01`, `res03`). The `hello` handshake; minimal `invoke` admission; the dispatcher; `list_apps`
     over `cu-macos::apps` (workspace scan, `NSWorkspace`, running-wins dedupe, name sort, pid 0 for
@@ -316,10 +317,11 @@ builds.
     value, changed together in `ci.yml`, §2.2/`O-1`, the runbook, the sheet §7.1 and this prompt's gate
     block), `O-2`/`O-3` (exact gate-tool versions and full-SHA action pins; the observed
     versions are nextest 0.9.152, llvm-cov 0.9.2, deny 0.22.0, machete 0.10.1, hack 0.6.46),
-    `O-4`/`O-5` (Xcode, swiftformat, swiftlint, Node), `O-7` (0 approvals by default), and
-    `RE1-GATE-SCRIPT` (the local gate is the documented §9 block; no new wrapper script).
-    `RE1-ASM` is settled, not open: app assembly/signing runs only in release.yml build-sign (RE9;
-    `RT87` creates the script), so this gate has no assembly step.
+    `O-10` (exact Swift line budget), and `RE1-GATE-SCRIPT` (the local gate is the documented §9 block;
+    no new wrapper script). `O-4`/`O-5` (Xcode/Node image defaults; checksummed SwiftLint 0.65.1 and
+    SwiftFormat 0.64.7) and `O-7` (0 required approvals, verified 2026-12-14) are closed in
+    `CI-AND-RELEASE.md` §2.2, §4.5 and §11. `RE1-ASM` is settled, not open: app assembly/signing runs
+    only in release.yml build-sign (RE9; `RT87` creates the script), so this gate has no assembly step.
     `tcc-integration` is **not** added in RE1 (its filter is fixed at RE4).
 16. **`RT16` — walking-skeleton gate test** (`PROJECTPLAN.md` §3 Phase 1 Exit; the epic gate test,
     no `PARITY.md` row). Author
@@ -395,9 +397,9 @@ Parallel writing is allowed only across disjoint units.
   before the branch is cut`. Evidence: `git status --short`; `git merge-base --is-ancestor
   f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD` exits 0; `PARITY.md` §Capture step 1 refuses a tree
   missing the inventory or the gate. Do not start `RT01` if it fires.
-- **The probes may open blockers.** `RT03` may open `B-8`; `RT08` may open `B-1`; `RT01`/`RT02` serve
-  `B-7`; `RT08` records the `B-5` decision path. Each is recorded as observed and names the phase it
-  blocks (`RE8`, `RE5`, `RE2`, `RE10`). None of them blocks RE1's own exit.
+- **Probes and blockers.** `RT03` (`B-8`, RD-17) and `RT08` (`B-1`, RD-18; `B-5`, RD-19/D-22) are
+  resolved with their 2026-12-14 fixtures; `RT01`/`RT02` serve the still-open `B-7`. `U-34` is retired
+  and `in18` fixed; `U-11` remains active until RE5 `RT55`. None of them blocks RE1's own exit.
 
 **Do not invent APIs.** Mirror the source names and semantics: `ANTON-CU-UDS-1`, the 21 tool names,
 JSON keys, error codes, the exact strings (`hello required`, `hello, matching session_id, and supported
@@ -572,10 +574,9 @@ which needs a TCC grant. It is not `#[ignore]`d and not filtered out of the defa
 - All 17 tasks are done (`RT01`–`RT16` plus `RT16A`): each named test is in the merge gate and green,
   its acceptance list is satisfied, its trace pointer and writer are recorded.
 - Every parity row this epic gates reads `match` or `fixed`, and each is listed in the PR body with its
-  fixture path and its exact gate test: `uds01`, `uds02`, `uds03`, `uds04`, `uds07`, `uds12`, `sch01`,
-  `res03` (`match`); `uds09` (`D-01`), `uds26` (`D-03`), `uds32` (`D-06`) (`fixed`). `uds05` (`U-01`)
-  and `uds10` (`U-03`) are reported `unverified` with their fixtures and closure task (`RT99`) — not
-  flipped, not hidden.
+  fixture path and its exact gate test: `uds01`, `uds02`, `uds03`, `uds04`, `uds05`, `uds07`, `uds10`,
+  `uds12`, `sch01`, `res03` (`match`); `uds09` (`D-01`), `uds26` (`D-03`), `uds32` (`D-06`) (`fixed`).
+  `uds05` and `uds10` are `match` with their capture tests (`U-01`/`U-03` retired) — not hidden.
 - **Row ownership.** `uds26` (`D-03`) and `uds32` (`D-06`) flip in RE7 (`RT70`, `RT72`), not in RE1:
   RE1 lands `uds26_server_start_stderr` and `uds32_state_paths_anton_cu` and keeps them green, but it
   does not change their `PARITY.md` status.

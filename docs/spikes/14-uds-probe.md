@@ -1,8 +1,9 @@
 # 14-uds-probe
 
 **Probe:** RT05 — read-only UDS dynamic probe against the pinned KimiCU 0.7.10 build.
-**Status:** PASS for the probe set; partial on U-02/U-03/U-05/U-06/U-08/U-09; U-11 is BLOCKING
-B-1, recorded in `17-control-surfaces.md`.
+**Status:** PASS for the probe set; partial on U-02/U-05/U-06/U-08/U-09; U-01 and U-03 are resolved
+by their 2026-12-13 fixtures and capture tests (`uds05`/`uds10` `match`); U-11 is resolved by RD-18
+and its 2026-12-14 fixture, recorded in `17-control-surfaces.md`, with the target test in RE5 `RT55`.
 **Run:** 2026-12-13 on the capture host (`15-golden-host.md`).
 **Evidence kind:** runtime probes (unmodified 0.7.10 service) plus static 0.7.6 re-disassembly;
 requests and replies are pinned in `fixtures/kimicu-0.7.10/uds/`.
@@ -44,13 +45,13 @@ network call was made. Pairs are pinned in `uds/hello-0.7.10.json`,
   `invoke list_apps ok`, but the capture is `ok:false`/`feature_disabled`; the fixtures win.
 
 ## U-01…U-11 statuses (`pinned` = fixture captures the fact; `partial` = cases open;
-`retired` = no fixture; `BLOCKING` = not producible from this build)
+`retired` = no fixture; `resolved` = fixture read by a gate test)
 
 | U | Subject | Fixture | Status |
 |---|---|---|---|
-| U-01 | EAGAIN retry budget | `uds/send-eagain-budget.json` | pinned (static 0.7.6: 10 ms × 200 sleeps, retry cap 1999, ~2.0 s, then drop); no live syscall trace |
+| U-01 | EAGAIN retry budget | `uds/send-eagain-budget.json` | resolved (static 0.7.6: 10 ms × 200 sleeps, retry cap 1999, ~2.0 s, then drop); `test_uds05_capture_matches_the_eagain_budget` reads it; `uds05` `match`, U-01 retired |
 | U-02 | `response_too_large` text | `uds/response-too-large.json` | partial (229-byte text/prefix pinned from 0.7.6; merged id keys absent) |
-| U-03 | Token compare | `uds/hello-token-compare.json` | partial (runtime refusal/close pinned; constant-time is a 0.7.6 static fact) |
+| U-03 | Token compare | `uds/hello-token-compare.json` | resolved (runtime refusal/close + constant-time XOR/length static fact); `test_uds10_capture_matches_the_token_compare` reads it; `uds10` `match`, U-03 retired |
 | U-04 | Token provenance | `uds/runtime-token-provenance.json` | pinned (36-byte UUID, mode 0600, verbatim) |
 | U-05 | Deadline default | `uds/invoke-deadline-default.json` | partial (absent accepted; no-timer vs 180 s unobservable) |
 | U-06 | `RpcId` type | `uds/id-type-preservation.json` | partial (numeric `42` pinned; string/null not exercised) |
@@ -58,11 +59,12 @@ network call was made. Pairs are pinned in `uds/hello-0.7.10.json`,
 | U-08 | SecCode mapping | `uds/peer-policy-seccode-errors.json` | partial (unsigned peer admitted; OSStatus mapping unrecovered) |
 | U-09 | Approval exempt set | `uds/approval-policy.json` | partial (`requires_approval_token:false`; `get_window_state` unresolved) |
 | U-10 | Wire-key naming | — | retired (RD-5A) |
-| U-11 | MCP state bound | `mcp/observation-state-bound.json` | BLOCKING B-1 (`17-control-surfaces.md`, RE5/RT55) |
+| U-11 | MCP state bound | `mcp/observation-state-bound.json` | fixture captured 2026-12-14 (RD-18); U-11 remains active until RE5 `RT55` target test |
 
 ## Decision / blocking
 
-- No parity row flips here; rows flip only with a green gate test in the same change
+- The capture tests read `U-01`/`U-03`'s fixtures, so `uds05`/`uds10` are `match` and U-01/U-03 are
+  retired; remaining rows flip only with a green gate test in the same change
   (`docs/PARITY.md` §Capture step 5). U-05/U-09 stay open with `Q5`/`Q14`.
 - The permissive peer gate is recorded as observed, not copied; RD-2/D-13 fix the target posture.
 

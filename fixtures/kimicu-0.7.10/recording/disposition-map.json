@@ -1,19 +1,43 @@
 {
   "kind": "static",
-  "captured": "2026-12-13",
-  "source": "0.7.6 decompilation retained as historical evidence",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398); Swift symbols retained",
   "observed": {
-    "pid_path_keep": "0x43",
-    "default_drop": "0x80",
-    "case_values_recorded_by_the_sheet": [
-      "0x00",
-      "0x43",
-      "0x02",
-      "0x01",
-      "0x80"
+    "functions": {
+      "RecordFilter.disposition(for:)": "0x1001f0308",
+      "RecordFilter.disposition(pid:app:window:)": "0x1001f0660",
+      "RecordDisposition.reason.getter": "0x1001efe4c",
+      "SuppressionReason.rawValue.getter": "0x1001efc64"
+    },
+    "return_constants_0x1001f0660_path": {
+      "0x00": "0x1001f06f8",
+      "0x80": "0x1001f08ac/0x1001f08ec/0x1001f09cc",
+      "0x43": "0x1001f09a4",
+      "0x02": "0x1001f09bc",
+      "0x01": "0x1001f09e4"
+    },
+    "packing": "reason.getter: ubfx w8,w0,#6,#2; class 0 or 1 -> w0 & 0x3f; any other class -> 4",
+    "class_layout": "bits 6-7 = disposition class; bits 0-5 = payload/reason tag",
+    "reflection_case_names": [
+      "record",
+      "suppressed",
+      "dropped"
     ],
-    "mapping_complete": false,
-    "note_reference": "docs/re/pdg/pdg-recordfilter_disp.c; pdg-recordfilter_pid.c:63"
+    "suppression_reason_raw_strings": [
+      "application_excluded",
+      "private_browsing_excluded",
+      "url_excluded",
+      "url_policy_blocked",
+      "browser_capture_private_page_excluded"
+    ],
+    "suppression_reason_string_addresses": {
+      "application_excluded": "0x100607cd0",
+      "private_browsing_excluded": "0x100607cf0",
+      "url_excluded": "0x100607d0a",
+      "url_policy_blocked": "0x100607d20"
+    },
+    "full_case_name_to_byte_mapping": "not recovered (reflection gives case names; the exact byte per case is inferred only at the class level)"
   },
-  "blocking": "BLOCKING B-8 — the full numeric→case mapping is unrecovered"
+  "decision": "RD-17 fixes the target encoding as [class:2][payload:6] over the recovered constants; RE8 RT79 pins the per-case mapping with a live recording.",
+  "asserts": "the five constants 0x00/0x01/0x02/0x43/0x80 are returns of the 0.7.10 disposition path and reason.getter decodes bits 6-7"
 }

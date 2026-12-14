@@ -6,7 +6,8 @@ use std::cell::{Cell, RefCell};
 use std::io::{self, Cursor};
 
 use super::{
-    ConnError, Connection, EAGAIN_RETRIES, ReadEvent, STALL_LINE, SendError, write_frame_with,
+    ConnError, Connection, EAGAIN_RETRIES, ReadEvent, SEND_RETRY_DELAY, STALL_LINE, SendError,
+    write_frame_with,
 };
 use crate::uds::frame::{FrameCodec, FrameError, HEADER_LEN, MAX_BODY};
 
@@ -364,5 +365,23 @@ fn test_conn_read_frame_returns_a_buffered_second_frame_before_eof() -> Result<(
     // Assert: the buffered second frame survives the peer's close.
     assert_eq!(body_one, b"one");
     assert_eq!(body_two, b"two");
+    Ok(())
+}
+
+#[test]
+fn test_uds05_capture_matches_the_eagain_budget() -> Result<(), Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/uds/send-eagain-budget.json"
+    );
+    let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let observed = &doc["observed"];
+    assert_eq!(observed["sleeps"].as_u64(), Some(EAGAIN_RETRIES as u64));
+    assert_eq!(
+        observed["sleep_ms"].as_u64(),
+        Some(SEND_RETRY_DELAY.as_millis() as u64)
+    );
+    assert_eq!(observed["retry_cap"].as_u64(), Some(1999));
+    assert_eq!(observed["budget_seconds"].as_f64(), Some(2.0));
     Ok(())
 }

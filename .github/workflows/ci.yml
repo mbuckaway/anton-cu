@@ -99,7 +99,22 @@ jobs:
             | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
           echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
-      # OPEN: O-5. The swiftformat pin is the macos-15 image default (CI-AND-RELEASE.md §2.2).
+      - name: Install SwiftFormat 0.64.7
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/swiftformat.zip" \
+            https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.7/swiftformat.zip
+          echo "e82e224325cbd3403fc7b68caf6c917926dc106de3af875fca4b87e3c4634038  $RUNNER_TEMP/swiftformat.zip" \
+            | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/swiftformat.zip" -d "$RUNNER_TEMP/swiftformat"
+          echo "$RUNNER_TEMP/swiftformat" >> "$GITHUB_PATH"
+      - name: Record the tool versions
+        run: |
+          xcodebuild -version
+          swift --version
+          swiftformat --version
+          swiftlint --version
+          test "$(swiftformat --version)" = "0.64.7"
+          test "$(swiftlint --version)" = "0.65.1"
       - name: 9. Swift build, route snapshots, static scan, line budget
         run: |
           swift build -c release --package-path apps/AntonCU --arch arm64
@@ -129,7 +144,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 11. Generated UI registry drift
-        run: node scripts/gen-ui-registry.mjs --check
+        run: |
+          node -v
+          node scripts/gen-ui-registry.mjs --check
 
   gate:
     name: Gate success

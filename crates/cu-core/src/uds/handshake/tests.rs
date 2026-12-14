@@ -114,3 +114,30 @@ fn test_handshake_secure_eq_empty_and_non_empty_return_false() {
     // Assert
     assert!(!equal);
 }
+
+#[test]
+fn test_uds10_capture_matches_the_token_compare() -> Result<(), Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/uds/hello-token-compare.json"
+    );
+    let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    assert_eq!(
+        doc["observed"]["function"].as_str(),
+        Some("RuntimeSocketConnection.secureEqual(_:_:)")
+    );
+    let algorithm = doc["observed"]["algorithm"].as_str().unwrap_or("");
+    assert!(
+        algorithm.contains("constant-time"),
+        "algorithm: {algorithm}"
+    );
+    assert_eq!(
+        doc["runtime_probe"]["bad_token_hello"]["error_code"].as_str(),
+        Some("unauthorized")
+    );
+    assert_eq!(
+        doc["runtime_probe"]["connection_closed_after"].as_bool(),
+        Some(true)
+    );
+    Ok(())
+}

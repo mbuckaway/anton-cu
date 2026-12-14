@@ -76,8 +76,9 @@ decomposes, in ascending id order; each is defined once in `docs/REQUIREMENTS.md
 
 **Explicit non-goals.**
 
-- `debug_tap` — `cu-core/src/input/debug_tap.rs`, `in18_debug_tap_availability`, U-34 and B-5 belong
-  to RT97 (RE10). Do not create that module, fixture or feature.
+- `debug_tap` — `cu-core/src/input/debug_tap.rs` and the release-gated port belong to RT97 (RE10);
+  `in18` is `fixed` (D-22/RD-19) and U-34 is retired. Do not create that module, fixture or feature
+  here.
 - `activate_window` and `in19_activate_effect_literal` / U-35 — owned by RT25 (RE2). RE4 consumes
   a green row; it does not re-implement activation.
 - Tool schemas and the alias map — `crates/cu-core/src/tools/*.rs` and `sch01`–`sch25` are RT17
@@ -155,10 +156,10 @@ Entry criteria — all must be true before RT35 starts.
    edits; no dispatcher-gate edits; no shell, recording, release or workflow work; no fixture authored
    for a row this epic does not own.
 
-**Rows this epic does not close.** `in18_debug_tap_availability` / U-34 belongs to RT97 (RE10), so
-the literal clause "`in01`–`in24` green" cannot be satisfied by RE4 alone; Phase 4 Exit's own
-parenthetical records that U-34 is release-gated and closes in RT97. `in19_activate_effect_literal` /
-U-35 belongs to RT25 (RE2) and is green before RT35 starts.
+**Rows this epic does not close.** `in18_debug_tap_availability` / U-34 is `fixed` by D-22/RD-19
+and U-34 is retired; RT97 (RE10) implements the release-gated tap, so RE4 does not create the
+`debug-tap` module or fixture. `in19_activate_effect_literal` / U-35 belongs to RT25 (RE2) and is
+green before RT35 starts.
 
 ---
 
@@ -815,12 +816,12 @@ build on the golden host; there is no push, no publish and no update.
 The Phase 4 Exit restated as checkable conditions:
 
 1. `in01`–`in17`, `in20`–`in24` are green in the default gate (22 rows); `in19` is green from RT25;
-   `in18` / U-34 is release-gated and closes in RT97 as the Phase 4 Exit itself records. No row this
-   epic owns is `mismatch` or `unverified`.
+   `in18` is `fixed` by D-22/RD-19 and U-34 is retired; RT97 implements the release-gated tap. No row
+   this epic owns is `mismatch` or `unverified`.
 2. `U-29`, `U-30`, `U-31`, `U-32`, `U-33`, `U-36` and `U-50` are closed by
    `fixtures/kimicu-0.7.10/input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,burst-tag3,burst-clock}.json`,
    each hashed in the manifest, each cited by its gate test, and each row reads `match`.
-   `U-35` is green from RT25. `U-34` remains RT97's.
+   `U-35` is green from RT25; `U-34` is retired.
 3. Static test: no `CGEventPost(`, no `CGWarpMouseCursorPosition`, no IOHID symbol; the only post is
    `CGEventPostToPid`.
 4. The editor-write ladder refuses a pending write without a `format == "text"` continuation and

@@ -175,8 +175,8 @@ prompt. No event leaves the machine.
    `rec08_private_browsing_and_surfaces`). Acceptance: field set; disposition order; own-pid exact;
    private browsing fail-closed; no ordinal case map fabricated.
 6. `RT80` — Redaction and secure input. Trace `RFR-10` (`rec09_redactor_rules`,
-   `rec10_secure_input_payload`). Acceptance: fixture-only patterns/token; secure payload never
-   plaintext; stops at B-8 rather than guessing.
+   `rec10_secure_input_payload`). Acceptance: fixture-only patterns/token from the 2026-12-14 RD-17
+   fixtures; secure payload never plaintext; B-8 is resolved (RD-17) and no fallback redactor ships.
 7. `RT81` — Recording storage. Trace `RFR-10` (`rec12_jsonl_store`,
    `rec13_storage_root_anton_cu`). Acceptance: append returns the byte offset; partial tail
    truncates; `session.json` temp-and-rename; no path escapes the root; basenames unchanged.
@@ -212,20 +212,21 @@ is fixed.
 
 **Epic exit.** `rec01`–`rec18` and `mcp05` green in the default gate (`rec15_hud_controls` and the
 route snapshot `ui06_recording_hud_route` in `swift test`, the rest in nextest); `U-37`–`U-42`
-closed by the `RT77`–`RT80` fixtures or the epic blocked by B-8; consent refusal from a tool-tier
-peer green; the privacy fixtures prove disposition, private browsing, redaction and secure input
-before any row flips; the 1800 s limit fires once on an injected clock; a second start is refused;
+closed by their `RT77`–`RT80` fixtures and gate tests (privacy fixtures captured 2026-12-14; B-8
+resolved by RD-17); consent refusal from a tool-tier peer green; the privacy fixtures prove
+disposition, private browsing, redaction and secure input before any row flips; the 1800 s limit
+fires once on an injected clock; a second start is refused;
 an interrupted session is marked interrupted; the HUD is floating, non-activating and always offers
 Stop and Discard; no upload, telemetry or network call exists in the recording path; `PARITY.md` §8
 `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified`.
 
 **Entry condition.** Phase 4, 5 and 6 Exit gates pass; `RT09`, `RT10`, `RT14`, `RT18`, `RT19`,
-`RT53` are merged; the three `RT03` privacy fixtures are committed and verified; the Accessibility
-and Input Monitoring state is known; the pinned toolchain is installed; `RT07`'s fixture verifier
-passes offline; the source pin is unchanged. App assembly/signing runs only in release.yml build-sign
-(RE9); the merge gate does not call release-macos.sh, so no entry condition depends on `RT87`. If
-`RT03`'s fixtures are absent or a sub-probe failed, stop with `BLOCKING: B-8 ...` before `RT79`. Never
-add a stub release script.
+`RT53` are merged; the three `RT03` privacy fixtures are committed and verified (captured 2026-12-14;
+B-8 resolved by RD-17); the Accessibility and Input Monitoring state is known; the pinned toolchain
+is installed; `RT07`'s fixture verifier passes offline; the source pin is unchanged. App
+assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
+release-macos.sh, so no entry condition depends on `RT87`. If `RT03`'s fixtures are absent or a
+sub-probe failed, stop with `BLOCKING: B-8 ...` before `RT79`. Never add a stub release script.
 
 ---
 
@@ -266,9 +267,11 @@ constraints imply, record the choice and the evidence in the PR body, and update
 contract (`DESIGN.md` §3.2/§6.4/§6.5, `PARITY.md` §8 `target_impl`/`target_tests`) in the same PR.
 An `OPEN:` is never closed by silence and never answered with a guess presented as parity.
 
-**`BLOCKING:` handling.** If B-8, U-37, U-38, U-40, B-10 or the licence header blocks you, stop the
+**`BLOCKING:` handling.** If U-37, U-38, U-40, B-10 or the licence header blocks you, stop the
 epic, leave the branch green at the last completed task, and report the exact line from the sheet
-§12. Never stub, never defer, never ship a fallback redactor or an ordinal case map.
+§12. B-8 is resolved by RD-17 and the three privacy fixtures were captured 2026-12-14; their rows
+flip only on green tests. Never stub, never defer, never ship a fallback redactor or an ordinal case
+map.
 
 **Scope guards.** Touch only `cu-core::record`, `cu-service::recording`, the four recording ops in
 `cu-service::admin`, the recording tools inside `cu-service::mcp`, the `cu-macos` FFI surface the
@@ -475,8 +478,9 @@ grep -n 'Rec/\*\*Total\*\*' docs/PARITY.md
 ```
 
 The last command is read-only evidence for the reviewer: the `Rec/**Total**` line must read
-`0 mismatch · 0 unverified` before the phase Exit is claimed. If B-8 is open, the epic stops at the
-last green commit and the Exit is not claimed.
+`0 mismatch · 0 unverified` before the phase Exit is claimed. B-8 is resolved by RD-17 (fixtures
+captured 2026-12-14); a missing required fixture stops the epic at the last green commit and the Exit
+is not claimed.
 
 ---
 
@@ -487,8 +491,8 @@ last green commit and the Exit is not claimed.
 - Every parity row `RE8` owns reads `match` or `fixed` with its green test: `PARITY.md` §8's 18
   rows, plus §2 `MCP/recording`. A `match` row cites its fixture; a `fixed` row cites its
   divergence, and a fixture only where `PARITY.md` records one. The six previously `unverified`
-  rows (`U-37`–`U-42`) are closed by their fixtures or the epic is blocked by B-8 — an `unverified`
-  row at the Exit means the Exit is not claimed.
+  rows (`U-37`–`U-42`) are closed by their fixtures and gate tests (privacy fixtures captured
+  2026-12-14; B-8 resolved by RD-17) — an `unverified` row at the Exit means the Exit is not claimed.
 - Coverage is ≥90% line and ≥90% branch with non-zero raw counts and `src/main.rs` the only
   exclusion; the Swift HUD passes `rec15_hud_controls`, the `ui06_recording_hud_route` snapshot and
   the 3,000-line gate.
@@ -499,8 +503,8 @@ last green commit and the Exit is not claimed.
 - `fixtures/kimicu-0.7.10/recording/` holds the six fixtures, each in `manifest.json` with SHA-256,
   `kind`, capture command, source-side assertion and row; the offline verifier passes.
 - No `BLOCKING:` remains and no `todo!()`, `unimplemented!()`, `#[ignore]` or deferral marker
-  exists. If B-8 is still open, the epic stops at the last green commit and the Definition of done
-  is **not** met.
+  exists. B-8 is resolved by RD-17 (fixtures captured 2026-12-14); if a required fixture is missing,
+  the epic stops at the last green commit and the Definition of done is **not** met.
 
 ---
 

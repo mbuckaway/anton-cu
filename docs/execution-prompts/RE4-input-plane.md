@@ -73,7 +73,7 @@ the subset and change process are `docs/PROJECTPLAN.md` §2.3.
 8. `docs/PARITY.md` — §Oracle pin, §Fidelity classes (input event traces are `semantic` with declared
    tolerances; exact strings are `bytes`), §4 (result envelope: `res01`, `res02`, `res06`, `res07`),
    §7 Input semantics (all 24 rows — the contract you must reproduce), §Divergences D-19/D-20,
-   §Unverified register (`U-17` retired, `U-18`, `U-29`–`U-36`, `U-50`), §Blocking B-5, §Capture and
+   §Unverified register (`U-17` retired, `U-18`, `U-29`–`U-36`, `U-50`), §Blocking (B-5 resolved by RD-19/D-22), §Capture and
    promotion (the five-step flip rule).
 9. `docs/CI-AND-RELEASE.md` — §1 (invariants), §2.1 (runner labels and O-13's TCC lane), §2.2
    (toolchain pins), §3.1 (`ci.yml` jobs and the `Gate success` aggregator), §4.1–§4.5 (the ordered
@@ -234,7 +234,8 @@ acceptance below as the means of proof.
     (`U-50`) and a mismatch is a finding, not a guess.
 
 **Epic exit.** `in01`–`in17` and `in20`–`in24` are green in the default gate (22 rows); `in19` is
-green from RT25; `in18`/U-34 is release-gated and closes in RT97, exactly as the Phase 4 Exit records.
+green from RT25; `in18` is `fixed` by D-22/RD-19 and U-34 is retired (RT97 implements the
+release-gated tap).
 `U-29`–`U-33`, `U-36` and `U-50` are closed by the seven fixtures; the static scan shows no
 `CGEventPost(`, no cursor warp and no IOHID; the editor ladder, `drag_paths` and context-menu exit
 conditions hold; coverage is ≥90/90 with non-zero counts; no `BLOCKING:` and no `todo!()` remain.
@@ -451,7 +452,7 @@ release-macos.sh, so no gate step depends on RT87.
   claimed. No row is `mismatch` or `unverified` within the epic's ownership.
 - `U-29`, `U-30`, `U-31`, `U-32`, `U-33`, `U-36` and `U-50` are closed by their named fixtures, each
   hashed in `fixtures/kimicu-0.7.10/manifest.json` and each cited by its test. `U-35` is green from
-  RT25; `U-34` remains RT97's.
+  RT25; `U-34` is retired (D-22/RD-19).
 - Coverage is ≥90% line **and** ≥90% branch with non-zero raw counts; no exclusion beyond
   `src/main.rs`; no `#[ignore]`, filter, feature gate or vacuous assertion.
 - The full gate is green, including the static scan (no `CGEventPost(`, no IOHID, no
