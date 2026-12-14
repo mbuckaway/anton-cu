@@ -13,6 +13,7 @@ pub mod paths;
 pub mod platform;
 #[cfg(any(test, feature = "test-platform"))]
 pub mod test_platform;
+pub mod uds;
 
 #[cfg(test)]
 mod tests;

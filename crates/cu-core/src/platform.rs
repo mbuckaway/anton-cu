@@ -7,6 +7,8 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 /// Identify an application by bundle identifier.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppId(String);
@@ -154,6 +156,52 @@ pub trait SecurityAndInstallation {
     ///
     /// Return [`PlatformError`] when the peer is not verified.
     fn verify_peer(&self, token: &[u8; 32]) -> Result<PeerIdentity, PlatformError>;
+}
+
+/// Describe one application in the `list_apps` result.
+///
+/// `pid` 0 marks an installed app that is not running. The wire keys are
+/// snake_case and explicit, because the result crosses the socket (RD-5A).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppEntry {
+    /// The localized application name.
+    pub name: String,
+    /// The bundle identifier.
+    #[serde(rename = "bundle_id")]
+    pub bundle_id: String,
+    /// The process id, or 0 when the app is not running.
+    pub pid: i32,
+    /// Whether the app is running.
+    pub is_running: bool,
+}
+
+impl AppEntry {
+    /// Build an entry from a name, a bundle id and a process id.
+    ///
+    /// A non-zero pid sets `is_running`.
+    #[must_use]
+    pub fn new(name: impl Into<String>, bundle_id: impl Into<String>, pid: i32) -> Self {
+        Self {
+            name: name.into(),
+            bundle_id: bundle_id.into(),
+            pid,
+            is_running: pid > 0,
+        }
+    }
+}
+
+/// List the applications that a tool can target.
+///
+/// The trait is the platform seam for `list_apps`: `cu-macos` implements it
+/// with AppKit, and a unit test replaces it with a `mockall` mock.
+#[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
+pub trait AppLister {
+    /// Return the applications, filtered to running ones when `running_only`.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the platform cannot list applications.
+    fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
 }
 
 #[cfg(test)]

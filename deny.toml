@@ -22,6 +22,13 @@ ignore = true
 multiple-versions = "deny"
 wildcards = "deny"
 
+# Two syn majors arrive through transitive proc-macro crates and no direct
+# dependency can unify them. Skip the older pin, not the newer one.
+[[bans.skip]]
+name = "syn"
+version = "=2.0.119"
+reason = "mockall_derive 0.15.0 pins syn 2; serde_derive 1.0.230 pins syn 3"
+
 deny = [
     # Async runtimes. The service uses blocking threads (DESIGN.md §3.4).
     { name = "tokio" },

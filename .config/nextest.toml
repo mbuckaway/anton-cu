@@ -7,3 +7,9 @@
 
 [profile.unit]
 default-filter = "kind(lib) | kind(bin) | kind(proc-macro)"
+
+[profile.functional]
+default-filter = "kind(test) & binary(=functional)"
+
+[profile.integration]
+default-filter = "kind(test) & binary(=integration)"

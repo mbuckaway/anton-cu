@@ -4,6 +4,8 @@
 
 use std::fmt;
 
+use crate::server::ServerError;
+
 /// Name one command verb of the `anton-cu` binary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verb {
@@ -72,12 +74,49 @@ where
 
 /// Run one command verb.
 ///
+/// The `serve` value starts the service. The `mcp` and `update` handlers land
+/// in a later epic.
+///
 /// # Errors
 ///
-/// Return [`VerbError::Unimplemented`] for every verb until its handler lands.
-pub fn run(verb: Verb) -> Result<(), VerbError> {
-    Err(VerbError::Unimplemented(verb))
+/// Return [`RunError::Verb`] for a missing or unknown verb and for an
+/// unimplemented one, and [`RunError::Server`] when the service fails.
+pub fn run<I>(args: I, serve: impl FnOnce() -> Result<(), ServerError>) -> Result<(), RunError>
+where
+    I: IntoIterator<Item = String>,
+{
+    let verb = parse(args)?;
+    match verb {
+        Verb::Service => serve().map_err(RunError::Server),
+        Verb::Mcp | Verb::Update => Err(RunError::Verb(VerbError::Unimplemented(verb))),
+    }
 }
+
+/// A typed command failure.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RunError {
+    /// The command line or the verb handler failed.
+    Verb(VerbError),
+    /// The service failed.
+    Server(ServerError),
+}
+
+impl From<VerbError> for RunError {
+    fn from(error: VerbError) -> Self {
+        Self::Verb(error)
+    }
+}
+
+impl fmt::Display for RunError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Verb(error) => write!(formatter, "{error}"),
+            Self::Server(error) => write!(formatter, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for RunError {}
 
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! Unit tests for the connection read accumulator and the send budget.
+
+use std::cell::{Cell, RefCell};
+use std::io::{self, Cursor};
+
+use super::{
+    ConnError, Connection, EAGAIN_RETRIES, ReadEvent, STALL_LINE, SendError, write_frame_with,
+};
+use crate::uds::frame::{FrameCodec, FrameError, HEADER_LEN, MAX_BODY};
+
+fn body() -> Vec<u8> {
+    br#"{"type":"hello"}"#.to_vec()
+}
+
+fn frame() -> Result<Vec<u8>, FrameError> {
+    FrameCodec::encode(&body())
+}
+
+#[test]
+fn test_conn_read_partial_header_returns_pending() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(vec![1_u8, 0_u8]));
+
+    // Act
+    let event = connection.read_available()?;
+
+    // Assert
+    assert_eq!(event, ReadEvent::Pending);
+    assert_eq!(connection.accumulator().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn test_conn_read_partial_body_returns_pending() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(vec![5_u8, 0_u8, 0_u8, 0_u8, 0xAA, 0xBB]));
+
+    // Act
+    let event = connection.read_available()?;
+
+    // Assert
+    assert_eq!(event, ReadEvent::Pending);
+    assert_eq!(connection.accumulator().len(), 6);
+    Ok(())
+}
+
+#[test]
+fn test_conn_read_complete_frame_returns_body() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(frame()?));
+
+    // Act
+    let event = connection.read_available()?;
+
+    // Assert
+    assert_eq!(event, ReadEvent::Frame(body()));
+    assert_eq!(connection.accumulator().len(), 0);
+    Ok(())
+}
+
+#[test]
+fn test_conn_read_complete_frame_keeps_trailing_bytes() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut bytes = frame()?;
+    bytes.extend_from_slice(&[0xAA, 0xBB]);
+    let mut connection = Connection::new(Cursor::new(bytes));
+
+    // Act
+    let event = connection.read_available()?;
+
+    // Assert
+    assert_eq!(event, ReadEvent::Frame(body()));
+    assert_eq!(connection.accumulator(), &[0xAA, 0xBB]);
+    Ok(())
+}
+
+#[test]
+fn test_conn_read_eof_returns_closed() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::new()));
+
+    // Act
+    let result = connection.read_available();
+
+    // Assert
+    assert_eq!(result, Err(ConnError::Closed));
+}
+
+#[test]
+fn test_conn_read_declared_over_cap_returns_frame_error() {
+    // Arrange
+    let declared = u32::try_from(MAX_BODY + 1).unwrap_or(u32::MAX);
+    let mut connection = Connection::new(Cursor::new(declared.to_le_bytes().to_vec()));
+
+    // Act
+    let result = connection.read_available();
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ConnError::Frame(FrameError::BodyTooLarge { declared }))
+    );
+}
+
+#[test]
+fn test_conn_read_zero_body_returns_frame_error() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(vec![0_u8; HEADER_LEN]));
+
+    // Act
+    let result = connection.read_available();
+
+    // Assert
+    assert_eq!(result, Err(ConnError::Frame(FrameError::EmptyBody)));
+}
+
+#[test]
+fn test_conn_read_frame_returns_the_body() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(frame()?));
+
+    // Act
+    let received = connection.read_frame()?;
+
+    // Assert
+    assert_eq!(received, body());
+    Ok(())
+}
+
+#[test]
+fn test_conn_send_writes_length_prefixed_frame() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::new()));
+
+    // Act
+    let result = connection.send(&body());
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(connection.io_mut().get_ref(), &FrameCodec::encode(&body())?);
+    Ok(())
+}
+
+#[test]
+fn test_conn_send_stalled_returns_stalled_after_200_sleeps() {
+    // Arrange
+    let sleeps = Cell::new(0_usize);
+
+    // Act
+    let result = write_frame_with(
+        |_| Err(io::Error::from(io::ErrorKind::WouldBlock)),
+        || sleeps.set(sleeps.get().saturating_add(1)),
+        &body(),
+    );
+
+    // Assert
+    assert_eq!(result, Err(SendError::Stalled));
+    assert_eq!(sleeps.get(), 200);
+    assert_eq!(EAGAIN_RETRIES, 200);
+}
+
+#[test]
+fn test_conn_send_recovers_after_two_eagain_sleeps() {
+    // Arrange
+    let attempts = Cell::new(0_usize);
+    let sleeps = Cell::new(0_usize);
+
+    // Act
+    let result = write_frame_with(
+        |bytes| match attempts.get() {
+            0 | 1 => {
+                attempts.set(attempts.get().saturating_add(1));
+                Err(io::Error::from(io::ErrorKind::WouldBlock))
+            }
+            _ => {
+                attempts.set(attempts.get().saturating_add(1));
+                Ok(bytes.len())
+            }
+        },
+        || sleeps.set(sleeps.get().saturating_add(1)),
+        &body(),
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(sleeps.get(), 2);
+    assert_eq!(attempts.get(), 3);
+}
+
+#[test]
+fn test_conn_send_zero_write_returns_closed() {
+    // Arrange
+    let sleeps = Cell::new(0_usize);
+
+    // Act
+    let result = write_frame_with(|_| Ok(0), || sleeps.set(1), &body());
+
+    // Assert
+    assert_eq!(result, Err(SendError::Closed));
+    assert_eq!(sleeps.get(), 0);
+}
+
+#[test]
+fn test_conn_send_other_error_returns_io_error() {
+    // Arrange
+    let expected = SendError::Io(io::ErrorKind::BrokenPipe);
+
+    // Act
+    let result = write_frame_with(
+        |_| Err(io::Error::from(io::ErrorKind::BrokenPipe)),
+        || {},
+        &body(),
+    );
+
+    // Assert
+    assert_eq!(result, Err(expected));
+}
+
+#[test]
+fn test_conn_send_partial_writes_complete_frame() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let written = RefCell::new(Vec::new());
+
+    // Act
+    let result = write_frame_with(
+        |bytes| {
+            let take = bytes.len().min(3);
+            let chunk = bytes.get(..take).unwrap_or(&[]);
+            written.borrow_mut().extend_from_slice(chunk);
+            Ok(take)
+        },
+        || {},
+        &body(),
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(*written.borrow(), FrameCodec::encode(&body())?);
+    Ok(())
+}
+
+#[test]
+fn test_conn_send_empty_body_returns_frame_error() {
+    // Act
+    let result = write_frame_with(|_| Ok(0), || {}, &[]);
+
+    // Assert
+    assert_eq!(result, Err(SendError::Frame(FrameError::EmptyBody)));
+}
+
+#[test]
+fn test_conn_stall_line_is_exact() {
+    // Arrange
+    let expected = "anton-cu runtime: dropping stalled client (send blocked >2s)\n";
+
+    // Act
+    let line = STALL_LINE;
+
+    // Assert
+    assert_eq!(line, expected);
+    assert_eq!(line.len(), 61);
+}
+
+#[test]
+fn test_conn_error_display_returns_each_message() {
+    assert_eq!(ConnError::Closed.to_string(), "the connection closed");
+    assert_eq!(
+        ConnError::Io(io::ErrorKind::BrokenPipe).to_string(),
+        "the connection read failed: BrokenPipe"
+    );
+    assert_eq!(
+        ConnError::Frame(FrameError::EmptyBody).to_string(),
+        "the connection frame failed: the declared body length is zero"
+    );
+}
+
+#[test]
+fn test_conn_send_error_display_returns_each_message() {
+    assert_eq!(
+        SendError::Stalled.to_string(),
+        "the send blocked for more than two seconds"
+    );
+    assert_eq!(
+        SendError::Closed.to_string(),
+        "the connection closed while sending"
+    );
+    assert_eq!(
+        SendError::Io(io::ErrorKind::BrokenPipe).to_string(),
+        "the connection write failed: BrokenPipe"
+    );
+    assert_eq!(
+        SendError::Frame(FrameError::EmptyBody).to_string(),
+        "the connection could not encode the frame: the declared body length is zero"
+    );
+}
+
+/// A reader that fails every read with one error kind.
+struct FailingReader {
+    kind: io::ErrorKind,
+}
+
+impl io::Read for FailingReader {
+    fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::from(self.kind))
+    }
+}
+
+#[test]
+fn test_conn_read_would_block_returns_pending() {
+    // Arrange
+    let mut connection = Connection::new(FailingReader {
+        kind: io::ErrorKind::WouldBlock,
+    });
+
+    // Act
+    let result = connection.read_available();
+
+    // Assert
+    assert_eq!(result, Ok(ReadEvent::Pending));
+    assert_eq!(connection.accumulator().len(), 0);
+}
+
+#[test]
+fn test_conn_read_error_returns_its_io_kind() {
+    // Arrange
+    let mut connection = Connection::new(FailingReader {
+        kind: io::ErrorKind::BrokenPipe,
+    });
+
+    // Act
+    let result = connection.read_available();
+
+    // Assert
+    assert_eq!(result, Err(ConnError::Io(io::ErrorKind::BrokenPipe)));
+}
+
+#[test]
+fn test_conn_read_frame_partial_then_eof_returns_closed() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(vec![1_u8, 0_u8]));
+
+    // Act
+    let result = connection.read_frame();
+
+    // Assert
+    assert_eq!(result, Err(ConnError::Closed));
+}

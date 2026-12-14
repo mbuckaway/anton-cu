@@ -22,6 +22,10 @@ publish = false
 serde = "=1.0.230"
 serde_json = "=1.0.157"
 mockall = "=0.15.0"     # dev-dependency only; the sole test-double library
-objc2 = "=0.6.5"
 objc2-foundation = "=0.3.2"
 objc2-app-kit = "=0.3.2"
+# RT14: session, observation and token identifiers. 1.24.0 is the newest
+# release whose rust-version (1.85) matches the workspace `rust-version`.
+uuid = "=1.24.0"
+# Test-only isolated directories.
+tempfile = "=3.27.0"

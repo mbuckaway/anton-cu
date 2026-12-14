@@ -17,6 +17,11 @@ test-platform = ["dep:mockall"]
 
 [dependencies]
 mockall = { workspace = true, optional = true }
+# RT11: the wire codec. Both pins come from `[workspace.dependencies]`.
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+# RT14: session, observation and runtime token identifiers.
+uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
 mockall = { workspace = true }

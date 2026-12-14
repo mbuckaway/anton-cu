@@ -2,7 +2,11 @@
 
 //! Unit tests for the command verb parser.
 
-use super::{Verb, VerbError, parse, run};
+use std::cell::Cell;
+use std::io;
+
+use super::{RunError, Verb, VerbError, parse, run};
+use crate::server::ServerError;
 
 #[test]
 fn test_parse_service_returns_service() {
@@ -41,23 +45,69 @@ fn test_parse_extra_arguments_return_first_verb() {
 }
 
 #[test]
-fn test_run_service_returns_unimplemented() {
-    assert_eq!(
-        run(Verb::Service),
-        Err(VerbError::Unimplemented(Verb::Service))
-    );
+fn test_run_service_invokes_the_server() {
+    // Arrange
+    let calls = Cell::new(0_usize);
+
+    // Act
+    let result = run(["service".to_owned()], || {
+        calls.set(calls.get().saturating_add(1));
+        Ok(())
+    });
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn test_run_service_returns_server_error() {
+    // Arrange
+    let expected = RunError::Server(ServerError::Io(io::ErrorKind::PermissionDenied));
+
+    // Act
+    let result = run(["service".to_owned()], || {
+        Err(ServerError::Io(io::ErrorKind::PermissionDenied))
+    });
+
+    // Assert
+    assert_eq!(result, Err(expected));
+}
+
+#[test]
+fn test_run_missing_returns_verb_error() {
+    // Act
+    let result = run(std::iter::empty::<String>(), || Ok(()));
+
+    // Assert
+    assert_eq!(result, Err(RunError::Verb(VerbError::Missing)));
 }
 
 #[test]
 fn test_run_mcp_returns_unimplemented() {
-    assert_eq!(run(Verb::Mcp), Err(VerbError::Unimplemented(Verb::Mcp)));
+    assert_eq!(
+        run(["mcp".to_owned()], || Ok(())),
+        Err(RunError::Verb(VerbError::Unimplemented(Verb::Mcp)))
+    );
 }
 
 #[test]
 fn test_run_update_returns_unimplemented() {
     assert_eq!(
-        run(Verb::Update),
-        Err(VerbError::Unimplemented(Verb::Update))
+        run(["update".to_owned()], || Ok(())),
+        Err(RunError::Verb(VerbError::Unimplemented(Verb::Update)))
+    );
+}
+
+#[test]
+fn test_run_error_display_returns_each_message() {
+    assert_eq!(
+        RunError::Verb(VerbError::Missing).to_string(),
+        "missing command verb; use service, mcp or update"
+    );
+    assert_eq!(
+        RunError::Server(ServerError::Io(io::ErrorKind::PermissionDenied)).to_string(),
+        "a server socket operation failed: PermissionDenied"
     );
 }
 
