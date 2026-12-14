@@ -1,0 +1,25 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-13",
+  "state_root": "~/Library/Application Support/KimiCU/",
+  "files": {
+    "update-state.json": {
+      "present": false,
+      "size": null
+    },
+    "auto-upgrade-status.json": {
+      "present": false,
+      "size": null
+    },
+    "pending-upgrade.txt": {
+      "present": false,
+      "size": null
+    },
+    "manual-upgrade-v2.lock": {
+      "present": false,
+      "size": null
+    }
+  },
+  "observed": "no update state file exists on this host; the 0.7.10 app has not run its updater, so the schema stays unobserved",
+  "open": "U-48"
+}

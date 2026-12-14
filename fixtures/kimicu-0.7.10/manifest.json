@@ -4,7 +4,7 @@
     "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
     "runtime_version": "0.7.10",
     "artifacts": {
-      "kimicu-uds-protocol.json": "728d83cad09c1196ce2a227ae74758e9b1eee665b3b5c90f8c1a86664037887d",
+      "kimicu-uds-protocol.json": "36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9",
       "tool-dispatch-table.json": "132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3",
       "tool-schemas.json": "790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685",
       "key-functions.txt": "b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183"
@@ -12,12 +12,148 @@
   },
   "fixtures": [
     {
+      "path": "ax/depth-bound.json",
+      "sha256": "757abc79e6bf5412ab7750e336c0ae29406c80caf5fee861e488a4632f9a0b7d",
+      "kind": "static",
+      "capture": "historical 0.7.6 re-disassembly of AXTree.dump",
+      "asserts": "cmp x8,#0x3f -> max depth 63",
+      "row": "ax02"
+    },
+    {
+      "path": "ax/snapshot-payload-layout.json",
+      "sha256": "b28d05ee7847cd6a11f942fa3fe7b7f3d05aa202cc6b52a1fedc3ad01f98a19a",
+      "kind": "static",
+      "capture": "historical 0.7.6 re-disassembly of the snapshot struct",
+      "asserts": "page lease at +0xa0; NodeAttrs 0xa0 bytes",
+      "row": "ax12"
+    },
+    {
+      "path": "input/debug-tap-availability.json",
+      "sha256": "848f6c003d9d014d59f3be47f09ee4cbfe6694b683baf0659801e1160a9c8315",
+      "kind": "static",
+      "capture": "0.7.10 tools/list + historical decompilation",
+      "asserts": "debug_tap listed; no release guard observed (B-5)",
+      "row": "in18"
+    },
+    {
+      "path": "mcp/observation-state-bound.json",
+      "sha256": "224028ba64bdf36fd25fa358019a253def4687f56eec5b7bde20b64b47f9b6bb",
+      "kind": "static",
+      "capture": "0.7.10 tools/list + decompilation search",
+      "asserts": "no observation-state bound recovered (B-1)",
+      "row": "U-11"
+    },
+    {
+      "path": "recording/disposition-map.json",
+      "sha256": "b756ad0eee41d298ae1ea0b9c57b3cc595365d9b25802cedc76e487576e31c2e",
+      "kind": "static",
+      "capture": "historical 0.7.6 decompilation of RecordFilter.disposition",
+      "asserts": "pid keep 0x43, default drop 0x80; full map unrecovered (B-8)",
+      "row": "rec07"
+    },
+    {
+      "path": "recording/redactor.json",
+      "sha256": "c84eb352238c343e8f7ccd8dab88d455e37eff3d72b9ef2a96ec0e9c2a72b7b2",
+      "kind": "static",
+      "capture": "not recovered",
+      "asserts": "redactor rules unrecovered (B-8)",
+      "row": "rec09"
+    },
+    {
+      "path": "recording/secure-input.json",
+      "sha256": "6160b3829b466e9a4dcd56c926a3c909fd771634496a1e399e53b75df7fb2ffd",
+      "kind": "static",
+      "capture": "not recovered",
+      "asserts": "secure-input handling unrecovered (B-8)",
+      "row": "rec10"
+    },
+    {
+      "path": "uds/approval-policy.json",
+      "sha256": "43a999b15dcb568eae21172d8623e8e054c8e6dfa144d42c1a17460b28f72101",
+      "kind": "runtime",
+      "capture": "hello + invoke list_apps without an approval token",
+      "asserts": "requires_approval_token false; list_apps admitted",
+      "row": "uds25"
+    },
+    {
+      "path": "uds/body-cap-close-no-reply.json",
+      "sha256": "f996f097fa9433e37876f444a7dda1416f0df92751389bca6ce3063177fef4bc",
+      "kind": "runtime",
+      "capture": "send a 4-byte length of 0x800001 and read",
+      "asserts": "connection closes with zero reply bytes",
+      "row": "uds03"
+    },
+    {
       "path": "uds/hello-0.7.10.json",
       "sha256": "86f346f0a74ce3ce8d2a4077dc06246df6896393eac5ef507753fa6b02ad32f2",
       "kind": "runtime",
-      "capture": "read-only UDS hello probe + kimi-cu mcp tools/list (scripts/fixtures-verify.sh pins the hash)",
-      "asserts": "hello.ok==true; runtime_version 0.7.10; 21 methods; 14 capabilities; 21 schemas match the embedded catalog",
+      "capture": "read-only UDS hello probe + kimi-cu mcp tools/list",
+      "asserts": "hello.ok; runtime_version 0.7.10; 21 methods; 14 capabilities; 21 schemas match the embedded catalog",
       "row": "uds12"
+    },
+    {
+      "path": "uds/hello-token-compare.json",
+      "sha256": "9653f06eff68bd7a72826169e0b64f4fbec2351a4e38cdbab935b796b255aca4",
+      "kind": "static",
+      "capture": "historical 0.7.6 decompilation + live bad-token hello",
+      "asserts": "wrong token refused and connection closed; secureEqual is constant-time",
+      "row": "uds10"
+    },
+    {
+      "path": "uds/id-type-preservation.json",
+      "sha256": "e6ccb5e03180e9dcfb8ca3b1eaf415e47cd90b5532f370c5f03ed018e365dd03",
+      "kind": "runtime",
+      "capture": "invoke list_apps with numeric id 42 and no deadline_ms",
+      "asserts": "reply id is the JSON number 42, not a string",
+      "row": "uds20"
+    },
+    {
+      "path": "uds/invoke-deadline-default.json",
+      "sha256": "2f4dc85e304550bee58226d0311cdaa9d3d11c41e90317301284721f3dc44867",
+      "kind": "runtime",
+      "capture": "invoke list_apps with deadline_ms absent and with 1000",
+      "asserts": "absent deadline is accepted (no invalid_request); default value not observable",
+      "row": "uds16"
+    },
+    {
+      "path": "uds/peer-policy-seccode-errors.json",
+      "sha256": "e506f90841aaed45825a47fa15e6da90b09e0074e3c4f9fc11b74267fbbd9b52",
+      "kind": "runtime",
+      "capture": "unsigned same-user hello probe",
+      "asserts": "unsigned same-user peer admitted; SecCode mapping unrecovered",
+      "row": "uds21, uds23"
+    },
+    {
+      "path": "uds/response-too-large.json",
+      "sha256": "b50d6d34ef551ddd311e07c361b17a7712aa5e3b710d7eca8455f96a815ad34a",
+      "kind": "static",
+      "capture": "historical 0.7.6 decompilation of the over-limit fallback",
+      "asserts": "response_too_large + 229-byte error text",
+      "row": "uds06"
+    },
+    {
+      "path": "uds/runtime-token-provenance.json",
+      "sha256": "822353c0e54c4b7fde960dc7078bc26ce4af75384e8ff087e23a423f493e5ad8",
+      "kind": "runtime",
+      "capture": "read runtime.token and send it verbatim in hello",
+      "asserts": "file contents authenticate a same-user client; 36-byte UUID; mode 0600",
+      "row": "uds11"
+    },
+    {
+      "path": "uds/send-eagain-budget.json",
+      "sha256": "ec22b34af806bbb1e110c3213789709e1fdbb489da67f7a20b89345547911a8e",
+      "kind": "static",
+      "capture": "historical 0.7.6 decompilation of the send path",
+      "asserts": "EAGAIN at 10 ms x 200 sleeps, then drop",
+      "row": "uds05"
+    },
+    {
+      "path": "update/state-schemas.json",
+      "sha256": "e95db5d4d7e52bfba50043d50393f7794ebf54edd54b3d768f8c10d1fd8d9d0f",
+      "kind": "runtime",
+      "capture": "stat the update state files under the app state root",
+      "asserts": "no state file exists on this host (U-48)",
+      "row": "up04"
     }
   ]
 }

@@ -1,0 +1,14 @@
+{
+  "kind": "static",
+  "captured": "2026-12-13",
+  "source": "0.7.6 decompilation retained as historical evidence; not re-derived from 0.7.10",
+  "observed": {
+    "function": "AXTree.dump",
+    "depth_start": 0,
+    "compare": "cmp x8, #0x3f",
+    "max_depth": 63,
+    "note_reference": "docs/re/notes/ax-build-nodes.md:216,243,301"
+  },
+  "decision": "RD-5 selects depth 63 for the target",
+  "asserts": "the traversal cap is 63, not 64"
+}

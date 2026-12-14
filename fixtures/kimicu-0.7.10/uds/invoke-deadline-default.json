@@ -1,0 +1,54 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-13",
+  "cases": [
+    {
+      "deadline_ms": "absent",
+      "reply": {
+        "value": {
+          "stage": "queue",
+          "ax_ms": 0,
+          "permission_ms": 0,
+          "error": "Computer app access is off. Enable it in the Kimi Computer Use menu to continue.",
+          "capture_ms": 0,
+          "queue_ms": 0,
+          "ok": false,
+          "error_code": "feature_disabled"
+        },
+        "request_id": "req-num",
+        "id": 42,
+        "session_id": "c4a28568-73bf-409b-8db4-c0228a2d0f95",
+        "error": "Computer app access is off. Enable it in the Kimi Computer Use menu to continue.",
+        "attachments": [],
+        "ok": false,
+        "error_code": "feature_disabled"
+      },
+      "observation": "accepted and dispatched; reply carries the typed feature_disabled refusal because Computer app access is off"
+    },
+    {
+      "deadline_ms": 1000,
+      "reply": {
+        "id": "str-2",
+        "attachments": [],
+        "session_id": "60ec2b4c-dcb2-4cbd-9c25-7ea4d905a5b6",
+        "error": "Computer app access is off. Enable it in the Kimi Computer Use menu to continue.",
+        "ok": false,
+        "error_code": "feature_disabled",
+        "request_id": "req-str",
+        "value": {
+          "queue_ms": 0,
+          "error": "Computer app access is off. Enable it in the Kimi Computer Use menu to continue.",
+          "capture_ms": 0,
+          "ax_ms": 0,
+          "permission_ms": 0,
+          "ok": false,
+          "stage": "queue",
+          "error_code": "feature_disabled"
+        }
+      },
+      "observation": "accepted and dispatched"
+    }
+  ],
+  "asserts": "absent deadline_ms is accepted (no invalid_request); the 180 s default is not observable while the tool refuses before doing work",
+  "open": "U-05 remains unverified for the default value"
+}

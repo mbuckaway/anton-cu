@@ -1,0 +1,12 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-13",
+  "observed": {
+    "token_file": "~/Library/Application Support/KimiCU/runtime.token",
+    "length": 36,
+    "shape": "UUID (8-4-4-4-12)",
+    "mode": "0o600"
+  },
+  "result": "hello succeeded when the client sent the file contents verbatim as the `token` field; no derivation was needed.",
+  "asserts": "token file contents used verbatim authenticate a same-user client"
+}

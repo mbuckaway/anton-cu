@@ -1,0 +1,11 @@
+{
+  "kind": "static",
+  "captured": "2026-12-13",
+  "observed": {
+    "tool_listed": true,
+    "runtime_guard": "none observed in 0.7.6 decompilation",
+    "note_reference": "docs/re/notes/debug-tap.md:20-171; Gap 28"
+  },
+  "decision_path": "B-5: target release-disables the tap behind the debug-tap feature; RD still owed by RT97/RT98",
+  "asserts": "debug_tap is present in the 0.7.10 tool list; release gating is a target decision, not a source fact"
+}

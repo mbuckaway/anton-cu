@@ -1,0 +1,12 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-13",
+  "request": {
+    "declared_body_length": 8388609
+  },
+  "observed": {
+    "reply_bytes": 0,
+    "connection_closed": true
+  },
+  "asserts": "a declared body length above 8 MiB closes with no error frame"
+}

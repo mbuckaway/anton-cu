@@ -1,0 +1,19 @@
+{
+  "kind": "static",
+  "captured": "2026-12-13",
+  "source": "0.7.6 decompilation retained as historical evidence",
+  "observed": {
+    "pid_path_keep": "0x43",
+    "default_drop": "0x80",
+    "case_values_recorded_by_the_sheet": [
+      "0x00",
+      "0x43",
+      "0x02",
+      "0x01",
+      "0x80"
+    ],
+    "mapping_complete": false,
+    "note_reference": "docs/re/pdg/pdg-recordfilter_disp.c; pdg-recordfilter_pid.c:63"
+  },
+  "blocking": "BLOCKING B-8 — the full numeric→case mapping is unrecovered"
+}

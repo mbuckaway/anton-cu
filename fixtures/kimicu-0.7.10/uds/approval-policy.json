@@ -1,0 +1,17 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-13",
+  "observed": {
+    "requires_approval_token": false,
+    "approval_exempt_tools": [
+      "list_apps",
+      "get_app_state"
+    ],
+    "invoke_without_token": "admitted"
+  },
+  "static": {
+    "exempt_set_source": "artifacts/kimicu-uds-protocol.json approvalExemptTools",
+    "get_window_state_exemption": "unrecovered (U-09)"
+  },
+  "asserts": "requires_approval_token is false and list_apps is admitted without an approval token"
+}

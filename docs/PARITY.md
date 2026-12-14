@@ -63,7 +63,7 @@ never an oracle.
 | Source runtime version | `0.7.10` (`runtime_version` in the `hello` reply) | 2026-12-13 same-user probe; `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json` |
 | Probe platform | macOS, same-user unsigned `python3` client; this Mac mini | `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json`; Gap 8 |
 | Target platform | macOS 14+ (first implementation); Windows/Linux later behind the §1.3 platform traits | `docs/ANTON-CU-DESIGN-AND-FLOW.md:14-16` |
-| Contract snapshot — UDS | `artifacts/kimicu-uds-protocol.json` = `728d83cad09c1196ce2a227ae74758e9b1eee665b3b5c90f8c1a86664037887d` | `shasum -a 256` |
+| Contract snapshot — UDS | `artifacts/kimicu-uds-protocol.json` = `36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9` | `shasum -a 256` |
 | Contract snapshot — dispatch | `artifacts/tool-dispatch-table.json` = `132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3` | `shasum -a 256` |
 | Contract snapshot — schemas | `artifacts/tool-schemas.json` = `790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685` | `shasum -a 256` |
 | Contract snapshot — symbols | `artifacts/key-functions.txt` = `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183` | `shasum -a 256` |
@@ -77,7 +77,7 @@ never an oracle.
 git merge-base --is-ancestor f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD   # must exit 0
 shasum -a 256 artifacts/kimicu-uds-protocol.json artifacts/tool-dispatch-table.json \
               artifacts/tool-schemas.json artifacts/key-functions.txt
-# expected: 728d83ca…87d  132b9dd7…1a3  790f00a6…685  b21bafdc…183
+# expected: 36245e3e…ef9  132b9dd7…1a3  790f00a6…685  b21bafdc…183
 shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu
 # expected: 30185f52…398
 ```

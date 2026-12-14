@@ -1,0 +1,9 @@
+{
+  "kind": "static",
+  "captured": "2026-12-13",
+  "source": "not recovered",
+  "observed": {
+    "secure_input_handling": null
+  },
+  "blocking": "BLOCKING B-8 — secure-input payload handling is unrecovered"
+}

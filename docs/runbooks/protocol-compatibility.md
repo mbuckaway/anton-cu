@@ -191,7 +191,7 @@ The default is **no**: if a change is not on the compatible list, it needs a new
 
 | Artifact | Bytes | SHA-256 | What it freezes |
 |---|---|---|---|
-| `artifacts/kimicu-uds-protocol.json` | 5,945 | `728d83cad09c1196ce2a227ae74758e9b1eee665b3b5c90f8c1a86664037887d` | framing, handshake, capabilities, error codes, method order, observation budgets |
+| `artifacts/kimicu-uds-protocol.json` | 6,013 | `36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9` | framing, handshake, capabilities, error codes, method order, observation budgets |
 | `artifacts/tool-schemas.json` | 45,755 | `790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685` | 21 tool input schemas |
 | `artifacts/tool-dispatch-table.json` | 5,229 | `132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3` | tool tag → name → handler, plus tag 21 = unknown (sentinel `0x15`) |
 | `artifacts/key-functions.txt` | 150,002 | `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183` | recovered symbols/addresses (provenance; unchanged by the re-pin) |

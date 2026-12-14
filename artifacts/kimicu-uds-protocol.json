@@ -193,7 +193,7 @@
     "socket": "~/Library/Application Support/KimiCU/runtime.sock",
     "tokenFile": "~/Library/Application Support/KimiCU/runtime.token",
     "client": "unsigned python3 same-user",
-    "result": "hello ok, invoke list_apps ok",
+    "result": "hello ok; invoke list_apps returned feature_disabled (Computer app access is off) at capture time",
     "requires_approval_token_observed": false,
     "runtime_version": "0.7.10",
     "service_identity": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",

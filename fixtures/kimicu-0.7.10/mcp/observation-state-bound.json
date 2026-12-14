@@ -1,0 +1,10 @@
+{
+  "kind": "static",
+  "captured": "2026-12-13",
+  "observed": {
+    "bound": null,
+    "eviction": null
+  },
+  "note": "the 0.7.10 tools/list exposes no observation-state tracker; no source bound is recovered",
+  "blocking": "BLOCKING B-1 — the MCP observation-state bound/eviction is unrecovered (U-11)"
+}

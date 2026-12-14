@@ -1,0 +1,10 @@
+{
+  "kind": "static",
+  "captured": "2026-12-13",
+  "source": "not recovered",
+  "observed": {
+    "patterns": null,
+    "replacement_token": null
+  },
+  "blocking": "BLOCKING B-8 — redactor rules are unrecovered; RE8 cannot cut over on a guess"
+}
