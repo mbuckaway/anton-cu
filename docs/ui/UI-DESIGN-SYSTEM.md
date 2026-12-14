@@ -275,7 +275,7 @@ where the CSS says 700; body copy is regular.
 | Paragraph | `12px` / 400 | `.callout` | State copy, explanatory text |
 | Dialog body / setup steps | `11.5px` / 400 | `.subheadline` | Multi-line body copy |
 | Row sub / HUD label | `11px` / 400 | `.subheadline` | Secondary line, `text-2` |
-| Section title | `10px` / 750, uppercase, `0.08em` | `.caption.weight(.bold).textCase(.uppercase)` + `.tracking(0.8)` | Section headers; localise the text, not the case |
+| Section title | `10px` / 750, uppercase, `0.08em` | `.caption.weight(.bold).textCase(.uppercase)` + `.tracking(0.8)` | Section headers; uppercase is a style transform on the English copy, never baked into the string value |
 | Badge | `10px` / 650 | `.caption.weight(.semibold)` | 10 pt is the floor; never 9.5 |
 | Tiny / helper | `10.5px` / 400 | `.footnote` | Consent copy, hints, footers |
 | Code / address | `10px` / 400 mono | `.system(.caption, design: .monospaced)` | Code blocks, addresses, MCP config |

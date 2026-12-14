@@ -16,7 +16,7 @@ are frozen in [`../DESIGN.md`](../DESIGN.md) §6–§7 and never vary by platfor
 ## 1. The seam, row by row
 
 The middle column is portable by contract: a shell may implement it, but it may not rename it. The
-right column is this shell's adapter and is replaced, not translated.
+right column is this shell's adapter and is replaced, not rewritten.
 
 | Contract seam | Ports to a Windows/Linux shell | Mac-only in this shell |
 |---|---|---|
@@ -37,7 +37,7 @@ right column is this shell's adapter and is replaced, not translated.
 | Accessibility | Per-control label, value, hint and announcement text; focus order; the "absence is not a pass" rule | `NSAccessibility`, VoiceOver announcements, the six macOS audit types and their allowlists |
 | Display clamping | The rules: anchor on the screen of record, `top = visibleFrame.maxY` with gap 0, 8 px side margin, vertical shrink before scroll, recompute on change | `NSScreen.visibleFrame`, `didChangeScreenParametersNotification`, menu-bar, Dock, notch and Stage Manager geometry |
 | Materials and motion | The semantic roles (glass chrome, opaque content, 120–320 ms timings) and both gates (Reduce Motion, Reduce Transparency) | `.regularMaterial` / `.glassEffect`, `NSVisualEffectView`, and `NSPanel` shadow behaviour |
-| Localisation tooling | The key list, the deck, plural arguments and translator notes | String Catalogs, `xcstringstool`, `.xcloc` and XLIFF export/import |
+| String resources | The English key list, the deck and plural arguments | String Catalogs and `xcstringstool`; `en` is the only localization |
 
 ## 2. Rules that keep it portable
 
@@ -45,7 +45,7 @@ right column is this shell's adapter and is replaced, not translated.
   error code or token name. A different name is a different contract.
 - **Platform differences are data, not branches.** Where the rendered string differs — `⌘Q` vs
   `Ctrl+Q`, `System Settings` vs `Settings`, `menu bar` vs `system tray` — the deck carries a variant
-  key (`.macos` / `.win`); where a concept does not exist, the control is absent, not mistranslated.
+  key (`.macos` / `.win`); where a concept does not exist, the control is absent, not reworded.
 - **The wire is platform-neutral.** snake_case keys, tool names, result keys, error codes, admin op
   names and recorded filenames are frozen (RD-5A); a non-Apple shell maps a returned code to its own
   key and never renames the code.
@@ -86,8 +86,8 @@ the shell must keep.
    arithmetic and the same recompute triggers.
 7. **Materials and motion** — `UI-DESIGN-SYSTEM.md` §2 and §6. Provide an equivalent glass-or-opaque
    chrome and a reduced-motion path; the token durations and the 320 ms ceiling do not change.
-8. **Localisation tooling** — `UI-LOCALISATION.md` §1, §7 and §9. Compile the same key list into the
-   platform's format; the deck stays the source of truth.
+8. **String resources** — `UI-LOCALISATION.md` §1, §7 and §9. Compile the same English key list into
+   the platform's format; the deck stays the source of truth and no other language is added.
 
 ## 4. Where the seam is marked
 
@@ -97,7 +97,7 @@ The Mac-only sections carry a one-line note; nothing was rewritten to make them 
 |---|---|
 | [`UI-GEOMETRY.md`](UI-GEOMETRY.md) | §5 AppKit window configuration, §6 floating-window behaviour, §8 display clamping and notifications |
 | [`UI-DESIGN-SYSTEM.md`](UI-DESIGN-SYSTEM.md) | Platform paragraph, §2 materials and system colours, §5 SF Symbols |
-| [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | Header note, §1 String Catalog and export tooling, §3 SwiftUI API rules, §9 future shells |
+| [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | Header note, §1 String Catalog (English only), §3 SwiftUI API rules, §9 future shells |
 | [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) | Mac-only by construction: §2 panel and status item, §4 chords, §6 VoiceOver, §9 audit types |
 
 `UI-BEHAVIOUR.md` is the interaction contract for this shell and is not split by seam; a future
@@ -110,7 +110,7 @@ its own event and accessibility APIs.
   inventory agree; a shell that adds a control without a deck key fails it. The seam adds no second
   list.
 - **Key gate.** `UI-LOCALISATION.md` §8 diffs the catalog against the deck; a platform catalog is
-  judged the same way, key for key.
+  judged the same way, key for key, and holds `en` only.
 - **Geometry gate.** `node scripts/measure-mockups.mjs --check` holds the mockup numbers; a shell's
   implementation is checked against the frozen values in §2, not against its own measurements.
 - **Seam audit.** Before a non-Apple shell ships, walk §1 row by row: every portable cell must match

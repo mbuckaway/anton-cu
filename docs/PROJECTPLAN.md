@@ -107,7 +107,7 @@ it consumes; RE6 and RE11 cite all ten. `scripts/check-docs.sh` check 4 enforces
 | `docs/ui/UI-DESIGN-SYSTEM.md` | tokens, icons, materials, motion | ARCHITECTURE §4.3, DESIGN §6.8, RE6, RE11 |
 | `docs/ui/UI-COPY-DECK.md` | copy and error text | ARCHITECTURE §4.3, DESIGN §6.8, RE6–RE11 |
 | `docs/ui/UI-GEOMETRY.md` | panel/HUD/preview geometry | ARCHITECTURE §4.3, DESIGN §6.8, RE1, RE2, RE3, RE6–RE11 |
-| `docs/ui/UI-LOCALISATION.md` | string catalog and localisation | ARCHITECTURE §4.3, DESIGN §6.8, RE6, RE11 |
+| `docs/ui/UI-LOCALISATION.md` | string catalog and English-only policy | ARCHITECTURE §4.3, DESIGN §6.8, RE6, RE11 |
 | `docs/ui/UI-GAP-REGISTER.md` | closed decisions and residuals | ARCHITECTURE §4.3, DESIGN §6.8, RE5, RE6, RE7, RE8, RE10, RE11 |
 | `docs/ui/UI-PLATFORM-SEAM.md` | portable vs macOS-only surface | ARCHITECTURE §4.3, DESIGN §6.8, RE6, RE11 |
 

@@ -77,7 +77,7 @@ unknown document.
 | `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the icon map and motion |
 | `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height and scroll policy |
-| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, plurals, XLIFF and the English-only posture |
+| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and the English-only policy |
 | `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row |
 

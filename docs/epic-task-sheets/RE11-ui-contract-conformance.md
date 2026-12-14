@@ -156,7 +156,7 @@ and check 4 does not count it.
 | `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the 34-icon SF Symbols map and motion |
 | `docs/ui/UI-COPY-DECK.md` | every user-visible string with a stable key, its context and its plural rules |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy and display clamping; backed by `docs/ui/ui-measurements.json` |
-| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, plurals, XLIFF export/import and the English-only posture |
+| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and the English-only policy |
 | `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions, and the residual open items and residual control gaps in §4 |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row: what a Windows/Linux shell copies verbatim and what only the macOS shell implements |
 | `docs/runbooks/mockups-to-mac-app.md` | the process for taking a frozen mockup set to a signed Mac app — process companion, outside the frozen ten |

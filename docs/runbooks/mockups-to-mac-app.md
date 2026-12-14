@@ -47,7 +47,7 @@ was approved; the capture ↔ mockup comparison is the only gate that catches pr
 | Focus, keyboard, VoiceOver | [`../ui/UI-BEHAVIOUR.md`](../ui/UI-BEHAVIOUR.md) |
 | Strings | [`../ui/UI-COPY-DECK.md`](../ui/UI-COPY-DECK.md) |
 | Geometry | [`../ui/UI-GEOMETRY.md`](../ui/UI-GEOMETRY.md) and `ui-measurements.json` |
-| Localisation | [`../ui/UI-LOCALISATION.md`](../ui/UI-LOCALISATION.md) |
+| Localisation (English only) | [`../ui/UI-LOCALISATION.md`](../ui/UI-LOCALISATION.md) |
 | Wire contract | [`../DESIGN.md`](../DESIGN.md) §6 |
 | Architecture and RD register | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §1.1, §4 |
 | Live gate and release (target state) | [`../CI-AND-RELEASE.md`](../CI-AND-RELEASE.md) §4, §5 |
@@ -118,7 +118,7 @@ not a label that renders its own key. L2 cannot live in the `ShellKit` package r
 an app-target resource and `ShellKit` declares none.
 
 **Pitfall:** adding a control's copy to the deck and its string to the view, but not to the catalog.
-Gate A checks the `copyKey` exists; only L1 and L2 check that a translated value exists for it.
+Gate A checks the `copyKey` exists; only L1 and L2 check that an English value exists for it.
 
 ### Phase 3 — Tokens
 
@@ -465,7 +465,7 @@ alias. Install from the pinned artifact above, or from a checksummed mirror of t
 | Registry/spec/inventory drift, copy-key coverage | The manual markup ↔ registry review (**gate E**): a `data-testid` the spec never mentions. `grep` per screen at review time; no job reads the mockup markup |
 | Link and id integrity, naming scan | Visual approval — capture ↔ mockup is human-recorded |
 | Rust clippy, tests, coverage, deny | Geometry: `measure-mockups --check` is a **local/epic gate** (gate D), not a merge-gate step — no CI job runs it |
-| | Localisation: **gate L1** (catalog keys vs deck keys) and **gate L2** (runtime key resolution in the app-hosted tests) are epic gates; no workflow runs either today |
+| | Localisation (English only): **gate L1** (catalog keys vs deck keys) and **gate L2** (runtime key resolution in the app-hosted tests) are epic gates; no workflow runs either today |
 | | A notarization round trip until the release workflow runs |
 | | Native menus, Dock restore, the status item under space pressure |
 | | Cross-renderer text anti-aliasing |
@@ -494,7 +494,6 @@ the record is `OPEN: geometry-check-unavailable` (Phase 9), never a value taken 
   [FocusState](https://developer.apple.com/documentation/swiftui/focusstate),
   [Accessibility fundamentals](https://developer.apple.com/documentation/swiftui/accessibility-fundamentals),
   [String Catalogs](https://developer.apple.com/documentation/xcode/localizing-and-varying-text-with-a-string-catalog),
-  [Exporting localizations](https://developer.apple.com/documentation/xcode/exporting-localizations),
   [notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow),
   [Panels](https://developer.apple.com/design/human-interface-guidelines/panels),
   [Settings](https://developer.apple.com/design/human-interface-guidelines/settings),

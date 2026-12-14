@@ -2,7 +2,7 @@
 
 **Status:** frozen with the UI contract. **Scope:** every user-visible string in the nine routes,
 the floating surfaces (onboarding card, recording HUD, operation preview) and the shared chrome.
-**Language:** English (United States).
+**Language:** English (United States) only. No other language is supported or planned.
 
 This deck is the single source for the Swift shell's string catalog (`Localizable.xcstrings`). The
 catalog is generated from it, never hand-edited in Xcode. Every `copyKey` in
@@ -27,7 +27,7 @@ to a control that already exists.
 
 | Column | Meaning |
 |---|---|
-| **Key** | The frozen `copyKey` from the spec, or a deck-only key for non-control copy. Lowercase, digits, dots and hyphens only. Never translate or rename a key; never derive a key from an accessibility id. |
+| **Key** | The frozen `copyKey` from the spec, or a deck-only key for non-control copy. Lowercase, digits, dots and hyphens only. Never rename a key; never derive a key from an accessibility id. |
 | **English value** | The exact string the shell renders. ` / ` separates state variants of the same key, in the order the states are listed. |
 | **Where it renders** | The control id or surface, plus the role the string plays. |
 | **Interp.** | Placeholders and plural behaviour. `—` means the string has no variable part. |
@@ -126,7 +126,7 @@ than a runtime join.
 | `browser-bridge.choose-edge` | Microsoft Edge | `choose-edge` · browser pick; local selection only, writes nothing | — |
 | `browser-bridge.install` | Install from GitHub Releases | `install-extension` · disabled button label in this port | — |
 | `browser-bridge.safari-support` | Safari | `safari-support` · card row title; subtitle and badge in §5.4 | — |
-| `browser-bridge.safari-steps` | In Safari, open Settings ▸ Advanced and turn on Show features for web developers. / Open Settings ▸ Developer and turn on Allow remote automation and external agents. / Point your MCP client at `/usr/bin/safaridriver --mcp` (e.g. `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`). / Quit Safari fully (`Cmd+Q`) and reopen it once after enabling. | `safari-setup-steps` · the four ordered steps, one key with four numbered variants | Paths and commands are literal, never translated |
+| `browser-bridge.safari-steps` | In Safari, open Settings ▸ Advanced and turn on Show features for web developers. / Open Settings ▸ Developer and turn on Allow remote automation and external agents. / Point your MCP client at `/usr/bin/safaridriver --mcp` (e.g. `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`). / Quit Safari fully (`Cmd+Q`) and reopen it once after enabling. | `safari-setup-steps` · the four ordered steps, one key with four numbered variants | Paths and commands are literal, never localised |
 | `browser-bridge.copy-safari` | Copy setup steps / Copied | `copy-safari-setup` · button idle / after copy | — |
 | `browser-bridge.continue` | Continue | `continue-verification` · disabled button label in this port | — |
 | `browser-bridge.pin` | Pin to toolbar / Pinned to toolbar | `pin-extension` · button off / on, display-only | — |
@@ -316,7 +316,7 @@ Panel titles and the `.title` control keys are in §3; this section covers every
 | `panel.agent.detail.restart` | Enabled. Restart your agent to use it. | Claude Code, Codex, Gemini rows, state `enabled` |
 | `panel.agent.detail.installed` | Installed on this Mac | Same rows, state `installed` |
 | `panel.agent.detail.kimi-session` | Enabled. Start a new session to use it. | Kimi Code row, state `enabled` |
-| `panel.agent.detail.kimi-installed` | Installed on this Mac — `~/.kimi-code/mcp.json` | Kimi Code row, state `installed`; the path is a literal, never translated |
+| `panel.agent.detail.kimi-installed` | Installed on this Mac — `~/.kimi-code/mcp.json` | Kimi Code row, state `installed`; the path is a literal, never localised |
 | `panel.note.send-setup` | Send the MCP setup instructions to another agent. | Note under the agent card |
 | `panel.section.permissions` | Permissions | Section title |
 | `panel.permissions.title` | Permissions required | Card heading |
@@ -552,13 +552,13 @@ Rules for the map:
 | Kind | Form | Rule |
 |---|---|---|
 | Single string argument | `%@` | One argument, never built by concatenation. `"Safari — %@"` is one key, not `"Safari" + " — " + title`. |
-| Two or more arguments | `%1$@`, `%2$lld` | Positional from the first argument, so a future locale can reorder. |
-| Count of agents or apps | `%lld` with plural variations | `one` / `other` only in English. Zero uses `other`, and the zero case is the empty state, not a plural row. |
-| Version string | `v%@` | Argument is the bundle version (`0.1.0-dev`). The `v` is part of the copy; the digits are not localised. |
+| Two or more arguments | `%1$@`, `%2$lld` | Positional from the first argument, so the sentence order is explicit and an argument cannot shift silently. |
+| Count of agents or apps | `%lld` with plural variations | English has `one` and `other` only. Zero uses `other`, and the zero case is the empty state, not a plural row. |
+| Version string | `v%@` | Argument is the bundle version (`0.1.0-dev`). The `v` is part of the copy; the digits are not part of the text. |
 | Elapsed time | `%@` rendered as `mm:ss` | Built from minutes and seconds, zero-padded (`04:12`). Capped by the 30-minute limit, so there is no hour form. Never a sentence, never a plural. |
-| Date | pass a `Date`, do not interpolate a formatted string | The shell formats with `.formatted(date:time:)`; if a date must sit inside a sentence, use `%@` and a locale date style. |
+| Date | pass a `Date`, do not interpolate a formatted string | The shell formats with `.formatted(date:time:)`; if a date must sit inside a sentence, use `%@` and the app's date style. |
 | Percent | `%%` | Literal percent sign in a format string. |
-| Path, command, key name | `%@` or a literal segment | Never translated, never reflowed. If it sits inside a sentence, it is a separate argument. |
+| Path, command, key name | `%@` or a literal segment | Never localised, never reflowed. If it sits inside a sentence, it is a separate argument. |
 
 Plural keys. No current control renders a count, so these are **reserved design copy**: define them
 in the catalog now so a later count surface cannot invent its own wording.
@@ -569,7 +569,7 @@ in the catalog now so a later count surface cannot invent its own wording.
 | `apps.count` | %lld app | %lld apps |
 
 The zero case is never a plural row: it is the empty state (`agents.empty.title`, `panel.empty.agents`).
-A date is not a plural either; the reserved date key is `common.date` = `%@`, filled with a locale date
+A date is not a plural either; the reserved date key is `common.date` = `%@`, filled with the app's date
 style and never with a hand-built `yyyy-MM-dd` string.
 
 ## 8. Strings that are never localised
@@ -577,21 +577,20 @@ style and never with a hand-built `yyyy-MM-dd` string.
 | Class | Examples | Why |
 |---|---|---|
 | Control ids and accessibility ids | `anton-cu.panel-dashboard.toggle-safari-mcp`, `panel-dashboard.check-updates` | Stable test and VoiceOver handles. They never enter the catalog and never become keys. |
-| Wire error codes and typed keys | `unauthorized`, `webdriver_plist_denied`, `safari_restart_required`, `conflict` | Protocol values (RD-5A). The user-facing sentence is the localised part. |
+| Wire error codes and typed keys | `unauthorized`, `webdriver_plist_denied`, `safari_restart_required`, `conflict` | Protocol values (RD-5A). The user-facing sentence is the keyed copy. |
 | Tool names, admin op names, protocol name | `mcp.safari.set`, `desktop_access.set`, `permissions.ensure`, `ANTON-CU-UDS-1` | Wire vocabulary. |
 | Paths and executables | `/usr/bin/safaridriver`, `~/Library/WebDriver/com.apple.Safari.plist`, `~/.kimi-code/mcp.json`, `/Applications/AntonCU.app/Contents/MacOS/anton-cu` | Literal filesystem locations. |
 | Commands and config keys | `safaridriver --mcp`, `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`, `mcpServers`, `type`, `transport`, `SHA256SUMS` | Copied and pasted verbatim. |
 | Addresses and literals | `127.0.0.1`, `ws://127.0.0.1:10086/ws`, `0600`, `0.7.6` | Values, not prose. |
-| Product and protocol names | Anton-CU, `anton-cu`, `AntonCU`, `AntonCU.app`, Claude Code, Codex, Gemini, Kimi Code, Safari, Chrome, Microsoft Edge | Brand and bundle names; never translated, never cased differently. |
+| Product and protocol names | Anton-CU, `anton-cu`, `AntonCU`, `AntonCU.app`, Claude Code, Codex, Gemini, Kimi Code, Safari, Chrome, Microsoft Edge | Brand and bundle names; never localised, never cased differently. |
 | Menu and key glyphs inside a literal | `Cmd+Q` in copied setup text | The copied text must match what the user sees in Safari. |
 
-Product names may be transliterated in a future locale but are never replaced with a different
-product name.
+Product names are never localised and never replaced with a different product name.
 
 ## 9. Catalog wiring and checks
 
-1. The Swift shell ships one `Localizable.xcstrings` with English as the development language and no
-   other locale yet (English-only posture). This deck is the review surface; the catalog is the
+1. The Swift shell ships one `Localizable.xcstrings` with `en` as its only localization; no other
+   language is supported or added (English-only policy). This deck is the review surface; the catalog is the
    build artifact.
 2. Keys are the catalog keys verbatim, including dots and hyphens. Developer-facing comments in the
    catalog carry this deck's "Where it renders" column. Identifiers, paths and wire values are never

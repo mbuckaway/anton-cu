@@ -102,7 +102,7 @@ epic cites the subset defined by the `Referenced from` column in `docs/PROJECTPL
 | `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the 34-icon SF Symbols map, motion |
 | `docs/ui/UI-COPY-DECK.md` | every user-visible string with a stable key, context and plural rules |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy, clamping |
-| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, plurals, XLIFF, English-only posture |
+| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, English-only policy |
 | `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, the §4 residuals and residual control gaps |
 | `docs/ui/UI-PLATFORM-SEAM.md` | portable versus macOS-only surface, row by row |
 

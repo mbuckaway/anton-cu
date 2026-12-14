@@ -203,7 +203,7 @@ way an agent would drive it.
 
 ## 4. Extension internals
 
-Manifest V3, `name: "Kimi"`, `version: "2.0.41"`, locales `en` + `zh_CN`.
+Manifest V3, `name: "Kimi"`, `version: "2.0.41"`, locales `en` plus one non-English locale (source extension only; Anton-CU ships English only).
 
 ### 4.1 Permissions (broad by design)
 

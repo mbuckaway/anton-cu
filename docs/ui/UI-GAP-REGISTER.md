@@ -211,7 +211,7 @@ Two limits worth stating plainly, because they are how the previous contract rot
 2. Gate A also checks copy-key coverage once [`UI-COPY-DECK.md`](UI-COPY-DECK.md) is present
    (`gen-ui-registry.mjs:358-370` skips that half only when the deck is absent). The deck is present
    and all 18 new `copyKey`s resolve, so a control added without its deck entry now fails gate A
-   immediately instead of shipping an untranslatable string.
+   immediately instead of shipping an unkeyed string.
 
 ## 6. Do not reopen
 

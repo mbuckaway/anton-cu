@@ -205,7 +205,7 @@ The shell renders from the UI build contract, one document per concern:
 | Tokens, icons, materials, motion | [`docs/ui/UI-DESIGN-SYSTEM.md`](ui/UI-DESIGN-SYSTEM.md) |
 | Copy and error text | [`docs/ui/UI-COPY-DECK.md`](ui/UI-COPY-DECK.md) |
 | Panel/HUD/preview geometry | [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md) |
-| String catalog and localisation | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
+| String catalog (English only) | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
 | Closed UI decisions and residuals | [`docs/ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) |
 | Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
 | Index and change process | [`docs/ui/README.md`](ui/README.md) |

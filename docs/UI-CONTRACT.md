@@ -69,7 +69,7 @@ a11y  anton-cu.panel-dashboard.open-settings
 
 Rules:
 
-- Identifiers are ASCII, lowercase, hyphen-separated, and locale-independent. Never translate or
+- Identifiers are ASCII, lowercase, hyphen-separated, and locale-independent. Never localise or
   rewrite them for display, and never use one as a copy key.
 - A screen-root control whose test id equals the screen token therefore repeats it, e.g.
   `anton-cu.panel-dashboard.panel-dashboard`. This is intentional and stable.
