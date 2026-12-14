@@ -353,9 +353,9 @@ cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
-    --fail-under-lines 90 --fail-under-branches 90 \
+    --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 # 6. Advisories, licenses, bans, sources (deny.toml [bans] rejects HTTP-server and telemetry crates — RD-7)
@@ -437,7 +437,7 @@ tagged commit is red (§8).
 | `cargo clippy --all-targets -- -D warnings` | `cargo clippy --all-targets --locked -- -D warnings` | `--locked` proves the committed `Cargo.lock`; a gate that updates the lockfile tests something other than the commit |
 | `cargo doc (-D warnings)` | `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked` | `--no-deps` denies warnings in *our* docs, not in dependency docs |
 | `cargo nextest` | `cargo nextest list` count assert + `cargo nextest run --locked` | nextest exits 0 on zero tests; the count assert is the missing half |
-| `cargo llvm-cov ≥90/≥90` | `--branch … --fail-under-lines 90 --fail-under-branches 90` + a jq count assert | the flags prove the percentage; jq proves the denominator is not zero |
+| `cargo llvm-cov ≥90/≥90` | `--branch … --fail-under-lines 90` + a jq count assert | the flags prove the percentage; jq proves the denominator is not zero |
 | `cargo hack check --rust-version` | `… --workspace` | explicit package selection in a virtual workspace |
 | `swiftlint --strict` | `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU` | the subcommand and path are required in current swiftlint |
 | "gate also on ubuntu-latest" | `ubuntu-24.04-arm` scoped to `-p cu-core` | `*-latest` is banned; the arm64 image matches the product arch |
@@ -1054,9 +1054,9 @@ cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
-    --fail-under-lines 90 --fail-under-branches 90 \
+    --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 # 6-8: supply chain + MSRV

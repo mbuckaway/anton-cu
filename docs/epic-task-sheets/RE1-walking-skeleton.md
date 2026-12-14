@@ -823,7 +823,7 @@ row's declared fidelity class: `bytes` for framing and exact strings, `semantic`
 | Shell (`RT15`) | unreachable socket, refused connection, reply with an error envelope, malformed frame from the server, no infinite spinner |
 
 **Coverage — measured once, at the end.** `cargo llvm-cov --branch` on the pinned dated nightly, with
-`--fail-under-lines 90 --fail-under-branches 90` and a jq assert that both raw counts are non-zero. The
+`--fail-under-lines 90` and a jq assert that both raw counts are non-zero. The
 floor is 90% line **and** 90% branch, never lowered, never averaged, never excluded beyond
 `--ignore-filename-regex '(^|/)src/main\.rs$'`. Coverage is reported from `target/coverage-summary.json`
 in the PR body with the four numbers (line %, line count, branch %, branch count). The Swift shell is
@@ -950,9 +950,9 @@ COVERAGE_NIGHTLY="${COVERAGE_NIGHTLY:-nightly-2026-12-01}"
 RUSTUP_TOOLCHAIN="$COVERAGE_NIGHTLY" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
-    --fail-under-lines 90 --fail-under-branches 90 \
+    --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 # 6-8: supply chain + MSRV

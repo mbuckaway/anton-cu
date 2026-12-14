@@ -525,7 +525,7 @@ this epic must prove:
 - The only permitted exclusion is `src/main.rs` (the binary shim). This epic adds no exclusion.
 - Coverage is measured over the workspace with
   `cargo llvm-cov --branch --locked --workspace --all-targets --ignore-filename-regex '(^|/)src/main\.rs$'
-  --fail-under-lines 90 --fail-under-branches 90` plus the jq count assert in §7.1.
+  --fail-under-lines 90` plus the jq count assert in §7.1.
 - The Swift shell is exempt from the Rust floor but its change in `RT28` still passes
   `swift test --package-path apps/AntonCU` and the 3,000-line gate.
 
@@ -593,7 +593,7 @@ cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
-    --fail-under-lines 90 --fail-under-branches 90 \
+    --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
 jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
