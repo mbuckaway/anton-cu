@@ -1,0 +1,45 @@
+//
+// Copyright (c) 2026. All rights reserved.
+//
+@testable import AntonCU
+import Foundation
+
+struct TestEnvironment: Sendable {
+    let directory: URL
+    let socketPath: String
+    let tokenPath: String
+    let token: String
+
+    init(token: String = "test-token-0123456789") throws {
+        // AF_UNIX paths are 104 bytes, so the fixture root stays short under /tmp.
+        directory = URL(fileURLWithPath: "/tmp/antoncu-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        socketPath = directory.appendingPathComponent("runtime.sock").path
+        tokenPath = directory.appendingPathComponent("runtime.token").path
+        self.token = token
+        try Data(token.utf8).write(to: URL(fileURLWithPath: tokenPath))
+    }
+
+    func client(
+        maxAttempts: Int = 1,
+        retryDelay: Duration = .milliseconds(20),
+        receiveTimeout: TimeInterval = 1
+    ) -> UDSClient {
+        UDSClient(configuration: UDSClientConfiguration(
+            socketPath: socketPath,
+            tokenPath: tokenPath,
+            maxConnectAttempts: maxAttempts,
+            baseRetryDelay: retryDelay,
+            maxRetryDelay: retryDelay,
+            receiveTimeout: receiveTimeout
+        ))
+    }
+
+    func removeToken() throws {
+        try FileManager.default.removeItem(atPath: tokenPath)
+    }
+
+    func cleanup() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+}
