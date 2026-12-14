@@ -6,5 +6,6 @@
 //! needs no `unsafe` block of its own.
 
 #![forbid(unsafe_code)]
+#![deny(clippy::disallowed_types)]
 
 pub mod apps;

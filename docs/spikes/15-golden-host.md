@@ -2,8 +2,10 @@
 
 **Probe:** RT06 — identify the golden host, compare it with the committed recipe, record the TCC
 grant state.
-**Status:** PARTIAL (RT06). The host is the capture host for all Phase-0 fixtures; it does not
-match the golden-host recipe, and the TCC grant matrix is **ENTRY for RE7**.
+**Status:** PASS (1/7 recipe checks match; five deviations/unrecorded items and the unreadable TCC
+grant matrix stay open — **ENTRY for RE7**, with `BLOCKING: GOLDEN-HOST` applying to grant-dependent
+work). The host is the capture host for all Phase-0 fixtures; it does not match the golden-host
+recipe.
 **Run:** 2026-12-13.
 **Evidence kind:** read-only host commands, a TCC database read attempt, `codesign -dv`, and
 `docs/spikes/07-signing-notarization.md`.

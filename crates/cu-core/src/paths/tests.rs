@@ -248,3 +248,79 @@ fn test_paths_error_display_returns_each_message() {
         "the token file is invalid: the token is not a UUID in 8-4-4-4-12 form"
     );
 }
+
+#[test]
+fn test_paths_ensure_lock_creates_0600() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("lock");
+    let paths = InstallPaths::new(&root);
+
+    // Act
+    paths.ensure_lock()?;
+
+    // Assert
+    let mode = fs::metadata(paths.runtime_lock())?.permissions().mode() & 0o777;
+    assert_eq!(mode, FILE_MODE);
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_ensure_lock_keeps_existing_contents() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("lock-existing");
+    let paths = InstallPaths::new(&root);
+    paths.ensure_lock()?;
+    fs::write(paths.runtime_lock(), b"held")?;
+
+    // Act
+    paths.ensure_lock()?;
+
+    // Assert
+    assert_eq!(fs::read(paths.runtime_lock())?, b"held");
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_ensure_lock_returns_io_error_when_a_parent_is_a_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let base = temp_root("lock-parent");
+    fs::create_dir_all(&base)?;
+    let blocker = base.join("blocker");
+    fs::write(&blocker, b"not a directory")?;
+    let paths = InstallPaths::new(blocker.join("state"));
+
+    // Act
+    let result = paths.ensure_lock();
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(PathsError::Io(std::io::ErrorKind::NotADirectory))
+    );
+    fs::remove_dir_all(&base)?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_ensure_lock_returns_io_error_when_the_lock_path_is_a_directory()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("lock-directory");
+    let paths = InstallPaths::new(&root);
+    paths.ensure_root()?;
+    fs::create_dir(paths.runtime_lock())?;
+
+    // Act
+    let result = paths.ensure_lock();
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(PathsError::Io(std::io::ErrorKind::IsADirectory))
+    );
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}

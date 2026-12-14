@@ -4,7 +4,9 @@
 //!
 //! The gate order is pinned (`PARITY.md` `uds09`, `uds15`): protocol, version,
 //! token, optional UUID fields for `hello`; request id, session, method,
-//! duplicate guard, positive deadline and arguments for `invoke`.
+//! duplicate guard, positive deadline and arguments for `invoke`. The first
+//! three gates share the oracle's single refusal
+//! (`fixtures/kimicu-0.7.10/uds/hello-token-compare.json`).
 
 use std::collections::HashSet;
 use std::fmt;
@@ -55,6 +57,9 @@ const ERROR_HELLO_REQUIRED: &str = "hello required";
 /// The message that an unknown message type receives.
 const ERROR_ADMISSION: &str = "hello, matching session_id, and supported method required";
 
+/// The message that any protocol, version or token refusal receives.
+const ERROR_HANDSHAKE: &str = "invalid runtime protocol, version, or token";
+
 /// The message that a duplicate request id receives.
 const ERROR_DUPLICATE: &str = "request_id is already in flight";
 
@@ -72,6 +77,9 @@ const ERROR_DEADLINE: &str = "deadline_ms must be a positive integer";
 
 /// The message that non-object arguments receive.
 const ERROR_ARGUMENTS: &str = "arguments must be an object";
+
+/// The message that a reply which cannot be encoded receives.
+const ERROR_ENCODE: &str = "response could not be encoded";
 
 /// The prefix of the refusal for a known tool without a handler.
 const ERROR_UNIMPLEMENTED: &str = "tool not implemented in Anton-CU RE1: ";
@@ -148,7 +156,6 @@ pub const fn capabilities() -> Capabilities {
 }
 
 /// The per-connection protocol state.
-#[derive(Debug)]
 pub struct Session {
     token: [u8; 36],
     info: ServerInfo,
@@ -156,6 +163,20 @@ pub struct Session {
     session_id: String,
     observation_context: String,
     in_flight: HashSet<String>,
+}
+
+impl std::fmt::Debug for Session {
+    /// Redact the token: a diagnostic must never print the credential.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("token", &"<redacted>")
+            .field("info", &self.info)
+            .field("authenticated", &self.authenticated)
+            .field("session_id", &self.session_id)
+            .field("observation_context", &self.observation_context)
+            .field("in_flight", &self.in_flight)
+            .finish()
+    }
 }
 
 impl Session {
@@ -312,32 +333,38 @@ pub fn handle(session: &mut Session, body: &[u8], apps: &impl AppLister) -> Outc
         "hello" => hello(session, object, &id),
         "invoke" => {
             if !session.authenticated {
-                return unauthorized_close(&id);
+                return refusal(
+                    &id,
+                    &ProtocolError::unauthorized(ERROR_HELLO_REQUIRED),
+                    true,
+                );
             }
             invoke(session, object, &id, apps)
         }
         "cancel" | "finish_cell" => {
             if !session.authenticated {
-                return unauthorized_close(&id);
+                return refusal(
+                    &id,
+                    &ProtocolError::unauthorized(ERROR_HELLO_REQUIRED),
+                    true,
+                );
             }
             let error = ProtocolError::invalid_request(format!(
                 "message type not implemented in Anton-CU RE1: {kind}"
             ));
-            Outcome::reply(error_body(&id, &error))
+            refusal(&id, &error, false)
         }
-        _ => Outcome::reply_and_close(error_body(
-            &id,
-            &ProtocolError::invalid_request(ERROR_ADMISSION),
-        )),
+        _ => refusal(&id, &ProtocolError::invalid_request(ERROR_ADMISSION), true),
     }
 }
 
-/// Reply `unauthorized` for a request that arrives before the handshake.
-fn unauthorized_close(id: &cu_core::uds::json::RpcId) -> Outcome {
-    Outcome::reply_and_close(error_body(
-        id,
-        &ProtocolError::unauthorized(ERROR_HELLO_REQUIRED),
-    ))
+/// Encode one refusal, or close the connection when it cannot be encoded.
+fn refusal(id: &cu_core::uds::json::RpcId, error: &ProtocolError, close: bool) -> Outcome {
+    match error_body(id, error) {
+        Ok(body) if close => Outcome::reply_and_close(body),
+        Ok(body) => Outcome::reply(body),
+        Err(_) => Outcome::close(),
+    }
 }
 
 /// Handle one `hello` message.
@@ -348,40 +375,22 @@ fn hello(
 ) -> Outcome {
     if session.is_authenticated() {
         let error = ProtocolError::invalid_request("hello is accepted only once");
-        return Outcome::reply_and_close(error_body(id, &error));
+        return refusal(id, &error, true);
     }
     match authenticate(session, object) {
-        Ok(()) => Outcome::reply(hello_reply(session, id)),
-        Err(error) => Outcome::reply_and_close(error_body(id, &error)),
+        Ok(()) => match hello_reply(session, id) {
+            Ok(body) => Outcome::reply(body),
+            Err(error) => refusal(id, &error, true),
+        },
+        Err(error) => refusal(id, &error, true),
     }
 }
 
 /// Run the four `hello` gates in the pinned order.
 fn authenticate(session: &mut Session, object: &Map<String, Value>) -> Result<(), ProtocolError> {
-    let protocol = object
-        .get("protocol")
-        .and_then(Value::as_str)
-        .ok_or_else(|| ProtocolError::invalid_request("protocol must be a string"))?;
-    if protocol != PROTOCOL {
-        return Err(ProtocolError::unauthorized("protocol mismatch"));
-    }
-    let versions = object
-        .get("versions")
-        .and_then(Value::as_array)
-        .ok_or_else(|| ProtocolError::invalid_request("versions must be an array"))?;
-    let compatible = versions
-        .iter()
-        .any(|version| version.as_i64() == Some(i64::from(VERSION)));
-    if !compatible {
-        return Err(ProtocolError::unauthorized("version 1 is required"));
-    }
-    let token = object
-        .get("token")
-        .and_then(Value::as_str)
-        .ok_or_else(|| ProtocolError::unauthorized("token required"))?;
-    if !secure_eq(token.as_bytes(), session.token.as_slice()) {
-        return Err(ProtocolError::unauthorized("token mismatch"));
-    }
+    check_protocol(object)?;
+    check_version(object)?;
+    check_token(session, object)?;
     let observation_context =
         optional_uuid(object, "observation_context")?.unwrap_or_else(cu_core::uds::new_uuid);
     optional_uuid(object, "recording_task_id")?;
@@ -389,6 +398,50 @@ fn authenticate(session: &mut Session, object: &Map<String, Value>) -> Result<()
     session.session_id = cu_core::uds::new_uuid();
     session.observation_context = observation_context;
     Ok(())
+}
+
+/// Refuse the handshake with the oracle's single protocol refusal.
+fn refused_handshake() -> ProtocolError {
+    ProtocolError::unauthorized(ERROR_HANDSHAKE)
+}
+
+/// Require the `ANTON-CU-UDS-1` protocol string.
+fn check_protocol(object: &Map<String, Value>) -> Result<(), ProtocolError> {
+    let protocol = object.get("protocol").and_then(Value::as_str);
+    if protocol == Some(PROTOCOL) {
+        Ok(())
+    } else {
+        Err(refused_handshake())
+    }
+}
+
+/// Require a `versions` array that contains version 1.
+fn check_version(object: &Map<String, Value>) -> Result<(), ProtocolError> {
+    let compatible = object
+        .get("versions")
+        .and_then(Value::as_array)
+        .is_some_and(|versions| {
+            versions
+                .iter()
+                .any(|version| version.as_i64() == Some(i64::from(VERSION)))
+        });
+    if compatible {
+        Ok(())
+    } else {
+        Err(refused_handshake())
+    }
+}
+
+/// Require the runtime token under a constant-time compare.
+fn check_token(session: &Session, object: &Map<String, Value>) -> Result<(), ProtocolError> {
+    let Some(token) = object.get("token").and_then(Value::as_str) else {
+        return Err(refused_handshake());
+    };
+    if secure_eq(token.as_bytes(), session.token.as_slice()) {
+        Ok(())
+    } else {
+        Err(refused_handshake())
+    }
 }
 
 /// Read an optional UUID field.
@@ -417,7 +470,14 @@ struct HelloReply<'a> {
 }
 
 /// Encode the `hello` reply.
-fn hello_reply(session: &Session, id: &cu_core::uds::json::RpcId) -> Vec<u8> {
+///
+/// # Errors
+///
+/// Return the typed encode refusal when the reply cannot be encoded.
+fn hello_reply(
+    session: &Session,
+    id: &cu_core::uds::json::RpcId,
+) -> Result<Vec<u8>, ProtocolError> {
     let capabilities = capabilities();
     let reply = HelloReply {
         id,
@@ -430,7 +490,12 @@ fn hello_reply(session: &Session, id: &cu_core::uds::json::RpcId) -> Vec<u8> {
         methods: &METHODS,
         capabilities: &capabilities,
     };
-    serde_json::to_vec(&reply).unwrap_or_default()
+    encode(&reply)
+}
+
+/// Encode one reply value, or return the typed encode refusal.
+fn encode(value: &impl Serialize) -> Result<Vec<u8>, ProtocolError> {
+    serde_json::to_vec(value).map_err(|_| ProtocolError::invalid_request(ERROR_ENCODE))
 }
 
 /// One admitted invoke request.
@@ -449,7 +514,7 @@ fn invoke(
     apps: &impl AppLister,
 ) -> Outcome {
     match admit(session, object) {
-        Err(error) => Outcome::reply(error_body(id, &error)),
+        Err(error) => refusal(id, &error, false),
         Ok(request) => dispatch(session, id, &request, apps),
     }
 }
@@ -533,7 +598,7 @@ fn dispatch(
         other => {
             session.release(&request.request_id);
             let error = ProtocolError::invalid_request(format!("{ERROR_UNIMPLEMENTED}{other}"));
-            return Outcome::reply(error_body(id, &error));
+            return refusal(id, &error, false);
         }
     };
     session.release(&request.request_id);
@@ -552,10 +617,7 @@ fn result_outcome(
     envelope.session_id = Some(session_id.to_owned());
     match envelope.to_body() {
         Ok(body) => Outcome::reply(body),
-        Err(_) => Outcome::reply_and_close(error_body(
-            id,
-            &ProtocolError::invalid_request("response could not be encoded"),
-        )),
+        Err(_) => refusal(id, &ProtocolError::invalid_request(ERROR_ENCODE), true),
     }
 }
 
@@ -588,14 +650,17 @@ fn run_list_apps(apps: &impl AppLister, running_only: bool) -> Value {
 }
 
 /// Encode one refusal reply.
-fn error_body(id: &cu_core::uds::json::RpcId, error: &ProtocolError) -> Vec<u8> {
+fn error_body(
+    id: &cu_core::uds::json::RpcId,
+    error: &ProtocolError,
+) -> Result<Vec<u8>, ProtocolError> {
     let value = json!({
         "id": id,
         "ok": false,
         "error_code": error.code,
         "error": error.message,
     });
-    serde_json::to_vec(&value).unwrap_or_default()
+    encode(&value)
 }
 
 /// Read the request id, preserving its JSON type, or default to null.

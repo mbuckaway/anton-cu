@@ -116,7 +116,10 @@ impl<'de> Deserialize<'de> for RpcId {
     }
 }
 
-/// One of the five version-1 message types.
+/// One of the four version-1 message types.
+///
+/// `admin` is a later control-plane type that lands in RE5, so this version-1
+/// list stays at four.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageKind {
     /// The handshake request and reply.

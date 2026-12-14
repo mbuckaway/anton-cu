@@ -12,6 +12,9 @@ enum UDSClientError: Error, Equatable, Sendable {
     case unsupportedVersion(found: Int?)
     case requestRejected(code: String?, message: String?)
     case malformedFrame
+    case malformedReply(message: String)
+    case invalidObservationContext(value: String)
+    case missingCapabilities([String])
     case connectionLost
     case timedOut
     case unexpectedReplyID
@@ -33,6 +36,12 @@ enum UDSClientError: Error, Equatable, Sendable {
             return message ?? "The local service rejected the request."
         case .malformedFrame:
             return "The local service sent a reply the app could not read."
+        case let .malformedReply(message):
+            return message
+        case .invalidObservationContext:
+            return "The local service sent an invalid observation context."
+        case .missingCapabilities:
+            return "The local service does not support a required capability."
         case .connectionLost:
             return "The local service closed the connection."
         case .timedOut:

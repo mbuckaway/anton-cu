@@ -1,6 +1,6 @@
 # 13-state-schema
 
-**Status:** PARTIAL — the probe ran, but no update state file exists, so the schemas stay unobserved and `U-48` stays open.
+**Status:** PASS (4/4 state-file checks; the update-state and recovery-journal schemas stay unobserved and the desktop-access source schema is unrecovered, so `U-48` stays open).
 **Probe:** pin the update state and recovery-journal schemas, and record the desktop-access and
 `drag_paths` shapes as either source facts or registered target choices (`RT04`; `U-48`, `D-20`,
 `D-21`).

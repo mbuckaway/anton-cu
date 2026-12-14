@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! `uds12`: the hello reply, the 21 methods and the 14 capabilities.
+//! `uds12`: the hello reply, the 21 methods and the negotiated capabilities.
+
+use std::collections::BTreeSet;
+use std::io;
 
 use serde_json::{Map, Value, json};
 
@@ -8,12 +11,61 @@ use crate::support::{Service, artifact, hello_request, merged, read_value, send_
 
 const OBSERVATION_TEXT: &str = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1";
 
+/// The capability that the artifact records as a policy string.
+const APPROVAL_KEY: &str = "requires_approval_token";
+
+/// Read the 0.7.10 hello capture.
+fn capture() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/uds/hello-0.7.10.json"
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// Build the expected capability map from the artifact and the capture.
+///
+/// The artifact records `requires_approval_token` as a policy string, so the
+/// capture supplies that one boolean.
+fn expected_capabilities(
+    wire: &Map<String, Value>,
+    observed: &Map<String, Value>,
+) -> Result<Map<String, Value>, Box<dyn std::error::Error>> {
+    let mut expected = Map::new();
+    for (key, value) in wire {
+        if key.as_str() == APPROVAL_KEY {
+            continue;
+        }
+        let boolean = value
+            .as_bool()
+            .ok_or_else(|| io::Error::other(format!("wireCapabilities.{key} is not a boolean")))?;
+        expected.insert(key.clone(), Value::Bool(boolean));
+    }
+    let approval = observed
+        .get(APPROVAL_KEY)
+        .and_then(Value::as_bool)
+        .ok_or_else(|| io::Error::other("the capture has no requires_approval_token"))?;
+    expected.insert(APPROVAL_KEY.to_owned(), Value::Bool(approval));
+    Ok(expected)
+}
+
 #[test]
 fn uds12_hello_reply_and_capabilities() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let service = Service::start()?;
     let token = service.token()?;
     let artifact = artifact()?;
+    let capture = capture()?;
+    let wire = artifact["wireCapabilities"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("wireCapabilities"))?;
+    let observed = capture["reply"]["capabilities"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("reply.capabilities"))?;
+    let wire_keys: BTreeSet<&str> = wire.keys().map(String::as_str).collect();
+    let observed_keys: BTreeSet<&str> = observed.keys().map(String::as_str).collect();
+    let expected = expected_capabilities(wire, observed)?;
     let mut stream = service.connect()?;
     let request = merged(
         hello_request("hello-uds12", &token),
@@ -25,6 +77,7 @@ fn uds12_hello_reply_and_capabilities() -> Result<(), Box<dyn std::error::Error>
     let reply = read_value(&mut stream)?;
 
     // Assert
+    assert_eq!(observed_keys, wire_keys);
     assert_eq!(reply["id"], json!("hello-uds12"));
     assert_eq!(reply["ok"], json!(true));
     assert_eq!(reply["protocol"], json!("ANTON-CU-UDS-1"));
@@ -38,36 +91,7 @@ fn uds12_hello_reply_and_capabilities() -> Result<(), Box<dyn std::error::Error>
     assert!(cu_core::uds::is_uuid(session_id), "session_id is a UUID");
     assert_eq!(reply["methods"], artifact["methodsInEnumOrder"]);
     assert_eq!(reply["methods"].as_array().map(Vec::len), Some(21));
-    assert_eq!(reply["capabilities"].as_object().map(Map::len), Some(14));
-    assert_eq!(reply["capabilities"]["state_diff"], json!(true));
-    assert_eq!(reply["capabilities"]["attachments"], json!(true));
-    assert_eq!(reply["capabilities"]["moves_real_pointer"], json!(false));
-    assert_eq!(reply["capabilities"]["observation_contexts"], json!(true));
-    assert_eq!(reply["capabilities"]["snapshot_binding"], json!(true));
-    assert_eq!(
-        reply["capabilities"]["foreground_fallback_supported"],
-        json!(true)
-    );
-    assert_eq!(reply["capabilities"]["supports_cancellation"], json!(true));
-    assert_eq!(
-        reply["capabilities"]["requires_approval_token"],
-        json!(false)
-    );
-    assert_eq!(
-        reply["capabilities"]["supports_audio_recording"],
-        json!(false)
-    );
-    assert_eq!(
-        reply["capabilities"]["supports_window_objects"],
-        json!(true)
-    );
-    assert_eq!(reply["capabilities"]["supports_app_policy"], json!(false));
-    assert_eq!(
-        reply["capabilities"]["supports_plain_text_paste"],
-        json!(true)
-    );
-    assert_eq!(reply["capabilities"]["supports_rich_paste"], json!(true));
-    assert_eq!(reply["capabilities"]["context_menu_handoff"], json!(true));
+    assert_eq!(reply["capabilities"], Value::Object(expected));
     Ok(())
 }
 

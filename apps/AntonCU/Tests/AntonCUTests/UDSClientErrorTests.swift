@@ -40,6 +40,12 @@ struct UDSClientErrorTests {
                          message: "The local service did not answer in time."),
         ErrorMessageCase(error: .unexpectedReplyID,
                          message: "The local service sent a reply for a different request."),
+        ErrorMessageCase(error: .invalidObservationContext(value: "not-a-uuid"),
+                         message: "The local service sent an invalid observation context."),
+        ErrorMessageCase(error: .missingCapabilities(["snapshot_binding"]),
+                         message: "The local service does not support a required capability."),
+        ErrorMessageCase(error: .malformedReply(message: "The invoke reply has no ok field."),
+                         message: "The invoke reply has no ok field."),
         ErrorMessageCase(error: .cancelled,
                          message: "The request was cancelled."),
     ])

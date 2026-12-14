@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # fixtures-verify.sh — offline verifier for the committed fixture tree (RE1 RT07).
 #
 # Usage: scripts/fixtures-verify.sh [fixture-root]
@@ -39,7 +39,7 @@ done
 # Fixtures: every listed file exists and hashes; no extra file is present.
 LISTED=$(mktemp); ACTUAL=$(mktemp); trap 'rm -f "$LISTED" "$ACTUAL"' EXIT
 jq -r '.fixtures[].path' "$MAN" | LC_ALL=C sort > "$LISTED"
-( cd "$FX" && find . -type f -name '*.json' ! -name 'manifest.json' | sed 's|^\./||' | LC_ALL=C sort ) > "$ACTUAL"
+( cd "$FX" && find . -type f ! -name 'manifest.json' | sed 's|^\./||' | LC_ALL=C sort ) > "$ACTUAL"
 
 if ! diff -u "$LISTED" "$ACTUAL" >/dev/null; then
   echo "fixtures-verify: FAIL: manifest/tree mismatch" >&2

@@ -178,6 +178,7 @@ fn test_json_message_kinds_match_artifact_order() -> Result<(), Box<dyn std::err
     let actual: Vec<&str> = MessageKind::ALL.iter().map(MessageKind::as_str).collect();
 
     // Assert
+    assert_eq!(expected.len(), 4);
     assert_eq!(actual, expected);
     Ok(())
 }
@@ -221,7 +222,7 @@ fn test_json_message_kind_non_string_type_returns_typed_error() {
 #[test]
 fn test_json_message_kind_unknown_type_returns_typed_error() {
     // Arrange
-    let body = json!({"type": "invoke_admin"});
+    let body = json!({"type": "bogus"});
 
     // Act
     let kind = MessageKind::from_body(&body);

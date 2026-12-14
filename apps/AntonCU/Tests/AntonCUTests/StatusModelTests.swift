@@ -22,6 +22,22 @@ struct StatusModelTests {
         await model.close()
     }
 
+    @Test("renders connected against the full 21-method, 14-capability hello reply")
+    func rendersConnectedAgainstFullHelloReply() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try FakeRuntimeServer(environment: environment, configuration: .standard(appCount: 2))
+        server.start()
+        defer { server.stop() }
+        let model = StatusModel(client: environment.client())
+
+        await model.refresh()
+
+        #expect(model.state == .connected(runtimeVersion: "0.7.10", appCount: 2))
+        #expect(StatusText.connected(runtimeVersion: "0.7.10", appCount: 2) == "Connected · runtime 0.7.10 · 2 apps")
+        await model.close()
+    }
+
     @Test("renders the typed error when the service is unreachable")
     func rendersUnreachableError() async throws {
         let environment = try TestEnvironment()

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! The six platform traits and the core types that cross the seam.
+//! The seven platform traits and the core types that cross the seam.
 //!
 //! The signatures name only core types, so the same traits compile on every
 //! target. [`crate::clock`] and [`crate::paths`] hold the two utility traits.

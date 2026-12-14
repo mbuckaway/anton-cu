@@ -62,6 +62,22 @@ import Testing
         }
     }
 
+    @Test("rejects an invoke reply that omits the top-level ok")
+    func missingTopLevelOK() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        var configuration = FakeRuntimeConfiguration.standard(appCount: 1)
+        configuration.invoke = .missingTopLevelOK
+        let server = try FakeRuntimeServer(environment: environment, configuration: configuration)
+        server.start()
+        defer { server.stop() }
+        let client = environment.client()
+
+        await #expect(throws: UDSClientError.malformedReply(message: "The invoke reply has no ok field.")) {
+            try await client.fetchStatus()
+        }
+    }
+
     @Test("maps a reply with no value to a malformed-frame error")
     func missingValue() async throws {
         let environment = try TestEnvironment()

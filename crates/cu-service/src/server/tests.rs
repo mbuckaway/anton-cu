@@ -7,18 +7,19 @@ use std::io::Write;
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
+use std::sync::Mutex;
 use std::sync::mpsc;
 
-use cu_core::paths::{InstallPaths, PathsError};
-use cu_core::platform::MockAppLister;
+use cu_core::paths::{DATA_DIR_ENV, InstallPaths, PathsError};
+use cu_core::platform::{AppEntry, MockAppLister};
 use cu_core::uds::conn::Connection;
 use cu_core::uds::frame::FrameCodec;
 use cu_core::uds::token::{Token, TokenError};
 use serde_json::{Value, json};
 
 use super::{
-    SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind, ensure_token, run, run_connections,
-    serve,
+    LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind, ensure_token, run,
+    run_connections, serve,
 };
 
 /// Return the permission bits of `path`.
@@ -115,13 +116,18 @@ fn test_server_error_display_returns_each_message() {
 /// The runtime token that the test hello frame presents.
 const TOKEN_TEXT: &str = "01234567-89ab-cdef-0123-456789abcdef";
 
-/// Build a valid `hello` body for the test token.
-fn hello_body() -> String {
+/// Build a valid `hello` body for `token`.
+fn hello_body_for(token: &str) -> String {
     format!(
         r#"{{"type":"hello","id":1,"protocol":"{}","versions":[1],"token":"{}"}}"#,
         crate::dispatch::PROTOCOL,
-        TOKEN_TEXT
+        token
     )
+}
+
+/// Build a valid `hello` body for the test token.
+fn hello_body() -> String {
+    hello_body_for(TOKEN_TEXT)
 }
 
 /// A writer that fails every write with `WriteZero`.
@@ -398,5 +404,200 @@ fn test_server_run_connections_accepts_and_serves_one_client()
 
     // Assert
     assert!(out.bytes.starts_with(START_LINE.as_bytes()));
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_token_creates_root_and_token_on_first_run()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let base = tempfile::TempDir::new()?;
+    let nested = base.path().join("nested").join("state");
+    let paths = InstallPaths::resolve(
+        |name| (name == DATA_DIR_ENV).then(|| nested.display().to_string()),
+        base.path(),
+    );
+
+    // Act
+    let token = ensure_token(&paths)?;
+
+    // Assert
+    assert_eq!(mode_of(paths.state_root())?, 0o700);
+    assert_eq!(mode_of(&paths.runtime_token())?, 0o600);
+    assert_eq!(token.as_bytes().len(), 36);
+    Ok(())
+}
+
+#[test]
+fn test_server_bind_creates_a_0600_lock() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+
+    // Act
+    let listener = bind(&paths)?;
+    let mode = mode_of(&paths.runtime_lock())?;
+
+    // Assert
+    assert_eq!(mode, 0o600);
+    drop(listener);
+    Ok(())
+}
+
+#[test]
+fn test_server_bind_returns_paths_error_when_the_lock_path_is_a_directory()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    paths.ensure_root()?;
+    std::fs::create_dir(paths.runtime_lock())?;
+
+    // Act
+    let result = bind(&paths);
+
+    // Assert
+    assert!(matches!(
+        result,
+        Err(ServerError::Paths(PathsError::Io(
+            io::ErrorKind::IsADirectory
+        )))
+    ));
+    Ok(())
+}
+
+#[test]
+fn test_server_run_connections_serves_an_active_client_while_another_is_idle()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let apps = MockAppLister::new();
+    let info = ServerInfo::default();
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+
+    // Act
+    let reply = std::thread::scope(|scope| -> Result<Value, Box<dyn std::error::Error>> {
+        let handle = scope.spawn(|| run_connections(&paths, &apps, &info, &mut out, 2));
+        receiver.recv()?;
+        let token = std::fs::read_to_string(paths.runtime_token())?;
+        let idle = UnixStream::connect(&socket)?;
+        let mut active = UnixStream::connect(&socket)?;
+        active.write_all(&FrameCodec::encode(hello_body_for(&token).as_bytes())?)?;
+        active.shutdown(Shutdown::Write)?;
+        let hello = Connection::new(&mut active).read_frame()?;
+        drop(idle);
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        let value: Value = serde_json::from_slice(&hello)?;
+        Ok(value)
+    })?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["id"], json!(1));
+    assert!(out.bytes.starts_with(START_LINE.as_bytes()));
+    Ok(())
+}
+
+/// The number of applications that make the `list_apps` reply fill the socket.
+const STALL_APP_COUNT: usize = 10_000;
+
+#[test]
+fn test_server_serve_writes_the_stall_line_when_a_send_blocks()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let mut apps = MockAppLister::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| {
+            Ok((0..STALL_APP_COUNT)
+                .map(|index| {
+                    AppEntry::new(format!("App{index}"), format!("com.example.app{index}"), 1)
+                })
+                .collect())
+        });
+    let info = ServerInfo::default();
+    let (mut client, server) = UnixStream::pair()?;
+
+    // Act
+    let bytes = std::thread::scope(|scope| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let handle = scope.spawn(|| {
+            let mut bytes = Vec::new();
+            let result = serve(server, &token, &apps, &info, &mut bytes);
+            (result, bytes)
+        });
+        client.write_all(&FrameCodec::encode(hello_body().as_bytes())?)?;
+        let hello = Connection::new(&mut client).read_frame()?;
+        let reply: Value = serde_json::from_slice(&hello)?;
+        let session_id = reply["session_id"]
+            .as_str()
+            .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?;
+        let invoke = format!(
+            r#"{{"type":"invoke","id":2,"request_id":"r1","session_id":"{session_id}","method":"list_apps","deadline_ms":1000,"arguments":{{}}}}"#
+        );
+        client.write_all(&FrameCodec::encode(invoke.as_bytes())?)?;
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        let (result, bytes) = joined;
+        result?;
+        Ok(bytes)
+    })?;
+
+    // Assert
+    assert_eq!(
+        bytes,
+        b"anton-cu runtime: dropping stalled client (send blocked >2s)\n".to_vec()
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_locked_writer_writes_and_flushes() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let out = Mutex::new(Vec::<u8>::new());
+    let mut writer = LockedWriter { out: &out };
+
+    // Act
+    writer.write_all(b"stall")?;
+    writer.flush()?;
+    let bytes = out
+        .into_inner()
+        .map_err(|_| io::Error::other("the output lock is poisoned"))?;
+
+    // Assert
+    assert_eq!(bytes, b"stall".to_vec());
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_token_returns_paths_error_when_the_root_is_a_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let base = tempfile::TempDir::new()?;
+    let file = base.path().join("state");
+    std::fs::write(&file, b"not a directory")?;
+    let paths = InstallPaths::new(&file);
+
+    // Act
+    let result = ensure_token(&paths);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ServerError::Paths(PathsError::Io(
+            io::ErrorKind::AlreadyExists
+        )))
+    );
     Ok(())
 }

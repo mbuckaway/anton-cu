@@ -9,7 +9,8 @@ use std::thread;
 use std::time::Duration;
 
 use cu_core::uds::conn::{
-    EAGAIN_RETRIES, SEND_RETRY_DELAY, STALL_LINE, SendError, write_frame_with,
+    ConnError, Connection, EAGAIN_RETRIES, SEND_RETRY_DELAY, STALL_LINE, SendError,
+    write_frame_with,
 };
 use cu_core::uds::frame::{FrameCodec, FrameError, MAX_BODY};
 
@@ -31,19 +32,29 @@ fn uds03_body_cap_close_no_reply() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or_else(|| std::io::Error::other("maxBodyBytes"))?;
     let cap = usize::try_from(cap)?;
     let declared = u32::try_from(cap + 1)?;
-    let (mut client, mut server) = UnixStream::pair()?;
+    let (mut client, server) = UnixStream::pair()?;
     client.write_all(&declared.to_le_bytes())?;
     client.flush()?;
 
     // Act
-    let result = FrameCodec::read_frame(&mut server);
-    drop(server);
+    let server_thread = thread::spawn(move || {
+        let mut connection = Connection::new(server);
+        connection.read_frame()
+    });
+    let mut reply = [0_u8; 1];
+    let received = client.read(&mut reply)?;
+    let result = server_thread
+        .join()
+        .map_err(|_| std::io::Error::other("the server thread panicked"))?;
 
     // Assert
     assert_eq!(cap, MAX_BODY);
-    assert_eq!(result, Err(FrameError::BodyTooLarge { declared }));
-    let mut reply = [0_u8; 1];
-    assert_eq!(client.read(&mut reply)?, 0);
+    assert_eq!(
+        result,
+        Err(ConnError::Frame(FrameError::BodyTooLarge { declared }))
+    );
+    assert!(FrameError::BodyTooLarge { declared }.closes_without_reply());
+    assert_eq!(received, 0);
     Ok(())
 }
 

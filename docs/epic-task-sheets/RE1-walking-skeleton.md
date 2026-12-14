@@ -11,7 +11,7 @@ same PR.
 | Milestone | `M0` (Phase 0 gate) → `M1` (walking skeleton) (`PROJECTPLAN.md` §7.1) |
 | Size | XL — 17 tasks, one writer-day each (T-shirt estimate, not a date) |
 | Owner role(s) | `tech-lead-re` (Phase 0 probe execution) with `cu-core` and `cu-macos` reviewers; `tech-lead-core` (Phase 1) |
-| Status | Not started — every task is an obligation with a named proof (`PROJECTPLAN.md` §7.4). The oracle is re-pinned to KimiCU 0.7.10 (`RT16A`, captured 2026-12-13, 21 tools). No `crates/`, no `.github/` and no `scripts/fixtures-verify.sh` exists at this revision; `fixtures/kimicu-0.7.10/` holds the first captured hello fixture |
+| Status | **IN PROGRESS — tasks landed.** `RT01`–`RT16` and `RT16A` have landed on `topic/re1-walking-skeleton`: `crates/` (`cu-core`, `cu-macos`, `cu-service`), `apps/AntonCU`, `.github/workflows/ci.yml`, `scripts/fixtures-verify.sh`, the `fixtures/kimicu-0.7.10/` tree and `docs/spikes/` records `10`–`17` exist; the PR, `Gate success` and merge are pending, so every unlanded obligation still carries a named proof (`PROJECTPLAN.md` §7.4). The oracle is re-pinned to KimiCU 0.7.10 (`RT16A`, captured 2026-12-13, 21 tools) |
 | Topic branch | `topic/re1-walking-skeleton` |
 | Plan refs | `PROJECTPLAN.md` §1 (fixed vocabulary), §1.2, §2.1, §2.2, §3 (Phase 0, Phase 1), §4 (RE1, `RT01`–`RT16`, `RT16A`), §5.1–§5.7, §5.8, §6 (`PR-1`–`PR-15`), §7.1–§7.4; `ARCHITECTURE.md` §1.1 (`RD-1`, `RD-2`, `RD-2A`, `RD-5`, `RD-5A`, `RD-7`, `RD-11`), §2, §3, §4.1, §5.1, §5.3, §6 (Flow 1), §7.3–§7.5, §9.2, §9.4; `DESIGN.md` §2.3, §3.1–§3.5, §5.2, §6.1–§6.3, §6.7, §7, §8.1–§8.3, §9.2, §10, §11 (`Q1`–`Q5`, `Q14`); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register, §1 (`uds01`–`uds12`, `uds26`, `uds32`, `uds34`–`uds36`), §3 (`sch01`, `sch26`–`sch28`), §4 (`res03`), §Divergences (`D-01`, `D-03`, `D-06`), §Unverified register (`U-01`–`U-11`, `U-20`, `U-22`, `U-34`, `U-48`, `U-50A`–`U-50F`), §Blocking (`B-1`, `B-5`, `B-7`, `B-8`, `B-10`), §Capture and promotion, §ID integrity; `CI-AND-RELEASE.md` §1, §2.1, §2.2, §3.1, §4.1–§4.5, §9, §11 (`O-1`–`O-7`, `O-10`, `O-12`); `source-inventory.md` 21–149 (control plane), 165–217, 198; `ANTON-CU-DESIGN-AND-FLOW.md` §1.4, §3, §4.2, §14, §15; `docs/runbooks/local-development.md`; `docs/runbooks/protocol-compatibility.md` §1–§3; `docs/KIMICU-HOW-IT-WORKS.md` (historical 0.7.6 behaviour, cited as history only) |
 
@@ -69,9 +69,9 @@ aggregator; `FrameCodec`, `hello`, `invoke`, `list_apps`; shell status card; the
   poll (`RD-7`), any async runtime (`DESIGN.md` §10), any NSXPC or Mach service (`RD-2`).
 
 **Addendum.** One letter-suffixed task was added by change control: `RT16A` (oracle re-pin and 21-tool
-contract) sits after `RT16`. The epic is `RT01`–`RT16` plus `RT16A` (`PROJECTPLAN.md` §4, 16 tasks;
-§5.7 counts `RE1` at 16, total 106 — those counts move to 17 and 107 in the same PR that lands this
-sheet). No existing id was renumbered and no trace id was added, so the frozen range stays contiguous.
+contract) sits after `RT16`. The epic is `RT01`–`RT16` plus `RT16A` (`PROJECTPLAN.md` §4, 17 tasks;
+§5.7 counts `RE1` at 17, total 123). No existing id was renumbered and no trace id was added, so the
+frozen range stays contiguous.
 
 **Owner split.** `.rs` → `tdd-rust-writer`; `.swift` → `tdd-swift-writer`; `.sh`
 (`scripts/fixtures-verify.sh` and the `RT16A` re-capture probe) → `shell-code-writer`;
@@ -585,8 +585,8 @@ machine in `cu-core::uds::conn` generic over `Read + Write`. No unsafe: `set_non
 2. A stalled client is dropped with the pinned line.
 3. `recv <= 0` closes with no retry.
 
-**RFR-trace.** `RFR-1` (rows `uds02`, `uds04`, `uds26` fixed `D-03`; `uds05` unverified `U-01`; covers
-`R-02`, `R-10`, `R-12`, `R-45`).
+**RFR-trace.** `RFR-1` (rows `uds02`, `uds04`, `uds26` — `uds02` `match`, `uds04`/`uds26` `fixed`
+`D-03`; `uds05` unverified `U-01`; covers `R-02`, `R-10`, `R-12`, `R-45`).
 
 **Agent.** `tdd-rust-writer`.
 
@@ -619,7 +619,7 @@ sort, pid 0 for not-running). `hello.methods` advertises the frozen 21 names fro
    localized case-insensitive name, ties by `bundle_id`, dedupe by `bundle_id` with running winning,
    pid 0 for not-running. Implement `cu-macos::apps` behind the trait with the chosen binding (see
    `OPEN: RE1-OBJC2`).
-5. Validate: `cargo nextest run -P unit -P functional`, then `-P integration uds09_hello_gate`; then gate
+5. Validate: `cargo nextest run -P unit -P functional`, then `-P functional uds09_hello_gate`; then gate
    steps 1–5.
 
 **Acceptance.**
@@ -767,14 +767,14 @@ epic's exit — a row is not flipped by a green test alone (`PARITY.md` §Captur
 | `RT10` | `RFR-1` | — (gate; `R-91`, `R-115`) | no row |
 | `RT11` | `RFR-1` | `uds01`, `uds03`, `uds07` | `match` — three rows flipped |
 | `RT12` | `RFR-3` | `uds32` (`D-06`), `uds10` (`U-03`) | `uds32` `fixed` — its flip is RE7's (`RT72`); `uds10` stays `unverified` behind `U-03` |
-| `RT13` | `RFR-1` | `uds02`, `uds04`, `uds26` (`D-03`), `uds05` (`U-01`) | `uds02`/`uds04` `match`; `uds26` `fixed` — its flip is RE7's (`RT70`); `uds05` stays `unverified` behind `U-01` |
+| `RT13` | `RFR-1` | `uds02`, `uds04`, `uds26` (`D-03`), `uds05` (`U-01`) | `uds02` `match`; `uds04`/`uds26` `fixed` — `uds26` flips in RE7 (`RT70`); `uds05` stays `unverified` behind `U-01` |
 | `RT14` | `RFR-5` | `uds09` (`D-01`), `uds12`, `sch01`, `res03` | `uds09` `fixed`; `uds12`/`sch01`/`res03` `match` — four rows flipped |
 | `RT15` | `RFR-11` | — (status card; route rows are `RE6`) | no row |
 | `RT16` | `PROJECTPLAN.md` §3 Phase 1 Exit (no `PARITY.md` row) | `ws01_hello_invoke_list_apps` — CI `test` job, `macos-15` | gate test in the default run |
 | `RT16A` | `RFR-5` | `uds34`–`uds36` (`U-50A`–`U-50C`), `sch26`–`sch28` (`U-50D`–`U-50F`) — `uds/hello-0.7.10.json` plus the `tools/subscribe-system-state`, `get-system-state`, `unsubscribe-system-state` runtime and schema fixtures | `unverified`; names and schemas frozen; the three handlers are RE2 `RT17A` |
 
 **Totals at exit:** 11 rows gated here, all reading `match`/`fixed` — `match`: `uds01`, `uds02`,
-`uds03`, `uds04`, `uds07`, `uds12`, `sch01`, `res03`; `fixed`: `uds09` (`D-01`), `uds26` (`D-03`),
+`uds03`, `uds07`, `uds12`, `sch01`, `res03`; `fixed`: `uds04` (`D-03`), `uds09` (`D-01`), `uds26` (`D-03`),
 `uds32` (`D-06`). Nine are RE1's flips; `uds26` and `uds32` flip in RE7 (`RT70`, `RT72`), not here. Two
 owned rows stay `unverified` with their fixtures and gate tests: `uds05` (`U-01`) and `uds10` (`U-03`).
 `RT16A` adds six rows — `uds34`–`uds36` and `sch26`–`sch28` — that read `unverified`, carry their
@@ -1164,10 +1164,12 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
 - [ ] No `BLOCKING:` is open against this epic (`B-10` was closed at entry by the plan-set close-out
       commit, pre-RE1); no `todo!()`, no `TBD`, no "later" in the diff.
 
-**Status as of 2026-12-13: re-pinned, not started.** `RT16A` has re-pinned the oracle to KimiCU 0.7.10
-(21 tools, sentinel `0x15`) and committed the first captured fixture `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json`.
-Phase 0 has otherwise not run: `docs/spikes/` holds records `00`–`07` only, there is no
-`scripts/fixtures-verify.sh`, no `Cargo.toml`, no `.github/` and no `apps/`.
+**Status as of 2026-12-13: IN PROGRESS — tasks landed.** `RT16A` re-pinned the oracle to KimiCU 0.7.10
+(21 tools, sentinel `0x15`) and the Phase-0 evidence records `10`–`17` are committed. `RT01`–`RT16`
+have landed the workspace (`crates/cu-core`, `crates/cu-macos`, `crates/cu-service`), the shell
+skeleton (`apps/AntonCU`), the merge gate (`.github/workflows/ci.yml`), the offline verifier
+(`scripts/fixtures-verify.sh`) and the fixture tree (`fixtures/kimicu-0.7.10/`). The epic is not DONE:
+the PR, `Gate success` and merge are pending, so the exit checklist above stays open.
 
 ## 12 Open questions & risks
 

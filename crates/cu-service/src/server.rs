@@ -2,16 +2,19 @@
 
 //! The UDS listener and the per-connection loop.
 //!
-//! The server binds `runtime.sock`, sets its mode to 0600 and writes the start
-//! line to the caller's stderr value. It accepts one connection per readiness
-//! event and reads one 64 KiB chunk per event through
-//! [`cu_core::uds::conn::Connection`] (`DESIGN.md` §6.1).
+//! The server binds `runtime.sock`, sets its mode to 0600, writes the start
+//! line to the caller's stderr value and gives each accepted connection its
+//! own thread, so an idle client cannot block another. Each connection reads
+//! one 64 KiB chunk per event through [`cu_core::uds::conn::Connection`]
+//! (`DESIGN.md` §6.1).
 
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::Mutex;
+use std::thread;
 
 use cu_core::paths::{InstallPaths, PathsError};
 use cu_core::platform::AppLister;
@@ -43,28 +46,33 @@ impl Default for ServerInfo {
 
 /// Bind the runtime socket, write the start line and serve connections.
 ///
+/// Each accepted connection runs on its own thread.
+///
 /// # Errors
 ///
 /// Return [`ServerError`] when the state root, the token or the socket fails.
 pub fn run(
     paths: &InstallPaths,
-    apps: &impl AppLister,
+    apps: &(impl AppLister + Sync),
     info: &ServerInfo,
-    out: &mut impl Write,
+    out: &mut (impl Write + Send),
 ) -> Result<(), ServerError> {
     run_connections(paths, apps, info, out, usize::MAX)
 }
 
-/// Bind, announce and serve at most `limit` connections.
+/// Bind, announce and serve at most `limit` connections on separate threads.
+///
+/// A `usize::MAX` limit serves until an accept fails. Finished handles leave
+/// the list each pass, so an unbounded server keeps no per-connection state.
 ///
 /// # Errors
 ///
 /// Return [`ServerError`] when the state root, the token or the socket fails.
 fn run_connections(
     paths: &InstallPaths,
-    apps: &impl AppLister,
+    apps: &(impl AppLister + Sync),
     info: &ServerInfo,
-    out: &mut impl Write,
+    out: &mut (impl Write + Send),
     limit: usize,
 ) -> Result<(), ServerError> {
     let token = ensure_token(paths)?;
@@ -72,20 +80,57 @@ fn run_connections(
     out.write_all(START_LINE.as_bytes())
         .map_err(ServerError::from_io)?;
     out.flush().map_err(ServerError::from_io)?;
-    for _ in 0..limit {
-        let (stream, _address) = listener.accept().map_err(ServerError::from_io)?;
-        serve(stream, &token, apps, info, out)?;
-    }
-    Ok(())
+    let out = Mutex::new(out);
+    thread::scope(|scope| -> Result<(), ServerError> {
+        let mut handles = Vec::new();
+        for _ in 0..limit {
+            let (stream, _address) = listener.accept().map_err(ServerError::from_io)?;
+            handles.push(scope.spawn(|| {
+                let mut writer = LockedWriter { out: &out };
+                serve(stream, &token, apps, info, &mut writer)
+            }));
+            handles.retain(|handle| !handle.is_finished());
+        }
+        for handle in handles {
+            handle
+                .join()
+                .map_err(|_| ServerError::Io(io::ErrorKind::Other))??;
+        }
+        Ok(())
+    })
 }
 
-/// Bind and chmod the runtime socket.
+/// Serialise writes from the connection threads onto one output.
+///
+/// A poisoned lock still yields its guard, so one panicked connection cannot
+/// swallow another connection's stall line.
+struct LockedWriter<'a, W> {
+    out: &'a Mutex<W>,
+}
+
+impl<W: Write> Write for LockedWriter<'_, W> {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        let mut guard = self.out.lock().unwrap_or_else(|error| error.into_inner());
+        guard.write(buffer)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let mut guard = self.out.lock().unwrap_or_else(|error| error.into_inner());
+        guard.flush()
+    }
+}
+
+/// Bind and chmod the runtime socket and create the lock file.
 ///
 /// # Errors
 ///
-/// Return [`ServerError`] when the root or the socket cannot be prepared.
+/// Return [`ServerError`] when the root, the lock or the socket cannot be
+/// prepared.
 fn bind(paths: &InstallPaths) -> Result<UnixListener, ServerError> {
     paths.ensure_root()?;
+    // RT12/D-06: `runtime.sock.lock` exists from the first run. The advisory
+    // lock itself lands with the single-instance task.
+    paths.ensure_lock()?;
     let path = paths.runtime_socket();
     match fs::remove_file(&path) {
         Ok(()) => {}
@@ -98,7 +143,11 @@ fn bind(paths: &InstallPaths) -> Result<UnixListener, ServerError> {
     Ok(listener)
 }
 
-/// Read the runtime token or create it with mode 0600.
+/// Read the runtime token or create the root and token on a first run.
+///
+/// A first run has no state root, so `read_token` returns `MissingRoot`; a
+/// later run whose token file was removed returns `Io(NotFound)`. Both create
+/// the 0700 root and the 0600 token.
 ///
 /// # Errors
 ///
@@ -106,7 +155,7 @@ fn bind(paths: &InstallPaths) -> Result<UnixListener, ServerError> {
 pub(crate) fn ensure_token(paths: &InstallPaths) -> Result<Token, ServerError> {
     match paths.read_token() {
         Ok(token) => Ok(token),
-        Err(PathsError::Io(io::ErrorKind::NotFound)) => {
+        Err(PathsError::Io(io::ErrorKind::NotFound) | PathsError::MissingRoot) => {
             let token = Token::new();
             paths.write_token(&token)?;
             Ok(token)

@@ -42,6 +42,11 @@ actor UDSClient {
 
     private static let receiveChunkBytes = 65536
     private static let listAppsMethod = "list_apps"
+    private static let requiredCapabilities = [
+        "observation_contexts",
+        "snapshot_binding",
+        "supports_cancellation",
+    ]
 
     private let configuration: UDSClientConfiguration
     private var connection: Connection?
@@ -195,6 +200,8 @@ actor UDSClient {
         guard let runtimeVersion = reply.runtimeVersion, !runtimeVersion.isEmpty else {
             throw .handshakeRejected(code: nil, message: "The hello reply has no runtime version.")
         }
+        try verifyObservationContext(reply.observationContext)
+        try verifyCapabilities(reply.capabilities)
         return Connection(
             fileDescriptor: fileDescriptor,
             sessionID: sessionID,
@@ -220,8 +227,11 @@ actor UDSClient {
     }
 
     private func status(from reply: InvokeReply, runtimeVersion: String) throws(UDSClientError) -> ServiceStatus {
-        guard reply.ok != false else {
+        if reply.ok == false {
             throw .requestRejected(code: reply.errorCode, message: reply.error ?? reply.value?.error)
+        }
+        guard reply.ok == true else {
+            throw .malformedReply(message: "The invoke reply has no ok field.")
         }
         guard let value = reply.value else {
             throw .malformedFrame
@@ -293,5 +303,24 @@ actor UDSClient {
             self.connection = nil
         }
         frameBuffer.reset()
+    }
+}
+
+extension UDSClient {
+    /// A supplied observation context must be a UUID; an absent one is allowed (runbook §1.2).
+    private func verifyObservationContext(_ value: String?) throws(UDSClientError) {
+        guard let value else { return }
+        guard UUID(uuidString: value) != nil else {
+            throw .invalidObservationContext(value: value)
+        }
+    }
+
+    /// The negotiated map must carry the three capabilities the shell depends on (runbook §1.2).
+    private func verifyCapabilities(_ capabilities: [String: Bool]?) throws(UDSClientError) {
+        let negotiated = capabilities ?? [:]
+        let missing = Self.requiredCapabilities.filter { negotiated[$0] != true }
+        guard missing.isEmpty else {
+            throw .missingCapabilities(missing)
+        }
     }
 }

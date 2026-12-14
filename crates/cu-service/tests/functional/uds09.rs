@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! `uds09`: the four `hello` gates and the pre-auth message rules.
+//! `uds09`: the four `hello` gates, the gate order and the pre-auth rules.
+//!
+//! The protocol, version and token gates share the single refusal that
+//! `fixtures/kimicu-0.7.10/uds/hello-token-compare.json` captured. `PARITY.md`
+//! and the epic sheet run `uds09_hello_gate` with `-P functional`.
 
 use serde_json::{Value, json};
 
@@ -35,35 +39,87 @@ fn uds09_hello_gate() -> Result<(), Box<dyn std::error::Error>> {
     let (protocol, protocol_closed) = hello_failure(&service, json!({"protocol": "KimiCU-UDS-1"}))?;
     let (version, version_closed) = hello_failure(&service, json!({"versions": [2]}))?;
     let (token, token_closed) = hello_failure(&service, json!({"token": "not-the-token"}))?;
-    let (recording, recording_closed) =
-        hello_failure(&service, json!({"recording_task_id": "not-a-uuid"}))?;
-    let (observation, observation_closed) =
-        hello_failure(&service, json!({"observation_context": "not-a-uuid"}))?;
+    let (all, all_closed) = hello_failure(
+        &service,
+        json!({
+            "protocol": "KimiCU-UDS-1",
+            "versions": [2],
+            "token": "not-the-token",
+        }),
+    )?;
+    let (version_before_uuid, version_before_uuid_closed) = hello_failure(
+        &service,
+        json!({"versions": [2], "recording_task_id": "not-a-uuid"}),
+    )?;
+    let (token_before_uuid, token_before_uuid_closed) = hello_failure(
+        &service,
+        json!({"token": "not-the-token", "observation_context": "not-a-uuid"}),
+    )?;
+    let (observation, observation_closed) = hello_failure(
+        &service,
+        json!({
+            "observation_context": "not-a-uuid",
+            "recording_task_id": "not-a-uuid",
+        }),
+    )?;
 
     // Assert
     assert_eq!(protocol["error_code"], json!("unauthorized"));
+    assert_eq!(
+        protocol["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
     assert!(protocol_closed, "the protocol gate closes the connection");
     assert_eq!(version["error_code"], json!("unauthorized"));
+    assert_eq!(
+        version["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
     assert!(version_closed, "the version gate closes the connection");
     assert_eq!(token["error_code"], json!("unauthorized"));
-    assert!(token_closed, "the token gate closes the connection");
-    assert_eq!(recording["error_code"], json!("invalid_request"));
     assert_eq!(
-        recording["error"],
-        json!("recording_task_id must be a UUID")
+        token["error"],
+        json!("invalid runtime protocol, version, or token")
     );
-    assert!(recording_closed, "the UUID gate closes the connection");
+    assert!(token_closed, "the token gate closes the connection");
+    assert_eq!(all["error_code"], json!("unauthorized"));
+    assert_eq!(
+        all["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
+    assert!(all_closed, "the first gate closes the connection");
+    assert_eq!(version_before_uuid["error_code"], json!("unauthorized"));
+    assert_eq!(
+        version_before_uuid["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
+    assert!(
+        version_before_uuid_closed,
+        "the version gate precedes the UUID gates and closes the connection"
+    );
+    assert_eq!(token_before_uuid["error_code"], json!("unauthorized"));
+    assert_eq!(
+        token_before_uuid["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
+    assert!(
+        token_before_uuid_closed,
+        "the token gate precedes the UUID gates and closes the connection"
+    );
     assert_eq!(observation["error_code"], json!("invalid_request"));
     assert_eq!(
         observation["error"],
         json!("observation_context must be a UUID")
     );
-    assert!(observation_closed, "the UUID gate closes the connection");
+    assert!(
+        observation_closed,
+        "the observation gate precedes the recording gate and closes the connection"
+    );
     Ok(())
 }
 
 #[test]
-fn test_uds09_missing_token_returns_unauthorized() -> Result<(), Box<dyn std::error::Error>> {
+fn test_uds09_missing_token_returns_the_oracle_refusal() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let service = Service::start()?;
     let token = service.token()?;
@@ -77,6 +133,10 @@ fn test_uds09_missing_token_returns_unauthorized() -> Result<(), Box<dyn std::er
 
     // Assert
     assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
     assert!(closed, "the token gate closes the connection");
     Ok(())
 }
@@ -141,7 +201,7 @@ fn test_uds09_unknown_type_returns_invalid_request_and_closes()
     let mut stream = service.connect()?;
 
     // Act
-    send_value(&mut stream, &json!({"type": "admin", "id": 2}))?;
+    send_value(&mut stream, &json!({"type": "bogus", "id": 2}))?;
     let reply = read_value(&mut stream)?;
     let closed = is_closed(&mut stream);
 

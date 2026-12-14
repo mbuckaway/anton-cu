@@ -132,6 +132,29 @@ impl InstallPaths {
             .map_err(PathsError::from_io)
     }
 
+    /// Create the single-instance lock file with mode 0600.
+    ///
+    /// The advisory lock itself lands with the single-instance task. This
+    /// method creates and permissions `runtime.sock.lock` so the path exists
+    /// from the first run (RT12, D-06).
+    ///
+    /// # Errors
+    ///
+    /// Return `PathsError::Io` when the root or the file cannot be created.
+    pub fn ensure_lock(&self) -> Result<(), PathsError> {
+        self.ensure_root()?;
+        let path = self.runtime_lock();
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(FILE_MODE)
+            .open(&path)
+            .map_err(PathsError::from_io)?;
+        file.set_permissions(fs::Permissions::from_mode(FILE_MODE))
+            .map_err(PathsError::from_io)
+    }
+
     /// Read the token, refusing trailing data and a mode other than 0600.
     ///
     /// # Errors

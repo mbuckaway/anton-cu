@@ -425,9 +425,9 @@ cargo nextest run --locked mcp::
 
 # The fixture set is offline-verifiable and the artifacts match the pin
 bash scripts/fixtures-verify.sh
-test "$(shasum -a 256 artifacts/kimicu-uds-protocol.json | cut -d' ' -f1)" = "bea5e7d9af2297685ccca22fa19b146a1fb9a97abf1a3195bc32f785db3f2f74"
-test "$(shasum -a 256 artifacts/tool-dispatch-table.json | cut -d' ' -f1)" = "a4aa82cbc274c6eda971a08bdd597c6b5fce7fbe2ccbcddb3c6f9aa887a2f9c8"
-test "$(shasum -a 256 artifacts/tool-schemas.json | cut -d' ' -f1)" = "c9ac2afb0aa8079c10ec9f6e6868a2f47e3849abb790143fcea513050b9a0c3f"
+test "$(shasum -a 256 artifacts/kimicu-uds-protocol.json | cut -d' ' -f1)" = "36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9"
+test "$(shasum -a 256 artifacts/tool-dispatch-table.json | cut -d' ' -f1)" = "132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3"
+test "$(shasum -a 256 artifacts/tool-schemas.json | cut -d' ' -f1)" = "790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685"
 test "$(shasum -a 256 artifacts/key-functions.txt | cut -d' ' -f1)" = "b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183"
 
 # The release binary carries no unsigned-peer override (CI-AND-RELEASE.md §5.2). The assert runs at

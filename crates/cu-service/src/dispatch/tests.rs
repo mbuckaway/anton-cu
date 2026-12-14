@@ -22,6 +22,9 @@ fn session() -> Session {
     Session::new(&token(), &ServerInfo::default())
 }
 
+/// The capability that the artifact records as a policy string.
+const APPROVAL_KEY: &str = "requires_approval_token";
+
 fn artifact() -> Result<Value, Box<dyn std::error::Error>> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -29,6 +32,41 @@ fn artifact() -> Result<Value, Box<dyn std::error::Error>> {
     );
     let text = std::fs::read_to_string(path)?;
     Ok(serde_json::from_str(&text)?)
+}
+
+fn capture() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/uds/hello-0.7.10.json"
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// Build the expected capability map from the artifact and the capture.
+///
+/// The artifact records `requires_approval_token` as a policy string, so the
+/// capture supplies that one boolean.
+fn expected_capabilities(
+    wire: &Map<String, Value>,
+    observed: &Map<String, Value>,
+) -> Result<Map<String, Value>, Box<dyn std::error::Error>> {
+    let mut expected = Map::new();
+    for (key, value) in wire {
+        if key.as_str() == APPROVAL_KEY {
+            continue;
+        }
+        let boolean = value
+            .as_bool()
+            .ok_or_else(|| io::Error::other(format!("wireCapabilities.{key} is not a boolean")))?;
+        expected.insert(key.clone(), Value::Bool(boolean));
+    }
+    let approval = observed
+        .get(APPROVAL_KEY)
+        .and_then(Value::as_bool)
+        .ok_or_else(|| io::Error::other("the capture has no requires_approval_token"))?;
+    expected.insert(APPROVAL_KEY.to_owned(), Value::Bool(approval));
+    Ok(expected)
 }
 
 fn parse(outcome: &Outcome) -> Result<Value, Box<dyn std::error::Error>> {
@@ -141,25 +179,25 @@ fn test_dispatch_methods_match_artifact_in_enum_order() -> Result<(), Box<dyn st
 #[test]
 fn test_dispatch_capabilities_match_artifact_keys_and_values()
 -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let artifact = artifact()?;
+    let capture = capture()?;
+    let wire = artifact["wireCapabilities"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("wireCapabilities"))?;
+    let observed = capture["reply"]["capabilities"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("reply.capabilities"))?;
+    let wire_keys: BTreeSet<&str> = wire.keys().map(String::as_str).collect();
+    let observed_keys: BTreeSet<&str> = observed.keys().map(String::as_str).collect();
+    let expected = expected_capabilities(wire, observed)?;
+
     // Act
     let value = serde_json::to_value(capabilities())?;
 
     // Assert
-    assert_eq!(value.as_object().map(Map::len), Some(14));
-    assert_eq!(value["state_diff"], json!(true));
-    assert_eq!(value["attachments"], json!(true));
-    assert_eq!(value["moves_real_pointer"], json!(false));
-    assert_eq!(value["observation_contexts"], json!(true));
-    assert_eq!(value["snapshot_binding"], json!(true));
-    assert_eq!(value["foreground_fallback_supported"], json!(true));
-    assert_eq!(value["supports_cancellation"], json!(true));
-    assert_eq!(value["requires_approval_token"], json!(false));
-    assert_eq!(value["supports_audio_recording"], json!(false));
-    assert_eq!(value["supports_window_objects"], json!(true));
-    assert_eq!(value["supports_app_policy"], json!(false));
-    assert_eq!(value["supports_plain_text_paste"], json!(true));
-    assert_eq!(value["supports_rich_paste"], json!(true));
-    assert_eq!(value["context_menu_handoff"], json!(true));
+    assert_eq!(observed_keys, wire_keys);
+    assert_eq!(value, Value::Object(expected));
     Ok(())
 }
 
@@ -167,6 +205,9 @@ fn test_dispatch_capabilities_match_artifact_keys_and_values()
 fn test_dispatch_hello_reply_shape() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let artifact = artifact()?;
+    let wire = artifact["wireCapabilities"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("wireCapabilities"))?;
     let mut session = session();
 
     // Act
@@ -189,7 +230,10 @@ fn test_dispatch_hello_reply_shape() -> Result<(), Box<dyn std::error::Error>> {
         Some(36)
     );
     assert_eq!(reply["methods"], artifact["methodsInEnumOrder"]);
-    assert_eq!(reply["capabilities"].as_object().map(Map::len), Some(14));
+    assert_eq!(
+        reply["capabilities"].as_object().map(Map::len),
+        Some(wire.len())
+    );
     assert!(session.is_authenticated(), "the gate admits the session");
     Ok(())
 }
@@ -245,19 +289,23 @@ fn test_dispatch_hello_accepts_a_supplied_recording_task_id()
 }
 
 #[test]
-fn test_dispatch_hello_wrong_protocol_returns_unauthorized()
+fn test_dispatch_hello_wrong_protocol_returns_the_oracle_refusal()
 -> Result<(), Box<dyn std::error::Error>> {
     // Act
     let (reply, closed) = hello_failure(json!({"protocol": "KimiCU-UDS-1"}))?;
 
     // Assert
     assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
     assert!(closed, "a failed gate closes the connection");
     Ok(())
 }
 
 #[test]
-fn test_dispatch_hello_missing_protocol_returns_invalid_request()
+fn test_dispatch_hello_missing_protocol_returns_the_oracle_refusal()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = session();
@@ -268,50 +316,126 @@ fn test_dispatch_hello_missing_protocol_returns_invalid_request()
     let reply = parse(&outcome)?;
 
     // Assert
-    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
     assert!(outcome.close, "a failed gate closes the connection");
     Ok(())
 }
 
 #[test]
-fn test_dispatch_hello_wrong_version_returns_unauthorized() -> Result<(), Box<dyn std::error::Error>>
-{
+fn test_dispatch_hello_wrong_version_returns_the_oracle_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
     // Act
     let (reply, closed) = hello_failure(json!({"versions": [2]}))?;
 
     // Assert
     assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
     assert!(closed, "a failed gate closes the connection");
     Ok(())
 }
 
 #[test]
-fn test_dispatch_hello_versions_not_an_array_returns_invalid_request()
+fn test_dispatch_hello_empty_versions_returns_the_oracle_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Act
+    let (reply, closed) = hello_failure(json!({"versions": []}))?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
+    assert!(closed, "a failed gate closes the connection");
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_versions_not_an_array_returns_the_oracle_refusal()
 -> Result<(), Box<dyn std::error::Error>> {
     // Act
     let (reply, closed) = hello_failure(json!({"versions": 1}))?;
 
     // Assert
-    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
     assert!(closed, "a failed gate closes the connection");
     Ok(())
 }
 
 #[test]
-fn test_dispatch_hello_wrong_token_returns_unauthorized() -> Result<(), Box<dyn std::error::Error>>
-{
+fn test_dispatch_hello_wrong_token_returns_the_oracle_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
     // Act
     let (reply, closed) = hello_failure(json!({"token": "not-the-token"}))?;
 
     // Assert
     assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
     assert!(closed, "a failed gate closes the connection");
     Ok(())
 }
 
 #[test]
-fn test_dispatch_hello_missing_token_returns_unauthorized() -> Result<(), Box<dyn std::error::Error>>
-{
+fn test_dispatch_hello_missing_versions_returns_the_oracle_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+    let body = body_of(&without(hello_value(json!({})), "versions"));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
+    assert!(outcome.close, "a failed gate closes the connection");
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_version_list_containing_one_admits_the_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({"versions": [2, 3, 1]})),
+        &MockAppLister::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert!(
+        session.is_authenticated(),
+        "the version gate admits the session"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_missing_token_returns_the_oracle_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = session();
     let body = body_of(&without(hello_value(json!({})), "token"));
@@ -322,7 +446,30 @@ fn test_dispatch_hello_missing_token_returns_unauthorized() -> Result<(), Box<dy
 
     // Assert
     assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
     assert!(outcome.close, "a failed gate closes the connection");
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_two_invalid_fields_returns_the_first_gates_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Act
+    let (reply, closed) = hello_failure(json!({
+        "protocol": "KimiCU-UDS-1",
+        "observation_context": "not-a-uuid",
+    }))?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
+    assert!(closed, "the first gate closes the connection");
     Ok(())
 }
 
@@ -430,7 +577,7 @@ fn test_dispatch_unknown_type_returns_invalid_request_and_closes()
     // Act
     let outcome = handle(
         &mut session,
-        br#"{"type":"admin","id":3}"#,
+        br#"{"type":"bogus","id":3}"#,
         &MockAppLister::new(),
     );
     let reply = parse(&outcome)?;
@@ -934,6 +1081,23 @@ fn test_dispatch_protocol_error_exposes_code_message_and_display() {
 }
 
 #[test]
+fn test_dispatch_encode_returns_the_typed_refusal() {
+    // Arrange
+    let value = std::collections::HashMap::from([((1_u8, 2_u8), 3_u8)]);
+
+    // Act
+    let result = super::encode(&value);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(super::ProtocolError::invalid_request(
+            "response could not be encoded"
+        ))
+    );
+}
+
+#[test]
 fn test_dispatch_pre_auth_cancel_returns_unauthorized_and_closes()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
@@ -1007,4 +1171,17 @@ fn test_dispatch_invoke_absent_arguments_uses_an_empty_object()
         json!("com.example.ada")
     );
     Ok(())
+}
+
+#[test]
+fn test_session_debug_redacts_the_token() {
+    let text = format!("{:?}", session());
+    assert!(
+        text.contains("<redacted>"),
+        "debug output must mark the token: {text}"
+    );
+    assert!(
+        !text.contains(TOKEN_TEXT),
+        "debug output must not contain the token: {text}"
+    );
 }

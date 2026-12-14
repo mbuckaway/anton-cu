@@ -64,9 +64,9 @@ record). One writer per compile unit at a time.
 12. `mockups/src/screens/registry.ts`, `mockups/README.md` and the generated
     `docs/ui-control-registry.json` — the frozen UI contract for RT103.
 13. **Source-oracle files (exact paths):** `artifacts/kimicu-uds-protocol.json`
-    (SHA-256 `bea5e7d9af2297685ccca22fa19b146a1fb9a97abf1a3195bc32f785db3f2f74`),
-    `artifacts/tool-dispatch-table.json` (`a4aa82cbc274c6eda971a08bdd597c6b5fce7fbe2ccbcddb3c6f9aa887a2f9c8`),
-    `artifacts/tool-schemas.json` (`c9ac2afb0aa8079c10ec9f6e6868a2f47e3849abb790143fcea513050b9a0c3f`),
+    (SHA-256 `36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9`),
+    `artifacts/tool-dispatch-table.json` (`132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3`),
+    `artifacts/tool-schemas.json` (`790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685`),
     `artifacts/key-functions.txt` (`b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183`),
     `docs/source-inventory.md` (§Dispatch 158–192, §Per-tool contracts 194–217, §Input plane 363–427,
     §Record/replay 520–597, §Gaps 646–729), `docs/KIMICU-HOW-IT-WORKS.md` and

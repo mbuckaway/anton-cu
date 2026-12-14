@@ -83,14 +83,17 @@ struct HelloReply: Decodable, Sendable {
     let version: Int?
     let runtimeVersion: String?
     let sessionID: String?
+    let observationContext: String?
+    let capabilities: [String: Bool]?
     let error: String?
     let errorCode: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, ok, version, error
+        case id, ok, version, error, capabilities
         case protocolName = "protocol"
         case runtimeVersion = "runtime_version"
         case sessionID = "session_id"
+        case observationContext = "observation_context"
         case errorCode = "error_code"
     }
 }

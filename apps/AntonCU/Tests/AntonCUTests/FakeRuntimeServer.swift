@@ -6,12 +6,43 @@ import Foundation
 
 struct FakeRuntimeConfiguration: Sendable {
     static let sessionID = "11111111-1111-1111-1111-111111111111"
+    static let observationContext = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1"
+
+    /// The 21 tool names in the artifact's enum order (runbook §1.4).
+    static let methods = [
+        "list_apps", "list_windows", "get_window", "launch_app", "get_app_state",
+        "get_window_state", "activate_window", "click", "type_text", "press_key",
+        "scroll", "set_value", "perform_secondary_action", "select_text", "drag",
+        "paste", "drag_paths", "debug_tap", "subscribe_system_state",
+        "get_system_state", "unsubscribe_system_state",
+    ]
+
+    /// The 14 negotiated capability keys the service advertises (runbook §1.3).
+    static let capabilities = [
+        "state_diff": true,
+        "attachments": true,
+        "moves_real_pointer": false,
+        "observation_contexts": true,
+        "snapshot_binding": true,
+        "foreground_fallback_supported": true,
+        "supports_cancellation": true,
+        "requires_approval_token": false,
+        "supports_audio_recording": false,
+        "supports_window_objects": true,
+        "supports_app_policy": false,
+        "supports_plain_text_paste": true,
+        "supports_rich_paste": true,
+        "context_menu_handoff": true,
+    ]
 
     var helloOK: Bool? = true
     var helloProtocol: String? = "ANTON-CU-UDS-1"
     var helloVersion: Int? = 1
     var helloRuntimeVersion: String? = "0.7.10"
     var helloSessionID: String? = FakeRuntimeConfiguration.sessionID
+    var helloObservationContext: String? = FakeRuntimeConfiguration.observationContext
+    var helloMethods: [String] = FakeRuntimeConfiguration.methods
+    var helloCapabilities: [String: Bool]? = FakeRuntimeConfiguration.capabilities
     var helloErrorCode: String?
     var helloErrorMessage: String?
     var helloIDStyle: HelloIDStyle = .echo
@@ -41,6 +72,7 @@ enum InvokeReply: Sendable {
     case error(code: String, message: String)
     case valueError(message: String)
     case missingValue
+    case missingTopLevelOK
     case malformedBody
     case rawFrame(Data)
     case truncated
@@ -187,6 +219,10 @@ final class FakeRuntimeServer: @unchecked Sendable {
             frames.append(FakeRuntimeReplies.json(
                 FakeRuntimeReplies.missingValue(id: replyID, requestID: requestID, sessionID: sessionID)
             ))
+        case .missingTopLevelOK:
+            frames.append(FakeRuntimeReplies.json(
+                FakeRuntimeReplies.missingTopLevelOK(id: replyID, requestID: requestID, sessionID: sessionID)
+            ))
         case .malformedBody:
             frames.append(Data("this is not JSON".utf8))
         case let .rawFrame(data):
@@ -277,92 +313,6 @@ final class FakeRuntimeServer: @unchecked Sendable {
     private static func setReceiveTimeout(_ fileDescriptor: Int32, seconds: Int) {
         var timeout = timeval(tv_sec: seconds, tv_usec: 0)
         setsockopt(fileDescriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-    }
-}
-
-private enum FakeRuntimeReplies {
-    static func hello(configuration: FakeRuntimeConfiguration, requestID: Any) -> Data {
-        var reply: [String: Any] = [:]
-        switch configuration.helloIDStyle {
-        case .echo:
-            reply["id"] = requestID
-        case .wrong:
-            reply["id"] = "wrong-id"
-        case .missing:
-            break
-        case .number:
-            reply["id"] = 42
-        case .null:
-            reply["id"] = NSNull()
-        case .boolean:
-            reply["id"] = true
-        }
-        reply["ok"] = configuration.helloOK
-        reply["protocol"] = configuration.helloProtocol
-        reply["version"] = configuration.helloVersion
-        reply["runtime_version"] = configuration.helloRuntimeVersion
-        reply["session_id"] = configuration.helloSessionID
-        reply["error_code"] = configuration.helloErrorCode
-        reply["error"] = configuration.helloErrorMessage
-        reply["methods"] = ["list_apps"]
-        reply["capabilities"] = [String: Bool]()
-        return json(reply)
-    }
-
-    static func apps(id: Any, requestID: String, sessionID: String, count: Int) -> [String: Any] {
-        let apps: [[String: Any]] = (0 ..< count).map { index in
-            [
-                "name": "App \(index)",
-                "bundle_id": "com.example.app\(index)",
-                "pid": 0,
-                "is_running": false,
-            ]
-        }
-        return [
-            "id": id,
-            "ok": true,
-            "request_id": requestID,
-            "session_id": sessionID,
-            "value": ["ok": true, "apps": apps],
-            "attachments": [],
-        ]
-    }
-
-    static func error(id: Any, requestID: String, sessionID: String, code: String, text: String) -> [String: Any] {
-        [
-            "id": id,
-            "ok": false,
-            "request_id": requestID,
-            "session_id": sessionID,
-            "error_code": code,
-            "error": text,
-            "attachments": [],
-        ]
-    }
-
-    static func valueError(id: Any, requestID: String, sessionID: String, text: String) -> [String: Any] {
-        [
-            "id": id,
-            "ok": true,
-            "request_id": requestID,
-            "session_id": sessionID,
-            "value": ["ok": false, "apps": [], "error": text],
-            "attachments": [],
-        ]
-    }
-
-    static func missingValue(id: Any, requestID: String, sessionID: String) -> [String: Any] {
-        [
-            "id": id,
-            "ok": true,
-            "request_id": requestID,
-            "session_id": sessionID,
-            "attachments": [],
-        ]
-    }
-
-    static func json(_ object: [String: Any]) -> Data {
-        (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
     }
 }
 
