@@ -1,6 +1,6 @@
 # 12-recording-privacy
 
-**Status:** PASS — B-8 resolved (RD-17). The disposition encoding, the 14-rule redactor table and
+**Status:** PASS — B-8 resolved (RD-17). The disposition encoding, the 13-rule English-script redactor table (one CJK source rule excluded) and
 the secure-input no-text rule were recovered from the pinned 0.7.10 binary on 2026-12-14 and are
 committed in `fixtures/kimicu-0.7.10/recording/`; the target implements the recovered rules.
 **Probe:** `RT03`; the recovered rules are pinned by RE8 `RT79`/`RT80`/`RT101` and the rows
@@ -46,10 +46,11 @@ fixtures-verify: OK (18 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3
 
 `redactor.json`:
 
-- `RecordReplayCore.Redactor.redactLines@0x10020bd48` and `@0x10020c334` apply 14 ordered rules:
-  bearer; AWS `AKIA`/`ASIA`; `sk-` API keys; GitHub tokens/PAT/Slack/Google `AIza`/Stripe/`eyJ`;
-  English `key=value` password/secret/token; Chinese `密码|口令|验证码|支付密码`; Chinese ID
-  validated by `isValidChineseID`; phone; credit card validated by `passesLuhn`.
+- `RecordReplayCore.Redactor.redactLines@0x10020bd48` and `@0x10020c334` carry 14 ordered rules in
+  the source; the target adopts the 13 English-script rules: bearer; AWS `AKIA`/`ASIA`; `sk-` API
+  keys; GitHub tokens/PAT/Slack/Google `AIza`/Stripe/`eyJ`; English `key=value` password/secret/token;
+  national ID validated by `isValidChineseID`; phone; credit card validated by `passesLuhn`. The
+  source's one CJK key=value rule is excluded by the English-only product decision.
 - The key-value rules preserve the matched key and separator and replace only the value with
   `[REDACTED_SECRET]`. Replacement tokens are `" [REDACTED_BEARER_TOKEN]"`,
   `[REDACTED_AWS_ACCESS_KEY]`, `[REDACTED_API_KEY]`, `[REDACTED_SECRET]`,
@@ -69,7 +70,7 @@ fixtures-verify: OK (18 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3
 ## Decision
 
 RD-17 adopts the recovered rules verbatim: the `[class:2][payload:6]` disposition encoding over
-the recovered constants, the ordered 14-rule redactor table with its replacement tokens and
+the recovered constants, the ordered 13-rule English-script redactor table with its replacement tokens and
 validators, and the secure-input no-text rule. The fixtures are committed synthetic-and-static
 evidence; the target tests for `rec07`/`rec09`/`rec10` remain RE8 `RT79`/`RT80`/`RT101` until
 those tests land, so the rows stay `unverified` but B-8 is closed and no guess is required.
@@ -78,7 +79,7 @@ those tests land, so the rows stay `unverified` but B-8 is closed and no guess i
 
 - `RT79` (RE8) — recording filter: implement the recovered disposition encoding; `rec07_disposition_order`
   pins it against the committed fixture.
-- `RT80` (RE8) — redaction and secure input: implement the 14 ordered rules and the no-text rule;
+- `RT80` (RE8) — redaction and secure input: implement the 13 English-script rules and the no-text rule;
   `rec09_redactor_rules` and `rec10_secure_input_payload` pin them.
 - `RT101` (RE10) — parity audit; checks the privacy fixtures are present and cited.
 - `RE8` — entry requires the three fixtures committed and verified (they are); the rows flip only

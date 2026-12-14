@@ -140,8 +140,9 @@ that build.
       landed; the PR, `Gate success` and merge are pending.
 
 ## Open items
-- [ ] Blocking: B-7 (AX depth/payload U-20/U-22) remains; B-10 remains recorded in `PARITY.md`
-      as the clean-clone doc/fixture gate.
+- [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
+      `ax/depth-bound.json` and `ax/snapshot-payload-layout.json`); B-10 resolved (doc set and fixture
+      tree committed). No `BLOCKING:` remains in `PARITY.md`.
 - [ ] Parity: 45 unverified rows remain (`U-11` pending RE5 `RT55`; `U-39`/`U-41`/`U-42` pending
       RE8 `RT79`/`RT80`/`RT101`; the rest per matrix).
 - [ ] CI: O-1, O-2, O-3, O-6, O-9, O-10 and `SIGN-1` remain open; the `minisign` pin (the RE9

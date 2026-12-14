@@ -999,7 +999,7 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
 
 ### Blocking
 
-- **B-8 — RESOLVED (RD-17) on 2026-12-14.** The `RecordDisposition` encoding, the 14-rule `Redactor`
+- **B-8 — RESOLVED (RD-17) on 2026-12-14.** The `RecordDisposition` encoding, the 13-rule English-script `Redactor`
   table with its seven replacement tokens, and the secure-input no-text rule are captured in the three
   `fixtures/kimicu-0.7.10/recording/` fixtures. Governs `RT79`, `RT80` and the Phase 8 Exit; if a
   fixture is missing the epic stops at the last completed task and the branch stays green. Never

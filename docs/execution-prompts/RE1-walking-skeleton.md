@@ -398,7 +398,7 @@ Parallel writing is allowed only across disjoint units.
   f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD` exits 0; `PARITY.md` §Capture step 1 refuses a tree
   missing the inventory or the gate. Do not start `RT01` if it fires.
 - **Probes and blockers.** `RT03` (`B-8`, RD-17) and `RT08` (`B-1`, RD-18; `B-5`, RD-19/D-22) are
-  resolved with their 2026-12-14 fixtures; `RT01`/`RT02` serve the still-open `B-7`. `U-34` is retired
+  resolved with their 2026-12-14 fixtures; `RT01`/`RT02` resolved `B-7` with their 2026-12-14 fixtures. `U-34` is retired
   and `in18` fixed; `U-11` remains active until RE5 `RT55`. None of them blocks RE1's own exit.
 
 **Do not invent APIs.** Mirror the source names and semantics: `ANTON-CU-UDS-1`, the 21 tool names,

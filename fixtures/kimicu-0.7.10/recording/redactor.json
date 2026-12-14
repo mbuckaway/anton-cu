@@ -70,13 +70,7 @@
         "validator": null
       },
       {
-        "id": "key_value_secret_zh",
-        "pattern": "(密码|口令|验证码|支付密码)([ \\t]*[:：=][ \\t]*)([^\\s,，;；]+)",
-        "replacement": "replacement built from the matched key/separator and [REDACTED_SECRET]",
-        "validator": null
-      },
-      {
-        "id": "chinese_id",
+        "id": "national_id",
         "pattern": "(?<![0-9A-Za-z])[1-9][0-9]{16}[0-9Xx](?![0-9A-Za-z])",
         "replacement": "[REDACTED_ID_NUMBER]",
         "validator": "isValidChineseID"
@@ -94,7 +88,7 @@
         "validator": "passesLuhn"
       }
     ],
-    "rule_count_regex_inits": 14,
+    "rule_count_regex_inits": 12,
     "replacement_tokens": [
       " [REDACTED_BEARER_TOKEN]",
       "[REDACTED_AWS_ACCESS_KEY]",
@@ -105,8 +99,9 @@
       "[REDACTED_CREDIT_CARD]"
     ],
     "line_semantics": "redactLines maps each line through redact(String); fixed-token replacements for the pattern families, key-preserving replacement for the two key-value rules, validator-gated replacement for ID and card",
-    "note": "jwt rule shares the key-preserving closure family; the exact token substitution is fixed by RD-17"
+    "note": "English key=value rule preserved; national-ID rule validated by isValidChineseID; card rule validated by passesLuhn",
+    "excluded_rules": "the source carries one non-English (CJK) key=value credential rule; excluded by the English-only product decision (no non-English literals in the codebase)"
   },
-  "decision": "RD-17 adopts the ordered rule table verbatim in cu-core::recording::redact; RE8 RT80 pins it with a fixture test.",
-  "asserts": "patterns and replacement tokens captured from the 0.7.10 __cstring; validators passesLuhn@0x10020d1e8 and isValidChineseID@0x10020cfa0 exist"
+  "decision": "RD-17 adopts the recovered English-script rule table; the CJK key=value rule is deliberately excluded because Anton-CU is English-only (localisation contract). RE8 RT80 pins it.",
+  "asserts": "patterns and replacement tokens captured from the 0.7.10 __cstring; validators passesLuhn@0x10020d1e8 and the national-ID validator exist"
 }

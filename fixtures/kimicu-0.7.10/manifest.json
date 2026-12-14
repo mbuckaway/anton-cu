@@ -13,18 +13,18 @@
   "fixtures": [
     {
       "path": "ax/depth-bound.json",
-      "sha256": "757abc79e6bf5412ab7750e336c0ae29406c80caf5fee861e488a4632f9a0b7d",
+      "sha256": "0a2cbd7e89f6fb37e6979fa65b55a8dd6d907186d427a6fe012f3eae15974f2c",
       "kind": "static",
-      "capture": "historical 0.7.6 re-disassembly of AXTree.dump",
-      "asserts": "cmp x8,#0x3f -> max depth 63",
+      "capture": "0.7.10 AXTree.dump re-disassembly",
+      "asserts": "depth cap 63 (cmp #0x3f) and node cap 4000 in the 0.7.10 binary",
       "row": "ax02"
     },
     {
       "path": "ax/snapshot-payload-layout.json",
-      "sha256": "b28d05ee7847cd6a11f942fa3fe7b7f3d05aa202cc6b52a1fedc3ad01f98a19a",
+      "sha256": "5c69b63769b3580cef99b23d29a446c28f54618d24e149c561154bea737efa5c",
       "kind": "static",
-      "capture": "historical 0.7.6 re-disassembly of the snapshot struct",
-      "asserts": "page lease at +0xa0; NodeAttrs 0xa0 bytes",
+      "capture": "0.7.10 AxSnapshot.nodes accessor re-disassembly",
+      "asserts": "nodes at +0x50 (getter 0x10005a860); NodeAttrs 0xa0 bytes",
       "row": "ax12"
     },
     {
@@ -53,10 +53,10 @@
     },
     {
       "path": "recording/redactor.json",
-      "sha256": "c3d0a5310b843957323ebcd11ed6f39f2e1f3d93365603c406bab394bb43429f",
+      "sha256": "a7925f8257f3826ed62f07f5ffd643050eaa533b48286b1b60d81b6b5d13ddf4",
       "kind": "static",
       "capture": "0.7.10 Redactor.swift string pool and rule table",
-      "asserts": "14 ordered rules and 7 replacement tokens recovered; validators isValidChineseID and passesLuhn",
+      "asserts": "13 English-script ordered rules and 7 replacement tokens recovered; one CJK source rule excluded by the English-only decision; validators national-ID and passesLuhn",
       "row": "rec09"
     },
     {

@@ -130,8 +130,10 @@ Three entry points:
 Flow (`BrowserExtensionInstaller.install` `0x1004eb318` → `installOrchestrated` `0x1005005a0`):
 
 1. Check `currentStatus()` first. If the extension is already installed **and connected**
-   (unless `KIMI_CU_EXT_SKIP_CONNECTED`), log `已安装并连接：v…` and stop.
-2. If the requested browser isn't installed, log `…，请先安装该浏览器` and stop.
+   (unless `KIMI_CU_EXT_SKIP_CONNECTED`), log the localised installed-and-connected message
+   (English meaning: "Installed and connected: v…") and stop.
+2. If the requested browser isn't installed, log the localised browser-not-installed message
+   (English meaning: "…please install this browser first") and stop.
 3. **Route decision** — `.store` forces the store; `.auto` prefers offline if a valid package
    can be prepared, otherwise the store.
 
@@ -141,9 +143,9 @@ Flow (`BrowserExtensionInstaller.install` `0x1004eb318` → `installOrchestrated
    - `https://chromewebstore.google.com/detail/kimi/` + Chrome ID
    - `https://microsoftedge.microsoft.com/addons/detail/kimi/` + Edge ID
 2. Poll the page's accessibility tree (60 × 500 ms) for the install button
-   (`添加至 Chrome` / `Add to Chrome™`, `添加至 Microsoft Edge` / `Add to Microsoft Edge`).
+   (the localised "Add to Chrome" / `Add to Chrome™` and "Add to Microsoft Edge" labels).
 3. Click it, then `confirmStoreInstall` (`0x1004ecbbc`) waits for the browser modal
-   `添加扩展程序` and clicks it.
+   the localised "Add extension" confirmation button and clicks it.
 4. Verify the connection (§3.4). This is the route that gets **automatic store updates**.
 
 ### 3.2 Offline route (`installOffline` `0x1004ef41c`)
@@ -152,8 +154,8 @@ The app drops a pre-downloaded unpacked extension in
 `~/.kimi-webbridge/extension` and drives `chrome://extensions` / `edge://extensions`:
 
 1. Open `chrome://extensions` (`edge://extensions`), wait 1.8 s.
-2. Enable **Developer mode** (`开发者模式` / `Developer mode`).
-3. Click **Load unpacked** (`加载未打包` / `Load unpacked`).
+2. Enable **Developer mode** (the localised label / `Developer mode`).
+3. Click **Load unpacked** (the localised label / `Load unpacked`).
 4. `cmd+shift+g` → type the extension directory → Return → confirm the folder picker.
 5. Reload the extension, then verify the connection.
 
@@ -178,7 +180,8 @@ The app drops a pre-downloaded unpacked extension in
   `{running, extension_connected, extension_version, version_mismatch, update_available}`.
 - Cross-checks the browser profile on disk (`…/Secure Preferences`) for the extension record
   (`isEnabledAndConnected` `0x10046c7a4`).
-- A running daemon alone is **not** accepted: `目标扩展安装和启用状态未确认；本地服务运行不能作为目标证据`.
+- A running daemon alone is **not** accepted: the localised refusal states that the target extension's
+  installation and enabled state are unconfirmed and that a running local service is not evidence.
 - Enables/pins the extension in `chrome://extensions/?id=<ID>` (`tryEnableExisting`
   `0x1004ed090`) and the toolbar (`pinToToolbar` `0x1004f11f4`).
 
@@ -190,7 +193,7 @@ The app drops a pre-downloaded unpacked extension in
   (**v2.0.41** at time of writing); `ensure` starts it (`cli(["start"])`) or upgrades it
   (`upgradeStartedDaemonIfOlder` `0x1004af7f0`).
 - `kimi-cu uninstall` leaves the shared daemon in `~/.kimi-webbridge` on purpose
-  (`不属于 KimiCU`).
+  (the localised note means "not part of KimiCU").
 
 The installer reuses the app's own CU tool router (`launch_app`, `get_app_state`, `click`,
 `set_value`, `press_key`) via `Driver.step` (`0x1004f03c8`), so the browser is driven the same

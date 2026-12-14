@@ -128,8 +128,7 @@ item is reported as `BLOCKING:` (§12), never worked around.
 
 **Phase 1 entry — before `RT09` starts.**
 
-1. **Phase 0 Exit passes** (§11) — including the probes for `B-7` (still open) and the resolved `B-8`,
-   `B-1`, `B-5` (RD-17/RD-18/RD-19), each carrying a recorded PASS, an RD, or a `BLOCKING:` that names the dependent phase.
+1. **Phase 0 Exit passes** (§11) — including the probes for `B-7` (resolved 2026-12-14 by the 0.7.10 re-disassembly fixtures) and the resolved `B-8`, `B-1`, `B-5` (RD-17/RD-18/RD-19), each carrying a recorded PASS.
 2. **The fixtures framing/hello/`list_apps` need are committed** (`PROJECTPLAN.md` §3 Phase 1 Entry):
    `fixtures/kimicu-0.7.10/uds/**` from `RT05`, hashed in `manifest.json`, `scripts/fixtures-verify.sh`
    green. RE1's unit and integration tests read the committed artifacts and their own fixtures; they
@@ -1143,7 +1142,7 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
       SHA-256, and `scripts/fixtures-verify.sh` passes offline from a clean checkout.
 - [ ] `scripts/fixtures-verify.sh` fails on a tampered fixture and on an empty selection, and no
       application code exists (`git ls-files 'crates/**' 'apps/**'` is empty).
-- [ ] `U-20`/`U-22`/`B-7` (still open), and the resolved `U-39`/`U-41`/`U-42`/`B-8` (RD-17),
+- [ ] `U-20`/`U-22` (fixtures captured 2026-12-14; `B-7` resolved), and the resolved `U-39`/`U-41`/`U-42`/`B-8` (RD-17),
       `U-11`/`B-1` (RD-18) and `U-34`/`B-5` (RD-19/D-22) each have a recorded PASS result or an RD;
       `U-11`'s target test remains RE5 `RT55`, `U-34` is retired and `in18` is `fixed`; `U-48` cites its
       fixture and `U-49`/`U-17` stay retired under `RD-14`/`RD-13`.

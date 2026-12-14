@@ -85,8 +85,8 @@
 - [ ] Close RE1: PR, `Gate success`, merge; then start RE2 with `RT17A`.
 
 ## Open items (2026-12-14)
-- [ ] Blocking: B-7 (AX depth/payload U-20/U-22) remains in `PARITY.md` §Blocking; B-10 remains
-      recorded as the clean-clone doc/fixture gate.
+- [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures
+      captured); B-10 resolved (doc set and fixture tree committed).
 - [ ] Parity: 45 unverified rows remain (`U-11` pending RE5 `RT55`; `U-39`/`U-41`/`U-42` pending
       RE8 `RT79`/`RT80`/`RT101`; the remaining fixtures and tests per matrix).
 - [ ] CI: O-1, O-2, O-3, O-6, O-9, O-10 and `SIGN-1` remain open; the `minisign` pin (the RE9

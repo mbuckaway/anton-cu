@@ -1,14 +1,20 @@
 {
   "kind": "static",
-  "captured": "2026-12-13",
-  "source": "0.7.6 decompilation retained as historical evidence; not re-derived from 0.7.10",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398) re-disassembly; 0.7.6 note retained as history",
   "observed": {
     "function": "AXTree.dump",
     "depth_start": 0,
-    "compare": "cmp x8, #0x3f",
     "max_depth": 63,
+    "max_nodes": 4000,
+    "binary_0_7_10": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "function": "AXTree.dump@0x100038470",
+      "depth_check": "adds x9, depth, #1; cmp x9, #0x3f; b.gt at 0x100038c28 (second copy at 0x100038db4)",
+      "node_cap_check": "cmp #0xf9f; b.hi at 0x100038c38 (second copy at 0x100038dc4)"
+    },
     "note_reference": "docs/re/notes/ax-build-nodes.md:216,243,301"
   },
-  "decision": "RD-5 selects depth 63 for the target",
-  "asserts": "the traversal cap is 63, not 64"
+  "decision": "RD-5 selects depth 63; the 0.7.10 binary agrees (match). The artifact field observation.axMaxDepth says 64 and is treated as a stale capture note.",
+  "asserts": "the 0.7.10 walker caps depth with cmp #0x3f (63) and nodes with 4000"
 }
