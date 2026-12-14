@@ -93,6 +93,11 @@ impl<IO: Read> Connection<IO> {
     /// Return the typed errors of [`Connection::read_available`].
     pub fn read_frame(&mut self) -> Result<Vec<u8>, ConnError> {
         loop {
+            // A frame may already be buffered: return it before touching the
+            // stream, because a peer close must not discard a complete frame.
+            if let ReadEvent::Frame(body) = self.take_frame()? {
+                return Ok(body);
+            }
             match self.read_available()? {
                 ReadEvent::Frame(body) => return Ok(body),
                 ReadEvent::Pending => {}

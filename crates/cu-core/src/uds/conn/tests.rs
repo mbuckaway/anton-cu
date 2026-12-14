@@ -347,3 +347,22 @@ fn test_conn_read_frame_partial_then_eof_returns_closed() {
     // Assert
     assert_eq!(result, Err(ConnError::Closed));
 }
+
+#[test]
+fn test_conn_read_frame_returns_a_buffered_second_frame_before_eof() -> Result<(), ConnError> {
+    // Arrange: two frames in one stream, then EOF.
+    let first = FrameCodec::encode(b"one").map_err(ConnError::Frame)?;
+    let second = FrameCodec::encode(b"two").map_err(ConnError::Frame)?;
+    let mut bytes = first;
+    bytes.extend_from_slice(&second);
+    let mut connection = Connection::new(std::io::Cursor::new(bytes));
+
+    // Act
+    let body_one = connection.read_frame()?;
+    let body_two = connection.read_frame()?;
+
+    // Assert: the buffered second frame survives the peer's close.
+    assert_eq!(body_one, b"one");
+    assert_eq!(body_two, b"two");
+    Ok(())
+}
