@@ -1,0 +1,35 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-13",
+  "request": {
+    "id": 42,
+    "type": "invoke",
+    "request_id": "req-num",
+    "method": "list_apps",
+    "deadline_ms": "absent"
+  },
+  "reply": {
+    "value": {
+      "stage": "queue",
+      "ax_ms": 0,
+      "permission_ms": 0,
+      "error": "Computer app access is off. Enable it in the Kimi Computer Use menu to continue.",
+      "capture_ms": 0,
+      "queue_ms": 0,
+      "ok": false,
+      "error_code": "feature_disabled"
+    },
+    "request_id": "req-num",
+    "id": 42,
+    "session_id": "c4a28568-73bf-409b-8db4-c0228a2d0f95",
+    "error": "Computer app access is off. Enable it in the Kimi Computer Use menu to continue.",
+    "attachments": [],
+    "ok": false,
+    "error_code": "feature_disabled"
+  },
+  "observed": {
+    "reply_id_type": "int",
+    "reply_id": 42
+  },
+  "asserts": "a numeric request id is echoed as a JSON number, not stringified"
+}

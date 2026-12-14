@@ -1,8 +1,9 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `topic/epic-prompt-gaps` (epic-prompt gap closure). PR: https://github.com/mbuckaway/anton-cu/pull/13
-- Prior: PR https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
+- Branch: `main` (RE1 complete via PR #14; next branch `topic/re2-observation-plane`).
+- Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
+  https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
 ## Non-goals — do not implement
 
@@ -18,7 +19,9 @@
       `ObservationContextWire`, `recording_task_id`, 180 s default deadline, cancellation, `toolRunner`,
       and the `control_panel.open` / `control_panel.open_bu` pseudo-tools. Notes:
       `docs/re/notes/service-handler.md`.
-- [x] Decompile all 18 `ToolRouter` handlers (r2ghidra). Notes in `docs/re/notes/<tool>.md`, pseudocode in `docs/re/pdg/<tool>.c`.
+- [x] Decompile all 18 `ToolRouter` handlers of the historical 0.7.6 build (r2ghidra). Notes in
+      `docs/re/notes/<tool>.md`, pseudocode in `docs/re/pdg/<tool>.c`; 0.7.10 adds three
+      system-state tools (`RT17A`).
 - [x] Decompile `AxSnapshot.renderAppState` (`0x10005cf44`) → `docs/re/ghidra/ax-renderAppState.c` (72k chars).
 - [x] Extract `renderAppState` behaviour (`docs/re/notes/render-app-state-behavior.md`) and decompile
       `renderNodePage` (`0x10005fb98`).
@@ -44,27 +47,55 @@
 - [x] `RuntimeMenuOwners` register/resolve/remove (72-char token, no TTL, removed on close).
 - [x] Confirm the two pseudo-tool strings: both are exact 21/18-byte literals in `__cstring`
       and are handled identically; `open_bu` appears to be a source-level alias.
-- [x] Static-vs-dynamic check: live `hello` + `list_apps` over the UDS socket succeeded;
-      18 methods in enum order, 14 capabilities, `requires_approval_token=false`,
-      `service_identity` = binary SHA-256. Result recorded in `artifacts/kimicu-uds-protocol.json`.
+- [x] Static-vs-dynamic check: the live 0.7.10 `hello` over the UDS socket returned 21 methods in
+      enum order, 14 capabilities, `requires_approval_token=false`, and `service_identity` =
+      binary SHA-256 (`30185f52…7398`); `tools/list` returned the 21-tool catalog. Recorded in
+      `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json` and `artifacts/kimicu-uds-protocol.json`.
+
+## P0c — 0.7.10 re-pin (RT16A/RT17A)
+- [x] Oracle re-pinned to KimiCU 0.7.10
+      (sha256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures pinned in
+      `fixtures/kimicu-0.7.10/` with per-fixture hashes in `manifest.json`.
+- [x] `RT16A` added to `RE1` (oracle re-pin and 21-tool contract); `RT17A` added to `RE2` for the
+      three system-state tools (`subscribe_system_state`, `get_system_state`,
+      `unsubscribe_system_state`); their handlers land in `RT17A`.
+
+## P0d — 0.7.10 privacy/control-surface captures (2026-12-14)
+- [x] B-8 / RD-17 recording privacy recovered: disposition encoding, 14-rule redactor table, secure-input no-text rule; fixtures `recording/{disposition-map,redactor,secure-input}.json`; RE8 `RT79`/`RT80`/`RT101` pin tests.
+- [x] B-1 / RD-18 MCP observation-state tracker recovered: 128 entries keyed by Surface, oldest-revision eviction, session-scoped; fixture `mcp/observation-state-bound.json`; RE5 `RT55` test pending.
+- [x] B-5 / RD-19 / D-22 `debug_tap` release-disabled behind the `debug-tap` feature with no env override; fixture `input/debug-tap-availability.json`; `in18` fixed, U-34 retired, RT97 implements.
+- [x] `uds05`/`uds10` capture tests read their fixtures; both rows `match`; U-01/U-03 retired.
+- [x] O-4/O-5/O-7 closed: SwiftLint 0.65.1 + SwiftFormat 0.64.7 checksum-verified in `ci.yml`; Xcode/Node image defaults printed; branch protection `Gate success` strict, 0 approvals, enforce_admins true, no force pushes/deletions.
 
 ## P1 — protocol + tool schemas
-- [x] Extract the full 18-tool JSON schema from `__cstring` `0x10058ca60` → `artifacts/tool-schemas.json`
-      (28,852 bytes; keys `schemas`, `native`, `aliases`).
+- [x] Re-pinned the full 21-tool JSON schema to the 0.7.10 build → `artifacts/tool-schemas.json`
+      (keys `schemas`, `native`, `aliases`); the original 18-tool extraction from `__cstring`
+      `0x10058ca60` (28,852 bytes) is historical.
 - [ ] Cross-check against `codeact/domains/computer-use` + `uds.mjs` handshake gates.
 - [ ] Write conformance vectors (hello/invoke/cancel/responses) for a compatible client.
 
 ## P2 — build the stack (decided)
-- [x] Stack decided: Rust service (`cu-core` / `cu-platform` / `cu-macos`) + SwiftUI macOS shell.
-- [ ] Scaffold `cu-core` (protocol/MCP/state), `cu-platform` (traits),
-      `cu-macos` (AX, ScreenCaptureKit, CGEvent, SkyLight, NSXPC, SMAppService).
+- [x] Stack decided: Rust service (`cu-core` / `cu-macos` / `cu-service`) + SwiftUI macOS shell.
+- [x] Scaffold `cu-core` (protocol/MCP/state), `cu-macos` (platform seam), `cu-service` (daemon/MCP)
+      and the Swift package skeleton on `topic/re1-walking-skeleton` (RE1 complete; merged to `main`
+      via PR #14).
 - [ ] Record the hard constraints: TCC identity, private APIs, SMAppService,
       `ProcessType=Interactive` timing sensitivity.
 - [ ] Hard constraint: no telemetry, analytics, or event upload of any kind.
+- [x] Close RE1: PR #14 merged (squash); `Gate success` green; branch deleted.
+- [ ] Start RE2 with `RT17A`.
+
+## Open items (2026-12-14)
+- [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures
+      captured); B-10 resolved (doc set and fixture tree committed).
+- [ ] Parity: 45 unverified rows remain (`U-11` pending RE5 `RT55`; `U-39`/`U-41`/`U-42` pending
+      RE8 `RT79`/`RT80`/`RT101`; the remaining fixtures and tests per matrix).
+- [ ] CI: O-1, O-2, O-3, O-6, O-9, O-10 and `SIGN-1` remain open; the `minisign` pin (the RE9
+      remainder of O-5) is required before the first signed release.
 
 ## UI contract (mockups → Mac app)
-- [x] Control spec at **119 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,
-      07=8, 08=10, 09=13 (`mockups/src/screens/control-spec.json`).
+- [x] Control spec at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,
+      07=8, 08=11, 09=13 (`mockups/src/screens/control-spec.json`).
 - [x] Generated `docs/ui-control-registry.json` and `docs/ui/UI-INVENTORY.md` from the spec.
 - [x] `docs/ui/` build contract written: data map, design system, behaviour, copy deck, geometry,
       localisation, and gap register.

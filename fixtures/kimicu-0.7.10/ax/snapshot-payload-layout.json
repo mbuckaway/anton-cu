@@ -1,0 +1,24 @@
+{
+  "kind": "static",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398) re-disassembly; 0.7.6 note retained as history",
+  "observed": {
+    "nodes_offset": "0x50",
+    "nodes_accessor_getter": "AXTree.AxSnapshot.nodes.getter@0x10005a860: ldr x0, [x20, #0x50]",
+    "nodes_accessor_modify": "AXTree.AxSnapshot.nodes.modify@0x10005a890: add x1, x20, #0x50",
+    "page_lease_offset": "0xa0 (a distinct field of the observation state object, not AxSnapshot.nodes)",
+    "node_attrs_size": "0xa0",
+    "action_target_offset": "0x10",
+    "refcounted_fields": [
+      "0x10",
+      "0x20",
+      "0x48",
+      "0x50",
+      "0x58",
+      "0x70"
+    ],
+    "note_reference": "docs/re/notes/snapshot-entry.md:94,154,182; docs/re/notes/ax-build-nodes.md:139,219"
+  },
+  "decision": "B-7 resolved: nodes is at +0x50 in 0.7.10 (accessor evidence); the +0xa0 reading belongs to the page lease on a different object. Entry remains 0x98 and the paging/binding fixtures can be authored from this layout.",
+  "asserts": "the 0.7.10 AxSnapshot.nodes accessor uses offset +0x50; NodeAttrs is 0xa0 bytes"
+}

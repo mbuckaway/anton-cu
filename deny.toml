@@ -1,0 +1,57 @@
+# cargo deny policy. RD-7 and O-12: the product ships no network, telemetry or updater.
+# A change here needs an RD in ARCHITECTURE.md and a reviewer note in the PR.
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.93
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+
+# Two syn majors arrive through transitive proc-macro crates and no direct
+# dependency can unify them. Skip the older pin, not the newer one.
+[[bans.skip]]
+name = "syn"
+version = "=2.0.119"
+reason = "mockall_derive 0.15.0 pins syn 2; serde_derive 1.0.230 pins syn 3"
+
+deny = [
+    # Async runtimes. The service uses blocking threads (DESIGN.md §3.4).
+    { name = "tokio" },
+    { name = "async-std" },
+    { name = "smol" },
+
+    # HTTP servers and server middleware.
+    { name = "hyper" },
+    { name = "axum" },
+    { name = "actix-web" },
+    { name = "warp" },
+    { name = "tower-http" },
+
+    # Telemetry, analytics, crash reporting, feature flags and database clients.
+    { name = "sqlx" },
+    { name = "sentry" },
+    { name = "segment" },
+    { name = "amplitude" },
+    { name = "mixpanel" },
+    { name = "posthog" },
+    { name = "rum" },
+    { name = "launchdarkly" },
+
+    # Third-party update frameworks.
+    { name = "sparkle" },
+]

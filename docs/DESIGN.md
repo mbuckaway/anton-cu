@@ -72,11 +72,11 @@ Proven, low-risk cores first; each step leaves a runnable service.
 
 | Source component | Evidence | Disposition | Target | Note |
 |---|---|---|---|---|
-| UDS server, framing, watchdog, rebind | `docs/source-inventory.md:30-54` | Ported | `cu-service::server`, `cu-service::conn`, `cu-core::wire` | Behaviour preserved; framing and the accept loop stay in the service, wire types in the core; bind owned by the service (RD-2A) |
-| `hello`, `invoke`, `cancel`, `finish_cell` | `docs/source-inventory.md:60-67` | Ported | `cu-service::conn`, `cu-core::session` | Gate order preserved; admin tier added beside it (RD-4A) |
+| UDS framing and connection state machine, server, watchdog, rebind | `docs/source-inventory.md:30-54` | Ported | `cu-core::uds` (`frame`, `conn`), `cu-service::server` | Behaviour preserved; the frame/connection state machine lives in `cu-core::uds` over `Read` + `Write`, the accept loop and bind watch stay in the service, wire types in the core; bind owned by the service (RD-2A) |
+| `hello`, `invoke`, `cancel`, `finish_cell` | `docs/source-inventory.md:60-67` | Ported | `cu-core::uds` (`conn`, `handshake`, `invoke`, `cancel`, `menu`), `cu-core::session` | Gate order preserved; admin tier added beside it (RD-4A) |
 | XPC Mach services and XPC peer validation | `docs/source-inventory.md:443-446` | Dropped | — | Replaced by the UDS peer gate (RD-2); parity rows `fixed` |
 | Shared service-handler entry | `docs/source-inventory.md:147-149` | Ported | `cu-service::dispatcher` | One entry behind UDS only |
-| 18-tool engine and dispatch table | `docs/source-inventory.md:165-192` | Ported | `cu-service::handlers`, `cu-core::catalog` | Tag order frozen; catalog order is metadata only |
+| 21-tool engine and dispatch table | `docs/source-inventory.md:165-192` | Ported | `cu-service::handlers`, `cu-core::catalog` | Tag order frozen; catalog order is metadata only |
 | Alias map and tool schemas | `docs/source-inventory.md:221-239` | Ported | `cu-core::alias` | Names verbatim; snake_case wire (RD-5A) |
 | Admission gate and maintenance queue | `docs/source-inventory.md:92-96` | Ported | `cu-core::admission` | Bounded lock waits preserved |
 | Deadline, cancellation, interruption records | `docs/source-inventory.md:102-106` | Ported | `cu-core::pending` | First-wins completion latch |
@@ -137,7 +137,7 @@ Rules:
 - `cu-core` has no platform dependency and no network dependency.
 - `cu-macos` depends on `cu-core`; it implements traits and returns core types.
 - `cu-service` depends on both; it is the only crate that composes platform and core.
-- UDS framing, the accept/server loop and the admin tier live in `cu-service` (`server`, `conn`, `admin`); wire types and their snake_case mapping live in `cu-core` (`protocol`, `wire`); the peer audit token and SecCode policy live in `cu-macos::codesign`. There is no `cu-macos::uds::peer`; the platform crate never frames or routes a message.
+- The frame codec and the per-connection state machine live in `cu-core::uds` (`frame`, `conn`, `handshake`, `invoke`, `cancel`, `deadline`, `pending`, `response`), written against `Read` + `Write` so the same state machine runs over a socket, a duplex pipe or an in-memory buffer in tests; the accept loop, socket bind, the 15 s watchdog and the admin tier stay in `cu-service` (`server`, `watchdog`, `admin`); wire types and their snake_case mapping live in `cu-core` (`protocol`, `wire`); the peer audit token and SecCode policy live in `cu-macos::codesign`. There is no `cu-macos::uds::peer`; the platform crate never frames or routes a message.
 - The Swift app depends on neither; it speaks the wire only.
 - Windows and Linux crates (`cu-windows`, `cu-linux`, owned elsewhere) depend on `cu-core` and implement the same six traits. No core API changes for them.
 
@@ -147,9 +147,11 @@ Rules:
 crates/cu-core/src/
   protocol.rs      envelope, hello, invoke, result wire types
   wire.rs          serde types, snake_case mapping, fixtures
+  uds/             frame, conn (generic over Read + Write), handshake, token,
+                   invoke, cancel, deadline, pending, response, menu, diagnostics
   dispatch.rs      tool dispatch and tag order
   bounds.rs        capture and traversal bounds
-  catalog.rs       18 tools, tag order, schemas, alias map
+  catalog.rs       21 tools, tag order, schemas, alias map
   session.rs       session id, observation context, connection state
   pending.rs       pending requests, deadlines, completion latch
   menuowners.rs    opaque menu-owner tokens
@@ -182,8 +184,8 @@ crates/cu-service/src/
   main.rs          service | mcp | update verbs
   server.rs        bind, chmod, accept loop
   watchdog.rs      15 s fd and path check, rebind with backoff
-  conn.rs          per-connection read, framing, handshake, send
   dispatcher.rs    validate, admit, deadline, cancel, reply
+                   (the connection state machine lives in cu-core::uds)
   handlers/        one module per tool
   admin.rs         status, permissions, desktop access, recording, update
   recording.rs     coordinator, session lock, stores
@@ -197,7 +199,7 @@ crates/cu-service/src/
 |---|---|
 | `RuntimeSocketServer` and connection lifecycle (`docs/source-inventory.md:30-54`) | `cu-service::server`, `conn`, `watchdog` |
 | `RuntimeInvokeRequest` and response envelope (`docs/source-inventory.md:268`) | `cu-core::protocol`, `wire` |
-| 18-tag dispatch table (`docs/source-inventory.md:165-185`) | `cu-core::catalog`, `cu-service::handlers` |
+| 21-tag dispatch table (`docs/source-inventory.md:165-185`) | `cu-core::catalog`, `cu-service::handlers` |
 | `ToolExecutionGate` (`docs/source-inventory.md:92-96`) | `cu-core::admission` |
 | `ObservedSnapshotStore`, `PageLease` (`docs/source-inventory.md:122-132`) | `cu-core::observe` |
 | `AXTree`, `TraversalBudget` (`docs/source-inventory.md:283-298`) | `cu-macos::ax` |
@@ -248,7 +250,7 @@ Seven source-inventory passes were collapsed into one design. This section recor
 | Evidence | Fact | Forced decision |
 |---|---|---|
 | Two transports, one handler (`docs/source-inventory.md:191-192`) | XPC and UDS converged on `ServiceHandler` | One UDS plane and one dispatcher (RD-2) |
-| 18 tags, two orderings (`docs/source-inventory.md:187-192`) | Only tag order is load-bearing | Freeze tag order in the catalog; catalog order is display metadata |
+| 21 tags, two orderings (`docs/source-inventory.md:187-192`; the three 0.7.10 system-state tools extend both) | Only tag order is load-bearing | Freeze tag order in the catalog; catalog order is display metadata |
 | Wire keys are snake_case while interfaces are camelCase (`docs/source-inventory.md:661`) | No coding-key strategy recovered | Freeze snake_case on the wire (RD-5A; Q2) |
 | Capture bounds 4000 / 63 / 2 MiB / 5 s (`docs/source-inventory.md:284-288`) | Bounds are the contract | Bounds live in `cu-core::observe`, not in a handler |
 | Input is pid-scoped (`docs/source-inventory.md:372`) | No global post, no cursor warp | Input trait exposes only pid-scoped delivery (RD-6) |
@@ -339,7 +341,7 @@ Deadlock avoidance: fixed lock order (connection send lock, then session lock, n
 
 Request fields: `type:"hello"`, `id?`, `protocol:"ANTON-CU-UDS-1"`, `versions:[1]`, `token`, optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`.
 
-Reply fields: `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`, `observation_context`, `methods` (18 names), `capabilities` (14 keys), optional `context_menu_owner`, optional `service_identity`.
+Reply fields: `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`, `observation_context`, `methods` (21 names), `capabilities` (14 keys), optional `context_menu_owner`, optional `service_identity`.
 
 Capability keys, all observed and all frozen (`docs/source-inventory.md:73`): `state_diff`, `attachments`, `moves_real_pointer` (always false), `observation_contexts`, `snapshot_binding`, `foreground_fallback_supported`, `supports_cancellation`, `requires_approval_token`, `supports_audio_recording` (always false), `supports_window_objects`, `supports_app_policy` (always false), `supports_plain_text_paste`, `supports_rich_paste`, `context_menu_handoff`.
 
@@ -347,7 +349,7 @@ Capability keys, all observed and all frozen (`docs/source-inventory.md:73`): `s
 
 | Message | Fields and rules |
 |---|---|
-| `invoke` | `request_id` non-empty, `session_id` matches, `method` in the 18, no duplicate, `approval_token` when policy requires, `deadline_ms > 0`, `arguments` object; args are re-encoded through the schema |
+| `invoke` | `request_id` non-empty, `session_id` matches, `method` in the 21, no duplicate, `approval_token` when policy requires, `deadline_ms > 0`, `arguments` object; args are re-encoded through the schema |
 | `cancel` | `request_id` and `session_id` must match ours; unknown is `request_not_found`; a hit replies `cancelled` |
 | `finish_cell` | Live menu owner and no in-flight request; optional `preserve_context_menu`; replies `{id, ok}` |
 | Result | `id`, `ok`, `request_id`, `session_id`, `value`, `attachments`; `error` and `error_code` only on failure |
@@ -524,11 +526,11 @@ API and no elevation. The probe is local, short-lived and sends nothing anywhere
 - Protocol name changes only on a breaking change; `version` stays 1 while fields are additive.
 - Unknown keys are ignored on read and never invented on write.
 - Unknown capability keys are ignored; clients must gate on the keys they know.
-- New tools are not added to the 18 without a protocol decision; a new capability is an admin op or a new protocol version.
+- New tools are not added to the 21 without a protocol decision; a new capability is an admin op or a new protocol version.
 - Stored JSON has a version field. A reader that cannot understand a newer version refuses and reports, rather than guessing.
 - Settings and desktop-access writes are conditional on the loaded version and use an exclusive lock plus temp-and-rename; a version mismatch aborts the write.
 - There are no server callbacks or subscriptions. Every result is a reply to a request; the shell calls `status.get` only while the panel is visible.
-- Tool names, result keys, error codes and recorded filenames are never translated or localized (RD-5A).
+- Tool names, result keys, error codes and recorded filenames are never localised (RD-5A). English ships as the only language in this project; the shell ships the `en` string catalog. Adding a language later is a catalog/resource-only change, and the Settings language picker appears when more than one localization is available.
 
 ### 6.7 Serialization pitfalls to test
 
@@ -552,7 +554,7 @@ code constants. The ten documents and their concern:
 | Tokens, icons, materials, motion | [`docs/ui/UI-DESIGN-SYSTEM.md`](ui/UI-DESIGN-SYSTEM.md) |
 | Copy and error text | [`docs/ui/UI-COPY-DECK.md`](ui/UI-COPY-DECK.md) |
 | Panel/HUD/preview geometry | [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md) |
-| String catalog and localisation | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
+| String catalog (English ships; additional languages by resource) | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
 | Closed UI decisions and residuals | [`docs/ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) |
 | Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
 | Index and change process | [`docs/ui/README.md`](ui/README.md) |

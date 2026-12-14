@@ -1,0 +1,15 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-13",
+  "observed": {
+    "client": "unsigned same-user python3",
+    "hello_ok": true,
+    "requires_approval_token": false
+  },
+  "static": {
+    "gate": "token file + same-user euid check by default; no SecCode requirement observed",
+    "osstatus_mapping": "unrecovered (U-08)",
+    "note_reference": "docs/re/notes/peer-policy-audit.md"
+  },
+  "asserts": "an unsigned same-user peer is admitted on the default 0.7.10 build"
+}

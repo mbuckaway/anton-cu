@@ -36,7 +36,7 @@ machine.
 | Rust MCP front-end | the recording tools module inside `cu-service::mcp` | `RE5` owns `cu-service::mcp` (`PROJECTPLAN.md` §2.1) |
 | Rust platform | the event-tap and AX-observer implementations in `cu-macos` | RD-1 forbids macOS types in `cu-core`; file placement is OPEN-2 |
 | Swift | the HUD inside `apps/AntonCU` | RD-3; route `06-recording-hud`, test ids in `UI-CONTRACT.md` §3 row 06 |
-| Fixtures | `fixtures/kimicu-0.7.6/recording/` | Six named fixtures, §4 below |
+| Fixtures | `fixtures/kimicu-0.7.10/recording/` | Six named fixtures, §4 below |
 | Tests | `rec01`…`rec18` (PARITY §8) and `mcp05` (PARITY §2) | Ids are frozen; never renamed |
 
 **Path note.** Every `cu-core/src/record/...` path below is the `DESIGN.md` §3.2 layout. `PARITY.md`
@@ -97,14 +97,13 @@ missing, empty or names a non-canonical document fails the docs gate.
    `RT10` (merge gate) are merged. `RT14`, `RT18`, `RT19`, `RT53` are merged: hello, the AX
    budget/reader, and the admin tier with app-identity admission.
 3. The privacy fixtures from `RT03` are committed, hashed and verified:
-   `fixtures/kimicu-0.7.6/recording/disposition-map.json`,
-   `fixtures/kimicu-0.7.6/recording/redactor.json`,
-   `fixtures/kimicu-0.7.6/recording/secure-input.json`, each listed in
-   `fixtures/kimicu-0.7.6/manifest.json`, and the verifier passes offline. If any is absent, or
-   `docs/spikes/12-recording-privacy.md` records a failed sub-probe, stop before `RT79` with
-   `BLOCKING: B-8 recording privacy semantics — exact decision needed: recover the RecordDisposition
-   numeric→case map, the Redactor patterns/replacement token, and secure-input payload handling, or
-   amend the design so the recording surface does not cut over on a guess` (`PARITY.md` §Blocking;
+   `fixtures/kimicu-0.7.10/recording/disposition-map.json`,
+   `fixtures/kimicu-0.7.10/recording/redactor.json`,
+   `fixtures/kimicu-0.7.10/recording/secure-input.json` (captured 2026-12-14; B-8 resolved by RD-17),
+   each listed in `fixtures/kimicu-0.7.10/manifest.json`, and the verifier passes offline. If any is
+   absent, or `docs/spikes/12-recording-privacy.md` records a failed sub-probe, stop before `RT79`
+   with `BLOCKING: B-8 recording privacy semantics — exact decision needed: restore or re-capture the
+   committed privacy fixtures from the pin` (`PARITY.md` §Blocking B-8 resolved by RD-17;
    `PROJECTPLAN.md` §7.3; risk `PR-4`).
 4. Accessibility and Input Monitoring state on the golden host is known from the `RT06` record; the
    recorder half of the integration tier is selected by the suite's TCC filter
@@ -113,11 +112,11 @@ missing, empty or names a non-canonical document fails the docs gate.
    nightly, and the Xcode/Swift pins (`CI-AND-RELEASE.md` §2.2). `rust-toolchain.toml` exists.
 6. `RT07`'s fixture verifier exists and passes offline from a clean checkout.
 7. The source pin is available and unchanged: repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`,
-   binary SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, runtime
-   version `0.7.6` (`PARITY.md` §Oracle pin).
+   binary SHA-256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, runtime
+   version `0.7.10` (`PARITY.md` §Oracle pin).
 8. `B-10` / `F-9`: `B-10` is closed before `RE1` by this plan's close-out commit (Phase 8), which
    commits the doc set; `RE8` does not close it and must not claim to. The doc set must still be
-   present, and `fixtures/kimicu-0.7.6/manifest.json` must exist from the first fixture-bearing PR.
+   present, and `fixtures/kimicu-0.7.10/manifest.json` must exist from the first fixture-bearing PR.
    If either is missing from the working tree, stop with
    `BLOCKING: B-10 doc set and fixtures untracked — exact decision needed: restore the doc set and
    the first fixture set so capture is reproducible from a clean clone`.
@@ -139,7 +138,7 @@ missing, empty or names a non-canonical document fails the docs gate.
 - Any module owned by `RE1`–`RE7`: `cu-core::protocol`, `wire`, `catalog`, `dispatch`, `observe`,
   `input`, `uds`, `pending`, `admission`; `cu-macos::ax`, `capture`, `input`, `apps`, `windows`,
   `permissions`, `launchd`, `codesign`; the shell routes other than the HUD.
-- The 18-tool catalog, the protocol name/version, the capability map, and the admin op set beyond
+- The 21-tool catalog, the protocol name/version, the capability map, and the admin op set beyond
   the four recording ops.
 - `apps/AntonCU` beyond the HUD files. No recording logic in Swift; the shell draws and sends admin
   ops (RD-3).
@@ -152,7 +151,7 @@ missing, empty or names a non-canonical document fails the docs gate.
 Ordering within the epic (explicit, because `RT77` consumes `RT78`'s event type and the storage
 tasks feed the lifecycle tasks): `RT75` → `RT76` → `RT78` → `RT77` → `RT79` → `RT80` → `RT81` →
 `RT82` → `RT83` → `RT84` → `RT85` → `RT86`. Task ids do not change; only the landing order is
-fixed. `RT80` stops at `BLOCKING: B-8` if the `RT03` fixtures are not committed.
+fixed. `RT80` requires the committed `RT03` fixtures (captured 2026-12-14; RD-17) and stops at `BLOCKING: B-8` only if they are absent.
 
 ### RT75 — Recording consent and admin lifecycle [PORT]
 
@@ -238,7 +237,7 @@ fixture.
 
 **Dev-steps.**
 
-- **Red.** Capture `fixtures/kimicu-0.7.6/recording/normalizer-tuning.json` read-only from the pin
+- **Red.** Capture `fixtures/kimicu-0.7.10/recording/normalizer-tuning.json` read-only from the pin
   per `PARITY.md` §Capture and promotion procedure, with a manifest entry naming `U-37` and
   `rec03_normalizer_windows`; add `rec03_normalizer_windows` asserting each window/radius/cap and
   the suppression decisions from the fixture. Run and record the failure.
@@ -274,7 +273,7 @@ nested mouse/keyboard/selection/diagnostic records; `EventProjector.project`, `r
 
 - **Red.** Add `rec04_recorded_event_and_persisted_row` with a golden JSONL row captured from the
   pin and compared byte-for-byte; capture
-  `fixtures/kimicu-0.7.6/recording/event-kinds.json` and add `rec05_event_kind_literals` asserting
+  `fixtures/kimicu-0.7.10/recording/event-kinds.json` and add `rec05_event_kind_literals` asserting
   the raw strings. Both fail first.
 - **Green.** Implement the structs, the projection and the URL redaction hook. Only
   `"session.started"` and `"session.ended"` may be written before `U-38` supplies the rest.
@@ -313,7 +312,7 @@ bridge excluded the lowercased title-marker signal is the only live one (R-64).
 
 - **Red.** Add `rec06_filter_fields` (field set and session-boundary suppression) and
   `rec07_disposition_order` (each branch of the order, using the `RT03` map). Capture
-  `fixtures/kimicu-0.7.6/recording/filter-defaults.json` read-only and add
+  `fixtures/kimicu-0.7.10/recording/filter-defaults.json` read-only and add
   `rec08_private_browsing_and_surfaces` asserting the marker list, external-browser bundle ids,
   system-excluded apps and surface classification. All three fail first.
 - **Green.** Implement the filter against the fixtures. Fail closed: with `excludePrivateBrowsing`
@@ -322,9 +321,9 @@ bridge excluded the lowercased title-marker signal is the only live one (R-64).
 - **Refactor.** One disposition function; no second decision path.
 - **Validate.** All three targeted tests exit 0; own-pid suppression is exact (pid, not app name).
 
-If `U-39` cannot be recovered, stop with `BLOCKING: B-8 ...`; if `U-40` cannot be recovered, stop
-with `BLOCKING: U-40 filter defaults ...`. The row stays `unverified` and no `fixed` substitute is
-invented.
+The disposition fixture is committed (2026-12-14; RD-17), so U-39 is not blocked; if `U-40` cannot be
+recovered, stop with `BLOCKING: U-40 filter defaults ...`. The rows stay `unverified` until their RE8
+gate tests are green, and no `fixed` substitute is invented.
 
 **Acceptance.**
 
@@ -341,7 +340,7 @@ invented.
 
 **Build.** `crates/cu-core/src/record/redact.rs` (`Redactor.redact(String)`,
 `redact(String?)`, `redactLines(String)`) using only the patterns, replacement token and line
-semantics in `fixtures/kimicu-0.7.6/recording/redactor.json`; URL/text redaction on the write path;
+semantics in `fixtures/kimicu-0.7.10/recording/redactor.json`; URL/text redaction on the write path;
 `crates/cu-core/src/record/secure_input.rs`: the `secure_input` flag is stamped from the probe,
 payload text is redacted before write, and the flag and structure remain (`DESIGN.md` §6.5;
 `R-65`).
@@ -356,16 +355,16 @@ payload text is redacted before write, and the flag and structure remain (`DESIG
 - **Validate.** Both targeted tests exit 0; a grep for the fixture's raw sample values finds no
   plaintext in any written row.
 
-`RT80` does not start until the `RT03` fixtures are committed. If they are absent or a sub-probe
-failed, stop with `BLOCKING: B-8 recording privacy semantics — ...`; a guess here leaks content the
-source would not.
+`RT80` does not start until the `RT03` fixtures are committed. The three fixtures were captured
+2026-12-14 (RD-17; B-8 resolved); if they are absent or a sub-probe failed, stop with
+`BLOCKING: B-8 recording privacy semantics — ...`; a guess here leaks content the source would not.
 
 **Acceptance.**
 
 1. `rec09_redactor_rules` and `rec10_secure_input_payload` are red first and green.
 2. A secure field never writes plaintext, even when the event is otherwise recordable.
 3. A redaction fixture byte-compares.
-4. If B-8 is unresolved the task stays blocked; no fallback redactor ships.
+4. B-8 is resolved by RD-17; the rows stay `unverified` until their tests are green and no fallback redactor ships.
 5. The write path is the only place redaction runs.
 
 **RFR-trace.** `RFR-10` (`PARITY.md` §8 rows `Rec/redact`, `Rec/secure`, U-41, U-42); `R-65`.
@@ -593,7 +592,7 @@ purposes. Run only the targeted test during the Red→Green cycle; run the full 
 
 **Fixture sourcing.** All fixtures come from the pin (`PARITY.md` §Oracle pin) by the six-step
 procedure in `PARITY.md` §Capture and promotion procedure: pin, capture read-only, commit under
-`fixtures/kimicu-0.7.6/recording/` with a `manifest.json` entry (path, SHA-256, `kind`, exact
+`fixtures/kimicu-0.7.10/recording/` with a `manifest.json` entry (path, SHA-256, `kind`, exact
 capture command, source-side assertion, pin), test against the declared fidelity class, flip the
 row only in the same PR as the green gate test, re-capture on drift. Recording fixtures contain
 synthetic events and a synthetic app only (`DESIGN.md` §8.3). A transcription is not a fixture, and
@@ -617,7 +616,7 @@ a test that compares the target to itself proves nothing.
 
 **Coverage measurement.** Rust coverage is measured exactly as the gate does it:
 `RUSTUP_TOOLCHAIN="nightly-2026-12-01" cargo llvm-cov --branch --locked --workspace --all-targets
---ignore-filename-regex '(^|/)src/main\.rs$' --fail-under-lines 90 --fail-under-branches 90 ...`
+--ignore-filename-regex '(^|/)src/main\.rs$' --fail-under-lines 90 ...`
 with the non-zero count assert from `CI-AND-RELEASE.md` §4.1. The floor is 90% line **and** 90%
 branch with non-zero raw counts; `src/main.rs` is the only exclusion; it is never lowered, never
 skipped and never satisfied by a filtered suite. `cu-core`, `cu-service` and `cu-macos` are all
@@ -714,7 +713,7 @@ cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
-    --fail-under-lines 90 --fail-under-branches 90 \
+    --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
 jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
@@ -732,7 +731,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU          # HUD `rec15_hud_controls` + route `ui06_recording_hud_route`
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
 # the shell has grown its own transport, which the design forbids.
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
@@ -822,7 +821,7 @@ done
 
 # The six recording fixtures exist and the manifest verifies offline.
 for f in disposition-map redactor secure-input normalizer-tuning event-kinds filter-defaults; do
-  test -f "fixtures/kimicu-0.7.6/recording/$f.json"
+  test -f "fixtures/kimicu-0.7.10/recording/$f.json"
 done
 # RT07's verifier at its canonical path.
 scripts/fixtures-verify.sh
@@ -832,8 +831,9 @@ grep -n 'Rec/\*\*Total\*\*' docs/PARITY.md
 ```
 
 The last command is read-only evidence for the reviewer: the `Rec/**Total**` line must read
-`0 mismatch · 0 unverified` before the phase Exit is claimed. If B-8 is open, the epic stops at the
-last green commit and the Exit is not claimed.
+`0 mismatch · 0 unverified` before the phase Exit is claimed. B-8 is resolved by RD-17 (fixtures
+captured 2026-12-14); if a required fixture is missing, the epic stops at the last green commit and
+the Exit is not claimed.
 
 ---
 
@@ -876,8 +876,8 @@ merge. Never commit to `main`; `main` is PR-only (`CI-AND-RELEASE.md` §1, §4.5
    before and after (`docs/PARITY.md` §Capture and promotion procedure step 5).
 5. The coverage numbers: line %, branch %, raw counts, and the confirmation that
    `src/main.rs` is the only exclusion.
-6. The B-8 status: either the three `RT03` fixtures are cited, or `BLOCKING: B-8 ...` and the last
-   green commit.
+6. The B-8 status: the three `RT03` fixtures are cited (captured 2026-12-14; B-8 resolved by RD-17);
+   any missing fixture is reported with `BLOCKING: B-8 ...` and the last green commit.
 7. Confirmation that no workflow, `deny.toml`, coverage floor or exclusion changed (or the RD that
    authorises it).
 8. No `TODO`/`TBD` marker, no deferral wording, no `#[ignore]`, no `todo!()`.
@@ -896,7 +896,7 @@ deploy (`PROJECTPLAN.md` §5.5). `RE9` owns distribution.
 
 **Ordering of repo artifacts that does bind.**
 
-1. `fixtures/kimicu-0.7.6/recording/*.json` and their `manifest.json` entries land before the tests
+1. `fixtures/kimicu-0.7.10/recording/*.json` and their `manifest.json` entries land before the tests
    that read them; the offline verifier passes on the same commit.
 2. Code and tests land together, test first.
 3. `docs/PARITY.md` §8 rows flip to `match` in the same PR as the green gate test; a `fixed` row
@@ -921,8 +921,9 @@ Restated from `PROJECTPLAN.md` §3 Phase 8 Exit as checkable conditions.
       in `cargo nextest list --locked` (the §7 loop); `rec15_hud_controls` and
       `ui06_recording_hud_route` are green in `swift test`.
 - [ ] `mcp05_recording_tools_and_consent` is green; the four tool names are exact.
-- [ ] `U-37`–`U-42` are closed by the `RT77`–`RT80` fixtures, or the phase is blocked by B-8 with a
-      `BLOCKING:` line naming the dependent rows.
+- [ ] `U-37`–`U-42` are closed by the `RT77`–`RT80` fixtures and gate tests (privacy fixtures captured
+      2026-12-14; B-8 resolved by RD-17); a missing fixture blocks the phase with a `BLOCKING:` line
+      naming the dependent rows.
 - [ ] Consent refusal from a tool-tier peer is green (the `RT75` refusal case).
 - [ ] The privacy fixtures prove the disposition order, private-browsing markers, redactor rules
       and secure-input payload handling before any recording row flips.
@@ -998,12 +999,11 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
 
 ### Blocking
 
-- **BLOCKING: B-8 recording privacy semantics — exact decision needed: recover the
-  `RecordDisposition` numeric→case map (Gap 52), the `Redactor` patterns/replacement token (Gap 59)
-  and secure-input payload handling (Gap 65), or amend the design so the recording surface does not
-  cut over on a guess.** Governs `RT79`, `RT80` and the Phase 8 Exit. The epic stops at the last
-  completed task and the branch stays green. Never resolved by a fallback redactor or an ordinal
-  case map.
+- **B-8 — RESOLVED (RD-17) on 2026-12-14.** The `RecordDisposition` encoding, the 13-rule English-script `Redactor`
+  table with its seven replacement tokens, and the secure-input no-text rule are captured in the three
+  `fixtures/kimicu-0.7.10/recording/` fixtures. Governs `RT79`, `RT80` and the Phase 8 Exit; if a
+  fixture is missing the epic stops at the last completed task and the branch stays green. Never
+  resolved by a fallback redactor or an ordinal case map.
 - **BLOCKING: U-37 normaliser tuning — exact decision needed: the window/radius/cap values, or a
   target decision to fix values and record the divergence.** Raised by `RT77` if the read-only
   capture fails.
@@ -1025,9 +1025,9 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
 
 | Risk | Mitigation in this epic |
 |---|---|
-| `PR-1` an unverified row survives the Exit | The Exit requires `0 unverified` in `Rec/**Total**`; B-8 blocks the Exit instead of hiding a row |
+| `PR-1` an unverified row survives the Exit | The Exit requires `0 unverified` in `Rec/**Total**`; B-8 is resolved (RD-17) but a row still cannot flip without its green test |
 | `PR-2` a fixture is fabricated or self-asserting | `PARITY.md` §Capture procedure; manifest with SHA-256 and source-side assertion; `scripts/fixtures-verify.sh` offline; golden rows byte-compare |
-| `PR-4` recording privacy semantics unrecovered | `RT03` fixtures are an entry condition; `RT79`/`RT80` stop at B-8; `RT102` audits `U-37`–`U-42` |
+| `PR-4` recording privacy semantics unrecovered (resolved by RD-17) | The three `RT03` fixtures were captured 2026-12-14; `RT79`/`RT80`/`RT101` pin the rules with tests; `RT102` audits `U-37`–`U-42`; no guess ships |
 | `PR-6` the Swift shell grows past presentation | HUD is the only shell change; the 3,000-line gate and the `NWListener` scan run in step 9 |
 | `PR-7` scope creep into a playback engine or browser bridge | The §7 scans fail on playback/browser symbols; `PARITY.md` §Exclusions cited in every relevant task |
 | `PR-10` recording starts without consent or records private/secure content | Service-side consent (`RT75`, D-16); fail-closed marker rule (OPEN-6); secure-input redaction (`RT80`); the §7 scans |

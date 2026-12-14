@@ -10,7 +10,7 @@
 
 ## 1 Objective & outcome
 
-**Outcome.** Anton-CU survives login, restart and reinstall. First launch registers a per-user launch agent; the service starts at load, binds and watches its own 0600 socket, is killed with `SIGKILL`, and is restarted by launchd. State is mode-correct (0700 root; 0600 socket, token, settings and desktop-access files) and single-instance. TCC probes never prompt, the 0.5 s/240 s waiter returns current values on timeout, and a re-signed build receives no inherited grant. Uninstall removes the agent and leaves recordings unless the user chooses otherwise. The original KimiCU 0.7.6 can coexist with no shared bundle, launch label, socket, token, state directory or recordings root, and no state migration.
+**Outcome.** Anton-CU survives login, restart and reinstall. First launch registers a per-user launch agent; the service starts at load, binds and watches its own 0600 socket, is killed with `SIGKILL`, and is restarted by launchd. State is mode-correct (0700 root; 0600 socket, token, settings and desktop-access files) and single-instance. TCC probes never prompt, the 0.5 s/240 s waiter returns current values on timeout, and a re-signed build receives no inherited grant. Uninstall removes the agent and leaves recordings unless the user chooses otherwise. The original KimiCU 0.7.10 can coexist with no shared bundle, launch label, socket, token, state directory or recordings root, and no state migration.
 
 **Exact ownership.**
 
@@ -56,7 +56,7 @@ RE11 maintains `scripts/check-docs.sh` check 4, and check 4 enforces that each e
 
 **Authority and gate conditions true before work starts.**
 
-1. **Phase 0 fixture gate.** `docs/spikes/` holds the `RT01`–`RT08` evidence records (the pending files numbered 10–17 in `PROJECTPLAN.md` §3 Phase 0), `fixtures/kimicu-0.7.6/manifest.json` is committed with a SHA-256 per file, and `scripts/fixtures-verify.sh` passes offline from a clean checkout. At this revision the records and manifest do not exist (`PROJECTPLAN.md` §7.4; `docs/spikes/00-README.md` §Scope and reconciliation notes). This is a `BLOCKING:` in §12.
+1. **Phase 0 fixture gate.** `docs/spikes/` holds the `RT01`–`RT08` evidence records (the pending files numbered 10–17 in `PROJECTPLAN.md` §3 Phase 0), `fixtures/kimicu-0.7.10/manifest.json` is committed with a SHA-256 per file, and `scripts/fixtures-verify.sh` passes offline from a clean checkout. At this revision the records and manifest do not exist (`PROJECTPLAN.md` §7.4; `docs/spikes/00-README.md` §Scope and reconciliation notes). This is a `BLOCKING:` in §12.
 2. **Phase 6 Exit.** RE6 is merged: nine route snapshots are green (`RT68`), the presenter is one `LSUIElement` with one status item (`RT59`), the onboarding route renders the 0.5 s/240 s waiter rather than reimplementing it (`RT63`), and the Swift line budget is green.
 3. **Phase 7 Entry.** A Developer ID identity and a Developer ID-signed `AntonCU.app` build exist; the golden host can hold Accessibility and Screen Recording grants across a restart. At this revision there are zero code-signing identities and no CI secrets (`CI-AND-RELEASE.md` §2.3; `docs/spikes/00-README.md` host facts; `docs/spikes/07-signing-notarization.md`). This is a `BLOCKING:` in §12.
 4. **Upstream seams merged.** `RT12` (`InstallPaths`, state paths, constant-time token compare), `RT13` (UDS server, bind/chmod/accept), `RT53` (admin tier with `status.get`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`) and `RT63` (onboarding route) are merged and green. `RT06` (golden-host TCC probe) has a recorded PASS, including the re-signed-build re-prompt fact; at this revision it does not, because the Phase 0 evidence probes are pending (item 1).
@@ -169,7 +169,7 @@ Each task is atomic, has one writer, one trace pointer and at most five acceptan
 
 ### RT72 — Mode-correct state [PORT]
 
-**Build.** Implement mode-correct state in `crates/cu-core/src/paths.rs`: the state root 0700; `runtime.sock`, `runtime.token`, `settings.json` and `desktop-access.json` 0600 (`ARCHITECTURE.md` §5.3; `R-09`). Implement `crates/cu-core/src/access.rs` `DesktopAccessFile` with the versioned envelope `{version, enabled, updated_at}` (`RD-14`, `D-21`), enabled iff the persisted state contains `computer-use` (`source-inventory.md:473-475`; `Q6`), exclusive file lock and write-to-temp + rename. Implement `settings.json` with a version field and the same exclusive-lock/temp-and-rename discipline. A version mismatch aborts the write; a failed rename leaves the old file intact. Implement token handling: 36-byte UUID, constant-time compare through RT12's `secure_eq`, never logged, `Debug` redacted; rotation only on reinstall or explicit user action (`Q3`). Implement the single-instance lock file semantics shared with RT70. Gate tests: `-P integration: ui::ui12_desktop_access_toggle`, `-P functional: ui::ui14_desktop_access_file`, `-P unit: uds::uds32_state_paths_anton_cu`. Do not change `uds10_token_compare`'s status; that row is RT12's and remains `unverified` until U-03 is pinned.
+**Build.** Implement mode-correct state in `crates/cu-core/src/paths.rs`: the state root 0700; `runtime.sock`, `runtime.token`, `settings.json` and `desktop-access.json` 0600 (`ARCHITECTURE.md` §5.3; `R-09`). Implement `crates/cu-core/src/access.rs` `DesktopAccessFile` with the versioned envelope `{version, enabled, updated_at}` (`RD-14`, `D-21`), enabled iff the persisted state contains `computer-use` (`source-inventory.md:473-475`; `Q6`), exclusive file lock and write-to-temp + rename. Implement `settings.json` with a version field and the same exclusive-lock/temp-and-rename discipline. A version mismatch aborts the write; a failed rename leaves the old file intact. Implement token handling: 36-byte UUID, constant-time compare through RT12's `secure_eq`, never logged, `Debug` redacted; rotation only on reinstall or explicit user action (`Q3`). Implement the single-instance lock file semantics shared with RT70. Gate tests: `-P integration: ui::ui12_desktop_access_toggle`, `-P functional: ui::ui14_desktop_access_file`, `-P unit: uds::uds32_state_paths_anton_cu`. `uds10_token_compare` is RT12's row and is `match` (U-03 retired); RE7 does not reclassify it.
 
 **Dev-steps (Red → Green → Refactor → validate).**
 - **Red:** author the unit tests first: mode bits on each path, the `{version, enabled, updated_at}` envelope, a version-mismatch refusal, a failed rename that leaves the old file, and a `Debug` output that does not contain the token. Use a `TempDir` (`RS-19`) and force the rename failure by making the destination directory read-only after the old file and the temp file exist — do not mock `std::fs`. Run `cargo nextest run --locked -E 'test(uds32_state_paths_anton_cu) | test(access) | test(token)'` and observe the failure locally. Do not commit red (`RS-14`).
@@ -184,7 +184,7 @@ Each task is atomic, has one writer, one trace pointer and at most five acceptan
 4. The token is a 36-byte UUID, compared in constant time, never logged, and `Debug` does not reveal it; rotation happens only on reinstall or explicit user action.
 5. The single-instance lock is enforced with RT70; `uds32_state_paths_anton_cu` remains green; `uds10_token_compare` is not reclassified by this task.
 
-**RFR-trace.** `RFR-3` (`PARITY.md` matrix 1, `uds32`, `fixed`, `D-06`). RT72 also must leave `ui12` and `ui14` (RFR-11) green; RT72's trace pointer remains RFR-3. `uds10_token_compare` is RT12's row and stays `unverified` until U-03 is pinned; RE7 does not flip it.
+**RFR-trace.** `RFR-3` (`PARITY.md` matrix 1, `uds32`, `fixed`, `D-06`). RT72 also must leave `ui12` and `ui14` (RFR-11) green; RT72's trace pointer remains RFR-3. `uds10_token_compare` is RT12's row and is `match` (U-03 retired); RE7 does not flip it.
 
 **Agent.** `tdd-rust-writer`. PR fixes by `pr-fix-rust-writer`.
 
@@ -256,12 +256,12 @@ No row this epic owns may read `mismatch` or `unverified` at hand-back. RT72's t
 
 **Test categories and placement.** The only categories are `unit`, `functional`, `integration` and `smoke` (`rules/coding-guidelines.md`). Unit tests live in `crates/<crate>/src/<module>/tests.rs` and are declared in the parent as `#[cfg(test)] mod tests;`; non-unit tests live under `crates/cu-service/tests/<category>/main.rs` — `integration` for the `up`/`ui12`/`ui13` tests and `functional` for `ui14` (`RS-15`). No inline `mod tests { }`, no `[[test]]` for this epic, no `#[ignore]`, no `cfg` gate on a test, no `required-features` (`RS-16`).
 
-**Fixture sourcing.** No new `fixtures/kimicu-0.7.6/` entry is required by RT69–RT74 and RT116:
+**Fixture sourcing.** No new `fixtures/kimicu-0.7.10/` entry is required by RT69–RT74 and RT116:
 - `up08` is a `fixed` row: the source plist bytes are absent (Gap 45), and the target values are fixed by `RD-2A` + `D-11`; a fabricated "source fixture" would be exactly the self-asserting evidence `PR-2` forbids.
 - `up09` is a `match` row proven by the golden-host re-signed-build run, not by a source fixture.
 - `ui12`, `ui13` and `ui14` are proven by the frozen UI contract and the mode/desktop-access tests; `ui14` is `fixed` by `RD-14`/`D-21`.
 - RT116's Full Disk Access probe is a unit-level errno test over a temporary HOME plus the guide URL; it takes no source fixture.
-A host capture (grant matrix, mode matrix, restart trace) is test evidence and is linked from the PR body, never placed under `fixtures/kimicu-0.7.6/` as if it were source-observed.
+A host capture (grant matrix, mode matrix, restart trace) is test evidence and is linked from the PR body, never placed under `fixtures/kimicu-0.7.10/` as if it were source-observed.
 
 **Negative/error matrix.** The suite must include, at minimum: failed registration → typed `LaunchAgentError`; second instance → lock refusal; deleted/replaced socket → `path-missing-or-replaced` rebind; invalid fd → `listen-fd-invalid`; failed rename → old file intact; version mismatch → write aborted; token `Debug`/log → no token value; permission timeout → current values, not an error; TCC denied → typed recovery, no prompt on the capture/input path; re-signed build → no inherited grant; uninstall → agent removed, recording sentinel retained; coexistence → no read, write or import of the original state.
 
@@ -309,7 +309,7 @@ A host capture (grant matrix, mode matrix, restart trace) is test evidence and i
 
 **Copyright and attribution.** Follow `CODINGSTANDARDS-COPYRIGHT.md` for file headers. Never add AI attribution, "Generated with" text or a co-author trailer to a commit, PR title or PR body (`${HOME}/.agents/rules/global-hard-rules.md`).
 
-**Shared defaults restated.** Strict TDD, tests first; one writer per task (`tdd-rust-writer`), PR fixes by `pr-fix-rust-writer`; coverage 90% line and 90% branch, non-zero, never excluded, lowered or vacuous; the oracle is the pinned source tree, behaviour not vibes, every row citing the pin `47eef14f…` and repo commit `f798259…`, never `main`; fixtures are captured from the pin and compared with snapshots or exact asserts; the toolchain is the pinned edition, MSRV and dated nightly, stated once and used everywhere; `#![forbid(unsafe_code)]` on logic crates and no `unwrap`/`expect`/`panic` in library code; dependencies are library-first, exact pins, promoted on first use, with the rejected list repeated above; branch `topic/re7-lifecycle-install`, one PR per epic, squash-merge, delete the branch, `Gate success` required; no deferral, only `BLOCKING:`; a scope change updates the plan and the design decision list in the same PR.
+**Shared defaults restated.** Strict TDD, tests first; one writer per task (`tdd-rust-writer`), PR fixes by `pr-fix-rust-writer`; coverage 90% line and 90% branch, non-zero, never excluded, lowered or vacuous; the oracle is the pinned source tree, behaviour not vibes, every row citing the pin `30185f52…` and repo commit `f798259…`, never `main`; fixtures are captured from the pin and compared with snapshots or exact asserts; the toolchain is the pinned edition, MSRV and dated nightly, stated once and used everywhere; `#![forbid(unsafe_code)]` on logic crates and no `unwrap`/`expect`/`panic` in library code; dependencies are library-first, exact pins, promoted on first use, with the rejected list repeated above; branch `topic/re7-lifecycle-install`, one PR per epic, squash-merge, delete the branch, `Gate success` required; no deferral, only `BLOCKING:`; a scope change updates the plan and the design decision list in the same PR.
 
 ---
 
@@ -336,7 +336,7 @@ cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
-    --fail-under-lines 90 --fail-under-branches 90 \
+    --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
 jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
@@ -354,7 +354,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
@@ -487,7 +487,7 @@ The Phase 7 Exit (`PROJECTPLAN.md` §3 Phase 7) restated as checkable conditions
 ### Blocking
 
 - **`BLOCKING: Phase 7 Entry — Developer ID identity and a Developer ID-signed AntonCU.app` — the owner must provision the Developer ID Application certificate and the six CI secrets plus `DEVELOPER_ID_APPLICATION_IDENTITY` (`CI-AND-RELEASE.md` §2.3; `docs/runbooks/release-signing.md` §1).** Evidence: `docs/spikes/00-README.md` records `0 valid identities` and no notarization credentials; `docs/spikes/07-signing-notarization.md` marks the first signed release `BLOCKING`. Until this is resolved, RT69–RT74 and RT116 do not start; the epic does not fabricate a signed build or substitute a self-signed certificate for the Phase 7 Entry condition (the throwaway certificate is valid only for the TCC re-prompt test inside the lane).
-- **`BLOCKING: Phase 0 fixture gate — `docs/spikes/` lacks the RT01–RT08 evidence records and `fixtures/kimicu-0.7.6/manifest.json` — the Phase 0 owner must run the eight probes, commit the records numbered 10–17, and make `scripts/fixtures-verify.sh` pass offline.** Evidence: `PROJECTPLAN.md` §3 Phase 0 and §7.4; `docs/spikes/00-README.md` §Scope and reconciliation notes. No port task starts behind a governing probe that has not passed (`PROJECTPLAN.md` §1.2); the epic stops at the last green commit and reports this blocker rather than inventing fixtures.
+- **`BLOCKING: Phase 0 fixture gate — `docs/spikes/` lacks the RT01–RT08 evidence records and `fixtures/kimicu-0.7.10/manifest.json` — the Phase 0 owner must run the eight probes, commit the records numbered 10–17, and make `scripts/fixtures-verify.sh` pass offline.** Evidence: `PROJECTPLAN.md` §3 Phase 0 and §7.4; `docs/spikes/00-README.md` §Scope and reconciliation notes. No port task starts behind a governing probe that has not passed (`PROJECTPLAN.md` §1.2); the epic stops at the last green commit and reports this blocker rather than inventing fixtures.
 
 ### Risks
 

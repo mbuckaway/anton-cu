@@ -1,0 +1,21 @@
+{
+  "kind": "static",
+  "captured": "2026-12-13",
+  "source": "0.7.6 decompilation retained as historical evidence; not re-derived from 0.7.10",
+  "observed": {
+    "function": "RuntimeSocketConnection.secureEqual(_:_:)",
+    "address_0_7_6": "0x1002d90fc",
+    "algorithm": "constant-time XOR/length compare over UTF-8 views",
+    "note_reference": "docs/re/notes/uds-connection-handle.md:203,252"
+  },
+  "runtime_probe": {
+    "bad_token_hello": {
+      "error": "invalid runtime protocol, version, or token",
+      "id": "bad-1",
+      "ok": false,
+      "error_code": "unauthorized"
+    },
+    "connection_closed_after": true
+  },
+  "asserts": "a wrong token is refused and the connection closes; the constant-time implementation is a static 0.7.6 fact"
+}

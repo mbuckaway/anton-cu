@@ -1,0 +1,12 @@
+{
+  "kind": "static",
+  "captured": "2026-12-14",
+  "source": "0.7.10 tools/list + historical decompilation",
+  "observed": {
+    "tool_listed": true,
+    "runtime_guard": "none observed in decompilation",
+    "note_reference": "docs/re/notes/debug-tap.md:20-171; Gap 28"
+  },
+  "decision": "RD-19 (D-22): the target release-disables debug_tap behind the debug-tap Cargo feature with no environment override; the tool is absent from the release method list.",
+  "asserts": "debug_tap is listed in 0.7.10; the target divergence is registered as D-22"
+}

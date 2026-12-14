@@ -1,0 +1,107 @@
+{
+  "kind": "static",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398); Redactor.swift string pool 0x10060bea0..0x10060c2f0",
+  "observed": {
+    "symbols": [
+      "RecordReplayCore.Redactor.redactLines(S2S)@0x10020bd48",
+      "RecordReplayCore.Redactor.redactLines(String)@0x10020c334"
+    ],
+    "function": "Redactor.redactLines(String) -> String",
+    "rules": [
+      {
+        "id": "bearer",
+        "pattern": "(?i)\\b(bearer)[ \\t]+[A-Za-z0-9\\-._~+/]{8,}=*",
+        "replacement": " [REDACTED_BEARER_TOKEN]",
+        "validator": null
+      },
+      {
+        "id": "aws_access_key",
+        "pattern": "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b",
+        "replacement": "[REDACTED_AWS_ACCESS_KEY]",
+        "validator": null
+      },
+      {
+        "id": "api_key_prefix",
+        "pattern": "\\bsk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_\\-]{20,}",
+        "replacement": "[REDACTED_API_KEY]",
+        "validator": null
+      },
+      {
+        "id": "github_token",
+        "pattern": "\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\\b",
+        "replacement": "[REDACTED_API_KEY]",
+        "validator": null
+      },
+      {
+        "id": "github_pat",
+        "pattern": "\\bgithub_pat_[A-Za-z0-9_]{22,}",
+        "replacement": "[REDACTED_API_KEY]",
+        "validator": null
+      },
+      {
+        "id": "slack_token",
+        "pattern": "\\bxox[abprs]-[A-Za-z0-9\\-]{10,}",
+        "replacement": "[REDACTED_API_KEY]",
+        "validator": null
+      },
+      {
+        "id": "google_api_key",
+        "pattern": "\\bAIza[0-9A-Za-z\\-_]{35}\\b",
+        "replacement": "[REDACTED_API_KEY]",
+        "validator": null
+      },
+      {
+        "id": "stripe_key",
+        "pattern": "\\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}",
+        "replacement": "[REDACTED_API_KEY]",
+        "validator": null
+      },
+      {
+        "id": "jwt",
+        "pattern": "\\beyJ[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}",
+        "replacement": "[REDACTED_API_KEY]",
+        "validator": null
+      },
+      {
+        "id": "key_value_secret_en",
+        "pattern": "(?i)\\b(password|passwd|pwd|passcode|secret|client[_\\-]?secret|api[_\\-]?key|access[_\\-]?key|access[_\\-]?token|auth[_\\-]?token|refresh[_\\-]?token|private[_\\-]?key|token)([ \\t]*[:=][ \\t]*)(\"[^\"\\n]*\"|'[^'\\n]*'|[^\\s,;&\"']+)",
+        "replacement": "replacement built from the matched key/separator and [REDACTED_SECRET]",
+        "validator": null
+      },
+      {
+        "id": "national_id",
+        "pattern": "(?<![0-9A-Za-z])[1-9][0-9]{16}[0-9Xx](?![0-9A-Za-z])",
+        "replacement": "[REDACTED_ID_NUMBER]",
+        "validator": "isValidChineseID"
+      },
+      {
+        "id": "phone",
+        "pattern": "(?<![0-9])(?:\\+?86[ \\-]?)?1[3-9][0-9]{9}(?![0-9])",
+        "replacement": "[REDACTED_PHONE]",
+        "validator": null
+      },
+      {
+        "id": "credit_card",
+        "pattern": "(?<![0-9])[0-9](?:[ \\-]?[0-9]){12,18}(?![0-9])",
+        "replacement": "[REDACTED_CREDIT_CARD]",
+        "validator": "passesLuhn"
+      }
+    ],
+    "rule_count_regex_inits": 12,
+    "replacement_tokens": [
+      " [REDACTED_BEARER_TOKEN]",
+      "[REDACTED_AWS_ACCESS_KEY]",
+      "[REDACTED_API_KEY]",
+      "[REDACTED_SECRET]",
+      "[REDACTED_ID_NUMBER]",
+      "[REDACTED_PHONE]",
+      "[REDACTED_CREDIT_CARD]"
+    ],
+    "line_semantics": "redactLines maps each line through redact(String); fixed-token replacements for the pattern families, key-preserving replacement for the two key-value rules, validator-gated replacement for ID and card",
+    "note": "English key=value rule preserved; national-ID rule validated by isValidChineseID; card rule validated by passesLuhn",
+    "excluded_rules": "the source carries one non-English (CJK) key=value credential rule; excluded by the English-only product decision (no non-English literals in the codebase)"
+  },
+  "decision": "RD-17 adopts the recovered English-script rule table; the CJK key=value rule is deliberately excluded because Anton-CU is English-only (localisation contract). RE8 RT80 pins it.",
+  "asserts": "patterns and replacement tokens captured from the 0.7.10 __cstring; validators passesLuhn@0x10020d1e8 and the national-ID validator exist"
+}

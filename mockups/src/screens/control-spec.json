@@ -1537,7 +1537,7 @@
       "number": "08",
       "slug": "08-settings-updates",
       "title": "Settings & updates",
-      "description": "Proposal: general settings, user-initiated GitHub Release updates, privacy status, About, and the Security entry.",
+      "description": "Proposal: general settings including a conditional language picker, user-initiated GitHub Release updates, privacy status, About, and the Security entry.",
       "surface": "route",
       "origin": "proposal",
       "controls": [
@@ -1586,6 +1586,19 @@
           "enabledWhen": null,
           "action": "settings.set",
           "copyKey": "settings.menu-bar-icon"
+        },
+        {
+          "testid": "choose-language",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "en",
+          "states": [],
+          "visibleWhen": "multiple-localizations",
+          "enabledWhen": null,
+          "action": "host:set-language",
+          "copyKey": "settings.language"
         },
         {
           "testid": "settings-check-updates",

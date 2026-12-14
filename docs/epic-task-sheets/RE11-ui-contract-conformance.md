@@ -21,7 +21,7 @@
   This epic adds no `.rs` or `.swift` file and changes no exclusion; the floors apply to the tree
   unchanged.
 - **Oracle:** the pinned UI contract — `mockups/src/screens/control-spec.json` (schema `version: 2`,
-  119 controls — 26/11/9/19/16/7/8/10/13 by route) generated into `docs/ui-control-registry.json` and
+  120 controls — 26/11/9/19/16/7/8/11/13 by route) generated into `docs/ui-control-registry.json` and
   `docs/ui/UI-INVENTORY.md`, with `docs/ui/ui-measurements.json` for geometry; UI facts recovered from
   the pin are cited at `docs/source-inventory.md:482-497,698`. Never `main`, a branch, a date, or
   "latest".
@@ -109,7 +109,7 @@ wiring change). RT117 verifies the graph is present and current; RT118 maintains
 
 **Entry conditions (all must be true before RT117 starts).**
 
-1. **RE6 has exited** (`docs/PROJECTPLAN.md` §3 Phase 6): the nine routes and 119 registered controls
+1. **RE6 has exited** (`docs/PROJECTPLAN.md` §3 Phase 6): the nine routes and 120 registered controls
    exist as a generated registry, `docs/ui/UI-INVENTORY.md` is generated from
    `mockups/src/screens/control-spec.json`, and `docs/ui/README.md` is current. `RE11` declares
    `RE6` as a dependency (`docs/PROJECTPLAN.md` §2.2).
@@ -156,7 +156,7 @@ and check 4 does not count it.
 | `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the 34-icon SF Symbols map and motion |
 | `docs/ui/UI-COPY-DECK.md` | every user-visible string with a stable key, its context and its plural rules |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy and display clamping; backed by `docs/ui/ui-measurements.json` |
-| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, plurals, XLIFF export/import and the English-only posture |
+| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and extensible localisation (English ships; the language picker appears when more than one localization is present) |
 | `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions, and the residual open items and residual control gaps in §4 |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row: what a Windows/Linux shell copies verbatim and what only the macOS shell implements |
 | `docs/runbooks/mockups-to-mac-app.md` | the process for taking a frozen mockup set to a signed Mac app — process companion, outside the frozen ten |
@@ -280,7 +280,7 @@ docs, then fix every survivor:
 
 Scope includes: the ten-doc reference graph and §2.3 versus the four tables; `R-81`–`R-89` and `R-92`
 claims against the docs; the frozen route slugs and titles (route 04 is **"Browser bridge"**, `F-1`);
-the 119-control count (26/11/9/19/16/7/8/10/13); the `docs/ui/UI-GAP-REGISTER.md` §4 residual wording;
+the 120-control count (26/11/9/19/16/7/8/11/13); the `docs/ui/UI-GAP-REGISTER.md` §4 residual wording;
 and this sheet/prompt pair's 1:1 consistency. Append the round to `docs/REVIEW-FINDINGS.md` with the
 surfaces, the commands run, every candidate and its disposition.
 

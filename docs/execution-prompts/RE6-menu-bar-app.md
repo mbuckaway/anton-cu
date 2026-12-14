@@ -56,11 +56,11 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
    layout is `DESIGN.md` §3.1–§3.2 and `ARCHITECTURE.md` §4.1.
 5. **`docs/PARITY.md`** — §9 (rows `ui01`–`ui14`), Gate summary, Divergences (`D-09`, `D-21`),
    Unverified register (`U-46`), Findings (`F-1`, `F-7`), Capture and promotion procedure.
-6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 119 controls), §4 (control counts; the ordered table is `docs/ui/UI-INVENTORY.md`),
+6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 120 controls), §4 (control counts; the ordered table is `docs/ui/UI-INVENTORY.md`),
    §5 (flows), §6 (contract status), §7 (change process); and **`docs/ui-control-registry.json`**
    (generated; read it as the a11y oracle, never hand-edit it — regenerate with
    `node scripts/gen-ui-registry.mjs --write`).
-7. **The frozen UI oracle:** `mockups/src/screens/control-spec.json` (119 controls; the generated
+7. **The frozen UI oracle:** `mockups/src/screens/control-spec.json` (120 controls; the generated
    registry is the schema-2 contract);
    `mockups/README.md`; `mockups/src/screens/registry.ts`;
    `mockups/src/screens/01-panel-dashboard.tsx`, `02-computer-apps.tsx`,
@@ -110,7 +110,7 @@ state, copy or geometry. RE11 and `scripts/check-docs.sh` check 4 enforce these 
 | `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the icon map and motion |
 | `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height and scroll policy |
-| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, plurals, XLIFF and the English-only posture |
+| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and extensible localisation (English ships; the language picker appears when more than one localization is present) |
 | `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row |
 
@@ -135,11 +135,11 @@ lines with no tool or observation logic.
    `docs/ui/UI-GEOMETRY.md` §5 (panel sizing, anchoring and non-activation);
    `docs/ui/UI-PLATFORM-SEAM.md` (the status item is macOS-only).
 2. **`RT60` — Route registry and frozen identity** (`ui01`–`ui11` identity,
-   `ui11_route_stack_heights`; `R-80`, `R-81`, `R-87`, `R-92`). Acceptance: every frozen id is an
-   accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
+   `ui11_route_stack_heights`; `R-80`, `R-81`, `R-87`, `R-92`). Acceptance: every frozen id (120
+   controls across nine routes) is an accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
    (`F-1`); the registry is generated, never hand-edited; the identity tests pass; the `U-46` fixture
-   `fixtures/kimicu-0.7.6/ui/panel-navigation.json` records the case names and heights, and its SHA-256
-   is entered in `fixtures/kimicu-0.7.6/manifest.json` for `scripts/fixtures-verify.sh`.
+   `fixtures/kimicu-0.7.10/ui/panel-navigation.json` records the case names and heights, and its SHA-256
+   is entered in `fixtures/kimicu-0.7.10/manifest.json` for `scripts/fixtures-verify.sh`.
 
    **UI contract:** `docs/ui/UI-INVENTORY.md` (frozen ids, roles and copy keys);
    `docs/ui/UI-GEOMETRY.md` (per-route height); `docs/ui/UI-LOCALISATION.md` (copy-key and plural rules).
@@ -184,7 +184,9 @@ lines with no tool or observation logic.
    update-id decisions).
 8. **`RT66` — Proposal routes** (`ui08_settings_updates`, `ui09_security_local_only`; `R-89`).
    Acceptance: the six update states render; the security screen is read-only and cites no live network
-   state; route 09 is reachable.
+   state; route 09 is reachable; the language picker (`choose-language`) is visible only when more than
+   one localization is present, hidden with English only, and persists the choice shell-locally via
+   `host:set-language`.
 
    **UI contract:** `docs/ui/UI-DATA-MAP.md` (`update.check` and status bindings);
    `docs/ui/UI-COPY-DECK.md` (the six update states).
@@ -342,7 +344,7 @@ epic.
   exact Xcode build, `swiftformat` and `swiftlint` versions are `OPEN: RE1`; read them from
   `.github/workflows/ci.yml` and quote them — never guess a version (`CI-AND-RELEASE.md` §2.2).
 - **Formatting and lint.** `swiftformat --lint apps/AntonCU` and
-  `swiftlint lint --strict --path apps/AntonCU` must be clean; `--strict` makes a warning fatal. A
+  `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU` must be clean; `--strict` makes a warning fatal. A
   `// swiftlint:disable` needs a one-line reason (`local-development.md` G-2).
 - **No unsafe idioms.** No force unwrap (`!`), no `try!`, no `as!`, no `fatalError`, no
   `preconditionFailure` on a user-reachable path. Errors are typed `enum …: Error` values mapped from
@@ -400,7 +402,7 @@ cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
-    --fail-under-lines 90 --fail-under-branches 90 \
+    --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
 jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
@@ -418,7 +420,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
 # the shell has grown its own transport, which the design forbids.
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then

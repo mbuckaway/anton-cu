@@ -1778,6 +1778,21 @@
           "copyKey": "settings.menu-bar-icon"
         },
         {
+          "id": "settings-updates.choose-language",
+          "testid": "choose-language",
+          "a11y": "anton-cu.settings-updates.choose-language",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": "en",
+          "states": [],
+          "visibleWhen": "multiple-localizations",
+          "enabledWhen": null,
+          "action": "host:set-language",
+          "copyKey": "settings.language"
+        },
+        {
           "id": "settings-updates.settings-check-updates",
           "testid": "settings-check-updates",
           "a11y": "anton-cu.settings-updates.settings-check-updates",

@@ -1,0 +1,15 @@
+# Local tier filters. The gate runs the default profile with no filter, so every
+# test runs in CI (CI-AND-RELEASE.md §4.2). A tier profile lands with its
+# tests/<tier>/main.rs directory (RS-15). nextest rejects a binary filter that
+# matches no binary (exit 96), so functional and integration wait for their suites.
+
+[profile.default]
+
+[profile.unit]
+default-filter = "kind(lib) | kind(bin) | kind(proc-macro)"
+
+[profile.functional]
+default-filter = "kind(test) & binary(=functional)"
+
+[profile.integration]
+default-filter = "kind(test) & binary(=integration)"

@@ -58,7 +58,7 @@ divergence, and a fixture is required only where `PARITY.md` records one — not
    `DESIGN.md` §3.2 is the layout authority. If a subsequent revision adds one, read it before
    touching a module it describes.
 6. `docs/PARITY.md` — §Oracle pin (repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`, binary
-   SHA-256 `47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, runtime `0.7.6`),
+   SHA-256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, runtime `0.7.10`),
    §Fidelity classes (the recording row class), §RFR register (`RFR-4`, `RFR-10`), §2 (the
    `MCP/recording` row), §8 (all 18 recording rows), §Divergences (D-10, D-16, D-17, D-18),
    §Exclusions (browser capture source and playback engine), §Unverified register (`U-37`–`U-42`),
@@ -175,8 +175,8 @@ prompt. No event leaves the machine.
    `rec08_private_browsing_and_surfaces`). Acceptance: field set; disposition order; own-pid exact;
    private browsing fail-closed; no ordinal case map fabricated.
 6. `RT80` — Redaction and secure input. Trace `RFR-10` (`rec09_redactor_rules`,
-   `rec10_secure_input_payload`). Acceptance: fixture-only patterns/token; secure payload never
-   plaintext; stops at B-8 rather than guessing.
+   `rec10_secure_input_payload`). Acceptance: fixture-only patterns/token from the 2026-12-14 RD-17
+   fixtures; secure payload never plaintext; B-8 is resolved (RD-17) and no fallback redactor ships.
 7. `RT81` — Recording storage. Trace `RFR-10` (`rec12_jsonl_store`,
    `rec13_storage_root_anton_cu`). Acceptance: append returns the byte offset; partial tail
    truncates; `session.json` temp-and-rename; no path escapes the root; basenames unchanged.
@@ -212,20 +212,21 @@ is fixed.
 
 **Epic exit.** `rec01`–`rec18` and `mcp05` green in the default gate (`rec15_hud_controls` and the
 route snapshot `ui06_recording_hud_route` in `swift test`, the rest in nextest); `U-37`–`U-42`
-closed by the `RT77`–`RT80` fixtures or the epic blocked by B-8; consent refusal from a tool-tier
-peer green; the privacy fixtures prove disposition, private browsing, redaction and secure input
-before any row flips; the 1800 s limit fires once on an injected clock; a second start is refused;
+closed by their `RT77`–`RT80` fixtures and gate tests (privacy fixtures captured 2026-12-14; B-8
+resolved by RD-17); consent refusal from a tool-tier peer green; the privacy fixtures prove
+disposition, private browsing, redaction and secure input before any row flips; the 1800 s limit
+fires once on an injected clock; a second start is refused;
 an interrupted session is marked interrupted; the HUD is floating, non-activating and always offers
 Stop and Discard; no upload, telemetry or network call exists in the recording path; `PARITY.md` §8
 `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified`.
 
 **Entry condition.** Phase 4, 5 and 6 Exit gates pass; `RT09`, `RT10`, `RT14`, `RT18`, `RT19`,
-`RT53` are merged; the three `RT03` privacy fixtures are committed and verified; the Accessibility
-and Input Monitoring state is known; the pinned toolchain is installed; `RT07`'s fixture verifier
-passes offline; the source pin is unchanged. App assembly/signing runs only in release.yml build-sign
-(RE9); the merge gate does not call release-macos.sh, so no entry condition depends on `RT87`. If
-`RT03`'s fixtures are absent or a sub-probe failed, stop with `BLOCKING: B-8 ...` before `RT79`. Never
-add a stub release script.
+`RT53` are merged; the three `RT03` privacy fixtures are committed and verified (captured 2026-12-14;
+B-8 resolved by RD-17); the Accessibility and Input Monitoring state is known; the pinned toolchain
+is installed; `RT07`'s fixture verifier passes offline; the source pin is unchanged. App
+assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
+release-macos.sh, so no entry condition depends on `RT87`. If `RT03`'s fixtures are absent or a
+sub-probe failed, stop with `BLOCKING: B-8 ...` before `RT79`. Never add a stub release script.
 
 ---
 
@@ -266,14 +267,16 @@ constraints imply, record the choice and the evidence in the PR body, and update
 contract (`DESIGN.md` §3.2/§6.4/§6.5, `PARITY.md` §8 `target_impl`/`target_tests`) in the same PR.
 An `OPEN:` is never closed by silence and never answered with a guess presented as parity.
 
-**`BLOCKING:` handling.** If B-8, U-37, U-38, U-40, B-10 or the licence header blocks you, stop the
+**`BLOCKING:` handling.** If U-37, U-38, U-40, B-10 or the licence header blocks you, stop the
 epic, leave the branch green at the last completed task, and report the exact line from the sheet
-§12. Never stub, never defer, never ship a fallback redactor or an ordinal case map.
+§12. B-8 is resolved by RD-17 and the three privacy fixtures were captured 2026-12-14; their rows
+flip only on green tests. Never stub, never defer, never ship a fallback redactor or an ordinal case
+map.
 
 **Scope guards.** Touch only `cu-core::record`, `cu-service::recording`, the four recording ops in
 `cu-service::admin`, the recording tools inside `cu-service::mcp`, the `cu-macos` FFI surface the
-recorder needs, the HUD in `apps/AntonCU`, `fixtures/kimicu-0.7.6/recording/`, and the parity/design
-cells this epic owns. Do not touch the 18-tool catalog, the protocol version, the admin op set
+recorder needs, the HUD in `apps/AntonCU`, `fixtures/kimicu-0.7.10/recording/`, and the parity/design
+cells this epic owns. Do not touch the 21-tool catalog, the protocol version, the admin op set
 beyond the four recording ops, the browser-bridge route, the update engine, `release.yml`,
 `deny.toml`, the coverage floor or the exclusion regex.
 
@@ -357,7 +360,7 @@ cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
-    --fail-under-lines 90 --fail-under-branches 90 \
+    --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
 jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
@@ -375,7 +378,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU          # HUD `rec15_hud_controls` + route `ui06_recording_hud_route`
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
 # the shell has grown its own transport, which the design forbids.
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
@@ -465,7 +468,7 @@ done
 
 # The six recording fixtures exist and the manifest verifies offline.
 for f in disposition-map redactor secure-input normalizer-tuning event-kinds filter-defaults; do
-  test -f "fixtures/kimicu-0.7.6/recording/$f.json"
+  test -f "fixtures/kimicu-0.7.10/recording/$f.json"
 done
 # RT07's verifier at its canonical path.
 scripts/fixtures-verify.sh
@@ -475,8 +478,9 @@ grep -n 'Rec/\*\*Total\*\*' docs/PARITY.md
 ```
 
 The last command is read-only evidence for the reviewer: the `Rec/**Total**` line must read
-`0 mismatch · 0 unverified` before the phase Exit is claimed. If B-8 is open, the epic stops at the
-last green commit and the Exit is not claimed.
+`0 mismatch · 0 unverified` before the phase Exit is claimed. B-8 is resolved by RD-17 (fixtures
+captured 2026-12-14); a missing required fixture stops the epic at the last green commit and the Exit
+is not claimed.
 
 ---
 
@@ -487,8 +491,8 @@ last green commit and the Exit is not claimed.
 - Every parity row `RE8` owns reads `match` or `fixed` with its green test: `PARITY.md` §8's 18
   rows, plus §2 `MCP/recording`. A `match` row cites its fixture; a `fixed` row cites its
   divergence, and a fixture only where `PARITY.md` records one. The six previously `unverified`
-  rows (`U-37`–`U-42`) are closed by their fixtures or the epic is blocked by B-8 — an `unverified`
-  row at the Exit means the Exit is not claimed.
+  rows (`U-37`–`U-42`) are closed by their fixtures and gate tests (privacy fixtures captured
+  2026-12-14; B-8 resolved by RD-17) — an `unverified` row at the Exit means the Exit is not claimed.
 - Coverage is ≥90% line and ≥90% branch with non-zero raw counts and `src/main.rs` the only
   exclusion; the Swift HUD passes `rec15_hud_controls`, the `ui06_recording_hud_route` snapshot and
   the 3,000-line gate.
@@ -496,11 +500,11 @@ last green commit and the Exit is not claimed.
   check with a skipped job is red; `Gate success` remains the only required context.
 - The crate README/module documentation that `RT09` established names the recording modules (if no
   crate README exists, the crate-level `//!` doc does).
-- `fixtures/kimicu-0.7.6/recording/` holds the six fixtures, each in `manifest.json` with SHA-256,
+- `fixtures/kimicu-0.7.10/recording/` holds the six fixtures, each in `manifest.json` with SHA-256,
   `kind`, capture command, source-side assertion and row; the offline verifier passes.
 - No `BLOCKING:` remains and no `todo!()`, `unimplemented!()`, `#[ignore]` or deferral marker
-  exists. If B-8 is still open, the epic stops at the last green commit and the Definition of done
-  is **not** met.
+  exists. B-8 is resolved by RD-17 (fixtures captured 2026-12-14); if a required fixture is missing,
+  the epic stops at the last green commit and the Definition of done is **not** met.
 
 ---
 
@@ -511,7 +515,7 @@ Hand back:
 1. The branch `topic/re8-record-replay`, the PR link, and the `Gate success` URL on the PR head
    showing green (a skipped job is red).
 2. The pinned toolchain dates used (Rust `1.100.0`, nightly `nightly-2026-12-01`) and the source pin
-   (commit `f7982596…`, binary SHA-256 `47eef14f…`).
+   (commit `f7982596…`, binary SHA-256 `30185f52…`).
 3. The stable seams you created, by module and by signature, so `RE9` and `RE10` can consume them
    without reading this prompt.
 4. The parity evidence: the rows flipped, each with its green test name and, only where `PARITY.md`

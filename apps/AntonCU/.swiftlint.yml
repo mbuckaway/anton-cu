@@ -1,0 +1,13 @@
+excluded:
+  - .build
+
+disabled_rules:
+  - trailing_comma
+
+identifier_name:
+  min_length:
+    warning: 2
+    error: 1
+  excluded:
+    - id
+    - ok

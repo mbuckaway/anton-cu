@@ -1,0 +1,25 @@
+[package]
+name = "cu-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "anton-cu"
+path = "src/main.rs"
+
+[dependencies]
+cu-core = { version = "0.1.0", path = "../cu-core" }
+cu-macos = { version = "0.1.0", path = "../cu-macos" }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# RT14 unit tests mock the app-lister seam through the shipped feature.
+cu-core = { version = "0.1.0", path = "../cu-core", features = ["test-platform"] }
+mockall = { workspace = true }
+tempfile = { workspace = true }
+

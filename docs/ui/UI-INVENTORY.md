@@ -9,7 +9,7 @@ This is the complete, ordered control inventory for the SwiftUI shell. It is gen
 [`UI-CONTRACT.md`](../UI-CONTRACT.md); behaviour, copy, geometry and data binding live in the
 sibling documents linked from [`README.md`](README.md).
 
-9 screens, **119 controls**. Roles are VoiceOver roles; owners are
+9 screens, **120 controls**. Roles are VoiceOver roles; owners are
 `screen` (the route renders it) or `host` (the shell or a floating surface owns it).
 
 | Screen | Route | Surface | Controls |
@@ -21,7 +21,7 @@ sibling documents linked from [`README.md`](README.md).
 | Agent connections | `05-agent-connections` | route | 16 |
 | Recording HUD | `06-recording-hud` | hud | 7 |
 | Operation preview | `07-operation-preview` | preview | 8 |
-| Settings & updates | `08-settings-updates` | route | 10 |
+| Settings & updates | `08-settings-updates` | route | 11 |
 | Security & privacy | `09-security-local-only` | route | 13 |
 
 ## 01 — Menu-bar panel
@@ -171,20 +171,21 @@ Route `#/07-operation-preview` · surface `preview` · origin **structure** · 8
 
 ## 08 — Settings & updates
 
-Route `#/08-settings-updates` · surface `route` · origin **proposal** · 10 controls.
+Route `#/08-settings-updates` · surface `route` · origin **proposal** · 11 controls.
 
 | # | Control | testid | a11y | Role | Kind | Owner | Origin | Default | States | Visible when | Enabled when | Action | Copy key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | settings-updates.settings-updates | `settings-updates` | `anton-cu.settings-updates.settings-updates` | group | panel | screen | proposal | — | — | — | — | `none` | `settings.title` |
 | 2 | settings-updates.toggle-launch-at-login | `toggle-launch-at-login` | `anton-cu.settings-updates.toggle-launch-at-login` | switch | switch | screen | proposal | true | on, off | — | — | `settings.set` | `settings.launch-at-login` |
 | 3 | settings-updates.choose-menu-bar-icon | `choose-menu-bar-icon` | `anton-cu.settings-updates.choose-menu-bar-icon` | button | button | screen | proposal | shield | a-mark, shield, grid | — | — | `settings.set` | `settings.menu-bar-icon` |
-| 4 | settings-updates.settings-check-updates | `settings-check-updates` | `anton-cu.settings-updates.settings-check-updates` | button | button | screen | proposal | — | idle, checking, available, verifying, applying, failed, up-to-date | — | activity-idle | `update.check` | `settings.check-updates` |
-| 5 | settings-updates.update-state | `update-state` | `anton-cu.settings-updates.update-state` | status | badge | screen | proposal | Up to date | checking, available, verifying, applying, failed, up-to-date | — | — | `none` | `settings.update-state` |
-| 6 | settings-updates.privacy-telemetry | `privacy-telemetry` | `anton-cu.settings-updates.privacy-telemetry` | status | status-row | screen | proposal | None, by design | — | — | — | `none` | `settings.privacy-telemetry` |
-| 7 | settings-updates.privacy-cloud | `privacy-cloud` | `anton-cu.settings-updates.privacy-cloud` | status | status-row | screen | proposal | None | — | — | — | `none` | `settings.privacy-cloud` |
-| 8 | settings-updates.privacy-loopback | `privacy-loopback` | `anton-cu.settings-updates.privacy-loopback` | status | status-row | screen | proposal | Loopback only | — | — | — | `none` | `settings.privacy-loopback` |
-| 9 | settings-updates.provenance-row | `provenance-row` | `anton-cu.settings-updates.provenance-row` | status | status-row | screen | proposal | Provenance: original 0.7.6 study | — | — | — | `none` | `settings.provenance` |
-| 10 | settings-updates.open-security | `open-security` | `anton-cu.settings-updates.open-security` | link | link | screen | proposal | — | — | — | — | `nav:security` | `settings.open-security` |
+| 4 | settings-updates.choose-language | `choose-language` | `anton-cu.settings-updates.choose-language` | button | button | screen | proposal | en | — | multiple-localizations | — | `host:set-language` | `settings.language` |
+| 5 | settings-updates.settings-check-updates | `settings-check-updates` | `anton-cu.settings-updates.settings-check-updates` | button | button | screen | proposal | — | idle, checking, available, verifying, applying, failed, up-to-date | — | activity-idle | `update.check` | `settings.check-updates` |
+| 6 | settings-updates.update-state | `update-state` | `anton-cu.settings-updates.update-state` | status | badge | screen | proposal | Up to date | checking, available, verifying, applying, failed, up-to-date | — | — | `none` | `settings.update-state` |
+| 7 | settings-updates.privacy-telemetry | `privacy-telemetry` | `anton-cu.settings-updates.privacy-telemetry` | status | status-row | screen | proposal | None, by design | — | — | — | `none` | `settings.privacy-telemetry` |
+| 8 | settings-updates.privacy-cloud | `privacy-cloud` | `anton-cu.settings-updates.privacy-cloud` | status | status-row | screen | proposal | None | — | — | — | `none` | `settings.privacy-cloud` |
+| 9 | settings-updates.privacy-loopback | `privacy-loopback` | `anton-cu.settings-updates.privacy-loopback` | status | status-row | screen | proposal | Loopback only | — | — | — | `none` | `settings.privacy-loopback` |
+| 10 | settings-updates.provenance-row | `provenance-row` | `anton-cu.settings-updates.provenance-row` | status | status-row | screen | proposal | Provenance: original 0.7.6 study | — | — | — | `none` | `settings.provenance` |
+| 11 | settings-updates.open-security | `open-security` | `anton-cu.settings-updates.open-security` | link | link | screen | proposal | — | — | — | — | `nav:security` | `settings.open-security` |
 
 ## 09 — Security & privacy
 

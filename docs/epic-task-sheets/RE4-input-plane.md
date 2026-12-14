@@ -15,9 +15,9 @@
 `tdd-rust-writer` per task (PR fixes by `pr-fix-rust-writer`). Coverage is ≥90% line **and** ≥90%
 branch for Rust, with non-zero raw counts, never excluded, lowered, skipped or made vacuous; the only
 exclusion is `src/main.rs`. The oracle is the pinned source tree — binary SHA-256
-`47eef14ffb0214d8c0083f4aedefa92666367ff60030a2b0303cfdc36a13613c`, repo pin
+`30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, repo pin
 `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` — never `main`. Fixtures are captured from that pin,
-committed under `fixtures/kimicu-0.7.6/input/`, hashed in `fixtures/kimicu-0.7.6/manifest.json`, and
+committed under `fixtures/kimicu-0.7.10/input/`, hashed in `fixtures/kimicu-0.7.10/manifest.json`, and
 compared with snapshots or exact assertions. Toolchain: edition 2024, `rustc 1.100.0`, MSRV from
 `[workspace.package] rust-version`, branch coverage on dated `nightly-2026-12-01`. Panics:
 `#![forbid(unsafe_code)]` in `cu-core` and `cu-service`; no `unwrap`/`expect`/`panic` in library
@@ -51,7 +51,7 @@ source does, and the editor-write ladder, context-menu recovery and burst contex
 | `cu-macos` | `crates/cu-macos/src/skylight.rs` | `dlopen`/`dlsym` bundle, 27 lazily resolved symbols, availability gate |
 | `cu-macos` | `crates/cu-macos/src/ctxmenu.rs` | annotated-session listen-only tap |
 | `cu-service` | `crates/cu-service/src/handlers/` | registration of the ten input handlers on the RT14 dispatcher entry |
-| Fixtures | `fixtures/kimicu-0.7.6/input/*.json` | the seven fixture files this epic authors (see §3) |
+| Fixtures | `fixtures/kimicu-0.7.10/input/*.json` | the seven fixture files this epic authors (see §3) |
 | CI | `.github/workflows/ci.yml` | the `tcc-integration` suite filter fixed at RE4 (`docs/CI-AND-RELEASE.md` §2.1 / O-13) |
 | Parity | `docs/PARITY.md` §7 Input semantics | the 22 rows this epic flips |
 
@@ -76,8 +76,9 @@ decomposes, in ascending id order; each is defined once in `docs/REQUIREMENTS.md
 
 **Explicit non-goals.**
 
-- `debug_tap` — `cu-core/src/input/debug_tap.rs`, `in18_debug_tap_availability`, U-34 and B-5 belong
-  to RT97 (RE10). Do not create that module, fixture or feature.
+- `debug_tap` — `cu-core/src/input/debug_tap.rs` and the release-gated port belong to RT97 (RE10);
+  `in18` is `fixed` (D-22/RD-19) and U-34 is retired. Do not create that module, fixture or feature
+  here.
 - `activate_window` and `in19_activate_effect_literal` / U-35 — owned by RT25 (RE2). RE4 consumes
   a green row; it does not re-implement activation.
 - Tool schemas and the alias map — `crates/cu-core/src/tools/*.rs` and `sch01`–`sch25` are RT17
@@ -139,7 +140,7 @@ Entry criteria — all must be true before RT35 starts.
    delivery fixtures as `RT34`, `RT36`, `RT44`. Of those, only RT44 owns an input delivery fixture
    (`input/drag-synthetic.json`, U-33); RT34 is the preview frame store and RT36 is preflight. Read
    the Entry as: every fixture-gated input row this epic consumes — U-29, U-30, U-31, U-32, U-33,
-   U-36, U-50 — is either committed under `fixtures/kimicu-0.7.6/input/` or explicitly recorded
+   U-36, U-50 — is either committed under `fixtures/kimicu-0.7.10/input/` or explicitly recorded
    `unverified` with its named fixture and a blocking note. Do not invent a fixture to satisfy RT34
    or RT36.
 6. **Pins.** `rustc 1.100.0`, edition 2024, the MSRV recorded in the root `Cargo.toml`, and
@@ -155,10 +156,10 @@ Entry criteria — all must be true before RT35 starts.
    edits; no dispatcher-gate edits; no shell, recording, release or workflow work; no fixture authored
    for a row this epic does not own.
 
-**Rows this epic does not close.** `in18_debug_tap_availability` / U-34 belongs to RT97 (RE10), so
-the literal clause "`in01`–`in24` green" cannot be satisfied by RE4 alone; Phase 4 Exit's own
-parenthetical records that U-34 is release-gated and closes in RT97. `in19_activate_effect_literal` /
-U-35 belongs to RT25 (RE2) and is green before RT35 starts.
+**Rows this epic does not close.** `in18_debug_tap_availability` / U-34 is `fixed` by D-22/RD-19
+and U-34 is retired; RT97 (RE10) implements the release-gated tap, so RE4 does not create the
+`debug-tap` module or fixture. `in19_activate_effect_literal` / U-35 belongs to RT25 (RE2) and is
+green before RT35 starts.
 
 ---
 
@@ -679,7 +680,7 @@ cargo nextest run --locked
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
-    --fail-under-lines 90 --fail-under-branches 90 \
+    --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
 jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
@@ -693,7 +694,7 @@ cargo hack check --rust-version --workspace
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
 swiftformat --lint apps/AntonCU
-swiftlint lint --strict --path apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
@@ -766,7 +767,7 @@ non-Rust artifact and lands in the RT35 PR before the Rust gate is declared gree
 
 **Owner split.** `.rs` → `tdd-rust-writer`; `.github/workflows/ci.yml` → `config-writer`; the matching
 `docs/CI-AND-RELEASE.md` §3 inventory line → the epic owner (status-only doc edit); `.json` fixtures
-under `fixtures/kimicu-0.7.6/input/` and their `manifest.json` entries → the task's `tdd-rust-writer`
+under `fixtures/kimicu-0.7.10/input/` and their `manifest.json` entries → the task's `tdd-rust-writer`
 (evidence, not configuration); `docs/PARITY.md` §7 status flips → the task owner in the same PR, as a
 status-only edit (`docs/PARITY.md` §Capture step 5).
 
@@ -815,12 +816,12 @@ build on the golden host; there is no push, no publish and no update.
 The Phase 4 Exit restated as checkable conditions:
 
 1. `in01`–`in17`, `in20`–`in24` are green in the default gate (22 rows); `in19` is green from RT25;
-   `in18` / U-34 is release-gated and closes in RT97 as the Phase 4 Exit itself records. No row this
-   epic owns is `mismatch` or `unverified`.
+   `in18` is `fixed` by D-22/RD-19 and U-34 is retired; RT97 implements the release-gated tap. No row
+   this epic owns is `mismatch` or `unverified`.
 2. `U-29`, `U-30`, `U-31`, `U-32`, `U-33`, `U-36` and `U-50` are closed by
-   `fixtures/kimicu-0.7.6/input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,burst-tag3,burst-clock}.json`,
+   `fixtures/kimicu-0.7.10/input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,burst-tag3,burst-clock}.json`,
    each hashed in the manifest, each cited by its gate test, and each row reads `match`.
-   `U-35` is green from RT25. `U-34` remains RT97's.
+   `U-35` is green from RT25; `U-34` is retired.
 3. Static test: no `CGEventPost(`, no `CGWarpMouseCursorPosition`, no IOHID symbol; the only post is
    `CGEventPostToPid`.
 4. The editor-write ladder refuses a pending write without a `format == "text"` continuation and

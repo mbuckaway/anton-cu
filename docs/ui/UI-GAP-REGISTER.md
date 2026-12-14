@@ -24,10 +24,10 @@ its id.
 | `G-05` | The onboarding card's permission rows are unregistered. | `onboarding-permission-accessibility`, `onboarding-permission-screen-recording` | Promote both. The third row, `onboarding-permission-full-disk-access`, was already registered and stays guide-only. | Registered on `03` rows 4 and 5; the card reports two promptable TCC permissions plus the optional FDA row. | `03-permissions-onboarding.tsx:60,67`; §6 rows 5–6; flow 5.2 step 3. | A, C |
 | `G-06` | Each route footer invented its own update id. | `check-updates-browser` (04), `check-updates-agents` (05) | One id everywhere: `check-updates`. The ghost ids are deleted from the markup, not aliased. Net +2 registrations of an existing name. | Registered on `04` (row 19) and `05` (row 16); `01` row 26 and `02` row 11 already had it. | `04-browser-bridge.tsx:51`; `05-agent-connections.tsx:52`; §6 rows 7 and 10. | A, C |
 | `G-07` | The paused secondary preview's container is unregistered, and §5.4 told the shell to reuse the live window's ids. | `preview-paused` | Register the container. Aliasing two surfaces to one id makes the paused card indistinguishable from the live preview in a snapshot. | Registered on `07` (row 8), after `preview-retry-paused`; supersedes §5.4 item 4. | `07-operation-preview.tsx:173`; §6 row 11. | A, C |
-| `G-08` | The About/provenance row is unregistered. | `provenance-row` | Promote. It is the version string the update story needs on screen. | Registered on `08` (row 9), between `privacy-loopback` and `open-security`, display-only. | `08-settings-updates.tsx:133`; §6 row 12. | A, C |
+| `G-08` | The About/provenance row is unregistered. | `provenance-row` | Promote. It is the version string the update story needs on screen. | Registered on `08` (row 10), between `privacy-loopback` and `open-security`, display-only. | `08-settings-updates.tsx:169`; §6 row 12. | A, C |
 | `G-09` | The Computer apps route has no registered root control, unlike every other route. | `computer-apps` | Register the route root. | Registered on `02` row 1, copy `computer-apps.title`. | `02-computer-apps.tsx:21`; §4.2 table omitted it. | A, C |
 | `G-10` | No registered control opens `02` or `04` from the dashboard; the shell was told to invent row activation. | `open-computer-apps`, `open-browser-bridge` | Two trailing icon buttons on the rows they open; no hidden gesture, no invented activation. | Registered on `01` rows 4 and 6, `nav:computer-apps` and `nav:browser-bridge`. | `01-panel-dashboard.tsx`; §5.1 step 3; §6 "Other route-entry gaps". | A, C |
-| `G-11` | `09` has no navigation control at all, so the route was reachable only from tests. | `open-security` | One row inside the `08` Privacy card. Not a tenth screen, not a tab, not a menu-bar item. | Registered on `08` row 10, `nav:security`, copy `settings.open-security`. | `08-settings-updates.tsx:119`; §5.5 item 1; §6 "Security & privacy (09)". | A, B, C |
+| `G-11` | `09` has no navigation control at all, so the route was reachable only from tests. | `open-security` | One row inside the `08` Privacy card. Not a tenth screen, not a tab, not a menu-bar item. | Registered on `08` row 11, `nav:security`, copy `settings.open-security`. | `08-settings-updates.tsx:155`; §5.5 item 1; §6 "Security & privacy (09)". | A, B, C |
 | `G-12` | Shared chrome (menu bar, back, theme toggle, status item, recording start, floating HUD and preview hosting) was described only in prose. | `menu-bar`, `panel-back`, `toggle-theme`, `status-item` | Declare host-owned chrome in the spec, so the shell has one written answer for each surface it must not register per screen. | `control-spec.json` → `chrome[]`: `chrome.menu-bar`, `chrome.panel-back`, `chrome.toggle-theme`, `chrome.status-item`, `chrome.recording-start`, `chrome.hud-host`, `chrome.preview-host`. | `control-spec.json` chrome section; `components/ui.tsx`; `App.tsx`; §4.6 (no start control); §5.1 items 4–5. | A, B |
 | `G-13` | Whether the onboarding card opens by itself on first launch was an explicitly open design question. | none (behaviour, no control) | Auto-open **once per install**, after first launch, when a required permission is missing. The completion flag is `onboarding.completed` in `UserDefaults` (bundle domain), written when the card is applied **or** dismissed. Manual entry stays `grant-permissions`. | Declared host-owned behaviour: flow 5.2 step 0 and the behaviour document; no control, no id, no `onboarding-open`. | §5.2 entry-points paragraph; flow 5.2; `OnboardingRouteTests` injects the flag. | E, F |
 
@@ -51,10 +51,12 @@ Three of the thirteen resolve the other way, and that is deliberate: `G-12` (chr
 `G-12` is a *prohibition*, not an omission. Writing them down as chrome entries and a behaviour rule
 is the closure; adding an id there would be the defect.
 
-The origins stay honest. Of the 18 new rows, fourteen are `structure` — the layout is recovered, the
-copy is design — and four are `proposal`: `security-line` on `02` and on `04`, `provenance-row` and
-`open-security` on `08`. None is `evidence`, and `G-13` is a design decision in the same sense: the
-card's contents are recovered, the first-run rule is not. Do not describe it as recovered behaviour.
+The origins stay honest. Of the 19 new rows, fourteen are `structure` — the layout is recovered, the
+copy is design — and five are `proposal`: `security-line` on `02` and on `04`, `provenance-row`,
+`open-security` and `choose-language` on `08`. `choose-language` is a proposal addition, not one of
+the thirteen gaps; §2 counts it so the delta reconciles to 120. None is `evidence`, and `G-13` is a
+design decision in the same sense: the card's contents are recovered, the first-run rule is not. Do
+not describe it as recovered behaviour.
 
 ## 2. Count delta
 
@@ -67,23 +69,23 @@ card's contents are recovered, the first-run rule is not. Do not describe it as 
 | `05-agent-connections` | 16 | +1 | `G-06` |
 | `06-recording-hud` | 7 | 0 | — |
 | `07-operation-preview` | 8 | +1 | `G-07` |
-| `08-settings-updates` | 10 | +2 | `G-08`, `G-11` |
+| `08-settings-updates` | 11 | +3 | `G-08`, `G-11`, language picker |
 | `09-security-local-only` | 13 | 0 | — |
-| **Total** | **119** | **+18** | **101 → 119** |
+| **Total** | **120** | **+19** | **101 → 120** |
 
-The 18 added registrations split into **11 new-side registrations and 7 cross-screen testid
+The 19 added registrations split into **12 new-side registrations and 7 cross-screen testid
 reuses**:
 
-- **New side (11):** `open-computer-apps`, `open-browser-bridge`, `open-agent-connections`,
+- **New side (12):** `open-computer-apps`, `open-browser-bridge`, `open-agent-connections`,
   `computer-apps`, `onboarding-permission-accessibility`,
   `onboarding-permission-screen-recording`, `check-updates` on `04`, `check-updates` on `05`,
-  `preview-paused`, `provenance-row`, `open-security`.
+  `preview-paused`, `choose-language`, `provenance-row`, `open-security`.
 - **Reuses (7):** `agent-claude`, `agent-codex`, `agent-gemini`, `agent-kimi` on `01` (already on
   `05`); `security-line` on `02` and on `04` (already on `01`); `permission-screen-recording` on
   `02` (already on `09`).
 
 `check-updates` is the only name counted twice on the new side — it is one testid registered on two
-more screens (`G-06`, net +2), so the 11 entries are 10 distinct testids. Fourteen testid names now
+more screens (`G-06`, net +2), so the 12 entries are 11 distinct testids. Fourteen testid names now
 appear on more than one screen (`security-line` on three; `check-updates` on four). Screen-scoping
 keeps the full ids distinct, so the reuses are not collisions; §2 of the contract is corrected from
 "may appear on two screens" to "may appear on several".
@@ -109,8 +111,9 @@ inventory top to bottom — so each new row has a fixed place, not just a fixed 
 | `04` | 19 | `check-updates` | footer, last |
 | `05` | 16 | `check-updates` | footer, last |
 | `07` | 8 | `preview-paused` | after `preview-retry-paused`; the container `G-07` registers |
-| `08` | 9 | `provenance-row` | between `privacy-loopback` and `open-security` |
-| `08` | 10 | `open-security` | last, the Privacy card's exit to `09` |
+| `08` | 4 | `choose-language` | immediately after `choose-menu-bar-icon`, before `settings-check-updates` |
+| `08` | 10 | `provenance-row` | between `privacy-loopback` and `open-security` |
+| `08` | 11 | `open-security` | last, the Privacy card's exit to `09` |
 
 ## 3. Contract defects corrected alongside
 
@@ -126,7 +129,7 @@ existing text, not new decisions.
 | §5.4 item 4 | "Its container (`preview-paused`) is not in the frozen registry; the shell may reuse the preview window's identifiers." | `preview-paused` is registered; the shell must use it and must not alias the live preview. |
 | §6 shared-chrome row | Listed `security-line` among unregistered shared chrome. | Removed from that row; it is per-screen on `01`, `02` and `04` (`G-04`). The row keeps `menu-bar` and `panel-back`. |
 | §0 "machine-checked"; §2 schema | "The contract is machine-checked", schema `version: 1`. | Machine-checked for spec → JSON → inventory only; the prose and the mockup markup are not scanned, which is how §6 drifted. Schema is `version: 2`. |
-| `RE6` task sheet | RT59 prerequisite 4 (`registry.ts` as source, `version: 1`, 101 controls); RT61 nineteen, RT62 eight, RT63 seven, RT64 15, RT65 17 plus "19 tasks / 101 controls" and "route 04 still owns 17 ids"; RT66 "eight and twelve"; RT67 seven and "`preview-paused` … is not added". | 26 / 11 / 9 / 19 / 16 / 7 / 8 / 10 / 13 at 119 controls; source is `control-spec.json`, schema 2. The task count is unchanged (19: RT59–RT68, RT107–RT115), and the `14 capability keys` figure in RT62 is a service capability count, not a UI count, so it stands. |
+| `RE6` task sheet | RT59 prerequisite 4 (`registry.ts` as source, `version: 1`, 101 controls); RT61 nineteen, RT62 eight, RT63 seven, RT64 15, RT65 17 plus "19 tasks / 101 controls" and "route 04 still owns 17 ids"; RT66 "eight and twelve"; RT67 seven and "`preview-paused` … is not added". | 26 / 11 / 9 / 19 / 16 / 7 / 8 / 11 / 13 at 120 controls; source is `control-spec.json`, schema 2. The task count is unchanged (19: RT59–RT68, RT107–RT115), and the `14 capability keys` figure in RT62 is a service capability count, not a UI count, so it stands. |
 | Protocol runbook §1.4 | 11 admin ops. | 17: adds `settings.get`, `settings.set`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, matching [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4.2. |
 
 ## 4. Residual open items (not gaps)
@@ -210,8 +213,8 @@ Two limits worth stating plainly, because they are how the previous contract rot
    §6 table stayed invisible to CI for exactly that reason; the remedy is gate E at review time.
 2. Gate A also checks copy-key coverage once [`UI-COPY-DECK.md`](UI-COPY-DECK.md) is present
    (`gen-ui-registry.mjs:358-370` skips that half only when the deck is absent). The deck is present
-   and all 18 new `copyKey`s resolve, so a control added without its deck entry now fails gate A
-   immediately instead of shipping an untranslatable string.
+   and all 19 new `copyKey`s resolve, so a control added without its deck entry now fails gate A
+   immediately instead of shipping an unkeyed string.
 
 ## 6. Do not reopen
 

@@ -158,7 +158,7 @@ Everything is local. The trust boundary is the machine and the user's TCC grants
   the code-signing APIs against Anton-CU's own team and designated requirement. An unsigned
   same-user client is rejected by default and can only be admitted by an explicit, off-by-default
   developer override (RD-2).
-- **The tiers differ by peer identity.** The 18 tools are available to any admitted peer; status,
+- **The tiers differ by peer identity.** The 21 tools are available to any admitted peer; status,
   permission, desktop-access, recording and update operations are `admin` messages accepted only
   from peers matching the Anton-CU app identity (RD-4A). A local agent admitted for tools cannot
   toggle desktop access, start a recording or drive an update.
@@ -277,7 +277,7 @@ exits. It is a thin **UDS client** of the service (RD-4): it does not link the e
 MCP host reaches the tool engine through a separate process over `ANTON-CU-UDS-1`.
 
 Anton-CU does not bundle a vendor agent kernel. A third-party agent connects through the MCP
-front-end or speaks `ANTON-CU-UDS-1` directly. The MCP surface contains the same 18 tools as the
+front-end or speaks `ANTON-CU-UDS-1` directly. The MCP surface contains the same 21 tools as the
 UDS surface.
 
 ### 4.4 Menu-bar app and control panel
@@ -382,6 +382,7 @@ Design points:
 | Group | Tools |
 |---|---|
 | Observation | `list_apps`, `list_windows`, `get_window`, `get_app_state`, `get_window_state` |
+| System state | `subscribe_system_state`, `get_system_state`, `unsubscribe_system_state` |
 | Activation | `launch_app`, `activate_window` |
 | Input | `click`, `type_text`, `press_key`, `scroll`, `set_value`, `select_text`, `perform_secondary_action`, `paste`, `drag`, `drag_paths` |
 | Debug | `debug_tap` |
@@ -692,9 +693,11 @@ These are mandatory for Anton-CU; they are the parts that make the design work.
 ## Appendix A — Provenance
 
 Anton-CU's design was informed by a static reverse-engineering study of the proprietary macOS
-application **KimiCU 0.7.6** (`/Applications/KimiCU.app`). That study reconstructed the process
-model, IPC, tool engine, observation/input/screenshot paths, recording pipeline, browser-bridge
-installer, and updater from the shipped binary and bundled companions. The function/evidence-level
+application **KimiCU 0.7.10** (`/Applications/KimiCU.app`; re-pinned 2026-12-13 from 0.7.6, with the
+contract artifacts and the `hello` fixture re-captured against the 0.7.10 binary). That study
+reconstructed the process model, IPC, tool engine, observation/input/screenshot paths, recording
+pipeline, browser-bridge installer, and updater from the shipped binary and bundled companions. The
+function/evidence-level
 record is in [`KIMICU-HOW-IT-WORKS.md`](KIMICU-HOW-IT-WORKS.md), the recovery notes are in
 [`REA-FINDINGS.md`](REA-FINDINGS.md), and the tooling procedure is in
 [`REA-RUNBOOK.md`](REA-RUNBOOK.md).

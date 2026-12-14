@@ -3,7 +3,7 @@
 This directory is the build contract for the **macOS SwiftUI shell**. It turns the nine React
 mockups in [`../mockups`](../../mockups) into a specification an engineer or an agent can implement
 without guessing: every control, role, state, string, geometry value, focus rule, VoiceOver label,
-token, icon, motion behaviour and localisation key.
+token, icon, motion behaviour and copy key.
 
 The product is **Anton-CU**, a local-only desktop-control app for macOS. A Rust service owns the
 desktop capability and state; the SwiftUI shell is a thin client that renders the service over a
@@ -43,7 +43,7 @@ generated [`UI-INVENTORY.md`](UI-INVENTORY.md) and the JSON both come from it. E
 | [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) | Focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints, and announcements. |
 | [`UI-COPY-DECK.md`](UI-COPY-DECK.md) | Every user-visible string with a stable key, context and plural rules. |
 | [`UI-GEOMETRY.md`](UI-GEOMETRY.md) | Measured panel/HUD/preview/card geometry, per-route height and scroll policy, display clamping. |
-| [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | String Catalog layout, key rules, plurals, XLIFF export/import, English-only posture. |
+| [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | String catalog layout, key rules, English plurals/formatting, and how additional languages are added (picker appears when >1 localization). |
 | [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md) | The 13 previously unfrozen points, their decisions, and the residual open items. |
 | [`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md) | The portable seam row by row: what a Windows/Linux shell copies verbatim (ids, copy keys, state tokens, action verbs, admin ops, error codes, tokens) and what only the macOS shell implements. |
 | [`../runbooks/mockups-to-mac-app.md`](../runbooks/mockups-to-mac-app.md) | The process for taking a frozen mockup set to a signed Mac app. |
@@ -76,8 +76,8 @@ same PR — check 4 fails on an unknown or orphan UI doc.
 | `Kimi Code` | A detected third-party agent label only. | — |
 | `KimiCU`, `kimi-cu`, `ai.kimi.cu` | Historical provenance in the reverse-engineering docs only. | yes |
 
-Identifiers are ASCII, lowercase, hyphen-separated and locale-independent. Never translate an
-identifier, and never derive a copy key from one.
+Identifiers are ASCII, lowercase, hyphen-separated and locale-independent. Never localise or rename
+an identifier, and never derive a copy key from one.
 
 ## Security posture (non-negotiable)
 

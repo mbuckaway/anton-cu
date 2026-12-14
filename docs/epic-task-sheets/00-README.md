@@ -5,7 +5,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 
 | # | Sheet | Epic | Phase | Milestone | Status | Topic branch |
 |---|---|---|---|---|---|---|
-| 1 | [RE1-walking-skeleton.md](RE1-walking-skeleton.md) | RE1 Walking skeleton | 0–1 | M1 | Not started | `topic/re1-walking-skeleton` |
+| 1 | [RE1-walking-skeleton.md](RE1-walking-skeleton.md) | RE1 Walking skeleton | 0–1 | M1 | DONE — merged via PR #14 | `main` (branch deleted) |
 | 2 | [RE2-observation-plane.md](RE2-observation-plane.md) | RE2 Observation plane | 2 | M2 | Not started | `topic/re2-observation-plane` |
 | 3 | [RE3-screenshots.md](RE3-screenshots.md) | RE3 Screenshots | 3 | M3 | Not started | `topic/re3-screenshots` |
 | 4 | [RE4-input-plane.md](RE4-input-plane.md) | RE4 Input plane | 4 | M4 | Not started | `topic/re4-input-plane` |
@@ -24,7 +24,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | `RD-1`..`RD-16` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
 | `R-01`..`R-121` | `docs/REQUIREMENTS.md` |
 | `RFR-1`..`RFR-13` | `docs/PARITY.md` |
-| `U-01`..`U-50`, `D-01`..`D-21`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
+| `U-01`..`U-50` (+`U-50A`..`U-50F`), `D-01`..`D-21`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
 | `RE1`..`RE11`, `RT01`..`RT121`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
 | `Q1`..`Q14` | `docs/DESIGN.md` |
 | `O-1`..`O-15`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
@@ -37,7 +37,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 
 | Epic | Status | Branch / PR |
 |---|---|---|
-| RE1 | Not started | — |
+| RE1 | DONE | `main` (PR #14, branch deleted) |
 | RE2 | Not started | — |
 | RE3 | Not started | — |
 | RE4 | Not started | — |
