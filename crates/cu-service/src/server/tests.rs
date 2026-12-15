@@ -11,15 +11,19 @@ use std::sync::Mutex;
 use std::sync::mpsc;
 
 use cu_core::paths::{DATA_DIR_ENV, InstallPaths, PathsError};
-use cu_core::platform::{AppEntry, MockAppLister};
-use cu_core::uds::conn::Connection;
+use cu_core::platform::{AppEntry, MockProcessAndWindows};
+use cu_core::test_platform::TestPlatform;
+use cu_core::tools::system_state::SubscriptionOwner;
+use cu_core::uds::conn::{Connection, SendError};
 use cu_core::uds::frame::FrameCodec;
 use cu_core::uds::token::{Token, TokenError};
 use serde_json::{Value, json};
 
+use crate::handlers::SharedSystemStateRegistry;
+
 use super::{
-    LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind, ensure_token, run,
-    run_connections, serve,
+    ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind,
+    ensure_token, run, run_connections, serve, serve_with_registry,
 };
 
 /// Return the permission bits of `path`.
@@ -257,7 +261,7 @@ fn test_server_serve_replies_to_hello_then_returns_on_eof() -> Result<(), Box<dy
     let result = serve(
         server,
         &token,
-        &MockAppLister::new(),
+        &MockProcessAndWindows::new(),
         &ServerInfo::default(),
         &mut out,
     );
@@ -285,7 +289,7 @@ fn test_server_serve_sends_a_reply_then_closes_on_an_unknown_type()
     let result = serve(
         server,
         &token,
-        &MockAppLister::new(),
+        &MockProcessAndWindows::new(),
         &ServerInfo::default(),
         &mut out,
     );
@@ -312,7 +316,7 @@ fn test_server_serve_closes_without_a_reply_on_a_malformed_body()
     let result = serve(
         server,
         &token,
-        &MockAppLister::new(),
+        &MockProcessAndWindows::new(),
         &ServerInfo::default(),
         &mut out,
     );
@@ -337,7 +341,7 @@ fn test_server_serve_returns_ok_when_the_peer_closes_before_the_send()
     let result = serve(
         server,
         &token,
-        &MockAppLister::new(),
+        &MockProcessAndWindows::new(),
         &ServerInfo::default(),
         &mut out,
     );
@@ -359,7 +363,7 @@ fn test_server_run_returns_io_error_when_the_start_line_write_fails()
     // Act
     let result = run(
         &paths,
-        &MockAppLister::new(),
+        &MockProcessAndWindows::new(),
         &ServerInfo::default(),
         &mut out,
     );
@@ -385,7 +389,7 @@ fn test_server_run_connections_accepts_and_serves_one_client()
         let handle = scope.spawn(|| {
             run_connections(
                 &paths,
-                &MockAppLister::new(),
+                &MockProcessAndWindows::new(),
                 &ServerInfo::default(),
                 &mut out,
                 1,
@@ -473,7 +477,7 @@ fn test_server_run_connections_serves_an_active_client_while_another_is_idle()
     let root = tempfile::TempDir::new()?;
     let paths = InstallPaths::new(root.path());
     let socket = paths.runtime_socket();
-    let apps = MockAppLister::new();
+    let apps = MockProcessAndWindows::new();
     let info = ServerInfo::default();
     let (sender, receiver) = mpsc::channel();
     let mut out = SignalWriter {
@@ -515,7 +519,7 @@ fn test_server_serve_writes_the_stall_line_when_a_send_blocks()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let token = Token::parse(TOKEN_TEXT.as_bytes())?;
-    let mut apps = MockAppLister::new();
+    let mut apps = MockProcessAndWindows::new();
     apps.expect_list_apps()
         .with(mockall::predicate::eq(false))
         .times(1)
@@ -571,12 +575,74 @@ fn test_server_locked_writer_writes_and_flushes() -> Result<(), Box<dyn std::err
     // Act
     writer.write_all(b"stall")?;
     writer.flush()?;
-    let bytes = out
-        .into_inner()
-        .map_err(|_| io::Error::other("the output lock is poisoned"))?;
+    let bytes = match out.lock() {
+        Ok(guard) => guard.clone(),
+        Err(_) => return Err(io::Error::other("the output lock is poisoned").into()),
+    };
 
     // Assert
     assert_eq!(bytes, b"stall".to_vec());
+    Ok(())
+}
+
+#[test]
+#[should_panic(expected = "a poisoned lock is a bug")]
+fn test_server_locked_writer_panics_when_the_output_lock_is_poisoned() {
+    // Arrange
+    let out = Mutex::new(Vec::<u8>::new());
+    let poisoned = std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let _guard = super::lock_or_panic(&out);
+            panic!("poison the output lock");
+        });
+        handle.join().is_err()
+    });
+    assert!(poisoned, "the helper thread poisons the output lock");
+    let mut writer = LockedWriter { out: &out };
+
+    // Act
+    let _result = writer.flush();
+}
+
+fn flatten_send(
+    result: Result<Result<(), SendError>, ServerError>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    result??;
+    Ok(())
+}
+
+#[test]
+fn test_server_connection_send_lock_serialises_whole_frames()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (client, server) = UnixStream::pair()?;
+    let lock = std::sync::Arc::new(ConnectionSendLock::new(server));
+    let mut reader = Connection::new(client);
+
+    // Act
+    let (first, second) = std::thread::scope(|scope| -> Result<_, Box<dyn std::error::Error>> {
+        let first_lock = std::sync::Arc::clone(&lock);
+        let second_lock = std::sync::Arc::clone(&lock);
+        let first = scope.spawn(move || first_lock.send(b"first-frame"));
+        let second = scope.spawn(move || second_lock.send(b"second-frame"));
+        let first = first
+            .join()
+            .map_err(|_| io::Error::other("first sender panicked"))?;
+        let second = second
+            .join()
+            .map_err(|_| io::Error::other("second sender panicked"))?;
+        Ok((first, second))
+    })?;
+    flatten_send(first)?;
+    flatten_send(second)?;
+    let mut received = vec![reader.read_frame()?, reader.read_frame()?];
+    received.sort();
+
+    // Assert
+    assert_eq!(
+        received,
+        vec![b"first-frame".to_vec(), b"second-frame".to_vec()]
+    );
     Ok(())
 }
 
@@ -599,5 +665,170 @@ fn test_server_ensure_token_returns_paths_error_when_the_root_is_a_file()
             io::ErrorKind::AlreadyExists
         )))
     );
+    Ok(())
+}
+
+fn send_json(stream: &mut UnixStream, value: &Value) -> Result<(), Box<dyn std::error::Error>> {
+    let frame = FrameCodec::encode(&serde_json::to_vec(value)?)?;
+    stream.write_all(&frame)?;
+    Ok(())
+}
+
+fn read_json(stream: &mut UnixStream) -> Result<Value, Box<dyn std::error::Error>> {
+    let body = Connection::new(stream).read_frame()?;
+    Ok(serde_json::from_slice(&body)?)
+}
+
+fn hello_and_subscribe(
+    stream: &mut UnixStream,
+) -> Result<(String, String, String), Box<dyn std::error::Error>> {
+    send_json(
+        stream,
+        &json!({
+            "type": "hello",
+            "id": 1,
+            "protocol": crate::dispatch::PROTOCOL,
+            "versions": [1],
+            "token": TOKEN_TEXT,
+        }),
+    )?;
+    let hello = read_json(stream)?;
+    let session_id = hello["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+        .to_owned();
+    let context = hello["observation_context"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("the hello reply has no observation_context"))?
+        .to_owned();
+    send_json(
+        stream,
+        &json!({
+            "type": "invoke",
+            "id": 2,
+            "request_id": "req-sub",
+            "session_id": session_id,
+            "method": "subscribe_system_state",
+            "arguments": {},
+            "deadline_ms": 1000,
+        }),
+    )?;
+    let reply = read_json(stream)?;
+    let subscription_id = reply["value"]["subscription_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("the subscribe reply has no subscription_id"))?
+        .to_owned();
+    Ok((session_id, context, subscription_id))
+}
+
+#[test]
+fn test_server_serve_with_registry_releases_owner_on_close_and_keeps_other_owner()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let info = ServerInfo::default();
+    let apps = TestPlatform::new();
+    let shared = SharedSystemStateRegistry::new();
+    let (mut client_a, server_a) = UnixStream::pair()?;
+    let (mut client_b, server_b) = UnixStream::pair()?;
+
+    // Act
+    std::thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+        let token_ref = &token;
+        let info_ref = &info;
+        let apps_ref = &apps;
+        let shared_a = shared.clone();
+        let shared_b = shared.clone();
+        let handle_a = scope.spawn(move || {
+            let mut out = Vec::new();
+            let result =
+                serve_with_registry(server_a, token_ref, apps_ref, info_ref, &mut out, shared_a);
+            (result, out)
+        });
+        let handle_b = scope.spawn(move || {
+            let mut out = Vec::new();
+            let result =
+                serve_with_registry(server_b, token_ref, apps_ref, info_ref, &mut out, shared_b);
+            (result, out)
+        });
+        let (session_a, _context_a, _id_a) = hello_and_subscribe(&mut client_a)?;
+        let (session_b, context_b, id_b) = hello_and_subscribe(&mut client_b)?;
+        assert_eq!(shared.lock().subscription_count(), 2);
+        assert_eq!(shared.lock().active_observer_count(), 1);
+
+        client_a.shutdown(Shutdown::Both)?;
+        drop(client_a);
+        let (result_a, _out_a) = handle_a
+            .join()
+            .map_err(|_| io::Error::other("the first connection thread panicked"))?;
+        result_a?;
+        let after_a_subscriptions = shared.lock().subscription_count();
+        let after_a_observers = shared.lock().active_observer_count();
+        let after_a = (after_a_subscriptions, after_a_observers);
+        let owner_b = SubscriptionOwner {
+            observation_context: context_b,
+            connection_id: session_b,
+        };
+        let still_b = shared.lock().get(&owner_b, &id_b);
+        client_b.shutdown(Shutdown::Both)?;
+        drop(client_b);
+        let (result_b, _out_b) = handle_b
+            .join()
+            .map_err(|_| io::Error::other("the second connection thread panicked"))?;
+        result_b?;
+        let after_b_subscriptions = shared.lock().subscription_count();
+        let after_b_observers = shared.lock().active_observer_count();
+        let after_b = (after_b_subscriptions, after_b_observers);
+
+        // Assert
+        assert_eq!((after_a.0, after_a.1), (1, 1));
+        assert_eq!(still_b.map(|state| state.frontmost.pid), Ok(Some(42)));
+        assert_eq!((after_b.0, after_b.1), (0, 0));
+        assert_eq!(session_a.len(), 36);
+        Ok(())
+    })?;
+    Ok(())
+}
+
+#[test]
+fn test_server_serve_with_registry_releases_owner_on_malformed_frame()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let info = ServerInfo::default();
+    let apps = TestPlatform::new();
+    let shared = SharedSystemStateRegistry::new();
+    let (mut client, server) = UnixStream::pair()?;
+
+    // Act
+    let count_after = std::thread::scope(|scope| -> Result<usize, Box<dyn std::error::Error>> {
+        let token_ref = &token;
+        let info_ref = &info;
+        let apps_ref = &apps;
+        let shared_thread = shared.clone();
+        let handle = scope.spawn(move || {
+            let mut out = Vec::new();
+            let result = serve_with_registry(
+                server,
+                token_ref,
+                apps_ref,
+                info_ref,
+                &mut out,
+                shared_thread,
+            );
+            (result, out)
+        });
+        let (_session, _context, _id) = hello_and_subscribe(&mut client)?;
+        assert_eq!(shared.lock().subscription_count(), 1);
+        client.write_all(&FrameCodec::encode(b"not json")?)?;
+        let (result, _out) = handle
+            .join()
+            .map_err(|_| io::Error::other("the connection thread panicked"))?;
+        result?;
+        Ok(shared.lock().subscription_count())
+    })?;
+
+    // Assert
+    assert_eq!(count_after, 0);
     Ok(())
 }

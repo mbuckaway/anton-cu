@@ -1,0 +1,1661 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! Unit tests for the `get_app_state` gate order, capture cap and result shape.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
+
+use crate::clock::MockClock;
+use crate::observation::snapshot::store::ObservedSnapshotStore;
+use crate::observation::snapshot::{AxNode, AxSnapshot};
+use crate::platform::{
+    AppClassification, AppLabel, CaptureRequest, MockObservationProvider, MockPermissions,
+    MockProcessAndWindows, PermissionStatus, PlatformError, PlatformWindow, WindowBounds,
+};
+use crate::result::PermissionRecovery;
+
+use super::{
+    Args, ArgsError, ERROR_APP_OR_PID_REQUIRED, ERROR_INVALID_ARGS, ERROR_NO_TARGET_APP, Mode,
+    Result, RunContext, from_arguments, run, run_arguments,
+};
+
+fn window(
+    window_id: u32,
+    pid: i32,
+    layer: i32,
+    width: f64,
+    height: f64,
+    title: &str,
+) -> PlatformWindow {
+    PlatformWindow {
+        window_id,
+        pid,
+        layer,
+        bounds: WindowBounds {
+            x: 0.0,
+            y: 0.0,
+            width,
+            height,
+        },
+        title: title.to_owned(),
+    }
+}
+
+fn snapshot(nodes: usize) -> AxSnapshot {
+    let nodes: Vec<AxNode> = (0..nodes)
+        .map(|index| AxNode {
+            index: i64::try_from(index + 1).unwrap_or(i64::MAX),
+            depth: index,
+            description: format!("node {index}"),
+        })
+        .collect();
+    AxSnapshot {
+        pid: 42,
+        app: "com.example.ada".to_owned(),
+        node_count: nodes.len(),
+        nodes,
+        ..AxSnapshot::default()
+    }
+}
+
+fn status(accessibility: bool, screen_recording: bool) -> PermissionStatus {
+    PermissionStatus {
+        accessibility,
+        screen_recording,
+    }
+}
+
+fn label() -> Option<AppLabel> {
+    Some(AppLabel {
+        bundle_id: Some("com.example.ada".to_owned()),
+        name: Some("Ada".to_owned()),
+    })
+}
+
+fn clock_sequence(values: Vec<Duration>) -> impl FnMut() -> Duration {
+    let mut values: VecDeque<Duration> = values.into();
+    move || values.pop_front().unwrap_or(Duration::MAX)
+}
+
+fn record(log: &Arc<Mutex<Vec<&'static str>>>, event: &'static str) {
+    if let Ok(mut log) = log.lock() {
+        log.push(event);
+    }
+}
+
+fn record_window(log: &Arc<Mutex<Vec<Option<u32>>>>, window_id: Option<u32>) {
+    if let Ok(mut log) = log.lock() {
+        log.push(window_id);
+    }
+}
+
+fn primary_ok_extra_timeout(
+    request: &CaptureRequest,
+) -> std::result::Result<AxSnapshot, PlatformError> {
+    if request.window_id == Some(7) {
+        Ok(snapshot(1))
+    } else {
+        Err(PlatformError::TimedOut)
+    }
+}
+
+fn primary_ok_extra_denied(
+    request: &CaptureRequest,
+) -> std::result::Result<AxSnapshot, PlatformError> {
+    if request.window_id == Some(7) {
+        Ok(snapshot(1))
+    } else {
+        Err(PlatformError::Denied)
+    }
+}
+
+fn args_pid() -> Args {
+    Args {
+        pid: Some(42),
+        ..Args::default()
+    }
+}
+
+fn args_map(entries: &[(&str, Value)]) -> Map<String, Value> {
+    entries
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), value.clone()))
+        .collect()
+}
+
+#[test]
+fn test_get_app_state_from_arguments_rejects_bad_mode_with_143_byte_error() {
+    // Arrange
+    let arguments = args_map(&[("mode", json!("bogus"))]);
+
+    // Act
+    let result = from_arguments(&arguments);
+
+    // Assert
+    assert_eq!(result, Err(ArgsError::InvalidArguments));
+    assert_eq!(
+        result.map_err(|error| error.to_string()),
+        Err(ERROR_INVALID_ARGS.to_owned())
+    );
+    assert_eq!(
+        ERROR_INVALID_ARGS,
+        "invalid observation arguments; mode must be full, image, or ax; view must be compact or interactive; screenshot_detail must be standard or high"
+    );
+    assert_eq!(ERROR_INVALID_ARGS.len(), 143);
+}
+
+#[test]
+fn test_get_app_state_decode_failure_wins_before_every_platform_stage() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows().times(0);
+    apps.expect_list_apps().times(0);
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions.expect_status().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let arguments = args_map(&[("view", json!("bogus"))]);
+
+    // Act
+    let result = run_arguments(context, &arguments);
+
+    // Assert
+    assert_eq!(result, Result::failure(ERROR_INVALID_ARGS));
+}
+
+#[test]
+fn test_get_app_state_page_validation_wins_before_target_error() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows().times(0);
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions.expect_status().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        offset: Some(5000),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(result, Result::failure("offset must be between 0 and 4000"));
+}
+
+#[test]
+fn test_get_app_state_missing_target_returns_app_or_pid_required_before_resolution() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps().times(0);
+    apps.expect_windows().times(0);
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions.expect_status().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+
+    // Act
+    let result = run(context, Args::default());
+
+    // Assert
+    assert_eq!(result, Result::failure(ERROR_APP_OR_PID_REQUIRED));
+    assert_eq!(ERROR_APP_OR_PID_REQUIRED, "app or pid required");
+}
+
+#[test]
+fn test_get_app_state_unresolved_app_returns_no_target_app_before_permissions() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(true))
+        .times(1)
+        .returning(|_| Ok(Vec::new()));
+    apps.expect_launch_app()
+        .with(
+            mockall::predicate::eq("Ghost"),
+            mockall::predicate::eq(Duration::from_secs(2)),
+        )
+        .times(1)
+        .returning(|_, _| Ok(None));
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions.expect_status().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        app: Some("Ghost".to_owned()),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(result, Result::failure(ERROR_NO_TARGET_APP));
+}
+
+#[test]
+fn test_get_app_state_ax_permission_denied_returns_recovery_before_windows() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows().times(0);
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(false, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+
+    // Act
+    let result = run(context, args_pid());
+
+    // Assert
+    assert_eq!(
+        result,
+        Result::permission_failure(
+            PermissionRecovery::accessibility(),
+            PlatformError::Denied.to_string()
+        )
+    );
+}
+
+#[test]
+fn test_get_app_state_screen_permission_denied_for_full_mode_returns_recovery() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows().times(0);
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(
+        result,
+        Result::permission_failure(
+            PermissionRecovery::screen_recording(),
+            PlatformError::Denied.to_string()
+        )
+    );
+}
+
+#[test]
+fn test_get_app_state_image_mode_skips_ax_probe_and_all_ax_capture() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    provider.expect_prime_chromium_ax().times(0);
+    provider.expect_acquire_monitor().times(0);
+    provider.expect_capture_snapshot().times(0);
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(false, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Image,
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.pid, Some(42));
+    assert_eq!(result.app_bundle.as_deref(), Some("com.example.ada"));
+    assert_eq!(result.tree_text, None);
+    assert_eq!(result.snapshot_id, None);
+    assert_eq!(store.entry(42), None);
+}
+
+#[test]
+fn test_get_app_state_missing_window_returns_stale_before_detect() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        window_id: Some(99),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(
+        result,
+        Result::failure(
+            "window_id 99 is no longer available for this app — call list_windows again"
+        )
+    );
+}
+
+#[test]
+fn test_get_app_state_wrong_pid_window_returns_stale_before_detect() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 99, 0, 100.0, 100.0, "Other")]));
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        window_id: Some(7),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(
+        result.error.as_deref(),
+        Some("window_id 7 is no longer available for this app — call list_windows again")
+    );
+}
+
+#[test]
+fn test_get_app_state_monitor_failure_wins_before_snapshot() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Err(PlatformError::TimedOut));
+    provider.expect_capture_snapshot().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+
+    // Act
+    let result = run(context, args_pid());
+
+    // Assert
+    assert_eq!(result, Result::failure("platform call timed out"));
+}
+
+#[test]
+fn test_get_app_state_snapshot_failure_returns_failure() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Err(PlatformError::Denied));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+
+    // Act
+    let result = run(context, args_pid());
+
+    // Assert
+    assert_eq!(result, Result::failure("permission denied"));
+}
+
+#[test]
+fn test_get_app_state_success_publishes_snapshot_and_renders_tree() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider.expect_prime_chromium_ax().times(0);
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(2)));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(5));
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+
+    // Act
+    let result = run(context, args_pid());
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.pid, Some(42));
+    assert_eq!(result.app_bundle.as_deref(), Some("com.example.ada"));
+    assert_eq!(result.node_count, 2);
+    assert!(!result.truncated);
+    assert!(!result.has_more);
+    assert_eq!(result.next_offset, None);
+    assert!(!result.is_electron);
+    assert!(!result.has_cef);
+    assert!(!result.has_chromium_input_surface);
+    assert!(
+        result
+            .tree_text
+            .as_deref()
+            .is_some_and(|text| text.starts_with("# com.example.ada App State"))
+    );
+    assert_eq!(
+        result.snapshot_id.as_deref().map(crate::uds::is_uuid),
+        Some(true)
+    );
+    assert_eq!(
+        store.entry(42).and_then(|entry| entry.id),
+        result.snapshot_id
+    );
+}
+
+#[test]
+fn test_get_app_state_chromium_flags_prime_before_capture_and_paginate() {
+    // Arrange
+    let events: Arc<Mutex<Vec<&'static str>>> = Arc::new(Mutex::new(Vec::new()));
+    let classify_events = Arc::clone(&events);
+    let prime_events = Arc::clone(&events);
+    let monitor_events = Arc::clone(&events);
+    let capture_events = Arc::clone(&events);
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let classification = AppClassification {
+        is_electron: true,
+        has_cef: true,
+        has_chromium_input_surface: false,
+    };
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(move |_| {
+            record(&classify_events, "classify");
+            classification
+        });
+    provider
+        .expect_prime_chromium_ax()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(move |_| {
+            record(&prime_events, "prime");
+        });
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(move |_| {
+            record(&monitor_events, "monitor");
+            Ok(())
+        });
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(move |_| {
+            record(&capture_events, "capture");
+            Ok(snapshot(3))
+        });
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(1));
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        limit: 1,
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(
+        events.lock().map(|log| log.clone()).unwrap_or_default(),
+        vec!["classify", "prime", "monitor", "capture"]
+    );
+    assert!(result.is_electron);
+    assert!(result.has_cef);
+    assert!(!result.has_chromium_input_surface);
+    assert!(result.has_more);
+    assert_eq!(result.next_offset, Some(1));
+}
+
+#[test]
+fn test_get_app_state_extra_windows_are_capped_at_three() {
+    // Arrange
+    let captured: Arc<Mutex<Vec<Option<u32>>>> = Arc::new(Mutex::new(Vec::new()));
+    let capture_log = Arc::clone(&captured);
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request: &CaptureRequest| {
+            request.pid == 42 && matches!(request.window_id, Some(7..=10))
+        })
+        .times(4)
+        .returning(move |request| {
+            record_window(&capture_log, request.window_id);
+            Ok(snapshot(1))
+        });
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(4).returning(|| Duration::ZERO);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        additional_window_ids: Some(vec![8, 9, 10, 11, 12]),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(
+        captured.lock().map(|log| log.clone()).unwrap_or_default(),
+        vec![Some(7), Some(8), Some(9), Some(10)]
+    );
+    assert!(
+        result
+            .tree_text
+            .as_deref()
+            .is_some_and(|text| text.contains("additional window images withheld 2"))
+    );
+}
+
+#[test]
+fn test_get_app_state_ten_second_cap_returns_partial_result_with_warning() {
+    // Arrange
+    let captured: Arc<Mutex<Vec<Option<u32>>>> = Arc::new(Mutex::new(Vec::new()));
+    let capture_log = Arc::clone(&captured);
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request: &CaptureRequest| {
+            request.pid == 42 && matches!(request.window_id, Some(7 | 8))
+        })
+        .times(2)
+        .returning(move |request| {
+            record_window(&capture_log, request.window_id);
+            Ok(snapshot(1))
+        });
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(3).returning(clock_sequence(vec![
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::from_secs(10),
+    ]));
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        additional_window_ids: Some(vec![8, 9, 10, 11, 12]),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(
+        captured.lock().map(|log| log.clone()).unwrap_or_default(),
+        vec![Some(7), Some(8)]
+    );
+    assert!(result.ok);
+    assert!(result.truncated);
+    assert!(
+        result
+            .tree_text
+            .as_deref()
+            .is_some_and(|text| text.contains("additional window images withheld 4"))
+    );
+}
+
+#[test]
+fn test_get_app_state_readback_failure_for_full_mode_returns_failure() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(1)));
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Err(PlatformError::TimedOut));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, true));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(1));
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(result, Result::failure("platform call timed out"));
+    assert_eq!(store.entry(42), None);
+}
+
+#[test]
+fn test_get_app_state_snapshot_truncated_flag_propagates() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| {
+            let mut captured = snapshot(1);
+            captured.truncated = true;
+            Ok(captured)
+        });
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(1).returning(|| Duration::ZERO);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+
+    // Act
+    let result = run(context, args_pid());
+
+    // Assert
+    assert!(result.ok);
+    assert!(result.truncated);
+}
+
+#[test]
+fn test_get_app_state_extra_capture_timeout_returns_capped_partial_result() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request: &CaptureRequest| {
+            request.pid == 42 && matches!(request.window_id, Some(7 | 8))
+        })
+        .times(2)
+        .returning(primary_ok_extra_timeout);
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(2).returning(|| Duration::ZERO);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        additional_window_ids: Some(vec![8]),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert!(result.ok);
+    assert!(result.truncated);
+    assert!(
+        result
+            .tree_text
+            .as_deref()
+            .is_some_and(|text| text.contains("additional window images withheld 1"))
+    );
+}
+
+#[test]
+fn test_get_app_state_extra_capture_error_returns_failure() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request: &CaptureRequest| {
+            request.pid == 42 && matches!(request.window_id, Some(7 | 8))
+        })
+        .times(2)
+        .returning(primary_ok_extra_denied);
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(2).returning(|| Duration::ZERO);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        additional_window_ids: Some(vec![8]),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(result, Result::failure("permission denied"));
+    assert_eq!(store.entry(42), None);
+}
+
+#[test]
+fn test_get_app_state_result_failure_defaults_and_recovery_shape() {
+    // Arrange
+    let failure = Result::failure("no target app");
+    let permission =
+        Result::permission_failure(PermissionRecovery::accessibility(), "permission denied");
+
+    // Act
+    let failure_value = failure.into_value();
+    let permission_value = permission.into_value();
+
+    // Assert
+    assert_eq!(
+        failure_value,
+        json!({
+            "ok": false,
+            "is_electron": false,
+            "node_count": 0,
+            "truncated": false,
+            "has_more": false,
+            "has_cef": false,
+            "has_chromium_input_surface": false,
+            "error": "no target app",
+        })
+    );
+    assert_eq!(
+        permission_value,
+        json!({
+            "ok": false,
+            "is_electron": false,
+            "node_count": 0,
+            "truncated": false,
+            "has_more": false,
+            "has_cef": false,
+            "has_chromium_input_surface": false,
+            "recovery": {
+                "permission": "accessibility",
+                "entrypoint": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+                "retry_after": "1",
+            },
+            "error": "permission denied",
+        })
+    );
+    assert!(
+        !permission_value
+            .as_object()
+            .is_some_and(|object| object.contains_key("error_code"))
+    );
+}
+
+#[test]
+fn test_get_app_state_resolve_platform_error_returns_failure() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(true))
+        .times(1)
+        .returning(|_| Err(PlatformError::Unavailable));
+    apps.expect_launch_app().times(0);
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions.expect_status().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        app: Some("Ada".to_owned()),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(result, Result::failure("platform service unavailable"));
+}
+
+#[test]
+fn test_get_app_state_from_arguments_caps_oversized_extra_window_ids_to_three() {
+    let arguments = args_map(&[("additional_window_ids", json!([8, 9, 10, 11, 12]))]);
+
+    let args = from_arguments(&arguments);
+
+    assert_eq!(
+        args.map(|decoded| decoded.additional_window_ids),
+        Ok(Some(vec![8, 9, 10]))
+    );
+}
+
+#[test]
+fn test_get_app_state_from_arguments_dedupes_extra_window_ids_preserving_order() {
+    let arguments = args_map(&[("additional_window_ids", json!([7, 8, 8, 9, 7, 10]))]);
+
+    let args = from_arguments(&arguments);
+
+    assert_eq!(
+        args.map(|decoded| decoded.additional_window_ids),
+        Ok(Some(vec![7, 8, 9]))
+    );
+}
+
+#[test]
+fn test_get_app_state_extra_window_ids_excludes_primary_and_dedupes() {
+    let args = Args {
+        additional_window_ids: Some(vec![7, 8, 8, 9]),
+        ..Args::default()
+    };
+    let windows = vec![
+        window(7, 42, 0, 100.0, 100.0, "primary"),
+        window(8, 42, 0, 100.0, 100.0, "duplicate"),
+        window(10, 42, 0, 1.0, 50.0, "unit-width"),
+        window(11, 42, 0, 50.0, 1.0, "unit-height"),
+        window(12, 42, 1, 100.0, 100.0, "aux"),
+        window(13, 42, 0, 100.0, 100.0, "extra"),
+    ];
+
+    let ids = super::extra_window_ids(&args, &windows, 42, Some(7));
+
+    assert_eq!(ids, vec![8, 9, 13]);
+}
+
+#[test]
+fn test_get_app_state_lookup_window_filters_layer_and_extents() {
+    let windows = vec![
+        window(1, 42, 1, 100.0, 100.0, "aux"),
+        window(2, 42, 0, 1.0, 100.0, "unit-width"),
+        window(3, 42, 0, 100.0, 1.0, "unit-height"),
+        window(4, 42, 0, 100.0, 100.0, "main"),
+    ];
+
+    let found = super::lookup_window(&windows, &Args::default(), 42);
+
+    assert_eq!(found.ok().flatten().map(|window| window.window_id), Some(4));
+}
+
+#[test]
+fn test_get_app_state_windows_error_returns_failure_before_capture() {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Err(PlatformError::Unavailable));
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+
+    let result = run(context, args_pid());
+
+    assert_eq!(result, Result::failure("platform service unavailable"));
+    assert_eq!(store.entry_ref(42), None);
+}
+
+#[test]
+fn test_get_app_state_image_readback_error_returns_failure() {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Err(PlatformError::Denied));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(false, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Image,
+        ..Args::default()
+    };
+
+    let result = run(context, args);
+
+    assert_eq!(result, Result::failure("permission denied"));
+}
+
+#[test]
+fn test_get_app_state_run_arguments_success_returns_ok() {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(1)));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(3));
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let arguments = args_map(&[("pid", json!(42)), ("mode", json!("ax"))]);
+
+    let result = run_arguments(context, &arguments);
+
+    assert!(result.ok);
+    assert_eq!(result.pid, Some(42));
+    assert_eq!(result.node_count, 1);
+    assert_eq!(
+        store.entry_ref(42).and_then(|entry| entry.id.as_deref()),
+        result.snapshot_id.as_deref()
+    );
+}
+
+#[test]
+fn test_get_app_state_pagination_offset_returns_next_offset() {
+    let args = Args {
+        offset: Some(1),
+        limit: 1,
+        ..Args::default()
+    };
+
+    let (has_more, next_offset) = super::pagination(&args, 3);
+
+    assert_eq!((has_more, next_offset), (true, Some(2)));
+}
+
+#[test]
+fn test_get_app_state_empty_snapshot_app_falls_back_to_bundle() {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| {
+            let mut captured = snapshot(1);
+            captured.app.clear();
+            Ok(captured)
+        });
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(1).returning(|| Duration::ZERO);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+
+    let result = run(context, args_pid());
+
+    assert!(
+        result
+            .tree_text
+            .as_deref()
+            .is_some_and(|text| text.starts_with("# com.example.ada App State"))
+    );
+    assert_eq!(
+        store.entry_ref(42).map(|entry| entry.snapshot.app.as_str()),
+        Some("com.example.ada")
+    );
+}
+
+#[test]
+fn test_get_app_state_append_warning_to_empty_text_has_no_leading_newline() {
+    let mut text = String::new();
+
+    super::append_warning(&mut text, "additional window images withheld 1");
+
+    assert_eq!(text, "additional window images withheld 1");
+}
+
+#[test]
+fn test_get_app_state_append_warning_to_existing_text_adds_one_newline() {
+    let mut text = "# App App State".to_owned();
+
+    super::append_warning(&mut text, "additional window images withheld 1");
+
+    assert_eq!(text, "# App App State\nadditional window images withheld 1");
+}
+
+#[test]
+fn test_get_app_state_full_mode_readback_success_returns_ok() {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(1)));
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(1).returning(|| Duration::ZERO);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        ..Args::default()
+    };
+
+    let result = run(context, args);
+
+    assert!(result.ok);
+    assert_eq!(result.node_count, 1);
+    assert_eq!(
+        store.entry_ref(42).and_then(|entry| entry.id.as_deref()),
+        result.snapshot_id.as_deref()
+    );
+}
+
+#[test]
+fn test_get_app_state_permission_gate_image_without_screen_recording_returns_screen_recovery() {
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(false, false));
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Image,
+        ..Args::default()
+    };
+
+    let gate = super::permission_gate(&permissions, &args);
+
+    assert_eq!(
+        gate,
+        Some(Result::permission_failure(
+            PermissionRecovery::screen_recording(),
+            PlatformError::Denied.to_string()
+        ))
+    );
+}
+
+#[test]
+fn test_get_app_state_permission_gate_full_without_both_returns_accessibility_first() {
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(false, false));
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        ..Args::default()
+    };
+
+    let gate = super::permission_gate(&permissions, &args);
+
+    assert_eq!(
+        gate,
+        Some(Result::permission_failure(
+            PermissionRecovery::accessibility(),
+            PlatformError::Denied.to_string()
+        ))
+    );
+}
+
+#[test]
+fn test_get_app_state_permission_gate_full_with_both_returns_none() {
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, true));
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        ..Args::default()
+    };
+
+    let gate = super::permission_gate(&permissions, &args);
+
+    assert_eq!(gate, None);
+}

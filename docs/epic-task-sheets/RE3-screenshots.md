@@ -648,8 +648,9 @@ Phase 3 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
 8. No `BLOCKING:` line is open, no `todo!()`/`unimplemented!()` remains, and no test is `#[ignore]`d
    or filtered out.
 
-**Status 2026-12-11:** not started. Phase 2 Exit has not been declared, the golden-host grant is not
-recorded, and no RE3 fixture exists; every condition above is an obligation, not a claim.
+**Status 2026-12-14:** not started. Phase 2 Exit is declared (RE2 merged via PR #15; branch deleted),
+the golden-host Screen Recording grant is not recorded, and no RE3 fixture exists; every condition
+above is an obligation, not a claim.
 
 ## 12 Open questions & risks
 

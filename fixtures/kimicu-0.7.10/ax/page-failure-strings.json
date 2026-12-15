@@ -1,0 +1,105 @@
+{
+  "kind": "static",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) __cstring bytes + readPage@0x1002a7acc re-disassembly; docs/re/notes/snapshot-read-page.md:194-205,292-312",
+  "observed": {
+    "function": "ServiceIPC.ObservedSnapshotStore.readPage",
+    "symbol": "_$s10ServiceIPC21ObservedSnapshotStoreC8readPage3pid4args3nowAC0G4ReadOs5Int32VSg_AA15GetAppStateArgsVSdtF",
+    "address": "0x1002a7acc",
+    "ttl_seconds": 60.0,
+    "ttl_float64_hex": "0x404e000000000000",
+    "note_reference": "docs/re/notes/snapshot-read-page.md:194-205,292-312",
+    "binary": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "arch": "arm64"
+    }
+  },
+  "strings": [
+    {
+      "text": "paginated snapshot_id is stale or belongs to another app/context; start a new AX page",
+      "byte_length": 85,
+      "file_offset": "0x6114a0",
+      "address": "0x1006114a0",
+      "name": "stale_or_foreign_binding"
+    },
+    {
+      "text": "AX pages expired after 60 seconds; start a new AX page",
+      "byte_length": 54,
+      "file_offset": "0x6115e0",
+      "address": "0x1006115e0",
+      "name": "expired_after_60_seconds"
+    },
+    {
+      "text": "AX page belongs to another window; start a new AX page for that window",
+      "byte_length": 70,
+      "file_offset": "0x611590",
+      "address": "0x100611590",
+      "name": "other_window"
+    },
+    {
+      "text": "ax_filter differs from the saved AX page; repeat the original filter or start a new page",
+      "byte_length": 88,
+      "file_offset": "0x611500",
+      "address": "0x100611500",
+      "name": "ax_filter_differs"
+    },
+    {
+      "text": "offset exceeds the saved node_count",
+      "byte_length": 35,
+      "file_offset": "0x611560",
+      "address": "0x100611560",
+      "name": "offset_exceeds_node_count"
+    },
+    {
+      "text": "AX page belongs to another app selector; repeat the original app or use the returned pid",
+      "byte_length": 88,
+      "file_offset": "0x611620",
+      "address": "0x100611620",
+      "name": "other_app_selector"
+    }
+  ],
+  "check_order": [
+    {
+      "step": 1,
+      "check": "lease.id non-empty; pid (if supplied) equals lease.pid; args.snapshot_id present and equals lease.id",
+      "failure": "stale_or_foreign_binding"
+    },
+    {
+      "step": 2,
+      "check": "entries[lease.pid] exists and entry.id equals lease.id",
+      "failure": "stale_or_foreign_binding"
+    },
+    {
+      "step": 3,
+      "check": "trimmed non-empty args.app equals lease.bundle or non-empty lease.appSelector",
+      "failure": "other_app_selector"
+    },
+    {
+      "step": 4,
+      "check": "0.0 <= now - lease.startedAt < 60.0; violation zeroes the lease",
+      "failure": "expired_after_60_seconds"
+    },
+    {
+      "step": 5,
+      "check": "if args.window_id is some: entry.snapshot.primaryWindowID is some and equals it",
+      "failure": "other_window"
+    },
+    {
+      "step": 6,
+      "check": "trimmed(args.ax_filter or empty) equals lease.filter (lease value untrimmed)",
+      "failure": "ax_filter_differs"
+    },
+    {
+      "step": 7,
+      "check": "if args.offset is some: 0 <= offset <= entry.snapshot.nodes.count (equality allowed)",
+      "failure": "offset_exceeds_node_count"
+    },
+    {
+      "step": 8,
+      "check": "success: return Entry + bundle; args.limit is never inspected here",
+      "failure": null
+    }
+  ],
+  "decision": "The six page-failure strings are byte-exact in the 0.7.10 __cstring pool with lengths 85/54/70/88/35/88; the target emits them verbatim in the recovered readPage check order.",
+  "asserts": "six page-failure literals present byte-exact in 0.7.10; lengths 85/54/70/88/35/88; check order steps 1..8"
+}

@@ -1027,7 +1027,7 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
 |---|---|
 | `PR-1` an unverified row survives the Exit | The Exit requires `0 unverified` in `Rec/**Total**`; B-8 is resolved (RD-17) but a row still cannot flip without its green test |
 | `PR-2` a fixture is fabricated or self-asserting | `PARITY.md` §Capture procedure; manifest with SHA-256 and source-side assertion; `scripts/fixtures-verify.sh` offline; golden rows byte-compare |
-| `PR-4` recording privacy semantics unrecovered (resolved by RD-17) | The three `RT03` fixtures were captured 2026-12-14; `RT79`/`RT80`/`RT101` pin the rules with tests; `RT102` audits `U-37`–`U-42`; no guess ships |
+| `PR-4` recording privacy semantics unrecovered (resolved by RD-17) | The three `RT03` fixtures were captured 2026-12-14; `RT79`/`RT80` pin the rules with tests; `RT102` audits `U-37`–`U-42`; no guess ships |
 | `PR-6` the Swift shell grows past presentation | HUD is the only shell change; the 3,000-line gate and the `NWListener` scan run in step 9 |
 | `PR-7` scope creep into a playback engine or browser bridge | The §7 scans fail on playback/browser symbols; `PARITY.md` §Exclusions cited in every relevant task |
 | `PR-10` recording starts without consent or records private/secure content | Service-side consent (`RT75`, D-16); fail-closed marker rule (OPEN-6); secure-input redaction (`RT80`); the §7 scans |

@@ -1,11 +1,13 @@
 # Protocol compatibility — `ANTON-CU-UDS-1`
 
-**Status:** Target (RE1/RE5). The protocol is design-frozen in `DESIGN.md` §4.2 and §6. RE1 is in
-progress on `topic/re1-walking-skeleton` and has landed the first slice in `crates/cu-core::uds` and
-`crates/cu-service` (framing, `hello`, `invoke` and `list_apps`); the rest of the RE5 surface (cancel,
-deadlines, approval, admin tier, MCP front-end) is not implemented yet. Field-by-field shapes and the
-`match`/`fixed` disposition of every wire element are owned by `PARITY.md`; this runbook owns the
-**compatibility rules** and the pin.
+**Status:** Target (RE1/RE5). The protocol is design-frozen in `DESIGN.md` §4.2 and §6. RE1 is merged
+to `main` via PR #14 on `topic/re1-walking-skeleton` (branch deleted) and landed the first slice in
+`crates/cu-core::uds` and `crates/cu-service` (framing, `hello`, `invoke` and `list_apps`). RE2 —
+Observation plane is **DONE** (merged via PR #15, squash; branch `topic/re2-observation-plane`
+deleted; all 13 tasks landed); the next epic is RE3 — Screenshots and attachments (Not started). The
+rest of the RE5 surface (cancel, deadlines, approval, admin tier, MCP
+front-end) is not implemented yet. Field-by-field shapes and the `match`/`fixed` disposition of every
+wire element are owned by `PARITY.md`; this runbook owns the **compatibility rules** and the pin.
 
 **Decides:** RD-2 (one authenticated UDS control plane, no NSXPC — a deliberate `fixed` divergence),
 RD-4 (capability in the service, front-ends orchestrate), RD-5 (observation contract), RD-7 (loopback

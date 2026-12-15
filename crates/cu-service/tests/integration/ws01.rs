@@ -6,6 +6,7 @@
 //! It asserts the echoed ids, the frozen 21 method names, the 14 capability
 //! keys and the typed `list_apps` value (`RE1` RT16).
 
+use std::collections::BTreeSet;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
@@ -91,12 +92,54 @@ fn artifact() -> Result<Value, Box<dyn std::error::Error>> {
     Ok(serde_json::from_str(&text)?)
 }
 
+/// Read the 0.7.10 hello capture.
+fn capture() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/uds/hello-0.7.10.json"
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// Build the expected capability map from the artifact and the capture.
+fn expected_capabilities(
+    wire: &serde_json::Map<String, Value>,
+    observed: &serde_json::Map<String, Value>,
+) -> Result<serde_json::Map<String, Value>, Box<dyn std::error::Error>> {
+    let mut expected = serde_json::Map::new();
+    for (key, value) in wire {
+        if key.as_str() == "requires_approval_token" {
+            continue;
+        }
+        let boolean = value
+            .as_bool()
+            .ok_or_else(|| io::Error::other(format!("wireCapabilities.{key} is not a boolean")))?;
+        expected.insert(key.clone(), Value::Bool(boolean));
+    }
+    let approval = observed
+        .get("requires_approval_token")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| io::Error::other("the capture has no requires_approval_token"))?;
+    expected.insert("requires_approval_token".to_owned(), Value::Bool(approval));
+    Ok(expected)
+}
+
 #[test]
 fn ws01_hello_invoke_list_apps() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let service = Service::start()?;
     let token = service.token()?;
     let artifact = artifact()?;
+    let capture = capture()?;
+    let wire = artifact["wireCapabilities"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("wireCapabilities"))?;
+    let observed = capture["reply"]["capabilities"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("reply.capabilities"))?;
+    let expected = expected_capabilities(wire, observed)?;
+    let expected_keys: BTreeSet<String> = expected.keys().cloned().collect();
     let mut stream = UnixStream::connect(service.socket())?;
     let hello_request = json!({
         "type": "hello",
@@ -144,6 +187,14 @@ fn ws01_hello_invoke_list_apps() -> Result<(), Box<dyn std::error::Error>> {
         hello["capabilities"].as_object().map(serde_json::Map::len),
         Some(CAPABILITY_COUNT)
     );
+    let capability_keys: BTreeSet<String> = hello["capabilities"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("hello has no capabilities object"))?
+        .keys()
+        .cloned()
+        .collect();
+    assert_eq!(capability_keys, expected_keys);
+    assert_eq!(hello["capabilities"], Value::Object(expected));
     assert_eq!(
         hello["capabilities"]["requires_approval_token"],
         json!(false)

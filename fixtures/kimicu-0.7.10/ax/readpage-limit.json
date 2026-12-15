@@ -1,0 +1,177 @@
+{
+  "kind": "static",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) re-disassembly of AXPageRequest.error, ObservedSnapshotStore.readPage and AxSnapshot.renderNodePage; docs/re/notes/get-app-state.md:276-287,353-356; snapshot-read-page.md:135-147,311; render-node-page.md:70-72",
+  "observed": {
+    "request_validation": {
+      "function": "ServiceIPC.AXPageRequest.error",
+      "symbol": "_$s10ServiceIPC13AXPageRequestO5errorySSSgAA15GetAppStateArgsVFZTf4nd_n",
+      "address": "0x100257858",
+      "offset_range": {
+        "min": 0,
+        "max": 4000
+      },
+      "offset_validation_instructions": [
+        {
+          "address": "0x100257aa0",
+          "instruction": "add\tx22, x22, #0x2a0"
+        },
+        {
+          "address": "0x100257c38",
+          "instruction": "cmp\tx23, #0xfa0"
+        },
+        {
+          "address": "0x100257c3c",
+          "instruction": "b.ls\t0x100257c50 <_$s10ServiceIPC13AXPageRequestO5errorySSSgAA15GetAppStateArgsVFZTf4nd_n+0x3f8>"
+        },
+        {
+          "address": "0x100257c48",
+          "instruction": "add\tx8, x8, #0x2a0"
+        }
+      ],
+      "offset_error": {
+        "text": "offset must be between 0 and 4000",
+        "byte_length": 33,
+        "file_offset": "0x60e2a0",
+        "address": "0x10060e2a0"
+      },
+      "limit_range": {
+        "min": 1,
+        "max": 1000,
+        "default": 120
+      },
+      "limit_optional_tag_byte_offset": "0x60",
+      "limit_payload_offset": "0x58",
+      "limit_validation_instructions": [
+        {
+          "address": "0x100257c50",
+          "instruction": "ldrb\tw8, [x19, #0x60]"
+        },
+        {
+          "address": "0x100257c58",
+          "instruction": "ldr\tx8, [x19, #0x58]"
+        },
+        {
+          "address": "0x100257c5c",
+          "instruction": "sub\tx8, x8, #0x3e9"
+        },
+        {
+          "address": "0x100257c60",
+          "instruction": "cmn\tx8, #0x3e8"
+        },
+        {
+          "address": "0x100257c64",
+          "instruction": "b.hs\t0x100257c78 <_$s10ServiceIPC13AXPageRequestO5errorySSSgAA15GetAppStateArgsVFZTf4nd_n+0x420>"
+        },
+        {
+          "address": "0x100257c70",
+          "instruction": "add\tx8, x8, #0x270"
+        }
+      ],
+      "limit_error": {
+        "text": "limit must be between 1 and 1000",
+        "byte_length": 32,
+        "file_offset": "0x60e270",
+        "address": "0x10060e270"
+      },
+      "behavior": "when limit is present (Optional<Int> tag byte bit0 == 0), sub x8, x8, #0x3e9; cmn x8, #0x3e8; b.hs accepts only 1 <= limit <= 1000; 0, negatives and >1000 fall through to the 32-byte error 'limit must be between 1 and 1000'; absent limit (tag bit0 == 1) skips the range test",
+      "schema_default_limit": 120,
+      "schema_offset": {
+        "min": 0,
+        "max": 4000
+      }
+    },
+    "read_page": {
+      "function": "ServiceIPC.ObservedSnapshotStore.readPage",
+      "symbol": "_$s10ServiceIPC21ObservedSnapshotStoreC8readPage3pid4args3nowAC0G4ReadOs5Int32VSg_AA15GetAppStateArgsVSdtF",
+      "address": "0x1002a7acc",
+      "args_field_offsets_read": [
+        "0x18",
+        "0x1c",
+        "0x38",
+        "0x40",
+        "0x48",
+        "0x50",
+        "0x68",
+        "0x70"
+      ],
+      "reads_limit_field": false,
+      "limit_access_instructions": [],
+      "behavior": "readPage never loads args+0x58/+0x60 (limit); it validates offset bound only and returns error strings"
+    },
+    "render_node_page": {
+      "function": "AXTree.AxSnapshot.renderNodePage",
+      "symbol": "_$s6AXTree10AxSnapshotV14renderNodePage6offset5limit02onE4LineSSSi_SiySi_SStcSgtF",
+      "address": "0x1000615b0",
+      "nodes_offset": "0x50",
+      "nodes_load_instructions": [
+        {
+          "address": "0x1000615d8",
+          "instruction": "ldr\tx23, [x20, #0x50]"
+        }
+      ],
+      "call_instructions": [
+        {
+          "address": "0x1000615e0",
+          "instruction": "bl\t0x10005e1d4 <_$sSlsE9dropFirsty11SubSequenceQzSiFSay6AXTree6AxNodeVG_Tg5>"
+        },
+        {
+          "address": "0x100061608",
+          "instruction": "bl\t0x10005dcf0 <_$sSlsE6prefixy11SubSequenceQzSiFs10ArraySliceVy6AXTree6AxNodeVG_Tg5>"
+        },
+        {
+          "address": "0x100061620",
+          "instruction": "bl\t0x100056bfc <_$s6AXTree10AxSnapshotVWOr>"
+        },
+        {
+          "address": "0x10006162c",
+          "instruction": "bl\t0x1000675b8 <_$sSiSSIegyg_SgWOy>"
+        },
+        {
+          "address": "0x100061634",
+          "instruction": "bl\t0x1005dc770 <_write+0x1005dc770>"
+        },
+        {
+          "address": "0x100061654",
+          "instruction": "bl\t0x100067360 <_$sSlsE3mapySayqd__Gqd__7ElementQzqd_0_YKXEqd_0_YKs5ErrorRd_0_r0_lFs10ArraySliceVy6AXTree6AxNodeVG_SSs5NeverOTg5011$s6AXTree10g17SnapshotV14renderH60Page6offset5limit02onE4LineSSSi_SiySi_SStcSgtFSSAA0bE0VXEfU_AH0gL0VSiSSIegyg_SgTf1cn_nTf4xdg_n>"
+        },
+        {
+          "address": "0x100061664",
+          "instruction": "bl\t0x1000675c8 <_$sSiSSIegyg_SgWOe>"
+        },
+        {
+          "address": "0x10006166c",
+          "instruction": "bl\t0x10001f6cc <_$s6AXTree10AxSnapshotVWOs>"
+        },
+        {
+          "address": "0x100061674",
+          "instruction": "bl\t0x1005dcb0c <_write+0x1005dcb0c>"
+        },
+        {
+          "address": "0x100061684",
+          "instruction": "bl\t0x1000051a4 <___swift_instantiateConcreteTypeFromMangledName>"
+        },
+        {
+          "address": "0x10006168c",
+          "instruction": "bl\t0x10000e93c <_$sSaySSGSayxGSKsWl>"
+        },
+        {
+          "address": "0x1000616a4",
+          "instruction": "bl\t0x1005daafc <_write+0x1005daafc>"
+        },
+        {
+          "address": "0x1000616b4",
+          "instruction": "bl\t0x1005dc758 <_write+0x1005dc758>"
+        }
+      ],
+      "behavior": "dropFirst(offset).prefix(limit) clamp; offset >= count or limit == 0 returns empty string; negative offset/limit trap",
+      "note_reference": "docs/re/notes/render-node-page.md:70-72,153-160"
+    },
+    "binary": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "arch": "arm64"
+    }
+  },
+  "decision": "Request validation rejects limit outside 1..1000 inclusive, including limit=0, in AXPageRequest.error; absent limit skips that check and the schema default is 120. readPage does not inspect limit and enforces only the offset bound. renderNodePage clamps with dropFirst/prefix and returns the empty string for limit==0 or offset>=count; negative values trap.",
+  "asserts": "AXPageRequest.error rejects limit 0 and limit outside 1..1000; readPage never loads args.limit; renderNodePage clamps and returns empty on limit 0"
+}

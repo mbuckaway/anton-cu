@@ -1,0 +1,175 @@
+{
+  "kind": "static",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) re-disassembly of renderNodePage/escapeLineBreaks + docs/re/notes/render-node-page.md; synthetic input/expected assembled from recovered literals/rules",
+  "observed": {
+    "function": "AXTree.AxSnapshot.renderNodePage",
+    "symbol": "_$s6AXTree10AxSnapshotV14renderNodePage6offset5limit02onE4LineSSSi_SiySi_SStcSgtF",
+    "address": "0x1000615b0",
+    "escape_function": "AXTree.escapeLineBreaks",
+    "escape_symbol": "_$s6AXTree16escapeLineBreaksyS2SF",
+    "escape_address": "0x10005e214",
+    "escape_instructions": [
+      {
+        "address": "0x10005e33c",
+        "instruction": "cmp\tw21, #0xa"
+      },
+      {
+        "address": "0x10005e340",
+        "instruction": "cset\tw8, eq"
+      },
+      {
+        "address": "0x10005e418",
+        "instruction": "cmp\tw21, #0xd"
+      }
+    ],
+    "nodes_offset": "0x50",
+    "format_strings": [
+      {
+        "name": "indent_unit",
+        "text": "  ",
+        "byte_length": 2,
+        "source": "render-node-page.md:137 (two spaces)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bullet_prefix",
+        "text": "- ",
+        "byte_length": 2,
+        "source": "render-node-page.md:138 (len 2)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "line_join",
+        "text": "\n",
+        "byte_length": 1,
+        "source": "render-node-page.md:139-140 (len 1)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "fence_open",
+        "text": "```text",
+        "byte_length": 7,
+        "source": "render-app-state-behavior.md:103,173 (len 7)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "fence_close",
+        "text": "```",
+        "byte_length": 3,
+        "source": "render-app-state-behavior.md:104,173 (len 3)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "escape_sequence",
+        "text": "\\n",
+        "byte_length": 2,
+        "source": "render-node-page.md:84,118 (two bytes backslash + n)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      }
+    ],
+    "rules": {
+      "line_format": "('  ' repeated depth times) + '- ' + escapeLineBreaks(describe(node))",
+      "describe_scope": "describe() formatting is out of scope and not invented here; synthetic nodes supply precomputed description strings matching the target AxNode.description model",
+      "newline_class_codepoints": [
+        "U+000A",
+        "U+000D",
+        "U+000B",
+        "U+000C",
+        "U+0085",
+        "U+2028",
+        "U+2029"
+      ],
+      "escape_rule": "every newline-class scalar becomes the two bytes backslash + n; LF immediately after CR is skipped so CRLF emits one escape; unchanged when no newline-class character is present (0x10005e33c / 0x10005e418)",
+      "paging": "nodes.dropFirst(offset).prefix(limit); both clamp; offset >= count or limit == 0 -> empty string; negative offset/limit trap",
+      "join": "[String].joined(separator: '\\n'); empty slice -> ''",
+      "callback": "onNodeLine(index, line) per selected node in slice order after the line is complete; nil closure legal",
+      "fences": "app-state tree wrapper adds '```text' and '```'; renderNodePage itself emits bare newline-joined lines"
+    },
+    "synthetic_input_note": "node descriptions are synthetic input strings; expected page text is derived by applying the recovered line/escape/join rules",
+    "cases": [
+      {
+        "name": "first_page",
+        "offset": 0,
+        "limit": 2,
+        "expected": "- AXWindow Main\n  - AXButton \"Save\"",
+        "callback": [
+          [
+            10,
+            "- AXWindow Main"
+          ],
+          [
+            11,
+            "  - AXButton \"Save\""
+          ]
+        ]
+      },
+      {
+        "name": "escaped_depth2",
+        "offset": 2,
+        "limit": 1,
+        "expected": "    - a\\nb\\nc\\nd\\ne\\nf\\ng\\nh",
+        "callback": [
+          [
+            12,
+            "    - a\\nb\\nc\\nd\\ne\\nf\\ng\\nh"
+          ]
+        ]
+      },
+      {
+        "name": "single_node_slice",
+        "offset": 1,
+        "limit": 1,
+        "expected": "  - AXButton \"Save\"",
+        "callback": [
+          [
+            11,
+            "  - AXButton \"Save\""
+          ]
+        ]
+      },
+      {
+        "name": "past_end",
+        "offset": 4,
+        "limit": 10,
+        "expected": "",
+        "callback": []
+      },
+      {
+        "name": "offset_at_count",
+        "offset": 4,
+        "limit": 1,
+        "expected": "",
+        "callback": []
+      },
+      {
+        "name": "limit_zero",
+        "offset": 0,
+        "limit": 0,
+        "expected": "",
+        "callback": []
+      },
+      {
+        "name": "negative_offset",
+        "offset": -1,
+        "limit": 1,
+        "expected": null,
+        "expected_error": "Swift Collection.dropFirst precondition trap; target returns RenderError::NegativeOffset"
+      },
+      {
+        "name": "negative_limit",
+        "offset": 0,
+        "limit": -1,
+        "expected": null,
+        "expected_error": "Swift Collection.prefix precondition trap; target returns RenderError::NegativeLimit"
+      }
+    ],
+    "binary": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "arch": "arm64"
+    },
+    "note_reference": "docs/re/notes/render-node-page.md:51-193"
+  },
+  "decision": "Node-page byte layout is pinned from the 0.7.10 disassembly and notes: indent + '- ' + escaped description, clamped dropFirst/prefix paging, empty string for offset>=count or limit==0, negative values trap; describe() bytes are not invented.",
+  "asserts": "node-page line format, newline escaping, paging/clamp behavior, limit=0 empty page and callback order for synthetic inputs"
+}

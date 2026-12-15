@@ -5,12 +5,14 @@ that a later phase would otherwise discover the hard way: does the pinned toolch
 SwiftUI shell API exist, can the peer-validation and input symbols be linked, is the machine already
 trusted for Accessibility and Screen Recording, and can a signed artifact be produced at all.
 
-**Run date:** 2026-12-11.
+**Run date:** 2026-12-11 (records 01–07); 2026-12-13/14 for records 10–18.
 **Probe host:** macOS 27.2.1 (build 26B131), arm64, Xcode 27.2 toolchain (Swift 6.4.2, SDK
-MacOSX27.2). This is the development host, **not** the macOS 14 golden host named in
-`docs/PROJECTPLAN.md`; runtime results are host facts, not golden-host facts.
+MacOSX27.2) for records 01–07. This is the development host, **not** the macOS 14 golden host named in
+`docs/PROJECTPLAN.md`; runtime results are host facts, not golden-host facts. Records 10–18 ran on
+the same capture host, then macOS 27.3 (26C60) per `15-golden-host.md`; the RE2 entry record
+(`17-observation-plane.md`) records the user-ratified golden-host deviations.
 **Rule:** a failed or partial probe is recorded as observed and is never deleted or edited into a
-pass.
+pass; later resolutions are noted with their date and evidence.
 
 ## Status table
 
@@ -22,18 +24,27 @@ named deliverable cannot be produced on this host and needs an external input.
 | Probe | Evidence | Status |
 |---|---|---|
 | 01 toolchain — pinned stable compiler and local gate tools | `01-toolchain.md` §What was run | PASS |
-| 01 toolchain — dated coverage nightly ≥ `2026-12-01` with `llvm-tools-preview` | `01-toolchain.md` §Observed result | ENTRY (RE1) |
+| 01 toolchain — dated coverage nightly ≥ `2026-12-01` with `llvm-tools-preview` | `01-toolchain.md` §Observed result | ENTRY (RE1) → resolved 2026-12-14: `nightly-2026-12-01` + `llvm-tools-preview` pinned in `.github/workflows/ci.yml` and `docs/CI-AND-RELEASE.md` §2.2; `rust-toolchain.toml` pins `1.100.0` |
 | 02 UI shell boundary — SwiftUI `@main` + `MenuBarExtra` + `Settings` | `02-ui-shell-boundary.md` §What was run | PASS |
 | 03 UDS peer validation — `Security` framework linkability | `03-uds-peer-validation.md` §What was run | PASS |
 | 03 UDS peer validation — live same-user gate | `03-uds-peer-validation.md` §ENTRY | ENTRY (RE5) |
 | 04 AX observation — preflight trust check | `04-ax-observation.md` §What was run | PASS |
-| 04 AX observation — AX tree capture and Electron priming | `04-ax-observation.md` §ENTRY | ENTRY (RE2) |
+| 04 AX observation — AX tree capture and Electron priming | `04-ax-observation.md` §ENTRY | ENTRY (RE2) → entry grant obtained 2026-12-14 on the signed harness `ca.buckaway.anton-cu.harness`; see `17-observation-plane.md` (real-AX conformance is not a default-gate step) |
 | 05 ScreenCaptureKit — screen-capture preflight check | `05-screencapturekit.md` §What was run | PASS |
 | 05 ScreenCaptureKit — real window/display capture | `05-screencapturekit.md` §ENTRY | ENTRY (RE3) |
 | 06 input injection — `CGEventPostToPid` linkability | `06-input-injection.md` §What was run | PASS |
 | 06 input injection — live pid-scoped posting | `06-input-injection.md` §ENTRY | ENTRY (RE4) |
 | 07 signing — keychain → self-signed identity → `codesign` → `--verify` | `07-signing-notarization.md` §What was run | PASS |
 | 07 signing — first Developer ID-signed, notarized release | `07-signing-notarization.md` §BLOCKING | BLOCKING (RE9) |
+| 10 AX depth — 0.7.10 depth cap 63 and node cap 4,000 | `10-ax-depth.md` §Observed values | PASS (recorded 2026-12-14) |
+| 11 snapshot payload layout — `AxSnapshot.nodes` at +0x50 | `11-snapshot-payload-layout.md` §Observed values | PASS (recorded 2026-12-14) |
+| 12 recording privacy — disposition encoding, redactor table, secure-input rule | `12-recording-privacy.md` §Observed values | PASS (recorded 2026-12-14) |
+| 13 state schema — update state and recovery-journal schemas, target envelopes | `13-state-schema.md` §Observed values | PASS 4/4 state-file checks (recorded 2026-12-13); `U-48` unverified (schemas unobserved, deferred RE9 `RT93`/`RT95`) |
+| 14 UDS probe — read-only 0.7.10 hello/invoke/framing transcript | `14-uds-probe.md` §Observed | PASS for the probe set; `U-02`/`U-05`/`U-06`/`U-08`/`U-09` partial |
+| 15 golden host — host recipe and TCC grant matrix | `15-golden-host.md` §Match against the recipe | PASS 1/7 recipe checks (recorded 2026-12-13); grant-dependent work stays ENTRY (RE7) / BLOCKING (golden host) |
+| 16 fixture verifier — offline manifest/hash verifier and negative cases | `16-fixture-verifier.md` §Three runs | PASS (recorded 2026-12-13) |
+| 17 observation plane — RE2 Phase-2 conformance record (`ax01`–`ax19`, `U-20`–`U-25`, `U-50A`–`U-50F`) | `17-observation-plane.md` §Default-gate conformance | PASS for the default gate (seam/fake + committed fixtures; recorded 2026-12-14); real-AX conformance and image-mode/system-state runtime probes are ENTRY-limited (see record) |
+| 18 control surfaces — observation-state bound (`B-1`) and `debug_tap` availability (`B-5`) | `18-control-surfaces.md` §Observation-state tracker / §`debug_tap` availability | PASS (recorded 2026-12-14) |
 
 ## Host facts established once
 
@@ -51,10 +62,12 @@ named deliverable cannot be produced on this host and needs an external input.
 
 ## Scope and reconciliation notes
 
-- These seven records are the **host/toolchain de-risk set**. They are not the `RT01`–`RT08`
-  evidence probes (AX depth, snapshot layout, recording privacy, state schema, UDS transcript,
-  control-surface bounds) required by `docs/PROJECTPLAN.md` §Phase 0; those still need their own
-  records and fixtures.
+- Records 01–07 are the **host/toolchain de-risk set**; records 10–18 are the Phase-0/RE2 evidence
+  and conformance set (AX depth, snapshot layout, recording privacy, state schema, UDS probe, golden
+  host, fixture verifier, control surfaces, and the RE2 observation-plane conformance record). All
+  are present with their committed fixtures; the original host-probe host was macOS 27.2.1 and later
+  records ran on macOS 27.3 (26C60, `15-golden-host.md`). Real-AX conformance stays an
+  additional golden-host check, not a default-gate step (`17-observation-plane.md`).
 - **Reconciled (2026-12-11):** `docs/PROJECTPLAN.md` now cites `docs/spikes/NN-<slug>.md` everywhere;
   no bare `spikes/` reference remains in the plan. These records are at the plan's canonical path, so
   no move is needed and the Phase 0 exit check cites them as-is.

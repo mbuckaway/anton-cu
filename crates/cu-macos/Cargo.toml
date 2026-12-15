@@ -7,8 +7,16 @@ license.workspace = true
 description.workspace = true
 publish.workspace = true
 
+[lib]
+# RS-21: the crate ships no doctests.
+doctest = false
+
 [dependencies]
 cu-core = { version = "0.1.0", path = "../cu-core" }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSBundle", "NSDictionary", "NSEnumerator", "NSString"] }
 objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorkspace"] }
+
+[dev-dependencies]
+# RT18/RT19: the shipped test-platform fake and mock clock for TCC-free tests.
+cu-core = { version = "0.1.0", path = "../cu-core", features = ["test-platform"] }
 

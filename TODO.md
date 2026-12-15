@@ -1,7 +1,8 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `main` (RE1 complete via PR #14; next branch `topic/re2-observation-plane`).
+- Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
+  complete via PR #14). Next epic: RE3 — Screenshots and attachments (Not started).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -10,6 +11,13 @@
 - Telemetry / analytics / event upload. The original protocol is documented in
   `telemetry/DATA-SENT.md` (summary) and `telemetry/PROTOCOL.md` (full protocol) for a
   separate program only. Do not add it to the rewrite.
+
+## Required review — fine-grained permissions (user-requested)
+- [ ] On macOS 27.3 the legacy Accessibility pane is assistive-technology-only and app-control grants
+      live under Privacy & Security → System & App Protection Override; the broad override (Bypass
+      System Protections) must not be Anton-CU's long-term grant. Review the onboarding/guide flow and
+      move the app to a fine-grained per-app permission set (Choose App scoping) before RE6/RE7 lock the
+      flow (`docs/runbooks/permissions-and-tcc.md` §1a; `docs/ui/UI-GAP-REGISTER.md` §4).
 
 ## P0 — finish decompilation
 - [x] Ghidra working (40-min deadline + checkpoint); decompiled `run` / `_run` / `runRecorded` / `runAdmitted` / `ToolName.init`.
@@ -61,7 +69,7 @@
       `unsubscribe_system_state`); their handlers land in `RT17A`.
 
 ## P0d — 0.7.10 privacy/control-surface captures (2026-12-14)
-- [x] B-8 / RD-17 recording privacy recovered: disposition encoding, 14-rule redactor table, secure-input no-text rule; fixtures `recording/{disposition-map,redactor,secure-input}.json`; RE8 `RT79`/`RT80`/`RT101` pin tests.
+- [x] B-8 / RD-17 recording privacy recovered: disposition encoding, 14-rule redactor table, secure-input no-text rule; fixtures `recording/{disposition-map,redactor,secure-input}.json`; RE8 pins the target tests — `rec07` → `RT79`, `rec09` → `RT80`, `rec10` → `RT80`.
 - [x] B-1 / RD-18 MCP observation-state tracker recovered: 128 entries keyed by Surface, oldest-revision eviction, session-scoped; fixture `mcp/observation-state-bound.json`; RE5 `RT55` test pending.
 - [x] B-5 / RD-19 / D-22 `debug_tap` release-disabled behind the `debug-tap` feature with no env override; fixture `input/debug-tap-availability.json`; `in18` fixed, U-34 retired, RT97 implements.
 - [x] `uds05`/`uds10` capture tests read their fixtures; both rows `match`; U-01/U-03 retired.
@@ -83,15 +91,23 @@
       `ProcessType=Interactive` timing sensitivity.
 - [ ] Hard constraint: no telemetry, analytics, or event upload of any kind.
 - [x] Close RE1: PR #14 merged (squash); `Gate success` green; branch deleted.
-- [ ] Start RE2 with `RT17A`.
+- [x] RE2 observation plane: DONE — PR #15 merged (squash; branch `topic/re2-observation-plane`
+      deleted). All 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed (746 tests green, 30 fixtures
+      verified, coverage 96.58% lines / 95.31% branches (4560/618); real-AX golden-host conformance
+      recorded in `docs/spikes/17-observation-plane.md`); `Gate success` green on the PR head.
+- [ ] Next epic: RE3 — Screenshots and attachments (Not started).
 
 ## Open items (2026-12-14)
 - [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures
       captured); B-10 resolved (doc set and fixture tree committed).
-- [ ] Parity: 45 unverified rows remain (`U-11` pending RE5 `RT55`; `U-39`/`U-41`/`U-42` pending
-      RE8 `RT79`/`RT80`/`RT101`; the remaining fixtures and tests per matrix).
-- [ ] CI: O-1, O-2, O-3, O-6, O-9, O-10 and `SIGN-1` remain open; the `minisign` pin (the RE9
-      remainder of O-5) is required before the first signed release.
+- [ ] Parity: unverified rows remain per `docs/PARITY.md` §Unverified register (`U-11` pending RE5
+      `RT55`; `U-39` → RE8 `RT79`, `U-41` → RE8 `RT80`, `U-42` → RE8 `RT80`; the remaining fixtures
+      and tests per matrix).
+- [x] CI: O-1, O-2, O-3, O-6 and O-10 closed — nightly `nightly-2026-12-01`, tool pins, SHA-pinned
+      actions (`checkout`, `install-action`), MSRV `1.85` and the 3,000-line Swift budget are in
+      `ci.yml`/`Cargo.toml`/`rust-toolchain.toml` (`docs/CI-AND-RELEASE.md` §2.2, §11).
+- [ ] CI: O-9, O-14 (XcodeGen target state, RE6/RE9) and `SIGN-1` remain open; the `minisign` pin (the
+      RE9 remainder of O-5) is required before the first signed release.
 
 ## UI contract (mockups → Mac app)
 - [x] Control spec at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,

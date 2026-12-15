@@ -72,7 +72,7 @@ RE11 maintains `scripts/check-docs.sh` check 4; check 4 verifies that the RE7 sh
 
 **Entry condition.** Before task 1, verify all of the following and stop with the exact `BLOCKING:` if one is missing:
 - Phase 6 Exit is green (RE6 merged: nine route snapshots, one `LSUIElement`, the RT63 onboarding route, the Swift line budget).
-- Phase 0 Exit is green: `docs/spikes/` holds the RT01–RT08 records (the files numbered 10–17), `fixtures/kimicu-0.7.10/manifest.json` is committed, and `scripts/fixtures-verify.sh` passes offline. At this revision this is **not** true (`PROJECTPLAN.md` §7.4; `docs/spikes/00-README.md`), so this is `BLOCKING: Phase 0 fixture gate` and the epic stops before task 1.
+- Phase 0 Exit is green: `docs/spikes/` holds the RT01–RT08 records (the files numbered 10–16 and 18), `fixtures/kimicu-0.7.10/manifest.json` is committed, and `scripts/fixtures-verify.sh` passes offline. At this revision this is **not** true (`PROJECTPLAN.md` §7.4; `docs/spikes/00-README.md`), so this is `BLOCKING: Phase 0 fixture gate` and the epic stops before task 1.
 - Phase 7 Entry is true: a Developer ID identity and a Developer ID-signed `AntonCU.app` build exist; the golden host can hold Accessibility and Screen Recording grants across a restart. At this revision there are zero code-signing identities and no CI secrets (`CI-AND-RELEASE.md` §2.3; `docs/spikes/00-README.md`), so this is `BLOCKING: Phase 7 Entry — Developer ID identity and a Developer ID-signed AntonCU.app` and the epic stops before task 1.
 - `RT12`, `RT13`, `RT53` and `RT63` are merged; `RT06` has a recorded PASS for the re-signed-build re-prompt; `macos-15` and `anton-tcc-arm64` are available.
 

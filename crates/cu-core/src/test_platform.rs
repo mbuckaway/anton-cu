@@ -9,10 +9,13 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::clock::Clock;
+use crate::observation::snapshot::{AxNode, AxSnapshot};
 use crate::paths::Paths;
 use crate::platform::{
-    AppId, Capture, Frame, Input, InputEvent, Observation, PeerIdentity, PermissionStatus,
-    Permissions, PlatformError, ProcessAndWindows, SecurityAndInstallation, Snapshot,
+    AppClassification, AppEntry, AppId, AppLabel, AxError, Capture, CaptureRequest, Frame, Input,
+    InputEvent, NodeAttrs, NodeRef, Observation, ObservationProvider, PeerIdentity,
+    PermissionStatus, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
+    SecurityAndInstallation, Snapshot, SupplementalWindow, WindowBounds,
 };
 
 /// Hold deterministic answers for every platform trait.
@@ -59,6 +62,92 @@ impl Permissions for TestPlatform {
 impl ProcessAndWindows for TestPlatform {
     fn running_apps(&self) -> Result<Vec<AppId>, PlatformError> {
         Ok(vec![AppId::new("com.example.app")])
+    }
+
+    fn list_apps(&self, _running_only: bool) -> Result<Vec<AppEntry>, PlatformError> {
+        Ok(vec![AppEntry::new("Example", "com.example.app", 42)])
+    }
+
+    fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError> {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: 42,
+            layer: 0,
+            bounds: WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    }
+
+    fn supplemental_windows(
+        &self,
+        _pid: i32,
+        _timeout_seconds: f32,
+    ) -> Result<Vec<SupplementalWindow>, PlatformError> {
+        Ok(Vec::new())
+    }
+
+    fn app_label(&self, pid: i32) -> Option<AppLabel> {
+        (pid == 42).then(|| AppLabel {
+            bundle_id: Some("com.example.app".to_owned()),
+            name: Some("Example".to_owned()),
+        })
+    }
+
+    fn launch_app(&self, _app: &str, _timeout: Duration) -> Result<Option<i32>, PlatformError> {
+        Ok(Some(42))
+    }
+
+    fn frontmost_pid(&self) -> Option<i32> {
+        Some(42)
+    }
+
+    fn activate_application(
+        &self,
+        _pid: i32,
+        _window_id: Option<u32>,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+}
+
+impl ObservationProvider for TestPlatform {
+    fn read_node_attrs(&self, _node: &NodeRef) -> Result<NodeAttrs, AxError> {
+        Ok(NodeAttrs::default())
+    }
+
+    fn set_messaging_timeout(&self, _seconds: f32) {}
+
+    fn classify_app(&self, _pid: i32) -> AppClassification {
+        AppClassification::default()
+    }
+
+    fn prime_chromium_ax(&self, _pid: i32) {}
+
+    fn acquire_monitor(&self, _pid: i32) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn capture_snapshot(&self, request: &CaptureRequest) -> Result<AxSnapshot, PlatformError> {
+        Ok(AxSnapshot {
+            pid: request.pid,
+            app: "com.example.app".to_owned(),
+            node_count: 1,
+            nodes: vec![AxNode {
+                index: 1,
+                depth: 0,
+                description: "Example window".to_owned(),
+            }],
+            ..AxSnapshot::default()
+        })
+    }
+
+    fn readback_capture(&self, _pid: i32, _window_id: Option<u32>) -> Result<(), PlatformError> {
+        Ok(())
     }
 }
 

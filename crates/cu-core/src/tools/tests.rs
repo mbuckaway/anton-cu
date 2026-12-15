@@ -1,0 +1,1456 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! Unit tests for the frozen tool catalog, alias map, dispatch and pseudo-tools.
+
+use std::cell::Cell;
+use std::collections::BTreeSet;
+use std::io;
+
+use serde_json::{Map, Value, json};
+
+use super::{alias, all_schemas, control_panel, registry, schema_for};
+use crate::platform::{AppEntry, MockProcessAndWindows, PlatformError};
+
+fn tool_schemas_artifact() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../artifacts/tool-schemas.json"
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn protocol_artifact() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../artifacts/kimicu-uds-protocol.json"
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn strip_descriptions(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            object.remove("description");
+            for child in object.values_mut() {
+                strip_descriptions(child);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                strip_descriptions(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn schema_pair(name: &str) -> Result<(Value, Value), Box<dyn std::error::Error>> {
+    let artifact = tool_schemas_artifact()?;
+    let entries = artifact["schemas"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("schemas"))?;
+    let entry = entries
+        .iter()
+        .find(|entry| entry["name"].as_str() == Some(name))
+        .ok_or_else(|| io::Error::other(format!("missing artifact schema {name}")))?;
+    let mut expected = entry["inputSchema"].clone();
+    strip_descriptions(&mut expected);
+    let actual = schema_for(name)
+        .ok_or_else(|| io::Error::other(format!("missing generated schema {name}")))?;
+    Ok((actual, expected))
+}
+
+fn schema_fixture(name: &str) -> Result<(Value, bool), Box<dyn std::error::Error>> {
+    let file_name = name.replace('_', "-");
+    let path = format!(
+        "{}/../../fixtures/kimicu-0.7.10/tools/{file_name}-schema.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(path)?;
+    let fixture: Value = serde_json::from_str(&text)?;
+    let mut input = fixture["inputSchema"].clone();
+    strip_descriptions(&mut input);
+    let matches = fixture["hello_tools_list_schema_sha256_matches"]
+        .as_bool()
+        .ok_or_else(|| io::Error::other("hello_tools_list_schema_sha256_matches"))?;
+    Ok((input, matches))
+}
+
+fn string_array(value: &Value, what: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let items = value
+        .as_array()
+        .ok_or_else(|| io::Error::other(format!("{what} is not an array")))?;
+    let mut names = Vec::new();
+    for item in items {
+        let text = item
+            .as_str()
+            .ok_or_else(|| io::Error::other(format!("{what} item is not a string")))?;
+        names.push(text.to_owned());
+    }
+    Ok(names)
+}
+
+fn differing_positions(left: &[String], right: &[String]) -> Vec<usize> {
+    left.iter()
+        .zip(right.iter())
+        .enumerate()
+        .filter(|(_, (a, b))| a != b)
+        .map(|(index, _)| index)
+        .collect()
+}
+
+fn alias_map_value() -> Value {
+    let mut map = Map::new();
+    for (canonical, aliases) in alias::ALIASES {
+        let values: Vec<Value> = aliases.iter().map(|alias| json!(alias)).collect();
+        map.insert((*canonical).to_owned(), Value::Array(values));
+    }
+    Value::Object(map)
+}
+
+fn alias_keys_in_schemas() -> Vec<String> {
+    let mut alias_names = BTreeSet::new();
+    for (_, aliases) in alias::ALIASES {
+        for alias in *aliases {
+            alias_names.insert((*alias).to_owned());
+        }
+    }
+    let mut found = BTreeSet::new();
+    for (_, schema) in all_schemas() {
+        collect_matching_keys(&schema, &alias_names, &mut found);
+    }
+    found.into_iter().collect()
+}
+
+fn collect_matching_keys(value: &Value, wanted: &BTreeSet<String>, found: &mut BTreeSet<String>) {
+    match value {
+        Value::Object(object) => {
+            for (key, child) in object {
+                if wanted.contains(key) {
+                    found.insert(key.clone());
+                }
+                collect_matching_keys(child, wanted, found);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_matching_keys(item, wanted, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn native_intersection() -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let artifact = tool_schemas_artifact()?;
+    let native = artifact["native"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("native"))?;
+    let mut intersection: Option<BTreeSet<String>> = None;
+    for value in native.values() {
+        let keys: BTreeSet<String> = string_array(value, "native entry")?.into_iter().collect();
+        intersection = Some(match intersection {
+            None => keys,
+            Some(current) => current.intersection(&keys).cloned().collect(),
+        });
+    }
+    let mut keys: Vec<String> = intersection
+        .ok_or_else(|| io::Error::other("no native entries"))?
+        .into_iter()
+        .collect();
+    keys.sort();
+    Ok(keys)
+}
+
+fn native_contains_generic_keys() -> Result<bool, Box<dyn std::error::Error>> {
+    let artifact = tool_schemas_artifact()?;
+    let native = artifact["native"]
+        .as_object()
+        .ok_or_else(|| io::Error::other("native"))?;
+    let mut present = true;
+    for value in native.values() {
+        let keys = string_array(value, "native entry")?;
+        for generic in alias::GENERIC_KEYS {
+            present = present && keys.iter().any(|key| key == generic);
+        }
+    }
+    Ok(present)
+}
+
+fn unknown_tool_error(name: &str) -> Result<registry::UnknownTool, Box<dyn std::error::Error>> {
+    match registry::resolve(name) {
+        Err(error) => Ok(error),
+        Ok(_) => Err(io::Error::other(format!("{name} resolved unexpectedly")).into()),
+    }
+}
+
+fn all_alias_args() -> Map<String, Value> {
+    let mut map = Map::new();
+    for (_, aliases) in alias::ALIASES {
+        for alias in *aliases {
+            map.insert((*alias).to_owned(), json!(alias));
+        }
+    }
+    map
+}
+
+fn normalized_aliases_expected() -> Map<String, Value> {
+    let mut expected = Map::new();
+    for (canonical, aliases) in alias::ALIASES {
+        if let Some(first) = aliases.first() {
+            expected.insert((*canonical).to_owned(), json!(first));
+        }
+    }
+    expected
+}
+
+fn boolean_args(
+    running_only: Option<Value>,
+    include_usage: Option<Value>,
+    sort_by_usage: Option<Value>,
+) -> Map<String, Value> {
+    let mut map = Map::new();
+    if let Some(value) = running_only {
+        map.insert("running_only".to_owned(), value);
+    }
+    if let Some(value) = include_usage {
+        map.insert("include_usage".to_owned(), value);
+    }
+    if let Some(value) = sort_by_usage {
+        map.insert("sort_by_usage".to_owned(), value);
+    }
+    map
+}
+
+mod schema {
+    use super::*;
+
+    #[test]
+    fn sch01_list_apps() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("list_apps")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch02_list_windows() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("list_windows")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch03_get_window() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("get_window")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch04_launch_app() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("launch_app")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch05_get_app_state() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("get_app_state")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch06_get_window_state() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("get_window_state")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch07_activate_window() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("activate_window")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch08_click() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("click")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch09_type_text() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("type_text")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch10_press_key() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("press_key")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch11_scroll() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("scroll")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch12_set_value() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("set_value")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch13_perform_secondary_action() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("perform_secondary_action")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch14_select_text() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("select_text")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch15_drag() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("drag")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch16_paste() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("paste")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch17_drag_paths() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("drag_paths")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch18_debug_tap() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("debug_tap")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sch21_alias_map() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let artifact = tool_schemas_artifact()?;
+
+        // Act
+        let actual = alias_map_value();
+
+        // Assert
+        assert_eq!(actual, artifact["aliases"]);
+        assert_eq!(alias_keys_in_schemas(), Vec::<String>::new());
+        Ok(())
+    }
+
+    #[test]
+    fn sch22_generic_key_set() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let actual: Vec<String> = alias::GENERIC_KEYS
+            .iter()
+            .map(|key| (*key).to_owned())
+            .collect();
+
+        // Act
+        let expected = native_intersection()?;
+
+        // Assert
+        assert_eq!(actual, expected);
+        assert!(native_contains_generic_keys()?);
+        Ok(())
+    }
+
+    #[test]
+    fn sch24_tag_vs_catalog_order() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let artifact = protocol_artifact()?;
+        let expected_tag = string_array(&artifact["methodsInEnumOrder"], "methods")?;
+        let expected_catalog = string_array(&artifact["tools"], "tools")?;
+        let tag_order: Vec<String> = registry::TAG_ORDER
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+        let catalog_order: Vec<String> = registry::CATALOG_ORDER
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+        let differing = differing_positions(&tag_order, &catalog_order);
+        let called = Cell::new(None);
+
+        // Act
+        let tag = registry::dispatch("paste", |dispatched| called.set(Some(dispatched)))?;
+
+        // Assert
+        assert_eq!(
+            (
+                tag_order,
+                catalog_order,
+                differing,
+                tag,
+                called.get(),
+                tag.index(),
+                registry::CATALOG_ORDER
+                    .iter()
+                    .position(|name| *name == "paste")
+            ),
+            (
+                expected_tag,
+                expected_catalog,
+                vec![9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20],
+                registry::ToolTag::Paste,
+                Some(registry::ToolTag::Paste),
+                15,
+                Some(9)
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn sch25_unknown_tool_sentinel() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let name = "bogus";
+        let error = unknown_tool_error(name)?;
+        let dispatched = registry::dispatch(name, |_| ());
+
+        // Act / Assert
+        assert_eq!(
+            (
+                registry::UNKNOWN_TOOL_SENTINEL,
+                registry::UNKNOWN_TOOL_SENTINEL as usize,
+                registry::ToolTag::ALL.len(),
+                registry::ToolTag::from_index(registry::UNKNOWN_TOOL_SENTINEL),
+                error.name(),
+                error.to_string(),
+                dispatched
+            ),
+            (
+                0x15,
+                21,
+                21,
+                None,
+                "bogus",
+                "unknown tool: bogus".to_owned(),
+                Err(registry::UnknownTool::new("bogus"))
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn sch26_subscribe_system_state_schema() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("subscribe_system_state")?;
+        let (fixture, fixture_matches) = schema_fixture("subscribe_system_state")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        assert_eq!(actual, fixture);
+        assert!(
+            fixture_matches,
+            "the fixture schema hash matches the hello list"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn sch27_get_system_state_schema() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("get_system_state")?;
+        let (fixture, fixture_matches) = schema_fixture("get_system_state")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        assert_eq!(actual, fixture);
+        assert!(
+            fixture_matches,
+            "the fixture schema hash matches the hello list"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn sch28_unsubscribe_system_state_schema() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let (actual, expected) = schema_pair("unsubscribe_system_state")?;
+        let (fixture, fixture_matches) = schema_fixture("unsubscribe_system_state")?;
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        assert_eq!(actual, fixture);
+        assert!(
+            fixture_matches,
+            "the fixture schema hash matches the hello list"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_alias_normalise_maps_all_aliases_and_removes_them() {
+        // Arrange
+        let mut args = all_alias_args();
+
+        // Act
+        alias::normalise(&mut args);
+
+        // Assert
+        assert_eq!(args, normalized_aliases_expected());
+    }
+
+    #[test]
+    fn test_alias_normalise_keeps_the_canonical_value_when_both_exist() {
+        // Arrange
+        let mut args = Map::new();
+        args.insert("window_id".to_owned(), json!("canonical"));
+        args.insert("windowId".to_owned(), json!("alias"));
+        args.insert("id".to_owned(), json!("other"));
+
+        // Act
+        alias::normalise(&mut args);
+
+        // Assert
+        assert_eq!(
+            args,
+            Map::from_iter([("window_id".to_owned(), json!("canonical"))])
+        );
+    }
+
+    #[test]
+    fn test_alias_normalise_leaves_unknown_keys_untouched() {
+        // Arrange
+        let mut args = Map::new();
+        args.insert("window".to_owned(), json!("untouched"));
+        args.insert("other".to_owned(), json!(7));
+
+        // Act
+        alias::normalise(&mut args);
+
+        // Assert
+        assert_eq!(
+            args,
+            Map::from_iter([
+                ("window".to_owned(), json!("untouched")),
+                ("other".to_owned(), json!(7)),
+            ])
+        );
+    }
+
+    #[test]
+    fn test_registry_tool_tag_names_follow_tag_order() {
+        // Arrange
+        let names: Vec<&str> = registry::ToolTag::ALL
+            .iter()
+            .map(|tag| tag.name())
+            .collect();
+        let roundtrip: Vec<Option<registry::ToolTag>> = registry::ToolTag::ALL
+            .iter()
+            .map(|tag| registry::ToolTag::from_index(tag.index()))
+            .collect();
+        let expected_roundtrip: Vec<Option<registry::ToolTag>> = registry::ToolTag::ALL
+            .iter()
+            .map(|tag| Some(*tag))
+            .collect();
+
+        // Act / Assert
+        assert_eq!(names, registry::TAG_ORDER.to_vec());
+        assert_eq!(roundtrip, expected_roundtrip);
+    }
+
+    #[test]
+    fn test_catalog_schema_for_unknown_tool_returns_none() {
+        // Act
+        let result = schema_for("control_panel.open");
+
+        // Assert
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn test_catalog_all_schemas_covers_every_tool_once() {
+        // Act
+        let names: Vec<&str> = all_schemas().into_iter().map(|(name, _)| name).collect();
+
+        // Assert
+        assert_eq!(names, registry::TAG_ORDER.to_vec());
+    }
+}
+
+mod res {
+    use super::*;
+
+    #[test]
+    fn res03_list_envelopes() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let entry = AppEntry::new("Ada", "com.example.ada", 42);
+        let app_success =
+            serde_json::to_value(super::super::list_apps::Result::success(vec![entry]))?;
+        let app_failure = serde_json::to_value(super::super::list_apps::Result::failure(
+            "bad args: running_only must be a boolean",
+        ))?;
+        let windows_success =
+            serde_json::to_value(super::super::list_windows::Result::success(Vec::new()))?;
+        let windows_failure = serde_json::to_value(super::super::list_windows::Result::failure(
+            "empty app filter",
+        ))?;
+
+        // Act / Assert
+        assert_eq!(
+            (app_success, app_failure, windows_success, windows_failure),
+            (
+                json!({
+                    "ok": true,
+                    "apps": [{
+                        "name": "Ada",
+                        "bundle_id": "com.example.ada",
+                        "pid": 42,
+                        "is_running": true,
+                    }],
+                }),
+                json!({
+                    "ok": false,
+                    "apps": [],
+                    "error": "bad args: running_only must be a boolean",
+                }),
+                json!({
+                    "ok": true,
+                    "windows": [],
+                    "error": null,
+                }),
+                json!({
+                    "ok": false,
+                    "windows": [],
+                    "error": "empty app filter",
+                })
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_run_success_returns_the_success_envelope()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let entry = AppEntry::new("Ada", "com.example.ada", 42);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(false))
+            .times(1)
+            .returning(move |_| Ok(vec![entry.clone()]));
+        let args = super::super::list_apps::Args::default();
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [{
+                    "name": "Ada",
+                    "bundle_id": "com.example.ada",
+                    "pid": 42,
+                    "is_running": true,
+                }],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_run_platform_error_returns_the_failure_envelope()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(true))
+            .times(1)
+            .returning(|_| Err(PlatformError::Unavailable));
+        let args = super::super::list_apps::Args {
+            running_only: true,
+            include_usage: false,
+            sort_by_usage: false,
+        };
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": false,
+                "apps": [],
+                "error": "platform service unavailable",
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_args_from_arguments_defaults_all_flags_false()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::new();
+
+        // Act
+        let args =
+            super::super::list_apps::Args::from_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(args, super::super::list_apps::Args::default());
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_args_from_arguments_accepts_true_flags()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = boolean_args(Some(json!(true)), Some(json!(true)), Some(json!(true)));
+
+        // Act
+        let args =
+            super::super::list_apps::Args::from_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(
+            args,
+            super::super::list_apps::Args {
+                running_only: true,
+                include_usage: true,
+                sort_by_usage: true,
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_args_from_arguments_rejects_non_boolean_running_only() {
+        // Arrange
+        let arguments = boolean_args(Some(json!("yes")), None, None);
+
+        // Act
+        let result = super::super::list_apps::Args::from_arguments(&arguments);
+
+        // Assert
+        assert_eq!(result, Err(super::super::list_apps::ArgsError::RunningOnly));
+    }
+
+    #[test]
+    fn test_list_apps_args_from_arguments_rejects_non_boolean_include_usage() {
+        // Arrange
+        let arguments = boolean_args(None, Some(json!(1)), None);
+
+        // Act
+        let result = super::super::list_apps::Args::from_arguments(&arguments);
+
+        // Assert
+        assert_eq!(
+            result,
+            Err(super::super::list_apps::ArgsError::IncludeUsage)
+        );
+    }
+
+    #[test]
+    fn test_list_apps_args_from_arguments_rejects_non_boolean_sort_by_usage() {
+        // Arrange
+        let arguments = boolean_args(None, None, Some(json!(null)));
+
+        // Act
+        let result = super::super::list_apps::Args::from_arguments(&arguments);
+
+        // Assert
+        assert_eq!(result, Err(super::super::list_apps::ArgsError::SortByUsage));
+    }
+
+    #[test]
+    fn test_list_apps_args_deserialize_defaults_to_false() -> Result<(), Box<dyn std::error::Error>>
+    {
+        // Act
+        let args: super::super::list_apps::Args = serde_json::from_value(json!({}))?;
+
+        // Assert
+        assert_eq!(args, super::super::list_apps::Args::default());
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_windows_args_deserialize_keeps_optional_fields()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::list_windows::Args =
+            serde_json::from_value(json!({"app": "Ada", "pid": 42}))?;
+
+        // Assert
+        assert_eq!(
+            args,
+            super::super::list_windows::Args {
+                app: Some("Ada".to_owned()),
+                pid: Some(42),
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_launch_app_args_defaults_wait_and_timeout() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::launch_app::Args = serde_json::from_value(json!({"app": "Ada"}))?;
+
+        // Assert
+        assert_eq!(
+            (args.app.as_str(), args.wait_for_window, args.timeout_ms),
+            ("Ada", false, 5000)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_get_app_state_args_defaults_mode_view_delivery_and_limit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::get_app_state::Args = serde_json::from_value(json!({}))?;
+
+        // Assert
+        assert_eq!(
+            (
+                args.mode,
+                args.view,
+                args.node_delivery,
+                args.limit,
+                args.offset
+            ),
+            (
+                super::super::get_app_state::Mode::Ax,
+                super::super::get_app_state::View::Compact,
+                super::super::get_app_state::NodeDelivery::Full,
+                120,
+                None
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_get_app_state_args_deserializes_enums_and_rect()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::get_app_state::Args = serde_json::from_value(json!({
+            "mode": "image",
+            "view": "interactive",
+            "node_delivery": "incremental",
+            "screenshot_detail": "high",
+            "additional_window_ids": [3, 4],
+            "rect": {"x": 1.0, "y": 2.0, "width": 3.0, "height": 4.0},
+            "offset": 5,
+            "limit": 6,
+            "snapshot_id": "snap",
+            "ax_filter": "Ada",
+            "disable_diff": true,
+            "window_id": 7,
+            "app": "com.example.ada",
+            "pid": 42,
+        }))?;
+
+        // Assert
+        assert_eq!(
+            (
+                args.mode,
+                args.view,
+                args.node_delivery,
+                args.screenshot_detail,
+                args.additional_window_ids,
+                args.rect,
+                args.offset,
+            ),
+            (
+                super::super::get_app_state::Mode::Image,
+                super::super::get_app_state::View::Interactive,
+                super::super::get_app_state::NodeDelivery::Incremental,
+                Some(super::super::get_app_state::ScreenshotDetail::High),
+                Some(vec![3, 4]),
+                Some(super::super::get_app_state::Rect {
+                    x: 1.0,
+                    y: 2.0,
+                    width: 3.0,
+                    height: 4.0,
+                }),
+                Some(5),
+            )
+        );
+        assert_eq!(
+            (
+                args.limit,
+                args.snapshot_id.as_deref(),
+                args.ax_filter.as_deref(),
+                args.disable_diff,
+                args.window_id,
+                args.app.as_deref(),
+                args.pid,
+            ),
+            (
+                6,
+                Some("snap"),
+                Some("Ada"),
+                Some(true),
+                Some(7),
+                Some("com.example.ada"),
+                Some(42),
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_get_window_state_guard_rejects_only_screenshot_false_and_text_not_true() {
+        // Arrange
+        let cases = [
+            (None, None, false),
+            (None, Some(true), false),
+            (None, Some(false), false),
+            (Some(false), None, true),
+            (Some(false), Some(false), true),
+            (Some(false), Some(true), false),
+            (Some(true), None, false),
+            (Some(true), Some(false), false),
+            (Some(true), Some(true), false),
+        ];
+
+        // Act
+        let actual: Vec<bool> = cases
+            .iter()
+            .map(|(screenshot, text, _)| {
+                super::super::get_window_state::Args {
+                    include_screenshot: *screenshot,
+                    include_text: *text,
+                    ..Default::default()
+                }
+                .rejects()
+            })
+            .collect();
+        let expected: Vec<bool> = cases.iter().map(|(_, _, reject)| *reject).collect();
+
+        // Assert
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_get_window_state_args_deserializes_shared_types()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::get_window_state::Args = serde_json::from_value(json!({
+            "app": "com.example.ada",
+            "pid": 42,
+            "window_id": 7,
+            "include_screenshot": false,
+            "include_text": true,
+            "rect": {"x": 1.0, "y": 2.0, "width": 3.0, "height": 4.0},
+            "screenshot_detail": "standard",
+        }))?;
+
+        // Assert
+        assert_eq!(
+            (
+                args.app.as_deref(),
+                args.pid,
+                args.window_id,
+                args.include_screenshot,
+                args.include_text,
+                args.rect,
+                args.screenshot_detail
+            ),
+            (
+                Some("com.example.ada"),
+                Some(42),
+                Some(7),
+                Some(false),
+                Some(true),
+                Some(super::super::get_window_state::Rect {
+                    x: 1.0,
+                    y: 2.0,
+                    width: 3.0,
+                    height: 4.0,
+                }),
+                Some(super::super::get_window_state::ScreenshotDetail::Standard)
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_get_window_args_requires_window_id() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::get_window::Args =
+            serde_json::from_value(json!({"app": "Ada", "window_id": 9}))?;
+
+        // Assert
+        assert_eq!(
+            (args.app.as_deref(), args.pid, args.window_id),
+            (Some("Ada"), None, 9)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_activate_window_args_defaults_all_absent() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::activate_window::Args = serde_json::from_value(json!({}))?;
+
+        // Assert
+        assert_eq!(args, super::super::activate_window::Args::default());
+        Ok(())
+    }
+
+    #[test]
+    fn test_click_args_defaults_hold_ms_and_keeps_optionals()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::click::Args = serde_json::from_value(json!({}))?;
+
+        // Assert
+        assert_eq!(
+            (args.hold_ms, args.count, args.x, args.button, args.channel),
+            (40, None, None, None, None)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_click_args_deserializes_enums_and_numbers() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::click::Args = serde_json::from_value(json!({
+            "x": 1.5,
+            "y": 2.5,
+            "index": 3,
+            "app": "Ada",
+            "pid": 4,
+            "window_id": 5,
+            "count": 2,
+            "button": "right",
+            "mouse_button": "middle",
+            "channel": "skylight",
+            "hold_ms": 10,
+            "hover_ms": 20,
+            "screenshot_id": "shot",
+            "snapshot_id": "snap",
+            "verify_after": true,
+            "allow_foreground_fallback": false,
+        }))?;
+
+        // Assert
+        assert_eq!(
+            (
+                args.x,
+                args.y,
+                args.index,
+                args.count,
+                args.button,
+                args.mouse_button,
+                args.channel,
+                args.hold_ms,
+                args.hover_ms,
+                args.verify_after,
+                args.allow_foreground_fallback
+            ),
+            (
+                Some(1.5),
+                Some(2.5),
+                Some(3),
+                Some(2),
+                Some(super::super::click::Button::Right),
+                Some(super::super::click::Button::Middle),
+                Some(super::super::click::Channel::Skylight),
+                10,
+                Some(20),
+                Some(true),
+                Some(false)
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_type_text_args_deserializes_required_text() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::type_text::Args = serde_json::from_value(json!({"text": "hello"}))?;
+
+        // Assert
+        assert_eq!(
+            (
+                args.text.as_str(),
+                args.index,
+                args.submit,
+                args.clear,
+                args.activate
+            ),
+            ("hello", None, None, None, None)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_press_key_args_deserializes_required_keys() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::press_key::Args = serde_json::from_value(json!({"keys": "cmd+a"}))?;
+
+        // Assert
+        assert_eq!((args.keys.as_str(), args.activate), ("cmd+a", None));
+        Ok(())
+    }
+
+    #[test]
+    fn test_scroll_args_deserializes_direction_signs() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::scroll::Args =
+            serde_json::from_value(json!({"page": 1, "dy": 3, "dx": 2}))?;
+
+        // Assert
+        assert_eq!((args.page, args.dy, args.dx), (Some(1), Some(3), Some(2)));
+        Ok(())
+    }
+
+    #[test]
+    fn test_set_value_args_deserializes_required_fields() -> Result<(), Box<dyn std::error::Error>>
+    {
+        // Act
+        let args: super::super::set_value::Args =
+            serde_json::from_value(json!({"index": 3, "value": "42"}))?;
+
+        // Assert
+        assert_eq!(
+            (args.index, args.value.as_str(), args.autosubmit),
+            (3, "42", None)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_secondary_action_args_default_action_is_show_menu()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::secondary_action::Args =
+            serde_json::from_value(json!({"index": 3}))?;
+
+        // Assert
+        assert_eq!((args.index, args.action.as_str()), (3, "AXShowMenu"));
+        Ok(())
+    }
+
+    #[test]
+    fn test_select_text_args_default_selection_is_text() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::select_text::Args = serde_json::from_value(json!({"index": 3}))?;
+
+        // Assert
+        assert_eq!(
+            (args.index, args.selection, args.start, args.length),
+            (3, super::super::select_text::Selection::Text, None, None)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_drag_args_deserializes_required_corners() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::drag::Args = serde_json::from_value(json!({
+            "from_x": 1.0,
+            "from_y": 2.0,
+            "to_x": 3.0,
+            "to_y": 4.0,
+        }))?;
+
+        // Assert
+        assert_eq!(
+            (args.from_x, args.from_y, args.to_x, args.to_y),
+            (1.0, 2.0, 3.0, 4.0)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_paste_args_default_format_is_text() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::paste::Args = serde_json::from_value(json!({"text": "hi"}))?;
+
+        // Assert
+        assert_eq!(
+            (args.text.as_str(), args.format),
+            ("hi", super::super::paste::Format::Text)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_drag_paths_args_deserializes_points_and_options()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::drag_paths::Args = serde_json::from_value(json!({
+            "paths": [{
+                "points": [[1.0, 2.0], [3.0, 4.0]],
+                "steps": 2,
+                "hold_ms": 10,
+                "step_ms": 5,
+            }],
+            "abort_if_cursor_in_window": false,
+        }))?;
+
+        // Assert
+        assert_eq!(
+            (
+                args.paths.len(),
+                args.paths.first().map(|path| path.points.len()),
+                args.paths.first().and_then(|path| path.steps),
+                args.abort_if_cursor_in_window
+            ),
+            (1, Some(2), Some(2), Some(false))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_debug_tap_args_default_seconds_is_30() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let args: super::super::debug_tap::Args = serde_json::from_value(json!({}))?;
+
+        // Assert
+        assert_eq!((args.seconds, args.app, args.pid), (30.0, None, None));
+        Ok(())
+    }
+
+    #[test]
+    fn test_system_state_args_deserialize_their_fields() -> Result<(), Box<dyn std::error::Error>> {
+        // Act
+        let subscribe: super::super::system_state::SubscribeArgs =
+            serde_json::from_value(json!({"app": "Ada", "pid": 7}))?;
+        let get: super::super::system_state::GetArgs =
+            serde_json::from_value(json!({"subscription_id": "sub-1"}))?;
+        let unsubscribe: super::super::system_state::UnsubscribeArgs =
+            serde_json::from_value(json!({"subscription_id": "sub-1"}))?;
+
+        // Assert
+        assert_eq!(
+            (
+                subscribe.app.as_deref(),
+                subscribe.pid,
+                get.subscription_id.as_str(),
+                unsubscribe.subscription_id.as_str()
+            ),
+            (Some("Ada"), Some(7), "sub-1", "sub-1")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_tool_tag_from_index_rejects_the_sentinel() {
+        // Act
+        let result = registry::ToolTag::from_index(registry::UNKNOWN_TOOL_SENTINEL);
+
+        // Assert
+        assert_eq!(result, None);
+    }
+}
+
+mod control_panel_tests {
+    use super::*;
+
+    #[test]
+    fn test_control_panel_open_matches_the_18_byte_literal() {
+        // Arrange
+        let literal = b"control_panel.open";
+
+        // Act
+        let length = control_panel::OPEN_LITERAL.len();
+
+        // Assert
+        assert_eq!(length, 18);
+        assert_eq!(control_panel::OPEN_LITERAL.as_slice(), literal.as_slice());
+        assert_eq!(control_panel::OPEN, "control_panel.open");
+        assert!(control_panel::is_open(literal));
+        assert_eq!(control_panel::open(literal), Some(control_panel::OK_REPLY));
+        assert!(!control_panel::is_open(
+            control_panel::OPEN_BU_LITERAL.as_slice()
+        ));
+        assert_eq!(
+            control_panel::open(control_panel::OPEN_BU_LITERAL.as_slice()),
+            None
+        );
+    }
+
+    #[test]
+    fn test_control_panel_open_bu_matches_the_21_byte_literal() {
+        // Arrange
+        let literal = b"control_panel.open_bu";
+
+        // Act
+        let length = control_panel::OPEN_BU_LITERAL.len();
+
+        // Assert
+        assert_eq!(length, 21);
+        assert_eq!(
+            control_panel::OPEN_BU_LITERAL.as_slice(),
+            literal.as_slice()
+        );
+        assert_eq!(control_panel::OPEN_BU, "control_panel.open_bu");
+        assert!(control_panel::is_open_bu(literal));
+        assert_eq!(
+            control_panel::open_bu(literal),
+            Some(control_panel::OK_REPLY)
+        );
+        assert!(!control_panel::is_open_bu(
+            control_panel::OPEN_LITERAL.as_slice()
+        ));
+        assert_eq!(
+            control_panel::open_bu(control_panel::OPEN_LITERAL.as_slice()),
+            None
+        );
+    }
+
+    #[test]
+    fn test_control_panel_ok_reply_is_the_json_ok_object() -> Result<(), Box<dyn std::error::Error>>
+    {
+        // Act
+        let value: Value = serde_json::from_slice(control_panel::OK_REPLY)?;
+
+        // Assert
+        assert_eq!(value, json!({"ok": true}));
+        Ok(())
+    }
+}
+
+mod resolve_tests {
+    use crate::platform::{AppEntry, MockProcessAndWindows};
+    use crate::tools::resolve::resolve_pid;
+
+    #[test]
+    fn test_resolve_pid_absent_app_and_pid_returns_frontmost() {
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_frontmost_pid().times(1).returning(|| Some(9));
+        apps.expect_list_apps().times(0);
+
+        let resolved = resolve_pid(&apps, None, None, false);
+
+        assert_eq!(resolved, Ok(Some(9)));
+    }
+
+    #[test]
+    fn test_resolve_pid_empty_app_returns_frontmost() {
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_frontmost_pid().times(1).returning(|| Some(11));
+        apps.expect_list_apps().times(0);
+
+        let resolved = resolve_pid(&apps, None, Some(""), true);
+
+        assert_eq!(resolved, Ok(Some(11)));
+    }
+
+    #[test]
+    fn test_resolve_pid_explicit_pid_wins_without_listing() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps().times(0);
+        apps.expect_frontmost_pid().times(0);
+
+        let resolved = resolve_pid(&apps, Some(42), Some("Ada"), true)?;
+
+        assert_eq!(resolved, Some(42));
+        Ok(())
+    }
+
+    #[test]
+    fn test_resolve_pid_bundle_match_wins_over_name_match() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(true))
+            .times(1)
+            .returning(|_| {
+                Ok(vec![
+                    AppEntry::new("Ada", "com.example.other", 11),
+                    AppEntry::new("Other", "com.example.ada", 42),
+                ])
+            });
+
+        let resolved = resolve_pid(&apps, None, Some("com.example.ada"), false)?;
+
+        assert_eq!(resolved, Some(42));
+        Ok(())
+    }
+}

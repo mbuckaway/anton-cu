@@ -55,8 +55,12 @@ advertises **21 tools** and 14 capabilities. Captures are pinned under
 hashes). **RE1 (walking skeleton)** is **DONE** and merged to `main` via PR #14 with `Gate success`
 green; the topic branch was deleted. `RT16A` (oracle re-pin and 21-tool contract) and `RT17A` (the
 three system-state subscription tools) are recorded in
-[`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md). Next is **RE2 — Observation plane**, starting with
-`RT17A`. See [`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md).
+[`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md). **RE2 — Observation plane** is **DONE** and merged via
+PR #15 (squash; `topic/re2-observation-plane` branch deleted): the frozen 21-tool catalog, the AX
+observation store/renderer/paging contracts and the system-state subscription tools landed with
+committed fixtures and default-run tests; the Phase-2 conformance record is
+[`docs/spikes/17-observation-plane.md`](docs/spikes/17-observation-plane.md). **Next epic: RE3 —
+Screenshots and attachments** (Not started). See [`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md).
 
 ## Documents
 
@@ -122,7 +126,7 @@ docs/        Anton-CU design, original-system analysis, REA findings, runbooks
 mockups/     React + TypeScript UI mockups and review screenshots
 telemetry/   telemetry finding — summary, protocol, sender evidence
 artifacts/   protocol schema, tool schema, key-function address map
-fixtures/    pinned KimiCU 0.7.10 captures (`uds/`, `manifest.json`)
+fixtures/    pinned KimiCU 0.7.10 captures (`manifest.json`; subdirs `ax/`, `tools/`, `uds/`, `input/`, `mcp/`, `recording/`, `update/`)
 scripts/     env, decompile, mockup-capture, doc-gate and Safari-automation helpers
 ```
 

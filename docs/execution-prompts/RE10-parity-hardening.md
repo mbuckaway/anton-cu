@@ -58,8 +58,8 @@ record). One writer per compile unit at a time.
 10. `docs/runbooks/release-signing.md`, `docs/runbooks/local-development.md`,
     `docs/runbooks/permissions-and-tcc.md`, `docs/runbooks/protocol-compatibility.md`.
 11. `docs/spikes/00-README.md` — the probe numbering and status vocabulary. The Phase-0 evidence
-    records numbered 10–17 under `docs/spikes/` (`RT01`–`RT08`) must exist at entry; if any of the
-    eight is absent, stop with `BLOCKING: Phase 0 / RE1 spike records — records 10–17 are missing`
+    records numbered 10–16 and 18 under `docs/spikes/` (`RT01`–`RT08`) must exist at entry; if any of the
+    eight is absent, stop with `BLOCKING: Phase 0 / RE1 spike records — records 10–16 and 18 are missing`
     before any audit reads a fixture. Read the record for every fixture your audit touches.
 12. `mockups/src/screens/registry.ts`, `mockups/README.md` and the generated
     `docs/ui-control-registry.json` — the frozen UI contract for RT103.
@@ -195,9 +195,10 @@ gate. Do not write code or docs before the plan is recorded.
   body, and update any changed contract (`docs/ARCHITECTURE.md` §1.1, `docs/PARITY.md`,
   `docs/DESIGN.md`, `docs/PROJECTPLAN.md`) in the same PR. An `OPEN` is never closed by silence.
   - **OPEN: which file names do the audit and rehearsal records use (OPEN-1)?** — Options: continue
-    the `NN-<slug>.md` numbering from 18 under `docs/spikes/` (the Phase-0 probes occupy 10–17 and must
-    exist at entry), or one report per task with a task suffix. — Evidence: `docs/spikes/00-README.md`.
-    — Fallback: continue from 18.
+    the `NN-<slug>.md` numbering from 19 under `docs/spikes/` (the Phase-0/RE2 evidence records occupy
+    10–18 and the Phase-0 probes must exist at entry), or one report per task with a task suffix. —
+    Evidence: `docs/spikes/00-README.md`.
+    — Fallback: continue from 19.
   - **Resolved: RD id allocation (OPEN-2).** RD-17 (B-8), RD-18 (B-1) and RD-19 (B-5/D-22) are
     allocated in ascending order; no id was reused.
   - **OPEN: how is `debug_tap` enabled in a release build (OPEN-3)?** — Options: the feature is the

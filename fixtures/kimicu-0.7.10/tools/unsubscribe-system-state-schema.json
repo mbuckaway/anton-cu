@@ -1,0 +1,27 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 shipped catalog in artifacts/tool-schemas.json; inputSchema hash matches fixtures/kimicu-0.7.10/uds/hello-0.7.10.json tools_list.schema_sha256",
+  "tool": "unsubscribe_system_state",
+  "description": "Stop a system state subscription owned by this observation context and connection. The underlying shared observer stops after its last subscriber leaves.",
+  "inputSchema": {
+    "properties": {
+      "subscription_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "subscription_id"
+    ],
+    "type": "object"
+  },
+  "schema_sha256": "4fe69cf87eae267a968847cab7165d8ad47e7e0a2dc37067e0cd94474bc9ebf7",
+  "schema_sha256_algorithm": "sha256(json.dumps(inputSchema, sort_keys=True))",
+  "artifact": {
+    "path": "artifacts/tool-schemas.json",
+    "sha256": "790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685"
+  },
+  "hello_tools_list_schema_sha256": "4fe69cf87eae267a968847cab7165d8ad47e7e0a2dc37067e0cd94474bc9ebf7",
+  "hello_tools_list_schema_sha256_matches": true,
+  "asserts": "exact inputSchema object for unsubscribe_system_state equals the shipped 0.7.10 catalog entry; schema hash 4fe69cf87eae267a968847cab7165d8ad47e7e0a2dc37067e0cd94474bc9ebf7"
+}

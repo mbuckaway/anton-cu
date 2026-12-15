@@ -86,8 +86,11 @@ $ rustup component list --toolchain nightly-2026-11-05 --installed | grep -i llv
 llvm-tools-aarch64-apple-darwin
 ```
 
-There is no `rust-toolchain.toml` in the repository yet (`ls rust-toolchain*` → no file), so the
-active toolchain is the rustup default (`stable`, 1.100.0), not a project pin.
+At probe time (2026-12-11) there was no `rust-toolchain.toml` in the repository (`ls rust-toolchain*`
+→ no file), so the active toolchain was the rustup default (`stable`, 1.100.0). **Updated (2026-12-14):**
+`rust-toolchain.toml` now pins `channel = "1.100.0"` with the `rustfmt` and `clippy` components; the
+dated coverage nightly is pinned in `.github/workflows/ci.yml` (`nightly-2026-12-01`,
+`llvm-tools-preview`), per `docs/CI-AND-RELEASE.md` §2.2.
 
 ## Observed result
 
@@ -95,7 +98,8 @@ active toolchain is the rustup default (`stable`, 1.100.0), not a project pin.
 - **Edition 2024 compiles and runs** on that stable.
 - All five local gate tools are installed and executable: `cargo-nextest 0.9.152`,
   `cargo-llvm-cov 0.9.2`, `cargo-deny 0.22.0`, `cargo-machete 0.10.1`, `cargo-hack 0.6.46`. They are
-  installed per-user under `~/.cargo/bin`; no CI pin exists yet.
+  installed per-user under `~/.cargo/bin`; CI pins these exact versions in `.github/workflows/ci.yml`
+  (see Resolution below).
 - Swift is **6.4.2** with an **arm64** target; the host is Apple Silicon. `xcode-select -p` is
   `/Applications/Xcode.app/Contents/Developer`.
 - The newest **floating** nightly is `1.102.0-nightly (064405c5f 2026-12-02)` — on or after the
@@ -108,10 +112,12 @@ active toolchain is the rustup default (`stable`, 1.100.0), not a project pin.
 
 ## Decision it unblocks
 
-`RE1` can write `rust-toolchain.toml` pinning `channel = "1.100.0"` with `edition = "2024"` in every
-manifest, and can pin the five gate tools to the observed versions (or newer exact releases) in
-`.github/workflows/ci.yml` via `taiki-e/install-action`. It can also state the deployment-target
-rule for Swift: `arm64-apple-macos14.0` explicitly, because the host SDK is 27.2.
+RE1 wrote `rust-toolchain.toml` pinning `channel = "1.100.0"` (with the `rustfmt` and `clippy`
+components), set `edition = "2024"` in the workspace manifests, and pinned the gate tools in
+`.github/workflows/ci.yml` via `taiki-e/install-action` (`cargo-nextest@0.9.152`,
+`cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`, `cargo-machete@0.10.1`, `cargo-hack@0.6.46`). It also
+states the deployment-target rule for Swift: `arm64-apple-macos14.0` explicitly, because the host
+SDK is 27.2.
 
 It does **not** unblock the 90/90 coverage job, which needs a dated nightly ≥ `2026-12-01` with
 `llvm-tools-preview`.
@@ -128,3 +134,9 @@ It does **not** unblock the 90/90 coverage job, which needs a dated nightly ≥ 
 
 This host cannot prove the pin without a toolchain install, which is a provisioning step, not a
 read-only probe.
+
+**Resolution (2026-12-14).** RE1 provisioned the coverage pin: `.github/workflows/ci.yml` installs
+`nightly-2026-12-01 --profile minimal --component llvm-tools-preview` and runs
+`RUSTUP_TOOLCHAIN="nightly-2026-12-01" cargo llvm-cov --branch --locked --workspace --all-targets`;
+`docs/CI-AND-RELEASE.md` §2.2 records the same date (O-1 closed). The probe result above is kept as
+observed on 2026-12-11.

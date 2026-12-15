@@ -25,8 +25,8 @@ sheet; if the two ever disagree, stop and report it — do not pick one silently
   behaviour makes it pass (Green), then refactor, then validate. No code-first.
 - **Writer:** `tdd-rust-writer` for `RT17`, `RT17A` and `RT18`–`RT28`. `shell-code-writer` owns any `.sh`
   script this epic lands (a fixture capture or verification script in `RT28`). `tdd-swift-writer` is
-  engaged only if the sheet §12 `OPEN` assigns the Swift display check to `RT28`; the UI contract adds
-  no observation binding, so this epic owns no `.swift` change by default. PR fixes go to
+  not engaged: sheet §12 disposition (b) records no Swift display binding in RE2 because the UI
+  contract adds no observation binding, so this epic owns no `.swift` change. PR fixes go to
   `pr-fix-rust-writer` (and `pr-fix-swift-writer`). You do not write Rust, Swift or shell yourself.
 - **Coverage:** 90% line **and** 90% branch for Rust, each measured alone, non-zero counts, never
   excluded, lowered or satisfied by a filtered suite. The only exclusion is `src/main.rs`.
@@ -95,9 +95,8 @@ The repository has **no `AGENTS.md` and no `CODE_STRUCTURE.md`**. Do not invent 
 13. Standards: `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md` (`RS-1`–`RS-24`; `RS-9`, `RS-13`,
     `RS-14`, `RS-15`, `RS-16` matter most here), `${HOME}/.agents/standards/CODINGSTANDARDS-SIMPLELANG.md`,
     `${HOME}/.agents/standards/CODINGSTANDARDS-SIMPLECODE.md`,
-    `${HOME}/.agents/standards/CODINGSTANDARDS-COPYRIGHT.md`, and — only if the sheet §12 `OPEN`
-    assigns a Swift display check to `RT28` — `${HOME}/.agents/standards/CODINGSTANDARDS-SWIFT.md`
-    (`SW-1`–`SW-14`).
+    `${HOME}/.agents/standards/CODINGSTANDARDS-COPYRIGHT.md`. `CODINGSTANDARDS-SWIFT.md` (`SW-1`–`SW-14`)
+    is not needed: sheet §12 disposition (b) records no Swift display binding in RE2.
 14. `docs/epic-task-sheets/RE2-observation-plane.md` — this epic's sheet: metadata, the thirteen tasks
     with their five fields, the negative matrix, the gate, the exit criteria, the open questions.
 
@@ -113,8 +112,37 @@ display and a stale-page error surface. This epic adds neither.
 | Document | What it governs | Used for here |
 |---|---|---|
 | `docs/ui/UI-DATA-MAP.md` | service op ↔ shell-state bindings; what the shell stores, what it must never write, and typed error → copy | §1 is the governing text: no route calls an observation op, and neither `tree_text` nor the stale-page failure is shell state or copy |
-| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints, announcements | nothing in this epic binds here; any Swift display check is the sheet §12 `OPEN`, not a deliverable asserted by this prompt |
-| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy, clamping | nothing in this epic binds here for the same reason; the display-check question is the sheet §12 `OPEN` |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints, announcements | nothing in this epic binds here; sheet §12 disposition (b) records no Swift display binding in RE2, so no display is asserted by this prompt |
+| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy, clamping | nothing in this epic binds here for the same reason; the display is deferred to the UI contract / RE11 |
+
+### Recorded RE2 dispositions (sheet §12)
+
+- **Layout (sheet §12 OPEN a):** `PARITY.md` `target_impl` cells win; `DESIGN.md` §3.2 is amended to the
+  implemented layout (`tools/`, `observation/`, `ax/{mod,attrs,read,chromium}.rs`, `handlers/`), and
+  the sheet owned units now name `cu-core::observation`.
+- **Shell display (sheet §12 OPEN b):** no `.swift` change in RE2 — the UI contract makes the shell an
+  `admin`-only client that never parses an observation (`docs/ui/UI-DATA-MAP.md` §1); the display is
+  deferred to the UI contract / RE11 (sheet §11 item 5). `tdd-swift-writer` is not engaged.
+- **Depth (sheet §12 OPEN c):** 63 (`RD-5`; `docs/spikes/10-ax-depth.md`; `B-7` resolved).
+- **Approval token (sheet §12 OPEN d):** `get_window_state` guard + adapter only; no approval code in
+  RE2 (`Q14` remains open).
+- **Unverified fixtures (sheet §12 OPEN e):** `U-12`/`U-13`/`U-14` stay `unverified` with their named
+  fixtures and closure task RE10 `RT99`.
+- **Renderer golden fixtures (`R-1`):** captured byte-goldens
+  `fixtures/kimicu-0.7.10/ax/render-app-state.json` and
+  `fixtures/kimicu-0.7.10/ax/render-node-page.json` gate `ax07`–`ax09` at `bytes` fidelity.
+- **Image-mode publish (`U-25`):** the runtime prior-snapshot usability probe could not be executed;
+  `U-25` stays unresolved behind `feature_disabled` and the contract is proven statically
+  (`ax/image-mode-publish.json`), never guessed.
+- **Swift line budget (`CI-1`, deferred):** the `find apps/AntonCU -name '*.swift'` command counts the
+  gitignored `.build/`; the exact fix is `find apps/AntonCU -name '*.swift' -not -path '*/.build/*'`
+  in `.github/workflows/ci.yml:128` and `docs/CI-AND-RELEASE.md` §4.1/§9. RE2 adds no Swift and makes
+  no workflow edit; deferred to a follow-up PR with an RD note in `ARCHITECTURE.md` §1.1.
+- **Tests and CI:** default `Gate success` runs the TCC-independent `ax01`–`ax19`, `uds34`–`uds36`,
+  `sch26`–`sch28` and result tests against the `cu-core` seam, `test-platform` fake, injected clock
+  and committed fixtures; real-AX golden-host conformance is recorded in
+  `docs/spikes/17-observation-plane.md`, not in GitHub CI; the `tcc-integration` lane remains planned
+  and not in `ci.yml` (`O-13`).
 
 ## Mission
 
@@ -190,7 +218,8 @@ Deliver in this order (the order is load-bearing):
     failures; the six page-failure strings prove the service boundary, not a shell surface.
     *UI:* no shell binding — `docs/ui/UI-DATA-MAP.md` §1 makes the shell an `admin`-only client that
     never parses an observation, so `tree_text` and the stale-page failure are service values. Any
-    Swift display check is the sheet §12 `OPEN`, not a deliverable asserted here.
+    Swift display check is resolved as not an RE2 deliverable (sheet §12 disposition (b)), not
+    asserted here.
 
 **Epic exit** (`PROJECTPLAN.md` §3 Phase 2 Exit, restated in the sheet §11): `ax01`–`ax19` green in the
 default run; `U-20`–`U-25` closed by fixtures or the phase blocked; the 4,000-node case truncates at the
@@ -199,8 +228,8 @@ tools pass success and refusal fixtures; `uds34`–`uds36` and `sch26`–`sch28`
 subscription reuse, newest-reason/revision-only notifications and last-subscriber teardown; coverage
 ≥90/90 with non-zero counts and `Gate success` green; no other row left unverified without a named
 closure task. The Phase 2 Exit shell-display sentence is not an `RE2` deliverable: the UI contract adds
-no observation binding (`docs/ui/UI-DATA-MAP.md` §1), and any Swift display work follows the sheet §12
-`OPEN`.
+no observation binding (`docs/ui/UI-DATA-MAP.md` §1), and sheet §12 disposition (b) records no Swift
+display binding in RE2.
 
 **Entry condition.** Do not start until the sheet's §2 is true: Phase 1 Exit passed, the `RT01`/`RT02`
 fixtures committed and hashed (`ax/depth-bound.json`, `ax/snapshot-payload-layout.json`), their probe
@@ -218,7 +247,7 @@ item is a `BLOCKING:` report — never a fabricated pass.
    Never commit to `main`; never push a tag.
 3. **Per-task agent tag and serial writes.** Each task is dispatched with its `Agent:` tag from the
    sheet (§8). One writer at a time per compile unit (`cu-core`, `cu-macos`, `cu-service`,
-   `apps/AntonCU`); parallel only across disjoint units, and never two writers inside `cu-core::observe`.
+   `apps/AntonCU`); parallel only across disjoint units, and never two writers inside `cu-core::observation`.
 4. **`OPEN:` handling.** When the plan does not settle a decision, the `OPEN:` lines in the sheet §12
    apply. Pick the option the source behaviour and the repo constraints imply, record the choice and
    its evidence in the PR body, and update any changed contract in the same PR. An `OPEN` is never
@@ -251,7 +280,7 @@ item is a `BLOCKING:` report — never a fabricated pass.
 - **Format, lint, docs.** `cargo fmt --check`; `cargo clippy --all-targets --locked -- -D warnings`;
   `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked`.
 - **Unsafe.** `cu-core` and `cu-service` carry `#![forbid(unsafe_code)]`. `cu-macos` uses `unsafe` only
-  at the AX FFI boundary, each block with a `// SAFETY:` justification; no `unsafe` in `cu-core::observe`
+  at the AX FFI boundary, each block with a `// SAFETY:` justification; no `unsafe` in `cu-core::observation`
   and none in a public signature.
 - **Panics.** No `unwrap`, `expect`, `panic!`, `todo!` or `unreachable!` in library code. Malformed
   input, an unknown tool, an expired lease and a stale binding are typed results, never panics.
@@ -309,7 +338,7 @@ RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
     --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 # 6-8: supply chain + MSRV
@@ -401,7 +430,7 @@ per-edit loop.
   from a clean checkout.
 - No shell binding is added for `tree_text` or the stale-page failure: the UI contract makes the shell
   an `admin`-only client that never parses an observation (`docs/ui/UI-DATA-MAP.md` §1). Any Swift
-  display work is the sheet §12 `OPEN`, recorded in the PR body if taken.
+  display work is not an RE2 deliverable (sheet §12 disposition (b)).
 
 ## Finish
 

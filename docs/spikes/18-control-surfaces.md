@@ -1,4 +1,4 @@
-# 17-control-surfaces
+# 18-control-surfaces
 
 **Probe:** RT08 — de-risk the MCP observation-state bound and the `debug_tap` availability fact.
 **Status:** PASS — B-1 resolved by RD-18 (observation-state tracker: 128 entries keyed by Surface,

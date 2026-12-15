@@ -14,6 +14,7 @@ use cu_core::paths::InstallPaths;
 
 mod cli;
 mod dispatch;
+mod handlers;
 mod server;
 
 #[cfg(test)]

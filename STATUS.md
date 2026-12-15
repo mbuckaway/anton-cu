@@ -8,13 +8,16 @@
 Updated: 2026-12-14
 
 ## Phase
-Building **Anton-CU**: a Rust service (`cu-core`, `cu-platform`, `cu-macos`) with a SwiftUI macOS
-shell. Architecture recovery and function-level decompilation are complete; the 0.7.10
-recording-privacy, observation-state and `debug_tap` evidence was captured on 2026-12-14 and feeds
-that build.
+Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
+shell (`apps/AntonCU`). Architecture recovery and function-level decompilation are complete; the
+0.7.10 recording-privacy, observation-state and `debug_tap` evidence was captured on 2026-12-14 and
+feeds that build. RE1 and RE2 are merged on `main`; RE2 — Observation plane is **DONE** (merged via
+PR #15, squash; branch `topic/re2-observation-plane` deleted; all 13 tasks landed). Next epic: RE3 —
+Screenshots and attachments (Not started).
 
 ## Delivery
-- Branch: `main` (RE1 merged via PR #14; next branch `topic/re2-observation-plane`).
+- Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
+  merged via PR #14).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -23,6 +26,14 @@ that build.
 - Telemetry / analytics / event upload. The original protocol is documented in
   `telemetry/DATA-SENT.md` (summary) and `telemetry/PROTOCOL.md` (full protocol) for a
   separate program only. Do not add it to the rewrite.
+
+## Required review — fine-grained permissions (user-requested)
+
+- On macOS 27.3 the legacy Accessibility pane is assistive-technology-only and app-control grants
+  live under Privacy & Security → System & App Protection Override. That override (Bypass System
+  Protections) is very broad. Anton-CU must move to a fine-grained per-app permission set
+  (Choose App scoping); a permission review is required before the onboarding/guide flow is locked
+  (see `docs/runbooks/permissions-and-tcc.md` §1a and `docs/ui/UI-GAP-REGISTER.md` §4).
 
 ## Done
 - [x] Cloned `morluto/rea` and ran REA v7.0.0 under Node 24.
@@ -104,7 +115,7 @@ that build.
       `0x02`/`0x43`/`0x80`; reflection names and five suppression strings), the 14-rule redactor table
       with seven replacement tokens and validators, and the secure-input no-text rule. Fixtures:
       `fixtures/kimicu-0.7.10/recording/{disposition-map,redactor,secure-input}.json` (captured
-      2026-12-14); RE8 `RT79`/`RT80`/`RT101` pin them.
+      2026-12-14); RE8 pins the target tests: `rec07` → `RT79`, `rec09` → `RT80`, `rec10` → `RT80`.
 - [x] **B-1 / RD-18 — MCP observation-state tracker recovered.** `ServiceIPC.ObservationStateTracker`
       defaults to 128 entries keyed by Surface, with `nextRevision`, `NSLock`, `sessionID`, and
       oldest-revision eviction after insert. Fixture: `mcp/observation-state-bound.json` (captured
@@ -139,19 +150,41 @@ that build.
       Phase-0 spike records and `scripts/fixtures-verify.sh`; CI `Gate success` aggregator all
       landed; merged to `main` via PR #14 with `Gate success` green; branch deleted.
 
+## Done — RE2 observation plane (merged via PR #15)
+- [x] `RT17`, `RT17A`, `RT18`–`RT28` landed on `topic/re2-observation-plane`:
+      frozen 21-tool catalog/schemas/aliases/pseudo-tools; traversal bounds, AX reader, renderer,
+      snapshot store/pinning, 60 s page lease/paging, binding refusal; `list_windows`, `get_window`,
+      `get_app_state`, `get_window_state`, `launch_app`, `activate_window`; the three system-state
+      subscription tools; and the observation conformance suite.
+- [x] Verification: 746 tests green, 30 fixtures verified (`scripts/fixtures-verify.sh`), coverage
+      96.58% lines / 95.31% branches (4560/618), above the ≥90% line and ≥90% branch floor. No
+      `#[ignore]`, no filter.
+- [x] Real-AX golden-host conformance recorded in `docs/spikes/17-observation-plane.md`
+      (user-ratified golden host macOS 27.3 arm64; signed harness granted under System & App
+      Protection Override; `AXIsProcessTrusted() == true`; no secrets recorded).
+- [x] PR #15 opened with `Gate success` green on the PR head; squash-merged; branch
+      `topic/re2-observation-plane` deleted.
+
 ## Open items
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
       `ax/depth-bound.json` and `ax/snapshot-payload-layout.json`); B-10 resolved (doc set and fixture
       tree committed). No `BLOCKING:` remains in `PARITY.md`.
-- [ ] Parity: 45 unverified rows remain (`U-11` pending RE5 `RT55`; `U-39`/`U-41`/`U-42` pending
-      RE8 `RT79`/`RT80`/`RT101`; the rest per matrix).
-- [ ] CI: O-1, O-2, O-3, O-6, O-9, O-10 and `SIGN-1` remain open; the `minisign` pin (the RE9
-      remainder of O-5) is required before the first signed release.
+- [ ] Parity: unverified rows remain per `docs/PARITY.md` §Unverified register (`U-11` pending RE5
+      `RT55`; `U-39` → RE8 `RT79`, `U-41` → RE8 `RT80`, `U-42` → RE8 `RT80`; the rest per matrix).
+- [x] CI: O-1, O-2, O-3, O-6 and O-10 closed — the dated nightly `nightly-2026-12-01`, tool pins
+      (`cargo-nextest@0.9.152`, `cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`, `cargo-machete@0.10.1`,
+      `cargo-hack@0.6.46`), SHA-pinned actions (`checkout`, `install-action`), MSRV `1.85` and the
+      3,000-line Swift budget are in `ci.yml`/`Cargo.toml`/`rust-toolchain.toml`
+      (`docs/CI-AND-RELEASE.md` §2.2, §11).
+- [ ] CI: O-9, O-14 (XcodeGen target state, RE6/RE9) and `SIGN-1` remain open; the `minisign` pin (the
+      RE9 remainder of O-5) is required before the first signed release.
 
 ## Next
 - [x] Close `RE1` — walking skeleton green end to end on `topic/re1-walking-skeleton`
       (`docs/PROJECTPLAN.md` §4, `RT01`–`RT16`, `RT16A`); merged to `main` via PR #14.
-- [ ] Start `RE2`, beginning with `RT17A` (the three system-state subscription tools).
+- [x] Close `RE2` — observation plane green end to end (`docs/PROJECTPLAN.md` §4, `RT17`,
+      `RT17A`, `RT18`–`RT28`); PR #15 merged (squash), branch `topic/re2-observation-plane` deleted.
+- [ ] Next: RE3 — Screenshots and attachments (Not started).
 
 ## Key facts (historical 0.7.6)
 

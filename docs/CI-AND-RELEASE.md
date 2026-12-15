@@ -4,7 +4,7 @@
 |---|---|
 | Repo | `mbuckaway/anton-cu` (public), default branch `main` |
 | Product | Anton-CU: macOS 14+, arm64 only — Rust workspace + SwiftUI shell (`AntonCU.app`, `LSUIElement`) |
-| Status | **Specification.** `.github/` does not exist yet (verified 2026-12-11). The gate lands with RE1; the release pipeline lands with RE9. Every job below is a required contract, not a present fact. |
+| Status | **Specification with the merge gate landed.** `.github/workflows/ci.yml` exists and is live (RE1 merged via PR #14); `.github/workflows/release.yml` lands with RE9. `apps/AntonCU` and the `crates/` workspace exist. Every job below is a required contract; the workflow files win execution (§Precedence). |
 | Authority | This file owns gate policy, workflow inventory, release pipeline, and rollback. The workflow files are authoritative where this inventory differs; reconciliation happens in the same PR. |
 | Companions | `ARCHITECTURE.md` (crate graph, RD ids), `DESIGN.md` (test design, data contract), `REQUIREMENTS.md`, `PARITY.md`, `docs/runbooks/release-signing.md`, `docs/runbooks/local-development.md`, `docs/runbooks/permissions-and-tcc.md`, `docs/runbooks/protocol-compatibility.md` |
 | Implements | The approved plan's `## Signing and notarization process` and `## CI and release contract`, adapted from `${HOME}/.agents/runbooks/releasing-rust-applications.md` §3–§7 to GitHub Actions / `gh` |
@@ -73,7 +73,7 @@ list; O-8 and O-13 are resolved here.
 |---|---|---|
 | Gate: Rust clippy/test/coverage, Swift, release `guard`/`build-sign`/`publish`/`round-trip`/`success` | `macos-15` | GitHub-hosted, **arm64**, so the product arch is the host arch and no cross-build lies about it. `macos-14` was retired 2026-11-02 and must not appear. |
 | Gate: pure-Rust core (`cu-core`), docs, UI registry, the `Gate success` aggregator | `ubuntu-24.04-arm` | Cheap, arm64, and it proves the RD-1 core/platform seam really is OS-independent. `ubuntu-latest` is banned (it floats). |
-| `tcc-integration` (not a merge gate; release-blocking) | `anton-tcc-arm64` — self-hosted, arm64 macOS, TCC grants pre-seeded | **The one self-hosted exception.** A GitHub-hosted runner has no pre-granted TCC and cannot be prompted, and editing `TCC.db` is banned (`docs/runbooks/permissions-and-tcc.md`). See "The TCC lane" below. |
+| `tcc-integration` (planned lane, not in `ci.yml`; not a merge gate; release-blocking) | `anton-tcc-arm64` — self-hosted, arm64 macOS, TCC grants pre-seeded | **The one self-hosted exception.** A GitHub-hosted runner has no pre-granted TCC and cannot be prompted, and editing `TCC.db` is banned (`docs/runbooks/permissions-and-tcc.md`). See "The TCC lane" below. |
 
 `macos-latest`, `ubuntu-latest`, `windows-latest`, and a self-hosted forge label (`self-hosted`,
 `linux`, `ARM64`, `light`, `fleet`, `ios`) do not appear in this repo's workflows. A job requesting a
@@ -91,14 +91,18 @@ the tests**:
 
 - TCC-*independent* integration tests stay in `test` on `macos-15` and are part of `Gate success` like
   every other test.
-- TCC-*dependent* tests run in the `tcc-integration` job on `anton-tcc-arm64`, selected by the suite's
-  TCC filter (fixed at RE4 when the suite lands, and recorded in the §3 inventory). They are never
-  `#[ignore]`d. The job runs on `push: branches: [main]` and `workflow_dispatch`, never on
-  `pull_request`; it is **not** a required context and **not** a `needs:` of `Gate success`, so a host
-  that is offline cannot block a merge — a required context that never runs is the failure invariant 3
-  bans.
-- It is still release-blocking: §8's checklist requires the `tcc-integration` run on the tagged commit
-  to be green, and §7 names its symptom.
+- TCC-*dependent* tests are planned for the `tcc-integration` lane on `anton-tcc-arm64`, selected by
+  the suite's TCC filter (fixed at RE4 when the suite lands). **That lane is not a job in
+  `.github/workflows/ci.yml` today** — the workflow has `lint`, `test`, `core-linux`, `swift`, `docs`,
+  `ui-registry` and `gate` only. They are never `#[ignore]`d. When the lane lands it runs on
+  `push: branches: [main]` and `workflow_dispatch`, never on `pull_request`; it is **not** a required
+  context and **not** a `needs:` of `Gate success`, so a host that is offline cannot block a merge — a
+  required context that never runs is the failure invariant 3 bans. For RE2, the default `test` job
+  runs the TCC-independent observation tests against the `cu-core` seam/test-platform fake and
+  committed fixtures; real-AX conformance runs on the granted golden host and is recorded in
+  `docs/spikes/17-observation-plane.md`, not in GitHub CI (RE2 sheet §5).
+- It is still release-blocking once the lane exists: §8's checklist requires the `tcc-integration` run
+  on the tagged commit to be green, and §7 names its symptom.
 
 `DESIGN.md` §8.1's "on the macOS runner" remains true — the golden host *is* a macOS host; it is the
 grant-holding host that GitHub does not provide.
@@ -111,18 +115,18 @@ PR that changes it.
 | Tool | Pin | Recorded in | Status |
 |---|---|---|---|
 | Rust stable | `1.100.0` (edition 2024) | `rust-toolchain.toml` | verified on the plan host (`rustc 1.100.0`) |
-| Rust nightly (branch coverage only) | dated `nightly-2026-12-01` or newer, with `llvm-tools-preview` | `NIGHTLY` env in `.github/workflows/ci.yml` and the local gate | `OPEN: RE1` — exact date fixed at workflow authoring, **never** a floating `nightly` |
-| `cargo-nextest` | exact release (`@@`-pinned in `taiki-e/install-action`) | `ci.yml` | `OPEN: RE1` |
-| `cargo-llvm-cov` | exact release | `ci.yml` | `OPEN: RE1` |
-| `cargo-deny` | exact release | `ci.yml` | `OPEN: RE1` |
-| `cargo-machete` | exact release | `ci.yml` | `OPEN: RE1` |
-| `cargo-hack` | exact release | `ci.yml` | `OPEN: RE1` |
-| Actions (`checkout`, `upload-artifact`, `download-artifact`, `install-action`) | full commit SHA | `ci.yml`, `release.yml` | `OPEN: RE1` — SHA-pinned, not `@v4` |
+| Rust nightly (branch coverage only) | `nightly-2026-12-01` (exact dated nightly), with `llvm-tools-preview` | `RUSTUP_TOOLCHAIN="nightly-2026-12-01"` hardcoded in `.github/workflows/ci.yml` gate step 5 and in the local gate; there is no `NIGHTLY` env variable | pinned — O-1 closed; never a floating `nightly` |
+| `cargo-nextest` | `cargo-nextest@0.9.152` (`taiki-e/install-action` tool pin) | `ci.yml` (`test`, `core-linux`) | pinned — O-2 closed |
+| `cargo-llvm-cov` | `cargo-llvm-cov@0.9.2` | `ci.yml` (`test`) | pinned — O-2 closed |
+| `cargo-deny` | `cargo-deny@0.22.0` | `ci.yml` (`lint`) | pinned — O-2 closed |
+| `cargo-machete` | `cargo-machete@0.10.1` | `ci.yml` (`lint`) | pinned — O-2 closed |
+| `cargo-hack` | `cargo-hack@0.6.46` | `ci.yml` (`lint`) | pinned — O-2 closed |
+| Actions (`checkout`, `upload-artifact`, `download-artifact`, `install-action`) | full commit SHA: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1), `taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02` (v2.91.1) | `ci.yml` | O-3 closed for the actions present in `ci.yml`; `upload-artifact`/`download-artifact` are SHA-pinned when `release.yml` lands in RE9 — never `@v4` |
 | Xcode / Swift | **Xcode 16.4**, Apple Swift 6.1.2, on `macos-15-arm64` (image `20261207.0585`); `xcodebuild -version` and `swift --version` printed in the `swift` job | `ci.yml`, `release.yml` | verified in the CI log 2026-12-14 — O-4 closed |
 | `swiftformat`, `swiftlint` | `SwiftFormat 0.64.7` (`swiftformat.zip` sha256 `e82e224325cbd3403fc7b68caf6c917926dc106de3af875fca4b87e3c4634038`), `SwiftLint 0.65.1` (`portable_swiftlint.zip` sha256 `c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0`) | `ci.yml` | verified — installed checksum-verified in the `swift` job and both versions asserted (O-5 closed 2026-12-14) |
 | `minisign` | exact version, checksummed download | `release.yml` | `OPEN: RE9` — **must be pinned before the first signed release** |
 | Node (registry generator) | **v22.23.5**, the `ubuntu-24.04-arm` image default; `node -v` printed in the `ui-registry` job | `ci.yml` | verified in the CI log 2026-12-14 — O-5 closed |
-| MSRV | the value of `[workspace.package] rust-version` (edition 2024 floor 1.85) | root `Cargo.toml` | `OPEN: RE1` |
+| MSRV | `1.85` (`[workspace.package] rust-version`, edition-2024 floor) | root `Cargo.toml` | pinned — O-6 closed |
 
 ### 2.3 Credentials — names only, never values
 
@@ -174,7 +178,7 @@ required check).
 
 | Path | Trigger | Jobs, in order | Runner | Required context |
 |---|---|---|---|---|
-| `.github/workflows/ci.yml` | `pull_request` (any base), `push: branches: [main]`, `workflow_dispatch` | `lint` → `test` → `core-linux` → `swift` → `docs` → `ui-registry` → `gate`, plus `tcc-integration` in parallel (not a `needs:` of `gate`) | `macos-15` (lint, test, swift); `ubuntu-24.04-arm` (core-linux, docs, ui-registry, gate); `anton-tcc-arm64` (tcc-integration — the §2.1 self-hosted exception) | **`Gate success`** (job `gate`) |
+| `.github/workflows/ci.yml` | `pull_request` (any base), `push: branches: [main]`, `workflow_dispatch` | `lint` → `test` → `core-linux` → `swift` → `docs` → `ui-registry` → `gate` (`tcc-integration` is a planned lane, not in this workflow — O-13) | `macos-15` (lint, test, swift); `ubuntu-24.04-arm` (core-linux, docs, ui-registry, gate); `anton-tcc-arm64` (planned `tcc-integration` lane — the §2.1 self-hosted exception) | **`Gate success`** (job `gate`) |
 | `.github/workflows/release.yml` | `push: tags: ["v*"]`, `workflow_dispatch` (`version`, `publish`) | `guard` → `build-sign` → `publish` → `round-trip` → `success` | `macos-15` (all five) | none (`Release success` is terminal, not required) |
 
 ### 3.1 `.github/workflows/ci.yml`
@@ -197,12 +201,16 @@ That is the complete trigger. No `paths:`, no `paths-ignore:`, no `branches-igno
 | `swift` | `Swift shell` | — | gate step 9 (build, route snapshots, RD-7 static scan, format/lint, line budget) | 60 |
 | `docs` | `Docs gate` | — | gate step 10 | 30 |
 | `ui-registry` | `UI registry` | — | gate step 11 | 30 |
-| `tcc-integration` | `TCC integration` | — | the integration tier's TCC-dependent half on the golden host (§2.1), selected by the suite's TCC filter; `if: github.event_name != 'pull_request'` | 60 |
 | `gate` | `Gate success` | `lint, test, core-linux, swift, docs, ui-registry` | the aggregator below | 10 |
 
-`tcc-integration` is deliberately not an input to `gate`: it does not run on `pull_request`, is not a
+**Planned lane — not in `ci.yml` (O-13): `tcc-integration`.** `TCC integration` is a planned lane on
+`anton-tcc-arm64` (the §2.1 self-hosted exception), not a job in `.github/workflows/ci.yml` today. Its
+exact test filter is fixed at RE4 with the suite. When it lands it runs only on non-PR events
+(`if: github.event_name != 'pull_request'`), is deliberately not an input to `gate`, is not a
 `needs:` of the aggregator, and is not a required context (§2.1, §4.3). It is release-blocking through
-§8's checklist.
+§8's checklist. The RE2 observation plane makes no workflow edit: its default `Gate success` tests are
+TCC-independent (`cu-core` seam + `test-platform` fake + committed fixtures), and its real-AX
+golden-host conformance is recorded in `docs/spikes/17-observation-plane.md`.
 
 `gate` is `if: always()` and runs this exact body:
 
@@ -425,10 +433,10 @@ requiring an RD — a default filter that silently narrows the suite is the "gre
 failure. Against `DESIGN.md` §8.1: unit, property, functional, integration, and scaling are steps 4–5
 (scaling fixtures are tests, not a separate lane); UI is step 9; security is steps 6–8 plus the mode
 assertions in the suites; release is §5.8. Shadow is manual, per release, and is not a gate (a shadow
-run proves nothing on a PR that cannot run it). The TCC-dependent half of the integration tier runs in
-the `tcc-integration` job on the named golden host (§2.1, O-13): it is not silently excluded from step
-4, not marked `#[ignore]`, and not a required PR context — but no release ships while its run on the
-tagged commit is red (§8).
+run proves nothing on a PR that cannot run it). The TCC-dependent half of the integration tier is
+planned for the `tcc-integration` lane on the named golden host (§2.1, O-13; not a job in `ci.yml`
+today): it is not silently excluded from step 4, not marked `#[ignore]`, and not a required PR
+context — but no release ships while its run on the tagged commit is red (§8).
 
 **Deviations from the plan's shorthand** (the plan writes the intent; these are the executable forms):
 
@@ -640,8 +648,8 @@ exists.
 
 **This is target state, not the live gate.** Everything in §5.2 above — `swift build`, the hand-built
 bundle inside `scripts/release-macos.sh --assemble-only` — remains the current contract. This
-subsection records the migration it will be replaced by once `apps/` exists; nothing here runs today,
-and no step of §4.1 or §5.2 changes until it does (`OPEN: O-14`, §11).
+subsection records the migration it will be replaced by once `apps/AntonCU/project.yml` exists;
+nothing here runs today, and no step of §4.1 or §5.2 changes until it does (`OPEN: O-14`, §11).
 
 **The project is generated, never committed.** `apps/AntonCU/project.yml` is the single source of the
 Xcode project; the manifest's layout and the mockup-to-app process are specified in
@@ -1088,13 +1096,17 @@ The local gate is not a substitute for the PR gate: it does not run on a clean r
 `Cargo.lock` or `target/` can hide a failure. It exists so a failure is caught before a push, not so a
 push can skip the remote gate.
 
+The coverage `jq` expression matches `ci.yml` gate step 5: line ≥ 90, branch ≥ 90, and both raw counts
+non-zero. The RE2 sheet/prompt §7.1 carried a count-only `jq`; it was corrected to this expression in
+the same PR (CI wins on any gate difference).
+
 App assembly and signing are not in this gate. They are RE9 deliverables and live only in
 `release.yml`'s `build-sign` job (§5.2); a gate step that called `scripts/release-macos.sh` would
 deadlock the merge gate before that script exists.
 
 The SwiftPM commands in step 9 are the live placeholder. The target migration — a generated Xcode
 project (`xcodegen generate`) and an unsigned `xcodebuild archive` before the inside-out signing — is
-recorded in §5.2.1 and changes none of the commands above until `apps/` and its `project.yml` exist
+recorded in §5.2.1 and changes none of the commands above until `apps/AntonCU/project.yml` exists
 (`OPEN: O-14`).
 
 The gate is also the release's first half: `build-sign` repeats the same toolchain pins, and a tag
@@ -1134,20 +1146,20 @@ first signed release; plan work continues. The `B-` id namespace belongs to `PAR
 
 | Id | Item | Default until resolved | Owner / resolution |
 |---|---|---|---|
-| O-1 | Exact dated nightly for branch coverage (≥ `nightly-2026-12-01`) | `nightly-2026-12-01` | RE1 workflow PR; update §2.2 and `NIGHTLY` together |
-| O-2 | Exact versions of `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny`, `cargo-machete`, `cargo-hack` | none — a floating install is not a pin | RE1 workflow PR |
-| O-3 | SHA pins for `actions/checkout`, `actions/upload-artifact`, `actions/download-artifact`, `taiki-e/install-action` | none — `@v4` floats | RE1 workflow PR |
+| O-1 | **Exact dated nightly — resolved.** `ci.yml` gate step 5 hardcodes `RUSTUP_TOOLCHAIN="nightly-2026-12-01"` (no `NIGHTLY` env variable exists); §2.2 and the local gate §9 match. | `nightly-2026-12-01` | Closed; update §2.2 and the workflow step together |
+| O-2 | **Tool versions — resolved.** `ci.yml` pins `cargo-nextest@0.9.152`, `cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`, `cargo-machete@0.10.1`, `cargo-hack@0.6.46` through `taiki-e/install-action`. | exact versions in `ci.yml` | Closed; recorded in §2.2 |
+| O-3 | **Action SHA pins — resolved for `ci.yml`.** `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) and `taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02` (v2.91.1) are full-SHA pinned; `upload-artifact`/`download-artifact` are SHA-pinned when `release.yml` lands in RE9. | full commit SHA | Closed for the actions present in `ci.yml`; release actions pinned at RE9 |
 | O-4 | **Exact Xcode build on `macos-15` — resolved (2026-12-14).** Xcode 16.4, Apple Swift 6.1.2, on `macos-15-arm64` (image `20261207.0585`); `xcodebuild -version` and `swift --version` are printed in the `swift` job. | observed in the CI log, 2026-12-14 | Closed; update §2.2 together with the workflow |
 | O-5 | **`swiftformat` / `swiftlint` / Node pins — resolved (2026-12-14); `minisign` remains OPEN under RE9.** `ci.yml` installs SwiftLint 0.65.1 (`portable_swiftlint.zip` sha256 `c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0`) and SwiftFormat 0.64.7 (`swiftformat.zip` sha256 `e82e224325cbd3403fc7b68caf6c917926dc106de3af875fca4b87e3c4634038`), checksum-verified, and asserts both versions; Node is v22.23.5 (image default) and `node -v` is printed in the `ui-registry` job. The `minisign` pin remains a first-signed-release gate. | pins recorded in `ci.yml`; `minisign` exact version | Closed for Swift/Node 2026-12-14; `minisign` pinned by RE9 before the first signed release |
-| O-6 | MSRV value in `[workspace.package] rust-version` | edition-2024 floor 1.85 | RE1 manifest PR |
+| O-6 | **MSRV — resolved.** Root `Cargo.toml` sets `[workspace.package] rust-version = "1.85"` (edition-2024 floor); gate step 8 runs `cargo hack check --rust-version --workspace`. | `1.85` | Closed; recorded in §2.2 |
 | O-7 | **Required approvals on the branch protection rule — resolved (2026-12-14).** Branch protection on `main` has 0 required approving reviews; the single required status check is `Gate success` with strict (up to date) true, `enforce_admins` is true (no bypass), and force pushes and deletions are off. Verified via the protection API. | 0 required approvals | Closed 2026-12-14; recorded in §4.5 |
 | O-8 | **`ubuntu-24.04-arm` availability — resolved in §2.1.** It is the only Linux label and is generally available to public repositories. There is no amd64 fallback: an amd64 `-p cu-core` run does not prove the arm64 seam RD-1 claims. | `ubuntu-24.04-arm` with no substitute | Resolved; if GitHub withdraws the image, re-host the lane or re-design the RD-1 proof — never swap to amd64 silently. |
 | O-9 | `CFBundleVersion` policy if a commit is ever re-tagged (forbidden) or two tags land on one commit | commit count (`git rev-list --count`) | RE9; a re-tag is already forbidden, so the policy is a guard, not a feature |
-| O-10 | Exact Swift line budget (RD-3 says "about 3,000") | 3,000, enforced in gate step 9 | RE1 Swift package PR; update §4.1 and RD-3 together |
+| O-10 | **Swift line budget — resolved.** Exact ceiling 3,000 lines of Swift, enforced in `ci.yml` gate step 9 and the local gate §9. | 3,000 | Closed; recorded in §4.1 step 9 |
 | O-11 | **Artifact filenames — resolved.** The release assets are `anton-cu-<version>-arm64.dmg` and `anton-cu-<version>-arm64.zip`; the app bundle inside them is `AntonCU.app`. `ARCHITECTURE.md` §8.1, §5 here, `docs/runbooks/release-signing.md`, `SHA256SUMS`, and the updater's asset pattern all use this one string. | `anton-cu-<version>-arm64.dmg` / `.zip` | Resolved; no further action. |
 | O-12 | **Static enforcement of RD-7 (no TCP/telemetry) — resolved as policy; three mechanical checks, type-scoped.** The rule: no TCP listener and no loopback listener; the one TCP path is a user-initiated `TcpStream` client to the service's own `safaridriver` child (R-120), which binds nothing. (1) `clippy.toml` `disallowed-types` bans `std::net::{TcpListener, TcpStream, UdpSocket}` (gate step 2). The only exemption is `TcpStream` — and `NWConnection`, where the probe reaches Network.framework — inside `crates/cu-macos/src/safari_automation/`, carried by one module-level `#[allow(clippy::disallowed_types)]` whose comment cites RD-15. No other allow ships. That allow covers the whole module, so listeners there are held by a planted-`TcpListener` negative case in RT104: it runs the scan over the probe module and must fail on a listener, `NWListener` included — which is what keeps the allow from becoming a module exemption. (2) Gate step 9 greps `apps/AntonCU` for `NWListener`/`NWConnection`; any hit fails — the shell has no exemption. (3) `deny.toml` `[bans]` rejects HTTP-server and telemetry crates (gate step 6). | listeners denied everywhere; `TcpStream`/`NWConnection` denied outside the probe module; no other allow | RE1 lands `clippy.toml` and the `deny.toml` `[bans]` list; RE6/RT104 lands the probe module allow and the planted-listener test; the Swift scan and `cargo deny` already run in steps 9 and 6. |
-| O-13 | **Integration-tier host — resolved in §2.1 (split lane).** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half runs in `tcc-integration` on the named self-hosted `anton-tcc-arm64` host. Not a required context; release-blocking through §8. No test is `#[ignore]`d. | the `tcc-integration` lane as specified in §2.1 | Resolved; the lane's exact test filter is fixed at RE4 with the suite. `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the golden host — it is a macOS host, and only a grant-holding host can run those tests. |
-| O-14 | **XcodeGen migration and the Xcode pin — target state only (§5.2.1), split across two epics.** The app moves from the SwiftPM package to a generated `AntonCU.xcodeproj` (manifest `apps/AntonCU/project.yml`, layout `Sources/AntonCU` + `Resources/` + `Tests/AntonCUTests`, local package at `apps/AntonCU/Packages/ShellKit`, process in `docs/runbooks/mockups-to-mac-app.md`) and the release builds an unsigned archive with `xcodebuild archive … CODE_SIGNING_ALLOWED=NO`, copies it to `dist/AntonCU.app`, and signs inside-out (§5.3). **RE6 owns the manifest and the ShellKit layout** — the generator spec, the launch-agent `copyFiles` entry, the `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` keys, the `cd "$SRCROOT/../.."` + always-run script phase, and the two test runs. **RE9 owns the archive, the copy to `dist/`, and signing.** Neither path runs today: `apps/` does not exist, no `.xcodeproj` is generated, and §5.2's `release-macos.sh --assemble-only` remains the only assembly that exists. XcodeGen is pinned at 2.49.1 by the digest recorded in the runbook §3 (no checksum asset is published): the `macos-15` image ships none, and its newest Xcode is below 27.2, so the archive's Xcode is the image's available build pinned at RE1 (gate) and RE9 (release). | the §4.1 step 9 and §5.2 SwiftPM commands, unchanged; no XcodeGen or `xcodebuild` step in any workflow | RE6 (manifest, shell layout, string catalog) then RE9 (archive, `dist/` copy, signing). Blocks the first archive-based release, not the current SwiftPM one. |
+| O-13 | **Integration-tier host — resolved in §2.1 (split lane).** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half is planned for the `tcc-integration` lane on the named self-hosted `anton-tcc-arm64` host and is **not a job in `.github/workflows/ci.yml` today**. Not a required context; release-blocking through §8 once the lane lands. No test is `#[ignore]`d. | the `tcc-integration` lane as specified in §2.1 | Resolved; the lane's exact test filter is fixed at RE4 with the suite. `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the golden host — it is a macOS host, and only a grant-holding host can run those tests. |
+| O-14 | **XcodeGen migration and the Xcode pin — target state only (§5.2.1), split across two epics.** The app moves from the SwiftPM package to a generated `AntonCU.xcodeproj` (manifest `apps/AntonCU/project.yml`, layout `Sources/AntonCU` + `Resources/` + `Tests/AntonCUTests`, local package at `apps/AntonCU/Packages/ShellKit`, process in `docs/runbooks/mockups-to-mac-app.md`) and the release builds an unsigned archive with `xcodebuild archive … CODE_SIGNING_ALLOWED=NO`, copies it to `dist/AntonCU.app`, and signs inside-out (§5.3). **RE6 owns the manifest and the ShellKit layout** — the generator spec, the launch-agent `copyFiles` entry, the `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` keys, the `cd "$SRCROOT/../.."` + always-run script phase, and the two test runs. **RE9 owns the archive, the copy to `dist/`, and signing.** Neither path runs today: `apps/AntonCU` exists as the SwiftPM shell skeleton (no `.xcodeproj` is generated yet), and §5.2's `release-macos.sh --assemble-only` remains the only assembly that exists. XcodeGen is pinned at 2.49.1 by the digest recorded in the runbook §3 (no checksum asset is published): the `macos-15` image ships none, and its newest Xcode is below 27.2, so the archive's Xcode is the image's available build pinned at RE1 (gate) and RE9 (release). | the §4.1 step 9 and §5.2 SwiftPM commands, unchanged; no XcodeGen or `xcodebuild` step in any workflow | RE6 (manifest, shell layout, string catalog) then RE9 (archive, `dist/` copy, signing). Blocks the first archive-based release, not the current SwiftPM one. |
 | O-15 | **`node scripts/measure-mockups.mjs --check` is a local/epic gate, not a merge-gate step.** Geometry (gate D) and the markup ↔ registry review (gate E) are graded on the UI epics and cited in the PR; §4.1 stops at step 11 and no workflow job runs either check. This is deliberate, and it is not a silent omission: a step must never be documented before a job runs it. | local/epic gate only — `docs/ui/UI-GAP-REGISTER.md` §5 gates D and E | Resolved as policy. Revisit only with a job that actually runs the check, added to §3, §4.1, §4.2 and §9 in one PR. |
 | SIGN-1 | **The six signing secrets and the identity variable do not exist** in the repo or on the plan host (0 identities) | none | **Owner**, before the first signed release. `docs/runbooks/release-signing.md` §1 is the procedure. |
 

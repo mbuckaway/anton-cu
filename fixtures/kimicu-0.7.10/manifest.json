@@ -20,6 +20,54 @@
       "row": "ax02"
     },
     {
+      "path": "ax/image-mode-publish.json",
+      "sha256": "560989c9bd66b9f76ed11794e0eed6b199a7cea146928d82588dd2a723ffc97f",
+      "kind": "runtime",
+      "capture": "scripts/capture-re2-fixtures.sh — get_app_state mode=image/ax UDS probe plus 0.7.10 disassembly and local note evidence",
+      "asserts": "runtime probe blocked by feature_disabled; mode=image publish/store skipped per static note; prior snapshot/index usability unresolved (U-25)",
+      "row": "ax18"
+    },
+    {
+      "path": "ax/liveax-timeout.json",
+      "sha256": "9b3340978075ba023a8ea0b7b21d7112aef8d5238bdd40e3cf40f3a26e443ae0",
+      "kind": "static",
+      "capture": "scripts/capture-re2-fixtures.sh — nm/objdump of LiveAXProvider.attrs and SystemAXReader.read in the 0.7.10 binary",
+      "asserts": "LiveAXProvider.attrs does not set AXUIElementSetMessagingTimeout(0.2f); SystemAXReader.read sets 0.2f at 0x1000f7684",
+      "row": "ax06"
+    },
+    {
+      "path": "ax/page-failure-strings.json",
+      "sha256": "2fc0d011d80e95dc4c7f1bb9d4ef1e2998bf364003823418ade4bc946d4d79c9",
+      "kind": "static",
+      "capture": "scripts/capture-re2-fixtures.sh — __cstring extraction and readPage disassembly from the pinned 0.7.10 binary",
+      "asserts": "six page-failure strings byte-exact with lengths 85/54/70/88/35/88 and the eight-step readPage check order",
+      "row": "ax15"
+    },
+    {
+      "path": "ax/readpage-limit.json",
+      "sha256": "61cb64bc07ea4a8180f23014c85e4a01dae0af8195635d2d9b4b5a29e02ee7f5",
+      "kind": "static",
+      "capture": "scripts/capture-re2-fixtures.sh — objdump of AXPageRequest.error, readPage and renderNodePage in the pinned 0.7.10 binary",
+      "asserts": "limit 1..1000 request validation rejects 0; readPage ignores limit; renderNodePage clamps with empty result at limit=0",
+      "row": "ax16"
+    },
+    {
+      "path": "ax/render-app-state.json",
+      "sha256": "27d8ad29e4136e94f8d1ecc62ae6d6bcff13cae53a7ccb9438cf57115ad23dc9",
+      "kind": "static",
+      "capture": "scripts/capture-re2-fixtures.sh — 0.7.10 __cstring literals + recovered renderAppState rules + synthetic input/expected output",
+      "asserts": "renderer literals (including 40/161/112-byte legends) and synthetic snapshot input -> expected text for RT28 byte compare",
+      "row": "ax07, ax08"
+    },
+    {
+      "path": "ax/render-node-page.json",
+      "sha256": "5b93f13772ebbe459b9518188c334887ccf020a7c89273078e572376c0950420",
+      "kind": "static",
+      "capture": "scripts/capture-re2-fixtures.sh — 0.7.10 renderNodePage/escapeLineBreaks disassembly + recovered rules + synthetic input/expected output",
+      "asserts": "node-page line format, escaping/fences, paging clamp and limit=0 empty-string golden for RT28 byte compare",
+      "row": "ax09"
+    },
+    {
       "path": "ax/snapshot-payload-layout.json",
       "sha256": "5c69b63769b3580cef99b23d29a446c28f54618d24e149c561154bea737efa5c",
       "kind": "static",
@@ -66,6 +114,54 @@
       "capture": "0.7.10 SecureInputProbe symbols and shipped prompt text",
       "asserts": "secure-input probe and no-text rule recovered",
       "row": "rec10"
+    },
+    {
+      "path": "tools/get-system-state-schema.json",
+      "sha256": "3b71effdd9af9f2b1e44a99948ebb74235f2d82da4d24acec4b9f9df9d0d2045",
+      "kind": "runtime",
+      "capture": "scripts/capture-re2-fixtures.sh — artifacts/tool-schemas.json shipped catalog entry + UDS hello schema_sha256 check",
+      "asserts": "get_system_state inputSchema equals the 0.7.10 catalog entry and its canonical hash matches hello tools/list (4fe69cf87eae267a968847cab7165d8ad47e7e0a2dc37067e0cd94474bc9ebf7)",
+      "row": "sch27"
+    },
+    {
+      "path": "tools/get-system-state.json",
+      "sha256": "bda920ab90e61ee6a9ae7ba12b87ccc604e2d69e8a281f80d188b2883547bbb6",
+      "kind": "runtime",
+      "capture": "scripts/capture-re2-fixtures.sh — 0.7.10 binary strings/disassembly + UDS hello/invoke get_system_state probe",
+      "asserts": "get_system_state error strings, result/snapshot keys and latest-snapshot static path; runtime probe blocked by feature_disabled",
+      "row": "uds35"
+    },
+    {
+      "path": "tools/subscribe-system-state-schema.json",
+      "sha256": "eeda509eed4118a3456e3c8f2f45b08544b9260f9c35a92dbe70184d2b4646b9",
+      "kind": "runtime",
+      "capture": "scripts/capture-re2-fixtures.sh — artifacts/tool-schemas.json shipped catalog entry + UDS hello schema_sha256 check",
+      "asserts": "subscribe_system_state inputSchema equals the 0.7.10 catalog entry and its canonical hash matches hello tools/list (9a5eae8866f0510663e9441aa7f20f8e19af9ed067d57ee40a53ce83dcf0aa46)",
+      "row": "sch26"
+    },
+    {
+      "path": "tools/subscribe-system-state.json",
+      "sha256": "6b8ca5ba21809694933b102d17468857cd002c87c0548b2e3e93a777c9f2e40b",
+      "kind": "runtime",
+      "capture": "scripts/capture-re2-fixtures.sh — 0.7.10 binary strings/disassembly + UDS hello/invoke subscribe_system_state probe",
+      "asserts": "subscribe_system_state error strings, result/snapshot keys and static idempotent-reuse path; runtime probe blocked by feature_disabled",
+      "row": "uds34"
+    },
+    {
+      "path": "tools/unsubscribe-system-state-schema.json",
+      "sha256": "b3b07836ccdc52f4c49230f9ac3a360970389a9d8a65cb6e193b534ea9ea3b4e",
+      "kind": "runtime",
+      "capture": "scripts/capture-re2-fixtures.sh — artifacts/tool-schemas.json shipped catalog entry + UDS hello schema_sha256 check",
+      "asserts": "unsubscribe_system_state inputSchema equals the 0.7.10 catalog entry and its canonical hash matches hello tools/list (4fe69cf87eae267a968847cab7165d8ad47e7e0a2dc37067e0cd94474bc9ebf7)",
+      "row": "sch28"
+    },
+    {
+      "path": "tools/unsubscribe-system-state.json",
+      "sha256": "2c9f1718ab550c5a77a2e3f4c365273ab3de898c19f4e5241555ebba49a33380",
+      "kind": "runtime",
+      "capture": "scripts/capture-re2-fixtures.sh — 0.7.10 binary strings/disassembly + UDS hello/invoke unsubscribe_system_state probe",
+      "asserts": "unsubscribe_system_state error strings, result/snapshot keys and removeLocked->invalidate last-subscriber teardown; runtime probe blocked",
+      "row": "uds36"
     },
     {
       "path": "uds/approval-policy.json",
