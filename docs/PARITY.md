@@ -6,7 +6,7 @@
 **Status:** Cutover gate. RE1 is complete on `main` (merged via PR #14): the target workspace
 (`crates/cu-core`, `crates/cu-macos`, `crates/cu-service`, `apps/AntonCU`), the merge gate
 (`.github/workflows/ci.yml`) and the `fixtures/kimicu-0.7.10/` tree exist. RE2 — Observation plane
-is in progress on `topic/re2-observation-plane` (PR open, not yet merged): the observation-plane,
+is merged via PR #15 (squash; `topic/re2-observation-plane` branch deleted): the observation-plane,
 catalog and system-state rows are promoted with committed fixtures and default-run gate tests
 (§Gate summary: 121 `match` · 23 `fixed` · 33 `unverified`). The target symbols and tests named
 below remain the obligations a port unit must satisfy before it flips.
@@ -36,8 +36,9 @@ is blocked.
 fixture and gate test"; it does not assert that a green test exists in this revision. The gate reads
 the test registry, not this prose, for green/red. A row becomes gate-green only when its named test
 lands in the default gate (§Capture and promotion, step 5). RE1 is merged on `main` and its named
-tests landed; RE2 (`ax01`–`ax19`, `uds34`–`uds36`, `sch26`–`sch28`, `res03`) promotes its rows in
-`topic/re2-observation-plane` with committed fixtures and default-run gate tests. The remaining
+tests landed; RE2 (`ax01`–`ax19`, `uds34`–`uds36`, `sch26`–`sch28`, `res03`) is merged via PR #15
+(`topic/re2-observation-plane` branch deleted), with its rows promoted by committed fixtures and
+default-run gate tests. The remaining
 `match` rows are parity obligations until their named gate tests are present, and the gate is
 blocked by the active `unverified` rows in §Gate summary.
 

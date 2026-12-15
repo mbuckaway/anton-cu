@@ -3,8 +3,9 @@
 **Status:** Target (RE1/RE5). The protocol is design-frozen in `DESIGN.md` §4.2 and §6. RE1 is merged
 to `main` via PR #14 on `topic/re1-walking-skeleton` (branch deleted) and landed the first slice in
 `crates/cu-core::uds` and `crates/cu-service` (framing, `hello`, `invoke` and `list_apps`). RE2 —
-Observation plane is in progress on `topic/re2-observation-plane` (all 13 tasks landed in the working
-tree; PR pending). The rest of the RE5 surface (cancel, deadlines, approval, admin tier, MCP
+Observation plane is **DONE** (merged via PR #15, squash; branch `topic/re2-observation-plane`
+deleted; all 13 tasks landed); the next epic is RE3 — Screenshots and attachments (Not started). The
+rest of the RE5 surface (cancel, deadlines, approval, admin tier, MCP
 front-end) is not implemented yet. Field-by-field shapes and the `match`/`fixed` disposition of every
 wire element are owned by `PARITY.md`; this runbook owns the **compatibility rules** and the pin.
 

@@ -11,8 +11,8 @@ in the same PR.
 | Milestone | `M2` (`PROJECTPLAN.md` §7.1) |
 | Size | L — 13 tasks, one writer-day each (T-shirt estimate, not a date) |
 | Owner role(s) | `tech-lead-platform` (AX) with `tech-lead-core` (store/render) |
-| Status | IN PROGRESS — all 13 tasks landed in the working tree on `topic/re2-observation-plane`; PR pending, not DONE until merge (`PROJECTPLAN.md` §7.4) |
-| Topic branch | `topic/re2-observation-plane` |
+| Status | DONE — PR #15 — all 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed; `Gate success` green on the PR #15 head; squash-merged; branch deleted (`PROJECTPLAN.md` §7.4) |
+| Topic branch | `topic/re2-observation-plane` (branch deleted after merge) |
 | Plan refs | `PROJECTPLAN.md` §2.1, §2.2, §3 (Phase 2), §4 (RE2), §5.1, §5.6, §5.7, §6, §7.1; `ARCHITECTURE.md` §1.1 (`RD-5`, `RD-5A`), §4.1, §4.4, §5.2, §6 (Flow 3), §9.4; `DESIGN.md` §2.2 (step 4), §3.2, §3.4, §5.3, §6.5, §6.7, §7, §8, §11 (`Q1`, `Q2`); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register, §3, §4, §5, §Unverified register (`U-12`–`U-25`, `U-35`, `U-50A`–`U-50F`), §Blocking (`B-7`), §Capture and promotion; `CI-AND-RELEASE.md` §2.1, §2.2, §4.1, §4.4, §9, §11 (`O-13`); `source-inventory.md` 118–141, 153–271, 274–330; `ANTON-CU-DESIGN-AND-FLOW.md` §5.1, §6 |
 
 ## 1 Objective & outcome
@@ -742,11 +742,11 @@ the gate proof is `ax01`–`ax19`.
 
 ## 11 Exit criteria
 
-Status 2026-12-14: **IN PROGRESS** — all 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed in the
-working tree on `topic/re2-observation-plane` (746 tests green, 30 fixtures verified, coverage
-re-validated at ≥90% line and ≥90% branch after fixes); the PR is pending, so the epic is not DONE
-until the PR is opened, `Gate success` is green on the PR head, and the human merges. The exit
-criteria below are the obligations; their evidence is collected in the PR body and
+Status 2026-12-14: **DONE — PR #15** — all 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed (746
+tests green, 30 fixtures verified, coverage 96.58% lines / 95.31% branches (4560/618), above the
+≥90% line and ≥90% branch floor); `Gate success` was green on the PR #15 head; the PR was
+squash-merged and the `topic/re2-observation-plane` branch was deleted. The exit criteria below are
+the obligations; their evidence is collected in the PR body and
 `docs/spikes/17-observation-plane.md`.
 
 The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` §3, Phase 2 Exit):

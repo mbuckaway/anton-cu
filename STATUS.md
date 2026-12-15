@@ -11,12 +11,13 @@ Updated: 2026-12-14
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
 shell (`apps/AntonCU`). Architecture recovery and function-level decompilation are complete; the
 0.7.10 recording-privacy, observation-state and `debug_tap` evidence was captured on 2026-12-14 and
-feeds that build. RE1 is merged on `main`; RE2 — Observation plane is **IN PROGRESS** on
-`topic/re2-observation-plane` (all 13 tasks landed in the working tree; PR pending).
+feeds that build. RE1 and RE2 are merged on `main`; RE2 — Observation plane is **DONE** (merged via
+PR #15, squash; branch `topic/re2-observation-plane` deleted; all 13 tasks landed). Next epic: RE3 —
+Screenshots and attachments (Not started).
 
 ## Delivery
-- Branch: `topic/re2-observation-plane` (RE2 in progress — all 13 tasks landed, PR pending; not DONE
-  until merged). Base: `main` (RE1 merged via PR #14).
+- Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
+  merged via PR #14).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -149,20 +150,20 @@ feeds that build. RE1 is merged on `main`; RE2 — Observation plane is **IN PRO
       Phase-0 spike records and `scripts/fixtures-verify.sh`; CI `Gate success` aggregator all
       landed; merged to `main` via PR #14 with `Gate success` green; branch deleted.
 
-## In progress — RE2 observation plane (working tree; PR pending)
-- [x] `RT17`, `RT17A`, `RT18`–`RT28` landed in the working tree on `topic/re2-observation-plane`:
+## Done — RE2 observation plane (merged via PR #15)
+- [x] `RT17`, `RT17A`, `RT18`–`RT28` landed on `topic/re2-observation-plane`:
       frozen 21-tool catalog/schemas/aliases/pseudo-tools; traversal bounds, AX reader, renderer,
       snapshot store/pinning, 60 s page lease/paging, binding refusal; `list_windows`, `get_window`,
       `get_app_state`, `get_window_state`, `launch_app`, `activate_window`; the three system-state
       subscription tools; and the observation conformance suite.
-- [x] Verification at this revision: 746 tests green, 30 fixtures verified
-      (`scripts/fixtures-verify.sh`), coverage re-validated at ≥90% line and ≥90% branch after fixes
-      (earlier measurement 96.23% line / 90.17% branch). No `#[ignore]`, no filter.
+- [x] Verification: 746 tests green, 30 fixtures verified (`scripts/fixtures-verify.sh`), coverage
+      96.58% lines / 95.31% branches (4560/618), above the ≥90% line and ≥90% branch floor. No
+      `#[ignore]`, no filter.
 - [x] Real-AX golden-host conformance recorded in `docs/spikes/17-observation-plane.md`
       (user-ratified golden host macOS 27.3 arm64; signed harness granted under System & App
       Protection Override; `AXIsProcessTrusted() == true`; no secrets recorded).
-- [ ] PR not yet created/merged: status stays **IN PROGRESS** until the PR is opened, `Gate success`
-      is green on the PR head, and the human merges it.
+- [x] PR #15 opened with `Gate success` green on the PR head; squash-merged; branch
+      `topic/re2-observation-plane` deleted.
 
 ## Open items
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
@@ -181,8 +182,9 @@ feeds that build. RE1 is merged on `main`; RE2 — Observation plane is **IN PRO
 ## Next
 - [x] Close `RE1` — walking skeleton green end to end on `topic/re1-walking-skeleton`
       (`docs/PROJECTPLAN.md` §4, `RT01`–`RT16`, `RT16A`); merged to `main` via PR #14.
-- [ ] Open the RE2 PR on `topic/re2-observation-plane` and get `Gate success` green on the PR head;
-      merge is human-gated. Status stays IN PROGRESS until merged.
+- [x] Close `RE2` — observation plane green end to end (`docs/PROJECTPLAN.md` §4, `RT17`,
+      `RT17A`, `RT18`–`RT28`); PR #15 merged (squash), branch `topic/re2-observation-plane` deleted.
+- [ ] Next: RE3 — Screenshots and attachments (Not started).
 
 ## Key facts (historical 0.7.6)
 

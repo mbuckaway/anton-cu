@@ -1,8 +1,8 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `topic/re2-observation-plane` (RE2 in progress — all 13 tasks landed in the working tree,
-  PR pending; not DONE until merged). Base: `main` (RE1 complete via PR #14).
+- Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
+  complete via PR #14). Next epic: RE3 — Screenshots and attachments (Not started).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -91,10 +91,11 @@
       `ProcessType=Interactive` timing sensitivity.
 - [ ] Hard constraint: no telemetry, analytics, or event upload of any kind.
 - [x] Close RE1: PR #14 merged (squash); `Gate success` green; branch deleted.
-- [x] RE2 observation plane: all 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed in the working tree
-      on `topic/re2-observation-plane` (746 tests green, 30 fixtures verified, coverage re-validated
-      ≥90% line / ≥90% branch; real-AX golden-host conformance recorded in
-      `docs/spikes/17-observation-plane.md`); PR pending, not DONE until merge.
+- [x] RE2 observation plane: DONE — PR #15 merged (squash; branch `topic/re2-observation-plane`
+      deleted). All 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed (746 tests green, 30 fixtures
+      verified, coverage 96.58% lines / 95.31% branches (4560/618); real-AX golden-host conformance
+      recorded in `docs/spikes/17-observation-plane.md`); `Gate success` green on the PR head.
+- [ ] Next epic: RE3 — Screenshots and attachments (Not started).
 
 ## Open items (2026-12-14)
 - [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures

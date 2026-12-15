@@ -1,7 +1,7 @@
 # Local development — Anton-CU
 
-**Status:** Current (RE1 merged to `main` via PR #14; RE2 in progress in the working tree on
-`topic/re2-observation-plane`). The Cargo workspace (`crates/cu-core`, `crates/cu-macos`,
+**Status:** Current (RE1 merged to `main` via PR #14; RE2 merged to `main` via PR #15, squash;
+branch `topic/re2-observation-plane` deleted). The Cargo workspace (`crates/cu-core`, `crates/cu-macos`,
 `crates/cu-service`), the Swift package (`apps/AntonCU/Package.swift`), `.github/workflows/ci.yml`,
 `scripts/check-docs.sh`, `scripts/gen-ui-registry.mjs` and `scripts/fixtures-verify.sh` exist. The
 commands match `docs/CI-AND-RELEASE.md` §4 and §9 exactly.
