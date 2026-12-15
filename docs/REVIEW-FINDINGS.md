@@ -290,3 +290,75 @@ the malformed-jq grep finds nothing; 121 unique `RT` ids and 11 register rows ho
 findings and resolved twelve surviving P1 defects before approval. Residual risk is line drift in
 the edited prompts and the optional geometry check, which is recorded as an `OPEN` when
 `playwright-cli` is absent.
+
+## Round — RE2 spike and macOS 27.3 permissions roll-in (2026-12-15)
+
+Scope: rolling `docs/spikes/17-observation-plane.md`, `docs/spikes/18-control-surfaces.md` and the
+macOS 27.3 permissions review into `ARCHITECTURE.md`, `DESIGN.md`, `REQUIREMENTS.md`,
+`PROJECTPLAN.md`, `CI-AND-RELEASE.md`, `PARITY.md`, the UI docs, runbooks, spikes, `STATUS.md`,
+`TODO.md`, and the RE3–RE11 task sheets and execution prompts.
+
+### Edited inline
+
+- **Plan review (pre-execution).** Five finders (correctness, completeness, standards, test
+  architecture, structure) plus refuters and a judge reviewed the plan before approval. The judge
+  folded two proposed requirement IDs and two proposed task IDs into in-place amendments of `R-70`,
+  `R-72`, `R-75`, `RT63` and `RT71`. The final plan adds only `RD-20`–`RD-22` and `Q15`; confidence
+  re-scored 94% (approvable).
+- **Round 1 (5 adversarial reviewers, 41 files).** Fixed inline:
+  - `SIGN-1`, CI host/lane text and RE7 credential statements now distinguish the G2 identity on the
+    golden host from the absent signed `AntonCU.app` build, CI secrets and notarization credentials.
+  - `RD-20` and all dependent docs narrowed to the recorded accepted deviations (macOS 27.3/26C60 vs
+    macOS 14, network on, daily-use user). Fixed display scaling and synthetic-app provisioning are
+    recorded as unhosted/RT06 host-preparation items, not accepted deviations. Real-AX conformance
+    is recorded as ENTRY for the planned `tcc-integration` lane; the golden-host ENTRY/bootstrap
+    record is the signing/Accessibility proof in spike 17.
+  - RE7 entry no longer requires a recorded `RT06` PASS (the record is ENTRY and the re-sign proof
+    is a Phase 7 task). `OPEN-8` was removed in favour of `Q15` directly.
+  - `permissions.guide` additive result fields frozen as `variant` (`legacy_accessibility` |
+    `system_app_protection_override`) and `pane` (`accessibility` |
+    `system_app_protection_override` | `privacy_and_security_root`, never a raw URL), with the
+    27.3+ `privacy_and_security_root` fallback until `Q15` is verified in `RT71`. `UI-DATA-MAP`
+    matches, and route `02` now lists `permissions.guide`.
+  - Runbook §2/§3/§8 and `UI-CONTRACT`, `UI-BEHAVIOUR`, `UI-DATA-MAP`, `UI-GEOMETRY` corrected for
+    OS-variant guide hints, the below-27.3 legacy pane, service-owned polling and OS-aware
+    `open-accessibility-settings`.
+  - Epic sheet/prompt parity gaps closed (RE4 legacy branch, RE6 `RFR-11`, RE8 `RT06` reference,
+    RE10 `Q15` OPEN, RE3/RE4/RE8/RE10 spike references) and stale golden-host wording harmonized
+    across all prompts/sheets, the `PARITY` capture-host row and source-anchor line references.
+  - `docs/spikes/15-golden-host.md`, `00-README.md` and `17-observation-plane.md` annotated to mark
+    historical probe states (identity count, pending review) as superseded by the 2026-12-15
+    decisions without altering observed results.
+  - `R-70`/`R-72`/`R-75`, `PROJECTPLAN` §5.7 mapping and the RE6 `RT63` trace harmonized. Task count
+    remains 123 and no R, RT, RFR or D id was added or renumbered.
+  - Namespace table in `docs/epic-task-sheets/00-README.md` updated to `RD-1`..`RD-22`,
+    `D-01`..`D-22`, `Q1`..`Q15`. The `PARITY` ui02 row gained the target-only RD-21/RD-22 note.
+    Stale `RD-1`..`RD-19`, `D-01`..`D-21`, `Q1`..`Q14` ranges and the record `10`–`18` list were
+    corrected in the touched docs.
+- **Round 2 (completeness critic, final gate).** No P0 remained after the fixes above. The last
+  targeted range and parity notes were applied in place.
+
+### BLOCKING
+
+- None. `Q15` (macOS 27.3 override-pane deep link and grant-scope visibility) remains an
+  implementation-time OPEN owned by `cu-macos`, resolved in RE7 `RT71` with the Privacy and Security
+  root fallback. No URL or scope-probe API is invented.
+
+### Over-engineering check
+
+None. No new requirement, task, admin op, control id or registry entry was added. The roll-in adds
+only `RD-20`–`RD-22` and `Q15`, reuses `permissions.guide` additively with `admin_version: 1`, and
+keeps the 120 control ids and the task count at 123. One edit to `UI-GEOMETRY.md` was prose-only.
+
+### Verification
+
+`bash scripts/check-docs.sh` → 0 (74 files, 276 links, 9 screens / 120 controls, 172 ids defined once
+and cited). `node scripts/gen-ui-registry.mjs --check` → 0. `bash scripts/fixtures-verify.sh` → 0
+(30 fixtures). `git diff --check` → 0. All changed files are Markdown. No code, workflow, mockup,
+fixture or registry file changed.
+
+### Confidence
+
+**94%.** The decisions are grounded in the recorded spike and review files. Every review finding
+was checked against the repo and resolved or recorded. Residual risk is line drift in the edited
+epic prompts and the unverified override-pane deep link (`Q15`).

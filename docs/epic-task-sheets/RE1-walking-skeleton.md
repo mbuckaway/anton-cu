@@ -114,7 +114,12 @@ item is reported as `BLOCKING:` (§12), never worked around.
    plan-set close-out commit (pre-RE1), which precedes RE1, so `B-10` is already closed at entry.
    RE1 does not close it; if the doc set is missing from the tree, stop with `BLOCKING: B-10` in §12.
 2. **The golden host is reachable** (`PROJECTPLAN.md` §3 Phase 0 Entry; `DESIGN.md` §8.3): macOS 14,
-   arm64, fixed display scaling, no network, a dedicated user, synthetic apps only. `RT06` verifies it
+   arm64, fixed display scaling, no network, a dedicated user, synthetic apps only (recipe wording at
+   RE1 entry; RD-20 adopts the observed macOS 27.3 (build 26C60) arm64 host with the recorded accepted
+   deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed
+   display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
+   items) and macOS 14 as the deployment floor —
+   `docs/spikes/15-golden-host.md`). `RT06` verifies it
    against the recipe and provisions it if it is not yet set up. An unreachable host is
    `BLOCKING: GOLDEN-HOST` in §12 before `RT05` starts.
 3. **Read-only probe rule is accepted** (`PARITY.md` §Capture and promotion step 2): every capture is
@@ -329,7 +334,11 @@ hold a grant) and `docs/spikes/07-signing-notarization.md` (the re-sign mechanis
 **Dev-steps.**
 
 1. Write the host recipe as a checkable section: OS build, arm64, scaling, network off, dedicated user,
-   synthetic apps, Xcode build, signing identity.
+   synthetic apps, Xcode build, signing identity (RD-20 adopts the observed macOS 27.3 (build 26C60)
+   arm64 host with the recorded accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs
+   macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
+   accepted and remain host-preparation/RT06 items) and macOS 14 as the deployment floor —
+   `docs/spikes/15-golden-host.md`).
 2. Record the grant matrix: grant → verify → re-sign → launch → observe the re-prompt, for Accessibility
    and Screen Recording.
 3. Probe Input Monitoring read-only; record the raw observed string, or record it as explicitly missing

@@ -26,3 +26,10 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 Dependencies are honored strictly; a dependency cycle is resolved in explicit passes, never by
 weakening a gate. Phase 0 (the `docs/spikes/` evidence set) is an entry condition for RE1: the epic
 verifies the spike record and stops with `BLOCKING:` if it is missing — it does not fabricate a pass.
+
+## Supersession note
+
+`RD-20` adopts the macOS 27.3 (build 26C60) arm64 golden host with macOS 14 as the deployment floor
+and supersedes the macOS 14 golden-host recipe wording in the completed RE1 and RE2 historical
+prompts (`RE1-walking-skeleton.md`, `RE2-observation-plane.md`). Their paired sheets keep their
+**DONE** statuses and their history is not rewritten.

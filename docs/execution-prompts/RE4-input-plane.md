@@ -61,15 +61,17 @@ the subset and change process are `docs/PROJECTPLAN.md` §2.3.
    (TDD and coverage), §5.2 (merge gate), §5.3 (security), §5.7 (WBS traceability), §5.8 (budgets),
    §6 (PR-1, PR-2, PR-9, PR-13, PR-14, PR-15), §7.1 (`M4`), §7.3 (open and blocking decisions).
 6. `docs/ARCHITECTURE.md` — §1.1 (RD-5 observation binding, RD-6 background cursor-safe input,
-   RD-11 identifiers, RD-13 `drag_paths` envelope), §4.1 (crate rules), §4.2 (engine pipeline), §4.4
+   RD-11 identifiers, RD-13 `drag_paths` envelope, RD-20 golden host, RD-21 macOS 27.3 grant path,
+   RD-22 fine-grained permission posture), §4.1 (crate rules), §4.2 (engine pipeline), §4.4
    (platform traits), §5.1 (wire contract), §5.2 (observation/burst rules), §6 Flow 3 (observe, act,
    verify), §7.2–§7.4 (containment and edge verification), §7.7 (no silent fallback).
 7. `docs/DESIGN.md` — §2.2 (port order, input is step 6), §2.3 (disposition and divergences), §3.1
    (crate graph), §3.2 (target layout: `cu-core/src/input/`, `cu-macos/src/input.rs`,
    `skylight.rs`, `ctxmenu.rs`, `cu-service/src/handlers/`), §3.4 (no async runtime; callbacks resolve
-   channels), §3.5 (feature flags), §5.1–§5.4 (threads, invariants, cancellation, backpressure), §6.3
-   (tool messages), §6.5 (shapes), §6.7 (serialization pitfalls), §7 (error taxonomy and retry), §8.1–
-   §8.3 (tiers, coverage, golden host), §11 (Q1, Q4, Q14 — context only; none is yours to resolve).
+   channels), §3.5 (feature flags and the RD-18 tracker link), §5.1–§5.4 (threads, invariants,
+   cancellation, backpressure), §6.3 (tool messages), §6.5 (shapes), §6.7 (serialization pitfalls),
+   §7 (error taxonomy and retry), §8.1–§8.3 (tiers, coverage, golden host), §11 (Q1, Q4, Q14, Q15
+   — context only; none is yours to resolve).
 8. `docs/PARITY.md` — §Oracle pin, §Fidelity classes (input event traces are `semantic` with declared
    tolerances; exact strings are `bytes`), §4 (result envelope: `res01`, `res02`, `res06`, `res07`),
    §7 Input semantics (all 24 rows — the contract you must reproduce), §Divergences D-19/D-20,
@@ -88,9 +90,13 @@ the subset and change process are `docs/PROJECTPLAN.md` §2.3.
     `CGEventPost`), the SkyLight `dlopen`/`dlsym` fact, 27 symbols.
 13. `docs/spikes/06-input-injection.md` — the `CGEventPostToPid` link proof and the `ENTRY: RE4`
     live-injection requirement. `docs/spikes/00-README.md` — the probe status table.
+    `docs/spikes/15-golden-host.md` and `docs/spikes/17-observation-plane.md` — the RD-20
+    adopted golden host and the grant state.
 14. `docs/ANTON-CU-DESIGN-AND-FLOW.md` §7 (426–453) — the input-injection design narrative.
-15. `docs/runbooks/permissions-and-tcc.md` §1–§4 and §7 — the grant procedure; never edit `TCC.db`.
-    `docs/runbooks/local-development.md` §3 — the local gate.
+15. `docs/runbooks/permissions-and-tcc.md` §1–§4 (including §1a, macOS 27.3 app-control grants) and
+    §7 — the grant procedure (System & App Protection Override `+` → **Choose App** for per-app
+    scoping, never **Bypass System Protections**; RD-21, RD-22); never edit `TCC.db`, use a
+    `tccutil` grant path or `sudo`. `docs/runbooks/local-development.md` §3 — the local gate.
 16. **Warning — no source tests exist and no fixture tree exists yet.** `docs/PARITY.md` §F-7 records
     that the source repo has no test suite, no golden transcript and no `REQUIREMENTS.md` (the target
     register is `docs/REQUIREMENTS.md`). The source-side
@@ -241,7 +247,17 @@ release-gated tap).
 conditions hold; coverage is ≥90/90 with non-zero counts; no `BLOCKING:` and no `todo!()` remain.
 
 **Entry condition.** Phase 2 and Phase 3 Exit are merged; `docs/spikes/06-input-injection.md` records
-`PASS` + `ENTRY: RE4`; the golden host holds Accessibility; every fixture-gated row is committed or
+`PASS` + `ENTRY: RE4`; the RD-20 golden host (macOS 27.3 (build 26C60) arm64; accepted deviations
+from the macOS 14 recipe are macOS 27.3/26C60 vs macOS 14, network on, and daily-use user; fixed
+display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
+items; macOS 14 remains the deployment floor;
+`docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md`) holds the
+Accessibility app-control grant under Privacy & Security → System & App Protection Override via `+` →
+**Choose App** for the signed app (per-app scoping; **Bypass System Protections** is never
+instructed, requested, required or relied on — RD-21, RD-22); below macOS 27.3 the guide opens the
+legacy Accessibility pane. The grant is held by a signed bundle launched via
+LaunchServices because a shell child is attributed to its responsible process; Input Monitoring
+remains advisory, not core, and its state is recorded; every fixture-gated row is committed or
 recorded `unverified` with its named fixture; `scripts/fixtures-verify.sh` passes;
 `cu-core/src/result.rs`, the six core traits (RT09) and the RT23 binding exist. If any is false, stop
 with `BLOCKING:` naming it.

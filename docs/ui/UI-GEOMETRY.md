@@ -28,7 +28,7 @@ arithmetic on measured values — or **(design)**.
 | Metric read | `getBoundingClientRect()` rounded to integers; `scrollHeight`/`clientHeight` of `.panel__body` when the surface has one, else of the surface node itself |
 | Fit rule | `fits = scrollHeight ≤ clientHeight + 1 && scrollWidth ≤ clientWidth + 1` — one pixel for sub-pixel layout |
 | Host | macOS 27.2.1, build 26B131, arm64; Xcode 27.2 (27B52); Swift 6.4.2; `playwright-cli` 0.1.13 (Chromium); built mockups served by `vite preview` 7.3.8 on `127.0.0.1:8767` |
-| Deployment floor | macOS 14.0, arm64 (`../DESIGN.md:7`). The host above is the measurement host, not the macOS 14 golden host |
+| Deployment floor | macOS 14.0, arm64 (`../DESIGN.md:7`). The host above is the macOS 27.2.1 (26B131) measurement host, not the RD-20 macOS 27.3 (26C60) golden host and not the macOS 14 deployment floor |
 
 Two things to know before reading the tables. **For a panel route `clientHeight` is the body, not the
 panel**, so `panel − body` is the fixed chrome (header, optional back row, footer, borders) — that is
@@ -232,10 +232,12 @@ are portable ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
   (x = 198 → 628, 24 px gap, then 652) is a gallery arrangement, not an app position: the screen
   overrides the card's CSS `top: 96px` with `position: relative; top: 0; left: 0`, so the measured
   y = 70 comes from the container's `paddingTop: 70` (`03-permissions-onboarding.tsx:24-36`).
-- **Behaviour:** the guide mirrors the Accessibility pane, offers the drag-the-app hint and polls while
-  the switch is off; the two-step card advances "I've turned it on" → "Finish & apply"
-  ([`../UI-CONTRACT.md`](../UI-CONTRACT.md) §5.2). On completion the shell returns to the route that
-  raised it (`../PARITY.md:435`).
+- **Behaviour:** the guide mirrors the service-returned pane — Accessibility below macOS 27.3, System &
+  App Protection Override on macOS 27.3 and later — and its variant-matched hint (drag-the-app below
+  macOS 27.3; `+` → Choose App on macOS 27.3 and later). The **service** polls (0.5 s / 240 s waiter)
+  and the guide renders the result; Swift runs no `Timer`, sleep loop or probe. The two-step card
+  advances "I've turned it on" → "Finish & apply" ([`../UI-CONTRACT.md`](../UI-CONTRACT.md) §5.2). On
+  completion the shell returns to the route that raised it (`../PARITY.md:435`).
 
 ## 7. Settings and Security
 

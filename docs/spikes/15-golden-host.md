@@ -63,8 +63,12 @@ The host also differs from `docs/spikes/00-README.md` (27.2.1 / 26B131); the OS 
 - **Capture host, not a certified golden host.** RT05 and the runtime/static fixtures are facts
   about this host and binary `30185f52…7398`; they are valid at the pin. No user data was captured;
   only OS, build and signature metadata was read.
-- **RT06 is not PASS.** The re-sign re-prompt proof needs a Developer ID identity (none —
-  `docs/spikes/07-signing-notarization.md`) and a readable grant matrix.
+- **RT06 is not PASS.** At the 2026-12-13 probe the re-sign re-prompt proof needed a Developer ID
+  identity (none in the default keychain at that time —
+  `docs/spikes/07-signing-notarization.md`) and a readable grant matrix. *(2026-12-15 annotation:
+  the G2 Developer ID identity now exists in the non-repo `~/traillens-signing` store on this host
+  per `RD-20` and `docs/spikes/17-observation-plane.md`; the readable grant matrix remains an open
+  RT06 item. See the Resolution note below.)*
 - **BLOCKING: GOLDEN-HOST** applies to tasks needing the recipe's host or a TCC-granted build (AX
   capture, ScreenCaptureKit, input posting); RE1's `RT01`–`RT05`, `RT07`, `RT08` do not.
 
@@ -72,3 +76,11 @@ The host also differs from `docs/spikes/00-README.md` (27.2.1 / 26B131); the OS 
 
 RE7 (`RT69`–`RT74`), RE4 (input grants), RE6 (permission guidance), RE3 (Screen Recording) and RE9
 (signed release). RT06 stays ENTRY until RE7 can read the matrix and a signed re-sign probe runs.
+
+## Resolution (2026-12-15)
+
+The host recorded above is adopted as the plan's golden host by `RD-20`: macOS 27.3 (build 26C60),
+arm64, with the recorded accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14,
+network on, daily-use user); fixed display scaling and synthetic-app provisioning were not accepted
+and remain host-preparation/RT06 items. macOS 14 remains the deployment floor. The observed results
+above are unchanged.

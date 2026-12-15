@@ -88,7 +88,7 @@ Rules:
 |---|---|---|---|---|---|---|
 | 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens (panel title `Anton-CU`): computer apps, browser connection, the `Use Safari MCP` toggle with per-agent status, four local agents, the Restart-Safari dialog, permissions, update status. | computer apps on/off; browser connection not set up/connected; Safari MCP off/on (off removes only entries Anton-CU wrote; on lists Claude Code, Codex, Gemini and Kimi Code) and per-agent absent/equivalent/conflict; four agents enabled/installed; permissions required/granted; Safari automation not verified/checking/disabled/enabled/unknown; Restart-Safari dialog open/closed (Later / Check Again / Open Safari); update status | 26 | Evidence-backed (structure) |
 | 02 | `#/02-computer-apps` | Computer apps | Desktop-access toggle, safety warning, TCC permission rows, Full Disk Access row, and the capability list. Route root `computer-apps`. | desktop access on/off; Accessibility granted/missing; Screen Recording granted/missing; Input Monitoring not required; Full Disk Access granted/missing | 11 | Evidence-backed |
-| 03 | `#/03-permissions-onboarding` | Permissions onboarding | The floating onboarding card and its System Settings guide: Accessibility, Screen Recording, Full Disk Access (guide only), drag-the-app, Finish & apply. | card open/closed; step idle → checked → applied; guide switch off/on while polling; first-run auto-open once per install | 9 | Evidence-backed |
+| 03 | `#/03-permissions-onboarding` | Permissions onboarding | The floating onboarding card and its System Settings guide: Accessibility, Screen Recording, Full Disk Access (guide only), OS-variant guide hint (drag-the-app below macOS 27.3; `+` → Choose App on macOS 27.3 and later; `UI-COPY-DECK.md` §5.3), Finish & apply. | card open/closed; step idle → checked → applied; guide switch off/on while polling; first-run auto-open once per install | 9 | Evidence-backed |
 | 04 | `#/04-browser-bridge` | Browser bridge | Presentation-only connection states, pinning copy, and a display-only Safari setup card (four steps) pointing at Apple's Safari MCP server. The bridge is excluded (RD-10): there is no extension install, verification, loopback service, WebSocket or network call. | Not installed / Verifying / Connected / Failed (observed states); Chrome/Edge pick; Safari setup card (display-only, four steps); pinned/unpinned | 19 | Evidence-backed (structure); bridge excluded by RD-10 |
 | 05 | `#/05-agent-connections` | Agent connections | Detected local agents, copy-only Copy setup buttons, the restart hint, the copyable MCP stdio setup and the Kimi Code config block. | Detected / None; per-agent enabled/installed (no detecting/failed); copy success/error | 16 | Evidence-backed (structure) |
 | 06 | `#/06-recording-hud` | Recording HUD | The opt-in recording pill: elapsed timer, stop, discard with confirmation, and the local-only consent note. | recording (timer running); discard confirmation open/closed | 7 | Evidence-backed |
@@ -163,8 +163,10 @@ recorded in [`ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md)). The completion fl
 `onboarding.completed` in the shell's `UserDefaults` and is written when the card is applied or
 dismissed. Manual entry stays `grant-permissions`.
 
-1. Anton-CU opens the exact System Settings pane. The guide surface (`onboarding-guide`) shows the
-   pane, the accessible explanation, and the drag-the-app hint.
+1. Anton-CU opens the exact System Settings pane the service returns for the current OS variant. The
+   guide surface (`onboarding-guide`) shows the pane, the accessible explanation, and the
+   variant-matched guide hint: drag-the-app below macOS 27.3, and `+` → **Choose App** on macOS 27.3
+   and later (`UI-COPY-DECK.md` §5.3).
 2. The card (`onboarding-card`) docks beside the Settings window. It is floating, not a route.
 3. The card reports the two promptable TCC permissions — Accessibility and Screen Recording — and
    says that turning Screen Recording on may require relaunching Anton-CU. A third row,

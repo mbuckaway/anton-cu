@@ -152,7 +152,7 @@ own while the dialog is open (§5.1).
 |---|---|---|
 | 1 | `panel-back` | Return pops to `01`. |
 | 2 | `toggle-desktop-access` | Space toggles; the warning card is static (`mockups/src/screens/02-computer-apps.tsx:57-70`). |
-| 3-5 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | In that order; each opens its System Settings pane. |
+| 3-5 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | In that order; each opens its System Settings pane. Below macOS 27.3 `open-accessibility-settings` opens the legacy Accessibility pane; on macOS 27.3 and later it enters the guide flow and opens the service-returned pane via `permissions.guide{kind:"accessibility"}` and `host:system-settings`. |
 | 6 | `check-updates` | Footer. |
 
 The four `permission-*` rows are status rows and `security-line` is text: read, never tabbed.
@@ -162,12 +162,17 @@ The four `permission-*` rows are status rows and `security-line` is text: read, 
 | # | testid | Focus behaviour |
 |---|---|---|
 | 1 | `close-onboarding` | Dismisses the card without changing permissions. |
-| 2 | `settings-accessibility-toggle` | Return opens Accessibility in System Settings (`host:system-settings`); the app never writes the TCC value, and the real switch is System Settings' own. |
+| 2 | `settings-accessibility-toggle` | Return opens the service-returned guide pane in System Settings (`host:system-settings`); below macOS 27.3 it is Privacy & Security ▸ Accessibility, and on macOS 27.3 and later it is Privacy & Security ▸ System & App Protection Override. The shell decides no permission and never writes the TCC value; the real grant is System Settings' own. |
 | 3 | `permissions-turned-on` | Enabled at step `idle`; Return advances to `checked`. |
 | 4 | `permissions-finish` | Enabled at step `checked`; Return applies and completes onboarding. |
 
-`onboarding-guide` is a static picture of the Settings pane and takes no action; `settings-accessibility-toggle`
-is its one control, a button. Non-activating exception in §3.10.
+The service selects the guide variant and pane with `permissions.guide`; the shell renders the matching
+copy variant and opens the returned pane, and decides no permission. `onboarding-guide` is a static
+picture of the returned Settings pane and takes no action; `settings-accessibility-toggle` is its one
+control, a button. On macOS 27.3 and later the variant directs the user to System Settings ▸ Privacy &
+Security ▸ System & App Protection Override, `+` → **Choose App**, select Anton-CU, and enable it; the
+broad machine-wide override is never instructed or mentioned as a user path. Non-activating exception
+in §3.10.
 
 ### 3.4 Browser bridge — `04-browser-bridge`
 
@@ -292,7 +297,7 @@ the menu pass does not run (§2.5). Each chord is implemented once, locally; the
 | `Tab` / `Shift-Tab` | local | Next / previous stop in the surface ring, wrapping | Subject to Full Keyboard Access (P-5); never leaves the surface. |
 | `←` `→` | local | Move within a focused segmented group | Every segmented group in the registry (`bridge-state-*`, `agents-detected`/`agents-none`, `preview-state-*`) is a read-only state view, so there is no live target today. Fixed rule for any future interactive group: one tab stop with roving focus, arrow changes the value immediately. |
 | `↑` `↓` | local | Scroll the panel body when the root has focus | A focused switch or button does not consume them, so the body still scrolls. |
-| `Space` | local | Toggle the focused switch; press the focused button | `settings-accessibility-toggle` is a button, not a switch: Space presses it and opens System Settings (§3.3). |
+| `Space` | local | Toggle the focused switch; press the focused button | `settings-accessibility-toggle` is a button, not a switch: Space presses it and opens the service-returned System Settings pane (§3.3). |
 | `⌘,` | local + menu ("Settings…") | Push `08` from any panel route | From a floating surface it opens the panel first, then pushes `08`; never stacks a duplicate. |
 | `⌘W` | local + menu ("Close Window") | **Hide** the key surface | Not quit: the service, a recording and in-flight work continue. |
 | `⌘Q` | menu only ("Quit Anton-CU") | Terminate the shell | Never bound locally; the panel passes it through so it reaches the frontmost app. The app menu is the only quit path. |
@@ -438,16 +443,16 @@ in Swift.
 | 02 | `permission-screen-recording` | Group (combine) | Screen Recording | Granted / Missing | Read the screen to identify where to act |
 | 02 | `permission-input-monitoring` | Group (combine) | Input Monitoring | Not required / Granted / Missing | Only needed by listeners that observe global input |
 | 02 | `permission-full-disk-access` | Group (combine) | Full Disk Access | Granted / Missing / Needs action | Only for Safari automation; cannot be prompted |
-| 02 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | Button | Open Settings | — | Opens Accessibility / Screen Recording / Full Disk Access in System Settings, in id order |
+| 02 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | Button | Open Settings | — | Opens Accessibility / Screen Recording / Full Disk Access in System Settings, in id order; on macOS 27.3 and later `open-accessibility-settings` enters the guide flow and opens the service-returned System & App Protection Override pane (`permissions.guide`), while `open-screen-recording-settings` and `open-full-disk-access-settings` open their panes directly |
 | 02 | `security-line` | Static text | Screens and app content stay on this Mac | — | — |
 | 02 | `check-updates` | Button | Check for updates | Idle / Checking… / Update available / Up to date / Failed | Checks GitHub Releases; never in the background |
 | 03 | `onboarding-card` | Group | Enable Anton-CU Computer Use | — | — |
-| 03 | `onboarding-guide` | Group | System Settings · Privacy & Security · Accessibility | — | Static guide; not interactive |
+| 03 | `onboarding-guide` | Group | System Settings · Privacy & Security · Accessibility (macOS 27.3+: System Settings · Privacy & Security · System & App Protection Override) | — | Static guide of the service-returned pane; not interactive |
 | 03 | `close-onboarding` | Button | Close | — | Dismisses the guide without changing permissions |
 | 03 | `onboarding-permission-accessibility` | Group (combine) | Accessibility | Granted / Missing | — |
 | 03 | `onboarding-permission-screen-recording` | Group (combine) | Screen Recording | Granted / Missing | Turning it on may require relaunching Anton-CU |
 | 03 | `onboarding-permission-full-disk-access` | Group (combine) | Full Disk Access | Granted / Missing / Needs action | Optional; cannot be prompted |
-| 03 | `settings-accessibility-toggle` | Button | Allow Anton-CU in Accessibility | — | Opens Accessibility in System Settings; the app never writes the permission |
+| 03 | `settings-accessibility-toggle` | Button | Allow Anton-CU in Accessibility (macOS 27.3+: Add Anton-CU in System & App Protection Override) | — | Opens the service-returned System Settings pane; the app never writes the permission |
 | 03 | `permissions-turned-on` | Button | I've turned it on | Idle / Checked | Step 1 of 2; reads the current permission state |
 | 03 | `permissions-finish` | Button | Finish & apply | Checked / Applied | Step 2 of 2; applies the result and finishes |
 | 04 | `browser-bridge` | Group | Browser bridge | Optional. No bridge is built in this release. | — |
@@ -601,7 +606,13 @@ For `UI-GAP-REGISTER.md`; none may be resolved by inventing a control.
    cannot quit without a pointer; a fix needs a registered entry point, not an interception of `⌘Q`.
 2. **`hud-grip` keyboard move.** The arrow nudge is this document's decision, not recovered behaviour; if
    rejected, the HUD position must instead persist so the user drags it once.
-3. **Unregistered close affordance.** The restart dialog's close X (`mockups/src/components/ui.tsx:315`)
+3. **Accessibility mirror.** `settings-accessibility-toggle` is a button (role `button`, action
+   `host:system-settings`), not a second switch: it opens the pane the service returns for the guide
+   variant. Below macOS 27.3 that is System Settings ▸ Privacy & Security ▸ Accessibility; on macOS 27.3
+   and later it is System Settings ▸ Privacy & Security ▸ System & App Protection Override. The service
+   selects the variant and pane, the shell renders them and decides no permission, and the broad
+   machine-wide override is never presented as a user path.
+4. **Unregistered close affordance.** The restart dialog's close X (`mockups/src/components/ui.tsx:315`)
    has no frozen id; the shell must not add a silent fourth control beside the dialog's three buttons.
    The paused preview container is not a gap any more: `preview-paused` is registered on `07` (G-07) and
    stays a container, so it takes no focus and needs no close control of its own.

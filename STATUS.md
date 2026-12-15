@@ -5,7 +5,7 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-14
+Updated: 2026-12-15
 
 ## Phase
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
@@ -13,7 +13,8 @@ shell (`apps/AntonCU`). Architecture recovery and function-level decompilation a
 0.7.10 recording-privacy, observation-state and `debug_tap` evidence was captured on 2026-12-14 and
 feeds that build. RE1 and RE2 are merged on `main`; RE2 — Observation plane is **DONE** (merged via
 PR #15, squash; branch `topic/re2-observation-plane` deleted; all 13 tasks landed). Next epic: RE3 —
-Screenshots and attachments (Not started).
+Screenshots and attachments (Not started). The 2026-12-15 documentation roll-in records the adopted
+golden host (`RD-20`) and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
 
 ## Delivery
 - Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
@@ -27,13 +28,17 @@ Screenshots and attachments (Not started).
   `telemetry/DATA-SENT.md` (summary) and `telemetry/PROTOCOL.md` (full protocol) for a
   separate program only. Do not add it to the rewrite.
 
-## Required review — fine-grained permissions (user-requested)
+## Resolved — fine-grained permissions (user-requested)
 
-- On macOS 27.3 the legacy Accessibility pane is assistive-technology-only and app-control grants
-  live under Privacy & Security → System & App Protection Override. That override (Bypass System
-  Protections) is very broad. Anton-CU must move to a fine-grained per-app permission set
-  (Choose App scoping); a permission review is required before the onboarding/guide flow is locked
-  (see `docs/runbooks/permissions-and-tcc.md` §1a and `docs/ui/UI-GAP-REGISTER.md` §4).
+- Resolved 2026-12-15 by `RD-21` and `RD-22`. On macOS 27.3 the legacy Accessibility pane is
+  assistive-technology-only and app-control grants live under Privacy & Security → System & App
+  Protection Override. Below macOS 27.3 the guide opens Accessibility; on macOS 27.3 and later it
+  opens the override pane with `+` → **Choose App** per-app scoping for the signed Anton-CU app. The
+  broad machine-wide override is forbidden as a product path. Implementation is tracked in RE6
+  `RT63` (OS-aware onboarding copy and guide variant) and RE7 `RT71` (service guide routing,
+  golden-host pane verification and `Q15` fallback with a Privacy and Security root fallback). See
+  `docs/runbooks/permissions-and-tcc.md` §1a, `docs/DESIGN.md` Q15 and
+  `docs/ui/UI-GAP-REGISTER.md` §4.
 
 ## Done
 - [x] Cloned `morluto/rea` and ran REA v7.0.0 under Node 24.
@@ -159,9 +164,10 @@ Screenshots and attachments (Not started).
 - [x] Verification: 746 tests green, 30 fixtures verified (`scripts/fixtures-verify.sh`), coverage
       96.58% lines / 95.31% branches (4560/618), above the ≥90% line and ≥90% branch floor. No
       `#[ignore]`, no filter.
-- [x] Real-AX golden-host conformance recorded in `docs/spikes/17-observation-plane.md`
-      (user-ratified golden host macOS 27.3 arm64; signed harness granted under System & App
-      Protection Override; `AXIsProcessTrusted() == true`; no secrets recorded).
+- [x] Golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() ==
+      true`; no secrets recorded) recorded in `docs/spikes/17-observation-plane.md` on the adopted
+      golden host (macOS 27.3 arm64; signed harness granted under System & App Protection Override);
+      real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job.
 - [x] PR #15 opened with `Gate success` green on the PR head; squash-merged; branch
       `topic/re2-observation-plane` deleted.
 

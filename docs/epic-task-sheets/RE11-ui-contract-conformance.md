@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE11` — UI contract conformance | 6–10 (continuous; no dedicated phase — dispatched alongside RE6–RE10, `docs/PROJECTPLAN.md` §2.1, §3) | No milestone of its own; runs beside `M6`–`M10`, and the 1.0 lock lands on `M10` (`docs/PROJECTPLAN.md` §7.1) | S (5 tasks, `RT117`–`RT121`) | `docs-writer` (RT117, the RT119 fix pass, RT120, RT121); `shell-code-writer` (RT118); the RT119 review swarm (`adversarial-reviewer` / `refuter` / `judge` / `completeness-critic`) is dispatched by the main session, not a writer | Not started | `topic/re11-ui-contract-conformance` | `docs/PROJECTPLAN.md` §2.1–§2.3, §4 RE11 (`RT117`–`RT121`), §5.1–§5.2, §5.6–§5.7, §6 (`PR-16`), §7.1, §7.3–§7.4; `docs/ARCHITECTURE.md` §4.3 (and RD-1, RD-3, RD-10, RD-15, RD-16 in §1.1); `docs/DESIGN.md` §6.8, §11 (`Q7`, `Q11`, `Q12`); `docs/REQUIREMENTS.md` register integrity + `R-81`, `R-82`, `R-83`, `R-89`, `R-92`; `docs/CI-AND-RELEASE.md` §4.1 step 10, §4.2, §4.4–§4.5; `docs/PARITY.md` `RFR-11`; `docs/ui/README.md`; `docs/REVIEW-FINDINGS.md` |
+| `RE11` — UI contract conformance | 6–10 (continuous; no dedicated phase — dispatched alongside RE6–RE10, `docs/PROJECTPLAN.md` §2.1, §3) | No milestone of its own; runs beside `M6`–`M10`, and the 1.0 lock lands on `M10` (`docs/PROJECTPLAN.md` §7.1) | S (5 tasks, `RT117`–`RT121`) | `docs-writer` (RT117, the RT119 fix pass, RT120, RT121); `shell-code-writer` (RT118); the RT119 review swarm (`adversarial-reviewer` / `refuter` / `judge` / `completeness-critic`) is dispatched by the main session, not a writer | Not started | `topic/re11-ui-contract-conformance` | `docs/PROJECTPLAN.md` §2.1–§2.3, §4 RE11 (`RT117`–`RT121`), §5.1–§5.2, §5.6–§5.7, §6 (`PR-16`), §7.1, §7.3–§7.4; `docs/ARCHITECTURE.md` §4.3 (and RD-1, RD-3, RD-10, RD-15, RD-16, RD-20, RD-21, RD-22 in §1.1); `docs/DESIGN.md` §6.8, §11 (`Q7`, `Q11`, `Q12`, `Q15`); `docs/REQUIREMENTS.md` register integrity + `R-81`, `R-82`, `R-83`, `R-89`, `R-92`; `docs/CI-AND-RELEASE.md` §4.1 step 10, §4.2, §4.4–§4.5; `docs/PARITY.md` `RFR-11`; `docs/ui/README.md`; `docs/REVIEW-FINDINGS.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -58,8 +58,10 @@ When RE11 exits, every canonical UI doc is referenced from the plan, the archite
 UI epics and `docs/ui/README.md`; every epic sheet and execution prompt carries a relevance-scoped
 UI-reference block that names only canonical documents; `scripts/check-docs.sh` check 4 proves all of
 this on every PR, and goes red on a removed reference or an empty input; a cross-doc conformance audit
-closes with zero surviving findings and every disposition recorded; and the 1.0 tag is cut against a
-dated trace matrix whose control count matches the generated registry.
+closes with zero surviving findings and every disposition recorded, and confirms the updated macOS
+27.3 permission-flow content in `docs/ui/UI-COPY-DECK.md`, `docs/ui/UI-BEHAVIOUR.md` and
+`docs/ui/UI-DATA-MAP.md` with the 120 control ids and generated registry unchanged; and the 1.0 tag
+is cut against a dated trace matrix whose control count matches the generated registry.
 
 **What this epic owns (exact paths).**
 
@@ -280,9 +282,12 @@ docs, then fix every survivor:
 
 Scope includes: the ten-doc reference graph and §2.3 versus the four tables; `R-81`–`R-89` and `R-92`
 claims against the docs; the frozen route slugs and titles (route 04 is **"Browser bridge"**, `F-1`);
-the 120-control count (26/11/9/19/16/7/8/11/13); the `docs/ui/UI-GAP-REGISTER.md` §4 residual wording;
-and this sheet/prompt pair's 1:1 consistency. Append the round to `docs/REVIEW-FINDINGS.md` with the
-surfaces, the commands run, every candidate and its disposition.
+the 120-control count (26/11/9/19/16/7/8/11/13); the updated macOS 27.3 permission-flow content in
+`docs/ui/UI-COPY-DECK.md`, `docs/ui/UI-BEHAVIOUR.md` and `docs/ui/UI-DATA-MAP.md` (OS-aware onboarding
+copy, the service-selected guide variant and the service-returned pane, `RD-21`/`RD-22`), with the 120
+control ids and `docs/ui-control-registry.json` unchanged; the `docs/ui/UI-GAP-REGISTER.md` §4
+residual wording; and this sheet/prompt pair's 1:1 consistency. Append the round to
+`docs/REVIEW-FINDINGS.md` with the surfaces, the commands run, every candidate and its disposition.
 
 **Dev-steps.**
 
@@ -302,6 +307,9 @@ surfaces, the commands run, every candidate and its disposition.
    without a reason.
 3. Every fix lands in the same PR; no id is renumbered and no source id is aliased.
 4. The record is committed in `docs/REVIEW-FINDINGS.md` as a dated round.
+5. The audit confirms the updated macOS 27.3 permission-flow content in `docs/ui/UI-COPY-DECK.md`,
+   `docs/ui/UI-BEHAVIOUR.md` and `docs/ui/UI-DATA-MAP.md` (`RD-21`/`RD-22`) and that the 120 control ids
+   and `docs/ui-control-registry.json` remain unchanged.
 
 **RFR-trace.** `RFR-11` (primary); requirements `R-81`, `R-82`, `R-83`, `R-89`, `R-92`.
 
@@ -621,7 +629,9 @@ RE11 exits when, at RE10 exit / the 1.0 cutover:
    prompt carries a UI-reference block naming only canonical documents, and every epic's subset is
    non-empty.
 3. The RT119 round is committed in `docs/REVIEW-FINDINGS.md` with zero surviving findings and a
-   recorded disposition for every candidate.
+   recorded disposition for every candidate, and it confirms the updated macOS 27.3 permission-flow
+   content in `docs/ui/UI-COPY-DECK.md`, `docs/ui/UI-BEHAVIOUR.md` and `docs/ui/UI-DATA-MAP.md`
+   (`RD-21`/`RD-22`) with the 120 control ids and `docs/ui-control-registry.json` unchanged.
 4. This sheet and its prompt are 1:1, and both index files carry the RE11 row with the `RE6`, `RE10`
    dependency.
 5. The trace matrix is dated and frozen at the 1.0 lock, the stated control count matches the generated
@@ -678,7 +688,10 @@ both rows are present and current rather than adding them.
 Developer-features prerequisite cannot be detected), `PR-16` (Full Disk Access may not reach the
 launch-agent child) and `RE6-O4` (the preview frame shape on the wire), plus the residual control gaps
 `RC-01`…`RC-08`. RE11 keeps their cross-links true and decides none of them; a change to one is made in
-the owning document, not here.
+the owning document, not here. The macOS 27.3 permission-flow follow-up in §4 is closed by
+`RD-21`/`RD-22` with the 120 control ids and the generated registry unchanged; RE11 audits the
+updated `UI-COPY-DECK.md`, `UI-BEHAVIOUR.md` and `UI-DATA-MAP.md` content and the recorded `Q15`
+host-verification result from RE7 `RT71`, and re-decides neither.
 
 ### Blocking
 

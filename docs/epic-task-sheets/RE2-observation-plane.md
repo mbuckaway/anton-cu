@@ -98,14 +98,21 @@ as `BLOCKING:` (§12), never worked around.
    names the command, the observed boundary, the evidence path and the `RD-5` decision; the `RT02`
    record names every disputed offset and the resolved layout.
 4. **Accessibility is granted on the golden host** (`docs/spikes/04-ax-observation.md` §ENTRY (RE2)):
-   the user-ratified golden host (macOS 27.3 arm64; recipe deviations accepted per
-   `docs/spikes/15-golden-host.md`), a signed test harness with a stable bundle id (for example
-   `ca.buckaway.anton-cu.harness`), and the user grant made under Privacy & Security → System & App
-   Protection Override (Choose App / Bypass System Protections on macOS 27.3); `AXIsProcessTrusted()`
-   returns `true` for the signed identity. There is no `tccutil` grant path, editing `TCC.db` is
-   banned, and `sudo` is never used (`docs/runbooks/permissions-and-tcc.md` §1, §1a). Achieved for RE2:
-   the signed harness was granted this way, `AXIsProcessTrusted() == true`, and the real-AX evidence
-   is recorded in `docs/spikes/17-observation-plane.md` (no secrets).
+   the adopted golden host (macOS 27.3 arm64; accepted deviations per `docs/spikes/15-golden-host.md`
+   are macOS 27.3/26C60 vs macOS 14, network on, and daily-use user; fixed display scaling and
+   synthetic-app provisioning were not accepted and remain host-preparation/RT06 items), a signed test
+   harness with a stable bundle id (for example `ca.buckaway.anton-cu.harness`), and the user grant
+   made under Privacy & Security → System & App Protection Override — on macOS 27.3 the supported
+   product grant path is per-app **Choose App** scoping for the signed Anton-CU app, while **Bypass
+   System Protections** is a recorded dev/test-host fact only and never a product path (`RD-22`);
+   `AXIsProcessTrusted()` returns `true` for the signed identity. There is
+   no `tccutil` grant path, editing `TCC.db` is banned, and `sudo` is never used
+   (`docs/runbooks/permissions-and-tcc.md` §1, §1a). Achieved for RE2: the signed harness was granted
+   under the dev-host override, `AXIsProcessTrusted() == true`; the golden-host ENTRY/bootstrap
+   record (signing identity,
+   signed harness, `AXIsProcessTrusted() == true`) is recorded in
+   `docs/spikes/17-observation-plane.md`, and real-AX conformance remains ENTRY for the
+   `tcc-integration` lane and is not a GitHub CI job (no secrets).
 5. **The toolchain pins are available** (`CI-AND-RELEASE.md` §2.2): Rust `1.100.0`, edition 2024,
    MSRV from `[workspace.package] rust-version`, and a dated coverage nightly ≥ `nightly-2026-12-01`
    with `llvm-tools-preview`.
@@ -543,7 +550,7 @@ this epic must prove:
 | Change | Where | What it proves |
 |---|---|---|
 | Unit and functional observation tests (`ax01`–`ax19`, `schema` rows incl. `sch26`–`sch28`, `uds34`–`uds36`, `res04`, `res05`) | `test` job, `macos-15`, default `cargo nextest run` | bounds, depth boundary, renderer bytes, store, lease, alias/catalog, envelopes, subscriptions — TCC-independent, run against the `cu-core` seam, `test-platform` fake, injected clock and committed fixtures |
-| Real-AX golden-host conformance (`ax01`, `ax12`, `ax19` real-AX checks) and the 4,000-node scaling case on real AX | run on the granted golden host (user-ratified macOS 27.3 arm64; signed harness under System & App Protection Override; `AXIsProcessTrusted() == true`) and recorded in `docs/spikes/17-observation-plane.md`; **not** a GitHub CI job. `tcc-integration` remains a planned lane, not in `ci.yml` (`CI-AND-RELEASE.md` §2.1, `O-13`; filter fixed at RE4) | real AX traversal, real capture cap, real payload layout |
+| Real-AX golden-host conformance (`ax01`, `ax12`, `ax19` real-AX checks) and the 4,000-node scaling case on real AX | ENTRY: run on the granted golden host (adopted macOS 27.3 arm64; signed harness under System & App Protection Override; `AXIsProcessTrusted() == true`); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is **not** a GitHub CI job. `tcc-integration` remains a planned lane, not in `ci.yml` (`CI-AND-RELEASE.md` §2.1, `O-13`; filter fixed at RE4) | real AX traversal, real capture cap, real payload layout |
 | Fixture integrity | `scripts/fixtures-verify.sh`, run locally and in the epic-exit assertions (§7.2); not called by `ci.yml`'s docs job | every fixture hashes to the manifest and the pin |
 | No-skip invariant | the existing gate; asserted again in §7.2 | no `#[ignore]`, no default-profile filter (`CI-AND-RELEASE.md` §1 invariant 6) |
 
@@ -553,8 +560,10 @@ Rules that bind:
 - No step-level `if:` on a gate step; a skipped heavy job is red (§4.3).
 - A TCC-dependent test is never `#[ignore]`d and never silently excluded; the exact `tcc-integration`
   filter is fixed at `RE4` with the suite (`O-13`), and that lane is not in `ci.yml` today. The RE2
-  default-gate tests are TCC-independent (seam/fake/fixtures); the real-AX run is the additional
-  golden-host verification recorded in `docs/spikes/17-observation-plane.md`.
+  default-gate tests are TCC-independent (seam/fake/fixtures); the golden-host ENTRY/bootstrap record
+  (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in
+  `docs/spikes/17-observation-plane.md`, and real-AX conformance remains ENTRY for the
+  `tcc-integration` lane and is not a GitHub CI job.
 - `tcc-integration` is not a required context and is not a `needs:` of `gate`; it is release-blocking
   and needs no workflow edit from this epic.
 
@@ -850,10 +859,11 @@ The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` 
   and `docs/CI-AND-RELEASE.md` §4.1/§9. RE2 adds no Swift and the scope guard forbids workflow edits;
   the fix lands in a follow-up PR with an RD note in `ARCHITECTURE.md` §1.1.
 - **CI / golden host — recorded.** Default `Gate success` runs the TCC-independent observation tests
-  over the `cu-core` seam, `test-platform` fake, injected clock and committed fixtures; the real-AX
-  golden-host conformance (user-ratified host, signed harness, System & App Protection Override
-  grant, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, not in
-  GitHub CI; `tcc-integration` remains a planned lane, not in `ci.yml` (`O-13`).
+  over the `cu-core` seam, `test-platform` fake, injected clock and committed fixtures; the
+  golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() ==
+  true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for
+  the `tcc-integration` lane and is not a GitHub CI job; `tcc-integration` remains a planned lane, not
+  in `ci.yml` (`O-13`).
 
 ### Risks
 
@@ -862,7 +872,7 @@ The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` 
 | `PR-3` — depth 63/64 and the snapshot payload offsets disagree, so `node_count` and truncation drift (`Gap 3`, `Gap 4`, `B-7`). | `RT01`/`RT02` run before any observation code; `ax02` and `ax12` flip only against their fixtures; a one-level shift is visible in the fixture, never in a comment. |
 | `PR-1` — a row is still `unverified` at the phase Exit and blocks cutover. | `RT28` owns all six `U-20`–`U-25` fixtures; a row that cannot be pinned blocks the phase and no input task starts; the PR body lists every remaining unverified row with its closure task. |
 | `PR-13` — the gate goes green with nothing run. | No `#[ignore]`, no default-profile filter, no step-level `if:`; the non-zero count asserts and the 19-name presence check in §7.2. |
-| `PR-14` — golden-host drift makes AX fixtures unstable. | One golden host (macOS 14, arm64, fixed scaling, synthetic apps), structural goldens rather than pixels, hashed manifest, re-capture on OS change. |
+| `PR-14` — golden-host drift makes AX fixtures unstable. | One RD-20 golden host (macOS 27.3 (26C60) arm64; accepted deviations are macOS 27.3/26C60 vs macOS 14, network on, and daily-use user; fixed display scaling (unrecorded) and synthetic-app provisioning (not provisioned) were not accepted and remain host-preparation/RT06 items), structural goldens rather than pixels, hashed manifest, re-capture on OS change. |
 | The Accessibility grant is missing for the signed capturing identity (spike 04 `ENTRY (RE2)`), so `ax01`/`ax12`/`ax19` cannot run. | Entry check 4 in §2; the grant is obtained once on the golden host before `RT18`; without it the epic stops with the `BLOCKING:` in §11 item 1 rather than shipping a fake. |
 | Gate-order regressions are invisible because only the final error is observed. | `ax14` asserts *which* error wins at each step; `RT26` asserts the first failing stage; one validation function per order, so a reorder changes exactly one test. |
 | The ~40-field `GetAppStateResult` tempts a struct beyond the evidence (`U-16`). | Implement only fields a fixture proves; sub-shapes stay raw/unverified until `fixtures/kimicu-0.7.10/result/get-app-state-subshapes.json` lands (`RT99`); no invented `error_code`. |

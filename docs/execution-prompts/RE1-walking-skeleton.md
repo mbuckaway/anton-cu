@@ -67,9 +67,9 @@ the per-task detail. If you change one side, change both in the same PR.
    graph and target layout), §3.4 (async boundary), §3.5 (feature flags), §5.2 (invariants), §6.1–§6.3
    (framing, handshake, tool messages), §6.7 (serialization pitfalls), §7 (error taxonomy and
    precedence), §8.1–§8.3 (test tiers, coverage, fixtures), §9.2 (cutover gate), §10 (rejected
-   alternatives), §11 (`Q1`–`Q14`).
+   alternatives), §11 (`Q1`–`Q15`).
 6. **Parity.** `docs/PARITY.md` — §Oracle pin (the shas and the pin-integrity command), §Fidelity
-   classes, §RFR register (`RFR-1`–`RFR-12`), §1 UDS control plane (`uds01`–`uds12`, `uds26`,
+   classes, §RFR register (`RFR-1`–`RFR-13`), §1 UDS control plane (`uds01`–`uds12`, `uds26`,
    `uds32`, `uds34`–`uds36`), §3 (`sch01`, `sch26`–`sch28`), §4 (`res03`), §Divergences (`D-01`,
    `D-03`, `D-06`), §Unverified register
    (`U-01`–`U-11`, `U-20`, `U-22`, `U-34`, `U-48`, `U-50A`–`U-50F`), §Blocking (`B-1`, `B-5`, `B-7`,
@@ -146,7 +146,11 @@ The plan set, `docs/runbooks/`, `docs/diagrams/`, `docs/spikes/`, `scripts/check
 `scripts/gen-ui-registry.mjs` are committed by the plan-set close-out commit (pre-RE1), which precedes
 RE1, so `B-10` is already closed at entry — RE1 does not close it. A missing doc set is a stop
 condition: `BLOCKING: B-10` (§Rules of engagement), and `RT01` does not start. The golden host is
-reachable (macOS 14, arm64, fixed scaling, no network, dedicated user, synthetic apps); `RT06` verifies
+reachable (macOS 14, arm64, fixed scaling, no network, dedicated user, synthetic apps — recipe wording
+at RE1 entry; RD-20 adopts the observed macOS 27.3 (build 26C60) arm64 host with the recorded accepted
+deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed
+display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
+items) and macOS 14 as the deployment floor, `docs/spikes/15-golden-host.md`); `RT06` verifies
 it and provisions it from the committed recipe. If it is not reachable, stop with
 `BLOCKING: GOLDEN-HOST` before `RT05`.
 

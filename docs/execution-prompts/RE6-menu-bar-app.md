@@ -47,13 +47,14 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
 2. **`docs/PROJECTPLAN.md`** — §2.1–§2.2 (`RE6` row, deliverables, depends-on `RE5`), §3 Phase 6
    (Owner/Entry/Prove/Exit), §4 `### RE6` (`RT59`–`RT68`), §5.1–§5.2 (test tiers, merge gate), §5.6–§5.7
    (engineering standards, WBS map), §6 (`PR-1`, `PR-6`, `PR-7`, `PR-13`, `PR-14`, `PR-15`), §7.3–§7.4.
-3. **`docs/ARCHITECTURE.md`** — §1.1 (`RD-1`, `RD-3`, `RD-4A`, `RD-10`, `RD-11`), §3 (containers and
-   shell lifecycle), §4.1–§4.3 (Swift components and the nine surfaces), §5.3–§5.4 (state, retention),
-   §6 Flow 5 (panel route lifecycle), §7.5 (operator gate).
+3. **`docs/ARCHITECTURE.md`** — §1.1 (`RD-1`, `RD-3`, `RD-4A`, `RD-10`, `RD-11`, `RD-20`, `RD-21`,
+   `RD-22`), §3 (containers and shell lifecycle), §4.1–§4.3 (Swift components and the nine surfaces),
+   §5.3–§5.4 (state, retention), §6 Flow 5 (panel route lifecycle), §7.5 (operator gate).
 4. **`docs/DESIGN.md`** — §3.4 (async boundary), §4.2 (boundary rules), §5.1–§5.4, §6.4–§6.6
-   (admin ops, settings/desktop-access shapes, no callbacks), §7.1–§7.2, §8.1–§8.3 (tiers, coverage,
-   fixtures), §11 (`Q7`, `Q11`, `Q12`). There is no `docs/CODE_STRUCTURE.md` in this revision; the
-   layout is `DESIGN.md` §3.1–§3.2 and `ARCHITECTURE.md` §4.1.
+   (admin ops including the additive `permissions.guide` result variant, settings/desktop-access
+   shapes, no callbacks), §7.1–§7.2, §8.1–§8.3 (tiers, coverage, fixtures), §10 (rejected
+   alternatives), §11 (`Q7`, `Q11`, `Q12`, `Q15`). There is no `docs/CODE_STRUCTURE.md` in this
+   revision; the layout is `DESIGN.md` §3.1–§3.2 and `ARCHITECTURE.md` §4.1.
 5. **`docs/PARITY.md`** — §9 (rows `ui01`–`ui14`), Gate summary, Divergences (`D-09`, `D-21`),
    Unverified register (`U-46`), Findings (`F-1`, `F-7`), Capture and promotion procedure.
 6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 120 controls), §4 (control counts; the ordered table is `docs/ui/UI-INVENTORY.md`),
@@ -75,16 +76,21 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
 10. **Source-oracle evidence for the shell:** `docs/re/notes/permissions-ensure.md`;
     `docs/re/notes/service-handler.md:50-92,184` (`control_panel.open`, `control_panel.open_bu`);
     `docs/re/data/rea-demangled.txt:4040-4053`; `docs/re/data/rea-dispatch.json`.
-11. **Runbooks:** `docs/runbooks/permissions-and-tcc.md` (Status: Target RE6/RE7 — exact System Settings
-    panes, probe/ensure/guide, the Screen-Recording relaunch, "the app requests; the service does not
-    prompt"); `docs/runbooks/safari-automation.md` (the verified plist/relaunch recipe, the five probe
-    states, Full Disk Access and the Restart-Safari rule); `docs/runbooks/local-development.md` (§3 local
+11. **Runbooks:** `docs/runbooks/permissions-and-tcc.md` (Status: Target RE6/RE7 — §1a macOS 27.3
+    System and App Protection Override, `+` → Choose App per-app scoping, responsible-process
+    attribution, never Bypass System Protections; exact System Settings panes, probe/ensure/guide,
+    the Screen-Recording relaunch, "the app requests; the service does not prompt"; §4 G-11);
+    `docs/runbooks/safari-automation.md` (the verified plist/relaunch recipe, the five probe states,
+    Full Disk Access and the Restart-Safari rule); `docs/runbooks/local-development.md` (§3 local
     gate, G-2 for `swiftlint --strict`).
 12. **`docs/CI-AND-RELEASE.md`** — §2.2 (tool pins; Xcode, `swiftformat`, `swiftlint` are `OPEN: RE1`),
     §3.1 (jobs; `swift`, `ui-registry`, `gate`), §4.1–§4.5 (gate, PR contents, branch protection),
     §11 (`O-5`, `O-10` = the 3,000-line ceiling, `O-12`).
 13. **`docs/spikes/02-ui-shell-boundary.md`** — PASS; `MenuBarExtra` `.window` style, `Settings` scene,
-    `@main App`, Swift 6.4.2, macOS 14 deployment target.
+    `@main App`, Swift 6.4.2, macOS 14 deployment target. **`docs/spikes/15-golden-host.md`** and
+    **`docs/spikes/17-observation-plane.md`** — the RD-20 adopted macOS 27.3 (build 26C60) arm64
+    golden host, the signed harness launched via LaunchServices, and the legacy Accessibility pane
+    split on macOS 27.3.
 14. **Standards:** `~/.agents/standards/CODINGSTANDARDS-SWIFT.md` (SW-1..SW-14; SW-13 line gate),
     `~/.agents/standards/CODINGSTANDARDS-RUST.md` (for `RT107`–`RT115`),
     `~/.agents/standards/CODINGSTANDARDS-UX.md`, `~/.agents/standards/CODINGSTANDARDS-SIMPLELANG.md`.
@@ -105,23 +111,25 @@ state, copy or geometry. RE11 and `scripts/check-docs.sh` check 4 enforce these 
 |---|---|
 | `docs/ui/README.md` | index and authority order, document map, naming rules and security posture |
 | `docs/ui/UI-INVENTORY.md` | every control's id, role, states, visibility and copy key; generated, never hand-edited |
-| `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores, and what it must never write |
-| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements |
+| `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores, and what it must never write; the additive `permissions.guide` result variant (pane and copy variant) bound to the shell guide surface, while the shell decides no permission |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements; §3.3 and §10 OS-aware guide routing and the toggle opening the service-returned pane |
 | `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the icon map and motion |
-| `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules |
+| `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules; the OS-variant onboarding copy and accessibility labels (below macOS 27.3 legacy Accessibility pane; macOS 27.3 and later `+` → Choose App per-app scoping; never Bypass System Protections) |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height and scroll policy |
 | `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and extensible localisation (English ships; the language picker appears when more than one localization is present) |
-| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items |
+| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items; the §4 macOS 27.3 permission-flow follow-up closed by RD-21/RD-22 with the 120 control ids unchanged |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row |
 
 ## Mission
 
 **Outcome.** A user opens the panel from the menu-bar status item, sees the dashboard, reaches every
-frozen route and returns with Back, completes the two-step permission onboarding and lands back on the
-route that raised it, sees the operation preview in waiting/live/unavailable, and can read a
-presentation-only browser route and a read-only security posture. Every frozen test id is an
-accessibility identifier, the snapshot suite pins all nine routes, and the shell stays under 3,000
-lines with no tool or observation logic.
+frozen route and returns with Back, completes the two-step permission onboarding with the OS-aware
+guide variant returned by the service (legacy Accessibility pane below macOS 27.3; `+` → **Choose
+App** under Privacy and Security → System and App Protection Override on macOS 27.3 and later; never
+Bypass System Protections) and lands back on the route that raised it, sees the operation preview in
+waiting/live/unavailable, and can read a presentation-only browser route and a read-only security
+posture. Every frozen test id is an accessibility identifier, the snapshot suite pins all nine routes,
+and the shell stays under 3,000 lines with no tool or observation logic.
 
 **Deliverables, in order.**
 
@@ -157,14 +165,24 @@ lines with no tool or observation logic.
    **UI contract:** `docs/ui/UI-DATA-MAP.md` (`desktop_access.set` binding);
    `docs/ui/UI-COPY-DECK.md` (warning and permission-row copy);
    `docs/ui/UI-GAP-REGISTER.md` (the Computer apps route-root and permission-row decisions).
-5. **`RT63` — Onboarding route** (`ui03_permissions_onboarding`, `ui13_permission_guidance` — shell
-   half; `R-72`, `R-82`). Acceptance: the two steps complete; the 0.5 s/240 s waiter is rendered, not
-   reimplemented; the guide returns to its origin; `G-13` auto-opens the card once per install when a
-   required permission is missing, dismissal writes `onboarding.completed` to `UserDefaults`, and a
-   second launch does not open it.
+5. **`RT63` — Onboarding route** (`RFR-11`: `ui03_permissions_onboarding`,
+   `ui13_permission_guidance` — shell half; `R-70`, `R-72` amended by RD-21/RD-22, `R-82`). Acceptance (tests first, Red → Green →
+   Refactor, owner `tdd-swift-writer`, frozen control ids): `ui03_permissions_onboarding` is green and
+   `ui13_permission_guidance` is listed in the PR with its RE7 half named; the 0.5 s/240 s waiter is
+   rendered, not reimplemented (no `Timer`, no sleep loop in Swift); the OS-aware guide variant and
+   pane come from the service via `permissions.guide` and the shell renders them — below macOS 27.3
+   the legacy Accessibility pane, on macOS 27.3 and later Privacy and Security → System and App
+   Protection Override with `+` → **Choose App** for the signed Anton-CU app (per-app scoping), never
+   instructing, requesting or requiring Bypass System Protections; the guide returns to its origin
+   and a missing permission is named without a crash; `G-13` auto-opens the card once per install when
+   a required permission is missing, dismissal writes `onboarding.completed` to `UserDefaults`, and a
+   second launch does not open it. `DESIGN.md` Q15: no invented pane URL or scope-probe API.
 
-   **UI contract:** `docs/ui/UI-BEHAVIOUR.md` (focus and VoiceOver for the card);
-   `docs/ui/UI-COPY-DECK.md` (permission copy); `docs/ui/UI-GEOMETRY.md` (card size).
+   **UI contract:** `docs/ui/UI-BEHAVIOUR.md` §3.3 and §10 (focus, VoiceOver and OS-aware guide
+   routing for the card); `docs/ui/UI-COPY-DECK.md` (OS-variant permission copy and accessibility
+   labels, never Bypass wording); `docs/ui/UI-DATA-MAP.md` (`permissions.guide` variant binding);
+   `docs/ui/UI-GEOMETRY.md` (card size); `docs/ui/UI-GAP-REGISTER.md` §4 (closed by RD-21/RD-22, 120
+   control ids unchanged).
 6. **`RT64` — Agent connections route** (`ui05_agent_connections`; `R-74`, `R-86`). Acceptance: the
    copied block matches the shipped front-end invocation; the connect switch is copy-only and never
    writes config (Q12, amended by RD-15: the Dashboard `Use Safari MCP` toggle is the only writer).
@@ -285,7 +303,10 @@ absence or failure path; a route with no negative case is not done (sheet §4).
 **Epic exit.** Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6): nine route snapshot tests green; every
 frozen test id an accessibility identifier; one accessory app with one status item, no Dock icon, no
 dropdown; the browser route performs no install/poll/WebSocket/network call; onboarding completes two
-steps and returns; the line gate is green and the shell has no tool or observation logic; `U-46` is
+steps, renders the OS-aware guide variant from `permissions.guide` (legacy Accessibility pane below
+macOS 27.3; `+` → **Choose App** under Privacy and Security → System and App Protection Override on
+macOS 27.3 and later; never Bypass System Protections, RD-21/RD-22) and returns; the line gate is
+green and the shell has no tool or observation logic; `U-46` is
 closed by `RT60`/`RT68`; the `Use Safari MCP` toggle is off by default, writes only detected agents
 through the adapters, refuses conflicts with a diff, and never overwrites a user entry (`RT107`–`RT115`);
 the toggle also writes the Safari plist under Full Disk Access and asks for a restart (`RT115`);
@@ -330,7 +351,10 @@ epic.
   `NSPasteboard`, `Bundle.main.bundleURL`; the wire stays snake_case (RD-5A); the admin op names are
   exactly those in `ARCHITECTURE.md` §4.2; every control id and a11y string is copied verbatim from
   `mockups/src/screens/control-spec.json` / `docs/ui-control-registry.json`. No invented control id, no
-  invented route, no invented admin op, no invented state name.
+  invented route, no invented admin op, no invented state name. The guide variant and pane come from
+  the service via `permissions.guide`; invent no System and App Protection Override deep link and no
+  scope-probe API (`DESIGN.md` Q15), and never instruct, request or require Bypass System Protections
+  (RD-21/RD-22).
 - **Change control.** A scope change updates `docs/PROJECTPLAN.md` and the design decision list in the
   same PR. No new `RT` id is minted: a genuinely new task would take a letter suffix on the affected
   task with the next free trace number only if a new `RFR` were ever added — no existing id is
@@ -338,7 +362,8 @@ epic.
 
 ## Development standards
 
-- **Toolchain.** Swift 6.4.2, arm64 only. The package declares `platforms: [.macOS(.v14)]` and CI
+- **Toolchain.** Swift 6.4.2, arm64 only; the RD-20 adopted golden host is macOS 27.3 (build 26C60),
+  arm64, while macOS 14 remains the deployment floor. The package declares `platforms: [.macOS(.v14)]` and CI
   builds it with `swift build --package-path apps/AntonCU --arch arm64` (`CI-AND-RELEASE.md` §4.1
   step 9); the macOS-14 floor is the one the spike proved with `-target arm64-apple-macos14.0`. The
   exact Xcode build, `swiftformat` and `swiftlint` versions are `OPEN: RE1`; read them from
@@ -357,8 +382,10 @@ epic.
   view-model clocks are injected so tests are deterministic.
 - **Presentation only.** No `AXUIElement`, `AXIsProcessTrusted`, `CGEventPost`, `CGDirectDisplay`,
   `SCStream`, `NSXPCConnection`, `URLSession`, `NWListener`, `NWConnection` in `apps/AntonCU` (RD-3,
-  RD-7, `R-90`, `R-115`). Probe and TCC waits are the service's admin ops (`RT71`, RE7); the shell opens
-  the System Settings pane and renders returned values.
+  RD-7, `R-90`, `R-115`). Probe and TCC waits are the service's admin ops (`RT71`, RE7); the shell
+  renders the service-returned `permissions.guide` variant and pane, decides no permission, never
+  instructs, requests or requires Bypass System Protections (RD-21/RD-22), and invents no System and
+  App Protection Override deep link or scope-probe API (`DESIGN.md` Q15).
 - **No service-state write.** No `FileManager` write under
   `~/Library/Application Support/AntonCU/`; launch-at-login and the menu-bar icon go through
   `settings.get`/`settings.set` (RD-4A, `R-94`). View state may use `UserDefaults`; service state may
@@ -483,8 +510,9 @@ something to fix by touching a crate in this epic.
   reads `fixed` citing `D-09`/RD-10. `ui06_recording_hud_route`'s identity/layout is pinned here; its
   floating-pill behaviour is `RT85`'s in RE8 and the PR says so. `ui11` moves
   `unverified → match` only with the `U-46` fixture committed and the test green.
-  `ui13_permission_guidance`'s shell half is proven here; its integration half is `RT71`'s and the PR
-  says so. `ui14_desktop_access_file` is `RT72`'s and is not claimed.
+  `ui13_permission_guidance`'s shell half is proven here, including the OS-aware guide variant
+  rendered from `permissions.guide` (RD-21/RD-22, never Bypass System Protections); its integration
+  half is `RT71`'s and the PR says so. `ui14_desktop_access_file` is `RT72`'s and is not claimed.
   `ui12_desktop_access_toggle` is rendered here by `RT62`, but its row flips `unverified → match` in RE7
   with `RT72`; this epic does not claim the flip.
 - The Rust workspace coverage floor is green: **90% line and 90% branch, non-zero counts, never

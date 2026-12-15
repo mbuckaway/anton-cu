@@ -436,11 +436,13 @@ alias. Install from the pinned artifact above, or from a checksummed mirror of t
   breaks, and `codesign --verify --deep --strict` says so — but that is a *seal*, not a shared
   identity. TCC does not treat the service as the app: it is its own code object, and because it has
   no `Info.plist` it is keyed by its signing identifier rather than a bundle id. Two consequences:
-  (a) the Accessibility prompt must be raised by the service process itself, because the grant attaches
-  to the process that calls AX, not to the shell that spawns it — a login-time agent cannot prompt
-  usefully, so the first run is user-initiated and the service, not the shell, asks; (b) a reset has to
-  clear **both** identities, or the next launch reuses a stale grant and the failure reads as a code
-  bug. Ad-hoc signatures void every grant on rebuild.
+  (a) the `LSUIElement` app requests and guides the permission; the launchd service cannot prompt and
+  never does (`docs/runbooks/permissions-and-tcc.md` rule 2), and grants follow the
+  LaunchServices-launched signed bundle identity (`RD-20`), not the shell that spawns it — the first
+  run is user-initiated, never a login-time agent prompt; (b) a reset has to clear **both**
+  identities, or the next launch reuses a stale grant and the failure reads as a code bug. There is
+  no `TCC.db` access, no `tccutil` grant path and no `sudo`. Ad-hoc signatures void every grant on
+  rebuild.
 - **Reset both, then restart both.** The app's row is keyed by its bundle id; the service's by the
   identifier `codesign -dvv` prints for it. Clear both, quit the app and kill the agent, then relaunch
   — a grant only re-prompts from a fresh process:
@@ -453,8 +455,12 @@ alias. Install from the pinned artifact above, or from a checksummed mirror of t
   ```
 
 - **TCC caches per process.** After a grant, the running service may still read false; restart it.
-  The shell may open the System Settings pane (`x-apple.systempreferences:…Privacy_Accessibility`)
-  without any grant of its own; it must not pretend to be the process that asks.
+  The shell renders the service-returned OS-aware guide variant and may open the System Settings pane
+  without any grant of its own: below macOS 27.3 the Privacy & Security → Accessibility pane
+  (`x-apple.systempreferences:…Privacy_Accessibility`), and on macOS 27.3 and later Privacy &
+  Security → System & App Protection Override with `+` → **Choose App** for the signed app (RD-21,
+  RD-22; the override pane deep link is unproven, `DESIGN.md` Q15, verified in RE7 `RT71` with a
+  Privacy & Security root fallback). It must not pretend to be the process that asks.
 
 ## 5. What CI can and cannot verify
 

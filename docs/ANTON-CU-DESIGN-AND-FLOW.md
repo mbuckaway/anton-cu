@@ -18,7 +18,7 @@ all OS-specific behaviour is isolated behind the platform layer described in §1
 ## Companion documents
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — the target architecture, the crate graph and the RD
-  register (RD-1…RD-11). Where this narrative and the register differ, the register wins.
+  register (RD-1…RD-22). Where this narrative and the register differ, the register wins.
 - [`DESIGN.md`](DESIGN.md) — implementation design: port strategy, concurrency, the frozen data
   contract, errors, tests and the rejected alternatives.
 - [`PARITY.md`](PARITY.md) — the cutover gate: one matrix per surface, with the divergence and
@@ -334,9 +334,18 @@ Two TCC permissions are required for the core capability, one is conditional, an
   immediately; otherwise start a waiter that polls (about 0.5 s) until granted or a timeout
   (about 240 s) is reached. A timeout returns the current values, not an error.
 - **guide** — open the relevant System Settings pane, show a floating onboarding card docked
-  beside the Settings window, and poll. The card explains the benefit, offers a draggable app
-  icon for the TCC list, and advances through "I've turned it on" → "Finish & apply". Granting
-  Screen Recording may require relaunching the app; the UI says so.
+  beside the Settings window, and poll. The service produces the guide variant and the shell
+  renders it: below macOS 27.3 the pane is Privacy & Security → Accessibility; on macOS 27.3 and
+  later it is Privacy & Security → System & App Protection Override, where the card instructs
+  `+` → **Choose App** for per-app scoping of the signed Anton-CU app (RD-21). **Bypass System
+  Protections** is never instructed, requested, required or relied on (RD-22); `probe` and
+  `ensure` keep their no-prompt and timeout semantics. The card explains the benefit, offers a
+  draggable app icon for the TCC list, and advances through "I've turned it on" → "Finish & apply".
+  Granting Screen Recording may require relaunching the app; the UI says so.
+
+TCC grants follow the signed bundle's code identity: on macOS 27.3 and later an app-control grant
+is attributed to the LaunchServices-launched signed bundle, not a shell child attributed to its
+responsible parent (RD-20).
 
 Desktop access is a separate app-level toggle stored in `desktop-access.json`. Tools that drive
 the desktop are refused when it is off, with a typed `desktop_access_denied` failure. Denying a
@@ -611,8 +620,12 @@ following are design requirements, not aspirations.
 - **Permissions:** Accessibility, Screen Recording, and (where needed) Input Monitoring are
   TCC-granted. Full Disk Access is a fourth, conditional grant: it is only needed for the Safari
   automation write, cannot be prompted, and is refused with a typed error rather than escalated. The
-  app explains each one, guides the user, and never bypasses TCC; the release entitlements file stays
-  empty.
+  app explains each one and never bypasses TCC; the release entitlements file stays empty. The guide
+  is OS-aware: Privacy & Security → Accessibility below macOS 27.3, and on macOS 27.3 and later
+  Privacy & Security → System & App Protection Override with `+` → **Choose App** per-app scoping
+  for the signed Anton-CU app (RD-21, RD-22). **Bypass System Protections** is never instructed,
+  requested, required or relied on (RD-22). Grants follow the LaunchServices-launched signed bundle
+  identity rather than a shell child (RD-20).
 - **Capability:** input is posted to a target pid (no global events); observation and screenshots
   are bounded; stale references are rejected before input; a screenshot without permission fails
   immediately and does not prompt behind the user's back.

@@ -73,7 +73,24 @@ list; O-8 and O-13 are resolved here.
 |---|---|---|
 | Gate: Rust clippy/test/coverage, Swift, release `guard`/`build-sign`/`publish`/`round-trip`/`success` | `macos-15` | GitHub-hosted, **arm64**, so the product arch is the host arch and no cross-build lies about it. `macos-14` was retired 2026-11-02 and must not appear. |
 | Gate: pure-Rust core (`cu-core`), docs, UI registry, the `Gate success` aggregator | `ubuntu-24.04-arm` | Cheap, arm64, and it proves the RD-1 core/platform seam really is OS-independent. `ubuntu-latest` is banned (it floats). |
-| `tcc-integration` (planned lane, not in `ci.yml`; not a merge gate; release-blocking) | `anton-tcc-arm64` — self-hosted, arm64 macOS, TCC grants pre-seeded | **The one self-hosted exception.** A GitHub-hosted runner has no pre-granted TCC and cannot be prompted, and editing `TCC.db` is banned (`docs/runbooks/permissions-and-tcc.md`). See "The TCC lane" below. |
+| `tcc-integration` (planned lane, not in `ci.yml`; not a merge gate; release-blocking) | `anton-tcc-arm64` — planned self-hosted lane target, arm64 macOS, TCC grants pre-seeded (the RD-20 golden-host facts are recorded separately below) | **The one self-hosted exception.** A GitHub-hosted runner has no pre-granted TCC and cannot be prompted, and editing `TCC.db` is banned (`docs/runbooks/permissions-and-tcc.md`). See "The TCC lane" below. |
+
+**Golden host (RD-20).** The macOS 27.3 (build 26C60) arm64 host is adopted as the plan's golden host
+with the recorded accepted deviations from the macOS 14 recipe: macOS 27.3 (26C60) instead of macOS
+14, network on, and the daily-use user (`docs/spikes/15-golden-host.md`,
+`docs/spikes/17-observation-plane.md:94-98`). Fixed display scaling and synthetic-app provisioning
+were not accepted as deviations; they remain host-preparation/RT06 items
+(`docs/spikes/15-golden-host.md:5-8,49-57`). macOS 14 remains the deployment floor. The default
+`macos-15` gate uses the platform seam, the `test-platform` fake and committed fixtures. The
+golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`)
+is recorded in `docs/spikes/17-observation-plane.md`; real-AX conformance remains ENTRY for the
+`tcc-integration` lane (planned self-hosted lane target `anton-tcc-arm64`), not a GitHub CI job.
+Host facts: the G2 identity is
+`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only;
+no key material or secrets recorded), the signed harness is `ca.buckaway.anton-cu.harness` at
+`~/Applications/Anton-CU Harness.app`, and grants follow the LaunchServices-launched signed bundle
+rather than a shell child attributed to its responsible parent. No `TCC.db` access, no `tccutil`
+grant path and no `sudo`.
 
 `macos-latest`, `ubuntu-latest`, `windows-latest`, and a self-hosted forge label (`self-hosted`,
 `linux`, `ARM64`, `light`, `fleet`, `ios`) do not appear in this repo's workflows. A job requesting a
@@ -99,13 +116,15 @@ the tests**:
   context and **not** a `needs:` of `Gate success`, so a host that is offline cannot block a merge — a
   required context that never runs is the failure invariant 3 bans. For RE2, the default `test` job
   runs the TCC-independent observation tests against the `cu-core` seam/test-platform fake and
-  committed fixtures; real-AX conformance runs on the granted golden host and is recorded in
-  `docs/spikes/17-observation-plane.md`, not in GitHub CI (RE2 sheet §5).
+  committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
+  `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, and real-AX
+  conformance remains ENTRY for the `tcc-integration` lane, not in GitHub CI (RE2 sheet §5).
 - It is still release-blocking once the lane exists: §8's checklist requires the `tcc-integration` run
   on the tagged commit to be green, and §7 names its symptom.
 
-`DESIGN.md` §8.1's "on the macOS runner" remains true — the golden host *is* a macOS host; it is the
-grant-holding host that GitHub does not provide.
+`DESIGN.md` §8.1's "on the macOS runner" is satisfied by the planned self-hosted lane target
+`anton-tcc-arm64` — it is a macOS host, and only a grant-holding host can run those tests. The RD-20
+golden-host facts are recorded separately above.
 
 ### 2.2 Toolchain and tool pins
 
@@ -163,10 +182,13 @@ Rules that apply to every one of them:
 - A missing secret fails `packaging/check-signing.sh` **before any build**. The pipeline never ships
   an unsigned or unnotarized artifact; there is no "unsigned but green" state.
 
-`BLOCKING:` **the first signed release** — the six secrets and the identity variable are not present
-in the repo or on the plan host (verified: 0 code-signing identities, no repo secrets). Plan work
-proceeds; a real release cannot until the owner adds them. `docs/runbooks/release-signing.md` §1 is
-the one-time procedure.
+`BLOCKING:` **the first signed release** — the six secrets and `DEVELOPER_ID_APPLICATION_IDENTITY`
+are not present in the repo (verified: no repo secrets). The golden host holds the G2 identity
+`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` in the non-repo `~/traillens-signing` store
+(public path only; no key material or secrets recorded; RD-20); that host fact does not populate the
+CI secret set or close `SIGN-1`, and no notarization credential is claimed to exist. Plan work
+proceeds; a real release cannot until the owner adds the secrets and variable.
+`docs/runbooks/release-signing.md` §1 is the one-time procedure.
 
 ---
 
@@ -209,8 +231,10 @@ exact test filter is fixed at RE4 with the suite. When it lands it runs only on 
 (`if: github.event_name != 'pull_request'`), is deliberately not an input to `gate`, is not a
 `needs:` of the aggregator, and is not a required context (§2.1, §4.3). It is release-blocking through
 §8's checklist. The RE2 observation plane makes no workflow edit: its default `Gate success` tests are
-TCC-independent (`cu-core` seam + `test-platform` fake + committed fixtures), and its real-AX
-golden-host conformance is recorded in `docs/spikes/17-observation-plane.md`.
+TCC-independent (`cu-core` seam + `test-platform` fake + committed fixtures), and its golden-host
+ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded
+in `docs/spikes/17-observation-plane.md`, while real-AX conformance remains ENTRY for the
+`tcc-integration` lane and is not a GitHub CI job.
 
 `gate` is `if: always()` and runs this exact body:
 
@@ -434,8 +458,9 @@ failure. Against `DESIGN.md` §8.1: unit, property, functional, integration, and
 (scaling fixtures are tests, not a separate lane); UI is step 9; security is steps 6–8 plus the mode
 assertions in the suites; release is §5.8. Shadow is manual, per release, and is not a gate (a shadow
 run proves nothing on a PR that cannot run it). The TCC-dependent half of the integration tier is
-planned for the `tcc-integration` lane on the named golden host (§2.1, O-13; not a job in `ci.yml`
-today): it is not silently excluded from step 4, not marked `#[ignore]`, and not a required PR
+planned for the `tcc-integration` lane on the planned self-hosted lane target `anton-tcc-arm64` (§2.1,
+O-13; not a job in `ci.yml` today; the RD-20 golden-host facts are recorded separately): it is not
+silently excluded from step 4, not marked `#[ignore]`, and not a required PR
 context — but no release ships while its run on the tagged commit is red (§8).
 
 **Deviations from the plan's shorthand** (the plan writes the intent; these are the executable forms):
@@ -1015,7 +1040,7 @@ Each exclusion is a decision (RD-9), not an omission. Do not add one back withou
 | `Release success` red with `'publish' was 'skipped'` | `publish`/`round-trip` were skipped while the guard's `publish` output was `true` (a real release run) | Find why the job skipped: a bad `if:` on `publish`/`round-trip`, or `build-sign` failed. Fix and re-run; never "pass" the aggregator. |
 | A heavy job is green while one of its steps reads `skipped` | a step-level `if:` was added to a gate step | Remove the `if:`. The step is unconditional, or its condition moves into the script with a non-zero exit (§4.3). |
 | `strings`/`nm` finds `ANTON_CU_ALLOW_UNSIGNED_PEERS` or `dev-allow-unsigned` in a release binary | the debug override was not compiled out, or a build flag re-enabled it | Fix the build. Never ship the override; the §5.2 assembly assert and the §5.9 row fail the release. |
-| `tcc-integration` red, or absent on the tagged commit | the golden host is offline, or a TCC grant was lost | Restore the grants and re-run on `anton-tcc-arm64`. It is not a merge gate, but it is release-blocking (§2.1, §8). |
+| `tcc-integration` red, or absent on the tagged commit | the planned self-hosted `anton-tcc-arm64` runner is offline, or a TCC grant was lost | Restore the grants and re-run on `anton-tcc-arm64`. It is not a merge gate, but it is release-blocking (§2.1, §8). |
 | `Release guard`: `Gate success on <sha> is 'pending'/'missing'/'failure'` | the main-push gate has not finished, or the commit is red | Wait for the gate / fix `main`. Never tag a red commit. |
 | `check-signing.sh`: `identity not found` | the `.p12` was not imported, or `DEVELOPER_ID_APPLICATION_IDENTITY` drifted from `security find-identity -v -p codesigning` | Fix the secret/variable. The check runs before the build; no artifact exists to waste. |
 | `notarytool` `403` / `invalid credentials` | the API key was revoked, or the key ID / issuer does not match the `.p8` | Re-check with `asc auth doctor`; rotate the secret. Never print the `.p8`. |
@@ -1034,7 +1059,7 @@ Each exclusion is a decision (RD-9), not an omission. Do not add one back withou
 - [ ] `Gate success` is green on that exact commit (`gh api repos/mbuckaway/anton-cu/commits/<sha>/check-runs`).
 - [ ] The version bump was its own merged PR; `[workspace.package] version` is `X.Y.Z`; no member overrides it.
 - [ ] The tag does not exist yet; the tag will be `vX.Y.Z`; `git tag vX.Y.Z origin/main`. `gh release view vX.Y.Z` 404s (the tag is new) — or this is a documented re-run of the same tag and `run_attempt` is above 1.
-- [ ] The six secrets and `DEVELOPER_ID_APPLICATION_IDENTITY` are present (names only; never print values).
+- [ ] The six secrets and `DEVELOPER_ID_APPLICATION_IDENTITY` are present (names only; never print values). The golden host's G2 identity is `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` (§2.3, RD-20); the CI secret set still requires the owner.
 - [ ] `asc certificates developer-id-check` is clean (no cert on the pre-rotation Sub-CA, 2027-02-01).
 - [ ] The tool pins in §2.2 are resolved (no `latest`, no floating `brew install`) — this blocks the first signed release.
 - [ ] `git push origin vX.Y.Z`; `guard` green.
@@ -1042,7 +1067,7 @@ Each exclusion is a decision (RD-9), not an omission. Do not add one back withou
 - [ ] `publish` green; `gh release view vX.Y.Z --json assets` lists exactly four assets.
 - [ ] `round-trip` green — this is the proof; a green `publish` is not.
 - [ ] `Release success` green — the terminal aggregator; without it the run has no verdict.
-- [ ] `tcc-integration` green on the tagged commit (not a required PR context; release-blocking, §2.1).
+- [ ] `tcc-integration` green on the tagged commit on the planned self-hosted `anton-tcc-arm64` runner; not a required PR context; release-blocking (§2.1). The RD-20 golden-host facts are recorded separately.
 - [ ] Manual spot-check: `gh release download vX.Y.Z`, `minisign -Vm SHA256SUMS`, `shasum -c`, `spctl --assess`.
 - [ ] Record the run id, the five job results, the tag, the four asset names, and the `round-trip` log lines in the release issue.
 
@@ -1158,10 +1183,10 @@ first signed release; plan work continues. The `B-` id namespace belongs to `PAR
 | O-10 | **Swift line budget — resolved.** Exact ceiling 3,000 lines of Swift, enforced in `ci.yml` gate step 9 and the local gate §9. | 3,000 | Closed; recorded in §4.1 step 9 |
 | O-11 | **Artifact filenames — resolved.** The release assets are `anton-cu-<version>-arm64.dmg` and `anton-cu-<version>-arm64.zip`; the app bundle inside them is `AntonCU.app`. `ARCHITECTURE.md` §8.1, §5 here, `docs/runbooks/release-signing.md`, `SHA256SUMS`, and the updater's asset pattern all use this one string. | `anton-cu-<version>-arm64.dmg` / `.zip` | Resolved; no further action. |
 | O-12 | **Static enforcement of RD-7 (no TCP/telemetry) — resolved as policy; three mechanical checks, type-scoped.** The rule: no TCP listener and no loopback listener; the one TCP path is a user-initiated `TcpStream` client to the service's own `safaridriver` child (R-120), which binds nothing. (1) `clippy.toml` `disallowed-types` bans `std::net::{TcpListener, TcpStream, UdpSocket}` (gate step 2). The only exemption is `TcpStream` — and `NWConnection`, where the probe reaches Network.framework — inside `crates/cu-macos/src/safari_automation/`, carried by one module-level `#[allow(clippy::disallowed_types)]` whose comment cites RD-15. No other allow ships. That allow covers the whole module, so listeners there are held by a planted-`TcpListener` negative case in RT104: it runs the scan over the probe module and must fail on a listener, `NWListener` included — which is what keeps the allow from becoming a module exemption. (2) Gate step 9 greps `apps/AntonCU` for `NWListener`/`NWConnection`; any hit fails — the shell has no exemption. (3) `deny.toml` `[bans]` rejects HTTP-server and telemetry crates (gate step 6). | listeners denied everywhere; `TcpStream`/`NWConnection` denied outside the probe module; no other allow | RE1 lands `clippy.toml` and the `deny.toml` `[bans]` list; RE6/RT104 lands the probe module allow and the planted-listener test; the Swift scan and `cargo deny` already run in steps 9 and 6. |
-| O-13 | **Integration-tier host — resolved in §2.1 (split lane).** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half is planned for the `tcc-integration` lane on the named self-hosted `anton-tcc-arm64` host and is **not a job in `.github/workflows/ci.yml` today**. Not a required context; release-blocking through §8 once the lane lands. No test is `#[ignore]`d. | the `tcc-integration` lane as specified in §2.1 | Resolved; the lane's exact test filter is fixed at RE4 with the suite. `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the golden host — it is a macOS host, and only a grant-holding host can run those tests. |
+| O-13 | **Integration-tier host — resolved in §2.1 (split lane), golden host adopted in RD-20.** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half is planned for the `tcc-integration` lane on the named self-hosted `anton-tcc-arm64` host and is **not a job in `.github/workflows/ci.yml` today**. Not a required context; release-blocking through §8 once the lane lands. No test is `#[ignore]`d. The golden host is the macOS 27.3 (build 26C60) arm64 host adopted in RD-20 with the recorded accepted deviations (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job, and the default `macos-15` gate uses the seam, `test-platform` fake and committed fixtures. | the `tcc-integration` lane as specified in §2.1 | Resolved; the lane's exact test filter is fixed at RE4 with the suite. `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the planned self-hosted lane target `anton-tcc-arm64` — it is a macOS host, and only a grant-holding host can run those tests. |
 | O-14 | **XcodeGen migration and the Xcode pin — target state only (§5.2.1), split across two epics.** The app moves from the SwiftPM package to a generated `AntonCU.xcodeproj` (manifest `apps/AntonCU/project.yml`, layout `Sources/AntonCU` + `Resources/` + `Tests/AntonCUTests`, local package at `apps/AntonCU/Packages/ShellKit`, process in `docs/runbooks/mockups-to-mac-app.md`) and the release builds an unsigned archive with `xcodebuild archive … CODE_SIGNING_ALLOWED=NO`, copies it to `dist/AntonCU.app`, and signs inside-out (§5.3). **RE6 owns the manifest and the ShellKit layout** — the generator spec, the launch-agent `copyFiles` entry, the `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` keys, the `cd "$SRCROOT/../.."` + always-run script phase, and the two test runs. **RE9 owns the archive, the copy to `dist/`, and signing.** Neither path runs today: `apps/AntonCU` exists as the SwiftPM shell skeleton (no `.xcodeproj` is generated yet), and §5.2's `release-macos.sh --assemble-only` remains the only assembly that exists. XcodeGen is pinned at 2.49.1 by the digest recorded in the runbook §3 (no checksum asset is published): the `macos-15` image ships none, and its newest Xcode is below 27.2, so the archive's Xcode is the image's available build pinned at RE1 (gate) and RE9 (release). | the §4.1 step 9 and §5.2 SwiftPM commands, unchanged; no XcodeGen or `xcodebuild` step in any workflow | RE6 (manifest, shell layout, string catalog) then RE9 (archive, `dist/` copy, signing). Blocks the first archive-based release, not the current SwiftPM one. |
 | O-15 | **`node scripts/measure-mockups.mjs --check` is a local/epic gate, not a merge-gate step.** Geometry (gate D) and the markup ↔ registry review (gate E) are graded on the UI epics and cited in the PR; §4.1 stops at step 11 and no workflow job runs either check. This is deliberate, and it is not a silent omission: a step must never be documented before a job runs it. | local/epic gate only — `docs/ui/UI-GAP-REGISTER.md` §5 gates D and E | Resolved as policy. Revisit only with a job that actually runs the check, added to §3, §4.1, §4.2 and §9 in one PR. |
-| SIGN-1 | **The six signing secrets and the identity variable do not exist** in the repo or on the plan host (0 identities) | none | **Owner**, before the first signed release. `docs/runbooks/release-signing.md` §1 is the procedure. |
+| SIGN-1 | **The six signing secrets and the identity variable do not exist** in the repo or CI secret set; the G2 Developer ID identity exists only in the non-repo `~/traillens-signing` store on the golden host per RD-20; notarization credentials remain absent | none | **Owner**, before the first signed release. `docs/runbooks/release-signing.md` §1 is the procedure. |
 
 ---
 

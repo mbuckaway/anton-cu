@@ -9,7 +9,7 @@
 | Owner role(s) | `tech-lead-recording`; `tech-lead-security` for the privacy rows |
 | Status | Not started |
 | Topic branch | `topic/re8-record-replay` |
-| Plan refs | `PROJECTPLAN.md` §2.1 (`RE8` register row), §2.2 (`RE8` deliverables), §3 Phase 8, §4 `RE8` (`RT75`–`RT86`), §5.1, §5.2, §5.3, §5.6, §5.7, §5.8, §7.1 (`M8`), §7.3 (B-8); `ARCHITECTURE.md` §1.1 (RD-3, RD-4A, RD-8, RD-11), §4.2, §4.3, §5.3, §5.4, §6 Flow 4, §7.6; `DESIGN.md` §3.1, §3.2, §3.4, §6.4, §6.5, §6.6, §8.1–§8.3, §11 (Q8, Q9, Q10); `PARITY.md` §RFR register (`RFR-4`, `RFR-10`), §8, §Divergences (D-10, D-16, D-17, D-18), §Exclusions, §Unverified register (`U-37`…`U-42`), §Blocking (B-8, B-10); `REQUIREMENTS.md` §7 (`R-60`…`R-69`) and `R-87`; `CI-AND-RELEASE.md` §2.1, §2.2, §3.1, §4.1–§4.5; `ANTON-CU-DESIGN-AND-FLOW.md` §9; `docs/source-inventory.md` §Record/replay (lines 520–595) |
+| Plan refs | `PROJECTPLAN.md` §2.1 (`RE8` register row), §2.2 (`RE8` deliverables), §3 Phase 8, §4 `RE8` (`RT75`–`RT86`), §5.1, §5.2, §5.3, §5.6, §5.7, §5.8, §7.1 (`M8`), §7.3 (B-8); `ARCHITECTURE.md` §1.1 (RD-3, RD-4A, RD-8, RD-11, RD-20, RD-21, RD-22), §4.2, §4.3, §5.3, §5.4, §6 Flow 4, §7.5, §7.6; `DESIGN.md` §3.1, §3.2, §3.4, §6.4, §6.5, §6.6, §8.1–§8.3, §11 (Q8, Q9, Q10); `PARITY.md` §RFR register (`RFR-4`, `RFR-10`), §8, §Divergences (D-10, D-16, D-17, D-18), §Exclusions, §Unverified register (`U-37`…`U-42`), §Blocking (B-8, B-10); `REQUIREMENTS.md` §7 (`R-60`…`R-69`) and `R-87`; `CI-AND-RELEASE.md` §2.1, §2.2, §3.1, §4.1–§4.5; `ANTON-CU-DESIGN-AND-FLOW.md` §9; `docs/source-inventory.md` §Record/replay (lines 520–595) |
 
 **Companion prompt:** `docs/execution-prompts/RE8-record-replay.md`. The pair is 1:1: same tasks,
 same trace ids, same gate. A change to one without the other is a defect.
@@ -105,9 +105,23 @@ missing, empty or names a non-canonical document fails the docs gate.
    with `BLOCKING: B-8 recording privacy semantics — exact decision needed: restore or re-capture the
    committed privacy fixtures from the pin` (`PARITY.md` §Blocking B-8 resolved by RD-17;
    `PROJECTPLAN.md` §7.3; risk `PR-4`).
-4. Accessibility and Input Monitoring state on the golden host is known from the `RT06` record; the
-   recorder half of the integration tier is selected by the suite's TCC filter
-   (`CI-AND-RELEASE.md` §2.1).
+4. Accessibility and Input Monitoring state on the adopted golden host follows `RD-20`: macOS 27.3
+   (build 26C60) arm64 with the recorded accepted deviations from the macOS 14 recipe (macOS
+   27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app
+   provisioning were not accepted and remain host-preparation/RT06 items), and macOS 14 as the
+   deployment floor (`docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md`). On
+   macOS 27.3 the app-control grant is the per-app Choose App path under Privacy and Security -> System
+   and App Protection Override (`RD-21`, `RD-22`; the broad bypass override is never instructed or
+   relied on), and grants follow the LaunchServices-launched signed bundle, not a shell child
+   attributed to its responsible parent. The `RT06` golden-host record is on file and remains ENTRY:
+   the TCC grant matrix is unreadable and the re-signed-build re-prompt proof is a Phase 7 task. The
+   default `macos-15` gate proves the recording contracts
+   through the platform seam, `test-platform` fake and committed fixtures; the golden-host
+   ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is
+   recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the
+   `tcc-integration` lane and is not a GitHub CI job, and the recorder half of the integration tier is
+   selected by the suite's TCC filter for the planned self-hosted `tcc-integration` lane on
+   `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1). Input Monitoring remains advisory.
 5. The pinned toolchain is installed: Rust `1.100.0`, edition 2024, the dated branch-coverage
    nightly, and the Xcode/Swift pins (`CI-AND-RELEASE.md` §2.2). `rust-toolchain.toml` exists.
 6. `RT07`'s fixture verifier exists and passes offline from a clean checkout.
@@ -633,7 +647,7 @@ suite and the 3,000-line gate.
 |---|---|---|
 | `test` / `Tests and coverage` | `rec01`–`rec14`, `rec16`–`rec18` and `mcp05` enter the default nextest run; `rec15_hud_controls` is Swift and does not enter it; nothing is registered under a profile filter | None — `Gate success` still requires `test` |
 | `swift` / `Swift shell` | `rec15_hud_controls` and the route snapshot `ui06_recording_hud_route` for `06-recording-hud` run in `swift test` | None — `Gate success` still requires `swift` |
-| `tcc-integration` / `TCC integration` | If `rec01`/`rec02` need an Accessibility grant, the suite's TCC filter selects them and the selection is recorded in `CI-AND-RELEASE.md` §3 | None — not a `needs:` of `gate`, not a required context, release-blocking only |
+| `tcc-integration` / `TCC integration` | Planned self-hosted lane on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1; not a job in `ci.yml` today, not a merge gate, release-blocking). If `rec01`/`rec02` need an Accessibility grant, the suite's TCC filter selects them, and the signed build is launched via LaunchServices so it holds the grant; the selection is recorded in `CI-AND-RELEASE.md` §3 | None — not a `needs:` of `gate`, not a required context, release-blocking only |
 | `gate` / `Gate success` | Unchanged | **The only required context remains exactly `Gate success`** |
 
 No trigger-level `paths:` filter, no `continue-on-error`, no step-level `if:` on a gate step, no
@@ -1032,6 +1046,6 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
 | `PR-7` scope creep into a playback engine or browser bridge | The §7 scans fail on playback/browser symbols; `PARITY.md` §Exclusions cited in every relevant task |
 | `PR-10` recording starts without consent or records private/secure content | Service-side consent (`RT75`, D-16); fail-closed marker rule (OPEN-6); secure-input redaction (`RT80`); the §7 scans |
 | `PR-13` a green gate with nothing run | Every Rust recording test is asserted present in `cargo nextest list`; `rec15_hud_controls` runs by id in `swift test`; no profile filter, no `#[ignore]` |
-| `PR-14` golden-host drift | One golden host, synthetic apps, hashed manifest, re-capture on drift (`DESIGN.md` §8.3) |
+| `PR-14` golden-host drift | One adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14 deployment floor), hashed manifest, re-capture on OS change (`DESIGN.md` §8.3); the default `macos-15` gate uses the platform seam, `test-platform` fake and committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, while real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job |
 | `PR-15` sizing optimism | One writer, ≤5 acceptance criteria per task, one trace pointer; a new seam takes a letter suffix rather than a widened task |
-| The recorder loses the AX grant and `rec01`/`rec02` go red on a host rebuild | The suite's TCC filter selects them for `tcc-integration`; a lost grant is reported, never `#[ignore]`d |
+| The recorder loses the AX grant and `rec01`/`rec02` go red on a host rebuild | The suite's TCC filter selects them for the planned `tcc-integration` lane on `anton-tcc-arm64`; the grant follows the LaunchServices-launched signed bundle (`RD-20`, `RD-21`), and a lost grant is reported, never `#[ignore]`d |

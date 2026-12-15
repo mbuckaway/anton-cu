@@ -123,7 +123,7 @@ apps/
   AntonCU/                     SwiftUI shell, presentation only, UDS client
 crates/
   cu-core/                     protocol, state, tools, observation model, recording, errors
-  cu-macos/                    AX, capture, input, permissions, launchd, code-signing
+  cu-macos/                    AX, capture, input, permissions (OS-aware guide routing, RD-21), launchd, code-signing
   cu-service/                  binary anton-cu: server, dispatcher, handlers, admin, mcp, update
 
 apps/AntonCU  --ANTON-CU-UDS-1-->  cu-service
@@ -184,7 +184,7 @@ crates/cu-macos/src/
   ctxmenu.rs       context-menu recovery tap
   apps.rs          launch, pid resolution, app and Chromium classification
   windows.rs       window list and identity
-  permissions.rs   TCC probes, waiter, Full Disk Access probe
+  permissions.rs   TCC probes, waiter, OS-aware guide variant routing (RD-21), Full Disk Access probe
   webdriver.rs     Safari plist read/write, backup and read-back (RD-16)
   agentconfig.rs   per-agent detection and file adapters
   launchd.rs       agent registration
@@ -249,6 +249,8 @@ The boundary rule: a platform callback never runs engine code on its own thread.
 | `test-platform` | off | Fake platform traits for functional tests | Test builds only |
 
 There are no default features. The release profile forbids `dev-allow-unsigned`; the gate asserts the binary does not contain the override string. Swift has no feature flags beyond `DEBUG` for mock data.
+
+The MCP front-end's observation-state tracker is bounded at 128 entries keyed by observation `Surface`, with oldest-revision eviction and session scoping (RD-18; `docs/ARCHITECTURE.md` §1.1).
 
 ## 4. Design review and consolidation
 
@@ -378,7 +380,7 @@ Approval policy: when `requires_approval_token` is true, `list_apps` and `get_ap
 | `settings.get` | — | Launch-at-login, menu-bar icon, UI preferences and recording limit |
 | `settings.set` | Partial settings object (`launch_at_login?`, `menu_bar_icon?`) | Persisted value or typed write error; the shell never writes `settings.json` directly |
 | `permissions.ensure` | `needs_ax`, `needs_screen`, `needs_fda?`, `timeout_ms?` | Current permission values; `needs_fda` probes `~/Library/WebDriver` with `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` and reports `granted`/`denied`/`absent` (RD-16) |
-| `permissions.guide` | `kind` | Guide shown; current values |
+| `permissions.guide` | `kind` | Guide shown with the additive result fields `variant` and `pane` for the host OS, and current values. `variant` is one of `legacy_accessibility` or `system_app_protection_override`; `pane` is a pane token, one of `accessibility`, `system_app_protection_override`, or `privacy_and_security_root` (never a raw URL). Below macOS 27.3 `variant` is `legacy_accessibility` and `pane` is `accessibility` (Privacy & Security → Accessibility). On macOS 27.3 and later `variant` is `system_app_protection_override` and the guide targets Privacy & Security → System & App Protection Override, instructing `+` → **Choose App** for the signed Anton-CU app and never instructing, requesting, requiring or relying on **Bypass System Protections** (RD-21, RD-22); when the override-pane deep link is unproven (`Q15`) the service returns `pane` `privacy_and_security_root` until RE7 `RT71` verifies the link on the golden host. The public trust probe does not report grant scope, so no scope-probe API is invented. No new admin op is added and `admin_version` stays 1. |
 | `desktop_access.set` | `enabled` | Persisted value or typed write error |
 | `recording.start` | `consent:true`, `task_only?` | Session id and start time |
 | `recording.stop` | `session_id` | Finalised session summary |
@@ -620,7 +622,7 @@ The port does not retry a tool on the caller's behalf. An agent retries only aft
 | Unit | `cargo test` in `cu-core` with fake traits | Framing, codecs, alias map, gate order, lease math, bounds, filter decisions, error mapping | Yes |
 | Property | Generated frames, lengths, JSON shapes, path arrays | Malformed input closes or fails typed; no panic, no unbounded allocation | Yes |
 | Functional | Real UDS server, fake platform, loopback client | Handshake, invoke, cancel, deadline, duplicate, oversize, attachments, admin refusal, watchdog with a fake clock | Yes |
-| Integration | Golden macOS host, real platform | AX capture, screenshots, masks, input delivery, TCC paths, signed and unsigned peers, socket and token modes | Yes, on the macOS runner |
+| Integration | Golden macOS host, real platform; default gate uses the platform seam, `test-platform` fake and committed fixtures | AX capture, screenshots, masks, input delivery, TCC paths, signed and unsigned peers, socket and token modes | Default `macos-15` gate proves the seam, fake and fixture paths; the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, and real-AX conformance remains ENTRY for the `tcc-integration` lane (planned self-hosted lane target `anton-tcc-arm64`), not a GitHub CI job (RD-20) |
 | Scaling | Large fixtures | 4000-node tree, depth 63 boundary, 2 MiB text, 8 MiB frame, 500-path drag, 64 connections | Yes |
 | Shadow | Side-by-side scenario scripts against the original on an isolated host | Behavioural parity of observation and refusal paths | Manual, per release |
 | UI | Swift snapshot tests plus accessibility identifiers | Nine routes, HUD, preview, onboarding; frozen test ids | Yes, on the macOS runner |
@@ -638,9 +640,12 @@ The port does not retry a tool on the caller's behalf. An agent retries only aft
 
 ### 8.3 Fixtures and the golden host
 
-- One golden host: macOS 14, arm64, fixed display scaling, no network, a dedicated user, synthetic test apps only.
+- One golden host: macOS 27.3 (build 26C60), arm64, adopted as the plan's golden host with the recorded accepted deviations from the macOS 14 recipe — macOS 27.3 (26C60) instead of macOS 14, network on, and the daily-use user (`docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md:94-98`). Fixed display scaling and synthetic-app provisioning were not accepted; they remain host-preparation/RT06 items (`docs/spikes/15-golden-host.md:5-8,49-57`). macOS 14 remains the deployment floor (RD-20).
+- The default `macos-15` gate proves AX conformance through the `cu-core` platform seam, the `test-platform` fake and committed fixtures. The golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`; real-AX conformance remains ENTRY for the `tcc-integration` lane (planned self-hosted lane target `anton-tcc-arm64`), not a GitHub CI job (RD-20).
+- Signed-bundle grants follow the LaunchServices-launched signed bundle identity, not a shell child attributed to its responsible parent. The golden-host harness is the signed bundle `ca.buckaway.anton-cu.harness` at `~/Applications/Anton-CU Harness.app` with hardened runtime; the G2 identity is `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only; no key material or secrets recorded) (RD-20).
 - AX and screenshot goldens are host-specific; they pin structure and bounds, not exact pixels where the OS version changes rendering.
 - TCC grants are never inherited from another signature; the integration suite starts by asserting the current grant state.
+- Fixture limitations stay recorded, not guessed: `ax18`/`U-25` leaves `mode_image_leaves_prior_snapshot_or_index_usable` as `null` (`handler_observed: false`), and the live `feature_disabled` runtime probes for `mode=image`/`mode=ax` and the system-state tools record static evidence plus unresolved fields (`docs/spikes/17-observation-plane.md`).
 - Recording tests use synthetic events and a synthetic app; no user data enters a fixture.
 - Fixture manifests record a SHA-256 per file; an offline verify re-checks them.
 
@@ -687,6 +692,7 @@ A seam does not flip until:
 | Webview or code-generated UI from the mockups | Not a native menu-bar app, adds a runtime and a browser engine, and weakens the local-only posture. The mockups are design references, not shipped code. |
 | SQLite for settings and sessions | No query volume justifies it; JSON plus an exclusive lock and atomic rename is smaller and inspectable. |
 | An async runtime (tokio) in the service | The workload is a few local clients and one admitted tool at a time; a thread model is simpler, easier to cancel and avoids a runtime in a menu-bar process. |
+| Relying on **Bypass System Protections** as the grant path | It is a broad machine-wide override, not per-app scoping. The supported path on macOS 27.3 and later is per-app **Choose App** for the signed Anton-CU app; Bypass is never instructed, requested, required or relied on (RD-22). |
 
 ## 11. Open questions
 
@@ -706,8 +712,9 @@ A seam does not flip until:
 | Q12 | What does an agent-connection "connect" toggle change? (`docs/source-inventory.md:488`) | `cu-service` | **Amended by RD-15 and RD-16.** The per-agent connect switches stay copy-only; the Dashboard `Use Safari MCP` toggle is the only writer. It configures detected agents at user scope through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC, Kimi Code plain-JSON merge), classifies each entry absent/equivalent/conflict, never overwrites a user entry, and journals, backs up, reads back and rolls back every write. The same toggle performs the Safari automation write through `mcp.safari.enable`, gated on Full Disk Access and followed by the Restart-Safari dialog. It never runs `safaridriver --enable` and never wraps, spawns or proxies Apple's Safari MCP server. |
 | Q13 | What is the update commit choreography and journal schema? (`docs/source-inventory.md:701`) | `cu-service` | Freeze journal fields and the stop, apply, restart, rollback steps; the shell spawns the short-lived `update` helper; test a forced rollback on the golden host. |
 | Q14 | Should `get_window_state` be exempt from the approval token? (`docs/source-inventory.md:677`) | `cu-service` | Require the token by default; capture the source's policy flag behaviour, then record `match` or `fixed`. |
+| Q15 | What is the System and App Protection Override deep link on macOS 27.3, and does a public probe expose grant scope? | `cu-macos` | Verify the pane link on the golden host in RE7 `RT71` and record the observed URL or the Privacy and Security root fallback. Record scope visibility as a limitation if no public API exists: the public trust probe does not report Choose App versus the broad override, so no scope-probe API is invented (RD-21). |
 
-Questions Q1 to Q14 are owned by the named component. An answer that changes a wire shape or a security gate also updates `docs/ARCHITECTURE.md` in the same change.
+Questions Q1 to Q15 are owned by the named component. An answer that changes a wire shape or a security gate also updates `docs/ARCHITECTURE.md` in the same change.
 
 ### Q7 resolution — panel geometry and shell-owned presentation state
 
