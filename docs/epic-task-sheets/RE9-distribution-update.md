@@ -9,7 +9,7 @@
 | Owner role(s) | `tech-lead-release` (epic owner); `tech-lead-ui` (RT95, SwiftUI update state); `tech-lead-security` (RT93/RT94 verification and fence review); `tech-lead-platform` (RT87 launch-agent plist, RE7 dependency) |
 | Status | **Not started.** Plan-stage obligations only; no task in this epic has a test at this revision (2026-12-11). |
 | Topic branch | `topic/re9-distribution-update` |
-| Plan refs | `docs/PROJECTPLAN.md` §2.1, §2.2, §3 Phase 9, §4 RE9 (RT87–RT96), §5.1–§5.6, §5.9, §6, §7.1, §7.3, §7.4; `docs/PARITY.md` §10, §Gate summary, §Divergences, §Exclusions, §Unverified register; `docs/CI-AND-RELEASE.md` §2.2–§5.10, §8, §10, §11; `docs/DESIGN.md` §2.3, §3.2, §6.4, §6.6, §7.1, §8.1, §9.3, Q13; `docs/ARCHITECTURE.md` §7.3, §7.6, §7.8, §8.1–§8.5, §9.3; `docs/runbooks/release-signing.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §11 |
+| Plan refs | `docs/PROJECTPLAN.md` §2.1, §2.2, §3 Phase 9, §4 RE9 (RT87–RT96), §5.1–§5.6, §5.9, §6, §7.1, §7.3, §7.4; `docs/PARITY.md` §10, §Gate summary, §Divergences, §Exclusions, §Unverified register; `docs/CI-AND-RELEASE.md` §2.1–§5.10, §8, §10, §11; `docs/DESIGN.md` §2.3, §3.2, §6.4, §6.6, §7.1, §8.1, §9.3, Q13, Q15; `docs/ARCHITECTURE.md` §1.1 (`RD-20`), §7.3, §7.5, §7.6, §7.8, §8.1–§8.5, §9.3; `docs/runbooks/release-signing.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §11; `docs/spikes/15-golden-host.md`; `docs/spikes/17-observation-plane.md` |
 
 **Paired prompt:** `docs/execution-prompts/RE9-distribution-update.md` — same epic, same `RT87`–`RT96`
 list, same `RFR-12` trace, same gate. A change to one without the other is a defect.
@@ -24,7 +24,7 @@ list, same `RFR-12` trace, same gate. A change to one without the other is a def
 | Parity row | `up01`–`up10` | `docs/PARITY.md` §10 |
 | Unverified row | `U-48` | `docs/PARITY.md` §Unverified register |
 | Divergence | `D-11`, `D-12`, `D-15` | `docs/PARITY.md` §Divergences |
-| Decision | `RD-2`, `RD-3`, `RD-5A`, `RD-7`, `RD-9`, `RD-11`, `RD-12` (cited only) | `docs/ARCHITECTURE.md` §1.1 |
+| Decision | `RD-2`, `RD-3`, `RD-5A`, `RD-7`, `RD-9`, `RD-11`, `RD-12`, `RD-20` (cited only) | `docs/ARCHITECTURE.md` §1.1 |
 | Requirement | `R-06`, `R-100`, `R-102`, `R-103`, `R-104`, `R-105`, `R-106`, `R-107`, `R-108` | `docs/REQUIREMENTS.md` |
 | Risk | `PR-5`, `PR-11`, `PR-13` | `docs/PROJECTPLAN.md` §6 |
 | Milestone | `M9` | `docs/PROJECTPLAN.md` §7.1 |
@@ -109,7 +109,23 @@ check.
 5. The `minisign` pin (`O-5`) is an entry `OPEN:` decision, not a precondition: resolve it to an
    exact version with a checksummed download and record it in `CI-AND-RELEASE.md` §2.2 and
    `docs/runbooks/release-signing.md` §1 in this PR (§12 default (a)). Runner labels are exactly
-   `macos-15` / `ubuntu-24.04-arm` (`CI-AND-RELEASE.md` §2.1).
+   `macos-15` / `ubuntu-24.04-arm` (`CI-AND-RELEASE.md` §2.1). Host facts follow `RD-20`: the adopted
+   golden host is macOS 27.3 (build 26C60) arm64 with the recorded accepted deviations from the macOS
+   14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
+   synthetic-app provisioning were not accepted and remain host-preparation/RT06 items), and macOS 14
+   remains the deployment floor. The G2 identity `Developer ID Application:
+   MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only; no key material or
+   secrets recorded) signed the real-AX harness with hardened runtime, and grants follow the
+   LaunchServices-launched signed bundle rather than a shell child attributed to its responsible
+   parent. The default `macos-15` gate uses the platform seam, `test-platform` fake and committed
+   fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
+   `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX
+   conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job;
+   `tcc-integration` is a planned self-hosted lane on `anton-tcc-arm64`, release-blocking and never
+   a merge gate. That host identity
+   does not provision the CI secrets or notarization credentials: `SIGN-1` remains `BLOCKING` until
+   the owner provisions all six CI secrets and the identity variable, and no notarization credential
+   is claimed to exist (`docs/spikes/07-signing-notarization.md`; `CI-AND-RELEASE.md` §2.3, §11).
 6. `.github/workflows/release.yml` exists or is created by RT91 — see the `release.yml` existence
    question in §12; the resolution is recorded in the PR body.
 
@@ -804,8 +820,12 @@ Phase 9 Exit, restated as checkable conditions:
       signature, Gatekeeper, stapled ticket and `--version`; both negative tests fail closed
       (`RT92`).
 - [ ] **Exactly four assets** are published, and a missing asset fails the job (`RT90`).
-- [ ] **Updater end-to-end** on the golden host: check → verify → stage → journal → apply → restart
-      → healthy; a forced failure restores the previous bundle (`RT93`, `RT94`).
+- [ ] **Updater end-to-end** on the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64;
+      accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display
+      scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
+      items; macOS 14 deployment floor): check → verify → stage →
+      journal → apply → restart → healthy; a forced failure restores the previous bundle (`RT93`,
+      `RT94`).
 - [ ] **Fence:** a live recording or in-flight operation blocks apply and the UI says so; no
       background poll exists (test) (`RT93`, `RT95`).
 - [ ] **`U-48` closed** by `RT93`/`RT95`: update state files and the recovery journal have pinned
@@ -821,8 +841,11 @@ Phase 9 Exit, restated as checkable conditions:
 
 **Status at 2026-12-11:** not started. Phase 0 has not run (no fixture set, no `fixtures/` tree);
 `.github/` and `packaging/` do not exist; no signing credential exists on the plan host
-(`docs/spikes/07-signing-notarization.md`; `CI-AND-RELEASE.md` §11 `SIGN-1`). Every criterion above
-is an obligation, not a claim.
+(`docs/spikes/07-signing-notarization.md`; `CI-AND-RELEASE.md` §11 `SIGN-1`). `RD-20` qualification
+(2026-12-15): the G2 Developer ID identity now exists at `~/traillens-signing` on the golden host
+(public path only; no key material recorded); the signed `AntonCU.app` build, the CI signing
+secrets/identity variable and the notarization credentials remain absent
+(`CI-AND-RELEASE.md` §2.3, §11 `SIGN-1`). Every criterion above is an obligation, not a claim.
 
 ---
 
@@ -885,7 +908,10 @@ evidence in the PR body, and any changed contract updated in the same PR. None i
   `security find-identity -v -p codesigning` → 0). Effect: RT87 and all unsigned work proceed;
   RT88's `codesign -dvvv` acceptance, RT89, RT90 and RT92 stop at the last completed task, branch
   green; RT91 and RT96 can complete against a rehearsal and the docs. A self-signed identity is
-  never a substitute.
+  never a substitute. `RD-20` records the golden host's G2 Developer ID Application identity (public
+  path only, no secrets) and does not provision the CI secrets or notarization credentials; the
+  notarization credentials (`APPSTORE_API_KEY_BASE64`, `APPSTORE_API_KEY_ID`,
+  `APPSTORE_API_ISSUER_ID`) are absent until the owner provisions them.
 - **`BLOCKING: U-48 fixture absent` — `up04` cannot be proven.** Exact decision needed: RT04 must
   produce `fixtures/kimicu-0.7.10/update/state-schemas.json` (update state files + recovery-journal
   schema), hashed in `fixtures/kimicu-0.7.10/manifest.json`, with `scripts/fixtures-verify.sh` green.
@@ -896,7 +922,7 @@ evidence in the PR body, and any changed contract updated in the same PR. None i
 
 | Risk | Mitigation in this epic |
 |---|---|
-| `PR-5` — signing, notarization or TCC fails on CI or the host | Pinned `macos-15`; named secrets with a preflight (`packaging/check-signing.sh`); the runbook's exact sequence; a `workflow_dispatch` rehearsal before any tag; `round-trip` as the only proof. |
+| `PR-5` — signing, notarization or TCC fails on CI or the host | Pinned `macos-15`; named secrets with a preflight (`packaging/check-signing.sh`); the runbook's exact sequence; a `workflow_dispatch` rehearsal before any tag; `round-trip` as the only proof. Host and TCC facts follow `RD-20`: the adopted golden host is macOS 27.3 (build 26C60) arm64 with the recorded accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14 remains the deployment floor); the default `macos-15` gate uses the platform seam, `test-platform` fake and committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job; `tcc-integration` is a planned self-hosted lane on `anton-tcc-arm64`; grants follow the LaunchServices-launched signed bundle. Notarization credentials are not claimed to exist (`SIGN-1`, `docs/spikes/07-signing-notarization.md`). |
 | `PR-11` — update apply or rollback leaves the machine broken | Staged bundle verified before use; backup + recovery journal; health check before cleanup; forced-failure test in RT94; the `RT105` rehearsal before Phase 10; previous bundle retained until one healthy session. |
 | `PR-13` — the gate goes green with nothing run | `Release success` is terminal and red on a skipped `publish`/`round-trip`; the guard refuses a red commit; no release job is a required context; the local gate and count asserts are unchanged. |
 | `PR-2` — a self-asserting test passes as evidence | RT92 verifies **published** assets only; fixtures are hashed and source-anchored; a locally built bundle is never round-trip evidence. |

@@ -2,8 +2,10 @@
 
 **Status:** Target (RE9). The CI pipeline and `scripts/release-macos.sh` do not exist yet; this runbook
 is the executable procedure they must implement, and the manual fallback for a CI outage. No signing
-credential exists in the repo or on the plan host today (verified 2026-12-11: `security find-identity
--v -p codesigning` → `0 valid identities found`).
+credential exists in the repo or in the CI secret set. The golden host holds the G2 identity
+`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` in the non-repo `~/traillens-signing` store
+(public path only; no key material or secrets recorded; RD-20, `docs/spikes/17-observation-plane.md`),
+which is not the CI credential set; no notarization credential is claimed to exist.
 
 **Decides:** RD-9 (Developer ID Application only; notarized `.app` in a `.dmg` and a `.zip`;
 `SHA256SUMS` + minisign; arm64; user-initiated update), with RD-7 (the only egress is a user-initiated
@@ -80,8 +82,10 @@ adapts).
 security find-identity -v -p codesigning
 ```
 
-Must list `Developer ID Application: <org> (<TEAMID>)`. Today it lists none. The org and team ID are
-the owner's input; the identity string goes in the `DEVELOPER_ID_APPLICATION_IDENTITY` variable.
+Must list `Developer ID Application: <org> (<TEAMID>)`. On the golden host the G2 identity is
+`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only;
+no key material or secrets recorded; RD-20). The CI variable must match the identity available to the
+release job; the identity string is public and goes in `DEVELOPER_ID_APPLICATION_IDENTITY`.
 
 ### 1.2 Create the Developer ID Application certificate
 

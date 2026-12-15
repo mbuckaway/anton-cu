@@ -12,12 +12,13 @@
   `telemetry/DATA-SENT.md` (summary) and `telemetry/PROTOCOL.md` (full protocol) for a
   separate program only. Do not add it to the rewrite.
 
-## Required review — fine-grained permissions (user-requested)
-- [ ] On macOS 27.3 the legacy Accessibility pane is assistive-technology-only and app-control grants
-      live under Privacy & Security → System & App Protection Override; the broad override (Bypass
-      System Protections) must not be Anton-CU's long-term grant. Review the onboarding/guide flow and
-      move the app to a fine-grained per-app permission set (Choose App scoping) before RE6/RE7 lock the
-      flow (`docs/runbooks/permissions-and-tcc.md` §1a; `docs/ui/UI-GAP-REGISTER.md` §4).
+## Resolved — fine-grained permissions (user-requested, 2026-12-15)
+- [x] Resolved by `RD-21` and `RD-22`: on macOS 27.3 app-control grants use Privacy & Security → System
+      & App Protection Override with `+` → **Choose App** per-app scoping for the signed app (below
+      27.3 the guide opens Accessibility); the broad machine-wide override is forbidden as a product
+      path. Implementation is tracked in RE6 `RT63` (OS-aware onboarding copy and guide variant) and
+      RE7 `RT71` (service guide routing, golden-host pane verification and `Q15` fallback) — see
+      `docs/runbooks/permissions-and-tcc.md` §1a and `docs/ui/UI-GAP-REGISTER.md` §4.
 
 ## P0 — finish decompilation
 - [x] Ghidra working (40-min deadline + checkpoint); decompiled `run` / `_run` / `runRecorded` / `runAdmitted` / `ToolName.init`.
@@ -93,8 +94,9 @@
 - [x] Close RE1: PR #14 merged (squash); `Gate success` green; branch deleted.
 - [x] RE2 observation plane: DONE — PR #15 merged (squash; branch `topic/re2-observation-plane`
       deleted). All 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed (746 tests green, 30 fixtures
-      verified, coverage 96.58% lines / 95.31% branches (4560/618); real-AX golden-host conformance
-      recorded in `docs/spikes/17-observation-plane.md`); `Gate success` green on the PR head.
+      verified, coverage 96.58% lines / 95.31% branches (4560/618); the golden-host ENTRY/bootstrap
+      record is in `docs/spikes/17-observation-plane.md`, and real-AX conformance remains ENTRY for
+      the `tcc-integration` lane and is not a GitHub CI job); `Gate success` green on the PR head.
 - [ ] Next epic: RE3 — Screenshots and attachments (Not started).
 
 ## Open items (2026-12-14)

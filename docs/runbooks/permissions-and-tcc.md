@@ -3,7 +3,8 @@
 **Status:** Target (RE6/RE7). The permission flow, onboarding card, and launch agent do not exist yet;
 this runbook is the contract they implement. Apple's TCC behaviour described here is stable platform
 behaviour, not a project fact. §1a records the macOS 27.3 app-control grant split (Privacy & Security
-→ System & App Protection Override) and the user-requested fine-grained permission review.
+→ System & App Protection Override), the RD-21/RD-22 grant-path decisions and the fine-grained
+permission review resolved by those decisions (implementation tracked in RE6 `RT63` and RE7 `RT71`).
 
 **Decides:** `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 (permissions and desktop access), RD-6
 (background input; no global event post), RD-7 (local only), RD-11 (bundle identifier, launch-agent
@@ -73,7 +74,7 @@ the per-user service (`anton-cu service`), onboarding, the control panel, and lo
 
 | Permission | TCC service | Check (no prompt) | Request (prompts) | System Settings pane | Reset | Denied behaviour |
 |---|---|---|---|---|---|---|
-| Accessibility | `Accessibility` | `AXIsProcessTrusted()` | `AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt: true] as CFDictionary)` | `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility` | `tccutil reset Accessibility io.github.mbuckaway.anton-cu` | no AX tree, no element actions; input cannot be targeted; typed failure |
+| Accessibility | `Accessibility` | `AXIsProcessTrusted()` | `AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt: true] as CFDictionary)` | below macOS 27.3: `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`; macOS 27.3+: Privacy & Security → System & App Protection Override (`+` → **Choose App**, RD-21; §1a) | `tccutil reset Accessibility io.github.mbuckaway.anton-cu` | no AX tree, no element actions; input cannot be targeted; typed failure |
 | Screen Recording | `ScreenCapture` | `CGPreflightScreenCaptureAccess()` | `CGRequestScreenCaptureAccess()` | `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture` | `tccutil reset ScreenCapture io.github.mbuckaway.anton-cu` | screenshots fail immediately; no prompt on the capture path; relaunch after grant |
 | Input Monitoring | `ListenEvent` | `IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)` | `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)` | `x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent` | `tccutil reset ListenEvent io.github.mbuckaway.anton-cu` | global listeners unavailable; core tool path unaffected |
 | Full Disk Access | `SystemPolicyAllFiles` | `open("~/Library/WebDriver", O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` — `EPERM` is denied, `ENOENT` is "not created yet"; `stat`/`fileExists` is never the probe | **none** — no request API; open `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` and the user adds the app | `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` | `tccutil reset SystemPolicyAllFiles io.github.mbuckaway.anton-cu` | the Safari plist write is refused with `webdriver_plist_denied`; agent config still proceeds; nothing is written |
@@ -91,15 +92,26 @@ the per-user service (`anton-cu service`), onboarding, the control panel, and lo
 
 ### 1a. macOS 27.3 — app-control grants under System & App Protection Override
 
-On macOS 27.3 the legacy Privacy & Security → Accessibility pane is assistive-technology-only; it is
-no longer where general app-control (desktop automation) grants are enabled. App-control grants live
-under **Privacy & Security → System & App Protection Override**:
+Below macOS 27.3 the guide opens Privacy & Security → Accessibility
+(`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`). On macOS 27.3
+and later that legacy pane is assistive-technology-only; it is no longer where general app-control
+(desktop automation) grants are enabled. App-control grants live under **Privacy & Security → System
+& App Protection Override**.
 
-- **Legitimate user grant path:** open System Settings → Privacy & Security → System & App Protection
-  Override, press `+`, and choose the signed app (**Choose App**, the per-app scope) or opt into
-  **Bypass System Protections**, the broad machine-wide override. Only the user can make this grant.
-  There is no `tccutil` grant path, never edit `TCC.db` (user or system), never disable SIP, and
-  never use `sudo`.
+- **Grant path (RD-21).** Below macOS 27.3 the guide opens the legacy Accessibility pane. On macOS
+  27.3 and later the guide opens Privacy & Security → System & App Protection Override and instructs
+  `+` → **Choose App** for the signed Anton-CU app. The service produces the guide variant and the
+  shell renders it; `probe` and `ensure` keep their no-prompt and timeout semantics (§2). The
+  override pane deep link is not proven, so it is recorded as `DESIGN.md` Q15 and verified on the
+  golden host in RE7 `RT71`, with a Privacy & Security root fallback if no deep link exists. The
+  public trust probe does not report whether a grant came from Choose App or the broad override, so
+  no scope-probe API is invented.
+- **Fine-grained posture (RD-22).** The supported grant path on macOS 27.3 and later is per-app
+  Choose App scoping for the signed Anton-CU app. The pane also offers a broad machine-wide override
+  (the bypass option for System Protections); it is a platform fact and is **forbidden as a product
+  path**: never instruct, request, require or rely on it. The development host's broad override
+  grant is a recorded test-host fact only (`docs/spikes/17-observation-plane.md` §Golden-host /
+  real-AX ENTRY record), never a product path.
 - **TCC keys to the signed code identity.** The grant follows the bundle id plus the designated
   requirement/signing identity, not a path or process name. A rebuilt ad-hoc binary is a new identity
   and needs a fresh grant (§4 G-1, G-9).
@@ -111,12 +123,13 @@ under **Privacy & Security → System & App Protection Override**:
   that app explicitly; a bare CLI launched from a shell does not inherit the harness's own grant.
   The golden-host RE2 conformance harness was granted this way and verified with
   `AXIsProcessTrusted() == true`.
-- **Fine-grained permission review (user-requested, required).** Bypass System Protections is very
-  broad; Anton-CU must not rely on it as its long-term grant. Choose App per-app scoping is the
-  preferred path, and the product should move to a finer-grained permission set for desktop control.
-  The onboarding/guide flow (`guide` pane URLs and copy in §2) still names the legacy Accessibility
-  pane and must be reviewed for the 27.3 override flow before RE6/RE7 lock it. The frozen UI gap
-  register records this follow-up (`docs/ui/UI-GAP-REGISTER.md` §4).
+- **No grant shortcuts.** Only the user can make the grant. There is no `tccutil` grant path, never
+  edit `TCC.db` (user or system), never disable SIP, and never use `sudo`.
+- **Review resolved.** The user-requested fine-grained permission review is resolved by RD-21 and
+  RD-22: the onboarding/guide flow uses the OS-aware variant and per-app Choose App scoping, never
+  the broad override. Implementation is tracked in RE6 `RT63` (onboarding copy and guide variant) and
+  RE7 `RT71` (service guide routing, golden-host pane verification and `Q15` fallback). The frozen
+  UI gap register records the follow-up (`docs/ui/UI-GAP-REGISTER.md` §4).
 
 ## 2. The permission flow (what the app implements)
 
@@ -128,10 +141,15 @@ side effect.
 waiter that polls (~0.5 s) until granted or ~240 s elapse. On timeout, return the current values — it is
 **not** an error, and it does not escalate to a prompt.
 
-**`guide`** — open the relevant pane (`open "x-apple.systempreferences:…"`), show the floating
-onboarding card docked beside Settings, and poll. The card explains the benefit, offers a draggable app
-icon for the TCC list, and advances through "I've turned it on" → "Finish & apply". Screen Recording
-adds the relaunch step.
+**`guide`** — the service returns the OS-aware guide variant and the shell renders it (below macOS
+27.3 the legacy Accessibility pane; on macOS 27.3 and later Privacy & Security → System & App
+Protection Override with `+` → **Choose App**, RD-21), opens the service-returned pane
+(`open "x-apple.systempreferences:…"` or the Privacy & Security root fallback), shows the floating
+onboarding card docked beside Settings, and polls. The card explains the benefit, offers a draggable
+app icon for the TCC list below macOS 27.3 (on macOS 27.3+ it instead points to `+` → **Choose App**
+for the signed app; §1a), and advances through "I've turned it on" → "Finish & apply". Screen
+Recording adds the relaunch step. The guide variant changes the pane and copy only; `probe` and
+`ensure` semantics are unchanged.
 
 **Onboarding order** — Accessibility first (the core capability), then Screen Recording. Input
 Monitoring is offered only when the user enables a feature that needs it. Full Disk Access is neither
@@ -149,8 +167,13 @@ that need it return the typed failure.
 codesign -dvvv dist/AntonCU.app
 codesign -d --entitlements :- dist/AntonCU.app     # must be an empty <dict/>
 
-# Open the exact pane the onboarding card opens.
+# Open the pane the onboarding card opens (OS-aware variant, §1a).
+# Below macOS 27.3, Accessibility opens the legacy pane:
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+# On macOS 27.3+, the guide opens Privacy & Security → System & App Protection Override
+# (RD-21; its deep link is unproven, DESIGN.md Q15), falling back to the Privacy & Security root:
+open "x-apple.systempreferences:com.apple.preference.security"
+# then navigate to the pane and use + → Choose App for the signed Anton-CU app.
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
@@ -204,9 +227,11 @@ fragile and a security-boundary violation.
   permanent.
 - **G-11 — macOS 27.3: the app is granted under Accessibility but still cannot control other apps.**
   On 27.3 the Accessibility pane is assistive-technology-only; app-control grants live under Privacy
-  & Security → System & App Protection Override. Fix: use the override pane (`+` → Choose App for
-  per-app scoping), ensure the process is the signed bundle identity (a direct shell child is
-  attributed to its responsible terminal/parent process), and re-probe `AXIsProcessTrusted()`. See §1a.
+  & Security → System & App Protection Override. Fix: use the pane's `+` → **Choose App** per-app
+  scoping for the signed Anton-CU app (RD-21/RD-22), ensure the process is the signed bundle identity
+  launched via LaunchServices (a direct shell child is attributed to its responsible
+  terminal/parent process), and re-probe `AXIsProcessTrusted()`. Never instruct or rely on the broad
+  machine-wide override; it is a test-host fact only. See §1a.
 
 ## 5. The launch agent (the service's lifecycle)
 
@@ -246,6 +271,7 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 | `sudo` or a root helper to write `~/Library/WebDriver` | Full Disk Access is a user grant; escalation is the same boundary violation (`docs/ARCHITECTURE.md` RD-16) |
 | Adding an Accessibility/Screen Recording/Input Monitoring/Full Disk Access entitlement | they are TCC grants; an entitlement changes nothing (Full Disk Access has no entitlement at all) |
 | Treating Full Disk Access like a promptable permission | there is no request API; the app guides only |
+| The broad machine-wide override (the override pane's bypass option) | forbidden as a product path (RD-22); Choose App per-app scoping is the supported grant path |
 | `get-task-allow` in a release | allows debugger attach; never in a notarized build |
 | Requesting a permission at launch, on a timer, or in a loop | user-hostile, and a review failure |
 | Calling the TCC request APIs from the launchd service | it has no UI session and cannot prompt |
@@ -268,7 +294,9 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 
 **Onboarding / panel changes**
 
-- [ ] `probe` never prompts; `guide` opens the exact pane and shows the card.
+- [ ] `probe` never prompts; `guide` opens the OS-aware exact pane (legacy Accessibility pane below
+      macOS 27.3; Privacy & Security → System & App Protection Override or the root fallback on
+      macOS 27.3+, per §1a) and shows the card.
 - [ ] Screen Recording includes the relaunch step.
 - [ ] "Granted" is re-probed before it is displayed as granted.
 - [ ] Input Monitoring is offered only for a feature that needs it.
@@ -293,4 +321,4 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 | An entitlement decision | Rules 5 and 11, §6, and `release-signing.md` (the entitlements file) |
 | The bundle identifier | §6 and `DESIGN.md` §3.1 |
 | macOS behaviour (a new re-consent rule, a changed API) | §1, §4, and the minimum-OS statement in `CI-AND-RELEASE.md` §5.2 |
-| macOS 27.3 app-control grant flow or the fine-grained permission review | §1a, §4 G-11, and `docs/ui/UI-GAP-REGISTER.md` §4 |
+| macOS 27.3 app-control grant flow, the guide pane variant, or the fine-grained permission review | §1a, §2, §4 G-11, §7, and `docs/ui/UI-GAP-REGISTER.md` §4; RD-21/RD-22; implementation RE6 `RT63` and RE7 `RT71` (`DESIGN.md` Q15) |

@@ -65,16 +65,21 @@ report, not a gap you fill.
    (`M9`), §7.2, §7.3, §7.4.
 3. `docs/REQUIREMENTS.md` — `R-06`, `R-100`, `R-102`, `R-103`, `R-104`, `R-105`, `R-106`, `R-107`,
    `R-108`.
-4. `docs/ARCHITECTURE.md` — §1.1 (`RD-7`, `RD-9`, `RD-11`, and `RD-12` for context), §4.2 (admin
-   ops incl. `update.check`, `update.prepare`), §7.2, §7.3, §7.6, §7.8, §8.1–§8.5, §9.3.
+4. `docs/ARCHITECTURE.md` — §1.1 (`RD-7`, `RD-9`, `RD-11`, `RD-12` and `RD-20` for context), §4.2
+   (admin ops incl. `update.check`, `update.prepare`), §7.2, §7.3, §7.5 (operator gate), §7.6, §7.8,
+   §8.1–§8.5, §9.3.
 5. `docs/DESIGN.md` — §2.1–§2.3 (seam flip; updater rewritten), §3.1–§3.2 (`cu-service/src/
    update.rs`, `main.rs` verbs `service | mcp | update`), §6.4 (admin ops), §6.6 (versioning),
-   §7.1 (update error class), §8.1–§8.3, §9.3 (rollback), §10 (rejected alternatives), Q13.
+   §7.1 (update error class), §8.1–§8.3 (golden-host facts and fixture limits), §9.3 (rollback),
+   §10 (rejected alternatives), §11 (`Q13`; `Q15` is an implementation-time `OPEN` owned by `cu-macos`
+   and resolved in RE7 `RT71`).
 6. `docs/PARITY.md` — §Oracle pin, §RFR register (`RFR-12`), §10 rows `up01`–`up10` and their
    `target_impl` paths, §Gate summary, §Divergences (`D-11`, `D-12`, `D-15`), §Exclusions (unsigned
    setup path, vendor manifest/background upgrade), §Unverified register (`U-48`), F-7 (no source
    test suite).
-7. `docs/CI-AND-RELEASE.md` — §1 invariants, §2.1 runners, §2.2 pins (`O-5`), §2.3 credentials,
+7. `docs/CI-AND-RELEASE.md` — §1 invariants, §2.1 runners (the `macos-15` gate split, the adopted
+   golden host and the planned self-hosted `tcc-integration` lane on `anton-tcc-arm64`), §2.2 pins
+   (`O-5`), §2.3 credentials,
    §3.2 release workflow jobs, §3.3 rehearsal path, §4.1 ordered gate, §4.3 trustworthiness,
    §4.4 PR requirements, §4.5 branch protection, §5.1–§5.10 (guard, build, sign, notarize, DMG,
    zip/checksums/signature, publish, round-trip, "signed" checks, script interface), §6, §7, §8
@@ -106,8 +111,9 @@ report, not a gap you fill.
 14. **Standards and rules:** `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md`,
     `CODINGSTANDARDS-SWIFT.md`, `CODINGSTANDARDS-SHELL.md`, `CODINGSTANDARDS-SIMPLELANG.md`,
     `CODINGSTANDARDS-COPYRIGHT.md`; `${HOME}/.agents/rules/coding-guidelines.md`;
-    `docs/spikes/07-signing-notarization.md` (mechanism PASS, credentials BLOCKING) and
-    `docs/spikes/00-README.md`.
+    `docs/spikes/07-signing-notarization.md` (mechanism PASS, credentials BLOCKING),
+    `docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md` (`RD-20` host and grant
+    facts) and `docs/spikes/00-README.md`.
 
 ### UI contract (read first)
 
@@ -188,8 +194,12 @@ entry cites `RFR-12`; no task changes another epic's scope.
 **Epic exit** (`docs/PROJECTPLAN.md` §3 Phase 9 Exit, restated): guard proves the commit is
 releasable; round-trip verifies minisign before digests on both legs and both negatives fail closed;
 exactly four assets are published and a missing one fails; the updater runs check → verify → stage →
-journal → apply → restart → healthy and a forced failure restores the bundle; a live recording or
-in-flight operation blocks apply and the UI says so with no background poll; `U-48` is closed with
+journal → apply → restart → healthy on the adopted golden host (`RD-20`: macOS 27.3 build 26C60
+arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display
+scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items;
+macOS 14 deployment floor) and a forced failure restores the
+bundle; a live recording or in-flight operation blocks apply and the UI says so with no background
+poll; `U-48` is closed with
 pinned update-state and journal schemas; `up01`–`up07` and `up10` read `match`/`fixed`, with `up08`/
 `up09` left to RE7.
 
@@ -197,6 +207,22 @@ pinned update-state and journal schemas; `up01`–`up07` and `up10` read `match`
 `scripts/fixtures-verify.sh` green; the workspace and `Gate success` exist; the six signing secrets and
 `DEVELOPER_ID_APPLICATION_IDENTITY` are provisioned (else the `SIGN-1` `BLOCKING:` stops RT88 while
 RT91's guard rehearsal and RT96's runbooks still complete against a `workflow_dispatch` rehearsal).
+Host facts follow `RD-20`: the adopted golden host is macOS 27.3 (build 26C60) arm64 with the recorded
+accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use
+user; fixed display scaling and synthetic-app provisioning were not accepted and remain
+host-preparation/RT06 items), and macOS 14 remains the deployment floor. The G2 identity
+`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only; no
+key material or secrets recorded) signed the real-AX harness with hardened runtime, and grants follow
+the LaunchServices-launched signed bundle rather than a shell child attributed to its responsible
+parent. The default `macos-15` gate uses the platform seam, `test-platform` fake and committed
+fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
+`AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX
+conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job;
+`tcc-integration` is a planned self-hosted lane on `anton-tcc-arm64`, release-blocking and never a
+merge gate. That host identity does
+not provision the CI secrets or notarization credentials: notarization credentials are not claimed to
+exist, and `SIGN-1` remains `BLOCKING` until the owner provisions all six CI secrets and the identity
+variable (`docs/spikes/07-signing-notarization.md`).
 The `minisign` pin (`O-5`) is an entry `OPEN:` decision, not a precondition: choose the exact version
 with a checksummed download, record it in `docs/CI-AND-RELEASE.md` §2.2 and
 `docs/runbooks/release-signing.md` §1 in this PR, and never leave the tool floating. Verify each

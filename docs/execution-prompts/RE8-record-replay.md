@@ -44,11 +44,12 @@ divergence, and a fixture is required only where `PARITY.md` records one — not
    merge gate), §5.3 (security and containment), §5.6 (engineering standards), §5.7 (WBS-100%),
    §5.8 (budgets), §5.9 (rehearsal), §6 (risks `PR-1`, `PR-2`, `PR-4`, `PR-7`, `PR-10`, `PR-13`,
    `PR-14`, `PR-15`), §7.1 (`M8`), §7.3 (B-8).
-3. `docs/ARCHITECTURE.md` — §1.1 (RD-1, RD-2, RD-3, RD-4A, RD-5, RD-7, RD-8, RD-11), §3 (planes
-   and containers), §4.2 (engine pipeline and the frozen admin ops), §4.3 (the HUD component and
+3. `docs/ARCHITECTURE.md` — §1.1 (RD-1, RD-2, RD-3, RD-4A, RD-5, RD-7, RD-8, RD-11, RD-20, RD-21,
+   RD-22), §3 (planes and containers), §4.2 (engine pipeline and the frozen admin ops), §4.3 (the HUD
+   component and
    route `06-recording-hud`), §5.1 (wire contract), §5.3 (on-disk state, including the three
-   recording files), §5.4 (retention and lifecycle), §6 Flow 4 (recording), §7.6 (secrets and
-   storage).
+   recording files), §5.4 (retention and lifecycle), §6 Flow 4 (recording), §7.5 (operator gate),
+   §7.6 (secrets and storage).
 4. `docs/DESIGN.md` — §2.3 (disposition), §3.1 (crate graph rules), §3.2 (target layout), §3.4
    (async boundary), §3.5 (feature flags), §5 (concurrency and invariants), §6.4 (admin messages,
    the four recording ops), §6.5 (observation and recording shapes), §6.6 (versioning), §6.7
@@ -63,14 +64,19 @@ divergence, and a fixture is required only where `PARITY.md` records one — not
    `MCP/recording` row), §8 (all 18 recording rows), §Divergences (D-10, D-16, D-17, D-18),
    §Exclusions (browser capture source and playback engine), §Unverified register (`U-37`–`U-42`),
    §Blocking (B-8, B-10), §Capture and promotion procedure (all six steps), §ID integrity.
-7. `docs/CI-AND-RELEASE.md` — §1 (invariants), §2.1 (runner labels and the TCC lane), §2.2
+7. `docs/CI-AND-RELEASE.md` — §1 (invariants), §2.1 (runner labels, the adopted golden host, the
+   `macos-15` gate split and the planned `tcc-integration` lane on `anton-tcc-arm64`), §2.2
    (toolchain pins), §3.1 (`ci.yml` jobs and the `Gate success` aggregator), §4.1 (the canonical
    command order), §4.2 (what each step proves), §4.3 (trustworthy green), §4.4 (what a PR must
    carry), §4.5 (branch protection), §7 (fail-loud table), §9 (local gate).
 8. Runbooks: `docs/runbooks/local-development.md` (toolchains and the local gate),
-   `docs/runbooks/permissions-and-tcc.md` (Accessibility, Input Monitoring, grant reset — the
-   recorder needs grants), `docs/runbooks/protocol-compatibility.md` (the wire contract the admin
-   ops extend). `docs/runbooks/release-signing.md` is out of scope for this epic.
+   `docs/runbooks/permissions-and-tcc.md` (Accessibility, Input Monitoring, grant reset, the macOS
+   27.3 per-app Choose App grant path and `RD-20` to `RD-22` — the recorder needs grants, and a
+   signed build launched via LaunchServices holds them), `docs/runbooks/protocol-compatibility.md`
+   (the wire contract the admin ops extend), `docs/spikes/15-golden-host.md` and
+   `docs/spikes/17-observation-plane.md` (the RD-20 adopted golden host, the legacy Accessibility
+   pane split and the grant state). `docs/runbooks/release-signing.md` is out of scope for
+   this epic.
 9. `docs/REQUIREMENTS.md` — §7 `R-60`…`R-69` (recording) and `R-87` (the HUD), plus `R-07`
    (admin tier), `R-09` (storage posture) and `R-46` (`preview.get` is memory-only and is not
    recording storage).
@@ -222,7 +228,23 @@ Stop and Discard; no upload, telemetry or network call exists in the recording p
 
 **Entry condition.** Phase 4, 5 and 6 Exit gates pass; `RT09`, `RT10`, `RT14`, `RT18`, `RT19`,
 `RT53` are merged; the three `RT03` privacy fixtures are committed and verified (captured 2026-12-14;
-B-8 resolved by RD-17); the Accessibility and Input Monitoring state is known; the pinned toolchain
+B-8 resolved by RD-17); the Accessibility and Input Monitoring state on the adopted golden host
+follows `RD-20`: macOS 27.3 (build 26C60) arm64 with the recorded accepted deviations from the macOS
+14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
+synthetic-app provisioning were not accepted and remain host-preparation/RT06 items), macOS 14 as
+the deployment floor, the per-app Choose App grant path under Privacy and
+Security -> System and App Protection Override (`RD-21`, `RD-22`; the broad bypass override is never
+instructed or relied on), and grants that follow the LaunchServices-launched signed bundle, not a
+shell child attributed to its responsible parent. The `RT06` golden-host record is on file and
+remains ENTRY: the TCC grant matrix is unreadable and the re-signed-build re-prompt proof is a Phase 7
+task. The default `macos-15` gate uses the platform seam,
+`test-platform` fake and committed fixtures; the golden-host ENTRY/bootstrap record (signing
+identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in
+`docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration`
+lane and is not a GitHub CI job;
+the recorder half of the integration tier is selected by the suite's TCC filter for the planned
+self-hosted `tcc-integration` lane on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1); Input Monitoring
+remains advisory. The pinned toolchain
 is installed; `RT07`'s fixture verifier passes offline; the source pin is unchanged. App
 assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
 release-macos.sh, so no entry condition depends on `RT87`. If `RT03`'s fixtures are absent or a

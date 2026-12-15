@@ -8,9 +8,12 @@ You own **RE10** as `tech-lead-program`, with `tech-lead-security` (RT98, RT102)
 `tech-lead-release` (RT104, RT105) and `tech-lead-core` (RT99–RT103). RE10 is the product-level
 cutover gate: it closes `docs/PARITY.md` to **0 `mismatch` and 0 `unverified`** over 177 rows, decides
 the last blocking divergences, gates `debug_tap` behind a recorded decision, rehearses rollback and
-coexistence on the golden host, and publishes a cutover record that contains only shipped facts. It
-matters because 1.0 is a claim the repo must be able to prove; no row flips on prose, and no doc claims
-a fact the tree cannot show.
+coexistence on the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations
+macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app
+provisioning were not accepted and remain host-preparation/RT06 items; macOS 14 deployment floor),
+and publishes a cutover record that contains only shipped
+facts. It matters because 1.0 is a claim the repo must be able to prove; no row flips on prose, and
+no doc claims a fact the tree cannot show.
 
 This prompt and `docs/epic-task-sheets/RE10-parity-hardening.md` are a 1:1 pair: same epic, same tasks
 `RT97`–`RT106`, same trace ids `RFR-1`, `RFR-6`, `RFR-7`, `RFR-9`, `RFR-10`, `RFR-11`, `RFR-12`, same
@@ -37,16 +40,21 @@ record). One writer per compile unit at a time.
    depends-on), §3 "Phase 10 — Parity closure and 1.0", §4 "RE10 — Parity closure and 1.0 hardening"
    (`RT97`–`RT106`), §5.1–§5.9, §6 (risk register), §7.1, §7.3 (B-1, B-5, B-7, B-8, B-10 and the
    OPEN lines), §7.4.
-3. `docs/ARCHITECTURE.md` — §1.1 (the RD register, `RD-1`…`RD-16` including `RD-2A`, `RD-4A`,
-   `RD-5A`; `RD-16` exists, so the next free `RD` id is 17), §4.1–§4.2 (crate graph, engine), §5.1,
-   §7 (security), §8 (install, coexistence, rollback), §9.
+3. `docs/ARCHITECTURE.md` — §1.1 (the RD register, `RD-1`…`RD-22` including `RD-2A`, `RD-4A`,
+   `RD-5A`, `RD-17` (B-8), `RD-18` (B-1), `RD-19` (B-5/D-22) and `RD-20` to `RD-22` (golden host,
+   macOS 27.3 grant path, fine-grained permission posture); new RD ids continue at the next free
+   number), §4.1–§4.2 (crate graph, engine), §5.1, §7 (security), §7.5 (operator gate), §8 (install,
+   coexistence, rollback), §9.
 4. `docs/DESIGN.md` — §2.3 (disposition and the two target divergences), §3.2 (target layout), §3.4
    (async boundary), §3.5 (feature flags, including `debug-tap`), §6 (frozen data contract), §8
-   (testing design), §9 (cutover and rollback), §11 (`Q1`…`Q14`).
+   (testing design), §9 (cutover and rollback), §11 (`Q1`…`Q15`). `Q15` (the macOS 27.3 System and
+   App Protection Override deep link and grant-scope visibility) is an implementation-time `OPEN`
+   owned by `cu-macos` and resolved in RE7 `RT71`; RE10 cites the recorded result and does not
+   re-decide it.
 5. `CODE_STRUCTURE.md` — **not present at this revision**. `docs/DESIGN.md` §3.2 is the file-placement
    authority; if `CODE_STRUCTURE.md` lands, it wins for placement and this prompt's design layout is
    reconciled in the same PR.
-6. `docs/PARITY.md` — all ten matrices (§1–§10), §Gate summary, §Divergences (`D-01`…`D-21`),
+6. `docs/PARITY.md` — all ten matrices (§1–§10), §Gate summary, §Divergences (`D-01`…`D-22`),
    §Exclusions, §Unverified register (`U-01`…`U-50`), §Blocking (`B-1`…`B-11`), §Capture and
    promotion, §ID integrity.
 7. `docs/CI-AND-RELEASE.md` — §1 (invariants), §2.2 (pins), §3 (workflow inventory), §4 (merge gate),
@@ -61,6 +69,10 @@ record). One writer per compile unit at a time.
     records numbered 10–16 and 18 under `docs/spikes/` (`RT01`–`RT08`) must exist at entry; if any of the
     eight is absent, stop with `BLOCKING: Phase 0 / RE1 spike records — records 10–16 and 18 are missing`
     before any audit reads a fixture. Read the record for every fixture your audit touches.
+    `docs/spikes/15-golden-host.md` and `docs/spikes/17-observation-plane.md` — the RD-20 adopted
+    golden host (accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed
+    display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
+    items; macOS 14 deployment floor) and the grant state.
 12. `mockups/src/screens/registry.ts`, `mockups/README.md` and the generated
     `docs/ui-control-registry.json` — the frozen UI contract for RT103.
 13. **Source-oracle files (exact paths):** `artifacts/kimicu-uds-protocol.json`
@@ -104,7 +116,11 @@ cites its relevant UI docs. The script runs six checks; check 4 is the UI-refere
 every `fixed` row with an RD, a `D-nn` entry and a regression test in the gate; every active
 `R-01`…`R-121` row cited by at least one green test; `debug_tap` release-gated behind RD-19/D-22;
 B-1 (RD-18), B-5 (RD-19/D-22) and B-8 (RD-17) decided and recorded; the rollback/coexistence
-rehearsal recorded on the golden host; the cutover record published with zero unproven claims.
+rehearsal recorded on the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted
+deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
+synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14
+deployment floor); the cutover record published with zero unproven
+claims.
 
 **Ordered deliverables.**
 
@@ -147,12 +163,15 @@ rehearsal recorded on the golden host; the cutover record published with zero un
    UI-registry drift; assert the unsigned override is absent with the `docs/CI-AND-RELEASE.md` §5.9
    `strings`/`nm` rows; resolve `O-1`…`O-6` and `O-10`. Add no job. Writer `config-writer`.
    UI-registry drift is read against `docs/ui/UI-INVENTORY.md`.
-9. **RT105 — Rollback rehearsal [TEST]** (`RFR-12`; `R-107`, `R-108`). Install N, update to N+1, force
-   a rollback, uninstall/reinstall, run side-by-side with the original without shared state; record the
-   commands and evidence under `docs/spikes/`. Accept when rollback restores the bundle and agent,
-   leaves the state directory intact, marks an interrupted recording `interrupted`, and uninstall
-   removes the agent. Stop on the `SIGN-1` `BLOCKING:` line if the credentials are absent. Writer
-   `shell-code-writer`.
+9. **RT105 — Rollback rehearsal [TEST]** (`RFR-12`; `R-107`, `R-108`). On the adopted golden host
+   (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network
+   on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and
+   remain host-preparation/RT06 items; macOS 14 deployment floor), install N, update to N+1, force a
+   rollback, uninstall/reinstall, run side-by-side with the original without shared state; record the
+   commands and evidence under `docs/spikes/`. Accept when
+   rollback restores the bundle and agent, leaves the state directory intact, marks an interrupted
+   recording `interrupted`, and uninstall removes the agent. Stop on the `SIGN-1` `BLOCKING:` line if
+   the credentials are absent. Writer `shell-code-writer`.
 10. **RT106 — Cutover record [DOC]** (`RFR-12`). Publish the §Gate summary (zero mismatch, zero
     unverified), the RD/divergence index, the shipped-state `README.md`/`STATUS.md` correction and the
     1.0 release notes. Accept when every active `R-id` is cited by a green test, the two retired rows
@@ -162,15 +181,31 @@ rehearsal recorded on the golden host; the cutover record published with zero un
 **Epic exit.** All ten tasks done; the §Gate summary reads 0/0 over 177 rows; every `fixed` row has an
 RD, a D-entry and a regression test; 109/109 active requirements are covered; the audits are committed
 and green; `debug_tap` is release-gated by an RD; the release commit passes the no-TCP, no-telemetry,
-no-unsigned-peer and 90/90 gates; the rehearsal record is committed; the cutover record is published.
+no-unsigned-peer and 90/90 gates; the rehearsal record is committed on the adopted golden host
+(`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network on,
+daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain
+host-preparation/RT06 items; macOS 14 deployment floor); the
+cutover record is published.
 
 **Entry condition.** Phases 1–9 Exit; `Gate success` green on `main`; the 42 plan-stage `unverified`
 rows already closed by their phase suites; B-7 closed by RT01/RT02; B-8 resolved by RD-17 (the three
 privacy fixtures were captured 2026-12-14 and their RE8 tests close U-39/U-41/U-42); B-10 closed
 (doc set and `fixtures/kimicu-0.7.10/manifest.json` committed, `bash
-scripts/fixtures-verify.sh` green offline); `SIGN-1` resolved before RT105; the golden host and
-`anton-tcc-arm64` reachable. If any entry condition is false, stop with a `BLOCKING:` line — do not
-fabricate a pass.
+scripts/fixtures-verify.sh` green offline); `SIGN-1` resolved before RT105 (notarization credentials
+are not claimed to exist; `SIGN-1` remains a `BLOCKING:` checkpoint until the owner provisions the six
+CI secrets and the identity variable); the adopted golden host is reachable (`RD-20`: macOS 27.3
+build 26C60 arm64 with the recorded accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs
+macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
+accepted and remain host-preparation/RT06 items), macOS 14 as the
+deployment floor; `docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md`; the macOS
+27.3 per-app Choose App grant path under Privacy and Security -> System and
+App Protection Override, `RD-21`/`RD-22`, with grants following the LaunchServices-launched signed
+bundle); the default `macos-15` gate uses the platform seam, `test-platform` fake and committed
+fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
+`AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX
+conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job; the planned
+self-hosted `tcc-integration` lane on `anton-tcc-arm64` is reachable. If any entry condition is false, stop with a
+`BLOCKING:` line — do not fabricate a pass.
 
 ## Rules of engagement
 
@@ -221,6 +256,11 @@ gate. Do not write code or docs before the plan is recorded.
   - **OPEN: what evidence proves audit independence (OPEN-8)?** — Options: a clean-checkout run of the
     default gate on the audit commit, or a re-run with the test list recorded. — Fallback:
     clean checkout, with the exact test list quoted in the report.
+  - **`Q15` (`docs/DESIGN.md` §11) — System and App Protection Override deep link and grant-scope
+    visibility.** This is an implementation-time `OPEN` from `DESIGN.md`, owned by `cu-macos` and
+    resolved in RE7 `RT71`: the golden-host verification records the observed pane URL or the Privacy
+    and Security root fallback, and scope visibility is recorded as a limitation if no public probe
+    exists. RE10 audits the recorded result in RT103/RT106 and invents neither a URL nor an API.
 - **`BLOCKING:` handling.** Stop the epic, leave the branch green at the last completed task, and
   report the exact decision or dependency. Never guess, stub, park the work, or convert it to prose.
   The checkpoints are: `SIGN-1` credentials absent at RT105; B-7 fixtures absent at entry/RT100; B-10
@@ -364,7 +404,10 @@ non-zero. In F the expected `grep -c` value is `0` for both symbols.
   the ten-matrix total is 177 rows with 0 `mismatch` and 0 `unverified`; every `fixed` row cites an RD,
   a `D-nn` entry and a regression test.
 - The audit reports (RT99–RT103) and the rehearsal record (RT105) are committed under `docs/spikes/`
-  and independently reproducible from a clean checkout.
+  and independently reproducible from a clean checkout; the rehearsal is recorded on the adopted
+  golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS
+  14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
+  accepted and remain host-preparation/RT06 items; macOS 14 deployment floor).
 - Coverage is ≥90% line **and** ≥90% branch with non-zero raw counts on the release commit; the only
   exclusion is `src/main.rs`; the Swift route snapshot suite and the 3,000-line gate pass.
 - `Gate success` is the only required context and is green; no job was added, no trigger filter, no

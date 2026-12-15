@@ -3,8 +3,9 @@
 **Probe:** RE2 — Phase-2 observation-plane conformance record (`RT28`; `ax01`–`ax19`; `U-20`–`U-25`;
 RT17A `U-50A`–`U-50F`).
 **Status:** PASS for the default gate — every `ax01`–`ax19`, `uds34`–`uds36` and `sch26`–`sch28` row
-is `match` in `docs/PARITY.md`, backed by committed fixtures and default-run tests. The real-AX
-golden-host run is recorded below as an ENTRY/bootstrap fact, not as a CI gate pass; the
+is `match` in `docs/PARITY.md`, backed by committed fixtures and default-run tests. The golden-host
+ENTRY/bootstrap record is below; real-AX conformance remains ENTRY for the `tcc-integration` lane
+and is not a GitHub CI job, not a CI gate pass; the
 `ax18`/`U-25` and system-state live probes returned `feature_disabled` from the 0.7.10 service, so
 their fixtures record static evidence plus the unresolved fields.
 **Run:** 2026-12-14 on the golden host (macOS 27.3, build 26C60, arm64).
@@ -90,10 +91,11 @@ guess is encoded.
 
 ## Golden-host / real-AX ENTRY record
 
-- **Host.** The user ratified this host as the golden host for RE2: macOS 27.3 (build 26C60),
-  arm64, daily-use user `mark`, network on. The deviations from the macOS 14 recipe recorded in
-  `15-golden-host.md` (macOS version, network, daily-use user) are acknowledged and accepted for
-  this epic.
+- **Host.** This host is adopted as the golden host for RE2: macOS 27.3 (build 26C60), arm64,
+  daily-use user `mark`, network on. The recorded accepted deviations from the macOS 14 recipe in
+  `15-golden-host.md` are macOS 27.3/26C60 vs macOS 14, network on and the daily-use user; fixed
+  display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
+  items.
 - **Signing identity.** G2 `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from
   `~/traillens-signing` (public path only; no key material, passphrase or secret is recorded; the
   older G1 set is not used).
@@ -115,7 +117,9 @@ guess is encoded.
 - **Review note (user-requested).** Long-term the Anton-CU app must use a more fine-grained
   permission set (macOS 27.3 Choose Apps / per-app scoping) instead of Bypass System Protections,
   because that setting is extremely broad. This needs review before the app relies on the global
-  override.
+  override. *(Superseded by the 2026-12-15 resolution note below: resolved by `RD-21`/`RD-22` —
+  the supported path is per-app **Choose App** scoping for the signed Anton-CU app; Bypass System
+  Protections is a recorded test-host fact only and never a product path.)*
 
 ## Verification commands
 
@@ -126,3 +130,17 @@ fixtures-verify: OK (30 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3
 $ cargo nextest run --locked
 # default profile, no filter: every selector above runs in the same default gate
 ```
+
+## Resolution (2026-12-15)
+
+The host recorded above is adopted as the plan's golden host by `RD-20`. The user-requested
+fine-grained permission review noted under the golden-host entry record is resolved by `RD-21` and
+`RD-22`: below macOS 27.3 the guide opens Privacy and Security → Accessibility; on macOS 27.3 and
+later it opens Privacy and Security → System and App Protection Override and instructs `+` →
+**Choose App** per-app scoping for the signed Anton-CU app. The broad machine-wide override is
+forbidden as a product path and is a recorded test-host fact only. The override pane deep link is
+unproven and recorded as `Q15` in [`../DESIGN.md`](../DESIGN.md) §11, verified on the golden host in
+RE7 `RT71` with a Privacy and Security root fallback; no scope-probe API is invented. See
+[`../DESIGN.md`](../DESIGN.md) §3.1, §6.4, §8.3 and §11 (`Q15`) and
+[`../runbooks/permissions-and-tcc.md`](../runbooks/permissions-and-tcc.md) §1a. The observed results
+above are unchanged.

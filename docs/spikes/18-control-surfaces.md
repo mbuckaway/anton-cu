@@ -54,3 +54,9 @@ Observed (`fixtures/kimicu-0.7.10/input/debug-tap-availability.json`, captured 2
 
 RE5 `RT55` (B-1, U-11), RE10 `RT97`/`RT98` (B-5/D-22, and `RT99`/`RT103` audits), and the RE1
 Phase-0 Exit that requires this record.
+
+## Resolution (2026-12-15)
+
+[`../DESIGN.md`](../DESIGN.md) carries the cross-references for `RD-18` (observation-state tracker)
+and `RD-19`/`D-22` (release-gated `debug_tap`). The observed results and decisions above are
+unchanged.

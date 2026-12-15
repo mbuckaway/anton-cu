@@ -171,15 +171,19 @@ resolved inside ids that already exist.
 | `RC-07` | Accessibility mirror | **Resolved:** `settings-accessibility-toggle` is a button (role `button`, action `host:system-settings`) that opens Settings rather than flipping a grant, so no second switch exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 3; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §3.3. |
 | `RC-08` | App-menu copy keys (**Settings…**, **Close Window**, **Quit Anton-CU**) | **Decision:** host chrome, not per-screen controls. If a menu item needs a copy key it is recorded here, never as a control. | Cross-link: [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §1. |
 
-### macOS 27.3 permission-flow follow-up (user-requested review)
+### macOS 27.3 permission flow — resolved by RD-21 and RD-22
 
-On macOS 27.3 the legacy Accessibility pane is assistive-technology-only; app-control grants are made
-under Privacy & Security → System & App Protection Override (`+` → Choose App for per-app scoping, or
-the broad Bypass System Protections). The onboarding copy and `guide` pane links still name the legacy
-Accessibility pane. Before RE6 locks the surface, the permission flow needs a dedicated review and a
-move to a finer-grained per-app permission set rather than the broad override; no control id changes
-until that review. Recorded in `docs/runbooks/permissions-and-tcc.md` §1a; tracked as a follow-up, not
-a gap in the frozen 120-control registry.
+The macOS 27.3 permission-flow follow-up is closed by RD-21 and RD-22. Below macOS 27.3 the guide opens
+Privacy & Security → Accessibility; on macOS 27.3 and later it opens Privacy & Security → System & App
+Protection Override and directs the user through `+` → **Choose App**, select Anton-CU, and enable it.
+The per-app Choose App scope is the supported grant path; the broad machine-wide override is never
+instructed or relied on as a product path. The onboarding copy and guide now carry OS variants selected
+by the service and rendered by the shell (`UI-COPY-DECK.md` §5.3; `UI-BEHAVIOUR.md` §3.3), and the
+shell decides no permission. No control id or registry entry changes, so the frozen 120-control registry
+is unchanged; no new admin op is added and `admin_version` stays 1. Implementation is tracked in RE6
+`RT63` and RE7 `RT71`. `Q15` in `docs/DESIGN.md` is the golden-host verification item for the override
+pane deep link and whether a public probe exposes grant scope, with the Privacy & Security root
+fallback if no deep link exists.
 
 ## 5. How each closure is gated
 

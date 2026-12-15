@@ -7,10 +7,11 @@ trusted for Accessibility and Screen Recording, and can a signed artifact be pro
 
 **Run date:** 2026-12-11 (records 01–07); 2026-12-13/14 for records 10–18.
 **Probe host:** macOS 27.2.1 (build 26B131), arm64, Xcode 27.2 toolchain (Swift 6.4.2, SDK
-MacOSX27.2) for records 01–07. This is the development host, **not** the macOS 14 golden host named in
-`docs/PROJECTPLAN.md`; runtime results are host facts, not golden-host facts. Records 10–18 ran on
-the same capture host, then macOS 27.3 (26C60) per `15-golden-host.md`; the RE2 entry record
-(`17-observation-plane.md`) records the user-ratified golden-host deviations.
+MacOSX27.2) for records 01–07. This is the development host; records 01–07 runtime results are host
+facts on this earlier OS, while the plan's golden host is the adopted macOS 27.3 (build 26C60)
+arm64 host (`RD-20`, `15-golden-host.md`). Records 10–18 ran on the same capture host, then macOS
+27.3 (26C60) per `15-golden-host.md`; the RE2 entry record (`17-observation-plane.md`) records the
+golden-host deviations accepted under `RD-20`.
 **Rule:** a failed or partial probe is recorded as observed and is never deleted or edited into a
 pass; later resolutions are noted with their date and evidence.
 
@@ -41,10 +42,10 @@ named deliverable cannot be produced on this host and needs an external input.
 | 12 recording privacy — disposition encoding, redactor table, secure-input rule | `12-recording-privacy.md` §Observed values | PASS (recorded 2026-12-14) |
 | 13 state schema — update state and recovery-journal schemas, target envelopes | `13-state-schema.md` §Observed values | PASS 4/4 state-file checks (recorded 2026-12-13); `U-48` unverified (schemas unobserved, deferred RE9 `RT93`/`RT95`) |
 | 14 UDS probe — read-only 0.7.10 hello/invoke/framing transcript | `14-uds-probe.md` §Observed | PASS for the probe set; `U-02`/`U-05`/`U-06`/`U-08`/`U-09` partial |
-| 15 golden host — host recipe and TCC grant matrix | `15-golden-host.md` §Match against the recipe | PASS 1/7 recipe checks (recorded 2026-12-13); grant-dependent work stays ENTRY (RE7) / BLOCKING (golden host) |
+| 15 golden host — host recipe and TCC grant matrix | `15-golden-host.md` §Match against the recipe | PASS 1/7 recipe checks (recorded 2026-12-13); host adopted as the plan's golden host by `RD-20` (2026-12-15) with the recorded accepted deviations (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items), macOS 14 remaining the deployment floor; grant-dependent work stays ENTRY (RE7) |
 | 16 fixture verifier — offline manifest/hash verifier and negative cases | `16-fixture-verifier.md` §Three runs | PASS (recorded 2026-12-13) |
-| 17 observation plane — RE2 Phase-2 conformance record (`ax01`–`ax19`, `U-20`–`U-25`, `U-50A`–`U-50F`) | `17-observation-plane.md` §Default-gate conformance | PASS for the default gate (seam/fake + committed fixtures; recorded 2026-12-14); real-AX conformance and image-mode/system-state runtime probes are ENTRY-limited (see record) |
-| 18 control surfaces — observation-state bound (`B-1`) and `debug_tap` availability (`B-5`) | `18-control-surfaces.md` §Observation-state tracker / §`debug_tap` availability | PASS (recorded 2026-12-14) |
+| 17 observation plane — RE2 Phase-2 conformance record (`ax01`–`ax19`, `U-20`–`U-25`, `U-50A`–`U-50F`) | `17-observation-plane.md` §Default-gate conformance | PASS for the default gate (seam/fake + committed fixtures; recorded 2026-12-14); real-AX conformance and image-mode/system-state runtime probes are ENTRY-limited (see record); permission review resolved by `RD-21`/`RD-22` (2026-12-15) |
+| 18 control surfaces — observation-state bound (`B-1`) and `debug_tap` availability (`B-5`) | `18-control-surfaces.md` §Observation-state tracker / §`debug_tap` availability | PASS (recorded 2026-12-14); `DESIGN.md` cross-reference for `RD-18` and `RD-19`/`D-22` recorded 2026-12-15 |
 
 ## Host facts established once
 
@@ -57,7 +58,7 @@ named deliverable cannot be produced on this host and needs an external input.
 | Swift | 6.4.2 (swiftlang-6.4.2.1.9, clang-2100.4.1.1.1), target `arm64-apple-macosx27.2.0` | `01-toolchain.md` |
 | Accessibility trust | `AXIsProcessTrusted() == false` | `04-ax-observation.md` |
 | Screen Recording preflight | `CGPreflightScreenCaptureAccess() == false` | `05-screencapturekit.md` |
-| Developer ID identities | `0 valid identities found` | `07-signing-notarization.md` |
+| Developer ID identities | `0 valid identities found` (2026-12-11 default-keychain probe state; the G2 Developer ID identity now exists at `~/traillens-signing` on the golden host per `RD-20` / `17-observation-plane.md`) | `07-signing-notarization.md` |
 | Notarization credentials | no `~/.appstoreconnect/private_keys`, no `~/Library/Developer/notarytool` profile dir | `07-signing-notarization.md` |
 
 ## Scope and reconciliation notes

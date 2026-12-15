@@ -9,7 +9,7 @@
 | Owner role(s) | `tech-lead-input` (phase owner); `tech-lead-platform` (SkyLight/FFI/TCC); `tech-lead-core` (preflight and result contract); `tech-lead-security` (input-safety review) |
 | Status | Not started — 0/13 tasks, 0/22 epic-owned gate tests, 0/7 fixtures (2026-12-11) |
 | Topic branch | `topic/re4-input-plane` |
-| Plan refs | `docs/PROJECTPLAN.md` §1.2, §2.1, §2.2, §3 Phase 4, §4 RE4 (RT35–RT47), §5.1–§5.3, §5.7, §5.8, §6, §7.1, §7.3 · `docs/ARCHITECTURE.md` §1.1 (RD-5, RD-6, RD-11, RD-13), §4.1–§4.4, §5.1–§5.2, §6 Flow 3, §7 · `docs/DESIGN.md` §2.2–§2.3, §3.1–§3.5, §5.1–§5.4, §6.3–§6.7, §7, §8.1–§8.3, §11 · `docs/PARITY.md` Oracle pin, Fidelity classes, §4, §7, §Divergences, §Unverified register, §Capture and promotion · `docs/CI-AND-RELEASE.md` §1–§4, §9, §11 · `docs/source-inventory.md` §Input plane (363–426) · `docs/spikes/06-input-injection.md` |
+| Plan refs | `docs/PROJECTPLAN.md` §1.2, §2.1, §2.2, §3 Phase 4, §4 RE4 (RT35–RT47), §5.1–§5.3, §5.7, §5.8, §6, §7.1, §7.3 · `docs/ARCHITECTURE.md` §1.1 (RD-5, RD-6, RD-11, RD-13, RD-20, RD-21, RD-22), §4.1–§4.4, §5.1–§5.2, §6 Flow 3, §7 · `docs/DESIGN.md` §2.2–§2.3, §3.1–§3.5, §5.1–§5.4, §6.3–§6.7, §7, §8.1–§8.3, §11 · `docs/PARITY.md` Oracle pin, Fidelity classes, §4, §7, §Divergences, §Unverified register, §Capture and promotion · `docs/CI-AND-RELEASE.md` §1–§4, §9, §11 · `docs/source-inventory.md` §Input plane (363–426) · `docs/spikes/06-input-injection.md` |
 
 **Shared defaults carried by this sheet and its paired prompt.** Strict TDD, tests first, one
 `tdd-rust-writer` per task (PR fixes by `pr-fix-rust-writer`). Coverage is ≥90% line **and** ≥90%
@@ -132,10 +132,19 @@ Entry criteria — all must be true before RT35 starts.
    result type.
 3. **Phase 3 Exit (RE3).** RT29–RT34 are merged, including the capture path and the five-key
    attachment with the RD-12 `sha256`. Input verification reads back through this path.
-4. **Golden host.** macOS 14+, arm64, fixed display scaling, no network, dedicated user, synthetic
-   apps only (`docs/DESIGN.md` §8.3). Accessibility is granted to the build under test; Input
-   Monitoring state is recorded. The grant procedure is `docs/runbooks/permissions-and-tcc.md` §1–§4;
-   `TCC.db` is never edited (`docs/runbooks/permissions-and-tcc.md` §7).
+4. **Golden host (RD-20, RD-21, RD-22).** The RD-20 adopted macOS 27.3 (build 26C60) arm64 host
+   is the golden host, with the recorded accepted deviations from the macOS 14 recipe (macOS
+   27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app
+   provisioning were not accepted and remain host-preparation/RT06 items;
+   `docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md`); macOS 14 remains the
+   deployment floor. On macOS 27.3 the Accessibility app-control grant is made under Privacy &
+   Security → System & App Protection Override via `+` → **Choose App** for the signed Anton-CU app
+   (per-app scoping; **Bypass System Protections** is never instructed, requested, required or
+   relied on — RD-21, RD-22); below macOS 27.3 the guide opens the legacy Accessibility pane. The
+   grant follows a LaunchServices-launched signed bundle, and a shell child is attributed to its
+   responsible process, not its own bundle. Input Monitoring remains advisory, not core, and its
+   state is recorded. The grant procedure is `docs/runbooks/permissions-and-tcc.md` §1, §1a and
+   §3–§4; no `TCC.db` access, no `tccutil` grant path and no `sudo` (`docs/runbooks/permissions-and-tcc.md` §7).
 5. **Fixture-or-unverified entry rule.** `docs/PROJECTPLAN.md` §3 Phase 4 Entry names the input
    delivery fixtures as `RT34`, `RT36`, `RT44`. Of those, only RT44 owns an input delivery fixture
    (`input/drag-synthetic.json`, U-33); RT34 is the preview frame store and RT36 is preflight. Read
@@ -875,12 +884,12 @@ contracts in §3 do not move either way.
 |---|---|
 | A silent fallback to a global post or cursor warp (PR-9). | The static scan in §7 runs in the gate; a missing SkyLight symbol returns typed; the integration trace asserts the cursor never moves. |
 | A fixture is fabricated or self-asserting (PR-2). | Source-side assertion before write; SHA-256 in the manifest; offline `scripts/fixtures-verify.sh`; a self-asserting round trip is rejected at review. |
-| Golden-host drift makes a delivery/timing fixture unstable (PR-14). | One host, fixed scaling, synthetic apps, structural trace with a declared tolerance, re-capture on OS or toolchain change, hash the manifest. |
+| Golden-host drift makes a delivery/timing fixture unstable (PR-14). | One RD-20 golden host (macOS 27.3 (26C60) arm64; accepted deviations are macOS 27.3/26C60 vs macOS 14, network on, and daily-use user; fixed display scaling (unrecorded) and synthetic-app provisioning (not provisioned) were not accepted and remain host-preparation/RT06 items), structural trace with a declared tolerance, re-capture on OS or toolchain change, hash the manifest. |
 | Timing assertions flake. | Inject the clock for TTL/deadline/maintenance; for real delivery assert the recovered bound with a declared tolerance and keep the trace structural. |
 | A fixture-gated row is flipped green without its fixture (PR-1). | The seven fixtures are enumerated in §3; a row without one stays `unverified` and opens `BLOCKING:`; the phase Exit lists every row. |
 | RT35 is oversized: delivery, a 27-symbol bundle and the signed keyboard in one task (PR-15). | Keep the three seams independently tested; if the task exceeds one writer-day, split with a letter-suffixed task on RT35 and take the next free trace number only if a new `RFR` is ever added — no existing id is renumbered. |
 | A test is skipped or filtered and the gate goes green with nothing run (PR-13). | Count assertions for the 22 owned tests and the 17 TCC rows; no `#[ignore]`, no default-profile filter, no step-level `if:`. |
-| Accessibility is not granted on the run host, so live injection cannot be proven. | The `ENTRY: RE4` proof records the refused case as-is; the integration half runs on `anton-tcc-arm64`; if no grant exists anywhere, stop with `BLOCKING:` naming the host and the grant. |
+| Accessibility is not granted on the run host, so live injection cannot be proven. | Grant Accessibility on the RD-20 golden host under System & App Protection Override via `+` → **Choose App** for the signed app (per-app scoping, never Bypass; RD-21, RD-22), launched via LaunchServices; the `ENTRY: RE4` proof records the refused case as-is; the integration half runs on `anton-tcc-arm64`; if no grant exists anywhere, stop with `BLOCKING:` naming the host and the grant. |
 | `OkResult` (`res01`, U-15) or `res07` (U-18) has not landed by entry, so a tool cannot return its fields. | §2 requires `crates/cu-core/src/result.rs` and the RT23 binding; if either is absent, stop with `BLOCKING:` rather than defining a second type or an echo. |
 | The plan's Phase 4 Exit says `in01`–`in24` while `in18` is RT97's and `in19` is RT25's. | §2 and §11 read the Exit with its own U-34 parenthetical and with the §4 ownership; RE4 never marks `in18` green and never re-implements `activate_window`. Recorded here so the next reader does not treat a 23-row state as a missing test. |
 | A second fixture-verifier name is added next to the canonical `scripts/fixtures-verify.sh`. | The canonical name is `scripts/fixtures-verify.sh` (`PROJECTPLAN.md` RT07, Phase 0 Exit; `PARITY.md` §Capture); never add a duplicate script. |

@@ -42,7 +42,7 @@ shared 8 MiB response cap, and an in-memory preview frame for the menu-bar route
    (testing tiers and TDD), §5.2 (merge gate), §5.3 (security and containment), §5.6 (engineering
    standards), §5.7 (WBS-100%), §6 (`PR-2`, `PR-14`, `PR-15`), §7.1 (`M3`), §7.2 (critical path),
    §7.3 (RESOLVED B-3 / RD-12).
-2. `docs/ARCHITECTURE.md` — §1.1 (RD-1, RD-3, RD-4A, RD-5, RD-11, RD-12), §3 (planes and
+2. `docs/ARCHITECTURE.md` — §1.1 (RD-1, RD-3, RD-4A, RD-5, RD-11, RD-12, RD-20, RD-21, RD-22), §3 (planes and
    containers), §4.1 (crates and dependency rules), §4.2 (`admin` tier, incl. `preview.get`), §4.4
    (the Capture row), §5.1 (Attachment), §5.2 (Screenshot and capture bounds), §6 Flow 3, §7.6
    (screenshots never persisted), §9.3 (preview frames memory-only), §9.4 (10 s cap, ≤3 extra
@@ -85,7 +85,12 @@ shared 8 MiB response cap, and an in-memory preview frame for the menu-bar route
     edge ≤ 1536, native pixels never upscaled). Description bytes are mojibake (F-5); the enums and
     numbers are usable.
 13. `docs/spikes/05-screencapturekit.md` — §"ENTRY (RE3)": the three things RT29 must do on the
-    golden host, and the recorded `CGPreflightScreenCaptureAccess() = false` for the probe binary.
+    RD-20 golden host (macOS 27.3 (26C60) arm64), and the recorded
+    `CGPreflightScreenCaptureAccess() = false` for the probe binary. `docs/spikes/15-golden-host.md`
+    and `docs/spikes/17-observation-plane.md` — the RD-20 adopted golden host (accepted deviations
+    macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app
+    provisioning were not accepted and remain host-preparation/RT06 items; macOS 14 deployment floor)
+    and the grant state.
 14. `docs/runbooks/permissions-and-tcc.md` — §1 (the Screen Recording row), §3 (grant and reset on a
     development machine), §4 G-1/G-2/G-3/G-10, §7 (banned).
 15. `docs/ANTON-CU-DESIGN-AND-FLOW.md` §8 (screenshots), §4.2 (attachment delivery and the design
@@ -196,9 +201,16 @@ auth bundle ids are blanked; an 8 MiB+ response produces `response_too_large` th
 oversize; `get_app_state` attaches at most three extra windows with the partial warning at the 10 s
 cap. **Entry condition.** Phase 2 Exit passes (ax01–ax19 green, including
 `ax19_capture_cap_and_extras`; RT26/RT27 merged); the Phase-0 evidence set and the fixture verifier
-exist; the golden host holds a Screen Recording grant verified by
-`CGPreflightScreenCaptureAccess() == true`; the RT09 workspace and toolchain pins are committed. If
-the preflight reads `false`, stop before RT29 with the BLOCKING line below.
+exist; the RD-20 golden host (macOS 27.3 (build 26C60) arm64; accepted deviations from the macOS 14
+recipe are macOS 27.3/26C60 vs macOS 14, network on, and daily-use user; fixed display scaling and
+synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14
+remains the deployment floor; `docs/spikes/15-golden-host.md`,
+`docs/spikes/17-observation-plane.md`) holds a Screen Recording grant for
+the signed build launched via LaunchServices (grants follow the LaunchServices-launched signed
+bundle; a shell child is attributed to its responsible parent), verified by
+`CGPreflightScreenCaptureAccess() == true`, with no `TCC.db` access, no `tccutil` grant path and no
+`sudo`; the RT09 workspace and toolchain pins are committed. If the preflight reads `false`, stop
+before RT29 with the BLOCKING line below.
 
 ## Rules of engagement
 
@@ -237,7 +249,7 @@ the preflight reads `false`, stop before RT29 with the BLOCKING line below.
    - `OPEN: Where does the preview frame store live? — options: (a) a new sibling module under crates/cu-service/src/, (b) a type inside crates/cu-service/src/admin.rs — evidence: DESIGN.md §3.2 names admin.rs and no preview module; ARCHITECTURE.md §9.3 fixes only the semantics.`
 5. **`BLOCKING:` handling.** A blocking item stops the epic. Leave the branch green at the last
    completed task, report the exact decision needed, and do not guess, stub or park it.
-   - `BLOCKING: golden-host Screen Recording grant — the exact decision needed: grant Screen Recording to the signed build under test and verify CGPreflightScreenCaptureAccess() == true on the golden host, appending the observed false → prompt → true transition to docs/spikes/05-screencapturekit.md (docs/runbooks/permissions-and-tcc.md §3), or stop before RT29 at the last green commit of the merged RE2.`
+   - `BLOCKING: golden-host Screen Recording grant — the exact decision needed: grant Screen Recording to the signed build under test launched via LaunchServices on the RD-20 golden host (macOS 27.3 (26C60) arm64) and verify CGPreflightScreenCaptureAccess() == true, appending the observed false → prompt → true transition to docs/spikes/05-screencapturekit.md (docs/runbooks/permissions-and-tcc.md §3), or stop before RT29 at the last green commit of the merged RE2.`
    - `BLOCKING: U-27 pixel payload source — the exact decision needed: if fixtures/kimicu-0.7.10/screenshots/pixel-payload.json cannot prove where image_base64/image_b64 is produced and how isBlank is derived, register an RD for a target-side derivation, or stop at RT31 with the image path refusing typed (no RT33 image path, no Phase 3 Exit).`
 6. **Do not invent APIs.** Mirror the source names and semantics exactly:
    - attachment keys `id`, `screenshot_id`, `mime_type`, `byte_length`, `data_base64`, plus `sha256`;

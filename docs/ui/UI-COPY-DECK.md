@@ -30,7 +30,7 @@ to a control that already exists.
 | Column | Meaning |
 |---|---|
 | **Key** | The frozen `copyKey` from the spec, or a deck-only key for non-control copy. Lowercase, digits, dots and hyphens only. Never rename a key; never derive a key from an accessibility id. |
-| **English value** | The exact string the shell renders. ` / ` separates state variants of the same key, in the order the states are listed. |
+| **English value** | The exact string the shell renders. ` / ` separates state, OS or guide variants of the same key, in the order the states are listed. |
 | **Where it renders** | The control id or surface, plus the role the string plays. |
 | **Interp.** | Placeholders and plural behaviour. `—` means the string has no variable part. |
 
@@ -111,12 +111,12 @@ than a runtime join.
 | `computer-apps.security-line` | Screens and app content stay on this Mac | `security-line` (shared component, scope `computer-apps`) | — |
 | `computer-apps.check-updates` | Check for updates | `check-updates` · footer button | — |
 | `onboarding.card` | Enable Anton-CU Computer Use | `onboarding-card` · card title | — |
-| `onboarding.guide` | System Settings · Privacy & Security · Accessibility | `onboarding-guide` · guide title bar. Pane names come from macOS, not from this catalog | — |
+| `onboarding.guide` | System Settings · Privacy & Security · Accessibility / System Settings · Privacy & Security · System & App Protection Override | `onboarding-guide` · guide title bar, below macOS 27.3 / macOS 27.3 and later (the service returns the variant; §5.3). Pane names come from macOS, not from this catalog | — |
 | `onboarding.close` | Close | `close-onboarding` · icon button `aria-label` and tooltip | — |
 | `onboarding.accessibility` | Accessibility | `onboarding-permission-accessibility` · row title | — |
 | `onboarding.screen-recording` | Screen Recording | `onboarding-permission-screen-recording` · row title | — |
 | `onboarding.full-disk-access` | Full Disk Access | `onboarding-permission-full-disk-access` · row title | — |
-| `onboarding.settings-toggle` | Allow Anton-CU in Accessibility | `settings-accessibility-toggle` · button label; opens the Accessibility pane in System Settings | — |
+| `onboarding.settings-toggle` | Allow Anton-CU in Accessibility / Add Anton-CU in System & App Protection Override | `settings-accessibility-toggle` · button label, below macOS 27.3 / macOS 27.3 and later; opens the service-returned guide pane in System Settings | — |
 | `onboarding.turned-on` | I've turned it on | `permissions-turned-on` · step 1 button | — |
 | `onboarding.finish` | Finish & apply | `permissions-finish` · step 2 primary button | — |
 | `browser-bridge.title` | Browser bridge | `browser-bridge` · panel heading and accessibility label | — |
@@ -257,6 +257,8 @@ sentence names the one control the route actually has.
 | `state.permission.not-required` | Not required | Advisory permission (Input Monitoring) not needed by the core path |
 | `state.permission.optional` | Optional | Full Disk Access on the onboarding card: only the Safari write needs it |
 
+The macOS 27.3+ onboarding guide copy variants are in §5.3.
+
 ### 4.6 Per-agent entry state
 
 Ownership classification from `mcp.safari.get`, shown beside an agent when `Use Safari MCP` is on. It is
@@ -294,7 +296,7 @@ VoiceOver speaks; none of these strings is drawn as visible copy.
 | `settings.update-state.a11y` | Update status | `update-state` · label before the badge value; the value stays in `settings.update-state` |
 | `recording.timer.a11y` | Elapsed time | `recording-timer` · label before the timer value; the value stays in `recording.timer` |
 | `onboarding.finish.a11y` | Finish & apply | `permissions-finish` · the step-2 button's spoken label, the same words as its visible label in `onboarding.finish` |
-| `onboarding.settings.a11y` | System Settings · Privacy & Security · Accessibility | `onboarding-guide` · spoken label of the Settings destination the guide shows; the visible title is `onboarding.guide` |
+| `onboarding.settings.a11y` | System Settings · Privacy & Security · Accessibility / System Settings · Privacy & Security · System & App Protection Override | `onboarding-guide` · spoken label of the Settings destination the guide shows, below macOS 27.3 / macOS 27.3 and later; the visible title is `onboarding.guide` |
 
 Hints are not listed one by one here. Every hint is the short sentence in
 [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §6.2, and its key is `hint.<screen>.<testid>` — the screen token
@@ -363,17 +365,25 @@ for it, and the separator between version and state is the middle dot from §2.
 | `onboarding.accessibility.subtitle` | Access app interfaces to click, type, and scroll | Row subtitle (no full stop in the mockup) |
 | `onboarding.screen-recording.subtitle` | Read the screen to identify where to act | Row subtitle |
 | `onboarding.full-disk-access.subtitle` | Only needed to turn on Safari automation | Row subtitle |
-| `onboarding.note.permissions` | Turning on Screen Recording may require relaunching Anton-CU. Full Disk Access cannot be prompted: add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, and it is only needed for Safari automation. | Note under the permission card |
+| `onboarding.note.permissions` | Turning on Screen Recording may require relaunching Anton-CU. Full Disk Access cannot be prompted: add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, and it is only needed for Safari automation. / Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: choose +, then Choose App, select Anton-CU, and enable it. Full Disk Access cannot be prompted: add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, and it is only needed for Safari automation. | Note under the permission card, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.step-1` | Step 1 | Label above the first button |
 | `onboarding.step-2` | Step 2 | Label above the second button |
 | `onboarding.result.checked` | Accessibility granted. If Screen Recording still needs action, enable it, then finish. | Success line after step 1 |
 | `onboarding.result.applied` | Permissions applied. Anton-CU can now operate apps on this Mac. | Success line after step 2; names what is now possible |
-| `onboarding.guide.hint` | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. | Guide body row |
-| `onboarding.guide.drag` | Drag Anton-CU into the Accessibility list above, then turn on its switch. | Drag hint under the guide |
-| `onboarding.guide.status.on` | Accessibility is on. | Guide status line |
-| `onboarding.guide.status.waiting` | Waiting for the Accessibility switch to be turned on. | Guide status line while polling |
+| `onboarding.guide.hint` | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, choose + and Choose App, select Anton-CU, and enable it. | Guide body row, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.guide.drag` | Drag Anton-CU into the Accessibility list above, then turn on its switch. / Use + and Choose App in System & App Protection Override to select Anton-CU, then enable it. | Hint under the guide, below macOS 27.3 (drag) / macOS 27.3 and later (+ → Choose App) |
+| `onboarding.guide.status.on` | Accessibility is on. / Anton-CU is enabled in System & App Protection Override. | Guide status line, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.guide.status.waiting` | Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be enabled in System & App Protection Override. | Guide status line while polling, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.caption.card` | Card — the onboarding prompt explains the benefit and advances through two steps. | (annotation) gallery caption, not shipped |
 | `onboarding.caption.guide` | Guiding — Anton-CU opens the exact System Settings pane and polls until the switch is on. | (annotation) gallery caption, not shipped |
+
+**macOS 27.3+ guide variants.** The ` / ` order in the onboarding rows above is **below macOS 27.3 /
+macOS 27.3 and later**. The service selects the guide variant and pane with the additive
+`permissions.guide` result; the shell renders the matching variant, decides no permission and adds no
+control, copy key or state name. On macOS 27.3 and later the guide names System Settings ▸ Privacy &
+Security ▸ System & App Protection Override and directs the user through `+` → **Choose App** to select
+Anton-CU and enable it. The broad machine-wide override is never instructed, requested or mentioned as
+a user path (RD-21, RD-22). The two gallery annotations are mockup captions and are not shipped.
 
 ### 5.4 `04-browser-bridge`
 

@@ -33,8 +33,11 @@
 summary reads **0 `mismatch` and 0 `unverified`** over the 177 rows, every `fixed` row carries an
 `RD-n`, a `D-nn` entry and a regression test, every active requirement `R-01`…`R-121` is cited by at
 least one green gate test, `debug_tap` ships release-gated behind a recorded decision, the remaining
-blocking divergences are decided, the rollback/coexistence rehearsal is recorded on the golden host,
-and the 1.0 cutover record describes only shipped facts.
+blocking divergences are decided, the rollback/coexistence rehearsal is recorded on the adopted
+golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS
+14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
+accepted and remain host-preparation/RT06 items; macOS 14 deployment floor), and the 1.0 cutover
+record describes only shipped facts.
 
 **Artifacts this epic owns.**
 
@@ -43,7 +46,8 @@ and the 1.0 cutover record describes only shipped facts.
 - `crates/cu-macos/src/input.rs` — the pid-scoped tap for `debug_tap` (the delivery module named in
   `docs/DESIGN.md` §3.2).
 - `docs/ARCHITECTURE.md` §1.1 — RD-17 (B-8), RD-18 (B-1) and RD-19 (B-5/D-22) are registered
-  (2026-12-14); appended, never renumbered.
+  (2026-12-14), and RD-20 to RD-22 are registered for the golden host and macOS 27.3 permissions;
+  appended, never renumbered.
 - `docs/PARITY.md` §Gate summary, §Divergences, §Unverified register, §Blocking — row flips,
   `D-nn` entries, retirement status, blocker decisions.
 - `fixtures/kimicu-0.7.10/input/debug-tap-availability.json` — created by RT08 in Phase 0, read by
@@ -105,9 +109,20 @@ cites its relevant UI docs. The script runs six checks; check 4 is the UI-refere
 6. `SIGN-1` in `docs/CI-AND-RELEASE.md` §11 is resolved before RT105: the six signing secrets and
    `DEVELOPER_ID_APPLICATION_IDENTITY` exist, and `packaging/check-signing.sh` passes on the release
    host.
-7. The golden host is provisioned and reachable: macOS 14+, arm64, fixed scaling, synthetic apps,
-   TCC grants pre-seeded, and the `anton-tcc-arm64` runner online for `tcc-integration`
-   (`docs/CI-AND-RELEASE.md` §2.1).
+7. The adopted golden host is reachable (`RD-20`): macOS 27.3 (build 26C60) arm64 with the recorded
+   accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use
+   user; fixed display scaling and synthetic-app provisioning were not accepted and remain
+   host-preparation/RT06 items), and macOS 14 as the deployment floor
+   (`docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md`). On macOS 27.3 the
+   app-control grant is the per-app Choose App path under Privacy and Security -> System and App
+   Protection Override (`RD-21`, `RD-22`; the broad bypass override is never instructed or relied on),
+   and grants follow the LaunchServices-launched signed bundle, not a shell child attributed to its
+   responsible parent. The default `macos-15` gate uses the platform seam, `test-platform` fake and
+   committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
+   `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX
+   conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job;
+   `tcc-integration` is a planned self-hosted lane on `anton-tcc-arm64`, release-blocking and never
+   a merge gate (`docs/CI-AND-RELEASE.md` §2.1).
 8. Every `fixed` row recorded through Phase 9 cites an RD and a `D-nn` entry
    (`docs/PARITY.md` §Divergences); a fixed row without one is a defect fixed by RT98 before any
    audit reads it.
@@ -434,8 +449,12 @@ lists as open (`O-1`…`O-6`, `O-10`) in the same PR. Add no job: every check ru
 
 ### RT105 — Rollback rehearsal [TEST]
 
-**Build.** On the golden host, script and record the full rehearsal: install N, update to N+1, force a
-rollback, uninstall/reinstall, and run side-by-side with the original application without shared state.
+**Build.** On the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations
+macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app
+provisioning were not accepted and remain host-preparation/RT06 items; macOS 14 deployment floor),
+script and record the full rehearsal: install N, update to
+N+1, force a rollback, uninstall/reinstall, and run side-by-side with the original application without
+shared state.
 The record quotes the commands, the observed result and the artifact hashes, and is checked into
 `docs/spikes/` (`NN-<slug>.md` convention; exact name is OPEN-1 in §12). No local `cargo run` counts as
 a rehearsal.
@@ -763,8 +782,11 @@ ordering of repo artifacts against the eventual 1.0 release is fixed:
 5. `round-trip` proves the published assets: `minisign` verifies `SHA256SUMS` before the digests, both
    the `.dmg` and `.zip` legs pass signature, Gatekeeper, stapled ticket and `--version`, and both
    negative tests fail closed.
-6. The updater path (RT105) has already moved N → N+1 and rolled back on the golden host before the
-   tag; the release repeats that proof on the published asset.
+6. The updater path (RT105) has already moved N → N+1 and rolled back on the adopted golden host
+   (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network
+   on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and
+   remain host-preparation/RT06 items; macOS 14 deployment floor)
+   before the tag; the release repeats that proof on the published asset.
 7. Users install and update explicitly; nothing is pushed. The previous bundle and recovery journal
    are retained until one successful session, then deleted.
 
@@ -790,8 +812,11 @@ Phase 10 exits when, on the release commit:
    exclusion.
 6. The no-TCP, no-telemetry, no-unsigned-peer and 90/90 coverage gates are green; the only coverage
    exclusion is `src/main.rs`; `Gate success` is the only required context.
-7. RT105's rollback/coexistence rehearsal passes on the golden host and its record is committed; the
-   previous bundle is retired only after one healthy session.
+7. RT105's rollback/coexistence rehearsal passes on the adopted golden host (`RD-20`: macOS 27.3
+   build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user;
+   fixed display scaling and synthetic-app provisioning were not accepted and remain
+   host-preparation/RT06 items; macOS 14 deployment floor) and its record is
+   committed; the previous bundle is retired only after one healthy session.
 8. RT106's cutover record is published; `README.md`, `STATUS.md` and the runbooks describe the shipped
    state, and no doc claims a not-yet-built fact.
 
@@ -847,6 +872,11 @@ acceptance above is an obligation, not a present result.
   report. — Evidence: `docs/PROJECTPLAN.md` RT99 acceptance; `docs/CI-AND-RELEASE.md` §4.2. — Owner:
   `tech-lead-program`; fallback: clean checkout plus `cargo nextest run --locked`, with the exact
   test list quoted in the report.
+- **`Q15` (`docs/DESIGN.md` §11) — System and App Protection Override deep link and grant-scope
+  visibility.** This is an implementation-time `OPEN` from `DESIGN.md`, owned by `cu-macos` and
+  resolved in RE7 `RT71`: the golden-host verification records the observed pane URL or the Privacy
+  and Security root fallback, and scope visibility is recorded as a limitation if no public probe
+  exists. RE10 audits the recorded result in RT103/RT106 and invents neither a URL nor an API.
 
 ### Blocking
 
@@ -881,7 +911,13 @@ acceptance above is an obligation, not a present result.
   the previous bundle and journal are retained until one healthy session; the record is replayable.
 - **PR-13 — the gate is green with nothing run.** Mitigation: `Gate success` is `if: always()`; the
   nextest and coverage count asserts; no `paths:` filter; no step-level `if:`; RT104 binds it.
-- **PR-14 — golden-host drift makes fixtures unstable.** Mitigation: one golden host, fixed scaling,
-  synthetic apps, structural goldens, hashed manifest; re-capture on OS change.
+- **PR-14 — golden-host drift makes fixtures unstable.** Mitigation: one adopted golden host
+  (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network
+  on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and
+  remain host-preparation/RT06 items; macOS 14 deployment floor), structural goldens, hashed manifest;
+  re-capture on OS change; the default `macos-15` gate uses the platform seam, `test-platform` fake
+  and committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
+  `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, while real-AX
+  conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job.
 - **PR-15 — a task spans four modules.** Mitigation: RT97–RT106 stay one boundary each; a discovered
   split is a letter-suffixed addendum with no renumbering, reported in the PR.

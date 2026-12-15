@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE6` — Menu-bar app and onboarding | 6 | `M6` | L (19 tasks, `RT59`–`RT68`, `RT107`–`RT115`) | `tech-lead-ui` (epic owner); writers `tdd-swift-writer` (the Swift shell writer) and `tdd-rust-writer` (the agent MCP configuration adapters) | Not started — plan of record; `apps/AntonCU` does not exist in this revision | `topic/re6-menu-bar-app` | `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phase 6, §4 RE6 (`RT59`–`RT68`, `RT107`–`RT115`), §5.1–§5.2, §5.6–§5.7, §6, §7.3–§7.4; `docs/PARITY.md` §9 + Gate summary + Divergences + Unverified register; `docs/ARCHITECTURE.md` RD-1, RD-3, RD-4A, RD-10, RD-11, RD-15, RD-16, §4.3, §6 Flow 5–6; `docs/DESIGN.md` Q7, Q11, Q12, §3.4, §4.2, §6.4–§6.6, §8.1–§8.3; `docs/UI-CONTRACT.md`; `mockups/README.md`; `docs/CI-AND-RELEASE.md` §3.1, §4.1–§4.5, §11 (O-5, O-10, O-12); `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5; `docs/runbooks/permissions-and-tcc.md`, `docs/runbooks/safari-automation.md` |
+| `RE6` — Menu-bar app and onboarding | 6 | `M6` | L (19 tasks, `RT59`–`RT68`, `RT107`–`RT115`) | `tech-lead-ui` (epic owner); writers `tdd-swift-writer` (the Swift shell writer) and `tdd-rust-writer` (the agent MCP configuration adapters) | Not started — plan of record; `apps/AntonCU` does not exist in this revision | `topic/re6-menu-bar-app` | `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phase 6, §4 RE6 (`RT59`–`RT68`, `RT107`–`RT115`), §5.1–§5.2, §5.6–§5.7, §6, §7.3–§7.4; `docs/PARITY.md` §9 + Gate summary + Divergences + Unverified register; `docs/ARCHITECTURE.md` RD-1, RD-3, RD-4A, RD-10, RD-11, RD-15, RD-16, RD-20, RD-21, RD-22, §4.3, §6 Flow 5–6; `docs/DESIGN.md` Q7, Q11, Q12, Q15, §3.4, §4.2, §6.4–§6.6, §8.1–§8.3; `docs/UI-CONTRACT.md`; `mockups/README.md`; `docs/CI-AND-RELEASE.md` §3.1, §4.1–§4.5, §11 (O-5, O-10, O-12); `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5, §13; `docs/runbooks/permissions-and-tcc.md` (§1a, §4 G-11), `docs/runbooks/safari-automation.md`; `docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md` |
 
 ---
 
@@ -13,8 +13,11 @@
 **Outcome.** A user operates Anton-CU from the menu bar. One `LSUIElement` accessory shows one status
 item; a click opens the control panel at Dashboard; the panel carries exactly the nine frozen routes
 with Back, remembered destinations, frozen titles and frozen test ids, plus the floating onboarding
-card and the operation preview; the browser route is presentation only. A Swift snapshot suite pins
-every route's identifiers and the 3,000-line gate keeps the shell thin.
+card with its OS-aware permission guide variant (legacy Accessibility pane below macOS 27.3; `+` →
+**Choose App** under Privacy and Security → System and App Protection Override on macOS 27.3 and
+later; never Bypass System Protections) and the operation preview; the browser route is presentation
+only. A Swift snapshot suite pins every route's identifiers and the 3,000-line gate keeps the shell
+thin.
 
 **What this epic owns (exact paths).**
 
@@ -72,13 +75,13 @@ unknown document.
 |---|---|
 | `docs/ui/README.md` | the index and authority order, document map, naming rules and non-negotiable security posture |
 | `docs/ui/UI-INVENTORY.md` | every control's id, role, states, visibility and copy key; generated from the control spec and never hand-edited |
-| `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores, and what it must never write |
-| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements |
+| `docs/ui/UI-DATA-MAP.md` | which service op feeds each control, what the shell stores, and what it must never write; the additive `permissions.guide` result variant (pane and copy variant) bound to the shell guide surface, while the shell decides no permission |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements; §3.3 and §10 OS-aware guide routing and the toggle opening the service-returned pane |
 | `docs/ui/UI-DESIGN-SYSTEM.md` | colour, typography, spacing, radii, materials, the icon map and motion |
-| `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules |
+| `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules; the OS-variant onboarding copy and accessibility labels (below macOS 27.3 legacy Accessibility pane; macOS 27.3 and later `+` → Choose App per-app scoping; never Bypass System Protections) |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height and scroll policy |
 | `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and extensible localisation (English ships; the language picker appears when more than one localization is present) |
-| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items |
+| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items; the §4 macOS 27.3 permission-flow follow-up closed by RD-21/RD-22 with the 120 control ids unchanged |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row |
 
 True before the first task starts:
@@ -86,8 +89,10 @@ True before the first task starts:
 1. **Phase 5 Exit passed** (`docs/PROJECTPLAN.md` §3 Phase 5): `uds01`–`uds33` and `mcp01`–`mcp07`
    are green; the admin tier from `RT53` is reachable from the app identity, including
    `status.get`, `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`,
-   `desktop_access.set`, `preview.get`, `update.check` (`docs/ARCHITECTURE.md` §4.2). The shell needs
-   every one of these ops; a missing op is an upstream defect, not a shell workaround.
+   `desktop_access.set`, `preview.get`, `update.check` (`docs/ARCHITECTURE.md` §4.2). The
+   `permissions.guide` result carries the OS-aware guide variant and pane (RD-21); the shell renders
+   it and decides no permission. The shell needs every one of these ops; a missing op is an upstream
+   defect, not a shell workaround.
 2. **`apps/AntonCU` exists from RE1** and builds for `arm64-apple-macos14.0`; the `swift` job in
    `.github/workflows/ci.yml` is green on `main`. Step 9 is the Swift build/test/format/lint and the
    3,000-line budget; app assembly/signing runs only in release.yml build-sign (RE9); the merge gate
@@ -269,38 +274,58 @@ are registered on this route (`UI-CONTRACT.md` §3 row 02, §6).
 
 ### RT63 — Onboarding route [PORT]
 
-**Build.** `Onboarding/OnboardingCard.swift`: the floating card (not a route entry), the System
-Settings guide, the drag-the-app hint, the two-step "I've turned it on" → "Finish & apply", the
-Screen-Recording relaunch hint, and the return to the route that raised it. The card opens the exact
-`x-apple.systempreferences:` pane from `docs/runbooks/permissions-and-tcc.md` §1 and calls
-`permissions.guide` / `permissions.ensure`; it **renders** the service's 0.5 s/240 s waiter result and
-never runs a timer of its own. No TCC write, no probe implemented in Swift.
+**Build.** `Onboarding/OnboardingCard.swift`: the floating card (not a route entry), the OS-aware
+System Settings guide, the drag-the-app hint, the two-step "I've turned it on" → "Finish & apply", the
+Screen-Recording relaunch hint, and the return to the route that raised it. The card calls
+`permissions.guide` / `permissions.ensure` and **renders** the service-returned guide variant and pane:
+below macOS 27.3 the guide opens the legacy Accessibility pane
+(`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`); on macOS 27.3 and
+later it opens Privacy and Security → System and App Protection Override and instructs `+` → **Choose
+App** for the signed Anton-CU app (per-app scoping, RD-21/RD-22). The shell never instructs, requests
+or requires Bypass System Protections and invents no pane URL or scope-probe API (`DESIGN.md` Q15).
+It **renders** the service's 0.5 s/240 s waiter result and never runs a timer of its own. No TCC write,
+no probe implemented in Swift, and the 120 frozen control ids stay unchanged.
 
-**Dev-steps.**
+**Dev-steps (Red → Green → Refactor → validate, tests first).**
 
-- **Red:** `OnboardingRouteTests` (`ui03_permissions_onboarding`): nine controls; step 1 advances
-  `idle → checked`; step 2 completes `checked → applied`; `close-onboarding` dismisses without changing
-  permission state; the relaunch hint appears only for Screen Recording; the Full Disk Access row is
-  guide-only and never polled; the origin route is restored; the first-run auto-open fires only while
-  `onboarding.completed` is false, dismissal writes the flag, and a second launch with the flag set does
-  not open. The guide-return test asserts the presenter's remembered destination.
-- **Green:** the card, the two-step state machine (view state only) and the return.
-- **Refactor:** the card takes a typed permission snapshot; it formats, it does not decide.
-- **Validate:** the §7 gate.
+- **Red:** author `OnboardingRouteTests` (`ui03_permissions_onboarding`) first and observe the named
+  failure locally: nine controls; step 1 advances `idle → checked`; step 2 completes
+  `checked → applied`; `close-onboarding` dismisses without changing permission state; the relaunch
+  hint appears only for Screen Recording; the Full Disk Access row is guide-only and never polled; the
+  origin route is restored; the first-run auto-open fires only while `onboarding.completed` is false,
+  dismissal writes the flag, and a second launch with the flag set does not open; the guide renders
+  the service-returned variant — the legacy Accessibility pane below macOS 27.3 and the System and App
+  Protection Override `+` → **Choose App** instruction on macOS 27.3 and later — and never contains
+  Bypass System Protections wording. The guide-return test asserts the presenter's remembered
+  destination. Do not commit red.
+- **Green:** the card, the two-step state machine (view state only), the OS-aware guide variant
+  rendering and the return; the shell renders the `permissions.guide` variant and reproduces no
+  permission logic or scope probe.
+- **Refactor:** the card takes a typed permission snapshot and a service-returned guide variant; it
+  formats, it does not decide.
+- **Validate:** `swift test --package-path apps/AntonCU`, `swiftformat --lint apps/AntonCU`,
+  `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU`, then the §7 gate.
 
 **Acceptance.**
 
-1. `ui03_permissions_onboarding` is green; `ui13_permission_guidance` is listed in the PR with its
-   RE7 half named (see §12 RE6-O2 — `RT71` owns the integration half).
+1. Tests first (Red → Green → Refactor): `ui03_permissions_onboarding` is green;
+   `ui13_permission_guidance` is listed in the PR with its RE7 half named (see §12 RE6-O2 — `RT71`
+   owns the integration half); the 120 frozen control ids are unchanged and no control id is minted.
 2. The 0.5 s/240 s waiter is rendered, not reimplemented: no `Timer`, no sleep loop in Swift.
-3. The guide returns to its origin route.
-4. A missing permission is named in the card and does not crash the app.
+3. OS-aware onboarding guide and copy per RD-21/RD-22: the guide variant and pane come from the
+   service via `permissions.guide` and the shell renders them; below macOS 27.3 the guide opens the
+   legacy Accessibility pane, on macOS 27.3 and later it opens Privacy and Security → System and App
+   Protection Override and instructs `+` → **Choose App** for the signed Anton-CU app (per-app
+   scoping); the shell and copy never instruct, request or require Bypass System Protections.
+4. The guide returns to its origin route; a missing permission is named in the card and does not
+   crash the app.
 5. `G-13`: the card auto-opens once per install when a required permission is missing, the flag is
    `onboarding.completed` in `UserDefaults`, dismissal writes the flag, and a second launch does not
    open the card.
 
 **RFR-trace.** `RFR-11` — `ui03_permissions_onboarding`, `ui13_permission_guidance` (co-owned with
-`RT71`); requirements `R-72`, `R-82`.
+`RT71`); requirements `R-70`, `R-72` (amended by RD-21/RD-22), `R-82`; decisions `RD-21`, `RD-22`,
+`DESIGN.md` Q15.
 
 **Agent.** `tdd-swift-writer`.
 
@@ -772,7 +797,7 @@ Check Again re-reads `NSRunningApplication.launchDate` only.
 | `RT60` | identity half of `ui01`–`ui11`; registry drift | `R-80`, `R-81`, `R-87`, `R-92` | `RFR-11` | Obligation; `U-46` open |
 | `RT61` | `ui01_panel_dashboard` | `R-83` | `RFR-11` | Obligation — no test exists |
 | `RT62` | `ui02_computer_apps`, `ui12_desktop_access_toggle` | `R-84`, `R-73`, `R-94` | `RFR-11` | Obligation — no test exists |
-| `RT63` | `ui03_permissions_onboarding`, `ui13_permission_guidance` (RE7 half) | `R-72`, `R-82` | `RFR-11` | Obligation; `ui13` co-owned |
+| `RT63` | `ui03_permissions_onboarding`, `ui13_permission_guidance` (RE7 half) | `R-70`, `R-72` (amended by RD-21/RD-22), `R-82` | `RFR-11` | Obligation; `ui13` co-owned |
 | `RT64` | `ui05_agent_connections` | `R-74`, `R-86` | `RFR-11` | Obligation — no test exists |
 | `RT65` | `ui04_browser_bridge_presentation_only` | `R-85` | `RFR-11` | Obligation; row is `fixed` (`D-09`) |
 | `RT66` | `ui08_settings_updates`, `ui09_security_local_only` | `R-89` | `RFR-11` | Obligation — no test exists |
@@ -864,7 +889,12 @@ trigger-level `paths:` filter and no `continue-on-error` is added; a skipped `sw
 - `~/.agents/standards/CODINGSTANDARDS-SIMPLELANG.md` — PR body, README and any user-facing prose.
 - `~/.agents/rules/coding-guidelines.md`; `~/.agents/agents/senior-software-developer.md`;
   `~/.agents/agents/tdd-swift-writer.md` and `~/.agents/agents/tdd-rust-writer.md` (writer authority).
-- `docs/runbooks/permissions-and-tcc.md` — the app/TCC boundary and the exact System Settings URLs.
+- `docs/runbooks/permissions-and-tcc.md` — the app/TCC boundary, §1a (macOS 27.3 System and App
+  Protection Override, `+` → Choose App per-app scoping, responsible-process attribution) and the
+  exact System Settings URLs.
+- `docs/spikes/15-golden-host.md` and `docs/spikes/17-observation-plane.md` — the RD-20 adopted
+  macOS 27.3 (build 26C60) arm64 golden host, the signed harness launched via LaunchServices, and the
+  legacy Accessibility pane split on macOS 27.3.
 
 **Rules that bind this epic.**
 
@@ -879,7 +909,10 @@ trigger-level `paths:` filter and no `continue-on-error` is added; a skipped `sw
   `Timer` for service state; the only clock is the injected view-model clock.
 - **Presentation only.** No `AXUIElement`, `AXIsProcessTrusted`, `CGEventPost`, `CGDirectDisplay`,
   `SCStream`, `NSXPCConnection`, `URLSession`, `NWListener`, `NWConnection` in `apps/AntonCU`
-  (`R-90`, `R-115`, RD-3, RD-7; enforced by `RT68` and gate step 9).
+  (`R-90`, `R-115`, RD-3, RD-7; enforced by `RT68` and gate step 9). The shell renders the
+  service-returned `permissions.guide` variant and pane; it never decides a permission, never
+  instructs, requests or requires Bypass System Protections (RD-21/RD-22), and invents no System and
+  App Protection Override deep link or scope-probe API (`DESIGN.md` Q15).
 - **No direct state write.** No `FileManager` write under
   `~/Library/Application Support/AntonCU/`; launch-at-login and the menu-bar icon go through
   `settings.get`/`settings.set` (`R-94`, RD-4A). View state may live in `UserDefaults`; service state
@@ -1057,7 +1090,10 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
 3. The presenter is one accessory app with one status item: no Dock icon (activation policy assertion)
    and no dropdown menu.
 4. The browser route performs no install, poll, WebSocket or network call (static assertion green).
-5. The onboarding flow completes two steps and returns to the raising route (`ui03` green).
+5. The onboarding flow completes two steps, renders the OS-aware guide variant from
+   `permissions.guide` (legacy Accessibility pane below macOS 27.3; `+` → **Choose App** under
+   Privacy and Security → System and App Protection Override on macOS 27.3 and later; never Bypass
+   System Protections, RD-21/RD-22) and returns to the raising route (`ui03` green).
 6. The Swift line-count gate is green (`≤ 3000`) and the static scan finds no tool or observation logic.
 7. `U-46` is answered by `RT60`/`RT68` (route heights from `docs/ui/UI-GEOMETRY.md`, case names the
    frozen slugs, not memory) and closes when `fixtures/kimicu-0.7.10/ui/panel-navigation.json` lands;

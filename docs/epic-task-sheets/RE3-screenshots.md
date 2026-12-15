@@ -12,7 +12,7 @@ tasks `RT29`–`RT34`, same trace ids. A change to one side is a change to both 
 | Owner role(s) | `tech-lead-platform` (Phase 3 owner, capture). Writer for all six tasks: `tdd-rust-writer`. |
 | Status | **Not started** (`PROJECTPLAN.md` §2.1 register). Sheet status line, 2026-12-11: not started, no task landed. |
 | Topic branch | `topic/re3-screenshots` (base: `main`) |
-| Plan refs | `PROJECTPLAN.md` §2.1 (`RE3` row), §2.2 (`RE3` deliverables/depends-on), §3 Phase 3 (Owner/Entry/Prove/Exit), §4 "RE3 — Screenshots and attachments" (RT29–RT34), §5.1 (integration tier), §5.2 (merge gate), §5.3 (security and containment), §5.6 (engineering standards), §5.7 (WBS-100%), §6 (`PR-2`, `PR-14`, `PR-15`), §7.1 (`M3`), §7.3 (RESOLVED B-3 / RD-12); `ARCHITECTURE.md` §1.1 (RD-1, RD-3, RD-4A, RD-5, RD-11, RD-12), §4.1 (crate graph), §4.2 (`admin` tier incl. `preview.get`), §4.4 (Capture row), §5.1 (Attachment), §5.2 (Screenshot), §6 Flow 3, §7.6 (screenshots never persisted), §9.3 (preview frames memory-only), §9.4 (10 s cap, ≤3 extra windows); `DESIGN.md` §2.2 (port-order step 5), §2.3 (attachment `sha256`), §3.1–§3.2 (layout), §3.4 (async boundary), §4.2 (boundary rules), §5.2, §6.1 (oversize reply), §6.3–§6.5 (attachment, admin, preview), §6.7 (serialization pitfalls), §8.1–§8.3 (tiers, coverage, fixtures); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register (`RFR-8`; `RFR-6` on `shot11`), §6 (all 13 rows), §Divergences (`D-19`), §Unverified register (`U-26`–`U-28`), §Capture and promotion, §ID integrity; `REQUIREMENTS.md` `R-09`, `R-40`–`R-46`, `R-110`, `R-112`; `CI-AND-RELEASE.md` §2.1 (TCC lane), §2.2 (toolchain pins), §4.1 (canonical gate), §4.2–§4.4; `docs/source-inventory.md` §ScreenCaptureKit (332–348), §Screenshot attachments (350–359), Gaps 33–35/39 (683–689); `docs/re/notes/screenshot-capture.md` and `docs/re/notes/uds-send-result.md:119-207` (local-only and optional; when absent, use the committed `artifacts/`, `fixtures/` and `docs/source-inventory.md`); `docs/spikes/05-screencapturekit.md`; `docs/runbooks/permissions-and-tcc.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §8 |
+| Plan refs | `PROJECTPLAN.md` §2.1 (`RE3` row), §2.2 (`RE3` deliverables/depends-on), §3 Phase 3 (Owner/Entry/Prove/Exit), §4 "RE3 — Screenshots and attachments" (RT29–RT34), §5.1 (integration tier), §5.2 (merge gate), §5.3 (security and containment), §5.6 (engineering standards), §5.7 (WBS-100%), §6 (`PR-2`, `PR-14`, `PR-15`), §7.1 (`M3`), §7.3 (RESOLVED B-3 / RD-12); `ARCHITECTURE.md` §1.1 (RD-1, RD-3, RD-4A, RD-5, RD-11, RD-12, RD-20, RD-21, RD-22), §4.1 (crate graph), §4.2 (`admin` tier incl. `preview.get`), §4.4 (Capture row), §5.1 (Attachment), §5.2 (Screenshot), §6 Flow 3, §7.6 (screenshots never persisted), §9.3 (preview frames memory-only), §9.4 (10 s cap, ≤3 extra windows); `DESIGN.md` §2.2 (port-order step 5), §2.3 (attachment `sha256`), §3.1–§3.2 (layout), §3.4 (async boundary), §4.2 (boundary rules), §5.2, §6.1 (oversize reply), §6.3–§6.5 (attachment, admin, preview), §6.7 (serialization pitfalls), §8.1–§8.3 (tiers, coverage, fixtures); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register (`RFR-8`; `RFR-6` on `shot11`), §6 (all 13 rows), §Divergences (`D-19`), §Unverified register (`U-26`–`U-28`), §Capture and promotion, §ID integrity; `REQUIREMENTS.md` `R-09`, `R-40`–`R-46`, `R-110`, `R-112`; `CI-AND-RELEASE.md` §2.1 (TCC lane), §2.2 (toolchain pins), §4.1 (canonical gate), §4.2–§4.4; `docs/source-inventory.md` §ScreenCaptureKit (332–348), §Screenshot attachments (350–359), Gaps 33–35/39 (683–689); `docs/re/notes/screenshot-capture.md` and `docs/re/notes/uds-send-result.md:119-207` (local-only and optional; when absent, use the committed `artifacts/`, `fixtures/` and `docs/source-inventory.md`); `docs/spikes/05-screencapturekit.md`; `docs/runbooks/permissions-and-tcc.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §8 |
 
 ## 1 Objective & outcome
 
@@ -85,10 +85,16 @@ or acceptance: RE3 still owns RT29–RT34.
    (RE3)" lists the three things RT29 must do on the golden host. The file records
    `CGPreflightScreenCaptureAccess() = false` for the probe binary (2026-12-11); it is evidence, not
    a target value.
-4. **Golden host**: macOS 14+, arm64, fixed display scaling, synthetic apps only, no network, and a
-   **signed** build holding a Screen Recording grant; the grant is verified by
-   `CGPreflightScreenCaptureAccess() == true` and the transition (`false` → prompt → `true`) is
-   appended to `docs/spikes/05-screencapturekit.md`. If the preflight still reads `false`, see
+4. **Golden host (RD-20)**: the RD-20 adopted macOS 27.3 (build 26C60) arm64 host, with the recorded
+   accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use
+   user; fixed display scaling and synthetic-app provisioning were not accepted and remain
+   host-preparation/RT06 items; `docs/spikes/15-golden-host.md`,
+   `docs/spikes/17-observation-plane.md`); macOS 14 remains the deployment floor. A **signed** build
+   launched via LaunchServices holds the Screen Recording grant (grants follow the
+   LaunchServices-launched signed bundle; a shell child is attributed to its responsible parent);
+   the grant is verified by `CGPreflightScreenCaptureAccess() == true` and the transition
+   (`false` → prompt → `true`) is appended to `docs/spikes/05-screencapturekit.md`. No `TCC.db`
+   access, no `tccutil` grant path and no `sudo`. If the preflight still reads `false`, see
    §12 Blocking — do not start RT29.
 5. **Workspace and toolchain from RT09**: `cargo check --workspace --locked` green on arm64; the six
    core traits including `Capture` exist in `cu-core`; `rust-toolchain.toml`, edition 2024, the
@@ -133,7 +139,8 @@ validated through §7. No task starts before the previous task's tests are green
   `windowID`, `subregion`, `detail`, `maintainWindowCapture` and a session owner without any macOS
   type crossing it (`R-112`).
 - **Dev-steps:**
-  1. Complete the `docs/spikes/05-screencapturekit.md` §"ENTRY (RE3)" items on the golden host and
+  1. Complete the `docs/spikes/05-screencapturekit.md` §"ENTRY (RE3)" items on the RD-20 golden
+     host (macOS 27.3 (26C60) arm64), launching the signed build under test via LaunchServices, and
      append the observed grant transition and the denied-grant failure text to that file; keep the
      existing preflight record.
   2. **Red:** commit four failing tests — `shot::shot01_permission_preflight` (integration),
@@ -649,8 +656,8 @@ Phase 3 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
    or filtered out.
 
 **Status 2026-12-14:** not started. Phase 2 Exit is declared (RE2 merged via PR #15; branch deleted),
-the golden-host Screen Recording grant is not recorded, and no RE3 fixture exists; every condition
-above is an obligation, not a claim.
+the Screen Recording grant for the signed build launched via LaunchServices on the RD-20 golden
+host is not recorded, and no RE3 fixture exists; every condition above is an obligation, not a claim.
 
 ## 12 Open questions & risks
 
@@ -681,7 +688,7 @@ and its evidence go in the PR body. None is closed by silence.
 
 | Risk | Mitigation |
 |---|---|
-| `PR-14` — golden-host drift makes screenshot fixtures unstable (display scaling, OS build, synthetic window chrome). | One golden host, fixed scaling, synthetic apps, structural goldens (dimensions + keys, not pixels where the OS varies — `DESIGN.md` §8.3), hashed manifest; re-capture on any OS or scaling change and mark the affected rows stale (`PARITY.md` §Capture step 6). |
+| `PR-14` — golden-host drift makes screenshot fixtures unstable (display scaling, OS build, synthetic window chrome). | One RD-20 golden host (macOS 27.3 (26C60) arm64; accepted deviations are macOS 27.3/26C60 vs macOS 14, network on, and daily-use user; fixed display scaling (unrecorded) and synthetic-app provisioning (not provisioned) were not accepted and remain host-preparation/RT06 items), structural goldens (dimensions + keys, not pixels where the OS varies — `DESIGN.md` §8.3), hashed manifest; re-capture on any OS or scaling change and mark the affected rows stale (`PARITY.md` §Capture step 6). |
 | `PR-2` — a fixture is fabricated or self-asserting. | Capture asserts the source side before writing; no round-trip-only test; every fixture has a command and an assertion in `manifest.json`; the verifier is offline and fails on a tampered byte. |
 | `PR-15` — RT33 spans two tool handlers and could grow past one writer-day. | The task is limited to attachment wiring; the 10 s cap, the extra-window rule and the warning stay RE2's and are asserted unchanged (`ax19_capture_cap_and_extras`). A discovered second boundary is split with a letter suffix and the next free trace number, never absorbed. |
 | `U-26` unrecoverable (JPEG quality/ImageIO call). | `shot07` stays `unverified`; the target does not freeze a quality by guess. Phase 3 is blocked and the decision (an RD registering a target quality, or a source capture) is escalated as a BLOCKING line. |
@@ -692,5 +699,5 @@ and its evidence go in the PR body. None is closed by silence.
 
 ### Blocking
 
-- `BLOCKING: golden-host Screen Recording grant — the exact decision needed: grant Screen Recording to the signed build under test and verify CGPreflightScreenCaptureAccess() == true on the golden host, appending the observed false → prompt → true transition to docs/spikes/05-screencapturekit.md (docs/runbooks/permissions-and-tcc.md §3), or RE3 stops before RT29 at the last green commit of the merged RE2.`
+- `BLOCKING: golden-host Screen Recording grant — the exact decision needed: grant Screen Recording to the signed build under test launched via LaunchServices on the RD-20 golden host (macOS 27.3 (26C60) arm64) and verify CGPreflightScreenCaptureAccess() == true, appending the observed false → prompt → true transition to docs/spikes/05-screencapturekit.md (docs/runbooks/permissions-and-tcc.md §3), or RE3 stops before RT29 at the last green commit of the merged RE2.`
 - `BLOCKING: U-27 pixel payload source — the exact decision needed: if fixtures/kimicu-0.7.10/screenshots/pixel-payload.json cannot prove where image_base64/image_b64 is produced and how isBlank is derived, register an RD for a target-side derivation, or stop at RT31 with the image path refusing typed (no RT33 image path, no Phase 3 Exit). Fail typed rather than guess the base64 source or the blank-flag derivation.`

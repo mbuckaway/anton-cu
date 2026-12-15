@@ -140,9 +140,10 @@ display and a stale-page error surface. This epic adds neither.
   no workflow edit; deferred to a follow-up PR with an RD note in `ARCHITECTURE.md` §1.1.
 - **Tests and CI:** default `Gate success` runs the TCC-independent `ax01`–`ax19`, `uds34`–`uds36`,
   `sch26`–`sch28` and result tests against the `cu-core` seam, `test-platform` fake, injected clock
-  and committed fixtures; real-AX golden-host conformance is recorded in
-  `docs/spikes/17-observation-plane.md`, not in GitHub CI; the `tcc-integration` lane remains planned
-  and not in `ci.yml` (`O-13`).
+  and committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
+  `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX
+  conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job; the
+  `tcc-integration` lane remains planned and not in `ci.yml` (`O-13`).
 
 ## Mission
 

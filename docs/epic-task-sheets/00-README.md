@@ -21,12 +21,12 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 
 | Prefix | Owner document |
 |---|---|
-| `RD-1`..`RD-16` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
+| `RD-1`..`RD-22` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
 | `R-01`..`R-121` | `docs/REQUIREMENTS.md` |
 | `RFR-1`..`RFR-13` | `docs/PARITY.md` |
-| `U-01`..`U-50` (+`U-50A`..`U-50F`), `D-01`..`D-21`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
+| `U-01`..`U-50` (+`U-50A`..`U-50F`), `D-01`..`D-22`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
 | `RE1`..`RE11`, `RT01`..`RT121`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
-| `Q1`..`Q14` | `docs/DESIGN.md` |
+| `Q1`..`Q15` | `docs/DESIGN.md` |
 | `O-1`..`O-15`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
 | `G-n` | **Scoped per document**, not global: each runbook and task sheet numbers its own gotchas, so `G-1` differs by file. Cite doc-qualified (`docs/runbooks/local-development.md` G-1). |
 | `OPEN-n` | **Scoped per document**, not global: a per-epic open item, numbered in its own sheet. Cite doc-qualified (`RE5` sheet `OPEN-3`), never as a bare global id. |
@@ -48,3 +48,10 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE9 | Not started | — |
 | RE10 | Not started | — |
 | RE11 | Not started | — |
+
+## Supersession note
+
+`RD-20` adopts the macOS 27.3 (build 26C60) arm64 golden host with macOS 14 as the deployment floor
+and supersedes the macOS 14 golden-host recipe wording in the completed RE1 and RE2 historical sheets
+(`RE1-walking-skeleton.md`, `RE2-observation-plane.md`) and their paired execution prompts. Their
+history is not rewritten and both statuses remain **DONE**.
