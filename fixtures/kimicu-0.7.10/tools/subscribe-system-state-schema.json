@@ -1,0 +1,29 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 shipped catalog in artifacts/tool-schemas.json; inputSchema hash matches fixtures/kimicu-0.7.10/uds/hello-0.7.10.json tools_list.schema_sha256",
+  "tool": "subscribe_system_state",
+  "description": "Start or idempotently reuse a read-only system state subscription. Omit app/pid to observe frontmost changes; supply one to add focus, window, menu/panel and process-liveness evidence for that app. Returns a subscription_id and the latest state. Notifications retain only the newest reason/revision, never screen contents or text values. Use get_system_state to poll and unsubscribe_system_state to stop.",
+  "inputSchema": {
+    "properties": {
+      "app": {
+        "description": "Optional bundle id or app name",
+        "type": "string"
+      },
+      "pid": {
+        "description": "Optional target process id",
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "schema_sha256": "9a5eae8866f0510663e9441aa7f20f8e19af9ed067d57ee40a53ce83dcf0aa46",
+  "schema_sha256_algorithm": "sha256(json.dumps(inputSchema, sort_keys=True))",
+  "artifact": {
+    "path": "artifacts/tool-schemas.json",
+    "sha256": "790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685"
+  },
+  "hello_tools_list_schema_sha256": "9a5eae8866f0510663e9441aa7f20f8e19af9ed067d57ee40a53ce83dcf0aa46",
+  "hello_tools_list_schema_sha256_matches": true,
+  "asserts": "exact inputSchema object for subscribe_system_state equals the shipped 0.7.10 catalog entry; schema hash 9a5eae8866f0510663e9441aa7f20f8e19af9ed067d57ee40a53ce83dcf0aa46"
+}

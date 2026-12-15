@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! The `get_app_state` handler at the engine edge.
+
+use cu_core::observation::snapshot::store::ObservedSnapshotStore;
+use cu_core::platform::PlatformError;
+use cu_core::tools::get_app_state;
+use serde_json::{Map, Value};
+
+use super::HandlerPlatform;
+
+/// Decode the arguments, run the observation and encode the result value.
+#[must_use]
+pub fn handle<P: HandlerPlatform>(
+    platform: &P,
+    arguments: &Map<String, Value>,
+    snapshots: &mut ObservedSnapshotStore,
+) -> Value {
+    let args = match get_app_state::from_arguments(arguments) {
+        Ok(args) => args,
+        Err(error) => return get_app_state::Result::failure(error).into_value(),
+    };
+    let unavailable = get_app_state::Result::failure(PlatformError::Unavailable.to_string());
+    let Some(provider) = platform.observation() else {
+        return unavailable.into_value();
+    };
+    let Some(permissions) = platform.permissions() else {
+        return unavailable.into_value();
+    };
+    let Some(clock) = platform.clock() else {
+        return unavailable.into_value();
+    };
+    let context = get_app_state::RunContext {
+        apps: platform,
+        provider,
+        permissions,
+        clock,
+        store: snapshots,
+    };
+    get_app_state::run(context, args).into_value()
+}

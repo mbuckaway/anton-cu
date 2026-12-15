@@ -14,7 +14,11 @@ fixtures-verify: OK (18 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3
 exit=0
 ```
 
-The script (`#!/usr/bin/env bash`, `set -euo pipefail`, Bash 3.2 compatible) takes an optional
+**Updated (2026-12-14):** the same verifier now passes over the expanded tree:
+`fixtures-verify: OK (30 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3e1638010de77b9)`.
+The probe record above keeps the 2026-12-13 observation (18 fixtures) as run.
+
+The script (`#!/bin/bash`, `set -euo pipefail`, Bash 3.2 compatible) takes an optional
 fixture root, defaulting to `fixtures/kimicu-0.7.10`. It:
 
 1. requires the root and `manifest.json`; validates the pin block (40-hex `repo_commit`, 64-hex
@@ -40,8 +44,9 @@ fixture root, defaulting to `fixtures/kimicu-0.7.10`. It:
 ```
 
 The pin records evidence commit `bc3567cf…`, binary `30185f52…7398`, runtime `0.7.10`, four
-artifacts and 18 fixtures. `docs/PARITY.md:62` keeps oracle commit `f798259…` as the ancestor and
-source of evidence commits, so the two commit values are consistent; the binary SHA-256 matches.
+artifacts and 18 fixtures at the probe (30 fixtures on 2026-12-14; the pin block is unchanged).
+`docs/PARITY.md:62` keeps oracle commit `f798259…` as the ancestor and source of evidence commits,
+so the two commit values are consistent; the binary SHA-256 matches.
 
 ## Three runs
 

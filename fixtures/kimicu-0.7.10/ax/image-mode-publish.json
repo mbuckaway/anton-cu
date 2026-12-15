@@ -1,0 +1,101 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) + local note docs/re/notes/get-app-state.md:179-190,353-359 + read-only UDS probe against the running 0.7.10 service",
+  "observed": {
+    "static_note_evidence": {
+      "note_reference": "docs/re/notes/get-app-state.md:185-187",
+      "statement": "in mode == 'image' the publish/store step is skipped; no cached indexes are registered for an image-only observation",
+      "scope": "0.7.6 historical disassembly retained as local evidence"
+    },
+    "binary_0_7_10": {
+      "function": "ServiceIPC.ToolRouter.getAppState",
+      "symbol": "_$s10ServiceIPC10ToolRouterC11getAppStateyAA03GetfG6ResultV10Foundation4DataVF",
+      "address": "0x1003ed7a4",
+      "image_string_compare_sites": [
+        "0x1003efa3c",
+        "0x1003f4710"
+      ],
+      "publish_if_active_call_sites": [
+        {
+          "address": "0x1003f480c",
+          "instruction": "bl\t0x100343b18 <_$s10ServiceIPC25ToolExecutionCancellationC15publishIfActiveySbyyXEF04$s10a5IPC10C70RouterC11getAppStateyAA03GetfG6ResultV10Foundation4DataVF7publishL_yyFAA0cK0Cs5Int32V7Windows10WindowInfoVSgSbAA03GetM9StateArgsVSi1w_Si1htSgz_XxSayAA16ScreenshotAnchorVGz_XxAmA03Getm5StateR0Vz_Xx6AXTree10AxSnapshotVSgz_XxSbAA21AXNotificationMonitorCSgs6UInt64Vz_XxAGXDXMTTf1cn_nTf4ngngnggggggnggd_n>"
+        }
+      ],
+      "local_publish_closure_symbol": "_$s10ServiceIPC10ToolRouterC11getAppStateyAA03GetfG6ResultV10Foundation4DataVF7publishL_yyFTf4nnnnnnnnnnnnnd_n",
+      "note": "the binary contains an inline comparison against 'image' near the publish path; the complete 0.7.10 control flow was not asserted as a behavioural answer"
+    },
+    "mode_image_leaves_prior_snapshot_or_index_usable": null,
+    "handler_observed": false,
+    "runtime_probe": {
+      "socket": "~/Library/Application Support/KimiCU/runtime.sock",
+      "token_source": "~/Library/Application Support/KimiCU/runtime.token",
+      "token_handling": "read into memory and sent only in the hello frame; never printed or persisted",
+      "hello_ok": true,
+      "runtime_version": "0.7.10",
+      "target": "synthetic placeholder app selector, no user data",
+      "calls": {
+        "get_app_state_image": {
+          "ok": false,
+          "error_code": "feature_disabled",
+          "error": "Computer app access is off. Enable it in the Kimi Computer Use menu to continue.",
+          "reply_keys": [
+            "attachments",
+            "error",
+            "error_code",
+            "id",
+            "ok",
+            "request_id",
+            "session_id",
+            "value"
+          ],
+          "value_keys": [
+            "ax_ms",
+            "capture_ms",
+            "error",
+            "error_code",
+            "ok",
+            "permission_ms",
+            "queue_ms",
+            "stage"
+          ]
+        },
+        "get_app_state_ax": {
+          "ok": false,
+          "error_code": "feature_disabled",
+          "error": "Computer app access is off. Enable it in the Kimi Computer Use menu to continue.",
+          "reply_keys": [
+            "attachments",
+            "error",
+            "error_code",
+            "id",
+            "ok",
+            "request_id",
+            "session_id",
+            "value"
+          ],
+          "value_keys": [
+            "ax_ms",
+            "capture_ms",
+            "error",
+            "error_code",
+            "ok",
+            "permission_ms",
+            "queue_ms",
+            "stage"
+          ]
+        }
+      },
+      "handler_reached": false,
+      "blocked_by": "feature_disabled",
+      "reason": "the live service refuses tool invocations before the handler while Computer app access is off"
+    }
+  },
+  "unresolved": [
+    "U-25 / ax18: whether mode=image leaves a prior snapshot or cached index usable",
+    "Runtime probe could not reach get_app_state: the live service refused with feature_disabled before the handler because Computer app access is off.",
+    "Static local note says publish/store is skipped in mode=image; the 0.7.10 binary gate was not fully traced. No value is guessed."
+  ],
+  "decision": "No guessed value. Static evidence records that mode=image skips publish/store; runtime probe is blocked by feature_disabled, so prior snapshot/index usability remains unresolved (OPEN U-25) until a runtime probe can run with Computer app access enabled.",
+  "asserts": "runtime probe blocked by feature_disabled before handler; static note records publish/store skipped for mode=image; prior snapshot usability unresolved"
+}

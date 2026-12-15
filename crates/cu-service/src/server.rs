@@ -13,15 +13,15 @@ use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::thread;
 
 use cu_core::paths::{InstallPaths, PathsError};
-use cu_core::platform::AppLister;
-use cu_core::uds::conn::{Connection, STALL_LINE, SendError};
+use cu_core::uds::conn::{Connection, SEND_RETRY_DELAY, STALL_LINE, SendError, write_frame_with};
 use cu_core::uds::token::{Token, TokenError};
 
 use crate::dispatch;
+use crate::handlers::{EngineState, HandlerPlatform, SharedSystemStateRegistry};
 
 /// The start line that the server writes to stderr before it accepts.
 pub const START_LINE: &str = "anton-cu runtime: listening on UDS\n";
@@ -53,7 +53,7 @@ impl Default for ServerInfo {
 /// Return [`ServerError`] when the state root, the token or the socket fails.
 pub fn run(
     paths: &InstallPaths,
-    apps: &(impl AppLister + Sync),
+    apps: &(impl HandlerPlatform + Sync),
     info: &ServerInfo,
     out: &mut (impl Write + Send),
 ) -> Result<(), ServerError> {
@@ -70,7 +70,7 @@ pub fn run(
 /// Return [`ServerError`] when the state root, the token or the socket fails.
 fn run_connections(
     paths: &InstallPaths,
-    apps: &(impl AppLister + Sync),
+    apps: &(impl HandlerPlatform + Sync),
     info: &ServerInfo,
     out: &mut (impl Write + Send),
     limit: usize,
@@ -81,13 +81,18 @@ fn run_connections(
         .map_err(ServerError::from_io)?;
     out.flush().map_err(ServerError::from_io)?;
     let out = Mutex::new(out);
+    let out_ref = &out;
+    let token_ref = &token;
+    let info_ref = info;
+    let system_state = SharedSystemStateRegistry::new();
     thread::scope(|scope| -> Result<(), ServerError> {
         let mut handles = Vec::new();
         for _ in 0..limit {
             let (stream, _address) = listener.accept().map_err(ServerError::from_io)?;
-            handles.push(scope.spawn(|| {
-                let mut writer = LockedWriter { out: &out };
-                serve(stream, &token, apps, info, &mut writer)
+            let system_state = system_state.clone();
+            handles.push(scope.spawn(move || {
+                let mut writer = LockedWriter { out: out_ref };
+                serve_with_registry(stream, token_ref, apps, info_ref, &mut writer, system_state)
             }));
             handles.retain(|handle| !handle.is_finished());
         }
@@ -101,23 +106,28 @@ fn run_connections(
 }
 
 /// Serialise writes from the connection threads onto one output.
-///
-/// A poisoned lock still yields its guard, so one panicked connection cannot
-/// swallow another connection's stall line.
 struct LockedWriter<'a, W> {
     out: &'a Mutex<W>,
 }
 
 impl<W: Write> Write for LockedWriter<'_, W> {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        let mut guard = self.out.lock().unwrap_or_else(|error| error.into_inner());
-        guard.write(buffer)
+        lock_or_panic(self.out).write(buffer)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        let mut guard = self.out.lock().unwrap_or_else(|error| error.into_inner());
-        guard.flush()
+        lock_or_panic(self.out).flush()
     }
+}
+
+/// Lock `mutex`, treating a poisoned lock as a bug.
+///
+/// # Panics
+///
+/// Panic when a panic poisoned the lock.
+#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+fn lock_or_panic<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().expect("a poisoned lock is a bug")
 }
 
 /// Bind and chmod the runtime socket and create the lock file.
@@ -169,47 +179,116 @@ pub(crate) fn ensure_token(paths: &InstallPaths) -> Result<Token, ServerError> {
 /// # Errors
 ///
 /// Return [`ServerError::Io`] when a socket mode cannot be changed.
+#[cfg(test)]
 fn serve(
     stream: UnixStream,
     token: &Token,
-    apps: &impl AppLister,
+    apps: &impl HandlerPlatform,
     info: &ServerInfo,
     out: &mut impl Write,
 ) -> Result<(), ServerError> {
+    serve_with_registry(
+        stream,
+        token,
+        apps,
+        info,
+        out,
+        SharedSystemStateRegistry::new(),
+    )
+}
+
+/// Serve one connection with a shared system-state subscription registry.
+///
+/// # Errors
+///
+/// Return [`ServerError::Io`] when a socket mode cannot be changed.
+fn serve_with_registry(
+    stream: UnixStream,
+    token: &Token,
+    apps: &impl HandlerPlatform,
+    info: &ServerInfo,
+    out: &mut impl Write,
+    system_state: SharedSystemStateRegistry,
+) -> Result<(), ServerError> {
+    let writer_stream = stream.try_clone().map_err(ServerError::from_io)?;
+    let send_lock = ConnectionSendLock::new(writer_stream);
     let mut connection = Connection::new(stream);
     let mut session = dispatch::Session::new(token.as_bytes(), info);
+    let mut state = EngineState::with_system_state(system_state);
+    let result = serve_frames(
+        &mut connection,
+        &mut session,
+        apps,
+        &mut state,
+        &send_lock,
+        out,
+    );
+    let owner = session.subscription_owner();
+    drop(state.system_state.lock().release_owner(&owner));
+    result
+}
+
+fn serve_frames<P: HandlerPlatform>(
+    connection: &mut Connection<UnixStream>,
+    session: &mut dispatch::Session,
+    apps: &P,
+    state: &mut EngineState,
+    send_lock: &ConnectionSendLock,
+    out: &mut impl Write,
+) -> Result<(), ServerError> {
     loop {
         let Ok(body) = connection.read_frame() else {
             return Ok(());
         };
-        let outcome = dispatch::handle(&mut session, &body, apps);
+        let outcome = dispatch::handle_with_state(session, &body, apps, state);
         let Some(reply) = outcome.reply else {
             if outcome.close {
                 return Ok(());
             }
             continue;
         };
-        connection
-            .io_mut()
-            .set_nonblocking(true)
-            .map_err(ServerError::from_io)?;
-        let sent = connection.send(&reply);
+        let sent = send_lock.send(&reply)?;
         if let Err(SendError::Stalled) = sent {
             out.write_all(STALL_LINE.as_bytes())
                 .map_err(ServerError::from_io)?;
             out.flush().map_err(ServerError::from_io)?;
             return Ok(());
         }
-        connection
-            .io_mut()
-            .set_nonblocking(false)
-            .map_err(ServerError::from_io)?;
         if sent.is_err() {
             return Ok(());
         }
         if outcome.close {
             return Ok(());
         }
+    }
+}
+
+/// Serialise framed socket writes for one connection.
+struct ConnectionSendLock {
+    writer: Mutex<UnixStream>,
+}
+
+impl ConnectionSendLock {
+    /// Wrap one connection writer stream.
+    fn new(writer: UnixStream) -> Self {
+        Self {
+            writer: Mutex::new(writer),
+        }
+    }
+
+    /// Write one frame under the per-connection lock.
+    fn send(&self, body: &[u8]) -> Result<Result<(), SendError>, ServerError> {
+        let mut writer = lock_or_panic(&self.writer);
+        writer.set_nonblocking(true).map_err(ServerError::from_io)?;
+        let sent = write_frame_with(
+            |bytes| writer.write(bytes),
+            || thread::sleep(SEND_RETRY_DELAY),
+            body,
+        );
+        writer
+            .set_nonblocking(false)
+            .map_err(ServerError::from_io)?;
+        Ok(sent)
     }
 }
 

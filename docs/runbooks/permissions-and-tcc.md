@@ -2,7 +2,8 @@
 
 **Status:** Target (RE6/RE7). The permission flow, onboarding card, and launch agent do not exist yet;
 this runbook is the contract they implement. Apple's TCC behaviour described here is stable platform
-behaviour, not a project fact.
+behaviour, not a project fact. §1a records the macOS 27.3 app-control grant split (Privacy & Security
+→ System & App Protection Override) and the user-requested fine-grained permission review.
 
 **Decides:** `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 (permissions and desktop access), RD-6
 (background input; no global event post), RD-7 (local only), RD-11 (bundle identifier, launch-agent
@@ -61,8 +62,8 @@ the per-user service (`anton-cu service`), onboarding, the control panel, and lo
 
 | You need to… | Read |
 |---|---|
-| Understand which permission a feature needs | §1 |
-| Implement or debug onboarding | §2 |
+| Understand which permission a feature needs | §1, and §1a for the macOS 27.3 app-control grant |
+| Implement or debug onboarding | §2; §1a for the 27.3 override flow and the fine-grained review |
 | Grant/reset permissions on a dev machine | §3 |
 | Diagnose "it's on in Settings but the app can't use it" | §4 gotchas |
 | Install/start the launch agent | §5 |
@@ -87,6 +88,35 @@ the per-user service (`anton-cu service`), onboarding, the control panel, and lo
   relaunch. The onboarding card says "granted — relaunch to finish" and offers the relaunch.
 - ScreenCaptureKit can return empty or failed frames when the permission is absent. Preflight and
   refuse; never ship a blank image as a successful screenshot.
+
+### 1a. macOS 27.3 — app-control grants under System & App Protection Override
+
+On macOS 27.3 the legacy Privacy & Security → Accessibility pane is assistive-technology-only; it is
+no longer where general app-control (desktop automation) grants are enabled. App-control grants live
+under **Privacy & Security → System & App Protection Override**:
+
+- **Legitimate user grant path:** open System Settings → Privacy & Security → System & App Protection
+  Override, press `+`, and choose the signed app (**Choose App**, the per-app scope) or opt into
+  **Bypass System Protections**, the broad machine-wide override. Only the user can make this grant.
+  There is no `tccutil` grant path, never edit `TCC.db` (user or system), never disable SIP, and
+  never use `sudo`.
+- **TCC keys to the signed code identity.** The grant follows the bundle id plus the designated
+  requirement/signing identity, not a path or process name. A rebuilt ad-hoc binary is a new identity
+  and needs a fresh grant (§4 G-1, G-9).
+- **Responsible-process attribution.** A direct shell child (for example a binary spawned from
+  Terminal or the `kimi` parent) is attributed to its responsible process (the terminal / parent app),
+  not to the binary's own bundle. A bundle launched via LaunchServices (`open` / Finder) is attributed
+  to its own signed bundle identity. To obtain a grant for a signed test harness, launch it as a
+  signed bundle — for example bundle id `ca.buckaway.anton-cu.harness` — via LaunchServices and grant
+  that app explicitly; a bare CLI launched from a shell does not inherit the harness's own grant.
+  The golden-host RE2 conformance harness was granted this way and verified with
+  `AXIsProcessTrusted() == true`.
+- **Fine-grained permission review (user-requested, required).** Bypass System Protections is very
+  broad; Anton-CU must not rely on it as its long-term grant. Choose App per-app scoping is the
+  preferred path, and the product should move to a finer-grained permission set for desktop control.
+  The onboarding/guide flow (`guide` pane URLs and copy in §2) still names the legacy Accessibility
+  pane and must be reviewed for the 27.3 override flow before RE6/RE7 lock it. The frozen UI gap
+  register records this follow-up (`docs/ui/UI-GAP-REGISTER.md` §4).
 
 ## 2. The permission flow (what the app implements)
 
@@ -172,6 +202,11 @@ fragile and a security-boundary violation.
   consent can be re-asked by macOS (Sequoia introduced periodic re-consent) and can be revoked at any
   time. Fix: re-probe at every operation boundary and return the typed failure; never assume a grant is
   permanent.
+- **G-11 — macOS 27.3: the app is granted under Accessibility but still cannot control other apps.**
+  On 27.3 the Accessibility pane is assistive-technology-only; app-control grants live under Privacy
+  & Security → System & App Protection Override. Fix: use the override pane (`+` → Choose App for
+  per-app scoping), ensure the process is the signed bundle identity (a direct shell child is
+  attributed to its responsible terminal/parent process), and re-probe `AXIsProcessTrusted()`. See §1a.
 
 ## 5. The launch agent (the service's lifecycle)
 
@@ -258,3 +293,4 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 | An entitlement decision | Rules 5 and 11, §6, and `release-signing.md` (the entitlements file) |
 | The bundle identifier | §6 and `DESIGN.md` §3.1 |
 | macOS behaviour (a new re-consent rule, a changed API) | §1, §4, and the minimum-OS statement in `CI-AND-RELEASE.md` §5.2 |
+| macOS 27.3 app-control grant flow or the fine-grained permission review | §1a, §4 G-11, and `docs/ui/UI-GAP-REGISTER.md` §4 |

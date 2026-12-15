@@ -8,11 +8,27 @@
 //! (`source-inventory.md:198`; `tool-schemas.json` `list_apps`).
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
-use cu_core::platform::{AppEntry, AppLister, PlatformError};
-use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
+use cu_core::clock::Clock;
+use cu_core::observation::snapshot::AxSnapshot;
+use cu_core::platform::{
+    AppClassification, AppEntry, AppId, AppLabel, AxError, CaptureRequest, NodeAttrs, NodeRef,
+    ObservationProvider, PermissionStatus, Permissions, PlatformError, PlatformWindow,
+    ProcessAndWindows, SupplementalWindow,
+};
+use objc2_app_kit::{NSApplicationActivationOptions, NSApplicationActivationPolicy, NSWorkspace};
 use objc2_foundation::{NSBundle, NSString};
+
+/// Return the monotonic uptime since the process first read the clock.
+fn monotonic_now() -> Duration {
+    static ORIGIN: OnceLock<Instant> = OnceLock::new();
+    ORIGIN.get_or_init(Instant::now).elapsed()
+}
 
 /// The system application roots.
 const SYSTEM_ROOTS: [&str; 2] = ["/Applications", "/System/Applications"];
@@ -20,17 +36,113 @@ const SYSTEM_ROOTS: [&str; 2] = ["/Applications", "/System/Applications"];
 /// The `Info.plist` keys that carry a display name, in preference order.
 const NAME_KEYS: [&str; 2] = ["CFBundleDisplayName", "CFBundleName"];
 
+/// The first wait between launch-app pid polls.
+const LAUNCH_POLL_INITIAL: Duration = Duration::from_millis(10);
+
+/// The largest wait between launch-app pid polls.
+const LAUNCH_POLL_MAX: Duration = Duration::from_millis(100);
+
+type RunningEntriesFn = dyn Fn() -> Vec<AppEntry> + Send + Sync;
+type InstalledEntriesFn = dyn Fn(&Path) -> Vec<AppEntry> + Send + Sync;
+type OpenFn = dyn Fn(&str, &str) -> Result<bool, PlatformError> + Send + Sync;
+type DurationFn = dyn Fn() -> Duration + Send + Sync;
+type SleepFn = dyn Fn(Duration) + Send + Sync;
+type FrontmostFn = dyn Fn() -> Option<i32> + Send + Sync;
+type RunningPidsFn = dyn Fn() -> Vec<i32> + Send + Sync;
+type ActivatePidFn = dyn Fn(i32) -> bool + Send + Sync;
+
+/// The command and workspace callbacks that back [`MacApps`].
+#[derive(Clone)]
+struct WorkspaceOps {
+    running: Arc<RunningEntriesFn>,
+    installed: Arc<InstalledEntriesFn>,
+    open: Arc<OpenFn>,
+    now: Arc<DurationFn>,
+    sleep: Arc<SleepFn>,
+    frontmost: Arc<FrontmostFn>,
+    running_pids: Arc<RunningPidsFn>,
+    activate_pid: Arc<ActivatePidFn>,
+}
+
+impl WorkspaceOps {
+    fn system() -> Self {
+        Self {
+            running: Arc::new(running_apps),
+            installed: Arc::new(installed_apps),
+            open: Arc::new(|flag, app| {
+                Command::new("/usr/bin/open")
+                    .arg("-g")
+                    .arg(flag)
+                    .arg(app)
+                    .status()
+                    .map(|status| status.success())
+                    .map_err(|_| PlatformError::Unavailable)
+            }),
+            now: Arc::new(monotonic_now),
+            sleep: Arc::new(std::thread::sleep),
+            frontmost: Arc::new(|| {
+                frontmost_pid_from(
+                    NSWorkspace::sharedWorkspace().frontmostApplication(),
+                    |application| application.processIdentifier(),
+                )
+            }),
+            running_pids: Arc::new(|| {
+                let workspace = NSWorkspace::sharedWorkspace();
+                let applications = workspace.runningApplications();
+                applications
+                    .iter()
+                    .map(|application| application.processIdentifier())
+                    .collect()
+            }),
+            activate_pid: Arc::new(|pid| {
+                let workspace = NSWorkspace::sharedWorkspace();
+                let applications = workspace.runningApplications();
+                activate_application_with(
+                    pid,
+                    applications.iter(),
+                    |application| application.processIdentifier(),
+                    |application| {
+                        application.activateWithOptions(NSApplicationActivationOptions(0))
+                    },
+                )
+                .is_ok()
+            }),
+        }
+    }
+}
+
 /// The `list_apps` implementation for the current user.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct MacApps {
     home: PathBuf,
+    ops: WorkspaceOps,
 }
+
+impl fmt::Debug for MacApps {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("MacApps")
+            .field("home", &self.home)
+            .finish()
+    }
+}
+
+impl PartialEq for MacApps {
+    fn eq(&self, other: &Self) -> bool {
+        self.home == other.home
+    }
+}
+
+impl Eq for MacApps {}
 
 impl MacApps {
     /// Create the lister for `home`.
     #[must_use]
     pub fn new(home: impl Into<PathBuf>) -> Self {
-        Self { home: home.into() }
+        Self {
+            home: home.into(),
+            ops: WorkspaceOps::system(),
+        }
     }
 
     /// Return the home directory whose `Applications` folder is scanned.
@@ -40,14 +152,208 @@ impl MacApps {
     }
 }
 
-impl AppLister for MacApps {
-    fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError> {
-        let running = running_apps();
-        if running_only {
-            return Ok(merge_apps(Vec::new(), running));
-        }
-        Ok(merge_apps(installed_apps(&self.home), running))
+impl ProcessAndWindows for MacApps {
+    fn running_apps(&self) -> Result<Vec<AppId>, PlatformError> {
+        Ok(running_app_ids((self.ops.running)()))
     }
+
+    fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError> {
+        let running = (self.ops.running)();
+        Ok(list_apps_with(running_only, running, || {
+            (self.ops.installed)(&self.home)
+        }))
+    }
+
+    fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError> {
+        Err(PlatformError::Unavailable)
+    }
+
+    fn supplemental_windows(
+        &self,
+        _pid: i32,
+        _timeout_seconds: f32,
+    ) -> Result<Vec<SupplementalWindow>, PlatformError> {
+        Err(PlatformError::Unavailable)
+    }
+
+    fn app_label(&self, pid: i32) -> Option<AppLabel> {
+        app_label_for(&(self.ops.running)(), pid)
+    }
+
+    fn launch_app(&self, app: &str, timeout: Duration) -> Result<Option<i32>, PlatformError> {
+        let seams = LaunchSeams {
+            open: &*self.ops.open,
+            running: &*self.ops.running,
+            now: &*self.ops.now,
+            sleep: &*self.ops.sleep,
+        };
+        launch_app_with(app, timeout, &seams)
+    }
+
+    fn frontmost_pid(&self) -> Option<i32> {
+        (self.ops.frontmost)()
+    }
+
+    fn activate_application(&self, pid: i32, _window_id: Option<u32>) -> Result<(), PlatformError> {
+        let pids = (self.ops.running_pids)();
+        activate_application_with(
+            pid,
+            pids,
+            |candidate| *candidate,
+            |candidate| (self.ops.activate_pid)(*candidate),
+        )
+    }
+}
+
+/// One running-application view read from the workspace.
+struct RunningAppView {
+    terminated: bool,
+    prohibited: bool,
+    bundle_id: Option<String>,
+    name: Option<String>,
+    pid: i32,
+}
+
+/// Filter and map running-application views into targetable entries.
+fn running_apps_from(apps: impl IntoIterator<Item = RunningAppView>) -> Vec<AppEntry> {
+    apps.into_iter()
+        .filter(|app| is_targetable(app.terminated, app.prohibited))
+        .filter_map(|app| running_entry(app.bundle_id.as_deref(), app.name.as_deref(), app.pid))
+        .collect()
+}
+
+/// Merge running entries with the installed entries that `installed` returns.
+fn list_apps_with(
+    running_only: bool,
+    running: Vec<AppEntry>,
+    installed: impl FnOnce() -> Vec<AppEntry>,
+) -> Vec<AppEntry> {
+    if running_only {
+        merge_apps(Vec::new(), running)
+    } else {
+        merge_apps(installed(), running)
+    }
+}
+
+/// The command and workspace callbacks used by [`launch_app_with`].
+struct LaunchSeams<'a> {
+    open: &'a dyn Fn(&str, &str) -> Result<bool, PlatformError>,
+    running: &'a dyn Fn() -> Vec<AppEntry>,
+    now: &'a dyn Fn() -> Duration,
+    sleep: &'a dyn Fn(Duration),
+}
+
+/// Open an app and poll for its pid until `timeout`.
+fn launch_app_with(
+    app: &str,
+    timeout: Duration,
+    seams: &LaunchSeams<'_>,
+) -> Result<Option<i32>, PlatformError> {
+    let flag = if app.contains('.') { "-b" } else { "-a" };
+    let opened = (seams.open)(flag, app)?;
+    if !opened {
+        return Ok(None);
+    }
+    let deadline = (seams.now)().checked_add(timeout).unwrap_or(Duration::MAX);
+    let mut wait = LAUNCH_POLL_INITIAL;
+    loop {
+        let launched = (seams.running)()
+            .into_iter()
+            .find(|entry| entry.pid > 0 && (entry.bundle_id == app || entry.name == app));
+        if let Some(entry) = launched {
+            return Ok(Some(entry.pid));
+        }
+        let current = (seams.now)();
+        if current >= deadline {
+            return Ok(None);
+        }
+        let wait_for = wait.min(deadline.saturating_sub(current));
+        (seams.sleep)(wait_for);
+        wait = wait.saturating_mul(2).min(LAUNCH_POLL_MAX);
+    }
+}
+
+/// Map an optional frontmost application through its process id.
+fn frontmost_pid_from<A>(frontmost: Option<A>, process_id: impl FnOnce(&A) -> i32) -> Option<i32> {
+    frontmost.map(|application| process_id(&application))
+}
+
+/// Find the matching application and activate it.
+fn activate_application_with<A>(
+    pid: i32,
+    applications: impl IntoIterator<Item = A>,
+    process_id: impl Fn(&A) -> i32,
+    activate: impl FnOnce(&A) -> bool,
+) -> Result<(), PlatformError> {
+    let Some(application) = applications
+        .into_iter()
+        .find(|application| process_id(application) == pid)
+    else {
+        return Err(PlatformError::Unavailable);
+    };
+    if activate(&application) {
+        Ok(())
+    } else {
+        Err(PlatformError::Denied)
+    }
+}
+
+/// Build the app label for one running pid from the running app list.
+fn app_label_for(entries: &[AppEntry], pid: i32) -> Option<AppLabel> {
+    let entry = entries.iter().find(|entry| entry.pid == pid)?;
+    Some(AppLabel {
+        bundle_id: (!entry.bundle_id.is_empty()).then(|| entry.bundle_id.clone()),
+        name: (!entry.name.is_empty()).then(|| entry.name.clone()),
+    })
+}
+
+impl Clock for MacApps {
+    fn now(&self) -> Duration {
+        (self.ops.now)()
+    }
+}
+
+impl Permissions for MacApps {
+    fn status(&self) -> PermissionStatus {
+        PermissionStatus {
+            accessibility: false,
+            screen_recording: false,
+        }
+    }
+}
+
+impl ObservationProvider for MacApps {
+    fn read_node_attrs(&self, _node: &NodeRef) -> Result<NodeAttrs, AxError> {
+        Err(AxError::MultiAttribute)
+    }
+
+    fn set_messaging_timeout(&self, _seconds: f32) {}
+
+    fn classify_app(&self, _pid: i32) -> AppClassification {
+        AppClassification::default()
+    }
+
+    fn prime_chromium_ax(&self, _pid: i32) {}
+
+    fn acquire_monitor(&self, _pid: i32) -> Result<(), PlatformError> {
+        Err(PlatformError::Unavailable)
+    }
+
+    fn capture_snapshot(&self, _request: &CaptureRequest) -> Result<AxSnapshot, PlatformError> {
+        Err(PlatformError::Unavailable)
+    }
+
+    fn readback_capture(&self, _pid: i32, _window_id: Option<u32>) -> Result<(), PlatformError> {
+        Err(PlatformError::Unavailable)
+    }
+}
+
+/// Map running app entries to their bundle identifiers.
+fn running_app_ids(entries: Vec<AppEntry>) -> Vec<AppId> {
+    entries
+        .into_iter()
+        .map(|entry| AppId::new(entry.bundle_id))
+        .collect()
 }
 
 /// Merge installed and running apps and sort the result.
@@ -149,23 +455,14 @@ fn info_string(bundle: &NSBundle, key: &str) -> Option<String> {
 fn running_apps() -> Vec<AppEntry> {
     let workspace = NSWorkspace::sharedWorkspace();
     let apps = workspace.runningApplications();
-    apps.iter()
-        .filter(|app| {
-            is_targetable(
-                app.isTerminated(),
-                app.activationPolicy() == NSApplicationActivationPolicy::Prohibited,
-            )
-        })
-        .filter_map(|app| {
-            let bundle_id = app.bundleIdentifier().map(|value| value.to_string());
-            let name = app.localizedName().map(|value| value.to_string());
-            running_entry(
-                bundle_id.as_deref(),
-                name.as_deref(),
-                app.processIdentifier(),
-            )
-        })
-        .collect()
+    let views = apps.iter().map(|app| RunningAppView {
+        terminated: app.isTerminated(),
+        prohibited: app.activationPolicy() == NSApplicationActivationPolicy::Prohibited,
+        bundle_id: app.bundleIdentifier().map(|value| value.to_string()),
+        name: app.localizedName().map(|value| value.to_string()),
+        pid: app.processIdentifier(),
+    });
+    running_apps_from(views)
 }
 
 /// Return true when the running app is alive and not a background-only service.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! The `hello` handshake, the `invoke` admission and the `list_apps` handler.
+//! The `hello` handshake, the `invoke` admission and the handler handoff.
 //!
 //! The gate order is pinned (`PARITY.md` `uds09`, `uds15`): protocol, version,
 //! token, optional UUID fields for `hello`; request id, session, method,
@@ -11,13 +11,14 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use cu_core::platform::AppLister;
+use cu_core::tools::system_state::SubscriptionOwner;
 use cu_core::uds::handshake::secure_eq;
 use cu_core::uds::json::WireKeys;
 use cu_core::uds::response::ResultEnvelope;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::handlers::{EngineState, HandlerPlatform};
 use crate::server::ServerInfo;
 
 /// The protocol name of the version-1 wire.
@@ -83,9 +84,6 @@ const ERROR_ENCODE: &str = "response could not be encoded";
 
 /// The prefix of the refusal for a known tool without a handler.
 const ERROR_UNIMPLEMENTED: &str = "tool not implemented in Anton-CU RE1: ";
-
-/// The required argument type of `list_apps`.
-const ERROR_LIST_APPS_ARGS: &str = "bad args: running_only must be a boolean";
 
 /// The 14 negotiated capability keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -211,6 +209,15 @@ impl Session {
         &self.observation_context
     }
 
+    /// Return the subscription owner of the session.
+    #[must_use]
+    pub fn subscription_owner(&self) -> SubscriptionOwner {
+        SubscriptionOwner {
+            observation_context: self.observation_context.clone(),
+            connection_id: self.session_id.clone(),
+        }
+    }
+
     /// Reserve a request id, or return false when it is already in flight.
     pub fn reserve(&mut self, request_id: &str) -> bool {
         self.in_flight.insert(request_id.to_owned())
@@ -316,9 +323,14 @@ impl fmt::Display for ProtocolError {
 
 impl std::error::Error for ProtocolError {}
 
-/// Dispatch one frame body from one connection.
+/// Dispatch one frame body from one connection with connection state.
 #[must_use]
-pub fn handle(session: &mut Session, body: &[u8], apps: &impl AppLister) -> Outcome {
+pub fn handle_with_state<P: HandlerPlatform>(
+    session: &mut Session,
+    body: &[u8],
+    apps: &P,
+    state: &mut EngineState,
+) -> Outcome {
     let Ok(value) = serde_json::from_slice::<Value>(body) else {
         return Outcome::close();
     };
@@ -339,7 +351,7 @@ pub fn handle(session: &mut Session, body: &[u8], apps: &impl AppLister) -> Outc
                     true,
                 );
             }
-            invoke(session, object, &id, apps)
+            invoke(session, object, &id, apps, state)
         }
         "cancel" | "finish_cell" => {
             if !session.authenticated {
@@ -507,15 +519,16 @@ struct InvokeRequest {
 }
 
 /// Handle one `invoke` message after authentication.
-fn invoke(
+fn invoke<P: HandlerPlatform>(
     session: &mut Session,
     object: &Map<String, Value>,
     id: &cu_core::uds::json::RpcId,
-    apps: &impl AppLister,
+    apps: &P,
+    state: &mut EngineState,
 ) -> Outcome {
     match admit(session, object) {
         Err(error) => refusal(id, &error, false),
-        Ok(request) => dispatch(session, id, &request, apps),
+        Ok(request) => dispatch(session, id, &request, apps, state),
     }
 }
 
@@ -587,17 +600,33 @@ fn arguments(object: &Map<String, Value>) -> Result<Map<String, Value>, Protocol
 }
 
 /// Dispatch one admitted request to its handler.
-fn dispatch(
+fn dispatch<P: HandlerPlatform>(
     session: &mut Session,
     id: &cu_core::uds::json::RpcId,
     request: &InvokeRequest,
-    apps: &impl AppLister,
+    apps: &P,
+    state: &mut EngineState,
 ) -> Outcome {
-    let value = match request.method.as_str() {
-        "list_apps" => list_apps_value(apps, &request.arguments),
-        other => {
+    let owner = if matches!(
+        request.method.as_str(),
+        "subscribe_system_state" | "get_system_state" | "unsubscribe_system_state"
+    ) {
+        session.subscription_owner()
+    } else {
+        SubscriptionOwner::default()
+    };
+    let value = match crate::handlers::dispatch_for_owner(
+        &request.method,
+        &request.arguments,
+        apps,
+        state,
+        &owner,
+    ) {
+        Some(value) => value,
+        None => {
             session.release(&request.request_id);
-            let error = ProtocolError::invalid_request(format!("{ERROR_UNIMPLEMENTED}{other}"));
+            let error =
+                ProtocolError::invalid_request(format!("{ERROR_UNIMPLEMENTED}{}", request.method));
             return refusal(id, &error, false);
         }
     };
@@ -618,34 +647,6 @@ fn result_outcome(
     match envelope.to_body() {
         Ok(body) => Outcome::reply(body),
         Err(_) => refusal(id, &ProtocolError::invalid_request(ERROR_ENCODE), true),
-    }
-}
-
-/// Run the `list_apps` handler over the app-lister seam.
-fn list_apps_value(apps: &impl AppLister, arguments: &Map<String, Value>) -> Value {
-    match arguments.get("running_only") {
-        None => run_list_apps(apps, false),
-        Some(Value::Bool(running_only)) => run_list_apps(apps, *running_only),
-        Some(_) => json!({
-            "ok": false,
-            "apps": [],
-            "error": ERROR_LIST_APPS_ARGS,
-        }),
-    }
-}
-
-/// Call the app lister and build the `list_apps` value.
-fn run_list_apps(apps: &impl AppLister, running_only: bool) -> Value {
-    match apps.list_apps(running_only) {
-        Ok(entries) => json!({
-            "ok": true,
-            "apps": entries,
-        }),
-        Err(error) => json!({
-            "ok": false,
-            "apps": [],
-            "error": error.to_string(),
-        }),
     }
 }
 

@@ -111,8 +111,8 @@ cites its relevant UI docs. The script runs six checks; check 4 is the UI-refere
 8. Every `fixed` row recorded through Phase 9 cites an RD and a `D-nn` entry
    (`docs/PARITY.md` §Divergences); a fixed row without one is a defect fixed by RT98 before any
    audit reads it.
-9. The Phase-0 evidence records numbered 10–17 under `docs/spikes/` (`RT01`–`RT08`) exist. If any of
-   the eight is absent, stop with `BLOCKING: Phase 0 / RE1 spike records — records 10–17 are
+9. The Phase-0 evidence records numbered 10–16 and 18 under `docs/spikes/` (`RT01`–`RT08`) exist. If any of
+   the eight is absent, stop with `BLOCKING: Phase 0 / RE1 spike records — records 10–16 and 18 are
    missing` before any audit reads a fixture.
 
 **Scope guards (what this epic must not touch).**
@@ -806,10 +806,10 @@ acceptance above is an obligation, not a present result.
 
 - **OPEN: which file names do the audit and rehearsal records use (OPEN-1)?** — The plan requires
   reports under `docs/spikes/` but names no file. — Options: continue the existing `NN-<slug>.md`
-  numbering from `18` (the Phase-0 evidence probes occupy 10–17), or use one report per task with a
+  numbering from `19` (the Phase-0/RE2 evidence records occupy 10–18), or use one report per task with a
   task suffix. — Evidence: `docs/spikes/00-README.md` numbering convention;
   RT99/RT100/RT101/RT102/RT103/RT105 acceptance "committed under `docs/spikes/`" — Owner:
-  `tech-lead-program`; fallback: continue from `18` and record the mapping in the PR body.
+  `tech-lead-program`; fallback: continue from `19` and record the mapping in the PR body.
 - **Resolved: RD id allocation (OPEN-2).** RD-17 (recording privacy, B-8), RD-18 (MCP observation
   tracker, B-1) and RD-19 (`debug_tap`, B-5) were allocated in ascending order; D-22 registers the
   `debug_tap` divergence. No id was reused and no existing id was renumbered.

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! Functional tests for the wire codec over a real local socket pair.
+//! Functional tests for the wire codec and the tool catalog contracts.
+
+mod ax;
+mod res;
+mod schema;
 
 use std::cell::Cell;
 use std::io::{Read, Write};

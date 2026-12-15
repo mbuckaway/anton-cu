@@ -1,0 +1,580 @@
+{
+  "kind": "static",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) __cstring pool + docs/re/notes/render-app-state-behavior.md; synthetic input and expected text assembled from recovered literals/rules",
+  "observed": {
+    "function": "AXTree.AxSnapshot.renderAppState",
+    "symbol": "_$s6AXTree10AxSnapshotV14renderAppState8bundleID11windowTitle7mapping19screenshotAvailable17preferNativeSheet4view10onNodeLineS2SSg_AlA12ImageMappingVSgS2bAA17AXObservationViewOySi_SStcSgtF",
+    "address": "0x10005e95c",
+    "helpers": {
+      "renderNode": "AXTree.AxSnapshot.renderNode",
+      "active_surface_metadata": "AXTree.AxSnapshot.activeSurfaceMetadata@0x10005483c",
+      "lossy_truncation_reasons": "AXTree.AxSnapshot.lossyTruncationReasons@0x10005aa50",
+      "native_sheet_root": "AXTree.AxSnapshot.nativeSheetObservationRoot@0x100055ad4",
+      "web_modal_root": "AXTree.AxSnapshot.webModalObservationRoot@0x1000560d4"
+    },
+    "format_strings": [
+      {
+        "name": "header_prefix",
+        "text": "# ",
+        "byte_length": 2,
+        "source": "render-app-state-behavior.md §4 (inline small string)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "app_fallback",
+        "text": "App",
+        "byte_length": 3,
+        "source": "render-app-state-behavior.md §4 (inline small string)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "header_suffix",
+        "text": " App State",
+        "byte_length": 10,
+        "source": "render-app-state-behavior.md §4 (inline small string)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "app_prefix",
+        "text": "- app: ",
+        "byte_length": 7,
+        "source": "render-app-state-behavior.md §4 (len 7)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bundle_id_prefix",
+        "text": "- bundle_id: ",
+        "byte_length": 13,
+        "source": "render-app-state-behavior.md §4 (len 13)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "pid_prefix",
+        "text": "- pid: ",
+        "byte_length": 7,
+        "source": "render-app-state-behavior.md §4 (len 7)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "window_title_prefix",
+        "text": "- window_title: ",
+        "byte_length": 16,
+        "source": "render-app-state-behavior.md §4 (binary cstring)",
+        "file_offset": "0x5fd260",
+        "address": "0x1005fd260",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "active_surface_prefix",
+        "text": "- active_surface: ",
+        "byte_length": 18,
+        "source": "render-app-state-behavior.md:62 (len 18)",
+        "file_offset": "0x5fcf00",
+        "address": "0x1005fcf00",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "active_surface_title_prefix",
+        "text": "- active_surface_title: ",
+        "byte_length": 24,
+        "source": "render-app-state-behavior.md:63 (len 24)",
+        "file_offset": "0x5fd240",
+        "address": "0x1005fd240",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "parent_window_id_prefix",
+        "text": "- parent_window_id: ",
+        "byte_length": 20,
+        "source": "render-app-state-behavior.md:64 (len 20)",
+        "file_offset": "0x5fd220",
+        "address": "0x1005fd220",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "is_modal_prefix",
+        "text": "- is_modal: ",
+        "byte_length": 12,
+        "source": "render-app-state-behavior.md §4 (len 12)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "element_count_prefix",
+        "text": "- element_count: ",
+        "byte_length": 17,
+        "source": "render-app-state-behavior.md:66 (len 17)",
+        "file_offset": "0x5fcf20",
+        "address": "0x1005fcf20",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "is_electron_prefix",
+        "text": "- is_electron: ",
+        "byte_length": 15,
+        "source": "render-app-state-behavior.md §4 (len 15)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "has_cef_true",
+        "text": "- has_cef: true",
+        "byte_length": 15,
+        "source": "render-app-state-behavior.md:68 (len 15)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "truncated_true_prefix",
+        "text": "- truncated: true [",
+        "byte_length": 19,
+        "source": "render-app-state-behavior.md:72 (len 19)",
+        "file_offset": "0x5fcf40",
+        "address": "0x1005fcf40",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "truncation_separator",
+        "text": ", ",
+        "byte_length": 2,
+        "source": "render-app-state-behavior.md §4 (join separator)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "truncation_close",
+        "text": "]",
+        "byte_length": 1,
+        "source": "render-app-state-behavior.md §4 (len 1)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "truncated_false",
+        "text": "- truncated: false",
+        "byte_length": 18,
+        "source": "render-app-state-behavior.md:71 (len 18)",
+        "file_offset": "0x5fd200",
+        "address": "0x1005fd200",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "bounds_bullet_prefix",
+        "text": "- ",
+        "byte_length": 2,
+        "source": "render-app-state-behavior.md §4 (len 2)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bounds_captured_key",
+        "text": "captured_bounds",
+        "byte_length": 15,
+        "source": "render-app-state-behavior.md §4 (len 15)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bounds_window_key",
+        "text": "window_bounds",
+        "byte_length": 13,
+        "source": "render-app-state-behavior.md §4 (len 13)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bounds_x_separator",
+        "text": ": x=",
+        "byte_length": 4,
+        "source": "render-app-state-behavior.md §4 (len 4)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bounds_y_separator",
+        "text": " y=",
+        "byte_length": 3,
+        "source": "render-app-state-behavior.md §4 (len 3)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bounds_w_separator",
+        "text": " w=",
+        "byte_length": 3,
+        "source": "render-app-state-behavior.md §4 (len 3)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bounds_h_separator",
+        "text": " h=",
+        "byte_length": 3,
+        "source": "render-app-state-behavior.md §4 (len 3)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bounds_suffix",
+        "text": " (screen points)",
+        "byte_length": 16,
+        "source": "render-app-state-behavior.md:76 (len 16)",
+        "file_offset": "0x5fd080",
+        "address": "0x1005fd080",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "screenshot_prefix",
+        "text": "- screenshot: ",
+        "byte_length": 14,
+        "source": "render-app-state-behavior.md §4 (len 14)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "screenshot_dim_separator",
+        "text": "×",
+        "byte_length": 2,
+        "source": "render-app-state-behavior.md §4 (U+00D7, 2 bytes)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "screenshot_dim_suffix",
+        "text": " px",
+        "byte_length": 3,
+        "source": "render-app-state-behavior.md §4 (len 3)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "screenshot_none_line",
+        "text": "- screenshot: none — no image attached",
+        "byte_length": 40,
+        "source": "render-app-state-behavior.md:77 (40 bytes)",
+        "file_offset": "0x5fd0a0",
+        "address": "0x1005fd0a0",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "coords_window_legend",
+        "text": "- coords: bbox `@x,y w×h` are WINDOW-LOCAL POINTS, not screenshot pixels — do NOT feed to click/scroll/drag x,y (usage rules in the get_app_state description)",
+        "byte_length": 161,
+        "source": "render-app-state-behavior.md:158 (161 bytes)",
+        "file_offset": "0x5fd0d0",
+        "address": "0x1005fd0d0",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "coords_screenshot_legend",
+        "text": "- coords: bbox `@x,y w×h` and click/scroll/drag x,y are screenshot pixels (origin = top-left of the screenshot)",
+        "byte_length": 112,
+        "source": "render-app-state-behavior.md:159 (112 bytes)",
+        "file_offset": "0x5fd180",
+        "address": "0x1005fd180",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "view_interactive_note",
+        "text": "- view: interactive (action targets and their labels; structured nodes retain the current observation scope)",
+        "byte_length": 108,
+        "source": "render-app-state-behavior.md:160 (108 bytes)",
+        "file_offset": "0x5fcf60",
+        "address": "0x1005fcf60",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "observation_scope_prefix",
+        "text": "- observation_scope: ",
+        "byte_length": 21,
+        "source": "render-app-state-behavior.md:161 (len 21)",
+        "file_offset": "0x5fcfd0",
+        "address": "0x1005fcfd0",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "observation_scope_root_prefix",
+        "text": " [",
+        "byte_length": 2,
+        "source": "render-app-state-behavior.md:91 (len 2)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "observation_scope_suffix",
+        "text": "]; blocked parent content omitted; full captured tree via get_app_state(offset:0)",
+        "byte_length": 81,
+        "source": "render-app-state-behavior.md:91-93 (len 81)",
+        "file_offset": "0x5fcff0",
+        "address": "0x1005fcff0",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "windows_prefix",
+        "text": "- windows: ",
+        "byte_length": 11,
+        "source": "render-app-state-behavior.md:81 (len 11)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "windows_suffix",
+        "text": " (tree scoped to primary; others via window_id)",
+        "byte_length": 47,
+        "source": "render-app-state-behavior.md:81 (len 47)",
+        "file_offset": "0x5fd050",
+        "address": "0x1005fd050",
+        "evidence": "binary __cstring"
+      },
+      {
+        "name": "window_line_prefix",
+        "text": "  - [",
+        "byte_length": 5,
+        "source": "render-app-state-behavior.md:83 (len 5)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "window_line_role_close",
+        "text": "] window_id=",
+        "byte_length": 12,
+        "source": "render-app-state-behavior.md:83 (len 12)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "window_title_open",
+        "text": " \"",
+        "byte_length": 2,
+        "source": "render-app-state-behavior.md:83 (len 2)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "window_title_close",
+        "text": "\"",
+        "byte_length": 1,
+        "source": "render-app-state-behavior.md:83 (len 1)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "window_frame_prefix",
+        "text": " @",
+        "byte_length": 2,
+        "source": "render-app-state-behavior.md:83-84 (bbox prefix)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "window_frame_comma",
+        "text": ",",
+        "byte_length": 1,
+        "source": "render-app-state-behavior.md:168 (bbox separator)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "window_frame_space",
+        "text": " ",
+        "byte_length": 1,
+        "source": "render-app-state-behavior.md:168 (bbox separator)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "window_frame_times",
+        "text": "×",
+        "byte_length": 2,
+        "source": "render-app-state-behavior.md:168 (U+00D7, 2 bytes)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "window_untitled",
+        "text": "(untitled)",
+        "byte_length": 10,
+        "source": "render-app-state-behavior.md:84 (len 10)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "role_primary",
+        "text": "primary",
+        "byte_length": 7,
+        "source": "render-app-state-behavior.md:85 (len 7)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "role_main",
+        "text": "main",
+        "byte_length": 4,
+        "source": "render-app-state-behavior.md:85 (len 4)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "role_other",
+        "text": "other",
+        "byte_length": 5,
+        "source": "render-app-state-behavior.md:85 (len 5)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "scope_native_sheet",
+        "text": "native_sheet",
+        "byte_length": 12,
+        "source": "render-app-state-behavior.md:90 (len 12)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "scope_dialog",
+        "text": "dialog",
+        "byte_length": 6,
+        "source": "render-app-state-behavior.md:90 (len 6)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bool_true",
+        "text": "true",
+        "byte_length": 4,
+        "source": "render-app-state-behavior.md:172 (len 4)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "bool_false",
+        "text": "false",
+        "byte_length": 5,
+        "source": "render-app-state-behavior.md:172 (len 5)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "fence_open",
+        "text": "```text",
+        "byte_length": 7,
+        "source": "render-app-state-behavior.md:173 (len 7)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "fence_close",
+        "text": "```",
+        "byte_length": 3,
+        "source": "render-app-state-behavior.md:173 (len 3)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "line_join",
+        "text": "\n",
+        "byte_length": 1,
+        "source": "render-app-state-behavior.md:174 (len 1)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "role_window",
+        "text": "AXWindow",
+        "byte_length": 8,
+        "source": "render-app-state-behavior.md:175 (len 8)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "view_compact",
+        "text": "compact",
+        "byte_length": 7,
+        "source": "render-app-state-behavior.md:176 (len 7)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      },
+      {
+        "name": "view_interactive",
+        "text": "interactive",
+        "byte_length": 11,
+        "source": "render-app-state-behavior.md:176 (len 11)",
+        "evidence": "recovered literal (inline small-string/immediate; see source)"
+      }
+    ],
+    "rules": {
+      "header": "prefix '# ' + (trim(bundle_id) or 'App') + ' App State'",
+      "bundle_id_trimming": "Unicode whitespace/newlines trimmed; empty fallback 'App'; '- bundle_id:' prints raw non-empty bundle_id and is omitted when absent/empty",
+      "identity_lines": "'- app:' always; '- bundle_id:' raw non-empty; '- pid:' decimal pid; '- window_title:' non-empty only",
+      "active_surface_lines": "'- active_surface:' from activeSurfaceMetadata; '- active_surface_title:' non-empty; '- parent_window_id:' when present; '- is_modal:' true/false; '- element_count:' decimal",
+      "flags": "'- is_electron:' always true/false; '- has_cef: true' only when has_cef is true",
+      "truncation": "empty reasons -> '- truncated: false'; otherwise '- truncated: true [reason, ...]' joined with ', ' and no space after '['",
+      "bounds": "if optional frame present: label captured_bounds when screenshot attached else window_bounds; values are Double truncated toward zero (fcvtzs); suffix ' (screen points)'",
+      "screenshot": "present -> '- screenshot: W×H px' and 112-byte screenshot-pixel coords legend; absent -> 40-byte none line and 161-byte window-local points legend",
+      "windows": "emitted only when windows.count >= 2; header '- windows: N (tree scoped to primary; others via window_id)'; lines '  - [role] window_id=ID \"title\"' with optional ' @x,y w×h'; empty title -> '(untitled)'; roles primary/main/other",
+      "observation_scope": "only when preferNativeSheet and a sheet/modal root exists; '- observation_scope: <native_sheet|dialog> [root]; blocked parent content omitted; full captured tree via get_app_state(offset:0)'",
+      "view": "interactive appends 108-byte '- view: interactive ...' note and excludes NON_ACTIONABLE_LEAF_ROLES; compact omits the note",
+      "tree": "'```text' + node lines + '```'; node line = ('  ' × depth) + '- ' + escapeLineBreaks(description)",
+      "join": "all lines joined with a single newline '\\n'"
+    },
+    "synthetic_input_note": "inputs are a small synthetic snapshot using the target AxSnapshot model; node descriptions are synthetic precomputed strings (empty in these app-state cases), not bytes derived from private describe()",
+    "cases": [
+      {
+        "name": "screenshot_present_full",
+        "input": {
+          "bundle_id": "  com.example.app  ",
+          "window_title": "Notes",
+          "snapshot": {
+            "pid": 42,
+            "app": "com.example.app",
+            "active_surface": {
+              "kind": "AXWindow",
+              "title": "Main",
+              "parent_window_id": 7,
+              "is_modal": true
+            },
+            "element_count": 3,
+            "is_electron": true,
+            "has_cef": true,
+            "truncation_reasons": [
+              "time_cap",
+              "byte_cap"
+            ],
+            "captured_bounds": {
+              "x": -5.7,
+              "y": 0.9,
+              "width": 1280.0,
+              "height": 720.5
+            },
+            "screenshot": {
+              "width": 2560,
+              "height": 1440
+            },
+            "windows": [
+              {
+                "window_id": 100,
+                "title": "Notes",
+                "role": "primary",
+                "frame": {
+                  "x": 10.9,
+                  "y": 20.2,
+                  "width": 800.7,
+                  "height": 600.4
+                }
+              },
+              {
+                "window_id": 101,
+                "title": "",
+                "role": "main",
+                "frame": null
+              }
+            ],
+            "nodes": []
+          }
+        },
+        "expected": "# com.example.app App State\n- app: com.example.app\n- bundle_id:   com.example.app  \n- pid: 42\n- window_title: Notes\n- active_surface: AXWindow\n- active_surface_title: Main\n- parent_window_id: 7\n- is_modal: true\n- element_count: 3\n- is_electron: true\n- has_cef: true\n- truncated: true [time_cap, byte_cap]\n- captured_bounds: x=-5 y=0 w=1280 h=720 (screen points)\n- screenshot: 2560×1440 px\n- coords: bbox `@x,y w×h` and click/scroll/drag x,y are screenshot pixels (origin = top-left of the screenshot)\n- windows: 2 (tree scoped to primary; others via window_id)\n  - [primary] window_id=100 \"Notes\" @10,20 800×600\n  - [main] window_id=101 \"(untitled)\"\n```text\n```"
+      },
+      {
+        "name": "no_screenshot_window_bounds_and_fallback",
+        "input": {
+          "bundle_id": "   ",
+          "window_title": "",
+          "snapshot": {
+            "pid": 7,
+            "app": "com.example.app",
+            "active_surface": {
+              "kind": "AXDialog",
+              "title": null,
+              "parent_window_id": null,
+              "is_modal": false
+            },
+            "element_count": 1,
+            "is_electron": false,
+            "has_cef": false,
+            "truncation_reasons": [],
+            "captured_bounds": {
+              "x": 1.9,
+              "y": 2.1,
+              "width": 3.5,
+              "height": 4.9
+            },
+            "screenshot": null,
+            "windows": [],
+            "nodes": []
+          }
+        },
+        "expected": "# App App State\n- app: App\n- bundle_id:    \n- pid: 7\n- active_surface: AXDialog\n- is_modal: false\n- element_count: 1\n- is_electron: false\n- truncated: false\n- window_bounds: x=1 y=2 w=3 h=4 (screen points)\n- screenshot: none — no image attached\n- coords: bbox `@x,y w×h` are WINDOW-LOCAL POINTS, not screenshot pixels — do NOT feed to click/scroll/drag x,y (usage rules in the get_app_state description)\n```text\n```"
+      }
+    ],
+    "binary": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "arch": "arm64"
+    },
+    "note_reference": "docs/re/notes/render-app-state-behavior.md:54-106,127-232"
+  },
+  "decision": "Renderer byte-golden evidence recovered from the 0.7.10 binary string pool plus the documented inline literals/rules; expected outputs are assembled from those literals and rules over synthetic inputs. describe() formatting is deliberately not invented in this fixture.",
+  "asserts": "exact renderer literals incl. 40/161/112-byte legends; synthetic snapshot cases produce the documented byte text"
+}

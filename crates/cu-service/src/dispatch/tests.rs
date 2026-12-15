@@ -5,14 +5,20 @@
 use std::collections::BTreeSet;
 use std::io;
 
-use cu_core::platform::{AppEntry, MockAppLister, PlatformError};
+use cu_core::platform::{AppEntry, MockProcessAndWindows, PlatformError};
 use serde_json::{Map, Value, json};
 
-use super::{METHODS, Outcome, PROTOCOL, Session, capabilities, handle};
+use super::{METHODS, Outcome, PROTOCOL, Session, capabilities, handle_with_state};
+use crate::handlers::{EngineState, HandlerPlatform};
 use crate::server::ServerInfo;
 
 const TOKEN_TEXT: &str = "01234567-89ab-cdef-0123-456789abcdef";
 const OBSERVATION_TEXT: &str = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1";
+
+fn handle(session: &mut Session, body: &[u8], apps: &impl HandlerPlatform) -> Outcome {
+    let mut state = EngineState::default();
+    handle_with_state(session, body, apps, &mut state)
+}
 
 fn token() -> [u8; 36] {
     TOKEN_TEXT.as_bytes().try_into().unwrap_or([0_u8; 36])
@@ -117,7 +123,11 @@ fn body_of(value: &Value) -> Vec<u8> {
 
 fn authenticated() -> Result<Session, Box<dyn std::error::Error>> {
     let mut session = session();
-    let outcome = handle(&mut session, &hello_body(json!({})), &MockAppLister::new());
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
     let reply = parse(&outcome)?;
     assert_eq!(reply["ok"], json!(true));
     Ok(session)
@@ -145,7 +155,7 @@ fn entry() -> AppEntry {
 fn list_apps_reply(
     session: &mut Session,
     extra: Value,
-    apps: &MockAppLister,
+    apps: &MockProcessAndWindows,
 ) -> Result<Value, Box<dyn std::error::Error>> {
     let body = body_of(&invoke_value(session, extra));
     let outcome = handle(session, &body, apps);
@@ -154,7 +164,11 @@ fn list_apps_reply(
 
 fn hello_failure(extra: Value) -> Result<(Value, bool), Box<dyn std::error::Error>> {
     let mut session = session();
-    let outcome = handle(&mut session, &hello_body(extra), &MockAppLister::new());
+    let outcome = handle(
+        &mut session,
+        &hello_body(extra),
+        &MockProcessAndWindows::new(),
+    );
     Ok((parse(&outcome)?, outcome.close))
 }
 
@@ -211,7 +225,11 @@ fn test_dispatch_hello_reply_shape() -> Result<(), Box<dyn std::error::Error>> {
     let mut session = session();
 
     // Act
-    let outcome = handle(&mut session, &hello_body(json!({})), &MockAppLister::new());
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
     let reply = parse(&outcome)?;
 
     // Assert
@@ -245,7 +263,7 @@ fn test_dispatch_hello_without_id_returns_null_id() -> Result<(), Box<dyn std::e
     let mut session = session();
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -262,7 +280,7 @@ fn test_dispatch_hello_echoes_supplied_observation_context()
     let body = hello_body(json!({"observation_context": OBSERVATION_TEXT}));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -279,7 +297,7 @@ fn test_dispatch_hello_accepts_a_supplied_recording_task_id()
     let mut session = session();
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -312,7 +330,7 @@ fn test_dispatch_hello_missing_protocol_returns_the_oracle_refusal()
     let body = body_of(&without(hello_value(json!({})), "protocol"));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -397,7 +415,7 @@ fn test_dispatch_hello_missing_versions_returns_the_oracle_refusal()
     let body = body_of(&without(hello_value(json!({})), "versions"));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -420,7 +438,7 @@ fn test_dispatch_hello_version_list_containing_one_admits_the_session()
     let outcome = handle(
         &mut session,
         &hello_body(json!({"versions": [2, 3, 1]})),
-        &MockAppLister::new(),
+        &MockProcessAndWindows::new(),
     );
     let reply = parse(&outcome)?;
 
@@ -441,7 +459,7 @@ fn test_dispatch_hello_missing_token_returns_the_oracle_refusal()
     let body = body_of(&without(hello_value(json!({})), "token"));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -519,7 +537,11 @@ fn test_dispatch_hello_twice_returns_invalid_request_and_closes()
     let mut session = authenticated()?;
 
     // Act
-    let outcome = handle(&mut session, &hello_body(json!({})), &MockAppLister::new());
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
     let reply = parse(&outcome)?;
 
     // Assert
@@ -535,7 +557,7 @@ fn test_dispatch_malformed_body_closes_without_reply() {
     let mut session = session();
 
     // Act
-    let outcome = handle(&mut session, b"not json", &MockAppLister::new());
+    let outcome = handle(&mut session, b"not json", &MockProcessAndWindows::new());
 
     // Assert
     assert_eq!(outcome.reply, None);
@@ -548,7 +570,7 @@ fn test_dispatch_non_object_body_closes_without_reply() {
     let mut session = session();
 
     // Act
-    let outcome = handle(&mut session, b"[]", &MockAppLister::new());
+    let outcome = handle(&mut session, b"[]", &MockProcessAndWindows::new());
 
     // Assert
     assert_eq!(outcome.reply, None);
@@ -561,7 +583,7 @@ fn test_dispatch_missing_type_closes_without_reply() {
     let mut session = session();
 
     // Act
-    let outcome = handle(&mut session, br#"{"id":1}"#, &MockAppLister::new());
+    let outcome = handle(&mut session, br#"{"id":1}"#, &MockProcessAndWindows::new());
 
     // Assert
     assert_eq!(outcome.reply, None);
@@ -578,7 +600,7 @@ fn test_dispatch_unknown_type_returns_invalid_request_and_closes()
     let outcome = handle(
         &mut session,
         br#"{"type":"bogus","id":3}"#,
-        &MockAppLister::new(),
+        &MockProcessAndWindows::new(),
     );
     let reply = parse(&outcome)?;
 
@@ -601,7 +623,7 @@ fn test_dispatch_pre_auth_invoke_returns_unauthorized_and_closes()
     let body = body_of(&invoke_value(&session, json!({})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -621,7 +643,7 @@ fn test_dispatch_post_auth_cancel_returns_invalid_request() -> Result<(), Box<dy
     let outcome = handle(
         &mut session,
         br#"{"type":"cancel","id":1}"#,
-        &MockAppLister::new(),
+        &MockProcessAndWindows::new(),
     );
     let reply = parse(&outcome)?;
 
@@ -646,7 +668,7 @@ fn test_dispatch_invoke_empty_request_id_returns_invalid_request()
     let body = body_of(&invoke_value(&session, json!({"request_id": ""})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -666,7 +688,7 @@ fn test_dispatch_invoke_missing_request_id_returns_invalid_request()
     let body = body_of(&without(invoke_value(&session, json!({})), "request_id"));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -684,8 +706,8 @@ fn test_dispatch_invoke_wrong_session_returns_invalid_request()
     // Arrange
     let mut session = authenticated()?;
     let body = body_of(&invoke_value(&session, json!({"session_id": "other"})));
-    let mut apps = MockAppLister::new();
-    apps.expect_list_apps().times(0);
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps().never();
 
     // Act
     let outcome = handle(&mut session, &body, &apps);
@@ -705,7 +727,7 @@ fn test_dispatch_invoke_unknown_method_returns_invalid_request()
     let body = body_of(&invoke_value(&session, json!({"method": "bogus"})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -721,8 +743,8 @@ fn test_dispatch_invoke_duplicate_request_returns_duplicate_request()
     let mut session = authenticated()?;
     assert!(session.reserve("req-1"), "the request id is free");
     let body = body_of(&invoke_value(&session, json!({})));
-    let mut apps = MockAppLister::new();
-    apps.expect_list_apps().times(0);
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps().never();
 
     // Act
     let outcome = handle(&mut session, &body, &apps);
@@ -742,7 +764,7 @@ fn test_dispatch_invoke_absent_deadline_returns_invalid_request()
     let body = body_of(&without(invoke_value(&session, json!({})), "deadline_ms"));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -762,7 +784,7 @@ fn test_dispatch_invoke_zero_deadline_returns_invalid_request()
     let body = body_of(&invoke_value(&session, json!({"deadline_ms": 0})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -782,7 +804,7 @@ fn test_dispatch_invoke_negative_deadline_returns_invalid_request()
     let body = body_of(&invoke_value(&session, json!({"deadline_ms": -5})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -802,7 +824,7 @@ fn test_dispatch_invoke_string_deadline_returns_invalid_request()
     let body = body_of(&invoke_value(&session, json!({"deadline_ms": "1000"})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -822,7 +844,7 @@ fn test_dispatch_invoke_arguments_not_object_returns_invalid_request()
     let body = body_of(&invoke_value(&session, json!({"arguments": []})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -839,7 +861,7 @@ fn test_dispatch_unimplemented_tool_returns_exact_message() -> Result<(), Box<dy
     let body = body_of(&invoke_value(&session, json!({"method": "click"})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -858,7 +880,7 @@ fn test_dispatch_unimplemented_tool_releases_the_request_id()
     // Arrange
     let mut session = authenticated()?;
     let refused = body_of(&invoke_value(&session, json!({"method": "click"})));
-    let mut apps = MockAppLister::new();
+    let mut apps = MockProcessAndWindows::new();
     apps.expect_list_apps()
         .with(mockall::predicate::eq(false))
         .times(1)
@@ -885,7 +907,7 @@ fn test_dispatch_invoke_echoes_request_and_session_ids() -> Result<(), Box<dyn s
     // Arrange
     let mut session = authenticated()?;
     let session_id = session.session_id().to_owned();
-    let mut apps = MockAppLister::new();
+    let mut apps = MockProcessAndWindows::new();
     apps.expect_list_apps()
         .with(mockall::predicate::eq(false))
         .times(1)
@@ -905,10 +927,10 @@ fn test_dispatch_invoke_echoes_request_and_session_ids() -> Result<(), Box<dyn s
 }
 
 #[test]
-fn sch01_list_apps() -> Result<(), Box<dyn std::error::Error>> {
+fn test_dispatch_list_apps_returns_the_typed_value() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
-    let mut apps = MockAppLister::new();
+    let mut apps = MockProcessAndWindows::new();
     apps.expect_list_apps()
         .with(mockall::predicate::eq(false))
         .times(1)
@@ -934,7 +956,7 @@ fn test_dispatch_list_apps_running_only_true_passes_the_flag()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
-    let mut apps = MockAppLister::new();
+    let mut apps = MockProcessAndWindows::new();
     apps.expect_list_apps()
         .with(mockall::predicate::eq(true))
         .times(1)
@@ -957,8 +979,8 @@ fn test_dispatch_list_apps_bad_args_returns_the_pinned_error()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
-    let mut apps = MockAppLister::new();
-    apps.expect_list_apps().times(0);
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps().never();
 
     // Act
     let reply = list_apps_reply(
@@ -987,7 +1009,7 @@ fn test_dispatch_list_apps_platform_error_returns_the_value()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
-    let mut apps = MockAppLister::new();
+    let mut apps = MockProcessAndWindows::new();
     apps.expect_list_apps()
         .with(mockall::predicate::eq(false))
         .times(1)
@@ -1004,10 +1026,11 @@ fn test_dispatch_list_apps_platform_error_returns_the_value()
 }
 
 #[test]
-fn res03_list_envelopes() -> Result<(), Box<dyn std::error::Error>> {
+fn test_dispatch_list_apps_envelopes_match_the_contract() -> Result<(), Box<dyn std::error::Error>>
+{
     // Arrange
     let mut session = authenticated()?;
-    let mut apps = MockAppLister::new();
+    let mut apps = MockProcessAndWindows::new();
     apps.expect_list_apps()
         .with(mockall::predicate::eq(false))
         .times(1)
@@ -1105,7 +1128,7 @@ fn test_dispatch_pre_auth_cancel_returns_unauthorized_and_closes()
     let body = br#"{"type":"cancel","id":1}"#;
 
     // Act
-    let outcome = handle(&mut session, body, &MockAppLister::new());
+    let outcome = handle(&mut session, body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -1123,7 +1146,7 @@ fn test_dispatch_invoke_session_id_not_string_returns_invalid_request()
     let body = body_of(&invoke_value(&session, json!({"session_id": 5})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -1140,7 +1163,7 @@ fn test_dispatch_invoke_method_not_string_returns_invalid_request()
     let body = body_of(&invoke_value(&session, json!({"method": 5})));
 
     // Act
-    let outcome = handle(&mut session, &body, &MockAppLister::new());
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
     let reply = parse(&outcome)?;
 
     // Assert
@@ -1154,7 +1177,7 @@ fn test_dispatch_invoke_absent_arguments_uses_an_empty_object()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
-    let mut apps = MockAppLister::new();
+    let mut apps = MockProcessAndWindows::new();
     apps.expect_list_apps()
         .with(mockall::predicate::eq(false))
         .times(1)

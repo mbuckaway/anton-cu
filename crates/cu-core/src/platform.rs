@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! The seven platform traits and the core types that cross the seam.
+//! The six core platform traits and the AX observation-provider seam.
 //!
 //! The signatures name only core types, so the same traits compile on every
-//! target. [`crate::clock`] and [`crate::paths`] hold the two utility traits.
+//! target. [`ObservationProvider`] extends the observation seam for per-node
+//! accessibility reads. [`crate::clock`] and [`crate::paths`] hold the two
+//! utility traits.
 
 use std::fmt;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::observation::snapshot::AxSnapshot;
 
 /// Identify an application by bundle identifier.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +141,98 @@ pub trait Permissions {
     fn status(&self) -> PermissionStatus;
 }
 
+/// A window frame in screen points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowBounds {
+    /// Horizontal origin.
+    pub x: f64,
+    /// Vertical origin.
+    pub y: f64,
+    /// Window width.
+    pub width: f64,
+    /// Window height.
+    pub height: f64,
+}
+
+/// One on-screen window reported by the platform.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlatformWindow {
+    /// The window-server id.
+    pub window_id: u32,
+    /// The owning process id.
+    pub pid: i32,
+    /// The window layer.
+    pub layer: i32,
+    /// The window frame.
+    pub bounds: WindowBounds,
+    /// The window title; empty when untitled.
+    pub title: String,
+}
+
+/// One accessibility-only standard-window supplement.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SupplementalWindow {
+    /// The window-server id.
+    pub window_id: u32,
+    /// The accessibility subrole.
+    pub subrole: String,
+    /// The window title.
+    pub title: String,
+    /// The window frame.
+    pub bounds: WindowBounds,
+}
+
+/// Names one running application.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppLabel {
+    /// The bundle identifier, when present.
+    pub bundle_id: Option<String>,
+    /// The localized name, when present.
+    pub name: Option<String>,
+}
+
+impl AppLabel {
+    /// Return the bundle identifier, else the localized name, skipping empties.
+    #[must_use]
+    pub fn preferred_name(&self) -> Option<&str> {
+        self.bundle_id
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .or_else(|| self.name.as_deref().filter(|value| !value.is_empty()))
+    }
+}
+
+/// Classify an application for Chromium-family observation and input routing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AppClassification {
+    /// Whether the app is Electron-like.
+    pub is_electron: bool,
+    /// Whether the app is CEF-like.
+    pub has_cef: bool,
+    /// Whether the app exposes a Chromium input surface.
+    pub has_chromium_input_surface: bool,
+}
+
+impl AppClassification {
+    /// Return true when the app needs Chromium accessibility priming.
+    #[must_use]
+    pub const fn needs_chromium_prime(self) -> bool {
+        self.is_electron || self.has_cef || self.has_chromium_input_surface
+    }
+}
+
+/// The AX messaging timeout used by the supplemental window query.
+pub const AX_MESSAGING_TIMEOUT_SECONDS: f32 = 0.2;
+
+/// Name the target of one observation snapshot capture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CaptureRequest {
+    /// The target process id.
+    pub pid: i32,
+    /// The explicit window id, when scoped.
+    pub window_id: Option<u32>,
+}
+
 /// List processes and windows from the platform.
 #[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
 pub trait ProcessAndWindows {
@@ -145,6 +242,175 @@ pub trait ProcessAndWindows {
     ///
     /// Return [`PlatformError`] when the platform cannot list applications.
     fn running_apps(&self) -> Result<Vec<AppId>, PlatformError>;
+
+    /// Return the applications, filtered to running ones when `running_only`.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the platform cannot list applications.
+    fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+
+    /// Return every on-screen window reported by the window server.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the platform cannot list windows.
+    fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError>;
+
+    /// Return accessibility-only standard-window supplements for `pid`.
+    ///
+    /// The implementation sets the AX messaging timeout to `timeout_seconds`
+    /// before reading the application element.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the accessibility query fails.
+    fn supplemental_windows(
+        &self,
+        pid: i32,
+        timeout_seconds: f32,
+    ) -> Result<Vec<SupplementalWindow>, PlatformError>;
+
+    /// Return the bundle id or localized name for one running pid.
+    fn app_label(&self, pid: i32) -> Option<AppLabel>;
+
+    /// Open `app` without activating it and wait up to `timeout` for its pid.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the launch request fails.
+    fn launch_app(&self, app: &str, timeout: Duration) -> Result<Option<i32>, PlatformError>;
+
+    /// Return the frontmost application pid, when known.
+    fn frontmost_pid(&self) -> Option<i32>;
+
+    /// Activate `pid` without raising a window.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when activation fails.
+    fn activate_application(&self, pid: i32, window_id: Option<u32>) -> Result<(), PlatformError>;
+}
+
+/// Identify one accessibility node in a platform-neutral tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NodeRef {
+    index: usize,
+}
+
+impl NodeRef {
+    /// Create a node reference from its zero-based traversal index.
+    #[must_use]
+    pub const fn new(index: usize) -> Self {
+        Self { index }
+    }
+
+    /// Return the zero-based traversal index.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self.index
+    }
+}
+
+/// Hold the attributes that one accessibility node exposes.
+///
+/// The eight optional strings carry the recovered string attributes; the
+/// booleans are tri-state; `actions` is empty when the read fails.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NodeAttrs {
+    /// The `AXRole` value.
+    pub role: Option<String>,
+    /// The `AXSubrole` value.
+    pub subrole: Option<String>,
+    /// The `AXTitle` value.
+    pub title: Option<String>,
+    /// The `AXValue` string value.
+    pub value: Option<String>,
+    /// The `AXDescription` value.
+    pub description: Option<String>,
+    /// The `AXHelp` value.
+    pub help: Option<String>,
+    /// The `AXURL` value.
+    pub url: Option<String>,
+    /// The `AXIdentifier` value.
+    pub identifier: Option<String>,
+    /// The `AXEnabled` boolean, when the value is a CFBoolean.
+    pub enabled: Option<bool>,
+    /// The `AXFocused` boolean, when the value is a CFBoolean.
+    pub focused: Option<bool>,
+    /// The window-local position as `[x, y]`.
+    pub position: Option<[f64; 2]>,
+    /// The window-local size as `[width, height]`.
+    pub size: Option<[f64; 2]>,
+    /// The action names; empty when the action read fails.
+    pub actions: Vec<String>,
+    /// The `AXFullScreen` boolean for a window node.
+    pub fullscreen: Option<bool>,
+}
+
+/// Report an accessibility read failure at the seam.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AxError {
+    /// A single-attribute read returned the AX error value.
+    SingleAttribute,
+    /// A multi-attribute read dropped the failed value.
+    MultiAttribute,
+}
+
+impl fmt::Display for AxError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SingleAttribute => {
+                formatter.write_str("single-attribute accessibility read failed")
+            }
+            Self::MultiAttribute => {
+                formatter.write_str("multi-attribute accessibility read failed")
+            }
+        }
+    }
+}
+
+impl std::error::Error for AxError {}
+
+/// Read per-node accessibility attributes from an `Observation` provider.
+#[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
+pub trait ObservationProvider {
+    /// Read the attributes of one accessibility node.
+    ///
+    /// # Errors
+    ///
+    /// Return [`AxError`] when the platform cannot read the node.
+    fn read_node_attrs(&self, node: &NodeRef) -> Result<NodeAttrs, AxError>;
+
+    /// Set the per-call accessibility messaging timeout in seconds.
+    fn set_messaging_timeout(&self, seconds: f32);
+
+    /// Classify one running application for Chromium-family routing.
+    fn classify_app(&self, pid: i32) -> AppClassification;
+
+    /// Prime Chromium accessibility for one running application.
+    fn prime_chromium_ax(&self, pid: i32);
+
+    /// Acquire the accessibility notification monitor for `pid`.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the monitor cannot be acquired.
+    fn acquire_monitor(&self, pid: i32) -> Result<(), PlatformError>;
+
+    /// Capture one accessibility snapshot for `request`.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when capture fails.
+    fn capture_snapshot(&self, request: &CaptureRequest) -> Result<AxSnapshot, PlatformError>;
+
+    /// Read back the captured frame state for one window.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when readback fails.
+    fn readback_capture(&self, pid: i32, window_id: Option<u32>) -> Result<(), PlatformError>;
 }
 
 /// Verify peer identity and installation state from the platform.
@@ -188,20 +454,6 @@ impl AppEntry {
             is_running: pid > 0,
         }
     }
-}
-
-/// List the applications that a tool can target.
-///
-/// The trait is the platform seam for `list_apps`: `cu-macos` implements it
-/// with AppKit, and a unit test replaces it with a `mockall` mock.
-#[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
-pub trait AppLister {
-    /// Return the applications, filtered to running ones when `running_only`.
-    ///
-    /// # Errors
-    ///
-    /// Return [`PlatformError`] when the platform cannot list applications.
-    fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
 }
 
 #[cfg(test)]

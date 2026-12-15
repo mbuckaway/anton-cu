@@ -11,7 +11,7 @@ in the same PR.
 | Milestone | `M2` (`PROJECTPLAN.md` §7.1) |
 | Size | L — 13 tasks, one writer-day each (T-shirt estimate, not a date) |
 | Owner role(s) | `tech-lead-platform` (AX) with `tech-lead-core` (store/render) |
-| Status | Not started — every task is an obligation with a named proof (`PROJECTPLAN.md` §7.4) |
+| Status | IN PROGRESS — all 13 tasks landed in the working tree on `topic/re2-observation-plane`; PR pending, not DONE until merge (`PROJECTPLAN.md` §7.4) |
 | Topic branch | `topic/re2-observation-plane` |
 | Plan refs | `PROJECTPLAN.md` §2.1, §2.2, §3 (Phase 2), §4 (RE2), §5.1, §5.6, §5.7, §6, §7.1; `ARCHITECTURE.md` §1.1 (`RD-5`, `RD-5A`), §4.1, §4.4, §5.2, §6 (Flow 3), §9.4; `DESIGN.md` §2.2 (step 4), §3.2, §3.4, §5.3, §6.5, §6.7, §7, §8, §11 (`Q1`, `Q2`); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register, §3, §4, §5, §Unverified register (`U-12`–`U-25`, `U-35`, `U-50A`–`U-50F`), §Blocking (`B-7`), §Capture and promotion; `CI-AND-RELEASE.md` §2.1, §2.2, §4.1, §4.4, §9, §11 (`O-13`); `source-inventory.md` 118–141, 153–271, 274–330; `ANTON-CU-DESIGN-AND-FLOW.md` §5.1, §6 |
 
@@ -29,15 +29,16 @@ moves afterwards.
 
 | Unit | Owns | Row-level paths (`PARITY.md` `target_impl`) |
 |---|---|---|
-| `cu-core::catalog`, `cu-core::alias`, `cu-core::dispatch` | 21-tool catalog, per-tool schemas/defaults/bounds, alias map, generic key set, tag order, unknown-tool sentinel (`0x15`), pseudo-tool literals | `cu-core/src/tools/*.rs`, `cu-core/src/tools/registry.rs`, `cu-core/src/tools/alias.rs`, `cu-core/src/tools/control_panel.rs` |
+| `cu-core::tools` (`registry`, `alias`, `control_panel`) | 21-tool catalog, per-tool schemas/defaults/bounds, alias map, generic key set, tag order, unknown-tool sentinel (`0x15`), pseudo-tool literals | `cu-core/src/tools/*.rs`, `cu-core/src/tools/registry.rs`, `cu-core/src/tools/alias.rs`, `cu-core/src/tools/control_panel.rs` |
 | `cu-core::tools::system_state` | one system-state subscription per observation context + connection, idempotent reuse, newest-reason/revision notifications, shared-observer teardown | `cu-core/src/tools/system_state.rs` |
-| `cu-macos::ax` | traversal budget, multi-attribute reads, 0.2 s messaging timeout, Chromium classification | `cu-macos/src/ax/mod.rs`, `attrs.rs`, `read.rs`, `chromium.rs` |
-| `cu-core::observe` (`observe/` + `bounds.rs`) | snapshot store, pinning, page lease, paging, binding, renderer, capture bounds | `cu-core/src/observe/{snapshot,page,binding,render}.rs`, `cu-core/src/tools/get_app_state.rs` |
-| `cu-service::handlers` | the six observation/activation handlers at the engine edge | `cu-service/src/handlers/` (one module per tool) |
+| `cu-macos::ax` | traversal budget, multi-attribute reads, 0.2 s messaging timeout, Chromium classification | `cu-macos/src/ax/{mod,attrs,read,chromium}.rs` |
+| `cu-core::observation` (`observation/`) | snapshot store, pinning, page lease, paging, binding, renderer, capture bounds | `cu-core/src/observation/{bounds,truncation,render,page,binding,snapshot/{mod,store}}.rs`, `cu-core/src/tools/get_app_state.rs` |
+| `cu-service::handlers` | the six observation/activation handlers at the engine edge (plus `list_apps` and the three system-state tools) | `cu-service/src/handlers/` (one module per tool) |
 
-`DESIGN.md` §3.2 is the layout sketch (`crates/cu-core/src/observe/`, `crates/cu-macos/src/ax.rs`);
-where it and a `PARITY.md` `target_impl` cell differ in file granularity, the row cell is the
-obligation the gate reads and the two are reconciled in the same PR (`OPEN` in §12).
+`DESIGN.md` §3.2 is amended in this PR to the implemented layout (`crates/cu-core/src/tools/`,
+`crates/cu-core/src/observation/`, `crates/cu-macos/src/ax/`); where an earlier sketch and a
+`PARITY.md` `target_impl` cell differed in file granularity, the row cell wins and both are
+reconciled in the same PR (§12 OPEN (a)).
 
 **Delivered at exit** (`PROJECTPLAN.md` §2.2): AX traversal/read/render; snapshot store and 60 s page
 lease; the catalog with 21 schemas and aliases; six observation/activation tools and the three
@@ -97,9 +98,14 @@ as `BLOCKING:` (§12), never worked around.
    names the command, the observed boundary, the evidence path and the `RD-5` decision; the `RT02`
    record names every disputed offset and the resolved layout.
 4. **Accessibility is granted on the golden host** (`docs/spikes/04-ax-observation.md` §ENTRY (RE2)):
-   a signed `AntonCU.app` or signed test harness with the Accessibility TCC grant;
-   `AXIsProcessTrusted()` returns `true` for it. No grant path exists via `tccutil`, and editing
-   `TCC.db` is banned (`docs/runbooks/permissions-and-tcc.md` §1).
+   the user-ratified golden host (macOS 27.3 arm64; recipe deviations accepted per
+   `docs/spikes/15-golden-host.md`), a signed test harness with a stable bundle id (for example
+   `ca.buckaway.anton-cu.harness`), and the user grant made under Privacy & Security → System & App
+   Protection Override (Choose App / Bypass System Protections on macOS 27.3); `AXIsProcessTrusted()`
+   returns `true` for the signed identity. There is no `tccutil` grant path, editing `TCC.db` is
+   banned, and `sudo` is never used (`docs/runbooks/permissions-and-tcc.md` §1, §1a). Achieved for RE2:
+   the signed harness was granted this way, `AXIsProcessTrusted() == true`, and the real-AX evidence
+   is recorded in `docs/spikes/17-observation-plane.md` (no secrets).
 5. **The toolchain pins are available** (`CI-AND-RELEASE.md` §2.2): Rust `1.100.0`, edition 2024,
    MSRV from `[workspace.package] rust-version`, and a dated coverage nightly ≥ `nightly-2026-12-01`
    with `llvm-tools-preview`.
@@ -132,12 +138,12 @@ below is a means of proof; every named test is the exact `target_tests` selector
 
 ### RT17 — Tool catalog, schemas, aliases and pseudo-tools [PORT]
 
-- **Build.** `cu-core::catalog`: the frozen 21-name catalog, per-tool schemas with defaults, enums and
-  numeric bounds, `TAG_ORDER` (tags 0–20, `PROJECTPLAN.md` §4 anchor 158–217), the unknown-tool
-  sentinel `0x15`; `cu-core::alias`: the 13 canonical rows and the generic key set; `cu-core::dispatch`:
-  per-tool handler selected by tag order; `cu-service` handlers for `control_panel.open` (exact 18-byte
-  literal) and `control_panel.open_bu` (exact 21-byte literal), compared before JSON parsing, one reply
-  each, outside the 21-tool method list.
+- **Build.** `cu-core::tools::registry`: the frozen 21-name catalog, per-tool schemas with defaults,
+  enums and numeric bounds, `TAG_ORDER` (tags 0–20, `PROJECTPLAN.md` §4 anchor 158–217), the
+  unknown-tool sentinel `0x15`, tag-order dispatch; `cu-core::tools::alias`: the 13 canonical rows and
+  the generic key set; `cu-core::tools::control_panel` and `cu-service` handlers for
+  `control_panel.open` (exact 18-byte literal) and `control_panel.open_bu` (exact 21-byte literal),
+  compared before JSON parsing, one reply each, outside the 21-tool method list.
 - **Dev-steps.** Red: `cargo nextest run -P unit schema::sch01_list_apps`,
   `-P unit schema::sch24_tag_vs_catalog_order`, `-P unit schema::sch25_unknown_tool_sentinel`,
   `-P functional schema::sch19_control_panel_open`, `-P functional schema::sch20_control_panel_open_bu`
@@ -166,7 +172,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
 
 ### RT18 — Traversal budget and capture bounds [PORT]
 
-- **Build.** `cu-core::bounds` + `cu-macos::ax::TraversalBudget`: 4,000 nodes (3999/4000 guard), depth
+- **Build.** `cu-core::observation::bounds` + `cu-macos::ax::TraversalBudget`: 4,000 nodes (3999/4000 guard), depth
   63 (`RD-5`), 2,097,152 UTF-8 bytes of accepted attribute text latched once, a 5 s monotonic deadline
   read once before the first node, per-node cancellation polled in the order cancel → mode → deadline,
   and the exact truncation reasons `time_cap`, `request_cancelled`, `menu_layout_probe_budget`,
@@ -206,7 +212,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
 
 ### RT20 — Observation renderer [PORT]
 
-- **Build.** `cu-core::observe::render`: header `"# " + (trim(bundleID) or "App") + " App State"` plus
+- **Build.** `cu-core::observation::render`: header `"# " + (trim(bundleID) or "App") + " App State"` plus
   the identity lines emitted only when non-empty; `active_surface`/`active_surface_title`/
   `parent_window_id`/`is_modal`/`element_count`; `is_electron` always and `has_cef` only when true;
   `- truncated: false` or `- truncated: true [a, b, c]`; `captured_bounds`/`window_bounds` as truncated
@@ -227,7 +233,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
 
 ### RT21 — Snapshot store and pinning [PORT]
 
-- **Build.** `cu-core::observe::snapshot`: one entry per pid with **no entry TTL**;
+- **Build.** `cu-core::observation::snapshot`: one entry per pid with **no entry TTL**;
   `publish` mints a UUID snapshot id, sets `capturedAt`, clears the page lease and the
   needs-observation flag; `invalidate` removes the entry and clears a matching action target;
   resolution prefers the pinned `ActionTarget.snapshot` iff `target.pid == pid && target.observedID ==
@@ -248,7 +254,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
 
 ### RT22 — Page lease and paging [PORT]
 
-- **Build.** `cu-core::observe::page`: the 60 s lease (`0.0 <= now - startedAt < 60.0`), the eight-step
+- **Build.** `cu-core::observation::page`: the 60 s lease (`0.0 <= now - startedAt < 60.0`), the eight-step
   `readPage` validation order (lease id non-empty → pid → `args.snapshot_id` → entry exists and
   `entry.id == lease.id` → app selector → TTL → window binding → `ax_filter` → offset bound), the six
   byte-exact failures, and `offset` 0..4000 / `limit` 1..1000 default 120 with `offset > 0` requiring a
@@ -271,7 +277,7 @@ below is a means of proof; every named test is the exact `target_tests` selector
 
 ### RT23 — Binding refusal before input [PORT]
 
-- **Build.** `cu-core::observe::binding`: validate `snapshot_id` + `index` + `screenshot_id`
+- **Build.** `cu-core::observation::binding`: validate `snapshot_id` + `index` + `screenshot_id`
   (+ optional `window_id`), the 120-byte stale/foreign error, the pid/window/app selector checks and
   the 60 s age gate, exposed to input handlers through a `cu-core` API that returns a typed refusal
   before any delivery call.
@@ -456,7 +462,7 @@ task's acceptance.
    not for a compile error. `RS-14` (`CODINGSTANDARDS-RUST.md`): tests for a file exist before its code.
 2. **Green** — implement the complete behaviour (not a stub) until the named test and its sibling rows
    pass.
-3. **Refactor** — remove duplication, keep constants in one place (`cu-core::bounds` for capture
+3. **Refactor** — remove duplication, keep constants in one place (`cu-core::observation::bounds` for capture
    bounds), re-run the same tests.
 4. **Validate** — run the shared gate in §7.1. Coverage and the full suite run at test-complete, not
    per edit (`docs/runbooks/local-development.md` §3).
@@ -536,9 +542,9 @@ this epic must prove:
 
 | Change | Where | What it proves |
 |---|---|---|
-| Unit and functional observation tests (`ax02`–`ax11`, `ax13`–`ax18`, `schema` rows incl. `sch26`–`sch28`, `uds34`–`uds36`, `res04`, `res05`) | `test` job, `macos-15`, default `cargo nextest run` | bounds, depth boundary, renderer bytes, store, lease, alias/catalog, envelopes, subscriptions — no TCC needed, platform faked |
-| Real-platform AX tests (`ax01`, `ax12`, `ax19`) and the 4,000-node scaling case | the integration tier; on a grant-holding host they run in `tcc-integration` on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1, `O-13`) | real AX traversal, real capture cap, real payload layout |
-| Fixture integrity | `scripts/fixtures-verify.sh`, run by the docs/security step (`RT07`) | every fixture hashes to the manifest and the pin |
+| Unit and functional observation tests (`ax01`–`ax19`, `schema` rows incl. `sch26`–`sch28`, `uds34`–`uds36`, `res04`, `res05`) | `test` job, `macos-15`, default `cargo nextest run` | bounds, depth boundary, renderer bytes, store, lease, alias/catalog, envelopes, subscriptions — TCC-independent, run against the `cu-core` seam, `test-platform` fake, injected clock and committed fixtures |
+| Real-AX golden-host conformance (`ax01`, `ax12`, `ax19` real-AX checks) and the 4,000-node scaling case on real AX | run on the granted golden host (user-ratified macOS 27.3 arm64; signed harness under System & App Protection Override; `AXIsProcessTrusted() == true`) and recorded in `docs/spikes/17-observation-plane.md`; **not** a GitHub CI job. `tcc-integration` remains a planned lane, not in `ci.yml` (`CI-AND-RELEASE.md` §2.1, `O-13`; filter fixed at RE4) | real AX traversal, real capture cap, real payload layout |
+| Fixture integrity | `scripts/fixtures-verify.sh`, run locally and in the epic-exit assertions (§7.2); not called by `ci.yml`'s docs job | every fixture hashes to the manifest and the pin |
 | No-skip invariant | the existing gate; asserted again in §7.2 | no `#[ignore]`, no default-profile filter (`CI-AND-RELEASE.md` §1 invariant 6) |
 
 Rules that bind:
@@ -546,8 +552,9 @@ Rules that bind:
 - No trigger-level `paths:`/`paths-ignore:` may be added (`CI-AND-RELEASE.md` §1 invariant 3).
 - No step-level `if:` on a gate step; a skipped heavy job is red (§4.3).
 - A TCC-dependent test is never `#[ignore]`d and never silently excluded; the exact `tcc-integration`
-  filter is fixed at `RE4` with the suite (`O-13`). Until it exists, a test that needs the grant fails
-  red on the host that has none — it does not skip.
+  filter is fixed at `RE4` with the suite (`O-13`), and that lane is not in `ci.yml` today. The RE2
+  default-gate tests are TCC-independent (seam/fake/fixtures); the real-AX run is the additional
+  golden-host verification recorded in `docs/spikes/17-observation-plane.md`.
 - `tcc-integration` is not a required context and is not a `needs:` of `gate`; it is release-blocking
   and needs no workflow edit from this epic.
 
@@ -560,7 +567,7 @@ line + branch gate, `RS-14` tests-first, `RS-15` test placement, `RS-16` no skip
 | Rule | This epic's obligation |
 |---|---|
 | Formatting / lints | `cargo fmt --check`; `cargo clippy --all-targets --locked -- -D warnings`; `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked` |
-| Unsafe | `cu-core` and `cu-service`: `#![forbid(unsafe_code)]`. `cu-macos`: `unsafe` only in the AX FFI boundary, each block with a `// SAFETY:` note and the named FFI justification (`PROJECTPLAN.md` §5.6); never in `cu-core::observe`, never in a signature. |
+| Unsafe | `cu-core` and `cu-service`: `#![forbid(unsafe_code)]`. `cu-macos`: `unsafe` only in the AX FFI boundary, each block with a `// SAFETY:` note and the named FFI justification (`PROJECTPLAN.md` §5.6); never in `cu-core::observation`, never in a signature. |
 | Panics | No `unwrap`, `expect`, `panic!`, `todo!` or `unreachable!` in library code; recoverable failures return typed errors. A malformed input, an unknown tool and an expired lease are all typed, never a panic. |
 | Error types | `cu-core::error` per the taxonomy in `DESIGN.md` §7.1; tool failures carry `error_code` + `error`; permission failures carry the recovery record; `ok`/`verified`/`effect` keep the nil-vs-false rule (`DESIGN.md` §7.2). |
 | Async boundary | There is **no async runtime** (`DESIGN.md` §3.4, §10): threads, channels and a plain cancellation flag. `RS-17` does not apply. A platform callback resolves a channel; it never runs engine code on its own thread. |
@@ -595,7 +602,7 @@ RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
     --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 # 6-8: supply chain + MSRV
@@ -677,7 +684,7 @@ All must exit 0.
 and schemas every subsequent handler depends on and `RT18`+`RT19` feed the renderer, the store and the paging
 tests; `RT17A` is the one deliberate exception — it lands after `RT27`, once the observation store and
 lease it subscribes to exist. Parallel writing is allowed only across disjoint units, and never on
-`cu-core` while two tasks both edit `cu-core::observe`.
+`cu-core` while two tasks both edit `cu-core::observation`.
 
 **Owner split.** `.rs` → `tdd-rust-writer`; `.swift` → `tdd-swift-writer`, only if the §12 `OPEN`
 assigns the display check to `RT28`; `.sh` and `fixtures/` capture scripts (if `RT28` needs one) →
@@ -735,8 +742,12 @@ the gate proof is `ax01`–`ax19`.
 
 ## 11 Exit criteria
 
-Status 2026-12-11: **Not started** — no `RE2` task has a merged PR; every row below is an obligation
-(`PARITY.md` §Gate summary: the target has no tests at this revision).
+Status 2026-12-14: **IN PROGRESS** — all 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed in the
+working tree on `topic/re2-observation-plane` (746 tests green, 30 fixtures verified, coverage
+re-validated at ≥90% line and ≥90% branch after fixes); the PR is pending, so the epic is not DONE
+until the PR is opened, `Gate success` is green on the PR head, and the human merges. The exit
+criteria below are the obligations; their evidence is collected in the PR body and
+`docs/spikes/17-observation-plane.md`.
 
 The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` §3, Phase 2 Exit):
 
@@ -807,6 +818,42 @@ The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` 
   fallback: leave each row `unverified` with its named fixture (`tools/list-windows-extra-args.json`,
   `tools/alias-acceptance.json`, `tools/schema-descriptions.json`) and list it in the PR body; `RT99`
   re-authors residuals. Never flip one on a guess, and never delete the row.
+
+### Recorded dispositions
+
+- **(a) Layout — resolved.** `PARITY.md` `target_impl` cells win; `DESIGN.md` §3.2 is amended to the
+  implemented layout (`cu-core/src/tools/`, `cu-core/src/observation/`,
+  `cu-macos/src/ax/{mod,attrs,read,chromium}.rs`, `cu-service/src/handlers/`); the owned-units table
+  above uses `cu-core::observation`; both sides reconciled in the same PR.
+- **(b) Swift tree-display — resolved: not an RE2 deliverable.** No Swift display binding is added,
+  consistent with sheet §11 item 5 and `docs/ui/UI-DATA-MAP.md` §1 (the shell is an `admin`-only
+  client that never parses an observation); the Phase 2 Exit shell sentence is deferred to the UI
+  contract / RE11; `tdd-swift-writer` is not engaged.
+- **(c) Depth — resolved: 63.** `RD-5`, `docs/spikes/10-ax-depth.md` and `ax/depth-bound.json` agree
+  (`B-7` resolved); no depth change.
+- **(d) Approval token — resolved: no approval code in RE2.** `RT27` implements the guard and adapter
+  only; `Q14` stays open with the token required by default.
+- **(e) U-12/U-13/U-14 — resolved: stay `unverified` → `RT99`.** Named fixtures
+  (`tools/list-windows-extra-args.json`, `tools/alias-acceptance.json`,
+  `tools/schema-descriptions.json`) stay with their closure task RE10 `RT99`; never flipped on a guess
+  and never deleted.
+- **(`R-1`) Renderer golden fixtures — captured.**
+  `fixtures/kimicu-0.7.10/ax/render-app-state.json` and
+  `fixtures/kimicu-0.7.10/ax/render-node-page.json` provide the byte-goldens for `ax07`–`ax09`.
+- **(`U-25`) Image-mode publish — unresolved behind `feature_disabled`.** The runtime
+  prior-snapshot usability probe (`ax/image-mode-publish.json`) could not be executed; the contract
+  is proven statically at the verified value and never guessed; `U-25` remains a recorded open item
+  for closure on the granted golden host.
+- **(`CI-1`) Swift line-budget fix — deferred with exact fix.** The
+  `find apps/AntonCU -name '*.swift'` line-budget command counts gitignored `.build/`; the exact fix
+  is `find apps/AntonCU -name '*.swift' -not -path '*/.build/*'` in `.github/workflows/ci.yml:128`
+  and `docs/CI-AND-RELEASE.md` §4.1/§9. RE2 adds no Swift and the scope guard forbids workflow edits;
+  the fix lands in a follow-up PR with an RD note in `ARCHITECTURE.md` §1.1.
+- **CI / golden host — recorded.** Default `Gate success` runs the TCC-independent observation tests
+  over the `cu-core` seam, `test-platform` fake, injected clock and committed fixtures; the real-AX
+  golden-host conformance (user-ratified host, signed harness, System & App Protection Override
+  grant, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, not in
+  GitHub CI; `tcc-integration` remains a planned lane, not in `ci.yml` (`O-13`).
 
 ### Risks
 

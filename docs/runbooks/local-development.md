@@ -1,9 +1,10 @@
 # Local development — Anton-CU
 
-**Status:** Target (RE1). The Cargo workspace, `Package.swift`, and the gate scripts do not exist yet
-(verified 2026-12-11: no `Cargo.toml`, no `.github/`, no `packaging/`, no `scripts/check-docs.sh`).
-This runbook is the contract the RE1 walking skeleton must satisfy; the commands match
-`docs/CI-AND-RELEASE.md` §4 and §9 exactly.
+**Status:** Current (RE1 merged to `main` via PR #14; RE2 in progress in the working tree on
+`topic/re2-observation-plane`). The Cargo workspace (`crates/cu-core`, `crates/cu-macos`,
+`crates/cu-service`), the Swift package (`apps/AntonCU/Package.swift`), `.github/workflows/ci.yml`,
+`scripts/check-docs.sh`, `scripts/gen-ui-registry.mjs` and `scripts/fixtures-verify.sh` exist. The
+commands match `docs/CI-AND-RELEASE.md` §4 and §9 exactly.
 
 **Decides:** RD-1 (crate graph: `crates/cu-core`, `crates/cu-macos`, `crates/cu-service`,
 `apps/AntonCU`), RD-2 (one UDS control plane), RD-11 (identifiers, `ANTON_CU_` env prefix). Test design
@@ -55,7 +56,7 @@ supported development target for this product; the binaries, the app, and the ga
 ## 1. First setup
 
 ```sh
-# 1. Toolchains. Stable is pinned by rust-toolchain.toml once RE1 lands.
+# 1. Toolchains. Stable is pinned by rust-toolchain.toml (1.100.0).
 rustup toolchain install 1.100.0
 rustup target add aarch64-apple-darwin --toolchain 1.100.0
 
@@ -81,9 +82,9 @@ Machine-readable backing — the pins this file assumes (change them here and in
 | Tool | Pin | Where |
 |---|---|---|
 | Rust stable | `1.100.0`, edition 2024 | `rust-toolchain.toml`, `[workspace.package] edition` |
-| Rust nightly | dated, ≥ `nightly-2026-12-01`, with `llvm-tools-preview` | `NIGHTLY` in CI; local gate |
-| MSRV | `[workspace.package] rust-version` (edition-2024 floor 1.85) | root `Cargo.toml` |
-| `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny`, `cargo-machete`, `cargo-hack` | exact versions, pinned at RE1 | CI workflow |
+| Rust nightly | `nightly-2026-12-01` (exact), with `llvm-tools-preview` | `RUSTUP_TOOLCHAIN="nightly-2026-12-01"` hardcoded in the `ci.yml` coverage step; local gate |
+| MSRV | `1.85` (`[workspace.package] rust-version`, edition-2024 floor) | root `Cargo.toml` |
+| `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny`, `cargo-machete`, `cargo-hack` | exact versions pinned in `ci.yml` (0.9.152, 0.9.2, 0.22.0, 0.10.1, 0.6.46) | CI workflow |
 | Xcode / Swift | exact Xcode on `macos-15` | CI workflow (`DEVELOPER_DIR`) |
 | `swiftformat`, `swiftlint` | exact versions | CI workflow |
 | Node | exact version | CI workflow |
@@ -181,8 +182,8 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 - The full local gate green on the final commit (not an earlier one).
 - A version bump only as its own PR, when you are preparing a release — never inside a feature change.
 - `docs/` and `docs/ui-control-registry.json` regenerated when UI routes or ids change.
-- `.gitignore` updated in the same PR that first creates `target/`, `dist/`, or any new build output
-  (`target/` and `dist/` are not ignored today; RE1 adds them).
+- `.gitignore` updated in the same PR that first creates `target/`, `dist/`, or any new build
+  output (`target/` and `dist/` are ignored by `.gitignore`).
 
 ## 6. Banned, and why
 

@@ -1,0 +1,56 @@
+{
+  "kind": "static",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) nm/objdump re-disassembly; docs/re/notes/ax-live-attrs.md:221",
+  "observed": {
+    "live_ax_provider": {
+      "function": "AXTree.LiveAXProvider.attrs",
+      "symbol": "_$s6AXTree14LiveAXProviderV5attrsyAA9NodeAttrsVSo14AXUIElementRefaF",
+      "address": "0x100044e00",
+      "bulk_attrs_symbol": "_$s6AXTree14LiveAXProviderV9bulkAttrs33_973AB47A67F07A29E325397FDBCC052ALLySDySSyXlGSo14AXUIElementRefaFTf4nd_n",
+      "sets_axui_element_messaging_timeout": false,
+      "contains_0_2f_immediate": false,
+      "timeout_call_or_import_references": [],
+      "evidence": "no AXUIElementSetMessagingTimeout call/import reference and no 0x3e4ccccd (0.2f) immediate in attrs or bulkAttrs"
+    },
+    "system_reader_contrast": {
+      "function": "MacCapture.SystemAXReader.read",
+      "symbol": "_$s10MacCapture14SystemAXReaderV4read_10attributesAA12AXAttributesVSgAA9AXElementV_SaySSGtF",
+      "address": "0x1000f7630",
+      "sets_axui_element_messaging_timeout": true,
+      "timeout_seconds": 0.2,
+      "timeout_float32_hex": "0x3e4ccccd",
+      "instructions": [
+        {
+          "address": "0x1000f7678",
+          "instruction": "mov\tw8, #0xcccd             ; =52429"
+        },
+        {
+          "address": "0x1000f767c",
+          "instruction": "movk\tw8, #0x3e4c, lsl #16"
+        },
+        {
+          "address": "0x1000f7680",
+          "instruction": "fmov\ts0, w8"
+        },
+        {
+          "address": "0x1000f7684",
+          "instruction": "bl\t0x1005dbc24 <_write+0x1005dbc24>"
+        }
+      ],
+      "thunk_symbols": [
+        {
+          "address": "0x10009c028",
+          "symbol": "_$sSo30AXUIElementSetMessagingTimeoutySo7AXErrorVSo0A3Refa_SftFTO"
+        }
+      ],
+      "evidence": "mov w8,#0xcccd; movk w8,#0x3e4c,lsl16; fmov s0,w8; bl 0x1005dbc24 (AXUIElementSetMessagingTimeout) before reads"
+    },
+    "binary": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "arch": "arm64"
+    }
+  },
+  "decision": "The 0.7.10 source does NOT set the 0.2 s AX messaging timeout inside AXTree.LiveAXProvider.attrs (no call or 0.2f immediate); only MacCapture.SystemAXReader.read sets AXUIElementSetMessagingTimeout(element, 0.2f). The target AX read layer applies the contractual 0.2 s per-call timeout; the source asymmetry is recorded without inventing a source call.",
+  "asserts": "LiveAXProvider.attrs has no AXUIElementSetMessagingTimeout call or 0.2f immediate; SystemAXReader.read sets 0.2f (0x3e4ccccd) before reads"
+}

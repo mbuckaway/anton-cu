@@ -1,0 +1,285 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-14",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) disassembly + shipped catalog + read-only UDS probe",
+  "tool": "get_system_state",
+  "observed": {
+    "handler": {
+      "function": "ServiceIPC.ToolRouter.getSystemState",
+      "symbol": "_$s10ServiceIPC10ToolRouterC14getSystemStateyAA0fG6ResultV10Foundation4DataVF",
+      "address": "0x10043ab38"
+    },
+    "subscription_center": {
+      "read_symbol": "_$s10ServiceIPC29SystemStateSubscriptionCenterC4read5owner7context2idAA0cD8SnapshotV10Foundation4UUIDV_SSALtKF",
+      "read_address": "0x100336cac",
+      "failure_mapping_symbol": "_$s10ServiceIPC10ToolRouterC19subscriptionFailure33_E409732BBFE41F9AE464674E6CBC7BF5LLyAA17SystemStateResultVs5Error_pF",
+      "failure_mapping_address": "0x10043a834",
+      "handler_read_calls": [
+        {
+          "address": "0x10043b008",
+          "instruction": "bl\t0x100336cac <_$s10ServiceIPC29SystemStateSubscriptionCenterC4read5owner7context2idAA0cD8SnapshotV10Foundation4UUIDV_SSALtKF>"
+        }
+      ],
+      "snapshot_calls": [
+        {
+          "address": "0x100336e6c",
+          "instruction": "bl\t0x100294168 <_$s10ServiceIPC23LiveSystemStateObserverC8snapshotAA0dE8SnapshotVyF>"
+        }
+      ],
+      "args_field": "subscription_id",
+      "semantics": "read looks up the token by owner UUID, verifies context/owner, reads the target observer's current snapshot (latest only) and has no event-history field"
+    },
+    "result_keys": [
+      "error",
+      "error_code",
+      "ok",
+      "state",
+      "subscription_id"
+    ],
+    "state_snapshot_keys": [
+      "focus",
+      "frontmost",
+      "latest_reason",
+      "observed_at",
+      "revision"
+    ],
+    "frontmost_keys": [
+      "bundle_id",
+      "name",
+      "pid"
+    ],
+    "focus_keys": [
+      "app_is_frontmost",
+      "ax_available",
+      "focused_element_role",
+      "focused_element_subrole",
+      "focused_window_role",
+      "focused_window_title",
+      "menu_open",
+      "panel_visible",
+      "process_alive",
+      "registration_issues",
+      "window_count"
+    ],
+    "error_strings": [
+      {
+        "name": "invalid_system_state_subscription_arguments",
+        "kind": "message",
+        "text": "invalid system state subscription arguments",
+        "byte_length": 43,
+        "file_offset": "0x625800",
+        "address": "0x100625800"
+      },
+      {
+        "name": "no_target_app_for_system_state_subscription",
+        "kind": "message",
+        "text": "no target app for system state subscription",
+        "byte_length": 43,
+        "file_offset": "0x625830",
+        "address": "0x100625830"
+      },
+      {
+        "name": "target_not_found",
+        "kind": "error_code",
+        "text": "target_not_found",
+        "byte_length": 16,
+        "file_offset": "0x625860",
+        "address": "0x100625860"
+      },
+      {
+        "name": "system_state_observer_is_unavailable",
+        "kind": "message",
+        "text": "system state observer is unavailable",
+        "byte_length": 36,
+        "file_offset": "0x625880",
+        "address": "0x100625880"
+      },
+      {
+        "name": "observer_unavailable",
+        "kind": "error_code",
+        "text": "observer_unavailable",
+        "byte_length": 20,
+        "file_offset": "0x6258b0",
+        "address": "0x1006258b0"
+      },
+      {
+        "name": "system_state_subscription_capacity_reached",
+        "kind": "message",
+        "text": "system state subscription capacity reached; unsubscribe unused targets",
+        "byte_length": 70,
+        "file_offset": "0x6258d0",
+        "address": "0x1006258d0"
+      },
+      {
+        "name": "subscription_capacity",
+        "kind": "error_code",
+        "text": "subscription_capacity",
+        "byte_length": 21,
+        "file_offset": "0x625920",
+        "address": "0x100625920"
+      },
+      {
+        "name": "system_state_subscription_was_not_found_for_this_client",
+        "kind": "message",
+        "text": "system state subscription was not found for this client",
+        "byte_length": 55,
+        "file_offset": "0x625940",
+        "address": "0x100625940"
+      },
+      {
+        "name": "subscription_not_found",
+        "kind": "error_code",
+        "text": "subscription_not_found",
+        "byte_length": 22,
+        "file_offset": "0x625980",
+        "address": "0x100625980"
+      },
+      {
+        "name": "get_system_state_requires_a_valid_subscription_id",
+        "kind": "message",
+        "text": "get_system_state requires a valid subscription_id",
+        "byte_length": 49,
+        "file_offset": "0x6259a0",
+        "address": "0x1006259a0"
+      },
+      {
+        "name": "unsubscribe_system_state_requires_a_valid_subscription_id",
+        "kind": "message",
+        "text": "unsubscribe_system_state requires a valid subscription_id",
+        "byte_length": 57,
+        "file_offset": "0x6259e0",
+        "address": "0x1006259e0"
+      },
+      {
+        "name": "invalid_arguments",
+        "kind": "error_code",
+        "text": "invalid_arguments",
+        "byte_length": 17,
+        "file_offset": "0x60d250",
+        "address": "0x10060d250"
+      }
+    ],
+    "static_error_mapping": [
+      {
+        "trigger": "decode failure",
+        "message": "invalid system state subscription arguments",
+        "error_code": "invalid_arguments"
+      },
+      {
+        "trigger": "resolvePid returns nil",
+        "message": "no target app for system state subscription",
+        "error_code": "target_not_found"
+      },
+      {
+        "trigger": "subscription center unavailable",
+        "message": "system state observer is unavailable",
+        "error_code": "observer_unavailable"
+      },
+      {
+        "trigger": "subscription capacity reached",
+        "message": "system state subscription capacity reached; unsubscribe unused targets",
+        "error_code": "subscription_capacity"
+      },
+      {
+        "trigger": "foreign/missing subscription_id",
+        "message": "system state subscription was not found for this client",
+        "error_code": "subscription_not_found"
+      },
+      {
+        "trigger": "get_system_state decode failure",
+        "message": "get_system_state requires a valid subscription_id",
+        "error_code": "invalid_arguments"
+      },
+      {
+        "trigger": "unsubscribe_system_state decode failure",
+        "message": "unsubscribe_system_state requires a valid subscription_id",
+        "error_code": "invalid_arguments"
+      }
+    ],
+    "handler_error_string_sites": {
+      "decode_failure_message": [
+        {
+          "address": "0x10043addc",
+          "instruction": "add\tx8, x8, #0x9a0"
+        }
+      ]
+    },
+    "notifications": {
+      "static_contract": "tool description: notifications retain only the newest reason and revision, never screen contents or text values",
+      "snapshot_keys": [
+        "focus",
+        "frontmost",
+        "latest_reason",
+        "observed_at",
+        "revision"
+      ],
+      "frontmost_keys": [
+        "bundle_id",
+        "name",
+        "pid"
+      ],
+      "focus_keys": [
+        "app_is_frontmost",
+        "ax_available",
+        "focused_element_role",
+        "focused_element_subrole",
+        "focused_window_role",
+        "focused_window_title",
+        "menu_open",
+        "panel_visible",
+        "process_alive",
+        "registration_issues",
+        "window_count"
+      ],
+      "contains_history_array": false,
+      "contains_screen_contents_field": false,
+      "contains_text_value_field": false,
+      "latest_reason_is_single_optional": true,
+      "runtime_observation": "unobserved (feature_disabled refusal reached before handler)"
+    },
+    "tool_schema_sha256": "4fe69cf87eae267a968847cab7165d8ad47e7e0a2dc37067e0cd94474bc9ebf7"
+  },
+  "runtime_probe": {
+    "socket": "~/Library/Application Support/KimiCU/runtime.sock",
+    "token_source": "~/Library/Application Support/KimiCU/runtime.token",
+    "token_handling": "read into memory and sent only in the hello frame; never printed or persisted",
+    "hello_ok": true,
+    "runtime_version": "0.7.10",
+    "methods_include_system_state_tools": true,
+    "blocked_by": "feature_disabled",
+    "handler_reached": false,
+    "reason": "the live service refuses tool invocations before the handler while Computer app access is off",
+    "calls": {
+      "get_system_state": {
+        "ok": false,
+        "error_code": "feature_disabled",
+        "error": "Computer app access is off. Enable it in the Kimi Computer Use menu to continue.",
+        "reply_keys": [
+          "attachments",
+          "error",
+          "error_code",
+          "id",
+          "ok",
+          "request_id",
+          "session_id",
+          "value"
+        ],
+        "value_keys": [
+          "ax_ms",
+          "capture_ms",
+          "error",
+          "error_code",
+          "ok",
+          "permission_ms",
+          "queue_ms",
+          "stage"
+        ]
+      }
+    }
+  },
+  "unresolved": [
+    "runtime latest-snapshot reply and foreign subscription_id refusal were not reachable through the live handler (feature_disabled); static key/error evidence is recorded above"
+  ],
+  "decision": "Ship the captured get_system_state schema; static 0.7.10 disassembly proves the latest-snapshot read path and error vocabulary, while runtime shape remains unresolved behind feature_disabled.",
+  "asserts": "get_system_state error strings, result/snapshot keys and latest-snapshot read path recorded; runtime probe blocked by feature_disabled"
+}

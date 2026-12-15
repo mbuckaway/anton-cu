@@ -39,7 +39,7 @@ touch (`PROJECTPLAN.md` §1 fixed vocabulary, §3 Phase 0/Phase 1, §2.2 `RE1` d
 | `cu-service` | the `anton-cu` binary, the `service` verb, bind/chmod/accept, the start line, and the `list_apps` handler at the engine edge | `cu-service/src/{main,server}.rs`, `cu-service/src/handlers/list_apps.rs` |
 | `cu-macos::apps` | process and window resolution for `list_apps`: workspace scan, running set, dedupe, sort, pid 0 for a not-running app | `cu-macos/src/apps.rs` |
 | `apps/AntonCU` | `Package.swift`, `MenuBarExtra` status item, `NSPanel` shell, `UDSClient` actor, the status card, the smoke test | `apps/AntonCU` (the Swift package; the internal file layout is the package's own) |
-| Evidence | `docs/spikes/00-README.md` plus records 10–17, `fixtures/kimicu-0.7.10/**`, `fixtures/kimicu-0.7.10/manifest.json`, `scripts/fixtures-verify.sh` | — (`RT01`–`RT08`) |
+| Evidence | `docs/spikes/00-README.md` plus records 10–16 and 18, `fixtures/kimicu-0.7.10/**`, `fixtures/kimicu-0.7.10/manifest.json`, `scripts/fixtures-verify.sh` | — (`RT01`–`RT08`) |
 
 `DESIGN.md` §3.1 puts "UDS framing, the accept/server loop" in `cu-service` while `PARITY.md`
 `target_impl` puts `FrameCodec`, `read_available`, `write_with_eagain` and the envelope in
@@ -122,9 +122,9 @@ item is reported as `BLOCKING:` (§12), never worked around.
    source, a patched test, a bumped dependency or a monkeypatch.
 4. **`docs/spikes/` numbering is understood**: records `00`–`07` already exist (`docs/spikes/00-README.md`;
    probes 01–07 are the host/toolchain de-risk set, not the RT01–RT08 evidence probes). This epic adds
-   records **10–17**, one per probe (`PROJECTPLAN.md` §3 Phase 0 Exit). The plan names `10-ax-depth.md`,
+   records **10–16 and 18**, one per probe (`PROJECTPLAN.md` §3 Phase 0 Exit). The plan names `10-ax-depth.md`,
    `12-recording-privacy.md` and `14-uds-probe.md`; the other five take a descriptive slug with their
-   fixed number (`11`, `13`, `15`, `16`, `17`).
+   fixed number (`11`, `13`, `15`, `16`, `18`).
 
 **Phase 1 entry — before `RT09` starts.**
 
@@ -241,14 +241,14 @@ and secure-input payload handling into
 3. Write the three fixtures, then the manifest entries; `scripts/fixtures-verify.sh` (Green).
 4. If a sub-probe fails, record it as observed (a failed sub-probe would open `BLOCKING B-8`); the
    fixtures captured 2026-12-14 resolve B-8 under RD-17 (never delete or edit a failed probe).
-5. Name the dependent tasks in the spike: `RT79`, `RT80`, `RT101`.
+5. Name the dependent tasks in the spike: `RT79`, `RT80` (RE10 `RT102` audits).
 
 **Acceptance.**
 
 1. Each fixture records the observed raw values and the bounded evidence.
 2. The captured fixtures resolve B-8 under RD-17; a future failed sub-probe would open `BLOCKING B-8`
    and is recorded as-is.
-3. `docs/spikes/12-recording-privacy.md` names `RT79`/`RT80`/`RT101` as dependents.
+3. `docs/spikes/12-recording-privacy.md` names `RT79`/`RT80` as dependents.
 4. Fixtures contain synthetic data only — no user input, window titles or keystrokes.
 5. `scripts/fixtures-verify.sh` passes for every fixture that landed.
 
@@ -385,7 +385,7 @@ The script takes an optional fixture root (`scripts/fixtures-verify.sh [root]`, 
 
 **Build.** Pin the recovered MCP observation-state tracker (`U-11`/`B-1`, RD-18) and the `debug_tap`
 availability fact (`U-34`/`B-5`, RD-19/D-22) into fixtures and a decision record:
-`docs/spikes/17-control-surfaces.md`.
+`docs/spikes/18-control-surfaces.md`.
 
 **Dev-steps.**
 
@@ -761,7 +761,7 @@ epic's exit — a row is not flipped by a green test alone (`PARITY.md` §Captur
 |---|---|---|---|
 | `RT01` | `RFR-7` | `ax02` / `U-20` — `ax/depth-bound.json` | `unverified`; fixture committed, row flips at `RT28` (RE2) |
 | `RT02` | `RFR-7` | `ax12` / `U-22` — `ax/snapshot-payload-layout.json` | `unverified`; fixture committed, row flips at `RT28` (RE2) |
-| `RT03` | `RFR-10` | `rec07`, `rec09`, `rec10` / `U-39`, `U-41`, `U-42`; `B-8` | `unverified`; fixtures committed 2026-12-14 (B-8 resolved by RD-17); `rec07` flips at `RT79`, `rec09`/`rec10` at `RT80`/`RT101` (RE8) |
+| `RT03` | `RFR-10` | `rec07`, `rec09`, `rec10` / `U-39`, `U-41`, `U-42`; `B-8` | `unverified`; fixtures committed 2026-12-14 (B-8 resolved by RD-17); `rec07` flips at `RT79`, `rec09`/`rec10` at `RT80` (RE8) |
 | `RT04` | `RFR-12` | `up04` / `U-48` — `update/state-schemas.json` | `unverified`; fixture committed, row flips at `RT93` (RE9) |
 | `RT05` | `RFR-1` | `uds05`, `uds06`, `uds10`, `uds11`, `uds16`, `uds20`, `uds23`, `uds25` / `U-01`–`U-06`, `U-08`, `U-09` | `uds05` and `uds10` are `match` (U-01/U-03 retired by their capture tests); remaining rows `unverified`, fixtures committed, rows flip in `RT49`, `RT51`, `RT52`, `RT56` or the `RT57`/`RT99` suites |
 | `RT06` | `RFR-11` | — (host evidence for `DESIGN.md` §8.3) | no row |
@@ -1002,8 +1002,8 @@ jq -e '(.tools | length) == 21' artifacts/kimicu-uds-protocol.json
 jq -e '(.reply.methods | length) == 21 and (.tools_list.count == 21)' \
   fixtures/kimicu-0.7.10/uds/hello-0.7.10.json
 
-# Every probe record exists (00-07 already land; 10-17 are this epic's).
-ls docs/spikes/00-README.md docs/spikes/0[1-7]-*.md docs/spikes/1[0-7]-*.md
+# Every probe record exists (00-07 already land; 10-16 and 18 are this epic's).
+ls docs/spikes/00-README.md docs/spikes/0[1-7]-*.md docs/spikes/1[0-6]-*.md docs/spikes/18-*.md
 
 # Offline verifier: clean pass, tampered fail, empty fail.
 ./scripts/fixtures-verify.sh

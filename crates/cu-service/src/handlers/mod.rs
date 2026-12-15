@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! Engine-edge tool handlers and the control-panel pseudo-tool dispatch.
+
+pub mod activate_window;
+pub mod get_app_state;
+pub mod get_window;
+pub mod get_window_state;
+pub mod launch_app;
+pub mod list_apps;
+pub mod list_windows;
+pub mod system_state;
+
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use cu_core::clock::Clock;
+use cu_core::observation::snapshot::store::ObservedSnapshotStore;
+use cu_core::platform::{ObservationProvider, Permissions, ProcessAndWindows};
+use cu_core::tools::activate_window::WindowBindings;
+use cu_core::tools::control_panel;
+use cu_core::tools::system_state::{
+    Registry as SystemStateRegistry, SubscriptionOwner, get_reply, unsubscribe_reply,
+};
+use serde_json::{Map, Value, json};
+
+/// The platform capabilities that the handlers may use.
+pub trait HandlerPlatform: ProcessAndWindows {
+    /// Return the accessibility observation provider, when wired.
+    fn observation(&self) -> Option<&dyn ObservationProvider> {
+        None
+    }
+
+    /// Return the permission probe, when wired.
+    fn permissions(&self) -> Option<&dyn Permissions> {
+        None
+    }
+
+    /// Return the monotonic clock, when wired.
+    fn clock(&self) -> Option<&dyn Clock> {
+        None
+    }
+}
+
+impl HandlerPlatform for cu_macos::apps::MacApps {
+    fn observation(&self) -> Option<&dyn ObservationProvider> {
+        Some(self)
+    }
+
+    fn permissions(&self) -> Option<&dyn Permissions> {
+        Some(self)
+    }
+
+    fn clock(&self) -> Option<&dyn Clock> {
+        Some(self)
+    }
+}
+
+#[cfg(test)]
+impl HandlerPlatform for cu_core::platform::MockProcessAndWindows {}
+
+#[cfg(test)]
+impl HandlerPlatform for cu_core::test_platform::TestPlatform {
+    fn observation(&self) -> Option<&dyn ObservationProvider> {
+        Some(self)
+    }
+
+    fn permissions(&self) -> Option<&dyn Permissions> {
+        Some(self)
+    }
+
+    fn clock(&self) -> Option<&dyn Clock> {
+        Some(self)
+    }
+}
+
+/// Process-wide system-state subscription registry shared by connections.
+#[derive(Debug, Clone, Default)]
+pub struct SharedSystemStateRegistry {
+    inner: Arc<Mutex<SystemStateRegistry>>,
+}
+
+impl SharedSystemStateRegistry {
+    /// Create an empty shared registry.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Create a shared registry with explicit capacities for tests.
+    #[cfg(test)]
+    #[must_use]
+    pub fn with_capacities(max_subscriptions: usize, max_subscribers: usize) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(SystemStateRegistry::with_capacities(
+                max_subscriptions,
+                max_subscribers,
+            ))),
+        }
+    }
+
+    /// Lock the registry.
+    ///
+    /// # Panics
+    ///
+    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
+    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+    pub fn lock(&self) -> MutexGuard<'_, SystemStateRegistry> {
+        self.inner.lock().expect("a poisoned lock is a bug")
+    }
+
+    /// Return true when another thread holds the registry lock.
+    #[cfg(test)]
+    #[must_use]
+    pub fn is_locked(&self) -> bool {
+        matches!(
+            self.inner.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        )
+    }
+}
+
+/// Per-connection memory-only observation and activation state.
+#[derive(Debug, Default)]
+pub struct EngineState {
+    /// The observed snapshot store.
+    pub snapshots: ObservedSnapshotStore,
+    /// The pid-keyed activation window bindings.
+    pub bindings: WindowBindings,
+    /// The shared system-state subscription registry.
+    pub system_state: SharedSystemStateRegistry,
+}
+
+impl EngineState {
+    /// Create per-connection state that shares `system_state` with other connections.
+    #[must_use]
+    pub fn with_system_state(system_state: SharedSystemStateRegistry) -> Self {
+        Self {
+            snapshots: ObservedSnapshotStore::default(),
+            bindings: WindowBindings::default(),
+            system_state,
+        }
+    }
+}
+
+/// Return the single reply for one of the two `control_panel.*` pseudo-tools.
+///
+/// The name is compared as raw bytes before any JSON parse. Any other tool
+/// returns `None`.
+#[must_use]
+pub fn pseudo_tool_reply(tool: &[u8]) -> Option<&'static [u8]> {
+    if control_panel::is_open(tool) || control_panel::is_open_bu(tool) {
+        Some(control_panel::OK_REPLY)
+    } else {
+        None
+    }
+}
+
+/// Dispatch one engine-edge tool name to its handler with connection state.
+///
+/// Pseudo-tools are checked before the argument object is read.
+#[cfg(test)]
+#[must_use]
+pub fn dispatch<P: HandlerPlatform>(
+    tool: &str,
+    arguments: &Map<String, Value>,
+    platform: &P,
+    state: &mut EngineState,
+) -> Option<Value> {
+    dispatch_for_owner(
+        tool,
+        arguments,
+        platform,
+        state,
+        &SubscriptionOwner::default(),
+    )
+}
+
+/// Dispatch one engine-edge tool name with an explicit subscription owner.
+///
+/// Pseudo-tools are checked before the argument object is read.
+#[must_use]
+pub fn dispatch_for_owner<P: HandlerPlatform>(
+    tool: &str,
+    arguments: &Map<String, Value>,
+    platform: &P,
+    state: &mut EngineState,
+    owner: &SubscriptionOwner,
+) -> Option<Value> {
+    if pseudo_tool_reply(tool.as_bytes()).is_some() {
+        return Some(json!({"ok": true}));
+    }
+    match tool {
+        "list_apps" => Some(list_apps::handle(platform, arguments)),
+        "list_windows" => Some(list_windows::handle(platform, arguments)),
+        "get_window" => Some(get_window::handle(platform, arguments)),
+        "get_app_state" => Some(get_app_state::handle(
+            platform,
+            arguments,
+            &mut state.snapshots,
+        )),
+        "get_window_state" => Some(get_window_state::handle(
+            platform,
+            arguments,
+            &mut state.snapshots,
+        )),
+        "launch_app" => Some(launch_app::handle(platform, arguments)),
+        "activate_window" => Some(activate_window::handle(
+            platform,
+            arguments,
+            &mut state.bindings,
+        )),
+        "subscribe_system_state" => {
+            let prepared = match system_state::prepare(platform, arguments) {
+                Ok(prepared) => prepared,
+                Err(value) => return Some(value),
+            };
+            let mut registry = state.system_state.lock();
+            Some(system_state::subscribe(
+                &prepared,
+                owner,
+                platform,
+                &mut registry,
+            ))
+        }
+        "get_system_state" => {
+            let registry = state.system_state.lock();
+            Some(get_reply(&registry, owner, arguments))
+        }
+        "unsubscribe_system_state" => {
+            let mut registry = state.system_state.lock();
+            Some(unsubscribe_reply(&mut registry, owner, arguments))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests;

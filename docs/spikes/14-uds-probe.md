@@ -3,7 +3,7 @@
 **Probe:** RT05 — read-only UDS dynamic probe against the pinned KimiCU 0.7.10 build.
 **Status:** PASS for the probe set; partial on U-02/U-05/U-06/U-08/U-09; U-01 and U-03 are resolved
 by their 2026-12-13 fixtures and capture tests (`uds05`/`uds10` `match`); U-11 is resolved by RD-18
-and its 2026-12-14 fixture, recorded in `17-control-surfaces.md`, with the target test in RE5 `RT55`.
+and its 2026-12-14 fixture, recorded in `18-control-surfaces.md`, with the target test in RE5 `RT55`.
 **Run:** 2026-12-13 on the capture host (`15-golden-host.md`).
 **Evidence kind:** runtime probes (unmodified 0.7.10 service) plus static 0.7.6 re-disassembly;
 requests and replies are pinned in `fixtures/kimicu-0.7.10/uds/`.

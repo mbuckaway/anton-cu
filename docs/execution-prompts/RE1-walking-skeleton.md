@@ -184,7 +184,7 @@ builds.
    `docs/spikes/12-recording-privacy.md`.
    *Acceptance:* raw observed values and bounded evidence per fixture (fixtures captured
    2026-12-14; B-8 resolved by RD-17); a future failed sub-probe would open `BLOCKING B-8` and be
-   recorded as-is; the record names `RT79`/`RT80`/`RT101`; synthetic data only; the verifier passes
+   recorded as-is; the record names `RT79`/`RT80`; synthetic data only; the verifier passes
    for what landed.
    *Writer:* `shell-code-writer`.
 5. **`RT04` — state-schema probe** (`RFR-12`; `U-48`, `D-20`, `D-21`). Pin
@@ -220,7 +220,7 @@ builds.
    *Writer:* `shell-code-writer`.
 8. **`RT08` — control-surface de-risk probe** (`RFR-4`; `U-11`/`B-1` resolved by RD-18, `U-34`/`B-5`
    resolved by RD-19/D-22). Pin the MCP observation-state bound/eviction and the `debug_tap`
-   availability fact into fixtures and a decision record `docs/spikes/17-control-surfaces.md`.
+   availability fact into fixtures and a decision record `docs/spikes/18-control-surfaces.md`.
    *Acceptance:* `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json` and
    `fixtures/kimicu-0.7.10/input/debug-tap-availability.json` are committed and hashed (captured
    2026-12-14); the recovered tracker is 128 entries keyed by Surface with oldest-revision eviction

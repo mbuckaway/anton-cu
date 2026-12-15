@@ -3,8 +3,8 @@
 **Status:** PASS — B-8 resolved (RD-17). The disposition encoding, the 13-rule English-script redactor table (one CJK source rule excluded) and
 the secure-input no-text rule were recovered from the pinned 0.7.10 binary on 2026-12-14 and are
 committed in `fixtures/kimicu-0.7.10/recording/`; the target implements the recovered rules.
-**Probe:** `RT03`; the recovered rules are pinned by RE8 `RT79`/`RT80`/`RT101` and the rows
-`rec07`/`rec09`/`rec10`.
+**Probe:** `RT03`; the recovered rules are pinned by RE8 `RT79`/`RT80`, audited by RE10 `RT102`,
+and the rows `rec07`/`rec09`/`rec10`.
 **Evidence kind:** static re-disassembly of the pinned 0.7.10 binary
 (sha256 `30185f52…7398`) plus the shipped prompt guidance. Synthetic data only.
 **Recorded:** 2026-12-14.
@@ -65,22 +65,25 @@ fixtures-verify: OK (18 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3
   `kCGSSessionSecureInputPID` and the event field is `RecordedEvent.secureInput: Bool?`.
 - The shipped rule: a `text_input` with `secureInput: true` carries no text because it was typed
   into a password field. The target event is emitted with `secureInput: true` and no text payload;
-  RE8 `RT101` pins it.
+  RE8 `RT80` pins it.
 
 ## Decision
 
 RD-17 adopts the recovered rules verbatim: the `[class:2][payload:6]` disposition encoding over
 the recovered constants, the ordered 13-rule English-script redactor table with its replacement tokens and
 validators, and the secure-input no-text rule. The fixtures are committed synthetic-and-static
-evidence; the target tests for `rec07`/`rec09`/`rec10` remain RE8 `RT79`/`RT80`/`RT101` until
+evidence; the target tests for `rec07`/`rec09`/`rec10` remain RE8 `RT79`/`RT80` until
 those tests land, so the rows stay `unverified` but B-8 is closed and no guess is required.
 
 ## What depends on it
 
 - `RT79` (RE8) — recording filter: implement the recovered disposition encoding; `rec07_disposition_order`
   pins it against the committed fixture.
-- `RT80` (RE8) — redaction and secure input: implement the 13 English-script rules and the no-text rule;
-  `rec09_redactor_rules` and `rec10_secure_input_payload` pin them.
-- `RT101` (RE10) — parity audit; checks the privacy fixtures are present and cited.
+- `RT80` (RE8) — redaction and secure input: implement the 13 English-script rules and their
+  replacement tokens, and the no-text rule for `secureInput:true`; `rec09_redactor_rules` and
+  `rec10_secure_input_payload` pin them against the committed fixtures (`docs/PARITY.md` U-41/U-42
+  map both `rec09` and `rec10` to `RT80`).
+- `RT102` (RE10) — recording parity audit: re-runs `U-37`…`U-42`, including the redactor and
+  secure-input rules (`rec09`/`rec10`).
 - `RE8` — entry requires the three fixtures committed and verified (they are); the rows flip only
   when their RE8 gate tests are green.

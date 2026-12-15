@@ -10,7 +10,7 @@
 
 > **Review corrections**
 > - The original had two transports and one handler. The port keeps one handler and one transport (RD-2).
-> - "Port" here means behaviour and contract, not source: no application source exists in this workspace (`docs/source-inventory.md:718`).
+> - "Port" here means behaviour and contract, not source: the original application's source is not in this workspace (`docs/source-inventory.md:718`); the target sources (`crates/` and `apps/AntonCU/`) now exist.
 > - The source has no oracle and no test suite (`docs/source-inventory.md:652`). Parity rows are authored from committed contracts, never discovered from a golden transcript.
 > - Recordings use a new state root; nothing is imported from the original application.
 
@@ -19,7 +19,7 @@
 **Purpose**
 
 - Give an agent a reliable observe, act and verify loop on macOS through one local control plane.
-- Keep the capability in one engine, the presentation in one thin shell, and the platform behind six traits.
+- Keep the capability in one engine, the presentation in one thin shell, and the platform behind six core traits plus the `ObservationProvider` observation seam.
 - Make every boundary explicit: wire names, limits, error codes, permissions and storage.
 - Make the port testable without an oracle by turning every observed fact into a fixture and every divergence into a recorded decision.
 
@@ -76,13 +76,13 @@ Proven, low-risk cores first; each step leaves a runnable service.
 | `hello`, `invoke`, `cancel`, `finish_cell` | `docs/source-inventory.md:60-67` | Ported | `cu-core::uds` (`conn`, `handshake`, `invoke`, `cancel`, `menu`), `cu-core::session` | Gate order preserved; admin tier added beside it (RD-4A) |
 | XPC Mach services and XPC peer validation | `docs/source-inventory.md:443-446` | Dropped | — | Replaced by the UDS peer gate (RD-2); parity rows `fixed` |
 | Shared service-handler entry | `docs/source-inventory.md:147-149` | Ported | `cu-service::dispatcher` | One entry behind UDS only |
-| 21-tool engine and dispatch table | `docs/source-inventory.md:165-192` | Ported | `cu-service::handlers`, `cu-core::catalog` | Tag order frozen; catalog order is metadata only |
-| Alias map and tool schemas | `docs/source-inventory.md:221-239` | Ported | `cu-core::alias` | Names verbatim; snake_case wire (RD-5A) |
+| 21-tool engine and dispatch table | `docs/source-inventory.md:165-192` | Ported | `cu-service::handlers`, `cu-core::tools` (`registry`, `alias`, `control_panel`, `<tool>`) | Tag order frozen; catalog order is metadata only |
+| Alias map and tool schemas | `docs/source-inventory.md:221-239` | Ported | `cu-core::tools::alias` | Names verbatim; snake_case wire (RD-5A) |
 | Admission gate and maintenance queue | `docs/source-inventory.md:92-96` | Ported | `cu-core::admission` | Bounded lock waits preserved |
 | Deadline, cancellation, interruption records | `docs/source-inventory.md:102-106` | Ported | `cu-core::pending` | First-wins completion latch |
 | Pending registry and menu-owner tokens | `docs/source-inventory.md:112-116,503-507` | Ported | `cu-core::pending`, `cu-core::menuowners` | Opaque 72-char token preserved |
-| Snapshot store, page lease, pinning, burst context | `docs/source-inventory.md:122-141` | Ported | `cu-core::observe` | Depth 63 (RD-5; Q1) |
-| AX capture and text rendering | `docs/source-inventory.md:283-309` | Ported | `cu-macos::ax`, `cu-core::observe::render` | Multi-attribute reads, 0.2 s timeout, bounds |
+| Snapshot store, page lease, pinning, burst context | `docs/source-inventory.md:122-141` | Ported | `cu-core::observation` (`snapshot`, `page`, `binding`) | Depth 63 (RD-5; Q1) |
+| AX capture and text rendering | `docs/source-inventory.md:283-309` | Ported | `cu-macos::ax`, `cu-core::observation::render` | Multi-attribute reads, 0.2 s timeout, bounds |
 | Chromium/Electron flags and priming | `docs/source-inventory.md:315-317` | Ported | `cu-macos::apps` | Flags are load-bearing for routing |
 | ScreenCaptureKit capture, JPEG, masks | `docs/source-inventory.md:336-359` | Ported | `cu-macos::capture` | Auth dialog masks preserved |
 | Input substrate: `CGEventPostToPid`, SkyLight | `docs/source-inventory.md:372-376` | Ported | `cu-macos::input`, `cu-macos::skylight` | No global post, no cursor warp (RD-6) |
@@ -135,7 +135,7 @@ apps/AntonCU  --ANTON-CU-UDS-1-->  cu-service
 Rules:
 
 - `cu-core` has no platform dependency and no network dependency.
-- `cu-macos` depends on `cu-core`; it implements traits and returns core types.
+- `cu-macos` depends on `cu-core`; it implements the six core traits and the `ObservationProvider` seam and returns core types.
 - `cu-service` depends on both; it is the only crate that composes platform and core.
 - The frame codec and the per-connection state machine live in `cu-core::uds` (`frame`, `conn`, `handshake`, `invoke`, `cancel`, `deadline`, `pending`, `response`), written against `Read` + `Write` so the same state machine runs over a socket, a duplex pipe or an in-memory buffer in tests; the accept loop, socket bind, the 15 s watchdog and the admin tier stay in `cu-service` (`server`, `watchdog`, `admin`); wire types and their snake_case mapping live in `cu-core` (`protocol`, `wire`); the peer audit token and SecCode policy live in `cu-macos::codesign`. There is no `cu-macos::uds::peer`; the platform crate never frames or routes a message.
 - The Swift app depends on neither; it speaks the wire only.
@@ -143,20 +143,29 @@ Rules:
 
 ### 3.2 Target layout
 
+Amended in RE2 to the implemented module layout. Where an earlier revision of this sketch differed
+from a `PARITY.md` `target_impl` cell (`catalog.rs`/`dispatch.rs` vs `tools/`, `observe/` and
+`bounds.rs` vs `observation/`, `cu-macos/src/ax.rs` vs `ax/`), the `PARITY.md` cell wins and this
+section follows it; there are never two paths for one symbol.
+
 ```
 crates/cu-core/src/
   protocol.rs      envelope, hello, invoke, result wire types
   wire.rs          serde types, snake_case mapping, fixtures
   uds/             frame, conn (generic over Read + Write), handshake, token,
-                   invoke, cancel, deadline, pending, response, menu, diagnostics
-  dispatch.rs      tool dispatch and tag order
-  bounds.rs        capture and traversal bounds
-  catalog.rs       21 tools, tag order, schemas, alias map
+                   json, response (invoke/cancel/deadline/menu/diagnostics in RE5)
+  tools/           mod, registry (21 tools, tag order, dispatch, unknown-tool
+                   sentinel 0x15), alias (alias map, generic keys), control_panel
+                   (pseudo-tools), system_state, <tool>.rs (one module per tool)
+  observation/     mod, bounds (capture and traversal bounds), truncation, render,
+                   snapshot/{mod,store} (store and pinning), page (lease/paging),
+                   binding (refusal before input)
+  platform.rs      six core platform traits + ObservationProvider seam
+  test_platform.rs test-platform fake implementing the seam
   session.rs       session id, observation context, connection state
   pending.rs       pending requests, deadlines, completion latch
   menuowners.rs    opaque menu-owner tokens
   admission.rs     recursive gate, job queue, maintenance drain
-  observe/         snapshot, page lease, pin, binding, render, bounds
   input/           channels, effect and verification types, editor-write ladder
   record/          normaliser, filter, redactor, projector, JSONL types
   agentconfig/     agent paths, journal, ownership classification, adapters
@@ -166,7 +175,9 @@ crates/cu-core/src/
   paths.rs         state path trait
 
 crates/cu-macos/src/
-  ax.rs            AX reads, multi-attribute copy, 0.2 s timeout, traversal
+  ax/              mod (TraversalBudget, MAX_DEPTH), attrs (multi-attribute copy),
+                   read (system reader, 0.2 s timeout), chromium (classification,
+                   priming)
   capture.rs       ScreenCaptureKit, JPEG, crop, masks
   input.rs         CGEventPostToPid delivery, verification helpers
   skylight.rs      dlopen/dlsym bundle, availability checks
@@ -186,7 +197,7 @@ crates/cu-service/src/
   watchdog.rs      15 s fd and path check, rebind with backoff
   dispatcher.rs    validate, admit, deadline, cancel, reply
                    (the connection state machine lives in cu-core::uds)
-  handlers/        one module per tool
+  handlers/        mod + one module per tool (thin wire adapters over cu-core)
   admin.rs         status, permissions, desktop access, recording, update
   recording.rs     coordinator, session lock, stores
   update.rs        check, verify, stage, journal
@@ -199,9 +210,9 @@ crates/cu-service/src/
 |---|---|
 | `RuntimeSocketServer` and connection lifecycle (`docs/source-inventory.md:30-54`) | `cu-service::server`, `conn`, `watchdog` |
 | `RuntimeInvokeRequest` and response envelope (`docs/source-inventory.md:268`) | `cu-core::protocol`, `wire` |
-| 21-tag dispatch table (`docs/source-inventory.md:165-185`) | `cu-core::catalog`, `cu-service::handlers` |
+| 21-tag dispatch table (`docs/source-inventory.md:165-185`) | `cu-core::tools` (`registry`), `cu-service::handlers` |
 | `ToolExecutionGate` (`docs/source-inventory.md:92-96`) | `cu-core::admission` |
-| `ObservedSnapshotStore`, `PageLease` (`docs/source-inventory.md:122-132`) | `cu-core::observe` |
+| `ObservedSnapshotStore`, `PageLease` (`docs/source-inventory.md:122-132`) | `cu-core::observation` (`snapshot`, `page`) |
 | `AXTree`, `TraversalBudget` (`docs/source-inventory.md:283-298`) | `cu-macos::ax` |
 | `Screenshot.Screenshot.capture` (`docs/source-inventory.md:336-348`) | `cu-macos::capture` |
 | `BackgroundInput`, SkyLight wrappers (`docs/source-inventory.md:372-376`) | `cu-macos::input`, `skylight` |
@@ -234,7 +245,7 @@ The boundary rule: a platform callback never runs engine code on its own thread.
 | Flag | Default | Purpose | Release rule |
 |---|---|---|---|
 | `dev-allow-unsigned` | off | Permit unsigned same-user peers for development tests | Compiled out of release; also requires `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` (Q4) |
-| `debug-tap` | off | Enable the `debug_tap` tool | Release-disabled unless `ANTON_CU_ENABLE_DEBUG_TAP=1` |
+| `debug-tap` | off | Enable the `debug_tap` tool | Release-disabled behind the `debug-tap` Cargo feature with no environment override (RD-19, D-22); RE10 `RT97` implements it |
 | `test-platform` | off | Fake platform traits for functional tests | Test builds only |
 
 There are no default features. The release profile forbids `dev-allow-unsigned`; the gate asserts the binary does not contain the override string. Swift has no feature flags beyond `DEBUG` for mock data.
@@ -252,7 +263,7 @@ Seven source-inventory passes were collapsed into one design. This section recor
 | Two transports, one handler (`docs/source-inventory.md:191-192`) | XPC and UDS converged on `ServiceHandler` | One UDS plane and one dispatcher (RD-2) |
 | 21 tags, two orderings (`docs/source-inventory.md:187-192`; the three 0.7.10 system-state tools extend both) | Only tag order is load-bearing | Freeze tag order in the catalog; catalog order is display metadata |
 | Wire keys are snake_case while interfaces are camelCase (`docs/source-inventory.md:661`) | No coding-key strategy recovered | Freeze snake_case on the wire (RD-5A; Q2) |
-| Capture bounds 4000 / 63 / 2 MiB / 5 s (`docs/source-inventory.md:284-288`) | Bounds are the contract | Bounds live in `cu-core::observe`, not in a handler |
+| Capture bounds 4000 / 63 / 2 MiB / 5 s (`docs/source-inventory.md:284-288`) | Bounds are the contract | Bounds live in `cu-core::observation::bounds`, not in a handler |
 | Input is pid-scoped (`docs/source-inventory.md:372`) | No global post, no cursor warp | Input trait exposes only pid-scoped delivery (RD-6) |
 | Page lease 60 s; snapshots have no TTL (`docs/source-inventory.md:127`) | Two different lifetimes | Model them separately; never collapse to one TTL |
 | Consent enforced only in a front-end (`docs/source-inventory.md:711`) | Service accepts a start without consent | Service requires an admin consent assertion (Q8) |

@@ -129,7 +129,7 @@ the service-handler entry shared with XPC and MCP.
 | Page failure strings | `(local: docs/re/notes/snapshot-read-page.md:194-205)` | `readPage` | Six byte-exact strings: stale/foreign binding, `AX pages expired after 60 seconds; start a new AX page`, other-window, `ax_filter differs…`, `offset exceeds the saved node_count`, other-app-selector. |
 | Publish / invalidate | `(local: docs/re/notes/snapshot-lookup.md:209-211)`; `(local: docs/re/notes/snapshot-entry.md:153-159)` | `publish` `0x100289e8c`; `invalidate` `0x10028a0a4` | `publish` mints a UUID snapshot id, sets `capturedAt`, clears the page lease, clears the needs-observation flag; `invalidate` removes the entry and clears a matching action target. |
 | Binding error | `(local: docs/re/notes/snapshot-lookup.md:176-179,257-260)` | `bindingError(pid:snapshotID:)` `0x10028a2b4` | 120-byte `"snapshot_id is stale or belongs to another observation context — call get_app_state with AX text before using an index"`. |
-| Capture bounds | `artifacts/kimicu-uds-protocol.json:67-73`; `docs/KIMICU-HOW-IT-WORKS.md:159-162` | `ObservedSnapshotStore` / AX capture | `snapshotTTLSeconds:60`, `axMaxNodes:4000`, `axMaxDepth:64` (artifact) vs depth 63 (binary note — see Gaps), `axMaxAttributeTextBytes:2097152`; binding `snapshot_id + index + screenshot_id (+ window_id)`. |
+| Capture bounds | `artifacts/kimicu-uds-protocol.json:67-73`; `docs/KIMICU-HOW-IT-WORKS.md:159-162` | `ObservedSnapshotStore` / AX capture | `snapshotTTLSeconds:60`, `axMaxNodes:4000`, `axMaxDepth:64` (artifact; stale 0.7.6 capture — 0.7.10 binary confirms depth 63, `docs/PARITY.md` `ax02`, `docs/spikes/10-ax-depth.md`), `axMaxAttributeTextBytes:2097152`; binding `snapshot_id + index + screenshot_id (+ window_id)`. |
 
 ### Burst context
 
@@ -152,8 +152,16 @@ the service-handler entry shared with XPC and MCP.
 
 ## Tool engine
 
-Dispatch, the 18 tools, argument aliasing, and the result contract. Observation/input details are in
+Dispatch, the 21 tools, argument aliasing, and the result contract. Observation/input details are in
 their own sections; this section owns names, schemas, result shapes, and routing.
+
+**Historical note (0.7.6 artifact provenance; 0.7.10 re-pin 2026-12-14).** The tables below were
+recovered from the 0.7.6 binary and its pinned artifacts, which describe the historical 18-tool
+surface (tags `0x00…0x11`). The 0.7.10 oracle adds the three system-state subscription tools
+(`subscribe_system_state`, `get_system_state`, `unsubscribe_system_state`) for 21 tools total; see
+`docs/PARITY.md` and `artifacts/tool-schemas.json`. The pinned artifacts keep their historical
+0.7.6 metadata (18 tools; `axMaxDepth: 64`) byte-identically; they are not edited, and this note
+records the stale fields for doc readers.
 
 ### Dispatch
 

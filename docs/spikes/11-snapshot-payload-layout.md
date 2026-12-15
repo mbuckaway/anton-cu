@@ -3,7 +3,7 @@
 **Status:** PASS — `nodes` is at +0x50 in the 0.7.10 `AxSnapshot`; the +0xa0 reading is the page lease
 on a different object.
 **Probe:** settle the `AxSnapshot`/`Entry` offset conflict before paging and binding are specified
-(`RT02`; `ax12`, `U-22`, `B-7`).
+(`RT02`; `ax12`, `U-22`, `B-7`; RE2 `RT28` gate test `ax::ax12_snapshot_payload_layout`).
 **Evidence kind:** read-only re-disassembly of the pinned 0.7.10 binary
 (sha256 `30185f52…7398`), cross-checked against the historical 0.7.6 notes.
 **Recorded:** 2026-12-14.
@@ -32,13 +32,14 @@ Fixture: `fixtures/kimicu-0.7.10/ax/snapshot-payload-layout.json` (manifest row 
 ## Decision
 
 The target adopts `nodes` at **+0x50** and the page lease at **+0xa0** on the state object. `B-7` is
-resolved by this fixture together with `docs/spikes/10-ax-depth.md`. `U-22` cites this fixture; the
-`ax12` row stays `unverified` until `RT28` authors `ax::ax12_snapshot_payload_layout`.
+resolved by this fixture together with `docs/spikes/10-ax-depth.md`. `U-22` cites this fixture;
+`ax12` is `match` (fixture confirms `nodes` at +0x50), and the RE2 `RT28` gate test
+`ax::ax12_snapshot_payload_layout` landed in the default gate.
 
 ## What depends on it
 
-- `RT17` (RE1) — freezes the observation schemas; paging fields follow this layout.
+- `RT17` (RE2) — freezes the observation schemas; paging fields follow this layout.
 - `RT28` (RE2) — authors `ax12`, the paging/binding fixtures and the lease-expiry cases. `U-22`
-  closes there.
+  closed there with the green `ax12` gate test.
 - `RT21` (RE2) — snapshot store and pinning; `publish` clears the page lease.
 - `RE6` shell preview — renders paged nodes from this shape.
