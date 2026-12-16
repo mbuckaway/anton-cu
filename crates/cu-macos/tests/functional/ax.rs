@@ -302,7 +302,7 @@ fn ax10_chromium_flags() {
     assert_eq!(plain_events.borrow().clone(), vec!["classify", "capture"]);
     assert!(image.ok);
     assert_eq!(image.snapshot_id, None);
-    assert_eq!(image.tree_text, None);
+    assert_eq!(image.tree_text, "");
     assert!(!image.is_electron);
     assert_eq!(image_events.borrow().len(), 0);
 }
@@ -417,7 +417,7 @@ fn ax18_image_mode_publish() -> Result<(), Box<dyn std::error::Error>> {
     // Assert
     assert!(result.ok);
     assert_eq!(result.snapshot_id, None);
-    assert_eq!(result.tree_text, None);
+    assert_eq!(result.tree_text, "");
     assert_eq!(store.entry(42), None);
     assert_eq!(store.page_lease(), None);
     assert!(fixture.contains("publish/store step is skipped"));

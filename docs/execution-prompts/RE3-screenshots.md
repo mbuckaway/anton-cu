@@ -168,8 +168,9 @@ files it owns.
    (`D-19`) and `byte_length` is the decoded length; the top-level dict is the five source keys plus
    `sha256`; per-window ids are `screenshot:<window_id>` (fallback index) and dedupe against the
    top-level id; over 8 MiB goes through the single shared cap (`response_too_large`, then close if
-   still oversize); an empty `attachments` array (never null) is returned when no image is present;
-   no image is persisted or logged.
+   still oversize; the 300-byte 0.7.10 `response_too_large` text is U-02's, not re-implemented
+   here); an empty `attachments` array (never null) is returned when no image is present; no image
+   is persisted or logged.
 5. **RT33 — Wire screenshots into observation** (`RFR-8`). Owns
    `crates/cu-core/src/tools/{get_app_state,get_window_state}.rs` (attachment wiring only).
    **Acceptance:** an end-to-end `get_app_state` (`mode: "full"`) returns `tree_text` and
@@ -390,10 +391,10 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]   # the scan saw a non-empty source set
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh
@@ -430,7 +431,7 @@ jq -e '[.fixtures[].path] | (index("screenshots/jpeg-encode.json") != null)
        and (index("screenshots/lease-pool.json") != null)' \
   fixtures/kimicu-0.7.10/manifest.json
 
-# 7.6 One response cap only; the response_too_large text is U-02's, not this epic's.
+# 7.6 One response cap only; the 300-byte 0.7.10 response_too_large text is U-02's, not this epic's.
 # Non-test sources only: tests/ dirs and *_test.rs/test_*.rs are excluded.
 test "$(grep -RIl --include='*.rs' --exclude-dir=tests --exclude='*_test.rs' --exclude='test_*.rs' 'response_too_large' crates/ | wc -l | tr -d ' ')" -eq 1
 ```

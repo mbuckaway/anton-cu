@@ -1,0 +1,777 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! Unit tests for the safe FFI decision wrappers (TCC-free, injected callbacks).
+
+use cu_core::platform::{PlatformError, WindowBounds};
+
+use crate::ax::attrs::{AttributeMap, RawValue};
+
+use super::{
+    AxElement, CgField, FfiError, RawAxWindow, RawCgWindowInfo, accessibility_trusted,
+    acquire_monitor, acquire_monitor_with, activate_no_raise, activate_no_raise_with,
+    copy_action_names_raw, copy_action_names_with, copy_application_windows,
+    copy_attribute_elements, copy_attribute_raw, copy_attribute_with, copy_attributes_raw,
+    copy_attributes_with, copy_children, copy_children_with, copy_on_screen_windows,
+    create_application, create_application_with, decode_cf_value, element_pid, element_window_id,
+    elements_equal, get_pid_with, is_ax_value, number_description, prime_chromium_ax,
+    prime_chromium_ax_with, raw_cg_window, read_bulk_attributes_raw, read_cg_bounds,
+    readback_capture, readback_with, screen_recording_granted, set_messaging_timeout,
+    set_messaging_timeout_with, window_id_with,
+};
+
+fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
+    let mut map = AttributeMap::new();
+    for (name, value) in entries {
+        map.insert(*name, value.clone());
+    }
+    map
+}
+
+#[test]
+fn test_ffi_create_application_null_handle_returns_invalid_handle() {
+    // Act
+    let result = create_application_with::<u32>(42, |_| None);
+
+    // Assert
+    assert_eq!(result, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_create_application_returns_the_created_handle() {
+    // Act
+    let result = create_application_with(42, |pid| (pid == 42).then_some(7_u32));
+
+    // Assert
+    assert_eq!(result, Ok(7));
+}
+
+#[test]
+fn test_ffi_set_messaging_timeout_rejects_null_handle_without_callback() {
+    // Arrange
+    let called = std::cell::Cell::new(false);
+
+    // Act
+    let result = set_messaging_timeout_with(None::<&u32>, 0.2, |_, _| {
+        called.set(true);
+        0
+    });
+
+    // Assert
+    assert_eq!(result, Err(FfiError::InvalidHandle));
+    assert!(!called.get());
+}
+
+#[test]
+fn test_ffi_set_messaging_timeout_maps_nonzero_status_to_ax_error() {
+    // Arrange
+    let handle = 7_u32;
+
+    // Act
+    let result = set_messaging_timeout_with(Some(&handle), 0.2, |_, seconds| {
+        assert_eq!(seconds.to_bits(), 0x3e4c_cccd);
+        -25201
+    });
+
+    // Assert
+    assert_eq!(result, Err(FfiError::AxError(-25201)));
+}
+
+#[test]
+fn test_ffi_set_messaging_timeout_returns_ok_on_zero() {
+    // Arrange
+    let handle = 7_u32;
+
+    // Act
+    let result = set_messaging_timeout_with(Some(&handle), 0.2, |_, _| 0);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
+fn test_ffi_copy_attribute_rejects_null_handle() {
+    // Act
+    let result = copy_attribute_with(None::<&u32>, "AXTitle", |_, _| (0, None));
+
+    // Assert
+    assert_eq!(result, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_copy_attribute_maps_status_error_and_none() {
+    // Arrange
+    let handle = 7_u32;
+
+    // Act
+    let failed = copy_attribute_with(Some(&handle), "AXTitle", |_, _| (-25204, None));
+    let missing = copy_attribute_with(Some(&handle), "AXTitle", |_, _| (0, None));
+    let present = copy_attribute_with(Some(&handle), "AXTitle", |_, _| {
+        (0, Some(RawValue::String("Main".to_owned())))
+    });
+
+    // Assert
+    assert_eq!(
+        (failed, missing, present),
+        (
+            Err(FfiError::AxError(-25204)),
+            Ok(None),
+            Ok(Some(RawValue::String("Main".to_owned()))),
+        )
+    );
+}
+
+#[test]
+fn test_ffi_copy_attributes_rejects_null_handle() {
+    // Arrange
+    let names = vec!["AXRole".to_owned()];
+
+    // Act
+    let result = copy_attributes_with(None::<&u32>, &names, |_, _| (0, None));
+
+    // Assert
+    assert_eq!(result, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_copy_attributes_maps_error_missing_and_values() {
+    // Arrange
+    let handle = 7_u32;
+    let names = vec!["AXRole".to_owned(), "AXTitle".to_owned()];
+
+    // Act
+    let failed = copy_attributes_with(Some(&handle), &names, |_, _| (-25205, None));
+    let missing = copy_attributes_with(Some(&handle), &names, |_, _| (0, None));
+    let values = copy_attributes_with(Some(&handle), &names, |_, _| {
+        (
+            0,
+            Some(vec![
+                RawValue::String("AXButton".to_owned()),
+                RawValue::String("Save".to_owned()),
+            ]),
+        )
+    });
+
+    // Assert
+    assert_eq!(
+        (failed, missing, values),
+        (
+            Err(FfiError::AxError(-25205)),
+            Err(FfiError::MissingAttribute),
+            Ok(vec![
+                RawValue::String("AXButton".to_owned()),
+                RawValue::String("Save".to_owned()),
+            ]),
+        )
+    );
+}
+
+#[test]
+fn test_ffi_copy_action_names_maps_error_and_none_to_empty() {
+    // Arrange
+    let handle = 7_u32;
+
+    // Act
+    let failed = copy_action_names_with(Some(&handle), |_| (-25205, None));
+    let none = copy_action_names_with(Some(&handle), |_| (0, None));
+    let names = copy_action_names_with(Some(&handle), |_| (0, Some(vec!["AXPress".to_owned()])));
+
+    // Assert
+    assert_eq!(
+        (failed, none, names),
+        (
+            Err(FfiError::AxError(-25205)),
+            Ok(Vec::new()),
+            Ok(vec!["AXPress".to_owned()]),
+        )
+    );
+}
+
+#[test]
+fn test_ffi_copy_children_rejects_null_handle() {
+    // Act
+    let result = copy_children_with::<u32>(None, |_| (0, None));
+
+    // Assert
+    assert_eq!(result, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_copy_children_maps_error_and_none_to_empty() {
+    // Arrange
+    let handle = 7_u32;
+
+    // Act
+    let failed = copy_children_with(Some(&handle), |_| (-25205, None));
+    let none = copy_children_with(Some(&handle), |_| (0, None));
+    let children = copy_children_with(Some(&handle), |_| (0, Some(vec![3_u32, 4])));
+
+    // Assert
+    assert_eq!(
+        (failed, none, children),
+        (
+            Err(FfiError::AxError(-25205)),
+            Ok(Vec::new()),
+            Ok(vec![3, 4]),
+        )
+    );
+}
+
+#[test]
+fn test_ffi_window_id_maps_error_zero_and_value() {
+    // Arrange
+    let handle = 7_u32;
+
+    // Act
+    let failed = window_id_with(Some(&handle), |_| (-25205, 0));
+    let zero = window_id_with(Some(&handle), |_| (0, 0));
+    let found = window_id_with(Some(&handle), |_| (0, 99));
+    let null = window_id_with(None::<&u32>, |_| (0, 99));
+
+    // Assert
+    assert_eq!(
+        (failed, zero, found, null),
+        (
+            Err(FfiError::AxError(-25205)),
+            Err(FfiError::MissingAttribute),
+            Ok(99),
+            Err(FfiError::InvalidHandle),
+        )
+    );
+}
+
+#[test]
+fn test_ffi_get_pid_maps_error_and_value() {
+    // Arrange
+    let handle = 7_u32;
+
+    // Act
+    let failed = get_pid_with(Some(&handle), |_| (-25205, 0));
+    let found = get_pid_with(Some(&handle), |_| (0, 42));
+    let null = get_pid_with(None::<&u32>, |_| (0, 42));
+
+    // Assert
+    assert_eq!(
+        (failed, found, null),
+        (
+            Err(FfiError::AxError(-25205)),
+            Ok(42),
+            Err(FfiError::InvalidHandle),
+        )
+    );
+}
+
+#[test]
+fn test_ffi_prime_chromium_ax_sets_both_attributes_in_order() {
+    // Arrange
+    let set = std::cell::RefCell::new(Vec::new());
+
+    // Act
+    let result = prime_chromium_ax_with(
+        42,
+        |_| Ok(7_u32),
+        |_, name, value| {
+            set.borrow_mut().push((name.to_owned(), value));
+            Ok(())
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        *set.borrow(),
+        vec![
+            ("AXManualAccessibility".to_owned(), true),
+            ("AXEnhancedUserInterface".to_owned(), true),
+        ]
+    );
+}
+
+#[test]
+fn test_ffi_prime_chromium_ax_stops_on_create_or_set_error() {
+    // Arrange
+    let set_calls = std::cell::Cell::new(0_usize);
+
+    // Act
+    let create_failed = prime_chromium_ax_with(
+        42,
+        |_| Err::<u32, FfiError>(FfiError::InvalidHandle),
+        |_: &u32, _, _| {
+            set_calls.set(set_calls.get() + 1);
+            Ok(())
+        },
+    );
+    let set_failed = prime_chromium_ax_with(
+        42,
+        |_| Ok(7_u32),
+        |_: &u32, _, _| {
+            set_calls.set(set_calls.get() + 1);
+            Err(FfiError::AxError(-25205))
+        },
+    );
+
+    // Assert
+    assert_eq!(
+        (create_failed, set_failed, set_calls.get()),
+        (
+            Err(FfiError::InvalidHandle),
+            Err(FfiError::AxError(-25205)),
+            1,
+        )
+    );
+}
+
+#[test]
+fn test_ffi_activate_no_raise_honors_window_id() {
+    // Arrange
+    let focused = std::cell::Cell::new(None::<u32>);
+    let windows = vec![10_u32, 20];
+
+    // Act
+    let result = activate_no_raise_with(
+        42,
+        Some(20),
+        |_| Ok(1_u32),
+        |_| Ok(windows.clone()),
+        |window| Ok(*window),
+        |_| Ok(()),
+        |window| {
+            focused.set(Some(*window));
+            Ok(())
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(focused.get(), Some(20));
+}
+
+#[test]
+fn test_ffi_activate_no_raise_without_window_id_skips_window_lookup() {
+    // Arrange
+    let windows_called = std::cell::Cell::new(false);
+
+    // Act
+    let result = activate_no_raise_with(
+        42,
+        None,
+        |_| Ok(1_u32),
+        |_| {
+            windows_called.set(true);
+            Ok(Vec::new())
+        },
+        |window| Ok(*window),
+        |_| Ok(()),
+        |_| Ok(()),
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert!(!windows_called.get());
+}
+
+#[test]
+fn test_ffi_activate_no_raise_maps_missing_window_and_create_error() {
+    // Arrange
+    let windows = vec![10_u32];
+
+    // Act
+    let missing = activate_no_raise_with(
+        42,
+        Some(20),
+        |_| Ok(1_u32),
+        |_| Ok(windows.clone()),
+        |window| Ok(*window),
+        |_| Ok(()),
+        |_| Ok(()),
+    );
+    let create_failed = activate_no_raise_with(
+        42,
+        None,
+        |_| Err(FfiError::InvalidHandle),
+        |_| Ok(Vec::new()),
+        |window| Ok(*window),
+        |_| Ok(()),
+        |_| Ok(()),
+    );
+
+    // Assert
+    assert_eq!(
+        (missing, create_failed),
+        (
+            Err(FfiError::MissingAttribute),
+            Err(FfiError::InvalidHandle)
+        )
+    );
+}
+
+#[test]
+fn test_ffi_acquire_monitor_maps_trust_and_creation() {
+    // Act
+    let untrusted = acquire_monitor_with(false, 42, |_| Ok(1_u32));
+    let unavailable =
+        acquire_monitor_with(true, 42, |_| Err::<u32, FfiError>(FfiError::InvalidHandle));
+    let ok = acquire_monitor_with(true, 42, |_| Ok(1_u32));
+
+    // Assert
+    assert_eq!(
+        (untrusted, unavailable, ok),
+        (
+            Err(PlatformError::Unavailable),
+            Err(PlatformError::Unavailable),
+            Ok(()),
+        )
+    );
+}
+
+#[test]
+fn test_ffi_readback_verifies_app_and_window_availability() {
+    // Arrange
+    let windows = vec![10_u32, 20];
+
+    // Act
+    let app_failed = readback_with(
+        42,
+        None,
+        |_| Err::<u32, FfiError>(FfiError::InvalidHandle),
+        |_| Ok(42),
+        |_| Ok(windows.clone()),
+        |window| Ok(*window),
+    );
+    let pid_failed = readback_with(
+        42,
+        None,
+        |_| Ok(1_u32),
+        |_| Err(FfiError::AxError(-25205)),
+        |_| Ok(windows.clone()),
+        |window| Ok(*window),
+    );
+    let pid_mismatch = readback_with(
+        42,
+        None,
+        |_| Ok(1_u32),
+        |_| Ok(7),
+        |_| Ok(windows.clone()),
+        |window| Ok(*window),
+    );
+    let no_window = readback_with(
+        42,
+        None,
+        |_| Ok(1_u32),
+        |_| Ok(42),
+        |_| Ok(Vec::new()),
+        |window| Ok(*window),
+    );
+    let windows_failed = readback_with(
+        42,
+        Some(10),
+        |_| Ok(1_u32),
+        |_| Ok(42),
+        |_| Err(FfiError::AxError(-25205)),
+        |window| Ok(*window),
+    );
+    let missing_window = readback_with(
+        42,
+        Some(99),
+        |_| Ok(1_u32),
+        |_| Ok(42),
+        |_| Ok(windows.clone()),
+        |window| Ok(*window),
+    );
+    let found = readback_with(
+        42,
+        Some(20),
+        |_| Ok(1_u32),
+        |_| Ok(42),
+        |_| Ok(windows.clone()),
+        |window| Ok(*window),
+    );
+
+    // Assert
+    assert_eq!(
+        (
+            app_failed,
+            pid_failed,
+            pid_mismatch,
+            no_window,
+            windows_failed,
+            missing_window,
+            found,
+        ),
+        (
+            Err(PlatformError::Unavailable),
+            Err(PlatformError::Unavailable),
+            Err(PlatformError::Unavailable),
+            Ok(()),
+            Err(PlatformError::Unavailable),
+            Err(PlatformError::Unavailable),
+            Ok(()),
+        )
+    );
+}
+
+#[test]
+fn test_ffi_raw_cg_window_extracts_required_and_optional_fields() {
+    // Arrange
+    let bounds = WindowBounds {
+        x: 1.0,
+        y: 2.0,
+        width: 300.0,
+        height: 200.0,
+    };
+    let fields = |key: &str| match key {
+        "kCGWindowNumber" => Some(CgField::Int(99)),
+        "kCGWindowOwnerPID" => Some(CgField::Int(42)),
+        "kCGWindowLayer" => Some(CgField::Int(0)),
+        "kCGWindowBounds" => Some(CgField::Bounds(bounds)),
+        "kCGWindowName" => Some(CgField::String("Main".to_owned())),
+        _ => None,
+    };
+
+    // Act
+    let window = raw_cg_window(fields);
+
+    // Assert
+    assert_eq!(
+        window,
+        RawCgWindowInfo {
+            window_number: Some(99),
+            owner_pid: Some(42),
+            layer: Some(0),
+            bounds: Some(bounds),
+            title: Some("Main".to_owned()),
+        }
+    );
+}
+
+#[test]
+fn test_ffi_raw_cg_window_keeps_missing_fields_as_none() {
+    // Arrange
+    let fields = |key: &str| match key {
+        "kCGWindowNumber" => Some(CgField::Float(1.5)),
+        "kCGWindowName" => Some(CgField::Int(7)),
+        _ => None,
+    };
+
+    // Act
+    let window = raw_cg_window(fields);
+
+    // Assert
+    assert_eq!(
+        window,
+        RawCgWindowInfo {
+            window_number: None,
+            owner_pid: None,
+            layer: None,
+            bounds: None,
+            title: None,
+        }
+    );
+}
+
+#[test]
+fn test_ffi_read_cg_bounds_accepts_int_and_float_and_rejects_missing() {
+    // Arrange
+    let complete = |key: &str| match key {
+        "X" => Some(CgField::Int(1)),
+        "Y" => Some(CgField::Float(2.5)),
+        "Width" => Some(CgField::Float(300.0)),
+        "Height" => Some(CgField::Int(200)),
+        _ => None,
+    };
+    let missing_height = |key: &str| match key {
+        "X" => Some(CgField::Int(1)),
+        "Y" => Some(CgField::Int(2)),
+        "Width" => Some(CgField::Int(3)),
+        _ => None,
+    };
+    let wrong_type = |key: &str| match key {
+        "X" => Some(CgField::String("1".to_owned())),
+        _ => Some(CgField::Int(1)),
+    };
+
+    // Act
+    let bounds = read_cg_bounds(complete);
+    let missing = read_cg_bounds(missing_height);
+    let wrong = read_cg_bounds(wrong_type);
+
+    // Assert
+    assert_eq!(
+        (bounds, missing, wrong),
+        (
+            Some(WindowBounds {
+                x: 1.0,
+                y: 2.5,
+                width: 300.0,
+                height: 200.0,
+            }),
+            None,
+            None,
+        )
+    );
+}
+
+#[test]
+fn test_ffi_raw_ax_window_maps_attributes_and_ignores_wrong_types() {
+    // Arrange
+    let map = attrs(&[
+        ("AXSubrole", RawValue::String("AXStandardWindow".to_owned())),
+        ("AXTitle", RawValue::String("Main".to_owned())),
+        ("AXPosition", RawValue::Point([1.0, 2.0])),
+        ("AXSize", RawValue::Size([300.0, 200.0])),
+    ]);
+    let partial = attrs(&[
+        ("AXSubrole", RawValue::Bool(true)),
+        ("AXTitle", RawValue::Url("file:///title".to_owned())),
+        ("AXPosition", RawValue::Size([1.0, 2.0])),
+        ("AXSize", RawValue::Point([3.0, 4.0])),
+    ]);
+
+    // Act
+    let full = RawAxWindow::from_attribute_map(&map, Some(7));
+    let partial_window = RawAxWindow::from_attribute_map(&partial, None);
+
+    // Assert
+    assert_eq!(
+        full,
+        RawAxWindow {
+            window_id: Some(7),
+            subrole: Some("AXStandardWindow".to_owned()),
+            title: Some("Main".to_owned()),
+            position: Some([1.0, 2.0]),
+            size: Some([300.0, 200.0]),
+        }
+    );
+    assert_eq!(
+        partial_window,
+        RawAxWindow {
+            window_id: None,
+            subrole: None,
+            title: Some("file:///title".to_owned()),
+            position: None,
+            size: None,
+        }
+    );
+}
+
+#[test]
+fn test_ffi_decode_cf_value_covers_core_types() {
+    use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFURL};
+
+    // Arrange
+    let text = CFString::from_str("hello");
+    let integer = CFNumber::new_i64(42);
+    let float = CFNumber::new_f64(2.5);
+    let url = CFURL::from_file_path("/tmp/anton-cu").expect("file path converts to a CFURL");
+    let expected_url = url.string().to_string();
+
+    // Act / Assert
+    assert_eq!(decode_cf_value(CFBoolean::new(true)), RawValue::Bool(true));
+    assert_eq!(
+        decode_cf_value(CFBoolean::new(false)),
+        RawValue::Bool(false)
+    );
+    assert_eq!(decode_cf_value(&text), RawValue::String("hello".to_owned()));
+    assert_eq!(decode_cf_value(&integer), RawValue::String("42".to_owned()));
+    assert_eq!(decode_cf_value(&float), RawValue::String("2.5".to_owned()));
+    assert_eq!(decode_cf_value(&url), RawValue::Url(expected_url));
+    let number = CFNumber::new_i64(7);
+    assert_eq!(number_description(&number), Some("7".to_owned()));
+    assert!(!is_ax_value(&text));
+}
+
+#[test]
+fn test_ffi_ax_element_is_send_and_sync() {
+    fn assert_send_sync<T: Send + Sync>() {}
+
+    assert_send_sync::<AxElement>();
+}
+
+#[test]
+fn test_ffi_real_bindings_tolerate_the_host() {
+    let pid = i32::try_from(std::process::id()).expect("process id fits in i32");
+    assert_eq!(accessibility_trusted(), accessibility_trusted());
+    assert_eq!(screen_recording_granted(), screen_recording_granted());
+
+    let app = create_application(pid).expect("application element for the current process");
+    match set_messaging_timeout(&app, 0.2) {
+        Ok(()) => {}
+        Err(error) => assert!(matches!(error, FfiError::AxError(_))),
+    }
+    let (role_status, role_value) = copy_attribute_raw(&app, "AXRole");
+    assert!(role_value.is_some() || role_status != 0);
+    let (missing_status, missing_value) = copy_attribute_raw(&app, "AXNotARealAttribute");
+    assert!(missing_value.is_none());
+    assert_ne!(missing_status, 0);
+
+    let names = vec!["AXRole".to_owned(), "AXTitle".to_owned()];
+    if let Some(values) = copy_attributes_raw(&app, &names) {
+        assert_eq!(values.len(), names.len());
+    }
+    if let Some(actions) = copy_action_names_raw(&app) {
+        assert!(actions.iter().all(|name| !name.is_empty()));
+    }
+    match copy_attribute_elements(&app, "AXWindows") {
+        Ok(_) => {}
+        Err(error) => assert!(matches!(
+            error,
+            FfiError::AxError(_) | FfiError::MissingAttribute
+        )),
+    }
+    match copy_attribute_elements(&app, "AXNotARealAttribute") {
+        Ok(elements) => assert!(elements.is_empty()),
+        Err(error) => assert!(matches!(
+            error,
+            FfiError::AxError(_) | FfiError::MissingAttribute
+        )),
+    }
+    match copy_children(&app) {
+        Ok(_) => {}
+        Err(error) => assert!(matches!(error, FfiError::AxError(_))),
+    }
+    match element_pid(&app) {
+        Ok(found_pid) => assert_eq!(found_pid, pid),
+        Err(error) => assert!(matches!(error, FfiError::AxError(_))),
+    }
+    match element_window_id(&app) {
+        Ok(window_id) => assert_ne!(window_id, 0),
+        Err(error) => assert!(matches!(
+            error,
+            FfiError::AxError(_) | FfiError::MissingAttribute
+        )),
+    }
+    assert!(elements_equal(&app, &app));
+    let first_bulk = read_bulk_attributes_raw(&app);
+    let second_bulk = read_bulk_attributes_raw(&app);
+    assert_eq!(first_bulk, second_bulk);
+    match prime_chromium_ax(pid) {
+        Ok(()) => {}
+        Err(error) => assert!(matches!(error, FfiError::AxError(_))),
+    }
+    match activate_no_raise(pid, None) {
+        Ok(()) => {}
+        Err(error) => assert!(matches!(error, FfiError::AxError(_))),
+    }
+    match acquire_monitor(pid) {
+        Ok(()) => {}
+        Err(error) => assert_eq!(error, PlatformError::Unavailable),
+    }
+    match readback_capture(pid, None) {
+        Ok(()) => {}
+        Err(error) => assert_eq!(error, PlatformError::Unavailable),
+    }
+    match copy_application_windows(pid, 0.2) {
+        Ok(_) => {}
+        Err(error) => assert!(matches!(
+            error,
+            FfiError::AxError(_) | FfiError::MissingAttribute
+        )),
+    }
+    assert!(matches!(
+        create_application(-1),
+        Ok(_) | Err(FfiError::InvalidHandle)
+    ));
+    assert!(matches!(
+        copy_on_screen_windows(),
+        Ok(_) | Err(PlatformError::Unavailable)
+    ));
+}

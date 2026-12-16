@@ -46,8 +46,8 @@ record describes only shipped facts.
 - `crates/cu-macos/src/input.rs` — the pid-scoped tap for `debug_tap` (the delivery module named in
   `docs/DESIGN.md` §3.2).
 - `docs/ARCHITECTURE.md` §1.1 — RD-17 (B-8), RD-18 (B-1) and RD-19 (B-5/D-22) are registered
-  (2026-12-14), and RD-20 to RD-22 are registered for the golden host and macOS 27.3 permissions;
-  appended, never renumbered.
+  (2026-12-14), RD-20 to RD-22 are registered for the golden host and macOS 27.3 permissions, and
+  RD-23 (D-23) records typed render errors; appended, never renumbered.
 - `docs/PARITY.md` §Gate summary, §Divergences, §Unverified register, §Blocking — row flips,
   `D-nn` entries, retirement status, blocker decisions.
 - `fixtures/kimicu-0.7.10/input/debug-tap-availability.json` — created by RT08 in Phase 0, read by
@@ -676,9 +676,9 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh

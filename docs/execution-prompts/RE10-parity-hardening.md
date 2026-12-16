@@ -40,9 +40,10 @@ record). One writer per compile unit at a time.
    depends-on), §3 "Phase 10 — Parity closure and 1.0", §4 "RE10 — Parity closure and 1.0 hardening"
    (`RT97`–`RT106`), §5.1–§5.9, §6 (risk register), §7.1, §7.3 (B-1, B-5, B-7, B-8, B-10 and the
    OPEN lines), §7.4.
-3. `docs/ARCHITECTURE.md` — §1.1 (the RD register, `RD-1`…`RD-22` including `RD-2A`, `RD-4A`,
-   `RD-5A`, `RD-17` (B-8), `RD-18` (B-1), `RD-19` (B-5/D-22) and `RD-20` to `RD-22` (golden host,
-   macOS 27.3 grant path, fine-grained permission posture); new RD ids continue at the next free
+3. `docs/ARCHITECTURE.md` — §1.1 (the RD register, `RD-1`…`RD-23` including `RD-2A`, `RD-4A`,
+   `RD-5A`, `RD-17` (B-8), `RD-18` (B-1), `RD-19` (B-5/D-22), `RD-20` to `RD-22` (golden host,
+   macOS 27.3 grant path, fine-grained permission posture) and `RD-23` (D-23 typed render errors);
+   new RD ids continue at the next free
    number), §4.1–§4.2 (crate graph, engine), §5.1, §7 (security), §7.5 (operator gate), §8 (install,
    coexistence, rollback), §9.
 4. `docs/DESIGN.md` — §2.3 (disposition and the two target divergences), §3.2 (target layout), §3.4
@@ -54,7 +55,7 @@ record). One writer per compile unit at a time.
 5. `CODE_STRUCTURE.md` — **not present at this revision**. `docs/DESIGN.md` §3.2 is the file-placement
    authority; if `CODE_STRUCTURE.md` lands, it wins for placement and this prompt's design layout is
    reconciled in the same PR.
-6. `docs/PARITY.md` — all ten matrices (§1–§10), §Gate summary, §Divergences (`D-01`…`D-22`),
+6. `docs/PARITY.md` — all ten matrices (§1–§10), §Gate summary, §Divergences (`D-01`…`D-23`),
    §Exclusions, §Unverified register (`U-01`…`U-50`), §Blocking (`B-1`…`B-11`), §Capture and
    promotion, §ID integrity.
 7. `docs/CI-AND-RELEASE.md` — §1 (invariants), §2.2 (pins), §3 (workflow inventory), §4 (merge gate),
@@ -77,7 +78,7 @@ record). One writer per compile unit at a time.
     `docs/ui-control-registry.json` — the frozen UI contract for RT103.
 13. **Source-oracle files (exact paths):** `artifacts/kimicu-uds-protocol.json`
     (SHA-256 `36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9`),
-    `artifacts/tool-dispatch-table.json` (`132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3`),
+    `artifacts/tool-dispatch-table.json` (`e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9`),
     `artifacts/tool-schemas.json` (`790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685`),
     `artifacts/key-functions.txt` (`b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183`),
     `docs/source-inventory.md` (§Dispatch 158–192, §Per-tool contracts 194–217, §Input plane 363–427,
@@ -347,9 +348,9 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh

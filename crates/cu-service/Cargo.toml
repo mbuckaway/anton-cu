@@ -11,6 +11,10 @@ publish.workspace = true
 name = "anton-cu"
 path = "src/main.rs"
 
+[features]
+# RD-19/D-22: off by default; forwards the release gate to `cu-core`.
+debug-tap = ["cu-core/debug-tap"]
+
 [dependencies]
 cu-core = { version = "0.1.0", path = "../cu-core" }
 cu-macos = { version = "0.1.0", path = "../cu-macos" }

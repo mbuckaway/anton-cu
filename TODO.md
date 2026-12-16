@@ -3,6 +3,8 @@
 ## Delivery
 - Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
   complete via PR #14). Next epic: RE3 — Screenshots and attachments (Not started).
+- Current remediation: `topic/re1-re2-remediation` (in progress; PR not opened or merged by this
+  docs/CI task).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -19,6 +21,17 @@
       path. Implementation is tracked in RE6 `RT63` (OS-aware onboarding copy and guide variant) and
       RE7 `RT71` (service guide routing, golden-host pane verification and `Q15` fallback) — see
       `docs/runbooks/permissions-and-tcc.md` §1a and `docs/ui/UI-GAP-REGISTER.md` §4.
+
+## Remediation — `topic/re1-re2-remediation` (2026-12-16)
+- [x] 2026-12-16 supermoon audit (39 items); remediation phases 1–4 are done on the working branch
+      (not merged; PR not opened).
+- [x] RD-23/D-23 typed render errors (`RenderError::NegativeOffset`/`NegativeLimit`), fixture
+      `target_divergence` + manifest hash, RE2 RT20/RT22 wording, PARITY `ax09`/`ax16` `fixed`.
+- [x] RT11A shared response cap `prepare` + envelope hydration; `uds06` `match`, U-02 retired;
+      parity counts 120 match / 25 fixed / 32 unverified; spike 14 U-02 resolved.
+- [x] CI-1 Swift line-budget fix (all scans exclude `*/.build/*`); PARITY selector check documented
+      in `docs/CI-AND-RELEASE.md` §9 and runbook §3; 916 tests, 31 fixtures.
+- [ ] Open PR and merge `topic/re1-re2-remediation` — not yet opened or merged.
 
 ## P0 — finish decompilation
 - [x] Ghidra working (40-min deadline + checkpoint); decompiled `run` / `_run` / `runRecorded` / `runAdmitted` / `ToolName.init`.
@@ -94,7 +107,8 @@
 - [x] Close RE1: PR #14 merged (squash); `Gate success` green; branch deleted.
 - [x] RE2 observation plane: DONE — PR #15 merged (squash; branch `topic/re2-observation-plane`
       deleted). All 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed (746 tests green, 30 fixtures
-      verified, coverage 96.58% lines / 95.31% branches (4560/618); the golden-host ENTRY/bootstrap
+      verified at merge; 916 tests and 31 fixtures verified on the 2026-12-16 remediation branch;
+      coverage at merge 96.58% lines / 95.31% branches (4560/618); the golden-host ENTRY/bootstrap
       record is in `docs/spikes/17-observation-plane.md`, and real-AX conformance remains ENTRY for
       the `tcc-integration` lane and is not a GitHub CI job); `Gate success` green on the PR head.
 - [ ] Next epic: RE3 — Screenshots and attachments (Not started).

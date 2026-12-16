@@ -19,10 +19,13 @@ use cu_core::observation::snapshot::AxSnapshot;
 use cu_core::platform::{
     AppClassification, AppEntry, AppId, AppLabel, AxError, CaptureRequest, NodeAttrs, NodeRef,
     ObservationProvider, PermissionStatus, Permissions, PlatformError, PlatformWindow,
-    ProcessAndWindows, SupplementalWindow,
+    ProcessAndWindows, SupplementalWindow, WindowBounds,
 };
-use objc2_app_kit::{NSApplicationActivationOptions, NSApplicationActivationPolicy, NSWorkspace};
+use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
 use objc2_foundation::{NSBundle, NSString};
+
+use crate::ax::live::LiveObservation;
+use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 
 /// Return the monotonic uptime since the process first read the clock.
 fn monotonic_now() -> Duration {
@@ -49,7 +52,36 @@ type DurationFn = dyn Fn() -> Duration + Send + Sync;
 type SleepFn = dyn Fn(Duration) + Send + Sync;
 type FrontmostFn = dyn Fn() -> Option<i32> + Send + Sync;
 type RunningPidsFn = dyn Fn() -> Vec<i32> + Send + Sync;
-type ActivatePidFn = dyn Fn(i32) -> bool + Send + Sync;
+type ActivateFn = dyn Fn(i32, Option<u32>) -> bool + Send + Sync;
+type CgWindowsFn = dyn Fn() -> Result<Vec<RawCgWindowInfo>, PlatformError> + Send + Sync;
+type SupplementalFn = dyn Fn(i32, f32) -> Result<Vec<RawAxWindow>, PlatformError> + Send + Sync;
+
+/// The permission probes used by [`MacApps`].
+#[derive(Clone)]
+pub(crate) struct ProbeSeam {
+    accessibility: Arc<dyn Fn() -> bool + Send + Sync>,
+    screen_recording: Arc<dyn Fn() -> bool + Send + Sync>,
+}
+
+impl ProbeSeam {
+    /// Create a probe seam from two injected probes.
+    pub(crate) fn new(
+        accessibility: impl Fn() -> bool + Send + Sync + 'static,
+        screen_recording: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            accessibility: Arc::new(accessibility),
+            screen_recording: Arc::new(screen_recording),
+        }
+    }
+
+    fn system() -> Self {
+        Self::new(
+            crate::ffi::accessibility_trusted,
+            crate::ffi::screen_recording_granted,
+        )
+    }
+}
 
 /// The command and workspace callbacks that back [`MacApps`].
 #[derive(Clone)]
@@ -61,7 +93,9 @@ struct WorkspaceOps {
     sleep: Arc<SleepFn>,
     frontmost: Arc<FrontmostFn>,
     running_pids: Arc<RunningPidsFn>,
-    activate_pid: Arc<ActivatePidFn>,
+    activate: Arc<ActivateFn>,
+    cg_windows: Arc<CgWindowsFn>,
+    supplemental: Arc<SupplementalFn>,
 }
 
 impl WorkspaceOps {
@@ -94,18 +128,13 @@ impl WorkspaceOps {
                     .map(|application| application.processIdentifier())
                     .collect()
             }),
-            activate_pid: Arc::new(|pid| {
-                let workspace = NSWorkspace::sharedWorkspace();
-                let applications = workspace.runningApplications();
-                activate_application_with(
-                    pid,
-                    applications.iter(),
-                    |application| application.processIdentifier(),
-                    |application| {
-                        application.activateWithOptions(NSApplicationActivationOptions(0))
-                    },
-                )
-                .is_ok()
+            activate: Arc::new(|pid, window_id| {
+                crate::ffi::activate_no_raise(pid, window_id).is_ok()
+            }),
+            cg_windows: Arc::new(crate::ffi::copy_on_screen_windows),
+            supplemental: Arc::new(|pid, timeout_seconds| {
+                crate::ffi::copy_application_windows(pid, timeout_seconds)
+                    .map_err(PlatformError::from)
             }),
         }
     }
@@ -116,6 +145,8 @@ impl WorkspaceOps {
 pub struct MacApps {
     home: PathBuf,
     ops: WorkspaceOps,
+    probes: ProbeSeam,
+    observation: Arc<dyn ObservationProvider + Send + Sync>,
 }
 
 impl fmt::Debug for MacApps {
@@ -139,10 +170,23 @@ impl MacApps {
     /// Create the lister for `home`.
     #[must_use]
     pub fn new(home: impl Into<PathBuf>) -> Self {
+        let ops = WorkspaceOps::system();
+        let label_ops = ops.clone();
+        let app_label = Arc::new(move |pid| app_label_for(&(label_ops.running)(), pid));
         Self {
             home: home.into(),
-            ops: WorkspaceOps::system(),
+            ops,
+            probes: ProbeSeam::system(),
+            observation: Arc::new(LiveObservation::system(app_label)),
         }
+    }
+
+    /// Create a test lister with injected permission probes.
+    #[cfg(test)]
+    pub(crate) fn with_probes(home: impl Into<PathBuf>, probes: ProbeSeam) -> Self {
+        let mut apps = Self::new(home);
+        apps.probes = probes;
+        apps
     }
 
     /// Return the home directory whose `Applications` folder is scanned.
@@ -165,15 +209,17 @@ impl ProcessAndWindows for MacApps {
     }
 
     fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError> {
-        Err(PlatformError::Unavailable)
+        let raw = (self.ops.cg_windows)()?;
+        Ok(platform_windows_from(raw))
     }
 
     fn supplemental_windows(
         &self,
-        _pid: i32,
-        _timeout_seconds: f32,
+        pid: i32,
+        timeout_seconds: f32,
     ) -> Result<Vec<SupplementalWindow>, PlatformError> {
-        Err(PlatformError::Unavailable)
+        let raw = (self.ops.supplemental)(pid, timeout_seconds)?;
+        Ok(supplemental_windows_from(raw))
     }
 
     fn app_label(&self, pid: i32) -> Option<AppLabel> {
@@ -194,14 +240,11 @@ impl ProcessAndWindows for MacApps {
         (self.ops.frontmost)()
     }
 
-    fn activate_application(&self, pid: i32, _window_id: Option<u32>) -> Result<(), PlatformError> {
+    fn activate_application(&self, pid: i32, window_id: Option<u32>) -> Result<(), PlatformError> {
         let pids = (self.ops.running_pids)();
-        activate_application_with(
-            pid,
-            pids,
-            |candidate| *candidate,
-            |candidate| (self.ops.activate_pid)(*candidate),
-        )
+        activate_application_with(pid, window_id, pids, |candidate, id| {
+            (self.ops.activate)(candidate, id)
+        })
     }
 }
 
@@ -278,24 +321,64 @@ fn frontmost_pid_from<A>(frontmost: Option<A>, process_id: impl FnOnce(&A) -> i3
     frontmost.map(|application| process_id(&application))
 }
 
-/// Find the matching application and activate it.
-fn activate_application_with<A>(
+/// Find the matching application and activate it without raising a window.
+fn activate_application_with(
     pid: i32,
-    applications: impl IntoIterator<Item = A>,
-    process_id: impl Fn(&A) -> i32,
-    activate: impl FnOnce(&A) -> bool,
+    window_id: Option<u32>,
+    pids: impl IntoIterator<Item = i32>,
+    activate: impl FnOnce(i32, Option<u32>) -> bool,
 ) -> Result<(), PlatformError> {
-    let Some(application) = applications
-        .into_iter()
-        .find(|application| process_id(application) == pid)
-    else {
+    let Some(candidate) = pids.into_iter().find(|candidate| *candidate == pid) else {
         return Err(PlatformError::Unavailable);
     };
-    if activate(&application) {
+    if activate(candidate, window_id) {
         Ok(())
     } else {
         Err(PlatformError::Denied)
     }
+}
+
+/// Map raw CGWindow records to platform windows, skipping missing required fields.
+fn platform_windows_from(raw: Vec<RawCgWindowInfo>) -> Vec<PlatformWindow> {
+    raw.into_iter().filter_map(platform_window_from).collect()
+}
+
+fn platform_window_from(raw: RawCgWindowInfo) -> Option<PlatformWindow> {
+    let window_id = u32::try_from(raw.window_number?).ok()?;
+    let pid = i32::try_from(raw.owner_pid?).ok()?;
+    let layer = i32::try_from(raw.layer?).ok()?;
+    let bounds = raw.bounds?;
+    Some(PlatformWindow {
+        window_id,
+        pid,
+        layer,
+        bounds,
+        title: raw.title.unwrap_or_default(),
+    })
+}
+
+/// Map raw AX window records to supplemental windows, skipping missing required fields.
+fn supplemental_windows_from(raw: Vec<RawAxWindow>) -> Vec<SupplementalWindow> {
+    raw.into_iter()
+        .filter_map(supplemental_window_from)
+        .collect()
+}
+
+fn supplemental_window_from(raw: RawAxWindow) -> Option<SupplementalWindow> {
+    let window_id = raw.window_id.filter(|window_id| *window_id != 0)?;
+    let [x, y] = raw.position?;
+    let [width, height] = raw.size?;
+    Some(SupplementalWindow {
+        window_id,
+        subrole: raw.subrole.unwrap_or_default(),
+        title: raw.title.unwrap_or_default(),
+        bounds: WindowBounds {
+            x,
+            y,
+            width,
+            height,
+        },
+    })
 }
 
 /// Build the app label for one running pid from the running app list.
@@ -316,35 +399,39 @@ impl Clock for MacApps {
 impl Permissions for MacApps {
     fn status(&self) -> PermissionStatus {
         PermissionStatus {
-            accessibility: false,
-            screen_recording: false,
+            accessibility: (self.probes.accessibility)(),
+            screen_recording: (self.probes.screen_recording)(),
         }
     }
 }
 
 impl ObservationProvider for MacApps {
-    fn read_node_attrs(&self, _node: &NodeRef) -> Result<NodeAttrs, AxError> {
-        Err(AxError::MultiAttribute)
+    fn read_node_attrs(&self, node: &NodeRef) -> Result<NodeAttrs, AxError> {
+        self.observation.read_node_attrs(node)
     }
 
-    fn set_messaging_timeout(&self, _seconds: f32) {}
-
-    fn classify_app(&self, _pid: i32) -> AppClassification {
-        AppClassification::default()
+    fn set_messaging_timeout(&self, seconds: f32) {
+        self.observation.set_messaging_timeout(seconds);
     }
 
-    fn prime_chromium_ax(&self, _pid: i32) {}
-
-    fn acquire_monitor(&self, _pid: i32) -> Result<(), PlatformError> {
-        Err(PlatformError::Unavailable)
+    fn classify_app(&self, pid: i32) -> AppClassification {
+        self.observation.classify_app(pid)
     }
 
-    fn capture_snapshot(&self, _request: &CaptureRequest) -> Result<AxSnapshot, PlatformError> {
-        Err(PlatformError::Unavailable)
+    fn prime_chromium_ax(&self, pid: i32) {
+        self.observation.prime_chromium_ax(pid);
     }
 
-    fn readback_capture(&self, _pid: i32, _window_id: Option<u32>) -> Result<(), PlatformError> {
-        Err(PlatformError::Unavailable)
+    fn acquire_monitor(&self, pid: i32) -> Result<(), PlatformError> {
+        self.observation.acquire_monitor(pid)
+    }
+
+    fn capture_snapshot(&self, request: &CaptureRequest) -> Result<AxSnapshot, PlatformError> {
+        self.observation.capture_snapshot(request)
+    }
+
+    fn readback_capture(&self, pid: i32, window_id: Option<u32>) -> Result<(), PlatformError> {
+        self.observation.readback_capture(pid, window_id)
     }
 }
 

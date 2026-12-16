@@ -2,11 +2,15 @@
 
 //! The macOS platform implementations.
 //!
-//! Every AppKit call goes through the safe `objc2` wrappers, so the crate
-//! needs no `unsafe` block of its own.
+//! Every AppKit call goes through the safe `objc2` wrappers and every
+//! platform C call is confined to the single `ffi` module (RS-7).
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 #![deny(clippy::disallowed_types)]
+#![deny(clippy::undocumented_unsafe_blocks)]
+#![deny(clippy::multiple_unsafe_ops_per_block)]
 
 pub mod apps;
 pub mod ax;
+pub(crate) mod ffi;

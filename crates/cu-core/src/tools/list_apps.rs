@@ -72,10 +72,11 @@ impl Args {
     ///
     /// Return [`ArgsError`] when a known flag is not a boolean.
     pub fn from_arguments(arguments: &Map<String, Value>) -> std::result::Result<Self, ArgsError> {
+        let arguments = crate::tools::normalise_arguments(arguments);
         Ok(Self {
-            running_only: optional_bool(arguments, "running_only", ArgsError::RunningOnly)?,
-            include_usage: optional_bool(arguments, "include_usage", ArgsError::IncludeUsage)?,
-            sort_by_usage: optional_bool(arguments, "sort_by_usage", ArgsError::SortByUsage)?,
+            running_only: optional_bool(&arguments, "running_only", ArgsError::RunningOnly)?,
+            include_usage: optional_bool(&arguments, "include_usage", ArgsError::IncludeUsage)?,
+            sort_by_usage: optional_bool(&arguments, "sort_by_usage", ArgsError::SortByUsage)?,
         })
     }
 }

@@ -261,7 +261,8 @@ validated through §7. No task starts before the previous task's tests are green
      decoded bytes and assert it differs from the digest of the base64 text; assert an empty
      `attachments` array (never null) when no image is present.
   3. **Green:** remove `image_b64` from `value` before sizing and drive the shared cap; assert the
-     229-byte `response_too_large` text is **not** re-implemented here (`U-02` owns it, RE1/RE5).
+     300-byte 0.7.10 `response_too_large` text is **not** re-implemented here (`U-02` owns it,
+     RE1/RE5).
   4. **Refactor + validate:** run the §7 gate; assert no image bytes are written to disk or stderr.
 - **Acceptance:**
   1. `shot09_top_level_attachment`, `shot10_per_window_attachment`, `shot11_attachment_sha256` and
@@ -525,10 +526,10 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]   # the scan saw a non-empty source set
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh
@@ -565,7 +566,7 @@ jq -e '[.fixtures[].path] | (index("screenshots/jpeg-encode.json") != null)
        and (index("screenshots/lease-pool.json") != null)' \
   fixtures/kimicu-0.7.10/manifest.json
 
-# 7.6 No second response cap and no invented response_too_large text (R-45; U-02 owns the text).
+# 7.6 No second response cap and no invented response_too_large text (R-45; U-02 owns the 300-byte 0.7.10 text).
 # Non-test sources only: tests/ dirs and *_test.rs/test_*.rs are excluded.
 test "$(grep -RIl --include='*.rs' --exclude-dir=tests --exclude='*_test.rs' --exclude='test_*.rs' 'response_too_large' crates/ | wc -l | tr -d ' ')" -eq 1
 ```

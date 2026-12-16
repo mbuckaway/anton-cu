@@ -6,6 +6,8 @@
 //! artifact's properties, enums, defaults and bounds, and omit description
 //! prose because the committed artifact's prose is unverified (`F-5`).
 
+use std::borrow::Cow;
+
 use serde::de::{DeserializeOwned, DeserializeSeed, MapAccess};
 use serde_json::{Map, Value};
 
@@ -47,7 +49,29 @@ impl<'de> MapAccess<'de> for BorrowedMapAccess<'de> {
     }
 }
 
+/// Return `arguments` with every alias key renamed to its canonical name.
+///
+/// Borrow `arguments` unchanged when it has no alias key, so the common path
+/// avoids deep-cloning every value.
+pub(crate) fn normalise_arguments(arguments: &Map<String, Value>) -> Cow<'_, Map<String, Value>> {
+    if !has_alias_key(arguments) {
+        return Cow::Borrowed(arguments);
+    }
+    let mut normalised = arguments.clone();
+    alias::normalise(&mut normalised);
+    Cow::Owned(normalised)
+}
+
+fn has_alias_key(arguments: &Map<String, Value>) -> bool {
+    alias::ALIASES
+        .iter()
+        .any(|(_, aliases)| aliases.iter().any(|alias| arguments.contains_key(*alias)))
+}
+
 /// Decode a typed argument struct from a borrowed JSON object.
+///
+/// Alias keys are normalised before decode, and a canonical value wins over
+/// an alias.
 ///
 /// # Errors
 ///
@@ -56,8 +80,9 @@ pub(crate) fn decode_arguments<T>(arguments: &Map<String, Value>) -> Result<T, s
 where
     T: DeserializeOwned,
 {
+    let normalised = normalise_arguments(arguments);
     let access = BorrowedMapAccess {
-        iter: arguments.iter(),
+        iter: normalised.iter(),
         value: None,
     };
     T::deserialize(serde::de::value::MapAccessDeserializer::new(access))

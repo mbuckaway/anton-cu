@@ -5,7 +5,7 @@
     "runtime_version": "0.7.10",
     "artifacts": {
       "kimicu-uds-protocol.json": "36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9",
-      "tool-dispatch-table.json": "132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3",
+      "tool-dispatch-table.json": "e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9",
       "tool-schemas.json": "790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685",
       "key-functions.txt": "b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183"
     }
@@ -61,7 +61,7 @@
     },
     {
       "path": "ax/render-node-page.json",
-      "sha256": "5b93f13772ebbe459b9518188c334887ccf020a7c89273078e572376c0950420",
+      "sha256": "2b624aa399cd0e0b94a8b0bc54365c5fc0867fa72eedee655dae9794f0614207",
       "kind": "static",
       "capture": "scripts/capture-re2-fixtures.sh — 0.7.10 renderNodePage/escapeLineBreaks disassembly + recovered rules + synthetic input/expected output",
       "asserts": "node-page line format, escaping/fences, paging clamp and limit=0 empty-string golden for RT28 byte compare",
@@ -69,11 +69,19 @@
     },
     {
       "path": "ax/snapshot-payload-layout.json",
-      "sha256": "5c69b63769b3580cef99b23d29a446c28f54618d24e149c561154bea737efa5c",
+      "sha256": "3aabc7816f26d5a087708adc0c38e263fb4f62110cd2a68d36e6fa0dd5d4e883",
       "kind": "static",
-      "capture": "0.7.10 AxSnapshot.nodes accessor re-disassembly",
-      "asserts": "nodes at +0x50 (getter 0x10005a860); NodeAttrs 0xa0 bytes",
+      "capture": "0.7.10 AxSnapshot/Entry layout re-disassembly (nodes getter 0x10005a860, modify 0x10005a890; Entry accessor 0x10028afb4)",
+      "asserts": "AxSnapshot 0x78 bytes; nodes at +0x50; Entry 0x98; page lease 0xa0; action target 0x10; NodeAttrs 0xa0 bytes",
       "row": "ax12"
+    },
+    {
+      "path": "ax/scaling-4000.json",
+      "sha256": "fac2add98b4bf63bb1c466ad21c25d7089838c7e989a6ae2a2163e861d8eb128",
+      "kind": "static",
+      "capture": "synthetic 4,000-node scaling spec authored for RT28; no runtime capture",
+      "asserts": "4,000-node boundary emits one node_cap truncation and renders '- truncated: true [node_cap]'",
+      "row": "RT28"
     },
     {
       "path": "input/debug-tap-availability.json",
@@ -89,7 +97,7 @@
       "kind": "static",
       "capture": "0.7.10 ObservationStateTracker disassembly",
       "asserts": "default cap 128 and oldest-revision eviction recovered",
-      "row": "U-11"
+      "row": "mcp04"
     },
     {
       "path": "recording/disposition-map.json",
@@ -109,10 +117,10 @@
     },
     {
       "path": "recording/secure-input.json",
-      "sha256": "6c30c96576f5647a1748c24e4c99fc02bfb56e74de8287ab37224f45274c2e0a",
+      "sha256": "d6f50a4f2fb8248800aaef4854691e22e02af73957f357876c32456917952329",
       "kind": "static",
       "capture": "0.7.10 SecureInputProbe symbols and shipped prompt text",
-      "asserts": "secure-input probe and no-text rule recovered",
+      "asserts": "secure-input probe and no-text rule recovered; target test is RE8 RT80",
       "row": "rec10"
     },
     {
@@ -189,10 +197,10 @@
     },
     {
       "path": "uds/hello-token-compare.json",
-      "sha256": "9653f06eff68bd7a72826169e0b64f4fbec2351a4e38cdbab935b796b255aca4",
+      "sha256": "4582202622500645b25fa3b34f31ed1aacdc69cab09c8a92f71f655629785a51",
       "kind": "static",
-      "capture": "historical 0.7.6 decompilation + live bad-token hello",
-      "asserts": "wrong token refused and connection closed; secureEqual is constant-time",
+      "capture": "0.7.10 disassembly of RuntimeSocketConnection.secureEqual(_:_:) at 0x1002fd0d0 (call site 0x1002f6bec) + retained historical runtime probe",
+      "asserts": "wrong token refused and connection closed (runtime probe); secureEqual is constant-time at 0.7.10 (0x1002fd0d0)",
       "row": "uds10"
     },
     {
@@ -221,10 +229,10 @@
     },
     {
       "path": "uds/response-too-large.json",
-      "sha256": "b50d6d34ef551ddd311e07c361b17a7712aa5e3b710d7eca8455f96a815ad34a",
+      "sha256": "a5df51a08de3eec258fd4617fd866638daff14b3fc47554a8ed0a68d8fa1dc40",
       "kind": "static",
-      "capture": "historical 0.7.6 decompilation of the over-limit fallback",
-      "asserts": "response_too_large + 229-byte error text",
+      "capture": "0.7.10 disassembly of RuntimeResponseEncoding.prepare(_:limit:) at 0x1002e7618 and its literals",
+      "asserts": "response_too_large + 300-byte error text (0.7.10; was 229 bytes in 0.7.6)",
       "row": "uds06"
     },
     {
@@ -237,18 +245,18 @@
     },
     {
       "path": "uds/send-eagain-budget.json",
-      "sha256": "ec22b34af806bbb1e110c3213789709e1fdbb489da67f7a20b89345547911a8e",
+      "sha256": "1ea672bab0f5d405043af4b191cfe8baef4853e57f5a1ac9b44c20509d451c92",
       "kind": "static",
-      "capture": "historical 0.7.6 decompilation of the send path",
-      "asserts": "EAGAIN at 10 ms x 200 sleeps, then drop",
+      "capture": "0.7.10 disassembly of RuntimeSocketConnection.send(_:) at 0x1002f7008",
+      "asserts": "EAGAIN at 10 ms x 200 sleeps (retry cap 1999, 2.0 s), then drop",
       "row": "uds05"
     },
     {
       "path": "update/state-schemas.json",
-      "sha256": "e95db5d4d7e52bfba50043d50393f7794ebf54edd54b3d768f8c10d1fd8d9d0f",
+      "sha256": "9407fc945961b088c0aec839177a4efb94298251c36cc41d022ae733f23afac5",
       "kind": "runtime",
       "capture": "stat the update state files under the app state root",
-      "asserts": "no state file exists on this host (U-48)",
+      "asserts": "no state file exists on this host; recovery journal recorded unobserved/unrecovered with file null and schema null (U-48)",
       "row": "up04"
     }
   ]

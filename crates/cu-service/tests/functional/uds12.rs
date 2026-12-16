@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! `uds12`: the hello reply, the 21 methods and the negotiated capabilities.
+//! `uds12`: the hello reply, the release methods and the negotiated capabilities.
 
 use std::collections::BTreeSet;
 use std::io;
+use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
@@ -22,6 +23,22 @@ fn capture() -> Result<Value, Box<dyn std::error::Error>> {
     );
     let text = std::fs::read_to_string(path)?;
     Ok(serde_json::from_str(&text)?)
+}
+
+/// Return the artifact method names for the active `debug-tap` feature state.
+fn expected_methods(artifact: &Value) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    let methods = artifact["methodsInEnumOrder"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("methodsInEnumOrder"))?;
+    if cfg!(feature = "debug-tap") {
+        Ok(methods.clone())
+    } else {
+        Ok(methods
+            .iter()
+            .filter(|name| name.as_str() != Some("debug_tap"))
+            .cloned()
+            .collect())
+    }
 }
 
 /// Build the expected capability map from the artifact and the capture.
@@ -66,6 +83,9 @@ fn uds12_hello_reply_and_capabilities() -> Result<(), Box<dyn std::error::Error>
     let wire_keys: BTreeSet<&str> = wire.keys().map(String::as_str).collect();
     let observed_keys: BTreeSet<&str> = observed.keys().map(String::as_str).collect();
     let expected = expected_capabilities(wire, observed)?;
+    let expected_identity =
+        cu_core::uds::handshake::file_sha256(Path::new(env!("CARGO_BIN_EXE_anton-cu")))
+            .ok_or_else(|| io::Error::other("cannot hash the service binary"))?;
     let mut stream = service.connect()?;
     let request = merged(
         hello_request("hello-uds12", &token),
@@ -89,8 +109,18 @@ fn uds12_hello_reply_and_capabilities() -> Result<(), Box<dyn std::error::Error>
         .ok_or_else(|| std::io::Error::other("hello has no session_id"))?;
     assert_eq!(session_id.len(), 36);
     assert!(cu_core::uds::is_uuid(session_id), "session_id is a UUID");
-    assert_eq!(reply["methods"], artifact["methodsInEnumOrder"]);
-    assert_eq!(reply["methods"].as_array().map(Vec::len), Some(21));
+    let expected_methods = expected_methods(&artifact)?;
+    assert_eq!(reply["methods"], Value::Array(expected_methods));
+    assert_eq!(
+        reply["methods"].as_array().map(Vec::len),
+        Some(if cfg!(feature = "debug-tap") { 21 } else { 20 })
+    );
+    let identity = reply["service_identity"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("hello has no service_identity"))?;
+    assert_eq!(identity.len(), 64);
+    assert!(identity.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    assert_eq!(identity, expected_identity);
     assert_eq!(reply["capabilities"], Value::Object(expected));
     Ok(())
 }
@@ -136,5 +166,47 @@ fn test_uds12_hello_echoes_a_numeric_id() -> Result<(), Box<dyn std::error::Erro
     // Assert
     assert_eq!(reply["id"], numeric);
     assert_eq!(reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_uds12_hello_accepts_a_blank_client_name() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let service = Service::start()?;
+    let token = service.token()?;
+    let mut stream = service.connect()?;
+    let request = merged(
+        hello_request("hello-blank-client", &token),
+        json!({"client_name": " \t\n "}),
+    );
+
+    // Act
+    send_value(&mut stream, &request)?;
+    let reply = read_value(&mut stream)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply.get("client_name"), None);
+    Ok(())
+}
+
+#[test]
+fn test_uds12_hello_accepts_a_trimmed_client_name() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let service = Service::start()?;
+    let token = service.token()?;
+    let mut stream = service.connect()?;
+    let request = merged(
+        hello_request("hello-trimmed-client", &token),
+        json!({"client_name": "  anton-cli \n"}),
+    );
+
+    // Act
+    send_value(&mut stream, &request)?;
+    let reply = read_value(&mut stream)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply.get("client_name"), None);
     Ok(())
 }

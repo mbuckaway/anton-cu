@@ -1,14 +1,27 @@
 {
   "kind": "static",
-  "captured": "2026-12-13",
-  "source": "0.7.6 decompilation retained as historical evidence; not re-derived from 0.7.10",
+  "captured": "2026-12-16",
+  "source": "0.7.10 disassembly of RuntimeSocketConnection.send(_:) at 0x1002f7008 (nm/otool/objdump of the pinned 0.7.10 binary)",
   "observed": {
+    "function": "RuntimeSocketConnection.send(_:)",
+    "address": "0x1002f7008",
+    "address_0_7_6": "0x1002d3214",
     "errno": "35 (EAGAIN/EWOULDBLOCK)",
     "sleep_ms": 10,
     "retry_cap": 1999,
     "sleeps": 200,
     "budget_seconds": 2.0,
-    "note_reference": "docs/re/notes/uds-send.md:131,143,226-229"
+    "evidence": {
+      "eagain_cmp_0x23": "0x1002f7258, 0x1002f7264",
+      "msg_dontwait_0x80": "0x1002f723c, 0x1002f72a0",
+      "retry_budget_init_minus_0xa": "0x1002f724c",
+      "retry_budget_add_0xa": "0x1002f726c",
+      "retry_cap_cmp_0x7cf": "0x1002f7270",
+      "sleep_interval_0_01_seconds": "literal at 0x1005defc8 loaded at 0x1002f7208; sleep call 0x1002f7284-0x1002f7290",
+      "drop_message_60_bytes": "0x1006137d0 (0x3c length at 0x1002f7490)"
+    },
+    "note_reference": "docs/re/notes/uds-send.md:131,143,226-229 (historical 0.7.6 notes)"
   },
-  "asserts": "the send path retries EAGAIN at 10 ms for 200 sleeps, then drops the client"
+  "0_7_10_verified": true,
+  "asserts": "the send path retries EAGAIN at 10 ms for 200 sleeps (retry cap 1999, 2.0 s budget), then drops the client; verified in the 0.7.10 binary"
 }

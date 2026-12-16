@@ -3,13 +3,14 @@
 //! Unit tests for the pure observation renderer.
 
 use super::{
-    NodePage, RenderError, RenderOptions, body, escape_line_breaks, header, node_page,
-    render_app_state,
+    INTERACTIVE_VIEW_NOTE, NodePage, RenderError, RenderOptions, body, escape_line_breaks, header,
+    line_matches_filter, node_page, node_page_with_filter, render_app_state,
 };
 use crate::observation::bounds::MAX_DEPTH;
 use crate::observation::snapshot::{
     ActiveSurfaceMetadata, AxNode, AxSnapshot, Bounds, WindowInfo, WindowRole,
 };
+use crate::tools::get_app_state::View;
 
 const SCREENSHOT_PIXEL_LEGEND: &str = "- coords: bbox `@x,y w×h` and click/scroll/drag x,y are screenshot pixels (origin = top-left of the screenshot)";
 const WINDOW_POINT_LEGEND: &str = "- coords: bbox `@x,y w×h` are WINDOW-LOCAL POINTS, not screenshot pixels — do NOT feed to click/scroll/drag x,y (usage rules in the get_app_state description)";
@@ -21,6 +22,8 @@ fn render_options<'a>(
     RenderOptions {
         bundle_id,
         window_title,
+        ax_filter: None,
+        view: View::Compact,
     }
 }
 
@@ -39,6 +42,7 @@ mod ax {
         WindowRole,
     };
     use crate::observation::truncation::{TruncationReason, TruncationReasons};
+    use crate::tools::get_app_state::View;
 
     fn ax_fixture(name: &str) -> Result<Value, Box<dyn std::error::Error>> {
         let path = format!(
@@ -220,6 +224,8 @@ mod ax {
             RenderOptions {
                 bundle_id,
                 window_title,
+                ax_filter: None,
+                view: View::Compact,
             },
         ))
     }
@@ -925,4 +931,164 @@ fn test_render_app_state_clamps_corrupt_depth_to_max_depth() {
 
     assert!(text.contains(&clamped));
     assert!(!text.contains(&over_deep));
+}
+
+#[test]
+fn test_render_app_state_ax_filter_keeps_matching_lines_case_insensitively() {
+    let snapshot = AxSnapshot {
+        nodes: vec![
+            AxNode {
+                index: 1,
+                depth: 0,
+                description: "AXButton Save".to_owned(),
+            },
+            AxNode {
+                index: 2,
+                depth: 1,
+                description: "AXStaticText Other".to_owned(),
+            },
+        ],
+        ..AxSnapshot::default()
+    };
+    let options = RenderOptions {
+        ax_filter: Some("SAVE"),
+        ..RenderOptions::default()
+    };
+
+    let text = render_app_state(&snapshot, options);
+
+    assert!(text.contains("- AXButton Save"));
+    assert!(!text.contains("AXStaticText Other"));
+    assert!(text.contains("# App App State"));
+    assert!(text.ends_with("```text\n- AXButton Save\n```"));
+}
+
+#[test]
+fn test_render_line_matches_filter_empty_needle_returns_true() {
+    assert!(line_matches_filter("line", Some("")));
+}
+
+#[test]
+fn test_render_app_state_ax_filter_matches_multibyte_text_and_rejects_longer_needle() {
+    let snapshot = AxSnapshot {
+        nodes: vec![
+            AxNode {
+                index: 1,
+                depth: 0,
+                description: "AXButton 保存".to_owned(),
+            },
+            AxNode {
+                index: 2,
+                depth: 0,
+                description: "AXButton Cancel".to_owned(),
+            },
+        ],
+        ..AxSnapshot::default()
+    };
+    let matched = render_app_state(
+        &snapshot,
+        RenderOptions {
+            ax_filter: Some("button 保存"),
+            ..RenderOptions::default()
+        },
+    );
+    let longer = render_app_state(
+        &snapshot,
+        RenderOptions {
+            ax_filter: Some("AXButton 保存 button"),
+            ..RenderOptions::default()
+        },
+    );
+
+    assert!(matched.contains("- AXButton 保存"));
+    assert!(!matched.contains("AXButton Cancel"));
+    assert!(!longer.contains("- AXButton 保存"));
+}
+
+#[test]
+fn test_render_app_state_ax_filter_blank_matches_no_filter() {
+    let snapshot = AxSnapshot {
+        nodes: vec![AxNode {
+            index: 1,
+            depth: 0,
+            description: "AXButton Save".to_owned(),
+        }],
+        ..AxSnapshot::default()
+    };
+    let unfiltered = render_app_state(&snapshot, RenderOptions::default());
+    let blank = render_app_state(
+        &snapshot,
+        RenderOptions {
+            ax_filter: Some("   "),
+            ..RenderOptions::default()
+        },
+    );
+
+    assert_eq!(blank, unfiltered);
+}
+
+#[test]
+fn test_render_app_state_interactive_view_adds_note_and_compact_omits() {
+    let snapshot = AxSnapshot::default();
+    let compact = render_app_state(
+        &snapshot,
+        RenderOptions {
+            view: View::Compact,
+            ..RenderOptions::default()
+        },
+    );
+    let interactive = render_app_state(
+        &snapshot,
+        RenderOptions {
+            view: View::Interactive,
+            ..RenderOptions::default()
+        },
+    );
+
+    assert!(!compact.contains(INTERACTIVE_VIEW_NOTE));
+    assert_eq!(INTERACTIVE_VIEW_NOTE.len(), 108);
+    assert!(interactive.contains(INTERACTIVE_VIEW_NOTE));
+    assert!(interactive.ends_with(&format!("{INTERACTIVE_VIEW_NOTE}\n```text\n```")));
+}
+
+#[test]
+fn test_render_node_page_with_filter_applies_filter_after_page_selection() {
+    let snapshot = AxSnapshot {
+        nodes: vec![
+            AxNode {
+                index: 1,
+                depth: 0,
+                description: "AXButton Save".to_owned(),
+            },
+            AxNode {
+                index: 2,
+                depth: 0,
+                description: "AXStaticText Other".to_owned(),
+            },
+            AxNode {
+                index: 3,
+                depth: 0,
+                description: "AXButton Save".to_owned(),
+            },
+        ],
+        ..AxSnapshot::default()
+    };
+    let page = NodePage {
+        offset: 0,
+        limit: 2,
+    };
+
+    let filtered = node_page_with_filter(&snapshot, page, Some("save"), None::<&fn(i64, &str)>);
+    let omitted_by_limit = node_page_with_filter(
+        &snapshot,
+        NodePage {
+            offset: 0,
+            limit: 1,
+        },
+        Some("Other"),
+        None::<&fn(i64, &str)>,
+    );
+
+    assert_eq!(filtered, Ok("- AXButton Save".to_owned()));
+    assert_eq!(omitted_by_limit, Ok(String::new()));
 }

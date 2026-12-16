@@ -4,7 +4,9 @@
 
 pub mod attrs;
 pub mod chromium;
+pub(crate) mod live;
 pub mod read;
+pub(crate) mod traverse;
 
 use std::time::Duration;
 
@@ -137,11 +139,9 @@ impl<'a> TraversalBudget<'a> {
 
     /// Accept one node's attribute text within the byte bound.
     ///
-    /// Standard traversal skips the byte bound, matching the recovered walker.
+    /// Standard traversal enforces the 2 MiB byte bound and polls
+    /// cancellation; only the 5 s deadline stays raw-only (RT18).
     pub fn accept(&mut self, attrs: &NodeAttrs, reasons: &mut TruncationReasons) -> bool {
-        if self.mode != TraversalMode::Raw {
-            return true;
-        }
         if !self.can_continue(reasons) {
             return false;
         }

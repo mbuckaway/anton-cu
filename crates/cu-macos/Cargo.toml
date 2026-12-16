@@ -13,6 +13,8 @@ doctest = false
 
 [dependencies]
 cu-core = { version = "0.1.0", path = "../cu-core" }
+objc2-core-foundation = { workspace = true }
+objc2-core-graphics = { workspace = true }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSBundle", "NSDictionary", "NSEnumerator", "NSString"] }
 objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorkspace"] }
 

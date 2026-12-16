@@ -1,10 +1,11 @@
 # 16-fixture-verifier
 
 **Probe:** RT07 — offline verifier for the committed fixture tree.
-**Status:** PASS (behaviour and both negative cases observed). No network is used.
-**Run:** 2026-12-13 on the capture host.
+**Status:** PASS (behaviour and both negative cases observed, and re-run by the 2026-12-16
+selftest). No network is used.
+**Run:** 2026-12-13 on the capture host; selftest added 2026-12-16.
 **Evidence kind:** shell runs of `scripts/fixtures-verify.sh` against the real tree and two
-throwaway copies.
+throwaway copies, plus `scripts/fixtures-verify-selftest.sh` on a temp copy.
 
 ## Command and behaviour
 
@@ -14,9 +15,34 @@ fixtures-verify: OK (18 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3
 exit=0
 ```
 
-**Updated (2026-12-14):** the same verifier now passes over the expanded tree:
-`fixtures-verify: OK (30 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3e1638010de77b9)`.
-The probe record above keeps the 2026-12-13 observation (18 fixtures) as run.
+**Updated (2026-12-16):** the same verifier now passes over the expanded tree:
+`fixtures-verify: OK (31 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3e1638010de77b9)`.
+The probe record above keeps the 2026-12-13 observation (18 fixtures) as run; the tree held 30
+fixtures on 2026-12-14 and 31 on 2026-12-16 after `ax/scaling-4000.json` was added.
+
+**0.7.10 fixture re-derivation (2026-12-16):** `uds/send-eagain-budget.json`,
+`uds/hello-token-compare.json` and `uds/response-too-large.json` were re-derived from the pinned
+0.7.10 binary (send `@0x1002f7008`, secureEqual `@0x1002fd0d0`, prepare `@0x1002e7618`; the
+over-limit error text is 300 bytes at 0.7.10, not 229), and their hashes in `manifest.json` were
+updated. The same tree changes re-hashed `ax/snapshot-payload-layout.json`,
+`recording/secure-input.json` and `update/state-schemas.json`; the artifact pin now records
+`tool-dispatch-table.json` as
+`e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9`. The verifier passes with
+31 fixtures after `ax/scaling-4000.json` (synthetic RT28 scaling spec) and the `ax/render-node-page.json`
+target-divergence note were added and hashed.
+
+**Selftest (2026-12-16):**
+
+```console
+$ bash scripts/fixtures-verify-selftest.sh
+fixtures-verify-selftest: OK (tampered and empty cases rejected)
+exit=0
+```
+
+`scripts/fixtures-verify-selftest.sh` (`#!/bin/bash`, Bash 3.2, executable) makes a temp copy of
+`fixtures/kimicu-0.7.10` and its manifest, then asserts that (a) a one-byte tampered fixture
+fails `scripts/fixtures-verify.sh` non-zero and (b) a manifest with `"fixtures": []` fails the
+verifier non-zero. It removes its temp directory on exit and makes no network call.
 
 The script (`#!/bin/bash`, `set -euo pipefail`, Bash 3.2 compatible) takes an optional
 fixture root, defaulting to `fixtures/kimicu-0.7.10`. It:
@@ -44,7 +70,10 @@ fixture root, defaulting to `fixtures/kimicu-0.7.10`. It:
 ```
 
 The pin records evidence commit `bc3567cf…`, binary `30185f52…7398`, runtime `0.7.10`, four
-artifacts and 18 fixtures at the probe (30 fixtures on 2026-12-14; the pin block is unchanged).
+artifacts and 18 fixtures at the probe (30 fixtures on 2026-12-14; 31 fixtures on 2026-12-16 after
+`ax/scaling-4000.json` was added; the pin commit and binary are unchanged;
+`tool-dispatch-table.json` was re-pinned to
+`e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9` on 2026-12-16).
 `docs/PARITY.md:62` keeps oracle commit `f798259…` as the ancestor and source of evidence commits,
 so the two commit values are consistent; the binary SHA-256 matches.
 
@@ -63,9 +92,10 @@ JSON file fails at the manifest/tree diff step (code path read, not separately r
 
 - `scripts/fixtures-verify.sh` is the single canonical verifier (`docs/PROJECTPLAN.md` RT07 and
   Phase-0 Exit; `docs/PARITY.md` §Capture). Every probe's acceptance runs it; do not add a second
-  name or skip it.
-- It is the local Phase-0 gate step. CI's `docs` job runs `scripts/check-docs.sh` only
-  (`docs/CI-AND-RELEASE.md` §3.1), so it is not yet wired into CI; that is outside this task's
+  name or skip it. `scripts/fixtures-verify-selftest.sh` is the re-runnable negative-case check.
+- It is the local Phase-0/gate step, recorded in `docs/CI-AND-RELEASE.md` §9 and
+  `docs/runbooks/local-development.md` §3. CI's `docs` job runs `scripts/check-docs.sh` only
+  (`docs/CI-AND-RELEASE.md` §3.1), so it is not wired into CI; that is outside this task's
   acceptance. No blocking item: a hash failure means the tree and manifest disagree, and both are
   updated in the same change.
 

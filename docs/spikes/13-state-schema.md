@@ -30,15 +30,18 @@ Files checked under the state root, verbatim:
 - `pending-upgrade.txt` — `"present": false`, `"size": null`
 - `manual-upgrade-v2.lock` — `"present": false`, `"size": null`
 
-Fixture `observed`, verbatim: `"no update state file exists on this host; the 0.7.10 app has not run
-its updater, so the schema stays unobserved"`. Fixture `open`: `"U-48"`.
+Fixture `observed`: `"no update state file exists on this host; the 0.7.10 app has not run its
+updater, so the schema stays unobserved; the recovery journal is recorded unobserved/unrecovered
+with no file and schema null"`. Fixture `open`: `"U-48"`.
 
-Two further facts are absences, recorded as such:
+The fixture records the recovery journal explicitly under `recovery_journal`: `"file": null`,
+`"present": false`, `"schema": null`, and `"observed": "unobserved/unrecovered: no
+recovery-journal file was present on this host and no schema was captured"`. No schema is
+claimed. `U-48` stays unverified and is deferred to RE9 `RT93`/`RT95` (and the RE10 `RT103`
+audit), per `docs/PARITY.md` U-48.
 
-- The **recovery-journal** schema is unobserved. The `update/state-schemas.json` fixture records
-  only the absent state files (`present: false`, `size: null`) and does not capture a recovery
-  journal schema or file entry; no schema is claimed. `U-48` stays unverified and is deferred to
-  RE9 `RT93`/`RT95` (and the RE10 `RT103` audit), per `docs/PARITY.md` U-48.
+One further fact is an absence, recorded as such:
+
 - The **desktop-access** source schema is unrecovered (`U-49` remains retired under RD-14; the
   filename and `UnifiedState` shape were never observed).
 
@@ -46,8 +49,9 @@ Two further facts are absences, recorded as such:
 
 `U-48` stays unverified (deferred to RE9 `RT93`/`RT95`; the RE10 `RT103` audit re-reads it). No
 update-state or recovery-journal schema is pinned, and none is fabricated from the plan's prose; the
-fixture records the absent files only. The task that needs the fixture stops at `U-48` rather than
-guessing field names.
+fixture records the absent files and the unobserved/unrecovered recovery-journal entry (`file:
+null`, `schema: null`). The task that needs the fixture stops at `U-48` rather than guessing field
+names.
 
 The two shapes that are target choices, not facts:
 
@@ -65,7 +69,7 @@ mistake either envelope for an observed source fact.
 
 - `RT93` (RE9) — update intake. `up04` is fixture-gated on `U-48`; with no state file observed, the
   row stays unverified and the schema cannot be claimed. `U-48` names the recovery-journal schema
-  too; the fixture records only the absent files and does not capture it.
+  too; the fixture records it explicitly as unobserved/unrecovered with no file and schema null.
 - `RT95` (RE9) — update fence and the six update UI states, which read the same state files
   (`U-48` deferred here for the state-file gate).
 - `RT72` (RE7) — mode-correct state; writes the RD-14 envelope with 0600 mode.

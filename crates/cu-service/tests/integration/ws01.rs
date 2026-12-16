@@ -15,7 +15,7 @@ use cu_core::uds::frame::FrameCodec;
 use serde_json::{Value, json};
 
 const PROTOCOL: &str = "ANTON-CU-UDS-1";
-const METHOD_COUNT: usize = 21;
+const METHOD_COUNT: usize = if cfg!(feature = "debug-tap") { 21 } else { 20 };
 const CAPABILITY_COUNT: usize = 14;
 
 /// A real service process on a temporary state root.
@@ -178,7 +178,19 @@ fn ws01_hello_invoke_list_apps() -> Result<(), Box<dyn std::error::Error>> {
         hello["observation_context"].as_str().map(str::len),
         Some(36)
     );
-    assert_eq!(hello["methods"], artifact["methodsInEnumOrder"]);
+    let methods = artifact["methodsInEnumOrder"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("methodsInEnumOrder"))?;
+    let expected_methods: Vec<Value> = if cfg!(feature = "debug-tap") {
+        methods.clone()
+    } else {
+        methods
+            .iter()
+            .filter(|name| name.as_str() != Some("debug_tap"))
+            .cloned()
+            .collect()
+    };
+    assert_eq!(hello["methods"], Value::Array(expected_methods));
     assert_eq!(
         hello["methods"].as_array().map(Vec::len),
         Some(METHOD_COUNT)

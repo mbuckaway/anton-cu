@@ -1,0 +1,18 @@
+{
+  "kind": "static",
+  "captured": "2026-12-16",
+  "source": "synthetic 4,000-node scaling case derived from fixtures/kimicu-0.7.10/ax/depth-bound.json and docs/re/notes/render-app-state-behavior.md; no runtime capture",
+  "synthetic": true,
+  "observed": {
+    "max_nodes": 4000,
+    "node_count": 4000,
+    "node_description_pattern": "node {index}",
+    "truncation_reasons": [
+      "node_cap"
+    ],
+    "expected_truncated_line": "- truncated: true [node_cap]",
+    "expected_node_line_count": 4000
+  },
+  "decision": "Synthetic boundary fixture only: 4,000 nodes render with one node_cap truncation reason and the recovered truncated line; no source string or runtime value is asserted.",
+  "asserts": "the 4,000-node capture boundary reports one truncation reason (node_cap) and renders '- truncated: true [node_cap]'"
+}

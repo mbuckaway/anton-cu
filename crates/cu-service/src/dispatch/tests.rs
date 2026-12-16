@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::io;
 
 use cu_core::platform::{AppEntry, MockProcessAndWindows, PlatformError};
+use cu_core::tools::registry::methods;
 use serde_json::{Map, Value, json};
 
 use super::{METHODS, Outcome, PROTOCOL, Session, capabilities, handle_with_state};
@@ -14,6 +15,8 @@ use crate::server::ServerInfo;
 
 const TOKEN_TEXT: &str = "01234567-89ab-cdef-0123-456789abcdef";
 const OBSERVATION_TEXT: &str = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1";
+const SERVICE_IDENTITY_TEXT: &str =
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 fn handle(session: &mut Session, body: &[u8], apps: &impl HandlerPlatform) -> Outcome {
     let mut state = EngineState::default();
@@ -26,6 +29,13 @@ fn token() -> [u8; 36] {
 
 fn session() -> Session {
     Session::new(&token(), &ServerInfo::default())
+}
+
+fn server_info_with_identity(identity: Option<&str>) -> ServerInfo {
+    ServerInfo {
+        runtime_version: "test-runtime",
+        service_identity: identity.map(str::to_owned),
+    }
 }
 
 /// The capability that the artifact records as a policy string.
@@ -47,6 +57,24 @@ fn capture() -> Result<Value, Box<dyn std::error::Error>> {
     );
     let text = std::fs::read_to_string(path)?;
     Ok(serde_json::from_str(&text)?)
+}
+
+fn artifact_methods(artifact: &Value) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    let items = artifact["methodsInEnumOrder"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("methodsInEnumOrder"))?;
+    Ok(items.clone())
+}
+
+fn release_methods(artifact: &Value) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    Ok(artifact_methods(artifact)?
+        .into_iter()
+        .filter(|name| name.as_str() != Some("debug_tap"))
+        .collect())
+}
+
+fn method_values(names: &[&str]) -> Vec<Value> {
+    names.iter().map(|name| json!(name)).collect()
 }
 
 /// Build the expected capability map from the artifact and the capture.
@@ -173,21 +201,92 @@ fn hello_failure(extra: Value) -> Result<(Value, bool), Box<dyn std::error::Erro
 }
 
 #[test]
-fn test_dispatch_methods_match_artifact_in_enum_order() -> Result<(), Box<dyn std::error::Error>> {
+fn test_dispatch_release_methods_omit_debug_tap_in_enum_order()
+-> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let artifact = artifact()?;
-    let expected = artifact["methodsInEnumOrder"]
-        .as_array()
-        .ok_or_else(|| io::Error::other("methodsInEnumOrder"))?
-        .clone();
+    let expected = release_methods(&artifact)?;
 
     // Act
-    let actual: Vec<Value> = METHODS.iter().map(|name| json!(name)).collect();
+    let actual = method_values(methods(false));
 
     // Assert
-    assert_eq!(METHODS.len(), 21);
+    assert_eq!(methods(false).len(), 20);
     assert_eq!(Value::Array(actual), Value::Array(expected));
     Ok(())
+}
+
+#[test]
+fn test_dispatch_debug_tap_methods_include_the_21_names_in_enum_order()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let artifact = artifact()?;
+    let expected = artifact_methods(&artifact)?;
+
+    // Act
+    let actual = method_values(methods(true));
+
+    // Assert
+    assert_eq!(methods(true).len(), 21);
+    assert_eq!(Value::Array(actual), Value::Array(expected));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_active_methods_follow_the_availability_predicate()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+    let active = METHODS;
+
+    // Assert
+    if cfg!(feature = "debug-tap") {
+        assert_eq!(active.len(), 21);
+        assert!(active.contains(&"debug_tap"));
+        assert_eq!(active, methods(true));
+        assert!(
+            reply["methods"]
+                .as_array()
+                .is_some_and(|names| names.contains(&json!("debug_tap"))),
+            "the hello reply advertises debug_tap when the feature is on"
+        );
+    } else {
+        assert_eq!(active.len(), 20);
+        assert!(!active.contains(&"debug_tap"));
+        assert_eq!(active, methods(false));
+        assert!(
+            reply["methods"]
+                .as_array()
+                .is_some_and(|names| !names.contains(&json!("debug_tap"))),
+            "the hello reply omits debug_tap by default"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_default_methods_omit_debug_tap() {
+    // Act
+    let active = METHODS;
+
+    // Assert
+    if cfg!(feature = "debug-tap") {
+        assert_eq!(active.len(), 21);
+        assert_eq!(active, methods(true));
+        assert!(active.contains(&"debug_tap"));
+    } else {
+        assert_eq!(active.len(), 20);
+        assert_eq!(active, methods(false));
+        assert!(!active.contains(&"debug_tap"));
+    }
 }
 
 #[test]
@@ -247,12 +346,183 @@ fn test_dispatch_hello_reply_shape() -> Result<(), Box<dyn std::error::Error>> {
         reply["observation_context"].as_str().map(str::len),
         Some(36)
     );
-    assert_eq!(reply["methods"], artifact["methodsInEnumOrder"]);
+    let expected_methods = if cfg!(feature = "debug-tap") {
+        artifact_methods(&artifact)?
+    } else {
+        release_methods(&artifact)?
+    };
+    assert_eq!(reply["methods"], Value::Array(expected_methods));
+    assert_eq!(
+        reply["methods"].as_array().map(Vec::len),
+        Some(if cfg!(feature = "debug-tap") { 21 } else { 20 })
+    );
     assert_eq!(
         reply["capabilities"].as_object().map(Map::len),
         Some(wire.len())
     );
     assert!(session.is_authenticated(), "the gate admits the session");
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_reply_includes_injected_service_identity()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let info = server_info_with_identity(Some(SERVICE_IDENTITY_TEXT));
+    let mut session = Session::new(&token(), &info);
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["service_identity"], json!(SERVICE_IDENTITY_TEXT));
+    assert_eq!(reply["runtime_version"], json!("test-runtime"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_reply_omits_absent_service_identity()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let info = server_info_with_identity(None);
+    let mut session = Session::new(&token(), &info);
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply.get("service_identity"), None);
+    assert_eq!(reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_reply_service_identity_is_the_server_binary_digest()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let info = ServerInfo::default();
+    let expected = info
+        .service_identity
+        .clone()
+        .ok_or_else(|| io::Error::other("no service identity"))?;
+    let mut session = Session::new(&token(), &info);
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(expected.len(), 64);
+    assert!(expected.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    assert_eq!(reply["service_identity"], json!(expected));
+    Ok(())
+}
+
+#[test]
+fn test_session_new_client_name_is_unknown() {
+    // Act
+    let session = session();
+
+    // Assert
+    assert_eq!(session.client_name.as_str(), "unknown");
+}
+
+#[test]
+fn test_dispatch_hello_absent_client_name_normalizes_to_unknown()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(session.client_name.as_str(), "unknown");
+    assert_eq!(reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_blank_client_name_normalizes_to_unknown()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+    let body = hello_body(json!({"client_name": " \t\n "}));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(session.client_name.as_str(), "unknown");
+    assert_eq!(reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_trims_client_name() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+    let body = hello_body(json!({"client_name": "  Anton Client \n"}));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(session.client_name.as_str(), "Anton Client");
+    assert_eq!(reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_non_string_client_name_normalizes_to_unknown()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+    let body = hello_body(json!({"client_name": 7}));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(session.client_name.as_str(), "unknown");
+    assert_eq!(reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_does_not_echo_client_name() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+    let body = hello_body(json!({"client_name": "Ada"}));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply.get("client_name"), None);
     Ok(())
 }
 
@@ -854,6 +1124,211 @@ fn test_dispatch_invoke_arguments_not_object_returns_invalid_request()
 }
 
 #[test]
+fn test_dispatch_control_panel_open_ignores_malformed_arguments_and_deadline()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let value = without(
+        invoke_value(
+            &session,
+            json!({
+                "method": "control_panel.open",
+                "arguments": "not-an-object",
+            }),
+        ),
+        "deadline_ms",
+    );
+    let body = body_of(&value);
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+
+    // Assert
+    assert_eq!(
+        outcome.reply,
+        Some(cu_core::tools::control_panel::OK_REPLY.to_vec())
+    );
+    assert!(!outcome.close, "the pseudo-tool reply keeps the session");
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_control_panel_open_bu_ignores_absent_arguments_and_deadline()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let value = without(
+        without(
+            invoke_value(&session, json!({"method": "control_panel.open_bu"})),
+            "arguments",
+        ),
+        "deadline_ms",
+    );
+    let body = body_of(&value);
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+
+    // Assert
+    assert_eq!(
+        outcome.reply,
+        Some(cu_core::tools::control_panel::OK_REPLY.to_vec())
+    );
+    assert!(!outcome.close, "the pseudo-tool reply keeps the session");
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_control_panel_open_foreign_session_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({
+            "session_id": "foreign-session",
+            "method": "control_panel.open",
+        }),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!("session_id does not match"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_control_panel_open_missing_session_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&without(
+        invoke_value(&session, json!({"method": "control_panel.open"})),
+        "session_id",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!("session_id does not match"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_control_panel_open_empty_request_id_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({
+            "request_id": "",
+            "method": "control_panel.open",
+        }),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(
+        reply["error"],
+        json!("request_id must be a non-empty string")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_control_panel_open_duplicate_request_returns_duplicate_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    assert!(session.reserve("req-1"), "the request id is free");
+    let body = body_of(&invoke_value(
+        &session,
+        json!({"method": "control_panel.open"}),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("duplicate_request"));
+    assert_eq!(reply["error"], json!("request_id is already in flight"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_control_panel_open_duplicate_request_keeps_the_reservation()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    assert!(session.reserve("req-1"), "the request id is free");
+    let pseudo_body = body_of(&invoke_value(
+        &session,
+        json!({"method": "control_panel.open"}),
+    ));
+    let follow_up = body_of(&invoke_value(&session, json!({})));
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps().never();
+
+    // Act
+    let pseudo = handle(&mut session, &pseudo_body, &MockProcessAndWindows::new());
+    let follow = handle(&mut session, &follow_up, &apps);
+    let pseudo_reply = parse(&pseudo)?;
+    let follow_reply = parse(&follow)?;
+
+    // Assert
+    assert_eq!(pseudo_reply["error_code"], json!("duplicate_request"));
+    assert_eq!(follow_reply["error_code"], json!("duplicate_request"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_control_panel_open_releases_the_request_id()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let pseudo_body = body_of(&invoke_value(
+        &session,
+        json!({"method": "control_panel.open"}),
+    ));
+    let follow_up = body_of(&invoke_value(&session, json!({})));
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![entry()]));
+
+    // Act
+    let pseudo = handle(&mut session, &pseudo_body, &MockProcessAndWindows::new());
+    let follow = handle(&mut session, &follow_up, &apps);
+    let follow_reply = parse(&follow)?;
+
+    // Assert
+    assert_eq!(
+        pseudo.reply,
+        Some(cu_core::tools::control_panel::OK_REPLY.to_vec())
+    );
+    assert_eq!(follow_reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
 fn test_dispatch_unimplemented_tool_returns_exact_message() -> Result<(), Box<dyn std::error::Error>>
 {
     // Arrange
@@ -1193,6 +1668,28 @@ fn test_dispatch_invoke_absent_arguments_uses_an_empty_object()
         reply["value"]["apps"][0]["bundle_id"],
         json!("com.example.ada")
     );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_debug_tap_when_unavailable_returns_unsupported_method()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(&session, json!({"method": "debug_tap"})));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    let expected_error = if cfg!(feature = "debug-tap") {
+        "tool not implemented in Anton-CU RE1: debug_tap"
+    } else {
+        "unsupported method"
+    };
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(expected_error));
     Ok(())
 }
 

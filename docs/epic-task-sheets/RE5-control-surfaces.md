@@ -93,7 +93,7 @@ Every task is one writer, at most five acceptance criteria, exactly one trace po
 3. The gate order is asserted through which error wins (a request violating two gates returns the earlier gate's error).
 4. A test drives 257 queued jobs and 33 pending requests; the excess is refused with a typed error.
 5. Lock acquisition is observed at ~25 ms slices (injected clock), and maintenance drains only at depth zero.
-**RFR-trace:** `RFR-2` — `PARITY.md` §1 rows `uds08_envelope_and_message_types`, `uds15_invoke_gate_order`, `uds19_pending_and_logical_close`; oracle `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`, `ToolName.init?(rawValue:)@0x10041d410`, `ToolExecutionGate` ops `0x1002ef360`/`0x100408588`, `closeConnection@0x1002ceaa0`; `artifacts/kimicu-uds-protocol.json:105-121`, `artifacts/tool-dispatch-table.json:30-50`; `docs/source-inventory.md:60-67,88-116`.
+**RFR-trace:** `RFR-2` — `PARITY.md` §1 rows `uds08_envelope_and_message_types`, `uds15_invoke_gate_order`, `uds19_pending_and_logical_close`; oracle `kimi-cu:RuntimeSocketConnection.handle@0x1002cee80`, `ToolName.init?(rawValue:)@0x100477458/0x100486d68`, `ToolExecutionGate` ops `0x1002ef360`/`0x100408588`, `closeConnection@0x1002ceaa0`; `artifacts/kimicu-uds-protocol.json:105-121`, `artifacts/tool-dispatch-table.json`; `docs/source-inventory.md:60-67,88-116`.
 **Agent:** `tdd-rust-writer`
 
 ### RT49 — Request lifecycle [PORT]
@@ -185,12 +185,12 @@ Every task is one writer, at most five acceptance criteria, exactly one trace po
 
 **Build:** Implement `cu-service::mcp`: a line-delimited JSON-RPC 2.0 loop (one request per line, one response line out; malformed input → a JSON-RPC error; EOF → exit 0), the same 21 tool names as UDS, one UDS session per process (handshake with `ANTON-CU-UDS-1`, version 1, the runtime token), tool failures returned as the tool's `ok:false`/`error`/`error_code` object rather than a transport error (malformed args are a tool error), a 180 s default `deadline_ms` when the agent omits one, stdout carrying protocol output only, and no engine linked in-process. The front-end is a UDS client: a crashed or exited front-end loses only its own session.
 **Dev-steps:**
-1. Red — `mcp::mcp01_line_delimited_jsonrpc`, `mcp::mcp02_eighteen_tool_surface`, `mcp::mcp03_tool_vs_transport_error`, `mcp::mcp07_mcp_over_uds` fail first.
+1. Red — `mcp::mcp01_line_delimited_jsonrpc`, `mcp::mcp02_twenty_one_tool_surface`, `mcp::mcp03_tool_vs_transport_error`, `mcp::mcp07_mcp_over_uds` fail first.
 2. Green — implement the loop, tool surface, UDS client session and error mapping; selectors exit 0.
 3. Refactor — one request/response type pair; no stdout writes outside the protocol writer; fmt + clippy clean.
 4. Validate — selectors, then §7; a fake UDS server covers the functional cases before the integration case runs on the golden host.
 **Acceptance:**
-1. `mcp01_line_delimited_jsonrpc`, `mcp02_eighteen_tool_surface`, `mcp03_tool_vs_transport_error` and `mcp07_mcp_over_uds` are red first and green.
+1. `mcp01_line_delimited_jsonrpc`, `mcp02_twenty_one_tool_surface`, `mcp03_tool_vs_transport_error` and `mcp07_mcp_over_uds` are red first and green.
 2. No engine is linked in-process; `mcp07` proves the call crosses the real UDS socket.
 3. Tool errors and transport errors are separated exactly as `PARITY.md` §2 row `mcp03` states.
 4. The 180 s default is supplied only by the front-end; the service still rejects a non-positive deadline.
@@ -405,9 +405,9 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -426,7 +426,7 @@ cargo nextest run --locked mcp::
 # The fixture set is offline-verifiable and the artifacts match the pin
 bash scripts/fixtures-verify.sh
 test "$(shasum -a 256 artifacts/kimicu-uds-protocol.json | cut -d' ' -f1)" = "36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9"
-test "$(shasum -a 256 artifacts/tool-dispatch-table.json | cut -d' ' -f1)" = "132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3"
+test "$(shasum -a 256 artifacts/tool-dispatch-table.json | cut -d' ' -f1)" = "e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9"
 test "$(shasum -a 256 artifacts/tool-schemas.json | cut -d' ' -f1)" = "790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685"
 test "$(shasum -a 256 artifacts/key-functions.txt | cut -d' ' -f1)" = "b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183"
 

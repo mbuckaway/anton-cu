@@ -420,8 +420,7 @@ fn ax19_extras_and_cap() {
     assert!(
         extras
             .tree_text
-            .as_deref()
-            .is_some_and(|text| text.contains("additional window images withheld 2"))
+            .contains("additional window images withheld 2")
     );
 
     let cap_log: Arc<Mutex<Vec<Option<u32>>>> = Arc::new(Mutex::new(Vec::new()));
@@ -488,9 +487,96 @@ fn ax19_extras_and_cap() {
     assert!(
         capped
             .tree_text
-            .as_deref()
-            .is_some_and(|text| text.contains("additional window images withheld 4"))
+            .contains("additional window images withheld 4")
     );
+}
+
+fn ax19_window_tools_cap_and_window() {
+    use cu_core::platform::{
+        AX_MESSAGING_TIMEOUT_SECONDS, AppLabel, MockProcessAndWindows, SupplementalWindow,
+    };
+    use cu_core::tools::get_window::{self, Args as GetWindowArgs};
+    use cu_core::tools::list_windows::{self, Args as ListWindowsArgs};
+
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows().times(3).returning(|| {
+        Ok(vec![
+            result_window(7, 42),
+            cu_core::platform::PlatformWindow {
+                title: "Tiny".to_owned(),
+                bounds: cu_core::platform::WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1.0,
+                    height: 80.0,
+                },
+                ..result_window(8, 42)
+            },
+            result_window(9, 99),
+            cu_core::platform::PlatformWindow {
+                layer: 1,
+                ..result_window(10, 42)
+            },
+            cu_core::platform::PlatformWindow {
+                title: "Large".to_owned(),
+                bounds: cu_core::platform::WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 200.0,
+                    height: 150.0,
+                },
+                ..result_window(11, 42)
+            },
+            result_window(12, 42),
+        ])
+    });
+    apps.expect_supplemental_windows()
+        .withf(|pid, timeout| *pid == 42 && *timeout == AX_MESSAGING_TIMEOUT_SECONDS)
+        .times(1)
+        .returning(|_, _| Ok(Vec::<SupplementalWindow>::new()));
+    apps.expect_app_label()
+        .withf(|pid| *pid == 42)
+        .times(5)
+        .returning(|_| {
+            Some(AppLabel {
+                bundle_id: Some("com.example.ada".to_owned()),
+                name: Some("Ada".to_owned()),
+            })
+        });
+
+    let listed = list_windows::run(
+        &apps,
+        &ListWindowsArgs {
+            app: None,
+            pid: Some(42),
+        },
+    );
+    let found = get_window::run(
+        &apps,
+        &GetWindowArgs {
+            app: None,
+            pid: Some(42),
+            window_id: 11,
+        },
+    );
+    let stale = get_window::run(
+        &apps,
+        &GetWindowArgs {
+            app: None,
+            pid: Some(42),
+            window_id: 999,
+        },
+    );
+
+    let ids: Vec<u32> = listed.windows.iter().map(|entry| entry.window_id).collect();
+    assert!(listed.ok);
+    assert_eq!(ids, vec![11, 7, 12]);
+    assert_eq!(found.window.as_ref().map(|entry| entry.window_id), Some(11));
+    assert_eq!(
+        found.window.as_ref().map(|entry| entry.title.as_deref()),
+        Some(Some("Large"))
+    );
+    assert_eq!(stale, get_window::Result::stale(999));
 }
 
 #[test]
@@ -498,4 +584,5 @@ fn ax19_capture_cap_and_extras() {
     ax19_gate_order();
     ax19_permission_and_stale_window();
     ax19_extras_and_cap();
+    ax19_window_tools_cap_and_window();
 }

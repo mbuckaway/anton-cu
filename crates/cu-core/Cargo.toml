@@ -12,6 +12,8 @@ publish.workspace = true
 doctest = false
 
 [features]
+# RD-19/D-22: opt-in only; no default feature and no environment override.
+debug-tap = []
 # DESIGN.md §3.5: deterministic platform doubles for functional tests.
 test-platform = ["dep:mockall"]
 
@@ -20,6 +22,8 @@ mockall = { workspace = true, optional = true }
 # RT11: the wire codec. Both pins come from `[workspace.dependencies]`.
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+# RT14: SHA-256 for the hello `service_identity`.
+sha2 = { workspace = true }
 # RT14: session, observation and runtime token identifiers.
 uuid = { workspace = true, features = ["v4"] }
 

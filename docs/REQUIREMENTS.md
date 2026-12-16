@@ -5,10 +5,10 @@
 | Project | Anton-CU — local-only desktop-control service for AI agents on macOS |
 | Repo | `mbuckaway/anton-cu` |
 | Status | **Frozen register.** This document owns `R-01`..`R-121`. RE1 is complete on `main` (merged via PR #14); every requirement is an obligation on the target, not a claim about a shipped binary. |
-| Sources | `docs/source-inventory.md` (KimiCU 0.7.6 fact base, sha256 `47eef14f…13c`); `artifacts/` + `fixtures/kimicu-0.7.10/` (KimiCU 0.7.10 re-pin, probe 2026-12-13: binary sha256 `30185f52…398`, artifacts `36245e3e…ef9` / `132b9dd7…1a3` / `790f00a6…685`, `key-functions.txt` unchanged); `docs/PARITY.md` (the `RFR-n` register and 177-row cutover gate, repo pin `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` verified as an ancestor of `HEAD`) |
+| Sources | `docs/source-inventory.md` (KimiCU 0.7.6 fact base, sha256 `47eef14f…13c`); `artifacts/` + `fixtures/kimicu-0.7.10/` (KimiCU 0.7.10 re-pin, probe 2026-12-13: binary sha256 `30185f52…398`, artifacts `36245e3e…ef9` / `e193c843…ea9` / `790f00a6…685`, `key-functions.txt` unchanged); `docs/PARITY.md` (the `RFR-n` register and 177-row cutover gate, repo pin `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` verified as an ancestor of `HEAD`) |
 | Lens | macOS 14+, arm64, one local machine, no cloud; Rust workspace (`cu-core` / `cu-macos` / `cu-service`) plus a thin SwiftUI shell (`apps/AntonCU`) |
 
-**Companion documents.** `ARCHITECTURE.md` (RD-1..RD-22, planes, flows), `DESIGN.md` (the how), `PARITY.md` (`RFR-1`..`RFR-13`, matrices, divergences, blocking), `ANTON-CU-DESIGN-AND-FLOW.md` §14–§15 (flows and design requirements), `CI-AND-RELEASE.md` (gate and release), `docs/source-inventory.md` (evidence).
+**Companion documents.** `ARCHITECTURE.md` (RD-1..RD-23, planes, flows), `DESIGN.md` (the how), `PARITY.md` (`RFR-1`..`RFR-13`, matrices, divergences, blocking), `ANTON-CU-DESIGN-AND-FLOW.md` §14–§15 (flows and design requirements), `CI-AND-RELEASE.md` (gate and release), `docs/source-inventory.md` (evidence).
 
 **Precedence.** The source inventory wins for observed source behaviour. `ARCHITECTURE.md` wins for target design. `PARITY.md` wins for cutover status. This document wins for **what must be true** of the target and for the meaning of every `R-id`. A requirement that conflicts with a parity row is a finding, not an edit: file it against the owning document.
 
@@ -205,5 +205,5 @@
 | Bands | 12, monotonic, each row in ascending order |
 | Retired | `R-47` → R-88; `R-76` → R-71; both struck through, no renumbering |
 | Trace coverage | Every active row cites at least one of `RFR-n`, an `ARCHITECTURE.md`/`DESIGN.md` section, or a `source-inventory.md` fact |
-| Orphan check | No active row lacks a `RFR`/design/inventory trace; `RFR-1`..`RFR-13` are defined only in `PARITY.md`; `RD-1`..`RD-22` only in `ARCHITECTURE.md` §1.1 |
+| Orphan check | No active row lacks a `RFR`/design/inventory trace; `RFR-1`..`RFR-13` are defined only in `PARITY.md`; `RD-1`..`RD-23` only in `ARCHITECTURE.md` §1.1 |
 | Task coverage | Every active row maps to at least one `RTnn` in `PROJECTPLAN.md` §5.7; the two retired rows are excluded by design |

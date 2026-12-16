@@ -12,6 +12,7 @@ use cu_core::platform::{
     PlatformError, PlatformWindow, ProcessAndWindows, SupplementalWindow, WindowBounds,
 };
 use cu_core::test_platform::TestPlatform;
+use cu_core::tools::registry::{self, ToolTag};
 use cu_core::tools::system_state::{
     FocusState, FrontmostState, SubscriptionOwner, SystemStateError, SystemStateNotification,
     SystemStateSnapshot, SystemStateTarget,
@@ -120,7 +121,7 @@ fn test_handlers_pseudo_tool_reply_rejects_other_bytes_before_json_parsing() {
 }
 
 #[test]
-fn test_handlers_pseudo_tools_stay_outside_the_21_method_names() {
+fn test_handlers_pseudo_tools_stay_outside_the_method_names() {
     // Arrange
     let open = "control_panel.open";
     let open_bu = "control_panel.open_bu";
@@ -129,7 +130,7 @@ fn test_handlers_pseudo_tools_stay_outside_the_21_method_names() {
     let contained = (METHODS.contains(&open), METHODS.contains(&open_bu));
 
     // Assert
-    assert_eq!((METHODS.len(), contained), (21, (false, false)));
+    assert_eq!(contained, (false, false));
 }
 
 #[test]
@@ -164,6 +165,59 @@ fn test_handlers_dispatch_unknown_tool_returns_none() {
 
     // Assert
     assert_eq!(result, None);
+}
+
+#[test]
+fn test_handlers_dispatch_bogus_tool_returns_unknown_tool_failure() {
+    // Arrange
+    let arguments = Map::new();
+
+    // Act
+    let result = dispatch(
+        "bogus",
+        &arguments,
+        &MockProcessAndWindows::new(),
+        &mut EngineState::default(),
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Some(json!({
+            "ok": false,
+            "error": "unknown tool: bogus",
+        }))
+    );
+}
+
+#[test]
+fn test_handlers_dispatch_follows_registry_tag_order() {
+    // Arrange
+    let names: Vec<&str> = ToolTag::ALL.iter().map(|tag| tag.name()).collect();
+
+    // Act
+    let handled: Vec<bool> = ToolTag::ALL
+        .iter()
+        .map(|tag| {
+            dispatch(
+                tag.name(),
+                &Map::new(),
+                &TestPlatform::new(),
+                &mut EngineState::default(),
+            )
+            .is_some()
+        })
+        .collect();
+
+    // Assert
+    assert_eq!(names, registry::TAG_ORDER.to_vec());
+    assert_eq!(
+        handled,
+        vec![
+            true, true, true, true, true, true, true, false, false, false, false, false, false,
+            false, false, false, false, false, true, true, true,
+        ]
+    );
 }
 
 #[test]
@@ -555,6 +609,9 @@ fn test_handlers_dispatch_get_app_state_without_observation_returns_typed_failur
         result,
         Some(json!({
             "ok": false,
+            "pid": 0,
+            "app_bundle": "",
+            "tree_text": "",
             "is_electron": false,
             "node_count": 0,
             "truncated": false,
@@ -1082,6 +1139,136 @@ fn test_handlers_dispatch_system_state_observer_publish_update_returns_newest_no
 }
 
 #[test]
+fn test_handlers_dispatch_system_state_repeat_frontmost_does_no_platform_reads()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform.expect_permissions().never();
+    platform
+        .expect_frontmost_pid()
+        .times(1)
+        .returning(|| Some(42));
+    platform
+        .expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| None);
+    platform.expect_windows().never();
+    platform.expect_list_apps().never();
+    let mut state = EngineState::default();
+    let owner = SubscriptionOwner::default();
+    let arguments = Map::new();
+    let first = dispatch_for_owner(
+        "subscribe_system_state",
+        &arguments,
+        &platform,
+        &mut state,
+        &owner,
+    )
+    .ok_or_else(|| std::io::Error::other("missing first reply"))?;
+    let observer = state
+        .system_state
+        .lock()
+        .observer(&SystemStateTarget::Frontmost)
+        .ok_or_else(|| std::io::Error::other("missing observer"))?;
+    observer.publish_update(SystemStateSnapshot {
+        latest_reason: Some("focus_changed".to_owned()),
+        revision: 7,
+        ..SystemStateSnapshot::default()
+    });
+
+    // Act
+    let repeat = dispatch_for_owner(
+        "subscribe_system_state",
+        &arguments,
+        &platform,
+        &mut state,
+        &owner,
+    )
+    .ok_or_else(|| std::io::Error::other("missing repeat reply"))?;
+
+    // Assert
+    assert_eq!(repeat["ok"], json!(true));
+    assert_eq!(repeat["subscription_id"], first["subscription_id"]);
+    assert_eq!(repeat["state"]["latest_reason"], json!("focus_changed"));
+    assert_eq!(repeat["state"]["revision"], json!(7));
+    assert_eq!(state.system_state.lock().subscription_count(), 1);
+    assert_eq!(state.system_state.lock().active_observer_count(), 1);
+    Ok(())
+}
+
+#[test]
+fn test_handlers_dispatch_system_state_repeat_app_selector_skips_snapshot_reads()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_list_apps()
+        .with(mockall::predicate::eq(true))
+        .times(2)
+        .returning(|_| Ok(vec![AppEntry::new("Example", "com.example.app", 42)]));
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_frontmost_pid()
+        .times(1)
+        .returning(|| Some(42));
+    platform
+        .expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(2)
+        .returning(|_| {
+            Some(AppLabel {
+                bundle_id: Some("com.example.app".to_owned()),
+                name: Some("Example".to_owned()),
+            })
+        });
+    platform
+        .expect_windows()
+        .times(1)
+        .returning(|| Ok(Vec::new()));
+    let mut state = EngineState::default();
+    let owner = SubscriptionOwner::default();
+    let arguments = Map::from_iter([("app".to_owned(), json!("com.example.app"))]);
+    let first = dispatch_for_owner(
+        "subscribe_system_state",
+        &arguments,
+        &platform,
+        &mut state,
+        &owner,
+    )
+    .ok_or_else(|| std::io::Error::other("missing first reply"))?;
+
+    // Act
+    let repeat = dispatch_for_owner(
+        "subscribe_system_state",
+        &arguments,
+        &platform,
+        &mut state,
+        &owner,
+    )
+    .ok_or_else(|| std::io::Error::other("missing repeat reply"))?;
+
+    // Assert
+    assert_eq!(repeat["ok"], json!(true));
+    assert_eq!(repeat["subscription_id"], first["subscription_id"]);
+    assert_eq!(repeat["state"], first["state"]);
+    assert_eq!(state.system_state.lock().subscription_count(), 1);
+    assert_eq!(state.system_state.lock().active_observer_count(), 1);
+    Ok(())
+}
+
+#[test]
 fn test_handlers_dispatch_system_state_subscribe_does_not_hold_lock_during_platform_work()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
@@ -1133,6 +1320,9 @@ fn test_handlers_dispatch_get_app_state_without_permissions_returns_typed_failur
         result,
         Some(json!({
             "ok": false,
+            "pid": 0,
+            "app_bundle": "",
+            "tree_text": "",
             "is_electron": false,
             "node_count": 0,
             "truncated": false,
@@ -1161,6 +1351,9 @@ fn test_handlers_dispatch_get_app_state_without_clock_returns_typed_failure() {
         result,
         Some(json!({
             "ok": false,
+            "pid": 0,
+            "app_bundle": "",
+            "tree_text": "",
             "is_electron": false,
             "node_count": 0,
             "truncated": false,
@@ -1454,4 +1647,52 @@ fn test_handlers_dispatch_system_state_app_target_preserves_absent_process()
     assert_eq!(subscribed["state"]["focus"]["ax_available"], json!(true));
     assert_eq!(subscribed["state"]["observed_at"], json!(0.5));
     Ok(())
+}
+
+#[test]
+fn test_handlers_get_app_state_renders_tree_and_returns_stale_page_failure() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+    let render_args = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("mode".to_owned(), json!("ax")),
+    ]);
+
+    // Act
+    let rendered =
+        dispatch("get_app_state", &render_args, &platform, &mut state).unwrap_or_default();
+    let snapshot_id = rendered["snapshot_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let stale_args = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        (
+            "snapshot_id".to_owned(),
+            json!("00000000-0000-4000-8000-000000000000"),
+        ),
+    ]);
+    let stale = dispatch("get_app_state", &stale_args, &platform, &mut state).unwrap_or_default();
+
+    // Assert
+    assert_eq!(rendered["ok"], json!(true));
+    assert_eq!(rendered["app_bundle"], json!("com.example.app"));
+    assert!(
+        rendered["tree_text"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("# com.example.app App State"))
+    );
+    assert_eq!(snapshot_id.len(), 36);
+    assert_eq!(stale["ok"], json!(false));
+    assert_eq!(stale["pid"], json!(0));
+    assert_eq!(stale["app_bundle"], json!(""));
+    assert_eq!(stale["tree_text"], json!(""));
+    assert_eq!(
+        stale["error"],
+        json!(
+            "paginated snapshot_id is stale or belongs to another app/context; start a new AX page"
+        )
+    );
+    assert!(stale.get("error_code").is_none());
 }

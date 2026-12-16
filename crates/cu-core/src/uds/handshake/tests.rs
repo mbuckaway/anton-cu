@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! Unit tests for the constant-time token compare.
+//! Unit tests for the handshake helpers: token compare and service identity.
 
-use super::{secure_eq, secure_eq_visiting};
+use super::{executable_sha256, file_sha256, secure_eq, secure_eq_visiting, sha256_hex};
 
 #[test]
 fn uds10_token_compare() -> Result<(), Box<dyn std::error::Error>> {
@@ -139,5 +139,75 @@ fn test_uds10_capture_matches_the_token_compare() -> Result<(), Box<dyn std::err
         doc["runtime_probe"]["connection_closed_after"].as_bool(),
         Some(true)
     );
+    Ok(())
+}
+
+#[test]
+fn test_handshake_sha256_empty_bytes_returns_the_known_digest() {
+    // Arrange
+    let expected = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    // Act
+    let digest = sha256_hex(&[]);
+
+    // Assert
+    assert_eq!(digest, expected);
+    assert_eq!(digest.len(), 64);
+}
+
+#[test]
+fn test_handshake_sha256_abc_returns_the_known_digest() {
+    // Arrange
+    let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+    // Act
+    let digest = sha256_hex(b"abc");
+
+    // Assert
+    assert_eq!(digest, expected);
+    assert_eq!(digest.len(), 64);
+}
+
+#[test]
+fn test_handshake_file_sha256_reads_a_file_digest() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let path = std::env::temp_dir().join(format!("cu-core-file-sha256-{}.txt", std::process::id()));
+    std::fs::write(&path, b"hello")?;
+
+    // Act
+    let digest = file_sha256(&path);
+    let removed = std::fs::remove_file(&path);
+
+    // Assert
+    removed?;
+    assert_eq!(
+        digest,
+        Some("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824".to_owned())
+    );
+    Ok(())
+}
+
+#[test]
+fn test_handshake_file_sha256_missing_file_returns_none() {
+    // Arrange
+    let path = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/no-such-sha256-input"));
+
+    // Act
+    let digest = file_sha256(path);
+
+    // Assert
+    assert_eq!(digest, None);
+}
+
+#[test]
+fn test_handshake_executable_sha256_returns_a_64_hex_digest()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Act
+    let digest =
+        executable_sha256().ok_or_else(|| std::io::Error::other("no executable digest"))?;
+
+    // Assert
+    assert_eq!(digest.len(), 64);
+    assert!(digest.bytes().all(|byte| byte.is_ascii_hexdigit()));
     Ok(())
 }

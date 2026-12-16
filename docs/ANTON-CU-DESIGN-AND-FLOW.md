@@ -18,7 +18,7 @@ all OS-specific behaviour is isolated behind the platform layer described in §1
 ## Companion documents
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — the target architecture, the crate graph and the RD
-  register (RD-1…RD-22). Where this narrative and the register differ, the register wins.
+  register (RD-1…RD-23). Where this narrative and the register differ, the register wins.
 - [`DESIGN.md`](DESIGN.md) — implementation design: port strategy, concurrency, the frozen data
   contract, errors, tests and the rejected alternatives.
 - [`PARITY.md`](PARITY.md) — the cutover gate: one matrix per surface, with the divergence and

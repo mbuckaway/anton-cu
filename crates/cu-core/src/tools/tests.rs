@@ -46,6 +46,17 @@ fn strip_descriptions(value: &mut Value) {
     }
 }
 
+fn artifact_methods(artifact: &Value) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    string_array(&artifact["methodsInEnumOrder"], "methodsInEnumOrder")
+}
+
+fn release_methods(artifact: &Value) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    Ok(artifact_methods(artifact)?
+        .into_iter()
+        .filter(|name| name != "debug_tap")
+        .collect())
+}
+
 fn schema_pair(name: &str) -> Result<(Value, Value), Box<dyn std::error::Error>> {
     let artifact = tool_schemas_artifact()?;
     let entries = artifact["schemas"]
@@ -650,6 +661,353 @@ mod schema {
 
         // Assert
         assert_eq!(names, registry::TAG_ORDER.to_vec());
+    }
+
+    #[test]
+    fn test_registry_release_order_omits_debug_tap_in_enum_order()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let artifact = protocol_artifact()?;
+        let expected = release_methods(&artifact)?;
+
+        // Act
+        let from_methods: Vec<String> = registry::methods(false)
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+        let from_constant: Vec<String> = registry::RELEASE_TAG_ORDER
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+
+        // Assert
+        assert_eq!(from_methods, expected);
+        assert_eq!(from_constant, expected);
+        assert_eq!(expected.len(), 20);
+        Ok(())
+    }
+
+    #[test]
+    fn test_registry_methods_with_debug_tap_return_the_21_names()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let artifact = protocol_artifact()?;
+        let expected = artifact_methods(&artifact)?;
+
+        // Act
+        let actual: Vec<String> = registry::methods(true)
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+
+        // Assert
+        assert_eq!(actual, expected);
+        assert_eq!(actual.len(), 21);
+        assert!(actual.contains(&"debug_tap".to_owned()));
+        Ok(())
+    }
+
+    #[test]
+    fn test_registry_active_methods_omit_debug_tap_by_default() {
+        // Act
+        let actual = registry::active_methods();
+
+        // Assert
+        if cfg!(feature = "debug-tap") {
+            assert_eq!(actual, registry::TAG_ORDER.as_slice());
+            assert_eq!(actual.len(), 21);
+            assert!(actual.contains(&"debug_tap"));
+        } else {
+            assert_eq!(actual, registry::RELEASE_TAG_ORDER.as_slice());
+            assert_eq!(actual.len(), 20);
+            assert!(!actual.contains(&"debug_tap"));
+        }
+    }
+}
+
+mod alias_decode {
+    use super::*;
+
+    #[test]
+    fn test_decode_arguments_get_app_state_accepts_alias_keys()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::from_iter([
+            ("windowId".to_owned(), json!(7)),
+            ("additionalScreenshotWindowIDs".to_owned(), json!([3, 4])),
+            ("disableDiff".to_owned(), json!(true)),
+        ]);
+
+        // Act
+        let args =
+            super::super::get_app_state::from_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(
+            (
+                args.window_id,
+                args.additional_window_ids,
+                args.disable_diff
+            ),
+            (Some(7), Some(vec![3, 4]), Some(true))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_arguments_get_app_state_prefers_canonical_values_over_aliases()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::from_iter([
+            ("window_id".to_owned(), json!(7)),
+            ("windowId".to_owned(), json!(9)),
+            ("id".to_owned(), json!(10)),
+            ("additional_window_ids".to_owned(), json!([1])),
+            ("additionalScreenshotWindowIDs".to_owned(), json!([2])),
+            ("disable_diff".to_owned(), json!(false)),
+            ("disableDiff".to_owned(), json!(true)),
+        ]);
+
+        // Act
+        let args =
+            super::super::get_app_state::from_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(
+            (
+                args.window_id,
+                args.additional_window_ids,
+                args.disable_diff
+            ),
+            (Some(7), Some(vec![1]), Some(false))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_arguments_get_app_state_serializes_canonical_keys_only()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::from_iter([
+            ("windowId".to_owned(), json!(7)),
+            ("disableDiff".to_owned(), json!(true)),
+            ("additionalScreenshotWindowIDs".to_owned(), json!([3, 4])),
+        ]);
+        let args =
+            super::super::get_app_state::from_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Act
+        let value = serde_json::to_value(&args)?;
+
+        // Assert
+        assert_eq!(value.get("window_id"), Some(&json!(7)));
+        assert_eq!(value.get("disable_diff"), Some(&json!(true)));
+        assert_eq!(value.get("additional_window_ids"), Some(&json!([3, 4])));
+        assert_eq!(value.get("windowId"), None);
+        assert_eq!(value.get("disableDiff"), None);
+        assert_eq!(value.get("additionalScreenshotWindowIDs"), None);
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_arguments_get_window_accepts_id_alias() -> Result<(), Box<dyn std::error::Error>>
+    {
+        // Arrange
+        let arguments = Map::from_iter([("id".to_owned(), json!(9))]);
+
+        // Act
+        let args =
+            super::super::get_window::from_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!((args.app, args.pid, args.window_id), (None, None, 9));
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_arguments_get_window_prefers_canonical_window_id_over_aliases()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::from_iter([
+            ("window_id".to_owned(), json!(7)),
+            ("windowId".to_owned(), json!(9)),
+            ("id".to_owned(), json!(11)),
+        ]);
+
+        // Act
+        let args =
+            super::super::get_window::from_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(args.window_id, 7);
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_arguments_click_accepts_alias_keys() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::from_iter([
+            ("elementIndex".to_owned(), json!(3)),
+            ("clickCount".to_owned(), json!(2)),
+            ("mouseButton".to_owned(), json!("middle")),
+            ("verifyAfter".to_owned(), json!(true)),
+            ("allowForegroundFallback".to_owned(), json!(false)),
+            ("screenshotId".to_owned(), json!("shot")),
+            ("windowId".to_owned(), json!(5)),
+        ]);
+
+        // Act
+        let args: super::super::click::Args =
+            crate::tools::decode_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(
+            (
+                args.index,
+                args.count,
+                args.mouse_button,
+                args.verify_after,
+                args.allow_foreground_fallback,
+                args.screenshot_id.as_deref(),
+                args.window_id,
+            ),
+            (
+                Some(3),
+                Some(2),
+                Some(super::super::click::Button::Middle),
+                Some(true),
+                Some(false),
+                Some("shot"),
+                Some(5),
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_arguments_click_prefers_canonical_values_over_aliases()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::from_iter([
+            ("index".to_owned(), json!(3)),
+            ("elementIndex".to_owned(), json!(4)),
+            ("element_index".to_owned(), json!(5)),
+            ("count".to_owned(), json!(2)),
+            ("clickCount".to_owned(), json!(3)),
+            ("mouse_button".to_owned(), json!("left")),
+            ("mouseButton".to_owned(), json!("right")),
+            ("window_id".to_owned(), json!(5)),
+            ("windowId".to_owned(), json!(6)),
+            ("id".to_owned(), json!(7)),
+        ]);
+
+        // Act
+        let args: super::super::click::Args =
+            crate::tools::decode_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(
+            (args.index, args.count, args.mouse_button, args.window_id),
+            (
+                Some(3),
+                Some(2),
+                Some(super::super::click::Button::Left),
+                Some(5)
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_arguments_list_windows_accepts_window_id_alias()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::from_iter([
+            ("app".to_owned(), json!("Ada")),
+            ("pid".to_owned(), json!(42)),
+            ("windowId".to_owned(), json!(7)),
+        ]);
+
+        // Act
+        let args =
+            super::super::list_windows::from_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(
+            args,
+            super::super::list_windows::Args {
+                app: Some("Ada".to_owned()),
+                pid: Some(42),
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_arguments_list_windows_rejects_bad_aliased_window_id() {
+        // Arrange
+        let arguments = Map::from_iter([("windowId".to_owned(), json!("7"))]);
+
+        // Act
+        let result = super::super::list_windows::from_arguments(&arguments);
+
+        // Assert
+        assert_eq!(
+            result,
+            Err(super::super::list_windows::ListWindowsError::InvalidArguments)
+        );
+    }
+
+    #[test]
+    fn test_decode_arguments_list_apps_accepts_alias_keys_with_canonical_flags()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::from_iter([
+            ("running_only".to_owned(), json!(true)),
+            ("windowId".to_owned(), json!(7)),
+            ("additionalScreenshotWindowIDs".to_owned(), json!([1])),
+        ]);
+
+        // Act
+        let args =
+            super::super::list_apps::Args::from_arguments(&arguments).map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(
+            args,
+            super::super::list_apps::Args {
+                running_only: true,
+                include_usage: false,
+                sort_by_usage: false,
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_arguments_system_state_accepts_alias_keys()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let arguments = Map::from_iter([
+            ("app".to_owned(), json!("com.example.app")),
+            ("pid".to_owned(), json!(42)),
+            ("windowId".to_owned(), json!(7)),
+            ("elementIndex".to_owned(), json!(1)),
+        ]);
+
+        // Act
+        let args = crate::tools::system_state::subscribe_from_arguments(&arguments)
+            .map_err(io::Error::other)?;
+
+        // Assert
+        assert_eq!(
+            args,
+            crate::tools::system_state::SubscribeArgs {
+                app: Some("com.example.app".to_owned()),
+                pid: Some(42),
+            }
+        );
+        Ok(())
     }
 }
 

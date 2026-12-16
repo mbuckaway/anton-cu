@@ -610,3 +610,31 @@ fn test_activate_window_activation_failure_windows_error_returns_failure() {
     );
     assert_eq!(result.error_code, None);
 }
+
+#[test]
+fn test_activate_window_result_into_value_includes_every_optional_field() {
+    let result = crate::tools::activate_window::Result {
+        ok: true,
+        message: Some("activated".to_owned()),
+        used_backend: Some("ax".to_owned()),
+        foreground_changed: Some(true),
+        error: Some("warn".to_owned()),
+        error_code: Some("code".to_owned()),
+        window_id: Some(7),
+        recovery: Some(crate::result::PermissionRecovery::accessibility()),
+    };
+
+    let value = result.into_value();
+
+    assert_eq!(value["foreground_changed"], serde_json::json!(true));
+    assert_eq!(value["error_code"], serde_json::json!("code"));
+    assert_eq!(value["window_id"], serde_json::json!(7));
+    assert_eq!(
+        value["recovery"],
+        serde_json::json!({
+            "permission": "accessibility",
+            "entrypoint": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+            "retry_after": "1",
+        })
+    );
+}

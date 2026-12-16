@@ -409,12 +409,13 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]   # the scan saw a non-empty source set
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
 # No `.app` assembly here: assembly and signing are RE9 deliverables and run only in the release
 # workflow's `build-sign` job (§5.2). A gate step that called scripts/release-macos.sh would
 # deadlock the merge gate before that script exists.
 # RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# CI-1 (fixed 2026-12-16): both scans exclude the gitignored apps/AntonCU/.build/ tree.
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 # TARGET STATE, not this gate: the SwiftPM commands above are the live placeholder. apps/ moves to a
 # generated Xcode project (XcodeGen) and an unsigned `xcodebuild archive`; the migration is recorded
 # in §5.2.1 and changes none of the steps here (OPEN O-14).
@@ -1109,13 +1110,42 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
+
+Local-only fixture gate (not in CI; the CI `docs` job runs `bash scripts/check-docs.sh` only per
+§3.1). Run it when the fixture tree, manifest or artifacts change:
+
+```sh
+bash scripts/fixtures-verify.sh
+bash scripts/fixtures-verify-selftest.sh
+```
+
+`scripts/fixtures-verify.sh` re-hashes the fixture tree and artifact pin offline;
+`scripts/fixtures-verify-selftest.sh` proves the one-byte-tampered and empty-selection cases fail
+non-zero.
+
+Local-only PARITY selector check (remediation plan §4.7; not in CI). It asserts that every
+`target_tests` selector on a `PARITY.md` row whose rationale records a landed gate test exists in the
+default nextest list:
+
+```sh
+cargo nextest list --locked > target/nextest-list.txt
+grep '^|' docs/PARITY.md | grep 'landed' \
+  | grep -oE '\-P [a-z]+: [^`;|]+' \
+  | sed -E 's/^-P [a-z]+: //' | tr -d ' ' | sort -u \
+  > target/parity-selectors.txt
+while IFS= read -r t; do
+  grep -q "$t" target/nextest-list.txt || { echo "FAIL: selector $t missing"; exit 1; }
+done < target/parity-selectors.txt
+```
+
+Future-epic rows whose tests have not landed remain obligations and are not asserted here.
 
 The local gate is not a substitute for the PR gate: it does not run on a clean runner, and a local
 `Cargo.lock` or `target/` can hide a failure. It exists so a failure is caught before a push, not so a
@@ -1180,7 +1210,7 @@ first signed release; plan work continues. The `B-` id namespace belongs to `PAR
 | O-7 | **Required approvals on the branch protection rule — resolved (2026-12-14).** Branch protection on `main` has 0 required approving reviews; the single required status check is `Gate success` with strict (up to date) true, `enforce_admins` is true (no bypass), and force pushes and deletions are off. Verified via the protection API. | 0 required approvals | Closed 2026-12-14; recorded in §4.5 |
 | O-8 | **`ubuntu-24.04-arm` availability — resolved in §2.1.** It is the only Linux label and is generally available to public repositories. There is no amd64 fallback: an amd64 `-p cu-core` run does not prove the arm64 seam RD-1 claims. | `ubuntu-24.04-arm` with no substitute | Resolved; if GitHub withdraws the image, re-host the lane or re-design the RD-1 proof — never swap to amd64 silently. |
 | O-9 | `CFBundleVersion` policy if a commit is ever re-tagged (forbidden) or two tags land on one commit | commit count (`git rev-list --count`) | RE9; a re-tag is already forbidden, so the policy is a guard, not a feature |
-| O-10 | **Swift line budget — resolved.** Exact ceiling 3,000 lines of Swift, enforced in `ci.yml` gate step 9 and the local gate §9. | 3,000 | Closed; recorded in §4.1 step 9 |
+| O-10 | **Swift line budget — resolved.** Exact ceiling 3,000 lines of Swift, enforced in `ci.yml` gate step 9 and the local gate §9. The scan excludes the gitignored `apps/AntonCU/.build/` tree with `-not -path '*/.build/*'` (CI-1 fix, 2026-12-16). | 3,000 | Closed; recorded in §4.1 step 9 |
 | O-11 | **Artifact filenames — resolved.** The release assets are `anton-cu-<version>-arm64.dmg` and `anton-cu-<version>-arm64.zip`; the app bundle inside them is `AntonCU.app`. `ARCHITECTURE.md` §8.1, §5 here, `docs/runbooks/release-signing.md`, `SHA256SUMS`, and the updater's asset pattern all use this one string. | `anton-cu-<version>-arm64.dmg` / `.zip` | Resolved; no further action. |
 | O-12 | **Static enforcement of RD-7 (no TCP/telemetry) — resolved as policy; three mechanical checks, type-scoped.** The rule: no TCP listener and no loopback listener; the one TCP path is a user-initiated `TcpStream` client to the service's own `safaridriver` child (R-120), which binds nothing. (1) `clippy.toml` `disallowed-types` bans `std::net::{TcpListener, TcpStream, UdpSocket}` (gate step 2). The only exemption is `TcpStream` — and `NWConnection`, where the probe reaches Network.framework — inside `crates/cu-macos/src/safari_automation/`, carried by one module-level `#[allow(clippy::disallowed_types)]` whose comment cites RD-15. No other allow ships. That allow covers the whole module, so listeners there are held by a planted-`TcpListener` negative case in RT104: it runs the scan over the probe module and must fail on a listener, `NWListener` included — which is what keeps the allow from becoming a module exemption. (2) Gate step 9 greps `apps/AntonCU` for `NWListener`/`NWConnection`; any hit fails — the shell has no exemption. (3) `deny.toml` `[bans]` rejects HTTP-server and telemetry crates (gate step 6). | listeners denied everywhere; `TcpStream`/`NWConnection` denied outside the probe module; no other allow | RE1 lands `clippy.toml` and the `deny.toml` `[bans]` list; RE6/RT104 lands the probe module allow and the planted-listener test; the Swift scan and `cargo deny` already run in steps 9 and 6. |
 | O-13 | **Integration-tier host — resolved in §2.1 (split lane), golden host adopted in RD-20.** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half is planned for the `tcc-integration` lane on the named self-hosted `anton-tcc-arm64` host and is **not a job in `.github/workflows/ci.yml` today**. Not a required context; release-blocking through §8 once the lane lands. No test is `#[ignore]`d. The golden host is the macOS 27.3 (build 26C60) arm64 host adopted in RD-20 with the recorded accepted deviations (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job, and the default `macos-15` gate uses the seam, `test-platform` fake and committed fixtures. | the `tcc-integration` lane as specified in §2.1 | Resolved; the lane's exact test filter is fixed at RE4 with the suite. `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the planned self-hosted lane target `anton-tcc-arm64` — it is a macOS host, and only a grant-holding host can run those tests. |

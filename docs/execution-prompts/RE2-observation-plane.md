@@ -134,10 +134,11 @@ display and a stale-page error surface. This epic adds neither.
 - **Image-mode publish (`U-25`):** the runtime prior-snapshot usability probe could not be executed;
   `U-25` stays unresolved behind `feature_disabled` and the contract is proven statically
   (`ax/image-mode-publish.json`), never guessed.
-- **Swift line budget (`CI-1`, deferred):** the `find apps/AntonCU -name '*.swift'` command counts the
-  gitignored `.build/`; the exact fix is `find apps/AntonCU -name '*.swift' -not -path '*/.build/*'`
-  in `.github/workflows/ci.yml:128` and `docs/CI-AND-RELEASE.md` §4.1/§9. RE2 adds no Swift and makes
-  no workflow edit; deferred to a follow-up PR with an RD note in `ARCHITECTURE.md` §1.1.
+- **Swift line budget (`CI-1`, resolved 2026-12-16):** the
+  `find apps/AntonCU -name '*.swift' -not -path '*/.build/*'` scans exclude the gitignored `.build/`
+  in `.github/workflows/ci.yml` step 9,
+  `docs/CI-AND-RELEASE.md` §4.1/§9, `docs/runbooks/local-development.md` §3 and every epic
+  sheet/prompt copy; `ARCHITECTURE.md` §1.1 carries the gate note. The local scan returns 2,415 lines.
 - **Tests and CI:** default `Gate success` runs the TCC-independent `ax01`–`ax19`, `uds34`–`uds36`,
   `sch26`–`sch28` and result tests against the `cu-core` seam, `test-platform` fake, injected clock
   and committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
@@ -165,7 +166,8 @@ Deliver in this order (the order is load-bearing):
    copy per node; 0.2 s messaging timeout; the single-name type-5 asymmetry; `ax06` stays unverified
    until its fixture.
 4. **`RT20` — Observation renderer** (`RFR-7`). `ax07`, `ax08`, `ax09` green; output byte-compares;
-   `windows.count >= 2` block; the negative-value trap is bug-compatible.
+   `windows.count >= 2` block; negative `offset`/`limit` return typed `RenderError::NegativeOffset`/
+   `RenderError::NegativeLimit` instead of the source trap (D-23/RD-23).
    *UI:* `docs/ui/UI-DATA-MAP.md` §1 — the rendered page is a `tree_text` value the service returns;
    the shell is an `admin`-only client and never parses an observation, so this epic adds no shell
    display for it.
@@ -176,7 +178,8 @@ Deliver in this order (the order is load-bearing):
 6. **`RT22` — Page lease and paging** (`RFR-7`). `ax14`, `ax17` green; `ax15` is authored red and
    flips only when `fixtures/kimicu-0.7.10/ax/page-failure-strings.json` (`U-23`) is committed, so the
    four unquoted strings are never typed from memory; `ax16` stays unverified until `U-24` pins clamp
-   vs reject and the `limit = 0` behaviour; expiry zeroes the lease; `offset > 0` needs a snapshot id.
+   vs reject, the `limit = 0` behaviour and the typed `RenderError::NegativeOffset`/`NegativeLimit`
+   divergence (D-23/RD-23) instead of the source trap; expiry zeroes the lease; `offset > 0` needs a snapshot id.
    *UI:* `docs/ui/UI-DATA-MAP.md` §1 — the lease and its expiry are service state; the contract has no
    stale-page state for the shell, so the service returns the exact failure and this epic adds no UI
    state for it.
@@ -355,9 +358,9 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh

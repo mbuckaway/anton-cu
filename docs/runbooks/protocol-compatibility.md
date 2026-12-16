@@ -104,10 +104,12 @@ compatibility review must check on every change.
 ### 1.2 Handshake (`hello`)
 
 - Request fields: `type:"hello"`, optional `id`, `protocol:"ANTON-CU-UDS-1"`, `versions:[1]`, `token`,
-  and optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`.
+  optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`, and
+  `client_name` (trimmed; blank/absent becomes `"unknown"`, stored on the session and not echoed).
 - Reply fields: `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`,
-  `observation_context`, `methods` (the 21 names), `capabilities` (14 keys), an optional
-  `context_menu_owner`, an optional `service_identity` (binary hash).
+  `observation_context`, `methods` (20 names by default / 21 with the `debug-tap` feature; release
+  list omits `debug_tap`), `capabilities` (14 keys), an optional `context_menu_owner`, an optional
+  `service_identity` (lowercase hex SHA-256 of the running executable).
 - Gates, in order: `hello.ok == true` → protocol equals `ANTON-CU-UDS-1` → version `1` → non-empty
   session id → an `observation_context` is a UUID when supplied → the negotiated capabilities include
   observation contexts, snapshot binding, and cancellation.
@@ -198,7 +200,7 @@ The default is **no**: if a change is not on the compatible list, it needs a new
 |---|---|---|---|
 | `artifacts/kimicu-uds-protocol.json` | 6,013 | `36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9` | framing, handshake, capabilities, error codes, method order, observation budgets |
 | `artifacts/tool-schemas.json` | 45,755 | `790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685` | 21 tool input schemas |
-| `artifacts/tool-dispatch-table.json` | 5,229 | `132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3` | tool tag → name → handler, plus tag 21 = unknown (sentinel `0x15`) |
+| `artifacts/tool-dispatch-table.json` | 8,214 | `e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9` | tool tag → name → handler, plus tag 21 = unknown (sentinel `0x15`) |
 | `artifacts/key-functions.txt` | 150,002 | `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183` | recovered symbols/addresses (provenance; unchanged by the re-pin) |
 
 Oracle pin: KimiCU 0.7.10, Mach-O arm64, sha256
