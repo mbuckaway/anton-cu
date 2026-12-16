@@ -1,0 +1,64 @@
+{
+  "kind": "static",
+  "captured": "2026-12-16",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398) static disassembly of ScreenshotDetail, downscale, jpegData and encodeCapture",
+  "observed": {
+    "binary_0_7_10": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "function": "Screenshot.encodeCapture(_:sampledRectInWindow:detail:)@0x1002231b8 (specialized)"
+    },
+    "detail_enum": {
+      "type": "Screenshot.ScreenshotDetail",
+      "raw_values": {
+        "standard": 0,
+        "high": 1
+      },
+      "raw_value_fn": "ScreenshotDetail.rawValue@0x1002242ec returns \"standard\" for tag 0 and \"high\" for tag 1",
+      "all_cases": ["standard", "high"],
+      "longest_edge_fn": "ScreenshotDetail.longestEdge@0x100224254 returns 0x800 = 2048 (both cases)",
+      "shortest_edge_fn": "ScreenshotDetail.shortestEdge@0x10022425c returns 0x600 = 1536 (both cases)"
+    },
+    "downscale": {
+      "function": "Screenshot.downscale(_:detail:)@0x100222854",
+      "dual_cap_call": "Screenshot.dualCapTargetSize(width:height:maxLong:maxShort:)@0x100222730 called with maxLong=2048 (0x800) and maxShort=1536 (0x600)",
+      "formula": "long=max(w,h); short=min(w,h); sLong=2048/long; sShort=1536/short; if sLong>=1 and sShort>=1 return original; else scale=min(sLong,sShort) when sLong<1 else sShort; target.width=round(w*scale) (frinta, clamp>=1); target.height=round(h*scale) (frinta, clamp>=1); target==original returns original without resampling",
+      "detail_ignored": "downscale never reads its detail argument; both standard and high apply the same 2048/1536 caps",
+      "no_upscale": "a source already within both caps (sLong>=1 and sShort>=1) is returned unchanged"
+    },
+    "encode": {
+      "function": "Screenshot.jpegData(_:quality:)@0x100222964 and the encodeCapture loop @0x100223260-0x100223514",
+      "quality_start": 0.8,
+      "quality_step": -0.2,
+      "size_budget_bytes": 921600,
+      "retry_rule": "encode at quality 0.8; while data.count > 0xe1000 (921600) and quality > 0.3: quality += -0.2 and re-encode (0.8 -> 0.6 -> 0.4 -> 0.2)",
+      "imageio_calls": [
+        "CGImageDestinationCreateWithData(data, type, count: 1, options: nil) with type = UTType.jpeg.identifier (\"public.jpeg\")",
+        "CGImageDestinationAddImage(dest, image, options: {kCGImageDestinationLossyCompressionQuality: quality}) — dictionary literal has one key from the imported _kCGImageDestinationLossyCompressionQuality symbol",
+        "CGImageDestinationFinalize(dest)"
+      ],
+      "imports": [
+        "_CGImageDestinationCreateWithData",
+        "_CGImageDestinationAddImage",
+        "_CGImageDestinationFinalize",
+        "_kCGImageDestinationLossyCompressionQuality",
+        "UniformTypeIdentifiers.UTType.jpeg"
+      ],
+      "encode_failure": "nil JPEG data throws ScreenshotError (tag 2 at 0x1002232a8)"
+    },
+    "capture_result": {
+      "fields": ["imageData", "pixelWidth", "pixelHeight", "sampledRectInWindow", "isBlank", "frameReadinessFailure"],
+      "pixel_dimensions": "pixelWidth = CGImageGetWidth(downscaled image) at 0x100223534; pixelHeight = CGImageGetHeight(downscaled image) at 0x100223540",
+      "is_blank": "lumaStats(image).stddev < 1.5 (stats optional present) computed at 0x100223548-0x100223580",
+      "frame_readiness_failure": "nil in the normal encode path (stp xzr, xzr at 0x10022358c)"
+    },
+    "example_target_dimensions": [
+      { "source": [4096, 2304], "detail": "standard|high", "target": [2048, 1152] },
+      { "source": [3000, 2000], "detail": "standard|high", "target": [2048, 1365] },
+      { "source": [2000, 1600], "detail": "standard|high", "target": [1920, 1536] },
+      { "source": [1024, 768], "detail": "standard|high", "target": [1024, 768] },
+      { "source": [800, 600], "detail": "standard|high", "target": [800, 600] }
+    ],
+    "note": "0.7.10 implements the dual cap and fixed JPEG quality ladder identically for both ScreenshotDetail cases; the target keeps the frozen 2048/1536 caps and accepts exactly standard and high."
+  },
+  "asserts": "standard/high raw values; 2048/1536 dual cap with round-and-no-upscale; JPEG quality 0.8 stepped by -0.2 while data > 921600 and quality > 0.3; ImageIO calls and kCGImageDestinationLossyCompressionQuality key"
+}

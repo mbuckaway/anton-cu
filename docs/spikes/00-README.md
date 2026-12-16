@@ -32,7 +32,7 @@ named deliverable cannot be produced on this host and needs an external input.
 | 04 AX observation — preflight trust check | `04-ax-observation.md` §What was run | PASS |
 | 04 AX observation — AX tree capture and Electron priming | `04-ax-observation.md` §ENTRY | ENTRY (RE2) → entry grant obtained 2026-12-14 on the signed harness `ca.buckaway.anton-cu.harness`; see `17-observation-plane.md` (real-AX conformance is not a default-gate step) |
 | 05 ScreenCaptureKit — screen-capture preflight check | `05-screencapturekit.md` §What was run | PASS |
-| 05 ScreenCaptureKit — real window/display capture | `05-screencapturekit.md` §ENTRY | ENTRY (RE3) |
+| 05 ScreenCaptureKit — real window/display capture | `05-screencapturekit.md` §ENTRY | ENTRY (RE3) → grant transition observed 2026-12-16 on the signed harness `ca.buckaway.anton-cu.harness` (`CGPreflightScreenCaptureAccess() == true`); real capture conformance recorded in Phase 7 |
 | 06 input injection — `CGEventPostToPid` linkability | `06-input-injection.md` §What was run | PASS |
 | 06 input injection — live pid-scoped posting | `06-input-injection.md` §ENTRY | ENTRY (RE4) |
 | 07 signing — keychain → self-signed identity → `codesign` → `--verify` | `07-signing-notarization.md` §What was run | PASS |
@@ -57,7 +57,7 @@ named deliverable cannot be produced on this host and needs an external input.
 | Rust edition | 2024 accepted by the pinned stable | `01-toolchain.md` |
 | Swift | 6.4.2 (swiftlang-6.4.2.1.9, clang-2100.4.1.1.1), target `arm64-apple-macosx27.2.0` | `01-toolchain.md` |
 | Accessibility trust | `AXIsProcessTrusted() == false` | `04-ax-observation.md` |
-| Screen Recording preflight | `CGPreflightScreenCaptureAccess() == false` | `05-screencapturekit.md` |
+| Screen Recording preflight | `CGPreflightScreenCaptureAccess() == false` (unsigned 2026-12-11 probe); `true` on the signed harness `ca.buckaway.anton-cu.harness` (2026-12-16 transition, test-host override grant only — `RD-22`) | `05-screencapturekit.md` |
 | Developer ID identities | `0 valid identities found` (2026-12-11 default-keychain probe state; the G2 Developer ID identity now exists at `~/traillens-signing` on the golden host per `RD-20` / `17-observation-plane.md`) | `07-signing-notarization.md` |
 | Notarization credentials | no `~/.appstoreconnect/private_keys`, no `~/Library/Developer/notarytool` profile dir | `07-signing-notarization.md` |
 

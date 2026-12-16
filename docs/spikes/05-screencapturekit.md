@@ -2,8 +2,8 @@
 
 **Probe:** whether the Screen Recording preflight API is callable and what this host currently
 reports, before any ScreenCaptureKit capture is attempted.
-**Status:** PASS for the preflight check; ENTRY for real capture.
-**Run:** 2026-12-11 on the probe host.
+**Status:** PASS for the preflight check; ENTRY for real capture; grant transition observed 2026-12-16.
+**Run:** 2026-12-11 on the probe host; transition record appended 2026-12-16.
 
 ## What was run
 
@@ -57,3 +57,30 @@ which cannot be granted non-interactively. The first RE3 task must, on the golde
   denied grant.
 
 This probe proves only that the preflight API is available and currently ungranted.
+
+## Grant transition (observed 2026-12-16, RE3 Phase 0)
+
+The 2026-12-11 `false` reading was for the unsigned ad-hoc probe binary. The grant now follows the
+signed test harness identity:
+
+- **Signed build under test:** `/tmp/anton-cu-screenprobe/AXProbe.app` (RD-20 signed harness),
+  bundle id `ca.buckaway.anton-cu.harness`, G2 Developer ID team `MARK BUCKAWAY (XYXZZT45G4)`,
+  hardened runtime (`flags=0x10000`), launched via LaunchServices with
+  `open -n /tmp/anton-cu-screenprobe/AXProbe.app`. This is the signed bundle identity used for the
+  RE3 golden-host evidence, the same precedent as RE2 (`17-observation-plane.md`).
+- **Command and output (recorded in `/tmp/anton-cu-screenprobe-result.txt`):**
+  `AXIsProcessTrusted=true`, `CGPreflightScreenCaptureAccess=true`.
+- **Transition:** `CGPreflightScreenCaptureAccess()` moved `false` (2026-12-11, unsigned probe) →
+  `true` (2026-12-16, signed harness after the test-host grant). The grant was made through the
+  macOS 27.3 Privacy & Security → System & App Protection Override pane on the development host;
+  this is a **test-host fact only** (`RD-22`; the product path remains per-app **Choose App** for
+  the signed Anton-CU app, and the broad override is never instructed or relied on).
+- **Denied-grant text:** when the preflight returns `false`, `Screenshot.Screenshot.capture`
+  (`0x100204560` in 0.7.10) throws `ScreenshotError` case 2 with no payload and no prompt/retry; the
+  target reproduces the typed case-2 failure (`docs/runbooks/permissions-and-tcc.md` G-10). The
+  target's preflight is immediate and non-prompting (`CGRequestScreenCaptureAccess` stays in the
+  shell onboarding, never the capture path).
+- The three 0.7.10 screenshot fixtures (`screenshots/jpeg-encode.json`, `pixel-payload.json`,
+  `lease-pool.json`) are captured statically from the 0.7.10 binary rather than from user content;
+  real ScreenCaptureKit capture/mask conformance runs on the golden host with this harness
+  identity and is recorded here during Phase 7.

@@ -165,7 +165,7 @@ impl<H> LiveObservation<H> {
     }
 
     fn read_attributes_for(&self, element: &H) -> Result<AttributeMap, FfiError> {
-        (self.seams.set_messaging_timeout)(element, DEFAULT_TIMEOUT_SECONDS)?;
+        (self.seams.set_messaging_timeout)(element, self.timeout_seconds())?;
         let reader = SystemAXReader::new(
             |_element: &H, _seconds: f32| {},
             |element: &H, name: &str| (self.seams.copy_attribute)(element, name),

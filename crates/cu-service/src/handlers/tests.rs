@@ -427,6 +427,7 @@ fn test_handlers_dispatch_launch_app_returns_the_success_envelope() {
         )
         .times(1)
         .returning(|_, _| Ok(Some(42)));
+    apps.expect_frontmost_pid().times(2).returning(|| Some(42));
 
     // Act
     let result = dispatch("launch_app", &arguments, &apps, &mut EngineState::default());

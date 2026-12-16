@@ -365,9 +365,11 @@ epic prompts and the unverified override-pane deep link (`Q15`).
 
 ## Round — 2026-12-16 supermoon audit remediation (phases 1–4, `topic/re1-re2-remediation`)
 
-A 2026-12-16 supermoon audit recorded 39 items; remediation phases 1–4 are done on
-`topic/re1-re2-remediation`. The branch is not merged and no PR is claimed. This round finishes the
-remediation docs and CI configuration without touching `crates/` or Cargo files.
+A 2026-12-16 supermoon audit recorded 39 items; remediation phases 1–4 are done and merged to `main`
+via PR #17 (`2ef6490`, squash; branch `topic/re1-re2-remediation` deleted). This round finishes the
+remediation docs and CI configuration without touching `crates/` or Cargo files. Post-merge state:
+945 tests in the default nextest profile and 34 fixtures verified (31 at merge plus the three RE3
+static screenshot fixtures added on `topic/re3-screenshots`).
 
 ### Added and changed
 
@@ -397,8 +399,9 @@ remediation docs and CI configuration without touching `crates/` or Cargo files.
   future-epic rows remain obligations).
 - **Docs roll-in.** `DESIGN.md` §3.2/§3.4 records the single `cu-macos::ffi` module and the live
   AX/window/permission implementation; `PROJECTPLAN.md`, `STATUS.md`, `TODO.md`, `docs/spikes/16-fixture-verifier.md`,
-  `docs/spikes/17-observation-plane.md` and the RE2 sheet use 31 fixtures and 916 tests; no PR merge
-  is claimed.
+  `docs/spikes/17-observation-plane.md` and the RE2 sheet use 31 fixtures at PR #17 merge (945
+  tests and 34 fixtures after PR #17 plus the three RE3 static screenshot fixtures); PR #17 merged
+  via squash (`2ef6490`).
 
 ### Verification
 
@@ -408,6 +411,7 @@ remediation docs and CI configuration without touching `crates/` or Cargo files.
   bc3567cf1f4e6be44d87fa15e3e1638010de77b9)`).
 - `bash scripts/fixtures-verify-selftest.sh` → 0 (`OK (tampered and empty cases rejected)`).
 - `node scripts/gen-ui-registry.mjs --check` → 0 (9 screens, 120 controls).
-- `cargo nextest list --locked` → 916 tests; local selector check → 22 landed selectors, exit 0;
+- `cargo nextest list --locked` → 945 tests after PR #17 + RE3 Phase 0 fixtures (916 at PR #17
+  merge); local selector check → 22 landed selectors, exit 0;
   local Swift line scan → 2,415 lines; `git diff --check` → 0.
 - No `crates/` or Cargo files were changed by this docs/CI task.

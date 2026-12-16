@@ -85,6 +85,7 @@ fn test_launch_app_already_running_returns_success_without_launching() {
         .with(mockall::predicate::eq(true))
         .times(1)
         .returning(|_| Ok(vec![AppEntry::new("Safari", "com.apple.Safari", 42)]));
+    apps.expect_frontmost_pid().times(2).returning(|| Some(42));
     apps.expect_launch_app().times(0);
     let args = Args {
         app: "Safari".to_owned(),
@@ -126,6 +127,7 @@ fn test_launch_app_not_running_launches_with_two_second_timeout() {
         )
         .times(1)
         .returning(|_, _| Ok(Some(42)));
+    apps.expect_frontmost_pid().times(2).returning(|| Some(42));
     apps.expect_windows()
         .times(1)
         .returning(|| Ok(vec![window(7, 42, 0)]));
@@ -149,6 +151,37 @@ fn test_launch_app_not_running_launches_with_two_second_timeout() {
 }
 
 #[test]
+fn test_launch_app_measures_foreground_change_from_frontmost_pid() {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(true))
+        .times(1)
+        .returning(|_| Ok(Vec::new()));
+    apps.expect_launch_app()
+        .with(
+            mockall::predicate::eq("Safari"),
+            mockall::predicate::eq(Duration::from_secs(2)),
+        )
+        .times(1)
+        .returning(|_, _| Ok(Some(42)));
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = std::sync::Arc::clone(&calls);
+    apps.expect_frontmost_pid().times(2).returning(move || {
+        let index = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Some(if index == 0 { 1 } else { 42 })
+    });
+    let args = Args {
+        app: "Safari".to_owned(),
+        wait_for_window: false,
+        timeout_ms: super::TIMEOUT_MS_DEFAULT,
+    };
+
+    let result = run(&apps, &args);
+
+    assert_eq!(result.foreground_changed, Some(true));
+}
+
+#[test]
 fn test_launch_app_launch_failure_returns_the_typed_error_string() {
     // Arrange
     let mut apps = MockProcessAndWindows::new();
@@ -156,6 +189,7 @@ fn test_launch_app_launch_failure_returns_the_typed_error_string() {
         .with(mockall::predicate::eq(true))
         .times(1)
         .returning(|_| Ok(Vec::new()));
+    apps.expect_frontmost_pid().times(1).returning(|| None);
     apps.expect_launch_app()
         .with(
             mockall::predicate::eq("Ghost"),
@@ -187,6 +221,7 @@ fn test_launch_app_platform_error_returns_the_same_typed_failure() {
         .with(mockall::predicate::eq(true))
         .times(1)
         .returning(|_| Err(PlatformError::Unavailable));
+    apps.expect_frontmost_pid().times(1).returning(|| None);
     apps.expect_launch_app().times(0);
     let args = Args {
         app: "Ghost".to_owned(),
@@ -257,6 +292,7 @@ fn rt25_wait_for_window_and_result_fields() {
         )
         .times(1)
         .returning(|_, _| Ok(Some(42)));
+    apps.expect_frontmost_pid().times(2).returning(|| Some(42));
     apps.expect_windows()
         .times(1)
         .returning(|| Ok(vec![window(7, 42, 0)]));
@@ -300,6 +336,7 @@ fn test_launch_app_wait_for_window_timeout_stays_ok_with_ready_false() {
         )
         .times(1)
         .returning(|_, _| Ok(Some(42)));
+    apps.expect_frontmost_pid().times(2).returning(|| Some(42));
     apps.expect_windows().times(1).returning(|| Ok(Vec::new()));
     let args = Args {
         app: "Safari".to_owned(),
@@ -334,6 +371,7 @@ fn test_launch_app_wait_for_window_reused_existing_marks_true() {
         .with(mockall::predicate::eq(true))
         .times(1)
         .returning(|_| Ok(vec![AppEntry::new("Safari", "com.apple.Safari", 42)]));
+    apps.expect_frontmost_pid().times(2).returning(|| Some(42));
     apps.expect_launch_app().times(0);
     apps.expect_windows()
         .times(1)
@@ -374,6 +412,7 @@ fn test_launch_app_wait_for_window_ignores_non_matching_pid_and_layer() {
         )
         .times(1)
         .returning(|_, _| Ok(Some(42)));
+    apps.expect_frontmost_pid().times(2).returning(|| Some(42));
     apps.expect_windows()
         .times(1)
         .returning(|| Ok(vec![window(7, 99, 0), window(8, 42, 5)]));
@@ -562,6 +601,7 @@ fn test_launch_app_run_reports_a_launch_error() {
         .with(mockall::predicate::eq(true))
         .times(1)
         .returning(|_| Ok(Vec::new()));
+    apps.expect_frontmost_pid().times(1).returning(|| None);
     apps.expect_launch_app()
         .with(
             mockall::predicate::eq("Safari"),

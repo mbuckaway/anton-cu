@@ -139,7 +139,12 @@ latest bounded frame per live session through `preview.get` and clears at sessio
 files it owns.
 
 1. **RT29 — Capture preflight, modes and geometry** (`RFR-8`; `R-40`, `R-41`, `R-42`, `R-110`,
-   `R-112`). Owns `crates/cu-macos/src/capture/{mod,mode,query,geometry}.rs`. **Acceptance:**
+   `R-112`). Owns `crates/cu-macos/src/capture/{mod,mode,query,geometry}.rs`; core seam in
+   `crates/cu-core/src/platform.rs` (`Capture` trait), `crates/cu-core/src/screenshot.rs`
+   (`CaptureMode`, `ScreenshotRequest`, `CaptureError`, `CaptureResult`, moved `ScreenshotDetail`),
+   `crates/cu-core/src/lib.rs`, `crates/cu-core/src/test_platform.rs`,
+   `crates/cu-core/src/platform/tests.rs`; macOS registration/FFI in
+   `crates/cu-macos/src/{lib.rs,apps.rs,ffi.rs}`. **Acceptance:**
    `shot::shot01_permission_preflight`, `shot::shot02_capture_modes`,
    `shot::shot03_shareable_content`, `shot::shot04_geometry_and_crop_errors` are red first and green;
    no prompt/retry/timer exists; the two query booleans are exact (exclude-desktop `false`,
@@ -152,27 +157,32 @@ files it owns.
    region fails typed and never reaches SCK; `showsCursor` is off; the leased pool is used only under
    `maintainWindowCapture && window != nil`.
 3. **RT31 — Masking, crop and JPEG** (`RFR-8`; `R-42`, `R-43`). Owns
-   `crates/cu-macos/src/capture/{mask,encode}.rs` and `crates/cu-core/src/screenshot.rs`.
-   **Acceptance:** `shot::shot06_auth_dialog_masking` and `shot::shot07_jpeg_detail` are red first
-   and green (`shot07` fixture-gated from `screenshots/jpeg-encode.json`, `U-26`); masking happens
-   before crop and encode and both bundle ids are byte-exact; `CaptureResult` carries the blank flag,
-   pixel dimensions and `sampledRectInWindow`; `shot08_pixel_payload` (`U-27`) is fixture-gated from
-   `screenshots/pixel-payload.json` and the image path fails typed rather than guessing; `detail`
-   ∈ {`standard`, `high`} with the 2048/1536 caps and no upscale; a window that is not an auth agent
-   is not blanked (negative mask case).
+   `crates/cu-macos/src/capture/{mask,encode}.rs` and `crates/cu-core/src/screenshot.rs`
+   (`CaptureResult` wiring); consumes the ScreenCaptureKit/ImageIO wrappers in
+   `crates/cu-macos/src/ffi.rs`. **Acceptance:** `shot::shot06_auth_dialog_masking` and
+   `shot::shot07_jpeg_detail` are red first and green (`shot07` fixture-gated from
+   `screenshots/jpeg-encode.json`, `U-26`); masking happens before crop and encode and both bundle
+   ids are byte-exact; `CaptureResult` carries the blank flag, pixel dimensions,
+   `sampledRectInWindow` and `frameReadinessFailure`; `shot08_pixel_payload` (`U-27`) is
+   fixture-gated from `screenshots/pixel-payload.json` and the image path fails typed rather than
+   guessing; `detail` ∈ {`standard`, `high`} with the 2048/1536 caps and no upscale; a window that is
+   not an auth agent is not blanked (negative mask case).
 4. **RT32 — Attachment assembly and response cap** (`RFR-8`; `R-09`, `R-44`, `R-45`). Owns
-   `crates/cu-core/src/attachment.rs`; consumes `crates/cu-core/src/uds/response.rs::prepare` without
-   changing it. **Acceptance:** `shot::shot09_top_level_attachment`,
-   `shot::shot10_per_window_attachment`, `shot::shot11_attachment_sha256`,
-   `shot::shot12_response_cap` are red first and green; `sha256` is over the decoded image bytes
-   (`D-19`) and `byte_length` is the decoded length; the top-level dict is the five source keys plus
-   `sha256`; per-window ids are `screenshot:<window_id>` (fallback index) and dedupe against the
-   top-level id; over 8 MiB goes through the single shared cap (`response_too_large`, then close if
-   still oversize; the 300-byte 0.7.10 `response_too_large` text is U-02's, not re-implemented
-   here); an empty `attachments` array (never null) is returned when no image is present; no image
-   is persisted or logged.
+   `crates/cu-core/src/attachment.rs` (`top_level`, `per_window`, `Attachment`) plus
+   `attachment/tests.rs` / `attachment/tests/shot.rs`; re-exports from
+   `crates/cu-core/src/uds/response.rs` without changing `prepare`. **Acceptance:**
+   `shot::shot09_top_level_attachment`, `shot::shot10_per_window_attachment`,
+   `shot::shot11_attachment_sha256`, `shot::shot12_response_cap` are red first and green; `sha256` is
+   over the decoded image bytes (`D-19`) and `byte_length` is the decoded length; the top-level dict
+   is the five source keys plus `sha256`; per-window ids are `screenshot:<window_id>` (fallback
+   index) and dedupe against the top-level id; over 8 MiB goes through the single shared cap
+   (`response_too_large`, then close if still oversize; the 300-byte 0.7.10 `response_too_large` text
+   is U-02's, not re-implemented here); an empty `attachments` array (never null) is returned when no
+   image is present; no image is persisted or logged.
 5. **RT33 — Wire screenshots into observation** (`RFR-8`). Owns
-   `crates/cu-core/src/tools/{get_app_state,get_window_state}.rs` (attachment wiring only).
+   `crates/cu-core/src/tools/{get_app_state,get_window_state}.rs` (attachment wiring only), the
+   capture seam in `crates/cu-core/src/tools`/`RunContext`, and
+   `crates/cu-service/src/handlers/{mod.rs,get_app_state.rs,get_window_state.rs}` wiring.
    **Acceptance:** an end-to-end `get_app_state` (`mode: "full"`) returns `tree_text` and
    `attachments` in one typed result, red first then green, in the default run as
    `cu_core::tools::get_app_state::rt33_observation_attachments` (this prompt's proof name; RT33 owns
@@ -180,13 +190,18 @@ files it owns.
    matches `shot10`; `mode: "ax"` attaches nothing; a masked auth dialog is absent from the returned
    image; `ax19_capture_cap_and_extras`
    and the 10 s cap are unchanged and green.
-6. **RT34 — Preview frame store and `preview.get`** (`RFR-8`; `R-09`, `R-46`). Owns the store and the
-   op shape in `crates/cu-service` (`admin.rs` or a sibling module — resolve the path OPEN first).
-   **Acceptance:** the fake-session functional test `cu_service::admin::rt34_preview_frame_store`
-   proves latest-frame-only, memory-only and clear-on-end, red first then green; the `admin`
-   app-identity gate is applied (re-proven in RT53/`uds33_admin_messages`); an absent or ended session
-   returns `unavailable`, never a stale frame; no file appears under the state root; the store holds
-   one frame per live session, so a second live session does not overwrite the first.
+6. **RT34 — Preview frame store and `preview.get`** (`RFR-8`; `R-09`, `R-46`). Owns
+   `crates/cu-service/src/admin.rs`, new `crates/cu-service/src/lib.rs` (`pub mod admin`),
+   `crates/cu-service/Cargo.toml` lib/bin targets, and minimal `type:"admin"`/`preview.get` dispatch
+   in `crates/cu-service/src/dispatch.rs`. **Acceptance:** the fake-session functional test
+   `cu_service::admin::rt34_preview_frame_store` proves latest-frame-only, memory-only and
+   clear-on-end, red first then green; the `admin` app-identity gate is applied (re-proven in
+   RT53/`uds33_admin_messages`); an absent or ended session returns `unavailable`, never a stale
+   frame; no file appears under the state root; the store holds one frame per live session, so a
+   second live session does not overwrite the first. The capture path writes the latest bounded frame
+   only while a live session exists; `preview.get` never captures. States map: frame → `live`; no
+   live session → `waiting`; explicitly requested absent/ended session or undecodable frame →
+   `unavailable`.
    **UI contract:** the states RT34 serves are `docs/ui/UI-DATA-MAP.md` §3.7 and §5 — a frame reads
    `live`, no live session reads `waiting`, an absent or undecodable frame reads `unavailable`, and
    the refresh is 1 Hz while visible; the surface's non-activating focus, `preview-close` /
@@ -202,26 +217,32 @@ auth bundle ids are blanked; an 8 MiB+ response produces `response_too_large` th
 oversize; `get_app_state` attaches at most three extra windows with the partial warning at the 10 s
 cap. **Entry condition.** Phase 2 Exit passes (ax01–ax19 green, including
 `ax19_capture_cap_and_extras`; RT26/RT27 merged); the Phase-0 evidence set and the fixture verifier
-exist; the RD-20 golden host (macOS 27.3 (build 26C60) arm64; accepted deviations from the macOS 14
+exist and the three RE3 fixtures (`screenshots/jpeg-encode.json`, `pixel-payload.json`,
+`lease-pool.json`) are captured statically from 0.7.10, hashed in the manifest, and committed before
+RT29; the RD-20 golden host (macOS 27.3 (build 26C60) arm64; accepted deviations from the macOS 14
 recipe are macOS 27.3/26C60 vs macOS 14, network on, and daily-use user; fixed display scaling and
 synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14
 remains the deployment floor; `docs/spikes/15-golden-host.md`,
-`docs/spikes/17-observation-plane.md`) holds a Screen Recording grant for
-the signed build launched via LaunchServices (grants follow the LaunchServices-launched signed
-bundle; a shell child is attributed to its responsible parent), verified by
-`CGPreflightScreenCaptureAccess() == true`, with no `TCC.db` access, no `tccutil` grant path and no
-`sudo`; the RT09 workspace and toolchain pins are committed. If the preflight reads `false`, stop
-before RT29 with the BLOCKING line below.
+`docs/spikes/17-observation-plane.md`) holds a Screen Recording grant for the signed build under
+test — the RD-20 signed harness `ca.buckaway.anton-cu.harness` (G2 Developer ID, LaunchServices; the
+signed `AntonCU.app` release bundle does not exist until RE9) — verified by
+`CGPreflightScreenCaptureAccess() == true` and recorded in
+`docs/spikes/05-screencapturekit.md` (2026-12-16 transition; dev-host System & App Protection
+Override grant is a test-host fact only, RD-22; the product path stays per-app Choose App), with no
+`TCC.db` access, no `tccutil` grant path and no `sudo`; the RT09 workspace and toolchain pins are
+committed. If the preflight reads `false` on the signed harness, stop before RT29 with the grant
+blocking condition in §Blocking.
 
 ## Rules of engagement
 
 1. **Plan mode first.** Before any code, produce a written plan and keep it in the PR description. It
    contains, in this order: (1) the six tasks with the exact failing tests you will commit first; (2)
-   the three fixture captures, each with its golden-host command and the assertion made on the source
-   side; (3) the files each task touches; (4) your resolution of every `OPEN:` below with its
-   evidence; (5) confirmation that the six tasks run strictly serially; (6) the gate commands you will
-   run. Do not write implementation before the plan exists. A task whose plan names a file outside its
-   ownership is a scope error — fix the plan, not the boundary.
+   the three fixtures (`screenshots/jpeg-encode.json`, `pixel-payload.json`, `lease-pool.json`), each
+   with its static capture command and the assertion made on the source side; (3) the files each task
+   touches; (4) your resolution of every resolved decision below with its evidence; (5) confirmation
+   that the six tasks run strictly serially; (6) the gate commands you will run. Do not write
+   implementation before the plan exists. A task whose plan names a file outside its ownership is a
+   scope error — fix the plan, not the boundary.
 2. **Branch and PR.** Work only on `topic/re3-screenshots`, cut from `main`. One branch: each task
    lands a red-first commit — its named test committed and failing for the intended reason before any
    implementation — then its green commit and a behaviour-preserving refactor; the PR body carries
@@ -229,14 +250,16 @@ before RT29 with the BLOCKING line below.
    branch.
    Never commit to `main`. The only required check is `Gate success`; the branch must be up to date
    with `main` (strict). The PR body carries the task-to-row map, the flipped `PARITY.md` §6 rows with
-   their fixtures, the SHA-256 and manifest entry of each fixture, every OPEN resolution, and the
-   `tcc-integration` run link on the branch head.
+   their fixtures, the SHA-256 and manifest entry of each fixture, every OPEN resolution, the
+   golden-host conformance evidence from the signed harness `ca.buckaway.anton-cu.harness`
+   (LaunchServices), and the statement that the `tcc-integration` GitHub job is planned/not present
+   (O-13).
 3. **Per-task agent tag and serial writes.** Every commit message and PR hunk carries the task id and
    the writer tag `Agent: tdd-rust-writer`. One writer at a time: RT29–RT31 share
-   `crates/cu-macos/src/capture/**`, RT31–RT33 share `crates/cu-core/src/{screenshot,attachment}.rs`
-   and `crates/cu-core/src/tools/**`, and RT34 touches `crates/cu-service`. The compile units overlap,
-   so this epic is strictly serial — no parallel writers, no interleaved commits, no rebasing another
-   task's work into yours.
+   `crates/cu-macos/src/capture/**` and `crates/cu-macos/src/ffi.rs`, RT31–RT33 share
+   `crates/cu-core/src/{screenshot,attachment}.rs` and `crates/cu-core/src/tools/**`, and RT34
+   touches `crates/cu-service`. The compile units overlap, so this epic is strictly serial — no
+   parallel writers, no interleaved commits, no rebasing another task's work into yours.
 4. **`OPEN:` handling.** An `OPEN:` is a decision the source tree does not settle. Pick the option the
    source behaviour and repo constraints imply, record the choice and its evidence in the PR body, and
    update any changed contract in the same PR. Never close one by silence.
@@ -244,14 +267,54 @@ before RT29 with the BLOCKING line below.
      that single path; `PROJECTPLAN.md` §3 Phase 0 Exit and §4 `RT07`, and `PARITY.md` §Oracle pin and
      §Capture and promotion step 3, all write it, and every `scripts/*` file carries the `.sh` suffix.
      Run it; never create a second name.
-   - `OPEN: Which ScreenCaptureKit/ImageIO binding surface does cu-macos use? — options: (a) hand-written edition-2024 unsafe extern "C" declarations in the one capture FFI module, (b) a pinned framework-binding crate whose MSRV fits the workspace — evidence: no crate is named in PROJECTPLAN.md, ARCHITECTURE.md or DESIGN.md; CODINGSTANDARDS-RUST.md RS-7 confines unsafe to one FFI module; deny.toml [bans] rejects only HTTP-server and telemetry crates; RD-1 forbids macOS types in cu-core.`
-   - `OPEN: Which SHA-256 provider computes the attachment digest? — options: (a) a pinned pure-Rust digest crate in cu-core, (b) a platform digest behind the capture trait in cu-macos — evidence: R-44 and RD-12 require the digest; DESIGN.md §6.7 fixes the input (decoded bytes) but not the provider; the CODINGSTANDARDS-RUST.md canonical-crate table has no hashing row; RD-1 keeps macOS types out of cu-core.`
-   - `OPEN: What writes a preview frame into the store? — options: (a) the capture path writes the latest bounded frame when a live session exists, (b) preview.get performs a fresh capture — evidence: (b) contradicts "the latest bounded preview frame … cleared when the session ends" (DESIGN.md §6.5; ARCHITECTURE.md §9.3); (a) fits that wording.`
-   - `OPEN: Where does the preview frame store live? — options: (a) a new sibling module under crates/cu-service/src/, (b) a type inside crates/cu-service/src/admin.rs — evidence: DESIGN.md §3.2 names admin.rs and no preview module; ARCHITECTURE.md §9.3 fixes only the semantics.`
+   - **Resolved — binding surface: (a) + the existing single FFI module.** Extend
+     `crates/cu-macos/src/ffi.rs` (the crate's only unsafe module, `#![expect(unsafe_code, ...)]`)
+     with ScreenCaptureKit Objective-C runtime wrappers and ImageIO `unsafe extern "C"` declarations
+     (`CGImageDestinationCreateWithData`, `CGImageDestinationAddImage`,
+     `CGImageDestinationFinalize`, `kCGImageDestinationLossyCompressionQuality`, `UTType.jpeg` via
+     `public.jpeg`). `objc2 = "=0.6.5"` and `block2 = "=0.6.2"` are already transitive in
+     `Cargo.lock` (Cargo.lock:258,27); promote them to direct exact pins where needed (verify MSRV
+     1.85; `config-writer`). No second unsafe module; `cu-core` and `cu-service` stay
+     `#![forbid(unsafe_code)]`.
+   - **Resolved — SHA-256 provider: reuse the existing crate.** Use `sha2 = "=0.10.9"` (Cargo.toml:29,
+     cu-core/Cargo.toml:26) and `cu_core::uds::handshake::sha256_hex` over decoded bytes; no new
+     crate and no macOS type in core.
+   - **Resolved — preview frame producer: (a).** The capture path writes the latest bounded frame to
+     the in-memory store only while a live session exists; `preview.get` never captures. State
+     mapping: frame → `live`; no live session → `waiting`; explicitly requested absent/ended session
+     or undecodable frame → `unavailable`.
+   - **Resolved — preview store location: `crates/cu-service/src/admin.rs` via a new library
+     target.** Add `crates/cu-service/src/lib.rs` exposing `pub mod admin` (keeping the `anton-cu`
+     binary) so the frozen proof name `cu_service::admin::rt34_preview_frame_store` resolves; add
+     minimal `type:"admin"`/`preview.get` dispatch in `crates/cu-service/src/dispatch.rs` with an
+     injected app-identity gate predicate (full admin tier/peer policy stays RE5 `RT53`). Record the
+     module path in `crates/cu-service/README.md`.
+   - **Resolved — capture trait ownership.** RT29 extends `cu-core/src/platform.rs` `Capture` with
+     core-only request/result/error types in new `cu-core/src/screenshot.rs` (`CaptureMode`,
+     `ScreenshotRequest`, `CaptureError`, `CaptureResult`, moves/re-exports `ScreenshotDetail` from
+     `get_app_state.rs`) and updates `test_platform.rs`/`platform/tests.rs` and all implementors; no
+     macOS type crosses the API.
+   - **Resolved — RT32 / RT11A reconciliation.** Create `cu-core/src/attachment.rs` holding
+     `Attachment`, `top_level`, `per_window` as the single source of truth, re-export them from
+     `cu-core/src/uds/response.rs`, keep `prepare` + its 300-byte `response_too_large` text in
+     `response.rs` (gate 7.6 single non-test mention), keep `uds06`/`uds07` green, and add the frozen
+     `shot::shot09`–`shot12` tests (test hosts:
+     `crates/cu-macos/tests/{functional,integration}/{main.rs,shot.rs}`,
+     `crates/cu-core/tests/integration/{main.rs,shot.rs}`).
 5. **`BLOCKING:` handling.** A blocking item stops the epic. Leave the branch green at the last
    completed task, report the exact decision needed, and do not guess, stub or park it.
-   - `BLOCKING: golden-host Screen Recording grant — the exact decision needed: grant Screen Recording to the signed build under test launched via LaunchServices on the RD-20 golden host (macOS 27.3 (26C60) arm64) and verify CGPreflightScreenCaptureAccess() == true, appending the observed false → prompt → true transition to docs/spikes/05-screencapturekit.md (docs/runbooks/permissions-and-tcc.md §3), or stop before RT29 at the last green commit of the merged RE2.`
-   - `BLOCKING: U-27 pixel payload source — the exact decision needed: if fixtures/kimicu-0.7.10/screenshots/pixel-payload.json cannot prove where image_base64/image_b64 is produced and how isBlank is derived, register an RD for a target-side derivation, or stop at RT31 with the image path refusing typed (no RT33 image path, no Phase 3 Exit).`
+   - **Resolved 2026-12-16 — golden-host Screen Recording grant.** The signed harness
+     `ca.buckaway.anton-cu.harness` (G2 Developer ID `MARK BUCKAWAY (XYXZZT45G4)`, LaunchServices)
+     reports `CGPreflightScreenCaptureAccess() == true`; the `false` → `true` transition is in
+     `docs/spikes/05-screencapturekit.md`. If the preflight later reads `false` on this signed
+     harness, stop before the dependent task at the last green commit and re-verify the harness
+     grant.
+   - **Resolved 2026-12-16 — U-27 pixel payload source.**
+     `fixtures/kimicu-0.7.10/screenshots/pixel-payload.json` proves
+     `Data.base64EncodedString(options: [])` at `0x1003f6410` stored into
+     `BoundedScreenshot.image_base64` and `isBlank` = lumaStats present with stddev < 1.5. If a later
+     capture cannot prove one of these facts, stop at RT31 with the image path refusing typed (no
+     RT33 image path, no Phase 3 Exit); fail typed rather than guess.
 6. **Do not invent APIs.** Mirror the source names and semantics exactly:
    - attachment keys `id`, `screenshot_id`, `mime_type`, `byte_length`, `data_base64`, plus `sha256`;
    - `id: "screenshot"`; `screenshot_id` fallback the literal `"screenshot"`; per-window
@@ -292,7 +355,8 @@ do not raise it in this epic. Branch coverage runs on the pinned dated nightly
 only and is the false green this gate exists to catch.
 
 **Unsafe.** `cu-core` and `cu-service` carry `#![forbid(unsafe_code)]`. `cu-macos` confines `unsafe`
-to the single capture FFI module, declared `#[expect(unsafe_code, reason = "...")]`, in the edition
+to the single existing FFI module `crates/cu-macos/src/ffi.rs`, declared
+`#[expect(unsafe_code, reason = "...")]`, in the edition
 2024 form (`unsafe extern "C"`, `#[unsafe(no_mangle)]`), one operation per block with a `// SAFETY:`
 comment naming the precondition and the consequence, `unsafe_op_in_unsafe_fn = "deny"`,
 `undocumented_unsafe_blocks` and `multiple_unsafe_ops_per_block` denied, a `# Safety` section on
@@ -327,8 +391,12 @@ lease or preview expiry. SHA-256 is over the decoded image bytes, not the base64
 (`DESIGN.md` §6.7). No token, base64 payload or frame content is logged.
 
 **TDD placement and naming.** Unit tests live beside the module; functional tests use the
-`test-platform` fake; integration tests use the real macOS platform on `macos-15` or the
-`anton-tcc-arm64` lane. The thirteen parity names are frozen: `shot::shot01_permission_preflight`
+`test-platform` fake; integration tests use the real macOS platform on the default unfiltered
+`macos-15` gate through the seam/fake/fixtures (all 13 `shot::shot*` selectors run there — the
+`tcc-integration` GitHub job does not exist and its filter is fixed at RE4, O-13). Real
+ScreenCaptureKit/TCC conformance runs on the golden host with the signed harness
+`ca.buckaway.anton-cu.harness` and is recorded in `docs/spikes/`. The thirteen parity names are
+frozen: `shot::shot01_permission_preflight`
 … `shot::shot13_lease_pool` exactly as `PARITY.md` §6 spells them. The two epic proof names are
 `cu_core::tools::get_app_state::rt33_observation_attachments` and
 `cu_service::admin::rt34_preview_frame_store`; they are not parity selectors and add no row. No test
@@ -440,12 +508,15 @@ Gate 7.6 expects exactly one non-test Rust source file to mention `response_too_
 `crates/cu-core/src/uds/response.rs`. A hit in `attachment.rs` or any other production source means a
 second cap grew; test-source mentions are out of scope.
 
-The TCC-dependent half — `shot06`, `shot13`, and RT33's masked-auth-dialog end-to-end case — runs in
-the `tcc-integration` job (`TCC integration`) on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1). Once
-`.github/workflows/ci.yml` lands, dispatch it on the branch head with
-`gh workflow run ci.yml --ref <branch>` and link the `TCC integration` job of that run in the PR
-body. It is not a required context, but it is release-blocking: a red or skipped run there blocks
-Phase 3 Exit even when `Gate success` is green.
+All 13 `shot::shot*` selectors — including `shot06`, `shot13` and RT33's masked-auth-dialog case —
+run in the default unfiltered `macos-15` gate through the platform seam, `test-platform` fake and
+committed fixtures. Real ScreenCaptureKit/TCC conformance runs on the golden host with the signed
+harness `ca.buckaway.anton-cu.harness` launched via LaunchServices; record the exact command and
+output in `docs/spikes/05-screencapturekit.md` and `17-observation-plane.md` and link it in the PR
+body. The `tcc-integration` GitHub job does not exist in `.github/workflows/ci.yml` (filter fixed at
+RE4, `CI-AND-RELEASE.md` §2.1, O-13); the PR body records that it is planned/not present and
+supplies the golden-host evidence instead. A red golden-host conformance record blocks Phase 3 Exit
+even when `Gate success` is green.
 
 ## Definition of done
 
@@ -458,7 +529,9 @@ Phase 3 Exit even when `Gate success` is green.
   with the only exclusion `src/main.rs`; no module is excluded, no floor is lowered, no suite is
   filtered.
 - The canonical gate and the RE3-specific assertions (§Validation gate) are green on the merge
-  commit, and the `tcc-integration` run on the branch head is recorded green.
+  commit, and the golden-host conformance record from the signed harness
+  `ca.buckaway.anton-cu.harness` is green in `docs/spikes/` and the PR body; the `tcc-integration`
+  GitHub job is recorded as planned/not present (O-13).
 - The crate READMEs list the new modules and the parity rows they serve; each new public item has
   rustdoc that builds under `-D warnings`.
 - No `BLOCKING:` line is open; no `todo!()`, `unimplemented!()` or `#[ignore]` remains; no test is
@@ -482,9 +555,12 @@ Hand back, in this order:
    session-source seam the preview store takes, and the FFI module path — one line each, so `RE4`,
    `RE5` and `RE6` can build on them without re-reading the diff.
 4. **Parity evidence:** the 13 §6 rows with their status and fixture, the three fixture SHA-256s and
-   manifest entries, and the `tcc-integration` run link.
-5. **OPEN decisions:** each of the four opens with the option chosen and the evidence recorded in the
-   PR body.
+   manifest entries, and the golden-host conformance evidence from the signed harness
+   `ca.buckaway.anton-cu.harness` (plus the O-13 note that the `tcc-integration` GitHub job is
+   planned/not present).
+5. **OPEN decisions:** each resolved decision (binding/FFI, SHA-256, preview producer/store/state,
+   capture trait ownership, RT32/RT11A reconciliation) with the option chosen and the evidence
+   recorded in the PR body.
 6. **Or the blocker:** if a `BLOCKING:` line fired, report it verbatim with the exact decision needed,
    the last green commit on the branch, and the gate output that shows the branch is green to that
    point. Do not continue past it.

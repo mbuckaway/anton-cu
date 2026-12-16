@@ -3,8 +3,9 @@
 //! Unit tests for the pure observation renderer.
 
 use super::{
-    INTERACTIVE_VIEW_NOTE, NodePage, RenderError, RenderOptions, body, escape_line_breaks, header,
-    line_matches_filter, node_page, node_page_with_filter, render_app_state,
+    INTERACTIVE_VIEW_NOTE, NON_ACTIONABLE_LEAF_ROLES, NodePage, RenderError, RenderOptions, body,
+    escape_line_breaks, filter_nodes, header, line_matches_filter, node_page,
+    node_page_with_filter, render_app_state,
 };
 use crate::observation::bounds::MAX_DEPTH;
 use crate::observation::snapshot::{
@@ -1049,6 +1050,138 @@ fn test_render_app_state_interactive_view_adds_note_and_compact_omits() {
     assert_eq!(INTERACTIVE_VIEW_NOTE.len(), 108);
     assert!(interactive.contains(INTERACTIVE_VIEW_NOTE));
     assert!(interactive.ends_with(&format!("{INTERACTIVE_VIEW_NOTE}\n```text\n```")));
+}
+
+#[test]
+fn test_render_app_state_interactive_view_excludes_non_actionable_leaf_roles() {
+    let snapshot = AxSnapshot {
+        nodes: vec![
+            AxNode {
+                index: 0,
+                depth: 0,
+                description: "AXWindow \"Main\"".to_owned(),
+            },
+            AxNode {
+                index: 1,
+                depth: 1,
+                description: "AXGroup \"Wrapper\"".to_owned(),
+            },
+            AxNode {
+                index: 2,
+                depth: 2,
+                description: "AXButton \"Save\"".to_owned(),
+            },
+            AxNode {
+                index: 3,
+                depth: 1,
+                description: "AXStaticText \"Status\"".to_owned(),
+            },
+            AxNode {
+                index: 4,
+                depth: 1,
+                description: "AXGroup \"Container\"".to_owned(),
+            },
+            AxNode {
+                index: 5,
+                depth: 2,
+                description: "AXImage \"Logo\"".to_owned(),
+            },
+            AxNode {
+                index: 6,
+                depth: 1,
+                description: "AXGroup".to_owned(),
+            },
+        ],
+        ..AxSnapshot::default()
+    };
+    let compact = render_app_state(&snapshot, RenderOptions::default());
+    let interactive = render_app_state(
+        &snapshot,
+        RenderOptions {
+            view: View::Interactive,
+            ..RenderOptions::default()
+        },
+    );
+
+    assert_eq!(
+        NON_ACTIONABLE_LEAF_ROLES,
+        [
+            "AXStaticText",
+            "AXImage",
+            "AXLayoutArea",
+            "AXWebArea",
+            "AXWindow",
+            "AXApplication",
+            "AXMenuBar",
+            "AXMenu",
+            "AXGroup",
+        ]
+    );
+    assert!(compact.contains("- AXStaticText \"Status\""));
+    assert!(compact.contains("- AXImage \"Logo\""));
+    assert!(compact.contains("- AXGroup\n"));
+    assert!(compact.contains("- AXWindow \"Main\""));
+    assert!(interactive.contains("- AXButton \"Save\""));
+    // A container role with children is retained; its leaf AXImage child and
+    // the leaf AXStaticText are excluded in interactive mode.
+    assert!(interactive.contains("- AXGroup \"Wrapper\""));
+    assert!(interactive.contains("- AXGroup \"Container\""));
+    assert!(!interactive.contains("- AXStaticText"));
+    assert!(!interactive.contains("- AXImage"));
+    assert!(interactive.contains("- AXWindow \"Main\""));
+    assert!(!interactive.contains("- AXGroup\n"));
+}
+
+#[test]
+fn test_render_app_state_ax_filter_is_diacritic_insensitive() {
+    let snapshot = AxSnapshot {
+        nodes: vec![
+            AxNode {
+                index: 1,
+                depth: 0,
+                description: "AXButton Café".to_owned(),
+            },
+            AxNode {
+                index: 2,
+                depth: 0,
+                description: "AXButton Cancel".to_owned(),
+            },
+        ],
+        ..AxSnapshot::default()
+    };
+
+    let text = render_app_state(
+        &snapshot,
+        RenderOptions {
+            ax_filter: Some("CAFE"),
+            ..RenderOptions::default()
+        },
+    );
+
+    assert!(text.contains("- AXButton Café"));
+    assert!(!text.contains("AXButton Cancel"));
+}
+
+#[test]
+fn test_render_filter_nodes_matches_text_filter_rule() {
+    let nodes = vec![
+        AxNode {
+            index: 1,
+            depth: 0,
+            description: "AXButton Café".to_owned(),
+        },
+        AxNode {
+            index: 2,
+            depth: 0,
+            description: "AXButton Cancel".to_owned(),
+        },
+    ];
+
+    let filtered = filter_nodes(&nodes, Some("  cafe  "));
+    let unfiltered = filter_nodes(&nodes, Some("   "));
+
+    assert_eq!(filtered, vec![nodes[0].clone()]);
+    assert_eq!(unfiltered, nodes);
 }
 
 #[test]

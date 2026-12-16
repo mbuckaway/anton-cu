@@ -1,0 +1,39 @@
+{
+  "kind": "static",
+  "captured": "2026-12-16",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398) static disassembly of isBlankImage, encodeCapture, captureWindowScreenshotSync and BoundedScreenshot",
+  "observed": {
+    "binary_0_7_10": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398"
+    },
+    "is_blank": {
+      "functions": {
+        "is_blank_image": "Screenshot.isBlankImage(_:)@0x10021f150",
+        "luma_stats": "Screenshot.lumaStats(_:)@0x10021f1dc and specialized @0x100222dac",
+        "encode_inline": "Screenshot.encodeCapture@0x1002231b8 inline repeat at 0x100223548-0x100223580"
+      },
+      "rule": "lumaStats returns optional (mean, stddev); isBlank = stats present && stddev < 1.5",
+      "evidence": "isBlankImage: call lumaStats; tst w2,#1 (optional tag); fmov d1,#1.5; fcmp d0,d1; csel -> true only when stats present and stddev < 1.5. encodeCapture repeats the same fmov d1,#1.5 / fcmp / csel at 0x10022356c-0x100223580.",
+      "message": "__cstring contains \"captured image appears blank/uniform \"; get-app-state note records the full warning text with click-geometry-valid guidance"
+    },
+    "pixel_payload": {
+      "capture_fn": "ServiceIPC.ToolRouter.captureWindowScreenshotSync(pid:window:rect:renderedFrame:hasRenderer:detail:deadline:)@0x1003f4e9c",
+      "capture_result_input": "CaptureResult from Screenshot.capture(...); the capture wrapper holds the captured image Data and applies annotateScreenshot before encoding",
+      "annotate": "ServiceIPC.ToolRouter.annotateScreenshot(_:marker:cursor:)@0x100429304 called at 0x1003f63e8 on the captured image Data",
+      "base64_site": "Data.base64EncodedString(options: []) called at 0x1003f6410 (x0 = 0 options; x1/x2 = Data); result String stored at coroutine-frame offsets +0x1f0/+0x200 = BoundedScreenshot.image_base64 (str x0,[x19,#0x1f0]; str x1,[x19,#0x200] at 0x1003f6414/0x1003f6418)",
+      "base64_call_count": "base64EncodedString has exactly one call site in the binary: 0x1003f6410 (0x1005d9b00 stub)",
+      "result_fields": {
+        "bounded_screenshot_image_base64": "ServiceIPC.BoundedScreenshot.image_base64: String? (field +0x1f0/+0x200 in the capture coroutine frame)",
+        "get_app_state_result_image_base64": "ServiceIPC.GetAppStateResult.image_base64: String?",
+        "get_app_state_result_screenshots": "ServiceIPC.GetAppStateResult.screenshots: [BoundedScreenshot]? (each with image_base64)",
+        "bounded_screenshot_fields": ["id", "window_ids", "z_index", "origin_x", "origin_y", "width", "height", "screenshot_width", "screenshot_height", "image_base64", "screenshot_detail"]
+      },
+      "uds_attachment_handling": "RuntimeResponseEncoding.prepare@0x1002e7618 decodes image_b64 / screenshots[*].image_b64 with Data(base64Encoded:options: 0) and emits the five-key attachment dicts with the original base64 string (see uds-send-result.md:119-207)"
+    },
+    "capture_result_layout": {
+      "fields": ["imageData", "pixelWidth", "pixelHeight", "sampledRectInWindow", "isBlank", "frameReadinessFailure"],
+      "is_blank_derivation": "lumaStats over the final downscaled CGImage (mean, stddev) -> stddev < 1.5"
+    }
+  },
+  "asserts": "base64 is Data.base64EncodedString(options: []) over the captured (annotated) image bytes at 0x1003f6410 stored into BoundedScreenshot.image_base64; isBlank is true iff lumaStats succeeds and stddev < 1.5"
+}

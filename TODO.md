@@ -22,16 +22,17 @@
       RE7 `RT71` (service guide routing, golden-host pane verification and `Q15` fallback) — see
       `docs/runbooks/permissions-and-tcc.md` §1a and `docs/ui/UI-GAP-REGISTER.md` §4.
 
-## Remediation — `topic/re1-re2-remediation` (2026-12-16)
-- [x] 2026-12-16 supermoon audit (39 items); remediation phases 1–4 are done on the working branch
-      (not merged; PR not opened).
+## Remediation — `topic/re1-re2-remediation` (2026-12-16) — merged via PR #17
+- [x] 2026-12-16 supermoon audit (39 items); remediation phases 1–4 are done and merged via PR #17
+      (`2ef6490`; branch deleted).
 - [x] RD-23/D-23 typed render errors (`RenderError::NegativeOffset`/`NegativeLimit`), fixture
       `target_divergence` + manifest hash, RE2 RT20/RT22 wording, PARITY `ax09`/`ax16` `fixed`.
 - [x] RT11A shared response cap `prepare` + envelope hydration; `uds06` `match`, U-02 retired;
-      parity counts 120 match / 25 fixed / 32 unverified; spike 14 U-02 resolved.
+      parity counts before RE3 baseline: 120 match / 25 fixed / 32 unverified; spike 14 U-02 resolved.
 - [x] CI-1 Swift line-budget fix (all scans exclude `*/.build/*`); PARITY selector check documented
-      in `docs/CI-AND-RELEASE.md` §9 and runbook §3; 916 tests, 31 fixtures.
-- [ ] Open PR and merge `topic/re1-re2-remediation` — not yet opened or merged.
+      in `docs/CI-AND-RELEASE.md` §9 and runbook §3; 945 tests, 34 fixtures verified (31 at PR #17
+      merge plus three RE3 static screenshot fixtures on `topic/re3-screenshots`).
+- [x] PR #17 opened and squash-merged; branch `topic/re1-re2-remediation` deleted.
 
 ## P0 — finish decompilation
 - [x] Ghidra working (40-min deadline + checkpoint); decompiled `run` / `_run` / `runRecorded` / `runAdmitted` / `ToolName.init`.
@@ -107,11 +108,13 @@
 - [x] Close RE1: PR #14 merged (squash); `Gate success` green; branch deleted.
 - [x] RE2 observation plane: DONE — PR #15 merged (squash; branch `topic/re2-observation-plane`
       deleted). All 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed (746 tests green, 30 fixtures
-      verified at merge; 916 tests and 31 fixtures verified on the 2026-12-16 remediation branch;
-      coverage at merge 96.58% lines / 95.31% branches (4560/618); the golden-host ENTRY/bootstrap
-      record is in `docs/spikes/17-observation-plane.md`, and real-AX conformance remains ENTRY for
-      the `tcc-integration` lane and is not a GitHub CI job); `Gate success` green on the PR head.
-- [ ] Next epic: RE3 — Screenshots and attachments (Not started).
+      verified at merge; 945 tests and 34 fixtures verified on `main` after PR #17 and the RE3
+      Phase 0 fixtures; coverage at merge 96.58% lines / 95.31% branches (4560/618); the golden-host
+      ENTRY/bootstrap record is in `docs/spikes/17-observation-plane.md`, and real-AX conformance
+      remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job); `Gate success` green
+      on the PR head.
+- [ ] Next epic: RE3 — Screenshots and attachments (IN PROGRESS on `topic/re3-screenshots`; Phase 0
+      fixtures/evidence landed).
 
 ## Open items (2026-12-14)
 - [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures

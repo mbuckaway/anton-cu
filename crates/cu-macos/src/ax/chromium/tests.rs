@@ -245,6 +245,28 @@ fn test_chromium_classify_browser_bundle_sets_chromium_input_surface_only() {
 }
 
 #[test]
+fn test_chromium_classify_recovered_browser_bundles_and_sub_bundles() {
+    let opera = classify_app_label(Some(&label(Some("com.operasoftware.Opera"), Some("Opera"))));
+    let edge_helper = classify_app_label(Some(&label(
+        Some("com.microsoft.edgemac.helper"),
+        Some("Helper"),
+    )));
+    let lookalike = classify_app_label(Some(&label(
+        Some("com.google.ChromiumClone"),
+        Some("Clone"),
+    )));
+
+    assert_eq!(
+        (
+            opera.has_chromium_input_surface,
+            edge_helper.has_chromium_input_surface,
+            lookalike,
+        ),
+        (true, true, AppClassification::default())
+    );
+}
+
+#[test]
 fn test_chromium_classify_browser_display_name_sets_chromium_input_surface() {
     let result = classify_app_label(Some(&label(None, Some("Microsoft Edge"))));
 
