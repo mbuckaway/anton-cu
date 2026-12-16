@@ -29,17 +29,20 @@ pub const START_LINE: &str = "anton-cu runtime: listening on UDS\n";
 /// The mode of the runtime socket: only the user may read or write it.
 pub const SOCKET_MODE: u32 = 0o600;
 
-/// The version that the runtime reports in the handshake.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The version and identity that the runtime reports in the handshake.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerInfo {
     /// The runtime crate version.
     pub runtime_version: &'static str,
+    /// The lowercase hex SHA-256 of the running executable, when readable.
+    pub service_identity: Option<String>,
 }
 
 impl Default for ServerInfo {
     fn default() -> Self {
         Self {
             runtime_version: env!("CARGO_PKG_VERSION"),
+            service_identity: cu_core::uds::handshake::executable_sha256(),
         }
     }
 }

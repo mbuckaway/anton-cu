@@ -586,7 +586,7 @@ struct SubscriptionRecord {
 
 /// Hold subscriptions and their shared observers.
 pub struct Registry {
-    subscriptions: HashMap<(SubscriptionOwner, SystemStateTarget), Arc<SubscriptionRecord>>,
+    subscriptions: HashMap<SubscriptionOwner, HashMap<SystemStateTarget, Arc<SubscriptionRecord>>>,
     by_id: HashMap<SubscriptionId, Arc<SubscriptionRecord>>,
     observers: HashMap<SystemStateTarget, Arc<dyn SystemStateObserver>>,
     max_subscriptions: usize,
@@ -597,7 +597,7 @@ impl fmt::Debug for Registry {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Registry")
-            .field("subscriptions", &self.subscriptions.len())
+            .field("subscriptions", &self.subscription_count())
             .field("observers", &self.observers.len())
             .finish()
     }
@@ -631,7 +631,10 @@ impl Registry {
     /// Return the number of active subscriptions.
     #[must_use]
     pub fn subscription_count(&self) -> usize {
-        self.subscriptions.len()
+        self.subscriptions
+            .values()
+            .map(|by_target| by_target.len())
+            .sum()
     }
 
     /// Return the number of running shared observers.
@@ -658,19 +661,16 @@ impl Registry {
         factory: &dyn SystemStateObserverFactory,
     ) -> std::result::Result<SubscribeOutcome, SystemStateError> {
         let target = resolve_target(args, apps)?;
-        let key = (owner.clone(), target.clone());
-        if let Some(record) = self.subscriptions.get(&key) {
-            return Ok(SubscribeOutcome {
-                subscription_id: record.id.clone(),
-                state: record.observer.snapshot(),
-            });
+        if let Some(outcome) = self.existing(owner, &target) {
+            return Ok(outcome);
         }
-        if self.subscriptions.len() >= self.max_subscriptions {
+        if self.subscription_count() >= self.max_subscriptions {
             return Err(SystemStateError::SubscriptionCapacity);
         }
         let target_subscribers = self
             .subscriptions
             .values()
+            .flat_map(HashMap::values)
             .filter(|record| record.target == target)
             .count();
         if target_subscribers >= self.max_subscribers {
@@ -690,15 +690,34 @@ impl Registry {
         let record = Arc::new(SubscriptionRecord {
             id: id.clone(),
             owner: owner.clone(),
-            target,
+            target: target.clone(),
             observer,
         });
         self.by_id.insert(id.clone(), Arc::clone(&record));
-        self.subscriptions.insert(key, record);
+        self.subscriptions
+            .entry(owner.clone())
+            .or_default()
+            .insert(target, record);
         Ok(SubscribeOutcome {
             subscription_id: id,
             state,
         })
+    }
+
+    /// Return the existing outcome for `(owner, target)`, when present.
+    #[must_use]
+    pub fn existing(
+        &self,
+        owner: &SubscriptionOwner,
+        target: &SystemStateTarget,
+    ) -> Option<SubscribeOutcome> {
+        self.subscriptions
+            .get(owner)
+            .and_then(|by_target| by_target.get(target))
+            .map(|record| SubscribeOutcome {
+                subscription_id: record.id.clone(),
+                state: record.observer.snapshot(),
+            })
     }
 
     /// Return the latest snapshot for a subscription owned by `owner`.
@@ -751,10 +770,9 @@ impl Registry {
     pub fn release_owner(&mut self, owner: &SubscriptionOwner) -> OwnerRelease {
         let mut records: Vec<Arc<SubscriptionRecord>> = self
             .subscriptions
-            .values()
-            .filter(|record| &record.owner == owner)
-            .cloned()
-            .collect();
+            .get(owner)
+            .map(|by_target| by_target.values().cloned().collect())
+            .unwrap_or_default();
         records.sort_by(|left, right| left.id.cmp(&right.id));
         let mut release = OwnerRelease::default();
         for record in records {
@@ -807,11 +825,20 @@ impl Registry {
 
     fn detach_record(&mut self, record: &SubscriptionRecord) -> bool {
         self.by_id.remove(&record.id);
-        self.subscriptions
-            .remove(&(record.owner.clone(), record.target.clone()));
+        let owner_empty = self
+            .subscriptions
+            .get_mut(&record.owner)
+            .is_some_and(|by_target| {
+                by_target.remove(&record.target);
+                by_target.is_empty()
+            });
+        if owner_empty {
+            self.subscriptions.remove(&record.owner);
+        }
         let remaining = self
             .subscriptions
             .values()
+            .flat_map(HashMap::values)
             .filter(|entry| entry.target == record.target)
             .count();
         if remaining == 0 {

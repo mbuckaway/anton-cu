@@ -29,7 +29,7 @@ You are the executing agent for **RE5 — Control surfaces**, the epic that turn
 11. `docs/KIMICU-HOW-IT-WORKS.md` — §3 (daemon startup and peer validation), §4 (wire protocol exact schema), §5 (MCP front-ends), §6 (tool execution path), §15 (security/privacy notes).
 12. **Source-oracle files (exact paths, pinned):**
     - `artifacts/kimicu-uds-protocol.json` — SHA-256 `36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9`.
-    - `artifacts/tool-dispatch-table.json` — SHA-256 `132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3`.
+    - `artifacts/tool-dispatch-table.json` — SHA-256 `e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9`.
     - `artifacts/tool-schemas.json` — SHA-256 `790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685`.
     - `artifacts/key-functions.txt` — SHA-256 `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183`.
     - `/Applications/KimiCU.app/Contents/MacOS/kimi-cu` — Mach-O arm64, SHA-256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`; read-only, not redistributed.
@@ -93,7 +93,7 @@ The other seven canonical documents belong to RE6–RE10; do not invent a contro
 
    **UI contract:** `docs/ui/UI-DATA-MAP.md` §2 is the op-to-control table for these 17 ops, `docs/ui/UI-BEHAVIOUR.md` §6.3 owns the update and recording state announcements, and `docs/ui/UI-GAP-REGISTER.md` records the 11→17 op decision.
 
-7. **`RT54` — MCP stdio front-end** (`RFR-4`). Acceptance: `mcp01_line_delimited_jsonrpc`, `mcp02_eighteen_tool_surface`, `mcp03_tool_vs_transport_error`, `mcp07_mcp_over_uds` red first and green; no engine in-process; a crashed front-end loses only its own session; the 180 s default is supplied by the front-end.
+7. **`RT54` — MCP stdio front-end** (`RFR-4`). Acceptance: `mcp01_line_delimited_jsonrpc`, `mcp02_twenty_one_tool_surface`, `mcp03_tool_vs_transport_error`, `mcp07_mcp_over_uds` red first and green; no engine in-process; a crashed front-end loses only its own session; the 180 s default is supplied by the front-end.
 8. **`RT55` — MCP observation-state tracker** (`RFR-4`). Acceptance: `mcp04_observation_state_bound` red first and green; memory bounded under repeated observations at the fixture's bound; implement the recovered 128-entry Surface-keyed tracker with oldest-revision eviction and session scope (RD-18; `docs/DESIGN.md` §3.5 RD-18 tracker link; `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json`) — never guess a different cap.
 9. **`RT56` — Wire-key and `id` golden** (`RFR-2`). Acceptance: `uds29_wire_key_naming`, `uds20_rpc_id_type_preservation` red first and green; numeric id stays numeric and JSON null is echoed; the golden is generated from `artifacts/kimicu-uds-protocol.json`.
 
@@ -215,9 +215,9 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -236,7 +236,7 @@ cargo nextest run --locked mcp::
 # The fixture set is offline-verifiable and the artifacts match the pin
 bash scripts/fixtures-verify.sh
 test "$(shasum -a 256 artifacts/kimicu-uds-protocol.json | cut -d' ' -f1)" = "36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9"
-test "$(shasum -a 256 artifacts/tool-dispatch-table.json | cut -d' ' -f1)" = "132b9dd717ceab5bacf69b84461c9794328c812c5511d1525e2e53536ccd51a3"
+test "$(shasum -a 256 artifacts/tool-dispatch-table.json | cut -d' ' -f1)" = "e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9"
 test "$(shasum -a 256 artifacts/tool-schemas.json | cut -d' ' -f1)" = "790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685"
 test "$(shasum -a 256 artifacts/key-functions.txt | cut -d' ' -f1)" = "b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183"
 

@@ -1,205 +1,244 @@
 {
   "function": "ServiceIPC.ToolRouter.dispatch",
-  "address": "0x10040927c",
-  "switch_site": "0x10040bb80",
+  "address": "0x1004706cc",
+  "mangled": "_$s10ServiceIPC10ToolRouterC8dispatch33_BD7F93C08BCC01608FC97EACE9BEF1A3LL4tool4args9recording10Foundation4DataVSS_AkA17CUActionRecordingCSgtF",
+  "switch_site": "0x100473c58",
+  "switch_closure": {
+    "function": "closure #4 in ServiceIPC.ToolRouter.dispatch",
+    "address": "0x100473ab0",
+    "mangled": "_$s10ServiceIPC10ToolRouterC8dispatch33_BD7F93C08BCC01608FC97EACE9BEF1A3LL4tool4args9recording10Foundation4DataVSS_AkA17CUActionRecordingCSgtFAKyXEfU2_AKyXEfU_"
+  },
   "jump_table": {
     "kind": "u16 offsets, scaled by 4",
-    "table_vaddr": "0x10056bc10",
-    "base_pc": "0x10040bb9c",
-    "formula": "target = 0x10040bb9c + entry_u16 * 4",
+    "table_vaddr": "0x1005f1d02",
+    "base_pc": "0x100473c5c",
+    "formula": "target = 0x100473c5c + entry_u16 * 4",
     "entries": [
       0,
-      32,
-      75,
-      117,
-      122,
-      128,
-      169,
-      187,
-      194,
-      207,
-      213,
-      219,
-      225,
-      231,
-      237,
-      243,
-      249,
-      298
+      53,
+      110,
+      151,
+      203,
+      208,
+      248,
+      266,
+      272,
+      285,
+      290,
+      295,
+      300,
+      305,
+      310,
+      315,
+      320,
+      367,
+      371,
+      412,
+      453
     ]
   },
-  "note": "Ghidra 12.2 leaves this switch unrecovered (ghidra-10154). Table recovered by reading r2 disassembly at the br x10 site.",
+  "note": "Re-derived from the pinned 0.7.10 binary (nm/otool/objdump). ToolRouter.dispatch at 0x1004706cc converts the tool name via ToolName.init?(rawValue:) at 0x1004707a4; the per-tag switch is inside closure #4 (0x100473ab0): adr x10, 0x100473c5c; ldrh w11, [0x1005f1d02 + x8*2]; add x10, x10, x11*4; br x10 at 0x100473c58, with a 21-entry u16 table covering tags 0..20. Outer dispatch tests the Optional tag against 0x15 (21) at 0x1004707ac and 0x100470864 and takes the unknown-tool failure path at 0x10047086c (constructs \"unknown tool: \" + tool name at 0x100470894-0x1004708b8 and calls OkResult.failure at 0x10047092c); closure #4 duplicates the failure at 0x100474414. The historical 0.7.6 jump table (0x10056bc10, base 0x10040bb9c, 18 entries, sentinel 0x12) is superseded.",
   "rawvalue_table": {
     "function": "ServiceIPC.ToolName.rawValue.getter",
-    "address": "0x10040e000",
-    "switch_site": "0x10040e020",
-    "table_vaddr": "0x10056bec0",
+    "address": "0x10047745c",
+    "init_optional": {
+      "wrapper": "0x100477458",
+      "specialized": "0x100486d68",
+      "note": "Specialized init?(rawValue:) compares the lookup result against 0x15 and returns 0x15 (21) when no rawValue matches; valid tags are 0..20."
+    },
+    "switch_site": "0x100477494",
+    "table_vaddr": "0x1005f1f70",
     "kind": "u8 offsets, scaled by 4",
-    "base_pc": "0x10040e03c",
+    "base_pc": "0x100477498",
     "entries": [
-      "0x73",
+      "0x82",
       "0x00",
       "0x08",
       "0x10",
       "0x17",
       "0x20",
-      "0x27",
-      "0x30",
-      "0x35",
-      "0x3b",
-      "0x41",
-      "0x46",
-      "0x4d",
-      "0x55",
-      "0x5d",
-      "0x61",
-      "0x66",
-      "0x6e"
+      "0x23",
+      "0x2c",
+      "0x31",
+      "0x37",
+      "0x3d",
+      "0x42",
+      "0x49",
+      "0x4f",
+      "0x57",
+      "0x5b",
+      "0x60",
+      "0x68",
+      "0x6e",
+      "0x74",
+      "0x7b"
     ],
-    "note": "Tag 0 is set up in the function prologue and jumps to a bare ret at 0x10040e208. Tag 12 uses the immortal-string literal at 0x100586860 (length 24)."
+    "note": "21-entry table (tags 0..20); all 21 tool names verified from this getter in the 0.7.10 binary. Tag 0 is built in the prologue (\"list_apps\") and its entry 0x82 jumps to the shared bare ret at 0x1004776a0. Tags 5, 12, 18, 19, 20 use literal-pool pointers (get_window_state, perform_secondary_action, subscribe_system_state, get_system_state, unsubscribe_system_state). The historical 0.7.6 18-entry table at 0x10056bec0 is superseded."
   },
   "cases": [
     {
       "tag": 0,
       "tool": "list_apps",
       "handler": "ToolRouter.listApps",
-      "address": "0x1003a1a78",
-      "block": "0x10040bb9c"
+      "address": "0x1003fe128",
+      "block": "0x100473c5c"
     },
     {
       "tag": 1,
       "tool": "list_windows",
       "handler": "ToolRouter.listWindows",
-      "address": "0x1003922a8",
-      "block": "0x10040bc1c"
+      "address": "0x1003ec640",
+      "block": "0x100473d30"
     },
     {
       "tag": 2,
       "tool": "get_window",
       "handler": "ToolRouter.getWindow",
-      "address": "0x1003a2758",
-      "block": "0x10040bcc8"
+      "address": "0x1003ff64c",
+      "block": "0x100473e14"
     },
     {
       "tag": 3,
       "tool": "launch_app",
       "handler": "ToolRouter.launchApp",
-      "address": "0x1003a2b5c",
-      "block": "0x10040bd70"
+      "address": "0x100400e34",
+      "block": "0x100473eb8"
     },
     {
       "tag": 4,
       "tool": "get_app_state",
       "handler": "ToolRouter.getAppState",
-      "address": "0x100393234",
-      "block": "0x10040bd84"
+      "address": "0x1003ed7a4",
+      "block": "0x100473f88"
     },
     {
       "tag": 5,
       "tool": "get_window_state",
       "handler": "ToolRouter.getWindowState",
-      "address": "0x10039293c",
-      "block": "0x10040bd9c"
+      "address": "0x1003eceb0",
+      "block": "0x100473f9c"
     },
     {
       "tag": 6,
       "tool": "activate_window",
       "handler": "ToolRouter.activateWindow",
-      "address": "0x10039c61c",
-      "block": "0x10040be40"
+      "address": "0x1003f7860",
+      "block": "0x10047403c"
     },
     {
       "tag": 7,
       "tool": "click",
       "handler": "ToolRouter.click",
-      "address": "0x100305dcc",
-      "block": "0x10040be88"
+      "address": "0x100360838",
+      "block": "0x100474084"
     },
     {
       "tag": 8,
       "tool": "type_text",
       "handler": "ToolRouter.typeTextAdaptiveImpl",
-      "address": "0x1003f800c",
-      "block": "0x10040bea4",
-      "note": "reads cursor location via CGEventCreate/CGEventGetLocation first, then calls typeTextAdaptiveImpl and annotateUserIntervention"
+      "address": "0x10045d150",
+      "block": "0x10047409c",
+      "note": "block first calls stubs 0x1005dbed0/0x1005dbf18 for cursor location, then calls typeTextAdaptiveImpl (0x10045d150) and annotateUserIntervention (_:before:) at 0x100366af8"
     },
     {
       "tag": 9,
       "tool": "press_key",
       "handler": "ToolRouter.pressKey",
-      "address": "0x10034fe58",
-      "block": "0x10040bed8"
+      "address": "0x1003ae6e0",
+      "block": "0x1004740d0"
     },
     {
       "tag": 10,
       "tool": "scroll",
       "handler": "ToolRouter.scroll",
-      "address": "0x1003cc254",
-      "block": "0x10040bef0"
+      "address": "0x10042c22c",
+      "block": "0x1004740e4"
     },
     {
       "tag": 11,
       "tool": "set_value",
       "handler": "ToolRouter.setValue",
-      "address": "0x1003d3d28",
-      "block": "0x10040bf08"
+      "address": "0x1004339ac",
+      "block": "0x1004740f8"
     },
     {
       "tag": 12,
       "tool": "perform_secondary_action",
       "handler": "ToolRouter.secondaryAction",
-      "address": "0x1002f9490",
-      "block": "0x10040bf20"
+      "address": "0x100352634",
+      "block": "0x10047410c"
     },
     {
       "tag": 13,
       "tool": "select_text",
       "handler": "ToolRouter.selectText",
-      "address": "0x1002faed8",
-      "block": "0x10040bf38"
+      "address": "0x100353e00",
+      "block": "0x100474120"
     },
     {
       "tag": 14,
       "tool": "drag",
       "handler": "ToolRouter.drag",
-      "address": "0x100331638",
-      "block": "0x10040bf50"
+      "address": "0x100391a84",
+      "block": "0x100474134"
     },
     {
       "tag": 15,
       "tool": "paste",
       "handler": "ToolRouter.paste",
-      "address": "0x1003a8d2c",
-      "block": "0x10040bf68"
+      "address": "0x1004080d4",
+      "block": "0x100474148"
     },
     {
       "tag": 16,
       "tool": "drag_paths",
       "handler": "ToolRouter.dragPaths",
-      "address": "0x100332eec",
-      "block": "0x10040bf80"
+      "address": "0x1003931fc",
+      "block": "0x10047415c"
     },
     {
       "tag": 17,
       "tool": "debug_tap",
       "handler": "ToolRouter.debugTap",
-      "address": "0x10040cf44",
-      "block": "0x10040c044"
+      "address": "0x100475664",
+      "block": "0x100474218"
     },
     {
       "tag": 18,
+      "tool": "subscribe_system_state",
+      "handler": "ToolRouter.subscribeSystemState",
+      "address": "0x10043a040",
+      "block": "0x100474228"
+    },
+    {
+      "tag": 19,
+      "tool": "get_system_state",
+      "handler": "ToolRouter.getSystemState",
+      "address": "0x10043ab38",
+      "block": "0x1004742cc"
+    },
+    {
+      "tag": 20,
+      "tool": "unsubscribe_system_state",
+      "handler": "ToolRouter.unsubscribeSystemState",
+      "address": "0x10043b374",
+      "block": "0x100474370"
+    },
+    {
+      "tag": 21,
       "tool": null,
       "handler": "unknown-tool failure path",
-      "address": null,
-      "block": "0x10040c058",
-      "note": "\"unknown tool: <name>\" JSON failure; cmp w25,0x12 guards this"
+      "address": "0x10047086c",
+      "block": "0x10047086c",
+      "note": "Sentinel 0x15 = 21. ToolName.init?(rawValue:) (0x100486d68) returns 0x15 for unmatched names; dispatch compares the tag against 0x15 at 0x1004707ac and 0x100470864, then builds \"unknown tool: <name>\" at 0x100470894-0x1004708b8 and calls OkResult.failure at 0x10047092c. Closure #4 repeats the failure at 0x100474414."
     }
   ],
   "oracle": {
     "product": "KimiCU",
     "version": "0.7.10",
     "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
-    "captured": "2026-12-13"
+    "captured": "2026-12-16",
+    "rederived_with": "nm -gU / otool -tvV / objdump -d on the pinned 0.7.10 binary"
   },
   "extension_0_7_10": {
     "added_tools": [
@@ -207,9 +246,10 @@
       "get_system_state",
       "unsubscribe_system_state"
     ],
-    "tag_assignment": "18,19,20 in methodsInEnumOrder order (observed wire order); not disassembly-verified",
-    "tags_verified": false,
+    "tag_assignment": "18,19,20 — verified in both the ToolName.rawValue.getter table (0x1005f1f70, u8 x4 from 0x100477498) and the dispatch jump table (0x1005f1d02, u16 x4 from 0x100473c5c); handler blocks call subscribeSystemState, getSystemState, unsubscribeSystemState",
+    "tags_verified": true,
     "unknown_sentinel": 21,
-    "note": "The 0.7.6 jump-table addresses above remain the only recovered disassembly; RE2 RT17 re-derives the 0.7.10 tags."
+    "unknown_sentinel_hex": "0x15",
+    "note": "Verified from 0.7.10 disassembly: rawValue table has 21 entries (tags 0..20), init?(rawValue:) returns 0x15 for unmatched strings, and dispatch tests cmp w8,#0x15. All tag->tool->handler->address mappings above are 0.7.10 addresses."
   }
 }

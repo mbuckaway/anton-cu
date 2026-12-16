@@ -12,9 +12,10 @@ use std::collections::HashSet;
 use std::fmt;
 
 use cu_core::tools::system_state::SubscriptionOwner;
+use cu_core::uds::frame::MAX_BODY;
 use cu_core::uds::handshake::secure_eq;
 use cu_core::uds::json::WireKeys;
-use cu_core::uds::response::ResultEnvelope;
+use cu_core::uds::response::{PrepareOutcome, ResultEnvelope, prepare};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -27,30 +28,14 @@ pub const PROTOCOL: &str = "ANTON-CU-UDS-1";
 /// The protocol version of the version-1 wire.
 pub const VERSION: u32 = 1;
 
-/// The 21 tool names in the artifact's enum order.
-pub const METHODS: [&str; 21] = [
-    "list_apps",
-    "list_windows",
-    "get_window",
-    "launch_app",
-    "get_app_state",
-    "get_window_state",
-    "activate_window",
-    "click",
-    "type_text",
-    "press_key",
-    "scroll",
-    "set_value",
-    "perform_secondary_action",
-    "select_text",
-    "drag",
-    "paste",
-    "drag_paths",
-    "debug_tap",
-    "subscribe_system_state",
-    "get_system_state",
-    "unsubscribe_system_state",
-];
+/// The client name stored when `hello` omits the field or sends whitespace.
+pub const CLIENT_NAME_UNKNOWN: &str = "unknown";
+
+/// The active tool names in the artifact's enum order.
+///
+/// RD-19/D-22: the release list has 20 names and omits `debug_tap`; a build
+/// with the `debug-tap` feature exposes all 21.
+pub const METHODS: &[&str] = cu_core::tools::registry::active_methods();
 
 /// The message that a pre-authentication non-hello request receives.
 const ERROR_HELLO_REQUIRED: &str = "hello required";
@@ -160,6 +145,7 @@ pub struct Session {
     authenticated: bool,
     session_id: String,
     observation_context: String,
+    client_name: String,
     in_flight: HashSet<String>,
 }
 
@@ -172,6 +158,7 @@ impl std::fmt::Debug for Session {
             .field("authenticated", &self.authenticated)
             .field("session_id", &self.session_id)
             .field("observation_context", &self.observation_context)
+            .field("client_name", &self.client_name)
             .field("in_flight", &self.in_flight)
             .finish()
     }
@@ -183,10 +170,12 @@ impl Session {
     pub fn new(token: &[u8; 36], info: &ServerInfo) -> Self {
         Self {
             token: *token,
-            info: *info,
+            // The session owns its server info after the shared reference ends.
+            info: info.clone(),
             authenticated: false,
             session_id: String::new(),
             observation_context: String::new(),
+            client_name: CLIENT_NAME_UNKNOWN.to_owned(),
             in_flight: HashSet::new(),
         }
     }
@@ -409,7 +398,17 @@ fn authenticate(session: &mut Session, object: &Map<String, Value>) -> Result<()
     session.authenticated = true;
     session.session_id = cu_core::uds::new_uuid();
     session.observation_context = observation_context;
+    session.client_name =
+        normalized_client_field(object.get("client_name").and_then(Value::as_str));
     Ok(())
+}
+
+/// Trim a client field and substitute `"unknown"` when it is absent or empty.
+fn normalized_client_field(value: Option<&str>) -> String {
+    match value.map(str::trim) {
+        Some(text) if !text.is_empty() => text.to_owned(),
+        _ => CLIENT_NAME_UNKNOWN.to_owned(),
+    }
 }
 
 /// Refuse the handshake with the oracle's single protocol refusal.
@@ -477,8 +476,10 @@ struct HelloReply<'a> {
     runtime_version: &'a str,
     session_id: &'a str,
     observation_context: &'a str,
-    methods: &'a [&'static str; 21],
+    methods: &'a [&'static str],
     capabilities: &'a Capabilities,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    service_identity: Option<&'a str>,
 }
 
 /// Encode the `hello` reply.
@@ -499,8 +500,9 @@ fn hello_reply(
         runtime_version: session.info.runtime_version,
         session_id: &session.session_id,
         observation_context: session.observation_context(),
-        methods: &METHODS,
+        methods: METHODS,
         capabilities: &capabilities,
+        service_identity: session.info.service_identity.as_deref(),
     };
     encode(&reply)
 }
@@ -526,23 +528,55 @@ fn invoke<P: HandlerPlatform>(
     apps: &P,
     state: &mut EngineState,
 ) -> Outcome {
+    if let Some(reply) = pseudo_tool_reply(object) {
+        // RT17 keeps the pseudo-tool name compare ahead of the arguments,
+        // deadline and method-membership gates, but request id, session and
+        // duplicate admission still apply before the reply is sent.
+        return match admit_pseudo_tool(session, object) {
+            Ok(request_id) => {
+                session.release(&request_id);
+                Outcome::reply(reply)
+            }
+            Err(error) => refusal(id, &error, false),
+        };
+    }
     match admit(session, object) {
         Err(error) => refusal(id, &error, false),
         Ok(request) => dispatch(session, id, &request, apps, state),
     }
 }
 
-/// Run the `invoke` admission gates in the pinned order.
-fn admit(
+/// Return the exact raw reply for a `control_panel.*` method, when present.
+fn pseudo_tool_reply(object: &Map<String, Value>) -> Option<Vec<u8>> {
+    let method = object.get("method")?.as_str()?;
+    crate::handlers::pseudo_tool_reply(method.as_bytes()).map(|reply| reply.to_vec())
+}
+
+/// Validate the request id and session gates for a pseudo-tool invoke.
+fn admit_pseudo_tool(
     session: &mut Session,
     object: &Map<String, Value>,
-) -> Result<InvokeRequest, ProtocolError> {
-    let request_id = object
+) -> Result<String, ProtocolError> {
+    let request_id = read_request_id(object)?;
+    check_session_id(session, object)?;
+    if !session.reserve(&request_id) {
+        return Err(ProtocolError::duplicate_request(ERROR_DUPLICATE));
+    }
+    Ok(request_id)
+}
+
+/// Read and require a non-empty string `request_id`.
+fn read_request_id(object: &Map<String, Value>) -> Result<String, ProtocolError> {
+    object
         .get("request_id")
         .and_then(Value::as_str)
         .filter(|request_id| !request_id.is_empty())
-        .ok_or_else(|| ProtocolError::invalid_request(ERROR_REQUEST_ID))?
-        .to_owned();
+        .map(str::to_owned)
+        .ok_or_else(|| ProtocolError::invalid_request(ERROR_REQUEST_ID))
+}
+
+/// Require a `session_id` that matches the authenticated session.
+fn check_session_id(session: &Session, object: &Map<String, Value>) -> Result<(), ProtocolError> {
     let session_id = object
         .get("session_id")
         .and_then(Value::as_str)
@@ -550,6 +584,16 @@ fn admit(
     if session_id != session.session_id {
         return Err(ProtocolError::invalid_request(ERROR_SESSION));
     }
+    Ok(())
+}
+
+/// Run the `invoke` admission gates in the pinned order.
+fn admit(
+    session: &mut Session,
+    object: &Map<String, Value>,
+) -> Result<InvokeRequest, ProtocolError> {
+    let request_id = read_request_id(object)?;
+    check_session_id(session, object)?;
     let method = object
         .get("method")
         .and_then(Value::as_str)
@@ -644,9 +688,9 @@ fn result_outcome(
     let mut envelope = ResultEnvelope::from_value(id.clone(), value);
     envelope.request_id = Some(request.request_id.clone());
     envelope.session_id = Some(session_id.to_owned());
-    match envelope.to_body() {
-        Ok(body) => Outcome::reply(body),
-        Err(_) => refusal(id, &ProtocolError::invalid_request(ERROR_ENCODE), true),
+    match prepare(&envelope, MAX_BODY) {
+        PrepareOutcome::Body { body, .. } => Outcome::reply(body),
+        PrepareOutcome::Close => Outcome::close(),
     }
 }
 

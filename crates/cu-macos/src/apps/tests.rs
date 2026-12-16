@@ -9,7 +9,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use cu_core::platform::{AppEntry, AppId, AppLabel, PlatformError, ProcessAndWindows};
+use cu_core::observation::snapshot::AxSnapshot;
+use cu_core::platform::{
+    AppClassification, AppEntry, AppId, AppLabel, CaptureRequest, MockObservationProvider,
+    NodeAttrs, NodeRef, ObservationProvider, PermissionStatus, Permissions, PlatformError,
+    PlatformWindow, ProcessAndWindows, SupplementalWindow, WindowBounds,
+};
+
+use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 
 /// A per-test temporary home directory removed on drop.
 struct TempHome {
@@ -48,9 +55,10 @@ impl Drop for TempHome {
 }
 
 use super::{
-    LaunchSeams, MacApps, RunningAppView, WorkspaceOps, activate_application_with, app_label_for,
-    frontmost_pid_from, installed_apps_in, is_app_bundle, is_targetable, launch_app_with,
-    list_apps_with, merge_apps, running_app_ids, running_apps_from, running_entry, scan_roots,
+    LaunchSeams, MacApps, ProbeSeam, RunningAppView, WorkspaceOps, activate_application_with,
+    app_label_for, frontmost_pid_from, installed_apps_in, is_app_bundle, is_targetable,
+    launch_app_with, list_apps_with, merge_apps, running_app_ids, running_apps_from, running_entry,
+    scan_roots,
 };
 
 fn default_ops() -> WorkspaceOps {
@@ -62,7 +70,9 @@ fn default_ops() -> WorkspaceOps {
         sleep: Arc::new(|_| {}),
         frontmost: Arc::new(|| None),
         running_pids: Arc::new(Vec::<i32>::new),
-        activate_pid: Arc::new(|_| false),
+        activate: Arc::new(|_, _| false),
+        cg_windows: Arc::new(|| Ok(Vec::new())),
+        supplemental: Arc::new(|_, _| Ok(Vec::new())),
     }
 }
 
@@ -70,7 +80,13 @@ fn test_mac_apps(ops: WorkspaceOps) -> MacApps {
     MacApps {
         home: PathBuf::from("/Users/ada"),
         ops,
+        probes: ProbeSeam::new(|| false, || false),
+        observation: Arc::new(MockObservationProvider::new()),
     }
+}
+
+fn test_mac_apps_with_probes(probes: ProbeSeam) -> MacApps {
+    MacApps::with_probes("/Users/ada", probes)
 }
 
 fn entry(name: &str, bundle_id: &str, pid: i32) -> AppEntry {
@@ -524,58 +540,376 @@ fn test_apps_running_app_ids_maps_bundle_ids() {
 }
 
 #[test]
-fn test_apps_platform_observation_methods_return_typed_unavailable() {
-    // Arrange
-    let apps = MacApps::new("/Users/ada");
-    let request = cu_core::platform::CaptureRequest {
+fn test_permissions_status_maps_false_false() {
+    let apps = test_mac_apps_with_probes(ProbeSeam::new(|| false, || false));
+
+    let result = Permissions::status(&apps);
+
+    assert_eq!(
+        result,
+        PermissionStatus {
+            accessibility: false,
+            screen_recording: false,
+        }
+    );
+}
+
+#[test]
+fn test_permissions_status_maps_true_false() {
+    let apps = test_mac_apps_with_probes(ProbeSeam::new(|| true, || false));
+
+    let result = Permissions::status(&apps);
+
+    assert_eq!(
+        result,
+        PermissionStatus {
+            accessibility: true,
+            screen_recording: false,
+        }
+    );
+}
+
+#[test]
+fn test_permissions_status_maps_false_true() {
+    let apps = test_mac_apps_with_probes(ProbeSeam::new(|| false, || true));
+
+    let result = Permissions::status(&apps);
+
+    assert_eq!(
+        result,
+        PermissionStatus {
+            accessibility: false,
+            screen_recording: true,
+        }
+    );
+}
+
+#[test]
+fn test_permissions_status_maps_true_true() {
+    let apps = test_mac_apps_with_probes(ProbeSeam::new(|| true, || true));
+
+    let result = Permissions::status(&apps);
+
+    assert_eq!(
+        result,
+        PermissionStatus {
+            accessibility: true,
+            screen_recording: true,
+        }
+    );
+}
+
+fn raw_cg_window(
+    window_number: Option<i64>,
+    owner_pid: Option<i64>,
+    layer: Option<i64>,
+    bounds: Option<WindowBounds>,
+    title: Option<&str>,
+) -> RawCgWindowInfo {
+    RawCgWindowInfo {
+        window_number,
+        owner_pid,
+        layer,
+        bounds,
+        title: title.map(str::to_owned),
+    }
+}
+
+fn bounds(width: f64, height: f64) -> WindowBounds {
+    WindowBounds {
+        x: 1.0,
+        y: 2.0,
+        width,
+        height,
+    }
+}
+
+#[test]
+fn test_apps_windows_maps_raw_entries_and_skips_missing_fields() {
+    let mut ops = default_ops();
+    ops.cg_windows = Arc::new(|| {
+        Ok(vec![
+            raw_cg_window(
+                Some(10),
+                Some(42),
+                Some(0),
+                Some(bounds(300.0, 200.0)),
+                Some("Main"),
+            ),
+            raw_cg_window(Some(11), Some(43), Some(1), Some(bounds(50.0, 40.0)), None),
+            raw_cg_window(
+                None,
+                Some(42),
+                Some(0),
+                Some(bounds(1.0, 1.0)),
+                Some("No id"),
+            ),
+            raw_cg_window(Some(12), None, Some(0), Some(bounds(1.0, 1.0)), None),
+            raw_cg_window(Some(13), Some(42), None, Some(bounds(1.0, 1.0)), None),
+            raw_cg_window(Some(14), Some(42), Some(0), None, None),
+            raw_cg_window(Some(-1), Some(42), Some(0), Some(bounds(1.0, 1.0)), None),
+            raw_cg_window(
+                Some(i64::from(u32::MAX) + 1),
+                Some(42),
+                Some(0),
+                Some(bounds(1.0, 1.0)),
+                None,
+            ),
+            raw_cg_window(
+                Some(15),
+                Some(i64::from(i32::MAX) + 1),
+                Some(0),
+                Some(bounds(1.0, 1.0)),
+                None,
+            ),
+            raw_cg_window(
+                Some(16),
+                Some(42),
+                Some(i64::from(i32::MAX) + 1),
+                Some(bounds(1.0, 1.0)),
+                None,
+            ),
+        ])
+    });
+    let apps = test_mac_apps(ops);
+
+    let result = ProcessAndWindows::windows(&apps);
+
+    assert_eq!(
+        result,
+        Ok(vec![
+            PlatformWindow {
+                window_id: 10,
+                pid: 42,
+                layer: 0,
+                bounds: bounds(300.0, 200.0),
+                title: "Main".to_owned(),
+            },
+            PlatformWindow {
+                window_id: 11,
+                pid: 43,
+                layer: 1,
+                bounds: bounds(50.0, 40.0),
+                title: String::new(),
+            },
+        ])
+    );
+}
+
+#[test]
+fn test_apps_windows_maps_typed_error_from_seam() {
+    let mut ops = default_ops();
+    ops.cg_windows = Arc::new(|| Err(PlatformError::Unavailable));
+    let apps = test_mac_apps(ops);
+
+    let result = ProcessAndWindows::windows(&apps);
+
+    assert_eq!(result, Err(PlatformError::Unavailable));
+}
+
+fn raw_ax_window(
+    window_id: Option<u32>,
+    subrole: Option<&str>,
+    title: Option<&str>,
+    position: Option<[f64; 2]>,
+    size: Option<[f64; 2]>,
+) -> RawAxWindow {
+    RawAxWindow {
+        window_id,
+        subrole: subrole.map(str::to_owned),
+        title: title.map(str::to_owned),
+        position,
+        size,
+    }
+}
+
+#[test]
+fn test_apps_supplemental_windows_maps_raw_entries_and_skips_missing_fields() {
+    let seen = Arc::new(AtomicU64::new(0));
+    let record = Arc::clone(&seen);
+    let mut ops = default_ops();
+    ops.supplemental = Arc::new(move |pid, timeout| {
+        record.store(
+            ((pid as u32 as u64) << 32) | u64::from(timeout.to_bits()),
+            Ordering::Relaxed,
+        );
+        Ok(vec![
+            raw_ax_window(
+                Some(7),
+                Some("AXStandardWindow"),
+                Some("Main"),
+                Some([1.0, 2.0]),
+                Some([30.0, 40.0]),
+            ),
+            raw_ax_window(Some(8), None, None, Some([0.0, 0.0]), Some([10.0, 20.0])),
+            raw_ax_window(
+                None,
+                Some("AXStandardWindow"),
+                Some("No id"),
+                Some([1.0, 2.0]),
+                Some([30.0, 40.0]),
+            ),
+            raw_ax_window(
+                Some(0),
+                Some("AXStandardWindow"),
+                Some("Zero"),
+                Some([1.0, 2.0]),
+                Some([30.0, 40.0]),
+            ),
+            raw_ax_window(
+                Some(9),
+                Some("AXStandardWindow"),
+                Some("No pos"),
+                None,
+                Some([30.0, 40.0]),
+            ),
+            raw_ax_window(
+                Some(10),
+                Some("AXStandardWindow"),
+                Some("No size"),
+                Some([1.0, 2.0]),
+                None,
+            ),
+        ])
+    });
+    let apps = test_mac_apps(ops);
+
+    let result = ProcessAndWindows::supplemental_windows(&apps, 42, 0.2);
+
+    assert_eq!(
+        result,
+        Ok(vec![
+            SupplementalWindow {
+                window_id: 7,
+                subrole: "AXStandardWindow".to_owned(),
+                title: "Main".to_owned(),
+                bounds: WindowBounds {
+                    x: 1.0,
+                    y: 2.0,
+                    width: 30.0,
+                    height: 40.0,
+                },
+            },
+            SupplementalWindow {
+                window_id: 8,
+                subrole: String::new(),
+                title: String::new(),
+                bounds: WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 10.0,
+                    height: 20.0,
+                },
+            },
+        ])
+    );
+    assert_eq!(
+        seen.load(Ordering::Relaxed),
+        (42_u64 << 32) | u64::from(0.2_f32.to_bits())
+    );
+}
+
+#[test]
+fn test_apps_supplemental_windows_maps_typed_error_from_seam() {
+    let mut ops = default_ops();
+    ops.supplemental = Arc::new(|_, _| Err(PlatformError::TimedOut));
+    let apps = test_mac_apps(ops);
+
+    let result = ProcessAndWindows::supplemental_windows(&apps, 42, 0.2);
+
+    assert_eq!(result, Err(PlatformError::TimedOut));
+}
+
+#[test]
+fn test_apps_mac_apps_observation_provider_delegates_to_the_delegate() {
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_read_node_attrs()
+        .withf(|node| node.index() == 1)
+        .times(1)
+        .returning(|_| {
+            Ok(NodeAttrs {
+                role: Some("AXButton".to_owned()),
+                ..NodeAttrs::default()
+            })
+        });
+    provider
+        .expect_set_messaging_timeout()
+        .withf(|seconds| *seconds == 0.2)
+        .times(1)
+        .returning(|_| ());
+    provider
+        .expect_classify_app()
+        .withf(|pid| *pid == 42)
+        .times(1)
+        .returning(|_| AppClassification {
+            is_electron: true,
+            ..AppClassification::default()
+        });
+    provider
+        .expect_prime_chromium_ax()
+        .withf(|pid| *pid == 42)
+        .times(1)
+        .returning(|_| ());
+    provider
+        .expect_acquire_monitor()
+        .withf(|pid| *pid == 42)
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request| request.pid == 42 && request.window_id == Some(7))
+        .times(1)
+        .returning(|request| {
+            Ok(AxSnapshot {
+                pid: request.pid,
+                primary_window_id: request.window_id,
+                ..AxSnapshot::default()
+            })
+        });
+    provider
+        .expect_readback_capture()
+        .withf(|pid, window_id| *pid == 42 && *window_id == Some(7))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut apps = test_mac_apps(default_ops());
+    apps.observation = Arc::new(provider);
+    let request = CaptureRequest {
         pid: 42,
         window_id: Some(7),
     };
 
-    // Act
-    let windows = cu_core::platform::ProcessAndWindows::windows(&apps);
-    let supplemental = cu_core::platform::ProcessAndWindows::supplemental_windows(&apps, 42, 0.2);
-    let permissions = cu_core::platform::Permissions::status(&apps);
-    let attrs = cu_core::platform::ObservationProvider::read_node_attrs(
-        &apps,
-        &cu_core::platform::NodeRef::new(1),
-    );
-    let classification = cu_core::platform::ObservationProvider::classify_app(&apps, 42);
-    cu_core::platform::ObservationProvider::prime_chromium_ax(&apps, 42);
-    cu_core::platform::ObservationProvider::set_messaging_timeout(&apps, 0.2);
-    let monitor = cu_core::platform::ObservationProvider::acquire_monitor(&apps, 42);
-    let captured = cu_core::platform::ObservationProvider::capture_snapshot(&apps, &request);
-    let readback = cu_core::platform::ObservationProvider::readback_capture(&apps, 42, Some(7));
-    let first = cu_core::clock::Clock::now(&apps);
-    let second = cu_core::clock::Clock::now(&apps);
+    let attrs = ObservationProvider::read_node_attrs(&apps, &NodeRef::new(1));
+    ObservationProvider::set_messaging_timeout(&apps, 0.2);
+    let classification = ObservationProvider::classify_app(&apps, 42);
+    ObservationProvider::prime_chromium_ax(&apps, 42);
+    let monitor = ObservationProvider::acquire_monitor(&apps, 42);
+    let captured = ObservationProvider::capture_snapshot(&apps, &request);
+    let readback = ObservationProvider::readback_capture(&apps, 42, Some(7));
 
-    // Assert
+    assert_eq!(
+        attrs,
+        Ok(NodeAttrs {
+            role: Some("AXButton".to_owned()),
+            ..NodeAttrs::default()
+        })
+    );
+    assert_eq!(
+        classification,
+        AppClassification {
+            is_electron: true,
+            has_cef: false,
+            has_chromium_input_surface: false,
+        }
+    );
     assert_eq!(
         (
-            windows,
-            supplemental,
-            permissions,
-            attrs,
-            classification,
             monitor,
-            captured,
+            captured.map(|snapshot| snapshot.primary_window_id),
             readback,
         ),
-        (
-            Err(cu_core::platform::PlatformError::Unavailable),
-            Err(cu_core::platform::PlatformError::Unavailable),
-            cu_core::platform::PermissionStatus {
-                accessibility: false,
-                screen_recording: false,
-            },
-            Err(cu_core::platform::AxError::MultiAttribute),
-            cu_core::platform::AppClassification::default(),
-            Err(cu_core::platform::PlatformError::Unavailable),
-            Err(cu_core::platform::PlatformError::Unavailable),
-            Err(cu_core::platform::PlatformError::Unavailable),
-        )
+        (Ok(()), Ok(Some(7)), Ok(()))
     );
-    assert!(second >= first);
 }
 
 fn running_view(
@@ -853,15 +1187,10 @@ fn test_apps_frontmost_pid_from_returns_none_for_absent_application() {
 #[test]
 fn test_apps_activate_application_with_missing_pid_returns_unavailable() {
     let activated = Cell::new(false);
-    let result = activate_application_with(
-        42,
-        [7, 8],
-        |pid| *pid,
-        |_| {
-            activated.set(true);
-            true
-        },
-    );
+    let result = activate_application_with(42, None, [7, 8], |_, _| {
+        activated.set(true);
+        true
+    });
 
     assert_eq!(result, Err(PlatformError::Unavailable));
     assert!(!activated.get());
@@ -869,36 +1198,48 @@ fn test_apps_activate_application_with_missing_pid_returns_unavailable() {
 
 #[test]
 fn test_apps_activate_application_with_matching_pid_returns_ok() {
-    let activated = Cell::new(None::<i32>);
-    let result = activate_application_with(
-        42,
-        [7, 42, 8],
-        |pid| *pid,
-        |pid| {
-            activated.set(Some(*pid));
-            true
-        },
-    );
+    let activated = Cell::new(None::<(i32, Option<u32>)>);
+    let result = activate_application_with(42, Some(7), [7, 42, 8], |pid, window_id| {
+        activated.set(Some((pid, window_id)));
+        true
+    });
 
     assert_eq!(result, Ok(()));
-    assert_eq!(activated.get(), Some(42));
+    assert_eq!(activated.get(), Some((42, Some(7))));
 }
 
 #[test]
 fn test_apps_activate_application_with_refused_activation_returns_denied() {
     let activated = Cell::new(false);
-    let result = activate_application_with(
-        42,
-        [7, 42, 8],
-        |pid| *pid,
-        |_| {
-            activated.set(true);
-            false
-        },
-    );
+    let result = activate_application_with(42, Some(7), [7, 42, 8], |_, _| {
+        activated.set(true);
+        false
+    });
 
     assert_eq!(result, Err(PlatformError::Denied));
     assert!(activated.get());
+}
+
+#[test]
+fn rt25_activate_no_raise_honors_window_id() {
+    let seen = Arc::new(AtomicU64::new(0));
+    let record = Arc::clone(&seen);
+    let mut ops = default_ops();
+    ops.running_pids = Arc::new(|| vec![42]);
+    ops.activate = Arc::new(move |pid, window_id| {
+        let id = u64::from(window_id.unwrap_or(u32::MAX));
+        record.store(((pid as u32 as u64) << 32) | id, Ordering::Relaxed);
+        pid == 42 && window_id == Some(7)
+    });
+    let apps = test_mac_apps(ops);
+
+    let result = ProcessAndWindows::activate_application(&apps, 42, Some(7));
+
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        seen.load(Ordering::Relaxed),
+        (42_u64 << 32) | u64::from(7_u32)
+    );
 }
 
 #[test]
@@ -1006,8 +1347,8 @@ fn test_apps_mac_apps_activate_application_uses_seam_pids_and_activation() {
     let record = Arc::clone(&activated);
     let mut ops = default_ops();
     ops.running_pids = Arc::new(|| vec![7, 42]);
-    ops.activate_pid = Arc::new(move |pid| {
-        record.store(pid == 42, Ordering::Relaxed);
+    ops.activate = Arc::new(move |pid, window_id| {
+        record.store(pid == 42 && window_id.is_none(), Ordering::Relaxed);
         true
     });
     let apps = test_mac_apps(ops);
@@ -1037,4 +1378,58 @@ fn test_apps_mac_apps_debug_shows_home_only() {
 
     assert_eq!(rendered, "MacApps { home: \"/Users/ada\" }");
     assert_eq!(apps, MacApps::new("/Users/ada"));
+}
+
+#[test]
+fn test_apps_system_operations_tolerate_the_host() {
+    let home = std::env::temp_dir();
+    let apps = MacApps::new(home.clone());
+    let pid = i32::try_from(std::process::id()).expect("process id fits in i32");
+    assert_eq!(Permissions::status(&apps), Permissions::status(&apps));
+
+    match ProcessAndWindows::windows(&apps) {
+        Ok(windows) => {
+            assert!(windows.iter().all(|window| window.bounds.width >= 0.0));
+        }
+        Err(error) => assert_eq!(error, PlatformError::Unavailable),
+    }
+    match ProcessAndWindows::supplemental_windows(&apps, pid, 0.2) {
+        Ok(windows) => {
+            assert!(windows.iter().all(|window| window.window_id != 0));
+        }
+        Err(error) => assert_eq!(error, PlatformError::Unavailable),
+    }
+    if let Some(label) = ProcessAndWindows::app_label(&apps, pid) {
+        assert!(label.bundle_id.is_some() || label.name.is_some());
+    }
+    if let Some(frontmost) = ProcessAndWindows::frontmost_pid(&apps) {
+        assert!(frontmost > 0);
+    }
+    assert_eq!(
+        ObservationProvider::classify_app(&apps, pid),
+        ObservationProvider::classify_app(&apps, pid)
+    );
+    assert!(matches!(
+        ObservationProvider::acquire_monitor(&apps, pid),
+        Ok(()) | Err(PlatformError::Unavailable)
+    ));
+    assert!(matches!(
+        ObservationProvider::readback_capture(&apps, pid, None),
+        Ok(()) | Err(PlatformError::Unavailable)
+    ));
+    match ObservationProvider::capture_snapshot(
+        &apps,
+        &CaptureRequest {
+            pid,
+            window_id: None,
+        },
+    ) {
+        Ok(snapshot) => {
+            assert_eq!(snapshot.pid, pid);
+            assert_eq!(snapshot.node_count, snapshot.nodes.len());
+        }
+        Err(error) => assert_eq!(error, PlatformError::Unavailable),
+    }
+
+    assert_eq!(apps.home(), home.as_path());
 }

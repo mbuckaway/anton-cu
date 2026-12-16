@@ -108,12 +108,12 @@ fn res05_get_app_state_shape() -> Result<(), Box<dyn std::error::Error>> {
     );
     let success = GetAppStateResult {
         ok: true,
-        pid: Some(42),
-        app_bundle: Some("com.example.ada".to_owned()),
+        pid: 42,
+        app_bundle: "com.example.ada".to_owned(),
         is_electron: true,
         node_count: 2,
         truncated: false,
-        tree_text: Some("# com.example.ada App State".to_owned()),
+        tree_text: "# com.example.ada App State".to_owned(),
         snapshot_id: Some("8421f7fb-16ea-4e68-81f9-ed13efbe45a1".to_owned()),
         has_more: false,
         next_offset: None,
@@ -136,6 +136,9 @@ fn res05_get_app_state_shape() -> Result<(), Box<dyn std::error::Error>> {
         failure_value,
         json!({
             "ok": false,
+            "pid": 0,
+            "app_bundle": "",
+            "tree_text": "",
             "is_electron": false,
             "node_count": 0,
             "truncated": false,

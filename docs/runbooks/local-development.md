@@ -3,8 +3,9 @@
 **Status:** Current (RE1 merged to `main` via PR #14; RE2 merged to `main` via PR #15, squash;
 branch `topic/re2-observation-plane` deleted). The Cargo workspace (`crates/cu-core`, `crates/cu-macos`,
 `crates/cu-service`), the Swift package (`apps/AntonCU/Package.swift`), `.github/workflows/ci.yml`,
-`scripts/check-docs.sh`, `scripts/gen-ui-registry.mjs` and `scripts/fixtures-verify.sh` exist. The
-commands match `docs/CI-AND-RELEASE.md` §4 and §9 exactly.
+`scripts/check-docs.sh`, `scripts/gen-ui-registry.mjs`, `scripts/fixtures-verify.sh` and
+`scripts/fixtures-verify-selftest.sh` exist. The commands match `docs/CI-AND-RELEASE.md` §4 and §9
+exactly.
 
 **Decides:** RD-1 (crate graph: `crates/cu-core`, `crates/cu-macos`, `crates/cu-service`,
 `apps/AntonCU`), RD-2 (one UDS control plane), RD-11 (identifiers, `ANTON_CU_` env prefix). Test design
@@ -146,11 +147,36 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
+
+Local-only fixture gate (not in CI; the CI `docs` job runs `bash scripts/check-docs.sh` only per
+`docs/CI-AND-RELEASE.md` §3.1). Run it when fixtures, the manifest or artifacts change:
+
+```sh
+bash scripts/fixtures-verify.sh
+bash scripts/fixtures-verify-selftest.sh
+```
+
+Local-only PARITY selector check (not in CI; mirrors `docs/CI-AND-RELEASE.md` §9). It asserts that
+every `target_tests` selector on a `PARITY.md` row whose rationale records a landed gate test exists
+in the default nextest list:
+
+```sh
+cargo nextest list --locked > target/nextest-list.txt
+grep '^|' docs/PARITY.md | grep 'landed' \
+  | grep -oE '\-P [a-z]+: [^`;|]+' \
+  | sed -E 's/^-P [a-z]+: //' | tr -d ' ' | sort -u \
+  > target/parity-selectors.txt
+while IFS= read -r t; do
+  grep -q "$t" target/nextest-list.txt || { echo "FAIL: selector $t missing"; exit 1; }
+done < target/parity-selectors.txt
+```
+
+Future-epic rows whose tests have not landed remain obligations and are not asserted here.
 
 While iterating, run the fast subset (`cargo nextest run -p cu-core`) and keep the full block for the
 final pass. Coverage is not a per-edit loop; it is a test-complete gate.

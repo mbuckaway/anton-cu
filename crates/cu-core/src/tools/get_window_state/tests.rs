@@ -236,17 +236,59 @@ fn test_get_window_state_adapter_delegates_and_returns_the_get_app_state_result(
 
     // Assert
     assert!(result.ok);
-    assert_eq!(result.pid, Some(42));
-    assert_eq!(result.app_bundle.as_deref(), Some("com.example.app"));
+    assert_eq!(result.pid, 42);
+    assert_eq!(result.app_bundle, "com.example.app");
     assert_eq!(result.node_count, 1);
     assert_eq!(
         result.snapshot_id.as_deref().map(crate::uds::is_uuid),
         Some(true)
     );
-    assert!(
-        result
-            .tree_text
-            .as_deref()
-            .is_some_and(|text| text.starts_with("# com.example.app App State"))
+    assert!(result.tree_text.starts_with("# com.example.app App State"));
+}
+
+#[test]
+fn test_get_window_state_codec_error_debug_and_display_cover_both_impls() {
+    let error = super::CodecError::Failed;
+
+    assert_eq!(format!("{error:?}"), "CodecError::Failed");
+    assert_eq!(error.to_string(), super::ERROR_ENCODE);
+}
+
+#[test]
+fn test_get_window_state_rejecting_args_short_circuits_before_the_engine() {
+    let platform = TestPlatform::new();
+    let args = Args {
+        include_screenshot: Some(false),
+        include_text: None,
+        ..Args::default()
+    };
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+    };
+    let direct = run(context, &args);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+    };
+    let coded = run_with_codec(context, &args, |_| {
+        Ok(crate::tools::get_app_state::Args::default())
+    });
+
+    assert_eq!(
+        direct,
+        GetAppStateResult::failure(super::ERROR_REQUEST_REQUIRED)
+    );
+    assert_eq!(
+        coded,
+        GetAppStateResult::failure(super::ERROR_REQUEST_REQUIRED)
     );
 }

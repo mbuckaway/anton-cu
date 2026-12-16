@@ -106,7 +106,7 @@ True before the first task starts:
 5. **The oracle pin holds**: `docs/PARITY.md` revision `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`
    and the UI contract are the evidence set; no fixture from the source binary is claimed (the source
    has no test suite — `PARITY.md` Findings F-7).
-6. **The line budget is green on entry**: `find apps/AntonCU -name '*.swift' | xargs cat | wc -l`
+6. **The line budget is green on entry**: `find apps/AntonCU -name '*.swift' -not -path '*/.build/*' | xargs cat | wc -l`
    ≤ 3000 (O-10).
 
 **Scope guards — this epic must not touch:**
@@ -981,10 +981,10 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]   # the scan saw a non-empty source set
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh

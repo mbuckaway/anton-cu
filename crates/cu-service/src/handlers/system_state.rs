@@ -13,31 +13,66 @@ use cu_core::tools::system_state::{
 };
 use serde_json::{Map, Value};
 
-use super::HandlerPlatform;
+use super::{HandlerPlatform, SharedSystemStateRegistry};
 
-/// A subscription target and observer resolved before the registry lock.
-pub struct PreparedSubscription {
+struct PreparedSubscription {
     args: SubscribeArgs,
     observer: Arc<dyn SystemStateObserver>,
 }
 
-/// Decode the request, resolve the target and take the snapshot before locking.
-///
-/// Return the encoded failure value when the request cannot start a
-/// subscription.
-///
-/// # Errors
-///
-/// Return the encoded tool failure when the arguments do not decode, the
-/// target resolves to no app, or the platform snapshot fails.
-pub fn prepare<P: HandlerPlatform>(
+/// Handle `subscribe_system_state` for one subscription owner.
+#[must_use]
+pub fn handle<P: HandlerPlatform>(
     platform: &P,
     arguments: &Map<String, Value>,
+    owner: &SubscriptionOwner,
+    shared: &SharedSystemStateRegistry,
+) -> Value {
+    let args = match subscribe_from_arguments(arguments) {
+        Ok(args) => args,
+        Err(error) => return ToolResult::failure(error).into_value(),
+    };
+    let target = match known_target(&args) {
+        Some(target) => target,
+        None => match resolve_target(platform, &args) {
+            Ok(target) => target,
+            Err(error) => return ToolResult::failure(error).into_value(),
+        },
+    };
+    if let Some(reply) = existing_reply(shared, owner, &target) {
+        return reply;
+    }
+    let prepared = match prepare(platform, target) {
+        Ok(prepared) => prepared,
+        Err(value) => return value,
+    };
+    let mut registry = shared.lock();
+    subscribe(&prepared, owner, platform, &mut registry)
+}
+
+fn known_target(args: &SubscribeArgs) -> Option<SystemStateTarget> {
+    match (args.pid, args.app.as_deref()) {
+        (None, None) | (None, Some("")) => Some(SystemStateTarget::Frontmost),
+        (Some(pid), _) => Some(SystemStateTarget::App { pid }),
+        (None, Some(_)) => None,
+    }
+}
+
+fn existing_reply(
+    shared: &SharedSystemStateRegistry,
+    owner: &SubscriptionOwner,
+    target: &SystemStateTarget,
+) -> Option<Value> {
+    let registry = shared.lock();
+    registry.existing(owner, target).map(|outcome| {
+        ToolResult::subscribe_success(outcome.subscription_id, outcome.state).into_value()
+    })
+}
+
+fn prepare<P: HandlerPlatform>(
+    platform: &P,
+    target: SystemStateTarget,
 ) -> Result<PreparedSubscription, Value> {
-    let args = subscribe_from_arguments(arguments)
-        .map_err(|error| ToolResult::failure(error).into_value())?;
-    let target =
-        resolve_target(platform, &args).map_err(|error| ToolResult::failure(error).into_value())?;
     let snapshot = snapshot(platform, &target).map_err(platform_failure)?;
     let observer = SharedSystemStateObserver::new(SystemStateSnapshot::default());
     observer.publish_update(snapshot);
@@ -52,9 +87,7 @@ pub fn prepare<P: HandlerPlatform>(
     Ok(PreparedSubscription { args, observer })
 }
 
-/// Handle `subscribe_system_state` with a prepared target and observer.
-#[must_use]
-pub fn subscribe<P: HandlerPlatform>(
+fn subscribe<P: HandlerPlatform>(
     prepared: &PreparedSubscription,
     owner: &SubscriptionOwner,
     platform: &P,
@@ -76,12 +109,9 @@ fn resolve_target<P: HandlerPlatform>(
     platform: &P,
     args: &SubscribeArgs,
 ) -> Result<SystemStateTarget, SystemStateError> {
-    match (args.pid, args.app.as_deref()) {
-        (None, None) | (None, Some("")) => Ok(SystemStateTarget::Frontmost),
-        _ => match resolve_pid(platform, args.pid, args.app.as_deref(), false) {
-            Ok(Some(pid)) => Ok(SystemStateTarget::App { pid }),
-            Ok(None) | Err(_) => Err(SystemStateError::TargetNotFound),
-        },
+    match resolve_pid(platform, args.pid, args.app.as_deref(), false) {
+        Ok(Some(pid)) => Ok(SystemStateTarget::App { pid }),
+        Ok(None) | Err(_) => Err(SystemStateError::TargetNotFound),
     }
 }
 

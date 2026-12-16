@@ -2,11 +2,13 @@
 
 //! The `launch_app` arguments, schema and result envelope.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::platform::ProcessAndWindows;
-use crate::tools::resolve::resolve_pid;
+use crate::platform::{PlatformError, PlatformWindow, ProcessAndWindows};
+use crate::tools::resolve::{LAUNCH_WAIT_TIMEOUT, find_running_entry};
 
 /// The refusal for a missing or empty app argument.
 pub const ERROR_REQUIRES_APP: &str = "launch_app requires app";
@@ -28,6 +30,9 @@ pub const TIMEOUT_MS_MAX: i64 = 10_000;
 
 /// The default timeout budget in milliseconds.
 pub const TIMEOUT_MS_DEFAULT: i64 = 5_000;
+
+/// The primary-window readiness polling interval in milliseconds.
+pub const POLL_INTERVAL_MS: u64 = 50;
 
 fn default_timeout_ms() -> i64 {
     TIMEOUT_MS_DEFAULT
@@ -60,6 +65,15 @@ pub struct Result {
     /// Whether the frontmost app changed, when measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreground_changed: Option<bool>,
+    /// Whether the primary window became ready, when wait_for_window was true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_ready: Option<bool>,
+    /// The primary window id, when readiness found one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_id: Option<u32>,
+    /// Whether an already-running app was reused, when wait_for_window was true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reused_existing: Option<bool>,
     /// The failure text, when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -74,6 +88,9 @@ impl Result {
             message: Some(format!("{LAUNCHED_PREFIX}{app}")),
             used_backend: Some(USED_BACKEND.to_owned()),
             foreground_changed: Some(false),
+            window_ready: None,
+            window_id: None,
+            reused_existing: None,
             error: None,
         }
     }
@@ -86,6 +103,9 @@ impl Result {
             message: None,
             used_backend: None,
             foreground_changed: None,
+            window_ready: None,
+            window_id: None,
+            reused_existing: None,
             error: Some(error.into()),
         }
     }
@@ -103,6 +123,15 @@ impl Result {
         }
         if let Some(foreground_changed) = self.foreground_changed {
             map.insert("foreground_changed".to_owned(), json!(foreground_changed));
+        }
+        if let Some(window_ready) = self.window_ready {
+            map.insert("window_ready".to_owned(), json!(window_ready));
+        }
+        if let Some(window_id) = self.window_id {
+            map.insert("window_id".to_owned(), json!(window_id));
+        }
+        if let Some(reused_existing) = self.reused_existing {
+            map.insert("reused_existing".to_owned(), json!(reused_existing));
         }
         if let Some(error) = self.error {
             map.insert("error".to_owned(), json!(error));
@@ -141,16 +170,95 @@ pub fn from_arguments(arguments: &Map<String, Value>) -> std::result::Result<Arg
     crate::tools::decode_arguments(arguments).map_err(|_| ArgsError::RequiresApp)
 }
 
+/// Clamp the wait budget to the schema bounds `0..=10000` ms.
+fn clamped_timeout_ms(timeout_ms: i64) -> u64 {
+    u64::try_from(timeout_ms.clamp(TIMEOUT_MS_MIN, TIMEOUT_MS_MAX)).unwrap_or(0)
+}
+
+/// Resolve an installed/running app or launch it, reporting whether it was reused.
+fn resolve_or_launch(
+    apps: &impl ProcessAndWindows,
+    app: &str,
+) -> std::result::Result<Option<(i32, bool)>, PlatformError> {
+    let entries = apps.list_apps(true)?;
+    if let Some(entry) = find_running_entry(&entries, app) {
+        return Ok(Some((entry.pid, true)));
+    }
+    Ok(apps
+        .launch_app(app, LAUNCH_WAIT_TIMEOUT)?
+        .map(|pid| (pid, false)))
+}
+
+fn primary_window_for(windows: &[PlatformWindow], pid: i32) -> Option<u32> {
+    windows
+        .iter()
+        .find(|window| window.pid == pid && window.layer == 0)
+        .map(|window| window.window_id)
+}
+
+fn wait_for_primary_window_with(
+    pid: i32,
+    timeout_ms: u64,
+    poll_ms: u64,
+    mut windows: impl FnMut() -> Vec<PlatformWindow>,
+    mut now_ms: impl FnMut() -> u64,
+    mut sleep: impl FnMut(u64),
+) -> Option<u32> {
+    if let Some(window_id) = primary_window_for(&windows(), pid) {
+        return Some(window_id);
+    }
+    if timeout_ms == 0 {
+        return None;
+    }
+    let poll = poll_ms.max(1);
+    let deadline = now_ms().saturating_add(timeout_ms);
+    loop {
+        let current = now_ms();
+        if current >= deadline {
+            return None;
+        }
+        let wait = poll.min(deadline.saturating_sub(current));
+        sleep(wait);
+        if let Some(window_id) = primary_window_for(&windows(), pid) {
+            return Some(window_id);
+        }
+    }
+}
+
+fn wait_for_primary_window(
+    apps: &impl ProcessAndWindows,
+    pid: i32,
+    timeout_ms: u64,
+) -> Option<u32> {
+    let started = std::time::Instant::now();
+    wait_for_primary_window_with(
+        pid,
+        timeout_ms,
+        POLL_INTERVAL_MS,
+        || apps.windows().unwrap_or_default(),
+        || u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        |millis| std::thread::sleep(Duration::from_millis(millis)),
+    )
+}
+
 /// Run `launch_app` over the platform seam without activating the app.
 #[must_use]
 pub fn run(apps: &impl ProcessAndWindows, args: &Args) -> Result {
     if args.app.is_empty() {
         return Result::failure(ERROR_REQUIRES_APP);
     }
-    match resolve_pid(apps, None, Some(&args.app), true) {
-        Ok(Some(_pid)) => Result::success(&args.app),
-        Ok(None) | Err(_) => Result::failure(format!("{ERROR_LAUNCH_PREFIX}{}", args.app)),
+    let (pid, reused) = match resolve_or_launch(apps, &args.app) {
+        Ok(Some(outcome)) => outcome,
+        Ok(None) | Err(_) => return Result::failure(format!("{ERROR_LAUNCH_PREFIX}{}", args.app)),
+    };
+    let mut result = Result::success(&args.app);
+    if args.wait_for_window {
+        let window_id = wait_for_primary_window(apps, pid, clamped_timeout_ms(args.timeout_ms));
+        result.window_ready = Some(window_id.is_some());
+        result.window_id = window_id;
+        result.reused_existing = Some(reused);
     }
+    result
 }
 
 /// Return the `launch_app` input schema without description prose.

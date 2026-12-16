@@ -32,6 +32,48 @@ pub const TAG_ORDER: [&str; 21] = [
     "unsubscribe_system_state",
 ];
 
+/// The 20 tool names that the release method list exposes, in tag order.
+///
+/// RD-19/D-22: `debug_tap` is absent unless the `debug-tap` feature is on.
+pub const RELEASE_TAG_ORDER: [&str; 20] = [
+    "list_apps",
+    "list_windows",
+    "get_window",
+    "launch_app",
+    "get_app_state",
+    "get_window_state",
+    "activate_window",
+    "click",
+    "type_text",
+    "press_key",
+    "scroll",
+    "set_value",
+    "perform_secondary_action",
+    "select_text",
+    "drag",
+    "paste",
+    "drag_paths",
+    "subscribe_system_state",
+    "get_system_state",
+    "unsubscribe_system_state",
+];
+
+/// Return the tool names in tag order for one `debug_tap` feature state.
+#[must_use]
+pub const fn methods(debug_tap_enabled: bool) -> &'static [&'static str] {
+    if debug_tap_enabled {
+        &TAG_ORDER
+    } else {
+        &RELEASE_TAG_ORDER
+    }
+}
+
+/// Return the active tool names in tag order.
+#[must_use]
+pub const fn active_methods() -> &'static [&'static str] {
+    methods(super::debug_tap::available())
+}
+
 /// The 21 tool names in catalog (`tools`) listing order.
 pub const CATALOG_ORDER: [&str; 21] = [
     "list_apps",

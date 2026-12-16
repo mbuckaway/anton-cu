@@ -18,6 +18,7 @@ use cu_core::observation::snapshot::store::ObservedSnapshotStore;
 use cu_core::platform::{ObservationProvider, Permissions, ProcessAndWindows};
 use cu_core::tools::activate_window::WindowBindings;
 use cu_core::tools::control_panel;
+use cu_core::tools::registry::{self, ToolTag};
 use cu_core::tools::system_state::{
     Registry as SystemStateRegistry, SubscriptionOwner, get_reply, unsubscribe_reply,
 };
@@ -189,48 +190,60 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
     if pseudo_tool_reply(tool.as_bytes()).is_some() {
         return Some(json!({"ok": true}));
     }
-    match tool {
-        "list_apps" => Some(list_apps::handle(platform, arguments)),
-        "list_windows" => Some(list_windows::handle(platform, arguments)),
-        "get_window" => Some(get_window::handle(platform, arguments)),
-        "get_app_state" => Some(get_app_state::handle(
+    let tag = match registry::resolve(tool) {
+        Ok(tag) => tag,
+        Err(error) => {
+            return Some(json!({
+                "ok": false,
+                "error": error.to_string(),
+            }));
+        }
+    };
+    match tag {
+        ToolTag::ListApps => Some(list_apps::handle(platform, arguments)),
+        ToolTag::ListWindows => Some(list_windows::handle(platform, arguments)),
+        ToolTag::GetWindow => Some(get_window::handle(platform, arguments)),
+        ToolTag::GetAppState => Some(get_app_state::handle(
             platform,
             arguments,
             &mut state.snapshots,
         )),
-        "get_window_state" => Some(get_window_state::handle(
+        ToolTag::GetWindowState => Some(get_window_state::handle(
             platform,
             arguments,
             &mut state.snapshots,
         )),
-        "launch_app" => Some(launch_app::handle(platform, arguments)),
-        "activate_window" => Some(activate_window::handle(
+        ToolTag::LaunchApp => Some(launch_app::handle(platform, arguments)),
+        ToolTag::ActivateWindow => Some(activate_window::handle(
             platform,
             arguments,
             &mut state.bindings,
         )),
-        "subscribe_system_state" => {
-            let prepared = match system_state::prepare(platform, arguments) {
-                Ok(prepared) => prepared,
-                Err(value) => return Some(value),
-            };
-            let mut registry = state.system_state.lock();
-            Some(system_state::subscribe(
-                &prepared,
-                owner,
-                platform,
-                &mut registry,
-            ))
-        }
-        "get_system_state" => {
+        ToolTag::SubscribeSystemState => Some(system_state::handle(
+            platform,
+            arguments,
+            owner,
+            &state.system_state,
+        )),
+        ToolTag::GetSystemState => {
             let registry = state.system_state.lock();
             Some(get_reply(&registry, owner, arguments))
         }
-        "unsubscribe_system_state" => {
+        ToolTag::UnsubscribeSystemState => {
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        _ => None,
+        ToolTag::Click
+        | ToolTag::TypeText
+        | ToolTag::PressKey
+        | ToolTag::Scroll
+        | ToolTag::SetValue
+        | ToolTag::PerformSecondaryAction
+        | ToolTag::SelectText
+        | ToolTag::Drag
+        | ToolTag::Paste
+        | ToolTag::DragPaths
+        | ToolTag::DebugTap => None,
     }
 }
 

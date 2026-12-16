@@ -3,7 +3,8 @@
 **Probe:** RE2 — Phase-2 observation-plane conformance record (`RT28`; `ax01`–`ax19`; `U-20`–`U-25`;
 RT17A `U-50A`–`U-50F`).
 **Status:** PASS for the default gate — every `ax01`–`ax19`, `uds34`–`uds36` and `sch26`–`sch28` row
-is `match` in `docs/PARITY.md`, backed by committed fixtures and default-run tests. The golden-host
+is `match` or `fixed` in `docs/PARITY.md` (`ax09`/`ax16` are `fixed` by D-23/RD-23), backed by
+committed fixtures and default-run tests. The golden-host
 ENTRY/bootstrap record is below; real-AX conformance remains ENTRY for the `tcc-integration` lane
 and is not a GitHub CI job, not a CI gate pass; the
 `ax18`/`U-25` and system-state live probes returned `feature_disabled` from the 0.7.10 service, so
@@ -11,7 +12,7 @@ their fixtures record static evidence plus the unresolved fields.
 **Run:** 2026-12-14 on the golden host (macOS 27.3, build 26C60, arm64).
 **Evidence kind:** default-gate tests over the `cu-core` platform seam, the `test-platform` fake and
 the injected `MockClock` (TCC-independent); committed fixtures under `fixtures/kimicu-0.7.10/`
-verified by `scripts/fixtures-verify.sh` (30 fixtures); plus the golden-host signing/Accessibility
+verified by `scripts/fixtures-verify.sh` (31 fixtures); plus the golden-host signing/Accessibility
 entry record.
 
 ## Default-gate conformance (`ax01`–`ax19`)
@@ -29,22 +30,26 @@ the test uses the platform seam, fake provider or in-memory model with no fixtur
 | `ax06_live_provider_timeout` | `fixtures/kimicu-0.7.10/ax/liveax-timeout.json` | `-P functional: ax::ax06_live_provider_timeout` | `match` (`U-21` closed) |
 | `ax07_render_header` | `fixtures/kimicu-0.7.10/ax/render-app-state.json` | `-P unit: ax::ax07_render_header` | `match` |
 | `ax08_render_flags_bounds_windows` | `fixtures/kimicu-0.7.10/ax/render-app-state.json` | `-P unit: ax::ax08_render_flags_bounds_windows` | `match` |
-| `ax09_render_node_page` | `fixtures/kimicu-0.7.10/ax/render-node-page.json` | `-P unit: ax::ax09_render_node_page` | `match` |
+| `ax09_render_node_page` | `fixtures/kimicu-0.7.10/ax/render-node-page.json` | `-P unit: ax::ax09_render_node_page` | `fixed` (D-23/RD-23) |
 | `ax10_chromium_flags` | — (fake provider) | `-P functional: ax::ax10_chromium_flags` | `match` |
 | `ax11_snapshot_store_pinning` | — (in-memory store) | `-P functional: ax::ax11_snapshot_store_pinning` | `match` |
 | `ax12_snapshot_payload_layout` | `fixtures/kimicu-0.7.10/ax/snapshot-payload-layout.json` | `-P integration: ax::ax12_snapshot_payload_layout` | `match` (`U-22` closed) |
 | `ax13_publish_invalidate` | — (in-memory store) | `-P functional: ax::ax13_publish_invalidate` | `match` |
 | `ax14_page_lease_order` | — (in-memory store + injected clock) | `-P functional: ax::ax14_page_lease_order` | `match` |
 | `ax15_page_failure_strings` | `fixtures/kimicu-0.7.10/ax/page-failure-strings.json` | `-P functional: ax::ax15_page_failure_strings` | `match` (`U-23` closed) |
-| `ax16_page_limit_validation` | `fixtures/kimicu-0.7.10/ax/readpage-limit.json` | `-P functional: ax::ax16_page_limit_validation` | `match` (`U-24` closed) |
+| `ax16_page_limit_validation` | `fixtures/kimicu-0.7.10/ax/readpage-limit.json` | `-P functional: ax::ax16_page_limit_validation` | `fixed` (D-23/RD-23; `U-24` closed) |
 | `ax17_binding_and_page_args` | — (unit) | `-P unit: ax::ax17_binding_and_page_args` | `match` |
 | `ax18_image_mode_publish` | `fixtures/kimicu-0.7.10/ax/image-mode-publish.json` | `-P functional: ax::ax18_image_mode_publish` | `match` (`U-25` closed for the proven skip/no-publish contract) |
 | `ax19_capture_cap_and_extras` | — (fake provider + injected clock) | `-P integration: ax::ax19_capture_cap_and_extras` | `match` |
 
 `ax/render-app-state.json` and `ax/render-node-page.json` were captured 2026-12-14 from the 0.7.10
 `__cstring` pool and the recovered render rules with synthetic input/expected output (R-1 resolved);
-the renderer tests byte-compare those cases. `res::res03_list_envelopes` also landed in
-`crates/cu-core/src/tools/tests.rs` (row `res03` remains `match`).
+the renderer tests byte-compare those cases. The 2026-12-16 remediation records the negative-offset
+and negative-limit divergence in `ax/render-node-page.json` (`target_divergence`; D-23/RD-23) and
+adds the synthetic `ax/scaling-4000.json` fixture to `manifest.json` (31 fixtures total);
+`ax28_scaling_4000_boundary_truncates_once_and_renders_reason` gates the 4,000-node boundary.
+`res::res03_list_envelopes` also landed in `crates/cu-core/src/tools/tests.rs` (row `res03` remains
+`match`).
 
 ## `U-20`–`U-25` closures
 
@@ -54,7 +59,7 @@ the renderer tests byte-compare those cases. `res::res03_list_envelopes` also la
 | `U-21` | `ax06_live_provider_timeout` | `fixtures/kimicu-0.7.10/ax/liveax-timeout.json` | `AXTree.LiveAXProvider.attrs` has no `AXUIElementSetMessagingTimeout` call/import and no `0x3e4ccccd` (0.2f) immediate; contrasting `MacCapture.SystemAXReader.read` sets 0.2f (`0x3e4ccccd`) at `0x1000f7684` before reads. | `-P functional: ax::ax06_live_provider_timeout` |
 | `U-22` | `ax12_snapshot_payload_layout` | `fixtures/kimicu-0.7.10/ax/snapshot-payload-layout.json` | `AxSnapshot.nodes` getter `@0x10005a860` loads `[x20, #0x50]` and modify `@0x10005a890` adds `#0x50`; `NodeAttrs` is `0xa0` bytes; `Entry` remains `0x98`; `PageLease` at `+0xa0` is a separate observation-state field. | `-P integration: ax::ax12_snapshot_payload_layout` |
 | `U-23` | `ax15_page_failure_strings` | `fixtures/kimicu-0.7.10/ax/page-failure-strings.json` | The six page-failure strings byte-exact in the 0.7.10 `__cstring` pool with lengths 85/54/70/88/35/88 and the eight-step `readPage` check order (`ttl_seconds` 60.0, `0x404e000000000000`). | `-P functional: ax::ax15_page_failure_strings` |
-| `U-24` | `ax16_page_limit_validation` | `fixtures/kimicu-0.7.10/ax/readpage-limit.json` | `AXPageRequest.error` rejects `limit` outside 1..1000 (including `limit=0`) with the 32-byte `limit must be between 1 and 1000`; absent `limit` skips the check and the schema default is 120; `readPage` never reads `limit` and validates only the offset bound; `renderNodePage` clamps (`dropFirst`/`prefix`) and returns empty for `limit == 0` or `offset >= count`; negatives trap. | `-P functional: ax::ax16_page_limit_validation` |
+| `U-24` | `ax16_page_limit_validation` | `fixtures/kimicu-0.7.10/ax/readpage-limit.json` | `AXPageRequest.error` rejects `limit` outside 1..1000 (including `limit=0`) with the 32-byte `limit must be between 1 and 1000`; absent `limit` skips the check and the schema default is 120; `readPage` never reads `limit` and validates only the offset bound; `renderNodePage` clamps (`dropFirst`/`prefix`) and returns empty for `limit == 0` or `offset >= count`; negative values return typed `RenderError::NegativeOffset`/`NegativeLimit` in the target (D-23/RD-23) instead of the source trap. | `-P functional: ax::ax16_page_limit_validation` |
 | `U-25` | `ax18_image_mode_publish` | `fixtures/kimicu-0.7.10/ax/image-mode-publish.json` | Static note: `mode=image` skips AX capture and the publish/store step and registers no cached indexes; the 0.7.10 binary has inline `image` comparison sites (`0x1003efa3c`, `0x1003f4710`) near the publish path. The runtime probe returned `feature_disabled`; `mode_image_leaves_prior_snapshot_or_index_usable` is `null` and stays unresolved. | `-P functional: ax::ax18_image_mode_publish` |
 
 `U-25` is closed in the matrix for the **proven skip/no-publish contract**; whether `mode=image`
@@ -125,7 +130,7 @@ guess is encoded.
 
 ```console
 $ bash scripts/fixtures-verify.sh
-fixtures-verify: OK (30 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3e1638010de77b9)
+fixtures-verify: OK (31 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3e1638010de77b9)
 
 $ cargo nextest run --locked
 # default profile, no filter: every selector above runs in the same default gate
@@ -144,3 +149,37 @@ RE7 `RT71` with a Privacy and Security root fallback; no scope-probe API is inve
 [`../DESIGN.md`](../DESIGN.md) §3.1, §6.4, §8.3 and §11 (`Q15`) and
 [`../runbooks/permissions-and-tcc.md`](../runbooks/permissions-and-tcc.md) §1a. The observed results
 above are unchanged.
+
+## Live macOS platform layer record (2026-12-16)
+
+- **What landed.** The live macOS platform layer now sits behind the single FFI module
+  `crates/cu-macos/src/ffi.rs` (`#![deny(unsafe_code)]` at crate level, one module-level
+  `#[expect(unsafe_code, reason = "macOS platform FFI (RS-7)")]`, one unsafe operation per
+  `// SAFETY:` block, `unsafe_op_in_unsafe_fn`, `clippy::undocumented_unsafe_blocks` and
+  `clippy::multiple_unsafe_ops_per_block` denied). Public `cu-macos` APIs keep exposing only
+  `cu-core` types and plain Rust values. The pinned direct dependencies are the already-locked
+  `objc2-core-foundation =0.3.2` and `objc2-core-graphics =0.3.2`.
+- **Seams exercised by the default gate.** `Permissions::status` maps the
+  `AXIsProcessTrusted` / `CGPreflightScreenCaptureAccess` probes through an injectable `ProbeSeam`
+  (all four combinations unit-tested); `MacApps::windows` maps `CGWindowListCopyWindowInfo` fields
+  through safe helpers; `supplemental_windows` maps the AX application window list with a 0.2 s
+  messaging timeout; `ObservationProvider` delegates to `LiveObservation` over injected
+  `AxSeams`/`SystemAXReader` callbacks with the generic `TraversalBudget` tree walker; and
+  `activate_application` passes both pid and `window_id` to an injectable activation seam whose
+  default uses AX attribute writes only (no `NSApplication` activation that raises and no global
+  event post). The RT18 byte-cap fix now enforces the 2 MiB attribute cap in Standard traversal
+  while the 5 s deadline stays Raw-only.
+- **Default gate remains TCC-free.** All new default-gate unit tests drive the safe mapping,
+  errors and traversal branches through injected callbacks/probes; no test prompts for TCC, edits
+  `TCC.db`, runs `tccutil`, calls `sudo`, or calls a live AX/window-server API. Real signed-bundle
+  AX and Screen-Recording conformance remains **ENTRY** for the planned `tcc-integration` lane; no
+  golden-host conformance run was performed or claimed in this record.
+- **Local checks run.** No live `AXIsProcessTrusted()` or `CGPreflightScreenCaptureAccess()` check
+  was run for this record. A read-only local `CGWindowListCopyWindowInfo` key-shape check was run
+  with temporary Swift scripts `/tmp/cgkeys.swift` and `/tmp/cgkeys2.swift` (on-screen window keys
+  are the `kCGWindow*` strings and bounds keys are `X`, `Y`, `Width`, `Height`; it returned 12
+  on-screen windows on this host). It did not prompt for TCC and is recorded only as a key-shape
+  check, not as a permission or conformance result.
+- **Miri limitation.** The FFI decision helpers are unit-tested through injected callbacks, but the
+  thin real extern bindings cannot be executed under Miri because Miri cannot call foreign
+  functions; no Miri run was performed and the sweep Miri item remains outstanding.

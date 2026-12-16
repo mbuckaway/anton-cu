@@ -21,7 +21,7 @@ same PR.
 connects to a real per-user service over the real `ANTON-CU-UDS-1` socket, completes `hello`, invokes
 `list_apps` with a positive `deadline_ms`, receives the typed result envelope
 (`id`/`request_id`/`session_id`), and renders the service status and the app count. The same flow is
-the gate test `-P integration: uds::ws01_hello_invoke_list_apps`, and `Gate success` is the only
+the gate test `-P integration: ws01::ws01_hello_invoke_list_apps`, and `Gate success` is the only
 required check on `main`. Before any of that, Phase 0 closes the de-risk spike gate: eight probes,
 their fixtures, an offline verifier, and a recorded decision or `BLOCKING:` for each evidence gap they
 touch (`PROJECTPLAN.md` §1 fixed vocabulary, §3 Phase 0/Phase 1, §2.2 `RE1` deliverables).
@@ -42,7 +42,7 @@ touch (`PROJECTPLAN.md` §1 fixed vocabulary, §3 Phase 0/Phase 1, §2.2 `RE1` d
 | Evidence | `docs/spikes/00-README.md` plus records 10–16 and 18, `fixtures/kimicu-0.7.10/**`, `fixtures/kimicu-0.7.10/manifest.json`, `scripts/fixtures-verify.sh` | — (`RT01`–`RT08`) |
 
 `DESIGN.md` §3.1 puts "UDS framing, the accept/server loop" in `cu-service` while `PARITY.md`
-`target_impl` puts `FrameCodec`, `read_available`, `write_with_eagain` and the envelope in
+`target_impl` puts `FrameCodec`, `read_available`, `write_frame_with` and the envelope in
 `cu-core::uds`. The row cells are the obligation the gate reads, so this epic lands the frame/connection
 state machine in `cu-core::uds` generic over `Read + Write`, and `cu-service` owns only the binary,
 bind, accept and handler wiring. The prose is reconciled in the same PR — `OPEN: RE1-LAYOUT` in §12.
@@ -685,7 +685,7 @@ to RE6).
 
 ### RT16 — Walking-skeleton gate test [TEST]
 
-**Build.** Author `-P integration: uds::ws01_hello_invoke_list_apps` on the real socket and wire it into
+**Build.** Author `-P integration: ws01::ws01_hello_invoke_list_apps` on the real socket and wire it into
 the gate. The test lives in `crates/cu-service/tests/` (it needs the real binary and the real platform),
 so the `core-linux` job's `cargo nextest run -p cu-core` never runs it. It runs in CI's `test` job on
 `macos-15` (`CI-AND-RELEASE.md` §3.1); it needs no TCC grant.
@@ -981,8 +981,8 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -1141,7 +1141,7 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
 
 - [x] `docs/spikes/` holds `00-README.md`, records `01`–`07` and the eight evidence records `10`–`17`,
       one per probe, each with an evidence path and a status (`PASS`, `PASS (n/m checks; remainder
-      deferred to RTnn)` or `FAIL`).
+      deferred to RTnn)`, `ENTRY` or `FAIL`); RT06's record is `ENTRY` for RE7, not `PASS`.
 - [x] The oracle is re-pinned to KimiCU 0.7.10 at
       `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398` (captured 2026-12-13); the
       three artifacts carry 21 tools, 21 schemas and the `0x15` sentinel; `PARITY.md` §Oracle pin and
@@ -1155,11 +1155,13 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
       `U-11`/`B-1` (RD-18) and `U-34`/`B-5` (RD-19/D-22) each have a recorded PASS result or an RD;
       `U-11`'s target test remains RE5 `RT55`, `U-34` is retired and `in18` is `fixed`; `U-48` cites its
       fixture and `U-49`/`U-17` stay retired under `RD-14`/`RD-13`.
-- [x] The golden-host recipe and the TCC grant matrix are committed; no user data was captured.
+- [ ] The golden-host recipe and observed host results are recorded in `docs/spikes/15-golden-host.md`;
+      the host matches 1/7 recipe checks and the TCC grant matrix is unreadable, so RT06 remains
+      `ENTRY` for RE7 (not `PASS`); no user data was captured.
 
 **Phase 1 — walking skeleton.** All must hold at the epic exit.
 
-- [x] `-P integration: uds::ws01_hello_invoke_list_apps` runs in CI's `test` job on `macos-15`
+- [x] `-P integration: ws01::ws01_hello_invoke_list_apps` runs in CI's `test` job on `macos-15`
       (`PROJECTPLAN.md` §3 Phase 1 Exit; `CI-AND-RELEASE.md` §3.1) and drives the real socket:
       `hello` → `invoke` → `list_apps` → envelope with `id`/`request_id`/`session_id`, and the shell
       renders the reply.
@@ -1185,7 +1187,9 @@ shell skeleton (`apps/AntonCU`), the merge gate (`.github/workflows/ci.yml`), th
 (`scripts/fixtures-verify.sh`) and the fixture tree (`fixtures/kimicu-0.7.10/`). The 2026-12-14
 captures resolved RT03 (RD-17, B-8) and RT08 (RD-18/RD-19, B-1/B-5), and `uds05`/`uds10` capture tests
 flipped both rows; O-4/O-5 and branch protection O-7 are closed. The PR head passed `Gate success`
-and was squash-merged to `main`; the topic branch was deleted. All exit criteria above are met.
+and was squash-merged to `main`; the topic branch was deleted. All exit criteria above are met
+except RT06, which remains `ENTRY` for RE7 (not `PASS`): the host matches 1/7 recipe checks and the
+TCC grant matrix is unreadable.
 
 ## 12 Open questions & risks
 

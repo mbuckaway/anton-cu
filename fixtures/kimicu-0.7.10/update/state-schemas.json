@@ -20,6 +20,12 @@
       "size": null
     }
   },
-  "observed": "no update state file exists on this host; the 0.7.10 app has not run its updater, so the schema stays unobserved",
+  "recovery_journal": {
+    "file": null,
+    "present": false,
+    "schema": null,
+    "observed": "unobserved/unrecovered: no recovery-journal file was present on this host and no schema was captured"
+  },
+  "observed": "no update state file exists on this host; the 0.7.10 app has not run its updater, so the schema stays unobserved; the recovery journal is recorded unobserved/unrecovered with no file and schema null",
   "open": "U-48"
 }

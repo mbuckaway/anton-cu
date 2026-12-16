@@ -10,6 +10,7 @@ use std::fmt;
 
 use crate::observation::bounds::MAX_DEPTH;
 use crate::observation::snapshot::{AxNode, AxSnapshot, Bounds, WindowInfo};
+use crate::tools::get_app_state::View;
 
 /// The 40-byte absent-screenshot line.
 const SCREENSHOT_NONE_LINE: &str = "- screenshot: none — no image attached";
@@ -20,6 +21,9 @@ const WINDOW_POINT_LEGEND: &str = "- coords: bbox `@x,y w×h` are WINDOW-LOCAL P
 /// The 112-byte screenshot-pixel coordinate legend.
 const SCREENSHOT_PIXEL_LEGEND: &str = "- coords: bbox `@x,y w×h` and click/scroll/drag x,y are screenshot pixels (origin = top-left of the screenshot)";
 
+/// The 108-byte interactive-view note line.
+pub const INTERACTIVE_VIEW_NOTE: &str = "- view: interactive (action targets and their labels; structured nodes retain the current observation scope)";
+
 /// Hold the optional renderer inputs supplied by the caller.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RenderOptions<'a> {
@@ -27,6 +31,10 @@ pub struct RenderOptions<'a> {
     pub bundle_id: Option<&'a str>,
     /// The window title, emitted only when non-empty.
     pub window_title: Option<&'a str>,
+    /// The case-insensitive substring filter over rendered node lines.
+    pub ax_filter: Option<&'a str>,
+    /// The AX presentation view.
+    pub view: View,
 }
 
 /// Select one node page.
@@ -87,7 +95,7 @@ pub fn body(snapshot: &AxSnapshot, options: RenderOptions<'_>) -> Vec<String> {
     push_surface_and_flags(&mut lines, snapshot);
     push_bounds_and_screenshot(&mut lines, snapshot);
     push_windows(&mut lines, snapshot);
-    push_tree(&mut lines, snapshot);
+    push_tree(&mut lines, snapshot, options);
     lines
 }
 
@@ -114,6 +122,28 @@ pub fn node_page<F>(
 where
     F: Fn(i64, &str) + ?Sized,
 {
+    node_page_with_filter(snapshot, page, None, on_node_line)
+}
+
+/// Return the page text for `snapshot` and `page`, keeping only lines that
+/// contain `ax_filter` case-insensitively.
+///
+/// The page offset and limit select raw nodes before the filter runs, matching
+/// the recovered schema rule that `limit` applies before `ax_filter`.
+///
+/// # Errors
+///
+/// Return [`RenderError::NegativeOffset`] or [`RenderError::NegativeLimit`] when
+/// the page carries a negative value, matching the Swift trap condition.
+pub fn node_page_with_filter<F>(
+    snapshot: &AxSnapshot,
+    page: NodePage,
+    ax_filter: Option<&str>,
+    on_node_line: Option<&F>,
+) -> Result<String, RenderError>
+where
+    F: Fn(i64, &str) + ?Sized,
+{
     if page.offset < 0 {
         return Err(RenderError::NegativeOffset);
     }
@@ -125,18 +155,24 @@ where
     if limit == 0 {
         return Ok(String::new());
     }
+    let filter = normalized_filter(ax_filter);
     let mut output = String::with_capacity(snapshot.nodes.len().min(limit).saturating_mul(32));
     let mut line = String::with_capacity(64);
-    for (position, node) in snapshot.nodes.iter().skip(offset).take(limit).enumerate() {
+    let mut written = 0_usize;
+    for node in snapshot.nodes.iter().skip(offset).take(limit) {
         line.clear();
         write_node_line(&mut line, node);
+        if !line_matches_filter(&line, filter.as_deref()) {
+            continue;
+        }
         if let Some(callback) = on_node_line {
             callback(node.index, &line);
         }
-        if position > 0 {
+        if written > 0 {
             output.push('\n');
         }
         output.push_str(&line);
+        written += 1;
     }
     Ok(output)
 }
@@ -291,12 +327,47 @@ fn format_window_frame(frame: Bounds) -> String {
     )
 }
 
-fn push_tree(lines: &mut Vec<String>, snapshot: &AxSnapshot) {
+fn push_tree(lines: &mut Vec<String>, snapshot: &AxSnapshot, options: RenderOptions<'_>) {
+    if options.view == View::Interactive {
+        lines.push(INTERACTIVE_VIEW_NOTE.to_owned());
+    }
     lines.push("```text".to_owned());
+    let filter = normalized_filter(options.ax_filter);
     for node in &snapshot.nodes {
-        lines.push(node_line(node));
+        let line = node_line(node);
+        if line_matches_filter(&line, filter.as_deref()) {
+            lines.push(line);
+        }
     }
     lines.push("```".to_owned());
+}
+
+fn normalized_filter(ax_filter: Option<&str>) -> Option<String> {
+    let trimmed = ax_filter?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.to_ascii_lowercase())
+}
+
+fn line_matches_filter(line: &str, filter: Option<&str>) -> bool {
+    filter.is_none_or(|needle| contains_ascii_case_insensitive(line, needle))
+}
+
+/// Return whether `haystack` contains `needle`, folding ASCII case only.
+fn contains_ascii_case_insensitive(haystack: &str, needle: &str) -> bool {
+    let haystack = haystack.as_bytes();
+    let needle = needle.as_bytes();
+    if needle.is_empty() {
+        return true;
+    }
+    haystack.len() >= needle.len()
+        && haystack.windows(needle.len()).any(|window| {
+            window
+                .iter()
+                .zip(needle)
+                .all(|(left, right)| left.eq_ignore_ascii_case(right))
+        })
 }
 
 fn node_line(node: &AxNode) -> String {

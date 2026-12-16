@@ -51,6 +51,26 @@ fn test_server_socket_mode_is_0600() {
 }
 
 #[test]
+fn test_server_info_default_has_a_64_hex_service_identity() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let expected = cu_core::uds::handshake::executable_sha256()
+        .ok_or_else(|| io::Error::other("no executable digest"))?;
+
+    // Act
+    let info = ServerInfo::default();
+    let identity = info
+        .service_identity
+        .ok_or_else(|| io::Error::other("no service identity"))?;
+
+    // Assert
+    assert_eq!(identity.len(), 64);
+    assert!(identity.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    assert_eq!(identity, expected);
+    Ok(())
+}
+
+#[test]
 fn test_server_ensure_token_creates_0600_token() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let root = tempfile::TempDir::new()?;

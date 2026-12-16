@@ -9,7 +9,8 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::clock::MockClock;
-use crate::observation::snapshot::store::ObservedSnapshotStore;
+use crate::observation::page::{PageError, PageLease};
+use crate::observation::snapshot::store::{ObservedSnapshotStore, SnapshotPublish};
 use crate::observation::snapshot::{AxNode, AxSnapshot};
 use crate::platform::{
     AppClassification, AppLabel, CaptureRequest, MockObservationProvider, MockPermissions,
@@ -401,9 +402,9 @@ fn test_get_app_state_image_mode_skips_ax_probe_and_all_ax_capture() {
 
     // Assert
     assert!(result.ok);
-    assert_eq!(result.pid, Some(42));
-    assert_eq!(result.app_bundle.as_deref(), Some("com.example.ada"));
-    assert_eq!(result.tree_text, None);
+    assert_eq!(result.pid, 42);
+    assert_eq!(result.app_bundle, "com.example.ada");
+    assert_eq!(result.tree_text, String::new());
     assert_eq!(result.snapshot_id, None);
     assert_eq!(store.entry(42), None);
 }
@@ -644,8 +645,8 @@ fn test_get_app_state_success_publishes_snapshot_and_renders_tree() {
 
     // Assert
     assert!(result.ok);
-    assert_eq!(result.pid, Some(42));
-    assert_eq!(result.app_bundle.as_deref(), Some("com.example.ada"));
+    assert_eq!(result.pid, 42);
+    assert_eq!(result.app_bundle, "com.example.ada");
     assert_eq!(result.node_count, 2);
     assert!(!result.truncated);
     assert!(!result.has_more);
@@ -653,12 +654,7 @@ fn test_get_app_state_success_publishes_snapshot_and_renders_tree() {
     assert!(!result.is_electron);
     assert!(!result.has_cef);
     assert!(!result.has_chromium_input_surface);
-    assert!(
-        result
-            .tree_text
-            .as_deref()
-            .is_some_and(|text| text.starts_with("# com.example.ada App State"))
-    );
+    assert!(result.tree_text.starts_with("# com.example.ada App State"));
     assert_eq!(
         result.snapshot_id.as_deref().map(crate::uds::is_uuid),
         Some(true)
@@ -830,8 +826,7 @@ fn test_get_app_state_extra_windows_are_capped_at_three() {
     assert!(
         result
             .tree_text
-            .as_deref()
-            .is_some_and(|text| text.contains("additional window images withheld 2"))
+            .contains("additional window images withheld 2")
     );
 }
 
@@ -907,8 +902,7 @@ fn test_get_app_state_ten_second_cap_returns_partial_result_with_warning() {
     assert!(
         result
             .tree_text
-            .as_deref()
-            .is_some_and(|text| text.contains("additional window images withheld 4"))
+            .contains("additional window images withheld 4")
     );
 }
 
@@ -1096,8 +1090,7 @@ fn test_get_app_state_extra_capture_timeout_returns_capped_partial_result() {
     assert!(
         result
             .tree_text
-            .as_deref()
-            .is_some_and(|text| text.contains("additional window images withheld 1"))
+            .contains("additional window images withheld 1")
     );
 }
 
@@ -1175,6 +1168,9 @@ fn test_get_app_state_result_failure_defaults_and_recovery_shape() {
         failure_value,
         json!({
             "ok": false,
+            "pid": 0,
+            "app_bundle": "",
+            "tree_text": "",
             "is_electron": false,
             "node_count": 0,
             "truncated": false,
@@ -1188,6 +1184,9 @@ fn test_get_app_state_result_failure_defaults_and_recovery_shape() {
         permission_value,
         json!({
             "ok": false,
+            "pid": 0,
+            "app_bundle": "",
+            "tree_text": "",
             "is_electron": false,
             "node_count": 0,
             "truncated": false,
@@ -1245,14 +1244,14 @@ fn test_get_app_state_resolve_platform_error_returns_failure() {
 }
 
 #[test]
-fn test_get_app_state_from_arguments_caps_oversized_extra_window_ids_to_three() {
+fn test_get_app_state_from_arguments_keeps_all_extra_window_ids_for_withheld_warning() {
     let arguments = args_map(&[("additional_window_ids", json!([8, 9, 10, 11, 12]))]);
 
     let args = from_arguments(&arguments);
 
     assert_eq!(
         args.map(|decoded| decoded.additional_window_ids),
-        Ok(Some(vec![8, 9, 10]))
+        Ok(Some(vec![8, 9, 10, 11, 12]))
     );
 }
 
@@ -1264,7 +1263,7 @@ fn test_get_app_state_from_arguments_dedupes_extra_window_ids_preserving_order()
 
     assert_eq!(
         args.map(|decoded| decoded.additional_window_ids),
-        Ok(Some(vec![7, 8, 9]))
+        Ok(Some(vec![7, 8, 9, 10]))
     );
 }
 
@@ -1427,7 +1426,7 @@ fn test_get_app_state_run_arguments_success_returns_ok() {
     let result = run_arguments(context, &arguments);
 
     assert!(result.ok);
-    assert_eq!(result.pid, Some(42));
+    assert_eq!(result.pid, 42);
     assert_eq!(result.node_count, 1);
     assert_eq!(
         store.entry_ref(42).and_then(|entry| entry.id.as_deref()),
@@ -1499,12 +1498,7 @@ fn test_get_app_state_empty_snapshot_app_falls_back_to_bundle() {
 
     let result = run(context, args_pid());
 
-    assert!(
-        result
-            .tree_text
-            .as_deref()
-            .is_some_and(|text| text.starts_with("# com.example.ada App State"))
-    );
+    assert!(result.tree_text.starts_with("# com.example.ada App State"));
     assert_eq!(
         store.entry_ref(42).map(|entry| entry.snapshot.app.as_str()),
         Some("com.example.ada")
@@ -1658,4 +1652,437 @@ fn test_get_app_state_permission_gate_full_with_both_returns_none() {
     let gate = super::permission_gate(&permissions, &args);
 
     assert_eq!(gate, None);
+}
+
+fn seed_saved_page(
+    store: &mut ObservedSnapshotStore,
+    snapshot: AxSnapshot,
+    filter: &str,
+    app_selector: Option<&str>,
+    started_at: f64,
+) -> String {
+    let id = store.publish(SnapshotPublish {
+        pid: 42,
+        snapshot,
+        captured_at: Duration::from_secs(5),
+    });
+    store.set_page_lease(Some(PageLease {
+        pid: 42,
+        id: id.clone(),
+        filter: filter.to_owned(),
+        bundle: "com.example.ada".to_owned(),
+        app_selector: app_selector.map(str::to_owned),
+        started_at,
+    }));
+    id
+}
+
+fn run_saved_page_request(store: &mut ObservedSnapshotStore, args: Args, now: Duration) -> Result {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows().times(0);
+    let mut provider = MockObservationProvider::new();
+    provider.expect_classify_app().times(0);
+    provider.expect_capture_snapshot().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions.expect_status().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(1).returning(move || now);
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store,
+    };
+    run(context, args)
+}
+
+fn page_request_args(snapshot_id: &str) -> Args {
+    Args {
+        pid: Some(42),
+        snapshot_id: Some(snapshot_id.to_owned()),
+        ..Args::default()
+    }
+}
+
+#[test]
+fn test_get_app_state_publish_saves_page_lease() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(2)));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(5));
+    let mut store = ObservedSnapshotStore::new();
+    let args = Args {
+        pid: Some(42),
+        app: Some("Ada".to_owned()),
+        ax_filter: Some("node".to_owned()),
+        ..Args::default()
+    };
+
+    // Act
+    let result = {
+        let context = RunContext {
+            apps: &apps,
+            provider: &provider,
+            permissions: &permissions,
+            clock: &clock,
+            store: &mut store,
+        };
+        run(context, args)
+    };
+
+    // Assert
+    assert!(result.ok);
+    let snapshot_id = result.snapshot_id.clone().unwrap_or_default();
+    assert_eq!(
+        store.page_lease(),
+        Some(&PageLease {
+            pid: 42,
+            id: snapshot_id,
+            filter: "node".to_owned(),
+            bundle: "com.example.ada".to_owned(),
+            app_selector: Some("Ada".to_owned()),
+            started_at: 5.0,
+        })
+    );
+    assert_eq!(store.page_lease().map(|lease| lease.pid), Some(42));
+}
+
+#[test]
+fn test_get_app_state_saved_page_returns_offset_slice_and_has_more() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(3)));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(5));
+    let mut store = ObservedSnapshotStore::new();
+    let published = {
+        let context = RunContext {
+            apps: &apps,
+            provider: &provider,
+            permissions: &permissions,
+            clock: &clock,
+            store: &mut store,
+        };
+        run(context, args_pid())
+    };
+    let snapshot_id = published.snapshot_id.clone().unwrap_or_default();
+    let page_args = Args {
+        pid: Some(42),
+        snapshot_id: Some(snapshot_id.clone()),
+        offset: Some(1),
+        limit: 1,
+        ..Args::default()
+    };
+
+    // Act
+    let page = run_saved_page_request(&mut store, page_args, Duration::from_secs(6));
+
+    // Assert
+    assert_eq!(
+        (page.ok, page.pid, page.app_bundle.as_str()),
+        (true, 42, "com.example.ada")
+    );
+    assert_eq!(page.tree_text, "  - node 1");
+    assert_eq!(page.snapshot_id.as_deref(), Some(snapshot_id.as_str()));
+    assert_eq!((page.node_count, page.has_more), (3, true));
+    assert_eq!(page.next_offset, Some(2));
+}
+
+#[test]
+fn test_get_app_state_saved_page_wrong_snapshot_id_returns_stale_message() {
+    let mut store = ObservedSnapshotStore::new();
+    let _id = seed_saved_page(&mut store, snapshot(2), "", None, 5.0);
+    let args = page_request_args("foreign");
+
+    let result = run_saved_page_request(&mut store, args, Duration::from_secs(6));
+
+    assert_eq!(result, Result::failure(PageError::Stale.message()));
+}
+
+#[test]
+fn test_get_app_state_saved_page_expired_returns_expired_and_clears_lease() {
+    let mut store = ObservedSnapshotStore::new();
+    let id = seed_saved_page(&mut store, snapshot(2), "", None, 0.0);
+    let args = page_request_args(&id);
+
+    let result = run_saved_page_request(&mut store, args, Duration::from_secs(60));
+
+    assert_eq!(result, Result::failure(PageError::Expired.message()));
+    assert_eq!(store.page_lease(), Some(&PageLease::default()));
+}
+
+#[test]
+fn test_get_app_state_saved_page_other_window_returns_other_window_message() {
+    let mut store = ObservedSnapshotStore::new();
+    let mut saved = snapshot(2);
+    saved.primary_window_id = Some(7);
+    let id = seed_saved_page(&mut store, saved, "", None, 5.0);
+    let args = Args {
+        window_id: Some(99),
+        ..page_request_args(&id)
+    };
+
+    let result = run_saved_page_request(&mut store, args, Duration::from_secs(6));
+
+    assert_eq!(result, Result::failure(PageError::OtherWindow.message()));
+}
+
+#[test]
+fn test_get_app_state_saved_page_filter_differs_returns_filter_message() {
+    let mut store = ObservedSnapshotStore::new();
+    let id = seed_saved_page(&mut store, snapshot(2), "Filter", None, 5.0);
+    let args = Args {
+        ax_filter: Some("Other".to_owned()),
+        ..page_request_args(&id)
+    };
+
+    let result = run_saved_page_request(&mut store, args, Duration::from_secs(6));
+
+    assert_eq!(result, Result::failure(PageError::FilterDiffers.message()));
+}
+
+#[test]
+fn test_get_app_state_saved_page_offset_exceeds_returns_offset_message() {
+    let mut store = ObservedSnapshotStore::new();
+    let id = seed_saved_page(&mut store, snapshot(2), "", None, 5.0);
+    let args = Args {
+        offset: Some(3),
+        ..page_request_args(&id)
+    };
+
+    let result = run_saved_page_request(&mut store, args, Duration::from_secs(6));
+
+    assert_eq!(result, Result::failure(PageError::OffsetExceeds.message()));
+}
+
+#[test]
+fn test_get_app_state_saved_page_app_selector_mismatch_returns_selector_message() {
+    let mut store = ObservedSnapshotStore::new();
+    let id = seed_saved_page(&mut store, snapshot(2), "", Some("Ada"), 5.0);
+    let args = Args {
+        app: Some("Mail".to_owned()),
+        snapshot_id: Some(id),
+        ..Args::default()
+    };
+
+    let result = run_saved_page_request(&mut store, args, Duration::from_secs(6));
+
+    assert_eq!(result, Result::failure(PageError::AppSelector.message()));
+}
+
+#[test]
+fn test_get_app_state_run_arguments_five_extra_window_ids_reports_withheld_count() {
+    let captured: Arc<Mutex<Vec<Option<u32>>>> = Arc::new(Mutex::new(Vec::new()));
+    let capture_log = Arc::clone(&captured);
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request: &CaptureRequest| {
+            request.pid == 42 && matches!(request.window_id, Some(7..=10))
+        })
+        .times(4)
+        .returning(move |request| {
+            record_window(&capture_log, request.window_id);
+            Ok(snapshot(1))
+        });
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(4).returning(|| Duration::ZERO);
+    let mut store = ObservedSnapshotStore::new();
+    let arguments = args_map(&[
+        ("pid", json!(42)),
+        ("additional_window_ids", json!([8, 9, 10, 11, 12])),
+    ]);
+
+    let result = {
+        let context = RunContext {
+            apps: &apps,
+            provider: &provider,
+            permissions: &permissions,
+            clock: &clock,
+            store: &mut store,
+        };
+        run_arguments(context, &arguments)
+    };
+
+    assert_eq!(
+        captured.lock().map(|log| log.clone()).unwrap_or_default(),
+        vec![Some(7), Some(8), Some(9), Some(10)]
+    );
+    assert!(result.ok);
+    assert!(
+        result
+            .tree_text
+            .contains("additional window images withheld 2")
+    );
+}
+
+#[test]
+fn test_get_app_state_image_result_value_includes_empty_tree_text() {
+    let result = Result {
+        ok: true,
+        pid: 42,
+        app_bundle: "com.example.ada".to_owned(),
+        tree_text: String::new(),
+        ..Result::default()
+    };
+
+    let value = result.into_value();
+
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "pid": 42,
+            "app_bundle": "com.example.ada",
+            "tree_text": "",
+            "is_electron": false,
+            "node_count": 0,
+            "truncated": false,
+            "has_more": false,
+            "has_cef": false,
+            "has_chromium_input_surface": false,
+        })
+    );
+    assert!(value.get("error_code").is_none());
+}
+
+#[test]
+fn test_get_app_state_result_value_includes_snapshot_offset_recovery_and_error() {
+    let result = Result {
+        ok: false,
+        pid: 42,
+        app_bundle: "com.example.ada".to_owned(),
+        tree_text: String::new(),
+        snapshot_id: Some("snap".to_owned()),
+        next_offset: Some(120),
+        recovery: Some(crate::result::PermissionRecovery::accessibility()),
+        error: Some("boom".to_owned()),
+        ..Result::default()
+    };
+
+    let value = result.into_value();
+
+    assert_eq!(value["snapshot_id"], json!("snap"));
+    assert_eq!(value["next_offset"], json!(120));
+    assert_eq!(
+        value["recovery"],
+        json!({
+            "permission": "accessibility",
+            "entrypoint": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+            "retry_after": "1",
+        })
+    );
+    assert_eq!(value["error"], json!("boom"));
+}
+
+#[test]
+fn test_get_app_state_run_context_debug_formats_seams() {
+    let platform = crate::test_platform::TestPlatform::new();
+    let mut store = crate::observation::snapshot::store::ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+    };
+
+    let rendered = format!("{context:?}");
+
+    assert!(rendered.starts_with("RunContext { apps: \"<dyn ProcessAndWindows>\","));
+    assert!(rendered.contains("provider: \"<dyn ObservationProvider>\""));
+    assert!(rendered.contains("permissions: \"<dyn Permissions>\""));
+    assert!(rendered.contains("clock: \"<dyn Clock>\""));
+    assert!(rendered.contains("store: ObservedSnapshotStore {"));
 }

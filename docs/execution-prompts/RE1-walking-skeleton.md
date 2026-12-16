@@ -132,7 +132,7 @@ enforces the references.
 **Outcome.** A real shell connects to a real service over the real `ANTON-CU-UDS-1` socket on the
 golden host, completes `hello`, invokes `list_apps` with a positive `deadline_ms`, receives the typed
 result envelope (`id`/`request_id`/`session_id`), and renders the service status and the app count.
-The same flow is `-P integration: uds::ws01_hello_invoke_list_apps`, and `Gate success` is the only
+The same flow is `-P integration: ws01::ws01_hello_invoke_list_apps`, and `Gate success` is the only
 required check on `main`. Before that, Phase 0 closes the de-risk spike gate with eight probes, their
 fixtures and an offline verifier.
 
@@ -219,8 +219,9 @@ builds.
    first.
    *Acceptance:* the recipe is committed and re-runnable; the host is reachable and matches the entry
    condition, or the task provisions it from the recipe and records the result; the before/after-re-sign
-   grant matrix is recorded; the Input Monitoring raw string is observed or explicitly missing; no user
-   data is captured; the record names the later tasks that depend on the host.
+   grant matrix is recorded, or its unreadable state is recorded and RT06 is left `ENTRY` for RE7 (not
+   `PASS`, host matches 1/7 recipe checks); the Input Monitoring raw string is observed or explicitly
+   missing; no user data is captured; the record names the later tasks that depend on the host.
    *Writer:* `shell-code-writer`.
 8. **`RT08` — control-surface de-risk probe** (`RFR-4`; `U-11`/`B-1` resolved by RD-18, `U-34`/`B-5`
    resolved by RD-19/D-22). Pin the MCP observation-state bound/eviction and the `debug_tap`
@@ -329,7 +330,7 @@ builds.
     `tcc-integration` is **not** added in RE1 (its filter is fixed at RE4).
 16. **`RT16` — walking-skeleton gate test** (`PROJECTPLAN.md` §3 Phase 1 Exit; the epic gate test,
     no `PARITY.md` row). Author
-    `-P integration: uds::ws01_hello_invoke_list_apps` on the real socket and wire it into the default
+    `-P integration: ws01::ws01_hello_invoke_list_apps` on the real socket and wire it into the default
     run.
     *Acceptance:* it fails before `RT14` lands and passes after; it asserts `id`/`request_id`/
     `session_id`, the 21-name method list, the capability map and the typed `list_apps` value;
@@ -538,9 +539,9 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
@@ -597,7 +598,8 @@ which needs a TCC grant. It is not `#[ignore]`d and not filtered out of the defa
 - `uds34`–`uds36` and `sch26`–`sch28` are recorded `unverified` with their `U-50A`–`U-50F` cells; RE1
   implements none of the three handlers (RE2 `RT17A`).
 - The Phase-0 evidence set is complete and reproducible: records `10`–`17`, a hashed fixture tree, a
-  verifier that passes clean and fails on a tampered byte and on an empty selection.
+  verifier that passes clean and fails on a tampered byte and on an empty selection. RT06 is `ENTRY`
+  for RE7, not `PASS`: the host matches 1/7 recipe checks and the TCC grant matrix is unreadable.
 - No `BLOCKING:` is open against this epic (`B-10` was closed at entry); no `todo!()`, `TBD`, "later" or
   "in a follow-up" exists in the diff.
 - The PR body carries every `OPEN:` decision with its evidence, and every contract the decision touched

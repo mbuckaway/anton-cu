@@ -87,7 +87,7 @@ fixed by `PROJECTPLAN.md` §2.3 and is not re-derived here.
 **Entry — all must be true before `RT17` starts.** Each item is checkable; a missing item is reported
 as `BLOCKING:` (§12), never worked around.
 
-1. **Phase 1 Exit passed** (`PROJECTPLAN.md` §3, Phase 1): `-P integration: uds::ws01_hello_invoke_list_apps`
+1. **Phase 1 Exit passed** (`PROJECTPLAN.md` §3, Phase 1): `-P integration: ws01::ws01_hello_invoke_list_apps`
    is green on the golden host and `Gate success` is the only required check.
    Check: `git log --oneline origin/main --grep='RE1'` shows the merged epic PR; the gate run is green.
 2. **The depth and payload fixtures are committed** (`PROJECTPLAN.md` §3, Phase 2 Entry; `RT01`, `RT02`):
@@ -234,7 +234,8 @@ below is a means of proof; every named test is the exact `target_tests` selector
   1. `ax07_render_header`, `ax08_render_flags_bounds_windows` and `ax09_render_node_page` are red first
      and green.
   2. Output byte-compares to the fixture at `bytes` fidelity (`PARITY.md` §Fidelity classes).
-  3. The negative-value trap is bug-compatible and covered by a test.
+  3. Negative `offset` and `limit` return typed `RenderError::NegativeOffset` and
+     `RenderError::NegativeLimit` instead of the source Swift trap (D-23/RD-23), covered by a test.
 - **RFR-trace.** `RFR-7`. Requirement covered: `R-32`.
 - **Agent.** `tdd-rust-writer`.
 
@@ -277,7 +278,8 @@ below is a means of proof; every named test is the exact `target_tests` selector
      `fixtures/kimicu-0.7.10/ax/page-failure-strings.json` (`U-23`) is committed — the four unquoted
      strings are never typed from memory.
   3. `ax16_page_limit_validation` stays `unverified` until `fixtures/kimicu-0.7.10/ax/readpage-limit.json`
-     (`U-24`) pins clamp vs reject and the `limit=0` behaviour.
+     (`U-24`) pins clamp vs reject, the `limit=0` behaviour and the typed
+     `RenderError::NegativeOffset`/`NegativeLimit` divergence (D-23/RD-23) instead of the source trap.
   4. Expiry zeroes the lease and requires a new page; `offset > 0` without a snapshot id is refused.
 - **RFR-trace.** `RFR-7`. Requirements covered: `R-34`, `R-36`.
 - **Agent.** `tdd-rust-writer`.
@@ -627,9 +629,9 @@ swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
-[ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -751,8 +753,9 @@ the gate proof is `ax01`–`ax19`.
 
 ## 11 Exit criteria
 
-Status 2026-12-14: **DONE — PR #15** — all 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed (746
-tests green, 30 fixtures verified, coverage 96.58% lines / 95.31% branches (4560/618), above the
+Status 2026-12-14: **DONE — PR #15** — all 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed at
+merge with 746 tests green and 30 fixtures verified (31 fixtures verified on the 2026-12-16
+remediation branch); coverage 96.58% lines / 95.31% branches (4560/618), above the
 ≥90% line and ≥90% branch floor); `Gate success` was green on the PR #15 head; the PR was
 squash-merged and the `topic/re2-observation-plane` branch was deleted. The exit criteria below are
 the obligations; their evidence is collected in the PR body and
@@ -853,11 +856,12 @@ The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` 
   prior-snapshot usability probe (`ax/image-mode-publish.json`) could not be executed; the contract
   is proven statically at the verified value and never guessed; `U-25` remains a recorded open item
   for closure on the granted golden host.
-- **(`CI-1`) Swift line-budget fix — deferred with exact fix.** The
-  `find apps/AntonCU -name '*.swift'` line-budget command counts gitignored `.build/`; the exact fix
-  is `find apps/AntonCU -name '*.swift' -not -path '*/.build/*'` in `.github/workflows/ci.yml:128`
-  and `docs/CI-AND-RELEASE.md` §4.1/§9. RE2 adds no Swift and the scope guard forbids workflow edits;
-  the fix lands in a follow-up PR with an RD note in `ARCHITECTURE.md` §1.1.
+- **(`CI-1`) Swift line-budget fix — resolved 2026-12-16.** The
+  `find apps/AntonCU -name '*.swift' -not -path '*/.build/*'` scans now exclude the gitignored
+  `.build/` tree in
+  `.github/workflows/ci.yml` step 9, `docs/CI-AND-RELEASE.md` §4.1/§9, `docs/runbooks/local-development.md`
+  §3 and every epic sheet/prompt copy; `ARCHITECTURE.md` §1.1 carries the gate note. The local scan
+  returns 2,415 lines.
 - **CI / golden host — recorded.** Default `Gate success` runs the TCC-independent observation tests
   over the `cu-core` seam, `test-platform` fake, injected clock and committed fixtures; the
   golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() ==

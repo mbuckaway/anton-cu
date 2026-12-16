@@ -3,12 +3,18 @@
   "captured": "2026-12-14",
   "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398) re-disassembly; 0.7.6 note retained as history",
   "observed": {
+    "ax_snapshot_size": "0x78",
     "nodes_offset": "0x50",
     "nodes_accessor_getter": "AXTree.AxSnapshot.nodes.getter@0x10005a860: ldr x0, [x20, #0x50]",
     "nodes_accessor_modify": "AXTree.AxSnapshot.nodes.modify@0x10005a890: add x1, x20, #0x50",
+    "entry_size": "0x98",
+    "entry_evidence": "ObservedSnapshotStore.Entry metadata accessor 0x10028afb4 (VWOc 0x10028b7e4); docs/re/notes/snapshot-entry.md:169-184",
     "page_lease_offset": "0xa0 (a distinct field of the observation state object, not AxSnapshot.nodes)",
+    "page_lease_evidence": "ObservedSnapshotStore page lease +0xa0..+0xef (deinit 0x10028a73c; docs/re/notes/snapshot-entry.md:154)",
     "node_attrs_size": "0xa0",
+    "node_attrs_evidence": "AXTree.NodeAttrsVSgWOi0_@0x10003d1e8 zero-fills 0xa0 bytes plus the tag byte; docs/re/notes/ax-build-nodes.md:139,219",
     "action_target_offset": "0x10",
+    "action_target_evidence": "ObservedSnapshotStore current action target +0x10 (entry(pid:)#0x100289bf0; docs/re/notes/snapshot-entry.md:94,154)",
     "refcounted_fields": [
       "0x10",
       "0x20",
@@ -19,6 +25,6 @@
     ],
     "note_reference": "docs/re/notes/snapshot-entry.md:94,154,182; docs/re/notes/ax-build-nodes.md:139,219"
   },
-  "decision": "B-7 resolved: nodes is at +0x50 in 0.7.10 (accessor evidence); the +0xa0 reading belongs to the page lease on a different object. Entry remains 0x98 and the paging/binding fixtures can be authored from this layout.",
-  "asserts": "the 0.7.10 AxSnapshot.nodes accessor uses offset +0x50; NodeAttrs is 0xa0 bytes"
+  "decision": "B-7 resolved: AxSnapshot is 0x78 bytes with nodes at +0x50 in 0.7.10 (accessor evidence); Entry remains 0x98; the +0xa0 reading is the page lease on the observation state object with the action target at +0x10. The paging/binding fixtures can be authored from this layout.",
+  "asserts": "the 0.7.10 AxSnapshot is 0x78 bytes; nodes is at +0x50 (getter 0x10005a860, modify 0x10005a890); Entry is 0x98; the page lease is +0xa0 and the action target is +0x10; NodeAttrs is 0xa0 bytes"
 }

@@ -9,8 +9,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::clock::Clock;
-use crate::observation::page::validate_page_args;
-use crate::observation::render::{RenderOptions, render_app_state};
+use crate::observation::page::{
+    Page, PageError, PageLease, PageReadContext, read_page, validate_page_args,
+};
+use crate::observation::render::{
+    NodePage, RenderOptions, node_page_with_filter, render_app_state,
+};
 use crate::observation::snapshot::AxSnapshot;
 use crate::observation::snapshot::store::{ObservedSnapshotStore, SnapshotPublish};
 use crate::platform::{
@@ -35,8 +39,8 @@ pub const CAPTURE_CAP: Duration = Duration::from_secs(10);
 /// The maximum number of extra windows attached to one observation.
 ///
 /// The schema artifact gives no `maxItems` bound, and its description states
-/// "max 3", so decode deduplicates and caps `additional_window_ids` to this
-/// limit to bound untrusted input.
+/// "max 3", so capture stops after this many extra windows and the warning
+/// reports the withheld count for the full requested list.
 pub const MAX_EXTRA_WINDOWS: usize = 3;
 
 /// The prefix of the withheld-extra-windows warning.
@@ -134,7 +138,8 @@ pub enum ScreenshotDetail {
 pub struct Args {
     /// Extra window ids to inspect.
     ///
-    /// Decode deduplicates the list and caps it at [`MAX_EXTRA_WINDOWS`].
+    /// Decode deduplicates the list while preserving the full requested set;
+    /// capture takes at most [`MAX_EXTRA_WINDOWS`] and warns about the rest.
     pub additional_window_ids: Option<Vec<u32>>,
     /// The bundle id filter.
     pub app: Option<String>,
@@ -191,21 +196,18 @@ impl Default for Args {
 pub struct Result {
     /// Whether the call succeeded.
     pub ok: bool,
-    /// The target process id, when known.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pid: Option<i32>,
-    /// The bundle id, when known.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub app_bundle: Option<String>,
+    /// The target process id; zero on failure.
+    pub pid: i32,
+    /// The bundle id; empty on failure.
+    pub app_bundle: String,
     /// Whether the app is Electron-like.
     pub is_electron: bool,
     /// The number of captured nodes.
     pub node_count: usize,
     /// Whether capture or filtering truncated the tree.
     pub truncated: bool,
-    /// The rendered AX text.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tree_text: Option<String>,
+    /// The rendered AX text; empty on failure or image-only success.
+    pub tree_text: String,
     /// The saved snapshot id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot_id: Option<String>,
@@ -251,18 +253,12 @@ impl Result {
     pub fn into_value(self) -> Value {
         let mut map = Map::new();
         map.insert("ok".to_owned(), json!(self.ok));
-        if let Some(pid) = self.pid {
-            map.insert("pid".to_owned(), json!(pid));
-        }
-        if let Some(app_bundle) = self.app_bundle {
-            map.insert("app_bundle".to_owned(), json!(app_bundle));
-        }
+        map.insert("pid".to_owned(), json!(self.pid));
+        map.insert("app_bundle".to_owned(), json!(self.app_bundle));
         map.insert("is_electron".to_owned(), json!(self.is_electron));
         map.insert("node_count".to_owned(), json!(self.node_count));
         map.insert("truncated".to_owned(), json!(self.truncated));
-        if let Some(tree_text) = self.tree_text {
-            map.insert("tree_text".to_owned(), json!(tree_text));
-        }
+        map.insert("tree_text".to_owned(), json!(self.tree_text));
         if let Some(snapshot_id) = self.snapshot_id {
             map.insert("snapshot_id".to_owned(), json!(snapshot_id));
         }
@@ -333,15 +329,12 @@ impl From<ArgsError> for String {
     }
 }
 
-/// Normalize decoded extra window ids: keep first-seen order, drop duplicates
-/// and stop at [`MAX_EXTRA_WINDOWS`].
+/// Normalize decoded extra window ids: keep first-seen order and drop
+/// duplicates without truncating, so the withheld count stays observable.
 fn normalize_extra_window_ids(ids: Vec<u32>) -> Vec<u32> {
     let mut seen = HashSet::new();
-    let mut normalized = Vec::with_capacity(ids.len().min(MAX_EXTRA_WINDOWS));
+    let mut normalized = Vec::with_capacity(ids.len());
     for id in ids {
-        if normalized.len() >= MAX_EXTRA_WINDOWS {
-            break;
-        }
         if seen.insert(id) {
             normalized.push(id);
         }
@@ -388,6 +381,9 @@ pub fn run(context: RunContext<'_>, args: Args) -> Result {
         clock,
         store,
     } = context;
+    if args.snapshot_id.is_some() {
+        return serve_saved_page(store, clock, args.pid, &args);
+    }
     let pid = match resolve_target(apps, &args) {
         Ok(pid) => pid,
         Err(result) => return *result,
@@ -481,6 +477,8 @@ fn run_ax(context: AxRun<'_>) -> Result {
         RenderOptions {
             bundle_id: app_bundle.as_deref(),
             window_title,
+            ax_filter: args.ax_filter.as_deref(),
+            view: args.view,
         },
     );
     if let Some(warning) = warning {
@@ -491,14 +489,22 @@ fn run_ax(context: AxRun<'_>) -> Result {
         snapshot,
         captured_at: started,
     });
+    store.set_page_lease(Some(PageLease {
+        pid,
+        id: snapshot_id.clone(),
+        filter: args.ax_filter.clone().unwrap_or_default(),
+        bundle: app_bundle.clone().unwrap_or_default(),
+        app_selector: args.app.clone(),
+        started_at: started.as_secs_f64(),
+    }));
     Result {
         ok: true,
-        pid: Some(pid),
-        app_bundle,
+        pid,
+        app_bundle: app_bundle.unwrap_or_default(),
         is_electron: classification.is_electron,
         node_count,
         truncated,
-        tree_text: Some(tree_text),
+        tree_text,
         snapshot_id: Some(snapshot_id),
         has_more,
         next_offset,
@@ -560,8 +566,9 @@ fn image_result(
     }
     Result {
         ok: true,
-        pid: Some(pid),
-        app_bundle,
+        pid,
+        app_bundle: app_bundle.unwrap_or_default(),
+        tree_text: String::new(),
         ..Result::default()
     }
 }
@@ -694,6 +701,63 @@ fn pagination(args: &Args, node_count: usize) -> (bool, Option<i64>) {
     let count = i64::try_from(node_count).unwrap_or(i64::MAX);
     let has_more = next < count;
     (has_more, has_more.then_some(next))
+}
+
+fn serve_saved_page(
+    store: &mut ObservedSnapshotStore,
+    clock: &dyn Clock,
+    pid: Option<i32>,
+    args: &Args,
+) -> Result {
+    let existing = store.page_lease().cloned();
+    let mut lease = existing.unwrap_or_default();
+    let now = clock.now().as_secs_f64();
+    let outcome = read_page(store, &mut lease, PageReadContext { pid, args, now });
+    match outcome {
+        Ok(page) => saved_page_result(args, pid.unwrap_or(lease.pid), page),
+        Err(error) => {
+            if error == PageError::Expired {
+                store.set_page_lease(Some(lease));
+            }
+            Result::failure(error.message())
+        }
+    }
+}
+
+fn saved_page_result(args: &Args, pid: i32, page: Page) -> Result {
+    let snapshot = page.entry.snapshot;
+    let node_page = NodePage {
+        offset: args.offset.unwrap_or(OFFSET_MIN),
+        limit: args.limit,
+    };
+    let tree_text = match node_page_with_filter(
+        &snapshot,
+        node_page,
+        args.ax_filter.as_deref(),
+        None::<&fn(i64, &str)>,
+    ) {
+        Ok(text) => text,
+        Err(error) => return Result::failure(error.to_string()),
+    };
+    let node_count = snapshot.node_count.max(snapshot.nodes.len());
+    let (has_more, next_offset) = pagination(args, node_count);
+    let snapshot_id = page.entry.id.or_else(|| args.snapshot_id.clone());
+    Result {
+        ok: true,
+        pid,
+        app_bundle: page.bundle,
+        is_electron: snapshot.is_electron,
+        node_count,
+        truncated: snapshot.truncated || !snapshot.truncation_reasons.is_empty(),
+        tree_text,
+        snapshot_id,
+        has_more,
+        next_offset,
+        has_cef: snapshot.has_cef,
+        has_chromium_input_surface: false,
+        recovery: None,
+        error: None,
+    }
 }
 
 /// Return the `get_app_state` input schema without description prose.

@@ -66,7 +66,7 @@ Proven, low-risk cores first; each step leaves a runnable service.
 | 7 | Recording pipeline and HUD control ops | Depends on observation and input events | Filter, redaction, session finalise, discard |
 | 8 | MCP stdio front-end, admin ops, shell routes, update | Edge surfaces over a proven engine | End-to-end MCP call, nine route snapshots, update rollback |
 
-`debug_tap` is ported last and stays release-gated. The browser route is built with the shell but has no backend (RD-10; Q11).
+`debug_tap`'s availability gate is implemented in RT08 behind the `debug-tap` Cargo feature (the release method list omits `debug_tap`; core predicate `cu-core::tools::debug_tap::available`); the tap body is ported last in RE10 `RT97` and stays release-gated. The browser route is built with the shell but has no backend (RD-10; Q11).
 
 ### 2.3 Disposition
 
@@ -96,7 +96,7 @@ Proven, low-risk cores first; each step leaves a runnable service.
 | MCP stdio front-end | `docs/source-inventory.md:268-269` | Rewritten | `cu-service::mcp` | UDS client, not XPC client (RD-4) |
 | Menu-bar app, panel, onboarding, HUD | `docs/source-inventory.md:482-497` | Rewritten | `apps/AntonCU` | SwiftUI, presentation only (RD-3; Q7) |
 | Updater | `docs/source-inventory.md:513-515` | Rewritten | `cu-service::update` | User-initiated GitHub Releases (RD-9; Q13) |
-| `debug_tap` | `docs/source-inventory.md:215` | Ported, gated | `cu-service::handlers::debug` | Release-disabled unless explicitly enabled |
+| `debug_tap` | `docs/source-inventory.md:215` | Ported, gated | `cu-core::tools::debug_tap`, `cu-service::handlers` | Availability gate implemented in RT08 (`debug-tap` feature, release method list omits `debug_tap`); tap body implemented in RE10 `RT97`; release-disabled unless explicitly enabled |
 | Permissions flow and TCC probes | `docs/source-inventory.md:462-467` | Ported | `cu-macos::permissions`, shell onboarding | Probe without prompting |
 | Desktop-access settings | `docs/source-inventory.md:473-475` | Ported | `cu-service::admin`, `cu-macos::paths` | New versioned schema (RD-14; Q6) |
 | Launch agent and registration | `docs/source-inventory.md:441-442` | Rewritten | `cu-macos::launchd` | No MachServices; service binds (RD-2A) |
@@ -175,21 +175,20 @@ crates/cu-core/src/
   paths.rs         state path trait
 
 crates/cu-macos/src/
-  ax/              mod (TraversalBudget, MAX_DEPTH), attrs (multi-attribute copy),
-                   read (system reader, 0.2 s timeout), chromium (classification,
-                   priming)
-  capture.rs       ScreenCaptureKit, JPEG, crop, masks
-  input.rs         CGEventPostToPid delivery, verification helpers
-  skylight.rs      dlopen/dlsym bundle, availability checks
-  ctxmenu.rs       context-menu recovery tap
-  apps.rs          launch, pid resolution, app and Chromium classification
-  windows.rs       window list and identity
-  permissions.rs   TCC probes, waiter, OS-aware guide variant routing (RD-21), Full Disk Access probe
-  webdriver.rs     Safari plist read/write, backup and read-back (RD-16)
-  agentconfig.rs   per-agent detection and file adapters
-  launchd.rs       agent registration
-  codesign.rs      audit token, SecCode policy
-  paths.rs         state root and mode enforcement
+  ffi.rs           single macOS platform FFI module (RS-7): every C/Objective-C call
+                   and raw pointer; safe decision helpers over injected callbacks;
+                   crate root `#![deny(unsafe_code)]`, one module-level `#[expect]`
+  apps.rs          live ProcessAndWindows/Clock/Permissions/ObservationProvider:
+                   CGWindowListCopyWindowInfo, CGPreflightScreenCaptureAccess and
+                   AXIsProcessTrusted probes, AX supplemental windows, injectable seams
+  ax/              mod (TraversalBudget, MAX_DEPTH, MAX_NODES), attrs (multi-attribute
+                   copy), read (system reader, 0.2 s timeout), live (LiveObservation
+                   over AxSeams/SystemAXReader), traverse (bounded tree walker),
+                   chromium (classification, priming)
+  (planned)        capture.rs, input.rs, skylight.rs, ctxmenu.rs, windows.rs (remaining
+                   window helpers), permissions.rs (waiter/guide routing), webdriver.rs,
+                   agentconfig.rs, launchd.rs, codesign.rs, paths.rs — added by their
+                   owning epics (RE3–RE9)
 
 crates/cu-service/src/
   main.rs          service | mcp | update verbs
@@ -236,16 +235,19 @@ There is no async runtime. The workload is a handful of local clients, one admit
 | Recording | One tap thread with a run loop plus one pipeline thread | Tap and observer callbacks feed a channel |
 | MCP | One blocking stdio loop thread | One request line in, one response line out |
 | Platform callbacks | Channel plus timeout per call | ScreenCaptureKit completion, AX notifications, tap callbacks |
+| Platform FFI | Synchronous calls confined to the single `cu-macos::ffi` module | Live AX, window-list and permission probes sit behind injectable seams; `#![deny(unsafe_code)]` at the crate root with one module-level `#[expect]` (RS-7) |
 | Swift shell | Main actor plus one UDS actor | UI never blocks on the socket |
 
 The boundary rule: a platform callback never runs engine code on its own thread. It resolves a channel; the engine or the recording pipeline consumes it. Cancellation is a plain atomic flag plus the platform's own stop call.
+
+The live macOS platform layer (`cu-macos::ffi`) binds AX, `CGWindowListCopyWindowInfo`, `AXIsProcessTrusted` and `CGPreflightScreenCaptureAccess` synchronously behind injected seams; it adds no async runtime.
 
 ### 3.5 Feature flags
 
 | Flag | Default | Purpose | Release rule |
 |---|---|---|---|
 | `dev-allow-unsigned` | off | Permit unsigned same-user peers for development tests | Compiled out of release; also requires `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` (Q4) |
-| `debug-tap` | off | Enable the `debug_tap` tool | Release-disabled behind the `debug-tap` Cargo feature with no environment override (RD-19, D-22); RE10 `RT97` implements it |
+| `debug-tap` | off | Enable the `debug_tap` tool | Release-disabled behind the `debug-tap` Cargo feature with no environment override (RD-19, D-22); availability gate implemented in RT08 (`cu-core::tools::debug_tap::available`; release method list omits `debug_tap`); tap body implemented in RE10 `RT97` |
 | `test-platform` | off | Fake platform traits for functional tests | Test builds only |
 
 There are no default features. The release profile forbids `dev-allow-unsigned`; the gate asserts the binary does not contain the override string. Swift has no feature flags beyond `DEBUG` for mock data.
@@ -352,9 +354,9 @@ Deadlock avoidance: fixed lock order (connection send lock, then session lock, n
 
 ### 6.2 Handshake
 
-Request fields: `type:"hello"`, `id?`, `protocol:"ANTON-CU-UDS-1"`, `versions:[1]`, `token`, optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`.
+Request fields: `type:"hello"`, `id?`, `protocol:"ANTON-CU-UDS-1"`, `versions:[1]`, `token`, optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`, and `client_name` (trimmed; blank/absent becomes `"unknown"`, stored on the session and not echoed).
 
-Reply fields: `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`, `observation_context`, `methods` (21 names), `capabilities` (14 keys), optional `context_menu_owner`, optional `service_identity`.
+Reply fields: `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`, `observation_context`, `methods` (20 names by default / 21 with the `debug-tap` feature; release list omits `debug_tap`), `capabilities` (14 keys), optional `context_menu_owner`, optional `service_identity` (lowercase hex SHA-256 of the running executable).
 
 Capability keys, all observed and all frozen (`docs/source-inventory.md:73`): `state_diff`, `attachments`, `moves_real_pointer` (always false), `observation_contexts`, `snapshot_binding`, `foreground_fallback_supported`, `supports_cancellation`, `requires_approval_token`, `supports_audio_recording` (always false), `supports_window_objects`, `supports_app_policy` (always false), `supports_plain_text_paste`, `supports_rich_paste`, `context_menu_handoff`.
 

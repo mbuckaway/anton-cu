@@ -119,3 +119,70 @@ fn test_ax_scaling_bounds_match_the_depth_and_payload_fixtures()
     assert!(!bounds.bytes_allowed(2_097_153));
     Ok(())
 }
+
+#[test]
+fn ax28_scaling_4000_boundary_truncates_once_and_renders_reason()
+-> Result<(), Box<dyn std::error::Error>> {
+    use cu_core::observation::bounds::MAX_NODES;
+    use cu_core::observation::render::{RenderOptions, render_app_state};
+    use cu_core::observation::snapshot::AxSnapshot;
+    use cu_core::observation::truncation::{TruncationReason, TruncationReasons};
+
+    let fixture = ax_fixture("scaling-4000.json")?;
+    let observed = &fixture["observed"];
+    let max_nodes = observed["max_nodes"]
+        .as_u64()
+        .ok_or_else(|| io::Error::other("max_nodes"))?;
+    let node_count = observed["node_count"]
+        .as_u64()
+        .ok_or_else(|| io::Error::other("node_count"))?;
+    let fixture_reasons: Vec<String> = observed["truncation_reasons"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("truncation_reasons"))?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    let expected_line = observed["expected_truncated_line"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("expected_truncated_line"))?;
+    let expected_lines = observed["expected_node_line_count"]
+        .as_u64()
+        .ok_or_else(|| io::Error::other("expected_node_line_count"))?;
+    let bounds = CaptureBounds::default();
+
+    let mut reasons = TruncationReasons::new();
+    let inserted = reasons.insert(TruncationReason::NodeCap);
+    let nodes: Vec<cu_core::observation::snapshot::AxNode> = (0..node_count)
+        .map(|index| cu_core::observation::snapshot::AxNode {
+            index: i64::try_from(index + 1).unwrap_or(i64::MAX),
+            depth: 0,
+            description: format!("node {index}"),
+        })
+        .collect();
+    let snapshot = AxSnapshot {
+        pid: 42,
+        app: "com.example.scaling".to_owned(),
+        node_count: nodes.len(),
+        nodes,
+        truncation_reasons: reasons.clone(),
+        ..AxSnapshot::default()
+    };
+
+    let rendered = render_app_state(&snapshot, RenderOptions::default());
+
+    assert_eq!(fixture["synthetic"], Value::Bool(true));
+    assert_eq!(max_nodes, 4_000);
+    assert_eq!(node_count, 4_000);
+    assert_eq!(max_nodes as usize, MAX_NODES);
+    assert_eq!(expected_lines, 4_000);
+    assert_eq!(snapshot.nodes.len(), 4_000);
+    assert!(inserted);
+    assert_eq!(reasons.len(), 1);
+    assert_eq!(reasons.labels(), fixture_reasons);
+    assert!(bounds.node_allowed(MAX_NODES - 1));
+    assert!(!bounds.node_allowed(MAX_NODES));
+    assert!(rendered.contains(expected_line));
+    assert!(!rendered.contains("- truncated: false"));
+    Ok(())
+}

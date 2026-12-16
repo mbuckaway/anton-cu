@@ -124,8 +124,8 @@ jobs:
           if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
             echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
           fi
-          [ -n "$(find apps/AntonCU -name '*.swift' -print -quit)" ]
-          test "$(find apps/AntonCU -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+          [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
+          test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
 
   docs:
     name: Docs gate

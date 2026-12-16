@@ -21,10 +21,10 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 
 | Prefix | Owner document |
 |---|---|
-| `RD-1`..`RD-22` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
+| `RD-1`..`RD-23` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
 | `R-01`..`R-121` | `docs/REQUIREMENTS.md` |
 | `RFR-1`..`RFR-13` | `docs/PARITY.md` |
-| `U-01`..`U-50` (+`U-50A`..`U-50F`), `D-01`..`D-22`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
+| `U-01`..`U-50` (+`U-50A`..`U-50F`), `D-01`..`D-23`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
 | `RE1`..`RE11`, `RT01`..`RT121`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
 | `Q1`..`Q15` | `docs/DESIGN.md` |
 | `O-1`..`O-15`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |

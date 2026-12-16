@@ -1,12 +1,29 @@
 {
   "kind": "static",
-  "captured": "2026-12-13",
-  "source": "0.7.6 decompilation retained as historical evidence; not re-derived from 0.7.10",
+  "captured": "2026-12-16",
+  "source": "0.7.10 disassembly of RuntimeResponseEncoding.prepare(_:limit:) specialization at 0x1002e7618 and its literals in the pinned 0.7.10 binary",
   "observed": {
+    "function": "RuntimeResponseEncoding.prepare(_:limit:)",
+    "address": "0x1002e7618",
+    "address_0_7_6": "0x1002c2fd8",
+    "limit_bytes": 8388608,
+    "limit_evidence": "caller RuntimeSocketConnection.send at 0x1002f7040 passes w1=0x800000",
     "error_code": "response_too_large",
-    "error_bytes": 229,
+    "error_code_bytes": 18,
+    "error_code_address": "0x100612350",
+    "error_bytes": 300,
+    "error_bytes_0_7_6": 229,
     "error_prefix": "runtime response exceeds",
-    "note_reference": "docs/re/notes/uds-send.md:205-218,245"
+    "error_text": "runtime response exceeds the frame limit; no result payload was delivered. The tool may already have executed. Re-observe read-only with mode:'ax', offset:0 for get_app_state, or use a smaller rect/ax_filter; request mode:'image' separately if a screenshot is needed. Do not blindly repeat an action.",
+    "error_text_sha256": "3188d06c520c3a5152217c518483dec7ce2d00e70aa0cebbf26edb9de4e4bafd",
+    "error_text_address": "0x100612370",
+    "merged_id_keys": [
+      "id",
+      "request_id",
+      "session_id"
+    ],
+    "note_reference": "docs/re/notes/uds-send.md:205-218,245 (historical 0.7.6 notes; 0.7.10 error text is 300 bytes, not 229)"
   },
-  "asserts": "the over-limit fallback error text is 229 bytes and starts with the recorded prefix"
+  "0_7_10_verified": true,
+  "asserts": "the over-limit fallback error text is 300 bytes and starts with the recorded prefix; error_code is response_too_large (18 bytes); verified in the 0.7.10 binary"
 }

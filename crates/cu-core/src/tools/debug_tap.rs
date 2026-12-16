@@ -34,6 +34,15 @@ impl Default for Args {
     }
 }
 
+/// Return whether `debug_tap` is available in this build.
+///
+/// RD-19/D-22: the `debug-tap` Cargo feature is the only gate. It is off by
+/// default, and no environment variable enables the tool.
+#[must_use]
+pub const fn available() -> bool {
+    cfg!(feature = "debug-tap")
+}
+
 /// Return the `debug_tap` input schema without description prose.
 #[must_use]
 pub fn schema() -> Value {
@@ -46,3 +55,6 @@ pub fn schema() -> Value {
         "type": "object"
     })
 }
+
+#[cfg(test)]
+mod tests;

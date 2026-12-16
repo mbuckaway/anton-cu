@@ -5,20 +5,26 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-15
+Updated: 2026-12-16
 
 ## Phase
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
 shell (`apps/AntonCU`). Architecture recovery and function-level decompilation are complete; the
 0.7.10 recording-privacy, observation-state and `debug_tap` evidence was captured on 2026-12-14 and
 feeds that build. RE1 and RE2 are merged on `main`; RE2 — Observation plane is **DONE** (merged via
-PR #15, squash; branch `topic/re2-observation-plane` deleted; all 13 tasks landed). Next epic: RE3 —
-Screenshots and attachments (Not started). The 2026-12-15 documentation roll-in records the adopted
-golden host (`RD-20`) and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
+PR #15, squash; branch `topic/re2-observation-plane` deleted; all 13 tasks landed). **Remediation in
+progress on `topic/re1-re2-remediation` (not merged; PR not opened):** the 2026-12-16 supermoon
+audit (39 items) remediation phases 1–4 are done on the working branch — 916 tests in the default
+nextest profile, 31 fixtures verified, RD-23/D-23 and RT11A added, CI-1 Swift line-budget fix
+applied. Next epic: RE3 — Screenshots and attachments (Not started). The 2026-12-15 documentation
+roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission decisions (`RD-21`,
+`RD-22`).
 
 ## Delivery
 - Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
   merged via PR #14).
+- Current remediation: `topic/re1-re2-remediation` (in progress; not committed, opened as a PR, or
+  merged by this docs/CI task).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -170,6 +176,24 @@ golden host (`RD-20`) and the macOS 27.3 permission decisions (`RD-21`, `RD-22`)
       real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job.
 - [x] PR #15 opened with `Gate success` green on the PR head; squash-merged; branch
       `topic/re2-observation-plane` deleted.
+
+## Done — remediation on `topic/re1-re2-remediation` (2026-12-16)
+- [x] 2026-12-16 supermoon audit (39 items); remediation phases 1–4 are done on the working branch
+      (not merged; PR not opened).
+- [x] **RD-23 / D-23 typed render errors:** `RenderError::NegativeOffset`/`NegativeLimit` replace
+      the source Swift trap; `ax09`/`ax16` are `fixed`; fixture `ax/render-node-page.json` carries
+      `target_divergence` and its manifest hash was refreshed; RE2 sheet/prompt and spike 17 updated.
+- [x] **RT11A shared response cap and envelope hydration:** `prepare` and `ResultEnvelope`
+      hydration landed; `uds06` is `match`, U-02 retired; parity counts 120 match / 25 fixed /
+      32 unverified; `docs/spikes/14-uds-probe.md` and `00-README.md` updated.
+- [x] **CI-1 Swift line-budget fix:** all scans exclude `*/.build/*` (CI step 9, §9 local gate,
+      runbook, every epic sheet/prompt, `UI-DATA-MAP.md`); local scan is 2,415 lines. A local-only
+      PARITY selector check is documented in `docs/CI-AND-RELEASE.md` §9 and runbook §3.
+- [x] Phase 4 observation-plane PARITY rationale/evidence updated (page lease wiring,
+      `ax_filter`/`view`, withheld warning, failure/image empty-value keys, `ax/scaling-4000.json`,
+      `ax19` window sub-case, service-boundary test); 31 fixtures verified and 916 tests listed.
+- [x] Verification: `scripts/check-docs.sh` 0, `scripts/fixtures-verify.sh` 0 (31 fixtures),
+      `scripts/fixtures-verify-selftest.sh` 0, `node scripts/gen-ui-registry.mjs --check` 0.
 
 ## Open items
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures

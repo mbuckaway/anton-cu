@@ -371,6 +371,34 @@ fn test_system_state_observer_invalidate_is_idempotent() {
 }
 
 #[test]
+fn test_system_state_registry_existing_returns_owned_outcome_or_none()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let observer = Arc::new(SharedSystemStateObserver::new(snapshot(None, 0)));
+    let starts = Cell::new(0);
+    let factory = factory_for(observer, &starts);
+    let apps = MockProcessAndWindows::new();
+    let mut registry = Registry::new();
+    let first_owner = owner("ctx-1", "conn-1");
+    let second_owner = owner("ctx-2", "conn-2");
+
+    let first = subscribe(
+        &mut registry,
+        &first_owner,
+        &SubscribeArgs::default(),
+        &apps,
+        &factory,
+    )?;
+    let existing = registry.existing(&first_owner, &SystemStateTarget::Frontmost);
+    let foreign = registry.existing(&second_owner, &SystemStateTarget::Frontmost);
+    let other_target = registry.existing(&first_owner, &SystemStateTarget::App { pid: 7 });
+
+    assert_eq!(existing, Some(first.clone()));
+    assert_eq!(foreign, None);
+    assert_eq!(other_target, None);
+    Ok(())
+}
+
+#[test]
 fn test_system_state_subscribe_is_idempotent_and_shares_the_observer()
 -> std::result::Result<(), Box<dyn std::error::Error>> {
     let observer = Arc::new(SharedSystemStateObserver::new(snapshot(

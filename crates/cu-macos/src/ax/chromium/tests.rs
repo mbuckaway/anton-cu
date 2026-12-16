@@ -6,10 +6,18 @@ use std::cell::RefCell;
 
 use cu_core::observation::snapshot::AxSnapshot;
 use cu_core::platform::{
-    AppClassification, CaptureRequest, NodeAttrs, NodeRef, ObservationProvider, PlatformError,
+    AppClassification, AppLabel, CaptureRequest, NodeAttrs, NodeRef, ObservationProvider,
+    PlatformError,
 };
 
-use super::ChromiumObservation;
+use super::{ChromiumObservation, classify_app_label};
+
+fn label(bundle_id: Option<&str>, name: Option<&str>) -> AppLabel {
+    AppLabel {
+        bundle_id: bundle_id.map(str::to_owned),
+        name: name.map(str::to_owned),
+    }
+}
 
 fn chromium_all() -> AppClassification {
     AppClassification {
@@ -159,4 +167,100 @@ fn test_chromium_observation_debug_omits_callbacks() {
     let rendered = format!("{provider:?}");
 
     assert_eq!(rendered, "ChromiumObservation { .. }");
+}
+
+#[test]
+fn test_chromium_classify_absent_label_is_all_false() {
+    assert_eq!(classify_app_label(None), AppClassification::default());
+}
+
+#[test]
+fn test_chromium_classify_electron_bundle_sets_electron_and_input_surface() {
+    let result = classify_app_label(Some(&label(Some("com.github.Electron"), Some("Ada"))));
+
+    assert_eq!(
+        result,
+        AppClassification {
+            is_electron: true,
+            has_cef: false,
+            has_chromium_input_surface: true,
+        }
+    );
+}
+
+#[test]
+fn test_chromium_classify_known_electron_bundle_sets_electron() {
+    let result = classify_app_label(Some(&label(Some("com.microsoft.VSCode"), None)));
+
+    assert_eq!(
+        result,
+        AppClassification {
+            is_electron: true,
+            has_cef: false,
+            has_chromium_input_surface: true,
+        }
+    );
+}
+
+#[test]
+fn test_chromium_classify_cef_bundle_sets_cef_and_input_surface() {
+    let result = classify_app_label(Some(&label(Some("com.example.cef.App"), None)));
+
+    assert_eq!(
+        result,
+        AppClassification {
+            is_electron: false,
+            has_cef: true,
+            has_chromium_input_surface: true,
+        }
+    );
+}
+
+#[test]
+fn test_chromium_classify_cef_display_name_sets_cef() {
+    let result = classify_app_label(Some(&label(None, Some("Ada CEF Shell"))));
+
+    assert_eq!(
+        result,
+        AppClassification {
+            is_electron: false,
+            has_cef: true,
+            has_chromium_input_surface: true,
+        }
+    );
+}
+
+#[test]
+fn test_chromium_classify_browser_bundle_sets_chromium_input_surface_only() {
+    let result = classify_app_label(Some(&label(Some("com.google.Chrome"), Some("Chrome"))));
+
+    assert_eq!(
+        result,
+        AppClassification {
+            is_electron: false,
+            has_cef: false,
+            has_chromium_input_surface: true,
+        }
+    );
+}
+
+#[test]
+fn test_chromium_classify_browser_display_name_sets_chromium_input_surface() {
+    let result = classify_app_label(Some(&label(None, Some("Microsoft Edge"))));
+
+    assert_eq!(
+        result,
+        AppClassification {
+            is_electron: false,
+            has_cef: false,
+            has_chromium_input_surface: true,
+        }
+    );
+}
+
+#[test]
+fn test_chromium_classify_plain_app_is_all_false() {
+    let result = classify_app_label(Some(&label(Some("com.apple.Safari"), Some("Safari"))));
+
+    assert_eq!(result, AppClassification::default());
 }

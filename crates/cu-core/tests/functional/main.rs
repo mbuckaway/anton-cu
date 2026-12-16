@@ -5,6 +5,7 @@
 mod ax;
 mod res;
 mod schema;
+mod uds;
 
 use std::cell::Cell;
 use std::io::{Read, Write};

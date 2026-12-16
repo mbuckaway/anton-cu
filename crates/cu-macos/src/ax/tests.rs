@@ -229,16 +229,19 @@ fn test_ax_budget_accept_overflow_adds_byte_cap() {
 }
 
 #[test]
-fn test_ax_budget_accept_standard_mode_ignores_byte_cap() {
+fn test_ax_budget_accept_standard_mode_enforces_byte_cap_and_skips_deadline() {
     let clock = fixed_clock(Duration::ZERO, 1);
     let cancelled = || false;
     let mut budget = TraversalBudget::new(&clock, TraversalMode::Standard, &cancelled);
-    budget.text_bytes = usize::MAX;
+    budget.deadline = Duration::ZERO;
     let mut reasons = TruncationReasons::new();
 
-    let result = budget.accept(&text_attrs("x"), &mut reasons);
+    let under_cap = budget.accept(&text_attrs("x"), &mut reasons);
+    budget.text_bytes = bounds::MAX_ATTR_BYTES;
+    let over_cap = budget.accept(&text_attrs("x"), &mut reasons);
 
-    assert_eq!((result, reasons.len()), (true, 0));
+    assert_eq!((under_cap, over_cap), (true, false));
+    assert_eq!(reasons.labels(), vec!["byte_cap"]);
 }
 
 #[test]

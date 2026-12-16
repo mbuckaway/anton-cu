@@ -4,13 +4,25 @@
 
 use std::time::Duration;
 
-use crate::platform::{PlatformError, ProcessAndWindows};
+use crate::platform::{AppEntry, PlatformError, ProcessAndWindows};
 
 /// The bounded wait for a launched app to report its pid.
 pub const LAUNCH_WAIT_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The refusal when an app selector resolves to no running app.
 pub const ERROR_NO_TARGET_APP: &str = "no target app";
+
+/// Find the running app matching `app` by exact bundle id first, then name.
+pub(crate) fn find_running_entry<'a>(entries: &'a [AppEntry], app: &str) -> Option<&'a AppEntry> {
+    entries
+        .iter()
+        .find(|entry| entry.pid > 0 && entry.bundle_id == app)
+        .or_else(|| {
+            entries
+                .iter()
+                .find(|entry| entry.pid > 0 && entry.name == app)
+        })
+}
 
 /// Resolve an optional explicit pid or app selector to a process id.
 ///
@@ -42,16 +54,7 @@ where
         return Ok(apps.frontmost_pid());
     }
     let entries = apps.list_apps(true)?;
-    let bundle_match = entries
-        .iter()
-        .find(|entry| entry.pid > 0 && entry.bundle_id == app);
-    if let Some(entry) = bundle_match {
-        return Ok(Some(entry.pid));
-    }
-    let name_match = entries
-        .iter()
-        .find(|entry| entry.pid > 0 && entry.name == app);
-    if let Some(entry) = name_match {
+    if let Some(entry) = find_running_entry(&entries, app) {
         return Ok(Some(entry.pid));
     }
     if !allow_launch {

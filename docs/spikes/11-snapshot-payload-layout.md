@@ -21,19 +21,24 @@ Fixture: `fixtures/kimicu-0.7.10/ax/snapshot-payload-layout.json` (manifest row 
 
 ## Observed values
 
-- `nodes_offset`: **0x50** — the 0.7.10 `nodes.getter@0x10005a860` loads `[x20, #0x50]` and
-  `nodes.modify@0x10005a890` adds `#0x50`.
-- `page_lease_offset`: **0xa0** — a distinct field of the observation state object
-  (`docs/re/notes/snapshot-entry.md:94,154`), not `AxSnapshot.nodes`.
-- `node_attrs_size`: 0xa0 bytes (a size, not an offset — the two numbers must not be conflated).
-- `action_target_offset`: 0x10; refcounted fields at `0x10, 0x20, 0x48, 0x50, 0x58, 0x70`.
-- `Entry` remains 0x98.
+| Disputed item | Resolved value | Evidence |
+|---|---|---|
+| `AxSnapshot` size | **0x78** bytes | 11-field struct; field 0 of `Entry` copies `arg1+0x00 … arg1+0x78` (`docs/re/notes/snapshot-entry.md:177`) |
+| `AxSnapshot.nodes` | **+0x50** | `nodes.getter@0x10005a860` loads `[x20, #0x50]`; `nodes.modify@0x10005a890` adds `#0x50` |
+| `Entry` | **0x98** bytes | `ObservedSnapshotStore.Entry` metadata accessor `0x10028afb4` (`VWOc` `0x10028b7e4`; `docs/re/notes/snapshot-entry.md:169-184`) |
+| Page lease | **+0xa0** on the observation state object | `ObservedSnapshotStore` layout `+0xa0..+0xef` (`deinit@0x10028a73c`; `docs/re/notes/snapshot-entry.md:154`) |
+| Action target | **+0x10** on the observation state object | `ObservedSnapshotStore` current action target (`entry(pid:)@0x100289bf0` leaves it untouched; `docs/re/notes/snapshot-entry.md:94,154`) |
+| `NodeAttrs` size | **0xa0** bytes | `AXTree.NodeAttrsVSgWOi0_@0x10003d1e8` zero-fills the 0xa0 bytes plus the tag byte (`docs/re/notes/ax-build-nodes.md:139,219`) |
+| Refcounted fields | `0x10, 0x20, 0x48, 0x50, 0x58, 0x70` | `Entry.Vwxx` within field 0 (`docs/re/notes/snapshot-entry.md:182`) |
+
+`NodeAttrs` 0xa0 is a size, not an offset — the two numbers must not be conflated.
 
 ## Decision
 
-The target adopts `nodes` at **+0x50** and the page lease at **+0xa0** on the state object. `B-7` is
-resolved by this fixture together with `docs/spikes/10-ax-depth.md`. `U-22` cites this fixture;
-`ax12` is `match` (fixture confirms `nodes` at +0x50), and the RE2 `RT28` gate test
+The target adopts `AxSnapshot` as **0x78** bytes with `nodes` at **+0x50**, `Entry` as **0x98**
+bytes, and the page lease at **+0xa0** and action target at **+0x10** on the observation state
+object. `B-7` is resolved by this fixture together with `docs/spikes/10-ax-depth.md`. `U-22` cites
+this fixture; `ax12` is `match` (fixture confirms `nodes` at +0x50), and the RE2 `RT28` gate test
 `ax::ax12_snapshot_payload_layout` landed in the default gate.
 
 ## What depends on it

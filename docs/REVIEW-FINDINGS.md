@@ -362,3 +362,52 @@ fixture or registry file changed.
 **94%.** The decisions are grounded in the recorded spike and review files. Every review finding
 was checked against the repo and resolved or recorded. Residual risk is line drift in the edited
 epic prompts and the unverified override-pane deep link (`Q15`).
+
+## Round — 2026-12-16 supermoon audit remediation (phases 1–4, `topic/re1-re2-remediation`)
+
+A 2026-12-16 supermoon audit recorded 39 items; remediation phases 1–4 are done on
+`topic/re1-re2-remediation`. The branch is not merged and no PR is claimed. This round finishes the
+remediation docs and CI configuration without touching `crates/` or Cargo files.
+
+### Added and changed
+
+- **RD-23 / D-23 — typed render errors.** `ARCHITECTURE.md` §1.1 adds RD-23 after RD-22 (negative
+  `offset`/`limit` return `RenderError::NegativeOffset`/`RenderError::NegativeLimit` instead of the
+  source Swift trap; aligns with the no-panic and RE3 typed-trap policies) and updates the range note
+  to RD-20..RD-23 with the CI-1 gate note. `PARITY.md` adds D-23, marks `ax09_render_node_page` and
+  `ax16_page_limit_validation` `fixed`, and records the source trap vs target typed error.
+  `fixtures/kimicu-0.7.10/ax/render-node-page.json` gains `target_divergence` and its manifest hash
+  is refreshed (`2b624aa3…4207`). The RE2 sheet/prompt RT20/RT22 and `docs/spikes/17-observation-plane.md`
+  match; the namespace table is `RD-1..RD-23`, `D-01..D-23`.
+- **RT11A — shared response cap and envelope hydration.** `PROJECTPLAN.md` §4 adds RT11A after RT11
+  (`prepare`, 8 MiB fallback, `image_b64`/`screenshots` hydration with five keys plus `sha256`,
+  per-window ids, `window_id` fallback 0, dedupe). `PARITY.md` `uds06` flips `unverified` → `match`
+  (U-02 retired) and `uds07` records `ResultEnvelope::from_value` hydration; the gate summary is
+  120 `match` · 25 `fixed` · 32 `unverified`; `docs/spikes/14-uds-probe.md` and `docs/spikes/00-README.md`
+  record U-02 resolved.
+- **Phase 4 observation-plane evidence.** `PARITY.md` rows `ax14`–`ax19`, `sch05`, `sch06` and
+  `res05` gain rationale/evidence for page-lease wiring, `ax_filter`/`view`, the withheld warning,
+  failure/image empty-value keys, `ax/scaling-4000.json` (31 fixtures), the `ax19` window sub-case
+  and the service-boundary test; row statuses stay unchanged (`res05` remains `unverified` for U-16).
+- **CI-1 — Swift line-budget fix and selector check.** All `find apps/AntonCU -name '*.swift'` gate
+  copies now exclude `*/.build/*` (`.github/workflows/ci.yml` step 9, `CI-AND-RELEASE.md` §4.1/§9,
+  runbook §3, every epic sheet/prompt, `UI-DATA-MAP.md`); `CI-AND-RELEASE.md` O-10 and `ARCHITECTURE.md`
+  §1.1 record the fix. `CI-AND-RELEASE.md` §9 and the local-development runbook document the
+  local-only PARITY selector check against `cargo nextest list --locked` (landed rows only;
+  future-epic rows remain obligations).
+- **Docs roll-in.** `DESIGN.md` §3.2/§3.4 records the single `cu-macos::ffi` module and the live
+  AX/window/permission implementation; `PROJECTPLAN.md`, `STATUS.md`, `TODO.md`, `docs/spikes/16-fixture-verifier.md`,
+  `docs/spikes/17-observation-plane.md` and the RE2 sheet use 31 fixtures and 916 tests; no PR merge
+  is claimed.
+
+### Verification
+
+- `bash scripts/check-docs.sh` → 0 (`links OK (74 files, 276 relative links)`, UI registry OK,
+  naming OK, UI doc references OK (10 docs), `ids OK (174 cited ids defined once and cited)`).
+- `bash scripts/fixtures-verify.sh` → 0 (`fixtures-verify: OK (31 fixtures, runtime 0.7.10, pin
+  bc3567cf1f4e6be44d87fa15e3e1638010de77b9)`).
+- `bash scripts/fixtures-verify-selftest.sh` → 0 (`OK (tampered and empty cases rejected)`).
+- `node scripts/gen-ui-registry.mjs --check` → 0 (9 screens, 120 controls).
+- `cargo nextest list --locked` → 916 tests; local selector check → 22 landed selectors, exit 0;
+  local Swift line scan → 2,415 lines; `git diff --check` → 0.
+- No `crates/` or Cargo files were changed by this docs/CI task.
