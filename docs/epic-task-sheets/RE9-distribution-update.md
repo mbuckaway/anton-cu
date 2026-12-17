@@ -7,7 +7,7 @@
 | Milestone | `M9` — Distribution/update (`docs/PROJECTPLAN.md` §7.1) |
 | Size | L (10 tasks: 5 INFRA · 1 TEST · 3 PORT · 1 DOC) |
 | Owner role(s) | `tech-lead-release` (epic owner); `tech-lead-ui` (RT95, SwiftUI update state); `tech-lead-security` (RT93/RT94 verification and fence review); `tech-lead-platform` (RT87 launch-agent plist, RE7 dependency) |
-| Status | **Not started.** Plan-stage obligations only; no task in this epic has a test at this revision (2026-12-11). |
+| Status | **Partially implemented (2026-12-17).** RT87–RT92 (release assembly, inside-out signing, notarized packaging, checksum/minisign, release guard/workflow, round-trip job) are implemented on `topic/release-signing-ci`, with a local signed/notarized rehearsal green and the GitHub signing secrets and identity variables provisioned. The release ships four assets — `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; **PKG is now a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`, public; the combined `.p12` secret already carries both Developer ID Application and Developer ID Installer certificate+key), notarized and stapled, installing `AntonCU.app` to `/Applications`; no distribution `.zip`. RT93–RT96 (update engine, helper, fence/UI, runbook pass) remain Not started. |
 | Topic branch | `topic/re9-distribution-update` |
 | Plan refs | `docs/PROJECTPLAN.md` §2.1, §2.2, §3 Phase 9, §4 RE9 (RT87–RT96), §5.1–§5.6, §5.9, §6, §7.1, §7.3, §7.4; `docs/PARITY.md` §10, §Gate summary, §Divergences, §Exclusions, §Unverified register; `docs/CI-AND-RELEASE.md` §2.1–§5.10, §8, §10, §11; `docs/DESIGN.md` §2.3, §3.2, §6.4, §6.6, §7.1, §8.1, §9.3, Q13, Q15; `docs/ARCHITECTURE.md` §1.1 (`RD-20`), §7.3, §7.5, §7.6, §7.8, §8.1–§8.5, §9.3; `docs/runbooks/release-signing.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §11; `docs/spikes/15-golden-host.md`; `docs/spikes/17-observation-plane.md` |
 
@@ -55,13 +55,16 @@ Releases only. Nothing is pushed to a machine, nothing polls, and nothing instal
 | Update state in the shell | `apps/AntonCU` route `08-settings-updates`, control id `settings-updates.update-state`, test id `update-state` | RT95 |
 | Runbooks and release checklist | `docs/runbooks/release-signing.md`, `local-development.md`, `permissions-and-tcc.md`, `protocol-compatibility.md`, plus the release checklist in `docs/CI-AND-RELEASE.md` §8 | RT96 |
 
-**Non-goals.** No `.pkg`, no Developer ID Installer certificate, no `productsign`, no privileged
-helper, no system or kernel extension (`RD-9`; `CI-AND-RELEASE.md` §6). No Sparkle or any
-third-party updater framework. No background poll, no scheduled check, no unattended upgrade, no
-vendor CDN manifest (`RD-7`, `RD-9`; `PARITY.md` §Exclusions). No unsigned-setup path: the
-`KIMICU_SETUP_ALLOW_UNSIGNED` behaviour is not carried and no `KIMI_CU_*` key is accepted
-(`D-12`). No App Store channel. No Windows/Linux packaging. No key or certificate provisioning
-automation — credentials are owner-provisioned (`SIGN-1`). No change to the 21-tool catalog, the
+**Non-goals.** No privileged helper, no system or kernel extension (`RD-9`; `CI-AND-RELEASE.md`
+§6). No distribution `.zip` (owner decision 2026-12-17). The `.pkg` is a required release asset
+(owner direction 2026-12-17): signed with the Developer ID Installer identity, notarized and
+stapled, installing `AntonCU.app` to `/Applications`, with no scripts or privileged helper. No
+Sparkle or any third-party updater framework. No background poll, no scheduled check, no
+unattended upgrade, no vendor CDN manifest (`RD-7`, `RD-9`; `PARITY.md` §Exclusions). No
+unsigned-setup path: the `KIMICU_SETUP_ALLOW_UNSIGNED` behaviour is not carried and no
+`KIMI_CU_*` key is accepted (`D-12`). No App Store channel. No Windows/Linux packaging. No key
+or certificate provisioning automation — credentials are owner-provisioned (`SIGN-1`), with the
+combined `.p12` supplying both Developer ID certificates. No change to the 21-tool catalog, the
 UDS wire, or the `Gate success` required-context list.
 
 **Addendum.** None — no letter-suffixed task was added to RE9 and no existing id was renumbered.
@@ -97,15 +100,20 @@ check.
 3. The workspace and gate exist and are green: `Cargo.toml` with `[workspace.package] version`,
    `rust-toolchain.toml` pinning stable `1.100.0`, `.github/workflows/ci.yml` with the `Gate success`
    aggregator (`RT09`, `RT10`), and `scripts/check-docs.sh` present.
-4. The release credentials are provisioned by the owner as named CI secrets and one variable
+4. The release credentials are provisioned by the owner as named CI secrets and two variables
    (`docs/CI-AND-RELEASE.md` §2.3; `docs/runbooks/release-signing.md` §1):
    `DEVELOPER_ID_APPLICATION_P12`, `DEVELOPER_ID_APPLICATION_P12_PASSWORD`,
    `APPSTORE_API_KEY_BASE64`, `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`,
-   `MINISIGN_SECRET_KEY`; variable `DEVELOPER_ID_APPLICATION_IDENTITY`. `packaging/minisign.pub`
-   is committed and matches the secret. If they are absent, RT87 and the unsigned parts of the
-   epic proceed, RT88 stops with the `SIGN-1` `BLOCKING:` in §12, and RT91/RT96 can still complete
-   against a recorded `workflow_dispatch` rehearsal; a self-signed identity never satisfies a
-   signing acceptance criterion (`docs/spikes/07-signing-notarization.md`).
+   `MINISIGN_SECRET_KEY`; variables `DEVELOPER_ID_APPLICATION_IDENTITY` and
+   `DEVELOPER_ID_INSTALLER_IDENTITY`. The combined `DEVELOPER_ID_APPLICATION_P12` secret already
+   carries both the Developer ID Application and Developer ID Installer certificate+key; no second
+   `.p12` secret is needed. `packaging/minisign.pub` is committed and matches the secret. If they
+   are absent, RT87 and the unsigned parts of the epic proceed, RT88 stops with the `SIGN-1`
+   `BLOCKING:` in §12, and RT91/RT96 can still complete against a recorded `workflow_dispatch`
+   rehearsal; a self-signed identity never satisfies a signing acceptance criterion
+   (`docs/spikes/07-signing-notarization.md`). PKG is now a required release asset per owner
+   direction 2026-12-17: signed with the Developer ID Installer identity, notarized and stapled,
+   installing `AntonCU.app` to `/Applications`.
 5. The `minisign` pin (`O-5`) is an entry `OPEN:` decision, not a precondition: resolve it to an
    exact version with a checksummed download and record it in `CI-AND-RELEASE.md` §2.2 and
    `docs/runbooks/release-signing.md` §1 in this PR (§12 default (a)). Runner labels are exactly
@@ -113,19 +121,20 @@ check.
    golden host is macOS 27.3 (build 26C60) arm64 with the recorded accepted deviations from the macOS
    14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
    synthetic-app provisioning were not accepted and remain host-preparation/RT06 items), and macOS 14
-   remains the deployment floor. The G2 identity `Developer ID Application:
-   MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only; no key material or
-   secrets recorded) signed the real-AX harness with hardened runtime, and grants follow the
+   remains the deployment floor. The G2 identities `Developer ID Application:
+   MARK BUCKAWAY (XYXZZT45G4)` and `Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)` from
+   `~/traillens-signing` (public path only; no key material or secrets recorded); the Application
+   identity signed the real-AX harness with hardened runtime, and grants follow the
    LaunchServices-launched signed bundle rather than a shell child attributed to its responsible
    parent. The default `macos-15` gate uses the platform seam, `test-platform` fake and committed
    fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
    `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX
    conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job;
    `tcc-integration` is a planned self-hosted lane on `anton-tcc-arm64`, release-blocking and never
-   a merge gate. That host identity
-   does not provision the CI secrets or notarization credentials: `SIGN-1` remains `BLOCKING` until
-   the owner provisions all six CI secrets and the identity variable, and no notarization credential
-   is claimed to exist (`docs/spikes/07-signing-notarization.md`; `CI-AND-RELEASE.md` §2.3, §11).
+   a merge gate. The host identities do not provision the CI secrets or notarization credentials;
+   `SIGN-1` is resolved 2026-12-17 for the six CI secrets and both identity variables, with the
+   combined `.p12` carrying both Developer ID certificates (`docs/spikes/07-signing-notarization.md`;
+   `CI-AND-RELEASE.md` §2.3, §11).
 6. `.github/workflows/release.yml` exists or is created by RT91 — see the `release.yml` existence
    question in §12; the resolution is recorded in the PR body.
 
@@ -196,10 +205,12 @@ exactly `RFR-12`.
   the bundle last; then `codesign --verify --deep --strict --verbose=2 dist/AntonCU.app`
   (`CI-AND-RELEASE.md` §5.3). `packaging/AntonCU.entitlements` is empty: Accessibility, Screen
   Recording and Input Monitoring are TCC grants, not entitlements. `--deep` is verification only.
-  Add `packaging/check-signing.sh`, which fails before any build when the identity variable is
+  Add `packaging/check-signing.sh`, which fails before any build when either identity variable is
   empty, `security find-identity -v -p codesigning` does not list a **Developer ID Application**
-  identity, the `.p8`/minisign key path is unreadable, or `minisign`/`xcrun notarytool` is absent,
-  and prints which item is missing — never a value (§5.10).
+  identity, `security find-identity -v -p basic` does not list a **Developer ID Installer** identity,
+  the `.p8`/minisign key path is unreadable, or `minisign`/`xcrun notarytool`/`xcrun productbuild`
+  is absent, and prints which item is missing — never a value (§5.10). The combined `.p12` carries
+  both certificates.
 - **Dev-steps.**
   - **Red:** commit the negative case first — copy the assembled bundle, replace one nested Mach-O
     with an unsigned copy, and assert `codesign --verify --deep --strict` exits non-zero; on the
@@ -225,21 +236,28 @@ exactly `RFR-12`.
   **stapled** app plus an `Applications` symlink, `hdiutil create -ov -format UDZO`, sign the image
   with `--timestamp` (no `--options runtime`), notarize it, staple it, `hdiutil verify`, `codesign
   --verify`, `stapler validate`, `spctl --assess --type open --context
-  context:primary-signature` (§5.5). Build the distribution zip from the **stapled** app after
-  stapling (§5.6). No `.pkg`, no scripts inside the image.
+  context:primary-signature` (§5.5). **PKG is now a required release asset per owner direction
+  2026-12-17**: build it from the same stapled app with `productbuild --component dist/AntonCU.app
+  /Applications --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp
+  "dist/anton-cu-$VERSION-arm64.pkg"`, notarize and staple it, then verify `pkgutil
+  --check-signature` (Developer ID Installer), `spctl --assess --type install` and `stapler
+  validate` (§5.5.1). It installs `AntonCU.app` to `/Applications` and carries no scripts or
+  privileged helper. No distribution `.zip` is shipped (owner decision 2026-12-17); the
+  notarization zip is scratch only.
 - **Dev-steps.**
-  - **Red:** run `--sign` with the staple steps disabled; `xcrun stapler validate` fails for both
-    app and DMG, and the zip-without-ticket case is asserted (a zip made before stapling carries no
-    ticket — record the observed failure).
-  - **Green:** add notarize/staple for the app, then the DMG, then the zip from the stapled app; all
-    §5.9 rows for app and DMG pass.
-  - **Refactor:** one notarize-and-staple helper parameterised by path; the zip step reads the same
-    stapled path the DMG used.
+  - **Red:** run `--sign` with the staple steps disabled; `xcrun stapler validate` fails for the
+    app, DMG and PKG (record the observed failure).
+  - **Green:** add notarize/staple for the app, then for the DMG and the PKG built from the stapled
+    app; all §5.9 rows for app, DMG and PKG pass.
+  - **Refactor:** one notarize-and-staple helper parameterised by path; the DMG and PKG are built
+    from the same stapled app path.
   - **Validate:** §7 gate A and B; §7 C (release path, credentials required).
 - **Acceptance.**
-  - `xcrun stapler validate` passes for both app and DMG.
-  - `spctl --assess` accepts both.
-  - The zip is made after stapling.
+  - `xcrun stapler validate` passes for app, DMG and PKG.
+  - `spctl --assess` accepts the app (`--type execute`), DMG (`--type open`) and PKG (`--type install`).
+  - `pkgutil --check-signature` shows `Developer ID Installer:` for the PKG.
+  - The DMG contains the stapled app; the PKG payload expands to the stapled app installing
+    `AntonCU.app` to `/Applications`.
   - `hdiutil verify` passes.
 - **RFR-trace.** `RFR-12`; requirement `R-102`.
 - **Agent.** `config-writer`.
@@ -247,23 +265,25 @@ exactly `RFR-12`.
 ### RT90 — Checksum publish [INFRA]
 
 - **Build.** `cd dist && shasum -a 256 "anton-cu-$VERSION-arm64.dmg"
-  "anton-cu-$VERSION-arm64.zip" > SHA256SUMS`, then
+  "anton-cu-$VERSION-arm64.pkg" > SHA256SUMS` (two lines), then
   `minisign -Sm SHA256SUMS -s "$MINISIGN_SECRET_KEY_PATH"` (`CI-AND-RELEASE.md` §5.6), and in
-  `release.yml`'s `publish` job upload exactly four assets and assert the set with the
-  `gh release view "$TAG" --json assets | sort | diff` block (§5.7). `MINISIGN_SECRET_KEY` is
-  materialized from base64 with `base64 -D` into a `0600` temp file and deleted in the same job's
-  `if: always()` cleanup (`release-signing.md` §2). No hand-run `gh release upload` in routine
-  operation.
+  `release.yml`'s `publish` job upload exactly four assets (`.dmg`, `.pkg`, `SHA256SUMS`,
+  `SHA256SUMS.minisig`) and assert the set with the `gh release view "$TAG" --json assets | sort |
+  diff` block (§5.7). `MINISIGN_SECRET_KEY` is materialized from base64 with `base64 -D` into a
+  `0600` temp file and deleted in the same job's `if: always()` cleanup (`release-signing.md` §2).
+  No hand-run `gh release upload` in routine operation.
 - **Dev-steps.**
-  - **Red:** commit the asset-set assert before the upload; it fails while `SHA256SUMS.minisig` is
-    absent or the set differs, and a missing/extra asset must red the job.
+  - **Red:** commit the asset-set assert before the upload; it fails while the `.pkg`,
+    `SHA256SUMS.minisig` or any required asset is absent or the set differs, and a missing/extra
+    asset must red the job.
   - **Green:** checksums, minisign, upload with `--clobber`, exact-set diff.
   - **Refactor:** one asset-name list used by `SHA256SUMS`, the upload and the diff.
   - **Validate:** §7 gate A and B; §7 C (release path).
 - **Acceptance.**
-  - `SHA256SUMS` names every published artifact and nothing else.
+  - `SHA256SUMS` names the `.dmg` and `.pkg` (two lines) and nothing else.
   - `SHA256SUMS.minisig` verifies with `packaging/minisign.pub`.
-  - A missing or extra asset fails the job.
+  - A missing or extra asset fails the job (the set is exactly four assets; PKG is required per
+    owner direction 2026-12-17).
   - The secret key exists only as a `0600` temp file in the signing job.
 - **RFR-trace.** `RFR-12`; requirements `R-06`, `R-102`.
 - **Agent.** `config-writer`.
@@ -310,22 +330,29 @@ exactly `RFR-12`.
   `shasum -a 256 -c SHA256SUMS`; the DMG leg (`hdiutil verify`, read-only attach, `codesign
   --verify --deep --strict`, `codesign -dvvv` runtime + authority, `CFBundleShortVersionString`,
   `spctl --assess --type execute`, `stapler validate`, `anton-cu --version`, detach, DMG
-  `stapler validate` + `spctl --assess --type open`); the zip leg (`ditto -x -k`, the same checks
-  including `stapler validate`); Negative 1 (byte-appended artifact fails `shasum`) and Negative 2
-  (modified `SHA256SUMS` fails `minisign`). No local build is accepted as evidence.
+  `stapler validate` + `spctl --assess --type open`); the PKG leg (`pkgutil --check-signature`
+  showing `Developer ID Installer:`, `spctl --assess --type install`, `stapler validate`,
+  `pkgutil --expand-full` payload expansion, bundled app `codesign --verify --deep --strict`,
+  `CFBundleShortVersionString` and `anton-cu --version`); Negative 1 (byte-appended DMG or PKG
+  fails `shasum`) and Negative 2 (modified `SHA256SUMS` fails `minisign`). No local build is
+  accepted as evidence.
 - **Dev-steps.**
   - **Red:** run the job against a release whose assets are unsigned/unstapled (or a rehearsal
-    build); each verify row must red for its own reason, and both negatives must exit non-zero.
-  - **Green:** the DMG and zip legs verify signature, Gatekeeper, stapled ticket,
+    build); each verify row (DMG and PKG) must red for its own reason, and both negatives must
+    exit non-zero.
+  - **Green:** both the DMG leg and the PKG leg verify signature, Gatekeeper, stapled ticket,
     `CFBundleShortVersionString` and `--version`; both negatives fail closed.
-  - **Refactor:** one `check_app` function reused by both legs; one public-key path variable.
+  - **Refactor:** one `check_app` function; one public-key path variable.
   - **Validate:** §7 gate A and B; a green `Round-trip verify` run on a published tag, with the
     output lines recorded in the release issue.
 - **Acceptance.**
   - Signature is checked before digests.
-  - Both legs verify signature, Gatekeeper, stapled ticket, `CFBundleShortVersionString` and
+  - The DMG leg verifies signature, Gatekeeper, stapled ticket, `CFBundleShortVersionString` and
     `--version`.
-  - A byte-appended artifact fails shasum.
+  - The PKG leg verifies `pkgutil --check-signature` (Developer ID Installer), `spctl --assess
+    --type install`, `stapler validate`, and the expanded payload's app signature/version/
+    `anton-cu --version`.
+  - A byte-appended artifact (DMG or PKG) fails shasum.
   - A modified `SHA256SUMS` fails minisign.
 - **RFR-trace.** `RFR-12`; requirement `R-104`.
 - **Agent.** `shell-code-writer`.
@@ -458,10 +485,10 @@ exactly `RFR-12`.
 |---|---|---|---|---|---|---|
 | `RT87` | Release assembly | INFRA | `RFR-12` | (packaging precondition for `up08`) | `scripts/release-macos.sh` (`--assemble-only --version 0.0.0`) + structure/negative asserts | `config-writer` |
 | `RT88` | Sign inside-out | INFRA | `RFR-12` | — | `codesign --verify --deep --strict`, `codesign -dvvv`, unsigned-nested negative | `config-writer` |
-| `RT89` | Notarized packaging | INFRA | `RFR-12` | — | `stapler validate` (app, DMG), `spctl --assess`, `hdiutil verify`, post-staple zip | `config-writer` |
-| `RT90` | Checksum publish | INFRA | `RFR-12` | — | `minisign -Vm`, `shasum -c`, exact four-asset diff | `config-writer` |
+| `RT89` | Notarized packaging | INFRA | `RFR-12` | — | `stapler validate` (app, DMG, PKG), `pkgutil --check-signature` (Developer ID Installer), `spctl --assess` (execute/open/install), `hdiutil verify`, DMG and PKG built from the stapled app, PKG installs `AntonCU.app` to `/Applications` | `config-writer` |
+| `RT90` | Checksum publish | INFRA | `RFR-12` | — | `minisign -Vm`, `shasum -c` over DMG + PKG, exact four-asset diff | `config-writer` |
 | `RT91` | Release guard | INFRA | `RFR-12` | (release gate for `up*`) | Guard assertions; rehearsal run id | `config-writer` |
-| `RT92` | Round-trip proof | TEST | `RFR-12` | — | DMG + zip legs; both negatives fail closed | `shell-code-writer` |
+| `RT92` | Round-trip proof | TEST | `RFR-12` | — | DMG + PKG legs; both negatives fail closed | `shell-code-writer` |
 | `RT93` | Update intake/env/deps | PORT | `RFR-12` | `up01`, `up02`, `up03`, `up04`, `up05`, `up06` | `-P integration`/`-P unit` tests named in `PARITY.md` §10 | `tdd-rust-writer` |
 | `RT94` | Update apply | PORT | `RFR-12` | `up03` (apply half) | Forced-failure rollback test; downgrade refusal | `tdd-rust-writer` |
 | `RT95` | Update fence + UI states | PORT | `RFR-12` | `up07`, `up10` | `up07_update_fenced_by_activity`, `up10_update_ui_states` | `tdd-swift-writer` |
@@ -518,15 +545,17 @@ manifest.json`.
 | 1 | Signature mismatch on the release assets | typed abort before staging; nothing written |
 | 2 | Checksum mismatch | typed abort before staging |
 | 3 | Missing or extra published asset | `publish` red on the asset-set diff |
-| 4 | Byte-appended artifact | `shasum -a 256 -c` fails |
+| 4 | Byte-appended artifact (DMG or PKG) | `shasum -a 256 -c` fails |
 | 5 | Modified `SHA256SUMS` | `minisign -Vm` fails |
 | 6 | Unsigned nested Mach-O | `codesign --verify --deep --strict` fails |
-| 7 | Zip made before stapling | `stapler validate` fails |
+| 7 | App unstapled in the DMG or PKG | `stapler validate` fails |
 | 8 | Forced apply failure | previous bundle + agent restored; typed report; no retry |
 | 9 | Downgrade with unreadable state schema | refusal, no rewrite, no discard |
 | 10 | Live recording / in-flight operation | apply blocked, UI states it |
 | 11 | `KIMI_CU_*` env key present | ignored; only `ANTON_CU_*` read |
 | 12 | Background poll attempted | no timer/schedule exists; `up01` green |
+| 13 | PKG signed with the Developer ID Application identity or unsigned | `pkgutil --check-signature` fails or does not show `Developer ID Installer:` |
+| 14 | PKG unstapled or rejected by Gatekeeper install assess | `stapler validate` / `spctl --assess --type install` fails |
 
 **Coverage, measured and reported.** `cargo llvm-cov --branch` over the workspace with
 `--fail-under-lines 90` and the jq non-zero-count assert; the only
@@ -709,21 +738,35 @@ spctl --assess --type execute --verbose=4 dist/AntonCU.app
 hdiutil verify "dist/anton-cu-$VERSION-arm64.dmg"
 xcrun stapler validate "dist/anton-cu-$VERSION-arm64.dmg"
 spctl --assess --type open --context context:primary-signature -vv "dist/anton-cu-$VERSION-arm64.dmg"
+pkgutil --check-signature "dist/anton-cu-$VERSION-arm64.pkg"
+pkgutil --check-signature "dist/anton-cu-$VERSION-arm64.pkg" | grep -q 'Developer ID Installer:'
+xcrun stapler validate "dist/anton-cu-$VERSION-arm64.pkg"
+spctl --assess --type install -vv "dist/anton-cu-$VERSION-arm64.pkg"
+PKG_CHECK="$(mktemp -d)"
+pkgutil --expand-full "dist/anton-cu-$VERSION-arm64.pkg" "$PKG_CHECK"
+PKG_APP="$(find "$PKG_CHECK" -name AntonCU.app -type d -print -quit)"
+[ -n "$PKG_APP" ]
+codesign --verify --deep --strict --verbose=2 "$PKG_APP"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PKG_APP/Contents/Info.plist")" = "$VERSION" ]
+[ "$("$PKG_APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+rm -rf "$PKG_CHECK"
 (cd dist && shasum -a 256 -c SHA256SUMS)
 minisign -Vm dist/SHA256SUMS -p packaging/minisign.pub
 
 # Published asset set: exactly four, nothing else.
 gh release view "$TAG" --json assets --jq -r '.assets[].name' | sort > "$RUNNER_TEMP/assets.txt"
-printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.zip" "SHA256SUMS" "SHA256SUMS.minisig" \
+printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg" SHA256SUMS SHA256SUMS.minisig \
   | sort | diff -u - "$RUNNER_TEMP/assets.txt"
 
 # Round-trip negatives (fresh download directory; `packaging/minisign.pub` from the workspace).
 RT="${RT:-$RUNNER_TEMP/round-trip}"; mkdir -p "$RT"
 gh release download "$TAG" --dir "$RT"
-mkdir -p "$RT/neg"; cp "$RT/anton-cu-$VERSION-arm64.zip" "$RT/neg/"
-printf 'x' >> "$RT/neg/anton-cu-$VERSION-arm64.zip"
-grep -F " anton-cu-$VERSION-arm64.zip" "$RT/SHA256SUMS" > "$RT/zip.sha256"
-! (cd "$RT/neg" && shasum -a 256 -c "$RT/zip.sha256")
+for a in "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg"; do
+  rm -rf "$RT/neg"; mkdir -p "$RT/neg"; cp "$RT/$a" "$RT/neg/"
+  printf 'x' >> "$RT/neg/$a"
+  grep -F " $a" "$RT/SHA256SUMS" > "$RT/one.sha256"
+  ! (cd "$RT/neg" && shasum -a 256 -c "$RT/one.sha256")
+done
 cp "$RT/SHA256SUMS" "$RT/tampered-SHA256SUMS"; printf '\n' >> "$RT/tampered-SHA256SUMS"
 ! minisign -Vm "$RT/tampered-SHA256SUMS" -p packaging/minisign.pub
 ```
@@ -784,9 +827,10 @@ proceed after RT91's job set is fixed. Two writers never hold the same file.
 ## 10 Deployment steps
 
 **What deploys.** Nothing is pushed to a machine. A "release" publishes four assets to GitHub
-Releases; users install (drag to `/Applications`) and update (user-initiated) themselves
-(`ARCHITECTURE.md` §8.1–§8.3). The only egress in the product is that user-initiated download
-(`RD-7`).
+Releases (`.dmg`, required `.pkg`, `SHA256SUMS` with two lines, `SHA256SUMS.minisig`); users install
+(drag `AntonCU.app` from the DMG to `/Applications`, or run the PKG which installs it to
+`/Applications`) and update (user-initiated) themselves (`ARCHITECTURE.md` §8.1–§8.3). The only
+egress in the product is that user-initiated download (`RD-7`).
 
 **Repo-artifact ordering before the first tag.**
 
@@ -816,10 +860,14 @@ Phase 9 Exit, restated as checkable conditions:
 - [ ] **Release guard:** tag equals the root workspace version, commit is an ancestor of
       `origin/main`, `Gate success` is green on that commit; dispatch cannot mint a new tag
       (`RT91`).
-- [ ] **Round-trip:** minisign is verified before digests; both `.dmg` and `.zip` legs verify
-      signature, Gatekeeper, stapled ticket and `--version`; both negative tests fail closed
+- [ ] **Round-trip:** minisign is verified before digests; the `.dmg` leg verifies signature,
+      Gatekeeper, stapled ticket and `--version`; the `.pkg` leg verifies `pkgutil --check-signature`
+      (Developer ID Installer), `spctl --assess --type install`, `stapler validate`, and the
+      expanded payload's app signature/version/`anton-cu --version`; both negative tests fail closed
       (`RT92`).
-- [ ] **Exactly four assets** are published, and a missing asset fails the job (`RT90`).
+- [ ] **Exactly four assets** are published (`.dmg`, `SHA256SUMS` with two lines, `SHA256SUMS.minisig`,
+      and the required `.pkg` — PKG is now a required release asset per owner direction 2026-12-17),
+      and a missing asset fails the job (`RT90`).
 - [ ] **Updater end-to-end** on the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64;
       accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display
       scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
@@ -846,6 +894,13 @@ Phase 9 Exit, restated as checkable conditions:
 (public path only; no key material recorded); the signed `AntonCU.app` build, the CI signing
 secrets/identity variable and the notarization credentials remain absent
 (`CI-AND-RELEASE.md` §2.3, §11 `SIGN-1`). Every criterion above is an obligation, not a claim.
+
+**Status at 2026-12-17:** RT87–RT92 are implemented on `topic/release-signing-ci` with a local
+signed/notarized rehearsal passed and the six signing secrets and both identity variables
+(`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) provisioned; the combined
+`.p12` carries both Developer ID certificates. **PKG is now a required release asset per owner
+direction 2026-12-17** (four assets: `.dmg`, `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`). RT93–RT96
+remain Not started; the tag-driven CI run remains to be exercised.
 
 ---
 
@@ -899,19 +954,22 @@ evidence in the PR body, and any changed contract updated in the same PR. None i
 
 ### Blocking items
 
-- **`BLOCKING: SIGN-1` — the six signing secrets and the identity variable do not exist.** Exact
-  decision needed: the owner provisions `DEVELOPER_ID_APPLICATION_P12`,
-  `DEVELOPER_ID_APPLICATION_P12_PASSWORD`, `APPSTORE_API_KEY_BASE64`, `APPSTORE_API_KEY_ID`,
-  `APPSTORE_API_ISSUER_ID`, `MINISIGN_SECRET_KEY`, and the `DEVELOPER_ID_APPLICATION_IDENTITY`
-  variable, per `docs/runbooks/release-signing.md` §1. Evidence: `CI-AND-RELEASE.md` §2.3/§11
-  `SIGN-1`; `docs/spikes/07-signing-notarization.md` (mechanism PASS, credentials absent;
-  `security find-identity -v -p codesigning` → 0). Effect: RT87 and all unsigned work proceed;
-  RT88's `codesign -dvvv` acceptance, RT89, RT90 and RT92 stop at the last completed task, branch
-  green; RT91 and RT96 can complete against a rehearsal and the docs. A self-signed identity is
-  never a substitute. `RD-20` records the golden host's G2 Developer ID Application identity (public
-  path only, no secrets) and does not provision the CI secrets or notarization credentials; the
-  notarization credentials (`APPSTORE_API_KEY_BASE64`, `APPSTORE_API_KEY_ID`,
-  `APPSTORE_API_ISSUER_ID`) are absent until the owner provisions them.
+- **`SIGN-1` — resolved 2026-12-17; extended for the required PKG asset.** The six signing secrets
+  and both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`,
+  `DEVELOPER_ID_INSTALLER_IDENTITY`) are provisioned per `docs/runbooks/release-signing.md` §1
+  (`DEVELOPER_ID_APPLICATION_P12`, `DEVELOPER_ID_APPLICATION_P12_PASSWORD`,
+  `APPSTORE_API_KEY_BASE64`, `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`,
+  `MINISIGN_SECRET_KEY`; `DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`).
+  The combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both the Developer ID
+  Application and Developer ID Installer certificate+key. **PKG is now a required release asset per
+  owner direction 2026-12-17**, signed with the Developer ID Installer identity, notarized and
+  stapled, installing `AntonCU.app` to `/Applications`. Evidence: `CI-AND-RELEASE.md` §2.3/§11
+  `SIGN-1`; a local signed/notarized/stapled rehearsal passed 2026-12-17; the tag-driven CI path
+  remains to be exercised. A self-signed identity is never a substitute. If credentials were absent
+  on another host, RT87 and unsigned work proceed; RT88's `codesign -dvvv` acceptance, RT89, RT90
+  and RT92 stop at the last completed task, branch green; RT91 and RT96 can complete against a
+  rehearsal. `RD-20` records the golden host's G2 Developer ID Application and Developer ID Installer
+  identities (public path only, no secrets).
 - **`BLOCKING: U-48 fixture absent` — `up04` cannot be proven.** Exact decision needed: RT04 must
   produce `fixtures/kimicu-0.7.10/update/state-schemas.json` (update state files + recovery-journal
   schema), hashed in `fixtures/kimicu-0.7.10/manifest.json`, with `scripts/fixtures-verify.sh` green.
@@ -927,4 +985,4 @@ evidence in the PR body, and any changed contract updated in the same PR. None i
 | `PR-13` — the gate goes green with nothing run | `Release success` is terminal and red on a skipped `publish`/`round-trip`; the guard refuses a red commit; no release job is a required context; the local gate and count asserts are unchanged. |
 | `PR-2` — a self-asserting test passes as evidence | RT92 verifies **published** assets only; fixtures are hashed and source-anchored; a locally built bundle is never round-trip evidence. |
 | A credential leaks through a command line or log | `base64 -D` to `0600`, never echo, no `set -x`, cleanup in `if: always()`; the two `security` passphrases are the only documented argv exception (`release-signing.md` §2). |
-| A `.pkg`/updater framework/bridge creeps in | `RD-9`/`RD-7` exclusions restated in §1; `cargo deny` + `cargo machete`; `up06_no_sparkle`; the assembly assert on the unsigned override. |
+| A privileged helper, distribution `.zip`, updater framework or bridge creeps in | `RD-9`/`RD-7` exclusions restated in §1; the required `.pkg` carries no scripts or privileged helper; `cargo deny` + `cargo machete`; `up06_no_sparkle`; the assembly assert on the unsigned override. |

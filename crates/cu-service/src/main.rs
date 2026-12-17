@@ -21,10 +21,15 @@ mod server;
 mod tests;
 
 fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut stdout = std::io::stdout();
     let mut stderr = std::io::stderr();
-    let result = home_from(std::env::var("HOME").ok()).and_then(|home| {
-        cli::run(std::env::args().skip(1), || serve(&home, &mut stderr)).map_err(StartupError::Run)
-    });
+    let result = start(
+        args,
+        std::env::var("HOME").ok(),
+        &mut stdout,
+        |home, args| cli::run(args, || serve(&home, &mut stderr)),
+    );
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -34,6 +39,29 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Run the command line against an explicit environment and output stream.
+///
+/// `--version` writes the package version to `stdout` and succeeds without a
+/// home directory. Every other command line follows the normal start-up path.
+fn start<W, S>(
+    args: Vec<String>,
+    home: Option<String>,
+    stdout: &mut W,
+    serve: S,
+) -> Result<(), StartupError>
+where
+    W: Write,
+    S: FnOnce(String, Vec<String>) -> Result<(), cli::RunError>,
+{
+    if cli::version_requested(&args) {
+        return stdout
+            .write_all(cli::version_banner().as_bytes())
+            .map_err(|error| StartupError::Output(error.kind()));
+    }
+    let home = home_from(home)?;
+    serve(home, args).map_err(StartupError::Run)
 }
 
 /// Serve one command verb from an explicit home directory.
@@ -56,6 +84,8 @@ fn home_from(value: Option<String>) -> Result<String, StartupError> {
 enum StartupError {
     /// The process environment has no `HOME`, so no absolute state root exists.
     HomeUnset,
+    /// The version banner could not be written to standard output.
+    Output(std::io::ErrorKind),
     /// The command verb failed.
     Run(cli::RunError),
 }
@@ -64,6 +94,7 @@ impl fmt::Display for StartupError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::HomeUnset => formatter.write_str("the HOME environment variable is not set"),
+            Self::Output(kind) => write!(formatter, "failed to write the version: {kind:?}"),
             Self::Run(error) => write!(formatter, "{error}"),
         }
     }

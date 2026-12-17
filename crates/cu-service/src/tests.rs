@@ -2,7 +2,11 @@
 
 //! Unit tests for the binary entry point's start-up checks.
 
-use super::{StartupError, home_from};
+use std::cell::Cell;
+use std::io::{self, Write};
+
+use super::{StartupError, home_from, start};
+use crate::cli::{RunError, VerbError};
 
 #[test]
 fn test_main_home_from_a_path_returns_it() {
@@ -62,4 +66,162 @@ fn test_main_startup_error_display_forwards_a_verb_failure() {
 
     // Assert
     assert_eq!(message, "missing command verb; use service, mcp or update");
+}
+
+#[test]
+fn test_main_startup_error_display_names_the_version_output_failure() {
+    // Arrange
+    let error = StartupError::Output(io::ErrorKind::BrokenPipe);
+
+    // Act
+    let message = error.to_string();
+
+    // Assert
+    assert_eq!(message, "failed to write the version: BrokenPipe");
+}
+
+#[test]
+fn test_main_start_version_without_home_writes_the_version() {
+    // Arrange
+    let mut stdout = Vec::new();
+    let calls = Cell::new(0_usize);
+
+    // Act
+    let result = start(vec!["--version".to_owned()], None, &mut stdout, |_, _| {
+        calls.set(calls.get().saturating_add(1));
+        Ok(())
+    });
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        stdout,
+        format!("{}\n", env!("CARGO_PKG_VERSION")).into_bytes()
+    );
+    assert_eq!(calls.get(), 0);
+}
+
+#[test]
+fn test_main_start_version_with_home_skips_the_verb() {
+    // Arrange
+    let mut stdout = Vec::new();
+    let calls = Cell::new(0_usize);
+
+    // Act
+    let result = start(
+        vec!["--version".to_owned()],
+        Some("/Users/ada".to_owned()),
+        &mut stdout,
+        |_, _| {
+            calls.set(calls.get().saturating_add(1));
+            Ok(())
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        stdout,
+        format!("{}\n", env!("CARGO_PKG_VERSION")).into_bytes()
+    );
+    assert_eq!(calls.get(), 0);
+}
+
+#[test]
+fn test_main_start_version_failure_reports_the_output_error() {
+    // Arrange
+    let mut stdout = FailingWriter;
+    let calls = Cell::new(0_usize);
+
+    // Act
+    let result = start(vec!["--version".to_owned()], None, &mut stdout, |_, _| {
+        calls.set(calls.get().saturating_add(1));
+        Ok(())
+    });
+
+    // Assert
+    assert_eq!(result, Err(StartupError::Output(io::ErrorKind::BrokenPipe)));
+    assert_eq!(calls.get(), 0);
+}
+
+#[test]
+fn test_main_start_service_without_home_returns_home_unset() {
+    // Arrange
+    let mut stdout = Vec::new();
+    let calls = Cell::new(0_usize);
+
+    // Act
+    let result = start(vec!["service".to_owned()], None, &mut stdout, |_, _| {
+        calls.set(calls.get().saturating_add(1));
+        Ok(())
+    });
+
+    // Assert
+    assert_eq!(result, Err(StartupError::HomeUnset));
+    assert!(stdout.is_empty());
+    assert_eq!(calls.get(), 0);
+}
+
+#[test]
+fn test_main_start_service_with_home_runs_the_verb() {
+    // Arrange
+    let mut stdout = Vec::new();
+    let mut seen_home = None;
+    let mut seen_args = Vec::new();
+
+    // Act
+    let result = start(
+        vec!["service".to_owned()],
+        Some("/Users/ada".to_owned()),
+        &mut stdout,
+        |home, command_args| {
+            seen_home = Some(home);
+            seen_args = command_args;
+            Ok(())
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert!(stdout.is_empty());
+    assert_eq!(seen_home, Some("/Users/ada".to_owned()));
+    assert_eq!(seen_args, ["service".to_owned()]);
+}
+
+#[test]
+fn test_main_start_verb_failure_is_wrapped_as_run() {
+    // Arrange
+    let mut stdout = Vec::new();
+
+    // Act
+    let result = start(
+        vec!["mcp".to_owned()],
+        Some("/Users/ada".to_owned()),
+        &mut stdout,
+        |_, _| {
+            Err(RunError::Verb(VerbError::Unimplemented(
+                super::cli::Verb::Mcp,
+            )))
+        },
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(StartupError::Run(RunError::Verb(VerbError::Unimplemented(
+            super::cli::Verb::Mcp
+        ))))
+    );
+}
+
+struct FailingWriter;
+
+impl Write for FailingWriter {
+    fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
+        Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }

@@ -125,8 +125,9 @@ commands sequence: create/import is not needed in CI (the `.p12` arrives as a se
 satisfy the gate: it signs, but it cannot be notarized and Gatekeeper will not accept it.
 
 `RE9` can also pin `notarytool` usage (`notarytool submit --wait`, `stapler staple`) and the DMG
-step, knowing both tools are installed. It must not treat "codesign succeeded" as "release is
-signable".
+and PKG steps (the PKG signed with the Developer ID Installer identity; the combined `.p12` carries
+both certificates), knowing the tools are installed. It must not treat "codesign succeeded" as
+"release is signable".
 
 ## BLOCKING: first signed release
 
