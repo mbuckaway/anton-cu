@@ -107,8 +107,9 @@ cites its relevant UI docs. The script runs six checks; check 4 is the UI-refere
    `secure-input.json`; `U-39`/`U-41`/`U-42` close with the RE8 tests. If any of the three is absent,
    this epic stops with the `BLOCKING:` line in §12.
 6. `SIGN-1` in `docs/CI-AND-RELEASE.md` §11 is resolved before RT105: the six signing secrets and
-   `DEVELOPER_ID_APPLICATION_IDENTITY` exist, and `packaging/check-signing.sh` passes on the release
-   host.
+   both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`)
+   exist (the combined `.p12` carries both Developer ID Application and Developer ID Installer
+   certificate+key), and `packaging/check-signing.sh` passes on the release host.
 7. The adopted golden host is reachable (`RD-20`): macOS 27.3 (build 26C60) arm64 with the recorded
    accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use
    user; fixed display scaling and synthetic-app provisioning were not accepted and remain
@@ -779,8 +780,10 @@ ordering of repo artifacts against the eventual 1.0 release is fixed:
    the tag, because the release notes are generated from the commit history.
 4. Tag `v1.0.0` on `origin/main`; `release.yml` runs `guard` → `build-sign` → `publish` →
    `round-trip` → `success`; `tcc-integration` is green on the tagged commit.
-5. `round-trip` proves the published assets: `minisign` verifies `SHA256SUMS` before the digests, both
-   the `.dmg` and `.zip` legs pass signature, Gatekeeper, stapled ticket and `--version`, and both
+5. `round-trip` proves the published assets: `minisign` verifies `SHA256SUMS` before the digests,
+   the `.dmg` leg passes signature, Gatekeeper, stapled ticket and `--version`; the required `.pkg`
+   leg passes `pkgutil --check-signature` (Developer ID Installer), `spctl --assess --type install`,
+   `stapler validate` and the expanded-payload app signature/version/`anton-cu --version`; both
    negative tests fail closed.
 6. The updater path (RT105) has already moved N → N+1 and rolled back on the adopted golden host
    (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network
@@ -887,9 +890,11 @@ acceptance above is an obligation, not a present result.
   encode a guessed enum, a guessed redactor rule, or a guessed secure-input policy (`docs/PARITY.md`
   B-8 resolved by RD-17; `PR-4`).
 - **`BLOCKING: SIGN-1 signing credentials — the rollback rehearsal and the 1.0 release need a signed
-  N and N+1.`** At RT105, if the six signing secrets or `DEVELOPER_ID_APPLICATION_IDENTITY` are
-  absent, or `packaging/check-signing.sh` fails, stop before the rehearsal and report the missing
-  items (`docs/CI-AND-RELEASE.md` §11 `SIGN-1`; `docs/REVIEW-FINDINGS.md` "BLOCKING").
+  N and N+1.`** At RT105, if the six signing secrets or either identity variable
+  (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are absent, or
+  `packaging/check-signing.sh` fails, stop before the rehearsal and report the missing items
+  (`docs/CI-AND-RELEASE.md` §11 `SIGN-1`; the combined `.p12` carries both Developer ID
+  certificates; `docs/REVIEW-FINDINGS.md` "BLOCKING").
 - **`BLOCKING: B-7 byte-layout evidence — U-20/U-22 must be closed at entry.`** If
   `fixtures/kimicu-0.7.10/ax/depth-bound.json` or `…/snapshot-payload-layout.json` is absent at entry,
   RT100 cannot audit the rows; stop and report the missing re-disassembly record (`docs/PARITY.md`

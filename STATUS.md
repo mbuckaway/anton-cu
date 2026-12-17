@@ -246,8 +246,11 @@ roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission 
       `cargo-hack@0.6.46`), SHA-pinned actions (`checkout`, `install-action`), MSRV `1.85` and the
       3,000-line Swift budget are in `ci.yml`/`Cargo.toml`/`rust-toolchain.toml`
       (`docs/CI-AND-RELEASE.md` §2.2, §11).
-- [ ] CI: O-9, O-14 (XcodeGen target state, RE6/RE9) and `SIGN-1` remain open; the `minisign` pin (the
-      RE9 remainder of O-5) is required before the first signed release.
+- [ ] CI: O-9 and O-14 (XcodeGen target state, RE6/RE9) remain open; `SIGN-1` is resolved (2026-12-17)
+      with the six signing secrets, both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`,
+      `DEVELOPER_ID_INSTALLER_IDENTITY`) and the combined `.p12`, and the `minisign` pin (O-5) is
+      closed. **PKG is now a required release asset per owner direction 2026-12-17**: the four assets
+      are `.dmg`, `.pkg`, `SHA256SUMS` (two lines) and `SHA256SUMS.minisig`.
 
 ## Next
 - [x] Close `RE1` — walking skeleton green end to end on `topic/re1-walking-skeleton`

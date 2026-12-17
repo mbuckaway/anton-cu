@@ -565,8 +565,8 @@ There is no background updater. Updates are user-initiated.
 1. **Check:** the user asks the app to check for updates. The app may make the one egress the
    design allows (RD-7): an HTTPS query to the GitHub Releases API for this repository. The query
    is user-initiated, has no background schedule, and sends no machine, user, or usage data.
-2. **Download and verify:** the release bundle and its `SHA256SUMS`/signature are downloaded and
-   verified. A checksum or signature mismatch aborts the update.
+2. **Download and verify:** the release assets (the DMG/PKG) and their `SHA256SUMS`/signature are
+   downloaded and verified. A checksum or signature mismatch aborts the update.
 3. **Stage:** the new bundle is assembled in a temporary directory and its identity/signature is
    verified before installation.
 4. **Apply:** stop the service, copy the new bundle into place, keep a backup and a recovery
@@ -740,7 +740,11 @@ reference, not the target contract. Divergences are recorded decisions in `ARCHI
   is no opt-out to design because the channel does not exist.
 - **Browser bridge excluded (RD-10).** The original's extension, local relay daemon and store/CDN
   installer are not ported. Only the `Browser bridge` panel route remains, presentation only.
-- **arm64-only Developer ID distribution (RD-9).** GitHub Releases only; arm64 only; a Developer ID
-  Application certificate with hardened runtime and notarization; no `.pkg`, no Installer
-  certificate, no privileged helper, no Sparkle or background updater; updates are user-initiated
-  and verified (checksum and minisign) before use.
+- **arm64-only Developer ID distribution (RD-9).** GitHub Releases only; arm64 only; Developer ID
+  Application (app/DMG, hardened runtime and notarization) and Developer ID Installer (PKG,
+  notarized and stapled) certificates; four assets (`anton-cu-<version>-arm64.dmg`,
+  `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` with two lines, `SHA256SUMS.minisig`). **PKG is now
+  a required release asset per owner direction 2026-12-17** and installs `AntonCU.app` to
+  `/Applications`; no distribution `.zip` (removed per owner decision 2026-12-17); no privileged
+  helper, no Sparkle or background updater; updates are user-initiated and verified (checksum and
+  minisign) before use.

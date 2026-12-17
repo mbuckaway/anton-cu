@@ -1,15 +1,27 @@
 # Release signing and notarization — Anton-CU
 
-**Status:** Target (RE9). The CI pipeline and `scripts/release-macos.sh` do not exist yet; this runbook
-is the executable procedure they must implement, and the manual fallback for a CI outage. No signing
-credential exists in the repo or in the CI secret set. The golden host holds the G2 identity
-`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` in the non-repo `~/traillens-signing` store
-(public path only; no key material or secrets recorded; RD-20, `docs/spikes/17-observation-plane.md`),
-which is not the CI credential set; no notarization credential is claimed to exist.
+**Status:** Live release pipeline (RE9 RT87–RT92 landed on `topic/release-signing-ci`; RT93–RT96 remain).
+`scripts/release-macos.sh`, `packaging/check-signing.sh`, `packaging/AntonCU.entitlements`,
+`packaging/minisign.pub` and `.github/workflows/release.yml` exist. The six CI secrets and the two
+identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are the
+credential contract provisioned in the `mbuckaway/anton-cu` repo (names only; no value recorded); the
+combined `.p12` secret already carries both the Developer ID Application and Developer ID Installer
+certificate+key. A local signed/notarized/stapled rehearsal on 2026-12-17 succeeded with the G2
+identities from `~/traillens-signing` (public path only; no key material or secrets recorded; RD-20,
+`docs/spikes/17-observation-plane.md`): the app and DMG were Accepted by the notary service, stapled,
+`spctl`-accepted and the checksum signature verified; the CI tag-driven path remains to be exercised
+by a real tag/rehearsal run. **PKG is now a required release asset per owner direction 2026-12-17**
+in addition to the DMG: the release ships four assets — `anton-cu-<version>-arm64.dmg`,
+`anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG), and `SHA256SUMS.minisig` — and no
+distribution `.zip` is shipped (owner decision 2026-12-17). The `.pkg` is signed with the Developer ID
+Installer identity, notarized and stapled, and installs `AntonCU.app` to `/Applications`. The manual
+fallback remains for a CI outage.
 
-**Decides:** RD-9 (Developer ID Application only; notarized `.app` in a `.dmg` and a `.zip`;
-`SHA256SUMS` + minisign; arm64; user-initiated update), with RD-7 (the only egress is a user-initiated
-GitHub release download). CI policy and job inventory live in `docs/CI-AND-RELEASE.md` §2–§5 and §10.
+**Decides:** RD-9 (Developer ID Application and Developer ID Installer; notarized `.app` in a `.dmg`
+and a signed, notarized, stapled `.pkg` installing `AntonCU.app` to `/Applications`, no distribution
+`.zip`; `SHA256SUMS` over both containers + `SHA256SUMS.minisig`; arm64; user-initiated update), with
+RD-7 (the only egress is a user-initiated GitHub release download). CI policy and job inventory live in
+`docs/CI-AND-RELEASE.md` §2–§5 and §10.
 
 **Applies to:** the release host (macOS 14+, arm64, Xcode command-line tools, `minisign`, `gh`
 authenticated to `mbuckaway/anton-cu`) and GitHub Actions job `Build and sign` on `macos-15`.
@@ -24,16 +36,20 @@ adapts).
 
 ## The rules, up front
 
-1. **One certificate: Developer ID Application.** No Developer ID Installer, no `.pkg`, no
-   `productsign`, no privileged helper. The release is a signed, notarized, stapled `AntonCU.app`
-   inside a `.dmg` and a `.zip`.
+1. **Two certificates: Developer ID Application and Developer ID Installer.** The release is a signed,
+   notarized, stapled `AntonCU.app` inside a `.dmg`, plus a `.pkg` signed with the Developer ID
+   Installer identity, notarized and stapled, that installs `AntonCU.app` to `/Applications`. **PKG is
+   now a required release asset per owner direction 2026-12-17**; it contains no scripts and no
+   privileged helper. No distribution `.zip` is shipped (owner decision 2026-12-17).
 2. **Developer ID certificates are created in the Apple Developer Portal, by the Account Holder.**
    `asc certificates create` covers App Store distribution types only; it cannot create a Developer
    ID certificate. Do not try.
-3. **Six secrets, one variable, names only.** `DEVELOPER_ID_APPLICATION_P12`,
+3. **Six secrets, two variables, names only.** `DEVELOPER_ID_APPLICATION_P12`,
    `DEVELOPER_ID_APPLICATION_P12_PASSWORD`, `APPSTORE_API_KEY_BASE64`, `APPSTORE_API_KEY_ID`,
-   `APPSTORE_API_ISSUER_ID`, `MINISIGN_SECRET_KEY`; `DEVELOPER_ID_APPLICATION_IDENTITY` is a
-   **variable**. Never a value in this file, a log, or a PR. On the command line the invariant is
+   `APPSTORE_API_ISSUER_ID`, `MINISIGN_SECRET_KEY`; `DEVELOPER_ID_APPLICATION_IDENTITY` and
+   `DEVELOPER_ID_INSTALLER_IDENTITY` are **variables**. The combined `DEVELOPER_ID_APPLICATION_P12`
+   secret already carries both the Developer ID Application and Developer ID Installer
+   certificate+key. Never a value in this file, a log, or a PR. On the command line the invariant is
    **never echo, log, or persist** — not "never on a command line": the two `security` passphrases in
    §2 are the sole argv exposure, because those subcommands accept a passphrase no other way.
 4. **Missing credential = stop before the build.** `packaging/check-signing.sh` fails first. There is
@@ -43,10 +59,11 @@ adapts).
 6. **The entitlements file is empty.** Accessibility, Screen Recording, and Input Monitoring are TCC
    grants, not entitlements (`docs/runbooks/permissions-and-tcc.md`). No `get-task-allow`, no
    `disable-library-validation`, no `allow-*` entitlement without a recorded spike and reason.
-7. **Notarize the app, staple the app; sign, notarize, and staple the DMG.** Gatekeeper assesses each
-   container. A ticket in the app does not travel to the image.
-8. **The distribution zip is made after stapling.** A zip made before stapling ships an app without a
-   ticket.
+7. **Notarize the app, staple the app; sign, notarize, and staple the DMG and the PKG.** Gatekeeper
+   assesses each container. A ticket in the app does not travel to the image or the package.
+8. **No distribution `.zip` is shipped (owner decision 2026-12-17).** The notarization scratch zip
+   is never published; the DMG and the PKG are built from the **stapled** app, so the app ticket is
+   present.
 9. **Checksums over every asset, then a minisign signature over the checksum file.** The public key is
    committed (`packaging/minisign.pub`); the secret key is a CI secret, materialized `0600` and deleted
    in the same job.
@@ -76,29 +93,37 @@ adapts).
 
 ## 1. One-time credentials (owner, once — not automatable)
 
-### 1.1 Confirm the identity
+### 1.1 Confirm both identities
 
 ```sh
 security find-identity -v -p codesigning
+security find-identity -v -p basic
 ```
 
-Must list `Developer ID Application: <org> (<TEAMID>)`. On the golden host the G2 identity is
-`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only;
-no key material or secrets recorded; RD-20). The CI variable must match the identity available to the
-release job; the identity string is public and goes in `DEVELOPER_ID_APPLICATION_IDENTITY`.
+The first must list `Developer ID Application: <org> (<TEAMID>)`; the second must list
+`Developer ID Installer: <org> (<TEAMID>)`. On the golden host the G2 identities are
+`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` and
+`Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only;
+no key material or secrets recorded; RD-20). Both CI variables must match the identities available to
+the release job; the identity strings are public and go in `DEVELOPER_ID_APPLICATION_IDENTITY` and
+`DEVELOPER_ID_INSTALLER_IDENTITY`.
 
-### 1.2 Create the Developer ID Application certificate
+### 1.2 Create the Developer ID Application and Developer ID Installer certificates
 
 1. Generate a CSR: `asc certificates csr` (or Keychain Access → Certificate Assistant → Request a
    Certificate from a Certificate Authority → save to disk).
 2. In the Apple Developer Portal → Certificates, IDs & Profiles → Certificates, create **Developer ID
-   Application**. The Account Holder role is required. **Do not** use `asc certificates create`; the
-   App Store Connect API does not create or list Developer ID certificates.
-3. Download the `.cer`, import it into the login keychain, and export the certificate **with its
-   private key** as a password-protected `.p12` (Keychain Access → right-click → Export). The upstream
-   runbook names `asc certificates export` as a packaging alternative; confirm the subcommand exists
-   with `asc certificates --help` before relying on it.
-4. Record the identity string. It is public: `Developer ID Application: <org> (<TEAMID>)`.
+   Application** and **Developer ID Installer**. The Account Holder role is required. **Do not** use
+   `asc certificates create`; the App Store Connect API does not create or list Developer ID
+   certificates.
+3. Download each `.cer`, import it into the login keychain, and export the certificates **with their
+   private keys** as password-protected `.p12` material (Keychain Access → right-click → Export). The
+   combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both the Developer ID Application
+   and Developer ID Installer certificate+key; no second `.p12` secret is needed. The upstream runbook
+   names `asc certificates export` as a packaging alternative; confirm the subcommand exists with
+   `asc certificates --help` before relying on it.
+4. Record both identity strings. They are public: `Developer ID Application: <org> (<TEAMID>)` and
+   `Developer ID Installer: <org> (<TEAMID>)`.
 5. Check the Sub-CA — Apple rotated the Developer ID intermediate, and certificates issued from the
    old one expire **2027-02-01**:
 
@@ -130,10 +155,12 @@ minisign -G -W      # writes minisign.pub and ~/.minisign/minisign.key
 Commit `packaging/minisign.pub` (the trust root, embedded by the updater). Store the secret key as
 `MINISIGN_SECRET_KEY` (base64 of the key file). The secret key never enters the repo.
 
-### 1.5 Register the secret names and the variable
+### 1.5 Register the secret names and the variables
 
 Values are supplied to `gh` on stdin or from the owner's stored file; nothing is pasted into a
-transcript. `gh` prompts, hidden, when `--body` is omitted.
+transcript. `gh` prompts, hidden, when `--body` is omitted. The combined `.p12` secret already
+carries both the Developer ID Application and Developer ID Installer certificate+key; no second
+`.p12` secret is set.
 
 ```sh
 R=mbuckaway/anton-cu
@@ -145,6 +172,8 @@ gh secret set APPSTORE_API_ISSUER_ID -R "$R"
 base64 -i "$MINISIGN_KEY" | gh secret set MINISIGN_SECRET_KEY -R "$R"
 gh variable set DEVELOPER_ID_APPLICATION_IDENTITY -R "$R" \
   --body "Developer ID Application: <org> (<TEAMID>)"
+gh variable set DEVELOPER_ID_INSTALLER_IDENTITY -R "$R" \
+  --body "Developer ID Installer: <org> (<TEAMID>)"
 
 gh secret list -R "$R"      # names only; verify presence, never a value
 gh variable list -R "$R"
@@ -154,30 +183,37 @@ gh variable list -R "$R"
 
 | Credential | Kind | Name | Lives in | Never |
 |---|---|---|---|---|
-| Application certificate + key | secret | `DEVELOPER_ID_APPLICATION_P12` | repo secret (base64 `.p12`) | repo, PR, log; decoded to a `0600` temp file |
+| Application + Installer certificates + keys | secret | `DEVELOPER_ID_APPLICATION_P12` | repo secret (base64 combined `.p12`) | repo, PR, log; decoded to a `0600` temp file |
 | `.p12` password | secret | `DEVELOPER_ID_APPLICATION_P12_PASSWORD` | repo secret | anywhere but the one `security import -P` call (§2) |
 | Notarization `.p8` | secret | `APPSTORE_API_KEY_BASE64` | repo secret (base64) | repo, `cat`, `echo` |
 | Notarization key ID | secret | `APPSTORE_API_KEY_ID` | repo secret | printed output |
 | Notarization issuer ID | secret | `APPSTORE_API_ISSUER_ID` | repo secret | printed output |
 | minisign secret key | secret | `MINISIGN_SECRET_KEY` | repo secret (base64) | repo, `0600` temp file survives the step |
-| Signer identity | variable | `DEVELOPER_ID_APPLICATION_IDENTITY` | repo variable | — (public signer name) |
+| Application signer identity | variable | `DEVELOPER_ID_APPLICATION_IDENTITY` | repo variable | — (public signer name) |
+| Installer signer identity | variable | `DEVELOPER_ID_INSTALLER_IDENTITY` | repo variable | — (public signer name) |
 | minisign public key | committed | `packaging/minisign.pub` | repo | — (trust root) |
 
-Artifacts a release publishes — exactly four assets:
+Artifacts a release publishes — **four assets** (PKG is now a required release asset per owner
+direction 2026-12-17):
 
 | Asset | Built from | Verified by |
 |---|---|---|
 | `anton-cu-<version>-arm64.dmg` | `dist/dmgroot` (the stapled `AntonCU.app` + an `/Applications` symlink) | `hdiutil verify`, `codesign --verify`, `stapler validate`, `spctl --assess --type open --context context:primary-signature` |
-| `anton-cu-<version>-arm64.zip` | `ditto` of the **stapled** `AntonCU.app` | `ditto -x -k`, `codesign --verify --deep --strict`, `spctl --assess` |
-| `SHA256SUMS` | `shasum -a 256` over the `.dmg` and the `.zip` | `shasum -a 256 -c` |
+| `anton-cu-<version>-arm64.pkg` | `productbuild --component dist/AntonCU.app /Applications --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp` (the same stapled app; installs `AntonCU.app` to `/Applications`) | `pkgutil --check-signature` (Developer ID Installer), `spctl --assess --type install`, `stapler validate`, `pkgutil --expand-full` payload app signature/version/`anton-cu --version` |
+| `SHA256SUMS` | `shasum -a 256` over the `.dmg` and `.pkg` (two lines) | `shasum -a 256 -c` |
 | `SHA256SUMS.minisig` | `minisign -Sm` over `SHA256SUMS` | `minisign -Vm` |
 
-**Filename note.** The release assets are `anton-cu-<version>-arm64.dmg` and
-`anton-cu-<version>-arm64.zip` — the repository/product name `anton-cu`, lowercase, with the
-architecture in the name. The app bundle inside both containers stays `AntonCU.app`. This is the one
-string used by `ARCHITECTURE.md` §8.1, `CI-AND-RELEASE.md` §5, this runbook, `SHA256SUMS`, and the
-updater's asset pattern; `CI-AND-RELEASE.md` O-11 is resolved by it. The DMG volume name stays
-`AntonCU <version>`, which is why §6 mounts `/Volumes/AntonCU <version>`.
+No distribution `.zip` is published (owner decision 2026-12-17); the notarization zip is scratch and
+never leaves the signing job. The `.pkg` is signed with the Developer ID Installer identity, notarized
+and stapled; it carries no scripts and no privileged helper.
+
+**Filename note.** The release assets follow `anton-cu-<version>-arm64.<ext>` — the repository/product
+name `anton-cu`, lowercase, with the architecture in the name — for both the `.dmg` and the `.pkg`.
+The app bundle inside both containers stays `AntonCU.app`. This is the naming scheme used by
+`ARCHITECTURE.md` §8.1, `CI-AND-RELEASE.md` §5, this runbook, `SHA256SUMS`, and the updater's asset
+pattern; `CI-AND-RELEASE.md` O-11 is resolved by it. The DMG volume name stays `AntonCU <version>`,
+which is why §6 mounts `/Volumes/AntonCU <version>`; the `.pkg` installs `AntonCU.app` to
+`/Applications`.
 
 ## 2. The normal path (CI, tag-driven)
 
@@ -191,15 +227,17 @@ Do not run any command in this section by hand for a normal release.
 4. **The guard runs first.** `Release guard` peels the annotated tag, asserts tag = workspace version,
    asserts the tag is new (no release under it) or unchanged, asserts ancestor-of-`main`, and asserts
    `Gate success` on the tagged commit. A red guard means nothing was built.
-5. **Build and sign.** `Build and sign` imports the certificate into a temporary keychain, materializes
-   the notarization key and the minisign key at `0600`, runs `packaging/check-signing.sh`, then
-   `scripts/release-macos.sh --sign --version "$VERSION"`.
-6. **Publish, then prove.** `Publish release` creates/updates the release and uploads the four assets;
-   `Round-trip verify` downloads them from the release and runs §5. The release is green only when
-   `Round-trip verify` is green — and `Release success`, the terminal aggregator, is green only when
-   both are.
+5. **Build and sign.** `Build and sign` imports the combined `.p12` — which carries both the Developer
+   ID Application and Developer ID Installer certificate+key — into a temporary keychain, materializes
+   the notarization key and the minisign key at `0600`, runs `packaging/check-signing.sh` (which
+   verifies both identities), then `scripts/release-macos.sh --sign --version "$VERSION"`.
+6. **Publish, then prove.** `Publish release` creates/updates the release and uploads the four
+   assets (`.dmg`, `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`); `Round-trip verify` downloads them
+   from the release and runs §5. The release is green only when `Round-trip verify` is green — and
+   `Release success`, the terminal aggregator, is green only when both are.
 
-The keychain import, exactly as the job runs it (the login keychain stays in the search list):
+The keychain import, exactly as the job runs it (the login keychain stays in the search list; the
+single combined `.p12` makes both signing identities available):
 
 ```sh
 KEYCHAIN_PW="$(openssl rand -hex 24)"          # ephemeral, per run; never printed
@@ -249,13 +287,15 @@ The operator's machine is the release host, with the certificate in the login ke
 # 0. The tag being released; it must equal [workspace.package] version.
 TAG="v1.0.0"; VERSION="${TAG#v}"
 
-# 1. Identity present, and matches the variable.
+# 1. Identities present, and match the variables.
 security find-identity -v -p codesigning
-printf '%s\n' "${DEVELOPER_ID_APPLICATION_IDENTITY:+SET}"     # prints SET; never the value
+security find-identity -v -p basic
+printf '%s\n' "${DEVELOPER_ID_APPLICATION_IDENTITY:+SET}"       # prints SET; never the value
+printf '%s\n' "${DEVELOPER_ID_INSTALLER_IDENTITY:+SET}"         # prints SET; never the value
 
 # 2. Load the operator's stored credentials into this shell only.
-#    The file is 0600, outside the repo, gitignored, and exports five values — the identity, the two
-#    notarization IDs, and the two key paths (not the CI secret set).
+#    The file is 0600, outside the repo, gitignored, and exports six values — the two identities,
+#    the two notarization IDs, and the two key paths (not the CI secret set).
 set -a; . "$HOME/.config/anton-cu/release.env"; set +a
 
 # 3. Preflight: fails on a missing identity, key, tool, or wrong identity string.
@@ -272,6 +312,17 @@ xcrun stapler validate "dist/AntonCU.app"
 hdiutil verify "dist/anton-cu-$VERSION-arm64.dmg"
 xcrun stapler validate "dist/anton-cu-$VERSION-arm64.dmg"
 spctl --assess --type open --context context:primary-signature -vv "dist/anton-cu-$VERSION-arm64.dmg"
+pkgutil --check-signature "dist/anton-cu-$VERSION-arm64.pkg"   # Developer ID Installer: …
+xcrun stapler validate "dist/anton-cu-$VERSION-arm64.pkg"
+spctl --assess --type install -vv "dist/anton-cu-$VERSION-arm64.pkg"
+PKG_CHECK="$(mktemp -d)"
+pkgutil --expand-full "dist/anton-cu-$VERSION-arm64.pkg" "$PKG_CHECK"
+PKG_APP="$(find "$PKG_CHECK" -name AntonCU.app -type d -print -quit)"
+[ -n "$PKG_APP" ]
+codesign --verify --deep --strict --verbose=2 "$PKG_APP"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PKG_APP/Contents/Info.plist")" = "$VERSION" ]
+[ "$("$PKG_APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+rm -rf "$PKG_CHECK"
 (cd dist && shasum -a 256 -c SHA256SUMS)
 minisign -Vm dist/SHA256SUMS -p packaging/minisign.pub
 # The developer override must be compiled out of this binary (ARCHITECTURE.md §7.3, R-03).
@@ -279,11 +330,12 @@ minisign -Vm dist/SHA256SUMS -p packaging/minisign.pub
 ! strings -a "dist/AntonCU.app/Contents/MacOS/anton-cu" | grep -q 'dev-allow-unsigned'
 ```
 
-`release.env` holds exactly five entries — the identity, the two notarization IDs, and the two key
-paths: `DEVELOPER_ID_APPLICATION_IDENTITY`; `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`;
-`APPSTORE_API_KEY_PATH`, `MINISIGN_SECRET_KEY_PATH`. It does not hold the `.p12` or its password (the
-manual path uses the login keychain), and it never holds a value that is echoed. `set -a` is what
-exports them to the child process.
+`release.env` holds exactly six entries — the two identities, the two notarization IDs, and the two
+key paths: `DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`;
+`APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`; `APPSTORE_API_KEY_PATH`,
+`MINISIGN_SECRET_KEY_PATH`. It does not hold the `.p12` or its password (the manual path uses the
+login keychain, where the combined `.p12` already makes both identities available), and it never
+holds a value that is echoed. `set -a` is what exports them to the child process.
 
 Then §4 and §5, by hand. Record every command's exit status and the verification output in the release
 issue; a manual release without a recorded round-trip is not a release.
@@ -296,11 +348,12 @@ if [ -n "$PREV" ]; then git log --format='- %s' "$PREV..$TAG" > NOTES.md
 else git log --format='- %s' "$TAG" > NOTES.md; fi
 
 gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file NOTES.md
-gh release upload "$TAG" "dist/anton-cu-$VERSION-arm64.dmg" "dist/anton-cu-$VERSION-arm64.zip" \
-  dist/SHA256SUMS dist/SHA256SUMS.minisig --clobber
+gh release upload "$TAG" "dist/anton-cu-$VERSION-arm64.dmg" \
+  "dist/anton-cu-$VERSION-arm64.pkg" dist/SHA256SUMS dist/SHA256SUMS.minisig --clobber
 
 gh release view "$TAG" --json assets --jq -r '.assets[].name' | sort > /tmp/assets.txt
-printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.zip" SHA256SUMS SHA256SUMS.minisig \
+printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg" \
+  SHA256SUMS SHA256SUMS.minisig \
   | sort | diff -u - /tmp/assets.txt
 ```
 
@@ -323,11 +376,12 @@ Run from the repo root (for `packaging/minisign.pub`), against the published rel
 
 ```sh
 PUBKEY="$PWD/packaging/minisign.pub"
-RT="$(mktemp -d)"; mkdir -p "$RT/mnt"; cd "$RT"
+RT="$(mktemp -d)"; mkdir -p "$RT/mnt" "$RT/pkg"; cd "$RT"
 gh release download "$TAG" --dir "$RT"
 minisign -Vm SHA256SUMS -p "$PUBKEY"
 shasum -a 256 -c SHA256SUMS
 
+# DMG leg
 hdiutil verify "anton-cu-$VERSION-arm64.dmg"
 hdiutil attach -nobrowse -readonly -mountpoint "$RT/mnt" "anton-cu-$VERSION-arm64.dmg"
 codesign --verify --deep --strict --verbose=2 "$RT/mnt/AntonCU.app"
@@ -335,21 +389,29 @@ codesign --verify --deep --strict --verbose=2 "$RT/mnt/AntonCU.app"
      "$RT/mnt/AntonCU.app/Contents/Info.plist")" = "$VERSION" ]
 spctl --assess --type execute --verbose=4 "$RT/mnt/AntonCU.app"
 [ "$("$RT/mnt/AntonCU.app/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+xcrun stapler validate "anton-cu-$VERSION-arm64.dmg"
+spctl --assess --type open --context context:primary-signature -vv "anton-cu-$VERSION-arm64.dmg"
 hdiutil detach "$RT/mnt"
 
-ditto -x -k "anton-cu-$VERSION-arm64.zip" "$RT/zip"
-codesign --verify --deep --strict --verbose=2 "$RT/zip/AntonCU.app"
+# PKG leg
+pkgutil --check-signature "anton-cu-$VERSION-arm64.pkg"     # Developer ID Installer: …
+spctl --assess --type install -vv "anton-cu-$VERSION-arm64.pkg"
+xcrun stapler validate "anton-cu-$VERSION-arm64.pkg"
+pkgutil --expand-full "anton-cu-$VERSION-arm64.pkg" "$RT/pkg"
+PKG_APP="$(find "$RT/pkg" -name AntonCU.app -type d -print -quit)"
+[ -n "$PKG_APP" ]
+codesign --verify --deep --strict --verbose=2 "$PKG_APP"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
-     "$RT/zip/AntonCU.app/Contents/Info.plist")" = "$VERSION" ]
-spctl --assess --type execute --verbose=4 "$RT/zip/AntonCU.app"
-xcrun stapler validate "$RT/zip/AntonCU.app"    # the ticket travelled with the zipped app
-[ "$("$RT/zip/AntonCU.app/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+     "$PKG_APP/Contents/Info.plist")" = "$VERSION" ]
+[ "$("$PKG_APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
 
-# Negative 1: a byte-appended artifact fails the digest check.
-mkdir "$RT/neg"; cp "anton-cu-$VERSION-arm64.zip" "$RT/neg/"
-printf 'x' >> "$RT/neg/anton-cu-$VERSION-arm64.zip"
-grep -F " anton-cu-$VERSION-arm64.zip" SHA256SUMS > "$RT/zip.sha256"
-if (cd "$RT/neg" && shasum -a 256 -c "$RT/zip.sha256"); then echo FAIL; exit 1; fi
+# Negative 1: a byte-appended artifact fails the digest check (both containers).
+for a in "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg"; do
+  rm -rf "$RT/neg"; mkdir "$RT/neg"; cp "$a" "$RT/neg/"
+  printf 'x' >> "$RT/neg/$a"
+  grep -F " $a" SHA256SUMS > "$RT/one.sha256"
+  if (cd "$RT/neg" && shasum -a 256 -c "$RT/one.sha256"); then echo FAIL; exit 1; fi
+done
 
 # Negative 2: a modified SHA256SUMS fails the signature.
 cp SHA256SUMS "$RT/tampered"; printf '\n' >> "$RT/tampered"
@@ -368,13 +430,26 @@ cd "/tmp/anton-cu-$V"
 curl -fsSL "https://raw.githubusercontent.com/mbuckaway/anton-cu/v$V/packaging/minisign.pub" -o minisign.pub
 minisign -Vm SHA256SUMS -p minisign.pub
 shasum -a 256 -c SHA256SUMS
+
+# DMG
 hdiutil verify "anton-cu-$V-arm64.dmg"
 hdiutil attach -nobrowse -readonly "anton-cu-$V-arm64.dmg"
 codesign --verify --deep --strict --verbose=2 "/Volumes/AntonCU $V/AntonCU.app"
 spctl --assess --type execute --verbose=4 "/Volumes/AntonCU $V/AntonCU.app"
+
+# PKG
+pkgutil --check-signature "anton-cu-$V-arm64.pkg"
+spctl --assess --type install -vv "anton-cu-$V-arm64.pkg"
+xcrun stapler validate "anton-cu-$V-arm64.pkg"
+mkdir -p "/tmp/anton-cu-$V/pkg"
+pkgutil --expand-full "anton-cu-$V-arm64.pkg" "/tmp/anton-cu-$V/pkg"
+PKG_APP="$(find "/tmp/anton-cu-$V/pkg" -name AntonCU.app -type d -print -quit)"
+codesign --verify --deep --strict --verbose=2 "$PKG_APP"
+spctl --assess --type execute --verbose=4 "$PKG_APP"
 ```
 
-Then drag `AntonCU.app` to `/Applications`. An artifact that fails the signature or a digest is never
+Then drag `AntonCU.app` from the mounted DMG to `/Applications`, or run the verified `.pkg` (which
+installs `AntonCU.app` to `/Applications`). An artifact that fails the signature or a digest is never
 installed, and the failure is reported, not worked around.
 
 ## 7. Rotating the minisign key
@@ -392,14 +467,15 @@ verifies with its own tag's key.
 | Never | Why |
 |---|---|
 | `asc certificates create` for a Developer ID certificate | the API cannot create Developer ID certs; the portal, Account Holder only |
-| Shipping a `.pkg`, a Developer ID Installer cert, or `productsign` | RD-9 drops the `.pkg`; there is no installer and no privileged helper |
+| Signing the `.pkg` with the Developer ID Application identity (or an ad-hoc/untrusted certificate) | the package must carry the Developer ID Installer signature (`pkgutil --check-signature`); `DEVELOPER_ID_INSTALLER_IDENTITY` and the combined `.p12` supply it |
+| Shipping a `.pkg` with scripts, a privileged helper or without notarization/staple | PKG is now a required release asset per owner direction 2026-12-17; it installs `AntonCU.app` to `/Applications`, is notarized and stapled, and carries no scripts or helper |
 | `codesign --deep` as the *signing* command | it re-signs nested code with the wrong order/options; verify with `--deep`, sign inside-out |
-| Signing a Mach-O or a bundle without `--options runtime` **and** `--timestamp` | no hardened runtime / no post-expiry validation. A DMG is the exception and not an omission: a disk image is not Mach-O code, `--options runtime` does not apply to it, and the image is signed with `--timestamp` only (`CI-AND-RELEASE.md` §5.5) |
+| Signing a Mach-O or a bundle without `--options runtime` **and** `--timestamp` | no hardened runtime / no post-expiry validation. A DMG is the exception and not an omission: a disk image is not Mach-O code, `--options runtime` does not apply to it, and the image is signed with `--timestamp` only (`CI-AND-RELEASE.md` §5.5). A PKG is not Mach-O code either: it is signed by `productbuild` with the Developer ID Installer identity and a timestamp (§5.5.1) |
 | Entitlements for Accessibility, Screen Recording, or Input Monitoring | they are TCC grants; an entitlement changes nothing and widens the attack surface |
 | `get-task-allow` or `disable-library-validation` in a release | debugger attach / unsigned dylib loading; a release never carries them |
 | Publishing a signed-but-unnotarized or unstapled artifact | Gatekeeper rejects it on the user's machine |
-| Notarizing only the app and not the DMG | Gatekeeper assesses the image itself |
-| Making the distribution zip before stapling | the ticket is added after the zip is made; the zip must be re-made |
+| Notarizing only the app and not the DMG or PKG | Gatekeeper assesses each container itself |
+| Publishing a distribution `.zip` (or building the DMG or PKG from an unstapled app) | no distribution `.zip` is shipped (owner decision 2026-12-17); an unstapled app lacks its ticket — staple it before building the DMG and PKG |
 | `sha256sum` on macOS, `base64 -d` on macOS | the tools are `shasum -a 256` and `base64 -D` (BSD) |
 | Editing `Cargo.toml` / `Cargo.lock` at tag time | the release would not be reproducible from committed source |
 | Re-tagging a version, or publishing by hand outside the outage fallback | a tag is immutable; CI is the only publish path. Deleting an *unpublished* tag (§10 of `CI-AND-RELEASE.md`) is not a re-tag; this runbook never deletes one |
@@ -407,11 +483,11 @@ verifies with its own tag's key.
 
 ## 9. Gotchas (each a real symptom, with the fix as the standard)
 
-- **G-1 — `codesign` says `identity not found`.** The `.p12` was never imported, or the variable
-  string drifted from `security find-identity -v -p codesigning`. Fix: run
-  `packaging/check-signing.sh`; compare the two strings; re-import. Never re-type the identity from
-  memory.
-- **G-2 — the certificate expires 2027-02-01.** It is on the pre-rotation Developer ID Sub-CA.
+- **G-1 — `codesign` or the preflight says `identity not found`.** The combined `.p12` was never
+  imported, or an identity variable drifted from `security find-identity -v -p codesigning` (app) or
+  `-p basic` (installer). Fix: run `packaging/check-signing.sh`; compare the strings; re-import the
+  combined `.p12` (it carries both certificates). Never re-type an identity from memory.
+- **G-2 — a certificate expires 2027-02-01.** It is on the pre-rotation Developer ID Sub-CA.
   Fix: `asc certificates developer-id-check` before every release; re-issue and re-export if flagged.
 - **G-3 — `notarytool` returns `403` or "invalid credentials".** The API key was revoked, or the key
   ID / issuer does not match the `.p8`. Fix: `asc auth doctor`; rotate the secret. Never print the
@@ -419,13 +495,17 @@ verifies with its own tag's key.
 - **G-4 — the notarization verdict is `Invalid` with no visible reason.** Fix: `xcrun notarytool log
   <submission-id> --key "$APPSTORE_API_KEY_PATH" --key-id "$APPSTORE_API_KEY_ID" --issuer
   "$APPSTORE_API_ISSUER_ID"`. The id is in the submit output and in `xcrun notarytool history`.
-- **G-5 — `stapler staple` fails.** The submission was not Accepted, or the app changed after
-  submission. Fix: re-run the whole sign → submit → staple sequence; never staple a different build.
-- **G-6 — Gatekeeper rejects the DMG though the app inside is fine.** The DMG was not signed,
-  notarized, and stapled itself. Fix: run §5.5 on the image; `spctl --assess --type open --context
-  context:primary-signature`.
-- **G-7 — the zip installs but Gatekeeper asks for the internet.** The zip was made before stapling,
-  so the ticket is absent. Fix: `ditto` the **stapled** app; never ship the notarization scratch zip.
+- **G-5 — `stapler staple` fails.** The submission was not Accepted, or the app/DMG/PKG changed
+  after submission. Fix: re-run the whole sign → submit → staple sequence; never staple a different
+  build.
+- **G-6 — Gatekeeper rejects the DMG or PKG though the app inside is fine.** The container was not
+  signed, notarized, and stapled itself. Fix: run §5.5 on the image (`spctl --assess --type open
+  --context context:primary-signature`) or §5.5.1 on the package (`spctl --assess --type install`,
+  `pkgutil --check-signature`).
+- **G-7 — the DMG or PKG installs but Gatekeeper asks for the internet (or rejects the app).** The
+  app was not stapled before the container was built, so its ticket is absent. Fix: staple the app
+  first, then build `dist/dmgroot`/the DMG and the PKG from the stapled app; never ship the
+  notarization scratch zip.
 - **G-8 — `hdiutil` says "no mountable file systems" / the image is corrupt.** The image was created
   from a live or partially written staging directory. Fix: stage `dist/dmgroot` fully, `sync`, then
   `hdiutil create … -ov -format UDZO`; verify with `hdiutil verify`.
@@ -436,6 +516,11 @@ verifies with its own tag's key.
 - **G-10 — a release run with a green `Publish release` and a red `Round-trip verify`.** The assets
   are bad. Fix: do not re-tag; mark the release `--prerelease`, fix forward with a new patch version.
   The publish job's job is to upload; the round-trip job is the proof.
+- **G-11 — `pkgutil --check-signature` shows the app identity or reports an unsigned package.** The
+  `.pkg` was signed with the wrong identity or not signed by `productbuild`. Fix: rebuild with
+  `productbuild --component dist/AntonCU.app /Applications --sign "$DEVELOPER_ID_INSTALLER_IDENTITY"
+  --timestamp`; confirm `security find-identity -v -p basic` lists the Developer ID Installer
+  identity and that the combined `.p12` was imported.
 
 ## 10. Per-unit checklist
 
@@ -445,24 +530,25 @@ verifies with its own tag's key.
 - [ ] `Gate success` green on the tagged commit; tag is an ancestor of `origin/main`.
 - [ ] The tag is new: `gh release view <tag>` 404s — or this is a re-run of the same tag commit (guard's tag-new-or-unchanged assertion).
 - [ ] `Release guard` green (it also peels the annotated tag).
-- [ ] `Build and sign` green: `flags=0x10000(runtime)`, the expected `Authority`, notarization Accepted, both staplers validate, `0` hits for `ANTON_CU_ALLOW_UNSIGNED_PEERS`.
-- [ ] `Publish release` green; exactly four assets attached.
-- [ ] `Round-trip verify` green, including both negative cases.
+- [ ] `Build and sign` green: `flags=0x10000(runtime)`, the expected `Authority=Developer ID Application:` and `Developer ID Installer:`, notarization Accepted for app, DMG and PKG, all staplers validate, `0` hits for `ANTON_CU_ALLOW_UNSIGNED_PEERS`.
+- [ ] `Publish release` green; exactly four assets attached (`.dmg`, `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`).
+- [ ] `Round-trip verify` green, including the DMG and PKG legs and both negative cases.
 - [ ] `Release success` green — the terminal aggregator; without it the run has no verdict.
 - [ ] Run id, job results, asset names, and round-trip lines recorded in the release issue.
 
 **Every credential change**
 
-- [ ] `security find-identity -v -p codesigning` shows the new identity; the variable matches it.
-- [ ] `asc certificates developer-id-check` clean.
+- [ ] `security find-identity -v -p codesigning` shows the Developer ID Application identity and `security find-identity -v -p basic` shows the Developer ID Installer identity; both variables match them.
+- [ ] The combined `.p12` carries both certificate+key pairs.
+- [ ] `asc certificates developer-id-check` clean for both certificates.
 - [ ] The new secret is present by name (`gh secret list`); the old one is deleted after one green release.
 - [ ] A rehearsal (`workflow_dispatch`, `publish: false`) is green.
 
 **Every manual fallback (outage)**
 
 - [ ] Owner approval recorded in the release issue before the first command.
-- [ ] `packaging/check-signing.sh` green; §5.9 assertions all hold.
-- [ ] §4 asset assertion passes; §5 round-trip passes.
+- [ ] `packaging/check-signing.sh` green; §5.9 assertions all hold (app, DMG and PKG).
+- [ ] §4 asset assertion passes; §5 round-trip passes (both legs).
 - [ ] The issue records that the manual path was used and why.
 
 ## 11. Keeping this file true
