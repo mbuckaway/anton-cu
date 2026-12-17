@@ -4,9 +4,14 @@
 
 ## What lives here
 
-- `platform`: the six core platform traits and the `ObservationProvider`
-  extension seam. The signatures use only core types, so the crate builds on
-  every target and links no macOS framework.
+- `platform`: the six core platform traits, the `ObservationProvider`
+  extension seam and the `Capture` trait (RE3 RT29) consuming the core-only
+  request/result/error types from `screenshot`. The signatures use only core
+  types, so the crate builds on every target and links no macOS framework.
+- `screenshot`: the RE3 capture seam types — `CaptureMode` (the five source
+  modes in tag order), `ScreenshotRequest`, `CaptureError`, `CaptureResult`
+  and `ScreenshotDetail` (`standard`/`high` with the 2048/1536 caps). No macOS
+  type crosses this API.
 - `observation`: the observation-plane contracts shared by the AX, renderer and
   snapshot layers — `bounds` (4,000 nodes, depth 63, 2,097,152 attribute bytes,
   5 s deadline), `truncation` reasons, `render` (header, body and node page),
@@ -15,6 +20,11 @@
   validation) and `binding` (pre-input refusal with the 120-byte stale error).
 - `clock` and `paths`: the monotonic clock and state-path traits the service
   injects in tests.
+- `attachment`: screenshot attachment assembly (RE3 RT32) — `Attachment`,
+  `top_level`, `per_window` as the single source of truth for the five source
+  keys (`id`, `screenshot_id`, `mime_type`, `byte_length`, `data_base64`) plus
+  the target-only RD-12 `sha256` over the decoded image bytes (`D-19`);
+  re-exported from `uds::response` with the shared 8 MiB cap unchanged.
 - `uds`: the `ANTON-CU-UDS-1` frame codec, connection helper, handshake token
   check, JSON wire keys, result envelope and runtime token.
 - `tools`: the frozen 21-tool catalog. Each tool module owns its typed `Args`
@@ -35,7 +45,8 @@
 
 Unit tests live beside their modules in `tests.rs` files and run through the
 `unit` nextest profile. Functional tests live under `tests/functional` and
-integration tests under `tests/integration`; fixture-backed tests read the
+integration tests under `tests/integration` (`shot.rs` holds the RE3
+`shot::shot*` attachment/response-cap selectors); fixture-backed tests read the
 committed captures under `fixtures/kimicu-0.7.10/` and run TCC-free against the
 platform seam and fake.
 

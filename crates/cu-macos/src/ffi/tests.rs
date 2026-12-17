@@ -2,21 +2,32 @@
 
 //! Unit tests for the safe FFI decision wrappers (TCC-free, injected callbacks).
 
+use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
+
 use cu_core::platform::{PlatformError, WindowBounds};
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2_foundation::NSArray;
 
 use crate::ax::attrs::{AttributeMap, RawValue};
 
 use super::{
-    AxElement, CgField, FfiError, RawAxWindow, RawCgWindowInfo, accessibility_trusted,
-    acquire_monitor, acquire_monitor_with, activate_no_raise, activate_no_raise_with,
+    AxElement, CgColorSpace, CgDataProvider, CgField, CgImage, CompletionObject, FfiError,
+    RawAxWindow, RawCgWindowInfo, accessibility_trusted, acquire_monitor, acquire_monitor_with,
+    activate_no_raise, activate_no_raise_with, backing_scale_from_pixels, bounds_from_cg_rect,
+    capture_error_from_nserror, capture_message, cg_rect_from_bounds, cgimage_from_rgba,
     copy_action_names_raw, copy_action_names_with, copy_application_windows,
     copy_attribute_elements, copy_attribute_raw, copy_attribute_with, copy_attributes_raw,
     copy_attributes_with, copy_children, copy_children_with, copy_on_screen_windows,
     create_application, create_application_with, decode_cf_value, element_pid, element_window_id,
-    elements_equal, get_pid_with, is_ax_value, number_description, prime_chromium_ax,
-    prime_chromium_ax_with, raw_cg_window, read_bulk_attributes_raw, read_cg_bounds,
-    readback_capture, readback_with, screen_recording_granted, set_messaging_timeout,
-    set_messaging_timeout_with, window_id_with,
+    elements_equal, encode_jpeg_rgba, get_pid_with, image_to_rgba, is_ax_value, number_description,
+    prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_bulk_attributes_raw,
+    read_cg_bounds, readback_capture, readback_with, recv_with_timeout, retain_cgimage,
+    screen_recording_granted, send_completion, set_messaging_timeout, set_messaging_timeout_with,
+    window_id_with,
 };
 
 fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
@@ -774,4 +785,199 @@ fn test_ffi_real_bindings_tolerate_the_host() {
         copy_on_screen_windows(),
         Ok(_) | Err(PlatformError::Unavailable)
     ));
+}
+
+#[test]
+fn test_ffi_backing_scale_from_pixels_uses_min_ratio() {
+    use cu_core::observation::snapshot::Bounds;
+
+    let frame = Bounds {
+        x: 0.0,
+        y: 0.0,
+        width: 1440.0,
+        height: 900.0,
+    };
+
+    assert_eq!(backing_scale_from_pixels(2880, 1800, frame), 2.0);
+    assert_eq!(backing_scale_from_pixels(100, 50, frame), 50.0 / 900.0);
+    let fallback = Bounds {
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 900.0,
+    };
+    assert_eq!(backing_scale_from_pixels(2880, 1800, fallback), 1.0);
+}
+
+#[test]
+fn test_ffi_cg_rect_roundtrip_and_message() {
+    use cu_core::observation::snapshot::Bounds;
+
+    let bounds = Bounds {
+        x: 10.0,
+        y: 20.0,
+        width: 30.0,
+        height: 40.0,
+    };
+    assert_eq!(bounds_from_cg_rect(cg_rect_from_bounds(bounds)), bounds);
+    assert_eq!(
+        capture_message("problem"),
+        cu_core::screenshot::CaptureError::Message("problem".to_owned())
+    );
+}
+
+#[test]
+fn test_ffi_recv_with_timeout_returns_the_sent_value() {
+    let (sender, receiver) = mpsc::sync_channel(1);
+    sender.send(7_u32).expect("send");
+
+    assert_eq!(
+        recv_with_timeout(&receiver, Duration::from_secs(1)),
+        Ok(7_u32)
+    );
+}
+
+#[test]
+fn test_ffi_recv_with_timeout_reports_a_timeout() {
+    let (_sender, receiver) = mpsc::sync_channel::<u32>(1);
+
+    assert_eq!(
+        recv_with_timeout(&receiver, Duration::from_millis(1)),
+        Err(cu_core::screenshot::CaptureError::Message(
+            "screen capture timed out".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn test_ffi_recv_with_zero_timeout_reports_a_timeout() {
+    let (_sender, receiver) = mpsc::sync_channel::<u32>(1);
+
+    assert_eq!(
+        recv_with_timeout(&receiver, Duration::ZERO),
+        Err(cu_core::screenshot::CaptureError::Message(
+            "screen capture timed out".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn test_ffi_recv_with_timeout_reports_a_disconnect() {
+    let (sender, receiver) = mpsc::sync_channel::<u32>(1);
+    drop(sender);
+
+    assert_eq!(
+        recv_with_timeout(&receiver, Duration::from_secs(1)),
+        Err(cu_core::screenshot::CaptureError::Message(
+            "screen capture callback disconnected".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn test_ffi_null_completion_pointers_return_none_or_message() {
+    assert!(
+        CompletionObject::retain(ptr::null_mut())
+            .into_inner()
+            .is_none()
+    );
+    assert!(retain_cgimage(ptr::null_mut()).is_none());
+    assert!(CgImage::from_owned(ptr::null()).is_none());
+    assert!(CgDataProvider::from_owned(ptr::null()).is_none());
+    assert!(CgColorSpace::device_rgb().is_some());
+    assert_eq!(
+        capture_error_from_nserror(CompletionObject::retain(ptr::null_mut())),
+        cu_core::screenshot::CaptureError::Message("screen capture returned no image".to_owned())
+    );
+}
+
+#[test]
+fn test_ffi_send_completion_drops_an_undelivered_value() {
+    struct DropFlag(Arc<AtomicBool>);
+    impl Drop for DropFlag {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    let (sender, receiver) = mpsc::sync_channel::<DropFlag>(1);
+    drop(receiver);
+    let undelivered = Arc::new(AtomicBool::new(false));
+    send_completion(&sender, DropFlag(Arc::clone(&undelivered)));
+    assert!(undelivered.load(Ordering::SeqCst));
+
+    let (sender, receiver) = mpsc::sync_channel::<DropFlag>(1);
+    let delivered = Arc::new(AtomicBool::new(false));
+    send_completion(&sender, DropFlag(Arc::clone(&delivered)));
+    assert!(!delivered.load(Ordering::SeqCst));
+    let value = receiver.recv().expect("delivered value");
+    assert!(!delivered.load(Ordering::SeqCst));
+    drop(value);
+    assert!(delivered.load(Ordering::SeqCst));
+}
+
+#[test]
+fn test_ffi_completion_object_retains_and_releases_a_live_object() {
+    let array: Retained<NSArray<AnyObject>> = NSArray::from_slice(&[]);
+    let raw = Retained::as_ptr(&array).cast::<AnyObject>().cast_mut();
+    let retained = CompletionObject::retain(raw);
+    assert!(retained.into_inner().is_some());
+    assert_eq!(array.len(), 0);
+}
+
+#[test]
+fn test_ffi_retain_cgimage_wraps_and_releases_a_live_image() {
+    let space = CgColorSpace::device_rgb().expect("color space");
+    let (_provider, image) = cgimage_from_rgba(&[255, 0, 0, 255], 1, 1, &space).expect("image");
+    let retained = retain_cgimage(image.as_ptr().cast_mut()).expect("retained image");
+    let captured = image_to_rgba(&retained).expect("rgba");
+    assert_eq!((captured.width, captured.height), (1, 1));
+    assert_eq!(captured.pixels, vec![255, 0, 0, 255]);
+}
+
+#[test]
+fn test_ffi_image_to_rgba_roundtrip() {
+    let pixels = vec![
+        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+    ];
+    let space = CgColorSpace::device_rgb().expect("color space");
+    let (_provider, image) = cgimage_from_rgba(&pixels, 2, 2, &space).expect("image");
+    let captured = image_to_rgba(&image).expect("rgba");
+
+    assert_eq!((captured.width, captured.height), (2, 2));
+    assert_eq!(captured.pixels, pixels);
+}
+
+#[test]
+fn test_ffi_encode_jpeg_rgba_produces_a_jpeg() {
+    let pixels: Vec<u8> = (0..16).flat_map(|i| [i * 16, i * 8, i * 4, 255]).collect();
+
+    let encoded = encode_jpeg_rgba(&pixels, 4, 4, 4, 4, 0.8).expect("jpeg");
+
+    assert!(encoded.len() > 2);
+    assert_eq!(&encoded[..2], &[0xFF, 0xD8]);
+}
+
+#[test]
+fn test_ffi_encode_jpeg_rgba_scales_to_the_target_size() {
+    let pixels: Vec<u8> = (0..64)
+        .flat_map(|i| [i * 4, 255 - i * 4, i * 2, 255])
+        .collect();
+
+    let encoded = encode_jpeg_rgba(&pixels, 8, 8, 4, 4, 0.8).expect("scaled jpeg");
+
+    assert!(encoded.len() > 2);
+    assert_eq!(&encoded[..2], &[0xFF, 0xD8]);
+}
+
+#[test]
+fn test_ffi_encode_jpeg_rgba_rejects_mismatched_pixels() {
+    let result = encode_jpeg_rgba(&[0, 0, 0], 4, 4, 4, 4, 0.8);
+
+    assert_eq!(
+        result,
+        Err(cu_core::screenshot::CaptureError::Message(
+            "captured image bytes do not match its size".to_owned()
+        ))
+    );
 }

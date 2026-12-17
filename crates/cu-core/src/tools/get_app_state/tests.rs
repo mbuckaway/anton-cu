@@ -2,25 +2,30 @@
 
 //! Unit tests for the `get_app_state` gate order, capture cap and result shape.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
-use crate::clock::MockClock;
+use crate::attachment::Attachment;
+use crate::clock::{Clock, MockClock};
 use crate::observation::page::{PageError, PageLease};
 use crate::observation::snapshot::store::{ObservedSnapshotStore, SnapshotPublish};
 use crate::observation::snapshot::{AxNode, AxSnapshot};
 use crate::platform::{
-    AppClassification, AppLabel, CaptureRequest, MockObservationProvider, MockPermissions,
+    AppClassification, AppLabel, Capture, CaptureRequest, MockObservationProvider, MockPermissions,
     MockProcessAndWindows, PermissionStatus, PlatformError, PlatformWindow, WindowBounds,
 };
 use crate::result::PermissionRecovery;
+use crate::screenshot::{
+    CaptureError, CaptureMode, CaptureResult, ScreenshotDetail, ScreenshotRequest,
+};
 
 use super::{
     Args, ArgsError, ERROR_APP_OR_PID_REQUIRED, ERROR_INVALID_ARGS, ERROR_NO_TARGET_APP, Mode,
-    Result, RunContext, from_arguments, run, run_arguments,
+    Rect, Result, RunContext, from_arguments, run, run_arguments,
 };
 
 fn window(
@@ -167,6 +172,7 @@ fn test_get_app_state_decode_failure_wins_before_every_platform_stage() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let arguments = args_map(&[("view", json!("bogus"))]);
 
@@ -195,6 +201,7 @@ fn test_get_app_state_page_validation_wins_before_target_error() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         offset: Some(5000),
@@ -227,6 +234,7 @@ fn test_get_app_state_missing_target_returns_app_or_pid_required_before_resoluti
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
 
     // Act
@@ -265,6 +273,7 @@ fn test_get_app_state_unresolved_app_returns_no_target_app_before_permissions() 
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         app: Some("Ghost".to_owned()),
@@ -299,6 +308,7 @@ fn test_get_app_state_ax_permission_denied_returns_recovery_before_windows() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
 
     // Act
@@ -335,6 +345,7 @@ fn test_get_app_state_screen_permission_denied_for_full_mode_returns_recovery() 
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -390,6 +401,7 @@ fn test_get_app_state_image_mode_skips_ax_probe_and_all_ax_capture() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -432,6 +444,7 @@ fn test_get_app_state_missing_window_returns_stale_before_detect() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -474,6 +487,7 @@ fn test_get_app_state_wrong_pid_window_returns_stale_before_detect() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -528,6 +542,7 @@ fn test_get_app_state_monitor_failure_wins_before_snapshot() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
 
     // Act
@@ -581,6 +596,7 @@ fn test_get_app_state_snapshot_failure_returns_failure() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
 
     // Act
@@ -638,6 +654,7 @@ fn test_get_app_state_success_publishes_snapshot_and_renders_tree() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
 
     // Act
@@ -738,6 +755,7 @@ fn test_get_app_state_chromium_flags_prime_before_capture_and_paginate() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -808,6 +826,7 @@ fn test_get_app_state_extra_windows_are_capped_at_three() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -882,6 +901,7 @@ fn test_get_app_state_ten_second_cap_returns_partial_result_with_warning() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -958,6 +978,7 @@ fn test_get_app_state_readback_failure_for_full_mode_returns_failure() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -1021,6 +1042,7 @@ fn test_get_app_state_snapshot_truncated_flag_propagates() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
 
     // Act
@@ -1074,6 +1096,7 @@ fn test_get_app_state_extra_capture_timeout_returns_capped_partial_result() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -1137,6 +1160,7 @@ fn test_get_app_state_extra_capture_error_returns_failure() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -1230,6 +1254,7 @@ fn test_get_app_state_resolve_platform_error_returns_failure() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         app: Some("Ada".to_owned()),
@@ -1323,6 +1348,7 @@ fn test_get_app_state_windows_error_returns_failure_before_capture() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
 
     let result = run(context, args_pid());
@@ -1362,6 +1388,7 @@ fn test_get_app_state_image_readback_error_returns_failure() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -1420,6 +1447,7 @@ fn test_get_app_state_run_arguments_success_returns_ok() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let arguments = args_map(&[("pid", json!(42)), ("mode", json!("ax"))]);
 
@@ -1494,6 +1522,7 @@ fn test_get_app_state_empty_snapshot_app_falls_back_to_bundle() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
 
     let result = run(context, args_pid());
@@ -1571,6 +1600,7 @@ fn test_get_app_state_full_mode_readback_success_returns_ok() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -1693,6 +1723,7 @@ fn run_saved_page_request(store: &mut ObservedSnapshotStore, args: Args, now: Du
         permissions: &permissions,
         clock: &clock,
         store,
+        capture: None,
     };
     run(context, args)
 }
@@ -1761,6 +1792,7 @@ fn test_get_app_state_publish_saves_page_lease() {
             permissions: &permissions,
             clock: &clock,
             store: &mut store,
+            capture: None,
         };
         run(context, args)
     };
@@ -1830,6 +1862,7 @@ fn test_get_app_state_saved_page_returns_offset_slice_and_has_more() {
             permissions: &permissions,
             clock: &clock,
             store: &mut store,
+            capture: None,
         };
         run(context, args_pid())
     };
@@ -1991,6 +2024,7 @@ fn test_get_app_state_run_arguments_five_extra_window_ids_reports_withheld_count
             permissions: &permissions,
             clock: &clock,
             store: &mut store,
+            capture: None,
         };
         run_arguments(context, &arguments)
     };
@@ -2076,6 +2110,7 @@ fn test_get_app_state_run_context_debug_formats_seams() {
         permissions: &platform,
         clock: &platform,
         store: &mut store,
+        capture: None,
     };
 
     let rendered = format!("{context:?}");
@@ -2085,4 +2120,626 @@ fn test_get_app_state_run_context_debug_formats_seams() {
     assert!(rendered.contains("permissions: \"<dyn Permissions>\""));
     assert!(rendered.contains("clock: \"<dyn Clock>\""));
     assert!(rendered.contains("store: ObservedSnapshotStore {"));
+}
+
+#[test]
+fn rt33_observation_attachments() {
+    let platform = crate::test_platform::TestPlatform::new();
+    let mut store = ObservedSnapshotStore::new();
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        additional_window_ids: Some(vec![8, 9, 10, 11]),
+        ..Args::default()
+    };
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: Some(&platform),
+    };
+    let result = run(context, args);
+    assert!(result.ok, "full observation succeeds");
+    assert!(!result.tree_text.is_empty(), "tree_text is present");
+    assert_eq!(
+        result
+            .attachments
+            .iter()
+            .map(|attachment| attachment.id.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "screenshot",
+            "screenshot:8",
+            "screenshot:9",
+            "screenshot:10"
+        ]
+    );
+    assert_eq!(
+        result.attachments.len(),
+        4,
+        "primary plus at most three extras"
+    );
+
+    let args_ax = Args {
+        pid: Some(42),
+        mode: Mode::Ax,
+        additional_window_ids: Some(vec![8, 9, 10, 11]),
+        ..Args::default()
+    };
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: Some(&platform),
+    };
+    let ax_result = run(context, args_ax);
+    assert!(ax_result.attachments.is_empty(), "mode ax attaches nothing");
+}
+
+#[derive(Default)]
+struct FakeCapture {
+    fail_window: Option<u32>,
+    fail_absent: bool,
+    requests: RefCell<Vec<(Option<u32>, CaptureMode)>>,
+}
+
+impl FakeCapture {
+    fn new(fail_window: Option<u32>) -> Self {
+        Self {
+            fail_window,
+            fail_absent: false,
+            requests: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn failing_absent() -> Self {
+        Self {
+            fail_window: None,
+            fail_absent: true,
+            requests: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn requests(&self) -> Vec<(Option<u32>, CaptureMode)> {
+        self.requests.borrow().clone()
+    }
+}
+
+impl Capture for FakeCapture {
+    fn capture(
+        &self,
+        request: &ScreenshotRequest,
+    ) -> std::result::Result<CaptureResult, CaptureError> {
+        self.requests
+            .borrow_mut()
+            .push((request.window_id, request.mode));
+        let fail_absent = self.fail_absent && request.window_id.is_none();
+        let fail_window = self.fail_window.is_some() && self.fail_window == request.window_id;
+        if fail_absent || fail_window {
+            return Err(CaptureError::Message("capture failed".to_owned()));
+        }
+        Ok(CaptureResult {
+            image_data: vec![0xFF, 0xD8],
+            pixel_width: 1,
+            pixel_height: 1,
+            sampled_rect_in_window: request.crop_to_rect,
+            is_blank: false,
+            frame_readiness_failure: None,
+        })
+    }
+}
+
+#[test]
+fn test_get_app_state_result_value_includes_attachments_only_when_present() {
+    let attachment = Attachment {
+        id: "screenshot".to_owned(),
+        screenshot_id: "screenshot".to_owned(),
+        window_id: None,
+        mime_type: "image/jpeg".to_owned(),
+        byte_length: 2,
+        data_base64: "QQ==".to_owned(),
+        sha256: "00".repeat(32),
+    };
+    let result = Result {
+        ok: true,
+        pid: 42,
+        attachments: vec![attachment],
+        ..Result::default()
+    };
+    let value = result.into_value();
+    assert_eq!(
+        value["attachments"],
+        json!([{
+            "id": "screenshot",
+            "screenshot_id": "screenshot",
+            "mime_type": "image/jpeg",
+            "byte_length": 2,
+            "data_base64": "QQ==",
+            "sha256": "00".repeat(32),
+        }])
+    );
+    assert!(Result::default().into_value().get("attachments").is_none());
+}
+
+#[test]
+fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
+    struct FixedClock(Duration);
+
+    impl Clock for FixedClock {
+        fn now(&self) -> Duration {
+            self.0
+        }
+    }
+
+    let clock = FixedClock(Duration::ZERO);
+    let args = Args {
+        screenshot_detail: Some(ScreenshotDetail::High),
+        rect: Some(Rect {
+            x: 1.0,
+            y: 2.0,
+            width: 3.0,
+            height: 4.0,
+        }),
+        ..Args::default()
+    };
+    let capture = FakeCapture::new(None);
+    let (attachments, cap_hit, attached) = super::screenshots_for(
+        Some(&capture),
+        42,
+        &args,
+        Some(7),
+        &[8, 9],
+        true,
+        &clock,
+        Duration::ZERO,
+        2,
+        false,
+    );
+    let ids: Vec<String> = attachments
+        .into_iter()
+        .map(|attachment| attachment.id)
+        .collect();
+    assert_eq!(ids, vec!["screenshot", "screenshot:8", "screenshot:9"]);
+    assert!(!cap_hit);
+    assert_eq!(attached, 2);
+    assert_eq!(
+        capture.requests(),
+        vec![
+            (Some(7), CaptureMode::WindowById),
+            (Some(8), CaptureMode::WindowById),
+            (Some(9), CaptureMode::WindowById),
+        ]
+    );
+
+    let defaults = Args::default();
+    let primary_missing = FakeCapture::new(None);
+    let (attachments, cap_hit, attached) = super::screenshots_for(
+        Some(&primary_missing),
+        42,
+        &defaults,
+        None,
+        &[8],
+        false,
+        &clock,
+        Duration::ZERO,
+        1,
+        false,
+    );
+    let ids: Vec<String> = attachments
+        .into_iter()
+        .map(|attachment| attachment.id)
+        .collect();
+    assert_eq!(ids, vec!["screenshot"]);
+    assert!(!cap_hit);
+    assert_eq!(attached, 0);
+    assert_eq!(
+        primary_missing.requests(),
+        vec![(None, CaptureMode::AppByPid)]
+    );
+
+    let primary_failed = FakeCapture::failing_absent();
+    let (attachments, _, attached) = super::screenshots_for(
+        Some(&primary_failed),
+        42,
+        &defaults,
+        None,
+        &[8],
+        true,
+        &clock,
+        Duration::ZERO,
+        1,
+        false,
+    );
+    let ids: Vec<String> = attachments
+        .into_iter()
+        .map(|attachment| attachment.id)
+        .collect();
+    assert_eq!(ids, vec!["screenshot:8"]);
+    assert_eq!(attached, 1);
+
+    let extra_failed = FakeCapture::new(Some(9));
+    let (attachments, _, attached) = super::screenshots_for(
+        Some(&extra_failed),
+        42,
+        &defaults,
+        Some(7),
+        &[8, 9],
+        true,
+        &clock,
+        Duration::ZERO,
+        2,
+        false,
+    );
+    let ids: Vec<String> = attachments
+        .into_iter()
+        .map(|attachment| attachment.id)
+        .collect();
+    assert_eq!(ids, vec!["screenshot", "screenshot:8"]);
+    assert_eq!(attached, 1);
+    let (attachments, cap_hit, attached) = super::screenshots_for(
+        None,
+        42,
+        &defaults,
+        Some(7),
+        &[8],
+        true,
+        &clock,
+        Duration::ZERO,
+        1,
+        false,
+    );
+    assert!(attachments.is_empty());
+    assert!(!cap_hit);
+    assert_eq!(attached, 0);
+}
+
+#[test]
+fn test_get_app_state_extra_window_warning_variants() {
+    assert_eq!(super::extra_window_warning(false, 3, 3), None);
+    assert_eq!(
+        super::extra_window_warning(false, 5, 3),
+        Some(format!("{}2", super::WARNING_WITHHELD_PREFIX))
+    );
+    assert_eq!(
+        super::extra_window_warning(true, 3, 1),
+        Some(format!("{}2", super::WARNING_WITHHELD_PREFIX))
+    );
+    assert_eq!(
+        super::extra_window_warning(true, 1, 2),
+        Some(format!("{}0", super::WARNING_WITHHELD_PREFIX))
+    );
+}
+
+#[test]
+fn test_get_app_state_image_result_readback_success_and_error() {
+    let args = Args {
+        mode: Mode::Image,
+        ..Args::default()
+    };
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(None))
+        .times(1)
+        .returning(|_, _| Err(PlatformError::TimedOut));
+    let failed = super::image_result(None, &provider, &clock, 42, None, None, &args);
+    assert_eq!(failed.error.as_deref(), Some("platform call timed out"));
+
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let target = window(7, 42, 0, 100.0, 100.0, "Main");
+    let ok = super::image_result(
+        None,
+        &provider,
+        &clock,
+        42,
+        Some("com.example.ada".to_owned()),
+        Some(&target),
+        &args,
+    );
+    assert!(ok.ok);
+    assert_eq!(ok.pid, 42);
+    assert_eq!(ok.app_bundle, "com.example.ada");
+    assert!(ok.tree_text.is_empty());
+    assert!(ok.attachments.is_empty());
+}
+
+#[test]
+fn test_get_app_state_lookup_window_filters_predicate_branches() {
+    let windows = vec![
+        window(1, 99, 0, 100.0, 100.0, "Other pid"),
+        window(2, 42, 1, 100.0, 100.0, "Wrong layer"),
+        window(3, 42, 0, 0.5, 100.0, "Narrow"),
+        window(4, 42, 0, 100.0, 0.5, "Short"),
+        window(7, 42, 0, 100.0, 100.0, "Main"),
+    ];
+    let found = super::lookup_window(&windows, &Args::default(), 42)
+        .expect("lookup ok")
+        .map(|window| window.window_id);
+    assert_eq!(found, Some(7));
+    let explicit = Args {
+        window_id: Some(7),
+        ..Args::default()
+    };
+    let found = super::lookup_window(&windows, &explicit, 42)
+        .expect("explicit lookup ok")
+        .map(|window| window.window_id);
+    assert_eq!(found, Some(7));
+}
+
+#[test]
+fn test_get_app_state_extra_window_ids_filters_and_dedupes() {
+    let args = Args {
+        additional_window_ids: Some(vec![5, 7, 7, 8]),
+        ..Args::default()
+    };
+    let windows = vec![
+        window(1, 99, 0, 100.0, 100.0, "Other pid"),
+        window(2, 42, 1, 100.0, 100.0, "Wrong layer"),
+        window(3, 42, 0, 0.5, 100.0, "Narrow"),
+        window(4, 42, 0, 100.0, 0.5, "Short"),
+        window(5, 42, 0, 100.0, 100.0, "Primary"),
+        window(7, 42, 0, 100.0, 100.0, "Extra 7"),
+        window(8, 42, 0, 100.0, 100.0, "Extra 8"),
+        window(9, 42, 0, 100.0, 100.0, "Extra 9"),
+    ];
+    assert_eq!(
+        super::extra_window_ids(&args, &windows, 42, Some(5)),
+        vec![7, 8, 9]
+    );
+}
+
+#[test]
+fn test_get_app_state_saved_page_propagates_truncated_snapshot() {
+    let mut store = ObservedSnapshotStore::new();
+    let mut saved = snapshot(2);
+    saved.truncated = true;
+    let id = seed_saved_page(&mut store, saved, "", None, 5.0);
+    let result = run_saved_page_request(&mut store, page_request_args(&id), Duration::from_secs(6));
+    assert!(result.ok);
+    assert!(result.truncated);
+}
+
+#[test]
+fn test_get_app_state_full_mode_cap_hit_skips_extra_screenshots_and_matches_warning() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request: &CaptureRequest| {
+            request.pid == 42 && matches!(request.window_id, Some(7..=9))
+        })
+        .times(3)
+        .returning(|request| {
+            if matches!(request.window_id, Some(7 | 8)) {
+                Ok(snapshot(1))
+            } else {
+                Err(PlatformError::TimedOut)
+            }
+        });
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(3).returning(|| Duration::ZERO);
+    let capture = FakeCapture::new(None);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: Some(&capture),
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        additional_window_ids: Some(vec![8, 9, 10]),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert!(result.ok);
+    assert!(result.truncated);
+    assert_eq!(capture.requests(), vec![(Some(7), CaptureMode::WindowById)]);
+    assert_eq!(
+        result
+            .attachments
+            .iter()
+            .map(|attachment| attachment.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["screenshot"]
+    );
+    assert!(
+        result
+            .tree_text
+            .contains("additional window images withheld 3")
+    );
+}
+
+#[test]
+fn test_get_app_state_full_mode_screenshot_extras_stop_at_capture_cap() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request: &CaptureRequest| {
+            request.pid == 42 && matches!(request.window_id, Some(7..=9))
+        })
+        .times(3)
+        .returning(|_| Ok(snapshot(1)));
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(5).returning(clock_sequence(vec![
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::from_secs(10),
+    ]));
+    let capture = FakeCapture::new(None);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: Some(&capture),
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        additional_window_ids: Some(vec![8, 9]),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert!(result.ok);
+    assert!(result.truncated);
+    assert_eq!(
+        capture.requests(),
+        vec![
+            (Some(7), CaptureMode::WindowById),
+            (Some(8), CaptureMode::WindowById),
+        ]
+    );
+    assert_eq!(
+        result
+            .attachments
+            .iter()
+            .map(|attachment| attachment.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["screenshot", "screenshot:8"]
+    );
+    assert!(
+        result
+            .tree_text
+            .contains("additional window images withheld 1")
+    );
+}
+
+#[test]
+fn test_get_app_state_image_mode_with_capture_attaches_primary_screenshot() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(false, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(1).returning(|| Duration::ZERO);
+    let capture = FakeCapture::new(None);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: Some(&capture),
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Image,
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(capture.requests(), vec![(Some(7), CaptureMode::WindowById)]);
+    assert_eq!(
+        result
+            .attachments
+            .iter()
+            .map(|attachment| attachment.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["screenshot"]
+    );
 }

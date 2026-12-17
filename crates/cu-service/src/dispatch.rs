@@ -64,6 +64,9 @@ const ERROR_DEADLINE: &str = "deadline_ms must be a positive integer";
 /// The message that non-object arguments receive.
 const ERROR_ARGUMENTS: &str = "arguments must be an object";
 
+/// The message that a missing or unsupported `admin_version` receives.
+const ERROR_ADMIN_VERSION: &str = "admin_version must be 1";
+
 /// The message that a reply which cannot be encoded receives.
 const ERROR_ENCODE: &str = "response could not be encoded";
 
@@ -342,6 +345,16 @@ pub fn handle_with_state<P: HandlerPlatform>(
             }
             invoke(session, object, &id, apps, state)
         }
+        "admin" => {
+            if !session.authenticated {
+                return refusal(
+                    &id,
+                    &ProtocolError::unauthorized(ERROR_HELLO_REQUIRED),
+                    true,
+                );
+            }
+            admin_message(object, &id, state)
+        }
         "cancel" | "finish_cell" => {
             if !session.authenticated {
                 return refusal(
@@ -356,6 +369,51 @@ pub fn handle_with_state<P: HandlerPlatform>(
             refusal(&id, &error, false)
         }
         _ => refusal(&id, &ProtocolError::invalid_request(ERROR_ADMISSION), true),
+    }
+}
+
+/// Require the frozen `admin_version: 1` envelope field (`DESIGN.md` §6.4).
+fn check_admin_version(object: &Map<String, Value>) -> Result<(), ProtocolError> {
+    let version = object.get("admin_version").and_then(Value::as_u64);
+    if version == Some(cu_service::admin::ADMIN_VERSION) {
+        Ok(())
+    } else {
+        Err(ProtocolError::invalid_request(ERROR_ADMIN_VERSION))
+    }
+}
+
+/// Read `args.session_id` when present, falling back to the top-level field.
+fn admin_session_id(object: &Map<String, Value>) -> Option<&str> {
+    object
+        .get("args")
+        .and_then(Value::as_object)
+        .and_then(|args| args.get("session_id"))
+        .and_then(Value::as_str)
+        .or_else(|| object.get("session_id").and_then(Value::as_str))
+}
+
+/// Handle the minimal `type:"admin"` / `preview.get` lane (RE3 RT34).
+fn admin_message(
+    object: &Map<String, Value>,
+    id: &cu_core::uds::json::RpcId,
+    state: &EngineState,
+) -> Outcome {
+    if let Err(error) = check_admin_version(object) {
+        return refusal(id, &error, false);
+    }
+    let op = object.get("op").and_then(Value::as_str).unwrap_or_default();
+    let value = if op == cu_service::admin::PREVIEW_GET {
+        let session_id = admin_session_id(object);
+        state
+            .preview
+            .preview_get_value(session_id, &|| state.admin_peer)
+    } else {
+        json!({"ok": false, "error": "unsupported admin op"})
+    };
+    let envelope = ResultEnvelope::from_value(id.clone(), value);
+    match prepare(&envelope, MAX_BODY) {
+        PrepareOutcome::Body { body, .. } => Outcome::reply(body),
+        PrepareOutcome::Close => Outcome::close(),
     }
 }
 

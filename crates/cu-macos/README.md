@@ -2,7 +2,7 @@
 
 `cu-macos` implements the macOS platform side of the Anton-CU platform seam defined by
 [`cu-core`](../cu-core/README.md). It holds the AppKit-backed implementations for the current
-RE1/RE2 slice and exposes no macOS type across its public API beyond core traits and opaque
+RE1–RE3 slice and exposes no macOS type across its public API beyond core traits and opaque
 handles.
 
 ## What lives here
@@ -23,13 +23,31 @@ handles.
     `LIVE_PROVIDER_SETS_MESSAGING_TIMEOUT = false`).
   - `ax::chromium`: `ChromiumObservation`, composing classification, conditional priming and
     capture over injected callbacks.
+- `capture`: the ScreenCaptureKit capture path implementing `cu-core`'s `Capture` trait.
+  - `capture::mod`: `preflight` (`CGPreflightScreenCaptureAccess()` only; no prompt, retry or
+    timer) and `capture(request)` dispatch into the five modes.
+  - `capture::mode` / `query` / `geometry`: the five modes in tag order, the shareable-content
+    query (exclude-desktop `false`, on-screen-only `true`), and display intersection/crop error
+    mapping.
+  - `capture::stream` / `pool`: stream configuration and the leased window-capture pool.
+  - `capture::mask` / `encode`: auth-dialog masking (both bundle ids) before crop and encode, and
+    JPEG encoding through ImageIO with the `standard`/`high` caps and no upscale.
+  - `capture::system`: live ScreenCaptureKit/CoreGraphics system queries.
+- `ffi`: the single platform FFI module (RS-7). It holds the real ScreenCaptureKit Objective-C
+  runtime wrappers and ImageIO/CoreGraphics `unsafe extern "C"` bindings behind safe helpers, with
+  one unsafe block per foreign operation and a `// SAFETY:` justification; unit tests drive the
+  decision logic through injected callbacks TCC-free.
 
 ## Ownership
 
 The crate owns platform implementations only. Protocol, the frozen tool catalog, the observation
 store/renderer/paging/binding contracts and the platform traits live in `cu-core`
 (`crates/cu-core`); the daemon and UDS edge live in `cu-service` (`crates/cu-service`). The crate
-carries `#![forbid(unsafe_code)]` and `#![deny(clippy::disallowed_types)]`.
+carries `#![deny(unsafe_code)]` (not `forbid`) so that the single `ffi` module can carry
+`#![expect(unsafe_code, reason = "macOS platform FFI (RS-7)")]`; no other module may use `unsafe`.
+It also carries `#![deny(unsafe_op_in_unsafe_fn)]`, `#![deny(clippy::disallowed_types)]`,
+`#![deny(clippy::undocumented_unsafe_blocks)]` and `#![deny(clippy::multiple_unsafe_ops_per_block)]`.
+`cu-core` and `cu-service` stay `#![forbid(unsafe_code)]`.
 
 ## Build and tests
 
@@ -42,7 +60,14 @@ cargo nextest run -p cu-macos -P integration --locked
 ```
 
 Unit tests live beside their modules in `tests.rs` files (`apps`, `ax/attrs`, `ax/read`,
-`ax/chromium`). Functional tests live under `tests/functional` (`ax.rs`) and integration tests under
-`tests/integration` (`ax.rs`). They run TCC-free against the `cu-core` platform seam, the
-`test-platform` fake and injected clocks; fixture-backed tests read the committed captures under
-`fixtures/kimicu-0.7.10/ax/`.
+`ax/chromium`, `capture`, `capture::encode`, `capture::geometry`, `capture::mask`,
+`capture::mode`, `capture::pool`, `capture::query`, `capture::stream`, `capture::system`, `ffi`).
+Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and integration tests under
+`tests/integration` (`ax.rs`, `shot.rs`). They run TCC-free against the `cu-core` platform seam,
+the `test-platform` fake and injected clocks; fixture-backed tests read the committed captures
+under `fixtures/kimicu-0.7.10/ax/` and `fixtures/kimicu-0.7.10/screenshots/` (`shot01`–`shot13`,
+including the JPEG encode, pixel-payload and lease-pool fixtures). The default gate capture tests
+exercise the compiled/linked SCK FFI and the ImageIO/CoreGraphics paths without TCC; real
+ScreenCaptureKit golden-host conformance was executed 2026-12-17 and is green (display, subregion
+and window cases; evidence in `docs/spikes/05-screencapturekit.md`). Auth-dialog masking remains
+proven by the TCC-free `shot06` seam/fixture test (no live auth dialog used).

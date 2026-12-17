@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use cu_core::clock::Clock;
 use cu_core::observation::snapshot::store::ObservedSnapshotStore;
-use cu_core::platform::{ObservationProvider, Permissions, ProcessAndWindows};
+use cu_core::platform::{Capture, ObservationProvider, Permissions, ProcessAndWindows};
 use cu_core::tools::activate_window::WindowBindings;
 use cu_core::tools::control_panel;
 use cu_core::tools::registry::{self, ToolTag};
@@ -40,6 +40,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn clock(&self) -> Option<&dyn Clock> {
         None
     }
+
+    /// Return the screenshot capture seam, when wired.
+    fn capture(&self) -> Option<&dyn Capture> {
+        None
+    }
 }
 
 impl HandlerPlatform for cu_macos::apps::MacApps {
@@ -52,6 +57,10 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
     }
 
     fn clock(&self) -> Option<&dyn Clock> {
+        Some(self)
+    }
+
+    fn capture(&self) -> Option<&dyn Capture> {
         Some(self)
     }
 }
@@ -70,6 +79,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     }
 
     fn clock(&self) -> Option<&dyn Clock> {
+        Some(self)
+    }
+
+    fn capture(&self) -> Option<&dyn Capture> {
         Some(self)
     }
 }
@@ -129,16 +142,32 @@ pub struct EngineState {
     pub bindings: WindowBindings,
     /// The shared system-state subscription registry.
     pub system_state: SharedSystemStateRegistry,
+    /// The shared memory-only preview frame store (RE3 RT34).
+    pub preview: cu_service::admin::PreviewStore,
+    /// Whether the connection peer passed the admin app-identity gate seam.
+    pub admin_peer: bool,
 }
 
 impl EngineState {
     /// Create per-connection state that shares `system_state` with other connections.
+    #[cfg(test)]
     #[must_use]
     pub fn with_system_state(system_state: SharedSystemStateRegistry) -> Self {
+        Self::with_shared(system_state, cu_service::admin::PreviewStore::new())
+    }
+
+    /// Create per-connection state that shares both `system_state` and `preview`.
+    #[must_use]
+    pub fn with_shared(
+        system_state: SharedSystemStateRegistry,
+        preview: cu_service::admin::PreviewStore,
+    ) -> Self {
         Self {
             snapshots: ObservedSnapshotStore::default(),
             bindings: WindowBindings::default(),
             system_state,
+            preview,
+            admin_peer: false,
         }
     }
 }

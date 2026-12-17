@@ -15,20 +15,34 @@
 //! module call the platform frameworks and hold one unsafe block per foreign
 //! operation, each with its own `// SAFETY:` justification.
 
-use std::ffi::c_void;
+use std::ffi::{CStr, c_char, c_void};
 use std::fmt;
 use std::ptr::{self, NonNull};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::time::{Duration, Instant};
 
+use block2::{Block, RcBlock};
+use cu_core::observation::snapshot::Bounds;
 use cu_core::platform::{PlatformError, WindowBounds};
+use cu_core::screenshot::CaptureError;
+use objc2::msg_send;
+use objc2::rc::{Allocated, Retained};
+use objc2::runtime::{AnyClass, AnyObject};
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CFURL, CGPoint,
-    CGRect, CGSize,
+    CFArray, CFBoolean, CFDictionary, CFMutableData, CFNumber, CFRetained, CFString, CFType, CFURL,
+    CGPoint, CGRect, CGSize,
 };
 use objc2_core_graphics::{
     CGPreflightScreenCaptureAccess, CGWindowListCopyWindowInfo, CGWindowListOption, kCGNullWindowID,
 };
+use objc2_foundation::NSArray;
 
 use crate::ax::attrs::{AttributeMap, BULK_ATTRIBUTE_NAMES, RawValue};
+use crate::capture::query::{
+    ShareableContent, ShareableDisplay, ShareableWindow, fetch_shareable_content as query_content,
+};
+use crate::capture::stream::StreamConfiguration;
+use crate::capture::system::FilterSpec;
 
 /// The AXValue type code for a `CGPoint`.
 const AX_VALUE_TYPE_POINT: u32 = 1;
@@ -929,6 +943,827 @@ pub(crate) fn copy_on_screen_windows() -> Result<Vec<RawCgWindowInfo>, PlatformE
         raw.push(raw_cg_window(|key| cg_field(dictionary.as_opaque(), key)));
     }
     Ok(raw)
+}
+
+// --- ScreenCaptureKit and ImageIO capture bindings ------------------------
+
+/// The completion timeout for ScreenCaptureKit callbacks.
+const CAPTURE_COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The CoreGraphics RGBA bitmap info (alpha premultiplied last).
+const RGBA_BITMAP_INFO: u32 = 1;
+
+/// The CoreGraphics high interpolation quality.
+const CG_INTERPOLATION_HIGH: i32 = 3;
+
+/// The number of channels in one RGBA pixel.
+const RGBA_CHANNELS: usize = 4;
+
+/// The RGBA pixels captured from ScreenCaptureKit.
+pub(crate) struct CapturedPixels {
+    /// The pixel width.
+    pub(crate) width: u32,
+    /// The pixel height.
+    pub(crate) height: u32,
+    /// The row-major RGBA pixel bytes.
+    pub(crate) pixels: Vec<u8>,
+}
+
+struct ShareableWindowHandle {
+    object: Retained<AnyObject>,
+    window_id: u32,
+    pid: i32,
+    bundle_id: Option<String>,
+    frame: Bounds,
+}
+
+struct ShareableDisplayHandle {
+    object: Retained<AnyObject>,
+    display_id: u32,
+    frame: Bounds,
+    backing_scale: f64,
+}
+
+/// A parsed shareable-content snapshot that also holds the live SCK objects.
+pub(crate) struct SystemShareableContent {
+    windows: Vec<ShareableWindowHandle>,
+    displays: Vec<ShareableDisplayHandle>,
+}
+
+impl SystemShareableContent {
+    /// Convert the live handles into the pure shareable-content snapshot.
+    #[must_use]
+    pub(crate) fn snapshot(&self) -> ShareableContent {
+        ShareableContent {
+            windows: self
+                .windows
+                .iter()
+                .map(|window| ShareableWindow {
+                    window_id: window.window_id,
+                    pid: window.pid,
+                    bundle_id: window.bundle_id.clone(),
+                    frame: window.frame,
+                })
+                .collect(),
+            displays: self
+                .displays
+                .iter()
+                .map(|display| ShareableDisplay {
+                    display_id: display.display_id,
+                    frame: display.frame,
+                    backing_scale: display.backing_scale,
+                })
+                .collect(),
+        }
+    }
+
+    /// Capture one image with the selected content filter and configuration.
+    pub(crate) fn capture_image(
+        &self,
+        filter: &FilterSpec,
+        configuration: &StreamConfiguration,
+    ) -> Result<CapturedPixels, CaptureError> {
+        let content_filter = self.build_filter(filter)?;
+        let stream_config = build_stream_configuration(configuration)?;
+        capture_screenshot_image(&content_filter, &stream_config)
+    }
+
+    fn window(&self, index: usize) -> Result<&ShareableWindowHandle, CaptureError> {
+        self.windows
+            .get(index)
+            .ok_or_else(|| capture_message("window not found"))
+    }
+
+    fn display(&self, index: usize) -> Result<&ShareableDisplayHandle, CaptureError> {
+        self.displays
+            .get(index)
+            .ok_or_else(|| capture_message("no display"))
+    }
+
+    fn window_array(
+        &self,
+        indices: &[usize],
+    ) -> Result<Retained<NSArray<AnyObject>>, CaptureError> {
+        let mut refs = Vec::with_capacity(indices.len());
+        for index in indices {
+            let window = self.window(*index)?;
+            refs.push(&*window.object);
+        }
+        Ok(NSArray::from_slice(&refs))
+    }
+
+    fn build_filter(&self, spec: &FilterSpec) -> Result<Retained<AnyObject>, CaptureError> {
+        let class = AnyClass::get(c"SCContentFilter")
+            .ok_or_else(|| capture_message("ScreenCaptureKit is unavailable"))?;
+        let allocated: Allocated<AnyObject> = alloc_object(class);
+        let filter: Option<Retained<AnyObject>> = match spec {
+            FilterSpec::Window { index } => {
+                let window = self.window(*index)?;
+                // SAFETY: `allocated` is a live SCContentFilter allocation; `window.object` is a retained SCWindow from the same shareable content; init takes ownership of the allocation and returns a retained filter or nil.
+                unsafe { msg_send![allocated, initWithDesktopIndependentWindow: &*window.object] }
+            }
+            FilterSpec::DisplayIncluding { display, windows } => {
+                let display = self.display(*display)?;
+                let array = self.window_array(windows)?;
+                // SAFETY: `allocated` is a live SCContentFilter allocation; `display.object` is a retained SCDisplay and `array` is a live NSArray of retained SCWindows; init takes ownership of the allocation and returns a retained filter or nil.
+                unsafe {
+                    msg_send![
+                        allocated,
+                        initWithDisplay: &*display.object,
+                        includingWindows: &*array
+                    ]
+                }
+            }
+            FilterSpec::DisplayExcluding { display, excluded } => {
+                let display = self.display(*display)?;
+                let array = self.window_array(excluded)?;
+                // SAFETY: `allocated` is a live SCContentFilter allocation; `display.object` is a retained SCDisplay and `array` is a live NSArray of retained SCWindows; init takes ownership of the allocation and returns a retained filter or nil.
+                unsafe {
+                    msg_send![
+                        allocated,
+                        initWithDisplay: &*display.object,
+                        excludingWindows: &*array
+                    ]
+                }
+            }
+        };
+        filter.ok_or_else(|| capture_message("failed to create the content filter"))
+    }
+}
+
+fn capture_message(message: &str) -> CaptureError {
+    CaptureError::Message(message.to_owned())
+}
+
+fn alloc_object(class: &AnyClass) -> Allocated<AnyObject> {
+    // SAFETY: `class` is a live Objective-C class; +alloc returns a +1 allocated instance of it.
+    unsafe { msg_send![class, alloc] }
+}
+
+/// Fetch shareable content with the recovered query booleans.
+pub(crate) fn fetch_shareable_content() -> Result<SystemShareableContent, CaptureError> {
+    query_content(request_shareable_content)
+}
+
+fn request_shareable_content(
+    exclude_desktop: bool,
+    on_screen_only: bool,
+) -> Result<SystemShareableContent, CaptureError> {
+    let class = AnyClass::get(c"SCShareableContent")
+        .ok_or_else(|| capture_message("ScreenCaptureKit is unavailable"))?;
+    let (sender, receiver) = mpsc::sync_channel(1);
+    let block = RcBlock::new(move |content: *mut AnyObject, error: *mut AnyObject| {
+        send_completion(&sender, completion_outcome(content, error));
+    });
+    let handler: &Block<dyn Fn(*mut AnyObject, *mut AnyObject)> = &block;
+    // SAFETY: `class` is the SCShareableContent class; the two booleans match the BOOL arguments; `handler` is a live stack-owned block that the class method copies before returning.
+    let _: () = unsafe {
+        msg_send![
+            class,
+            getShareableContentExcludingDesktopWindows: exclude_desktop,
+            onScreenWindowsOnly: on_screen_only,
+            completionHandler: handler
+        ]
+    };
+    let outcome = recv_with_timeout(&receiver, CAPTURE_COMPLETION_TIMEOUT)?;
+    match outcome {
+        Ok(content) => parse_shareable_content(content),
+        Err(error) => Err(capture_error_from_nserror(error)),
+    }
+}
+
+/// Send a completion value, dropping it on the caller thread when the receiver
+/// has already gone away after a timeout.
+fn send_completion<T>(sender: &SyncSender<T>, value: T) {
+    if let Err(error) = sender.send(value) {
+        drop(error.0);
+    }
+}
+
+/// One retained Objective-C object that releases itself when dropped.
+struct CompletionObject {
+    object: Option<Retained<AnyObject>>,
+}
+
+// SAFETY: The wrapper owns one retained Objective-C object and moves that sole
+// ownership through the channel; drop releases the retain on whichever thread
+// receives or discards the value, and no shared reference crosses threads.
+unsafe impl Send for CompletionObject {}
+
+impl CompletionObject {
+    fn retain(ptr: *mut AnyObject) -> Self {
+        let object = if ptr.is_null() {
+            None
+        } else {
+            // SAFETY: `ptr` is a non-null live Objective-C object passed to the completion block; Retained::retain extends its lifetime until the wrapper drops.
+            unsafe { Retained::retain(ptr) }
+        };
+        Self { object }
+    }
+
+    fn into_inner(self) -> Option<Retained<AnyObject>> {
+        self.object
+    }
+}
+
+fn completion_outcome(
+    content: *mut AnyObject,
+    error: *mut AnyObject,
+) -> Result<CompletionObject, CompletionObject> {
+    if !error.is_null() {
+        Err(CompletionObject::retain(error))
+    } else {
+        Ok(CompletionObject::retain(content))
+    }
+}
+
+fn retain_cgimage(image: *mut c_void) -> Option<CgImage> {
+    if image.is_null() {
+        return None;
+    }
+    // SAFETY: `image` is a non-null CGImageRef passed to the completion block; CGImageRetain returns the same live image with one more retain until CgImage drops.
+    let retained = unsafe { CGImageRetain(image.cast_const()) };
+    CgImage::from_owned(retained)
+}
+
+fn nsstring_to_string(text: &AnyObject) -> Option<String> {
+    // SAFETY: `text` is a live NSString object; UTF8String returns its NUL-terminated UTF-8 buffer or null.
+    let utf8: *const c_char = unsafe { msg_send![text, UTF8String] };
+    if utf8.is_null() {
+        return None;
+    }
+    // SAFETY: UTF8String returns a NUL-terminated C string valid for the lifetime of the NSString; the string is copied immediately.
+    let text = unsafe { CStr::from_ptr(utf8) };
+    text.to_str().ok().map(ToOwned::to_owned)
+}
+
+fn parse_shareable_content(
+    completion: CompletionObject,
+) -> Result<SystemShareableContent, CaptureError> {
+    let content = completion
+        .into_inner()
+        .ok_or_else(|| capture_message("screen capture returned no shareable content"))?;
+    // SAFETY: `content` is a live SCShareableContent object; `windows` returns a retained NSArray of SCWindow objects.
+    let windows: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*content, windows] };
+    // SAFETY: `content` is a live SCShareableContent object; `displays` returns a retained NSArray of SCDisplay objects.
+    let displays: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*content, displays] };
+    let mut parsed_windows = Vec::new();
+    for window in windows.to_vec() {
+        parsed_windows.push(parse_window(window)?);
+    }
+    let mut parsed_displays = Vec::new();
+    for display in displays.to_vec() {
+        parsed_displays.push(parse_display(display)?);
+    }
+    Ok(SystemShareableContent {
+        windows: parsed_windows,
+        displays: parsed_displays,
+    })
+}
+
+fn parse_window(window: Retained<AnyObject>) -> Result<ShareableWindowHandle, CaptureError> {
+    // SAFETY: `window` is a live SCWindow object; `windowID` returns its CGWindowID.
+    let window_id: u32 = unsafe { msg_send![&*window, windowID] };
+    // SAFETY: `window` is a live SCWindow object; `frame` returns its screen-point rectangle.
+    let frame: CGRect = unsafe { msg_send![&*window, frame] };
+    // SAFETY: `window` is a live SCWindow object; `owningApplication` returns a retained SCRunningApplication or nil.
+    let owning: Option<Retained<AnyObject>> = unsafe { msg_send![&*window, owningApplication] };
+    let (pid, bundle_id) = match owning {
+        Some(application) => {
+            // SAFETY: `application` is a live SCRunningApplication object; `processID` returns its pid_t.
+            let pid: i32 = unsafe { msg_send![&*application, processID] };
+            // SAFETY: `application` is a live SCRunningApplication object; `bundleIdentifier` returns its NSString.
+            let bundle: Option<Retained<AnyObject>> =
+                unsafe { msg_send![&*application, bundleIdentifier] };
+            (pid, bundle.and_then(|text| nsstring_to_string(&text)))
+        }
+        None => (0, None),
+    };
+    Ok(ShareableWindowHandle {
+        object: window,
+        window_id,
+        pid,
+        bundle_id,
+        frame: bounds_from_cg_rect(frame),
+    })
+}
+
+fn parse_display(display: Retained<AnyObject>) -> Result<ShareableDisplayHandle, CaptureError> {
+    // SAFETY: `display` is a live SCDisplay object; `displayID` returns its CGDirectDisplayID.
+    let display_id: u32 = unsafe { msg_send![&*display, displayID] };
+    // SAFETY: `display` is a live SCDisplay object; `frame` returns its screen-point rectangle.
+    let frame: CGRect = unsafe { msg_send![&*display, frame] };
+    // SAFETY: `CGDisplayPixelsWide` accepts any CGDirectDisplayID and returns the pixel width or zero.
+    let pixels_wide = unsafe { CGDisplayPixelsWide(display_id) };
+    // SAFETY: `CGDisplayPixelsHigh` accepts any CGDirectDisplayID and returns the pixel height or zero.
+    let pixels_high = unsafe { CGDisplayPixelsHigh(display_id) };
+    let bounds = bounds_from_cg_rect(frame);
+    Ok(ShareableDisplayHandle {
+        object: display,
+        display_id,
+        frame: bounds,
+        backing_scale: backing_scale_from_pixels(pixels_wide, pixels_high, bounds),
+    })
+}
+
+fn bounds_from_cg_rect(rect: CGRect) -> Bounds {
+    Bounds {
+        x: rect.origin.x,
+        y: rect.origin.y,
+        width: rect.size.width,
+        height: rect.size.height,
+    }
+}
+
+fn cg_rect_from_bounds(bounds: Bounds) -> CGRect {
+    CGRect {
+        origin: CGPoint {
+            x: bounds.x,
+            y: bounds.y,
+        },
+        size: CGSize {
+            width: bounds.width,
+            height: bounds.height,
+        },
+    }
+}
+
+fn backing_scale_from_pixels(pixels_wide: usize, pixels_high: usize, frame: Bounds) -> f64 {
+    let scale_x = if frame.width > 0.0 {
+        pixels_wide as f64 / frame.width
+    } else {
+        0.0
+    };
+    let scale_y = if frame.height > 0.0 {
+        pixels_high as f64 / frame.height
+    } else {
+        0.0
+    };
+    if scale_x > 0.0 && scale_y > 0.0 {
+        scale_x.min(scale_y)
+    } else {
+        1.0
+    }
+}
+
+fn build_stream_configuration(
+    config: &StreamConfiguration,
+) -> Result<Retained<AnyObject>, CaptureError> {
+    let class = AnyClass::get(c"SCStreamConfiguration")
+        .ok_or_else(|| capture_message("ScreenCaptureKit is unavailable"))?;
+    let allocated: Allocated<AnyObject> = alloc_object(class);
+    // SAFETY: `allocated` is a live SCStreamConfiguration allocation; init takes ownership and returns a retained instance or nil.
+    let object: Option<Retained<AnyObject>> = unsafe { msg_send![allocated, init] };
+    let object =
+        object.ok_or_else(|| capture_message("failed to create the stream configuration"))?;
+    let width =
+        isize::try_from(config.width).map_err(|_| capture_message("invalid capture geometry"))?;
+    let height =
+        isize::try_from(config.height).map_err(|_| capture_message("invalid capture geometry"))?;
+    // SAFETY: `object` is a live SCStreamConfiguration; `setWidth:` takes an NSInteger.
+    let _: () = unsafe { msg_send![&*object, setWidth: width] };
+    // SAFETY: `object` is a live SCStreamConfiguration; `setHeight:` takes an NSInteger.
+    let _: () = unsafe { msg_send![&*object, setHeight: height] };
+    // SAFETY: `object` is a live SCStreamConfiguration; `setShowsCursor:` takes a BOOL.
+    let _: () = unsafe { msg_send![&*object, setShowsCursor: config.shows_cursor] };
+    // SAFETY: `object` is a live SCStreamConfiguration; `setIgnoreShadowsSingleWindow:` takes a BOOL.
+    let _: () = unsafe {
+        msg_send![&*object, setIgnoreShadowsSingleWindow: config.ignore_shadows_single_window]
+    };
+    // SAFETY: `object` is a live SCStreamConfiguration; `setIgnoreShadowsDisplay:` takes a BOOL.
+    let _: () =
+        unsafe { msg_send![&*object, setIgnoreShadowsDisplay: config.ignore_shadows_display] };
+    if let Some(rect) = config.source_rect {
+        // SAFETY: `object` is a live SCStreamConfiguration; `setSourceRect:` takes a CGRect by value.
+        let _: () = unsafe { msg_send![&*object, setSourceRect: cg_rect_from_bounds(rect)] };
+    }
+    Ok(object)
+}
+
+fn capture_screenshot_image(
+    content_filter: &Retained<AnyObject>,
+    configuration: &Retained<AnyObject>,
+) -> Result<CapturedPixels, CaptureError> {
+    let class = AnyClass::get(c"SCScreenshotManager")
+        .ok_or_else(|| capture_message("ScreenCaptureKit is unavailable"))?;
+    let (sender, receiver) = mpsc::sync_channel(1);
+    let block = RcBlock::new(move |image: *mut AnyObject, error: *mut AnyObject| {
+        let outcome = if error.is_null() {
+            Ok(retain_cgimage(image.cast::<c_void>()))
+        } else {
+            Err(CompletionObject::retain(error))
+        };
+        send_completion(&sender, outcome);
+    });
+    let handler: &Block<dyn Fn(*mut AnyObject, *mut AnyObject)> = &block;
+    // SAFETY: `class` is the SCScreenshotManager class; the filter and configuration are live retained SCK objects; `handler` is a live block that the class method copies before returning.
+    let _: () = unsafe {
+        msg_send![
+            class,
+            captureImageWithFilter: &**content_filter,
+            configuration: &**configuration,
+            completionHandler: handler
+        ]
+    };
+    let outcome = recv_with_timeout(&receiver, CAPTURE_COMPLETION_TIMEOUT)?;
+    match outcome {
+        Ok(image) => {
+            let image = image.ok_or_else(|| capture_message("screen capture returned no image"))?;
+            image_to_rgba(&image)
+        }
+        Err(error) => Err(capture_error_from_nserror(error)),
+    }
+}
+
+fn capture_error_from_nserror(completion: CompletionObject) -> CaptureError {
+    let Some(error) = completion.into_inner() else {
+        return capture_message("screen capture returned no image");
+    };
+    // SAFETY: `error` is a live NSError object; `description` returns its retained NSString description.
+    let description: Option<Retained<AnyObject>> = unsafe { msg_send![&*error, description] };
+    let text = description
+        .and_then(|text| nsstring_to_string(&text))
+        .unwrap_or_else(|| "screen capture failed".to_owned());
+    CaptureError::Message(text)
+}
+
+fn recv_with_timeout<T>(receiver: &Receiver<T>, timeout: Duration) -> Result<T, CaptureError> {
+    let deadline = Instant::now()
+        .checked_add(timeout)
+        .ok_or_else(|| capture_message("screen capture timed out"))?;
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err(capture_message("screen capture timed out"));
+    }
+    receiver
+        .recv_timeout(remaining)
+        .map_err(|error| match error {
+            RecvTimeoutError::Timeout => capture_message("screen capture timed out"),
+            RecvTimeoutError::Disconnected => {
+                capture_message("screen capture callback disconnected")
+            }
+        })
+}
+
+struct CgImage(*const c_void);
+
+// SAFETY: CgImage owns one +1 CGImage retain and moves that sole ownership to
+// the receiving thread; CGImage retain/release and immutable image reads are
+// thread-safe and no shared reference crosses threads.
+unsafe impl Send for CgImage {}
+
+impl CgImage {
+    fn from_owned(ptr: *const c_void) -> Option<Self> {
+        if ptr.is_null() { None } else { Some(Self(ptr)) }
+    }
+
+    fn as_ptr(&self) -> *const c_void {
+        self.0
+    }
+}
+
+impl Drop for CgImage {
+    fn drop(&mut self) {
+        // SAFETY: `self` owns one +1 CGImage retain from CGImageRetain, CGImageCreate or CGBitmapContextCreateImage; CGImageRelease balances it once.
+        unsafe { CGImageRelease(self.0) };
+    }
+}
+
+struct CgColorSpace(*const c_void);
+
+impl CgColorSpace {
+    fn device_rgb() -> Option<Self> {
+        // SAFETY: CGColorSpaceCreateDeviceRGB takes no arguments and returns a new +1 DeviceRGB color space or null.
+        let space = unsafe { CGColorSpaceCreateDeviceRGB() };
+        if space.is_null() {
+            None
+        } else {
+            Some(Self(space))
+        }
+    }
+
+    fn as_ptr(&self) -> *const c_void {
+        self.0
+    }
+}
+
+impl Drop for CgColorSpace {
+    fn drop(&mut self) {
+        // SAFETY: `self` owns one +1 color space from CGColorSpaceCreateDeviceRGB; CGColorSpaceRelease balances it once.
+        unsafe { CGColorSpaceRelease(self.0) };
+    }
+}
+
+struct CgDataProvider(*const c_void);
+
+impl CgDataProvider {
+    fn from_owned(ptr: *const c_void) -> Option<Self> {
+        if ptr.is_null() { None } else { Some(Self(ptr)) }
+    }
+
+    fn as_ptr(&self) -> *const c_void {
+        self.0
+    }
+}
+
+impl Drop for CgDataProvider {
+    fn drop(&mut self) {
+        // SAFETY: `self` owns one +1 data provider from CGDataProviderCreateWithData; CGDataProviderRelease balances it once.
+        unsafe { CGDataProviderRelease(self.0) };
+    }
+}
+
+struct CgContext(*mut c_void);
+
+impl CgContext {
+    fn bitmap(width: u32, height: u32, space: &CgColorSpace) -> Result<Self, CaptureError> {
+        let width_usize =
+            usize::try_from(width).map_err(|_| capture_message("captured image is too large"))?;
+        let height_usize =
+            usize::try_from(height).map_err(|_| capture_message("captured image is too large"))?;
+        let bytes_per_row = width_usize
+            .checked_mul(RGBA_CHANNELS)
+            .ok_or_else(|| capture_message("captured image is too large"))?;
+        // SAFETY: CGBitmapContextCreate allocates its own RGBA8 backing store when data is null; width, height and bytes_per_row describe that buffer; space is a live DeviceRGB color space and RGBA_BITMAP_INFO selects premultiplied-last RGBA.
+        let context = unsafe {
+            CGBitmapContextCreate(
+                ptr::null_mut(),
+                width_usize,
+                height_usize,
+                8,
+                bytes_per_row,
+                space.as_ptr(),
+                RGBA_BITMAP_INFO,
+            )
+        };
+        NonNull::new(context)
+            .map(|raw| Self(raw.as_ptr()))
+            .ok_or_else(|| capture_message("failed to create the bitmap context"))
+    }
+
+    fn as_ptr(&self) -> *mut c_void {
+        self.0
+    }
+
+    fn rgba_bytes(&self, width: u32, height: u32) -> Result<Vec<u8>, CaptureError> {
+        let byte_len = usize::try_from(width)
+            .ok()
+            .and_then(|w| usize::try_from(height).ok().and_then(|h| w.checked_mul(h)))
+            .and_then(|pixels| pixels.checked_mul(RGBA_CHANNELS))
+            .ok_or_else(|| capture_message("captured image is too large"))?;
+        // SAFETY: CGBitmapContextGetData returns the live backing buffer allocated by CGBitmapContextCreate for this context.
+        let data = unsafe { CGBitmapContextGetData(self.0) };
+        if data.is_null() {
+            return Err(capture_message("captured image has no pixels"));
+        }
+        // SAFETY: `data` points to byte_len initialized RGBA bytes owned by the live context; the bytes are copied into the Vec before the context drops.
+        let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), byte_len) };
+        Ok(bytes.to_vec())
+    }
+}
+
+impl Drop for CgContext {
+    fn drop(&mut self) {
+        // SAFETY: `self` owns one +1 bitmap context from CGBitmapContextCreate; CGContextRelease balances it once.
+        unsafe { CGContextRelease(self.0) };
+    }
+}
+
+fn image_to_rgba(image: &CgImage) -> Result<CapturedPixels, CaptureError> {
+    // SAFETY: `image` is a live CGImage; CGImageGetWidth reads its pixel width.
+    let width = unsafe { CGImageGetWidth(image.as_ptr()) };
+    // SAFETY: `image` is a live CGImage; CGImageGetHeight reads its pixel height.
+    let height = unsafe { CGImageGetHeight(image.as_ptr()) };
+    if width == 0 || height == 0 {
+        return Err(capture_message("captured image is empty"));
+    }
+    let width = u32::try_from(width).map_err(|_| capture_message("captured image is too large"))?;
+    let height =
+        u32::try_from(height).map_err(|_| capture_message("captured image is too large"))?;
+    let space = CgColorSpace::device_rgb()
+        .ok_or_else(|| capture_message("failed to create a color space"))?;
+    let context = CgContext::bitmap(width, height, &space)?;
+    let rect = CGRect {
+        origin: CGPoint { x: 0.0, y: 0.0 },
+        size: CGSize {
+            width: f64::from(width),
+            height: f64::from(height),
+        },
+    };
+    // SAFETY: `context` is a live bitmap context of width x height RGBA pixels and `image` is a live CGImage; rect matches the context bounds.
+    unsafe { CGContextDrawImage(context.as_ptr(), rect, image.as_ptr()) };
+    let pixels = context.rgba_bytes(width, height)?;
+    Ok(CapturedPixels {
+        width,
+        height,
+        pixels,
+    })
+}
+
+fn cgimage_from_rgba(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    space: &CgColorSpace,
+) -> Result<(CgDataProvider, CgImage), CaptureError> {
+    let width_usize =
+        usize::try_from(width).map_err(|_| capture_message("captured image is too large"))?;
+    let height_usize =
+        usize::try_from(height).map_err(|_| capture_message("captured image is too large"))?;
+    let expected = width_usize
+        .checked_mul(height_usize)
+        .and_then(|count| count.checked_mul(RGBA_CHANNELS))
+        .ok_or_else(|| capture_message("captured image is too large"))?;
+    if pixels.len() != expected {
+        return Err(capture_message(
+            "captured image bytes do not match its size",
+        ));
+    }
+    let bytes_per_row = width_usize
+        .checked_mul(RGBA_CHANNELS)
+        .ok_or_else(|| capture_message("captured image is too large"))?;
+    // SAFETY: CGDataProviderCreateWithData borrows the live `pixels` slice for the provider's lifetime, and both provider and image are dropped before the slice ends.
+    let provider_ptr = unsafe {
+        CGDataProviderCreateWithData(
+            ptr::null_mut(),
+            pixels.as_ptr().cast::<c_void>(),
+            pixels.len(),
+            None,
+        )
+    };
+    let provider = CgDataProvider::from_owned(provider_ptr)
+        .ok_or_else(|| capture_message("failed to create the image provider"))?;
+    // SAFETY: `provider` is live and references the valid RGBA bytes; width, height and bytes_per_row match the buffer; `space` is a live DeviceRGB color space; RGBA_BITMAP_INFO selects premultiplied-last RGBA.
+    let image_ptr = unsafe {
+        CGImageCreate(
+            width_usize,
+            height_usize,
+            8,
+            32,
+            bytes_per_row,
+            space.as_ptr(),
+            RGBA_BITMAP_INFO,
+            provider.as_ptr(),
+            ptr::null(),
+            1,
+            0,
+        )
+    };
+    let image = CgImage::from_owned(image_ptr)
+        .ok_or_else(|| capture_message("failed to create the image"))?;
+    Ok((provider, image))
+}
+
+fn encode_cgimage(image: &CgImage, quality: f64) -> Result<Vec<u8>, CaptureError> {
+    let data = CFMutableData::new(None, 0)
+        .ok_or_else(|| capture_message("failed to create the JPEG buffer"))?;
+    let jpeg_type = CFString::from_str("public.jpeg");
+    // SAFETY: `kCGImageDestinationLossyCompressionQuality` is an immutable ImageIO CFString constant with static lifetime.
+    let key_ptr = unsafe { kCGImageDestinationLossyCompressionQuality };
+    if key_ptr.is_null() {
+        return Err(capture_message("failed to read the JPEG quality key"));
+    }
+    // SAFETY: `key_ptr` is the non-null ImageIO CFString constant; it stays valid for the process lifetime.
+    let key: &CFString = unsafe { &*key_ptr.cast::<CFString>() };
+    let number = CFNumber::new_f64(quality);
+    let number_ref: &CFNumber = &number;
+    let options = CFDictionary::from_slices(&[key], &[number_ref]);
+    // SAFETY: `data` is a live CFMutableData, `jpeg_type` a live CFString and the create options are null; count is one image.
+    let destination_ptr = unsafe {
+        CGImageDestinationCreateWithData(
+            CFRetained::as_ptr(&data).as_ptr().cast::<c_void>(),
+            CFRetained::as_ptr(&jpeg_type).as_ptr().cast::<c_void>(),
+            1,
+            ptr::null(),
+        )
+    };
+    let destination = NonNull::new(destination_ptr)
+        .ok_or_else(|| capture_message("failed to create the JPEG destination"))?;
+    // SAFETY: `destination` is a live CGImageDestination, `image` a live CGImage, and `options` a live CFDictionary holding the lossy-quality key.
+    unsafe {
+        CGImageDestinationAddImage(
+            destination.as_ptr(),
+            image.as_ptr(),
+            CFRetained::as_ptr(&options).as_ptr().cast::<c_void>(),
+        );
+    }
+    // SAFETY: `destination` is a live CGImageDestination; finalize writes the JPEG bytes into `data`.
+    let finalized = unsafe { CGImageDestinationFinalize(destination.as_ptr()) };
+    // SAFETY: `destination` came with +1 retain from CGImageDestinationCreateWithData and is released exactly once here.
+    unsafe {
+        CFRelease(destination.as_ptr().cast::<c_void>());
+    }
+    if finalized == 0 {
+        return Err(capture_message("failed to encode the JPEG image"));
+    }
+    let bytes = data.to_vec();
+    if bytes.is_empty() {
+        return Err(capture_message("failed to encode the JPEG image"));
+    }
+    Ok(bytes)
+}
+
+/// Encode RGBA pixels as JPEG through ImageIO at the given quality and target size.
+pub(crate) fn encode_jpeg_rgba(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    target_width: u32,
+    target_height: u32,
+    quality: f64,
+) -> Result<Vec<u8>, CaptureError> {
+    let space = CgColorSpace::device_rgb()
+        .ok_or_else(|| capture_message("failed to create a color space"))?;
+    let (_provider, source) = cgimage_from_rgba(pixels, width, height, &space)?;
+    if (target_width, target_height) == (width, height) {
+        return encode_cgimage(&source, quality);
+    }
+    let context = CgContext::bitmap(target_width, target_height, &space)?;
+    let rect = CGRect {
+        origin: CGPoint { x: 0.0, y: 0.0 },
+        size: CGSize {
+            width: f64::from(target_width),
+            height: f64::from(target_height),
+        },
+    };
+    // SAFETY: `context` is a live bitmap context; CGContextSetInterpolationQuality accepts a CGInterpolationQuality value.
+    unsafe { CGContextSetInterpolationQuality(context.as_ptr(), CG_INTERPOLATION_HIGH) };
+    // SAFETY: `context` and `source` are live; rect matches the target bitmap size.
+    unsafe { CGContextDrawImage(context.as_ptr(), rect, source.as_ptr()) };
+    // SAFETY: `context` is a live bitmap context; CGBitmapContextCreateImage returns a new +1 retained snapshot or null.
+    let scaled_ptr = unsafe { CGBitmapContextCreateImage(context.as_ptr()) };
+    let scaled = CgImage::from_owned(scaled_ptr)
+        .ok_or_else(|| capture_message("failed to scale the image"))?;
+    encode_cgimage(&scaled, quality)
+}
+
+#[link(name = "ScreenCaptureKit", kind = "framework")]
+// SAFETY: The framework link loads the ScreenCaptureKit ObjC classes resolved at runtime by name.
+unsafe extern "C" {}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+// SAFETY: These declarations mirror the CoreGraphics C headers for display metrics, bitmap contexts and image buffers. Every pointer argument is a live CoreGraphics object or a validated buffer owned by the caller, and the signatures use C-compatible pointer, integer and CGFloat types only.
+unsafe extern "C" {
+    fn CGDisplayPixelsWide(display: u32) -> usize;
+    fn CGDisplayPixelsHigh(display: u32) -> usize;
+    fn CGColorSpaceCreateDeviceRGB() -> *const c_void;
+    fn CGColorSpaceRelease(space: *const c_void);
+    fn CGDataProviderCreateWithData(
+        info: *mut c_void,
+        data: *const c_void,
+        size: usize,
+        release_data: Option<unsafe extern "C" fn(*mut c_void, *const c_void, usize)>,
+    ) -> *const c_void;
+    fn CGDataProviderRelease(provider: *const c_void);
+    fn CGImageCreate(
+        width: usize,
+        height: usize,
+        bits_per_component: usize,
+        bits_per_pixel: usize,
+        bytes_per_row: usize,
+        space: *const c_void,
+        bitmap_info: u32,
+        provider: *const c_void,
+        decode: *const f64,
+        should_interpolate: u8,
+        intent: u32,
+    ) -> *const c_void;
+    fn CGImageRetain(image: *const c_void) -> *const c_void;
+    fn CGImageRelease(image: *const c_void);
+    fn CGImageGetWidth(image: *const c_void) -> usize;
+    fn CGImageGetHeight(image: *const c_void) -> usize;
+    fn CGBitmapContextCreate(
+        data: *mut c_void,
+        width: usize,
+        height: usize,
+        bits_per_component: usize,
+        bytes_per_row: usize,
+        space: *const c_void,
+        bitmap_info: u32,
+    ) -> *mut c_void;
+    fn CGBitmapContextGetData(context: *mut c_void) -> *mut c_void;
+    fn CGBitmapContextCreateImage(context: *mut c_void) -> *const c_void;
+    fn CGContextDrawImage(context: *mut c_void, rect: CGRect, image: *const c_void);
+    fn CGContextSetInterpolationQuality(context: *mut c_void, quality: i32);
+    fn CGContextRelease(context: *mut c_void);
+}
+
+#[link(name = "ImageIO", kind = "framework")]
+// SAFETY: These declarations mirror the ImageIO CGImageDestination C headers. `data` is a live CFMutableData destination, `image` a live CGImage, `options` a live CFDictionary or null, and the type identifier is a live CFString.
+unsafe extern "C" {
+    fn CGImageDestinationCreateWithData(
+        data: *mut c_void,
+        uti: *const c_void,
+        count: usize,
+        options: *const c_void,
+    ) -> *mut c_void;
+    fn CGImageDestinationAddImage(
+        destination: *mut c_void,
+        image: *const c_void,
+        properties: *const c_void,
+    );
+    fn CGImageDestinationFinalize(destination: *mut c_void) -> u8;
+    static kCGImageDestinationLossyCompressionQuality: *const c_void;
 }
 
 #[cfg(test)]

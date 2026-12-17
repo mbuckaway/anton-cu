@@ -365,9 +365,11 @@ epic prompts and the unverified override-pane deep link (`Q15`).
 
 ## Round — 2026-12-16 supermoon audit remediation (phases 1–4, `topic/re1-re2-remediation`)
 
-A 2026-12-16 supermoon audit recorded 39 items; remediation phases 1–4 are done on
-`topic/re1-re2-remediation`. The branch is not merged and no PR is claimed. This round finishes the
-remediation docs and CI configuration without touching `crates/` or Cargo files.
+A 2026-12-16 supermoon audit recorded 39 items; remediation phases 1–4 are done and merged to `main`
+via PR #17 (`2ef6490`, squash; branch `topic/re1-re2-remediation` deleted). This round finishes the
+remediation docs and CI configuration without touching `crates/` or Cargo files. Post-merge state:
+945 tests in the default nextest profile and 34 fixtures verified (31 at merge plus the three RE3
+static screenshot fixtures added on `topic/re3-screenshots`).
 
 ### Added and changed
 
@@ -397,8 +399,9 @@ remediation docs and CI configuration without touching `crates/` or Cargo files.
   future-epic rows remain obligations).
 - **Docs roll-in.** `DESIGN.md` §3.2/§3.4 records the single `cu-macos::ffi` module and the live
   AX/window/permission implementation; `PROJECTPLAN.md`, `STATUS.md`, `TODO.md`, `docs/spikes/16-fixture-verifier.md`,
-  `docs/spikes/17-observation-plane.md` and the RE2 sheet use 31 fixtures and 916 tests; no PR merge
-  is claimed.
+  `docs/spikes/17-observation-plane.md` and the RE2 sheet use 31 fixtures at PR #17 merge (945
+  tests and 34 fixtures after PR #17 plus the three RE3 static screenshot fixtures); PR #17 merged
+  via squash (`2ef6490`).
 
 ### Verification
 
@@ -408,6 +411,71 @@ remediation docs and CI configuration without touching `crates/` or Cargo files.
   bc3567cf1f4e6be44d87fa15e3e1638010de77b9)`).
 - `bash scripts/fixtures-verify-selftest.sh` → 0 (`OK (tampered and empty cases rejected)`).
 - `node scripts/gen-ui-registry.mjs --check` → 0 (9 screens, 120 controls).
-- `cargo nextest list --locked` → 916 tests; local selector check → 22 landed selectors, exit 0;
+- `cargo nextest list --locked` → 945 tests after PR #17 + RE3 Phase 0 fixtures (916 at PR #17
+  merge); local selector check → 22 landed selectors, exit 0;
   local Swift line scan → 2,415 lines; `git diff --check` → 0.
 - No `crates/` or Cargo files were changed by this docs/CI task.
+
+## Round — 2026-12-16 RE3 screenshots execution (RT29–RT34, `topic/re3-screenshots`)
+
+RE3 implementation is complete on `topic/re3-screenshots`; the PR is pending and **not** merged.
+Landed on the branch:
+
+- `cu-core/src/screenshot.rs` (`CaptureMode`, `ScreenshotRequest`, `CaptureError`, `CaptureResult`)
+  and the `Capture` trait seam in `cu-core/src/platform.rs`.
+- `cu-macos/src/capture/{mod,mode,query,geometry,stream,pool,mask,encode,system}.rs` with real
+  ScreenCaptureKit Objective-C runtime wrappers and ImageIO/CoreGraphics bindings confined to the
+  single unsafe module `crates/cu-macos/src/ffi.rs` (direct exact pins `objc2 = "=0.6.5"`,
+  `block2 = "=0.6.2"`).
+- `cu-core/src/attachment.rs`: the five source keys plus RD-12 `sha256` over decoded image bytes
+  (D-19), re-exported from `uds/response.rs`; the shared 8 MiB cap is unchanged.
+- RT33 capture seam in `RunContext`/`HandlerPlatform` and `get_app_state`/`get_window_state`
+  attachment wiring (primary plus at most three extras; `mode: "ax"` attaches nothing).
+- RT34 `cu-service/src/lib.rs` + `admin.rs` memory-only `PreviewStore` and `preview.get` admin op
+  with the app-identity gate and `live` / `waiting` / `unavailable` state mapping.
+
+Verification (measured this session): default nextest run 1068 tests passed, 0 skipped; coverage on
+the canonical nightly command 92.73% lines (7177/7740) / 92.12% branches (958/1040); 34 fixtures
+verified (`scripts/fixtures-verify.sh`); all 13 `shot::shot*` selectors plus
+`rt33_observation_attachments` and `rt34_preview_frame_store` present in the default run. PARITY §6
+reads 13/13 rows (12 match + 1 fixed, `shot11`/D-19), 0 unverified/mismatch; U-26/U-27/U-28 closed.
+All unsafe remains only in `ffi.rs`; no telemetry or network was added and no image is persisted or
+logged.
+
+**Honest limitation at the 2026-12-16 snapshot — real-SCK golden-host conformance pending
+(superseded 2026-12-17).** At the 2026-12-16 implementation snapshot, real ScreenCaptureKit
+capture/mask golden-host conformance had not been executed: the unsigned test process reported
+`CGPreflightScreenCaptureAccess() == false`, and the signed harness `ca.buckaway.anton-cu.harness`
+had no capture runner; the SCK FFI was compiled/linked and the ImageIO/CoreGraphics paths were
+unit-tested TCC-free, and the `tcc-integration` GitHub job was planned and not present (O-13). No
+golden-host pass was claimed at that snapshot. The executed/green record is below.
+
+## Round — 2026-12-17 RE3 golden-host conformance and merge-main reconciliation
+
+`topic/re3-screenshots` now includes `origin/main` via a clean merge commit (PR #18 pending merge;
+the only remaining RE3 item is the PR merge and post-merge status-board update).
+
+- **Verification on the merged branch:** default nextest run **1082 tests passed, 0 skipped**;
+  canonical coverage **92.73% lines (7184/7747) / 92.12% branches (958/1040)**; **34 fixtures
+  verified**; PARITY §6 13/13 rows (12 match + 1 fixed, `shot11`/D-19); all 13 `shot::shot*`
+  selectors plus `rt33_observation_attachments` and `rt34_preview_frame_store` in the default run.
+- **Golden-host real-SCK conformance executed 2026-12-17 and GREEN** with the signed temp bundle
+  `ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY (XYXZZT45G4), hardened
+  runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices). Commands:
+  `DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"
+  scripts/capture-conformance.sh --output /tmp/re3-capture-conformance.json` and
+  `... --window-id 2023 --output /tmp/re3-capture-conformance-window.json`. Results: preflight ok;
+  display 2048x857, `byte_length` 30942, `is_blank=false`, `fnv1a64=5c1557113738f319`; subregion
+  320x200, `byte_length` 1884, `is_blank=true`, `fnv1a64=bb14c02b99e4c50c`; window 989x646,
+  `byte_length` 82242, `is_blank=false`, `fnv1a64=111a1ee2ac7f60a2`; all `status: ok`. Bundle
+  `codesign`: `Identifier=ca.buckaway.anton-cu.harness`, `flags=0x10000(runtime)`,
+  `Authority=Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)`, valid on disk and satisfies
+  Designated Requirement. No image bytes were printed or persisted. Full record in
+  `docs/spikes/05-screencapturekit.md`.
+- **Honest scope:** real SCK/ImageIO capture is exercised for display, subregion and window;
+  auth-dialog masking remains proven by the TCC-free seam/fixture test `shot06_auth_dialog_masking`
+  (no live auth dialog used). The `tcc-integration` GitHub job remains planned/not present (O-13);
+  this is a recorded golden-host run. The leased-window path tracks the pool lease around
+  single-shot `SCScreenshotManager` (not full leased `SCStream`); `PreviewStore` is shared across
+  connections but the RT34 fake-session seam remains until RE8; the admin gate seam remains RE5
+  `RT53`.

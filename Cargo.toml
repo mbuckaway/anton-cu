@@ -28,12 +28,17 @@ serde_json = "=1.0.157"
 # 1.88; 0.10.9 (edition 2018, no declared rust-version) stays within MSRV 1.85.
 sha2 = { version = "=0.10.9", default-features = false }
 mockall = "=0.15.0"     # dev-dependency only; the sole test-double library
+# RE3 RT29-RT31: direct exact pins for the ScreenCaptureKit Objective-C runtime
+# wrappers in the single FFI module. Already locked transitively through
+# objc2-foundation/objc2-app-kit; no new version.
+objc2 = "=0.6.5"
+block2 = "=0.6.2"
 objc2-foundation = "=0.3.2"
 objc2-app-kit = "=0.3.2"
 # RS-7/RT18/RT24/RT26: direct exact pins for the macOS platform FFI module
 # (CoreFoundation field extraction and CGWindowListCopyWindowInfo). Already
 # locked transitively through objc2-app-kit/objc2-foundation; no new version.
-objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFArray", "CFDictionary", "CFNumber", "CFString", "CFURL", "CFCGTypes"] }
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFArray", "CFData", "CFDictionary", "CFNumber", "CFString", "CFURL", "CFCGTypes", "objc2"] }
 objc2-core-graphics = { version = "=0.3.2", default-features = false, features = ["std", "CGWindow"] }
 # RT14: session, observation and token identifiers. 1.24.0 is the newest
 # release whose rust-version (1.85) matches the workspace `rust-version`.

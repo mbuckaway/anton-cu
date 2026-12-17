@@ -4,4 +4,5 @@
 
 mod ax;
 mod r#in;
+mod shot;
 mod uds02;

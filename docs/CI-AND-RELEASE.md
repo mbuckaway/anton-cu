@@ -241,7 +241,12 @@ exact test filter is fixed at RE4 with the suite. When it lands it runs only on 
 TCC-independent (`cu-core` seam + `test-platform` fake + committed fixtures), and its golden-host
 ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded
 in `docs/spikes/17-observation-plane.md`, while real-AX conformance remains ENTRY for the
-`tcc-integration` lane and is not a GitHub CI job.
+`tcc-integration` lane and is not a GitHub CI job. RE3 likewise makes no workflow edit: all 13
+`shot::shot*` selectors run in the default unfiltered `macos-15` gate through the platform seam,
+`test-platform` fake and committed fixtures, while real ScreenCaptureKit/TCC conformance runs on the
+golden host with the signed harness `ca.buckaway.anton-cu.harness` (LaunchServices) and is recorded
+in `docs/spikes/05-screencapturekit.md` and the PR body; the `tcc-integration` GitHub job remains
+planned/not present (O-13).
 
 `gate` is `if: always()` and runs this exact body:
 

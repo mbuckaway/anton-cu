@@ -10,11 +10,12 @@ use crate::clock::Clock;
 use crate::observation::snapshot::AxSnapshot;
 use crate::paths::Paths;
 use crate::platform::{
-    AppClassification, AppEntry, AppId, AppLabel, Capture, CaptureRequest, Frame, Input,
-    InputEvent, NodeAttrs, NodeRef, Observation, ObservationProvider, PeerIdentity,
-    PermissionStatus, Permissions, PlatformWindow, ProcessAndWindows, SecurityAndInstallation,
-    Snapshot, WindowBounds,
+    AppClassification, AppEntry, AppId, AppLabel, Capture, CaptureRequest, Input, InputEvent,
+    NodeAttrs, NodeRef, Observation, ObservationProvider, PeerIdentity, PermissionStatus,
+    Permissions, PlatformWindow, ProcessAndWindows, SecurityAndInstallation, Snapshot,
+    WindowBounds,
 };
+use crate::screenshot::{CaptureResult, ScreenshotRequest};
 
 #[test]
 fn test_test_platform_satisfies_every_trait_object() {
@@ -35,9 +36,10 @@ fn test_test_platform_satisfies_every_trait_object() {
     let paths: &dyn Paths = &platform;
 
     // Act
+    let request = ScreenshotRequest::default();
     let answers = (
         observation.snapshot(&app),
-        capture.capture(&app),
+        capture.capture(&request),
         input.post_event(&app, &event),
         permissions.status(),
         process.running_apps(),
@@ -54,8 +56,13 @@ fn test_test_platform_satisfies_every_trait_object() {
         answers,
         (
             Ok(Snapshot { node_count: 1 }),
-            Ok(Frame {
-                bytes: vec![0xFF, 0xD8]
+            Ok(CaptureResult {
+                image_data: vec![0xFF, 0xD8],
+                pixel_width: 1,
+                pixel_height: 1,
+                sampled_rect_in_window: None,
+                is_blank: false,
+                frame_readiness_failure: None,
             }),
             Ok(()),
             PermissionStatus {

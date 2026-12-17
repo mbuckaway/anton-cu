@@ -8,6 +8,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::attachment::{Attachment, encode_base64, per_window, top_level};
 use crate::clock::Clock;
 use crate::observation::page::{
     Page, PageError, PageLease, PageReadContext, read_page, validate_page_args,
@@ -15,13 +16,14 @@ use crate::observation::page::{
 use crate::observation::render::{
     NodePage, RenderOptions, node_page_with_filter, render_app_state,
 };
-use crate::observation::snapshot::AxSnapshot;
 use crate::observation::snapshot::store::{ObservedSnapshotStore, SnapshotPublish};
+use crate::observation::snapshot::{AxSnapshot, Bounds};
 use crate::platform::{
-    AppClassification, CaptureRequest, ObservationProvider, Permissions, PlatformError,
+    AppClassification, Capture, CaptureRequest, ObservationProvider, Permissions, PlatformError,
     PlatformWindow, ProcessAndWindows,
 };
 use crate::result::PermissionRecovery;
+use crate::screenshot::{CaptureMode, ScreenshotRequest};
 use crate::tools::resolve::{ERROR_NO_TARGET_APP, resolve_pid, stale_window_message};
 
 /// The lossy decode failure text.
@@ -122,15 +124,7 @@ pub enum View {
     Interactive,
 }
 
-/// The screenshot detail level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ScreenshotDetail {
-    /// The standard detail level.
-    Standard,
-    /// The high detail level.
-    High,
-}
+pub use crate::screenshot::ScreenshotDetail;
 
 /// The decoded arguments of `get_app_state`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -223,6 +217,9 @@ pub struct Result {
     /// The permission recovery record, when a permission gate refused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery: Option<PermissionRecovery>,
+    /// The screenshot attachments (RE3 RT32/RT33).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Attachment>,
     /// The failure text, when present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -274,6 +271,9 @@ impl Result {
         if let Some(recovery) = self.recovery {
             map.insert("recovery".to_owned(), json!(recovery));
         }
+        if !self.attachments.is_empty() {
+            map.insert("attachments".to_owned(), json!(self.attachments));
+        }
         if let Some(error) = self.error {
             map.insert("error".to_owned(), json!(error));
         }
@@ -293,6 +293,8 @@ pub struct RunContext<'a> {
     pub clock: &'a dyn Clock,
     /// The per-connection snapshot store.
     pub store: &'a mut ObservedSnapshotStore,
+    /// The screenshot capture seam, when wired.
+    pub capture: Option<&'a dyn Capture>,
 }
 
 impl std::fmt::Debug for RunContext<'_> {
@@ -380,6 +382,7 @@ pub fn run(context: RunContext<'_>, args: Args) -> Result {
         permissions,
         clock,
         store,
+        capture,
     } = context;
     if args.snapshot_id.is_some() {
         return serve_saved_page(store, clock, args.pid, &args);
@@ -403,12 +406,21 @@ pub fn run(context: RunContext<'_>, args: Args) -> Result {
         .app_label(pid)
         .and_then(|label| label.preferred_name().map(str::to_owned));
     if args.mode == Mode::Image {
-        return image_result(provider, pid, app_bundle, target_window.as_ref());
+        return image_result(
+            capture,
+            provider,
+            clock,
+            pid,
+            app_bundle,
+            target_window.as_ref(),
+            &args,
+        );
     }
     run_ax(AxRun {
         provider,
         clock,
         store,
+        capture,
         pid,
         app_bundle,
         target_window,
@@ -421,6 +433,7 @@ struct AxRun<'a> {
     provider: &'a dyn ObservationProvider,
     clock: &'a dyn Clock,
     store: &'a mut ObservedSnapshotStore,
+    capture: Option<&'a dyn Capture>,
     pid: i32,
     app_bundle: Option<String>,
     target_window: Option<PlatformWindow>,
@@ -433,6 +446,7 @@ fn run_ax(context: AxRun<'_>) -> Result {
         provider,
         clock,
         store,
+        capture,
         pid,
         app_bundle,
         target_window,
@@ -450,16 +464,40 @@ fn run_ax(context: AxRun<'_>) -> Result {
     };
     let started = clock.now();
     let extras = extra_window_ids(args, &windows, pid, primary_window);
-    let (captured_extras, cap_hit) = match capture_extras(provider, clock, pid, started, &extras) {
-        Ok(outcome) => outcome,
-        Err(result) => return *result,
-    };
-    let warning = extra_window_warning(cap_hit, extras.len(), captured_extras);
+    let (captured_extras, mut cap_hit) =
+        match capture_extras(provider, clock, pid, started, &extras) {
+            Ok(outcome) => outcome,
+            Err(result) => return *result,
+        };
     if args.mode != Mode::Ax {
         if let Err(error) = provider.readback_capture(pid, primary_window) {
             return Result::failure(error.to_string());
         }
     }
+    let (attachments, screenshot_extras) = if args.mode == Mode::Full {
+        let (attachments, final_cap_hit, attached_extras) = screenshots_for(
+            capture,
+            pid,
+            args,
+            primary_window,
+            &extras,
+            true,
+            clock,
+            started,
+            captured_extras,
+            cap_hit,
+        );
+        cap_hit = final_cap_hit;
+        (attachments, attached_extras)
+    } else {
+        (Vec::new(), captured_extras)
+    };
+    let accounted_extras = if args.mode == Mode::Full && capture.is_some() {
+        screenshot_extras
+    } else {
+        captured_extras
+    };
+    let warning = extra_window_warning(cap_hit, extras.len(), accounted_extras);
     let truncated = snapshot.truncated || cap_hit;
     let node_count = snapshot.node_count.max(snapshot.nodes.len());
     snapshot.pid = pid;
@@ -511,8 +549,94 @@ fn run_ax(context: AxRun<'_>) -> Result {
         has_cef: classification.has_cef,
         has_chromium_input_surface: classification.has_chromium_input_surface,
         recovery: None,
+        attachments,
         error: None,
     }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the cap needs the captured counts and injected clock"
+)]
+fn screenshots_for(
+    capture: Option<&dyn Capture>,
+    pid: i32,
+    args: &Args,
+    primary_window: Option<u32>,
+    extras: &[u32],
+    include_extras: bool,
+    clock: &dyn Clock,
+    started: Duration,
+    captured_extras: usize,
+    cap_hit: bool,
+) -> (Vec<Attachment>, bool, usize) {
+    let Some(capture) = capture else {
+        return (Vec::new(), cap_hit, 0);
+    };
+    let detail = args.screenshot_detail.unwrap_or_default();
+    let crop_to_rect = args.rect.as_ref().map(|rect| Bounds {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+    });
+    let mut attachments = Vec::new();
+    let primary_request = ScreenshotRequest {
+        pid,
+        mode: if primary_window.is_some() {
+            CaptureMode::WindowById
+        } else {
+            CaptureMode::AppByPid
+        },
+        crop_to_rect,
+        window_id: primary_window,
+        subregion: None,
+        detail,
+        maintain_window_capture: false,
+        session_owner: None,
+    };
+    if let Ok(result) = capture.capture(&primary_request) {
+        let data_base64 = encode_base64(&result.image_data);
+        attachments.extend(top_level(&data_base64, Some("screenshot")));
+    }
+    let mut attached_extras = 0_usize;
+    let mut cap_hit = cap_hit;
+    if include_extras {
+        let deadline = started.checked_add(CAPTURE_CAP).unwrap_or(Duration::MAX);
+        let limit = extras.len().min(MAX_EXTRA_WINDOWS).min(captured_extras);
+        for (index, window_id) in extras.iter().take(limit).enumerate() {
+            if cap_hit {
+                break;
+            }
+            if clock.now() >= deadline {
+                cap_hit = true;
+                break;
+            }
+            let request = ScreenshotRequest {
+                pid,
+                mode: CaptureMode::WindowById,
+                crop_to_rect,
+                window_id: Some(*window_id),
+                subregion: None,
+                detail,
+                maintain_window_capture: false,
+                session_owner: None,
+            };
+            if let Ok(result) = capture.capture(&request) {
+                let data_base64 = encode_base64(&result.image_data);
+                let id = format!("screenshot:{window_id}");
+                attachments.extend(per_window(
+                    &data_base64,
+                    Some(&id),
+                    Some(i64::from(*window_id)),
+                    index,
+                    Some("screenshot"),
+                ));
+                attached_extras += 1;
+            }
+        }
+    }
+    (attachments, cap_hit, attached_extras)
 }
 
 fn classify_and_prime(provider: &dyn ObservationProvider, pid: i32) -> AppClassification {
@@ -555,20 +679,42 @@ fn append_warning(tree_text: &mut String, warning: &str) {
 }
 
 fn image_result(
+    capture: Option<&dyn Capture>,
     provider: &dyn ObservationProvider,
+    clock: &dyn Clock,
     pid: i32,
     app_bundle: Option<String>,
     target_window: Option<&PlatformWindow>,
+    args: &Args,
 ) -> Result {
     if let Err(error) = provider.readback_capture(pid, target_window.map(|window| window.window_id))
     {
         return Result::failure(error.to_string());
     }
+    let primary_window = target_window.map(|window| window.window_id);
+    let started = if capture.is_some() {
+        clock.now()
+    } else {
+        Duration::ZERO
+    };
+    let (attachments, _, _) = screenshots_for(
+        capture,
+        pid,
+        args,
+        primary_window,
+        &[],
+        false,
+        clock,
+        started,
+        0,
+        false,
+    );
     Result {
         ok: true,
         pid,
         app_bundle: app_bundle.unwrap_or_default(),
         tree_text: String::new(),
+        attachments,
         ..Result::default()
     }
 }
@@ -756,6 +902,7 @@ fn saved_page_result(args: &Args, pid: i32, page: Page) -> Result {
         has_cef: snapshot.has_cef,
         has_chromium_input_surface: false,
         recovery: None,
+        attachments: Vec::new(),
         error: None,
     }
 }

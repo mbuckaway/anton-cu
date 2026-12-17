@@ -12,6 +12,13 @@ use cu_core::platform::{
 };
 
 /// Bundle-id or display-name markers of an Electron application.
+///
+/// Target heuristic OPEN: KimiCU 0.7.10 classifies Electron/CEF by inspecting
+/// the app bundle's `Frameworks/` directory for `Electron Framework.framework`
+/// and `Chromium Embedded Framework.framework` (`inspectBundleFrameworks`
+/// `0x100036524`); the target seam exposes only bundle id and localized name,
+/// so this marker list is a documented approximation until framework
+/// inspection is wired into the platform layer.
 const ELECTRON_MARKERS: &[&str] = &[
     "electron",
     "com.tinyspeck.slackmacgap",
@@ -24,19 +31,31 @@ const ELECTRON_MARKERS: &[&str] = &[
 ];
 
 /// Bundle-id substrings of a Chromium Embedded Framework (CEF) application.
+///
+/// Target heuristic OPEN, same limitation as [`ELECTRON_MARKERS`]: the source
+/// checks `Chromium Embedded Framework.framework` in the bundle's Frameworks
+/// directory; the bundle-id/display-name markers are a documented target
+/// approximation.
 const CEF_BUNDLE_MARKERS: &[&str] = &["chromiumembedded", ".cef."];
 
-/// Bundle-id or display-name markers of a Chromium browser.
+/// Exact bundle ids of Chromium-family browsers, recovered from KimiCU 0.7.10
+/// `AXTree.isChromiumBrowserBundle` (`0x100045d24`, 7 static strings at
+/// `0x1005fc810`).
 const CHROMIUM_BUNDLE_MARKERS: &[&str] = &[
     "com.google.chrome",
-    "org.chromium.chromium",
     "com.microsoft.edgemac",
     "com.brave.browser",
-    "company.thebrowser.browser",
     "com.vivaldi.vivaldi",
+    "com.operasoftware.opera",
+    "org.chromium.chromium",
+    "company.thebrowser.browser",
 ];
 
 /// Display-name markers of a Chromium-family application.
+///
+/// Target heuristic: the source `isChromiumBrowserBundle` matches bundle ids
+/// only; display-name matching is a documented target approximation for
+/// labels that omit a bundle id.
 const CHROMIUM_NAME_MARKERS: &[&str] = &[
     "chromium",
     "google chrome",
@@ -50,8 +69,9 @@ const CHROMIUM_NAME_MARKERS: &[&str] = &[
 /// The source binary computes `is_electron`, `has_cef` and
 /// `has_chromium_input_surface` before snapshotting (`source-inventory.md`
 /// Electron/Chromium section). Electron and CEF targets also carry a Chromium
-/// input surface; Chromium browsers are detected from their bundle id or
-/// localized name. Unknown or absent labels classify as all-false.
+/// input surface; Chromium browsers are detected from their bundle id (exact
+/// match or `<bundle>.` sub-bundle prefix, per 0.7.10 `isChromiumBrowserBundle`)
+/// or localized name. Unknown or absent labels classify as all-false.
 #[must_use]
 pub fn classify_app_label(label: Option<&AppLabel>) -> AppClassification {
     let Some(label) = label else {
@@ -81,7 +101,7 @@ pub fn classify_app_label(label: Option<&AppLabel>) -> AppClassification {
         || has_cef
         || CHROMIUM_BUNDLE_MARKERS
             .iter()
-            .any(|marker| bundle.contains(marker))
+            .any(|marker| browser_bundle_matches(&bundle, marker))
         || CHROMIUM_NAME_MARKERS
             .iter()
             .any(|marker| name.contains(marker));
@@ -90,6 +110,15 @@ pub fn classify_app_label(label: Option<&AppLabel>) -> AppClassification {
         has_cef,
         has_chromium_input_surface,
     }
+}
+
+/// Match the exact browser bundle id or one of its sub-bundles
+/// (`<bundle>.` prefix), mirroring 0.7.10 `isChromiumBrowserBundle`.
+fn browser_bundle_matches(bundle: &str, marker: &str) -> bool {
+    bundle == marker
+        || bundle
+            .strip_prefix(marker)
+            .is_some_and(|rest| rest.starts_with('.'))
 }
 
 /// Compose classification, priming and capture over injected callbacks.

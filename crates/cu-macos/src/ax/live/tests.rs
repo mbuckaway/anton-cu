@@ -258,6 +258,31 @@ fn test_live_capture_uses_stored_messaging_timeout_and_defaults_to_point_two() {
 }
 
 #[test]
+fn test_live_read_node_attrs_uses_stored_messaging_timeout() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let record = Arc::clone(&seen);
+    let mut seams = test_seams();
+    seams.set_messaging_timeout = Arc::new(move |_, seconds| {
+        if let Ok(mut values) = record.lock() {
+            values.push(seconds);
+        }
+        Ok(())
+    });
+    let live: LiveObservation<u32> = LiveObservation::new(seams);
+    let _snapshot = live.capture_snapshot(&request(Some(7)));
+    live.set_messaging_timeout(0.75_f32);
+    if let Ok(mut values) = seen.lock() {
+        values.clear();
+    }
+
+    let result = live.read_node_attrs(&NodeRef::new(1));
+
+    let values = seen.lock().map(|values| values.clone()).unwrap_or_default();
+    assert!(result.is_ok());
+    assert_eq!(values, vec![0.75_f32]);
+}
+
+#[test]
 fn test_live_capture_cancelled_walk_sets_request_cancelled() {
     let mut seams = test_seams();
     seams.copy_windows = Arc::new(|_| Some(Vec::new()));

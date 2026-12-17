@@ -1755,7 +1755,15 @@ mod control_panel_tests {
 
 mod resolve_tests {
     use crate::platform::{AppEntry, MockProcessAndWindows};
-    use crate::tools::resolve::resolve_pid;
+    use crate::tools::resolve::{find_running_entry, resolve_pid};
+
+    #[test]
+    fn test_find_running_entry_ignores_non_positive_pids() {
+        let entries = vec![AppEntry::new("Ada", "com.example.ada", 0)];
+
+        assert!(find_running_entry(&entries, "com.example.ada").is_none());
+        assert!(find_running_entry(&entries, "Ada").is_none());
+    }
 
     #[test]
     fn test_resolve_pid_absent_app_and_pid_returns_frontmost() {

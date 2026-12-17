@@ -1705,3 +1705,298 @@ fn test_session_debug_redacts_the_token() {
         "debug output must not contain the token: {text}"
     );
 }
+
+#[test]
+fn test_dispatch_pre_auth_admin_returns_unauthorized_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        br#"{"type":"admin","id":7,"op":"preview.get"}"#,
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(reply["error"], json!("hello required"));
+    assert!(outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_preview_get_and_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState {
+        admin_peer: true,
+        ..Default::default()
+    };
+    state.preview.start_session("s1");
+    assert!(state.preview.put_frame("s1", vec![0xFF, 0xD8, 1]));
+    let body = br#"{"type":"admin","id":9,"admin_version":1,"op":"preview.get","session_id":"s1"}"#;
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["state"], json!("live"));
+    assert_eq!(
+        reply["value"]["frame_base64"],
+        json!(cu_core::attachment::encode_base64(&[0xFF, 0xD8, 1]))
+    );
+
+    state.admin_peer = false;
+    let refused = handle_with_state(
+        &mut session,
+        body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let refused_reply = parse(&refused)?;
+    assert_eq!(refused_reply["ok"], json!(false));
+    assert_eq!(
+        refused_reply["error"],
+        json!("preview.get requires an admin-tier peer")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_unsupported_op_returns_failure()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        br#"{"type":"admin","id":11,"admin_version":1,"op":"bogus"}"#,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error"], json!("unsupported admin op"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_missing_version_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        br#"{"type":"admin","id":12,"op":"preview.get"}"#,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!("admin_version must be 1"));
+    assert!(
+        !outcome.close,
+        "a missing admin version keeps the connection"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_unsupported_version_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        br#"{"type":"admin","id":13,"admin_version":2,"op":"preview.get"}"#,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!("admin_version must be 1"));
+    assert!(
+        !outcome.close,
+        "an unsupported admin version does not close"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_preview_get_reads_args_session_id()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState {
+        admin_peer: true,
+        ..Default::default()
+    };
+    state.preview.start_session("top");
+    assert!(state.preview.put_frame("top", vec![0xFF, 0xD8, 1]));
+    state.preview.start_session("args");
+    assert!(state.preview.put_frame("args", vec![0xFF, 0xD8, 2]));
+    let body = br#"{
+        "type":"admin",
+        "id":14,
+        "admin_version":1,
+        "op":"preview.get",
+        "session_id":"top",
+        "args":{"session_id":"args"}
+    }"#;
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["state"], json!("live"));
+    assert_eq!(
+        reply["value"]["frame_base64"],
+        json!(cu_core::attachment::encode_base64(&[0xFF, 0xD8, 2]))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_preview_get_falls_back_to_top_level_session_id()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState {
+        admin_peer: true,
+        ..Default::default()
+    };
+    state.preview.start_session("top");
+    assert!(state.preview.put_frame("top", vec![0xFF, 0xD8, 1]));
+    let body = br#"{
+        "type":"admin",
+        "id":15,
+        "admin_version":1,
+        "op":"preview.get",
+        "session_id":"top",
+        "args":{}
+    }"#;
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["state"], json!("live"));
+    assert_eq!(
+        reply["value"]["frame_base64"],
+        json!(cu_core::attachment::encode_base64(&[0xFF, 0xD8, 1]))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_oversize_reply_returns_oversize_fallback()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState {
+        admin_peer: true,
+        ..Default::default()
+    };
+    state.preview.start_session("s1");
+    let huge = vec![0xAA; 7_000_000];
+    let mut frame = vec![0xFF, 0xD8];
+    frame.extend_from_slice(&huge);
+    assert!(state.preview.put_frame("s1", frame));
+    let body = br#"{
+        "type":"admin",
+        "id":16,
+        "admin_version":1,
+        "op":"preview.get",
+        "args":{"session_id":"s1"}
+    }"#;
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert!(
+        !outcome.close,
+        "the fallback reply still fits the frame cap"
+    );
+    assert_eq!(reply["id"], json!(16));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(
+        reply["error_code"],
+        json!(concat!("response_", "too_large"))
+    );
+    assert_eq!(
+        reply["error"],
+        json!(
+            "runtime response exceeds the frame limit; no result payload was delivered. The tool may already have executed. Re-observe read-only with mode:'ax', offset:0 for get_app_state, or use a smaller rect/ax_filter; request mode:'image' separately if a screenshot is needed. Do not blindly repeat an action."
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_message_oversize_fallback_that_still_exceeds_limit_closes() {
+    // Arrange
+    let state = EngineState {
+        admin_peer: true,
+        ..Default::default()
+    };
+    state.preview.start_session("s1");
+    let mut object = Map::new();
+    object.insert("admin_version".to_owned(), json!(1));
+    object.insert("op".to_owned(), json!("preview.get"));
+    let id = cu_core::uds::json::RpcId::String("x".repeat(cu_core::uds::frame::MAX_BODY));
+
+    // Act
+    let outcome = super::admin_message(&object, &id, &state);
+
+    // Assert
+    assert_eq!(outcome.reply, None);
+    assert!(outcome.close);
+}

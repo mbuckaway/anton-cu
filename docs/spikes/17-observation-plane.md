@@ -183,3 +183,26 @@ above are unchanged.
 - **Miri limitation.** The FFI decision helpers are unit-tested through injected callbacks, but the
   thin real extern bindings cannot be executed under Miri because Miri cannot call foreign
   functions; no Miri run was performed and the sweep Miri item remains outstanding.
+
+## RE3 capture FFI note (2026-12-16)
+
+- **What landed.** The ScreenCaptureKit capture wrappers and ImageIO/CoreGraphics C bindings
+  landed in the same single unsafe module `crates/cu-macos/src/ffi.rs` (`objc2 =0.6.5` /
+  `block2 =0.6.2` direct exact pins, framework links), with the same TCC-free default-gate
+  posture: default-gate unit tests exercise TCC-free ImageIO JPEG encode/roundtrip and
+  CoreGraphics RGBA conversion/downscale, and no test prompts for TCC or calls a live capture
+  API.
+- **Golden-host real-SCK conformance executed 2026-12-17 and GREEN.** Real ScreenCaptureKit/ImageIO
+  capture was executed on the golden host using the signed temp bundle
+  `ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY (XYXZZT45G4), hardened
+  runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices). Display (2048x857,
+  `byte_length` 30942, `is_blank=false`, `fnv1a64=5c1557113738f319`), subregion (320x200,
+  `byte_length` 1884, `is_blank=true`, `fnv1a64=bb14c02b99e4c50c`) and window 2023 (989x646,
+  `byte_length` 82242, `is_blank=false`, `fnv1a64=111a1ee2ac7f60a2`) all returned `status: ok` with
+  preflight ok; `codesign` confirmed `Identifier=ca.buckaway.anton-cu.harness`,
+  `flags=0x10000(runtime)`, `Authority=Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)`, valid
+  on disk and satisfying the Designated Requirement. Auth-dialog masking remains proven by the
+  TCC-free seam/fixture test `shot06_auth_dialog_masking` (no live auth dialog used); the
+  `tcc-integration` GitHub job remains planned/not present (`O-13`). Full commands, results and
+  scope are recorded in [`05-screencapturekit.md`](05-screencapturekit.md) (Phase 7 conformance
+  record).

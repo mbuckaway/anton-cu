@@ -98,6 +98,11 @@ pub(crate) fn walk_tree<H: Clone>(
 }
 
 /// Build the rendered node description from the recovered attributes.
+///
+/// Target heuristic OPEN: the exact `AXTree.AxSnapshot.describe` output format
+/// in 0.7.10 (`0x100066604`) was not recovered; this `ROLE "label"` shape is a
+/// documented target approximation used until `describe` formatting is audited
+/// (fixture `ax/render-node-page.json` records `describe()` as out of scope).
 #[must_use]
 pub(crate) fn describe_node(attrs: &NodeAttrs) -> String {
     let role = attrs

@@ -24,6 +24,24 @@ const SCREENSHOT_PIXEL_LEGEND: &str = "- coords: bbox `@x,y w×h` and click/scro
 /// The 108-byte interactive-view note line.
 pub const INTERACTIVE_VIEW_NOTE: &str = "- view: interactive (action targets and their labels; structured nodes retain the current observation scope)";
 
+/// The 9 leaf roles excluded from the interactive view by `NON_ACTIONABLE_LEAF_ROLES`.
+///
+/// Recovered from KimiCU 0.7.10 `AXTree.NON_ACTIONABLE_LEAF_ROLES` (9 static
+/// `String` entries, initializer `0x100037318`, storage `0x1006e8f30`):
+/// `AXStaticText`, `AXImage`, `AXLayoutArea`, `AXWebArea`, `AXWindow`,
+/// `AXApplication`, `AXMenuBar`, `AXMenu`, `AXGroup`.
+pub const NON_ACTIONABLE_LEAF_ROLES: [&str; 9] = [
+    "AXStaticText",
+    "AXImage",
+    "AXLayoutArea",
+    "AXWebArea",
+    "AXWindow",
+    "AXApplication",
+    "AXMenuBar",
+    "AXMenu",
+    "AXGroup",
+];
+
 /// Hold the optional renderer inputs supplied by the caller.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RenderOptions<'a> {
@@ -333,7 +351,10 @@ fn push_tree(lines: &mut Vec<String>, snapshot: &AxSnapshot, options: RenderOpti
     }
     lines.push("```text".to_owned());
     let filter = normalized_filter(options.ax_filter);
-    for node in &snapshot.nodes {
+    for (position, node) in snapshot.nodes.iter().enumerate() {
+        if options.view == View::Interactive && is_non_actionable_leaf(snapshot, position) {
+            continue;
+        }
         let line = node_line(node);
         if line_matches_filter(&line, filter.as_deref()) {
             lines.push(line);
@@ -342,32 +363,106 @@ fn push_tree(lines: &mut Vec<String>, snapshot: &AxSnapshot, options: RenderOpti
     lines.push("```".to_owned());
 }
 
+/// Return whether the node at `position` is a leaf whose role is excluded from
+/// the interactive view (`NON_ACTIONABLE_LEAF_ROLES`).
+fn is_non_actionable_leaf(snapshot: &AxSnapshot, position: usize) -> bool {
+    let Some(node) = snapshot.nodes.get(position) else {
+        return false;
+    };
+    let has_child = snapshot
+        .nodes
+        .get(position + 1)
+        .is_some_and(|next| next.depth > node.depth);
+    if has_child {
+        return false;
+    }
+    let role = node
+        .description
+        .split(|character: char| character.is_whitespace())
+        .next()
+        .unwrap_or_default();
+    NON_ACTIONABLE_LEAF_ROLES.contains(&role)
+}
+
+/// Filter structured nodes with the same `ax_filter` rule as rendered lines.
+///
+/// KimiCU 0.7.10 filters the structured node array alongside the text
+/// (`AXTreeTextFilter.nodes`); the target keeps both paths on one predicate so
+/// the rendered text and the structured node set never diverge.
+#[must_use]
+pub fn filter_nodes(nodes: &[AxNode], ax_filter: Option<&str>) -> Vec<AxNode> {
+    let filter = normalized_filter(ax_filter);
+    nodes
+        .iter()
+        .filter(|node| line_matches_filter(&node.description, filter.as_deref()))
+        .cloned()
+        .collect()
+}
+
 fn normalized_filter(ax_filter: Option<&str>) -> Option<String> {
+    // KimiCU `getAppState` trims `ax_filter` with
+    // `.whitespacesAndNewlines` before passing it to `AXTreeTextFilter`
+    // (`0x1003f2984`-`0x1003f29a8`); an empty result means no filter.
     let trimmed = ax_filter?.trim();
     if trimmed.is_empty() {
         return None;
     }
-    Some(trimmed.to_ascii_lowercase())
+    Some(trimmed.to_owned())
 }
 
 fn line_matches_filter(line: &str, filter: Option<&str>) -> bool {
-    filter.is_none_or(|needle| contains_ascii_case_insensitive(line, needle))
+    filter.is_none_or(|needle| contains_filter_insensitive(line, needle))
 }
 
-/// Return whether `haystack` contains `needle`, folding ASCII case only.
-fn contains_ascii_case_insensitive(haystack: &str, needle: &str) -> bool {
-    let haystack = haystack.as_bytes();
-    let needle = needle.as_bytes();
-    if needle.is_empty() {
+/// Return whether `haystack` contains `needle`, folding case and diacritics.
+///
+/// KimiCU `AXTreeTextFilter.apply` matches lines with
+/// `range(of:options: [.caseInsensitive, .diacriticInsensitive], locale: .current)`
+/// (`0x1002593fc`-`0x10025943c`); this helper reproduces the case and diacritic
+/// folding without a locale-dependent Foundation range.
+fn contains_filter_insensitive(haystack: &str, needle: &str) -> bool {
+    let folded_haystack: Vec<char> = haystack.chars().filter_map(fold_char).collect();
+    let folded_needle: Vec<char> = needle.chars().filter_map(fold_char).collect();
+    if folded_needle.is_empty() {
         return true;
     }
-    haystack.len() >= needle.len()
-        && haystack.windows(needle.len()).any(|window| {
-            window
-                .iter()
-                .zip(needle)
-                .all(|(left, right)| left.eq_ignore_ascii_case(right))
-        })
+    folded_haystack
+        .windows(folded_needle.len())
+        .any(|window| window == folded_needle.as_slice())
+}
+
+fn fold_char(character: char) -> Option<char> {
+    // Combining diacritical marks are ignored by diacritic-insensitive search.
+    if ('\u{0300}'..='\u{036f}').contains(&character) {
+        return None;
+    }
+    let lowered = character.to_lowercase().next().unwrap_or(character);
+    Some(fold_latin_diacritic(lowered))
+}
+
+fn fold_latin_diacritic(character: char) -> char {
+    match character {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => 'c',
+        'ď' | 'đ' => 'd',
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => 'e',
+        'ĝ' | 'ğ' | 'ġ' | 'ģ' => 'g',
+        'ĥ' | 'ħ' => 'h',
+        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => 'i',
+        'ĵ' => 'j',
+        'ķ' => 'k',
+        'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' => 'l',
+        'ñ' | 'ń' | 'ņ' | 'ň' | 'ŉ' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => 'o',
+        'ŕ' | 'ŗ' | 'ř' => 'r',
+        'ś' | 'ŝ' | 'ş' | 'š' => 's',
+        'ţ' | 'ť' => 't',
+        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => 'u',
+        'ŵ' => 'w',
+        'ý' | 'ÿ' | 'ŷ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        other => other,
+    }
 }
 
 fn node_line(node: &AxNode) -> String {

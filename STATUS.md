@@ -5,26 +5,43 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-16
+Updated: 2026-12-17
 
 ## Phase
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
 shell (`apps/AntonCU`). Architecture recovery and function-level decompilation are complete; the
 0.7.10 recording-privacy, observation-state and `debug_tap` evidence was captured on 2026-12-14 and
 feeds that build. RE1 and RE2 are merged on `main`; RE2 — Observation plane is **DONE** (merged via
-PR #15, squash; branch `topic/re2-observation-plane` deleted; all 13 tasks landed). **Remediation in
-progress on `topic/re1-re2-remediation` (not merged; PR not opened):** the 2026-12-16 supermoon
-audit (39 items) remediation phases 1–4 are done on the working branch — 916 tests in the default
-nextest profile, 31 fixtures verified, RD-23/D-23 and RT11A added, CI-1 Swift line-budget fix
-applied. Next epic: RE3 — Screenshots and attachments (Not started). The 2026-12-15 documentation
-roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission decisions (`RD-21`,
-`RD-22`).
+PR #15, squash; branch `topic/re2-observation-plane` deleted; all 13 tasks landed). **RE1/RE2 audit
+remediation is DONE** (merged via PR #17, squash; branch `topic/re1-re2-remediation` deleted): the
+2026-12-16 supermoon audit (39 items) remediation phases 1–4 are on `main` — 945 tests in the
+default nextest profile, 34 fixtures verified, RD-23/D-23 and RT11A added, CI-1 Swift line-budget
+fix applied. **RE3 — Screenshots and attachments is IMPLEMENTED ON BRANCH** on
+`topic/re3-screenshots` (**PR #18 pending merge**; the branch now includes `origin/main` via a
+clean merge commit): Phase 0 fixtures/evidence and RT29–RT34 are complete on the branch —
+`cu-core` screenshot/attachment modules plus the `Capture` seam, `cu-macos::capture` with
+ScreenCaptureKit/ImageIO bindings in the single `ffi` module, RT33 observation attachment wiring
+(primary plus at most three extras), and the RT34 memory-only preview store with `preview.get`.
+Verification on the merged branch: 1082 tests passed, 0 skipped; coverage 92.73% lines
+(7184/7747) / 92.12% branches (958/1040); 34 fixtures verified; PARITY §6 reads 13/13 rows
+(12 match + 1 fixed, `shot11`/`D-19`) with U-26/U-27/U-28 closed. **Golden-host real-SCK
+conformance was executed 2026-12-17 and is GREEN** using the signed temp bundle
+`ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY (XYXZZT45G4), hardened
+runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices): preflight ok; display
+2048x857 (`byte_length` 30942, `is_blank=false`, `fnv1a64=5c1557113738f319`); subregion 320x200
+(`byte_length` 1884, `is_blank=true`, `fnv1a64=bb14c02b99e4c50c`); window 989x646 (`byte_length`
+82242, `is_blank=false`, `fnv1a64=111a1ee2ac7f60a2`); all `status: ok`; evidence and commands in
+`docs/spikes/05-screencapturekit.md`. Auth-dialog masking remains proven by the TCC-free
+seam/fixture test `shot06` (no live auth dialog used); the `tcc-integration` GitHub job remains
+planned/not present (`O-13`). What remains for RE3: only merging PR #18 and the post-merge status
+board update. The 2026-12-15 documentation roll-in records the adopted golden host (`RD-20`) and
+the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
 
 ## Delivery
-- Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
-  merged via PR #14).
-- Current remediation: `topic/re1-re2-remediation` (in progress; not committed, opened as a PR, or
-  merged by this docs/CI task).
+- Branch: `main` (RE2 merged via PR #15, squash; RE1/RE2 remediation merged via PR #17, squash;
+  branch `topic/re2-observation-plane` deleted; RE1 merged via PR #14).
+- Current work: `topic/re3-screenshots` (RE3 RT29–RT34 complete; branch includes `origin/main`
+  via a clean merge; golden-host real-SCK conformance green 2026-12-17; PR #18 pending merge).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -177,23 +194,64 @@ roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission 
 - [x] PR #15 opened with `Gate success` green on the PR head; squash-merged; branch
       `topic/re2-observation-plane` deleted.
 
-## Done — remediation on `topic/re1-re2-remediation` (2026-12-16)
-- [x] 2026-12-16 supermoon audit (39 items); remediation phases 1–4 are done on the working branch
-      (not merged; PR not opened).
+## Done — remediation on `topic/re1-re2-remediation` (2026-12-16) — merged via PR #17
+- [x] 2026-12-16 supermoon audit (39 items); remediation phases 1–4 are done and merged via PR #17
+      (`2ef6490`).
 - [x] **RD-23 / D-23 typed render errors:** `RenderError::NegativeOffset`/`NegativeLimit` replace
       the source Swift trap; `ax09`/`ax16` are `fixed`; fixture `ax/render-node-page.json` carries
       `target_divergence` and its manifest hash was refreshed; RE2 sheet/prompt and spike 17 updated.
 - [x] **RT11A shared response cap and envelope hydration:** `prepare` and `ResultEnvelope`
-      hydration landed; `uds06` is `match`, U-02 retired; parity counts 120 match / 25 fixed /
-      32 unverified; `docs/spikes/14-uds-probe.md` and `00-README.md` updated.
+      hydration landed; `uds06` is `match`, U-02 retired; parity counts before RE3 baseline: 120
+      match / 25 fixed / 32 unverified; `docs/spikes/14-uds-probe.md` and `00-README.md` updated.
 - [x] **CI-1 Swift line-budget fix:** all scans exclude `*/.build/*` (CI step 9, §9 local gate,
       runbook, every epic sheet/prompt, `UI-DATA-MAP.md`); local scan is 2,415 lines. A local-only
       PARITY selector check is documented in `docs/CI-AND-RELEASE.md` §9 and runbook §3.
 - [x] Phase 4 observation-plane PARITY rationale/evidence updated (page lease wiring,
       `ax_filter`/`view`, withheld warning, failure/image empty-value keys, `ax/scaling-4000.json`,
-      `ax19` window sub-case, service-boundary test); 31 fixtures verified and 916 tests listed.
-- [x] Verification: `scripts/check-docs.sh` 0, `scripts/fixtures-verify.sh` 0 (31 fixtures),
+      `ax19` window sub-case, service-boundary test); 34 fixtures verified (31 at PR #17 merge; 3
+      RE3 static screenshot fixtures added on `topic/re3-screenshots`) and 945 tests listed.
+- [x] Verification: `scripts/check-docs.sh` 0, `scripts/fixtures-verify.sh` 0 (34 fixtures),
       `scripts/fixtures-verify-selftest.sh` 0, `node scripts/gen-ui-registry.mjs --check` 0.
+
+## In progress — RE3 on `topic/re3-screenshots` (2026-12-16/17)
+- [x] Phase 0: three static 0.7.10 screenshot fixtures captured and hashed
+      (`screenshots/jpeg-encode.json`, `pixel-payload.json`, `lease-pool.json`); grant transition
+      recorded in `docs/spikes/05-screencapturekit.md` on signed harness
+      `ca.buckaway.anton-cu.harness`; RE3 sheet/prompt amended for resolved decisions and golden-host
+      conformance; PARITY §6 baseline correction (10 prefilled rows reset to `unverified`).
+- [x] RT29–RT34 landed on `topic/re3-screenshots`: `cu-core/src/screenshot.rs`
+      (`CaptureMode`/`ScreenshotRequest`/`CaptureError`/`CaptureResult`, `ScreenshotDetail`) and the
+      `Capture` trait seam in `platform.rs`; `cu-macos/src/capture/{mod,mode,query,geometry,stream,pool,mask,encode,system}.rs`
+      with real ScreenCaptureKit ObjC runtime wrappers and ImageIO/CoreGraphics bindings in the
+      single unsafe module `cu-macos/src/ffi.rs` (`objc2 = "=0.6.5"`, `block2 = "=0.6.2"`);
+      `cu-core/src/attachment.rs` five source keys plus RD-12 `sha256` over decoded bytes,
+      re-exported from `uds/response.rs` with the shared 8 MiB cap unchanged; RT33 capture seam in
+      `RunContext`/`HandlerPlatform` and `get_app_state`/`get_window_state` attachment wiring
+      (primary plus at most three extras; `mode: "ax"` attaches nothing); RT34 `cu-service/src/lib.rs`
+      + `admin.rs` memory-only `PreviewStore` and `preview.get` admin op with app-identity gate and
+      `live`/`waiting`/`unavailable` mapping. All unsafe stays in `ffi.rs`; no telemetry/network and
+      no image persistence or logging.
+- [x] Branch includes `origin/main` via a clean merge commit; verification on the merged branch:
+      default nextest run 1082 tests passed, 0 skipped; coverage on the canonical nightly command
+      92.73% lines (7184/7747) / 92.12% branches (958/1040); 34 fixtures verified; all 13
+      `shot::shot*` selectors plus `rt33_observation_attachments` and `rt34_preview_frame_store`
+      present in the default run; PARITY §6 13/13 rows (12 match, 1 fixed) with U-26/U-27/U-28
+      closed.
+- [x] Golden-host real-SCK conformance executed 2026-12-17 and **GREEN** with the signed temp
+      bundle `ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY
+      (XYXZZT45G4), hardened runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices):
+      preflight ok; display 2048x857, `byte_length` 30942, `is_blank=false`,
+      `fnv1a64=5c1557113738f319`; subregion 320x200, `byte_length` 1884, `is_blank=true`,
+      `fnv1a64=bb14c02b99e4c50c`; window 989x646, `byte_length` 82242, `is_blank=false`,
+      `fnv1a64=111a1ee2ac7f60a2`; all `status: ok`; commands and `codesign` evidence in
+      `docs/spikes/05-screencapturekit.md` (no image bytes printed/persisted). Honest scope:
+      auth-dialog masking remains proven by the TCC-free seam/fixture test `shot06` (no live auth
+      dialog used); the `tcc-integration` GitHub job remains planned/not present (O-13); the
+      leased-window path still tracks the pool lease around single-shot `SCScreenshotManager`
+      (not full leased `SCStream`); `PreviewStore` is shared across connections but the RT34
+      fake-session seam remains until RE8; the admin gate seam remains RE5 `RT53`.
+- [ ] RE3 PR #18 (pending merge; only the PR merge and post-merge status-board update remain; see
+      `docs/epic-task-sheets/RE3-screenshots.md`).
 
 ## Open items
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
@@ -217,7 +275,11 @@ roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission 
       (`docs/PROJECTPLAN.md` §4, `RT01`–`RT16`, `RT16A`); merged to `main` via PR #14.
 - [x] Close `RE2` — observation plane green end to end (`docs/PROJECTPLAN.md` §4, `RT17`,
       `RT17A`, `RT18`–`RT28`); PR #15 merged (squash), branch `topic/re2-observation-plane` deleted.
-- [ ] Next: RE3 — Screenshots and attachments (Not started).
+- [ ] RE3 — Screenshots and attachments: implementation and acceptance complete on
+      `topic/re3-screenshots` (branch includes `origin/main`; 1082 tests, 92.73%/92.12%, 34
+      fixtures); golden-host real-SCK conformance green 2026-12-17; only PR #18 merge and
+      post-merge status-board update remain.
+- [ ] Next after RE3 merge: RE4 — Input plane (Not started).
 
 ## Key facts (historical 0.7.6)
 

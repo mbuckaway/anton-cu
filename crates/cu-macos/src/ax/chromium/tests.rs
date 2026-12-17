@@ -245,6 +245,28 @@ fn test_chromium_classify_browser_bundle_sets_chromium_input_surface_only() {
 }
 
 #[test]
+fn test_chromium_classify_recovered_browser_bundles_and_sub_bundles() {
+    let opera = classify_app_label(Some(&label(Some("com.operasoftware.Opera"), Some("Opera"))));
+    let edge_helper = classify_app_label(Some(&label(
+        Some("com.microsoft.edgemac.helper"),
+        Some("Helper"),
+    )));
+    let lookalike = classify_app_label(Some(&label(
+        Some("com.google.ChromiumClone"),
+        Some("Clone"),
+    )));
+
+    assert_eq!(
+        (
+            opera.has_chromium_input_surface,
+            edge_helper.has_chromium_input_surface,
+            lookalike,
+        ),
+        (true, true, AppClassification::default())
+    );
+}
+
+#[test]
 fn test_chromium_classify_browser_display_name_sets_chromium_input_surface() {
     let result = classify_app_label(Some(&label(None, Some("Microsoft Edge"))));
 
@@ -263,4 +285,13 @@ fn test_chromium_classify_plain_app_is_all_false() {
     let result = classify_app_label(Some(&label(Some("com.apple.Safari"), Some("Safari"))));
 
     assert_eq!(result, AppClassification::default());
+}
+
+#[test]
+fn test_chromium_classify_bare_cef_bundle_part_sets_cef() {
+    let result = classify_app_label(Some(&label(Some("com.example.cef"), None)));
+
+    assert!(result.has_cef);
+    assert!(result.has_chromium_input_surface);
+    assert!(!result.is_electron);
 }

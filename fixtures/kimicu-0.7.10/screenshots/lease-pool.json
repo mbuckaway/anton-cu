@@ -1,0 +1,55 @@
+{
+  "kind": "static",
+  "captured": "2026-12-16",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398) static disassembly of WindowCaptureSessions and CaptureSessionPool",
+  "observed": {
+    "binary_0_7_10": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "symbols": [
+        "Screenshot.WindowCaptureSessions.Owner{session,request}: UUID",
+        "Screenshot.CaptureSessionPool<WindowCaptureRefresh.Lease>",
+        "Screenshot.WindowCaptureRefresh.Lease"
+      ]
+    },
+    "pool_singleton": {
+      "function": "WindowCaptureSessions.pool@0x100235810 (once-initialized static)",
+      "init_parameters": {
+        "idle_seconds": 30.0,
+        "automatic_maintenance": true,
+        "maximum_entries": 4,
+        "healthy": "closure @0x1002358a4",
+        "now": "closure @0x100211b2c (NSProcessInfo.processInfo.systemUptime)",
+        "trace": "closure @0x100235908 (NSString line written via NSFileHandle writeData:)",
+        "stop": "async closure @0x100235bcc"
+      },
+      "evidence": "object size 0xd8; dictionary+4 at +0x70/+0x78 (maximumEntries=4); 0x403e000000000000 = 30.0 at +0x90; automaticMaintenance byte=1 at +0xc0; now closure 0x100211b2c reads processInfo/systemUptime"
+    },
+    "owner": {
+      "init": "WindowCaptureSessions.Owner.init(session:request:)@0x1002350a0",
+      "accessors": "session@0x100235790, request@0x1002357c8 (two UUIDs identifying the owning capture session and request)"
+    },
+    "acquire": {
+      "function": "WindowCaptureSessions.acquire(pid:windowID:owner:progress:)@0x100235158",
+      "preflight": "CGPreflightScreenCaptureAccess() at 0x10023525c; false throws ScreenshotError case 2",
+      "identity": "CaptureProcessIdentity.read(pid:)@0x100210978; nil throws ScreenshotError case 0 with a 37-byte message",
+      "window_frame": "windowFrame(pid:windowID:)@0x1002364f8/0x10023cf14 resolves the SCWindow frame",
+      "pool_call": "CaptureSessionPool.acquire(key:identity:owner:valid:activate:start:)",
+      "start_path": "WindowCaptureRefresh.capture.window(..., owner, ...) creates a WindowCaptureRefresh.Lease stream and returns a pool Token<Lease>"
+    },
+    "reuse_and_expiry": {
+      "acquire_reuse": "existing entry with matching key/identity is reused when valid() and healthy() pass; its deadline is refreshed to now() + 30.0 (fmov d1,#30.0; fadd d8,d0,d1 at 0x10022cd88 and 0x10022d130); invalid/unhealthy entries are stopped and replaced",
+      "release": "CaptureSessionPool.release(_:retain:)@0x1002453a8: retain=true sets entry deadline = now() + 30.0 (fmov d1,#30.0; fadd d0,d0,d1 at 0x100245b64); retain=false stops the lease",
+      "sweep": "CaptureSessionPool.sweep()@0x100233e34 filters entries keeping only those with now() < deadline (fcmp d8,d9 at 0x10023c540; keep branch b.mi); expired and unhealthy leases are dropped",
+      "maintenance_loop": "armMaintenance@0x100234bd4 sleeps 1_000_000_000 ns (1 s) per tick and runs sweep while automaticMaintenance is true",
+      "capacity_eviction": "acquire tracks maximumEntries (4) and selects the minimum-by entry (earliest deadline) when the pool is full"
+    },
+    "lifecycle": {
+      "close": "WindowCaptureSessions.close(session:request:)@0x100236e58 and closeSync@0x1002366f8 close leases owned by (session, request) and then run maintenanceSync@0x100236c30",
+      "transfer": "WindowCaptureSessions.transfer(from:to:)@0x100236f48 and transferSync@0x100236a5c move lease ownership from one session UUID to another",
+      "maintenance_sync": "WindowCaptureSessions.maintenanceSync@0x100236c30 runs pool maintenance synchronously",
+      "capture_use": "Screenshot.capture uses the leased path only when maintainWindowCapture && window != nil; withLease acquires a Token and releases it with retain=true on success, retain=false on failure"
+    },
+    "note": "0.7.10 gives the pool a 30.0 s idle deadline refreshed on acquire/release, a 1 s maintenance tick, a 4-entry cap with earliest-deadline eviction, and session/request ownership with transfer and close. The target reproduces this lifetime/expiry/reuse contract without inventing new pool semantics."
+  },
+  "asserts": "pool singleton idle=30.0 s, automaticMaintenance=true, maximumEntries=4; release(retain:true) and reuse refresh deadline to now+30.0; sweep keeps now < deadline; maintenance ticks every 1 s; ownership by (session,request) with close/transfer/maintenanceSync"
+}

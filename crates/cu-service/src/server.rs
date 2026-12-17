@@ -20,6 +20,8 @@ use cu_core::paths::{InstallPaths, PathsError};
 use cu_core::uds::conn::{Connection, SEND_RETRY_DELAY, STALL_LINE, SendError, write_frame_with};
 use cu_core::uds::token::{Token, TokenError};
 
+use cu_service::admin::PreviewStore;
+
 use crate::dispatch;
 use crate::handlers::{EngineState, HandlerPlatform, SharedSystemStateRegistry};
 
@@ -88,14 +90,24 @@ fn run_connections(
     let token_ref = &token;
     let info_ref = info;
     let system_state = SharedSystemStateRegistry::new();
+    let preview = PreviewStore::shared();
     thread::scope(|scope| -> Result<(), ServerError> {
         let mut handles = Vec::new();
         for _ in 0..limit {
             let (stream, _address) = listener.accept().map_err(ServerError::from_io)?;
             let system_state = system_state.clone();
+            let preview = preview.clone();
             handles.push(scope.spawn(move || {
                 let mut writer = LockedWriter { out: out_ref };
-                serve_with_registry(stream, token_ref, apps, info_ref, &mut writer, system_state)
+                serve_with_registry(
+                    stream,
+                    token_ref,
+                    apps,
+                    info_ref,
+                    &mut writer,
+                    system_state,
+                    preview,
+                )
             }));
             handles.retain(|handle| !handle.is_finished());
         }
@@ -197,10 +209,11 @@ fn serve(
         info,
         out,
         SharedSystemStateRegistry::new(),
+        PreviewStore::new(),
     )
 }
 
-/// Serve one connection with a shared system-state subscription registry.
+/// Serve one connection with a shared system-state registry and preview store.
 ///
 /// # Errors
 ///
@@ -212,12 +225,35 @@ fn serve_with_registry(
     info: &ServerInfo,
     out: &mut impl Write,
     system_state: SharedSystemStateRegistry,
+    preview: PreviewStore,
+) -> Result<(), ServerError> {
+    serve_with_state(
+        stream,
+        token,
+        apps,
+        info,
+        out,
+        EngineState::with_shared(system_state, preview),
+    )
+}
+
+/// Serve one connection with prepared per-connection state.
+///
+/// # Errors
+///
+/// Return [`ServerError::Io`] when a socket mode cannot be changed.
+fn serve_with_state(
+    stream: UnixStream,
+    token: &Token,
+    apps: &impl HandlerPlatform,
+    info: &ServerInfo,
+    out: &mut impl Write,
+    mut state: EngineState,
 ) -> Result<(), ServerError> {
     let writer_stream = stream.try_clone().map_err(ServerError::from_io)?;
     let send_lock = ConnectionSendLock::new(writer_stream);
     let mut connection = Connection::new(stream);
     let mut session = dispatch::Session::new(token.as_bytes(), info);
-    let mut state = EngineState::with_system_state(system_state);
     let result = serve_frames(
         &mut connection,
         &mut session,

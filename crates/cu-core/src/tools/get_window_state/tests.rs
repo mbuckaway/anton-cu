@@ -15,6 +15,10 @@ use super::{
     from_arguments, run, run_with_codec,
 };
 
+fn identity_args(args: &get_app_state::Args) -> Result<get_app_state::Args, CodecError> {
+    Ok(args.clone())
+}
+
 #[test]
 fn test_get_window_state_error_strings_are_byte_exact() {
     assert_eq!(
@@ -167,6 +171,7 @@ fn test_get_window_state_gate_rejection_skips_the_codec_and_returns_71_byte_erro
         permissions: &platform,
         clock: &platform,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         include_screenshot: Some(false),
@@ -196,6 +201,7 @@ fn test_get_window_state_codec_error_returns_29_byte_error() {
         permissions: &platform,
         clock: &platform,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -222,6 +228,7 @@ fn test_get_window_state_adapter_delegates_and_returns_the_get_app_state_result(
         permissions: &platform,
         clock: &platform,
         store: &mut store,
+        capture: None,
     };
     let args = Args {
         pid: Some(42),
@@ -269,6 +276,7 @@ fn test_get_window_state_rejecting_args_short_circuits_before_the_engine() {
         permissions: &platform,
         clock: &platform,
         store: &mut store,
+        capture: None,
     };
     let direct = run(context, &args);
     let mut store = ObservedSnapshotStore::new();
@@ -278,6 +286,7 @@ fn test_get_window_state_rejecting_args_short_circuits_before_the_engine() {
         permissions: &platform,
         clock: &platform,
         store: &mut store,
+        capture: None,
     };
     let coded = run_with_codec(context, &args, |_| {
         Ok(crate::tools::get_app_state::Args::default())
@@ -291,4 +300,45 @@ fn test_get_window_state_rejecting_args_short_circuits_before_the_engine() {
         coded,
         GetAppStateResult::failure(super::ERROR_REQUEST_REQUIRED)
     );
+}
+
+#[test]
+fn test_get_window_state_run_with_codec_covers_reject_and_identity_paths() {
+    let platform = TestPlatform::new();
+    let reject_args = Args {
+        include_screenshot: Some(false),
+        include_text: None,
+        ..Args::default()
+    };
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: None,
+    };
+    let rejected = run_with_codec(context, &reject_args, identity_args);
+    assert_eq!(
+        rejected,
+        GetAppStateResult::failure(super::ERROR_REQUEST_REQUIRED)
+    );
+
+    let args = Args {
+        pid: Some(42),
+        include_text: Some(true),
+        ..Args::default()
+    };
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: None,
+    };
+    let ok = run_with_codec(context, &args, identity_args);
+    assert!(ok.ok);
 }

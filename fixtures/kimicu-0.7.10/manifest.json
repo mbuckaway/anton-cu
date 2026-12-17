@@ -124,6 +124,30 @@
       "row": "rec10"
     },
     {
+      "path": "screenshots/jpeg-encode.json",
+      "sha256": "ea73354a3e4291cd004df754c56ddf3d020866ad0b6d96764d901b287e5cf25c",
+      "kind": "static",
+      "capture": "0.7.10 static disassembly of ScreenshotDetail, downscale, jpegData and encodeCapture",
+      "asserts": "standard/high raw values; 2048/1536 dual cap with round-and-no-upscale; JPEG quality 0.8 stepped -0.2 while data > 921600 and quality > 0.3; ImageIO calls and kCGImageDestinationLossyCompressionQuality",
+      "row": "shot07"
+    },
+    {
+      "path": "screenshots/lease-pool.json",
+      "sha256": "f738f3f3444c7dcc3abd7a02008be55d15157fb8f0c545b0119fc71f17a3219e",
+      "kind": "static",
+      "capture": "0.7.10 static disassembly of WindowCaptureSessions and CaptureSessionPool",
+      "asserts": "pool idle 30.0 s, automaticMaintenance true, maximumEntries 4; release/reuse refresh deadline now+30; sweep keeps now < deadline; 1 s maintenance tick; owner (session,request) close/transfer",
+      "row": "shot13"
+    },
+    {
+      "path": "screenshots/pixel-payload.json",
+      "sha256": "ac3d7ba59ec0570aeba6db228c0e005ffc634eb6a2fb5e5118fb8f56d53247b1",
+      "kind": "static",
+      "capture": "0.7.10 static disassembly of isBlankImage, encodeCapture, captureWindowScreenshotSync and BoundedScreenshot",
+      "asserts": "base64 is Data.base64EncodedString(options: []) at 0x1003f6410 stored into BoundedScreenshot.image_base64; isBlank true iff lumaStats present and stddev < 1.5",
+      "row": "shot08"
+    },
+    {
       "path": "tools/get-system-state-schema.json",
       "sha256": "3b71effdd9af9f2b1e44a99948ebb74235f2d82da4d24acec4b9f9df9d0d2045",
       "kind": "runtime",

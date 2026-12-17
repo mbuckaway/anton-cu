@@ -247,11 +247,14 @@ pub fn run(apps: &impl ProcessAndWindows, args: &Args) -> Result {
     if args.app.is_empty() {
         return Result::failure(ERROR_REQUIRES_APP);
     }
+    let before_frontmost = apps.frontmost_pid();
     let (pid, reused) = match resolve_or_launch(apps, &args.app) {
         Ok(Some(outcome)) => outcome,
         Ok(None) | Err(_) => return Result::failure(format!("{ERROR_LAUNCH_PREFIX}{}", args.app)),
     };
+    let after_frontmost = apps.frontmost_pid();
     let mut result = Result::success(&args.app);
+    result.foreground_changed = Some(before_frontmost != after_frontmost);
     if args.wait_for_window {
         let window_id = wait_for_primary_window(apps, pid, clamped_timeout_ms(args.timeout_ms));
         result.window_ready = Some(window_id.is_some());

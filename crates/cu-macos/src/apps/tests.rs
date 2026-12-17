@@ -215,9 +215,10 @@ fn test_apps_merge_drops_empty_name() {
 fn test_apps_merge_drops_empty_bundle_id() {
     // Arrange
     let installed = vec![entry("No id", "", 0)];
+    let running = vec![entry("No id running", "", 7)];
 
     // Act
-    let merged = merge_apps(installed, Vec::new());
+    let merged = merge_apps(installed, running);
 
     // Assert
     assert_eq!(merged, Vec::new());

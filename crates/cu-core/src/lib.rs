@@ -12,11 +12,13 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::disallowed_types)]
 
+pub mod attachment;
 pub mod clock;
 pub mod observation;
 pub mod paths;
 pub mod platform;
 pub mod result;
+pub mod screenshot;
 #[cfg(any(test, feature = "test-platform"))]
 pub mod test_platform;
 pub mod tools;

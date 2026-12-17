@@ -12,7 +12,9 @@ publish.workspace = true
 doctest = false
 
 [dependencies]
+block2 = { workspace = true }
 cu-core = { version = "0.1.0", path = "../cu-core" }
+objc2 = { workspace = true }
 objc2-core-foundation = { workspace = true }
 objc2-core-graphics = { workspace = true }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSBundle", "NSDictionary", "NSEnumerator", "NSString"] }
@@ -21,4 +23,5 @@ objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorks
 [dev-dependencies]
 # RT18/RT19: the shipped test-platform fake and mock clock for TCC-free tests.
 cu-core = { version = "0.1.0", path = "../cu-core", features = ["test-platform"] }
+serde_json = { workspace = true }
 
