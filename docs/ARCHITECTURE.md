@@ -55,7 +55,7 @@ Anton-CU is a local-only desktop-control service for AI agents on macOS. An agen
 | RD-6 | **Background, cursor-safe input.** Input uses `CGEventPostToPid` and a runtime-loaded SkyLight layer via `dlopen`/`dlsym`; there is no global post, no IOHID and no cursor warp. Effects are verified and stale references are refused before input. |
 | RD-7 | **No telemetry, no TCP listener, one egress.** No telemetry, analytics, crash reporting, remote config or update poll; no TCP listener and no loopback listener. The only TCP client is one user-initiated `TcpStream` from `cu-macos::safari_automation` to the service's own `safaridriver` child (R-120); the only other network egress is a user-initiated GitHub Releases download. |
 | RD-8 | **Recording is opt-in, visible, stoppable, filtered and local.** Storage only under `~/Library/Application Support/AntonCU/recordings/`; recordings are never uploaded. |
-| RD-9 | **Distribution.** GitHub Releases; Developer ID Application certificate only, no `.pkg` or Installer certificate and no privileged helper; hardened runtime; notarized `.app` in `.dmg` and `.zip`; `SHA256SUMS` plus minisign; arm64; user-initiated update. |
+| RD-9 | **Distribution.** GitHub Releases; Developer ID Application and Developer ID Installer certificates, no privileged helper; notarized and stapled `.app` in a `.dmg` and a signed, notarized, stapled `.pkg` installing `AntonCU.app` to `/Applications` (**PKG is now a required release asset per owner direction 2026-12-17**); no distribution `.zip` (ZIP removed per owner decision 2026-12-17); hardened runtime; `SHA256SUMS` (two lines: DMG + PKG) plus minisign; arm64; user-initiated update. |
 | RD-10 | **Browser bridge excluded.** No extension, daemon, installer or relay. The `Browser bridge` panel route and its four states are a presentation seam only. |
 | RD-11 | **Identifiers.** Bundle `io.github.mbuckaway.anton-cu`; launch label `io.github.mbuckaway.anton-cu.service`; protocol `ANTON-CU-UDS-1`; environment prefix `ANTON_CU_`. |
 | RD-12 | **Attachment integrity.** Anton-CU populates `sha256` on every attachment; the source declares the key but never populates it (`docs/source-inventory.md:356-358,684`). Deliberate target divergence; the attachment parity rows are `fixed`. |
@@ -427,7 +427,7 @@ The runtime token is a shared secret readable by any same-user process with file
 
 ### 7.7 Blast radius and failure posture
 
-The service runs as the user, not root. The launch agent is per-user; no privileged helper, `.pkg` or Installer certificate exists (RD-9). A compromised service can do what the user can do through TCC, which is why the input surface is pid-scoped, observation is bounded, references are validated, and recording is opt-in.
+The service runs as the user, not root. The launch agent is per-user; no privileged helper or system extension exists (RD-9). The `.pkg` is a Developer ID Installer-signed container that installs `AntonCU.app` to `/Applications`; it contains no scripts and no privileged helper, and it does not change how the service runs. A compromised service can do what the user can do through TCC, which is why the input surface is pid-scoped, observation is bounded, references are validated, and recording is opt-in.
 
 When a permission, token, signature or verification check fails, the operation is refused with a typed error. There is no fallback to a less safe path — in particular, a missing SkyLight symbol never causes a global event post (`docs/ANTON-CU-DESIGN-AND-FLOW.md:623-624`).
 
@@ -442,7 +442,7 @@ When a permission, token, signature or verification check fails, the operation i
 
 ### 7.8 Supply chain
 
-Releases are built from a tagged commit on arm64 macOS, signed with a Developer ID Application certificate, hardened at runtime, notarized and stapled. Assets are `.dmg` and `.zip` plus `SHA256SUMS` and a minisign signature. There is no Sparkle feed, no auto-update and no remote configuration. The update client verifies checksum and signature before use and keeps a recovery journal for rollback (RD-9).
+Releases are built from a tagged commit on arm64 macOS, signed with a Developer ID Application certificate, hardened at runtime, notarized and stapled; the `.pkg` is signed with the Developer ID Installer identity, notarized and stapled, and installs `AntonCU.app` to `/Applications`. Assets are the `.dmg`, the required `.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and its minisign signature `SHA256SUMS.minisig` (four assets). PKG is now a required release asset per owner direction 2026-12-17. No distribution `.zip` is shipped (owner decision 2026-12-17); there is no privileged helper, system extension or kernel extension. There is no Sparkle feed, no auto-update and no remote configuration. The update client verifies checksum and signature before use and keeps a recovery journal for rollback (RD-9).
 
 ## 8. Deployment and coexistence
 
@@ -450,17 +450,17 @@ Releases are built from a tagged commit on arm64 macOS, signed with a Developer 
 
 | Artifact | Contents | Verification |
 |---|---|---|
-| `anton-cu-<version>-arm64.dmg` | Notarized `AntonCU.app` with the bundled launch agent plist | Developer ID signature, notarization ticket, SHA-256 |
-| `anton-cu-<version>-arm64.zip` | Same `.app`, zip form | Same |
-| `SHA256SUMS` | One line per asset | Compared before use |
-| `SHA256SUMS.minisig` | minisign signature | Verified with the project public key |
+| `anton-cu-<version>-arm64.dmg` | Notarized `AntonCU.app` with the bundled launch agent plist | Developer ID Application signature, notarization ticket, SHA-256 |
+| `anton-cu-<version>-arm64.pkg` | Developer ID Installer-signed product archive installing the notarized, stapled `AntonCU.app` to `/Applications` | `pkgutil --check-signature`, `spctl --assess --type install`, notarization ticket, SHA-256 |
+| `SHA256SUMS` | One line per distribution artifact (the `.dmg` and the `.pkg`; two lines) | Compared before use |
+| `SHA256SUMS.minisig` | minisign signature over `SHA256SUMS` | Verified with the project public key |
 | Source archive | Tagged source, no prebuilt binary | Optional, user choice |
 
-No `.pkg`, no Installer certificate, no privileged helper, no system extension and no kernel extension (RD-9).
+A release publishes four assets: the `.dmg`, the `.pkg`, `SHA256SUMS` and `SHA256SUMS.minisig`. PKG is now a required release asset per owner direction 2026-12-17 (signed with the Developer ID Installer identity, notarized and stapled, installs `AntonCU.app` to `/Applications`). No distribution `.zip` is shipped (removed per owner decision 2026-12-17). There is no privileged helper, no system extension and no kernel extension (RD-9).
 
 ### 8.2 Install and registration
 
-1. The user mounts the `.dmg` and drags `AntonCU.app` to `/Applications`.
+1. The user mounts the `.dmg` and drags `AntonCU.app` to `/Applications`, or installs the `.pkg`, which places `AntonCU.app` in `/Applications`.
 2. First launch registers the per-user launch agent via `SMAppService` and writes the bundled plist reference. The service starts at load (RD-2A).
 3. The service creates the state directory with mode 0700 and the token if absent; the app opens the panel at Dashboard.
 4. TCC grants are requested through the onboarding guide, which follows the service-returned OS variant: the legacy Accessibility pane below macOS 27.3 and Privacy & Security → System & App Protection Override with `+` → **Choose App** on macOS 27.3 and later (RD-21; RD-22). Grants follow the LaunchServices-launched signed bundle identity, not a shell child attributed to its responsible parent (RD-20). A Developer ID signature change re-prompts; grants are never inherited from another app (`docs/source-inventory.md:467`).

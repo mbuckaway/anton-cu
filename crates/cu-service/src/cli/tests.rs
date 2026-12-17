@@ -5,7 +5,7 @@
 use std::cell::Cell;
 use std::io;
 
-use super::{RunError, Verb, VerbError, parse, run};
+use super::{RunError, Verb, VerbError, parse, run, version_banner, version_requested};
 use crate::server::ServerError;
 
 #[test]
@@ -21,6 +21,50 @@ fn test_parse_mcp_returns_mcp() {
 #[test]
 fn test_parse_update_returns_update() {
     assert_eq!(parse(["update".to_owned()]), Ok(Verb::Update));
+}
+
+#[test]
+fn test_version_requested_with_version_flag_returns_true() {
+    assert!(version_requested(&["--version".to_owned()]));
+}
+
+#[test]
+fn test_version_requested_with_version_flag_and_extra_returns_true() {
+    assert!(version_requested(&[
+        "--version".to_owned(),
+        "extra".to_owned()
+    ]));
+}
+
+#[test]
+fn test_version_requested_with_other_flag_returns_false() {
+    assert!(!version_requested(&["bogus".to_owned()]));
+}
+
+#[test]
+fn test_version_requested_without_arguments_returns_false() {
+    assert!(!version_requested(&[]));
+}
+
+#[test]
+fn test_version_requested_after_a_verb_returns_false() {
+    assert!(!version_requested(&[
+        "service".to_owned(),
+        "--version".to_owned()
+    ]));
+}
+
+#[test]
+fn test_version_banner_returns_the_package_version_and_newline() {
+    assert_eq!(version_banner(), format!("{}\n", env!("CARGO_PKG_VERSION")));
+}
+
+#[test]
+fn test_parse_version_flag_returns_unknown() {
+    assert_eq!(
+        parse(["--version".to_owned()]),
+        Err(VerbError::Unknown("--version".to_owned()))
+    );
 }
 
 #[test]

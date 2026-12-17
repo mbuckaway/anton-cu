@@ -1,0 +1,399 @@
+# Release pipeline: tag-driven, guarded, reversible (docs/CI-AND-RELEASE.md §3.2, §5).
+# `Release success` is the terminal aggregator and is NOT a required context: a release is
+# not a merge gate. The guard proves the tagged commit is releasable before anything is built;
+# round-trip proves the published release installs and runs; the run is green only when
+# `Release success` is green.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the leading v (rehearsal)"
+        required: true
+        type: string
+      publish:
+        description: "Publish to an existing tag (re-run only)"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  guard:
+    name: Release guard
+    runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.guard.outputs.tag }}
+      version: ${{ steps.guard.outputs.version }}
+      bundle_version: ${{ steps.guard.outputs.bundle_version }}
+      publish: ${{ steps.guard.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: 1. Guard the release (tag, version, ancestry, gate green)
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Tag, version, and the commit they must name.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="v${{ inputs.version }}"
+            PUBLISH="${{ inputs.publish }}"          # boolean input renders as true/false
+          else
+            TAG="$GITHUB_REF_NAME"
+            PUBLISH=true                             # a tag push always publishes
+          fi
+          VERSION="${TAG#v}"
+
+          # 1. The tag equals the workspace version. Read the ROOT manifest, never a leaf crate:
+          #    a member carries `version.workspace = true`, so a leaf read yields "true" or nothing.
+          WS_VERSION="$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq -er '[.packages[].version] | unique
+                       | if length == 1 then .[0]
+                         else error("workspace member versions disagree; fix the manifest") end')"
+          [ "$VERSION" = "$WS_VERSION" ] || {
+            echo "FAIL: tag $TAG does not equal workspace version $WS_VERSION"; exit 1; }
+
+          # 2. The tagged commit, with annotated tags peeled. `git tag -a` creates a tag OBJECT, so
+          #    `refs/tags/<TAG>` is the tag's SHA, not the commit's; `^{commit}` is the commit it names.
+          #    On a tag push, $GITHUB_SHA *is* that tag object — never compare it to a commit. On a dispatch
+          #    it is the branch head, and a tag that exists must name that head.
+          if git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null; then
+            TAG_COMMIT="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          elif [ "$PUBLISH" = "true" ]; then
+            echo "FAIL: $TAG does not exist on origin"; exit 1
+          else
+            TAG_COMMIT="$GITHUB_SHA"                 # rehearsal: the tag may not exist yet
+          fi
+          # A dispatch builds the ref it was started from; a tag that exists must name that commit.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$TAG_COMMIT" != "$GITHUB_SHA" ]; then
+            echo "FAIL: $TAG peels to $TAG_COMMIT, not $GITHUB_SHA; dispatch may not mint a release"; exit 1
+          fi
+
+          # 3. The tag is immutable: it is new (no release under it) or unchanged (the same commit, re-run
+          #    only). A tag deleted and re-pushed under an existing release is a re-point and fails here; so
+          #    does a dispatch against a version that is already spent.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "FAIL: release $TAG already exists; a spent version is never built again — cut a new version"
+              exit 1
+            fi
+            [ "${{ github.run_attempt }}" -gt 1 ] || {
+              echo "FAIL: release $TAG already exists; a published tag is never re-pushed — fix forward (§10)"
+              exit 1; }
+            echo "note: release $TAG exists at $TAG_COMMIT; re-run of the same tag only"
+          else
+            echo "note: $TAG is new; no release exists under it"
+          fi
+
+          # 4. The tagged commit is an ancestor of origin/main.
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$TAG_COMMIT" origin/main || {
+            echo "FAIL: $TAG_COMMIT is not an ancestor of origin/main"; exit 1; }
+
+          # 5. The full gate is green on that commit. Bounded wait: the main-push gate may still be running.
+          CONCLUSION=""
+          for _ in $(seq 1 60); do
+            CONCLUSION="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG_COMMIT}/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.name == "Gate success")]
+                    | if length == 0 then "missing" else (.[-1].conclusion // "pending") end')"
+            case "$CONCLUSION" in
+              success) break ;;
+              failure|cancelled|timed_out|action_required|stale) break ;;
+              *) sleep 30 ;;
+            esac
+          done
+          [ "$CONCLUSION" = "success" ] || {
+            echo "FAIL: Gate success on $TAG_COMMIT is '$CONCLUSION'"; exit 1; }
+
+          # 6. Derived outputs for the other jobs.
+          BUNDLE_VERSION="$(git rev-list --count "$TAG_COMMIT")"   # monotonic integer for CFBundleVersion
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "bundle_version=$BUNDLE_VERSION"
+            echo "publish=$PUBLISH"
+          } >> "$GITHUB_OUTPUT"
+
+  build-sign:
+    name: Build and sign
+    needs: [guard]
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install minisign 2.0.1 (checksum-verified)
+        run: |
+          set -euo pipefail
+          MINISIGN_VERSION=2.0.1
+          MINISIGN_URL="https://github.com/jedisct1/minisign/releases/download/${MINISIGN_VERSION}/minisign-${MINISIGN_VERSION}-macos.zip"
+          MINISIGN_SHA256="ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6"
+          curl -fsSL -o "$RUNNER_TEMP/minisign.zip" "$MINISIGN_URL"
+          echo "${MINISIGN_SHA256}  $RUNNER_TEMP/minisign.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/minisign.zip" -d "$RUNNER_TEMP/minisign"
+          MINISIGN_BIN="$(find "$RUNNER_TEMP/minisign" -type f -name minisign -print -quit)"
+          test -n "$MINISIGN_BIN"
+          echo "$(dirname "$MINISIGN_BIN")" >> "$GITHUB_PATH"
+          "$MINISIGN_BIN" -v
+      - name: Verify minisign on PATH
+        run: |
+          set -euo pipefail
+          minisign -v
+      - name: Import the Developer ID certificate into an ephemeral keychain
+        env:
+          DEVELOPER_ID_APPLICATION_P12: ${{ secrets.DEVELOPER_ID_APPLICATION_P12 }}
+          DEVELOPER_ID_APPLICATION_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_APPLICATION_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PW="$(openssl rand -hex 24)"          # ephemeral, per run; never printed
+          KEYCHAIN_PATH="$RUNNER_TEMP/anton-cu.keychain-db"
+          security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
+          printf '%s' "$DEVELOPER_ID_APPLICATION_P12" | base64 -D -o "$RUNNER_TEMP/app.p12"
+          chmod 600 "$RUNNER_TEMP/app.p12"               # 0600 from the first write, before anything reads it
+          security import "$RUNNER_TEMP/app.p12" \
+            -P "$DEVELOPER_ID_APPLICATION_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "$HOME/Library/Keychains/login.keychain-db"
+      - name: Materialize the notarization key and the minisign key (0600)
+        env:
+          APPSTORE_API_KEY_BASE64: ${{ secrets.APPSTORE_API_KEY_BASE64 }}
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$APPSTORE_API_KEY_BASE64" | base64 -D -o "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+          printf '%s' "$MINISIGN_SECRET_KEY" | base64 -D -o "$RUNNER_TEMP/minisign.key"
+          chmod 600 "$RUNNER_TEMP/minisign.key"
+      - name: Preflight (packaging/check-signing.sh)
+        env:
+          DEVELOPER_ID_APPLICATION_IDENTITY: ${{ vars.DEVELOPER_ID_APPLICATION_IDENTITY }}
+          DEVELOPER_ID_INSTALLER_IDENTITY: ${{ vars.DEVELOPER_ID_INSTALLER_IDENTITY }}
+          APPSTORE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          MINISIGN_SECRET_KEY_PATH: ${{ runner.temp }}/minisign.key
+        run: |
+          set -euo pipefail
+          packaging/check-signing.sh
+      - name: Build, sign, notarize, staple, package, checksum, sign
+        env:
+          DEVELOPER_ID_APPLICATION_IDENTITY: ${{ vars.DEVELOPER_ID_APPLICATION_IDENTITY }}
+          DEVELOPER_ID_INSTALLER_IDENTITY: ${{ vars.DEVELOPER_ID_INSTALLER_IDENTITY }}
+          APPSTORE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          MINISIGN_SECRET_KEY_PATH: ${{ runner.temp }}/minisign.key
+          BUNDLE_VERSION: ${{ needs.guard.outputs.bundle_version }}
+        run: |
+          set -euo pipefail
+          scripts/release-macos.sh --sign --version "${{ needs.guard.outputs.version }}"
+      - name: Verify the signed artifacts (§5.9)
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.guard.outputs.version }}"
+          codesign --verify --deep --strict --verbose=2 "dist/AntonCU.app"
+          codesign -dvvv "dist/AntonCU.app" 2>&1 | grep -q 'flags=0x10000(runtime)'
+          codesign -dvvv "dist/AntonCU.app" 2>&1 | grep -q 'Authority=Developer ID Application:'
+          spctl --assess --type execute --verbose=4 "dist/AntonCU.app"
+          xcrun stapler validate "dist/AntonCU.app"
+          hdiutil verify "dist/anton-cu-$VERSION-arm64.dmg"
+          xcrun stapler validate "dist/anton-cu-$VERSION-arm64.dmg"
+          spctl --assess --type open --context context:primary-signature -vv "dist/anton-cu-$VERSION-arm64.dmg"
+          pkgutil --check-signature "dist/anton-cu-$VERSION-arm64.pkg"
+          spctl --assess --type install -vv "dist/anton-cu-$VERSION-arm64.pkg"
+          xcrun stapler validate "dist/anton-cu-$VERSION-arm64.pkg"
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+          minisign -Vm dist/SHA256SUMS -p packaging/minisign.pub
+          for needle in ANTON_CU_ALLOW_UNSIGNED_PEERS dev-allow-unsigned; do
+            test "$(strings -a "dist/AntonCU.app/Contents/MacOS/anton-cu" | grep -c -F "$needle" || true)" = "0"
+            test "$(nm -a "dist/AntonCU.app/Contents/MacOS/anton-cu" | grep -c -F "$needle" || true)" = "0"
+          done
+      - name: Package dist/ for the publish job
+        run: |
+          set -euo pipefail
+          tar -czf "$RUNNER_TEMP/release-dist.tar.gz" -C dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: ${{ runner.temp }}/release-dist.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+      - name: Cleanup keychain and credential files
+        if: always()
+        continue-on-error: true
+        run: |
+          security delete-keychain "$RUNNER_TEMP/anton-cu.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/app.p12" "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/minisign.key" \
+            "$RUNNER_TEMP/minisign.zip" "$RUNNER_TEMP/release-dist.tar.gz"
+          rm -rf "$RUNNER_TEMP/minisign"
+
+  publish:
+    name: Publish release
+    needs: [guard, build-sign]
+    if: needs.guard.outputs.publish == 'true'
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: ${{ runner.temp }}
+      - name: Publish the four release assets (§5.7)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.guard.outputs.tag }}"
+          VERSION="${{ needs.guard.outputs.version }}"
+          mkdir -p dist
+          tar -xzf "$RUNNER_TEMP/release-dist.tar.gz" -C dist
+
+          # Release notes: subjects since the previous tag, on this commit's history.
+          PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          if [ -n "$PREV" ]; then git log --format='- %s' "$PREV..$TAG" > NOTES.md
+          else git log --format='- %s' "$TAG" > NOTES.md; fi
+
+          # Idempotent create; the guard has already made the tag immutable and present.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file NOTES.md
+
+          # Upload (re-run safe).
+          gh release upload "$TAG" "dist/anton-cu-$VERSION-arm64.dmg" \
+            "dist/anton-cu-$VERSION-arm64.pkg" dist/SHA256SUMS dist/SHA256SUMS.minisig --clobber
+
+          # A green publish with missing assets is a failure: assert the exact set.
+          gh release view "$TAG" --json assets --jq -r '.assets[].name' | sort > "$RUNNER_TEMP/assets.txt"
+          printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg" SHA256SUMS SHA256SUMS.minisig \
+            | sort | diff -u - "$RUNNER_TEMP/assets.txt"
+
+  round-trip:
+    name: Round-trip verify
+    needs: [guard, publish]
+    if: needs.guard.outputs.publish == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install minisign 2.0.1 (checksum-verified)
+        run: |
+          set -euo pipefail
+          MINISIGN_VERSION=2.0.1
+          MINISIGN_URL="https://github.com/jedisct1/minisign/releases/download/${MINISIGN_VERSION}/minisign-${MINISIGN_VERSION}-macos.zip"
+          MINISIGN_SHA256="ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6"
+          curl -fsSL -o "$RUNNER_TEMP/minisign.zip" "$MINISIGN_URL"
+          echo "${MINISIGN_SHA256}  $RUNNER_TEMP/minisign.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/minisign.zip" -d "$RUNNER_TEMP/minisign"
+          MINISIGN_BIN="$(find "$RUNNER_TEMP/minisign" -type f -name minisign -print -quit)"
+          test -n "$MINISIGN_BIN"
+          echo "$(dirname "$MINISIGN_BIN")" >> "$GITHUB_PATH"
+          "$MINISIGN_BIN" -v
+      - name: Verify minisign on PATH
+        run: |
+          set -euo pipefail
+          minisign -v
+      - name: Round-trip proof against the published release (§5.8)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.guard.outputs.tag }}"
+          VERSION="${{ needs.guard.outputs.version }}"
+          RT="$RUNNER_TEMP/round-trip"; mkdir -p "$RT/mnt"; cd "$RT"
+          gh release download "$TAG" --dir "$RT"
+
+          # Signature first, then digests. Never trust the order.
+          # -p is the public-key FILE; -P takes the bare base64 key string, not the file with its comment line.
+          minisign -Vm SHA256SUMS -p "$GITHUB_WORKSPACE/packaging/minisign.pub"
+          shasum -a 256 -c SHA256SUMS
+
+          # DMG leg
+          hdiutil verify "anton-cu-$VERSION-arm64.dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RT/mnt" "anton-cu-$VERSION-arm64.dmg"
+          APP="$RT/mnt/AntonCU.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dvvv "$APP" 2>&1 | grep -q 'flags=0x10000(runtime)'   # hardened runtime, not merely signed
+          codesign -dvvv "$APP" 2>&1 | grep -q 'Authority=Developer ID Application:'
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" \
+            = "$VERSION" ]
+          spctl --assess --type execute --verbose=4 "$APP"
+          xcrun stapler validate "$APP"
+          [ "$("$APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+          hdiutil detach "$RT/mnt"
+
+          # The image itself: signed, notarized, stapled, and accepted as a disk image (Gatekeeper assesses
+          # the container, not only the app inside it).
+          xcrun stapler validate "anton-cu-$VERSION-arm64.dmg"
+          spctl --assess --type open --context context:primary-signature -vv "anton-cu-$VERSION-arm64.dmg"
+
+          # PKG leg
+          pkgutil --check-signature "anton-cu-$VERSION-arm64.pkg"
+          xcrun stapler validate "anton-cu-$VERSION-arm64.pkg"
+          spctl --assess --type install -vv "anton-cu-$VERSION-arm64.pkg"
+          pkgutil --expand-full "anton-cu-$VERSION-arm64.pkg" "$RT/pkg"
+          APP_IN_PKG="$(find "$RT/pkg" -type d -name AntonCU.app -print -quit)"
+          test -n "$APP_IN_PKG"
+          codesign --verify --deep --strict "$APP_IN_PKG"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_IN_PKG/Contents/Info.plist")" = "$VERSION" ]
+          [ "$("$APP_IN_PKG/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+
+          # Negative 1: a digest check must reject a byte-appended artifact.
+          mkdir "$RT/neg"; cp "anton-cu-$VERSION-arm64.dmg" "$RT/neg/"
+          printf 'x' >> "$RT/neg/anton-cu-$VERSION-arm64.dmg"
+          grep -F " anton-cu-$VERSION-arm64.dmg" SHA256SUMS > "$RT/dmg.sha256"
+          if (cd "$RT/neg" && shasum -a 256 -c "$RT/dmg.sha256"); then
+            echo "FAIL: shasum accepted a tampered artifact"; exit 1; fi
+
+          # Negative 2: a modified checksum file must fail the signature.
+          cp SHA256SUMS "$RT/tampered-SHA256SUMS"; printf '\n' >> "$RT/tampered-SHA256SUMS"
+          if minisign -Vm "$RT/tampered-SHA256SUMS" \
+               -p "$GITHUB_WORKSPACE/packaging/minisign.pub"; then
+            echo "FAIL: minisign accepted a modified SHA256SUMS"; exit 1; fi
+
+  success:
+    name: Release success
+    needs: [guard, build-sign, publish, round-trip]
+    if: always()
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - name: Require a green release (or a clean rehearsal)
+        run: |
+          PUBLISH="${{ needs.guard.outputs.publish }}"
+          status=0
+          check() { name="$1"; want="$2"; got="$3"
+            if [ "$got" != "$want" ]; then
+              echo "FAIL: '$name' was '$got', expected '$want'"; status=1; fi; }
+
+          check guard       success "${{ needs.guard.result }}"
+          check build-sign  success "${{ needs['build-sign'].result }}"
+          if [ "$PUBLISH" = "true" ]; then
+            check publish    success "${{ needs.publish.result }}"
+            check round-trip success "${{ needs['round-trip'].result }}"
+          else
+            check publish    skipped "${{ needs.publish.result }}"     # rehearsal: withheld on purpose
+            check round-trip skipped "${{ needs['round-trip'].result }}"
+          fi
+          exit "$status"

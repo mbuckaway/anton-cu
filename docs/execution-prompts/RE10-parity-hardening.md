@@ -192,9 +192,9 @@ cutover record is published.
 rows already closed by their phase suites; B-7 closed by RT01/RT02; B-8 resolved by RD-17 (the three
 privacy fixtures were captured 2026-12-14 and their RE8 tests close U-39/U-41/U-42); B-10 closed
 (doc set and `fixtures/kimicu-0.7.10/manifest.json` committed, `bash
-scripts/fixtures-verify.sh` green offline); `SIGN-1` resolved before RT105 (notarization credentials
-are not claimed to exist; `SIGN-1` remains a `BLOCKING:` checkpoint until the owner provisions the six
-CI secrets and the identity variable); the adopted golden host is reachable (`RD-20`: macOS 27.3
+scripts/fixtures-verify.sh` green offline); `SIGN-1` resolved before RT105 (the six CI secrets and
+both identity variables `DEVELOPER_ID_APPLICATION_IDENTITY` and `DEVELOPER_ID_INSTALLER_IDENTITY`;
+the combined `.p12` carries both Developer ID certificates); the adopted golden host is reachable (`RD-20`: macOS 27.3
 build 26C60 arm64 with the recorded accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs
 macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
 accepted and remain host-preparation/RT06 items), macOS 14 as the

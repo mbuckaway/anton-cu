@@ -6,6 +6,22 @@ use std::fmt;
 
 use crate::server::ServerError;
 
+/// The flag that asks the binary to print its package version.
+const VERSION_FLAG: &str = "--version";
+
+/// The version banner printed by `--version`, ending with a newline.
+const VERSION_BANNER: &str = concat!(env!("CARGO_PKG_VERSION"), "\n");
+
+/// Report whether the command line starts with the version flag.
+pub fn version_requested(args: &[String]) -> bool {
+    args.first().is_some_and(|name| name == VERSION_FLAG)
+}
+
+/// Return the version banner, including its trailing newline.
+pub fn version_banner() -> &'static str {
+    VERSION_BANNER
+}
+
 /// Name one command verb of the `anton-cu` binary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verb {
