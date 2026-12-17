@@ -4,12 +4,14 @@
 - Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
   complete via PR #14; remediation merged via PR #17, squash; branch
   `topic/re1-re2-remediation` deleted).
-- Current work: `topic/re3-screenshots` — RE3 RT29–RT34 implementation complete on branch; PR
-  pending (not yet opened or merged). Verification: 1068 tests passed, 0 skipped; coverage 92.73%
-  lines (7177/7740) / 92.12% branches (958/1040); 34 fixtures verified; real-SCK golden-host
-  conformance pending (unsigned test process reports
-  `CGPreflightScreenCaptureAccess() == false`; signed harness `ca.buckaway.anton-cu.harness` has no
-  capture runner; `tcc-integration` GitHub job planned/not present, O-13).
+- Current work: `topic/re3-screenshots` — RE3 RT29–RT34 complete; branch includes `origin/main`
+  via a clean merge; PR #18 pending merge. Verification on the merged branch: 1082 tests passed,
+  0 skipped; coverage 92.73% lines (7184/7747) / 92.12% branches (958/1040); 34 fixtures verified.
+  Golden-host real-SCK conformance executed 2026-12-17 and GREEN with the signed temp bundle
+  `ca.buckaway.anton-cu.harness` (display 2048x857, subregion 320x200, window 989x646; all
+  `status: ok`; evidence in `docs/spikes/05-screencapturekit.md`); auth-dialog masking remains
+  proven by the TCC-free `shot06` seam/fixture test (no live auth dialog used); the
+  `tcc-integration` GitHub job remains planned/not present (O-13).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -123,18 +125,27 @@
       `lease-pool.json`); grant transition recorded in `docs/spikes/05-screencapturekit.md`; PARITY §6
       baseline correction applied.
 - [ ] RE3 — Screenshots and attachments: IN PROGRESS on `topic/re3-screenshots` — RT29–RT34
-      implementation complete on branch, PR pending (not yet opened or merged). Landed:
-      `cu-core/src/screenshot.rs` + `Capture` seam; `cu-macos/src/capture/*` with ScreenCaptureKit
-      ObjC wrappers and ImageIO/CoreGraphics bindings in the single `ffi.rs` unsafe module;
-      `cu-core/src/attachment.rs` five keys + RD-12 `sha256` over decoded bytes; RT33 observation
-      capture wiring (primary + max 3 extras; `mode: "ax"` attaches nothing); RT34 memory-only
-      `PreviewStore` and `preview.get` in `cu-service/src/admin.rs`. Verification: 1068 tests passed,
-      0 skipped; coverage 92.73% lines (7177/7740) / 92.12% branches (958/1040); 34 fixtures
-      verified; 13/13 `shot::shot*` selectors plus `rt33_observation_attachments` and
-      `rt34_preview_frame_store` in the default run. Real-SCK golden-host conformance pending — not
-      executed: unsigned test process reports `CGPreflightScreenCaptureAccess() == false`, the signed
-      harness has no capture runner, and the `tcc-integration` GitHub job is planned/not present
-      (O-13). No golden-host pass is claimed.
+      implementation complete; branch includes `origin/main` via a clean merge; PR #18 pending
+      merge. Landed: `cu-core/src/screenshot.rs` + `Capture` seam; `cu-macos/src/capture/*` with
+      ScreenCaptureKit ObjC wrappers and ImageIO/CoreGraphics bindings in the single `ffi.rs`
+      unsafe module; `cu-core/src/attachment.rs` five keys + RD-12 `sha256` over decoded bytes;
+      RT33 observation capture wiring (primary + max 3 extras; `mode: "ax"` attaches nothing);
+      RT34 memory-only `PreviewStore` and `preview.get` in `cu-service/src/admin.rs`. Verification
+      on the merged branch: 1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747) /
+      92.12% branches (958/1040); 34 fixtures verified; 13/13 `shot::shot*` selectors plus
+      `rt33_observation_attachments` and `rt34_preview_frame_store` in the default run.
+      Golden-host real-SCK conformance executed 2026-12-17 and GREEN with the signed temp bundle
+      `ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY (XYXZZT45G4),
+      hardened runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices): preflight ok;
+      display 2048x857, `byte_length` 30942, `is_blank=false`, `fnv1a64=5c1557113738f319`;
+      subregion 320x200, `byte_length` 1884, `is_blank=true`, `fnv1a64=bb14c02b99e4c50c`; window
+      989x646, `byte_length` 82242, `is_blank=false`, `fnv1a64=111a1ee2ac7f60a2`; all `status: ok`;
+      evidence in `docs/spikes/05-screencapturekit.md`. Auth-dialog masking remains proven by the
+      TCC-free seam/fixture test `shot06` (no live auth dialog used); the `tcc-integration` GitHub
+      job remains planned/not present (O-13); the leased-window path still tracks the pool lease
+      around single-shot `SCScreenshotManager` (not full leased `SCStream`); `PreviewStore` is
+      shared across connections but the RT34 fake-session seam remains until RE8; the admin gate
+      seam remains RE5 `RT53`. What remains: merging PR #18 and the post-merge status-board update.
 
 ## Open items (2026-12-14)
 - [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures

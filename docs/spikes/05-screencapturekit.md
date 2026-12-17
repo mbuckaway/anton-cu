@@ -2,8 +2,10 @@
 
 **Probe:** whether the Screen Recording preflight API is callable and what this host currently
 reports, before any ScreenCaptureKit capture is attempted.
-**Status:** PASS for the preflight check; ENTRY for real capture; grant transition observed 2026-12-16.
-**Run:** 2026-12-11 on the probe host; transition record appended 2026-12-16.
+**Status:** PASS for the preflight check; golden-host real-SCK conformance GREEN (2026-12-17);
+grant transition observed 2026-12-16.
+**Run:** 2026-12-11 on the probe host; transition record appended 2026-12-16; golden-host
+conformance record appended 2026-12-17.
 
 ## What was run
 
@@ -82,10 +84,10 @@ signed test harness identity:
   shell onboarding, never the capture path).
 - The three 0.7.10 screenshot fixtures (`screenshots/jpeg-encode.json`, `pixel-payload.json`,
   `lease-pool.json`) are captured statically from the 0.7.10 binary rather than from user content;
-  real ScreenCaptureKit capture/mask conformance runs on the golden host with this harness
-  identity and is recorded here during Phase 7.
+  real ScreenCaptureKit capture conformance was executed on the golden host with this harness
+  identity on 2026-12-17 and is recorded below.
 
-## Phase 7 conformance record (2026-12-16, RE3)
+## Phase 7 conformance record (2026-12-16, RE3; golden-host run appended 2026-12-17)
 
 - **What landed.** Real ScreenCaptureKit Objective-C runtime wrappers and the ImageIO/CoreGraphics
   C bindings now live in the single unsafe module `crates/cu-macos/src/ffi.rs`, with direct exact
@@ -94,12 +96,28 @@ signed test harness identity:
   filter/config → `SCScreenshotManager` → mask → crop → JPEG ladder through ImageIO.
 - **TCC-free checks exercised.** The default-gate unit tests exercised ImageIO JPEG
   encode/roundtrip and CoreGraphics RGBA conversion/downscale successfully on this host.
-- **Golden-host real-SCK conformance remains OPEN/not executed in this environment.** The live
-  ScreenCaptureKit capture/mask path was **not** executed on the golden host in this environment:
-  the unsigned test process reports `CGPreflightScreenCaptureAccess() == false`, and the signed
-  harness `ca.buckaway.anton-cu.harness` is an AX/preflight probe with no capture runner. The
-  `tcc-integration` lane does not exist in CI (`O-13`), so no pass is claimed. The concrete
-  runnable procedure is:
+- **Golden-host real-SCK conformance executed 2026-12-17 and GREEN.** Real ScreenCaptureKit/ImageIO
+  capture was executed on the golden host using the signed temp bundle
+  `ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY (XYXZZT45G4), hardened
+  runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices). Commands:
+  ```sh
+  DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" \
+    scripts/capture-conformance.sh --output /tmp/re3-capture-conformance.json
+  DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" \
+    scripts/capture-conformance.sh --window-id 2023 --output /tmp/re3-capture-conformance-window.json
+  ```
+  Results (all `status: ok`): preflight ok; display 2048x857, `byte_length` 30942, `is_blank=false`,
+  `fnv1a64=5c1557113738f319`; subregion 320x200, `byte_length` 1884, `is_blank=true`,
+  `fnv1a64=bb14c02b99e4c50c`; window 989x646, `byte_length` 82242, `is_blank=false`,
+  `fnv1a64=111a1ee2ac7f60a2`. Bundle `codesign` evidence:
+  `Identifier=ca.buckaway.anton-cu.harness`, `flags=0x10000(runtime)`,
+  `Authority=Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)`, valid on disk and satisfies
+  Designated Requirement. No image bytes were printed or persisted.
+  - **Honest scope.** Real SCK/ImageIO capture is exercised for display, subregion and window.
+    Auth-dialog masking is not claimed live: it remains proven by the TCC-free seam/fixture test
+    `shot06_auth_dialog_masking` (no live auth dialog was used). The `tcc-integration` GitHub job
+    remains planned/not present (`O-13`); this is a recorded golden-host run, not a CI-lane pass.
+- **Reusable procedure (kept for re-runs).**
   1. Build and launch the std-only runner on the golden host with the signed harness identity
      (name only, never a secret):
      ```sh
@@ -125,7 +143,8 @@ signed test harness identity:
      `Bounds { x: 0, y: 0, width: 320, height: 200 }`, and only with `--window-id <id>` a
      `CaptureMode::WindowById` capture. It never prompts TCC, never edits `TCC.db`, never uses
      `sudo`, and never prints or stores image bytes.
-  4. **Expected evidence JSON.** One JSON object written to the `--output` file and stdout:
+  4. **Evidence JSON shape (re-run reference).** One JSON object written to the `--output` file and
+     stdout:
      - top level: `tool` (`"capture_conformance"`), `checksum_algorithm` (`"fnv1a64"`), `status`
        (`"ok"`, `"permission_denied"` or `"error"`; exit 0 only for `"ok"`), `preflight`
        (`status`, `error_type`, `error_message`) and `cases`;
@@ -135,13 +154,10 @@ signed test harness identity:
        `pixel_height`, `byte_length`, `is_blank`, `sampled_rect_present`, `fnv1a64`
        (16-hex-digit non-reversed 64-bit FNV-1a over `image_data`, or null) and
        `frame_readiness_failure` (string or null). Image bytes are never included.
-  5. To close this item, run the procedure on the golden host and record here the command, the
-     JSON metadata, and the signed-bundle `codesign -dvvv` evidence.
 - **Known seams not claimed as complete.** The leased-window condition
-  (`maintain_window_capture && window_id != nil`) acquires/releases a `CaptureLeasePool` lease,
-  but the capture itself still uses the single-shot `SCScreenshotManager` path rather than a full
-  leased `SCStream`/`WindowCaptureRefresh` stream. `PreviewStore` is now process-shared across
-  all connections through `PreviewStore::shared()` (a frame written on one connection is served
-  by `preview.get` on another), while the RT34 fake-session seam remains until RE8 binds the real
-  recording coordinator; the admin app-identity gate remains the injected seam re-proved by RE5
-  `RT53`.
+  (`maintain_window_capture && window_id != nil`) acquires/releases a `CaptureLeasePool` lease
+  around the single-shot `SCScreenshotManager` capture, but does not yet run a full leased
+  `SCStream`/`WindowCaptureRefresh` stream. `PreviewStore` is shared across connections through
+  `PreviewStore::shared()` (a frame written on one connection is served by `preview.get` on
+  another), while the RT34 fake-session seam remains until RE8 binds the real recording
+  coordinator; the admin app-identity gate remains the injected seam re-proved by RE5 `RT53`.

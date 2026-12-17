@@ -60,13 +60,15 @@ PR #15 (squash; `topic/re2-observation-plane` branch deleted): the frozen 21-too
 observation store/renderer/paging contracts and the system-state subscription tools landed with
 committed fixtures and default-run tests; the Phase-2 conformance record is
 [`docs/spikes/17-observation-plane.md`](docs/spikes/17-observation-plane.md). **RE3 — Screenshots
-and attachments** implementation is complete on `topic/re3-screenshots` (PR pending; not yet
-merged): 1068 tests passed, 0 skipped, coverage 92.73% lines (7177/7740) / 92.12% branches
-(958/1040), 34 fixtures verified, PARITY §6 13/13 rows (12 match + 1 fixed). Real-SCK golden-host
-conformance remains pending: the unsigned test process reports `CGPreflightScreenCaptureAccess()
-== false`, the signed harness `ca.buckaway.anton-cu.harness` has no capture runner, and the
-`tcc-integration` GitHub job is planned/not present (O-13). See [`STATUS.md`](STATUS.md) and
-[`TODO.md`](TODO.md).
+and attachments** is implemented on `topic/re3-screenshots` (branch includes `origin/main` via a
+clean merge; PR #18 pending merge): 1082 tests passed, 0 skipped, coverage 92.73% lines
+(7184/7747) / 92.12% branches (958/1040), 34 fixtures verified, PARITY §6 13/13 rows (12 match + 1
+fixed, `shot11`/D-19). Golden-host real-SCK conformance executed 2026-12-17 and is GREEN with the
+signed temp bundle `ca.buckaway.anton-cu.harness` (display 2048x857, subregion 320x200, window
+989x646; all `status: ok`; evidence in [`docs/spikes/05-screencapturekit.md`](docs/spikes/05-screencapturekit.md)).
+Auth-dialog masking remains proven by the TCC-free `shot06` seam/fixture test (no live auth
+dialog used); the `tcc-integration` GitHub job is planned/not present (O-13). See
+[`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md).
 
 ## Documents
 

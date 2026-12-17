@@ -442,9 +442,40 @@ reads 13/13 rows (12 match + 1 fixed, `shot11`/D-19), 0 unverified/mismatch; U-2
 All unsafe remains only in `ffi.rs`; no telemetry or network was added and no image is persisted or
 logged.
 
-**Honest limitation — real-SCK golden-host conformance pending.** Real ScreenCaptureKit
-capture/mask golden-host conformance was NOT executed: the unsigned test process reports
+**Honest limitation at the 2026-12-16 snapshot — real-SCK golden-host conformance pending
+(superseded 2026-12-17).** At the 2026-12-16 implementation snapshot, real ScreenCaptureKit
+capture/mask golden-host conformance had not been executed: the unsigned test process reported
 `CGPreflightScreenCaptureAccess() == false`, and the signed harness `ca.buckaway.anton-cu.harness`
-has no capture runner. The SCK FFI is compiled/linked and the ImageIO/CoreGraphics paths are
-unit-tested TCC-free, while live SCK conformance remains pending on the golden host. The
-`tcc-integration` GitHub job is planned and not present (O-13). No golden-host pass is claimed.
+had no capture runner; the SCK FFI was compiled/linked and the ImageIO/CoreGraphics paths were
+unit-tested TCC-free, and the `tcc-integration` GitHub job was planned and not present (O-13). No
+golden-host pass was claimed at that snapshot. The executed/green record is below.
+
+## Round — 2026-12-17 RE3 golden-host conformance and merge-main reconciliation
+
+`topic/re3-screenshots` now includes `origin/main` via a clean merge commit (PR #18 pending merge;
+the only remaining RE3 item is the PR merge and post-merge status-board update).
+
+- **Verification on the merged branch:** default nextest run **1082 tests passed, 0 skipped**;
+  canonical coverage **92.73% lines (7184/7747) / 92.12% branches (958/1040)**; **34 fixtures
+  verified**; PARITY §6 13/13 rows (12 match + 1 fixed, `shot11`/D-19); all 13 `shot::shot*`
+  selectors plus `rt33_observation_attachments` and `rt34_preview_frame_store` in the default run.
+- **Golden-host real-SCK conformance executed 2026-12-17 and GREEN** with the signed temp bundle
+  `ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY (XYXZZT45G4), hardened
+  runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices). Commands:
+  `DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"
+  scripts/capture-conformance.sh --output /tmp/re3-capture-conformance.json` and
+  `... --window-id 2023 --output /tmp/re3-capture-conformance-window.json`. Results: preflight ok;
+  display 2048x857, `byte_length` 30942, `is_blank=false`, `fnv1a64=5c1557113738f319`; subregion
+  320x200, `byte_length` 1884, `is_blank=true`, `fnv1a64=bb14c02b99e4c50c`; window 989x646,
+  `byte_length` 82242, `is_blank=false`, `fnv1a64=111a1ee2ac7f60a2`; all `status: ok`. Bundle
+  `codesign`: `Identifier=ca.buckaway.anton-cu.harness`, `flags=0x10000(runtime)`,
+  `Authority=Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)`, valid on disk and satisfies
+  Designated Requirement. No image bytes were printed or persisted. Full record in
+  `docs/spikes/05-screencapturekit.md`.
+- **Honest scope:** real SCK/ImageIO capture is exercised for display, subregion and window;
+  auth-dialog masking remains proven by the TCC-free seam/fixture test `shot06_auth_dialog_masking`
+  (no live auth dialog used). The `tcc-integration` GitHub job remains planned/not present (O-13);
+  this is a recorded golden-host run. The leased-window path tracks the pool lease around
+  single-shot `SCScreenshotManager` (not full leased `SCStream`); `PreviewStore` is shared across
+  connections but the RT34 fake-session seam remains until RE8; the admin gate seam remains RE5
+  `RT53`.

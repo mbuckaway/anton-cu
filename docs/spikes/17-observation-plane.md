@@ -192,9 +192,17 @@ above are unchanged.
   posture: default-gate unit tests exercise TCC-free ImageIO JPEG encode/roundtrip and
   CoreGraphics RGBA conversion/downscale, and no test prompts for TCC or calls a live capture
   API.
-- **Golden-host real-SCK limitation.** The live ScreenCaptureKit capture/mask path was **not**
-  executed on the golden host in this environment: the unsigned test process reports
-  `CGPreflightScreenCaptureAccess() == false`, and the signed harness
-  `ca.buckaway.anton-cu.harness` is an AX/preflight probe with no capture runner. Real-SCK
-  capture/mask conformance remains OPEN/pending (`O-13`: no `tcc-integration` lane in CI); no
-  conformance run is claimed.
+- **Golden-host real-SCK conformance executed 2026-12-17 and GREEN.** Real ScreenCaptureKit/ImageIO
+  capture was executed on the golden host using the signed temp bundle
+  `ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY (XYXZZT45G4), hardened
+  runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices). Display (2048x857,
+  `byte_length` 30942, `is_blank=false`, `fnv1a64=5c1557113738f319`), subregion (320x200,
+  `byte_length` 1884, `is_blank=true`, `fnv1a64=bb14c02b99e4c50c`) and window 2023 (989x646,
+  `byte_length` 82242, `is_blank=false`, `fnv1a64=111a1ee2ac7f60a2`) all returned `status: ok` with
+  preflight ok; `codesign` confirmed `Identifier=ca.buckaway.anton-cu.harness`,
+  `flags=0x10000(runtime)`, `Authority=Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)`, valid
+  on disk and satisfying the Designated Requirement. Auth-dialog masking remains proven by the
+  TCC-free seam/fixture test `shot06_auth_dialog_masking` (no live auth dialog used); the
+  `tcc-integration` GitHub job remains planned/not present (`O-13`). Full commands, results and
+  scope are recorded in [`05-screencapturekit.md`](05-screencapturekit.md) (Phase 7 conformance
+  record).

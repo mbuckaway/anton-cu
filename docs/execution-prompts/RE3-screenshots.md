@@ -4,15 +4,24 @@
 
 # RE3 — Screenshots and attachments (Phase 3): execution prompt
 
-**Status note (2026-12-16): implementation complete on `topic/re3-screenshots`; gate green; PR
-pending (not yet opened/merged).** RT29–RT34 landed: 1068 tests passed, 0 skipped; coverage 92.73%
-lines (7177/7740) / 92.12% branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed,
-`shot11`/D-19); 34 fixtures verified; all 13 `shot::shot*` selectors plus
-`rt33_observation_attachments` and `rt34_preview_frame_store` present in the default run. Real-SCK
-golden-host conformance remains pending: the unsigned test process reports
-`CGPreflightScreenCaptureAccess() == false`, the signed harness `ca.buckaway.anton-cu.harness` has
-no capture runner, and the `tcc-integration` GitHub job is planned/not present (O-13). No
-golden-host pass is claimed. See `docs/epic-task-sheets/RE3-screenshots.md` §11.
+**Status note (2026-12-17): implementation complete on `topic/re3-screenshots`; branch includes
+`origin/main` (clean merge); gate green on the merged branch; PR #18 pending merge.** RT29–RT34
+landed: 1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747) / 92.12% branches
+(958/1040); PARITY §6 13/13 rows (12 match + 1 fixed, `shot11`/D-19); 34 fixtures verified; all 13
+`shot::shot*` selectors plus `rt33_observation_attachments` and `rt34_preview_frame_store` in the
+default run. Golden-host real-SCK conformance executed 2026-12-17 and GREEN with the signed temp
+bundle `ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY (XYXZZT45G4),
+hardened runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices): preflight ok; display
+2048x857, `byte_length` 30942, `is_blank=false`, `fnv1a64=5c1557113738f319`; subregion 320x200,
+`byte_length` 1884, `is_blank=true`, `fnv1a64=bb14c02b99e4c50c`; window 2023 989x646,
+`byte_length` 82242, `is_blank=false`, `fnv1a64=111a1ee2ac7f60a2`; full evidence in
+`docs/spikes/05-screencapturekit.md`. Honest scope: auth-dialog masking remains proven by the
+TCC-free seam/fixture test `shot06_auth_dialog_masking` (no live auth dialog used); the
+`tcc-integration` GitHub job is planned/not present (O-13); the leased-window path tracks the pool
+lease around the single-shot `SCScreenshotManager` (not a full leased `SCStream`); `PreviewStore`
+is shared across connections but the RT34 fake-session seam remains until RE8; the admin gate
+seam remains RE5 `RT53`. What remains for RE3: only merging PR #18 and the post-merge status-board
+update (gate green on the merge commit). See `docs/epic-task-sheets/RE3-screenshots.md` §11.
 
 You are the executing agent for **`RE3` — Screenshots and attachments**, Phase 3 of the Anton-CU
 port. You own six tasks: **RT29, RT30, RT31, RT32, RT33, RT34**, and nothing else. This prompt is the

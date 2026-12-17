@@ -10,7 +10,7 @@ tasks `RT29`–`RT34`, same trace ids. A change to one side is a change to both 
 | Milestone | `M3` — Screenshots: capture, masks, JPEG, five-key attachments, preview store (critical path `M3` → `M4`) |
 | Size | M (6 tasks; `PROJECTPLAN.md` §2.1) |
 | Owner role(s) | `tech-lead-platform` (Phase 3 owner, capture). Writer for all six tasks: `tdd-rust-writer`. |
-| Status | **IMPLEMENTED ON BRANCH — PR pending (not yet merged)** on `topic/re3-screenshots` (`PROJECTPLAN.md` §2.1 register). Sheet status line, 2026-12-16: RT29–RT34 complete; gate green — 1068 tests passed, 0 skipped; coverage 92.73% lines (7177/7740) / 92.12% branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed, `shot11`/D-19); 34 fixtures verified; all 13 `shot::shot*` selectors plus `rt33_observation_attachments` and `rt34_preview_frame_store` in the default run. Real-SCK golden-host conformance pending (see §11). |
+| Status | **IMPLEMENTED ON BRANCH — PR pending merge** on `topic/re3-screenshots` (`PROJECTPLAN.md` §2.1 register). Sheet status line, 2026-12-17: branch includes `origin/main` (clean merge; PR #18 pending merge); RT29–RT34 complete; gate green on the merged branch — 1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747) / 92.12% branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed, `shot11`/D-19); 34 fixtures verified; all 13 `shot::shot*` selectors plus `rt33_observation_attachments` and `rt34_preview_frame_store` in the default run; golden-host real-SCK conformance green (2026-12-17, signed harness `ca.buckaway.anton-cu.harness`; evidence in `docs/spikes/05-screencapturekit.md`). Exit criteria 1–8 satisfied except the merge-commit portion of item 7 / the PR merge itself (see §11). |
 | Topic branch | `topic/re3-screenshots` (base: `main`) |
 | Plan refs | `PROJECTPLAN.md` §2.1 (`RE3` row), §2.2 (`RE3` deliverables/depends-on), §3 Phase 3 (Owner/Entry/Prove/Exit), §4 "RE3 — Screenshots and attachments" (RT29–RT34), §5.1 (integration tier), §5.2 (merge gate), §5.3 (security and containment), §5.6 (engineering standards), §5.7 (WBS-100%), §6 (`PR-2`, `PR-14`, `PR-15`), §7.1 (`M3`), §7.3 (RESOLVED B-3 / RD-12); `ARCHITECTURE.md` §1.1 (RD-1, RD-3, RD-4A, RD-5, RD-11, RD-12, RD-20, RD-21, RD-22), §4.1 (crate graph), §4.2 (`admin` tier incl. `preview.get`), §4.4 (Capture row), §5.1 (Attachment), §5.2 (Screenshot), §6 Flow 3, §7.6 (screenshots never persisted), §9.3 (preview frames memory-only), §9.4 (10 s cap, ≤3 extra windows); `DESIGN.md` §2.2 (port-order step 5), §2.3 (attachment `sha256`), §3.1–§3.2 (layout), §3.4 (async boundary), §4.2 (boundary rules), §5.2, §6.1 (oversize reply), §6.3–§6.5 (attachment, admin, preview), §6.7 (serialization pitfalls), §8.1–§8.3 (tiers, coverage, fixtures); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register (`RFR-8`; `RFR-6` on `shot11`), §6 (all 13 rows), §Divergences (`D-19`), §Unverified register (`U-26`–`U-28`), §Capture and promotion, §ID integrity; `REQUIREMENTS.md` `R-09`, `R-40`–`R-46`, `R-110`, `R-112`; `CI-AND-RELEASE.md` §2.1 (TCC lane), §2.2 (toolchain pins), §4.1 (canonical gate), §4.2–§4.4; `docs/source-inventory.md` §ScreenCaptureKit (332–348), §Screenshot attachments (350–359), Gaps 33–35/39 (683–689); `docs/re/notes/screenshot-capture.md` and `docs/re/notes/uds-send-result.md:119-207` (local-only and optional; when absent, use the committed `artifacts/`, `fixtures/` and `docs/source-inventory.md`); `docs/spikes/05-screencapturekit.md`; `docs/runbooks/permissions-and-tcc.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §8 |
 
@@ -683,8 +683,9 @@ Phase 3 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
    decoded length. **Status: SATISFIED** — `shot09`–`shot11` green; `cu-core/src/attachment.rs`.
 4. The auth-dialog mask test proves `com.apple.SecurityAgent` and
    `com.apple.LocalAuthentication.UIAgent` windows are blanked, and that a non-auth window is not.
-   **Status: SATISFIED** — `shot06_auth_dialog_masking` green (TCC-free seam/fixture path; real-SCK
-   golden-host conformance pending under item 7).
+   **Status: SATISFIED** — `shot06_auth_dialog_masking` green (TCC-free seam/fixture path;
+   auth-dialog masking is not claimed from a live auth dialog; the golden-host real-SCK run under
+   item 7 covers display, subregion and window only).
 5. An 8 MiB+ encoded response produces `response_too_large` and then a close if still oversize,
    through the single shared cap in `crates/cu-core/src/uds/response.rs`. **Status: SATISFIED** —
    `shot12_response_cap` green; the shared cap is unchanged.
@@ -695,16 +696,39 @@ Phase 3 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
 7. The canonical gate (§7) exits 0 on the merge commit, and the golden-host conformance record from
    the signed harness `ca.buckaway.anton-cu.harness` is green in `docs/spikes/` and the PR body; the
    `tcc-integration` GitHub job is planned/not present (O-13) and recorded as such. **Status:
-   PARTIAL / PENDING** — the canonical gate is green on the branch (1068 tests passed, 0 skipped;
-   coverage 92.73% lines / 92.12% branches; 34 fixtures verified) but the PR is not yet opened or
-   merged, and **real-SCK golden-host conformance was NOT executed**: the unsigned test process
-   reports `CGPreflightScreenCaptureAccess() == false`, the signed harness has no capture runner,
-   SCK FFI is compiled/linked and the ImageIO/CoreGraphics paths are unit-tested TCC-free. Live
-   SCK conformance remains pending on the golden host; the `tcc-integration` GitHub job is
-   planned/not present (O-13). No golden-host pass is claimed.
+   PARTIAL / PENDING (merge-commit portion only)** — golden-host real-SCK conformance executed
+   2026-12-17 and is GREEN (evidence in `docs/spikes/05-screencapturekit.md`: display 2048x857,
+   subregion 320x200, window 2023 989x646, all `status: ok`; signed bundle
+   `ca.buckaway.anton-cu.harness` with hardened runtime `flags=0x10000(runtime)`; auth-dialog
+   masking remains the `shot06` TCC-free seam/fixture proof, no live auth dialog used; the
+   `tcc-integration` GitHub job is planned/not present, O-13). The canonical gate is green on the
+   merged branch (1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747) / 92.12%
+   branches (958/1040); 34 fixtures verified). The PR (#18) is pending merge, so the gate exit on
+   the merge commit is the only remaining portion.
 8. No `BLOCKING:` line is open, no `todo!()`/`unimplemented!()` remains, and no test is `#[ignore]`d
    or filtered out. **Status: SATISFIED** — no open `BLOCKING:`, no `todo!()`/`unimplemented!()`, no
    `#[ignore]`; 0 skipped in the default run.
+
+**Status 2026-12-17 (current): IMPLEMENTED ON BRANCH — PR pending merge.** The branch
+`topic/re3-screenshots` includes `origin/main` (clean merge; PR #18 pending merge). Gate green on
+the merged branch: 1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747) / 92.12%
+branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed, `shot11`/D-19), U-26/U-27/U-28
+closed; 34 fixtures verified; all 13 `shot::shot*` selectors plus `rt33_observation_attachments`
+and `rt34_preview_frame_store` present in the default run. Golden-host real-SCK conformance
+executed 2026-12-17 and GREEN with the signed temp bundle `ca.buckaway.anton-cu.harness`
+(Developer ID Application: MARK BUCKAWAY (XYXZZT45G4), hardened runtime
+`flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices): preflight ok; display 2048x857,
+`byte_length` 30942, `is_blank=false`, `fnv1a64=5c1557113738f319`; subregion 320x200,
+`byte_length` 1884, `is_blank=true`, `fnv1a64=bb14c02b99e4c50c`; window 2023 989x646,
+`byte_length` 82242, `is_blank=false`, `fnv1a64=111a1ee2ac7f60a2`; evidence and commands in
+`docs/spikes/05-screencapturekit.md`. Exit criteria: items 1–8 satisfied except the merge-commit
+portion of item 7 / the PR merge itself. Honest scope: auth-dialog masking remains proven by the
+TCC-free seam/fixture test `shot06` (no live auth dialog used); the `tcc-integration` GitHub job
+remains planned/not present (O-13); the leased-window path tracks the pool lease around the
+single-shot `SCScreenshotManager` (not a full leased `SCStream`); `PreviewStore` is shared across
+connections but the RT34 fake-session seam remains until RE8; the admin gate seam remains RE5
+`RT53`. What remains for RE3: only merging PR #18 and the post-merge status-board update (gate
+green on the merge commit).
 
 **Status 2026-12-16 (Phase 0, historical):** Phase 0 executed on `topic/re3-screenshots` after
 PR #17 remediation (live 939-test count): the three RE3 fixtures
@@ -713,16 +737,11 @@ from 0.7.10 and hashed in the manifest, the grant transition is recorded in
 `docs/spikes/05-screencapturekit.md` on the signed harness `ca.buckaway.anton-cu.harness`, and the
 PARITY §6 baseline correction is applied.
 
-**Status 2026-12-16 (implementation):** RT29–RT34 are complete on `topic/re3-screenshots`; the PR
-is pending and **not** merged. Gate green on the branch: 1068 tests passed, 0 skipped; coverage
-92.73% lines (7177/7740) / 92.12% branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed,
-`shot11`/D-19), U-26/U-27/U-28 closed; 34 fixtures verified; all 13 `shot::shot*` selectors plus
-`rt33_observation_attachments` and `rt34_preview_frame_store` present in the default run. Exit
-criteria: items 1–6 and 8 satisfied; item 7 partially — canonical gate green on the branch, while
-**real-SCK golden-host conformance is pending**: the unsigned test process reports
-`CGPreflightScreenCaptureAccess() == false`, the signed harness has no capture runner, SCK FFI is
-compiled/linked and ImageIO/CoreGraphics paths are unit-tested TCC-free, and the `tcc-integration`
-GitHub job is planned/not present (O-13). No golden-host pass is claimed.
+**Status 2026-12-16 (implementation, historical):** RT29–RT34 are complete on
+`topic/re3-screenshots`; at that snapshot the PR was pending and **not** merged, the gate read 1068
+tests passed / 0 skipped with coverage 92.73% lines (7177/7740) / 92.12% branches (958/1040), and
+real-SCK golden-host conformance was still pending (no golden-host pass claimed at that time).
+That snapshot is superseded by the 2026-12-17 current status above.
 
 ## 12 Open questions & risks
 

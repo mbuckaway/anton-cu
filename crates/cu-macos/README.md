@@ -66,6 +66,8 @@ Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and integrat
 `tests/integration` (`ax.rs`, `shot.rs`). They run TCC-free against the `cu-core` platform seam,
 the `test-platform` fake and injected clocks; fixture-backed tests read the committed captures
 under `fixtures/kimicu-0.7.10/ax/` and `fixtures/kimicu-0.7.10/screenshots/` (`shot01`–`shot13`,
-including the JPEG encode, pixel-payload and lease-pool fixtures). Real ScreenCaptureKit
-golden-host conformance is pending — the capture tests exercise the compiled/linked SCK FFI and
-the ImageIO/CoreGraphics paths without TCC.
+including the JPEG encode, pixel-payload and lease-pool fixtures). The default gate capture tests
+exercise the compiled/linked SCK FFI and the ImageIO/CoreGraphics paths without TCC; real
+ScreenCaptureKit golden-host conformance was executed 2026-12-17 and is green (display, subregion
+and window cases; evidence in `docs/spikes/05-screencapturekit.md`). Auth-dialog masking remains
+proven by the TCC-free `shot06` seam/fixture test (no live auth dialog used).
