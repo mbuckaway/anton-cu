@@ -8,8 +8,9 @@
 (`.github/workflows/ci.yml`) and the `fixtures/kimicu-0.7.10/` tree exist. RE2 — Observation plane
 is merged via PR #15 (squash; `topic/re2-observation-plane` branch deleted): the observation-plane,
 catalog and system-state rows are promoted with committed fixtures and default-run gate tests.
-RE3 — Screenshots and attachments is implemented on `topic/re3-screenshots` (PR pending): the 13
-screenshot rows are promoted with committed fixtures and default-run gate tests (§Gate summary:
+RE3 — Screenshots and attachments is DONE and merged to `main` via PR #18 (squash, `1be4b58`;
+branch `topic/re3-screenshots` deleted): the 13 screenshot rows are promoted with committed
+fixtures and default-run gate tests (§Gate summary:
 123 `match` · 25 `fixed` · 0 `mismatch` · 29 `unverified`; the 29 unverified rows remain in later
 matrices). The target symbols and tests named below remain the obligations a port unit must satisfy
 before it flips.
@@ -364,7 +365,7 @@ strings bytes.
 | Shot/attachment | `cu-core::attachment` | The source's declared `RuntimeAttachment.sha256` is **never populated** (the constructed dict has five keys and no hash call); the target populates `sha256` over the decoded image bytes on every attachment. | `REA-FINDINGS.md:154`; `source-inventory.md:356-359,684`; Gap 34; F-3 | `cu-core/src/attachment.rs::Attachment` | `-P unit: shot::shot11_attachment_sha256` | unit | fixed | RFR-6 · **D-19** (RD-12): target-only field; the five source keys are unchanged and the digest is additive; gate test `shot::shot11_attachment_sha256` landed in RE3 RT32 (2026-12-16) and is green in the default run (the 2026-12-16 baseline correction is closed by the landed test). |
 | Shot/cap | `cu-core::attachment` | If the encoded response exceeds 8 MiB, close with no error frame; the top-level `image_b64` is removed and base64-decoded before the envelope is sized. | `RuntimeResponseEncoding.prepare@0x1002e7618`; `uds-send-result.md:200-207` | `cu-core/src/uds/response.rs` | `-P integration: shot::shot12_response_cap` | integration | match | RFR-8 · the cap is shared with UDS (u03); gate test `shot::shot12_response_cap` landed in RE3 RT32 (2026-12-16) and is green in the default run. |
 | Shot/lease | `cu-macos::capture` | A leased session pool is used only when `maintainWindowCapture && window != nil`; pool lifetime and expiry across captures have no decompiled body. | `screenshot-capture.md:165-176,342-343`; Gap 39 | `cu-macos/src/capture/pool.rs` | `-P integration: shot::shot13_lease_pool` | integration | match | RFR-8 · **U-28** closed (Gap 39): fixture `screenshots/lease-pool.json` pins idle 30.0 s, release/reuse deadline now+30, sweep keeps now < deadline, 1 s maintenance tick, maximumEntries 4; gate test `shot::shot13_lease_pool` landed in RE3 RT30 (2026-12-16) and is green in the default run. |
-| Shot/**Total** | **13 rows** | **12 match · 1 fixed · 0 mismatch · 0 unverified** | — | — | — | — | — | RFR-8 · RE3 `RT29`–`RT32` landed and green in the default run on `topic/re3-screenshots` (implementation complete, PR pending); `U-26`–`U-28` fixtures closed (`shot07`, `shot08`, `shot13`); `shot11` is `fixed` (D-19/RD-12). |
+| Shot/**Total** | **13 rows** | **12 match · 1 fixed · 0 mismatch · 0 unverified** | — | — | — | — | — | RFR-8 · RE3 `RT29`–`RT32` landed and green in the default run, merged to `main` via PR #18 (squash, `1be4b58`; branch deleted); `U-26`–`U-28` fixtures closed (`shot07`, `shot08`, `shot13`); `shot11` is `fixed` (D-19/RD-12). |
 
 ---
 
@@ -506,7 +507,7 @@ known.
 Ten matrices, 177 rows: **123 `match` · 25 `fixed` · 0 `mismatch` · 29 `unverified`**. Cutover is
 blocked by the 29 unverified rows until each named fixture and gate test exists and passes, and no
 §Blocking item remains open (B-1–B-11 are resolved). The RE3 rows (`shot01`–`shot13`) are promoted
-on `topic/re3-screenshots` (implementation complete, PR pending); the 29 unverified rows remain in
+and merged to `main` via PR #18 (squash, `1be4b58`; branch deleted); the 29 unverified rows remain in
 the later matrices.
 
 | # | Matrix | Rows | match | fixed | mismatch | unverified |
