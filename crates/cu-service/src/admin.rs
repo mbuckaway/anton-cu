@@ -3,6 +3,7 @@
 //! Memory-only preview frame store and the `preview.get` admin op (RE3 RT34).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use cu_core::attachment::encode_base64;
 use serde_json::{Value, json};
@@ -55,9 +56,9 @@ pub enum PreviewError {
     Refused,
 }
 
-/// The in-memory latest-frame-per-live-session store.
+/// The in-memory latest-frame-per-live-session store data.
 #[derive(Debug, Default)]
-pub struct PreviewStore {
+struct PreviewData {
     live: HashSet<String>,
     ended: HashSet<String>,
     frames: HashMap<String, Vec<u8>>,
@@ -65,42 +66,7 @@ pub struct PreviewStore {
     next_order: u64,
 }
 
-impl PreviewStore {
-    /// Create an empty store.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Mark a session live (fake-session seam; RE8 binds the real coordinator).
-    pub fn start_session(&mut self, session_id: &str) {
-        self.ended.remove(session_id);
-        self.live.insert(session_id.to_owned());
-        self.start_order
-            .insert(session_id.to_owned(), self.next_order);
-        self.next_order = self.next_order.saturating_add(1);
-    }
-
-    /// Record the latest bounded frame for a live session.
-    ///
-    /// Return `false` when the session is not live; an ended session never
-    /// receives a frame.
-    pub fn put_frame(&mut self, session_id: &str, frame: Vec<u8>) -> bool {
-        if !self.live.contains(session_id) {
-            return false;
-        }
-        self.frames.insert(session_id.to_owned(), frame);
-        true
-    }
-
-    /// Clear a session's frame and remove it from the live set.
-    pub fn end_session(&mut self, session_id: &str) {
-        self.live.remove(session_id);
-        self.frames.remove(session_id);
-        self.start_order.remove(session_id);
-        self.ended.insert(session_id.to_owned());
-    }
-
+impl PreviewData {
     /// Build the reply for a live session's current frame.
     fn live_reply(&self, session_id: &str) -> PreviewReply {
         match self.frames.get(session_id) {
@@ -131,6 +97,68 @@ impl PreviewStore {
             .max_by_key(|(order, _)| *order)
             .map(|(_, session_id)| session_id)
     }
+}
+
+/// The in-memory latest-frame-per-live-session store.
+///
+/// Clones share one process-wide store, so a frame written on one connection
+/// is visible to `preview.get` on another connection.
+#[derive(Debug, Clone, Default)]
+pub struct PreviewStore {
+    inner: Arc<Mutex<PreviewData>>,
+}
+
+impl PreviewStore {
+    /// Create an empty store.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Create an empty shared store handle for all connection threads.
+    #[must_use]
+    pub fn shared() -> Self {
+        Self::default()
+    }
+
+    /// Lock the shared store data, recovering from a poisoned lock.
+    fn lock(&self) -> MutexGuard<'_, PreviewData> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Mark a session live (fake-session seam; RE8 binds the real coordinator).
+    pub fn start_session(&self, session_id: &str) {
+        let mut data = self.lock();
+        let order = data.next_order;
+        data.ended.remove(session_id);
+        data.live.insert(session_id.to_owned());
+        data.start_order.insert(session_id.to_owned(), order);
+        data.next_order = order.saturating_add(1);
+    }
+
+    /// Record the latest bounded frame for a live session.
+    ///
+    /// Return `false` when the session is not live; an ended session never
+    /// receives a frame.
+    pub fn put_frame(&self, session_id: &str, frame: Vec<u8>) -> bool {
+        let mut data = self.lock();
+        if !data.live.contains(session_id) {
+            return false;
+        }
+        data.frames.insert(session_id.to_owned(), frame);
+        true
+    }
+
+    /// Clear a session's frame and remove it from the live set.
+    pub fn end_session(&self, session_id: &str) {
+        let mut data = self.lock();
+        data.live.remove(session_id);
+        data.frames.remove(session_id);
+        data.start_order.remove(session_id);
+        data.ended.insert(session_id.to_owned());
+    }
 
     /// Serve `preview.get` behind the app-identity gate seam.
     ///
@@ -149,22 +177,23 @@ impl PreviewStore {
         if !gate() {
             return Err(PreviewError::Refused);
         }
+        let data = self.lock();
         if let Some(session_id) = session_id {
-            if !self.live.contains(session_id) {
+            if !data.live.contains(session_id) {
                 return Ok(PreviewReply {
                     state: PreviewState::Unavailable,
                     frame_jpeg: None,
                 });
             }
-            return Ok(self.live_reply(session_id));
+            return Ok(data.live_reply(session_id));
         }
-        let Some(session_id) = self.latest_live_session() else {
+        let Some(session_id) = data.latest_live_session() else {
             return Ok(PreviewReply {
                 state: PreviewState::Waiting,
                 frame_jpeg: None,
             });
         };
-        Ok(self.live_reply(session_id))
+        Ok(data.live_reply(session_id))
     }
 
     /// Build the `preview.get` wire reply.
@@ -190,7 +219,7 @@ impl PreviewStore {
     /// Return the number of live sessions.
     #[must_use]
     pub fn live_session_count(&self) -> usize {
-        self.live.len()
+        self.lock().live.len()
     }
 }
 
@@ -209,7 +238,7 @@ fn rt34_preview_frame_store() {
         assert_eq!(entries, 0, "PreviewStore must keep frames in memory only");
     };
     assert_no_disk_entries();
-    let mut store = PreviewStore::new();
+    let store = PreviewStore::new();
     store.start_session("session-a");
     assert_no_disk_entries();
     assert!(store.put_frame("session-a", vec![0xFF, 0xD8, 0x01]));
@@ -276,14 +305,14 @@ fn rt34_preview_frame_store() {
         Err(PreviewError::Refused)
     );
     // No live session returns waiting.
-    let mut empty = PreviewStore::new();
+    let empty = PreviewStore::new();
     assert_eq!(
         empty.preview_get(None, &allowed).expect("empty").state,
         PreviewState::Waiting
     );
     assert_no_disk_entries();
     // The store stays memory-only across its full lifecycle.
-    let _ = &mut empty;
+    let _ = &empty;
 }
 
 #[cfg(test)]

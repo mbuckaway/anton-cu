@@ -94,16 +94,54 @@ signed test harness identity:
   filter/config → `SCScreenshotManager` → mask → crop → JPEG ladder through ImageIO.
 - **TCC-free checks exercised.** The default-gate unit tests exercised ImageIO JPEG
   encode/roundtrip and CoreGraphics RGBA conversion/downscale successfully on this host.
-- **Golden-host real-SCK conformance remains OPEN/pending.** The live ScreenCaptureKit
-  capture/mask path was **not** executed on the golden host in this environment: the unsigned
-  test process reports `CGPreflightScreenCaptureAccess() == false`, and the signed harness
-  `ca.buckaway.anton-cu.harness` is an AX/preflight probe with no capture runner. The
-  `tcc-integration` lane does not exist in CI (`O-13`), so no pass is claimed. Real-SCK
-  conformance still requires running the signed capture path on the golden host and recording
-  the command and output here.
+- **Golden-host real-SCK conformance remains OPEN/not executed in this environment.** The live
+  ScreenCaptureKit capture/mask path was **not** executed on the golden host in this environment:
+  the unsigned test process reports `CGPreflightScreenCaptureAccess() == false`, and the signed
+  harness `ca.buckaway.anton-cu.harness` is an AX/preflight probe with no capture runner. The
+  `tcc-integration` lane does not exist in CI (`O-13`), so no pass is claimed. The concrete
+  runnable procedure is:
+  1. Build and launch the std-only runner on the golden host with the signed harness identity
+     (name only, never a secret):
+     ```sh
+     DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" \
+       scripts/capture-conformance.sh --output /tmp/capture-conformance.json
+     ```
+     `scripts/capture-conformance.sh` builds
+     `crates/cu-macos/examples/capture_conformance.rs` with
+     `cargo build -p cu-macos --example capture_conformance --locked` (add `--release` to build the
+     release example; `--window-id <id>` adds the window case). With the identity set, it creates a
+     minimal `.app` bundle in a temp directory with bundle id `ca.buckaway.anton-cu.harness`,
+     `LSUIElement` Info.plist, and the built binary, signs it with hardened runtime
+     (`codesign --force --options runtime --sign "$DEVELOPER_ID_APPLICATION_IDENTITY"`), launches
+     it through LaunchServices (`open -n -W ... --args --output <path>`), and prints the JSON
+     result path.
+  2. Without `DEVELOPER_ID_APPLICATION_IDENTITY`, the script runs the built example directly from
+     the shell and prints a warning that an unsigned shell process reports `permission_denied`
+     until Screen Recording is granted to the signed bundle. In that case the runner still emits
+     the JSON metadata and exits non-zero with `"status": "permission_denied"` (and
+     `preflight.status` `permission_denied`).
+  3. The runner calls `cu_macos::capture::preflight` and `cu_macos::capture::capture` for a
+     `CaptureMode::Display` capture (standard detail), a `CaptureMode::Subregion` capture with
+     `Bounds { x: 0, y: 0, width: 320, height: 200 }`, and only with `--window-id <id>` a
+     `CaptureMode::WindowById` capture. It never prompts TCC, never edits `TCC.db`, never uses
+     `sudo`, and never prints or stores image bytes.
+  4. **Expected evidence JSON.** One JSON object written to the `--output` file and stdout:
+     - top level: `tool` (`"capture_conformance"`), `checksum_algorithm` (`"fnv1a64"`), `status`
+       (`"ok"`, `"permission_denied"` or `"error"`; exit 0 only for `"ok"`), `preflight`
+       (`status`, `error_type`, `error_message`) and `cases`;
+     - each `cases[]` entry: `case` (`display`, `subregion`, optional `window`), `status`
+       (`ok`, `error`, `permission_denied`), `error_type` (`message`, `crop`,
+       `permission_denied` or null), `error_message` (string or null), `pixel_width`,
+       `pixel_height`, `byte_length`, `is_blank`, `sampled_rect_present`, `fnv1a64`
+       (16-hex-digit non-reversed 64-bit FNV-1a over `image_data`, or null) and
+       `frame_readiness_failure` (string or null). Image bytes are never included.
+  5. To close this item, run the procedure on the golden host and record here the command, the
+     JSON metadata, and the signed-bundle `codesign -dvvv` evidence.
 - **Known seams not claimed as complete.** The leased-window condition
   (`maintain_window_capture && window_id != nil`) acquires/releases a `CaptureLeasePool` lease,
   but the capture itself still uses the single-shot `SCScreenshotManager` path rather than a full
-  leased `SCStream`/`WindowCaptureRefresh` stream. `PreviewStore` uses the RT34 fake-session seam
-  (the real recording coordinator binds it in RE8); the admin app-identity gate is an injected
-  seam re-proved by RE5 `RT53`.
+  leased `SCStream`/`WindowCaptureRefresh` stream. `PreviewStore` is now process-shared across
+  all connections through `PreviewStore::shared()` (a frame written on one connection is served
+  by `preview.get` on another), while the RT34 fake-session seam remains until RE8 binds the real
+  recording coordinator; the admin app-identity gate remains the injected seam re-proved by RE5
+  `RT53`.

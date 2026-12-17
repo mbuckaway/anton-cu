@@ -5,8 +5,8 @@
   complete via PR #14; remediation merged via PR #17, squash; branch
   `topic/re1-re2-remediation` deleted).
 - Current work: `topic/re3-screenshots` — RE3 RT29–RT34 implementation complete on branch; PR
-  pending (not yet opened or merged). Verification: 1065 tests passed, 0 skipped; coverage 92.68%
-  lines (7131/7694) / 92.12% branches (958/1040); 34 fixtures verified; real-SCK golden-host
+  pending (not yet opened or merged). Verification: 1068 tests passed, 0 skipped; coverage 92.73%
+  lines (7177/7740) / 92.12% branches (958/1040); 34 fixtures verified; real-SCK golden-host
   conformance pending (unsigned test process reports
   `CGPreflightScreenCaptureAccess() == false`; signed harness `ca.buckaway.anton-cu.harness` has no
   capture runner; `tcc-integration` GitHub job planned/not present, O-13).
@@ -128,8 +128,8 @@
       ObjC wrappers and ImageIO/CoreGraphics bindings in the single `ffi.rs` unsafe module;
       `cu-core/src/attachment.rs` five keys + RD-12 `sha256` over decoded bytes; RT33 observation
       capture wiring (primary + max 3 extras; `mode: "ax"` attaches nothing); RT34 memory-only
-      `PreviewStore` and `preview.get` in `cu-service/src/admin.rs`. Verification: 1065 tests passed,
-      0 skipped; coverage 92.68% lines (7131/7694) / 92.12% branches (958/1040); 34 fixtures
+      `PreviewStore` and `preview.get` in `cu-service/src/admin.rs`. Verification: 1068 tests passed,
+      0 skipped; coverage 92.73% lines (7177/7740) / 92.12% branches (958/1040); 34 fixtures
       verified; 13/13 `shot::shot*` selectors plus `rt33_observation_attachments` and
       `rt34_preview_frame_store` in the default run. Real-SCK golden-host conformance pending — not
       executed: unsigned test process reports `CGPreflightScreenCaptureAccess() == false`, the signed

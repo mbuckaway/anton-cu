@@ -19,11 +19,13 @@ use cu_core::uds::frame::FrameCodec;
 use cu_core::uds::token::{Token, TokenError};
 use serde_json::{Value, json};
 
-use crate::handlers::SharedSystemStateRegistry;
+use cu_service::admin::PreviewStore;
+
+use crate::handlers::{EngineState, SharedSystemStateRegistry};
 
 use super::{
     ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind,
-    ensure_token, run, run_connections, serve, serve_with_registry,
+    ensure_token, run, run_connections, serve, serve_with_registry, serve_with_state,
 };
 
 /// Return the permission bits of `path`.
@@ -761,14 +763,28 @@ fn test_server_serve_with_registry_releases_owner_on_close_and_keeps_other_owner
         let shared_b = shared.clone();
         let handle_a = scope.spawn(move || {
             let mut out = Vec::new();
-            let result =
-                serve_with_registry(server_a, token_ref, apps_ref, info_ref, &mut out, shared_a);
+            let result = serve_with_registry(
+                server_a,
+                token_ref,
+                apps_ref,
+                info_ref,
+                &mut out,
+                shared_a,
+                PreviewStore::new(),
+            );
             (result, out)
         });
         let handle_b = scope.spawn(move || {
             let mut out = Vec::new();
-            let result =
-                serve_with_registry(server_b, token_ref, apps_ref, info_ref, &mut out, shared_b);
+            let result = serve_with_registry(
+                server_b,
+                token_ref,
+                apps_ref,
+                info_ref,
+                &mut out,
+                shared_b,
+                PreviewStore::new(),
+            );
             (result, out)
         });
         let (session_a, _context_a, _id_a) = hello_and_subscribe(&mut client_a)?;
@@ -835,6 +851,7 @@ fn test_server_serve_with_registry_releases_owner_on_malformed_frame()
                 info_ref,
                 &mut out,
                 shared_thread,
+                PreviewStore::new(),
             );
             (result, out)
         });
@@ -850,5 +867,106 @@ fn test_server_serve_with_registry_releases_owner_on_malformed_frame()
 
     // Assert
     assert_eq!(count_after, 0);
+    Ok(())
+}
+
+#[test]
+fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let info = ServerInfo::default();
+    let apps = TestPlatform::new();
+    let preview = PreviewStore::shared();
+    let (mut client_a, server_a) = UnixStream::pair()?;
+    let (mut client_b, server_b) = UnixStream::pair()?;
+    let frame = vec![0xFF, 0xD8, 0x42];
+
+    // Act
+    let reply = std::thread::scope(|scope| -> Result<Value, Box<dyn std::error::Error>> {
+        let token_ref = &token;
+        let info_ref = &info;
+        let apps_ref = &apps;
+        let preview_a = preview.clone();
+        let preview_b = preview.clone();
+        let handle_a = scope.spawn(move || {
+            let mut out = Vec::new();
+            let result = serve_with_registry(
+                server_a,
+                token_ref,
+                apps_ref,
+                info_ref,
+                &mut out,
+                SharedSystemStateRegistry::new(),
+                preview_a,
+            );
+            (result, out)
+        });
+        let handle_b = scope.spawn(move || {
+            let mut out = Vec::new();
+            let mut state = EngineState::with_shared(SharedSystemStateRegistry::new(), preview_b);
+            state.admin_peer = true;
+            let result = serve_with_state(server_b, token_ref, apps_ref, info_ref, &mut out, state);
+            (result, out)
+        });
+        send_json(
+            &mut client_a,
+            &json!({
+                "type": "hello",
+                "id": 1,
+                "protocol": crate::dispatch::PROTOCOL,
+                "versions": [1],
+                "token": TOKEN_TEXT,
+            }),
+        )?;
+        let hello_a = read_json(&mut client_a)?;
+        let session_a = hello_a["session_id"]
+            .as_str()
+            .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+            .to_owned();
+        preview.start_session(&session_a);
+        assert!(preview.put_frame(&session_a, frame.clone()));
+        send_json(
+            &mut client_b,
+            &json!({
+                "type": "hello",
+                "id": 2,
+                "protocol": crate::dispatch::PROTOCOL,
+                "versions": [1],
+                "token": TOKEN_TEXT,
+            }),
+        )?;
+        let _hello_b = read_json(&mut client_b)?;
+        send_json(
+            &mut client_b,
+            &json!({
+                "type": "admin",
+                "id": 3,
+                "admin_version": 1,
+                "op": "preview.get",
+                "session_id": session_a,
+            }),
+        )?;
+        let reply = read_json(&mut client_b)?;
+        client_a.shutdown(Shutdown::Both)?;
+        client_b.shutdown(Shutdown::Both)?;
+        let (result_a, _out_a) = handle_a
+            .join()
+            .map_err(|_| io::Error::other("the first connection thread panicked"))?;
+        result_a?;
+        let (result_b, _out_b) = handle_b
+            .join()
+            .map_err(|_| io::Error::other("the second connection thread panicked"))?;
+        result_b?;
+        Ok(reply)
+    })?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["state"], json!("live"));
+    assert_eq!(
+        reply["value"]["frame_base64"],
+        json!(cu_core::attachment::encode_base64(&frame))
+    );
     Ok(())
 }

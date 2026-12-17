@@ -1983,7 +1983,7 @@ fn test_dispatch_authenticated_admin_oversize_reply_returns_oversize_fallback()
 #[test]
 fn test_admin_message_oversize_fallback_that_still_exceeds_limit_closes() {
     // Arrange
-    let mut state = EngineState {
+    let state = EngineState {
         admin_peer: true,
         ..Default::default()
     };

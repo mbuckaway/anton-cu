@@ -142,7 +142,7 @@ pub struct EngineState {
     pub bindings: WindowBindings,
     /// The shared system-state subscription registry.
     pub system_state: SharedSystemStateRegistry,
-    /// The memory-only preview frame store (RE3 RT34).
+    /// The shared memory-only preview frame store (RE3 RT34).
     pub preview: cu_service::admin::PreviewStore,
     /// Whether the connection peer passed the admin app-identity gate seam.
     pub admin_peer: bool,
@@ -150,13 +150,23 @@ pub struct EngineState {
 
 impl EngineState {
     /// Create per-connection state that shares `system_state` with other connections.
+    #[cfg(test)]
     #[must_use]
     pub fn with_system_state(system_state: SharedSystemStateRegistry) -> Self {
+        Self::with_shared(system_state, cu_service::admin::PreviewStore::new())
+    }
+
+    /// Create per-connection state that shares both `system_state` and `preview`.
+    #[must_use]
+    pub fn with_shared(
+        system_state: SharedSystemStateRegistry,
+        preview: cu_service::admin::PreviewStore,
+    ) -> Self {
         Self {
             snapshots: ObservedSnapshotStore::default(),
             bindings: WindowBindings::default(),
             system_state,
-            preview: cu_service::admin::PreviewStore::new(),
+            preview,
             admin_peer: false,
         }
     }

@@ -434,8 +434,8 @@ Landed on the branch:
 - RT34 `cu-service/src/lib.rs` + `admin.rs` memory-only `PreviewStore` and `preview.get` admin op
   with the app-identity gate and `live` / `waiting` / `unavailable` state mapping.
 
-Verification (measured this session): default nextest run 1065 tests passed, 0 skipped; coverage on
-the canonical nightly command 92.68% lines (7131/7694) / 92.12% branches (958/1040); 34 fixtures
+Verification (measured this session): default nextest run 1068 tests passed, 0 skipped; coverage on
+the canonical nightly command 92.73% lines (7177/7740) / 92.12% branches (958/1040); 34 fixtures
 verified (`scripts/fixtures-verify.sh`); all 13 `shot::shot*` selectors plus
 `rt33_observation_attachments` and `rt34_preview_frame_store` present in the default run. PARITY §6
 reads 13/13 rows (12 match + 1 fixed, `shot11`/D-19), 0 unverified/mismatch; U-26/U-27/U-28 closed.

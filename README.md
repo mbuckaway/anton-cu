@@ -61,7 +61,7 @@ observation store/renderer/paging contracts and the system-state subscription to
 committed fixtures and default-run tests; the Phase-2 conformance record is
 [`docs/spikes/17-observation-plane.md`](docs/spikes/17-observation-plane.md). **RE3 — Screenshots
 and attachments** implementation is complete on `topic/re3-screenshots` (PR pending; not yet
-merged): 1065 tests passed, 0 skipped, coverage 92.68% lines (7131/7694) / 92.12% branches
+merged): 1068 tests passed, 0 skipped, coverage 92.73% lines (7177/7740) / 92.12% branches
 (958/1040), 34 fixtures verified, PARITY §6 13/13 rows (12 match + 1 fixed). Real-SCK golden-host
 conformance remains pending: the unsigned test process reports `CGPreflightScreenCaptureAccess()
 == false`, the signed harness `ca.buckaway.anton-cu.harness` has no capture runner, and the

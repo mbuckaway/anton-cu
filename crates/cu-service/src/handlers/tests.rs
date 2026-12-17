@@ -20,6 +20,7 @@ use cu_core::tools::system_state::{
 use serde_json::{Map, json};
 
 use crate::dispatch::METHODS;
+use cu_service::admin::{PreviewState, PreviewStore};
 
 use super::{
     EngineState, HandlerPlatform, SharedSystemStateRegistry, dispatch, dispatch_for_owner,
@@ -1847,4 +1848,24 @@ fn test_handlers_activate_window_mock_platform_success() {
         &mut EngineState::default(),
     );
     assert_eq!(result.map(|value| value["ok"].clone()), Some(json!(true)));
+}
+
+#[test]
+fn test_handlers_engine_state_shares_preview_across_connections() {
+    // Arrange
+    let preview = PreviewStore::shared();
+    let first = EngineState::with_shared(SharedSystemStateRegistry::new(), preview.clone());
+    let second = EngineState::with_shared(SharedSystemStateRegistry::new(), preview);
+    first.preview.start_session("connection-a");
+    assert!(first.preview.put_frame("connection-a", vec![0xFF, 0xD8, 5]));
+
+    // Act
+    let reply = second
+        .preview
+        .preview_get(Some("connection-a"), &|| true)
+        .expect("admin peer allowed");
+
+    // Assert
+    assert_eq!(reply.state, PreviewState::Live);
+    assert_eq!(reply.frame_jpeg, Some(vec![0xFF, 0xD8, 5]));
 }

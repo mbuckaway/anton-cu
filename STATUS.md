@@ -21,8 +21,8 @@ fix applied. **RE3 — Screenshots and attachments is IMPLEMENTED ON BRANCH** on
 RT29–RT34 are complete on the branch — `cu-core` screenshot/attachment modules plus the `Capture`
 seam, `cu-macos::capture` with ScreenCaptureKit/ImageIO bindings in the single `ffi` module, RT33
 observation attachment wiring (primary plus at most three extras), and the RT34 memory-only preview
-store with `preview.get`. Verification: 1065 tests passed, 0 skipped; coverage 92.68% lines
-(7131/7694) / 92.12% branches (958/1040); 34 fixtures verified; PARITY §6 reads 13/13 rows
+store with `preview.get`. Verification: 1068 tests passed, 0 skipped; coverage 92.73% lines
+(7177/7740) / 92.12% branches (958/1040); 34 fixtures verified; PARITY §6 reads 13/13 rows
 (12 match + 1 fixed, `shot11`/`D-19`) with U-26/U-27/U-28 closed. Real-SCK golden-host conformance
 is **not** executed and remains pending (see the In-progress section). The 2026-12-15 documentation
 roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission decisions (`RD-21`,
@@ -222,8 +222,8 @@ roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission 
       + `admin.rs` memory-only `PreviewStore` and `preview.get` admin op with app-identity gate and
       `live`/`waiting`/`unavailable` mapping. All unsafe stays in `ffi.rs`; no telemetry/network and
       no image persistence or logging.
-- [x] RE3 verification: default nextest run 1065 tests passed, 0 skipped; coverage on the canonical
-      nightly command 92.68% lines (7131/7694) / 92.12% branches (958/1040); 34 fixtures verified;
+- [x] RE3 verification: default nextest run 1068 tests passed, 0 skipped; coverage on the canonical
+      nightly command 92.73% lines (7177/7740) / 92.12% branches (958/1040); 34 fixtures verified;
       all 13 `shot::shot*` selectors plus `rt33_observation_attachments` and
       `rt34_preview_frame_store` present in the default run; PARITY §6 13/13 rows (12 match, 1 fixed)
       with U-26/U-27/U-28 closed.

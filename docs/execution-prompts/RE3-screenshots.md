@@ -5,8 +5,8 @@
 # RE3 — Screenshots and attachments (Phase 3): execution prompt
 
 **Status note (2026-12-16): implementation complete on `topic/re3-screenshots`; gate green; PR
-pending (not yet opened/merged).** RT29–RT34 landed: 1065 tests passed, 0 skipped; coverage 92.68%
-lines (7131/7694) / 92.12% branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed,
+pending (not yet opened/merged).** RT29–RT34 landed: 1068 tests passed, 0 skipped; coverage 92.73%
+lines (7177/7740) / 92.12% branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed,
 `shot11`/D-19); 34 fixtures verified; all 13 `shot::shot*` selectors plus
 `rt33_observation_attachments` and `rt34_preview_frame_store` present in the default run. Real-SCK
 golden-host conformance remains pending: the unsigned test process reports
