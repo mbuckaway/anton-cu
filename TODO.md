@@ -1,12 +1,13 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
-  complete via PR #14; remediation merged via PR #17, squash; branch
-  `topic/re1-re2-remediation` deleted).
-- Current work: `topic/re3-screenshots` — RE3 RT29–RT34 complete; branch includes `origin/main`
-  via a clean merge; PR #18 pending merge. Verification on the merged branch: 1082 tests passed,
-  0 skipped; coverage 92.73% lines (7184/7747) / 92.12% branches (958/1040); 34 fixtures verified.
+- Branch: `main` (RE3 merged via PR #18, squash `1be4b58`; branch `topic/re3-screenshots` deleted;
+  RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1 complete via
+  PR #14; remediation merged via PR #17, squash; branch `topic/re1-re2-remediation` deleted).
+- Current work: none — RE3 — Screenshots and attachments is DONE, merged to `main` via PR #18
+  (squash, `1be4b58`; branch `topic/re3-screenshots` deleted); next: RE4 — Input plane (Not
+  started). Verification at merge: 1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747)
+  / 92.12% branches (958/1040); 34 fixtures verified.
   Golden-host real-SCK conformance executed 2026-12-17 and GREEN with the signed temp bundle
   `ca.buckaway.anton-cu.harness` (display 2048x857, subregion 320x200, window 989x646; all
   `status: ok`; evidence in `docs/spikes/05-screencapturekit.md`); auth-dialog masking remains
@@ -124,10 +125,10 @@
       screenshot fixtures captured and hashed (`screenshots/jpeg-encode.json`, `pixel-payload.json`,
       `lease-pool.json`); grant transition recorded in `docs/spikes/05-screencapturekit.md`; PARITY §6
       baseline correction applied.
-- [ ] RE3 — Screenshots and attachments: IN PROGRESS on `topic/re3-screenshots` — RT29–RT34
-      implementation complete; branch includes `origin/main` via a clean merge; PR #18 pending
-      merge. Landed: `cu-core/src/screenshot.rs` + `Capture` seam; `cu-macos/src/capture/*` with
-      ScreenCaptureKit ObjC wrappers and ImageIO/CoreGraphics bindings in the single `ffi.rs`
+- [x] RE3 — Screenshots and attachments: DONE — merged to `main` via PR #18 (squash, `1be4b58`;
+      branch `topic/re3-screenshots` deleted). Landed: `cu-core/src/screenshot.rs` + `Capture` seam;
+      `cu-macos/src/capture/*` with ScreenCaptureKit ObjC wrappers and ImageIO/CoreGraphics bindings
+      in the single `ffi.rs`
       unsafe module; `cu-core/src/attachment.rs` five keys + RD-12 `sha256` over decoded bytes;
       RT33 observation capture wiring (primary + max 3 extras; `mode: "ax"` attaches nothing);
       RT34 memory-only `PreviewStore` and `preview.get` in `cu-service/src/admin.rs`. Verification
@@ -145,7 +146,8 @@
       job remains planned/not present (O-13); the leased-window path still tracks the pool lease
       around single-shot `SCScreenshotManager` (not full leased `SCStream`); `PreviewStore` is
       shared across connections but the RT34 fake-session seam remains until RE8; the admin gate
-      seam remains RE5 `RT53`. What remains: merging PR #18 and the post-merge status-board update.
+      seam remains RE5 `RT53`. CI on PR #18 was green (all 8 checks passed including `Gate success`);
+      branch `topic/re3-screenshots` deleted locally and on the remote.
 
 ## Open items (2026-12-14)
 - [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures

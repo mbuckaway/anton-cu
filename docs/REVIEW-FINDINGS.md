@@ -452,8 +452,8 @@ golden-host pass was claimed at that snapshot. The executed/green record is belo
 
 ## Round — 2026-12-17 RE3 golden-host conformance and merge-main reconciliation
 
-`topic/re3-screenshots` now includes `origin/main` via a clean merge commit (PR #18 pending merge;
-the only remaining RE3 item is the PR merge and post-merge status-board update).
+`topic/re3-screenshots` now includes `origin/main` via a clean merge commit (PR #18 merged to
+`main` via squash `1be4b58`; branch deleted).
 
 - **Verification on the merged branch:** default nextest run **1082 tests passed, 0 skipped**;
   canonical coverage **92.73% lines (7184/7747) / 92.12% branches (958/1040)**; **34 fixtures
@@ -479,3 +479,7 @@ the only remaining RE3 item is the PR merge and post-merge status-board update).
   single-shot `SCScreenshotManager` (not full leased `SCStream`); `PreviewStore` is shared across
   connections but the RT34 fake-session seam remains until RE8; the admin gate seam remains RE5
   `RT53`.
+
+**Closing note (2026-12-17):** PR #18 squash-merged to `main` as `1be4b58` (all 8 CI checks green
+including `Gate success`); branch `topic/re3-screenshots` deleted locally and on the remote; RE3 is
+DONE.

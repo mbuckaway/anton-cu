@@ -4,8 +4,8 @@
 
 # RE3 — Screenshots and attachments (Phase 3): execution prompt
 
-**Status note (2026-12-17): implementation complete on `topic/re3-screenshots`; branch includes
-`origin/main` (clean merge); gate green on the merged branch; PR #18 pending merge.** RT29–RT34
+**Status note (2026-12-17): DONE — merged to `main` via PR #18 (squash, `1be4b58`), branch
+`topic/re3-screenshots` deleted; gate green on the merged branch.** RT29–RT34
 landed: 1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747) / 92.12% branches
 (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed, `shot11`/D-19); 34 fixtures verified; all 13
 `shot::shot*` selectors plus `rt33_observation_attachments` and `rt34_preview_frame_store` in the
@@ -20,8 +20,9 @@ TCC-free seam/fixture test `shot06_auth_dialog_masking` (no live auth dialog use
 `tcc-integration` GitHub job is planned/not present (O-13); the leased-window path tracks the pool
 lease around the single-shot `SCScreenshotManager` (not a full leased `SCStream`); `PreviewStore`
 is shared across connections but the RT34 fake-session seam remains until RE8; the admin gate
-seam remains RE5 `RT53`. What remains for RE3: only merging PR #18 and the post-merge status-board
-update (gate green on the merge commit). See `docs/epic-task-sheets/RE3-screenshots.md` §11.
+seam remains RE5 `RT53`. CI on PR #18 was green (all 8 checks passed including `Gate success`);
+PR #18 merged to `main` via squash `1be4b58` and branch `topic/re3-screenshots` was deleted. No
+RE3 work remains. See `docs/epic-task-sheets/RE3-screenshots.md` §11.
 
 You are the executing agent for **`RE3` — Screenshots and attachments**, Phase 3 of the Anton-CU
 port. You own six tasks: **RT29, RT30, RT31, RT32, RT33, RT34**, and nothing else. This prompt is the

@@ -60,8 +60,8 @@ PR #15 (squash; `topic/re2-observation-plane` branch deleted): the frozen 21-too
 observation store/renderer/paging contracts and the system-state subscription tools landed with
 committed fixtures and default-run tests; the Phase-2 conformance record is
 [`docs/spikes/17-observation-plane.md`](docs/spikes/17-observation-plane.md). **RE3 — Screenshots
-and attachments** is implemented on `topic/re3-screenshots` (branch includes `origin/main` via a
-clean merge; PR #18 pending merge): 1082 tests passed, 0 skipped, coverage 92.73% lines
+and attachments** is **DONE** and merged to `main` via PR #18 (squash, `1be4b58`; branch
+`topic/re3-screenshots` deleted): 1082 tests passed, 0 skipped, coverage 92.73% lines
 (7184/7747) / 92.12% branches (958/1040), 34 fixtures verified, PARITY §6 13/13 rows (12 match + 1
 fixed, `shot11`/D-19). Golden-host real-SCK conformance executed 2026-12-17 and is GREEN with the
 signed temp bundle `ca.buckaway.anton-cu.harness` (display 2048x857, subregion 320x200, window
