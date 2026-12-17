@@ -1697,3 +1697,154 @@ fn test_handlers_get_app_state_renders_tree_and_returns_stale_page_failure() {
     );
     assert!(stale.get("error_code").is_none());
 }
+
+#[test]
+fn test_handlers_get_app_state_mock_platform_missing_seams_and_success() {
+    let arguments = Map::from_iter([("pid".to_owned(), json!(42))]);
+
+    let mut platform = MockPlatform::new();
+    platform.expect_observation().times(1).returning(|| None);
+    let result = dispatch(
+        "get_app_state",
+        &arguments,
+        &platform,
+        &mut EngineState::default(),
+    );
+    assert_eq!(
+        result.map(|value| value["error"].clone()),
+        Some(json!("platform service unavailable"))
+    );
+
+    let mut platform = observation_only_platform();
+    platform.expect_permissions().times(1).returning(|| None);
+    let result = dispatch(
+        "get_app_state",
+        &arguments,
+        &platform,
+        &mut EngineState::default(),
+    );
+    assert_eq!(
+        result.map(|value| value["error"].clone()),
+        Some(json!("platform service unavailable"))
+    );
+
+    let mut platform = observation_permissions_platform();
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_windows()
+        .times(1)
+        .returning(|| Ok(Vec::new()));
+    platform
+        .expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| None);
+    let result = dispatch(
+        "get_app_state",
+        &arguments,
+        &platform,
+        &mut EngineState::default(),
+    );
+    assert_eq!(result.map(|value| value["ok"].clone()), Some(json!(true)));
+}
+
+#[test]
+fn test_handlers_get_window_state_mock_platform_reject_and_success() {
+    let mut platform = MockPlatform::new();
+    let guard = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("include_screenshot".to_owned(), json!(false)),
+        ("include_text".to_owned(), json!(false)),
+    ]);
+    let result = dispatch(
+        "get_window_state",
+        &guard,
+        &platform,
+        &mut EngineState::default(),
+    );
+    assert_eq!(
+        result.map(|value| value["error"].clone()),
+        Some(json!(
+            "get_window_state must request include_text, include_screenshot, or both"
+        ))
+    );
+
+    platform
+        .expect_observation()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn ObservationProvider));
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_windows()
+        .times(1)
+        .returning(|| Ok(Vec::new()));
+    platform
+        .expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| None);
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("include_text".to_owned(), json!(true)),
+    ]);
+    let result = dispatch(
+        "get_window_state",
+        &arguments,
+        &platform,
+        &mut EngineState::default(),
+    );
+    assert_eq!(result.map(|value| value["ok"].clone()), Some(json!(true)));
+}
+
+#[test]
+fn test_handlers_activate_window_mock_platform_success() {
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: 42,
+            layer: 0,
+            bounds: WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Main".to_owned(),
+        }])
+    });
+    platform
+        .expect_frontmost_pid()
+        .times(2)
+        .returning(|| Some(42));
+    platform
+        .expect_activate_application()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("window_id".to_owned(), json!(7)),
+    ]);
+    let result = dispatch(
+        "activate_window",
+        &arguments,
+        &platform,
+        &mut EngineState::default(),
+    );
+    assert_eq!(result.map(|value| value["ok"].clone()), Some(json!(true)));
+}

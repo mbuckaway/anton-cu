@@ -5,8 +5,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::handshake::sha256_hex;
 use super::json::{RpcId, WireError, WireKeys};
+#[cfg(test)]
+pub(crate) use crate::attachment::decode_base64;
+pub use crate::attachment::{Attachment, encode_base64, per_window, top_level};
 
 /// Return the default success flag.
 const fn default_ok() -> bool {
@@ -19,50 +21,11 @@ const IMAGE_B64: &str = "image_b64";
 /// The per-window screenshot array key.
 const SCREENSHOTS: &str = "screenshots";
 
-/// The default screenshot id and top-level attachment id.
-const SCREENSHOT_ID: &str = "screenshot";
-
-/// The per-window attachment id prefix.
-const WINDOW_PREFIX: &str = "screenshot:";
-
-/// The source media type for hydrated images.
-const MIME_TYPE: &str = "image/jpeg";
-
 /// The 0.7.10 error code for an over-limit response.
 const ERROR_CODE_TOO_LARGE: &str = "response_too_large";
 
 /// The 0.7.10 300-byte error text for an over-limit response.
 const ERROR_TOO_LARGE: &str = "runtime response exceeds the frame limit; no result payload was delivered. The tool may already have executed. Re-observe read-only with mode:'ax', offset:0 for get_app_state, or use a smaller rect/ax_filter; request mode:'image' separately if a screenshot is needed. Do not blindly repeat an action.";
-
-/// One tool result attachment.
-///
-/// `sha256` is always populated (`DESIGN.md` §6.3; RD-12). `window_id` is
-/// omitted on the top-level attachment and is a numeric value on per-window
-/// attachments, matching the source (`element["window_id"] as? Int ?? 0`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Attachment {
-    /// The attachment id.
-    #[serde(rename = "id")]
-    pub id: String,
-    /// The screenshot the attachment belongs to.
-    #[serde(rename = "screenshot_id")]
-    pub screenshot_id: String,
-    /// The window the attachment belongs to; absent on top-level attachments.
-    #[serde(rename = "window_id", default, skip_serializing_if = "Option::is_none")]
-    pub window_id: Option<i64>,
-    /// The media type of the decoded bytes.
-    #[serde(rename = "mime_type")]
-    pub mime_type: String,
-    /// The decoded byte length.
-    #[serde(rename = "byte_length")]
-    pub byte_length: u64,
-    /// The base64 payload.
-    #[serde(rename = "data_base64")]
-    pub data_base64: String,
-    /// The hash of the decoded bytes.
-    #[serde(rename = "sha256")]
-    pub sha256: String,
-}
 
 /// The result envelope.
 ///
@@ -162,6 +125,14 @@ impl ResultEnvelope {
             .unwrap_or(true);
         envelope.error = promoted(&value, WireKeys::ERROR);
         envelope.error_code = promoted(&value, WireKeys::ERROR_CODE);
+        let mut value = value;
+        if let Value::Object(map) = &mut value {
+            if let Some(Value::Array(items)) = map.remove("attachments") {
+                if let Ok(parsed) = serde_json::from_value::<Vec<Attachment>>(Value::Array(items)) {
+                    envelope.attachments.extend(parsed);
+                }
+            }
+        }
         envelope.value = Some(value);
         envelope.hydrate();
         envelope
@@ -181,15 +152,9 @@ impl ResultEnvelope {
         let Some(Value::Object(map)) = value.as_mut() else {
             return;
         };
-        let raw_top_id = map
-            .get(WireKeys::SCREENSHOT_ID)
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        let top_id = raw_top_id.as_deref().unwrap_or(SCREENSHOT_ID).to_owned();
+        let raw_top_id = crate::attachment::top_level_id(map);
         if let Some(Value::String(data_base64)) = map.remove(IMAGE_B64) {
-            if let Some(attachment) =
-                make_attachment(SCREENSHOT_ID.to_owned(), top_id, None, data_base64)
-            {
+            if let Some(attachment) = top_level(&data_base64, raw_top_id.as_deref()) {
                 attachments.push(attachment);
             }
         }
@@ -231,8 +196,9 @@ impl ResultEnvelope {
 /// the fallback still exceeds `limit` or encoding fails.
 #[must_use]
 pub fn prepare(envelope: &ResultEnvelope, limit: usize) -> PrepareOutcome {
-    let Ok(body) = envelope.to_body() else {
-        return PrepareOutcome::Close;
+    let body = match envelope.to_body() {
+        Ok(body) => body,
+        Err(_) => return PrepareOutcome::Close,
     };
     if body.len() <= limit {
         return PrepareOutcome::Body {
@@ -240,9 +206,7 @@ pub fn prepare(envelope: &ResultEnvelope, limit: usize) -> PrepareOutcome {
             discarded: false,
         };
     }
-    let Some(fallback) = fallback_body(envelope) else {
-        return PrepareOutcome::Close;
-    };
+    let fallback = fallback_body(envelope);
     if fallback.len() <= limit {
         PrepareOutcome::Body {
             body: fallback,
@@ -254,11 +218,11 @@ pub fn prepare(envelope: &ResultEnvelope, limit: usize) -> PrepareOutcome {
 }
 
 /// Encode the over-limit fallback with the original routing ids.
-fn fallback_body(envelope: &ResultEnvelope) -> Option<Vec<u8>> {
+fn fallback_body(envelope: &ResultEnvelope) -> Vec<u8> {
     let mut object = Map::new();
     object.insert(
         WireKeys::ID.to_owned(),
-        serde_json::to_value(&envelope.id).ok()?,
+        serde_json::to_value(&envelope.id).unwrap_or(Value::Null),
     );
     if let Some(request_id) = &envelope.request_id {
         object.insert(
@@ -281,7 +245,7 @@ fn fallback_body(envelope: &ResultEnvelope) -> Option<Vec<u8>> {
         WireKeys::ERROR.to_owned(),
         Value::String(ERROR_TOO_LARGE.to_owned()),
     );
-    serde_json::to_vec(&Value::Object(object)).ok()
+    serde_json::to_vec(&Value::Object(object)).unwrap_or_default()
 }
 
 /// Hydrate each `screenshots` element that carries a valid `image_b64`.
@@ -308,90 +272,16 @@ fn hydrate_screenshots(
             .get(WireKeys::ID)
             .and_then(Value::as_str)
             .map(str::to_owned);
-        let duplicate = element_id
-            .as_deref()
-            .zip(raw_top_id)
-            .is_some_and(|(element, top)| element == top);
-        if duplicate {
-            continue;
-        }
-        let screenshot_id = element_id.unwrap_or_else(|| SCREENSHOT_ID.to_owned());
         let window = object.get(WireKeys::WINDOW_ID).and_then(Value::as_i64);
-        let id = match window {
-            Some(value) => format!("{WINDOW_PREFIX}{value}"),
-            None => format!("{WINDOW_PREFIX}{index}"),
-        };
-        let window_id = Some(window.unwrap_or(0));
-        if let Some(attachment) = make_attachment(id, screenshot_id, window_id, data_base64) {
+        if let Some(attachment) = per_window(
+            &data_base64,
+            element_id.as_deref(),
+            window,
+            index,
+            raw_top_id,
+        ) {
             attachments.push(attachment);
         }
-    }
-}
-
-/// Build one attachment from a base64 payload, or return `None` when invalid.
-fn make_attachment(
-    id: String,
-    screenshot_id: String,
-    window_id: Option<i64>,
-    data_base64: String,
-) -> Option<Attachment> {
-    let decoded = decode_base64(&data_base64)?;
-    let byte_length = u64::try_from(decoded.len()).ok()?;
-    Some(Attachment {
-        id,
-        screenshot_id,
-        window_id,
-        mime_type: MIME_TYPE.to_owned(),
-        byte_length,
-        sha256: sha256_hex(&decoded),
-        data_base64,
-    })
-}
-
-/// Decode strict standard base64, matching `Foundation.Data(base64Encoded:options: 0)`.
-///
-/// The canonical-crate table names no base64 crate and `cu-core` carries no
-/// direct base64 dependency, so this small decoder stays local.
-fn decode_base64(text: &str) -> Option<Vec<u8>> {
-    let bytes = text.as_bytes();
-    if bytes.len() % 4 != 0 {
-        return None;
-    }
-    let mut decoded = Vec::with_capacity(bytes.len() / 4 * 3);
-    for chunk in bytes.chunks_exact(4) {
-        let [first, second, third, fourth] = chunk else {
-            return None;
-        };
-        let a = base64_sextet(*first)?;
-        let b = base64_sextet(*second)?;
-        match (*third, *fourth) {
-            (b'=', b'=') => decoded.push((a << 2) | (b >> 4)),
-            (c, b'=') => {
-                let c = base64_sextet(c)?;
-                decoded.push((a << 2) | (b >> 4));
-                decoded.push(((b & 0x0f) << 4) | (c >> 2));
-            }
-            (third, fourth) => {
-                let c = base64_sextet(third)?;
-                let d = base64_sextet(fourth)?;
-                decoded.push((a << 2) | (b >> 4));
-                decoded.push(((b & 0x0f) << 4) | (c >> 2));
-                decoded.push(((c & 0x03) << 6) | d);
-            }
-        }
-    }
-    Some(decoded)
-}
-
-/// Map one base64 alphabet byte to its six-bit value.
-fn base64_sextet(byte: u8) -> Option<u8> {
-    match byte {
-        b'A'..=b'Z' => Some(byte - b'A'),
-        b'a'..=b'z' => Some(byte - b'a' + 26),
-        b'0'..=b'9' => Some(byte - b'0' + 52),
-        b'+' => Some(62),
-        b'/' => Some(63),
-        _ => None,
     }
 }
 

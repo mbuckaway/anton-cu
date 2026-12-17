@@ -977,3 +977,58 @@ fn test_response_source_does_not_persist_or_log_payloads() {
     // Assert
     assert_eq!(hits, Vec::<&str>::new());
 }
+
+#[test]
+fn test_response_from_value_extends_valid_attachments_array()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let existing = attachment();
+    let value = json!({"ok": true, "attachments": [serde_json::to_value(&existing)?]});
+
+    // Act
+    let envelope = ResultEnvelope::from_value(RpcId::Null, value);
+
+    // Assert
+    assert_eq!(envelope.attachments, vec![existing]);
+    assert_eq!(envelope.value, Some(json!({"ok": true})));
+    Ok(())
+}
+
+#[test]
+fn test_response_from_value_ignores_invalid_attachments_array() {
+    // Arrange
+    let value = json!({"attachments": [{"id": "bad"}]});
+
+    // Act
+    let envelope = ResultEnvelope::from_value(RpcId::Null, value);
+
+    // Assert
+    assert!(envelope.attachments.is_empty());
+    assert_eq!(envelope.value, Some(json!({})));
+}
+
+#[test]
+fn test_response_from_value_removes_non_array_attachments_payload() {
+    // Arrange
+    let value = json!({"attachments": "not-an-array"});
+
+    // Act
+    let envelope = ResultEnvelope::from_value(RpcId::Null, value);
+
+    // Assert
+    assert!(envelope.attachments.is_empty());
+    assert_eq!(envelope.value, Some(json!({})));
+}
+
+#[test]
+fn test_response_prepare_empty_limit_still_closes_when_fallback_exceeds() {
+    // Arrange
+    let mut envelope = ResultEnvelope::new(RpcId::Null);
+    envelope.value = Some(json!({"pad": "a".repeat(1_000)}));
+
+    // Act
+    let outcome = prepare(&envelope, 1);
+
+    // Assert
+    assert_eq!(outcome, PrepareOutcome::Close);
+}

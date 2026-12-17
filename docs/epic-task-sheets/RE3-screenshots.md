@@ -10,7 +10,7 @@ tasks `RT29`–`RT34`, same trace ids. A change to one side is a change to both 
 | Milestone | `M3` — Screenshots: capture, masks, JPEG, five-key attachments, preview store (critical path `M3` → `M4`) |
 | Size | M (6 tasks; `PROJECTPLAN.md` §2.1) |
 | Owner role(s) | `tech-lead-platform` (Phase 3 owner, capture). Writer for all six tasks: `tdd-rust-writer`. |
-| Status | **Not started** (`PROJECTPLAN.md` §2.1 register). Sheet status line, 2026-12-11: not started, no task landed. |
+| Status | **IMPLEMENTED ON BRANCH — PR pending (not yet merged)** on `topic/re3-screenshots` (`PROJECTPLAN.md` §2.1 register). Sheet status line, 2026-12-16: RT29–RT34 complete; gate green — 1065 tests passed, 0 skipped; coverage 92.68% lines (7131/7694) / 92.12% branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed, `shot11`/D-19); 34 fixtures verified; all 13 `shot::shot*` selectors plus `rt33_observation_attachments` and `rt34_preview_frame_store` in the default run. Real-SCK golden-host conformance pending (see §11). |
 | Topic branch | `topic/re3-screenshots` (base: `main`) |
 | Plan refs | `PROJECTPLAN.md` §2.1 (`RE3` row), §2.2 (`RE3` deliverables/depends-on), §3 Phase 3 (Owner/Entry/Prove/Exit), §4 "RE3 — Screenshots and attachments" (RT29–RT34), §5.1 (integration tier), §5.2 (merge gate), §5.3 (security and containment), §5.6 (engineering standards), §5.7 (WBS-100%), §6 (`PR-2`, `PR-14`, `PR-15`), §7.1 (`M3`), §7.3 (RESOLVED B-3 / RD-12); `ARCHITECTURE.md` §1.1 (RD-1, RD-3, RD-4A, RD-5, RD-11, RD-12, RD-20, RD-21, RD-22), §4.1 (crate graph), §4.2 (`admin` tier incl. `preview.get`), §4.4 (Capture row), §5.1 (Attachment), §5.2 (Screenshot), §6 Flow 3, §7.6 (screenshots never persisted), §9.3 (preview frames memory-only), §9.4 (10 s cap, ≤3 extra windows); `DESIGN.md` §2.2 (port-order step 5), §2.3 (attachment `sha256`), §3.1–§3.2 (layout), §3.4 (async boundary), §4.2 (boundary rules), §5.2, §6.1 (oversize reply), §6.3–§6.5 (attachment, admin, preview), §6.7 (serialization pitfalls), §8.1–§8.3 (tiers, coverage, fixtures); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register (`RFR-8`; `RFR-6` on `shot11`), §6 (all 13 rows), §Divergences (`D-19`), §Unverified register (`U-26`–`U-28`), §Capture and promotion, §ID integrity; `REQUIREMENTS.md` `R-09`, `R-40`–`R-46`, `R-110`, `R-112`; `CI-AND-RELEASE.md` §2.1 (TCC lane), §2.2 (toolchain pins), §4.1 (canonical gate), §4.2–§4.4; `docs/source-inventory.md` §ScreenCaptureKit (332–348), §Screenshot attachments (350–359), Gaps 33–35/39 (683–689); `docs/re/notes/screenshot-capture.md` and `docs/re/notes/uds-send-result.md:119-207` (local-only and optional; when absent, use the committed `artifacts/`, `fixtures/` and `docs/source-inventory.md`); `docs/spikes/05-screencapturekit.md`; `docs/runbooks/permissions-and-tcc.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §8 |
 
@@ -673,32 +673,56 @@ Phase 3 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
 1. `shot01`–`shot13` are green in the gate — including `shot08_pixel_payload` (`U-27`) from
    `fixtures/kimicu-0.7.10/screenshots/pixel-payload.json` — and `shot07`, `shot08`, `shot13` read
    `match` with `U-26`, `U-27`, `U-28` closed by their fixtures, or the phase is blocked and no
-   `RE4` task starts.
+   `RE4` task starts. **Status: SATISFIED** — all 13 `shot::shot*` selectors run and pass in the
+   default nextest run; U-26/U-27/U-28 are closed.
 2. `PARITY.md` §6 reads 13 rows, 0 `mismatch`, 0 `unverified`, 12 `match` + 1 `fixed` (`shot11`,
    `D-19`); each row cites its `PARITY.md` fixture where one is recorded, else the named source line
-   or test.
+   or test. **Status: SATISFIED** — 12 `match` + 1 `fixed`, 0 `unverified`/0 `mismatch`.
 3. The attachment dict has the five source keys (`id`, `screenshot_id`, `mime_type`, `byte_length`,
    `data_base64`) plus `sha256` over the decoded image bytes (RD-12 / `D-19`), with `byte_length` the
-   decoded length.
+   decoded length. **Status: SATISFIED** — `shot09`–`shot11` green; `cu-core/src/attachment.rs`.
 4. The auth-dialog mask test proves `com.apple.SecurityAgent` and
    `com.apple.LocalAuthentication.UIAgent` windows are blanked, and that a non-auth window is not.
+   **Status: SATISFIED** — `shot06_auth_dialog_masking` green (TCC-free seam/fixture path; real-SCK
+   golden-host conformance pending under item 7).
 5. An 8 MiB+ encoded response produces `response_too_large` and then a close if still oversize,
-   through the single shared cap in `crates/cu-core/src/uds/response.rs`.
+   through the single shared cap in `crates/cu-core/src/uds/response.rs`. **Status: SATISFIED** —
+   `shot12_response_cap` green; the shared cap is unchanged.
 6. `get_app_state` attaches at most three extra windows and ships a partial result with a warning
    when the 10 s cap is hit; `preview.get` returns `unavailable` for an absent session and never a
-   stale frame.
+   stale frame. **Status: SATISFIED** — `rt33_observation_attachments` and
+   `rt34_preview_frame_store` green; `ax19_capture_cap_and_extras` unchanged and green.
 7. The canonical gate (§7) exits 0 on the merge commit, and the golden-host conformance record from
    the signed harness `ca.buckaway.anton-cu.harness` is green in `docs/spikes/` and the PR body; the
-   `tcc-integration` GitHub job is planned/not present (O-13) and recorded as such.
+   `tcc-integration` GitHub job is planned/not present (O-13) and recorded as such. **Status:
+   PARTIAL / PENDING** — the canonical gate is green on the branch (1065 tests passed, 0 skipped;
+   coverage 92.68% lines / 92.12% branches; 34 fixtures verified) but the PR is not yet opened or
+   merged, and **real-SCK golden-host conformance was NOT executed**: the unsigned test process
+   reports `CGPreflightScreenCaptureAccess() == false`, the signed harness has no capture runner,
+   SCK FFI is compiled/linked and the ImageIO/CoreGraphics paths are unit-tested TCC-free. Live
+   SCK conformance remains pending on the golden host; the `tcc-integration` GitHub job is
+   planned/not present (O-13). No golden-host pass is claimed.
 8. No `BLOCKING:` line is open, no `todo!()`/`unimplemented!()` remains, and no test is `#[ignore]`d
-   or filtered out.
+   or filtered out. **Status: SATISFIED** — no open `BLOCKING:`, no `todo!()`/`unimplemented!()`, no
+   `#[ignore]`; 0 skipped in the default run.
 
-**Status 2026-12-16:** Phase 0 executed on `topic/re3-screenshots` after PR #17 remediation (live
-939-test count): the three RE3 fixtures (`screenshots/jpeg-encode.json`, `pixel-payload.json`,
-`lease-pool.json`) are captured statically from 0.7.10 and hashed in the manifest, the grant
-transition is recorded in `docs/spikes/05-screencapturekit.md` on the signed harness
-`ca.buckaway.anton-cu.harness`, and the PARITY §6 baseline correction is applied. Conditions above
-remain obligations to prove before Phase 3 Exit.
+**Status 2026-12-16 (Phase 0, historical):** Phase 0 executed on `topic/re3-screenshots` after
+PR #17 remediation (live 939-test count): the three RE3 fixtures
+(`screenshots/jpeg-encode.json`, `pixel-payload.json`, `lease-pool.json`) are captured statically
+from 0.7.10 and hashed in the manifest, the grant transition is recorded in
+`docs/spikes/05-screencapturekit.md` on the signed harness `ca.buckaway.anton-cu.harness`, and the
+PARITY §6 baseline correction is applied.
+
+**Status 2026-12-16 (implementation):** RT29–RT34 are complete on `topic/re3-screenshots`; the PR
+is pending and **not** merged. Gate green on the branch: 1065 tests passed, 0 skipped; coverage
+92.68% lines (7131/7694) / 92.12% branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed,
+`shot11`/D-19), U-26/U-27/U-28 closed; 34 fixtures verified; all 13 `shot::shot*` selectors plus
+`rt33_observation_attachments` and `rt34_preview_frame_store` present in the default run. Exit
+criteria: items 1–6 and 8 satisfied; item 7 partially — canonical gate green on the branch, while
+**real-SCK golden-host conformance is pending**: the unsigned test process reports
+`CGPreflightScreenCaptureAccess() == false`, the signed harness has no capture runner, SCK FFI is
+compiled/linked and ImageIO/CoreGraphics paths are unit-tested TCC-free, and the `tcc-integration`
+GitHub job is planned/not present (O-13). No golden-host pass is claimed.
 
 ## 12 Open questions & risks
 

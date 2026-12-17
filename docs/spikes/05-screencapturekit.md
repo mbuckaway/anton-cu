@@ -84,3 +84,26 @@ signed test harness identity:
   `lease-pool.json`) are captured statically from the 0.7.10 binary rather than from user content;
   real ScreenCaptureKit capture/mask conformance runs on the golden host with this harness
   identity and is recorded here during Phase 7.
+
+## Phase 7 conformance record (2026-12-16, RE3)
+
+- **What landed.** Real ScreenCaptureKit Objective-C runtime wrappers and the ImageIO/CoreGraphics
+  C bindings now live in the single unsafe module `crates/cu-macos/src/ffi.rs`, with direct exact
+  pins `objc2 =0.6.5` and `block2 =0.6.2` and framework links for ScreenCaptureKit, CoreGraphics
+  and ImageIO. `crates/cu-macos/src/capture/system.rs` runs preflight → shareable content →
+  filter/config → `SCScreenshotManager` → mask → crop → JPEG ladder through ImageIO.
+- **TCC-free checks exercised.** The default-gate unit tests exercised ImageIO JPEG
+  encode/roundtrip and CoreGraphics RGBA conversion/downscale successfully on this host.
+- **Golden-host real-SCK conformance remains OPEN/pending.** The live ScreenCaptureKit
+  capture/mask path was **not** executed on the golden host in this environment: the unsigned
+  test process reports `CGPreflightScreenCaptureAccess() == false`, and the signed harness
+  `ca.buckaway.anton-cu.harness` is an AX/preflight probe with no capture runner. The
+  `tcc-integration` lane does not exist in CI (`O-13`), so no pass is claimed. Real-SCK
+  conformance still requires running the signed capture path on the golden host and recording
+  the command and output here.
+- **Known seams not claimed as complete.** The leased-window condition
+  (`maintain_window_capture && window_id != nil`) acquires/releases a `CaptureLeasePool` lease,
+  but the capture itself still uses the single-shot `SCScreenshotManager` path rather than a full
+  leased `SCStream`/`WindowCaptureRefresh` stream. `PreviewStore` uses the RT34 fake-session seam
+  (the real recording coordinator binds it in RE8); the admin app-identity gate is an injected
+  seam re-proved by RE5 `RT53`.

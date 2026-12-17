@@ -120,6 +120,7 @@ fn res05_get_app_state_shape() -> Result<(), Box<dyn std::error::Error>> {
         has_cef: false,
         has_chromium_input_surface: true,
         recovery: None,
+        attachments: Vec::new(),
         error: None,
     };
 

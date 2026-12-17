@@ -1133,6 +1133,28 @@ fn test_render_app_state_interactive_view_excludes_non_actionable_leaf_roles() {
 }
 
 #[test]
+fn test_render_app_state_ax_filter_ignores_combining_marks() {
+    let snapshot = AxSnapshot {
+        nodes: vec![AxNode {
+            index: 1,
+            depth: 0,
+            description: "AXButton Café".to_owned(),
+        }],
+        ..AxSnapshot::default()
+    };
+
+    let text = render_app_state(
+        &snapshot,
+        RenderOptions {
+            ax_filter: Some("Cafe\u{0301}"),
+            ..RenderOptions::default()
+        },
+    );
+
+    assert!(text.contains("- AXButton Café"));
+}
+
+#[test]
 fn test_render_app_state_ax_filter_is_diacritic_insensitive() {
     let snapshot = AxSnapshot {
         nodes: vec![

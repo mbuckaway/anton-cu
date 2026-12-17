@@ -415,3 +415,36 @@ static screenshot fixtures added on `topic/re3-screenshots`).
   merge); local selector check → 22 landed selectors, exit 0;
   local Swift line scan → 2,415 lines; `git diff --check` → 0.
 - No `crates/` or Cargo files were changed by this docs/CI task.
+
+## Round — 2026-12-16 RE3 screenshots execution (RT29–RT34, `topic/re3-screenshots`)
+
+RE3 implementation is complete on `topic/re3-screenshots`; the PR is pending and **not** merged.
+Landed on the branch:
+
+- `cu-core/src/screenshot.rs` (`CaptureMode`, `ScreenshotRequest`, `CaptureError`, `CaptureResult`)
+  and the `Capture` trait seam in `cu-core/src/platform.rs`.
+- `cu-macos/src/capture/{mod,mode,query,geometry,stream,pool,mask,encode,system}.rs` with real
+  ScreenCaptureKit Objective-C runtime wrappers and ImageIO/CoreGraphics bindings confined to the
+  single unsafe module `crates/cu-macos/src/ffi.rs` (direct exact pins `objc2 = "=0.6.5"`,
+  `block2 = "=0.6.2"`).
+- `cu-core/src/attachment.rs`: the five source keys plus RD-12 `sha256` over decoded image bytes
+  (D-19), re-exported from `uds/response.rs`; the shared 8 MiB cap is unchanged.
+- RT33 capture seam in `RunContext`/`HandlerPlatform` and `get_app_state`/`get_window_state`
+  attachment wiring (primary plus at most three extras; `mode: "ax"` attaches nothing).
+- RT34 `cu-service/src/lib.rs` + `admin.rs` memory-only `PreviewStore` and `preview.get` admin op
+  with the app-identity gate and `live` / `waiting` / `unavailable` state mapping.
+
+Verification (measured this session): default nextest run 1065 tests passed, 0 skipped; coverage on
+the canonical nightly command 92.68% lines (7131/7694) / 92.12% branches (958/1040); 34 fixtures
+verified (`scripts/fixtures-verify.sh`); all 13 `shot::shot*` selectors plus
+`rt33_observation_attachments` and `rt34_preview_frame_store` present in the default run. PARITY §6
+reads 13/13 rows (12 match + 1 fixed, `shot11`/D-19), 0 unverified/mismatch; U-26/U-27/U-28 closed.
+All unsafe remains only in `ffi.rs`; no telemetry or network was added and no image is persisted or
+logged.
+
+**Honest limitation — real-SCK golden-host conformance pending.** Real ScreenCaptureKit
+capture/mask golden-host conformance was NOT executed: the unsigned test process reports
+`CGPreflightScreenCaptureAccess() == false`, and the signed harness `ca.buckaway.anton-cu.harness`
+has no capture runner. The SCK FFI is compiled/linked and the ImageIO/CoreGraphics paths are
+unit-tested TCC-free, while live SCK conformance remains pending on the golden host. The
+`tcc-integration` GitHub job is planned and not present (O-13). No golden-host pass is claimed.

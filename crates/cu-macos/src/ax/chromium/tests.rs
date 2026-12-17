@@ -286,3 +286,12 @@ fn test_chromium_classify_plain_app_is_all_false() {
 
     assert_eq!(result, AppClassification::default());
 }
+
+#[test]
+fn test_chromium_classify_bare_cef_bundle_part_sets_cef() {
+    let result = classify_app_label(Some(&label(Some("com.example.cef"), None)));
+
+    assert!(result.has_cef);
+    assert!(result.has_chromium_input_surface);
+    assert!(!result.is_electron);
+}

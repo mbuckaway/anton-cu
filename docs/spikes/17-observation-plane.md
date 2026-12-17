@@ -183,3 +183,18 @@ above are unchanged.
 - **Miri limitation.** The FFI decision helpers are unit-tested through injected callbacks, but the
   thin real extern bindings cannot be executed under Miri because Miri cannot call foreign
   functions; no Miri run was performed and the sweep Miri item remains outstanding.
+
+## RE3 capture FFI note (2026-12-16)
+
+- **What landed.** The ScreenCaptureKit capture wrappers and ImageIO/CoreGraphics C bindings
+  landed in the same single unsafe module `crates/cu-macos/src/ffi.rs` (`objc2 =0.6.5` /
+  `block2 =0.6.2` direct exact pins, framework links), with the same TCC-free default-gate
+  posture: default-gate unit tests exercise TCC-free ImageIO JPEG encode/roundtrip and
+  CoreGraphics RGBA conversion/downscale, and no test prompts for TCC or calls a live capture
+  API.
+- **Golden-host real-SCK limitation.** The live ScreenCaptureKit capture/mask path was **not**
+  executed on the golden host in this environment: the unsigned test process reports
+  `CGPreflightScreenCaptureAccess() == false`, and the signed harness
+  `ca.buckaway.anton-cu.harness` is an AX/preflight probe with no capture runner. Real-SCK
+  capture/mask conformance remains OPEN/pending (`O-13`: no `tcc-integration` lane in CI); no
+  conformance run is claimed.

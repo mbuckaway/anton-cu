@@ -36,6 +36,7 @@ pub fn handle<P: HandlerPlatform>(
         permissions,
         clock,
         store: snapshots,
+        capture: platform.capture(),
     };
     get_app_state::run(context, args).into_value()
 }

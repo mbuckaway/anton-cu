@@ -13,6 +13,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::observation::snapshot::AxSnapshot;
+use crate::screenshot::{CaptureError, CaptureResult, ScreenshotRequest};
 
 /// Identify an application by bundle identifier.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,12 +116,13 @@ pub trait Observation {
 /// Capture screen content from the platform.
 #[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
 pub trait Capture {
-    /// Capture one frame for one application.
+    /// Capture one bounded screenshot for `request`.
     ///
     /// # Errors
     ///
-    /// Return [`PlatformError`] when the platform cannot capture the frame.
-    fn capture(&self, app: &AppId) -> Result<Frame, PlatformError>;
+    /// Return [`CaptureError`] with the source taxonomy: case 0 message,
+    /// case 1 crop miss, or case 2 permission denied.
+    fn capture(&self, request: &ScreenshotRequest) -> Result<CaptureResult, CaptureError>;
 }
 
 /// Deliver input events to the platform.

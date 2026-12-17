@@ -4,6 +4,16 @@
 
 # RE3 — Screenshots and attachments (Phase 3): execution prompt
 
+**Status note (2026-12-16): implementation complete on `topic/re3-screenshots`; gate green; PR
+pending (not yet opened/merged).** RT29–RT34 landed: 1065 tests passed, 0 skipped; coverage 92.68%
+lines (7131/7694) / 92.12% branches (958/1040); PARITY §6 13/13 rows (12 match + 1 fixed,
+`shot11`/D-19); 34 fixtures verified; all 13 `shot::shot*` selectors plus
+`rt33_observation_attachments` and `rt34_preview_frame_store` present in the default run. Real-SCK
+golden-host conformance remains pending: the unsigned test process reports
+`CGPreflightScreenCaptureAccess() == false`, the signed harness `ca.buckaway.anton-cu.harness` has
+no capture runner, and the `tcc-integration` GitHub job is planned/not present (O-13). No
+golden-host pass is claimed. See `docs/epic-task-sheets/RE3-screenshots.md` §11.
+
 You are the executing agent for **`RE3` — Screenshots and attachments**, Phase 3 of the Anton-CU
 port. You own six tasks: **RT29, RT30, RT31, RT32, RT33, RT34**, and nothing else. This prompt is the
 1:1 pair of `docs/epic-task-sheets/RE3-screenshots.md`; if the two disagree, the sheet and

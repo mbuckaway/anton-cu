@@ -12,11 +12,12 @@ use crate::clock::Clock;
 use crate::observation::snapshot::{AxNode, AxSnapshot};
 use crate::paths::Paths;
 use crate::platform::{
-    AppClassification, AppEntry, AppId, AppLabel, AxError, Capture, CaptureRequest, Frame, Input,
+    AppClassification, AppEntry, AppId, AppLabel, AxError, Capture, CaptureRequest, Input,
     InputEvent, NodeAttrs, NodeRef, Observation, ObservationProvider, PeerIdentity,
     PermissionStatus, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
     SecurityAndInstallation, Snapshot, SupplementalWindow, WindowBounds,
 };
+use crate::screenshot::{CaptureError, CaptureResult, ScreenshotRequest};
 
 /// Hold deterministic answers for every platform trait.
 #[derive(Debug, Default, Clone, Copy)]
@@ -37,9 +38,14 @@ impl Observation for TestPlatform {
 }
 
 impl Capture for TestPlatform {
-    fn capture(&self, _app: &AppId) -> Result<Frame, PlatformError> {
-        Ok(Frame {
-            bytes: vec![0xFF, 0xD8],
+    fn capture(&self, request: &ScreenshotRequest) -> Result<CaptureResult, CaptureError> {
+        Ok(CaptureResult {
+            image_data: vec![0xFF, 0xD8],
+            pixel_width: 1,
+            pixel_height: 1,
+            sampled_rect_in_window: request.crop_to_rect,
+            is_blank: false,
+            frame_readiness_failure: None,
         })
     }
 }

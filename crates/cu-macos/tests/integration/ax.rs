@@ -245,6 +245,7 @@ fn ax19_gate_order() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let page = run(
         context,
@@ -259,6 +260,7 @@ fn ax19_gate_order() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let missing = run(missing_context, Args::default());
     assert_eq!(page, Result::failure("offset must be between 0 and 4000"));
@@ -301,6 +303,7 @@ fn ax19_permission_and_stale_window() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let denied = run(
         denied_context,
@@ -333,6 +336,7 @@ fn ax19_permission_and_stale_window() {
         permissions: &stale_permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let stale = run(
         stale_context,
@@ -404,6 +408,7 @@ fn ax19_extras_and_cap() {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
     let extras = run(
         context,
@@ -469,6 +474,7 @@ fn ax19_extras_and_cap() {
         permissions: &cap_permissions,
         clock: &cap_clock,
         store: &mut cap_store,
+        capture: None,
     };
     let capped = run(
         cap_context,

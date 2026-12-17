@@ -2,9 +2,14 @@
 
 ## Delivery
 - Branch: `main` (RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1
-  complete via PR #14). Next epic: RE3 — Screenshots and attachments (Not started).
-- Current remediation: `topic/re1-re2-remediation` (in progress; PR not opened or merged by this
-  docs/CI task).
+  complete via PR #14; remediation merged via PR #17, squash; branch
+  `topic/re1-re2-remediation` deleted).
+- Current work: `topic/re3-screenshots` — RE3 RT29–RT34 implementation complete on branch; PR
+  pending (not yet opened or merged). Verification: 1065 tests passed, 0 skipped; coverage 92.68%
+  lines (7131/7694) / 92.12% branches (958/1040); 34 fixtures verified; real-SCK golden-host
+  conformance pending (unsigned test process reports
+  `CGPreflightScreenCaptureAccess() == false`; signed harness `ca.buckaway.anton-cu.harness` has no
+  capture runner; `tcc-integration` GitHub job planned/not present, O-13).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -113,8 +118,23 @@
       ENTRY/bootstrap record is in `docs/spikes/17-observation-plane.md`, and real-AX conformance
       remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job); `Gate success` green
       on the PR head.
-- [ ] Next epic: RE3 — Screenshots and attachments (IN PROGRESS on `topic/re3-screenshots`; Phase 0
-      fixtures/evidence landed).
+- [x] RE3 Phase 0 fixtures/evidence landed on `topic/re3-screenshots`: three static 0.7.10
+      screenshot fixtures captured and hashed (`screenshots/jpeg-encode.json`, `pixel-payload.json`,
+      `lease-pool.json`); grant transition recorded in `docs/spikes/05-screencapturekit.md`; PARITY §6
+      baseline correction applied.
+- [ ] RE3 — Screenshots and attachments: IN PROGRESS on `topic/re3-screenshots` — RT29–RT34
+      implementation complete on branch, PR pending (not yet opened or merged). Landed:
+      `cu-core/src/screenshot.rs` + `Capture` seam; `cu-macos/src/capture/*` with ScreenCaptureKit
+      ObjC wrappers and ImageIO/CoreGraphics bindings in the single `ffi.rs` unsafe module;
+      `cu-core/src/attachment.rs` five keys + RD-12 `sha256` over decoded bytes; RT33 observation
+      capture wiring (primary + max 3 extras; `mode: "ax"` attaches nothing); RT34 memory-only
+      `PreviewStore` and `preview.get` in `cu-service/src/admin.rs`. Verification: 1065 tests passed,
+      0 skipped; coverage 92.68% lines (7131/7694) / 92.12% branches (958/1040); 34 fixtures
+      verified; 13/13 `shot::shot*` selectors plus `rt33_observation_attachments` and
+      `rt34_preview_frame_store` in the default run. Real-SCK golden-host conformance pending — not
+      executed: unsigned test process reports `CGPreflightScreenCaptureAccess() == false`, the signed
+      harness has no capture runner, and the `tcc-integration` GitHub job is planned/not present
+      (O-13). No golden-host pass is claimed.
 
 ## Open items (2026-12-14)
 - [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures

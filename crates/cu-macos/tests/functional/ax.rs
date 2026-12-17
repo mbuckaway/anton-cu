@@ -203,6 +203,7 @@ fn ax10_chromium_flags() {
         permissions: &platform,
         clock: &platform,
         store: &mut store,
+        capture: None,
     };
     let chromium = run(
         context,
@@ -238,6 +239,7 @@ fn ax10_chromium_flags() {
         permissions: &platform,
         clock: &platform,
         store: &mut plain_store,
+        capture: None,
     };
     let plain = run(
         plain_context,
@@ -273,6 +275,7 @@ fn ax10_chromium_flags() {
         permissions: &platform,
         clock: &platform,
         store: &mut image_store,
+        capture: None,
     };
     let image = run(
         image_context,
@@ -402,6 +405,7 @@ fn ax18_image_mode_publish() -> Result<(), Box<dyn std::error::Error>> {
         permissions: &permissions,
         clock: &clock,
         store: &mut store,
+        capture: None,
     };
 
     // Act
