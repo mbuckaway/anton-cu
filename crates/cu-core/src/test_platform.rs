@@ -12,6 +12,7 @@ use crate::clock::Clock;
 use crate::error::ToolFailure;
 use crate::input::context_menu::{ContextMenuOwner, ContextMenuRecovery};
 use crate::input::drag::{DragHost, DragRequest, Point as DragPoint, WindowElement};
+use crate::input::drag_paths::{AnchorCheck, CursorPoint, CursorSample, DragPathsHost};
 use crate::input::paste::{
     Activation, ElementHandle as PasteElementHandle, PasteHost, PasteTarget, PendingPasteOperation,
     PreparedPaste, TextRange as PasteTextRange, WindowInfo as PasteWindowInfo,
@@ -647,6 +648,66 @@ impl DragHost for TestPlatform {
     fn sleep(&self, _duration: Duration) {}
 
     fn synthetic_drag(&self, _request: &DragRequest) -> Result<(), PlatformError> {
+        Ok(())
+    }
+}
+
+impl DragPathsHost for TestPlatform {
+    fn env_value(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn permissions_granted(&self) -> bool {
+        true
+    }
+
+    fn anchor_check(
+        &self,
+        _pid: i32,
+        _window_id: Option<u32>,
+        _screenshot_id: Option<String>,
+    ) -> AnchorCheck {
+        AnchorCheck::Fresh {
+            age: Duration::ZERO,
+            window_present: true,
+        }
+    }
+
+    fn clear_anchor(&self, _pid: i32, _window_id: Option<u32>) {}
+
+    fn has_pending_editor_write(&self, _pid: i32, _window_id: Option<u32>) -> bool {
+        false
+    }
+
+    fn window_frame(&self, _pid: i32, _window_id: Option<u32>) -> Option<WindowBounds> {
+        Some(WindowBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        })
+    }
+
+    fn cursor_sample(&self) -> Option<CursorSample> {
+        Some(CursorSample {
+            point: CursorPoint { x: 200.0, y: 200.0 },
+            buttons: 0,
+        })
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+
+    fn begin_activation(&self, _pid: i32) -> bool {
+        true
+    }
+
+    fn end_activation(&self, _pid: i32, _activated: bool) {}
+
+    fn deliver_stroke(
+        &self,
+        _pid: i32,
+        _path: &crate::tools::drag_paths::Path,
+    ) -> Result<(), PlatformError> {
         Ok(())
     }
 }

@@ -1,0 +1,565 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! The `drag_paths` preflight, real-cursor guard and stroke batch (RE4 RT45).
+//!
+//! The preflight validates the per-path limits, checks the burst context and
+//! permission, verifies the screenshot anchor is fresh within 2.0 s and clears
+//! a stale anchor, refuses a pending editor write, and resolves the target
+//! window frame. The real-cursor guard is on by default: it refuses a real
+//! button-down inside the target window, then waits 0.1 s and refuses a cursor
+//! intrusion or a pressed button during the dwell. Disabling the guard takes
+//! `abort_if_cursor_in_window=false` or `ANTON_CU_DRAG_PATHS_CURSOR_ABORT=0`.
+//! The strokes run inside one front-gated activation span and poll the shared
+//! RT36 cancellation flag before each stroke. A mid-batch abort marks the
+//! remaining paths false and never rolls back the delivered strokes.
+//!
+//! The burst decision ladder belongs to RT47; this module codes against the
+//! minimal [`BurstCheck`] seam and defaults to [`NoBurstContext`].
+
+use std::time::Duration;
+
+use crate::clock::Clock;
+use crate::input::{Cancellation, StopReason, poll_stop};
+use crate::platform::{PlatformError, WindowBounds};
+use crate::tools::drag_paths::{
+    Args, HOLD_MS_MAX, HOLD_MS_MIN, POINTS_MAX, POINTS_MIN, Path, Result as DragPathsResult,
+    STEP_MS_MAX, STEP_MS_MIN, STEPS_MAX, STEPS_MIN, STROKES_MAX, STROKES_MIN,
+};
+
+/// The anchor freshness window in seconds (2.0 s).
+pub const ANCHOR_FRESHNESS: Duration = Duration::from_secs(2);
+
+/// The cursor re-sample dwell before refusing an intrusion (0.1 s).
+pub const CURSOR_RESAMPLE_DELAY: Duration = Duration::from_millis(100);
+
+/// The target environment key that disables the cursor guard when set to `0`.
+pub const CURSOR_ABORT_ENV: &str = "ANTON_CU_DRAG_PATHS_CURSOR_ABORT";
+
+/// The 0.7.10 provenance environment key; the target never reads it.
+pub const CURSOR_ABORT_PROVENANCE_ENV: &str = "KIMI_CU_DRAG_PATHS_CURSOR_ABORT";
+
+/// The exact refusal when the Accessibility permission is missing.
+pub const ERROR_PERMISSION_DENIED: &str = "permission denied";
+
+/// The error text for a cancelled request.
+pub const ERROR_CANCELLED: &str = "cancelled";
+
+/// The error text for a request whose deadline passed.
+pub const ERROR_DEADLINE_EXCEEDED: &str = "deadline_exceeded";
+
+/// The exact top-level path cardinality error.
+pub const ERROR_PATHS_RANGE: &str = "paths must contain 1...500 items";
+
+/// The exact per-path points cardinality error.
+pub const ERROR_POINTS_RANGE: &str = "points must contain 2...1024 points";
+
+/// The exact per-path non-finite point error.
+pub const ERROR_POINT_FINITE: &str = "every point must be a finite [x, y] pair";
+
+/// The exact per-path `hold_ms` range error.
+pub const ERROR_HOLD_MS_RANGE: &str = "hold_ms must be in 0...1000";
+
+/// The exact per-path `step_ms` range error.
+pub const ERROR_STEP_MS_RANGE: &str = "step_ms must be in 0...100";
+
+/// The exact per-path `steps` range error.
+pub const ERROR_STEPS_RANGE: &str = "steps must be in 1...500";
+
+/// The exact refusal when a real mouse button is down.
+pub const ERROR_BUTTON_IN_WINDOW: &str =
+    "the real mouse button is pressed inside the target window";
+
+/// The exact refusal when the real cursor enters the target window.
+pub const ERROR_CURSOR_INTRUSION: &str = "the real cursor moved inside the target window";
+
+/// The refusal suffix before any stroke is posted.
+pub const SUFFIX_REFUSING: &str = " \u{2014} refusing to post the batch (abort_if_cursor_in_window); wait for the real cursor to leave or rest and retry";
+
+/// The mid-batch suffix when no stroke was posted.
+pub const SUFFIX_NO_PATHS_POSTED: &str = " \u{2014} no paths posted (abort_if_cursor_in_window); wait for the real cursor to leave or rest and retry";
+
+/// The mid-batch abort prefix before the delivered count.
+pub const MID_BATCH_PREFIX: &str = " \u{2014} aborted mid-batch with ";
+
+/// The mid-batch abort suffix after the delivered count.
+pub const MID_BATCH_SUFFIX: &str = " paths posted (posted strokes are NOT rolled back); wait for the real cursor to leave or rest, re-observe the target, and resume from the first false entry in results";
+
+/// The partial-delivery suffix after `<delivered>/<total>`.
+pub const SUFFIX_REOBSERVE: &str = " strokes posted; re-observe before resuming";
+
+/// The exact pending-editor-write refusal text (342 bytes).
+pub const PENDING_WRITE_WITHHELD: &str = "screenshot withheld: this renderer's mirror lagged behind an issued edit while fully covered, so its backing image may still show pre-edit content. Old screenshot coordinates are invalid. Use the current AX tree for supported operations; a new screenshot requires the window to be fully exposed and repainted. No window was moved or activated";
+
+/// Hold a screen point in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CursorPoint {
+    /// Horizontal coordinate.
+    pub x: f64,
+    /// Vertical coordinate.
+    pub y: f64,
+}
+
+/// Hold one real-cursor sample.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CursorSample {
+    /// The cursor position in screen points.
+    pub point: CursorPoint,
+    /// The bitmask of pressed mouse buttons; zero means none.
+    pub buttons: u32,
+}
+
+/// Report the screenshot-anchor observation for the target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnchorCheck {
+    /// Return an anchor present with its age and whether the window exists.
+    Fresh {
+        /// The age of the anchor.
+        age: Duration,
+        /// Whether the target window still exists.
+        window_present: bool,
+    },
+    /// Report that no anchor exists for the target.
+    Missing,
+}
+
+/// Hold the burst-context check inputs (RT47 seam).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BurstCheckRequest {
+    /// The resolved target process id.
+    pub pid: i32,
+    /// The explicit window id, when present.
+    pub window_id: Option<u32>,
+    /// The screenshot id anchor, when present.
+    pub screenshot_id: Option<String>,
+}
+
+/// Validate the burst context for one `drag_paths` request.
+///
+/// RT47 replaces the default with the real decision ladder; the trait stays
+/// the single seam so the preflight order does not change.
+#[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
+pub trait BurstCheck {
+    /// Return true when a burst context exists for `request`.
+    fn has_context(&self, request: &BurstCheckRequest) -> bool;
+}
+
+/// The default burst check before RT47 wires the real ladder: no context.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoBurstContext;
+
+impl BurstCheck for NoBurstContext {
+    fn has_context(&self, _request: &BurstCheckRequest) -> bool {
+        false
+    }
+}
+
+/// Hold the decoded inputs of one `drag_paths` call.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DragPathsRequest {
+    /// The resolved target process id.
+    pub pid: i32,
+    /// The explicit window id, when present.
+    pub window_id: Option<u32>,
+    /// The screenshot id anchor, when present.
+    pub screenshot_id: Option<String>,
+    /// The requested strokes.
+    pub paths: Vec<Path>,
+    /// Whether to abort on real-cursor intrusion; `None` uses the default.
+    pub abort_if_cursor_in_window: Option<bool>,
+}
+
+impl DragPathsRequest {
+    /// Map the decoded `drag_paths` arguments into a request.
+    #[must_use]
+    pub fn from_args(pid: i32, args: &Args) -> Self {
+        Self {
+            pid,
+            window_id: args.window_id,
+            screenshot_id: args.screenshot_id.clone(),
+            paths: args.paths.clone(),
+            abort_if_cursor_in_window: args.abort_if_cursor_in_window,
+        }
+    }
+
+    /// Return true when an explicit window or screenshot anchor applies.
+    #[must_use]
+    pub fn needs_anchor(&self) -> bool {
+        self.screenshot_id.is_some() || self.window_id.is_some()
+    }
+}
+
+/// Hold the cancellation poll inputs for one `drag_paths` call.
+pub struct DragPathsControl<'a> {
+    /// The shared cancellation flag.
+    pub cancel: &'a Cancellation,
+    /// The injected monotonic clock.
+    pub clock: &'a dyn Clock,
+    /// The request deadline, when one is set.
+    pub deadline: Option<Duration>,
+}
+
+/// The platform boundary of one `drag_paths` call.
+///
+/// Every method crosses an I/O boundary, so unit tests mock this trait.
+#[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
+pub trait DragPathsHost {
+    /// Read one environment value for the cursor-guard selector.
+    fn env_value(&self, key: &str) -> Option<String>;
+
+    /// Return true when the Accessibility permission is granted.
+    fn permissions_granted(&self) -> bool;
+
+    /// Observe the screenshot anchor for the target.
+    fn anchor_check(
+        &self,
+        pid: i32,
+        window_id: Option<u32>,
+        screenshot_id: Option<String>,
+    ) -> AnchorCheck;
+
+    /// Clear the stale anchor for the target.
+    fn clear_anchor(&self, pid: i32, window_id: Option<u32>);
+
+    /// Return true when the target has a pending editor write.
+    fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> bool;
+
+    /// Return the target window frame, when present.
+    fn window_frame(&self, pid: i32, window_id: Option<u32>) -> Option<WindowBounds>;
+
+    /// Return the current real-cursor position and pressed buttons.
+    fn cursor_sample(&self) -> Option<CursorSample>;
+
+    /// Wait `duration` on the injected sleep seam.
+    fn sleep(&self, duration: Duration);
+
+    /// Begin the front-gated activation span; return whether it activated.
+    fn begin_activation(&self, pid: i32) -> bool;
+
+    /// End the front-gated activation span.
+    fn end_activation(&self, pid: i32, activated: bool);
+
+    /// Deliver one stroke to `pid`.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the stroke cannot be delivered.
+    fn deliver_stroke(&self, pid: i32, path: &Path) -> std::result::Result<(), PlatformError>;
+}
+
+/// Validate the `paths` cardinality, point bounds and per-path ranges.
+///
+/// The cardinality error has no path prefix. Every per-path error starts with
+/// `paths[i]: `.
+///
+/// # Errors
+///
+/// Return the first exact validation message.
+pub fn validate_paths(paths: &[Path]) -> std::result::Result<(), String> {
+    if paths.len() < STROKES_MIN || paths.len() > STROKES_MAX {
+        return Err(ERROR_PATHS_RANGE.to_owned());
+    }
+    for (index, path) in paths.iter().enumerate() {
+        validate_path(index, path)?;
+    }
+    Ok(())
+}
+
+fn validate_path(index: usize, path: &Path) -> std::result::Result<(), String> {
+    let prefix = format!("paths[{index}]: ");
+    if path.points.len() < POINTS_MIN || path.points.len() > POINTS_MAX {
+        return Err(format!("{prefix}{ERROR_POINTS_RANGE}"));
+    }
+    if path
+        .points
+        .iter()
+        .any(|&[x, y]| !x.is_finite() || !y.is_finite())
+    {
+        return Err(format!("{prefix}{ERROR_POINT_FINITE}"));
+    }
+    if let Some(hold_ms) = path.hold_ms
+        && !(HOLD_MS_MIN..=HOLD_MS_MAX).contains(&hold_ms)
+    {
+        return Err(format!("{prefix}{ERROR_HOLD_MS_RANGE}"));
+    }
+    if let Some(step_ms) = path.step_ms
+        && !(STEP_MS_MIN..=STEP_MS_MAX).contains(&step_ms)
+    {
+        return Err(format!("{prefix}{ERROR_STEP_MS_RANGE}"));
+    }
+    if let Some(steps) = path.steps
+        && !(STEPS_MIN..=STEPS_MAX).contains(&steps)
+    {
+        return Err(format!("{prefix}{ERROR_STEPS_RANGE}"));
+    }
+    Ok(())
+}
+
+/// Return true when `age` is within the 2.0 s anchor freshness window.
+#[must_use]
+pub fn anchor_is_fresh(age: Duration) -> bool {
+    age <= ANCHOR_FRESHNESS
+}
+
+/// Return true when the cursor guard is enabled.
+///
+/// An explicit `flag` wins. An absent flag defaults to on unless the
+/// environment value is exactly `"0"`.
+#[must_use]
+pub fn cursor_guard_enabled(flag: Option<bool>, env_value: Option<&str>) -> bool {
+    match flag {
+        Some(value) => value,
+        None => env_value != Some("0"),
+    }
+}
+
+/// Return true when `point` lies in the half-open rectangle of `window`.
+///
+/// The minimum edges are inside and the maximum edges are outside, matching
+/// `CGRectContainsPoint`.
+#[must_use]
+pub fn point_in_window(point: CursorPoint, window: &WindowBounds) -> bool {
+    point.x >= window.x
+        && point.x < window.x + window.width
+        && point.y >= window.y
+        && point.y < window.y + window.height
+}
+
+/// Return the refusal reason for one cursor sample, when it intrudes.
+#[must_use]
+pub fn cursor_intrusion_reason(
+    sample: Option<&CursorSample>,
+    window: &WindowBounds,
+) -> Option<&'static str> {
+    let sample = sample?;
+    if sample.buttons != 0 {
+        return Some(ERROR_BUTTON_IN_WINDOW);
+    }
+    if point_in_window(sample.point, window) {
+        return Some(ERROR_CURSOR_INTRUSION);
+    }
+    None
+}
+
+/// Compose the pre-batch refusal message for `reason`.
+#[must_use]
+pub fn refusal_message(reason: &str) -> String {
+    format!("{reason}{SUFFIX_REFUSING}")
+}
+
+/// Compose the mid-batch abort message for `reason` and `delivered`.
+#[must_use]
+pub fn mid_batch_message(reason: &str, delivered: usize) -> String {
+    if delivered == 0 {
+        format!("{reason}{SUFFIX_NO_PATHS_POSTED}")
+    } else {
+        format!("{reason}{MID_BATCH_PREFIX}{delivered}{MID_BATCH_SUFFIX}")
+    }
+}
+
+/// Run one `drag_paths` request through the injected host.
+#[must_use]
+pub fn drag_paths(
+    request: &DragPathsRequest,
+    host: &dyn DragPathsHost,
+    burst: &dyn BurstCheck,
+    control: &DragPathsControl<'_>,
+) -> DragPathsResult {
+    let total = request.paths.len();
+    if let Some(result) = stop_result(control, total, 0) {
+        return result;
+    }
+    if let Err(error) = validate_paths(&request.paths) {
+        return DragPathsResult::failure(error, total, 0, None);
+    }
+    let has_burst = burst.has_context(&BurstCheckRequest {
+        pid: request.pid,
+        window_id: request.window_id,
+        screenshot_id: request.screenshot_id.clone(),
+    });
+    if !has_burst && !host.permissions_granted() {
+        return DragPathsResult::failure(ERROR_PERMISSION_DENIED, total, 0, None);
+    }
+    let rect = match preflight_target(request, host) {
+        Ok(rect) => rect,
+        Err(error) => return DragPathsResult::failure(error, total, 0, None),
+    };
+    let start = control.clock.now();
+    let enabled = guard_enabled(request, host);
+    if let Some(reason) = enabled.then(|| pre_batch_guard(host, &rect)).flatten() {
+        let ms = elapsed_ms(control.clock, start);
+        return DragPathsResult::failure(refusal_message(reason), total, ms, Some(true));
+    }
+    run_batch(
+        request,
+        host,
+        control,
+        BatchState {
+            total,
+            start,
+            enabled,
+            rect,
+        },
+    )
+}
+
+struct BatchState {
+    total: usize,
+    start: Duration,
+    enabled: bool,
+    rect: WindowBounds,
+}
+
+fn guard_enabled(request: &DragPathsRequest, host: &dyn DragPathsHost) -> bool {
+    let env_value = if request.abort_if_cursor_in_window.is_none() {
+        host.env_value(CURSOR_ABORT_ENV)
+    } else {
+        None
+    };
+    cursor_guard_enabled(request.abort_if_cursor_in_window, env_value.as_deref())
+}
+
+fn preflight_target(
+    request: &DragPathsRequest,
+    host: &dyn DragPathsHost,
+) -> std::result::Result<WindowBounds, String> {
+    if request.needs_anchor() {
+        match host.anchor_check(
+            request.pid,
+            request.window_id,
+            request.screenshot_id.clone(),
+        ) {
+            AnchorCheck::Missing => return Err(anchor_missing_message(request)),
+            AnchorCheck::Fresh {
+                age,
+                window_present,
+            } => {
+                if !anchor_is_fresh(age) {
+                    host.clear_anchor(request.pid, request.window_id);
+                    return Err(anchor_stale_message(request, window_present));
+                }
+            }
+        }
+    }
+    if host.has_pending_editor_write(request.pid, request.window_id) {
+        return Err(PENDING_WRITE_WITHHELD.to_owned());
+    }
+    host.window_frame(request.pid, request.window_id)
+        .ok_or_else(|| window_unavailable_message(request))
+}
+
+fn anchor_missing_message(request: &DragPathsRequest) -> String {
+    if let Some(screenshot_id) = &request.screenshot_id {
+        format!("screenshot_id {screenshot_id} is stale; call get_app_state again")
+    } else {
+        window_unavailable_message(request)
+    }
+}
+
+fn anchor_stale_message(request: &DragPathsRequest, window_present: bool) -> String {
+    if window_present {
+        format!(
+            "window_id {} moved or resized since its screenshot \u{2014} call get_app_state again",
+            request.window_id.unwrap_or_default()
+        )
+    } else {
+        window_unavailable_message(request)
+    }
+}
+
+fn window_unavailable_message(request: &DragPathsRequest) -> String {
+    format!(
+        "window_id {} is no longer available \u{2014} call get_app_state again",
+        request.window_id.unwrap_or_default()
+    )
+}
+
+fn is_button_down_inside(sample: Option<&CursorSample>, window: &WindowBounds) -> bool {
+    sample.is_some_and(|sample| sample.buttons != 0 && point_in_window(sample.point, window))
+}
+
+fn pre_batch_guard(host: &dyn DragPathsHost, window: &WindowBounds) -> Option<&'static str> {
+    for phase in 0..2 {
+        let sample = host.cursor_sample();
+        if phase == 0 {
+            if is_button_down_inside(sample.as_ref(), window) {
+                return Some(ERROR_BUTTON_IN_WINDOW);
+            }
+            host.sleep(CURSOR_RESAMPLE_DELAY);
+        } else if let Some(reason) = cursor_intrusion_reason(sample.as_ref(), window) {
+            return Some(reason);
+        }
+    }
+    None
+}
+
+fn run_batch(
+    request: &DragPathsRequest,
+    host: &dyn DragPathsHost,
+    control: &DragPathsControl<'_>,
+    state: BatchState,
+) -> DragPathsResult {
+    let activated = host.begin_activation(request.pid);
+    let mut results = Vec::with_capacity(state.total);
+    for path in &request.paths {
+        if let Some(stop) = poll_stop(control.cancel, control.clock, control.deadline) {
+            let error = stop_text(stop);
+            let ms = elapsed_ms(control.clock, state.start);
+            host.end_activation(request.pid, activated);
+            return DragPathsResult::from_results(
+                results,
+                state.total,
+                ms,
+                None,
+                Some(error.to_owned()),
+            );
+        }
+        if state.enabled
+            && !results.is_empty()
+            && let Some(reason) =
+                cursor_intrusion_reason(host.cursor_sample().as_ref(), &state.rect)
+        {
+            let delivered = results.iter().filter(|&&ok| ok).count();
+            let ms = elapsed_ms(control.clock, state.start);
+            let error = mid_batch_message(reason, delivered);
+            host.end_activation(request.pid, activated);
+            return DragPathsResult::from_results(
+                results,
+                state.total,
+                ms,
+                Some(true),
+                Some(error),
+            );
+        }
+        results.push(host.deliver_stroke(request.pid, path).is_ok());
+    }
+    host.end_activation(request.pid, activated);
+    let delivered = results.iter().filter(|&&ok| ok).count();
+    let ms = elapsed_ms(control.clock, state.start);
+    let cursor_in_window = state.enabled.then_some(false);
+    if delivered == state.total {
+        DragPathsResult::success(results, ms, cursor_in_window)
+    } else {
+        let error = format!("{delivered}/{}{SUFFIX_REOBSERVE}", state.total);
+        DragPathsResult::from_results(results, state.total, ms, cursor_in_window, Some(error))
+    }
+}
+
+fn stop_text(reason: StopReason) -> &'static str {
+    match reason {
+        StopReason::Cancelled => ERROR_CANCELLED,
+        StopReason::Deadline => ERROR_DEADLINE_EXCEEDED,
+    }
+}
+
+fn stop_result(control: &DragPathsControl<'_>, total: usize, ms: i64) -> Option<DragPathsResult> {
+    let reason = poll_stop(control.cancel, control.clock, control.deadline)?;
+    Some(DragPathsResult::failure(stop_text(reason), total, ms, None))
+}
+
+fn elapsed_ms(clock: &dyn Clock, start: Duration) -> i64 {
+    let elapsed = clock.now().saturating_sub(start);
+    i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+}
+
+#[cfg(test)]
+mod tests;

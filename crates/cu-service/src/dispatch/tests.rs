@@ -1329,8 +1329,8 @@ fn test_dispatch_control_panel_open_releases_the_request_id()
 }
 
 #[test]
-fn test_dispatch_unimplemented_tool_returns_exact_message() -> Result<(), Box<dyn std::error::Error>>
-{
+fn test_dispatch_drag_paths_without_args_returns_bad_args_envelope()
+-> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
     let body = body_of(&invoke_value(&session, json!({"method": "drag_paths"})));
@@ -1340,17 +1340,25 @@ fn test_dispatch_unimplemented_tool_returns_exact_message() -> Result<(), Box<dy
     let reply = parse(&outcome)?;
 
     // Assert
-    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error"], json!("bad args"));
     assert_eq!(
-        reply["error"],
-        json!("tool not implemented in Anton-CU RE1: drag_paths")
+        reply["value"],
+        json!({
+            "ok": false,
+            "error": "bad args",
+            "results": [],
+            "delivered": 0,
+            "total": 0,
+            "ms": 0,
+        })
     );
-    assert!(!outcome.close, "an unimplemented tool keeps the session");
+    assert!(!outcome.close, "a handler refusal keeps the session");
     Ok(())
 }
 
 #[test]
-fn test_dispatch_unimplemented_tool_releases_the_request_id()
+fn test_dispatch_drag_paths_handler_releases_the_request_id()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
@@ -1369,10 +1377,8 @@ fn test_dispatch_unimplemented_tool_releases_the_request_id()
     let second_reply = parse(&second)?;
 
     // Assert
-    assert_eq!(
-        first_reply["error"],
-        json!("tool not implemented in Anton-CU RE1: drag_paths")
-    );
+    assert_eq!(first_reply["ok"], json!(false));
+    assert_eq!(first_reply["error"], json!("bad args"));
     assert_eq!(second_reply["ok"], json!(true));
     Ok(())
 }

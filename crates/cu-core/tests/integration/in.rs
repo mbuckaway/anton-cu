@@ -2831,3 +2831,774 @@ fn in15_drag_titlebar_gate() {
         Some("platform service unavailable")
     );
 }
+
+mod drag_paths_spy {
+    use std::time::Duration;
+
+    use cu_core::input::drag_paths::{
+        AnchorCheck, BurstCheck, BurstCheckRequest, CursorSample, DragPathsHost,
+    };
+    use cu_core::platform::{PlatformError, WindowBounds};
+    use cu_core::tools::drag_paths::Path;
+
+    mockall::mock! {
+        pub Host {}
+        impl DragPathsHost for Host {
+            fn env_value(&self, key: &str) -> Option<String>;
+            fn permissions_granted(&self) -> bool;
+            fn anchor_check(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+                screenshot_id: Option<String>,
+            ) -> AnchorCheck;
+            fn clear_anchor(&self, pid: i32, window_id: Option<u32>);
+            fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> bool;
+            fn window_frame(&self, pid: i32, window_id: Option<u32>) -> Option<WindowBounds>;
+            fn cursor_sample(&self) -> Option<CursorSample>;
+            fn sleep(&self, duration: Duration);
+            fn begin_activation(&self, pid: i32) -> bool;
+            fn end_activation(&self, pid: i32, activated: bool);
+            fn deliver_stroke(&self, pid: i32, path: &Path) -> Result<(), PlatformError>;
+        }
+    }
+
+    mockall::mock! {
+        pub Burst {}
+        impl BurstCheck for Burst {
+            fn has_context(&self, request: &BurstCheckRequest) -> bool;
+        }
+    }
+}
+
+use cu_core::input::drag_paths::{
+    ANCHOR_FRESHNESS, BurstCheck, CURSOR_ABORT_ENV, CURSOR_ABORT_PROVENANCE_ENV,
+    CURSOR_RESAMPLE_DELAY, CursorPoint as In17Point, CursorSample, DragPathsControl,
+    DragPathsRequest, ERROR_BUTTON_IN_WINDOW, ERROR_CURSOR_INTRUSION, ERROR_DEADLINE_EXCEEDED,
+    ERROR_PERMISSION_DENIED, MID_BATCH_PREFIX, MID_BATCH_SUFFIX, NoBurstContext,
+    PENDING_WRITE_WITHHELD, SUFFIX_REFUSING, SUFFIX_REOBSERVE, anchor_is_fresh,
+    cursor_guard_enabled, drag_paths, point_in_window, validate_paths,
+};
+use cu_core::tools::drag_paths::Path as In17Path;
+use drag_paths_spy::{MockBurst, MockHost as MockDragPathsHost};
+
+const IN17_PID: i32 = 4242;
+const IN17_WINDOW_ID: u32 = 9;
+const IN17_WINDOW: DragWindowBounds = DragWindowBounds {
+    x: 100.0,
+    y: 200.0,
+    width: 400.0,
+    height: 300.0,
+};
+const IN17_CLEAR: In17Point = In17Point { x: 10.0, y: 10.0 };
+const IN17_INSIDE: In17Point = In17Point { x: 150.0, y: 250.0 };
+
+fn in17_path(index: f64) -> In17Path {
+    In17Path {
+        hold_ms: None,
+        points: vec![[index, 50.0], [index + 10.0, 60.0]],
+        step_ms: None,
+        steps: None,
+    }
+}
+
+fn in17_request(abort: Option<bool>) -> DragPathsRequest {
+    DragPathsRequest {
+        pid: IN17_PID,
+        window_id: Some(IN17_WINDOW_ID),
+        screenshot_id: None,
+        paths: vec![in17_path(100.0), in17_path(200.0)],
+        abort_if_cursor_in_window: abort,
+    }
+}
+
+fn in17_control<'a>(
+    cancel: &'a Cancellation,
+    clock: &'a dyn cu_core::clock::Clock,
+) -> DragPathsControl<'a> {
+    DragPathsControl {
+        cancel,
+        clock,
+        deadline: None,
+    }
+}
+
+fn in17_clear_sample() -> CursorSample {
+    CursorSample {
+        point: IN17_CLEAR,
+        buttons: 0,
+    }
+}
+
+fn in17_samples(values: Vec<Option<CursorSample>>) -> impl FnMut() -> Option<CursorSample> {
+    let mut queue = std::collections::VecDeque::from(values);
+    move || queue.pop_front().flatten()
+}
+
+fn in17_clock(start_ms: u64, end_ms: u64) -> MockClock {
+    let mut clock = MockClock::new();
+    let mut queue = std::collections::VecDeque::from([
+        Duration::from_millis(start_ms),
+        Duration::from_millis(end_ms),
+    ]);
+    clock
+        .expect_now()
+        .times(2)
+        .returning(move || queue.pop_front().unwrap_or(Duration::MAX));
+    clock
+}
+
+fn in17_burst(has_context: bool) -> MockBurst {
+    let mut burst = MockBurst::new();
+    burst
+        .expect_has_context()
+        .with(eq(cu_core::input::drag_paths::BurstCheckRequest {
+            pid: IN17_PID,
+            window_id: Some(IN17_WINDOW_ID),
+            screenshot_id: None,
+        }))
+        .times(1)
+        .return_const(has_context);
+    burst
+}
+
+fn in17_preflight(host: &mut MockDragPathsHost) {
+    host.expect_anchor_check()
+        .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)), eq(None::<String>))
+        .times(1)
+        .return_const(cu_core::input::drag_paths::AnchorCheck::Fresh {
+            age: Duration::from_millis(100),
+            window_present: true,
+        });
+    host.expect_has_pending_editor_write()
+        .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)))
+        .times(1)
+        .return_const(false);
+    host.expect_window_frame()
+        .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)))
+        .times(1)
+        .return_const(Some(IN17_WINDOW));
+}
+
+#[test]
+fn in17_drag_paths_cursor_guard() {
+    // Arrange: pinned constants, env provenance and validation boundaries.
+    assert_eq!(ANCHOR_FRESHNESS, Duration::from_secs(2));
+    assert_eq!(CURSOR_RESAMPLE_DELAY, Duration::from_millis(100));
+    assert_eq!(CURSOR_ABORT_ENV, "ANTON_CU_DRAG_PATHS_CURSOR_ABORT");
+    assert_eq!(
+        CURSOR_ABORT_PROVENANCE_ENV,
+        "KIMI_CU_DRAG_PATHS_CURSOR_ABORT"
+    );
+    assert!(cursor_guard_enabled(None, None));
+    assert!(cursor_guard_enabled(None, Some("1")));
+    assert!(!cursor_guard_enabled(None, Some("0")));
+    assert!(!cursor_guard_enabled(Some(false), None));
+    assert!(cursor_guard_enabled(Some(true), Some("0")));
+    assert!(anchor_is_fresh(Duration::from_millis(1999)));
+    assert!(anchor_is_fresh(Duration::from_millis(2000)));
+    assert!(!anchor_is_fresh(Duration::from_millis(2001)));
+    assert_eq!(
+        validate_paths(&[]),
+        Err("paths must contain 1...500 items".to_owned())
+    );
+    assert_eq!(validate_paths(&vec![in17_path(0.0); 500]), Ok(()));
+    assert_eq!(
+        validate_paths(&vec![in17_path(0.0); 501]),
+        Err("paths must contain 1...500 items".to_owned())
+    );
+    let one_point = In17Path {
+        points: vec![[1.0, 2.0]],
+        ..in17_path(0.0)
+    };
+    assert_eq!(
+        validate_paths(&[one_point]),
+        Err("paths[0]: points must contain 2...1024 points".to_owned())
+    );
+    let infinite = In17Path {
+        points: vec![[f64::NAN, 1.0], [2.0, 3.0]],
+        ..in17_path(0.0)
+    };
+    assert_eq!(
+        validate_paths(&[in17_path(0.0), infinite]),
+        Err("paths[1]: every point must be a finite [x, y] pair".to_owned())
+    );
+    let bad_hold = In17Path {
+        hold_ms: Some(1001),
+        ..in17_path(0.0)
+    };
+    assert_eq!(
+        validate_paths(&[in17_path(0.0), bad_hold]),
+        Err("paths[1]: hold_ms must be in 0...1000".to_owned())
+    );
+    let bad_step = In17Path {
+        step_ms: Some(101),
+        ..in17_path(0.0)
+    };
+    assert_eq!(
+        validate_paths(&[bad_step]),
+        Err("paths[0]: step_ms must be in 0...100".to_owned())
+    );
+    let bad_steps = In17Path {
+        steps: Some(0),
+        ..in17_path(0.0)
+    };
+    assert_eq!(
+        validate_paths(&[bad_steps]),
+        Err("paths[0]: steps must be in 1...500".to_owned())
+    );
+    let bounded = In17Path {
+        hold_ms: Some(1000),
+        points: vec![[1.0, 2.0], [3.0, 4.0]],
+        step_ms: Some(100),
+        steps: Some(500),
+    };
+    assert_eq!(validate_paths(&[bounded]), Ok(()));
+    assert!(point_in_window(
+        In17Point { x: 100.0, y: 200.0 },
+        &IN17_WINDOW
+    ));
+    assert!(!point_in_window(
+        In17Point { x: 500.0, y: 200.0 },
+        &IN17_WINDOW
+    ));
+
+    // Arrange: guard on by default; clear samples proceed with activation and
+    // the delivered/total/ms result fold.
+    let cancel_ok = Cancellation::new();
+    let clock_ok = in17_clock(1000, 1042);
+    let mut ok_host = MockDragPathsHost::new();
+    ok_host
+        .expect_env_value()
+        .with(eq(CURSOR_ABORT_ENV))
+        .times(1)
+        .return_const(None);
+    ok_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    in17_preflight(&mut ok_host);
+    ok_host
+        .expect_cursor_sample()
+        .times(3)
+        .return_const(Some(in17_clear_sample()));
+    ok_host
+        .expect_sleep()
+        .with(eq(CURSOR_RESAMPLE_DELAY))
+        .times(1)
+        .return_const(());
+    ok_host
+        .expect_begin_activation()
+        .with(eq(IN17_PID))
+        .times(1)
+        .return_const(true);
+    ok_host
+        .expect_deliver_stroke()
+        .with(eq(IN17_PID), eq(in17_path(100.0)))
+        .times(1)
+        .return_const(Ok(()));
+    ok_host
+        .expect_deliver_stroke()
+        .with(eq(IN17_PID), eq(in17_path(200.0)))
+        .times(1)
+        .return_const(Ok(()));
+    ok_host
+        .expect_end_activation()
+        .with(eq(IN17_PID), eq(true))
+        .times(1)
+        .return_const(());
+    let burst_ok = in17_burst(false);
+
+    // Act
+    let delivered = drag_paths(
+        &in17_request(None),
+        &ok_host,
+        &burst_ok,
+        &in17_control(&cancel_ok, &clock_ok),
+    );
+
+    // Assert: top-level ok and delivered/total/ms/cursor_in_window.
+    assert!(delivered.ok);
+    assert_eq!(delivered.error, None);
+    assert_eq!(delivered.results, Some(vec![true, true]));
+    assert_eq!(delivered.delivered, Some(2));
+    assert_eq!(delivered.total, Some(2));
+    assert_eq!(delivered.ms, Some(42));
+    assert_eq!(delivered.cursor_in_window, Some(false));
+
+    // Arrange: a real button down inside the window refuses immediately with
+    // no dwell and nothing posted.
+    let cancel_button = Cancellation::new();
+    let clock_button = in17_clock(2000, 2005);
+    let mut button_host = MockDragPathsHost::new();
+    button_host.expect_env_value().times(0);
+    button_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    in17_preflight(&mut button_host);
+    button_host
+        .expect_cursor_sample()
+        .times(1)
+        .return_const(Some(CursorSample {
+            point: IN17_INSIDE,
+            buttons: 1,
+        }));
+    button_host.expect_sleep().times(0);
+    button_host.expect_begin_activation().times(0);
+    button_host.expect_deliver_stroke().times(0);
+    let burst_button = in17_burst(false);
+
+    // Act
+    let refused_button = drag_paths(
+        &in17_request(Some(true)),
+        &button_host,
+        &burst_button,
+        &in17_control(&cancel_button, &clock_button),
+    );
+
+    // Assert
+    assert!(!refused_button.ok);
+    assert_eq!(
+        refused_button.error.as_deref(),
+        Some(format!("{ERROR_BUTTON_IN_WINDOW}{SUFFIX_REFUSING}").as_str())
+    );
+    assert_eq!(refused_button.results, Some(vec![false, false]));
+    assert_eq!(refused_button.delivered, Some(0));
+    assert_eq!(refused_button.total, Some(2));
+    assert_eq!(refused_button.ms, Some(5));
+    assert_eq!(refused_button.cursor_in_window, Some(true));
+
+    // Arrange: cursor intrusion during the 0.1 s dwell refuses the batch.
+    let cancel_dwell = Cancellation::new();
+    let clock_dwell = in17_clock(3000, 3100);
+    let mut dwell_host = MockDragPathsHost::new();
+    dwell_host.expect_env_value().times(0);
+    dwell_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    in17_preflight(&mut dwell_host);
+    dwell_host
+        .expect_cursor_sample()
+        .times(2)
+        .returning(in17_samples(vec![
+            Some(in17_clear_sample()),
+            Some(CursorSample {
+                point: IN17_INSIDE,
+                buttons: 0,
+            }),
+        ]));
+    dwell_host
+        .expect_sleep()
+        .with(eq(CURSOR_RESAMPLE_DELAY))
+        .times(1)
+        .return_const(());
+    dwell_host.expect_begin_activation().times(0);
+    dwell_host.expect_deliver_stroke().times(0);
+    let burst_dwell = in17_burst(false);
+
+    // Act
+    let refused_dwell = drag_paths(
+        &in17_request(Some(true)),
+        &dwell_host,
+        &burst_dwell,
+        &in17_control(&cancel_dwell, &clock_dwell),
+    );
+
+    // Assert
+    assert!(!refused_dwell.ok);
+    assert_eq!(
+        refused_dwell.error.as_deref(),
+        Some(format!("{ERROR_CURSOR_INTRUSION}{SUFFIX_REFUSING}").as_str())
+    );
+    assert_eq!(refused_dwell.delivered, Some(0));
+    assert_eq!(refused_dwell.cursor_in_window, Some(true));
+
+    // Arrange: abort_if_cursor_in_window=false disables the guard per call.
+    let cancel_off = Cancellation::new();
+    let clock_off = in17_clock(4000, 4001);
+    let mut off_host = MockDragPathsHost::new();
+    off_host.expect_env_value().times(0);
+    off_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    in17_preflight(&mut off_host);
+    off_host.expect_cursor_sample().times(0);
+    off_host.expect_sleep().times(0);
+    off_host
+        .expect_begin_activation()
+        .with(eq(IN17_PID))
+        .times(1)
+        .return_const(true);
+    off_host
+        .expect_deliver_stroke()
+        .with(eq(IN17_PID), eq(in17_path(100.0)))
+        .times(1)
+        .return_const(Ok(()));
+    off_host
+        .expect_deliver_stroke()
+        .with(eq(IN17_PID), eq(in17_path(200.0)))
+        .times(1)
+        .return_const(Ok(()));
+    off_host
+        .expect_end_activation()
+        .with(eq(IN17_PID), eq(true))
+        .times(1)
+        .return_const(());
+    let burst_off = in17_burst(false);
+
+    // Act
+    let off = drag_paths(
+        &in17_request(Some(false)),
+        &off_host,
+        &burst_off,
+        &in17_control(&cancel_off, &clock_off),
+    );
+
+    // Assert
+    assert!(off.ok);
+    assert_eq!(off.cursor_in_window, None);
+
+    // Arrange: ANTON_CU_DRAG_PATHS_CURSOR_ABORT=0 disables the default guard.
+    let cancel_env = Cancellation::new();
+    let clock_env = in17_clock(5000, 5001);
+    let mut env_host = MockDragPathsHost::new();
+    env_host
+        .expect_env_value()
+        .with(eq(CURSOR_ABORT_ENV))
+        .times(1)
+        .return_const(Some("0".to_owned()));
+    env_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    in17_preflight(&mut env_host);
+    env_host.expect_cursor_sample().times(0);
+    env_host.expect_sleep().times(0);
+    env_host
+        .expect_begin_activation()
+        .times(1)
+        .return_const(true);
+    env_host
+        .expect_deliver_stroke()
+        .times(2)
+        .return_const(Ok(()));
+    env_host.expect_end_activation().times(1).return_const(());
+    let burst_env = in17_burst(false);
+
+    // Act
+    let env_off = drag_paths(
+        &in17_request(None),
+        &env_host,
+        &burst_env,
+        &in17_control(&cancel_env, &clock_env),
+    );
+
+    // Assert
+    assert!(env_off.ok);
+    assert_eq!(env_off.cursor_in_window, None);
+
+    // Arrange: mid-batch abort stops the remaining strokes and does not roll
+    // back the delivered stroke.
+    let cancel_mid = Cancellation::new();
+    let clock_mid = in17_clock(6000, 6020);
+    let mut mid_host = MockDragPathsHost::new();
+    mid_host
+        .expect_env_value()
+        .with(eq(CURSOR_ABORT_ENV))
+        .times(1)
+        .return_const(None);
+    mid_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    mid_host.expect_anchor_check().times(1).return_const(
+        cu_core::input::drag_paths::AnchorCheck::Fresh {
+            age: Duration::ZERO,
+            window_present: true,
+        },
+    );
+    mid_host
+        .expect_has_pending_editor_write()
+        .times(1)
+        .return_const(false);
+    mid_host
+        .expect_window_frame()
+        .times(1)
+        .return_const(Some(IN17_WINDOW));
+    mid_host
+        .expect_cursor_sample()
+        .times(3)
+        .returning(in17_samples(vec![
+            Some(in17_clear_sample()),
+            Some(in17_clear_sample()),
+            Some(CursorSample {
+                point: IN17_INSIDE,
+                buttons: 0,
+            }),
+        ]));
+    mid_host
+        .expect_sleep()
+        .with(eq(CURSOR_RESAMPLE_DELAY))
+        .times(1)
+        .return_const(());
+    mid_host
+        .expect_begin_activation()
+        .times(1)
+        .return_const(true);
+    mid_host
+        .expect_deliver_stroke()
+        .with(eq(IN17_PID), eq(in17_path(100.0)))
+        .times(1)
+        .return_const(Ok(()));
+    mid_host
+        .expect_deliver_stroke()
+        .with(eq(IN17_PID), eq(in17_path(200.0)))
+        .times(0);
+    mid_host
+        .expect_end_activation()
+        .with(eq(IN17_PID), eq(true))
+        .times(1)
+        .return_const(());
+    let burst_mid = in17_burst(false);
+    let mut mid_request = in17_request(None);
+    mid_request.paths = vec![in17_path(100.0), in17_path(200.0), in17_path(300.0)];
+
+    // Act
+    let aborted = drag_paths(
+        &mid_request,
+        &mid_host,
+        &burst_mid,
+        &in17_control(&cancel_mid, &clock_mid),
+    );
+
+    // Assert: the delivered stroke stays true; the remaining two are false.
+    assert!(!aborted.ok);
+    assert_eq!(aborted.results, Some(vec![true, false, false]));
+    assert_eq!(aborted.delivered, Some(1));
+    assert_eq!(aborted.total, Some(3));
+    assert_eq!(aborted.ms, Some(20));
+    assert_eq!(aborted.cursor_in_window, Some(true));
+    assert_eq!(
+        aborted.error.as_deref(),
+        Some(format!("{ERROR_CURSOR_INTRUSION}{MID_BATCH_PREFIX}1{MID_BATCH_SUFFIX}").as_str())
+    );
+
+    // Arrange: stale anchor beyond 2.0 s clears the anchor and refuses.
+    let cancel_stale = Cancellation::new();
+    let clock_stale = in05_clock();
+    let mut stale_host = MockDragPathsHost::new();
+    stale_host.expect_env_value().times(0);
+    stale_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    stale_host
+        .expect_anchor_check()
+        .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)), eq(None::<String>))
+        .times(1)
+        .return_const(cu_core::input::drag_paths::AnchorCheck::Fresh {
+            age: Duration::from_millis(2001),
+            window_present: true,
+        });
+    stale_host
+        .expect_clear_anchor()
+        .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)))
+        .times(1)
+        .return_const(());
+    stale_host.expect_has_pending_editor_write().times(0);
+    let burst_stale = in17_burst(false);
+
+    // Act
+    let stale = drag_paths(
+        &in17_request(None),
+        &stale_host,
+        &burst_stale,
+        &in17_control(&cancel_stale, &clock_stale),
+    );
+
+    // Assert
+    assert!(!stale.ok);
+    assert_eq!(
+        stale.error.as_deref(),
+        Some("window_id 9 moved or resized since its screenshot — call get_app_state again")
+    );
+    assert_eq!(stale.results, Some(vec![false, false]));
+    assert_eq!(stale.ms, Some(0));
+
+    // Arrange: pending editor write refusal carries the exact 342-byte text.
+    let cancel_pending = Cancellation::new();
+    let clock_pending = in05_clock();
+    let mut pending_host = MockDragPathsHost::new();
+    pending_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    pending_host.expect_anchor_check().times(1).return_const(
+        cu_core::input::drag_paths::AnchorCheck::Fresh {
+            age: Duration::ZERO,
+            window_present: true,
+        },
+    );
+    pending_host
+        .expect_has_pending_editor_write()
+        .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)))
+        .times(1)
+        .return_const(true);
+    pending_host.expect_window_frame().times(0);
+    let burst_pending = in17_burst(false);
+
+    // Act
+    let pending = drag_paths(
+        &in17_request(None),
+        &pending_host,
+        &burst_pending,
+        &in17_control(&cancel_pending, &clock_pending),
+    );
+
+    // Assert
+    assert_eq!(PENDING_WRITE_WITHHELD.len(), 342);
+    assert!(!pending.ok);
+    assert_eq!(pending.error.as_deref(), Some(PENDING_WRITE_WITHHELD));
+    assert_eq!(pending.results, Some(vec![false, false]));
+    assert_eq!(pending.delivered, Some(0));
+
+    // Arrange: no burst context and permission missing refuses; burst context
+    // permits the same call.
+    let cancel_perm = Cancellation::new();
+    let clock_perm = in05_clock();
+    let mut perm_host = MockDragPathsHost::new();
+    perm_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(false);
+    perm_host.expect_anchor_check().times(0);
+    let burst_perm = in17_burst(false);
+
+    // Act
+    let denied = drag_paths(
+        &in17_request(None),
+        &perm_host,
+        &burst_perm,
+        &in17_control(&cancel_perm, &clock_perm),
+    );
+
+    // Assert
+    assert!(!denied.ok);
+    assert_eq!(denied.error.as_deref(), Some(ERROR_PERMISSION_DENIED));
+    assert_eq!(denied.ms, Some(0));
+
+    // Arrange: cancelled request posts nothing.
+    let cancel_flag = Cancellation::new();
+    cancel_flag.cancel();
+    let clock_cancelled = in05_clock();
+    let cancelled_host = MockDragPathsHost::new();
+    let burst_cancelled = MockBurst::new();
+
+    // Act
+    let cancelled = drag_paths(
+        &in17_request(None),
+        &cancelled_host,
+        &burst_cancelled,
+        &in17_control(&cancel_flag, &clock_cancelled),
+    );
+
+    // Assert
+    assert!(!cancelled.ok);
+    assert_eq!(cancelled.error.as_deref(), Some(ERROR_CANCELLED));
+    assert_eq!(cancelled.results, Some(vec![false, false]));
+
+    // Arrange: an expired deadline reports deadline_exceeded.
+    let cancel_deadline = Cancellation::new();
+    let mut clock_deadline = MockClock::new();
+    clock_deadline
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_secs(10));
+    let deadline_host = MockDragPathsHost::new();
+    let burst_deadline = MockBurst::new();
+    let deadline_control = DragPathsControl {
+        cancel: &cancel_deadline,
+        clock: &clock_deadline,
+        deadline: Some(Duration::from_secs(10)),
+    };
+
+    // Act
+    let expired = drag_paths(
+        &in17_request(None),
+        &deadline_host,
+        &burst_deadline,
+        &deadline_control,
+    );
+
+    // Assert
+    assert!(!expired.ok);
+    assert_eq!(expired.error.as_deref(), Some(ERROR_DEADLINE_EXCEEDED));
+
+    // Arrange: a failed stroke is false and partial delivery reports the count.
+    let cancel_partial = Cancellation::new();
+    let clock_partial = in17_clock(7000, 7010);
+    let mut partial_host = MockDragPathsHost::new();
+    partial_host
+        .expect_env_value()
+        .with(eq(CURSOR_ABORT_ENV))
+        .times(1)
+        .return_const(None);
+    partial_host
+        .expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    in17_preflight(&mut partial_host);
+    partial_host
+        .expect_cursor_sample()
+        .times(3)
+        .return_const(Some(in17_clear_sample()));
+    partial_host.expect_sleep().times(1).return_const(());
+    partial_host
+        .expect_begin_activation()
+        .times(1)
+        .return_const(true);
+    partial_host
+        .expect_deliver_stroke()
+        .with(eq(IN17_PID), eq(in17_path(100.0)))
+        .times(1)
+        .return_const(Ok(()));
+    partial_host
+        .expect_deliver_stroke()
+        .with(eq(IN17_PID), eq(in17_path(200.0)))
+        .times(1)
+        .return_const(Err(PlatformError::Unavailable));
+    partial_host
+        .expect_end_activation()
+        .with(eq(IN17_PID), eq(true))
+        .times(1)
+        .return_const(());
+    let burst_partial = in17_burst(false);
+
+    // Act
+    let partial = drag_paths(
+        &in17_request(None),
+        &partial_host,
+        &burst_partial,
+        &in17_control(&cancel_partial, &clock_partial),
+    );
+
+    // Assert
+    assert!(!partial.ok);
+    assert_eq!(partial.results, Some(vec![true, false]));
+    assert_eq!(partial.delivered, Some(1));
+    assert_eq!(partial.total, Some(2));
+    assert_eq!(
+        partial.error.as_deref(),
+        Some(format!("1/2{SUFFIX_REOBSERVE}").as_str())
+    );
+    assert!(
+        !NoBurstContext.has_context(&cu_core::input::drag_paths::BurstCheckRequest {
+            pid: IN17_PID,
+            window_id: None,
+            screenshot_id: None,
+        })
+    );
+}

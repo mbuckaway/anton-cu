@@ -180,3 +180,74 @@ fn res05_get_app_state_shape() -> Result<(), Box<dyn std::error::Error>> {
     );
     Ok(())
 }
+
+#[test]
+fn res06_drag_paths_envelope() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the RD-13/D-20 target envelope adds a top-level ok and carries
+    // every recovered field; error is null on success and results are true.
+    let success = cu_core::tools::drag_paths::Result::success(vec![true, true], 42, Some(false));
+
+    // Act
+    let success_value = serde_json::to_value(&success)?;
+
+    // Assert
+    assert_eq!(
+        success_value,
+        json!({
+            "ok": true,
+            "error": null,
+            "results": [true, true],
+            "delivered": 2,
+            "total": 2,
+            "ms": 42,
+            "cursor_in_window": false,
+        })
+    );
+    assert_eq!(success_value["ok"], json!(true));
+
+    // Arrange: cursor_in_window is optional and omitted when absent.
+    let without_cursor = cu_core::tools::drag_paths::Result::success(vec![true], 0, None);
+
+    // Act
+    let without_cursor_value = serde_json::to_value(&without_cursor)?;
+
+    // Assert
+    assert_eq!(
+        without_cursor_value,
+        json!({
+            "ok": true,
+            "error": null,
+            "results": [true],
+            "delivered": 1,
+            "total": 1,
+            "ms": 0,
+        })
+    );
+
+    // Arrange: a failure carries error, results replicated false, delivered 0.
+    let failure = cu_core::tools::drag_paths::Result::failure(
+        "paths[0]: hold_ms must be in 0...1000",
+        2,
+        7,
+        Some(true),
+    );
+
+    // Act
+    let failure_value = serde_json::to_value(&failure)?;
+
+    // Assert
+    assert_eq!(
+        failure_value,
+        json!({
+            "ok": false,
+            "error": "paths[0]: hold_ms must be in 0...1000",
+            "results": [false, false],
+            "delivered": 0,
+            "total": 2,
+            "ms": 7,
+            "cursor_in_window": true,
+        })
+    );
+    assert_eq!(failure_value["ok"], json!(false));
+    Ok(())
+}

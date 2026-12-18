@@ -5,6 +5,7 @@
 pub mod activate_window;
 pub mod click;
 pub mod drag;
+pub mod drag_paths;
 pub mod get_app_state;
 pub mod get_window;
 pub mod get_window_state;
@@ -25,6 +26,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use cu_core::clock::Clock;
 use cu_core::input::context_menu::ContextMenuRecovery;
 use cu_core::input::drag::DragHost;
+use cu_core::input::drag_paths::DragPathsHost;
 use cu_core::input::paste::PasteHost;
 use cu_core::input::press_key::PressKeyHost;
 use cu_core::input::scroll::ScrollHost;
@@ -111,6 +113,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
         None
     }
 
+    /// Return the `drag_paths` platform host, when wired.
+    fn drag_paths_host(&self) -> Option<&dyn DragPathsHost> {
+        None
+    }
+
     /// Return the context-menu recovery seam, when wired.
     fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
         None
@@ -179,6 +186,12 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         static HOST: OnceLock<cu_macos::input::drag_deliver::MacDragHost> = OnceLock::new();
         Some(HOST.get_or_init(cu_macos::input::drag_deliver::MacDragHost::system))
     }
+
+    fn drag_paths_host(&self) -> Option<&dyn DragPathsHost> {
+        static HOST: OnceLock<cu_macos::input::drag_paths_deliver::MacDragPathsHost> =
+            OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::drag_paths_deliver::MacDragPathsHost::system))
+    }
 }
 
 #[cfg(test)]
@@ -235,6 +248,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     }
 
     fn drag_host(&self) -> Option<&dyn DragHost> {
+        Some(self)
+    }
+
+    fn drag_paths_host(&self) -> Option<&dyn DragPathsHost> {
         Some(self)
     }
 
@@ -427,7 +444,8 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        ToolTag::DragPaths | ToolTag::DebugTap => None,
+        ToolTag::DragPaths => Some(drag_paths::handle(platform, arguments)),
+        ToolTag::DebugTap => None,
     }
 }
 
