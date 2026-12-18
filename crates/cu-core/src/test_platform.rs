@@ -12,6 +12,10 @@ use crate::clock::Clock;
 use crate::input::press_key::{
     KeyDispatch, OpenPanelBaseline, PressKeyHost, SelectAllOutcome, TextTarget,
 };
+use crate::input::scroll::{
+    ERROR_NEEDS_TARGET, ElementHandle, FocusLease, ParkHandle, Point, ScrollHost, WindowInfo,
+    decode_worker_body, has_scroll_target, worker_error,
+};
 use crate::input::type_text::{
     AxRedelivery, AxRedeliveryRequest, FieldSnapshot, SubmitOutcome, TextRange, TypeTextHost,
     TypeTextTarget, UsedBackend, WriteInput, WriteOutcome,
@@ -247,6 +251,66 @@ impl PressKeyHost for TestPlatform {
 
     fn raise_app(&self, _pid: i32) -> Result<(), PlatformError> {
         Ok(())
+    }
+}
+
+impl ScrollHost for TestPlatform {
+    fn resolve_window(&self, pid: i32) -> Option<WindowInfo> {
+        Some(WindowInfo { window_id: 7, pid })
+    }
+
+    fn window_visible_fraction(&self, _window_id: u32) -> f64 {
+        1.0
+    }
+
+    fn park_window(&self, _pid: i32, _window_id: u32, _window: &WindowInfo) -> Option<ParkHandle> {
+        None
+    }
+
+    fn debug_log(&self, _message: &str) {}
+
+    fn cached_element(&self, _pid: i32, _index: i64) -> Option<ElementHandle> {
+        None
+    }
+
+    fn resolve_screenshot_coordinate(
+        &self,
+        _pid: i32,
+        _x: f64,
+        _y: f64,
+        _window_id: Option<u32>,
+    ) -> Option<Point> {
+        Some(Point { x: 1.0, y: 2.0 })
+    }
+
+    fn text_element_at_point(&self, _pid: i32, _point: Point) -> Option<ElementHandle> {
+        None
+    }
+
+    fn focus_element(&self, _element: ElementHandle) {}
+
+    fn acquire_window_focus_without_raise(&self, _pid: i32, _window_id: u32) -> Option<FocusLease> {
+        None
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+
+    fn release_focus_lease(&self, _lease: FocusLease) {}
+
+    fn unpark_window(&self, _park: ParkHandle, _input_pid: i32) {}
+
+    fn scroll_worker(
+        &self,
+        _pid: i32,
+        body: &str,
+    ) -> Result<crate::result::OkResult, PlatformError> {
+        let Some(args) = decode_worker_body(body) else {
+            return Err(PlatformError::Unavailable);
+        };
+        if !has_scroll_target(args.index, args.x, args.y) {
+            return Ok(worker_error(ERROR_NEEDS_TARGET));
+        }
+        Ok(crate::input::verify::unverifiable())
     }
 }
 

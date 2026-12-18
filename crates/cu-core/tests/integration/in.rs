@@ -680,3 +680,429 @@ fn in06_key_tokenisation_and_routing() {
     assert!(!cancelled.ok);
     assert_eq!(cancelled.error.as_deref(), Some("cancelled"));
 }
+
+mod scroll_spy {
+    use std::time::Duration;
+
+    use cu_core::input::scroll::{
+        ElementHandle, FocusLease, ParkHandle, Point, ScrollHost, WindowInfo,
+    };
+    use cu_core::platform::PlatformError;
+    use cu_core::result::OkResult;
+
+    mockall::mock! {
+        pub Host {}
+        impl ScrollHost for Host {
+            fn resolve_window(&self, pid: i32) -> Option<WindowInfo>;
+            fn window_visible_fraction(&self, window_id: u32) -> f64;
+            fn park_window(
+                &self,
+                pid: i32,
+                window_id: u32,
+                window: &WindowInfo,
+            ) -> Option<ParkHandle>;
+            fn debug_log(&self, message: &str);
+            fn cached_element(&self, pid: i32, index: i64) -> Option<ElementHandle>;
+            fn resolve_screenshot_coordinate(
+                &self,
+                pid: i32,
+                x: f64,
+                y: f64,
+                window_id: Option<u32>,
+            ) -> Option<Point>;
+            fn text_element_at_point(&self, pid: i32, point: Point) -> Option<ElementHandle>;
+            fn focus_element(&self, element: ElementHandle);
+            fn acquire_window_focus_without_raise(
+                &self,
+                pid: i32,
+                window_id: u32,
+            ) -> Option<FocusLease>;
+            fn sleep(&self, duration: Duration);
+            fn release_focus_lease(&self, lease: FocusLease);
+            fn unpark_window(&self, park: ParkHandle, input_pid: i32);
+            fn scroll_worker(&self, pid: i32, body: &str) -> Result<OkResult, PlatformError>;
+        }
+    }
+}
+
+use scroll_spy::MockHost as MockScrollHost;
+
+const IN08_WINDOW_ID: u32 = 9;
+const IN08_INDEX: i64 = 5;
+const IN08_PARK: cu_core::input::scroll::ParkHandle = cu_core::input::scroll::ParkHandle(1);
+const IN08_LEASE: cu_core::input::scroll::FocusLease = cu_core::input::scroll::FocusLease(2);
+const IN08_ELEMENT: cu_core::input::scroll::ElementHandle =
+    cu_core::input::scroll::ElementHandle(3);
+const IN08_BODY: &str = "{\"pid\":4242,\"index\":5}";
+
+fn in08_window() -> cu_core::input::scroll::WindowInfo {
+    cu_core::input::scroll::WindowInfo {
+        window_id: IN08_WINDOW_ID,
+        pid: TARGET_PID,
+    }
+}
+
+fn in08_request(
+    index: Option<i64>,
+    x: Option<f64>,
+    y: Option<f64>,
+) -> cu_core::input::scroll::ScrollRequest {
+    cu_core::input::scroll::ScrollRequest {
+        pid: TARGET_PID,
+        index,
+        x,
+        y,
+        window_id: Some(IN08_WINDOW_ID),
+        body: IN08_BODY.to_owned(),
+    }
+}
+
+fn in08_control<'a>(
+    cancel: &'a Cancellation,
+    clock: &'a dyn cu_core::clock::Clock,
+) -> cu_core::input::scroll::ScrollControl<'a> {
+    cu_core::input::scroll::ScrollControl {
+        cancel,
+        clock,
+        deadline: None,
+    }
+}
+
+#[test]
+fn in08_scroll_park_and_thresholds() {
+    use cu_core::input::scroll::{
+        ERROR_NEEDS_TARGET, ERROR_NO_MOVEMENT, ERROR_NO_WINDOW_ROUTED_TARGET, Point, ScrollRequest,
+        VISIBLE_FRACTION_THRESHOLD,
+    };
+    use mockall::Sequence;
+
+    // Arrange: pinned constants and byte-exact worker errors.
+    assert_eq!(VISIBLE_FRACTION_THRESHOLD, 0.002);
+    assert_eq!(
+        cu_core::input::scroll::PARK_SETTLE_DELAY,
+        Duration::from_millis(800)
+    );
+    assert_eq!(ERROR_NEEDS_TARGET, "scroll needs {index} or {x,y}");
+    assert_eq!(ERROR_NO_MOVEMENT, "no scroll movement / already at end");
+    assert_eq!(
+        ERROR_NO_WINDOW_ROUTED_TARGET,
+        "no window-routed native scroll target"
+    );
+
+    // Arrange: the park path focuses the cached indexed element, acquires a
+    // no-raise lease, sleeps 0.8 s, scrolls with the original body, releases
+    // the lease and unparks.
+    let cancel = Cancellation::new();
+    let clock = in05_clock();
+    let expected = unverifiable();
+    let mut sequence = Sequence::new();
+    let mut host = MockScrollHost::new();
+    host.expect_resolve_window()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(Some(in08_window()));
+    host.expect_window_visible_fraction()
+        .with(eq(IN08_WINDOW_ID))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(0.001);
+    host.expect_park_window()
+        .with(eq(TARGET_PID), eq(IN08_WINDOW_ID), eq(in08_window()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(Some(IN08_PARK));
+    host.expect_debug_log()
+        .with(eq("scroll park dbg: parked win=9"))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(());
+    host.expect_cached_element()
+        .with(eq(TARGET_PID), eq(IN08_INDEX))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(Some(IN08_ELEMENT));
+    host.expect_focus_element()
+        .with(eq(IN08_ELEMENT))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(());
+    host.expect_acquire_window_focus_without_raise()
+        .with(eq(TARGET_PID), eq(IN08_WINDOW_ID))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(Some(IN08_LEASE));
+    host.expect_sleep()
+        .with(eq(Duration::from_millis(800)))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(());
+    host.expect_scroll_worker()
+        .with(eq(TARGET_PID), eq(IN08_BODY))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(Ok(expected.clone()));
+    host.expect_release_focus_lease()
+        .with(eq(IN08_LEASE))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(());
+    host.expect_unpark_window()
+        .with(eq(IN08_PARK), eq(TARGET_PID))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(());
+
+    // Act
+    let parked = cu_core::input::scroll::scroll(
+        &in08_request(Some(IN08_INDEX), None, None),
+        &host,
+        &in08_control(&cancel, &clock),
+    );
+
+    // Assert
+    assert_eq!(parked, expected);
+
+    // Arrange: without a cached element the screenshot point resolves and is
+    // hit-tested for a text element to focus.
+    let cancel_point = Cancellation::new();
+    let clock_point = in05_clock();
+    let point = Point { x: 12.0, y: 34.0 };
+    let mut point_host = MockScrollHost::new();
+    point_host
+        .expect_resolve_window()
+        .times(1)
+        .return_const(Some(in08_window()));
+    point_host
+        .expect_window_visible_fraction()
+        .times(1)
+        .return_const(0.001);
+    point_host
+        .expect_park_window()
+        .times(1)
+        .return_const(Some(IN08_PARK));
+    point_host.expect_debug_log().times(1).return_const(());
+    point_host.expect_cached_element().times(0);
+    point_host
+        .expect_resolve_screenshot_coordinate()
+        .with(eq(TARGET_PID), eq(12.0), eq(34.0), eq(Some(IN08_WINDOW_ID)))
+        .times(1)
+        .return_const(Some(point));
+    point_host
+        .expect_text_element_at_point()
+        .with(eq(TARGET_PID), eq(point))
+        .times(1)
+        .return_const(Some(IN08_ELEMENT));
+    point_host
+        .expect_focus_element()
+        .with(eq(IN08_ELEMENT))
+        .times(1)
+        .return_const(());
+    point_host
+        .expect_acquire_window_focus_without_raise()
+        .times(1)
+        .return_const(Some(IN08_LEASE));
+    point_host
+        .expect_sleep()
+        .with(eq(Duration::from_millis(800)))
+        .times(1)
+        .return_const(());
+    point_host
+        .expect_scroll_worker()
+        .times(1)
+        .return_const(Ok(unverifiable()));
+    point_host
+        .expect_release_focus_lease()
+        .times(1)
+        .return_const(());
+    point_host.expect_unpark_window().times(1).return_const(());
+
+    // Act
+    let point_result = cu_core::input::scroll::scroll(
+        &in08_request(None, Some(12.0), Some(34.0)),
+        &point_host,
+        &in08_control(&cancel_point, &clock_point),
+    );
+
+    // Assert
+    assert_eq!(point_result, unverifiable());
+
+    // Arrange: unpark runs on the worker error path after the lease release.
+    let cancel_error = Cancellation::new();
+    let clock_error = in05_clock();
+    let mut error_sequence = Sequence::new();
+    let mut error_host = MockScrollHost::new();
+    error_host
+        .expect_resolve_window()
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(Some(in08_window()));
+    error_host
+        .expect_window_visible_fraction()
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(0.001);
+    error_host
+        .expect_park_window()
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(Some(IN08_PARK));
+    error_host
+        .expect_debug_log()
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(());
+    error_host
+        .expect_cached_element()
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(Some(IN08_ELEMENT));
+    error_host
+        .expect_focus_element()
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(());
+    error_host
+        .expect_acquire_window_focus_without_raise()
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(Some(IN08_LEASE));
+    error_host
+        .expect_sleep()
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(());
+    error_host
+        .expect_scroll_worker()
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(Err(PlatformError::Unavailable));
+    error_host
+        .expect_release_focus_lease()
+        .with(eq(IN08_LEASE))
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(());
+    error_host
+        .expect_unpark_window()
+        .with(eq(IN08_PARK), eq(TARGET_PID))
+        .times(1)
+        .in_sequence(&mut error_sequence)
+        .return_const(());
+
+    // Act
+    let failed = cu_core::input::scroll::scroll(
+        &in08_request(Some(IN08_INDEX), None, None),
+        &error_host,
+        &in08_control(&cancel_error, &clock_error),
+    );
+
+    // Assert
+    assert!(!failed.ok);
+    assert_eq!(
+        failed.error.as_deref(),
+        Some("platform service unavailable")
+    );
+
+    // Arrange: the threshold is strict; 0.002 is not occluded, and a failed
+    // park on an occluded window logs occluded=true before the plain scroll.
+    let cancel_visible = Cancellation::new();
+    let clock_visible = in05_clock();
+    let mut visible_host = MockScrollHost::new();
+    visible_host
+        .expect_resolve_window()
+        .times(1)
+        .return_const(Some(in08_window()));
+    visible_host
+        .expect_window_visible_fraction()
+        .times(1)
+        .return_const(VISIBLE_FRACTION_THRESHOLD);
+    visible_host.expect_park_window().times(0);
+    visible_host
+        .expect_debug_log()
+        .with(eq("scroll park dbg: no park win=9 occluded=false"))
+        .times(1)
+        .return_const(());
+    visible_host
+        .expect_scroll_worker()
+        .times(1)
+        .return_const(Ok(unverifiable()));
+
+    // Act
+    let visible_result = cu_core::input::scroll::scroll(
+        &in08_request(Some(IN08_INDEX), None, None),
+        &visible_host,
+        &in08_control(&cancel_visible, &clock_visible),
+    );
+
+    // Assert
+    assert_eq!(visible_result, unverifiable());
+
+    // Arrange: an occluded window whose park returns no handle logs true.
+    let cancel_occluded = Cancellation::new();
+    let clock_occluded = in05_clock();
+    let mut occluded_host = MockScrollHost::new();
+    occluded_host
+        .expect_resolve_window()
+        .times(1)
+        .return_const(Some(in08_window()));
+    occluded_host
+        .expect_window_visible_fraction()
+        .times(1)
+        .return_const(0.001);
+    occluded_host
+        .expect_park_window()
+        .times(1)
+        .return_const(None);
+    occluded_host
+        .expect_debug_log()
+        .with(eq("scroll park dbg: no park win=9 occluded=true"))
+        .times(1)
+        .return_const(());
+    occluded_host
+        .expect_scroll_worker()
+        .times(1)
+        .return_const(Ok(unverifiable()));
+
+    // Act
+    let occluded_result = cu_core::input::scroll::scroll(
+        &in08_request(Some(IN08_INDEX), None, None),
+        &occluded_host,
+        &in08_control(&cancel_occluded, &clock_occluded),
+    );
+
+    // Assert
+    assert_eq!(occluded_result, unverifiable());
+
+    // Arrange: the pinned missing-target worker error is returned verbatim.
+    let cancel_missing = Cancellation::new();
+    let clock_missing = in05_clock();
+    let mut missing_host = MockScrollHost::new();
+    missing_host
+        .expect_resolve_window()
+        .times(1)
+        .return_const(None);
+    missing_host
+        .expect_scroll_worker()
+        .with(eq(TARGET_PID), eq("{\"pid\":4242}"))
+        .times(1)
+        .return_const(Ok(cu_core::input::scroll::worker_error(ERROR_NEEDS_TARGET)));
+
+    // Act
+    let missing = cu_core::input::scroll::scroll(
+        &ScrollRequest {
+            pid: TARGET_PID,
+            index: None,
+            x: None,
+            y: None,
+            window_id: None,
+            body: "{\"pid\":4242}".to_owned(),
+        },
+        &missing_host,
+        &in08_control(&cancel_missing, &clock_missing),
+    );
+
+    // Assert
+    assert!(!missing.ok);
+    assert_eq!(missing.error.as_deref(), Some(ERROR_NEEDS_TARGET));
+}

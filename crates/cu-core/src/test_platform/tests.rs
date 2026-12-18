@@ -284,3 +284,52 @@ fn test_test_platform_press_key_host_is_deterministic() {
     assert_eq!(deliver, Ok(()));
     assert_eq!(raise, Ok(()));
 }
+
+#[test]
+fn test_test_platform_scroll_host_is_deterministic() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let host: &dyn crate::input::scroll::ScrollHost = &platform;
+    let window = crate::input::scroll::WindowInfo {
+        window_id: 7,
+        pid: 42,
+    };
+    let point = crate::input::scroll::Point { x: 1.0, y: 2.0 };
+
+    // Act
+    let resolved = host.resolve_window(42);
+    let fraction = host.window_visible_fraction(7);
+    let park = host.park_window(42, 7, &window);
+    host.debug_log("scroll park dbg: parked win=7");
+    let cached = host.cached_element(42, 5);
+    let coordinate = host.resolve_screenshot_coordinate(42, 1.0, 2.0, Some(7));
+    let hit = host.text_element_at_point(42, point);
+    host.focus_element(crate::input::scroll::ElementHandle(1));
+    let lease = host.acquire_window_focus_without_raise(42, 7);
+    host.sleep(Duration::from_millis(800));
+    host.release_focus_lease(crate::input::scroll::FocusLease(1));
+    host.unpark_window(crate::input::scroll::ParkHandle(1), 42);
+    let missing_target = host.scroll_worker(42, "{}");
+    let invalid_body = host.scroll_worker(42, "not json");
+    let indexed = host.scroll_worker(42, "{\"index\":5}");
+
+    // Assert
+    assert_eq!(resolved, Some(window));
+    assert_eq!(fraction, 1.0);
+    assert_eq!(park, None);
+    assert_eq!(cached, None);
+    assert_eq!(coordinate, Some(point));
+    assert_eq!(hit, None);
+    assert_eq!(lease, None);
+    assert_eq!(
+        missing_target,
+        Ok(crate::input::scroll::worker_error(
+            crate::input::scroll::ERROR_NEEDS_TARGET
+        ))
+    );
+    assert_eq!(
+        invalid_body,
+        Err(crate::platform::PlatformError::Unavailable)
+    );
+    assert_eq!(indexed, Ok(crate::input::verify::unverifiable()));
+}

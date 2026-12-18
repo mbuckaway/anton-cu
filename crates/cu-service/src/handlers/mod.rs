@@ -11,6 +11,7 @@ pub mod launch_app;
 pub mod list_apps;
 pub mod list_windows;
 pub mod press_key;
+pub mod scroll;
 pub mod system_state;
 pub mod type_text;
 
@@ -18,6 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use cu_core::clock::Clock;
 use cu_core::input::press_key::PressKeyHost;
+use cu_core::input::scroll::ScrollHost;
 use cu_core::input::type_text::TypeTextHost;
 use cu_core::observation::snapshot::store::ObservedSnapshotStore;
 use cu_core::platform::{
@@ -67,6 +69,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn press_key_host(&self) -> Option<&dyn PressKeyHost> {
         None
     }
+
+    /// Return the `scroll` platform host, when wired.
+    fn scroll_host(&self) -> Option<&dyn ScrollHost> {
+        None
+    }
 }
 
 impl HandlerPlatform for cu_macos::apps::MacApps {
@@ -100,6 +107,11 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         static HOST: OnceLock<cu_macos::input::key_batch::MacPressKeyHost> = OnceLock::new();
         Some(HOST.get_or_init(cu_macos::input::key_batch::MacPressKeyHost::system))
     }
+
+    fn scroll_host(&self) -> Option<&dyn ScrollHost> {
+        static HOST: OnceLock<cu_macos::input::scroll::MacScrollHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::scroll::MacScrollHost::system))
+    }
 }
 
 #[cfg(test)]
@@ -132,6 +144,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     }
 
     fn press_key_host(&self) -> Option<&dyn PressKeyHost> {
+        Some(self)
+    }
+
+    fn scroll_host(&self) -> Option<&dyn ScrollHost> {
         Some(self)
     }
 }
@@ -300,6 +316,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
         ToolTag::Click => Some(click::handle(platform, arguments)),
         ToolTag::TypeText => Some(type_text::handle(platform, arguments)),
         ToolTag::PressKey => Some(press_key::handle(platform, arguments)),
+        ToolTag::Scroll => Some(scroll::handle(platform, arguments)),
         ToolTag::SubscribeSystemState => Some(system_state::handle(
             platform,
             arguments,
@@ -314,8 +331,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        ToolTag::Scroll
-        | ToolTag::SetValue
+        ToolTag::SetValue
         | ToolTag::PerformSecondaryAction
         | ToolTag::SelectText
         | ToolTag::Drag

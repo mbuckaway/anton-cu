@@ -18,6 +18,7 @@ pub mod click;
 pub mod pending_writes;
 pub mod preflight;
 pub mod press_key;
+pub mod scroll;
 pub mod type_text;
 pub mod verify;
 
