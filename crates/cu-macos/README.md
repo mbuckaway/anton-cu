@@ -33,13 +33,15 @@ handles.
   - `capture::mask` / `encode`: auth-dialog masking (both bundle ids) before crop and encode, and
     JPEG encoding through ImageIO with the `standard`/`high` caps and no upscale.
   - `capture::system`: live ScreenCaptureKit/CoreGraphics system queries.
-- `input`: the RE4 pid-scoped delivery modules — `post` (`CGEventPostToPid` only, never a global
-  post), `click_deliver`, `key_batch`, `paste_deliver`, `drag_deliver`, and the optional
-  signed-keyboard path with typed degradation on a missing symbol. No `CGEventPost`, IOHID symbol
-  or cursor warp exists in the crate.
-- `skylight`: the runtime-loaded SkyLight bundle (27 lazily resolved symbols) with the
-  `canReleaseTemporaryKeyFocus` / `isAvailable` availability gate (`0x100438948` / `0x100438964`)
-  and typed `missing_symbol` failure.
+- `input`: the RE4 pid-scoped delivery modules — `mod`, `post` (`CGEventPostToPid` only, never a
+  global post), `click_deliver`, `key_batch`, `paste_deliver`, `drag_deliver`,
+  `drag_paths_deliver`, `type_text`, `scroll`, `set_value`, `select_text`, `secondary_action`, and
+  `signed_keyboard` (the optional signed-keyboard path with typed degradation on a missing
+  symbol). No `CGEventPost`, IOHID symbol or cursor warp exists in the crate.
+- `skylight`: the runtime-loaded SkyLight bundle holding 9 named symbols of the 27-symbol contract
+  (11 names unresolved, per Gap 42; `SYMBOL_CONTRACT_SIZE=27`, `UNRESOLVED_SYMBOL_COUNT=11`) with
+  the `canReleaseTemporaryKeyFocus` / `isAvailable` availability gate (`0x100438948` /
+  `0x100438964`) and typed `missing_symbol` failure.
 - `ctxmenu`: the annotated-session listen-only context-menu tap.
 - `ffi`: the single platform FFI module (RS-7). It holds the real ScreenCaptureKit Objective-C
   runtime wrappers, ImageIO/CoreGraphics bindings and the CoreGraphics/SkyLight input bindings

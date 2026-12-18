@@ -506,12 +506,12 @@ recovery, burst context, `OkResult` (RT35A), and the minimal `activate_window::R
   `docs/CI-AND-RELEASE.md` records the fixed `tcc-integration` selector
   `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent rows; `in18` excluded) with no
   `ci.yml` edit or job (O-13), and the RE4 sheet/prompt corrections are applied.
-- **Verification (measured 2026-12-17 on the branch):** `cargo nextest list --locked
-  --message-format json` → 1817 tests total; 17 present `in::` rows in the epic's selector (23
-  owned, 6 fixture-gated absent); 3 `res::` tests present (`res01`, `res02`, `res06`);
-  `bash scripts/fixtures-verify.sh` → OK (37 fixtures); coverage from `target/coverage-summary.json`
-  92.09% lines (12033/13067) / 91.40% branches (1616/1768); `bash scripts/check-docs.sh` → 0;
-  `node scripts/gen-ui-registry.mjs --check` → 0.
+- **Verification (measured 2026-12-17 on the branch, HEAD after the review fix batch B):**
+  `cargo nextest run --locked` → **1871 passed, 0 skipped** in the default nextest profile; 17
+  present `in::` rows in the epic's selector (23 owned, 6 fixture-gated absent); 3 `res::` tests
+  present (`res01`, `res02`, `res06`); `bash scripts/fixtures-verify.sh` → OK (37 fixtures);
+  coverage from `target/coverage-summary.json` **92.78% lines (12876/13878) / 90.88% branches
+  (1685/1854)**; `bash scripts/check-docs.sh` → 0; `node scripts/gen-ui-registry.mjs --check` → 0.
 - **Honest limitation — 6 un-captured runtime fixtures:** `U-29` (`in04`), `U-30` (`in07`), `U-31`
   (`in10`), `U-32` (`in14`), `U-33` (`in16`) and `U-35` (`in19`) were not captured because this host
   has no live TCC grant and KimiCU's Computer-app access is off; the 6 selectors are absent and
@@ -521,3 +521,42 @@ recovery, burst context, `OkResult` (RT35A), and the minimal `activate_window::R
   (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`); the
   manifest now holds 37 fixtures. No Rust code or tests were changed by this docs/CI bookkeeping
   task.
+
+## Round — 2026-12-17 RE4 input plane review and fix batch B (HEAD `2270043`, `topic/re4-input-plane`)
+
+RE4 was reviewed with a three-specialist review swarm (code standards/ownership, security/safety,
+test/parity), followed by fix batch B on the branch. Fixed findings:
+
+- shared preflight and pending-writes wiring across the input tools;
+- handler clock via `platform.clock()` instead of reading the wall clock directly;
+- permissive seam defaults replaced with typed-ish refusals and `unmeasured` outcomes;
+- click channel validation plus full argument forwarding and paired down/up events;
+- context-menu maintain/stop wiring, and tap run-loop source/enable/invalidate/synchronized
+  teardown;
+- persistent burst cache;
+- `drag_paths` `Result` moved into the `input` module;
+- static-scan gate test (no `CGEventPost(`, no IOHID, no cursor warp);
+- encode-failure typed errors and `type_text` delivery error mapping;
+- `Debug` derives and the poisoned-lock pattern;
+- environment reads through the shared `config::env_value` helper with clippy
+  `disallowed-methods`;
+- `MacApps::launch_date_bits`;
+- dead helper removal;
+- mockall boundaries for the platform seams.
+
+Honest open/follow-up findings (recorded, not hidden):
+
+- **P2 — `in13` refusal fixture:** the six paste refusal strings are verified from source
+  notes/tests and statically present in the pinned binary, but they are not yet backed by a
+  committed fixture (the source only in gitignored `docs/re/` notes; static fixture
+  `input/paste-refusals.json` or U-32 capture still pending). No unconsumed fixture was invented.
+- **Documented deviation:** `EventBoundary` vs the planned `Input` trait widening — the landed seam
+  is `EventBoundary` (pid-scoped post + Skylight channel + global-post refusal) in
+  `cu-core/src/platform.rs`, while the planned `Input` trait remains the basic post seam; recorded
+  as a deviation rather than silently widening `Input`.
+- **Documented exclusion:** mac closure-seam `mockall` exclusions (the macOS closure seams are not
+  mockall-auto-mocked) are documented in the crate.
+- **Gate record on HEAD after fix batch B:** local fmt, clippy, doc, nextest (1871 passed, 0
+  skipped), coverage (92.78%/90.88%), MSRV, hack, fmt, `check-docs`, `gen-ui-registry --check`,
+  `fixtures-verify` and Swift build+test all pass. SwiftFormat and SwiftLint are not installed
+  locally; CI runs them.

@@ -42,14 +42,20 @@ source does, and the editor-write ladder, context-menu recovery and burst contex
 
 | Crate / area | Path | Owns |
 |---|---|---|
+| `cu-core::input` | `crates/cu-core/src/input/mod.rs` | `Cancellation`, `StopReason`, `LoopContext`, the shared cancellation/deadline poll and the module tree |
 | `cu-core::input` | `crates/cu-core/src/input/preflight.rs` | `bad args` collapse, AX/permission gate, `PermissionRecovery`, `prepareExplicitActionWindow`, `isReplay` |
 | `cu-core::input` | `crates/cu-core/src/input/pending_writes.rs` | editor-write decision ladder, scope, continuation rule |
-| `cu-core::input` | `crates/cu-core/src/input/click.rs`, `type_text.rs`, `press_key.rs`, `scroll.rs`, `set_value.rs`, `select_text.rs`, `secondary_action.rs`, `paste.rs`, `drag.rs`, `drag_paths.rs` | per-tool routing, verification and results |
+| `cu-core::input` | `crates/cu-core/src/input/click.rs`, `type_text.rs`, `press_key.rs`, `scroll.rs`, `set_value.rs`, `select_text.rs`, `secondary_action.rs`, `paste.rs`, `drag.rs` | per-tool routing, verification and results |
+| `cu-core::input` | `crates/cu-core/src/input/drag_paths.rs` | `drag_paths` preflight, cursor guard, non-rollback stroke batch and the bespoke `Result` envelope (moved to the input module) |
 | `cu-core::input` | `crates/cu-core/src/input/context_menu.rs`, `burst.rs`, `verify.rs` | menu recovery state machine, burst ladder, unverifiable/verification outcomes |
-| `cu-macos::input` | `crates/cu-macos/src/input/post.rs` | `CGEventPostToPid` delivery and event construction |
-| `cu-macos::input` | `crates/cu-macos/src/input/click_deliver.rs`, `key_batch.rs`, `paste_deliver.rs`, `drag_deliver.rs` | delivery helpers whose bodies the source did not expose |
-| `cu-macos::input` | signed-keyboard module under `crates/cu-macos/src/input/` | optional signed-keyboard path and typed degradation |
-| `cu-macos` | `crates/cu-macos/src/skylight.rs` | `dlopen`/`dlsym` bundle, 27 lazily resolved symbols, availability gate |
+| `cu-core::result` | `crates/cu-core/src/result.rs` | `OkResult` (RT35A), `PermissionRecovery` |
+| `cu-core::error` | `crates/cu-core/src/error.rs` | `ToolFailure`, `ObservedErrorCode`, `ERROR_BAD_ARGS`/`ERROR_PERMISSION_DENIED` |
+| `cu-core::config` | `crates/cu-core/src/config.rs` | the single environment-read seam `env_value` (shared config helper, clippy `disallowed-methods`) |
+| `cu-core::platform` | `crates/cu-core/src/platform.rs` | `InputEvent` widening and the `EventBoundary` trait (`post_to_pid`, `post_to_pid_skylight`, `post_global` refusal, `post_event_to_pid`) |
+| `cu-macos::input` | `crates/cu-macos/src/input/mod.rs`, `post.rs` | `CGEventPostToPid` delivery and event construction |
+| `cu-macos::input` | `crates/cu-macos/src/input/click_deliver.rs`, `key_batch.rs`, `paste_deliver.rs`, `drag_deliver.rs`, `drag_paths_deliver.rs`, `type_text.rs`, `scroll.rs`, `set_value.rs`, `select_text.rs`, `secondary_action.rs` | delivery helpers whose bodies the source did not expose |
+| `cu-macos::input` | `crates/cu-macos/src/input/signed_keyboard.rs` | optional signed-keyboard path and typed degradation |
+| `cu-macos` | `crates/cu-macos/src/skylight.rs` | `dlopen`/`dlsym` bundle, 9 named symbols of the 27-symbol contract (11 names unresolved, per Gap 42; `SYMBOL_CONTRACT_SIZE=27`, `UNRESOLVED_SYMBOL_COUNT=11`), availability gate |
 | `cu-macos` | `crates/cu-macos/src/ctxmenu.rs` | annotated-session listen-only tap |
 | `cu-service` | `crates/cu-service/src/handlers/` | registration of the ten input handlers on the RT14 dispatcher entry |
 | Fixtures | `fixtures/kimicu-0.7.10/input/*.json`, `fixtures/kimicu-0.7.10/result/okresult-fieldset.json` | 9 epic-owned fixture files: 3 authored (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`; 37 total in the manifest) and 6 runtime-gated not captured (`input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,activate-window-effect}.json`); see §3/§11 |
@@ -196,14 +202,15 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
 
 - **Build.** `crates/cu-macos/src/input/post.rs`: construct, field-set and post events with
   `CGEventPostToPid(pid, event)` — pid first, per `docs/spikes/06-input-injection.md` — and no other
-  posting symbol. `crates/cu-macos/src/skylight.rs`: `dlopen`/`dlsym` of the SkyLight module, the 27
-  symbols resolved lazily through one cached NULL-checked bundle, the `canReleaseTemporaryKeyFocus`
+  posting symbol. `crates/cu-macos/src/skylight.rs`: `dlopen`/`dlsym` of the SkyLight module, 9
+  named symbols of the 27-symbol contract resolved lazily through one cached NULL-checked bundle
+  (11 names unresolved, per Gap 42; `SYMBOL_CONTRACT_SIZE=27`, `UNRESOLVED_SYMBOL_COUNT=11`), the `canReleaseTemporaryKeyFocus`
   (`0x100438948`) / `isAvailable` (`0x100438964`) gate, the seven wrappers and the seven SPI names
   recorded in `docs/source-inventory.md:374`, and a typed `missing_symbol` failure. The optional
   signed-keyboard path in a module under `crates/cu-macos/src/input/`: sign → setter → poster, typed
   degradation when any piece is missing. `.github/workflows/ci.yml`: **no edit** — record the fixed
   `tcc-integration` selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent rows;
-  `in18` excluded — RT08's availability-gate test at `crates/cu-core/tests/integration/in.rs:8`;
+  `in18` excluded — RT08's availability-gate test at `crates/cu-core/tests/integration/in.rs:67`;
   RT97/RE10 is only the tap body) in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11; the lane is not a job
   in `ci.yml` today (O-13).
 - **Dev-steps.**
@@ -683,7 +690,7 @@ edit in RE4** — the `tcc-integration` lane is not a job in `ci.yml` today (O-1
 The selector is fixed by RE4 and recorded in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11: the
 `tcc-integration` lane on `anton-tcc-arm64` selects the 17 grant-dependent input rows (`in01`,
 `in04`–`in17`, `in19`, `in21`). `in18` is excluded because it already exists at
-`crates/cu-core/tests/integration/in.rs:8` and is RT08's availability-gate test (RT97/RE10 is only
+`crates/cu-core/tests/integration/in.rs:67` and is RT08's availability-gate test (RT97/RE10 is only
 the tap body). The selector is:
 
 ```
@@ -969,8 +976,8 @@ The Phase 4 Exit restated as checkable conditions:
 **Status at 2026-12-17:** IN PROGRESS — implementation complete on `topic/re4-input-plane`; PR
 pending merge (not DONE). 15/15 tasks complete; 20/26 gate tests present (17 `in::` + 3 `res::`); 3
 epic fixtures authored (37 fixtures in the manifest); 6 runtime-fixture-gated rows absent and
-`unverified` with `BLOCKING:` (`U-29`–`U-33`, `U-35`); `U-15`/`U-36`/`U-50` closed; 1817 tests
-listed; coverage 92.09% lines (12033/13067) / 91.40% branches (1616/1768).
+`unverified` with `BLOCKING:` (`U-29`–`U-33`, `U-35`); `U-15`/`U-36`/`U-50` closed; 1871 tests
+passed, 0 skipped; coverage 92.78% lines (12876/13878) / 90.88% branches (1685/1854).
 
 ---
 

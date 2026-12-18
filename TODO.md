@@ -7,8 +7,8 @@
   Working branch: `topic/re4-input-plane` (RE4 implementation complete; PR pending merge).
 - Current work: **RE4 — Input plane is IN PROGRESS — implementation complete on
   `topic/re4-input-plane`; PR pending merge (not DONE).** All 15 tasks (`RT35`–`RT47` + `RT35A` +
-  `RT47A`) landed. Verification on the branch: 1817 tests listed in the default nextest profile;
-  coverage 92.09% lines (12033/13067) / 91.40% branches (1616/1768); 37 fixtures verified; 17
+  `RT47A`) landed. Verification on the branch: 1871 tests passed, 0 skipped in the default nextest
+  profile; coverage 92.78% lines (12876/13878) / 90.88% branches (1685/1854); 37 fixtures verified; 17
   present `in::` + 3 `res::` (`res01`, `res02`, `res06`) = 20 of 26 owned gate tests present; 3 epic
   fixtures authored (`result/okresult-fieldset.json`, `input/burst-tag3.json`,
   `input/burst-clock.json`; 37 total in the manifest). Honest limitation: 6 runtime-fixture-gated
@@ -165,8 +165,8 @@
       `res01`/`res02` (RT35A), preflight + `ToolFailure` + pending-writes ladder (RT36), the ten
       input tools and service handlers, context-menu recovery, burst context (RT37–RT47), and the
       `activate_window::Result.effect` slot with the `PARITY.md` path-cell correction (RT47A).
-- [x] Verification on the branch: 1817 tests listed in the default nextest profile; coverage 92.09%
-      lines (12033/13067) / 91.40% branches (1616/1768); 37 fixtures verified; 17 present `in::` +
+- [x] Verification on the branch: 1871 tests passed, 0 skipped in the default nextest profile;
+      coverage 92.78% lines (12876/13878) / 90.88% branches (1685/1854); 37 fixtures verified; 17 present `in::` +
       3 `res::` (`res01`, `res02`, `res06`) gate tests; 3 epic fixtures authored
       (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`; 37 in
       the manifest). `U-15`, `U-36` and `U-50` closed.

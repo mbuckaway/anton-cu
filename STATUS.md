@@ -39,8 +39,8 @@ implementation complete on `topic/re4-input-plane`; PR pending merge (not DONE).
 (`CGEventPostToPid` only, SkyLight bundle, signed keyboard), shared preflight, pending-editor-write
 ladder, `ToolFailure`, the ten input tools and handlers, context-menu recovery, burst context,
 `OkResult` (RT35A), and the minimal `activate_window::Result.effect` slot (RT47A). Verification on
-the branch: 1817 tests listed in the default nextest profile; coverage 92.09% lines (12033/13067) /
-91.40% branches (1616/1768); 37 fixtures verified; 17 present `in::` + 3 `res::` (`res01`, `res02`,
+the branch: 1871 tests passed, 0 skipped in the default nextest profile; coverage 92.78% lines
+(12876/13878) / 90.88% branches (1685/1854); 37 fixtures verified; 17 present `in::` + 3 `res::` (`res01`, `res02`,
 `res06`) = 20 of 26 owned gate tests present; 3 epic fixtures authored
 (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`); 6
 runtime-fixture-gated selectors (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) are absent and
@@ -279,8 +279,8 @@ decisions (`RD-21`, `RD-22`).
       `perform_secondary_action`, `paste`, `drag`, `drag_paths`, context-menu recovery, burst
       context and the ten service handlers (RT37–RT47); minimal `activate_window::Result.effect`
       slot and `PARITY.md` path-cell correction (RT47A).
-- [x] Verification on the branch: 1817 tests listed in the default nextest profile; coverage 92.09%
-      lines (12033/13067) / 91.40% branches (1616/1768); 37 fixtures verified; 17 present `in::` +
+- [x] Verification on the branch: 1871 tests passed, 0 skipped in the default nextest profile;
+      coverage 92.78% lines (12876/13878) / 90.88% branches (1685/1854); 37 fixtures verified; 17 present `in::` +
       3 `res::` (`res01`, `res02`, `res06`) gate tests = 20 of 26 owned; 3 epic fixtures authored
       (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`). PARITY
       §4 4 match/1 fixed/3 unverified; §7 17 match/1 fixed/6 unverified; Gate summary 126 match/25
@@ -319,8 +319,8 @@ decisions (`RD-21`, `RD-22`).
       branch `topic/re3-screenshots` deleted (1082 tests, 92.73%/92.12%, 34 fixtures;
       golden-host real-SCK conformance green 2026-12-17).
 - [x] RE4 — Input plane: implementation complete on `topic/re4-input-plane` (15 tasks: `RT35`–`RT47`
-      + `RT35A` + `RT47A`); PR pending merge (not DONE). Verification on the branch: 1817 tests
-      listed, 92.09%/91.40% coverage (12033/13067 lines, 1616/1768 branches), 37 fixtures verified,
+      + `RT35A` + `RT47A`); PR pending merge (not DONE). Verification on the branch: 1871 tests
+      passed, 0 skipped, 92.78%/90.88% coverage (12876/13878 lines, 1685/1854 branches), 37 fixtures verified,
       17 present `in::` + 3 `res::` gate tests, 3 epic fixtures authored. Honest limitation: 6
       runtime-fixture-gated rows (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`; `U-29`–`U-33`,
       `U-35`) remain `unverified` with `BLOCKING:` (no live TCC grant / Computer-app access; no

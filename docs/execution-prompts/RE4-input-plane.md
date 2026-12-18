@@ -150,8 +150,9 @@ says otherwise; implement the task exactly as `docs/PROJECTPLAN.md` §4 RE4 stat
 acceptance below as the means of proof.
 
 1. **RT35 — Input substrate [PORT] — `RFR-9`.** Build pid-scoped `CGEventPostToPid` delivery
-   (`crates/cu-macos/src/input/post.rs`), the SkyLight `dlopen`/`dlsym` bundle with 27 lazily resolved
-   symbols (`crates/cu-macos/src/skylight.rs`), the optional signed-keyboard path, and typed
+   (`crates/cu-macos/src/input/post.rs`), the SkyLight `dlopen`/`dlsym` bundle with 9 named symbols
+   of the 27-symbol contract (11 names unresolved, per Gap 42; `SYMBOL_CONTRACT_SIZE=27`,
+   `UNRESOLVED_SYMBOL_COUNT=11`; `crates/cu-macos/src/skylight.rs`), the optional signed-keyboard path, and typed
    degradation on a missing symbol. Acceptance: `in01_post_to_pid_only` red first and green; a static
    test finds no `CGEventPost(`, no IOHID and no cursor warp; a missing SkyLight symbol returns a
    typed failure and never a global post; the cursor never moves in the integration trace; the
@@ -317,7 +318,7 @@ is created by `RT35A` from the captured fixture. If any is false, stop with `BLO
 **Two row sets.** All present `in::` and `res::` rows run in the default gate on every PR. The
 `tcc-integration` overlay is 17 grant-dependent `in::` rows: `in01`, `in04`–`in17`, `in19` and
 `in21` — all 17 of RE4's own `in::` rows that need the grant (`in18` excluded — RT08's
-availability-gate test at `crates/cu-core/tests/integration/in.rs:8`; RT97/RE10 is only the tap
+availability-gate test at `crates/cu-core/tests/integration/in.rs:67`; RT97/RE10 is only the tap
 body; `in19` is RT47A's). Six of RE4's rows are default-run only and never enter the TCC lane:
 `in02`, `in03`, `in20`, `in22`, `in23` and `in24`. The count assertions measure different sets:
 17 present `in::` + 3 present `res::` = 20 present of 26 owned; the 6 absent rows are the
@@ -510,7 +511,7 @@ scripts/fixtures-verify.sh
 
 CI: record the fixed `tcc-integration` selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17
 grant-dependent rows; `in18` excluded — RT08's availability-gate test at
-`crates/cu-core/tests/integration/in.rs:8`) in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11. **No
+`crates/cu-core/tests/integration/in.rs:67`) in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11. **No
 `.github/workflows/ci.yml` edit** — the lane is not a job in `ci.yml` today (O-13). Add no job and
 no required context. `Gate success` remains the only required check.
 
