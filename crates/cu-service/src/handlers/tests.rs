@@ -158,7 +158,7 @@ fn test_handlers_dispatch_unknown_tool_returns_none() {
 
     // Act
     let result = dispatch(
-        "press_key",
+        "scroll",
         &arguments,
         &MockProcessAndWindows::new(),
         &mut EngineState::default(),
@@ -215,8 +215,8 @@ fn test_handlers_dispatch_follows_registry_tag_order() {
     assert_eq!(
         handled,
         vec![
-            true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false, false, false, false, false, true, true, true,
+            true, true, true, true, true, true, true, true, true, true, false, false, false, false,
+            false, false, false, false, true, true, true,
         ]
     );
 }

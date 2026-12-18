@@ -248,3 +248,39 @@ fn test_test_platform_type_text_host_is_deterministic() {
         crate::input::type_text::SubmitOutcome::Delivered
     );
 }
+
+#[test]
+fn test_test_platform_press_key_host_is_deterministic() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let target = crate::input::press_key::TextTarget(7);
+    let dispatch = crate::input::press_key::KeyDispatch {
+        token: "space".to_owned(),
+        spec: crate::input::press_key::KeySpec::parse("space"),
+        background: true,
+        panel_baseline: None,
+        dispatch_at: None,
+    };
+    let host: &dyn crate::input::press_key::PressKeyHost = &platform;
+
+    // Act
+    let baseline = host.capture_open_panel_baseline(42);
+    let focused = host.focused_text_target(42);
+    let select = host.verified_select_all(42, &target);
+    let deliver = host.deliver_key(42, &dispatch);
+    let raise = host.raise_app(42);
+
+    // Assert
+    assert_eq!(
+        baseline,
+        crate::input::press_key::OpenPanelBaseline::default()
+    );
+    assert_eq!(host.menu_command(42, "cmd+c"), None);
+    assert_eq!(focused, None);
+    assert_eq!(
+        select,
+        crate::input::press_key::SelectAllOutcome::NotVerified
+    );
+    assert_eq!(deliver, Ok(()));
+    assert_eq!(raise, Ok(()));
+}

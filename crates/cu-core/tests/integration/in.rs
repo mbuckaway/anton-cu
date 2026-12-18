@@ -5,6 +5,10 @@
 use std::time::Duration;
 
 use cu_core::input::Cancellation;
+use cu_core::input::press_key::{
+    KEY_SPACE, KeyDispatch, KeySpec, OpenPanelBaseline, PressKeyControl, PressKeyRequest,
+    SelectAllOutcome, TextTarget, press_key, tokenize_keys,
+};
 use cu_core::input::type_text::{
     AxRedelivery, AxRedeliveryRequest, EFFECT_CONTENT_MISMATCH, EFFECT_FOREGROUND_TARGETED,
     FieldSnapshot, MESSAGE_AX_REDELIVERY_FAILED, MESSAGE_DELIVERED_VERIFIED,
@@ -13,6 +17,7 @@ use cu_core::input::type_text::{
     TypeTextTarget, USED_BACKEND_AX_INSERT, USED_BACKEND_SCREENSHOT, UsedBackend, VerifyStage,
     WriteInput, WriteOutcome, type_text, verify_observed,
 };
+use cu_core::input::verify::unverifiable;
 use cu_core::platform::{EventBoundary, InputEvent, PlatformError, post_event_to_pid};
 use cu_core::tools::{all_schemas, debug_tap, registry, schema_for};
 use mockall::predicate::eq;
@@ -419,6 +424,257 @@ fn in05_type_verify_ladder() {
 
     // Act
     let cancelled = type_text(&request, &cancelled_host, &cancelled_context);
+
+    // Assert
+    assert!(!cancelled.ok);
+    assert_eq!(cancelled.error.as_deref(), Some("cancelled"));
+}
+
+mod press_key_spy {
+    use cu_core::input::press_key::{
+        KeyDispatch, OpenPanelBaseline, PressKeyHost, SelectAllOutcome, TextTarget,
+    };
+    use cu_core::platform::PlatformError;
+    use cu_core::result::OkResult;
+
+    mockall::mock! {
+        pub Host {}
+        impl PressKeyHost for Host {
+            fn capture_open_panel_baseline(&self, pid: i32) -> OpenPanelBaseline;
+            fn menu_command(&self, pid: i32, shortcut: &str) -> Option<OkResult>;
+            fn focused_text_target(&self, pid: i32) -> Option<TextTarget>;
+            fn verified_select_all(&self, pid: i32, target: &TextTarget) -> SelectAllOutcome;
+            fn deliver_key(&self, pid: i32, dispatch: &KeyDispatch) -> Result<(), PlatformError>;
+            fn raise_app(&self, pid: i32) -> Result<(), PlatformError>;
+        }
+    }
+}
+
+use press_key_spy::MockHost as MockPressKeyHost;
+
+const IN06_BASELINE: OpenPanelBaseline = OpenPanelBaseline(9);
+const IN06_TARGET: TextTarget = TextTarget(7);
+
+fn in06_request(keys: &str, activate: bool) -> PressKeyRequest {
+    PressKeyRequest {
+        pid: TARGET_PID,
+        keys: keys.to_owned(),
+        activate,
+        window_id: None,
+        screenshot_id: None,
+    }
+}
+
+#[test]
+fn in06_key_tokenisation_and_routing() {
+    // Arrange: Unicode whitespace tokenisation and the space spelling.
+    let tokens = tokenize_keys("  cmd+c\u{00A0}cmd+v\t\nspace  ");
+
+    // Assert
+    assert_eq!(tokens, vec!["cmd+c", "cmd+v", "space"]);
+    assert_eq!(KEY_SPACE, "space");
+    assert_eq!(KeySpec::parse("space").key, KEY_SPACE);
+
+    // Arrange: one token routes to the single path, captures the open-panel
+    // baseline first and stays in the background.
+    let cancel = Cancellation::new();
+    let clock = in05_clock();
+    let expected_single = KeyDispatch {
+        token: "space".to_owned(),
+        spec: KeySpec::parse("space"),
+        background: true,
+        panel_baseline: Some(IN06_BASELINE),
+        dispatch_at: None,
+    };
+    let mut host = MockPressKeyHost::new();
+    host.expect_raise_app().times(0);
+    host.expect_capture_open_panel_baseline()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(IN06_BASELINE);
+    host.expect_focused_text_target().times(0);
+    host.expect_menu_command()
+        .with(eq(TARGET_PID), eq("space"))
+        .times(1)
+        .returning(|_, _| None);
+    host.expect_deliver_key()
+        .with(eq(TARGET_PID), eq(expected_single))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let control = PressKeyControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+
+    // Act
+    let single = press_key(&in06_request("space", false), &host, &control);
+
+    // Assert
+    assert_eq!(single, unverifiable());
+
+    // Arrange: activate:true is the only raise path.
+    let cancel_raise = Cancellation::new();
+    let clock_raise = in05_clock();
+    let expected_raised = KeyDispatch {
+        token: "space".to_owned(),
+        spec: KeySpec::parse("space"),
+        background: false,
+        panel_baseline: Some(IN06_BASELINE),
+        dispatch_at: None,
+    };
+    let mut raise_host = MockPressKeyHost::new();
+    raise_host
+        .expect_capture_open_panel_baseline()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(IN06_BASELINE);
+    raise_host
+        .expect_raise_app()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(|_| Ok(()));
+    raise_host
+        .expect_menu_command()
+        .with(eq(TARGET_PID), eq("space"))
+        .times(1)
+        .returning(|_, _| None);
+    raise_host
+        .expect_deliver_key()
+        .with(eq(TARGET_PID), eq(expected_raised))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let raise_control = PressKeyControl {
+        cancel: &cancel_raise,
+        clock: &clock_raise,
+        deadline: None,
+    };
+
+    // Act
+    let raised = press_key(&in06_request("space", true), &raise_host, &raise_control);
+
+    // Assert
+    assert_eq!(raised, unverifiable());
+
+    // Arrange: two or more tokens route to the ordered batch with dispatch
+    // timestamps; a menu shortcut is pressed as a menu item and ctrl+a uses
+    // the verified Select All on a focused text target.
+    let cancel_batch = Cancellation::new();
+    let mut clock_batch = MockClock::new();
+    let mut times = [
+        Duration::from_millis(10),
+        Duration::from_millis(20),
+        Duration::from_millis(30),
+    ]
+    .into_iter();
+    clock_batch
+        .expect_now()
+        .times(3)
+        .returning(move || times.next().unwrap_or(Duration::MAX));
+    let mut menu = unverifiable();
+    menu.message = Some("menu".to_owned());
+    let expected_batch = KeyDispatch {
+        token: "b".to_owned(),
+        spec: KeySpec::parse("b"),
+        background: true,
+        panel_baseline: None,
+        dispatch_at: Some(Duration::from_millis(10)),
+    };
+    let mut sequence = mockall::Sequence::new();
+    let mut batch_host = MockPressKeyHost::new();
+    batch_host.expect_capture_open_panel_baseline().times(0);
+    batch_host
+        .expect_menu_command()
+        .with(eq(TARGET_PID), eq("b"))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_, _| None);
+    batch_host
+        .expect_deliver_key()
+        .with(eq(TARGET_PID), eq(expected_batch))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_, _| Ok(()));
+    batch_host
+        .expect_menu_command()
+        .with(eq(TARGET_PID), eq("cmd+c"))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(Some(menu));
+    batch_host
+        .expect_focused_text_target()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(Some(IN06_TARGET));
+    batch_host
+        .expect_verified_select_all()
+        .with(eq(TARGET_PID), eq(IN06_TARGET))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(SelectAllOutcome::Verified);
+    batch_host
+        .expect_menu_command()
+        .with(eq(TARGET_PID), eq("ctrl+a"))
+        .times(0);
+    let batch_control = PressKeyControl {
+        cancel: &cancel_batch,
+        clock: &clock_batch,
+        deadline: None,
+    };
+
+    // Act
+    let batch = press_key(
+        &in06_request("b cmd+c ctrl+a", false),
+        &batch_host,
+        &batch_control,
+    );
+
+    // Assert
+    assert!(batch.ok);
+    assert_eq!(batch.verified, Some(true));
+
+    // Arrange: cancellation mid-batch stops with nothing further posted.
+    let cancel_after = Cancellation::new();
+    let flag = cancel_after.clone();
+    let mut clock_after = MockClock::new();
+    clock_after
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_millis(50));
+    let expected_first = KeyDispatch {
+        token: "a".to_owned(),
+        spec: KeySpec::parse("a"),
+        background: true,
+        panel_baseline: None,
+        dispatch_at: Some(Duration::from_millis(50)),
+    };
+    let mut cancel_host = MockPressKeyHost::new();
+    cancel_host
+        .expect_menu_command()
+        .with(eq(TARGET_PID), eq("a"))
+        .times(1)
+        .returning(|_, _| None);
+    cancel_host
+        .expect_deliver_key()
+        .with(eq(TARGET_PID), eq(expected_first))
+        .times(1)
+        .returning(move |_, _| {
+            flag.cancel();
+            Ok(())
+        });
+    cancel_host
+        .expect_menu_command()
+        .with(eq(TARGET_PID), eq("b"))
+        .times(0);
+    let cancel_control = PressKeyControl {
+        cancel: &cancel_after,
+        clock: &clock_after,
+        deadline: None,
+    };
+
+    // Act
+    let cancelled = press_key(&in06_request("a b", false), &cancel_host, &cancel_control);
 
     // Assert
     assert!(!cancelled.ok);

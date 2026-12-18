@@ -9,6 +9,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::clock::Clock;
+use crate::input::press_key::{
+    KeyDispatch, OpenPanelBaseline, PressKeyHost, SelectAllOutcome, TextTarget,
+};
 use crate::input::type_text::{
     AxRedelivery, AxRedeliveryRequest, FieldSnapshot, SubmitOutcome, TextRange, TypeTextHost,
     TypeTextTarget, UsedBackend, WriteInput, WriteOutcome,
@@ -219,6 +222,32 @@ impl TypeTextHost for TestPlatform {
     }
 
     fn sleep(&self, _duration: Duration) {}
+}
+
+impl PressKeyHost for TestPlatform {
+    fn capture_open_panel_baseline(&self, _pid: i32) -> OpenPanelBaseline {
+        OpenPanelBaseline::default()
+    }
+
+    fn menu_command(&self, _pid: i32, _shortcut: &str) -> Option<crate::result::OkResult> {
+        None
+    }
+
+    fn focused_text_target(&self, _pid: i32) -> Option<TextTarget> {
+        None
+    }
+
+    fn verified_select_all(&self, _pid: i32, _target: &TextTarget) -> SelectAllOutcome {
+        SelectAllOutcome::NotVerified
+    }
+
+    fn deliver_key(&self, _pid: i32, _dispatch: &KeyDispatch) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn raise_app(&self, _pid: i32) -> Result<(), PlatformError> {
+        Ok(())
+    }
 }
 
 impl Paths for TestPlatform {
