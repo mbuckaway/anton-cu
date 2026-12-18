@@ -85,8 +85,8 @@ impl SecondaryActionHost for MacSecondaryActionHost {
         (self.seams.release_context_menu)(pid);
     }
 
-    fn native_sheet_blocked(&self, pid: i32, index: i64, element: ElementHandle) -> bool {
-        (self.seams.native_sheet_blocked)(pid, index, element)
+    fn native_sheet_blocked(&self, pid: i32, index: i64, element: ElementHandle) -> Option<bool> {
+        Some((self.seams.native_sheet_blocked)(pid, index, element))
     }
 
     fn host_window_id(&self, pid: i32, element: ElementHandle) -> Option<u32> {

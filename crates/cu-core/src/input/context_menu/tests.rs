@@ -722,7 +722,7 @@ fn test_context_menu_arm_accepts_valid_snapshot() {
 }
 
 #[test]
-fn test_context_menu_start_installs_tap_once_and_refuses_rearm() {
+fn test_context_menu_start_installs_tap_once_and_dedupes_same_owner_rearm() {
     // Arrange
     let mut host = MockContextMenuHost::new();
     expect_arm_only_gates(&mut host);
@@ -741,7 +741,33 @@ fn test_context_menu_start_installs_tap_once_and_refuses_rearm() {
     assert_eq!(armed, Ok(()));
     assert_eq!(first, Ok(()));
     assert_eq!(second, Ok(()));
-    assert_eq!(rearm, Err(ToolFailure::preflight(MESSAGE_RECOVERY_ACTIVE)));
+    assert_eq!(rearm, Ok(()));
+}
+
+#[test]
+fn test_context_menu_arm_with_different_owner_refuses_while_active() {
+    // Arrange
+    let mut host = MockContextMenuHost::new();
+    expect_arm_only_gates(&mut host);
+    expect_arm_guard_once(&mut host);
+    let machine = Machine::new(arm_clock(), host, expect_tap_install());
+
+    // Act
+    let armed = machine.arm(PID, WINDOW_ID, ContextMenuOwner::default());
+    let active = machine.start();
+    let other = machine.arm(
+        PID,
+        WINDOW_ID,
+        ContextMenuOwner {
+            session: Some("other".to_owned()),
+            request: None,
+        },
+    );
+
+    // Assert
+    assert_eq!(armed, Ok(()));
+    assert_eq!(active, Ok(()));
+    assert_eq!(other, Err(ToolFailure::preflight(MESSAGE_RECOVERY_ACTIVE)));
 }
 
 #[test]
@@ -1202,4 +1228,45 @@ fn test_context_menu_maintain_accepts_sub_threshold_cursor_move() {
 
     // Assert
     assert_eq!(result, Ok(()));
+}
+
+#[test]
+fn test_context_menu_state_machine_debug_has_type_name() {
+    // Arrange
+    let machine = Machine::new(
+        silent_clock(),
+        MockContextMenuHost::new(),
+        MockTapSource::new(),
+    );
+
+    // Act
+    let debug = format!("{machine:?}");
+
+    // Assert
+    assert!(debug.contains("ContextMenuStateMachine"));
+}
+
+#[test]
+fn test_context_menu_pending_token_only_reads_when_started() {
+    // Arrange
+    let mut tap = expect_tap_install();
+    tap.expect_accepted_token().times(1).return_const(Some(9));
+    let mut host = MockContextMenuHost::new();
+    expect_arm_only_gates(&mut host);
+    expect_arm_guard_once(&mut host);
+    let machine = ContextMenuStateMachine::new(arm_clock(), host, tap);
+
+    // Act
+    let before = machine.pending_token();
+    let armed = machine.arm(PID, WINDOW_ID, ContextMenuOwner::default());
+    let armed_token = machine.pending_token();
+    let started = machine.start();
+    let after = machine.pending_token();
+
+    // Assert
+    assert_eq!(before, None);
+    assert_eq!(armed, Ok(()));
+    assert_eq!(armed_token, None);
+    assert_eq!(started, Ok(()));
+    assert_eq!(after, Some(9));
 }

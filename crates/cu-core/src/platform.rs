@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::observation::snapshot::AxSnapshot;
 use crate::screenshot::{CaptureError, CaptureResult, ScreenshotRequest};
+use crate::tools::click::{Button, COUNT_MIN, HOLD_MS_DEFAULT};
 
 /// Identify an application by bundle identifier.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,7 +61,30 @@ pub enum InputEvent {
         x: i32,
         /// The vertical screen coordinate.
         y: i32,
+        /// The requested click count.
+        count: u32,
+        /// The requested mouse button.
+        button: Button,
+        /// The requested press duration in milliseconds.
+        hold_ms: i64,
+        /// The requested pre-down hover dwell in milliseconds.
+        hover_ms: Option<i64>,
     },
+}
+
+impl InputEvent {
+    /// Build a default left click at `(x, y)`.
+    #[must_use]
+    pub const fn click(x: i32, y: i32) -> Self {
+        Self::Click {
+            x,
+            y,
+            count: COUNT_MIN,
+            button: Button::Left,
+            hold_ms: HOLD_MS_DEFAULT,
+            hover_ms: None,
+        }
+    }
 }
 
 /// Report the permission state without prompting.
@@ -150,6 +174,18 @@ pub trait EventBoundary {
     ///
     /// Return [`PlatformError`] when the platform cannot deliver the event.
     fn post_to_pid(&self, pid: i32, event: &InputEvent) -> Result<(), PlatformError>;
+
+    /// Deliver one event through the SkyLight channel.
+    ///
+    /// A boundary without a SkyLight path refuses with
+    /// [`PlatformError::Unavailable`]; it never falls back to the public path.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the SkyLight channel cannot deliver.
+    fn post_to_pid_skylight(&self, _pid: i32, _event: &InputEvent) -> Result<(), PlatformError> {
+        Err(PlatformError::Unavailable)
+    }
 
     /// Refuse a global event post.
     ///

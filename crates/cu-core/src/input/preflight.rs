@@ -39,17 +39,38 @@ pub struct GateContext<'a> {
 /// lookup.
 #[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
 pub trait ActionWindowState {
-    /// Return true when `window_id` names a live window of `pid`.
-    fn window_exists(&self, pid: i32, window_id: u32) -> bool;
+    /// Return whether `window_id` names a live window of `pid`.
+    ///
+    /// # Errors
+    ///
+    /// Return a typed [`ToolFailure`] when the window list cannot be read.
+    fn window_exists(&self, pid: i32, window_id: u32) -> Result<bool, ToolFailure>;
 
-    /// Return true when `screenshot_id` matches the current anchor.
-    fn screenshot_current(&self, pid: i32, window_id: Option<u32>, screenshot_id: &str) -> bool;
+    /// Return whether `screenshot_id` matches the current anchor.
+    ///
+    /// # Errors
+    ///
+    /// Return a typed [`ToolFailure`] when the anchor cannot be read.
+    fn screenshot_current(
+        &self,
+        pid: i32,
+        window_id: Option<u32>,
+        screenshot_id: &str,
+    ) -> Result<bool, ToolFailure>;
 
-    /// Return true when a cached snapshot is available for the target.
-    fn snapshot_available(&self, pid: i32, window_id: Option<u32>) -> bool;
+    /// Return whether a cached snapshot is available for the target.
+    ///
+    /// # Errors
+    ///
+    /// Return a typed [`ToolFailure`] when the snapshot state cannot be read.
+    fn snapshot_available(&self, pid: i32, window_id: Option<u32>) -> Result<bool, ToolFailure>;
 
-    /// Return true when cached geometry is available for the target.
-    fn geometry_available(&self, pid: i32, window_id: Option<u32>) -> bool;
+    /// Return whether cached geometry is available for the target.
+    ///
+    /// # Errors
+    ///
+    /// Return a typed [`ToolFailure`] when the geometry state cannot be read.
+    fn geometry_available(&self, pid: i32, window_id: Option<u32>) -> Result<bool, ToolFailure>;
 }
 
 /// Hold the decoded input selectors and explicit-action window request.
@@ -102,28 +123,48 @@ pub fn prepare_explicit_action_window(
     state: &(impl ActionWindowState + ?Sized),
 ) -> Option<ToolFailure> {
     if let Some(window_id) = request.window_id {
-        if !state.window_exists(pid, window_id) {
-            return Some(ToolFailure::preflight(format!(
-                "window_id {window_id} is no longer available for pid {pid}"
-            )));
+        match state.window_exists(pid, window_id) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Some(ToolFailure::preflight(format!(
+                    "window_id {window_id} is no longer available for pid {pid}"
+                )));
+            }
+            Err(failure) => return Some(failure),
         }
     }
     if let Some(screenshot_id) = request.screenshot_id {
-        if !state.screenshot_current(pid, request.window_id, screenshot_id) {
-            return Some(ToolFailure::preflight(format!(
-                "screenshot_id {screenshot_id} is stale; call get_app_state again"
-            )));
+        match state.screenshot_current(pid, request.window_id, screenshot_id) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Some(ToolFailure::preflight(format!(
+                    "screenshot_id {screenshot_id} is stale; call get_app_state again"
+                )));
+            }
+            Err(failure) => return Some(failure),
         }
     }
-    if request.needs_snapshot && !state.snapshot_available(pid, request.window_id) {
-        return Some(ToolFailure::preflight(format!(
-            "no snapshot is available for pid {pid}; call get_app_state first"
-        )));
+    if request.needs_snapshot {
+        match state.snapshot_available(pid, request.window_id) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Some(ToolFailure::preflight(format!(
+                    "no snapshot is available for pid {pid}; call get_app_state first"
+                )));
+            }
+            Err(failure) => return Some(failure),
+        }
     }
-    if request.needs_geometry && !state.geometry_available(pid, request.window_id) {
-        return Some(ToolFailure::preflight(format!(
-            "no cached geometry is available for pid {pid}; call get_app_state first"
-        )));
+    if request.needs_geometry {
+        match state.geometry_available(pid, request.window_id) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Some(ToolFailure::preflight(format!(
+                    "no cached geometry is available for pid {pid}; call get_app_state first"
+                )));
+            }
+            Err(failure) => return Some(failure),
+        }
     }
     None
 }

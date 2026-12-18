@@ -8,6 +8,9 @@
 //! Tags 0-8 follow the source: disabled, noContext, expired, verifyAfter,
 //! keyChanged, anchorInvalidated, frameChanged, windowGone and reuse.
 
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use crate::platform::WindowBounds;
@@ -84,7 +87,7 @@ impl BurstDecision {
 }
 
 /// Hold the key of a burst context.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BurstContextKey {
     /// The target process id.
     pub pid: i32,
@@ -109,6 +112,77 @@ pub struct BurstContextSnapshot {
     pub anchor_generation: u64,
     /// The captured window frame.
     pub frame: WindowBounds,
+}
+
+impl BurstContextSnapshot {
+    /// Return the cache key named by this snapshot.
+    #[must_use]
+    pub fn key(&self) -> BurstContextKey {
+        BurstContextKey {
+            pid: self.pid,
+            window_id: self.window_id,
+            observation_context: self.observation_context.clone(),
+        }
+    }
+}
+
+/// Hold the shared per-(pid, window, context) burst cache.
+#[derive(Clone, Default)]
+pub struct BurstContextCache {
+    inner: Arc<Mutex<HashMap<BurstContextKey, BurstContextSnapshot>>>,
+}
+
+impl fmt::Debug for BurstContextCache {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("BurstContextCache")
+            .field("entries", &self.lock().len())
+            .finish()
+    }
+}
+
+impl BurstContextCache {
+    /// Create an empty shared cache.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Return the cached snapshot for `key`, when present.
+    #[must_use]
+    pub fn get(&self, key: &BurstContextKey) -> Option<BurstContextSnapshot> {
+        self.lock().get(key).cloned()
+    }
+
+    /// Insert or replace a snapshot under its own key.
+    pub fn insert(&self, snapshot: BurstContextSnapshot) {
+        let key = snapshot.key();
+        self.lock().insert(key, snapshot);
+    }
+
+    /// Remove the snapshot for `key`.
+    pub fn remove(&self, key: &BurstContextKey) {
+        self.lock().remove(key);
+    }
+
+    /// Refresh the cached snapshot for `key` to `now` and return it.
+    pub fn refresh(&self, key: &BurstContextKey, now: Duration) -> Option<BurstContextSnapshot> {
+        let mut entries = self.lock();
+        let snapshot = entries.get_mut(key)?;
+        snapshot.refreshed_at = now;
+        Some(snapshot.clone())
+    }
+
+    /// Return any single cached snapshot, when one is stored.
+    #[must_use]
+    pub fn any_snapshot(&self) -> Option<BurstContextSnapshot> {
+        self.lock().values().next().cloned()
+    }
+
+    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+    fn lock(&self) -> MutexGuard<'_, HashMap<BurstContextKey, BurstContextSnapshot>> {
+        self.inner.lock().expect("a poisoned lock is a bug")
+    }
 }
 
 /// Report the frame probe supplied to the decision.

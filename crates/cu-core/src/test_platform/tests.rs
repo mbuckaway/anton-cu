@@ -180,7 +180,7 @@ fn test_test_platform_observation_runtime_is_deterministic() {
 fn test_test_platform_event_boundary_is_pid_scoped_and_refuses_global_post() {
     // Arrange
     let platform = TestPlatform::new();
-    let event = InputEvent::Click { x: 1, y: 2 };
+    let event = InputEvent::click(1, 2);
 
     // Act
     let scoped = crate::platform::EventBoundary::post_to_pid(&platform, 42, &event);
@@ -315,7 +315,7 @@ fn test_test_platform_scroll_host_is_deterministic() {
 
     // Assert
     assert_eq!(resolved, Some(window));
-    assert_eq!(fraction, 1.0);
+    assert_eq!(fraction, Some(1.0));
     assert_eq!(park, None);
     assert_eq!(cached, None);
     assert_eq!(coordinate, Some(point));

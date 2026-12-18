@@ -95,8 +95,8 @@ impl ScrollHost for MacScrollHost {
         (self.seams.resolve_window)(pid)
     }
 
-    fn window_visible_fraction(&self, window_id: u32) -> f64 {
-        (self.seams.window_visible_fraction)(window_id)
+    fn window_visible_fraction(&self, window_id: u32) -> Option<f64> {
+        Some((self.seams.window_visible_fraction)(window_id))
     }
 
     fn park_window(&self, pid: i32, window_id: u32, window: &WindowInfo) -> Option<ParkHandle> {

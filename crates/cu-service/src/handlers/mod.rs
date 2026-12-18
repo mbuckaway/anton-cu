@@ -21,6 +21,9 @@ pub mod set_value;
 pub mod system_state;
 pub mod type_text;
 
+mod support;
+pub use support::SharedInputState;
+
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use cu_core::clock::Clock;
@@ -120,6 +123,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
 
     /// Return the context-menu recovery seam, when wired.
     fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
+        None
+    }
+
+    /// Return the app launch date bits for `pid`, when measurable.
+    fn launch_date_bits(&self, _pid: i32) -> Option<u64> {
         None
     }
 }
@@ -263,6 +271,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
         Some(self)
     }
+
+    fn launch_date_bits(&self, _pid: i32) -> Option<u64> {
+        Some(0)
+    }
 }
 
 /// Process-wide system-state subscription registry shared by connections.
@@ -322,6 +334,8 @@ pub struct EngineState {
     pub system_state: SharedSystemStateRegistry,
     /// The shared memory-only preview frame store (RE3 RT34).
     pub preview: cu_service::admin::PreviewStore,
+    /// The shared pending-write table and burst cache across connections.
+    pub input: SharedInputState,
     /// Whether the connection peer passed the admin app-identity gate seam.
     pub admin_peer: bool,
 }
@@ -335,16 +349,28 @@ impl EngineState {
     }
 
     /// Create per-connection state that shares both `system_state` and `preview`.
+    #[cfg(test)]
     #[must_use]
     pub fn with_shared(
         system_state: SharedSystemStateRegistry,
         preview: cu_service::admin::PreviewStore,
+    ) -> Self {
+        Self::with_shared_input(system_state, preview, SharedInputState::new())
+    }
+
+    /// Create per-connection state that shares the input runtime too.
+    #[must_use]
+    pub fn with_shared_input(
+        system_state: SharedSystemStateRegistry,
+        preview: cu_service::admin::PreviewStore,
+        input: SharedInputState,
     ) -> Self {
         Self {
             snapshots: ObservedSnapshotStore::default(),
             bindings: WindowBindings::default(),
             system_state,
             preview,
+            input,
             admin_peer: false,
         }
     }
@@ -426,15 +452,17 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             arguments,
             &mut state.bindings,
         )),
-        ToolTag::Click => Some(click::handle(platform, arguments)),
-        ToolTag::TypeText => Some(type_text::handle(platform, arguments)),
-        ToolTag::PressKey => Some(press_key::handle(platform, arguments)),
-        ToolTag::Scroll => Some(scroll::handle(platform, arguments)),
-        ToolTag::SetValue => Some(set_value::handle(platform, arguments)),
-        ToolTag::PerformSecondaryAction => Some(secondary_action::handle(platform, arguments)),
-        ToolTag::SelectText => Some(select_text::handle(platform, arguments)),
-        ToolTag::Paste => Some(paste::handle(platform, arguments)),
-        ToolTag::Drag => Some(drag::handle(platform, arguments)),
+        ToolTag::Click => Some(click::handle(platform, arguments, state)),
+        ToolTag::TypeText => Some(type_text::handle(platform, arguments, state)),
+        ToolTag::PressKey => Some(press_key::handle(platform, arguments, state)),
+        ToolTag::Scroll => Some(scroll::handle(platform, arguments, state)),
+        ToolTag::SetValue => Some(set_value::handle(platform, arguments, state)),
+        ToolTag::PerformSecondaryAction => {
+            Some(secondary_action::handle(platform, arguments, state))
+        }
+        ToolTag::SelectText => Some(select_text::handle(platform, arguments, state)),
+        ToolTag::Paste => Some(paste::handle(platform, arguments, state)),
+        ToolTag::Drag => Some(drag::handle(platform, arguments, state)),
         ToolTag::SubscribeSystemState => Some(system_state::handle(
             platform,
             arguments,
@@ -449,7 +477,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        ToolTag::DragPaths => Some(drag_paths::handle(platform, arguments)),
+        ToolTag::DragPaths => Some(drag_paths::handle(platform, arguments, state)),
         ToolTag::DebugTap => None,
     }
 }

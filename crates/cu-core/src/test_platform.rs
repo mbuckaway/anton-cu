@@ -277,8 +277,8 @@ impl ScrollHost for TestPlatform {
         Some(WindowInfo { window_id: 7, pid })
     }
 
-    fn window_visible_fraction(&self, _window_id: u32) -> f64 {
-        1.0
+    fn window_visible_fraction(&self, _window_id: u32) -> Option<f64> {
+        Some(1.0)
     }
 
     fn park_window(&self, _pid: i32, _window_id: u32, _window: &WindowInfo) -> Option<ParkHandle> {
@@ -479,8 +479,8 @@ impl SecondaryActionHost for TestPlatform {
         _pid: i32,
         _index: i64,
         _element: SecondaryElementHandle,
-    ) -> bool {
-        false
+    ) -> Option<bool> {
+        Some(false)
     }
 
     fn host_window_id(&self, _pid: i32, _element: SecondaryElementHandle) -> Option<u32> {
@@ -675,8 +675,8 @@ impl DragPathsHost for TestPlatform {
 
     fn clear_anchor(&self, _pid: i32, _window_id: Option<u32>) {}
 
-    fn has_pending_editor_write(&self, _pid: i32, _window_id: Option<u32>) -> bool {
-        false
+    fn has_pending_editor_write(&self, _pid: i32, _window_id: Option<u32>) -> Option<bool> {
+        Some(false)
     }
 
     fn window_frame(&self, _pid: i32, _window_id: Option<u32>) -> Option<WindowBounds> {

@@ -14,6 +14,7 @@
 
 pub mod attachment;
 pub mod clock;
+pub mod config;
 pub mod error;
 pub mod input;
 pub mod observation;

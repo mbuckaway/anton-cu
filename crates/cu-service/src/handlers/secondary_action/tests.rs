@@ -78,7 +78,7 @@ fn test_handlers_secondary_action_bad_args_returns_the_decode_collapse() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, json!({"ok": false, "error": "bad args"}));
@@ -91,7 +91,7 @@ fn test_handlers_secondary_action_without_permissions_returns_unavailable() {
     let platform = cu_core::platform::MockProcessAndWindows::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -110,7 +110,7 @@ fn test_handlers_secondary_action_unknown_app_returns_no_target_app() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, json!({"ok": false, "error": "no target app"}));
@@ -131,7 +131,7 @@ fn test_handlers_secondary_action_without_host_returns_unavailable() {
         .returning(|| None);
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -147,7 +147,7 @@ fn test_handlers_secondary_action_indexed_request_returns_the_semantic_envelope(
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, semantic_envelope());

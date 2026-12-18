@@ -45,6 +45,10 @@ pub const ERROR_CANCELLED: &str = "cancelled";
 /// The error text for a request whose deadline passed.
 pub const ERROR_DEADLINE_EXCEEDED: &str = "deadline_exceeded";
 
+/// The refusal when the window visibility cannot be measured.
+pub const ERROR_VISIBILITY_UNAVAILABLE: &str =
+    "window visibility could not be measured; refusing to scroll";
+
 /// The prefix of the parked debug-log line.
 pub const PARK_LOG_PREFIX: &str = "scroll park dbg: parked win=";
 
@@ -135,7 +139,9 @@ pub trait ScrollHost {
     fn resolve_window(&self, pid: i32) -> Option<WindowInfo>;
 
     /// Return the visible fraction of `window_id`'s frame.
-    fn window_visible_fraction(&self, window_id: u32) -> f64;
+    ///
+    /// `None` means the occlusion test could not be measured.
+    fn window_visible_fraction(&self, window_id: u32) -> Option<f64>;
 
     /// Park an occluded window; return the park handle when one was acquired.
     fn park_window(&self, pid: i32, window_id: u32, window: &WindowInfo) -> Option<ParkHandle>;
@@ -230,7 +236,10 @@ pub fn scroll(
     let Some(window) = host.resolve_window(request.pid) else {
         return worker_result(request, host);
     };
-    let occluded = is_occluded(host.window_visible_fraction(window.window_id));
+    let Some(fraction) = host.window_visible_fraction(window.window_id) else {
+        return failure_result(ERROR_VISIBILITY_UNAVAILABLE.to_owned());
+    };
+    let occluded = is_occluded(fraction);
     if occluded {
         if let Some(park) = host.park_window(request.pid, window.window_id, &window) {
             return parked_scroll(request, &window, park, host, control);

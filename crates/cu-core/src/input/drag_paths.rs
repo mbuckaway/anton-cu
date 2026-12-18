@@ -16,18 +16,20 @@
 //! The burst check runs the RT47 decision ladder over the injected clock and
 //! the live window frame probe behind the [`BurstCheck`] seam.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::fmt;
 use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
 
 use crate::clock::Clock;
 use crate::input::burst::{
-    self, BurstContextKey, BurstContextPolicy, BurstContextSnapshot, FrameProbe,
+    self, BurstContextCache, BurstContextKey, BurstContextPolicy, BurstContextSnapshot, FrameProbe,
 };
 use crate::input::{Cancellation, StopReason, poll_stop};
 use crate::platform::{PlatformError, WindowBounds};
 use crate::tools::drag_paths::{
-    Args, HOLD_MS_MAX, HOLD_MS_MIN, POINTS_MAX, POINTS_MIN, Path, Result as DragPathsResult,
-    STEP_MS_MAX, STEP_MS_MIN, STEPS_MAX, STEPS_MIN, STROKES_MAX, STROKES_MIN,
+    Args, HOLD_MS_MAX, HOLD_MS_MIN, POINTS_MAX, POINTS_MIN, Path, STEP_MS_MAX, STEP_MS_MIN,
+    STEPS_MAX, STEPS_MIN, STROKES_MAX, STROKES_MIN,
 };
 
 /// The anchor freshness window in seconds (2.0 s).
@@ -94,6 +96,98 @@ pub const SUFFIX_REOBSERVE: &str = " strokes posted; re-observe before resuming"
 /// The exact pending-editor-write refusal text (342 bytes).
 pub const PENDING_WRITE_WITHHELD: &str = "screenshot withheld: this renderer's mirror lagged behind an issued edit while fully covered, so its backing image may still show pre-edit content. Old screenshot coordinates are invalid. Use the current AX tree for supported operations; a new screenshot requires the window to be fully exposed and repainted. No window was moved or activated";
 
+/// The refusal when the pending-editor-write guard cannot be measured.
+pub const ERROR_PENDING_GUARD_UNAVAILABLE: &str =
+    "the pending editor-write guard is unavailable; refusing the batch";
+
+/// The refusal when the screenshot anchor cannot be measured.
+pub const ERROR_ANCHOR_UNAVAILABLE: &str =
+    "the screenshot anchor could not be measured; call get_app_state again";
+
+/// The bespoke `drag_paths` result envelope.
+///
+/// D-20 (RD-13): the target carries a top-level `ok` in addition to the
+/// recovered fields `error`, `results`, `delivered`, `total`, `ms` and the
+/// optional `cursor_in_window`. `error` is `null` on success; every other
+/// optional field is omitted when absent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Result {
+    /// Whether the batch executed without a refusal or failed stroke.
+    pub ok: bool,
+    /// The refusal text, or `null` on success.
+    #[serde(default)]
+    pub error: Option<String>,
+    /// The per-path delivery outcomes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub results: Option<Vec<bool>>,
+    /// The number of delivered paths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivered: Option<usize>,
+    /// The total number of requested paths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<usize>,
+    /// The elapsed wall time in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<i64>,
+    /// Whether the real cursor intruded the target window, when sampled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_in_window: Option<bool>,
+}
+
+impl Result {
+    /// Build the result from one outcome per path.
+    ///
+    /// The `results` vector is padded with `false` to `total` entries. The
+    /// delivered count is the number of true entries, and `ok` is true only
+    /// when there is no error and every path is delivered.
+    #[must_use]
+    pub fn from_results(
+        results: Vec<bool>,
+        total: usize,
+        ms: i64,
+        cursor_in_window: Option<bool>,
+        error: Option<String>,
+    ) -> Self {
+        let mut results = results;
+        results.resize(total, false);
+        let delivered = results.iter().filter(|&&ok| ok).count();
+        let ok = error.is_none() && delivered == total;
+        Self {
+            ok,
+            error,
+            results: Some(results),
+            delivered: Some(delivered),
+            total: Some(total),
+            ms: Some(ms),
+            cursor_in_window,
+        }
+    }
+
+    /// Build the success result from the per-path outcomes.
+    #[must_use]
+    pub fn success(results: Vec<bool>, ms: i64, cursor_in_window: Option<bool>) -> Self {
+        let total = results.len();
+        Self::from_results(results, total, ms, cursor_in_window, None)
+    }
+
+    /// Build the failure result with every path marked false.
+    #[must_use]
+    pub fn failure(
+        error: impl Into<String>,
+        total: usize,
+        ms: i64,
+        cursor_in_window: Option<bool>,
+    ) -> Self {
+        Self::from_results(
+            vec![false; total],
+            total,
+            ms,
+            cursor_in_window,
+            Some(error.into()),
+        )
+    }
+}
+
 /// Hold a screen point in points.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CursorPoint {
@@ -124,6 +218,8 @@ pub enum AnchorCheck {
     },
     /// Report that no anchor exists for the target.
     Missing,
+    /// Report that the anchor could not be measured.
+    Unmeasurable,
 }
 
 /// Hold the burst-context check inputs (RT47 seam).
@@ -159,14 +255,25 @@ const NO_WINDOW_PROBE: WindowBounds = WindowBounds {
 ///
 /// The check reads `ANTON_CU_BURST_CONTEXT_MS` through the host, evaluates the
 /// pure decision over the injected clock and the live window frame probe, and
-/// applies the decision to the cache. An invalidating tag drops the cache, a
-/// skipped tag leaves it untouched, and `Reuse` refreshes `refreshed_at`.
+/// applies the decision to the shared per-key cache. An invalidating tag drops
+/// the entry, a skipped tag leaves it untouched, `NoContext` records the first
+/// snapshot for a live window, and `Reuse` refreshes `refreshed_at`.
 pub struct BurstPolicyCheck<'a> {
     policy: BurstContextPolicy,
-    cache: Mutex<Option<BurstContextSnapshot>>,
+    cache: BurstContextCache,
     clock: &'a dyn Clock,
     host: &'a dyn DragPathsHost,
     anchor_generation: u64,
+}
+
+impl fmt::Debug for BurstPolicyCheck<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("BurstPolicyCheck")
+            .field("policy", &self.policy)
+            .field("anchor_generation", &self.anchor_generation)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> BurstPolicyCheck<'a> {
@@ -178,6 +285,23 @@ impl<'a> BurstPolicyCheck<'a> {
         Self::with_policy(host, clock, policy, None)
     }
 
+    /// Build the check over a shared persistent cache.
+    #[must_use]
+    pub fn with_shared_cache(
+        host: &'a dyn DragPathsHost,
+        clock: &'a dyn Clock,
+        policy: BurstContextPolicy,
+        cache: BurstContextCache,
+    ) -> Self {
+        Self {
+            policy,
+            cache,
+            clock,
+            host,
+            anchor_generation: 0,
+        }
+    }
+
     /// Build the check with an explicit policy and optional cached snapshot.
     #[must_use]
     pub fn with_policy(
@@ -186,13 +310,11 @@ impl<'a> BurstPolicyCheck<'a> {
         policy: BurstContextPolicy,
         cached: Option<BurstContextSnapshot>,
     ) -> Self {
-        Self {
-            policy,
-            cache: Mutex::new(cached),
-            clock,
-            host,
-            anchor_generation: 0,
+        let cache = BurstContextCache::new();
+        if let Some(snapshot) = cached {
+            cache.insert(snapshot);
         }
+        Self::with_shared_cache(host, clock, policy, cache)
     }
 
     /// Return the active TTL policy.
@@ -204,11 +326,7 @@ impl<'a> BurstPolicyCheck<'a> {
     /// Return the cached snapshot, when present.
     #[must_use]
     pub fn cached(&self) -> Option<BurstContextSnapshot> {
-        self.cache().clone()
-    }
-
-    fn cache(&self) -> MutexGuard<'_, Option<BurstContextSnapshot>> {
-        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+        self.cache.any_snapshot()
     }
 }
 
@@ -224,17 +342,42 @@ impl BurstCheck for BurstPolicyCheck<'_> {
             None => FrameProbe::NoWindow(NO_WINDOW_PROBE),
         };
         let now = self.clock.now();
-        let mut cache = self.cache();
+        let cached = self.cache.get(&key);
         let decision = burst::decide(
             &self.policy,
-            cache.as_ref(),
+            cached.as_ref(),
             &key,
             now,
             false,
             self.anchor_generation,
             probe,
         );
-        burst::apply_decision(&mut cache, decision, now).is_some()
+        if decision.invalidates() {
+            self.cache.remove(&key);
+            return false;
+        }
+        if decision == burst::BurstDecision::NoContext {
+            if let FrameProbe::Live(frame) = probe {
+                if !key.observation_context.is_empty() {
+                    self.cache.insert(BurstContextSnapshot {
+                        pid: key.pid,
+                        window_id: key.window_id,
+                        observation_context: key.observation_context.clone(),
+                        refreshed_at: now,
+                        anchor_generation: self.anchor_generation,
+                        frame,
+                    });
+                }
+            }
+            return false;
+        }
+        if decision.is_skipped() {
+            return false;
+        }
+        if decision == burst::BurstDecision::Reuse {
+            return self.cache.refresh(&key, now).is_some();
+        }
+        false
     }
 }
 
@@ -256,12 +399,12 @@ pub struct DragPathsRequest {
 impl DragPathsRequest {
     /// Map the decoded `drag_paths` arguments into a request.
     #[must_use]
-    pub fn from_args(pid: i32, args: &Args) -> Self {
+    pub fn from_args(pid: i32, args: Args) -> Self {
         Self {
             pid,
             window_id: args.window_id,
-            screenshot_id: args.screenshot_id.clone(),
-            paths: args.paths.clone(),
+            screenshot_id: args.screenshot_id,
+            paths: args.paths,
             abort_if_cursor_in_window: args.abort_if_cursor_in_window,
         }
     }
@@ -305,8 +448,10 @@ pub trait DragPathsHost {
     /// Clear the stale anchor for the target.
     fn clear_anchor(&self, pid: i32, window_id: Option<u32>);
 
-    /// Return true when the target has a pending editor write.
-    fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> bool;
+    /// Return whether the target has a pending editor write.
+    ///
+    /// `None` means the guard could not be measured.
+    fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> Option<bool>;
 
     /// Return the target window frame, when present.
     fn window_frame(&self, pid: i32, window_id: Option<u32>) -> Option<WindowBounds>;
@@ -448,13 +593,13 @@ pub fn drag_paths(
     host: &dyn DragPathsHost,
     burst: &dyn BurstCheck,
     control: &DragPathsControl<'_>,
-) -> DragPathsResult {
+) -> Result {
     let total = request.paths.len();
     if let Some(result) = stop_result(control, total, 0) {
         return result;
     }
     if let Err(error) = validate_paths(&request.paths) {
-        return DragPathsResult::failure(error, total, 0, None);
+        return Result::failure(error, total, 0, None);
     }
     let has_burst = burst.has_context(&BurstCheckRequest {
         pid: request.pid,
@@ -462,17 +607,17 @@ pub fn drag_paths(
         screenshot_id: request.screenshot_id.clone(),
     });
     if !has_burst && !host.permissions_granted() {
-        return DragPathsResult::failure(ERROR_PERMISSION_DENIED, total, 0, None);
+        return Result::failure(ERROR_PERMISSION_DENIED, total, 0, None);
     }
     let rect = match preflight_target(request, host) {
         Ok(rect) => rect,
-        Err(error) => return DragPathsResult::failure(error, total, 0, None),
+        Err(error) => return Result::failure(error, total, 0, None),
     };
     let start = control.clock.now();
     let enabled = guard_enabled(request, host);
     if let Some(reason) = enabled.then(|| pre_batch_guard(host, &rect)).flatten() {
         let ms = elapsed_ms(control.clock, start);
-        return DragPathsResult::failure(refusal_message(reason), total, ms, Some(true));
+        return Result::failure(refusal_message(reason), total, ms, Some(true));
     }
     run_batch(
         request,
@@ -514,6 +659,7 @@ fn preflight_target(
             request.screenshot_id.clone(),
         ) {
             AnchorCheck::Missing => return Err(anchor_missing_message(request)),
+            AnchorCheck::Unmeasurable => return Err(ERROR_ANCHOR_UNAVAILABLE.to_owned()),
             AnchorCheck::Fresh {
                 age,
                 window_present,
@@ -525,8 +671,10 @@ fn preflight_target(
             }
         }
     }
-    if host.has_pending_editor_write(request.pid, request.window_id) {
-        return Err(PENDING_WRITE_WITHHELD.to_owned());
+    match host.has_pending_editor_write(request.pid, request.window_id) {
+        Some(true) => return Err(PENDING_WRITE_WITHHELD.to_owned()),
+        Some(false) => {}
+        None => return Err(ERROR_PENDING_GUARD_UNAVAILABLE.to_owned()),
     }
     host.window_frame(request.pid, request.window_id)
         .ok_or_else(|| window_unavailable_message(request))
@@ -582,7 +730,7 @@ fn run_batch(
     host: &dyn DragPathsHost,
     control: &DragPathsControl<'_>,
     state: BatchState,
-) -> DragPathsResult {
+) -> Result {
     let activated = host.begin_activation(request.pid);
     let mut results = Vec::with_capacity(state.total);
     for path in &request.paths {
@@ -590,13 +738,7 @@ fn run_batch(
             let error = stop_text(stop);
             let ms = elapsed_ms(control.clock, state.start);
             host.end_activation(request.pid, activated);
-            return DragPathsResult::from_results(
-                results,
-                state.total,
-                ms,
-                None,
-                Some(error.to_owned()),
-            );
+            return Result::from_results(results, state.total, ms, None, Some(error.to_owned()));
         }
         if state.enabled && !results.is_empty() {
             if let Some(reason) =
@@ -606,13 +748,7 @@ fn run_batch(
                 let ms = elapsed_ms(control.clock, state.start);
                 let error = mid_batch_message(reason, delivered);
                 host.end_activation(request.pid, activated);
-                return DragPathsResult::from_results(
-                    results,
-                    state.total,
-                    ms,
-                    Some(true),
-                    Some(error),
-                );
+                return Result::from_results(results, state.total, ms, Some(true), Some(error));
             }
         }
         results.push(host.deliver_stroke(request.pid, path).is_ok());
@@ -622,10 +758,10 @@ fn run_batch(
     let ms = elapsed_ms(control.clock, state.start);
     let cursor_in_window = state.enabled.then_some(false);
     if delivered == state.total {
-        DragPathsResult::success(results, ms, cursor_in_window)
+        Result::success(results, ms, cursor_in_window)
     } else {
         let error = format!("{delivered}/{}{SUFFIX_REOBSERVE}", state.total);
-        DragPathsResult::from_results(results, state.total, ms, cursor_in_window, Some(error))
+        Result::from_results(results, state.total, ms, cursor_in_window, Some(error))
     }
 }
 
@@ -636,9 +772,9 @@ fn stop_text(reason: StopReason) -> &'static str {
     }
 }
 
-fn stop_result(control: &DragPathsControl<'_>, total: usize, ms: i64) -> Option<DragPathsResult> {
+fn stop_result(control: &DragPathsControl<'_>, total: usize, ms: i64) -> Option<Result> {
     let reason = poll_stop(control.cancel, control.clock, control.deadline)?;
-    Some(DragPathsResult::failure(stop_text(reason), total, ms, None))
+    Some(Result::failure(stop_text(reason), total, ms, None))
 }
 
 fn elapsed_ms(clock: &dyn Clock, start: Duration) -> i64 {

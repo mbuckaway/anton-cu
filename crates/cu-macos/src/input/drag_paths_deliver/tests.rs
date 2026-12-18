@@ -129,7 +129,7 @@ fn test_drag_paths_mac_host_delegates_every_method_to_its_seams() {
             window_present: true,
         }
     );
-    assert!(!pending);
+    assert_eq!(pending, Some(false));
     assert_eq!(
         frame,
         Some(WindowBounds {
@@ -172,7 +172,7 @@ fn test_drag_paths_mac_host_system_degrades_typed() {
             window_present: true,
         }
     );
-    assert!(!pending);
+    assert_eq!(pending, Some(false));
     assert_eq!(cursor, None);
     assert!(!began);
     assert_eq!(delivered, Err(PlatformError::Unavailable));

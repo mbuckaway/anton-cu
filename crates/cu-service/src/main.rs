@@ -26,7 +26,7 @@ fn main() -> ExitCode {
     let mut stderr = std::io::stderr();
     let result = start(
         args,
-        std::env::var("HOME").ok(),
+        cu_core::config::env_value("HOME"),
         &mut stdout,
         |home, args| cli::run(args, || serve(&home, &mut stderr)),
     );
@@ -66,7 +66,7 @@ where
 
 /// Serve one command verb from an explicit home directory.
 fn serve(home: &str, stderr: &mut (impl Write + Send)) -> Result<(), server::ServerError> {
-    let paths = InstallPaths::resolve(|name| std::env::var(name).ok(), Path::new(home));
+    let paths = InstallPaths::resolve(cu_core::config::env_value, Path::new(home));
     let apps = cu_macos::apps::MacApps::new(home);
     server::run(&paths, &apps, &server::ServerInfo::default(), stderr)
 }

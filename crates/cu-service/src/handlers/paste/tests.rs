@@ -77,7 +77,7 @@ fn test_handlers_paste_bad_args_returns_the_decode_collapse() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, json!({"ok": false, "error": "bad args"}));
@@ -90,7 +90,7 @@ fn test_handlers_paste_without_permissions_returns_unavailable() {
     let platform = cu_core::platform::MockProcessAndWindows::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -109,7 +109,7 @@ fn test_handlers_paste_unknown_app_returns_no_target_app() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, json!({"ok": false, "error": "no target app"}));
@@ -127,7 +127,7 @@ fn test_handlers_paste_without_host_returns_unavailable() {
     platform.expect_paste_host().times(1).returning(|| None);
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -147,7 +147,7 @@ fn test_handlers_paste_unsupported_format_returns_exact_error() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -170,7 +170,7 @@ fn test_handlers_paste_uppercase_format_is_normalized_to_lowercase() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -196,7 +196,7 @@ fn test_handlers_paste_lowercase_format_is_passed_through() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -222,7 +222,7 @@ fn test_handlers_paste_empty_format_takes_text_default() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, pasted_envelope());
@@ -235,7 +235,7 @@ fn test_handlers_paste_request_returns_the_prepared_envelope() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, pasted_envelope());

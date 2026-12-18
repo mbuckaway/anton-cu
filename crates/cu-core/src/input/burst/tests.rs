@@ -1004,3 +1004,36 @@ fn test_burst_verify_after_preserves_cache_for_reuse() {
     assert_eq!(cache, Some(snapshot()));
     assert_eq!(next, BurstDecision::Reuse);
 }
+
+#[test]
+fn test_burst_context_cache_insert_get_refresh_remove_and_debug() {
+    // Arrange
+    let cache = super::BurstContextCache::new();
+    let snapshot = snapshot();
+    let key = snapshot.key();
+
+    // Act
+    cache.insert(snapshot.clone());
+    let present = cache.get(&key);
+    let refreshed = cache.refresh(&key, NOW);
+    let any = cache.any_snapshot();
+    let debug = format!("{cache:?}");
+    cache.remove(&key);
+    let missing_after_remove = cache.get(&key);
+    let missing_refresh = cache.refresh(&key, NOW);
+
+    // Assert
+    assert_eq!(present, Some(snapshot.clone()));
+    assert_eq!(
+        refreshed,
+        Some(BurstContextSnapshot {
+            refreshed_at: NOW,
+            ..snapshot
+        })
+    );
+    assert!(any.is_some());
+    assert!(debug.contains("BurstContextCache"));
+    assert_eq!(missing_after_remove, None);
+    assert_eq!(missing_refresh, None);
+    assert_eq!(cache.any_snapshot(), None);
+}

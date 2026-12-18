@@ -202,6 +202,10 @@ impl TapSource for MacContextMenuTap {
         let mut handle = self.handle.lock().unwrap_or_else(PoisonError::into_inner);
         let _ = handle.take();
     }
+
+    fn accepted_token(&self) -> Option<u32> {
+        self.pending_token()
+    }
 }
 
 fn system_create_tap(

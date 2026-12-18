@@ -71,7 +71,7 @@ fn test_handlers_type_text_bad_args_returns_the_decode_collapse() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, json!({"ok": false, "error": "bad args"}));
@@ -84,7 +84,7 @@ fn test_handlers_type_text_without_permissions_returns_unavailable() {
     let platform = cu_core::platform::MockProcessAndWindows::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -103,7 +103,7 @@ fn test_handlers_type_text_unknown_app_returns_no_target_app() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, json!({"ok": false, "error": "no target app"}));
@@ -121,7 +121,7 @@ fn test_handlers_type_text_without_host_returns_unavailable() {
     platform.expect_type_text_host().times(1).returning(|| None);
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -137,7 +137,7 @@ fn test_handlers_type_text_indexed_verifies_on_platform_fake() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -167,7 +167,7 @@ fn test_handlers_type_text_coordinate_input_skips_submit_on_platform_fake() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -206,5 +206,60 @@ fn test_handlers_type_text_dispatch_returns_the_envelope() {
             "message": MESSAGE_DELIVERED_VERIFIED,
             "used_backend": "ax_insert",
         }))
+    );
+}
+
+#[test]
+fn test_handlers_type_text_missing_snapshot_id_preflight_refuses() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("text".to_owned(), json!("hello")),
+        ("snapshot_id".to_owned(), json!("missing")),
+    ]);
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": false,
+            "error": "no snapshot is available for pid 42; call get_app_state first",
+        })
+    );
+}
+
+#[test]
+fn test_handlers_type_text_blocked_pending_write_refuses_typed() {
+    // Arrange
+    let arguments = indexed_arguments();
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+    state.input.pending().record_unverified(
+        cu_core::input::pending_writes::Scope {
+            pid: 42,
+            launch_date: cu_core::input::pending_writes::LaunchDate::from_bits(0),
+            window: None,
+        },
+        cu_core::input::pending_writes::Operation::Edit {
+            text: "hello".to_owned(),
+            clear: false,
+            format: "text".to_owned(),
+        },
+    );
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(value["ok"], json!(false));
+    assert!(
+        value["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("pending editor write"))
     );
 }

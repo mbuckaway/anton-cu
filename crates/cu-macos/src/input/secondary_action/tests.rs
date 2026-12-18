@@ -92,7 +92,7 @@ fn test_secondary_action_mac_host_delegates_every_method_to_its_seams() {
 
     // Assert
     assert_eq!(lookup, TargetLookup::MissingSnapshot);
-    assert!(!blocked);
+    assert_eq!(blocked, Some(false));
     assert_eq!(window, Some(7));
     assert_eq!(performed, Ok(()));
     assert_eq!(semantic.message.as_deref(), Some("semantic"));
@@ -123,7 +123,7 @@ fn test_secondary_action_mac_system_seams_degrade_typed() {
 
     // Assert
     assert_eq!(lookup, TargetLookup::MissingSnapshot);
-    assert!(!blocked);
+    assert_eq!(blocked, Some(false));
     assert_eq!(window, None);
     assert_eq!(performed, Err(PlatformError::Unavailable));
     assert!(!semantic.ok);

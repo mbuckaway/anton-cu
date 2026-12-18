@@ -101,8 +101,8 @@ impl DragPathsHost for MacDragPathsHost {
         (self.seams.clear_anchor)(pid, window_id);
     }
 
-    fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> bool {
-        (self.seams.has_pending_editor_write)(pid, window_id)
+    fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> Option<bool> {
+        Some((self.seams.has_pending_editor_write)(pid, window_id))
     }
 
     fn window_frame(&self, pid: i32, window_id: Option<u32>) -> Option<WindowBounds> {
@@ -132,7 +132,7 @@ impl DragPathsHost for MacDragPathsHost {
 
 fn system_seams() -> DragPathsSeams {
     DragPathsSeams {
-        env: Arc::new(|key| std::env::var(key).ok()),
+        env: Arc::new(cu_core::config::env_value),
         permissions_granted: Arc::new(crate::ffi::accessibility_trusted),
         anchor_check: Arc::new(|_pid, _window_id, _screenshot_id| AnchorCheck::Fresh {
             age: Duration::ZERO,

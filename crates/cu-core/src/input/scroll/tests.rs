@@ -13,11 +13,11 @@ use crate::clock::MockClock;
 use crate::input::Cancellation;
 use crate::input::scroll::{
     ERROR_CANCELLED, ERROR_DEADLINE_EXCEEDED, ERROR_MOVEMENT_UNVERIFIED, ERROR_NEEDS_TARGET,
-    ERROR_NO_MOVEMENT, ERROR_NO_SCROLLABLE_ROWS, ERROR_NO_WINDOW_ROUTED_TARGET, ElementHandle,
-    FocusLease, MockScrollHost, NO_PARK_LOG_PREFIX, OCCLUDED_SUFFIX, PARK_LOG_PREFIX,
-    PARK_SETTLE_DELAY, ParkHandle, Point, ScrollControl, ScrollRequest, VISIBLE_FRACTION_THRESHOLD,
-    WindowInfo, decode_worker_body, has_scroll_target, is_occluded, no_park_log, parked_log,
-    scroll, worker_error,
+    ERROR_NO_MOVEMENT, ERROR_NO_SCROLLABLE_ROWS, ERROR_NO_WINDOW_ROUTED_TARGET,
+    ERROR_VISIBILITY_UNAVAILABLE, ElementHandle, FocusLease, MockScrollHost, NO_PARK_LOG_PREFIX,
+    OCCLUDED_SUFFIX, PARK_LOG_PREFIX, PARK_SETTLE_DELAY, ParkHandle, Point, ScrollControl,
+    ScrollRequest, VISIBLE_FRACTION_THRESHOLD, WindowInfo, decode_worker_body, has_scroll_target,
+    is_occluded, no_park_log, parked_log, scroll, worker_error,
 };
 use crate::input::verify::unverifiable;
 use crate::platform::PlatformError;
@@ -79,7 +79,7 @@ fn parked_expectations(host: &mut MockScrollHost) {
     host.expect_window_visible_fraction()
         .with(eq(WINDOW_ID))
         .times(1)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     host.expect_park_window()
         .with(eq(TARGET_PID), eq(WINDOW_ID), eq(window()))
         .times(1)
@@ -285,6 +285,32 @@ fn test_scroll_no_window_runs_worker_with_original_body() {
 }
 
 #[test]
+fn test_scroll_unmeasurable_visibility_refuses_typed() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = no_clock();
+    let mut host = MockScrollHost::new();
+    host.expect_resolve_window()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(Some(window()));
+    host.expect_window_visible_fraction()
+        .with(eq(WINDOW_ID))
+        .times(1)
+        .return_const(None);
+    host.expect_park_window().times(0);
+    host.expect_debug_log().times(0);
+    host.expect_scroll_worker().times(0);
+
+    // Act
+    let result = scroll(&indexed_request(), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_VISIBILITY_UNAVAILABLE));
+}
+
+#[test]
 fn test_scroll_visible_window_logs_no_park_and_runs_worker() {
     // Arrange
     let cancel = Cancellation::new();
@@ -298,7 +324,7 @@ fn test_scroll_visible_window_logs_no_park_and_runs_worker() {
     host.expect_window_visible_fraction()
         .with(eq(WINDOW_ID))
         .times(1)
-        .return_const(0.5);
+        .return_const(Some(0.5));
     host.expect_park_window().times(0);
     host.expect_debug_log()
         .with(eq("scroll park dbg: no park win=9 occluded=false"))
@@ -328,7 +354,7 @@ fn test_scroll_at_threshold_is_not_occluded() {
     host.expect_window_visible_fraction()
         .with(eq(WINDOW_ID))
         .times(1)
-        .return_const(VISIBLE_FRACTION_THRESHOLD);
+        .return_const(Some(VISIBLE_FRACTION_THRESHOLD));
     host.expect_park_window().times(0);
     host.expect_debug_log()
         .with(eq("scroll park dbg: no park win=9 occluded=false"))
@@ -358,7 +384,7 @@ fn test_scroll_occluded_park_failure_logs_true_and_runs_worker() {
     host.expect_window_visible_fraction()
         .with(eq(WINDOW_ID))
         .times(1)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     host.expect_park_window()
         .with(eq(TARGET_PID), eq(WINDOW_ID), eq(window()))
         .times(1)
@@ -396,7 +422,7 @@ fn test_scroll_parked_index_focus_orders_sleep_scroll_release_and_unpark() {
         .with(eq(WINDOW_ID))
         .times(1)
         .in_sequence(&mut sequence)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     host.expect_park_window()
         .with(eq(TARGET_PID), eq(WINDOW_ID), eq(window()))
         .times(1)
@@ -467,7 +493,7 @@ fn test_scroll_parked_coordinate_focus_resolves_point_and_hits_text_element() {
     host.expect_window_visible_fraction()
         .times(1)
         .in_sequence(&mut sequence)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     host.expect_park_window()
         .times(1)
         .in_sequence(&mut sequence)
@@ -692,7 +718,7 @@ fn test_scroll_parked_window_pid_zero_uses_resolved_pid_for_lease_and_unpark() {
         .return_const(Some(zero_pid_window));
     host.expect_window_visible_fraction()
         .times(1)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     host.expect_park_window()
         .with(eq(TARGET_PID), eq(WINDOW_ID), eq(zero_pid_window))
         .times(1)
@@ -773,7 +799,7 @@ fn test_scroll_parked_worker_error_still_releases_lease_and_unparks() {
     host.expect_window_visible_fraction()
         .times(1)
         .in_sequence(&mut sequence)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     host.expect_park_window()
         .times(1)
         .in_sequence(&mut sequence)
@@ -840,7 +866,7 @@ fn test_scroll_parked_cancel_during_sleep_returns_cancelled_and_unparks() {
     host.expect_window_visible_fraction()
         .times(1)
         .in_sequence(&mut sequence)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     host.expect_park_window()
         .times(1)
         .in_sequence(&mut sequence)
@@ -905,7 +931,7 @@ fn test_scroll_parked_deadline_after_sleep_returns_deadline_and_unparks() {
     host.expect_window_visible_fraction()
         .times(1)
         .in_sequence(&mut sequence)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     host.expect_park_window()
         .times(1)
         .in_sequence(&mut sequence)

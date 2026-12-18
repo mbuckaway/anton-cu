@@ -137,7 +137,7 @@ fn preflight_ok(host: &mut MockDragPathsHost) {
     host.expect_has_pending_editor_write()
         .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     host.expect_window_frame()
         .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
         .times(1)
@@ -297,7 +297,7 @@ fn test_drag_paths_from_args_copies_fields_and_needs_anchor() {
     };
 
     // Act
-    let request = DragPathsRequest::from_args(TARGET_PID, &args);
+    let request = DragPathsRequest::from_args(TARGET_PID, args);
 
     // Assert
     assert_eq!(request.pid, TARGET_PID);
@@ -804,7 +804,7 @@ fn test_drag_paths_preflight_permission_burst_pending_and_window() {
     pending_host
         .expect_has_pending_editor_write()
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     pending_host.expect_window_frame().times(0);
     let burst_pending = burst(false);
 
@@ -833,7 +833,7 @@ fn test_drag_paths_preflight_permission_burst_pending_and_window() {
     window_host
         .expect_has_pending_editor_write()
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     window_host
         .expect_window_frame()
         .times(1)
@@ -867,7 +867,7 @@ fn test_drag_paths_preflight_permission_burst_pending_and_window() {
         .expect_has_pending_editor_write()
         .with(eq(TARGET_PID), eq(None))
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     none_host
         .expect_window_frame()
         .with(eq(TARGET_PID), eq(None))
@@ -1392,4 +1392,266 @@ fn test_drag_paths_burst_policy_request_without_anchor_has_no_context() {
     // Assert
     assert!(!has_context);
     assert_eq!(check.cached(), None);
+}
+
+#[test]
+fn test_drag_paths_result_success_serializes_ok_and_recovered_fields()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let success = super::Result::success(vec![true, true], 42, Some(false));
+    assert_eq!(
+        serde_json::to_value(&success)?,
+        serde_json::json!({
+            "ok": true,
+            "error": null,
+            "results": [true, true],
+            "delivered": 2,
+            "total": 2,
+            "ms": 42,
+            "cursor_in_window": false,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_drag_paths_result_omits_absent_cursor_in_window()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let success = super::Result::success(vec![true], 0, None);
+    assert_eq!(
+        serde_json::to_value(&success)?,
+        serde_json::json!({
+            "ok": true,
+            "error": null,
+            "results": [true],
+            "delivered": 1,
+            "total": 1,
+            "ms": 0,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_drag_paths_result_failure_replicates_false_results()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let failure = super::Result::failure("bad", 3, 7, Some(true));
+    assert_eq!(
+        serde_json::to_value(&failure)?,
+        serde_json::json!({
+            "ok": false,
+            "error": "bad",
+            "results": [false, false, false],
+            "delivered": 0,
+            "total": 3,
+            "ms": 7,
+            "cursor_in_window": true,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_drag_paths_result_from_results_pads_and_counts_delivered()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let partial =
+        super::Result::from_results(vec![true], 3, 9, Some(true), Some("aborted".to_owned()));
+    assert_eq!(
+        serde_json::to_value(&partial)?,
+        serde_json::json!({
+            "ok": false,
+            "error": "aborted",
+            "results": [true, false, false],
+            "delivered": 1,
+            "total": 3,
+            "ms": 9,
+            "cursor_in_window": true,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_drag_paths_result_with_false_entry_is_not_ok()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let partial = super::Result::success(vec![true, false], 5, None);
+    assert!(!partial.ok);
+    assert_eq!(partial.delivered, Some(1));
+    assert_eq!(partial.total, Some(2));
+    Ok(())
+}
+
+#[test]
+fn test_drag_paths_result_round_trips_missing_error_and_optionals()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let value =
+        serde_json::json!({"ok": true, "results": [true], "delivered": 1, "total": 1, "ms": 0});
+    let decoded: super::Result = serde_json::from_value(value)?;
+    assert_eq!(decoded, super::Result::success(vec![true], 0, None));
+    Ok(())
+}
+
+#[test]
+fn test_drag_paths_anchor_unmeasurable_refuses_typed() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = no_clock();
+    let mut host = MockDragPathsHost::new();
+    host.expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    host.expect_anchor_check()
+        .with(
+            eq(TARGET_PID),
+            eq(Some(WINDOW_ID)),
+            eq(Some("shot-1".to_owned())),
+        )
+        .times(1)
+        .return_const(AnchorCheck::Unmeasurable);
+    host.expect_has_pending_editor_write().times(0);
+    host.expect_window_frame().times(0);
+    let mut burst_pending = MockBurstCheck::new();
+    burst_pending
+        .expect_has_context()
+        .with(eq(BurstCheckRequest {
+            pid: TARGET_PID,
+            window_id: Some(WINDOW_ID),
+            screenshot_id: Some("shot-1".to_owned()),
+        }))
+        .times(1)
+        .return_const(false);
+    let mut request = request(Some(false));
+    request.screenshot_id = Some("shot-1".to_owned());
+
+    // Act
+    let result = drag_paths(&request, &host, &burst_pending, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(
+        result.error.as_deref(),
+        Some(super::ERROR_ANCHOR_UNAVAILABLE)
+    );
+}
+
+#[test]
+fn test_drag_paths_pending_guard_unavailable_refuses_typed() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = no_clock();
+    let mut host = MockDragPathsHost::new();
+    host.expect_permissions_granted()
+        .times(1)
+        .return_const(true);
+    host.expect_anchor_check()
+        .with(eq(TARGET_PID), eq(Some(WINDOW_ID)), eq(None::<String>))
+        .times(1)
+        .return_const(fresh(Duration::ZERO, true));
+    host.expect_has_pending_editor_write()
+        .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
+        .times(1)
+        .return_const(None);
+    host.expect_window_frame().times(0);
+    let burst_pending = burst(false);
+
+    // Act
+    let result = drag_paths(
+        &request(Some(false)),
+        &host,
+        &burst_pending,
+        &control(&cancel, &clock),
+    );
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(
+        result.error.as_deref(),
+        Some(super::ERROR_PENDING_GUARD_UNAVAILABLE)
+    );
+}
+
+#[test]
+fn test_drag_paths_burst_policy_first_use_records_and_shared_cache_reuses() {
+    // Arrange
+    let mut host = MockDragPathsHost::new();
+    host.expect_window_frame()
+        .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
+        .times(3)
+        .return_const(Some(WINDOW));
+    let mut clock = MockClock::new();
+    let mut nows = [
+        Duration::from_millis(500),
+        Duration::from_millis(600),
+        Duration::from_millis(700),
+    ]
+    .into_iter();
+    clock
+        .expect_now()
+        .times(3)
+        .returning(move || nows.next().unwrap_or(Duration::MAX));
+    let cache = crate::input::burst::BurstContextCache::new();
+    let policy = BurstContextPolicy::new(2000);
+    let check = BurstPolicyCheck::with_shared_cache(&host, &clock, policy, cache.clone());
+    let request = BurstCheckRequest {
+        pid: TARGET_PID,
+        window_id: Some(WINDOW_ID),
+        screenshot_id: Some("ctx-1".to_owned()),
+    };
+
+    // Act
+    let first = check.has_context(&request);
+    let recorded = check.cached();
+    let second = check.has_context(&request);
+    let other = BurstPolicyCheck::with_shared_cache(&host, &clock, policy, cache.clone());
+    let third = other.has_context(&request);
+    let debug = format!("{check:?}");
+
+    // Assert
+    assert!(!first);
+    assert_eq!(
+        recorded
+            .as_ref()
+            .map(|snapshot| snapshot.observation_context.as_str()),
+        Some("ctx-1")
+    );
+    assert!(second);
+    assert!(third);
+    assert!(debug.contains("BurstPolicyCheck"));
+    assert_eq!(
+        cache.any_snapshot().map(|snapshot| snapshot.refreshed_at),
+        Some(Duration::from_millis(700))
+    );
+}
+
+#[test]
+fn test_drag_paths_burst_policy_no_context_without_live_window_does_not_record() {
+    // Arrange
+    let mut host = MockDragPathsHost::new();
+    host.expect_window_frame()
+        .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
+        .times(1)
+        .return_const(None);
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(500));
+    let cache = crate::input::burst::BurstContextCache::new();
+    let check = BurstPolicyCheck::with_shared_cache(
+        &host,
+        &clock,
+        BurstContextPolicy::new(2000),
+        cache.clone(),
+    );
+    let request = BurstCheckRequest {
+        pid: TARGET_PID,
+        window_id: Some(WINDOW_ID),
+        screenshot_id: Some("ctx-1".to_owned()),
+    };
+
+    // Act
+    let has_context = check.has_context(&request);
+
+    // Assert
+    assert!(!has_context);
+    assert_eq!(cache.any_snapshot(), None);
 }

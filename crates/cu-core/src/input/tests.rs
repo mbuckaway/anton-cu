@@ -134,7 +134,7 @@ fn test_input_cancellation_set_before_loop_posts_nothing() {
     // Arrange
     let cancel = Cancellation::new();
     cancel.cancel();
-    let event = InputEvent::Click { x: 1, y: 2 };
+    let event = InputEvent::click(1, 2);
     let mut boundary = MockEventBoundary::new();
     boundary
         .expect_post_to_pid()
@@ -167,7 +167,7 @@ fn test_input_loop_without_cancel_posts_every_event() {
     // Arrange
     let cancel = Cancellation::new();
     let first = InputEvent::Key { code: 1 };
-    let second = InputEvent::Click { x: 4, y: 5 };
+    let second = InputEvent::click(4, 5);
     let mut boundary = MockEventBoundary::new();
     boundary
         .expect_post_to_pid()

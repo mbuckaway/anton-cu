@@ -70,7 +70,7 @@ fn test_handlers_drag_paths_bad_args_returns_the_decode_collapse() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -99,7 +99,7 @@ fn test_handlers_drag_paths_invalid_paths_returns_the_validation_error() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -122,7 +122,7 @@ fn test_handlers_drag_paths_without_permissions_returns_unavailable() {
     let platform = cu_core::platform::MockProcessAndWindows::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -147,7 +147,7 @@ fn test_handlers_drag_paths_unknown_app_returns_no_target_app() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -178,7 +178,7 @@ fn test_handlers_drag_paths_without_host_returns_unavailable() {
         .returning(|| None);
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -201,7 +201,7 @@ fn test_handlers_drag_paths_returns_the_bespoke_envelope() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -241,4 +241,41 @@ fn test_handlers_drag_paths_dispatch_returns_the_envelope() {
             "cursor_in_window": false,
         }))
     );
+}
+
+#[test]
+fn test_handlers_drag_paths_burst_cache_persists_across_requests()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("screenshot_id".to_owned(), json!("screenshot")),
+        (
+            "paths".to_owned(),
+            json!([{"points": [[10.0, 20.0], [30.0, 40.0]]}]),
+        ),
+    ]);
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+    state
+        .snapshots
+        .publish(cu_core::observation::snapshot::store::SnapshotPublish {
+            pid: 42,
+            snapshot: cu_core::observation::snapshot::AxSnapshot {
+                pid: 42,
+                ..cu_core::observation::snapshot::AxSnapshot::default()
+            },
+            captured_at: Duration::ZERO,
+        });
+
+    // Act
+    let first = handle(&platform, &arguments, &mut state);
+    let cached_after_first = state.input.burst_cache().any_snapshot().is_some();
+    let second = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(first["ok"], json!(true));
+    assert!(cached_after_first);
+    assert_eq!(second["ok"], json!(true));
+    Ok(())
 }

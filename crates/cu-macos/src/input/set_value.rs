@@ -202,7 +202,7 @@ fn system_seams() -> SetValueSeams {
         electron_clear: Arc::new(|_pid, _element| Err(PlatformError::Unavailable)),
         electron_type: Arc::new(|_pid, _element, _value| Err(PlatformError::Unavailable)),
         sleep: Arc::new(std::thread::sleep),
-        env: Arc::new(|key| std::env::var(key).ok()),
+        env: Arc::new(cu_core::config::env_value),
     }
 }
 

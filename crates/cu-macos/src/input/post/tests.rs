@@ -51,7 +51,7 @@ fn test_post_event_spec_maps_max_key_code() {
 #[test]
 fn test_post_event_spec_maps_click_to_left_mouse_down() {
     // Arrange
-    let event = InputEvent::Click { x: -3, y: 7 };
+    let event = InputEvent::click(-3, 7);
 
     // Act
     let spec = event_spec(&event);
@@ -97,7 +97,7 @@ fn test_post_deliver_with_key_posts_one_key_spec_to_pid() {
 #[test]
 fn test_post_deliver_with_click_posts_one_click_spec_to_pid() {
     // Arrange
-    let event = InputEvent::Click { x: 10, y: 20 };
+    let event = InputEvent::click(10, 20);
     let seen = RefCell::new(None);
 
     // Act

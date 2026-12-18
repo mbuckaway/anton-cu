@@ -67,7 +67,7 @@ fn test_handlers_press_key_bad_args_returns_the_decode_collapse() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, json!({"ok": false, "error": "bad args"}));
@@ -80,7 +80,7 @@ fn test_handlers_press_key_without_permissions_returns_unavailable() {
     let platform = cu_core::platform::MockProcessAndWindows::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -99,7 +99,7 @@ fn test_handlers_press_key_unknown_app_returns_no_target_app() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value, json!({"ok": false, "error": "no target app"}));
@@ -117,7 +117,7 @@ fn test_handlers_press_key_without_host_returns_unavailable() {
     platform.expect_press_key_host().times(1).returning(|| None);
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -133,7 +133,7 @@ fn test_handlers_press_key_single_key_returns_the_unverifiable_envelope() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -157,7 +157,7 @@ fn test_handlers_press_key_batch_returns_the_unverifiable_envelope() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(
@@ -182,7 +182,7 @@ fn test_handlers_press_key_activate_true_raises_and_returns_the_envelope() {
     let platform = TestPlatform::new();
 
     // Act
-    let value = handle(&platform, &arguments);
+    let value = handle(&platform, &arguments, &mut EngineState::default());
 
     // Assert
     assert_eq!(value["ok"], json!(true));

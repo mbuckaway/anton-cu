@@ -2,69 +2,59 @@
 
 //! The `select_text` handler at the engine edge (RE4 RT42).
 
-use std::time::Duration;
-
-use cu_core::clock::Clock;
-use cu_core::error::ToolFailure;
 use cu_core::input::Cancellation;
-use cu_core::input::preflight::{self, GateContext};
+use cu_core::input::preflight;
 use cu_core::input::select_text::{SelectTextControl, SelectTextRequest, select_text};
-use cu_core::platform::PlatformError;
-use cu_core::result::OkResult;
 use cu_core::tools::select_text as select_text_tool;
 use serde_json::{Map, Value};
 
-use super::HandlerPlatform;
-
-/// The clock used when the request has no deadline to poll.
-struct ZeroClock;
-
-impl Clock for ZeroClock {
-    fn now(&self) -> Duration {
-        Duration::ZERO
-    }
-}
-
-static ZERO_CLOCK: ZeroClock = ZeroClock;
+use super::support::{
+    PreflightInputs, encode_result, input_clock, run_preflight, unavailable_result,
+};
+use super::{EngineState, HandlerPlatform};
 
 /// Decode the arguments, run the shared preflight and the `select_text`
 /// semantics, then encode the `OkResult` envelope.
 #[must_use]
-pub fn handle<P: HandlerPlatform>(platform: &P, arguments: &Map<String, Value>) -> Value {
+pub fn handle<P: HandlerPlatform>(
+    platform: &P,
+    arguments: &Map<String, Value>,
+    state: &mut EngineState,
+) -> Value {
     let args = match preflight::decode_args::<select_text_tool::Args>(arguments) {
         Ok(args) => args,
-        Err(failure) => return encode(failure.into_result()),
+        Err(failure) => return encode_result(failure.into_result()),
     };
-    let Some(permissions) = platform.permissions() else {
-        return encode(unavailable_result());
-    };
-    let gate = GateContext {
-        apps: platform,
-        permissions,
-    };
-    let pid = match preflight::gate_ax(args.pid, args.app.as_deref(), &gate) {
+    let pid = match run_preflight(
+        platform,
+        state,
+        &PreflightInputs {
+            pid: args.pid,
+            app: args.app.as_deref(),
+            window_id: args.window_id,
+            screenshot_id: args.screenshot_id.as_deref(),
+            snapshot_id: args.snapshot_id.as_deref(),
+            needs_geometry: false,
+        },
+    ) {
         Ok(pid) => pid,
-        Err(failure) => return encode(failure.into_result()),
+        Err(failure) => return encode_result(failure.into_result()),
     };
     let Some(host) = platform.select_text_host() else {
-        return encode(unavailable_result());
+        return encode_result(unavailable_result());
+    };
+    let clock = match input_clock(platform) {
+        Ok(clock) => clock,
+        Err(failure) => return encode_result(failure.into_result()),
     };
     let request = SelectTextRequest::from_args(pid, &args);
     let cancel = Cancellation::new();
     let control = SelectTextControl {
         cancel: &cancel,
-        clock: &ZERO_CLOCK,
-        deadline: None,
+        clock: clock.clock,
+        deadline: Some(clock.deadline),
     };
-    encode(select_text(&request, host, &control))
-}
-
-fn unavailable_result() -> OkResult {
-    ToolFailure::preflight(PlatformError::Unavailable.to_string()).into_result()
-}
-
-fn encode(result: OkResult) -> Value {
-    serde_json::to_value(result).unwrap_or(Value::Null)
+    encode_result(select_text(&request, host, &control))
 }
 
 #[cfg(test)]

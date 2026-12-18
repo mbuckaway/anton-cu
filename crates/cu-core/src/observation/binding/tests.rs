@@ -11,7 +11,7 @@ use crate::observation::snapshot::store::{ObservedSnapshotStore, SnapshotPublish
 use crate::observation::snapshot::{ActionTarget, AxNode, AxSnapshot};
 use crate::platform::{AppId, InputEvent, PlatformError};
 
-const EVENT: InputEvent = InputEvent::Click { x: 1, y: 2 };
+const EVENT: InputEvent = InputEvent::click(1, 2);
 
 fn snapshot(description: &str) -> AxSnapshot {
     AxSnapshot {

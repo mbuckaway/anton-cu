@@ -1141,3 +1141,46 @@ fn test_pending_writes_assess_non_edit_with_history_blocks() {
     // Assert
     assert_eq!(result, Decision::Blocked(entry_id));
 }
+
+#[test]
+fn test_pending_writes_record_unverified_blocks_and_reports_id() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    let main = scope(PID, 9, Some("7"));
+
+    // Act
+    let recorded = pending.record_unverified(main.clone(), Operation::Other);
+    let empty = pending.is_empty();
+    let blocked = pending.assess(&request(PID, Some(&main), &Operation::Other, None), |_| {
+        false
+    });
+    let none = pending.has_pending(PID, None);
+    let same = pending.has_pending(PID, Some("7"));
+    let other_window = pending.has_pending(PID, Some("8"));
+    let other_pid = pending.has_pending(OTHER_PID, Some("7"));
+    let debug = format!("{pending:?}");
+
+    // Assert
+    assert!(!empty);
+    assert_eq!(blocked, Decision::Blocked(recorded));
+    assert_eq!(blocked.blocked_id(), Some(recorded));
+    assert_eq!(Decision::Allow.blocked_id(), None);
+    assert!(none);
+    assert!(same);
+    assert!(!other_window);
+    assert!(!other_pid);
+    assert!(debug.contains("PendingEditorWrites"));
+    assert_eq!(pending.entry(&main).map(|entry| entry.id), Some(recorded));
+}
+
+#[test]
+fn test_pending_writes_has_pending_windowless_scope_matches_any_window() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    pending.record_unverified(scope(PID, 9, None), Operation::Other);
+
+    // Act / Assert
+    assert!(pending.has_pending(PID, None));
+    assert!(pending.has_pending(PID, Some("7")));
+    assert!(pending.has_pending(PID, Some("8")));
+}

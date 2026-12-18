@@ -97,22 +97,22 @@ mod r#in {
             .expect_window_exists()
             .with(eq(42), eq(7))
             .times(1)
-            .return_const(true);
+            .return_const(Ok(true));
         state
             .expect_screenshot_current()
             .with(eq(42), eq(Some(7)), eq("shot-1"))
             .times(1)
-            .return_const(true);
+            .return_const(Ok(true));
         state
             .expect_snapshot_available()
             .with(eq(42), eq(Some(7)))
             .times(1)
-            .return_const(true);
+            .return_const(Ok(true));
         state
             .expect_geometry_available()
             .with(eq(42), eq(Some(7)))
             .times(0)
-            .return_const(true);
+            .return_const(Ok(true));
         let mut denied = MockPermissions::new();
         denied
             .expect_status()
@@ -401,22 +401,22 @@ fn test_preflight_prepare_missing_window_returns_failure() {
         .expect_window_exists()
         .with(eq(42), eq(7))
         .times(1)
-        .return_const(false);
+        .return_const(Ok(false));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(Some(7)), eq("shot-1"))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(Some(7)))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_geometry_available()
         .with(eq(42), eq(Some(7)))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     let request = request_for_pid(42, Some(7), Some("shot-1"), true, true);
 
     // Act
@@ -439,22 +439,22 @@ fn test_preflight_prepare_stale_screenshot_returns_failure() {
         .expect_window_exists()
         .with(eq(42), eq(7))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(Some(7)), eq("shot-1"))
         .times(1)
-        .return_const(false);
+        .return_const(Ok(false));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(Some(7)))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_geometry_available()
         .with(eq(42), eq(Some(7)))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     let request = request_for_pid(42, Some(7), Some("shot-1"), true, true);
 
     // Act
@@ -477,22 +477,22 @@ fn test_preflight_prepare_missing_snapshot_returns_failure_when_needed() {
         .expect_window_exists()
         .with(eq(42), eq(7))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(Some(7)), eq("shot-1"))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(Some(7)))
         .times(1)
-        .return_const(false);
+        .return_const(Ok(false));
     state
         .expect_geometry_available()
         .with(eq(42), eq(Some(7)))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     let request = request_for_pid(42, Some(7), Some("shot-1"), true, true);
 
     // Act
@@ -515,22 +515,22 @@ fn test_preflight_prepare_missing_geometry_returns_failure_when_needed() {
         .expect_window_exists()
         .with(eq(42), eq(7))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(Some(7)), eq("shot-1"))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(Some(7)))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_geometry_available()
         .with(eq(42), eq(Some(7)))
         .times(1)
-        .return_const(false);
+        .return_const(Ok(false));
     let request = request_for_pid(42, Some(7), Some("shot-1"), true, true);
 
     // Act
@@ -553,22 +553,22 @@ fn test_preflight_prepare_not_needed_snapshot_and_geometry_skips_checks() {
         .expect_window_exists()
         .with(eq(42), eq(7))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(Some(7)), eq("shot-1"))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(Some(7)))
         .times(0)
-        .return_const(false);
+        .return_const(Ok(false));
     state
         .expect_geometry_available()
         .with(eq(42), eq(Some(7)))
         .times(0)
-        .return_const(false);
+        .return_const(Ok(false));
     let request = request_for_pid(42, Some(7), Some("shot-1"), false, false);
 
     // Act
@@ -586,22 +586,22 @@ fn test_preflight_prepare_all_checks_pass_returns_none() {
         .expect_window_exists()
         .with(eq(42), eq(7))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(Some(7)), eq("shot-1"))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(Some(7)))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_geometry_available()
         .with(eq(42), eq(Some(7)))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     let request = request_for_pid(42, Some(7), Some("shot-1"), true, true);
 
     // Act
@@ -619,22 +619,22 @@ fn test_preflight_prepare_without_window_or_screenshot_skips_both_checks() {
         .expect_window_exists()
         .with(eq(42), eq(0))
         .times(0)
-        .return_const(false);
+        .return_const(Ok(false));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(None::<u32>), eq("shot-1"))
         .times(0)
-        .return_const(false);
+        .return_const(Ok(false));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(None::<u32>))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_geometry_available()
         .with(eq(42), eq(None::<u32>))
         .times(0)
-        .return_const(false);
+        .return_const(Ok(false));
     let request = request_for_pid(42, None, None, true, false);
 
     // Act
@@ -662,22 +662,22 @@ fn test_preflight_returns_gate_failure_verbatim() {
         .expect_window_exists()
         .with(eq(42), eq(7))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(Some(7)), eq("shot-1"))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(Some(7)))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_geometry_available()
         .with(eq(42), eq(Some(7)))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     let request = request_for_pid(42, Some(7), Some("shot-1"), true, true);
 
     // Act
@@ -712,22 +712,22 @@ fn test_preflight_returns_prepare_failure_verbatim() {
         .expect_window_exists()
         .with(eq(42), eq(9))
         .times(1)
-        .return_const(false);
+        .return_const(Ok(false));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(Some(9)), eq("shot-1"))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(Some(9)))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_geometry_available()
         .with(eq(42), eq(Some(9)))
         .times(0)
-        .return_const(true);
+        .return_const(Ok(true));
     let request = request(Some("Notes"), Some(9), Some("shot-1"), true, true);
     let expected = ToolFailure::preflight("window_id 9 is no longer available for pid 42");
 
@@ -764,22 +764,22 @@ fn test_preflight_success_returns_resolved_pid() {
         .expect_window_exists()
         .with(eq(42), eq(7))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_screenshot_current()
         .with(eq(42), eq(Some(7)), eq("shot-1"))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_snapshot_available()
         .with(eq(42), eq(Some(7)))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     state
         .expect_geometry_available()
         .with(eq(42), eq(Some(7)))
         .times(1)
-        .return_const(true);
+        .return_const(Ok(true));
     let request = request(Some("Notes"), Some(7), Some("shot-1"), true, true);
 
     // Act
@@ -787,4 +787,82 @@ fn test_preflight_success_returns_resolved_pid() {
 
     // Assert
     assert_eq!(result, Ok(42));
+}
+
+#[test]
+fn test_preflight_prepare_window_lookup_error_is_returned_verbatim() {
+    // Arrange
+    let mut state = MockActionWindowState::new();
+    state
+        .expect_window_exists()
+        .with(eq(42), eq(7))
+        .times(1)
+        .return_const(Err(ToolFailure::preflight("window list unavailable")));
+    let request = request_for_pid(42, Some(7), None, false, false);
+
+    // Act
+    let result = prepare_explicit_action_window(42, &request, &state);
+
+    // Assert
+    assert_eq!(
+        result,
+        Some(ToolFailure::preflight("window list unavailable"))
+    );
+}
+
+#[test]
+fn test_preflight_prepare_screenshot_lookup_error_is_returned_verbatim() {
+    // Arrange
+    let mut state = MockActionWindowState::new();
+    state
+        .expect_screenshot_current()
+        .with(eq(42), eq(None::<u32>), eq("shot-1"))
+        .times(1)
+        .return_const(Err(ToolFailure::preflight("anchor unavailable")));
+    let request = request_for_pid(42, None, Some("shot-1"), false, false);
+
+    // Act
+    let result = prepare_explicit_action_window(42, &request, &state);
+
+    // Assert
+    assert_eq!(result, Some(ToolFailure::preflight("anchor unavailable")));
+}
+
+#[test]
+fn test_preflight_prepare_snapshot_lookup_error_is_returned_verbatim() {
+    // Arrange
+    let mut state = MockActionWindowState::new();
+    state
+        .expect_snapshot_available()
+        .with(eq(42), eq(None::<u32>))
+        .times(1)
+        .return_const(Err(ToolFailure::preflight("snapshot store unavailable")));
+    let request = request_for_pid(42, None, None, true, false);
+
+    // Act
+    let result = prepare_explicit_action_window(42, &request, &state);
+
+    // Assert
+    assert_eq!(
+        result,
+        Some(ToolFailure::preflight("snapshot store unavailable"))
+    );
+}
+
+#[test]
+fn test_preflight_prepare_geometry_lookup_error_is_returned_verbatim() {
+    // Arrange
+    let mut state = MockActionWindowState::new();
+    state
+        .expect_geometry_available()
+        .with(eq(42), eq(None::<u32>))
+        .times(1)
+        .return_const(Err(ToolFailure::preflight("geometry unavailable")));
+    let request = request_for_pid(42, None, None, false, true);
+
+    // Act
+    let result = prepare_explicit_action_window(42, &request, &state);
+
+    // Assert
+    assert_eq!(result, Some(ToolFailure::preflight("geometry unavailable")));
 }

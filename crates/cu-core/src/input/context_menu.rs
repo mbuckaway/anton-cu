@@ -7,7 +7,8 @@
 //! action. RT42 defines the seam, its guards and the method signatures; RT46
 //! implements the state machine behind the trait.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::fmt;
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use crate::clock::Clock;
@@ -87,6 +88,11 @@ pub trait ContextMenuRecovery {
     ///
     /// Return the typed [`ToolFailure`] when teardown reports a failure.
     fn stop(&self) -> Result<(), ToolFailure>;
+
+    /// Return the accepted annotated-session window token, when present.
+    fn pending_token(&self) -> Option<u32> {
+        None
+    }
 }
 
 /// Hold a screen cursor position in points.
@@ -150,6 +156,9 @@ pub trait TapSource {
 
     /// Remove the tap; idempotent.
     fn uninstall(&self);
+
+    /// Return the accepted annotated-session window token, when present.
+    fn accepted_token(&self) -> Option<u32>;
 }
 
 /// Return the initial-order failure message with both indexes.
@@ -164,7 +173,7 @@ pub fn cursor_moved(from: CursorPoint, to: CursorPoint) -> bool {
     (to.x - from.x).hypot(to.y - from.y) >= CURSOR_MOVEMENT_THRESHOLD
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Armed {
     pid: i32,
     window_id: u32,
@@ -173,6 +182,7 @@ struct Armed {
     front: ProcessIdentity,
     cursor: CursorPoint,
     clicks: [u32; 3],
+    owner: ContextMenuOwner,
 }
 
 enum Phase {
@@ -194,6 +204,14 @@ pub struct ContextMenuStateMachine<C, H, T> {
     state: Mutex<State>,
 }
 
+impl<C, H, T> fmt::Debug for ContextMenuStateMachine<C, H, T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ContextMenuStateMachine")
+            .finish_non_exhaustive()
+    }
+}
+
 impl<C, H, T> ContextMenuStateMachine<C, H, T> {
     /// Build a machine over the injected clock, host and tap source.
     #[must_use]
@@ -206,13 +224,19 @@ impl<C, H, T> ContextMenuStateMachine<C, H, T> {
         }
     }
 
+    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().expect("a poisoned lock is a bug")
     }
 }
 
 impl<C: Clock, H: ContextMenuHost, T> ContextMenuStateMachine<C, H, T> {
-    fn build_snapshot(&self, pid: i32, window_id: u32) -> Result<Armed, ToolFailure> {
+    fn build_snapshot(
+        &self,
+        pid: i32,
+        window_id: u32,
+        owner: ContextMenuOwner,
+    ) -> Result<Armed, ToolFailure> {
         let deadline = self.clock.now() + RECOVERY_DEADLINE;
         let (target, front, front_window_id) = self.initial_identities(pid)?;
         let cursor = self.initial_cursor_and_owner(pid, window_id)?;
@@ -226,6 +250,7 @@ impl<C: Clock, H: ContextMenuHost, T> ContextMenuStateMachine<C, H, T> {
             front,
             cursor,
             clicks,
+            owner,
         })
     }
 
@@ -314,14 +339,21 @@ impl<C: Clock, H: ContextMenuHost, T> ContextMenuStateMachine<C, H, T> {
 impl<C: Clock, H: ContextMenuHost, T: TapSource> ContextMenuRecovery
     for ContextMenuStateMachine<C, H, T>
 {
-    fn arm(&self, pid: i32, window_id: u32, _owner: ContextMenuOwner) -> Result<(), ToolFailure> {
+    fn arm(&self, pid: i32, window_id: u32, owner: ContextMenuOwner) -> Result<(), ToolFailure> {
         {
             let state = self.state();
-            if matches!(&state.phase, Phase::Started(_)) {
+            let active_owner = match &state.phase {
+                Phase::Started(armed) | Phase::Armed(armed) => Some(&armed.owner),
+                Phase::Idle | Phase::Stopped => None,
+            };
+            if let Some(active_owner) = active_owner {
+                if *active_owner == owner {
+                    return Ok(());
+                }
                 return Err(ToolFailure::preflight(MESSAGE_RECOVERY_ACTIVE));
             }
         }
-        let armed = self.build_snapshot(pid, window_id)?;
+        let armed = self.build_snapshot(pid, window_id, owner)?;
         let mut state = self.state();
         state.phase = Phase::Armed(armed);
         Ok(())
@@ -332,7 +364,7 @@ impl<C: Clock, H: ContextMenuHost, T: TapSource> ContextMenuRecovery
             let state = self.state();
             match &state.phase {
                 Phase::Started(_) => return Ok(()),
-                Phase::Armed(armed) => *armed,
+                Phase::Armed(armed) => armed.clone(),
                 Phase::Idle | Phase::Stopped => {
                     return Err(missing_initial_identity());
                 }
@@ -352,7 +384,7 @@ impl<C: Clock, H: ContextMenuHost, T: TapSource> ContextMenuRecovery
         let armed = {
             let state = self.state();
             match &state.phase {
-                Phase::Started(armed) => *armed,
+                Phase::Started(armed) => armed.clone(),
                 Phase::Idle | Phase::Armed(_) | Phase::Stopped => return Ok(()),
             }
         };
@@ -379,6 +411,18 @@ impl<C: Clock, H: ContextMenuHost, T: TapSource> ContextMenuRecovery
             self.tap.uninstall();
         }
         Ok(())
+    }
+
+    fn pending_token(&self) -> Option<u32> {
+        let active = {
+            let state = self.state();
+            matches!(&state.phase, Phase::Started(_))
+        };
+        if active {
+            self.tap.accepted_token()
+        } else {
+            None
+        }
     }
 }
 

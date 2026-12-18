@@ -23,7 +23,7 @@ use cu_core::uds::token::{Token, TokenError};
 use cu_service::admin::PreviewStore;
 
 use crate::dispatch;
-use crate::handlers::{EngineState, HandlerPlatform, SharedSystemStateRegistry};
+use crate::handlers::{EngineState, HandlerPlatform, SharedInputState, SharedSystemStateRegistry};
 
 /// The start line that the server writes to stderr before it accepts.
 pub const START_LINE: &str = "anton-cu runtime: listening on UDS\n";
@@ -91,22 +91,27 @@ fn run_connections(
     let info_ref = info;
     let system_state = SharedSystemStateRegistry::new();
     let preview = PreviewStore::shared();
+    let input = SharedInputState::new();
     thread::scope(|scope| -> Result<(), ServerError> {
         let mut handles = Vec::new();
         for _ in 0..limit {
             let (stream, _address) = listener.accept().map_err(ServerError::from_io)?;
             let system_state = system_state.clone();
             let preview = preview.clone();
+            let input = input.clone();
             handles.push(scope.spawn(move || {
                 let mut writer = LockedWriter { out: out_ref };
-                serve_with_registry(
+                serve_with_registry_input(
                     stream,
                     token_ref,
                     apps,
                     info_ref,
                     &mut writer,
-                    system_state,
-                    preview,
+                    ConnectionShared {
+                        system_state,
+                        preview,
+                        input,
+                    },
                 )
             }));
             handles.retain(|handle| !handle.is_finished());
@@ -218,6 +223,7 @@ fn serve(
 /// # Errors
 ///
 /// Return [`ServerError::Io`] when a socket mode cannot be changed.
+#[cfg(test)]
 fn serve_with_registry(
     stream: UnixStream,
     token: &Token,
@@ -227,13 +233,46 @@ fn serve_with_registry(
     system_state: SharedSystemStateRegistry,
     preview: PreviewStore,
 ) -> Result<(), ServerError> {
+    serve_with_registry_input(
+        stream,
+        token,
+        apps,
+        info,
+        out,
+        ConnectionShared {
+            system_state,
+            preview,
+            input: SharedInputState::new(),
+        },
+    )
+}
+
+struct ConnectionShared {
+    system_state: SharedSystemStateRegistry,
+    preview: PreviewStore,
+    input: SharedInputState,
+}
+
+/// Serve one connection with a shared input runtime too.
+///
+/// # Errors
+///
+/// Return [`ServerError::Io`] when a socket mode cannot be changed.
+fn serve_with_registry_input(
+    stream: UnixStream,
+    token: &Token,
+    apps: &impl HandlerPlatform,
+    info: &ServerInfo,
+    out: &mut impl Write,
+    shared: ConnectionShared,
+) -> Result<(), ServerError> {
     serve_with_state(
         stream,
         token,
         apps,
         info,
         out,
-        EngineState::with_shared(system_state, preview),
+        EngineState::with_shared_input(shared.system_state, shared.preview, shared.input),
     )
 }
 

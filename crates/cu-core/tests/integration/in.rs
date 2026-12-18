@@ -695,7 +695,7 @@ mod scroll_spy {
         pub Host {}
         impl ScrollHost for Host {
             fn resolve_window(&self, pid: i32) -> Option<WindowInfo>;
-            fn window_visible_fraction(&self, window_id: u32) -> f64;
+            fn window_visible_fraction(&self, window_id: u32) -> Option<f64>;
             fn park_window(
                 &self,
                 pid: i32,
@@ -807,7 +807,7 @@ fn in08_scroll_park_and_thresholds() {
         .with(eq(IN08_WINDOW_ID))
         .times(1)
         .in_sequence(&mut sequence)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     host.expect_park_window()
         .with(eq(TARGET_PID), eq(IN08_WINDOW_ID), eq(in08_window()))
         .times(1)
@@ -877,7 +877,7 @@ fn in08_scroll_park_and_thresholds() {
     point_host
         .expect_window_visible_fraction()
         .times(1)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     point_host
         .expect_park_window()
         .times(1)
@@ -942,7 +942,7 @@ fn in08_scroll_park_and_thresholds() {
         .expect_window_visible_fraction()
         .times(1)
         .in_sequence(&mut error_sequence)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     error_host
         .expect_park_window()
         .times(1)
@@ -1017,7 +1017,7 @@ fn in08_scroll_park_and_thresholds() {
     visible_host
         .expect_window_visible_fraction()
         .times(1)
-        .return_const(VISIBLE_FRACTION_THRESHOLD);
+        .return_const(Some(VISIBLE_FRACTION_THRESHOLD));
     visible_host.expect_park_window().times(0);
     visible_host
         .expect_debug_log()
@@ -1050,7 +1050,7 @@ fn in08_scroll_park_and_thresholds() {
     occluded_host
         .expect_window_visible_fraction()
         .times(1)
-        .return_const(0.001);
+        .return_const(Some(0.001));
     occluded_host
         .expect_park_window()
         .times(1)
@@ -1719,7 +1719,12 @@ mod secondary_action_spy {
             fn lookup_target(&self, pid: i32, index: i64) -> TargetLookup;
             fn record_action(&self, pid: i32, index: i64, kind: u8);
             fn release_context_menu(&self, pid: i32);
-            fn native_sheet_blocked(&self, pid: i32, index: i64, element: ElementHandle) -> bool;
+            fn native_sheet_blocked(
+                &self,
+                pid: i32,
+                index: i64,
+                element: ElementHandle,
+            ) -> Option<bool>;
             fn host_window_id(&self, pid: i32, element: ElementHandle) -> Option<u32>;
             fn burst_invalidate(&self, pid: i32);
             fn perform_action(
@@ -1756,17 +1761,24 @@ mod secondary_action_spy {
     }
 }
 
+use cu_core::input::context_menu::MAINTAIN_INTERVAL;
 use cu_core::input::context_menu::{
     ContextMenuOwner, ERROR_CODE_NATIVE_SHEET_GUARD, ERROR_OTHER_WINDOW,
     MESSAGE_NATIVE_SHEET_BLOCKED,
 };
 use cu_core::input::secondary_action::{
-    CachedTarget, ElementHandle as SecondaryElement, MENU_VERIFY_ATTEMPTS, MENU_VERIFY_BUDGET,
-    MENU_VERIFY_INTERVAL, MESSAGE_MENU_NOT_OBSERVED,
+    CachedTarget, ElementHandle as SecondaryElement, MAINTENANCE_TICKS_PER_POLL,
+    MENU_VERIFY_ATTEMPTS, MENU_VERIFY_BUDGET, MENU_VERIFY_INTERVAL, MESSAGE_MENU_NOT_OBSERVED,
     RECORD_ACTION_KIND as SECONDARY_RECORD_ACTION_KIND, SecondaryActionControl,
     SecondaryActionRequest, TargetLookup, ax_action_display_name, match_action,
     perform_secondary_action,
 };
+
+fn in12_wait_clock(calls: usize) -> MockClock {
+    let mut clock = MockClock::new();
+    clock.expect_now().times(calls).return_const(Duration::ZERO);
+    clock
+}
 use secondary_action_spy::{MockHost as MockSecondaryHost, MockRecovery};
 
 fn in12_request(action: Option<&str>) -> SecondaryActionRequest {
@@ -1878,7 +1890,8 @@ fn in12_secondary_action_menu() {
     // Arrange: a context-menu target arms recovery, polls 5 x 0.08 s and
     // reports the exact menu-not-observed unverifiable outcome.
     let cancel_not_observed = Cancellation::new();
-    let clock_not_observed = in05_clock();
+    let wait_ticks = MAINTENANCE_TICKS_PER_POLL * MENU_VERIFY_ATTEMPTS;
+    let clock_not_observed = in12_wait_clock(wait_ticks);
     let mut not_observed_host = MockSecondaryHost::new();
     not_observed_host
         .expect_lookup_target()
@@ -1899,7 +1912,7 @@ fn in12_secondary_action_menu() {
         .expect_native_sheet_blocked()
         .with(eq(TARGET_PID), eq(5), eq(SecondaryElement(77)))
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     not_observed_host
         .expect_host_window_id()
         .with(eq(TARGET_PID), eq(SecondaryElement(77)))
@@ -1917,8 +1930,8 @@ fn in12_secondary_action_menu() {
         .return_const(Ok(()));
     not_observed_host
         .expect_sleep()
-        .with(eq(Duration::from_millis(80)))
-        .times(MENU_VERIFY_ATTEMPTS)
+        .with(eq(MAINTAIN_INTERVAL))
+        .times(wait_ticks)
         .return_const(());
     not_observed_host
         .expect_observe_open_menu()
@@ -1939,7 +1952,10 @@ fn in12_secondary_action_menu() {
         .expect_stop()
         .times(1)
         .returning(|| Ok(()));
-    not_observed_recovery.expect_maintain().times(0);
+    not_observed_recovery
+        .expect_maintain()
+        .times(wait_ticks)
+        .returning(|_| Ok(()));
 
     // Act
     let not_observed = perform_secondary_action(
@@ -1958,10 +1974,10 @@ fn in12_secondary_action_menu() {
     );
     assert_eq!(not_observed.selected_text, None);
 
-    // Arrange: an observed menu is a plain {ok:true} success and keeps the
-    // recovery armed.
+    // Arrange: an observed menu is a plain {ok:true} success and stops the
+    // recovery.
     let cancel_observed = Cancellation::new();
-    let clock_observed = in05_clock();
+    let clock_observed = in12_wait_clock(MAINTENANCE_TICKS_PER_POLL);
     let mut observed_host = MockSecondaryHost::new();
     observed_host
         .expect_lookup_target()
@@ -1982,7 +1998,7 @@ fn in12_secondary_action_menu() {
         .expect_native_sheet_blocked()
         .with(eq(TARGET_PID), eq(5), eq(SecondaryElement(77)))
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     observed_host
         .expect_host_window_id()
         .with(eq(TARGET_PID), eq(SecondaryElement(77)))
@@ -2000,8 +2016,8 @@ fn in12_secondary_action_menu() {
         .return_const(Ok(()));
     observed_host
         .expect_sleep()
-        .with(eq(Duration::from_millis(80)))
-        .times(1)
+        .with(eq(MAINTAIN_INTERVAL))
+        .times(MAINTENANCE_TICKS_PER_POLL)
         .return_const(());
     observed_host
         .expect_observe_open_menu()
@@ -2018,7 +2034,14 @@ fn in12_secondary_action_menu() {
         .expect_start()
         .times(1)
         .returning(|| Ok(()));
-    observed_recovery.expect_stop().times(0);
+    observed_recovery
+        .expect_maintain()
+        .times(MAINTENANCE_TICKS_PER_POLL)
+        .returning(|_| Ok(()));
+    observed_recovery
+        .expect_stop()
+        .times(1)
+        .returning(|| Ok(()));
 
     // Act
     let observed = perform_secondary_action(
@@ -2058,7 +2081,7 @@ fn in12_secondary_action_menu() {
         .expect_native_sheet_blocked()
         .with(eq(TARGET_PID), eq(5), eq(SecondaryElement(77)))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     sheet_host.expect_host_window_id().times(0);
     sheet_host.expect_burst_invalidate().times(0);
     sheet_host.expect_perform_action().times(0);
@@ -2106,7 +2129,7 @@ fn in12_secondary_action_menu() {
         .expect_native_sheet_blocked()
         .with(eq(TARGET_PID), eq(5), eq(SecondaryElement(77)))
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     window_host
         .expect_host_window_id()
         .with(eq(TARGET_PID), eq(SecondaryElement(77)))
@@ -2853,7 +2876,7 @@ mod drag_paths_spy {
                 screenshot_id: Option<String>,
             ) -> AnchorCheck;
             fn clear_anchor(&self, pid: i32, window_id: Option<u32>);
-            fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> bool;
+            fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> Option<bool>;
             fn window_frame(&self, pid: i32, window_id: Option<u32>) -> Option<WindowBounds>;
             fn cursor_sample(&self) -> Option<CursorSample>;
             fn sleep(&self, duration: Duration);
@@ -2973,7 +2996,7 @@ fn in17_preflight(host: &mut MockDragPathsHost) {
     host.expect_has_pending_editor_write()
         .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)))
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     host.expect_window_frame()
         .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)))
         .times(1)
@@ -3323,7 +3346,7 @@ fn in17_drag_paths_cursor_guard() {
     mid_host
         .expect_has_pending_editor_write()
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     mid_host
         .expect_window_frame()
         .times(1)
@@ -3446,7 +3469,7 @@ fn in17_drag_paths_cursor_guard() {
         .expect_has_pending_editor_write()
         .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     pending_host.expect_window_frame().times(0);
     let burst_pending = in17_burst(false);
 
@@ -3645,6 +3668,7 @@ mod context_menu_spy {
         impl TapSource for Tap {
             fn install(&self, pid: i32) -> Result<(), ToolFailure>;
             fn uninstall(&self);
+            fn accepted_token(&self) -> Option<u32>;
         }
     }
 }
@@ -3653,7 +3677,7 @@ use context_menu_spy as in21_spy;
 use cu_core::error::ToolFailure;
 use cu_core::input::context_menu::{
     CURSOR_MOVEMENT_THRESHOLD, ContextMenuRecovery, ContextMenuStateMachine,
-    CursorPoint as In21Cursor, MAINTAIN_INTERVAL, MESSAGE_DEADLINE_EXCEEDED, MESSAGE_GUARD_CHANGED,
+    CursorPoint as In21Cursor, MESSAGE_DEADLINE_EXCEEDED, MESSAGE_GUARD_CHANGED,
     MESSAGE_MISSING_INITIAL_IDENTITY, ProcessIdentity as In21Identity, RECOVERY_DEADLINE,
 };
 

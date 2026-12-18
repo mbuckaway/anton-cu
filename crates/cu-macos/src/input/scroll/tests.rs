@@ -134,7 +134,7 @@ fn test_scroll_mac_host_delegates_every_method_to_its_seams() {
 
     // Assert
     assert_eq!(resolved, Some(window));
-    assert_eq!(fraction, 0.25);
+    assert_eq!(fraction, Some(0.25));
     assert_eq!(park, Some(ParkHandle(3)));
     let seen = logs.lock().map(|seen| seen.clone()).unwrap_or_default();
     assert_eq!(seen, vec!["scroll park dbg: parked win=9".to_owned()]);
@@ -196,7 +196,7 @@ fn test_scroll_mac_system_host_is_safe_on_the_test_process() {
     let indexed = host.scroll_worker(pid, "{\"index\":5}");
 
     // Assert
-    assert_eq!(fraction, 1.0);
+    assert_eq!(fraction, Some(1.0));
     assert_eq!(park, None);
     assert_eq!(cached, None);
     assert_eq!(coordinate, None);

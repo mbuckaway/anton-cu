@@ -8,6 +8,7 @@
 //! acknowledgedTransformation, 3 acknowledgedUnverified and 4 allow.
 
 use std::collections::HashMap;
+use std::fmt;
 
 use uuid::Uuid;
 
@@ -116,10 +117,10 @@ pub enum EditAuthorization {
 }
 
 /// A closure that checks a pending-entry condition.
-pub type Check = Box<dyn Fn() -> bool>;
+pub type Check = Box<dyn Fn() -> bool + Send + Sync>;
 
 /// A closure that checks a continuation target.
-pub type TargetCheck = Box<dyn Fn(&str) -> bool>;
+pub type TargetCheck = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// Hold one pending editor-write record.
 pub struct Entry {
@@ -183,6 +184,18 @@ impl Decision {
             Self::Allow => 4,
         }
     }
+
+    /// Return the blocking write id, when the decision is `Blocked`.
+    #[must_use]
+    pub const fn blocked_id(&self) -> Option<Uuid> {
+        match self {
+            Self::Blocked(id) => Some(*id),
+            Self::Acknowledged { .. }
+            | Self::AcknowledgedTransformation(_)
+            | Self::AcknowledgedUnverified(_)
+            | Self::Allow => None,
+        }
+    }
 }
 
 /// Return true when `operation` replays `original`.
@@ -229,6 +242,15 @@ pub struct PendingEditorWrites {
     entries: HashMap<Scope, Entry>,
 }
 
+impl fmt::Debug for PendingEditorWrites {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("PendingEditorWrites")
+            .field("entries", &self.entries.len())
+            .finish()
+    }
+}
+
 impl PendingEditorWrites {
     /// Create an empty pending-write table.
     #[must_use]
@@ -245,6 +267,46 @@ impl PendingEditorWrites {
     #[must_use]
     pub fn entry(&self, scope: &Scope) -> Option<&Entry> {
         self.entries.get(scope)
+    }
+
+    /// Record one delivered but unverified editor write under `scope`.
+    ///
+    /// The recorded effect stays unconfirmed until a later observation
+    /// reconciles it, so a repeat or a conflicting write is blocked.
+    pub fn record_unverified(&mut self, scope: Scope, operation: Operation) -> Uuid {
+        let id = Uuid::new_v4();
+        let entry = Entry {
+            id,
+            operation,
+            expected_content: None,
+            allows_replacement_confirmation: false,
+            reconciled: false,
+            transformed: false,
+            earlier_unverified: Vec::new(),
+            continuation_matches: None,
+            continuation_preparation_matches: None,
+            edit_authorization: None,
+            continuation_target_matches: None,
+            confirms_original_effect: Box::new(|| false),
+            confirms_transformed_effect: None,
+        };
+        self.entries.insert(scope, entry);
+        id
+    }
+
+    /// Return true when any pending write applies to `pid`.
+    ///
+    /// A present `window` matches its own scope or a window-less scope.
+    #[must_use]
+    pub fn has_pending(&self, pid: i32, window: Option<&str>) -> bool {
+        self.entries.iter().any(|(scope, _)| {
+            scope.pid == pid
+                && match (scope.window.as_deref(), window) {
+                    (_, None) => true,
+                    (None, Some(_)) => true,
+                    (Some(left), Some(right)) => left == right,
+                }
+        })
     }
 
     /// Assess one editor write against the pending-write table.
@@ -310,6 +372,14 @@ impl PendingEditorWrites {
             .iter()
             .find(|(scope, _)| scope.pid == pid)
             .map_or(Decision::Allow, |(_, entry)| Decision::Blocked(entry.id))
+    }
+}
+
+impl PendingEditorWrites {
+    /// Return true when the table holds no pending write.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }
 

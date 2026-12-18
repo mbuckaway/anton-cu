@@ -15,9 +15,9 @@
 use std::time::Duration;
 
 use crate::clock::Clock;
-use crate::error::ToolFailure;
+use crate::error::{ObservedErrorCode, ToolFailure};
 use crate::input::context_menu::{
-    ContextMenuOwner, ContextMenuRecovery, arm_context_menu, native_sheet_guard,
+    ContextMenuOwner, ContextMenuRecovery, MAINTAIN_INTERVAL, arm_context_menu, native_sheet_guard,
     same_window_ownership, stop_context_menu,
 };
 use crate::input::verify::unverifiable;
@@ -53,6 +53,13 @@ pub const MENU_VERIFY_INTERVAL: Duration = Duration::from_millis(80);
 
 /// The total menu-observation budget (5 x 0.08 s = 400 ms).
 pub const MENU_VERIFY_BUDGET: Duration = Duration::from_millis(400);
+
+/// The refusal when the native-sheet guard cannot be measured.
+pub const MESSAGE_NATIVE_SHEET_GUARD_UNAVAILABLE: &str =
+    "the native-sheet guard could not be measured; refusing the action";
+
+/// The number of 20 ms maintenance ticks inside one 80 ms menu poll.
+pub const MAINTENANCE_TICKS_PER_POLL: usize = 4;
 
 /// The `recordAction` kind for `perform_secondary_action`.
 pub const RECORD_ACTION_KIND: u8 = 9;
@@ -144,8 +151,10 @@ pub trait SecondaryActionHost {
     /// Release the retained context menu for `pid`.
     fn release_context_menu(&self, pid: i32);
 
-    /// Return true when the target is blocked by an attached child sheet.
-    fn native_sheet_blocked(&self, pid: i32, index: i64, element: ElementHandle) -> bool;
+    /// Return whether the target is blocked by an attached child sheet.
+    ///
+    /// `None` means the guard could not be measured.
+    fn native_sheet_blocked(&self, pid: i32, index: i64, element: ElementHandle) -> Option<bool>;
 
     /// Return the valid host window id of `element`, when present.
     fn host_window_id(&self, pid: i32, element: ElementHandle) -> Option<u32>;
@@ -262,9 +271,15 @@ pub fn perform_secondary_action(
         );
     }
     host.release_context_menu(request.pid);
-    if let Err(failure) =
-        native_sheet_guard(host.native_sheet_blocked(request.pid, request.index, target.element))
-    {
+    let Some(blocked) = host.native_sheet_blocked(request.pid, request.index, target.element)
+    else {
+        return ToolFailure::observed(
+            ObservedErrorCode::NativeSheetGuard,
+            MESSAGE_NATIVE_SHEET_GUARD_UNAVAILABLE,
+        )
+        .into_result();
+    };
+    if let Err(failure) = native_sheet_guard(blocked) {
         return failure.into_result();
     }
     let host_window_id = host.host_window_id(request.pid, target.element);
@@ -306,8 +321,11 @@ fn finish_after_action(
     if !should_verify_menu_result(requested, resolved) {
         return ok_result();
     }
-    match wait_for_open_menu(pid, host, control) {
-        MenuWait::Observed => ok_result(),
+    match wait_for_open_menu(pid, host, recovery, control) {
+        MenuWait::Observed => {
+            stop_context_menu(recovery);
+            ok_result()
+        }
         MenuWait::NotObserved => {
             stop_context_menu(recovery);
             menu_not_observed_result()
@@ -316,6 +334,10 @@ fn finish_after_action(
             stop_context_menu(recovery);
             stop_failure(reason)
         }
+        MenuWait::MaintenanceFailed(failure) => {
+            stop_context_menu(recovery);
+            failure.into_result()
+        }
     }
 }
 
@@ -323,19 +345,26 @@ enum MenuWait {
     Observed,
     NotObserved,
     Stopped(StopReason),
+    MaintenanceFailed(ToolFailure),
 }
 
 fn wait_for_open_menu(
     pid: i32,
     host: &dyn SecondaryActionHost,
+    recovery: &dyn ContextMenuRecovery,
     control: &SecondaryActionControl<'_>,
 ) -> MenuWait {
     for _ in 0..MENU_VERIFY_ATTEMPTS {
         if let Some(reason) = poll_stop(control.cancel, control.clock, control.deadline) {
             return MenuWait::Stopped(reason);
         }
-        host.sleep(MENU_VERIFY_INTERVAL);
-        if host.observe_open_menu(pid) {
+        for _ in 0..MAINTENANCE_TICKS_PER_POLL {
+            host.sleep(MAINTAIN_INTERVAL);
+            if let Err(failure) = recovery.maintain(control.clock.now()) {
+                return MenuWait::MaintenanceFailed(failure);
+            }
+        }
+        if host.observe_open_menu(pid) || recovery.pending_token().is_some() {
             return MenuWait::Observed;
         }
     }

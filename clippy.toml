@@ -5,3 +5,6 @@ disallowed-types = [
     { path = "std::net::TcpStream", reason = "RD-7: no TCP client outside the Safari probe module" },
     { path = "std::net::UdpSocket", reason = "RD-7: no UDP socket" },
 ]
+disallowed-methods = [
+    { path = "std::env::var", reason = "read the environment only through cu_core::config::env_value" },
+]

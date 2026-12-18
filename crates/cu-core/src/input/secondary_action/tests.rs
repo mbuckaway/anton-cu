@@ -10,16 +10,18 @@ use mockall::predicate::eq;
 use crate::clock::MockClock;
 use crate::error::ToolFailure;
 use crate::input::Cancellation;
+use crate::input::context_menu::MAINTAIN_INTERVAL;
 use crate::input::context_menu::{
     ContextMenuOwner, ERROR_CODE_NATIVE_SHEET_GUARD, ERROR_OTHER_WINDOW,
     MESSAGE_NATIVE_SHEET_BLOCKED, MockContextMenuRecovery,
 };
 use crate::input::secondary_action::{
     CachedTarget, DEFAULT_ACTION, ERROR_CANCELLED, ERROR_DEADLINE_EXCEEDED,
-    ERROR_NO_CACHED_SNAPSHOT, ERROR_NO_CAPTURED_HANDLE, ElementHandle, MENU_VERIFY_ATTEMPTS,
-    MENU_VERIFY_BUDGET, MENU_VERIFY_INTERVAL, MESSAGE_MENU_NOT_OBSERVED, MockSecondaryActionHost,
-    RECORD_ACTION_KIND, SecondaryActionControl, SecondaryActionRequest, TargetLookup,
-    ax_action_display_name, match_action, perform_secondary_action, should_verify_menu_result,
+    ERROR_NO_CACHED_SNAPSHOT, ERROR_NO_CAPTURED_HANDLE, ElementHandle, MAINTENANCE_TICKS_PER_POLL,
+    MENU_VERIFY_ATTEMPTS, MENU_VERIFY_BUDGET, MENU_VERIFY_INTERVAL, MESSAGE_MENU_NOT_OBSERVED,
+    MESSAGE_NATIVE_SHEET_GUARD_UNAVAILABLE, MockSecondaryActionHost, RECORD_ACTION_KIND,
+    SecondaryActionControl, SecondaryActionRequest, TargetLookup, ax_action_display_name,
+    match_action, perform_secondary_action, should_verify_menu_result,
 };
 use crate::input::verify::unverifiable;
 use crate::platform::PlatformError;
@@ -69,6 +71,12 @@ fn sequence_clock(values: Vec<Duration>) -> MockClock {
     clock
 }
 
+fn wait_clock(calls: usize) -> MockClock {
+    let mut clock = MockClock::new();
+    clock.expect_now().times(calls).return_const(Duration::ZERO);
+    clock
+}
+
 fn target(menu_bar: bool, context_root: bool, actions: &[&str]) -> CachedTarget {
     CachedTarget {
         element: ELEMENT,
@@ -95,7 +103,7 @@ fn context_host(action: &str) -> MockSecondaryActionHost {
     host.expect_native_sheet_blocked()
         .with(eq(TARGET_PID), eq(INDEX), eq(ELEMENT))
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     host.expect_host_window_id()
         .with(eq(TARGET_PID), eq(ELEMENT))
         .times(1)
@@ -406,7 +414,7 @@ fn test_secondary_action_context_target_native_sheet_guard_refuses() {
     host.expect_native_sheet_blocked()
         .with(eq(TARGET_PID), eq(INDEX), eq(ELEMENT))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     host.expect_host_window_id().times(0);
     host.expect_burst_invalidate().times(0);
     host.expect_perform_action().times(0);
@@ -443,7 +451,7 @@ fn test_secondary_action_context_target_foreign_window_refuses() {
     host.expect_release_context_menu().times(1).return_const(());
     host.expect_native_sheet_blocked()
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     host.expect_host_window_id().times(1).return_const(Some(7));
     host.expect_burst_invalidate().times(0);
     host.expect_perform_action().times(0);
@@ -569,7 +577,7 @@ fn test_secondary_action_context_target_without_window_skips_arming() {
     host.expect_release_context_menu().times(1).return_const(());
     host.expect_native_sheet_blocked()
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     host.expect_host_window_id().times(1).return_const(None);
     host.expect_burst_invalidate().times(0);
     host.expect_perform_action()
@@ -611,7 +619,7 @@ fn test_secondary_action_context_target_falls_back_to_request_window() {
     host.expect_release_context_menu().times(1).return_const(());
     host.expect_native_sheet_blocked()
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     host.expect_host_window_id().times(1).return_const(None);
     host.expect_burst_invalidate()
         .with(eq(TARGET_PID))
@@ -710,10 +718,10 @@ fn test_secondary_action_perform_action_error_show_menu_returns_unverifiable() {
 }
 
 #[test]
-fn test_secondary_action_menu_observed_returns_ok_and_keeps_recovery() {
+fn test_secondary_action_menu_observed_stops_recovery() {
     // Arrange
     let cancel = Cancellation::new();
-    let clock = no_clock();
+    let clock = wait_clock(MAINTENANCE_TICKS_PER_POLL);
     let mut host = context_host("AXShowMenu");
     host.expect_burst_invalidate()
         .with(eq(TARGET_PID))
@@ -724,15 +732,19 @@ fn test_secondary_action_menu_observed_returns_ok_and_keeps_recovery() {
         .times(1)
         .return_const(Ok(()));
     host.expect_sleep()
-        .with(eq(MENU_VERIFY_INTERVAL))
-        .times(1)
+        .with(eq(MAINTAIN_INTERVAL))
+        .times(MAINTENANCE_TICKS_PER_POLL)
         .return_const(());
     host.expect_observe_open_menu()
         .with(eq(TARGET_PID))
         .times(1)
         .return_const(true);
     let mut recovery = armed_recovery();
-    recovery.expect_stop().times(0);
+    recovery
+        .expect_maintain()
+        .times(MAINTENANCE_TICKS_PER_POLL)
+        .returning(|_| Ok(()));
+    recovery.expect_stop().times(1).returning(|| Ok(()));
 
     // Act
     let result = perform_secondary_action(
@@ -754,7 +766,8 @@ fn test_secondary_action_menu_observed_returns_ok_and_keeps_recovery() {
 fn test_secondary_action_menu_not_observed_polls_five_times_and_stops() {
     // Arrange
     let cancel = Cancellation::new();
-    let clock = no_clock();
+    let ticks = MAINTENANCE_TICKS_PER_POLL * MENU_VERIFY_ATTEMPTS;
+    let clock = wait_clock(ticks);
     let mut host = context_host("AXShowMenu");
     host.expect_burst_invalidate()
         .with(eq(TARGET_PID))
@@ -765,14 +778,22 @@ fn test_secondary_action_menu_not_observed_polls_five_times_and_stops() {
         .times(1)
         .return_const(Ok(()));
     host.expect_sleep()
-        .with(eq(MENU_VERIFY_INTERVAL))
-        .times(MENU_VERIFY_ATTEMPTS)
+        .with(eq(MAINTAIN_INTERVAL))
+        .times(ticks)
         .return_const(());
     host.expect_observe_open_menu()
         .with(eq(TARGET_PID))
         .times(MENU_VERIFY_ATTEMPTS)
         .return_const(false);
     let mut recovery = armed_recovery();
+    recovery
+        .expect_maintain()
+        .times(ticks)
+        .returning(|_| Ok(()));
+    recovery
+        .expect_pending_token()
+        .times(MENU_VERIFY_ATTEMPTS)
+        .return_const(None);
     recovery.expect_stop().times(1).returning(|| Ok(()));
 
     // Act
@@ -794,7 +815,7 @@ fn test_secondary_action_cancelled_during_menu_wait_stops_recovery() {
     // Arrange
     let cancel = Cancellation::new();
     let flag = cancel.clone();
-    let clock = no_clock();
+    let clock = wait_clock(MAINTENANCE_TICKS_PER_POLL);
     let mut host = context_host("AXShowMenu");
     host.expect_burst_invalidate()
         .with(eq(TARGET_PID))
@@ -802,8 +823,8 @@ fn test_secondary_action_cancelled_during_menu_wait_stops_recovery() {
         .return_const(());
     host.expect_perform_action().times(1).return_const(Ok(()));
     host.expect_sleep()
-        .with(eq(MENU_VERIFY_INTERVAL))
-        .times(1)
+        .with(eq(MAINTAIN_INTERVAL))
+        .times(MAINTENANCE_TICKS_PER_POLL)
         .return_const(());
     host.expect_observe_open_menu()
         .with(eq(TARGET_PID))
@@ -813,6 +834,11 @@ fn test_secondary_action_cancelled_during_menu_wait_stops_recovery() {
             false
         });
     let mut recovery = armed_recovery();
+    recovery
+        .expect_maintain()
+        .times(MAINTENANCE_TICKS_PER_POLL)
+        .returning(|_| Ok(()));
+    recovery.expect_pending_token().times(1).return_const(None);
     recovery.expect_stop().times(1).returning(|| Ok(()));
 
     // Act
@@ -836,6 +862,10 @@ fn test_secondary_action_deadline_during_menu_wait_stops_recovery() {
         Duration::ZERO,
         Duration::ZERO,
         Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
         Duration::from_millis(10),
     ]);
     let deadline_control = SecondaryActionControl {
@@ -850,14 +880,19 @@ fn test_secondary_action_deadline_during_menu_wait_stops_recovery() {
         .return_const(());
     host.expect_perform_action().times(1).return_const(Ok(()));
     host.expect_sleep()
-        .with(eq(MENU_VERIFY_INTERVAL))
-        .times(1)
+        .with(eq(MAINTAIN_INTERVAL))
+        .times(MAINTENANCE_TICKS_PER_POLL)
         .return_const(());
     host.expect_observe_open_menu()
         .with(eq(TARGET_PID))
         .times(1)
         .return_const(false);
     let mut recovery = armed_recovery();
+    recovery
+        .expect_maintain()
+        .times(MAINTENANCE_TICKS_PER_POLL)
+        .returning(|_| Ok(()));
+    recovery.expect_pending_token().times(1).return_const(None);
     recovery.expect_stop().times(1).returning(|| Ok(()));
 
     // Act
@@ -917,4 +952,115 @@ fn test_secondary_action_deadline_before_work_returns_deadline_exceeded() {
     // Assert
     assert!(!result.ok);
     assert_eq!(result.error.as_deref(), Some(ERROR_DEADLINE_EXCEEDED));
+}
+
+#[test]
+fn test_secondary_action_native_sheet_guard_unmeasured_refuses_typed() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = no_clock();
+    let mut host = MockSecondaryActionHost::new();
+    host.expect_lookup_target()
+        .times(1)
+        .return_const(TargetLookup::Target(target(false, true, &["AXShowMenu"])));
+    host.expect_record_action().times(1).return_const(());
+    host.expect_release_context_menu().times(1).return_const(());
+    host.expect_native_sheet_blocked()
+        .with(eq(TARGET_PID), eq(INDEX), eq(ELEMENT))
+        .times(1)
+        .return_const(None);
+    host.expect_host_window_id().times(0);
+    let mut recovery = MockContextMenuRecovery::new();
+    recovery.expect_arm().times(0);
+
+    // Act
+    let result = perform_secondary_action(
+        &request(Some("AXShowMenu"), Some(WINDOW_ID)),
+        &host,
+        Some(&recovery),
+        &control(&cancel, &clock),
+    );
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(
+        result.error_code.as_deref(),
+        Some(ERROR_CODE_NATIVE_SHEET_GUARD)
+    );
+    assert_eq!(
+        result.error.as_deref(),
+        Some(MESSAGE_NATIVE_SHEET_GUARD_UNAVAILABLE)
+    );
+}
+
+#[test]
+fn test_secondary_action_maintenance_failure_stops_recovery() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = wait_clock(1);
+    let mut host = context_host("AXShowMenu");
+    host.expect_burst_invalidate().times(1).return_const(());
+    host.expect_perform_action().times(1).return_const(Ok(()));
+    host.expect_sleep()
+        .with(eq(MAINTAIN_INTERVAL))
+        .times(1)
+        .return_const(());
+    host.expect_observe_open_menu().times(0);
+    let mut recovery = armed_recovery();
+    recovery
+        .expect_maintain()
+        .times(1)
+        .returning(|_| Err(ToolFailure::preflight("guard changed")));
+    recovery.expect_stop().times(1).returning(|| Ok(()));
+
+    // Act
+    let result = perform_secondary_action(
+        &request(Some("AXShowMenu"), Some(WINDOW_ID)),
+        &host,
+        Some(&recovery),
+        &control(&cancel, &clock),
+    );
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some("guard changed"));
+}
+
+#[test]
+fn test_secondary_action_pending_tap_token_counts_as_observed_menu() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = wait_clock(MAINTENANCE_TICKS_PER_POLL);
+    let mut host = context_host("AXShowMenu");
+    host.expect_burst_invalidate().times(1).return_const(());
+    host.expect_perform_action().times(1).return_const(Ok(()));
+    host.expect_sleep()
+        .with(eq(MAINTAIN_INTERVAL))
+        .times(MAINTENANCE_TICKS_PER_POLL)
+        .return_const(());
+    host.expect_observe_open_menu()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(false);
+    let mut recovery = armed_recovery();
+    recovery
+        .expect_maintain()
+        .times(MAINTENANCE_TICKS_PER_POLL)
+        .returning(|_| Ok(()));
+    recovery
+        .expect_pending_token()
+        .times(1)
+        .return_const(Some(99));
+    recovery.expect_stop().times(1).returning(|| Ok(()));
+
+    // Act
+    let result = perform_secondary_action(
+        &request(Some("AXShowMenu"), Some(WINDOW_ID)),
+        &host,
+        Some(&recovery),
+        &control(&cancel, &clock),
+    );
+
+    // Assert
+    assert!(result.ok);
 }

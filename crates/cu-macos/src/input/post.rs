@@ -70,7 +70,7 @@ pub(crate) fn event_spec(event: &InputEvent) -> EventSpec {
             key_down: true,
             flags: KEY_FLAGS_NONE,
         },
-        InputEvent::Click { x, y } => EventSpec::Click {
+        InputEvent::Click { x, y, .. } => EventSpec::Click {
             x: f64::from(*x),
             y: f64::from(*y),
             click_state: CLICK_STATE_SINGLE,
