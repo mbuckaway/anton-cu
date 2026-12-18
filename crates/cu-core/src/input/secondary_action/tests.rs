@@ -718,6 +718,51 @@ fn test_secondary_action_perform_action_error_show_menu_returns_unverifiable() {
 }
 
 #[test]
+fn test_secondary_action_menu_probe_unavailable_refuses_typed() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = wait_clock(MAINTENANCE_TICKS_PER_POLL);
+    let mut host = context_host("AXShowMenu");
+    host.expect_burst_invalidate()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(());
+    host.expect_perform_action()
+        .with(eq(TARGET_PID), eq(ELEMENT), eq("AXShowMenu"))
+        .times(1)
+        .return_const(Ok(()));
+    host.expect_sleep()
+        .with(eq(MAINTAIN_INTERVAL))
+        .times(MAINTENANCE_TICKS_PER_POLL)
+        .return_const(());
+    host.expect_observe_open_menu()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(None);
+    let mut recovery = armed_recovery();
+    recovery
+        .expect_maintain()
+        .times(MAINTENANCE_TICKS_PER_POLL)
+        .returning(|_| Ok(()));
+    recovery.expect_stop().times(1).returning(|| Ok(()));
+
+    // Act
+    let result = perform_secondary_action(
+        &request(Some("AXShowMenu"), Some(WINDOW_ID)),
+        &host,
+        Some(&recovery),
+        &control(&cancel, &clock),
+    );
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(
+        result.error.as_deref(),
+        Some(crate::input::secondary_action::ERROR_MENU_OBSERVATION_UNAVAILABLE)
+    );
+}
+
+#[test]
 fn test_secondary_action_menu_observed_stops_recovery() {
     // Arrange
     let cancel = Cancellation::new();
@@ -738,7 +783,7 @@ fn test_secondary_action_menu_observed_stops_recovery() {
     host.expect_observe_open_menu()
         .with(eq(TARGET_PID))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     let mut recovery = armed_recovery();
     recovery
         .expect_maintain()
@@ -784,7 +829,7 @@ fn test_secondary_action_menu_not_observed_polls_five_times_and_stops() {
     host.expect_observe_open_menu()
         .with(eq(TARGET_PID))
         .times(MENU_VERIFY_ATTEMPTS)
-        .return_const(false);
+        .return_const(Some(false));
     let mut recovery = armed_recovery();
     recovery
         .expect_maintain()
@@ -831,7 +876,7 @@ fn test_secondary_action_cancelled_during_menu_wait_stops_recovery() {
         .times(1)
         .returning(move |_| {
             flag.cancel();
-            false
+            Some(false)
         });
     let mut recovery = armed_recovery();
     recovery
@@ -886,7 +931,7 @@ fn test_secondary_action_deadline_during_menu_wait_stops_recovery() {
     host.expect_observe_open_menu()
         .with(eq(TARGET_PID))
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     let mut recovery = armed_recovery();
     recovery
         .expect_maintain()
@@ -1041,7 +1086,7 @@ fn test_secondary_action_pending_tap_token_counts_as_observed_menu() {
     host.expect_observe_open_menu()
         .with(eq(TARGET_PID))
         .times(1)
-        .return_const(false);
+        .return_const(Some(false));
     let mut recovery = armed_recovery();
     recovery
         .expect_maintain()

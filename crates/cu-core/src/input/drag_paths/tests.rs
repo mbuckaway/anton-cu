@@ -689,7 +689,7 @@ fn test_drag_paths_preflight_refuses_missing_and_stale_anchors() {
         .expect_clear_anchor()
         .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
         .times(1)
-        .return_const(());
+        .return_const(Ok(()));
     let burst_gone = burst(false);
 
     // Act
@@ -716,7 +716,10 @@ fn test_drag_paths_preflight_refuses_missing_and_stale_anchors() {
         .expect_anchor_check()
         .times(1)
         .return_const(fresh(Duration::from_millis(2001), true));
-    moved_host.expect_clear_anchor().times(1).return_const(());
+    moved_host
+        .expect_clear_anchor()
+        .times(1)
+        .return_const(Ok(()));
     let burst_moved = burst(false);
 
     // Act

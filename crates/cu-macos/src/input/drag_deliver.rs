@@ -35,6 +35,11 @@ type WindowLocationFn = dyn Fn() -> bool + Send + Sync;
 type PostSyntheticFn = dyn Fn(&DragRequest) -> Result<(), PlatformError> + Send + Sync;
 
 /// Hold the injected callbacks that back [`MacDragHost`].
+///
+/// Each field is a callback value injected into the adapter, not a trait
+/// double; the mockall-mocked I/O boundary is the core `DragHost` trait in
+/// `cu-core`, so these adapter tests assert exact delegation through the
+/// injected callback values rather than a `mockall` mock.
 #[derive(Clone)]
 pub(crate) struct DragSeams {
     pub(crate) window_frame: Arc<WindowFrameFn>,

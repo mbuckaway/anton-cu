@@ -159,6 +159,22 @@ fn test_signed_keyboard_runs_sign_then_setter_then_poster_in_order() {
 }
 
 #[test]
+fn test_signed_keyboard_roles_debug_reports_the_type() {
+    // Arrange
+    let roles = SignedKeyboardRoles::<u8, u8, u8> {
+        signer: Some(1),
+        setter: None,
+        poster: Some(3),
+    };
+
+    // Act
+    let debug = format!("{roles:?}");
+
+    // Assert
+    assert!(debug.contains("SignedKeyboardRoles"));
+}
+
+#[test]
 fn test_signed_keyboard_error_display_returns_each_message() {
     // Act
     let messages = (

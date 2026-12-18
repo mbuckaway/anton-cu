@@ -45,7 +45,7 @@ mod host_spy {
         impl SetValueHost for Host {
             fn cached_element(&self, pid: i32, index: i64) -> Option<ElementHandle>;
             fn resolve_element(&self, pid: i32, index: i64) -> Option<ElementHandle>;
-            fn is_independent_native_sheet_text_field(&self, element: ElementHandle) -> bool;
+            fn is_independent_native_sheet_text_field(&self, element: ElementHandle) -> Option<bool>;
             fn element_role(&self, pid: i32, element: ElementHandle) -> Option<String>;
             fn classify_app(&self, pid: i32) -> AppClassification;
             fn pending_editor_write_guard(
@@ -485,7 +485,7 @@ fn test_set_value_native_sheet_success_returns_backend() {
     host.expect_is_independent_native_sheet_text_field()
         .with(eq(ELEMENT))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     host.expect_pending_editor_write_guard().times(0);
     host.expect_ax_set_value()
         .with(eq(TARGET_PID), eq(ELEMENT), eq("hello"))
@@ -519,7 +519,7 @@ fn test_set_value_native_sheet_mismatch_returns_unverified_message() {
     host.expect_is_independent_native_sheet_text_field()
         .with(eq(ELEMENT))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     host.expect_ax_set_value()
         .times(1)
         .returning(|_, _, _| Ok(()));
@@ -550,7 +550,7 @@ fn test_set_value_native_sheet_missing_observed_returns_unverified_message() {
     host.expect_is_independent_native_sheet_text_field()
         .with(eq(ELEMENT))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     host.expect_ax_set_value()
         .times(1)
         .returning(|_, _, _| Ok(()));
@@ -581,11 +581,38 @@ fn test_set_value_native_sheet_write_error_returns_platform_failure() {
     host.expect_is_independent_native_sheet_text_field()
         .with(eq(ELEMENT))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     host.expect_ax_set_value()
         .with(eq(TARGET_PID), eq(ELEMENT), eq("hello"))
         .times(1)
         .returning(|_, _, _| Err(PlatformError::Unavailable));
+
+    // Act
+    let result = set_value(&request("hello"), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(
+        result.error.as_deref(),
+        Some("platform service unavailable")
+    );
+}
+
+#[test]
+fn test_set_value_native_sheet_unmeasured_refuses_typed() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = no_clock();
+    let mut host = MockHost::new();
+    host.expect_cached_element()
+        .with(eq(TARGET_PID), eq(INDEX))
+        .times(1)
+        .return_const(Some(ELEMENT));
+    host.expect_is_independent_native_sheet_text_field()
+        .with(eq(ELEMENT))
+        .times(1)
+        .return_const(None);
+    host.expect_pending_editor_write_guard().times(0);
 
     // Act
     let result = set_value(&request("hello"), &host, &control(&cancel, &clock));

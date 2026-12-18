@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
 /// The runtime path of the SkyLight private framework.
 pub const SKYLIGHT_PATH: &str = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight";
@@ -117,6 +117,24 @@ pub struct Skylight {
     cache: Mutex<HashMap<Symbol, Option<usize>>>,
 }
 
+impl fmt::Debug for Skylight {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Skylight").finish_non_exhaustive()
+    }
+}
+
+/// Lock the symbol cache.
+///
+/// # Panics
+///
+/// Panic when a panic poisoned the lock; a poisoned lock is a bug.
+#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+fn lock_cache(
+    cache: &Mutex<HashMap<Symbol, Option<usize>>>,
+) -> MutexGuard<'_, HashMap<Symbol, Option<usize>>> {
+    cache.lock().expect("a poisoned lock is a bug")
+}
+
 impl Skylight {
     /// Create the bundle over the runtime-loaded SkyLight framework.
     #[must_use]
@@ -142,7 +160,7 @@ impl Skylight {
     }
 
     fn cached(&self, symbol: Symbol) -> Option<usize> {
-        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut cache = lock_cache(&self.cache);
         if let Some(value) = cache.get(&symbol) {
             return *value;
         }

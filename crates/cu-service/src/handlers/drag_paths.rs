@@ -112,8 +112,8 @@ impl DragPathsHost for PendingAwareHost<'_> {
         self.inner.anchor_check(pid, window_id, screenshot_id)
     }
 
-    fn clear_anchor(&self, pid: i32, window_id: Option<u32>) {
-        self.inner.clear_anchor(pid, window_id);
+    fn clear_anchor(&self, pid: i32, window_id: Option<u32>) -> Result<(), PlatformError> {
+        self.inner.clear_anchor(pid, window_id)
     }
 
     fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> Option<bool> {

@@ -257,7 +257,10 @@ fn test_paste_deliver_mac_system_seams_degrade_typed() {
     assert_eq!(keyboard, None);
     assert_eq!(preferred, None);
     assert_eq!(resolved, None);
-    assert_eq!(guard, None);
+    assert_eq!(
+        guard.and_then(|result| result.error),
+        Some("platform service unavailable".to_owned())
+    );
     assert_eq!(focused, None);
     assert_eq!(native, None);
     assert!(!bound);

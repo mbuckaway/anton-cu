@@ -21,7 +21,7 @@ use cu_core::platform::{
     ObservationProvider, PermissionStatus, Permissions, PlatformError, PlatformWindow,
     ProcessAndWindows, SupplementalWindow, WindowBounds,
 };
-use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
+use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
 use objc2_foundation::{NSBundle, NSString};
 
 use crate::ax::live::LiveObservation;
@@ -140,6 +140,23 @@ impl WorkspaceOps {
     }
 }
 
+/// Read the launch-date bits of one running process.
+#[cfg_attr(test, mockall::automock)]
+pub(crate) trait LaunchDateSource: Send + Sync {
+    /// Return the 64-bit launch-date value for `pid`, when known.
+    fn launch_date_bits(&self, pid: i32) -> Option<u64>;
+}
+
+struct SystemLaunchDate;
+
+impl LaunchDateSource for SystemLaunchDate {
+    fn launch_date_bits(&self, pid: i32) -> Option<u64> {
+        let application = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+        let seconds = application.launchDate()?.timeIntervalSince1970();
+        Some(seconds.to_bits())
+    }
+}
+
 /// The `list_apps` implementation for the current user.
 #[derive(Clone)]
 pub struct MacApps {
@@ -147,6 +164,7 @@ pub struct MacApps {
     ops: WorkspaceOps,
     probes: ProbeSeam,
     observation: Arc<dyn ObservationProvider + Send + Sync>,
+    launch_date: Arc<dyn LaunchDateSource>,
 }
 
 impl fmt::Debug for MacApps {
@@ -178,6 +196,7 @@ impl MacApps {
             ops,
             probes: ProbeSeam::system(),
             observation: Arc::new(LiveObservation::system(app_label)),
+            launch_date: Arc::new(SystemLaunchDate),
         }
     }
 
@@ -193,6 +212,12 @@ impl MacApps {
     #[must_use]
     pub fn home(&self) -> &Path {
         &self.home
+    }
+
+    /// Return the launch-date bits for `pid`, when measurable.
+    #[must_use]
+    pub fn launch_date_bits(&self, pid: i32) -> Option<u64> {
+        self.launch_date.launch_date_bits(pid)
     }
 }
 

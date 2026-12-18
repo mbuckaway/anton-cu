@@ -578,6 +578,49 @@ fn test_type_text_verified_with_submit_live_editor_missing_sets_message() {
 }
 
 #[test]
+fn test_type_text_verified_with_submit_delivery_failure_reports_platform_error() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = no_clock();
+    let mut request = indexed_request("hello");
+    request.submit = true;
+    let pre_read = field("", AX_TEXT_AREA_ROLE);
+    let observed = field("hello", AX_TEXT_AREA_ROLE);
+    let mut host = MockTypeTextHost::new();
+    host.expect_frontmost_pid()
+        .times(2)
+        .returning(front_values(vec![Some(1), Some(1)]));
+    host.expect_read_field()
+        .with(eq(PID), eq(target()))
+        .times(2)
+        .returning(read_values(vec![pre_read.clone(), observed]));
+    host.expect_write_text()
+        .with(eq(PID), eq(write_input_for(&request, &pre_read, false)))
+        .times(1)
+        .returning(|_, _| {
+            Ok(WriteOutcome {
+                used_backend: UsedBackend::AxInsert,
+            })
+        });
+    host.expect_submit()
+        .with(eq(PID))
+        .times(1)
+        .returning(|_| SubmitOutcome::DeliveryFailed(PlatformError::Unavailable));
+    let context = control(&cancel, &clock, None);
+
+    // Act
+    let result = type_text(&request, &host, &context);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(
+        result.error.as_deref(),
+        Some("platform service unavailable")
+    );
+    assert_eq!(result.message, None);
+}
+
+#[test]
 fn test_type_text_unverified_text_area_returns_diagnosis_without_recovery()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange

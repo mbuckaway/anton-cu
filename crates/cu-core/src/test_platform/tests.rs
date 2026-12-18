@@ -378,7 +378,10 @@ fn test_test_platform_set_value_host_is_deterministic() -> Result<(), Box<dyn st
     // Assert
     assert_eq!(host.cached_element(42, 1), None);
     assert_eq!(host.resolve_element(42, 1), Some(element));
-    assert!(!host.is_independent_native_sheet_text_field(element));
+    assert_eq!(
+        host.is_independent_native_sheet_text_field(element),
+        Some(false)
+    );
     assert_eq!(
         host.element_role(42, element).as_deref(),
         Some("AXTextField")

@@ -58,6 +58,10 @@ pub const MENU_VERIFY_BUDGET: Duration = Duration::from_millis(400);
 pub const MESSAGE_NATIVE_SHEET_GUARD_UNAVAILABLE: &str =
     "the native-sheet guard could not be measured; refusing the action";
 
+/// The failure when the open-menu probe cannot be measured.
+pub const ERROR_MENU_OBSERVATION_UNAVAILABLE: &str =
+    "the open-menu probe is unavailable; re-observe before continuing";
+
 /// The number of 20 ms maintenance ticks inside one 80 ms menu poll.
 pub const MAINTENANCE_TICKS_PER_POLL: usize = 4;
 
@@ -184,7 +188,9 @@ pub trait SecondaryActionHost {
     ) -> OkResult;
 
     /// Observe whether an open menu is present for `pid`.
-    fn observe_open_menu(&self, pid: i32) -> bool;
+    ///
+    /// `None` means the probe could not be measured.
+    fn observe_open_menu(&self, pid: i32) -> Option<bool>;
 
     /// Wait `duration` on the injected sleep seam.
     fn sleep(&self, duration: Duration);
@@ -338,12 +344,17 @@ fn finish_after_action(
             stop_context_menu(recovery);
             failure.into_result()
         }
+        MenuWait::ObservationUnavailable => {
+            stop_context_menu(recovery);
+            failure_result(ERROR_MENU_OBSERVATION_UNAVAILABLE)
+        }
     }
 }
 
 enum MenuWait {
     Observed,
     NotObserved,
+    ObservationUnavailable,
     Stopped(StopReason),
     MaintenanceFailed(ToolFailure),
 }
@@ -364,7 +375,12 @@ fn wait_for_open_menu(
                 return MenuWait::MaintenanceFailed(failure);
             }
         }
-        if host.observe_open_menu(pid) || recovery.pending_token().is_some() {
+        match host.observe_open_menu(pid) {
+            None => return MenuWait::ObservationUnavailable,
+            Some(true) => return MenuWait::Observed,
+            Some(false) => {}
+        }
+        if recovery.pending_token().is_some() {
             return MenuWait::Observed;
         }
     }

@@ -222,6 +222,8 @@ pub enum SubmitOutcome {
     Delivered,
     /// The live editor could not be found, so no Return was delivered.
     LiveEditorMissing,
+    /// The Return key delivery failed at the platform seam.
+    DeliveryFailed(PlatformError),
 }
 
 /// Hold the cancellation poll inputs for one `type_text` call.
@@ -508,6 +510,12 @@ fn finish_verified(context: &CallContext<'_, '_>, backend: UsedBackend) -> OkRes
         SubmitOutcome::Delivered => result,
         SubmitOutcome::LiveEditorMissing => {
             result.message = Some(MESSAGE_SUBMIT_SKIPPED_NO_EDITOR.to_owned());
+            result
+        }
+        SubmitOutcome::DeliveryFailed(error) => {
+            result.ok = false;
+            result.error = Some(error.to_string());
+            result.message = None;
             result
         }
     }

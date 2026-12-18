@@ -288,7 +288,7 @@ fn system_seams() -> PasteSeams {
         explicit_keyboard_window: Arc::new(|_pid| None),
         preferred_window_from_list: Arc::new(|_pid| None),
         resolve_window: Arc::new(|_pid| None),
-        pending_editor_write_guard: Arc::new(|_target, _operation| None),
+        pending_editor_write_guard: Arc::new(|_target, _operation| Some(unavailable_result())),
         focused_text_element: Arc::new(|_pid| None),
         focused_native_text_element: Arc::new(|_target| None),
         preparation_is_bound: Arc::new(|_target| false),

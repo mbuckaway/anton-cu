@@ -63,10 +63,11 @@ fn counted_seams() -> (DragPathsSeams, Vec<Arc<AtomicUsize>>) {
         }),
         clear_anchor: Arc::new(move |_pid, _window_id| {
             clear.fetch_add(1, Ordering::SeqCst);
+            Ok(())
         }),
         has_pending_editor_write: Arc::new(move |_pid, _window_id| {
             pending.fetch_add(1, Ordering::SeqCst);
-            false
+            Some(false)
         }),
         window_frame: Arc::new(move |_pid, _window_id| {
             frame.fetch_add(1, Ordering::SeqCst);
@@ -110,7 +111,7 @@ fn test_drag_paths_mac_host_delegates_every_method_to_its_seams() {
     let env = host.env_value("KEY");
     let permissions = host.permissions_granted();
     let anchor = host.anchor_check(TARGET_PID, Some(WINDOW_ID), Some("shot-1".to_owned()));
-    host.clear_anchor(TARGET_PID, Some(WINDOW_ID));
+    let cleared = host.clear_anchor(TARGET_PID, Some(WINDOW_ID));
     let pending = host.has_pending_editor_write(TARGET_PID, Some(WINDOW_ID));
     let frame = host.window_frame(TARGET_PID, Some(WINDOW_ID));
     let cursor = host.cursor_sample();
@@ -129,6 +130,7 @@ fn test_drag_paths_mac_host_delegates_every_method_to_its_seams() {
             window_present: true,
         }
     );
+    assert_eq!(cleared, Ok(()));
     assert_eq!(pending, Some(false));
     assert_eq!(
         frame,
@@ -156,7 +158,7 @@ fn test_drag_paths_mac_host_system_degrades_typed() {
 
     // Act
     let anchor = host.anchor_check(TARGET_PID, Some(WINDOW_ID), None);
-    host.clear_anchor(TARGET_PID, Some(WINDOW_ID));
+    let cleared = host.clear_anchor(TARGET_PID, Some(WINDOW_ID));
     let pending = host.has_pending_editor_write(TARGET_PID, Some(WINDOW_ID));
     let cursor = host.cursor_sample();
     host.sleep(Duration::ZERO);
@@ -165,14 +167,9 @@ fn test_drag_paths_mac_host_system_degrades_typed() {
     let delivered = host.deliver_stroke(TARGET_PID, &path());
 
     // Assert
-    assert_eq!(
-        anchor,
-        AnchorCheck::Fresh {
-            age: Duration::ZERO,
-            window_present: true,
-        }
-    );
-    assert_eq!(pending, Some(false));
+    assert_eq!(anchor, AnchorCheck::Unmeasurable);
+    assert_eq!(cleared, Err(PlatformError::Unavailable));
+    assert_eq!(pending, None);
     assert_eq!(cursor, None);
     assert!(!began);
     assert_eq!(delivered, Err(PlatformError::Unavailable));

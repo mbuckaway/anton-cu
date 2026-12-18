@@ -26,11 +26,8 @@ use crate::ffi::RawAxWindow;
 /// The per-call AX messaging timeout in seconds.
 const AX_TIMEOUT_SECONDS: f32 = 0.2;
 
-/// The visible fraction reported when no measurement path exists.
-const UNMEASURED_VISIBLE_FRACTION: f64 = 1.0;
-
 type ResolveFn = dyn Fn(i32) -> Option<WindowInfo> + Send + Sync;
-type FractionFn = dyn Fn(u32) -> f64 + Send + Sync;
+type FractionFn = dyn Fn(u32) -> Option<f64> + Send + Sync;
 type ParkFn = dyn Fn(i32, u32, &WindowInfo) -> Option<ParkHandle> + Send + Sync;
 type LogFn = dyn Fn(&str) + Send + Sync;
 type CachedFn = dyn Fn(i32, i64) -> Option<ElementHandle> + Send + Sync;
@@ -44,6 +41,11 @@ type UnparkFn = dyn Fn(ParkHandle, i32) + Send + Sync;
 type WorkerFn = dyn Fn(i32, &str) -> Result<OkResult, PlatformError> + Send + Sync;
 
 /// Hold the injected callbacks that back [`MacScrollHost`].
+///
+/// Each field is a callback value injected into the adapter, not a trait
+/// double; the mockall-mocked I/O boundary is the core `ScrollHost` trait in
+/// `cu-core`, so these adapter tests assert exact delegation through the
+/// injected callback values rather than a `mockall` mock.
 #[derive(Clone)]
 pub(crate) struct ScrollSeams {
     pub(crate) resolve_window: Arc<ResolveFn>,
@@ -96,7 +98,7 @@ impl ScrollHost for MacScrollHost {
     }
 
     fn window_visible_fraction(&self, window_id: u32) -> Option<f64> {
-        Some((self.seams.window_visible_fraction)(window_id))
+        (self.seams.window_visible_fraction)(window_id)
     }
 
     fn park_window(&self, pid: i32, window_id: u32, window: &WindowInfo) -> Option<ParkHandle> {
@@ -153,7 +155,7 @@ impl ScrollHost for MacScrollHost {
 fn system_seams() -> ScrollSeams {
     ScrollSeams {
         resolve_window: Arc::new(system_resolve_window),
-        window_visible_fraction: Arc::new(|_window_id| UNMEASURED_VISIBLE_FRACTION),
+        window_visible_fraction: Arc::new(|_window_id| None),
         park_window: Arc::new(|_pid, _window_id, _window| None),
         debug_log: Arc::new(|_message| {}),
         cached_element: Arc::new(|_pid, _index| None),

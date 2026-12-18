@@ -1121,7 +1121,7 @@ mod set_value_spy {
         impl SetValueHost for Host {
             fn cached_element(&self, pid: i32, index: i64) -> Option<ElementHandle>;
             fn resolve_element(&self, pid: i32, index: i64) -> Option<ElementHandle>;
-            fn is_independent_native_sheet_text_field(&self, element: ElementHandle) -> bool;
+            fn is_independent_native_sheet_text_field(&self, element: ElementHandle) -> Option<bool>;
             fn element_role(&self, pid: i32, element: ElementHandle) -> Option<String>;
             fn classify_app(&self, pid: i32) -> AppClassification;
             fn pending_editor_write_guard(
@@ -1238,7 +1238,7 @@ fn in09_set_value_readback() {
         .expect_is_independent_native_sheet_text_field()
         .with(eq(IN09_ELEMENT))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     native_host
         .expect_ax_set_value()
         .with(eq(IN09_PID), eq(IN09_ELEMENT), eq("hello"))
@@ -1740,7 +1740,7 @@ mod secondary_action_spy {
                 action: &str,
                 window_id: Option<u32>,
             ) -> OkResult;
-            fn observe_open_menu(&self, pid: i32) -> bool;
+            fn observe_open_menu(&self, pid: i32) -> Option<bool>;
             fn sleep(&self, duration: Duration);
         }
     }
@@ -1937,7 +1937,7 @@ fn in12_secondary_action_menu() {
         .expect_observe_open_menu()
         .with(eq(TARGET_PID))
         .times(MENU_VERIFY_ATTEMPTS)
-        .return_const(false);
+        .return_const(Some(false));
     let mut not_observed_recovery = MockRecovery::new();
     not_observed_recovery
         .expect_arm()
@@ -2023,7 +2023,7 @@ fn in12_secondary_action_menu() {
         .expect_observe_open_menu()
         .with(eq(TARGET_PID))
         .times(1)
-        .return_const(true);
+        .return_const(Some(true));
     let mut observed_recovery = MockRecovery::new();
     observed_recovery
         .expect_arm()
@@ -2875,7 +2875,11 @@ mod drag_paths_spy {
                 window_id: Option<u32>,
                 screenshot_id: Option<String>,
             ) -> AnchorCheck;
-            fn clear_anchor(&self, pid: i32, window_id: Option<u32>);
+            fn clear_anchor(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
             fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> Option<bool>;
             fn window_frame(&self, pid: i32, window_id: Option<u32>) -> Option<WindowBounds>;
             fn cursor_sample(&self) -> Option<CursorSample>;
@@ -3430,7 +3434,7 @@ fn in17_drag_paths_cursor_guard() {
         .expect_clear_anchor()
         .with(eq(IN17_PID), eq(Some(IN17_WINDOW_ID)))
         .times(1)
-        .return_const(());
+        .return_const(Ok(()));
     stale_host.expect_has_pending_editor_write().times(0);
     let burst_stale = in17_burst(false);
 

@@ -446,7 +446,15 @@ pub trait DragPathsHost {
     ) -> AnchorCheck;
 
     /// Clear the stale anchor for the target.
-    fn clear_anchor(&self, pid: i32, window_id: Option<u32>);
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when no anchor store can be cleared.
+    fn clear_anchor(
+        &self,
+        pid: i32,
+        window_id: Option<u32>,
+    ) -> std::result::Result<(), PlatformError>;
 
     /// Return whether the target has a pending editor write.
     ///
@@ -665,7 +673,7 @@ fn preflight_target(
                 window_present,
             } => {
                 if !anchor_is_fresh(age) {
-                    host.clear_anchor(request.pid, request.window_id);
+                    let _ = host.clear_anchor(request.pid, request.window_id);
                     return Err(anchor_stale_message(request, window_present));
                 }
             }

@@ -341,8 +341,11 @@ impl SetValueHost for TestPlatform {
         Some(SetValueElementHandle(1))
     }
 
-    fn is_independent_native_sheet_text_field(&self, _element: SetValueElementHandle) -> bool {
-        false
+    fn is_independent_native_sheet_text_field(
+        &self,
+        _element: SetValueElementHandle,
+    ) -> Option<bool> {
+        Some(false)
     }
 
     fn element_role(&self, _pid: i32, _element: SetValueElementHandle) -> Option<String> {
@@ -510,8 +513,8 @@ impl SecondaryActionHost for TestPlatform {
         result
     }
 
-    fn observe_open_menu(&self, _pid: i32) -> bool {
-        true
+    fn observe_open_menu(&self, _pid: i32) -> Option<bool> {
+        Some(true)
     }
 
     fn sleep(&self, _duration: Duration) {}
@@ -673,7 +676,9 @@ impl DragPathsHost for TestPlatform {
         }
     }
 
-    fn clear_anchor(&self, _pid: i32, _window_id: Option<u32>) {}
+    fn clear_anchor(&self, _pid: i32, _window_id: Option<u32>) -> Result<(), PlatformError> {
+        Ok(())
+    }
 
     fn has_pending_editor_write(&self, _pid: i32, _window_id: Option<u32>) -> Option<bool> {
         Some(false)

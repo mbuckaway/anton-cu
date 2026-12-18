@@ -11,7 +11,7 @@
 //! safe logic and typed degradation only.
 
 use std::fmt;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use cu_core::clock::Clock;
@@ -136,6 +136,26 @@ type TapSink = Arc<dyn Fn(Option<u32>) + Send + Sync>;
 type TapCreatorFn =
     dyn Fn(i32, &TapRequest, TapSink) -> Result<Box<dyn Send>, TapError> + Send + Sync;
 
+/// Lock the pending accepted-window token.
+///
+/// # Panics
+///
+/// Panic when a panic poisoned the lock; a poisoned lock is a bug.
+#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+fn lock_pending(pending: &Mutex<Option<u32>>) -> MutexGuard<'_, Option<u32>> {
+    pending.lock().expect("a poisoned lock is a bug")
+}
+
+/// Lock the installed-tap handle.
+///
+/// # Panics
+///
+/// Panic when a panic poisoned the lock; a poisoned lock is a bug.
+#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+fn lock_handle(handle: &Mutex<Option<Box<dyn Send>>>) -> MutexGuard<'_, Option<Box<dyn Send>>> {
+    handle.lock().expect("a poisoned lock is a bug")
+}
+
 /// The macOS listen-only tap source behind the core recovery seam.
 pub struct MacContextMenuTap {
     creator: Arc<TapCreatorFn>,
@@ -173,7 +193,7 @@ impl MacContextMenuTap {
         let pending = Arc::clone(pending);
         Arc::new(move |window| {
             if let Some(window) = window {
-                *pending.lock().unwrap_or_else(PoisonError::into_inner) = Some(window);
+                *lock_pending(&pending) = Some(window);
             }
         })
     }
@@ -181,13 +201,13 @@ impl MacContextMenuTap {
     /// Return the last accepted window token, when present.
     #[must_use]
     pub fn pending_token(&self) -> Option<u32> {
-        *self.pending.lock().unwrap_or_else(PoisonError::into_inner)
+        *lock_pending(&self.pending)
     }
 }
 
 impl TapSource for MacContextMenuTap {
     fn install(&self, pid: i32) -> Result<(), ToolFailure> {
-        let mut handle = self.handle.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut handle = lock_handle(&self.handle);
         if handle.is_some() {
             return Ok(());
         }
@@ -199,7 +219,7 @@ impl TapSource for MacContextMenuTap {
     }
 
     fn uninstall(&self) {
-        let mut handle = self.handle.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut handle = lock_handle(&self.handle);
         let _ = handle.take();
     }
 

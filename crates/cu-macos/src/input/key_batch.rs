@@ -204,66 +204,6 @@ where
     Ok(())
 }
 
-/// Deliver a token batch in order through an injected post callback.
-///
-/// Return the number of tokens delivered.
-///
-/// # Errors
-///
-/// Return [`PlatformError::Denied`] for a non-positive pid, map an unsupported
-/// key to [`PlatformError::Unavailable`], or propagate the post failure.
-pub(crate) fn deliver_batch_with<F>(
-    pid: i32,
-    tokens: &[String],
-    mut post: F,
-) -> Result<usize, PlatformError>
-where
-    F: FnMut(i32, &EventSpec) -> Result<(), PlatformError>,
-{
-    if pid <= 0 {
-        return Err(PlatformError::Denied);
-    }
-    let mut delivered = 0;
-    for token in tokens {
-        let dispatch = KeyDispatch {
-            token: token.clone(),
-            spec: KeySpec::parse(token),
-            background: true,
-            panel_baseline: None,
-            dispatch_at: None,
-        };
-        deliver_key_with(pid, &dispatch, &mut post)?;
-        delivered += 1;
-    }
-    Ok(delivered)
-}
-
-/// Deliver one parsed key token to `pid` through the pid-scoped post layer.
-///
-/// # Errors
-///
-/// Return [`PlatformError::Denied`] for a non-positive pid, or
-/// [`PlatformError::Unavailable`] when the key or the event cannot be built.
-pub fn deliver_key(pid: i32, dispatch: &KeyDispatch) -> Result<(), PlatformError> {
-    deliver_key_with(pid, dispatch, |pid, spec| {
-        crate::ffi::deliver_spec(pid, spec).map_err(PlatformError::from)
-    })
-}
-
-/// Deliver a token batch in order to `pid` through the pid-scoped post layer.
-///
-/// Return the number of tokens delivered.
-///
-/// # Errors
-///
-/// Return [`PlatformError::Denied`] for a non-positive pid, or
-/// [`PlatformError::Unavailable`] when a key or event cannot be built.
-pub fn deliver_batch(pid: i32, tokens: &[String]) -> Result<usize, PlatformError> {
-    deliver_batch_with(pid, tokens, |pid, spec| {
-        crate::ffi::deliver_spec(pid, spec).map_err(PlatformError::from)
-    })
-}
-
 type BaselineFn = dyn Fn(i32) -> OpenPanelBaseline + Send + Sync;
 type MenuFn = dyn Fn(i32, &str) -> Option<OkResult> + Send + Sync;
 type FocusFn = dyn Fn(i32) -> Option<TextTarget> + Send + Sync;
@@ -272,6 +212,12 @@ type PostFn = dyn Fn(i32, &EventSpec) -> Result<(), PlatformError> + Send + Sync
 type RaiseFn = dyn Fn(i32) -> Result<(), PlatformError> + Send + Sync;
 
 /// Hold the injected callbacks that back [`MacPressKeyHost`].
+///
+/// These fields are callback values supplied to the adapter rather than test
+/// doubles of a trait; the mockall-mocked I/O boundary is the core
+/// `PressKeyHost` trait in `cu-core` (including the mid-batch cancellation
+/// test that requires a sequenced callback), so the adapter tests inject
+/// closure values instead of a `mockall` mock.
 #[derive(Clone)]
 pub(crate) struct PressKeySeams {
     pub(crate) baseline: Arc<BaselineFn>,

@@ -58,7 +58,7 @@ fn counted_seams() -> (ScrollSeams, Counters, LogSink) {
         }),
         window_visible_fraction: Arc::new(move |_window_id| {
             fraction.fetch_add(1, Ordering::SeqCst);
-            0.25
+            Some(0.25)
         }),
         park_window: Arc::new(move |_pid, _window_id, _window| {
             park.fetch_add(1, Ordering::SeqCst);
@@ -196,7 +196,7 @@ fn test_scroll_mac_system_host_is_safe_on_the_test_process() {
     let indexed = host.scroll_worker(pid, "{\"index\":5}");
 
     // Assert
-    assert_eq!(fraction, Some(1.0));
+    assert_eq!(fraction, None);
     assert_eq!(park, None);
     assert_eq!(cached, None);
     assert_eq!(coordinate, None);

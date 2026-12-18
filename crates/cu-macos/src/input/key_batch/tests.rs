@@ -19,8 +19,8 @@ use crate::input::post::EventSpec;
 
 use super::{
     FLAG_ALT, FLAG_CMD, FLAG_CTRL, FLAG_SHIFT, KEYCODE_SPACE, KeycodeError, MacPressKeyHost,
-    PressKeySeams, deliver_batch, deliver_batch_with, deliver_key, deliver_key_with, flags_for,
-    is_text_role, key_event_specs, keycode_for_key, raise_outcome,
+    PressKeySeams, deliver_key_with, flags_for, is_text_role, key_event_specs, keycode_for_key,
+    raise_outcome,
 };
 
 const TARGET_PID: i32 = 42;
@@ -442,133 +442,6 @@ fn test_key_batch_deliver_key_with_propagates_post_error() {
     // Assert
     assert_eq!(result, Err(PlatformError::Unavailable));
     assert_eq!(count.load(Ordering::SeqCst), 1);
-}
-
-#[test]
-fn test_key_batch_deliver_batch_with_posts_tokens_in_order() {
-    // Arrange
-    let posted: Mutex<Vec<EventSpec>> = Mutex::new(Vec::new());
-    let tokens = vec!["space".to_owned(), "a".to_owned()];
-
-    // Act
-    let result = deliver_batch_with(TARGET_PID, &tokens, |_, spec| {
-        posted
-            .lock()
-            .map(|mut guard| guard.push(*spec))
-            .map_err(|_| PlatformError::Unavailable)
-    });
-
-    // Assert
-    assert_eq!(result, Ok(2));
-    let seen = snapshot(&posted);
-    assert_eq!(
-        seen,
-        vec![
-            EventSpec::Key {
-                code: KEYCODE_SPACE,
-                key_down: true,
-                flags: 0,
-            },
-            EventSpec::Key {
-                code: KEYCODE_SPACE,
-                key_down: false,
-                flags: 0,
-            },
-            EventSpec::Key {
-                code: 0,
-                key_down: true,
-                flags: 0,
-            },
-            EventSpec::Key {
-                code: 0,
-                key_down: false,
-                flags: 0,
-            },
-        ]
-    );
-}
-
-#[test]
-fn test_key_batch_deliver_batch_with_empty_tokens_posts_nothing() {
-    // Arrange
-    let called = AtomicUsize::new(0);
-
-    // Act
-    let result = deliver_batch_with(TARGET_PID, &[], |_, _| {
-        called.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    });
-
-    // Assert
-    assert_eq!(result, Ok(0));
-    assert_eq!(called.load(Ordering::SeqCst), 0);
-}
-
-#[test]
-fn test_key_batch_deliver_batch_with_rejects_zero_pid() {
-    // Arrange
-    let called = AtomicUsize::new(0);
-    let tokens = vec!["space".to_owned()];
-
-    // Act
-    let result = deliver_batch_with(0, &tokens, |_, _| {
-        called.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    });
-
-    // Assert
-    assert_eq!(result, Err(PlatformError::Denied));
-    assert_eq!(called.load(Ordering::SeqCst), 0);
-}
-
-#[test]
-fn test_key_batch_deliver_batch_with_unsupported_token_returns_unavailable() {
-    // Arrange
-    let tokens = vec!["space".to_owned(), "f13".to_owned()];
-    let posted = AtomicUsize::new(0);
-
-    // Act
-    let result = deliver_batch_with(TARGET_PID, &tokens, |_, _| {
-        posted.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    });
-
-    // Assert
-    assert_eq!(result, Err(PlatformError::Unavailable));
-    assert_eq!(posted.load(Ordering::SeqCst), 2);
-}
-
-#[test]
-fn test_key_batch_deliver_batch_with_propagates_post_error() {
-    // Arrange
-    let tokens = vec!["space".to_owned()];
-
-    // Act
-    let result = deliver_batch_with(TARGET_PID, &tokens, |_, _| Err(PlatformError::TimedOut));
-
-    // Assert
-    assert_eq!(result, Err(PlatformError::TimedOut));
-}
-
-#[test]
-fn test_key_batch_public_deliver_key_rejects_zero_pid() {
-    // Arrange / Act
-    let result = deliver_key(0, &dispatch("space"));
-
-    // Assert
-    assert_eq!(result, Err(PlatformError::Denied));
-}
-
-#[test]
-fn test_key_batch_public_deliver_batch_rejects_zero_pid() {
-    // Arrange
-    let tokens = vec!["space".to_owned()];
-
-    // Act
-    let result = deliver_batch(0, &tokens);
-
-    // Assert
-    assert_eq!(result, Err(PlatformError::Denied));
 }
 
 #[test]

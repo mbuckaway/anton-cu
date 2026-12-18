@@ -160,8 +160,10 @@ pub trait SetValueHost {
     /// Resolve the element at `index` from the live accessibility tree.
     fn resolve_element(&self, pid: i32, index: i64) -> Option<ElementHandle>;
 
-    /// Return true when `element` is an independent native sheet text field.
-    fn is_independent_native_sheet_text_field(&self, element: ElementHandle) -> bool;
+    /// Return whether `element` is an independent native sheet text field.
+    ///
+    /// `None` means the predicate could not be measured.
+    fn is_independent_native_sheet_text_field(&self, element: ElementHandle) -> Option<bool>;
 
     /// Return the role of `element`, when known.
     fn element_role(&self, pid: i32, element: ElementHandle) -> Option<String>;
@@ -329,8 +331,10 @@ pub fn set_value(
     }
     let cached = host.cached_element(request.pid, request.index);
     if let Some(element) = cached {
-        if host.is_independent_native_sheet_text_field(element) {
-            return native_sheet_write(request, element, host);
+        match host.is_independent_native_sheet_text_field(element) {
+            Some(true) => return native_sheet_write(request, element, host),
+            Some(false) => {}
+            None => return platform_failure(PlatformError::Unavailable),
         }
     }
     let context = Context {

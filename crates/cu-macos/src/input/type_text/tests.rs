@@ -10,7 +10,7 @@ use cu_core::input::type_text::{
     AxRedelivery, AxRedeliveryRequest, FieldSnapshot, SubmitOutcome, TypeTextHost, TypeTextTarget,
     UsedBackend, WriteInput, WriteOutcome,
 };
-use cu_core::platform::AppLabel;
+use cu_core::platform::{AppLabel, PlatformError};
 
 use super::{
     MacTypeTextHost, TypeTextSeams, redelivery_with_focus, renderer_from_label, string_from_raw,
@@ -179,28 +179,36 @@ fn test_type_text_mac_submit_outcome_requires_focus_and_delivery() {
         || false,
         || {
             skipped_count.fetch_add(1, Ordering::SeqCst);
-            true
+            Ok(())
         },
     );
     let delivered = submit_outcome_with(
         || true,
         || {
             delivered_count.fetch_add(1, Ordering::SeqCst);
-            true
+            Ok(())
         },
     );
     let failed = submit_outcome_with(
         || true,
         || {
             failed_count.fetch_add(1, Ordering::SeqCst);
-            false
+            Err(PlatformError::Unavailable)
         },
     );
+    let timed_out = submit_outcome_with(|| true, || Err(PlatformError::TimedOut));
 
     // Assert
     assert_eq!(unfocused, SubmitOutcome::LiveEditorMissing);
     assert_eq!(delivered, SubmitOutcome::Delivered);
-    assert_eq!(failed, SubmitOutcome::LiveEditorMissing);
+    assert_eq!(
+        failed,
+        SubmitOutcome::DeliveryFailed(PlatformError::Unavailable)
+    );
+    assert_eq!(
+        timed_out,
+        SubmitOutcome::DeliveryFailed(PlatformError::TimedOut)
+    );
     assert_eq!(delivered_calls.load(Ordering::SeqCst), 1);
     assert_eq!(skipped_delivery.load(Ordering::SeqCst), 0);
     assert_eq!(failed_delivery.load(Ordering::SeqCst), 1);

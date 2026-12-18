@@ -20,12 +20,12 @@ use cu_core::result::OkResult;
 type LookupFn = dyn Fn(i32, i64) -> TargetLookup + Send + Sync;
 type RecordFn = dyn Fn(i32, i64, u8) + Send + Sync;
 type ReleaseFn = dyn Fn(i32) + Send + Sync;
-type BlockedFn = dyn Fn(i32, i64, ElementHandle) -> bool + Send + Sync;
+type BlockedFn = dyn Fn(i32, i64, ElementHandle) -> Option<bool> + Send + Sync;
 type WindowFn = dyn Fn(i32, ElementHandle) -> Option<u32> + Send + Sync;
 type InvalidateFn = dyn Fn(i32) + Send + Sync;
 type PerformFn = dyn Fn(i32, ElementHandle, &str) -> Result<(), PlatformError> + Send + Sync;
 type SemanticFn = dyn Fn(i32, i64, &str, Option<u32>) -> OkResult + Send + Sync;
-type ObserveFn = dyn Fn(i32) -> bool + Send + Sync;
+type ObserveFn = dyn Fn(i32) -> Option<bool> + Send + Sync;
 type SleepFn = dyn Fn(Duration) + Send + Sync;
 
 /// Hold the injected callbacks that back [`MacSecondaryActionHost`].
@@ -86,7 +86,7 @@ impl SecondaryActionHost for MacSecondaryActionHost {
     }
 
     fn native_sheet_blocked(&self, pid: i32, index: i64, element: ElementHandle) -> Option<bool> {
-        Some((self.seams.native_sheet_blocked)(pid, index, element))
+        (self.seams.native_sheet_blocked)(pid, index, element)
     }
 
     fn host_window_id(&self, pid: i32, element: ElementHandle) -> Option<u32> {
@@ -116,7 +116,7 @@ impl SecondaryActionHost for MacSecondaryActionHost {
         (self.seams.perform_semantic_menu_action)(pid, index, action, window_id)
     }
 
-    fn observe_open_menu(&self, pid: i32) -> bool {
+    fn observe_open_menu(&self, pid: i32) -> Option<bool> {
         (self.seams.observe_open_menu)(pid)
     }
 
@@ -134,14 +134,14 @@ fn system_seams() -> SecondaryActionSeams {
         lookup_target: Arc::new(|_pid, _index| TargetLookup::MissingSnapshot),
         record_action: Arc::new(|_pid, _index, _kind| {}),
         release_context_menu: Arc::new(|_pid| {}),
-        native_sheet_blocked: Arc::new(|_pid, _index, _element| false),
+        native_sheet_blocked: Arc::new(|_pid, _index, _element| None),
         host_window_id: Arc::new(|_pid, _element| None),
         burst_invalidate: Arc::new(|_pid| {}),
         perform_action: Arc::new(|_pid, _element, _action| Err(PlatformError::Unavailable)),
         perform_semantic_menu_action: Arc::new(|_pid, _index, _action, _window_id| {
             unavailable_result()
         }),
-        observe_open_menu: Arc::new(|_pid| false),
+        observe_open_menu: Arc::new(|_pid| None),
         sleep: Arc::new(std::thread::sleep),
     }
 }

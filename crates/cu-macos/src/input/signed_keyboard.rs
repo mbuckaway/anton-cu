@@ -55,6 +55,7 @@ pub struct SignedKeyboardRequest<'a> {
 }
 
 /// The three resolved symbol roles of the signed-keyboard path.
+#[derive(Debug)]
 pub struct SignedKeyboardRoles<S, T, P> {
     /// The signer role: sign the event record and return the signature.
     pub signer: Option<S>,

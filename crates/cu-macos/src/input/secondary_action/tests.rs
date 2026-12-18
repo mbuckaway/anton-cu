@@ -42,7 +42,7 @@ fn counted_seams() -> (SecondaryActionSeams, Counters) {
         }),
         native_sheet_blocked: Arc::new(move |_pid, _index, _element| {
             blocked.fetch_add(1, Ordering::SeqCst);
-            false
+            Some(false)
         }),
         host_window_id: Arc::new(move |_pid, _element| {
             window.fetch_add(1, Ordering::SeqCst);
@@ -63,7 +63,7 @@ fn counted_seams() -> (SecondaryActionSeams, Counters) {
         }),
         observe_open_menu: Arc::new(move |_pid| {
             observe.fetch_add(1, Ordering::SeqCst);
-            true
+            Some(true)
         }),
         sleep: Arc::new(move |_duration| {
             sleep.fetch_add(1, Ordering::SeqCst);
@@ -96,7 +96,7 @@ fn test_secondary_action_mac_host_delegates_every_method_to_its_seams() {
     assert_eq!(window, Some(7));
     assert_eq!(performed, Ok(()));
     assert_eq!(semantic.message.as_deref(), Some("semantic"));
-    assert!(observed);
+    assert_eq!(observed, Some(true));
     let seen: Vec<usize> = counts
         .iter()
         .map(|count| count.load(Ordering::SeqCst))
@@ -123,7 +123,7 @@ fn test_secondary_action_mac_system_seams_degrade_typed() {
 
     // Assert
     assert_eq!(lookup, TargetLookup::MissingSnapshot);
-    assert_eq!(blocked, Some(false));
+    assert_eq!(blocked, None);
     assert_eq!(window, None);
     assert_eq!(performed, Err(PlatformError::Unavailable));
     assert!(!semantic.ok);
@@ -131,6 +131,6 @@ fn test_secondary_action_mac_system_seams_degrade_typed() {
         semantic.error.as_deref(),
         Some("platform service unavailable")
     );
-    assert!(!observed);
+    assert_eq!(observed, None);
     assert!(format!("{host:?}").contains("MacSecondaryActionHost"));
 }

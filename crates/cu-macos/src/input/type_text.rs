@@ -16,13 +16,13 @@ use cu_core::input::type_text::{
     AxRedelivery, AxRedeliveryRequest, FieldSnapshot, SubmitOutcome, TypeTextHost, TypeTextTarget,
     WriteInput, WriteOutcome,
 };
-use cu_core::platform::{AppLabel, PlatformError};
+use cu_core::platform::{AppLabel, EventBoundary, InputEvent, PlatformError};
 use objc2_app_kit::NSWorkspace;
 
-use super::post::EventSpec;
+use super::post::MacInput;
 use crate::ax::attrs::RawValue;
 use crate::ax::chromium::classify_app_label;
-use crate::ffi::{AxElement, create_application, deliver_spec, set_messaging_timeout};
+use crate::ffi::{AxElement, create_application, set_messaging_timeout};
 
 /// The macOS virtual key code for Return.
 const RETURN_KEY_CODE: u16 = 36;
@@ -222,15 +222,14 @@ fn system_redeliver(pid: i32, _input: &AxRedeliveryRequest) -> AxRedelivery {
 #[must_use]
 pub(crate) fn submit_outcome_with(
     focused: impl FnOnce() -> bool,
-    deliver: impl FnOnce() -> bool,
+    deliver: impl FnOnce() -> Result<(), PlatformError>,
 ) -> SubmitOutcome {
     if !focused() {
         return SubmitOutcome::LiveEditorMissing;
     }
-    if deliver() {
-        SubmitOutcome::Delivered
-    } else {
-        SubmitOutcome::LiveEditorMissing
+    match deliver() {
+        Ok(()) => SubmitOutcome::Delivered,
+        Err(error) => SubmitOutcome::DeliveryFailed(error),
     }
 }
 
@@ -238,15 +237,13 @@ fn system_submit(pid: i32) -> SubmitOutcome {
     submit_outcome_with(
         || focused_element(pid).is_some(),
         || {
-            deliver_spec(
+            let input = MacInput::new();
+            input.post_to_pid(
                 pid,
-                &EventSpec::Key {
+                &InputEvent::Key {
                     code: RETURN_KEY_CODE,
-                    key_down: true,
-                    flags: 0,
                 },
             )
-            .is_ok()
         },
     )
 }

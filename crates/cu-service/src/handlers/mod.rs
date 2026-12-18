@@ -205,6 +205,10 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         static RECOVERY: OnceLock<cu_macos::ctxmenu::MacContextMenuRecovery> = OnceLock::new();
         Some(RECOVERY.get_or_init(cu_macos::ctxmenu::system_recovery))
     }
+
+    fn launch_date_bits(&self, pid: i32) -> Option<u64> {
+        cu_macos::apps::MacApps::launch_date_bits(self, pid)
+    }
 }
 
 #[cfg(test)]

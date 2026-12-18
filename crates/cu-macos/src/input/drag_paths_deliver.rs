@@ -25,8 +25,8 @@ const AX_TIMEOUT_SECONDS: f32 = 0.2;
 type EnvFn = dyn Fn(&str) -> Option<String> + Send + Sync;
 type PermissionsFn = dyn Fn() -> bool + Send + Sync;
 type AnchorFn = dyn Fn(i32, Option<u32>, Option<String>) -> AnchorCheck + Send + Sync;
-type ClearAnchorFn = dyn Fn(i32, Option<u32>) + Send + Sync;
-type PendingFn = dyn Fn(i32, Option<u32>) -> bool + Send + Sync;
+type ClearAnchorFn = dyn Fn(i32, Option<u32>) -> Result<(), PlatformError> + Send + Sync;
+type PendingFn = dyn Fn(i32, Option<u32>) -> Option<bool> + Send + Sync;
 type WindowFrameFn = dyn Fn(i32, Option<u32>) -> Option<WindowBounds> + Send + Sync;
 type CursorSampleFn = dyn Fn() -> Option<CursorSample> + Send + Sync;
 type SleepFn = dyn Fn(Duration) + Send + Sync;
@@ -97,12 +97,12 @@ impl DragPathsHost for MacDragPathsHost {
         (self.seams.anchor_check)(pid, window_id, screenshot_id)
     }
 
-    fn clear_anchor(&self, pid: i32, window_id: Option<u32>) {
-        (self.seams.clear_anchor)(pid, window_id);
+    fn clear_anchor(&self, pid: i32, window_id: Option<u32>) -> Result<(), PlatformError> {
+        (self.seams.clear_anchor)(pid, window_id)
     }
 
     fn has_pending_editor_write(&self, pid: i32, window_id: Option<u32>) -> Option<bool> {
-        Some((self.seams.has_pending_editor_write)(pid, window_id))
+        (self.seams.has_pending_editor_write)(pid, window_id)
     }
 
     fn window_frame(&self, pid: i32, window_id: Option<u32>) -> Option<WindowBounds> {
@@ -134,12 +134,9 @@ fn system_seams() -> DragPathsSeams {
     DragPathsSeams {
         env: Arc::new(cu_core::config::env_value),
         permissions_granted: Arc::new(crate::ffi::accessibility_trusted),
-        anchor_check: Arc::new(|_pid, _window_id, _screenshot_id| AnchorCheck::Fresh {
-            age: Duration::ZERO,
-            window_present: true,
-        }),
-        clear_anchor: Arc::new(|_pid, _window_id| {}),
-        has_pending_editor_write: Arc::new(|_pid, _window_id| false),
+        anchor_check: Arc::new(|_pid, _window_id, _screenshot_id| AnchorCheck::Unmeasurable),
+        clear_anchor: Arc::new(|_pid, _window_id| Err(PlatformError::Unavailable)),
+        has_pending_editor_write: Arc::new(|_pid, _window_id| None),
         window_frame: Arc::new(system_window_frame),
         cursor_sample: Arc::new(|| None),
         sleep: Arc::new(std::thread::sleep),

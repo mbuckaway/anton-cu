@@ -24,5 +24,6 @@ objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorks
 [dev-dependencies]
 # RT18/RT19: the shipped test-platform fake and mock clock for TCC-free tests.
 cu-core = { version = "0.1.0", path = "../cu-core", features = ["test-platform"] }
+mockall = { workspace = true }
 serde_json = { workspace = true }
 

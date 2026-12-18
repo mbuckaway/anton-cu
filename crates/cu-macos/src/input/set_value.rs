@@ -25,7 +25,7 @@ use super::type_text::renderer_from_label;
 
 type CachedFn = dyn Fn(i32, i64) -> Option<ElementHandle> + Send + Sync;
 type ResolveFn = dyn Fn(i32, i64) -> Option<ElementHandle> + Send + Sync;
-type NativeSheetFn = dyn Fn(ElementHandle) -> bool + Send + Sync;
+type NativeSheetFn = dyn Fn(ElementHandle) -> Option<bool> + Send + Sync;
 type RoleFn = dyn Fn(i32, ElementHandle) -> Option<String> + Send + Sync;
 type ClassifyFn = dyn Fn(i32) -> AppClassification + Send + Sync;
 type PendingFn = dyn Fn(i32, Option<u32>, u8) -> Option<OkResult> + Send + Sync;
@@ -103,7 +103,7 @@ impl SetValueHost for MacSetValueHost {
         (self.seams.resolve_element)(pid, index)
     }
 
-    fn is_independent_native_sheet_text_field(&self, element: ElementHandle) -> bool {
+    fn is_independent_native_sheet_text_field(&self, element: ElementHandle) -> Option<bool> {
         (self.seams.is_native_sheet)(element)
     }
 
@@ -183,14 +183,18 @@ impl SetValueHost for MacSetValueHost {
     }
 }
 
+fn unavailable_result() -> OkResult {
+    cu_core::error::ToolFailure::preflight(PlatformError::Unavailable.to_string()).into_result()
+}
+
 fn system_seams() -> SetValueSeams {
     SetValueSeams {
         cached_element: Arc::new(|_pid, _index| None),
         resolve_element: Arc::new(|_pid, _index| None),
-        is_native_sheet: Arc::new(|_element| false),
+        is_native_sheet: Arc::new(|_element| None),
         element_role: Arc::new(|_pid, _element| None),
         classify_app: Arc::new(classify_app_pid),
-        pending_guard: Arc::new(|_pid, _window_id, _operation| None),
+        pending_guard: Arc::new(|_pid, _window_id, _operation| Some(unavailable_result())),
         record_action: Arc::new(|_pid, _index, _kind| {}),
         ax_set_value: Arc::new(|_pid, _element, _value| Err(PlatformError::Unavailable)),
         ax_string_value: Arc::new(|_pid, _element| None),

@@ -86,7 +86,7 @@ fn counted_seams() -> (SetValueSeams, Counters) {
         }),
         is_native_sheet: Arc::new(move |_element| {
             native.fetch_add(1, Ordering::SeqCst);
-            true
+            Some(true)
         }),
         element_role: Arc::new(move |_pid, _element| {
             role.fetch_add(1, Ordering::SeqCst);
@@ -179,7 +179,7 @@ fn test_set_value_mac_host_delegates_every_method_to_its_seams() {
     // Assert
     assert_eq!(cached, Some(ELEMENT));
     assert_eq!(resolved, Some(ELEMENT));
-    assert!(native);
+    assert_eq!(native, Some(true));
     assert_eq!(role.as_deref(), Some("AXTextField"));
     assert_eq!(app, AppClassification::default());
     assert_eq!(pending, Some(marked_result()));
@@ -296,10 +296,13 @@ fn test_set_value_mac_system_seams_degrade_typed() {
     // Assert
     assert_eq!(cached, None);
     assert_eq!(resolved, None);
-    assert!(!native);
+    assert_eq!(native, None);
     assert_eq!(role, None);
     assert_eq!(app, AppClassification::default());
-    assert_eq!(pending, None);
+    assert_eq!(
+        pending.and_then(|result| result.error),
+        Some(PlatformError::Unavailable.to_string())
+    );
     assert_eq!(set, Err(PlatformError::Unavailable));
     assert_eq!(read, None);
     assert_eq!(visible, None);

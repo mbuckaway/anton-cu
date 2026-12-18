@@ -265,3 +265,15 @@ fn test_skylight_window_location_available_false_when_symbol_is_missing() {
     // Assert
     assert!(!available);
 }
+
+#[test]
+fn test_skylight_debug_reports_the_type() {
+    // Arrange
+    let bundle = Skylight::with_resolver(|_symbol| None);
+
+    // Act
+    let debug = format!("{bundle:?}");
+
+    // Assert
+    assert!(debug.contains("Skylight"));
+}
