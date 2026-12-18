@@ -361,20 +361,20 @@ fn validate_path(index: usize, path: &Path) -> std::result::Result<(), String> {
     {
         return Err(format!("{prefix}{ERROR_POINT_FINITE}"));
     }
-    if let Some(hold_ms) = path.hold_ms
-        && !(HOLD_MS_MIN..=HOLD_MS_MAX).contains(&hold_ms)
-    {
-        return Err(format!("{prefix}{ERROR_HOLD_MS_RANGE}"));
+    if let Some(hold_ms) = path.hold_ms {
+        if !(HOLD_MS_MIN..=HOLD_MS_MAX).contains(&hold_ms) {
+            return Err(format!("{prefix}{ERROR_HOLD_MS_RANGE}"));
+        }
     }
-    if let Some(step_ms) = path.step_ms
-        && !(STEP_MS_MIN..=STEP_MS_MAX).contains(&step_ms)
-    {
-        return Err(format!("{prefix}{ERROR_STEP_MS_RANGE}"));
+    if let Some(step_ms) = path.step_ms {
+        if !(STEP_MS_MIN..=STEP_MS_MAX).contains(&step_ms) {
+            return Err(format!("{prefix}{ERROR_STEP_MS_RANGE}"));
+        }
     }
-    if let Some(steps) = path.steps
-        && !(STEPS_MIN..=STEPS_MAX).contains(&steps)
-    {
-        return Err(format!("{prefix}{ERROR_STEPS_RANGE}"));
+    if let Some(steps) = path.steps {
+        if !(STEPS_MIN..=STEPS_MAX).contains(&steps) {
+            return Err(format!("{prefix}{ERROR_STEPS_RANGE}"));
+        }
     }
     Ok(())
 }
@@ -598,22 +598,22 @@ fn run_batch(
                 Some(error.to_owned()),
             );
         }
-        if state.enabled
-            && !results.is_empty()
-            && let Some(reason) =
+        if state.enabled && !results.is_empty() {
+            if let Some(reason) =
                 cursor_intrusion_reason(host.cursor_sample().as_ref(), &state.rect)
-        {
-            let delivered = results.iter().filter(|&&ok| ok).count();
-            let ms = elapsed_ms(control.clock, state.start);
-            let error = mid_batch_message(reason, delivered);
-            host.end_activation(request.pid, activated);
-            return DragPathsResult::from_results(
-                results,
-                state.total,
-                ms,
-                Some(true),
-                Some(error),
-            );
+            {
+                let delivered = results.iter().filter(|&&ok| ok).count();
+                let ms = elapsed_ms(control.clock, state.start);
+                let error = mid_batch_message(reason, delivered);
+                host.end_activation(request.pid, activated);
+                return DragPathsResult::from_results(
+                    results,
+                    state.total,
+                    ms,
+                    Some(true),
+                    Some(error),
+                );
+            }
         }
         results.push(host.deliver_stroke(request.pid, path).is_ok());
     }
