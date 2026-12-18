@@ -309,7 +309,7 @@
     },
     {
       "path": "input/click-delivery.json",
-      "sha256": "c23f4185d8e34f83d7bf3d46468ae5d2f0d752ac60b1b2c1908929ead1fa8236",
+      "sha256": "a271995ffdf886bef3c78c59f597dfbba16ff7e014280de335de5cfd1e06c339",
       "kind": "runtime",
       "capture": "scripts/input-conformance.sh --capture-fixtures (click runtime UDS probe)",
       "asserts": "click delivery event trace: count, mouse down/up timestamps, hold and hover timing",
@@ -317,11 +317,35 @@
     },
     {
       "path": "input/drag-synthetic.json",
-      "sha256": "6b57b64159ab436df78f8d835c1afcf664020eea9395a52883f3d3f9b5ab21b1",
+      "sha256": "5d5ac5ae4bbfc84995b0d1b71129ec3123859e97b2ac53759743974c09d9fc30",
       "kind": "runtime",
       "capture": "scripts/input-conformance.sh --capture-fixtures (drag runtime UDS probe)",
       "asserts": "drag bgDrag fallback and synthetic event sequence",
       "row": "U-33"
+    },
+    {
+      "path": "input/activate-window-effect.json",
+      "sha256": "b350cacc32c4d38ba019d967462233bb58abab92658988b2904087f3952f24f5",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (activate_window runtime UDS probe)",
+      "asserts": "exact effect bytes on the wire from activate_window",
+      "row": "U-35"
+    },
+    {
+      "path": "input/key-batch-timing.json",
+      "sha256": "3d75f11d3f2a3212e97aebf2d4a56cf7890d691fb9518ccecd185cfff7efebd7",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (press_key runtime UDS probe)",
+      "asserts": "press_key batch dispatch timestamps and key down/up event order",
+      "row": "U-30"
+    },
+    {
+      "path": "input/paste-delivery.json",
+      "sha256": "1e311d9cd75376452d3871c54fce414dbae2a247840512ef0dccc87c71c97ed1",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (paste runtime UDS probe)",
+      "asserts": "paste delivery event trace, clipboard restore and identity revalidation",
+      "row": "U-32"
     }
   ]
 }

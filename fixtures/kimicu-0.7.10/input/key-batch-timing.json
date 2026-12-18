@@ -1,0 +1,115 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-18",
+  "source": "KimiCU 0.7.10 runtime UDS probe over ~/Library/Application Support/KimiCU/runtime.sock; synthetic AppKit observer; pinned binary sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+  "scenario": "key-batch-timing",
+  "observed": {
+    "request": {
+      "method": "press_key",
+      "arguments": {
+        "pid": 18164,
+        "window_id": 1064,
+        "keys": "a b c d"
+      }
+    },
+    "response": {
+      "ok": true,
+      "error_code": null,
+      "error": null,
+      "reply_keys": [
+        "attachments",
+        "id",
+        "ok",
+        "request_id",
+        "session_id",
+        "value"
+      ],
+      "value_keys": [
+        "ax_ms",
+        "capture_ms",
+        "message",
+        "ok",
+        "permission_ms",
+        "queue_ms",
+        "stage",
+        "verification_required",
+        "verified"
+      ],
+      "value": {
+        "ok": true,
+        "verified": false,
+        "verification_required": "screenshot",
+        "message": "delivered 4 keys in order: a b c d",
+        "stage": "execution",
+        "ax_ms": 0,
+        "capture_ms": 0,
+        "permission_ms": 0,
+        "queue_ms": 1
+      }
+    },
+    "events": [
+      {
+        "event": "nsevent",
+        "type": 10,
+        "ts": 48321.217538,
+        "key_code": 0,
+        "chars": "a"
+      },
+      {
+        "event": "nsevent",
+        "type": 11,
+        "ts": 48321.323245,
+        "key_code": 0,
+        "chars": "a"
+      },
+      {
+        "event": "nsevent",
+        "type": 10,
+        "ts": 48321.392407,
+        "key_code": 11,
+        "chars": "b"
+      },
+      {
+        "event": "nsevent",
+        "type": 11,
+        "ts": 48321.494206,
+        "key_code": 11,
+        "chars": "b"
+      },
+      {
+        "event": "nsevent",
+        "type": 10,
+        "ts": 48321.56472,
+        "key_code": 8,
+        "chars": "c"
+      },
+      {
+        "event": "nsevent",
+        "type": 11,
+        "ts": 48321.673655,
+        "key_code": 8,
+        "chars": "c"
+      },
+      {
+        "event": "nsevent",
+        "type": 10,
+        "ts": 48321.727682,
+        "key_code": 2,
+        "chars": "d"
+      },
+      {
+        "event": "nsevent",
+        "type": 11,
+        "ts": 48321.83146,
+        "key_code": 2,
+        "chars": "d"
+      }
+    ]
+  },
+  "evidence": {
+    "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+    "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+    "token_handling": "read from ~/Library/Application Support/KimiCU/runtime.token into memory and sent only in the hello frame; never printed or persisted",
+    "observer_log": "observer.log"
+  }
+}

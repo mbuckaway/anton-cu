@@ -7,16 +7,16 @@
     "request": {
       "method": "drag",
       "arguments": {
-        "pid": 83055,
-        "window_id": 913,
-        "from_x": 180,
-        "from_y": 136,
-        "to_x": 300,
-        "to_y": 216,
+        "pid": 18164,
+        "window_id": 1064,
+        "from_x": 420,
+        "from_y": 312,
+        "to_x": 540,
+        "to_y": 392,
         "hold_ms": 40,
         "steps": 4,
         "step_ms": 10,
-        "screenshot_id": "080648d3-1d69-4937-abdd-4ce175154e31"
+        "screenshot_id": "7c9df5c8-1b4f-4497-89c9-d16425261f5b"
       }
     },
     "response": {
@@ -43,25 +43,26 @@
         "verification_required",
         "verified"
       ],
-      "value": {}
+      "value": {
+        "ok": true,
+        "verified": false,
+        "verification_required": "screenshot",
+        "message": "drag events delivered; target movement is not verified — call get_app_state to check the result",
+        "used_backend": "background_targeted",
+        "stage": "execution",
+        "ax_ms": 0,
+        "capture_ms": 0,
+        "permission_ms": 0,
+        "queue_ms": 0
+      }
     },
     "events": [
       {
         "event": "nsevent",
         "type": 1,
-        "ts": 34561.68166,
+        "ts": 48316.757168,
         "button": 0,
         "click_count": 1,
-        "location_x": 180.0,
-        "location_y": 216.0,
-        "screen_x": 420.0,
-        "screen_y": 456.0
-      },
-      {
-        "event": "nsevent",
-        "type": 6,
-        "ts": 34561.727629,
-        "button": 0,
         "location_x": 210.0,
         "location_y": 196.0,
         "screen_x": 450.0,
@@ -70,7 +71,17 @@
       {
         "event": "nsevent",
         "type": 6,
-        "ts": 34561.737913,
+        "ts": 48316.8064,
+        "button": 0,
+        "location_x": 225.0,
+        "location_y": 186.0,
+        "screen_x": 465.0,
+        "screen_y": 426.0
+      },
+      {
+        "event": "nsevent",
+        "type": 6,
+        "ts": 48316.817355,
         "button": 0,
         "location_x": 240.0,
         "location_y": 176.0,
@@ -80,7 +91,7 @@
       {
         "event": "nsevent",
         "type": 6,
-        "ts": 34561.754609,
+        "ts": 48316.834026,
         "button": 0,
         "location_x": 270.0,
         "location_y": 156.0,
@@ -89,24 +100,14 @@
       },
       {
         "event": "nsevent",
-        "type": 6,
-        "ts": 34561.771295,
-        "button": 0,
-        "location_x": 300.0,
-        "location_y": 136.0,
-        "screen_x": 540.0,
-        "screen_y": 376.0
-      },
-      {
-        "event": "nsevent",
         "type": 2,
-        "ts": 34561.771548,
+        "ts": 48316.850701,
         "button": 0,
         "click_count": 1,
-        "location_x": 300.0,
-        "location_y": 136.0,
-        "screen_x": 540.0,
-        "screen_y": 376.0
+        "location_x": 270.0,
+        "location_y": 156.0,
+        "screen_x": 510.0,
+        "screen_y": 396.0
       }
     ]
   },

@@ -159,12 +159,32 @@ class Oracle:
             pass
 
 
+SAFE_VALUE_KEYS = (
+    "ok",
+    "verified",
+    "verification_required",
+    "effect",
+    "message",
+    "used_backend",
+    "foreground_changed",
+    "user_intervened",
+    "window_id",
+    "window_ready",
+    "reused_existing",
+    "stage",
+    "ax_ms",
+    "capture_ms",
+    "permission_ms",
+    "queue_ms",
+)
+
+
 def sanitize_reply(reply: dict, keep_values: tuple[str, ...] = ()) -> dict:
     value = reply.get("value")
     kept = {}
     if isinstance(value, dict):
-        for key in keep_values:
-            if key in value:
+        for key in (*SAFE_VALUE_KEYS, *keep_values):
+            if key in value and key not in kept and isinstance(value[key], (str, int, float, bool, type(None))):
                 kept[key] = value[key]
     return {
         "ok": reply.get("ok"),
@@ -398,7 +418,7 @@ def main() -> int:
             if pre is not None:
                 observed["pre"] = pre
             if post_snapshot is not None:
-                observed["post"] = post_snapshot
+                observed["post"] = post_snapshot() if callable(post_snapshot) else post_snapshot
             if extra:
                 observed.update(extra)
             payload = dict(base)

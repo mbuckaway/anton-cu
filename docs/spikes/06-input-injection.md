@@ -206,27 +206,38 @@ draft fixtures (or `--write-fixtures` updates `fixtures/kimicu-0.7.10/input/` an
 with hashes). It records only test events and clipboard hashes, never the token or user data.
 
 The agent-controlled KimiCU service was started through launchd (`ai.kimi.cu.service`), the
-KimiCU Computer-use domain was enabled (`~/.kimi-cu/cua-settings.json`
-`{"enabled_domains":["computer-use"]}`, original backed up to
-`/tmp/cua-settings.backup.json`), and KimiCU.app was granted app-control/Accessibility.
+KimiCU Computer-use domain was temporarily enabled (`~/.kimi-cu/cua-settings.json`
+`{"enabled_domains":["computer-use"]}`, original `[]` restored after capture), and KimiCU.app was
+granted app-control/Accessibility. Fixtures keep only safe scalar reply fields (no token,
+clipboard contents, or `selected_text`).
 
-Captured and written to the repo on 2026-12-18:
+Captured and written to the repo on 2026-12-18 (console unlocked):
 - `fixtures/kimicu-0.7.10/input/click-delivery.json` (U-29): oracle `click` with `count:2`,
   `button:left`, `hold_ms:80`, `hover_ms:30`, observation geometry (`snapshot_id`,
-  `screenshot_id`); observer event trace shows the mouse move, two left-down/left-up pairs and
-  the hold timing.
+  `screenshot_id`); oracle reply `ok:true, verified:false, effect:"unverifiable",
+  used_backend:"background_targeted"`; observer event trace shows the mouse move, two
+  left-down/left-up pairs and the hold timing.
 - `fixtures/kimicu-0.7.10/input/drag-synthetic.json` (U-33): oracle `drag` with 4 interpolated
-  steps; observer event trace shows left-down, dragged moves and left-up.
-
-Still blocked on 2026-12-18 (no rows flipped; rows stay `unverified`):
-- `activate-window-effect` (U-35): `activation_failed: app did not become frontmost`.
-- `key-batch-timing` (U-30): `press_key` — `menu command target is ambiguous; focus and
-  re-observe the intended window`.
-- `paste-delivery` (U-32): `live text focus is unavailable in the target window`.
-  The console was locked (`CGSSessionScreenIsLocked=Yes`; `loginwindow` frontmost), so the synthetic
-  observer cannot become frontmost/keyed and its text field cannot hold live focus. Unlock the
-  console and re-run the command above to capture these three.
+  steps; reply `used_backend:"background_targeted", verification_required:"screenshot"`;
+  observer event trace shows left-down, dragged moves and left-up.
+- `fixtures/kimicu-0.7.10/input/activate-window-effect.json` (U-35): oracle `activate_window`
+  reply `ok:true, verified:true, used_backend:"foreground_targeted", foreground_changed:false`
+  with no `effect` key on the wire; the 19-byte `content_mismatch\0\0\0` literal did not appear
+  in this probe. No observer events (expected for activation).
+- `fixtures/kimicu-0.7.10/input/key-batch-timing.json` (U-30): oracle `press_key` `"a b c d"`
+  reply `ok:true, verified:false, verification_required:"screenshot", message:"delivered 4 keys
+  in order: a b c d"`; observer trace has four key-down/key-up (type 10/11) pairs with dispatch
+  timestamps.
+- `fixtures/kimicu-0.7.10/input/paste-delivery.json` (U-32): oracle `paste`
+  `"anton-conformance-paste"` reply `ok:true, verified:false,
+  verification_required:"accessibility_or_screenshot", effect:"unverifiable",
+  used_backend:"background_clipboard_paste"`, message `paste completion was not observed;
+  temporary clipboard retained; observe before continuing`; observer trace has the key-9 `v`
+  down/up pair; clipboard fingerprint hash/length are identical before and after (retained).
 - `set-value-electron` (U-31): skipped — no Electron target; pass `--electron-pid` and
   `--electron-index` for an Electron app with a focused control.
 
-`scripts/fixtures-verify.sh` now verifies 39 fixtures.
+All six rows remain `unverified`: the runtime fixtures are captured (five of six), but no gate
+test (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) consumes them yet.
+
+`scripts/fixtures-verify.sh` now verifies 42 fixtures.
