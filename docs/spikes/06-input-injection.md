@@ -2,8 +2,8 @@
 
 **Probe:** whether the pid-scoped event-posting symbol is linkable, without creating or posting an
 event.
-**Status:** PASS for linkability; ENTRY for live injection.
-**Run:** 2026-12-11 on the probe host.
+**Status:** PASS for linkability; **PASS for live pid-scoped injection (ENTRY observed 2026-12-18)**.
+**Run:** 2026-12-11 on the probe host; ENTRY observed 2026-12-18 on the golden host.
 
 ## What was run
 
@@ -133,3 +133,79 @@ the externally posted pid-scoped event. This is the no-grant refused case requir
 rule, not a live-injection pass. A signed bundle with the G2 identity grant (or a harness binary
 that performs the post) is still needed to record the observed-effect case; tracked as `BLOCKING:`
 for the `tcc-integration` lane.
+
+## ENTRY observed — 2026-12-18 (live pid-scoped injection PASS)
+
+**Host:** macOS 27.4 (26D5036g) arm64 (`sw_vers`). **Harness:** `scripts/input-conformance.sh`
+builds the `cu-macos` example `input_conformance`, signs a temporary `InputConformance.app` with
+bundle id `ca.buckaway.anton-cu.harness` using the stable Developer ID identity
+`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` (keychain
+`~/traillens-signing/.work/build.keychain-db`), and launches it via LaunchServices. It compiles the
+synthetic AppKit observer `scripts/input-observer.swift` into a temporary `InputObserver.app`
+(window with an editable text field; logs each local `NSEvent` as JSON lines). The signed harness
+posts one harmless pid-scoped key event (`InputEvent::Key { code: 0 }` via `MacInput::post_to_pid`,
+which lowers to `CGEventPostToPid`) and reads the observer log.
+
+**Grant.** The existing per-app app-control grant for bundle id `ca.buckaway.anton-cu.harness`
+(System Settings → Privacy & Security → **System & App Protection Override** → `+` → **Choose App**)
+applies to the temporary signed bundle because TCC keys the grant to the bundle id plus the
+Developer ID identity. No `TCC.db` edit, no `sudo`, no `tccutil` grant, and no Bypass System
+Protections were used.
+
+```console
+$ security unlock-keychain -p <from ~/traillens-signing/.work/kc.pw> \
+    "$HOME/traillens-signing/.work/build.keychain-db"
+$ security list-keychains -d user -s "$HOME/traillens-signing/.work/build.keychain-db" \
+    $(security list-keychains -d user | tr -d '"')
+$ DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" \
+    bash scripts/input-conformance.sh --timeout-ms 2000
+input-conformance: observer: pid=<observer>
+input-conformance: signed bundle: .../InputConformance.app
+input-conformance: result: .../result.json
+input-conformance: overall: ok
+input-conformance: ENTRY observed (pid-scoped event received by the synthetic observer).
+```
+
+Result JSON (`overall: ok`, no secrets or user data):
+
+```json
+{
+  "captured": "2026-12-18",
+  "cases": [
+    {
+      "event": "Key{code:0}",
+      "events": [
+        {"chars": "a", "event": "nsevent", "key_code": 0, "ts": 25139.967599, "type": 10},
+        {"chars": "a", "event": "nsevent", "key_code": 0, "ts": 25139.975502, "type": 11}
+      ],
+      "name": "key",
+      "observed": true,
+      "post_error": null,
+      "posted": true
+    }
+  ],
+  "harness_bundle": "ca.buckaway.anton-cu.harness",
+  "kind": "re4-entry-conformance",
+  "observer_pid": <observer>,
+  "oracle": "cu-macos MacInput::post_to_pid (CGEventPostToPid)",
+  "overall": "ok",
+  "permissions": {"accessibility": true, "screen_recording": true}
+}
+```
+
+The observer logged the paired key-down (`type=10`) and key-up (`type=11`) events with keyCode 0
+(`chars=a`) at roughly 8 ms apart. With `DEVELOPER_ID_APPLICATION_IDENTITY` unset the same script
+runs the example directly from the shell and records the refused case (`overall: refused`,
+`accessibility: false`, no observer events), so both the observed and refused ENTRY cases are
+re-runnable.
+
+**Runtime fixture capture (U-29/U-30/U-31/U-32/U-33/U-35).** `scripts/input-conformance.sh
+--capture-fixtures` also runs `scripts/capture-re4-fixtures.py`, which drives the pinned KimiCU
+0.7.10 service over its local Unix socket with the synthetic observer as the target app and writes
+draft fixtures (or `--write-fixtures` updates `fixtures/kimicu-0.7.10/input/` and `manifest.json`
+with hashes). It records only test events and clipboard hashes, never the token or user data. On
+2026-12-18 the capture was blocked before any fixture was written: the KimiCU service socket at
+`~/Library/Application Support/KimiCU/runtime.sock` refused the connection (the `kimi-cu mcp`
+children were running, not the service), and when the service is reachable with Computer app access
+off it returns `feature_disabled`. Start KimiCU 0.7.10, enable Computer app access, and grant
+KimiCU its own app-control permission before re-running; the rows stay `unverified` until then.
