@@ -4,6 +4,7 @@
 
 pub mod click_deliver;
 pub mod key_batch;
+pub mod paste_deliver;
 pub mod post;
 pub mod scroll;
 pub mod secondary_action;

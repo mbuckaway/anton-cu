@@ -11,6 +11,10 @@ use std::time::Duration;
 use crate::clock::Clock;
 use crate::error::ToolFailure;
 use crate::input::context_menu::{ContextMenuOwner, ContextMenuRecovery};
+use crate::input::paste::{
+    Activation, ElementHandle as PasteElementHandle, PasteHost, PasteTarget, PendingPasteOperation,
+    PreparedPaste, TextRange as PasteTextRange, WindowInfo as PasteWindowInfo,
+};
 use crate::input::press_key::{
     KeyDispatch, OpenPanelBaseline, PressKeyHost, SelectAllOutcome, TextTarget,
 };
@@ -509,6 +513,104 @@ impl SecondaryActionHost for TestPlatform {
     }
 
     fn sleep(&self, _duration: Duration) {}
+}
+
+impl PasteHost for TestPlatform {
+    fn explicit_action_window(&self, _pid: i32, _window_id: u32) -> Option<PasteWindowInfo> {
+        None
+    }
+
+    fn explicit_keyboard_window(&self, _pid: i32) -> Option<PasteWindowInfo> {
+        Some(PasteWindowInfo {
+            window_id: 7,
+            pid: 42,
+        })
+    }
+
+    fn preferred_window_from_list(&self, _pid: i32) -> Option<PasteWindowInfo> {
+        None
+    }
+
+    fn resolve_window(&self, _pid: i32) -> Option<PasteWindowInfo> {
+        None
+    }
+
+    fn pending_editor_write_guard(
+        &self,
+        _target: &PasteTarget,
+        _operation: &PendingPasteOperation,
+    ) -> Option<crate::result::OkResult> {
+        None
+    }
+
+    fn focused_text_element(&self, _pid: i32) -> Option<PasteElementHandle> {
+        Some(PasteElementHandle(1))
+    }
+
+    fn focused_native_text_element(&self, _target: &PasteTarget) -> Option<PasteElementHandle> {
+        None
+    }
+
+    fn preparation_is_bound(&self, _target: &PasteTarget) -> bool {
+        true
+    }
+
+    fn preserve_inactive_text_focus(
+        &self,
+        _target: &PasteTarget,
+    ) -> Option<crate::result::OkResult> {
+        None
+    }
+
+    fn host_window_id(&self, _element: PasteElementHandle) -> Option<u32> {
+        Some(7)
+    }
+
+    fn string_value(&self, _element: PasteElementHandle) -> Option<String> {
+        Some("value".to_owned())
+    }
+
+    fn selected_text_range(&self, _element: PasteElementHandle) -> Option<PasteTextRange> {
+        Some(PasteTextRange {
+            location: 0,
+            length: 0,
+        })
+    }
+
+    fn element_equal(&self, _first: PasteElementHandle, _second: PasteElementHandle) -> bool {
+        true
+    }
+
+    fn web_area_ancestor(&self, _element: PasteElementHandle, _max_depth: usize) -> bool {
+        false
+    }
+
+    fn complete_renderer_preparation(&self, _target: &PasteTarget) {}
+
+    fn begin_activation(&self, _activation: &Activation) -> bool {
+        true
+    }
+
+    fn end_activation(&self, _activation: &Activation, _activated: bool) {}
+
+    fn app_terminated(&self, _pid: i32) -> bool {
+        false
+    }
+
+    fn frontmost_pid(&self) -> Option<i32> {
+        Some(42)
+    }
+
+    fn run_prepared_paste(
+        &self,
+        _target: &PasteTarget,
+        prepared: &PreparedPaste,
+    ) -> crate::result::OkResult {
+        let mut result = crate::input::verify::unverifiable();
+        result.verified = Some(true);
+        result.message = Some(format!("pasted {} {}", prepared.format, prepared.text));
+        result
+    }
 }
 
 impl ContextMenuRecovery for TestPlatform {

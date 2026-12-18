@@ -216,7 +216,7 @@ fn test_handlers_dispatch_follows_registry_tag_order() {
         handled,
         vec![
             true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-            false, false, false, false, true, true, true,
+            false, true, false, false, true, true, true,
         ]
     );
 }

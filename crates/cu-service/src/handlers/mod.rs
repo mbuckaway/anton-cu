@@ -10,6 +10,7 @@ pub mod get_window_state;
 pub mod launch_app;
 pub mod list_apps;
 pub mod list_windows;
+pub mod paste;
 pub mod press_key;
 pub mod scroll;
 pub mod secondary_action;
@@ -22,6 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use cu_core::clock::Clock;
 use cu_core::input::context_menu::ContextMenuRecovery;
+use cu_core::input::paste::PasteHost;
 use cu_core::input::press_key::PressKeyHost;
 use cu_core::input::scroll::ScrollHost;
 use cu_core::input::secondary_action::SecondaryActionHost;
@@ -97,6 +99,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
         None
     }
 
+    /// Return the `paste` platform host, when wired.
+    fn paste_host(&self) -> Option<&dyn PasteHost> {
+        None
+    }
+
     /// Return the context-menu recovery seam, when wired.
     fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
         None
@@ -155,6 +162,11 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
             OnceLock::new();
         Some(HOST.get_or_init(cu_macos::input::secondary_action::MacSecondaryActionHost::system))
     }
+
+    fn paste_host(&self) -> Option<&dyn PasteHost> {
+        static HOST: OnceLock<cu_macos::input::paste_deliver::MacPasteHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::paste_deliver::MacPasteHost::system))
+    }
 }
 
 #[cfg(test)]
@@ -203,6 +215,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     }
 
     fn secondary_action_host(&self) -> Option<&dyn SecondaryActionHost> {
+        Some(self)
+    }
+
+    fn paste_host(&self) -> Option<&dyn PasteHost> {
         Some(self)
     }
 
@@ -379,6 +395,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
         ToolTag::SetValue => Some(set_value::handle(platform, arguments)),
         ToolTag::PerformSecondaryAction => Some(secondary_action::handle(platform, arguments)),
         ToolTag::SelectText => Some(select_text::handle(platform, arguments)),
+        ToolTag::Paste => Some(paste::handle(platform, arguments)),
         ToolTag::SubscribeSystemState => Some(system_state::handle(
             platform,
             arguments,
@@ -393,7 +410,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        ToolTag::Drag | ToolTag::Paste | ToolTag::DragPaths | ToolTag::DebugTap => None,
+        ToolTag::Drag | ToolTag::DragPaths | ToolTag::DebugTap => None,
     }
 }
 

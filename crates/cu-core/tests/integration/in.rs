@@ -20,6 +20,7 @@ use cu_core::input::type_text::{
 use cu_core::input::verify::unverifiable;
 use cu_core::platform::{EventBoundary, InputEvent, PlatformError, post_event_to_pid};
 use cu_core::tools::{all_schemas, debug_tap, registry, schema_for};
+use mockall::Sequence;
 use mockall::predicate::eq;
 
 /// The target pid for the pid-scoped post test.
@@ -2129,4 +2130,485 @@ fn in12_secondary_action_menu() {
     // Assert
     assert!(!foreign.ok);
     assert_eq!(foreign.error.as_deref(), Some(ERROR_OTHER_WINDOW));
+}
+
+mod paste_spy {
+    use cu_core::input::paste::{
+        Activation, ElementHandle, PasteHost, PasteTarget, PendingPasteOperation, PreparedPaste,
+        TextRange, WindowInfo,
+    };
+    use cu_core::result::OkResult;
+
+    mockall::mock! {
+        pub Host {}
+        impl PasteHost for Host {
+            fn explicit_action_window(&self, pid: i32, window_id: u32) -> Option<WindowInfo>;
+            fn explicit_keyboard_window(&self, pid: i32) -> Option<WindowInfo>;
+            fn preferred_window_from_list(&self, pid: i32) -> Option<WindowInfo>;
+            fn resolve_window(&self, pid: i32) -> Option<WindowInfo>;
+            fn pending_editor_write_guard(
+                &self,
+                target: &PasteTarget,
+                operation: &PendingPasteOperation,
+            ) -> Option<OkResult>;
+            fn focused_text_element(&self, pid: i32) -> Option<ElementHandle>;
+            fn focused_native_text_element(&self, target: &PasteTarget) -> Option<ElementHandle>;
+            fn preparation_is_bound(&self, target: &PasteTarget) -> bool;
+            fn preserve_inactive_text_focus(&self, target: &PasteTarget) -> Option<OkResult>;
+            fn host_window_id(&self, element: ElementHandle) -> Option<u32>;
+            fn string_value(&self, element: ElementHandle) -> Option<String>;
+            fn selected_text_range(&self, element: ElementHandle) -> Option<TextRange>;
+            fn element_equal(&self, first: ElementHandle, second: ElementHandle) -> bool;
+            fn web_area_ancestor(&self, element: ElementHandle, max_depth: usize) -> bool;
+            fn complete_renderer_preparation(&self, target: &PasteTarget);
+            fn begin_activation(&self, activation: &Activation) -> bool;
+            fn end_activation(&self, activation: &Activation, activated: bool);
+            fn app_terminated(&self, pid: i32) -> bool;
+            fn frontmost_pid(&self) -> Option<i32>;
+            fn run_prepared_paste(
+                &self,
+                target: &PasteTarget,
+                prepared: &PreparedPaste,
+            ) -> OkResult;
+        }
+    }
+}
+
+use cu_core::input::paste::{
+    ERROR_FOCUS_NOT_OWNED, ERROR_LIVE_FOCUS_UNAVAILABLE, ERROR_NO_WINDOW_FOR_PID,
+    ERROR_SNAPSHOT_CHANGED, ElementHandle as PasteElement, MAX_WEB_AREA_DEPTH, PasteControl,
+    PasteRequest, PasteTarget, PendingPasteOperation, PreparedPaste, TextRange as PasteTextRange,
+    WindowInfo as PasteWindow, normalize_format, paste, resolve_window,
+};
+use paste_spy::MockHost as MockPasteHost;
+
+const IN13_PID: i32 = 4242;
+const IN13_WINDOW_ID: u32 = 9;
+const IN13_ELEMENT: PasteElement = PasteElement(77);
+const IN13_WINDOW: PasteWindow = PasteWindow {
+    window_id: IN13_WINDOW_ID,
+    pid: IN13_PID,
+};
+const IN13_TARGET: PasteTarget = PasteTarget {
+    pid: IN13_PID,
+    window_id: IN13_WINDOW_ID,
+};
+const IN13_RANGE: PasteTextRange = PasteTextRange {
+    location: 1,
+    length: 2,
+};
+
+fn in13_request(format: &str) -> PasteRequest {
+    PasteRequest {
+        pid: IN13_PID,
+        app: None,
+        format: format.to_owned(),
+        screenshot_id: None,
+        text: "hello".to_owned(),
+        window_id: None,
+    }
+}
+
+fn in13_control<'a>(
+    cancel: &'a Cancellation,
+    clock: &'a dyn cu_core::clock::Clock,
+) -> PasteControl<'a> {
+    PasteControl {
+        cancel,
+        clock,
+        deadline: None,
+    }
+}
+
+fn in13_keyboard_window(host: &mut MockPasteHost) {
+    host.expect_explicit_keyboard_window()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(Some(IN13_WINDOW));
+}
+
+fn in13_guard_none(host: &mut MockPasteHost) {
+    host.expect_pending_editor_write_guard()
+        .with(
+            eq(IN13_TARGET),
+            eq(PendingPasteOperation {
+                format: "text".to_owned(),
+                text: "hello".to_owned(),
+            }),
+        )
+        .times(1)
+        .returning(|_, _| None);
+}
+
+fn in13_snapshots(host: &mut MockPasteHost, times: usize) {
+    host.expect_string_value()
+        .with(eq(IN13_ELEMENT))
+        .times(times)
+        .return_const(Some("before".to_owned()));
+    host.expect_selected_text_range()
+        .with(eq(IN13_ELEMENT))
+        .times(times)
+        .return_const(Some(IN13_RANGE));
+}
+
+fn in13_marker() -> cu_core::result::OkResult {
+    let mut result = unverifiable();
+    result.message = Some("paste prepared".to_owned());
+    result
+}
+
+#[test]
+fn in13_paste_precedence_and_format() {
+    // Arrange / Act / Assert: format normalisation, lowercasing and exact error.
+    assert_eq!(normalize_format(""), Ok("text".to_owned()));
+    assert_eq!(normalize_format("TEXT"), Ok("text".to_owned()));
+    assert_eq!(normalize_format("Md"), Ok("md".to_owned()));
+    assert_eq!(normalize_format("HTML"), Ok("html".to_owned()));
+    assert_eq!(
+        normalize_format("PDF"),
+        Err("paste format pdf is unsupported; use text, md, or html".to_owned())
+    );
+    let cancel_format = Cancellation::new();
+    let clock_format = in05_clock();
+    let format_host = MockPasteHost::new();
+    let invalid = paste(
+        &in13_request("RTF"),
+        &format_host,
+        &in13_control(&cancel_format, &clock_format),
+    );
+    assert!(!invalid.ok);
+    assert_eq!(
+        invalid.error.as_deref(),
+        Some("paste format rtf is unsupported; use text, md, or html")
+    );
+
+    // Arrange: window precedence explicit -> keyboard -> list+preferred -> resolve.
+    let mut explicit_host = MockPasteHost::new();
+    explicit_host
+        .expect_explicit_action_window()
+        .with(eq(IN13_PID), eq(IN13_WINDOW_ID))
+        .times(1)
+        .return_const(Some(IN13_WINDOW));
+    explicit_host.expect_explicit_keyboard_window().times(0);
+    explicit_host.expect_preferred_window_from_list().times(0);
+    explicit_host.expect_resolve_window().times(0);
+    let explicit = resolve_window(IN13_PID, Some(IN13_WINDOW_ID), &explicit_host);
+    assert_eq!(explicit, Some(IN13_WINDOW));
+
+    let mut keyboard_host = MockPasteHost::new();
+    keyboard_host
+        .expect_explicit_action_window()
+        .with(eq(IN13_PID), eq(IN13_WINDOW_ID))
+        .times(1)
+        .return_const(None);
+    keyboard_host
+        .expect_explicit_keyboard_window()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(Some(IN13_WINDOW));
+    keyboard_host.expect_preferred_window_from_list().times(0);
+    keyboard_host.expect_resolve_window().times(0);
+    let keyboard = resolve_window(IN13_PID, Some(IN13_WINDOW_ID), &keyboard_host);
+    assert_eq!(keyboard, Some(IN13_WINDOW));
+
+    let mut preferred_host = MockPasteHost::new();
+    preferred_host
+        .expect_explicit_keyboard_window()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(None);
+    preferred_host
+        .expect_preferred_window_from_list()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(Some(IN13_WINDOW));
+    preferred_host.expect_resolve_window().times(0);
+    let preferred = resolve_window(IN13_PID, None, &preferred_host);
+    assert_eq!(preferred, Some(IN13_WINDOW));
+
+    let mut resolve_host = MockPasteHost::new();
+    resolve_host
+        .expect_explicit_keyboard_window()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(None);
+    resolve_host
+        .expect_preferred_window_from_list()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(None);
+    resolve_host
+        .expect_resolve_window()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(Some(IN13_WINDOW));
+    let resolved = resolve_window(IN13_PID, None, &resolve_host);
+    assert_eq!(resolved, Some(IN13_WINDOW));
+
+    // Arrange: no window resolves to the exact refusal.
+    let cancel_none = Cancellation::new();
+    let clock_none = in05_clock();
+    let mut none_host = MockPasteHost::new();
+    none_host
+        .expect_explicit_keyboard_window()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(None);
+    none_host
+        .expect_preferred_window_from_list()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(None);
+    none_host
+        .expect_resolve_window()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(None);
+    none_host.expect_pending_editor_write_guard().times(0);
+    let no_window = paste(
+        &in13_request("text"),
+        &none_host,
+        &in13_control(&cancel_none, &clock_none),
+    );
+    assert!(!no_window.ok);
+    assert_eq!(no_window.error.as_deref(), Some(ERROR_NO_WINDOW_FOR_PID));
+
+    // Arrange: depth-64 AXWebArea ancestor triggers renderer preparation and
+    // delivery passes through the prepared paste.
+    let cancel_depth = Cancellation::new();
+    let clock_depth = in05_clock();
+    let mut depth_host = MockPasteHost::new();
+    in13_keyboard_window(&mut depth_host);
+    in13_guard_none(&mut depth_host);
+    depth_host
+        .expect_focused_text_element()
+        .with(eq(IN13_PID))
+        .times(2)
+        .return_const(Some(IN13_ELEMENT));
+    depth_host
+        .expect_host_window_id()
+        .with(eq(IN13_ELEMENT))
+        .times(2)
+        .return_const(Some(IN13_WINDOW_ID));
+    in13_snapshots(&mut depth_host, 2);
+    depth_host
+        .expect_begin_activation()
+        .with(eq(cu_core::input::paste::Activation {
+            pid: IN13_PID,
+            window_id: IN13_WINDOW_ID,
+        }))
+        .times(1)
+        .return_const(true);
+    depth_host
+        .expect_web_area_ancestor()
+        .with(eq(IN13_ELEMENT), eq(MAX_WEB_AREA_DEPTH))
+        .times(1)
+        .return_const(true);
+    depth_host
+        .expect_complete_renderer_preparation()
+        .with(eq(IN13_TARGET))
+        .times(1)
+        .return_const(());
+    depth_host
+        .expect_app_terminated()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(false);
+    depth_host
+        .expect_frontmost_pid()
+        .times(1)
+        .return_const(Some(IN13_PID));
+    depth_host
+        .expect_element_equal()
+        .with(eq(IN13_ELEMENT), eq(IN13_ELEMENT))
+        .times(1)
+        .return_const(true);
+    let delivered = in13_marker();
+    depth_host
+        .expect_run_prepared_paste()
+        .with(
+            eq(IN13_TARGET),
+            eq(PreparedPaste {
+                format: "text".to_owned(),
+                text: "hello".to_owned(),
+                element: Some(IN13_ELEMENT),
+            }),
+        )
+        .times(1)
+        .return_const(delivered.clone());
+    depth_host
+        .expect_end_activation()
+        .with(
+            eq(cu_core::input::paste::Activation {
+                pid: IN13_PID,
+                window_id: IN13_WINDOW_ID,
+            }),
+            eq(true),
+        )
+        .times(1)
+        .return_const(());
+    let depth_result = paste(
+        &in13_request("text"),
+        &depth_host,
+        &in13_control(&cancel_depth, &clock_depth),
+    );
+    assert_eq!(depth_result, delivered);
+
+    // Arrange: cross-window focus refuses before activation.
+    let cancel_owned = Cancellation::new();
+    let clock_owned = in05_clock();
+    let mut owned_host = MockPasteHost::new();
+    in13_keyboard_window(&mut owned_host);
+    in13_guard_none(&mut owned_host);
+    owned_host
+        .expect_focused_text_element()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(Some(IN13_ELEMENT));
+    owned_host
+        .expect_host_window_id()
+        .with(eq(IN13_ELEMENT))
+        .times(1)
+        .return_const(Some(7));
+    owned_host.expect_begin_activation().times(0);
+    owned_host.expect_run_prepared_paste().times(0);
+    let not_owned = paste(
+        &in13_request("text"),
+        &owned_host,
+        &in13_control(&cancel_owned, &clock_owned),
+    );
+    assert!(!not_owned.ok);
+    assert_eq!(not_owned.error.as_deref(), Some(ERROR_FOCUS_NOT_OWNED));
+
+    // Arrange: focus loss after activation refuses and ends the activation.
+    let cancel_loss = Cancellation::new();
+    let clock_loss = in05_clock();
+    let mut loss_host = MockPasteHost::new();
+    in13_keyboard_window(&mut loss_host);
+    in13_guard_none(&mut loss_host);
+    let mut loss_seq = Sequence::new();
+    loss_host
+        .expect_focused_text_element()
+        .with(eq(IN13_PID))
+        .times(1)
+        .in_sequence(&mut loss_seq)
+        .return_const(Some(IN13_ELEMENT));
+    loss_host
+        .expect_host_window_id()
+        .with(eq(IN13_ELEMENT))
+        .times(1)
+        .in_sequence(&mut loss_seq)
+        .return_const(Some(IN13_WINDOW_ID));
+    in13_snapshots(&mut loss_host, 1);
+    loss_host
+        .expect_begin_activation()
+        .times(1)
+        .return_const(true);
+    loss_host
+        .expect_web_area_ancestor()
+        .times(1)
+        .return_const(false);
+    loss_host
+        .expect_focused_text_element()
+        .with(eq(IN13_PID))
+        .times(1)
+        .in_sequence(&mut loss_seq)
+        .return_const(None);
+    loss_host
+        .expect_focused_native_text_element()
+        .with(eq(IN13_TARGET))
+        .times(1)
+        .in_sequence(&mut loss_seq)
+        .return_const(None);
+    loss_host.expect_run_prepared_paste().times(0);
+    loss_host
+        .expect_end_activation()
+        .with(
+            eq(cu_core::input::paste::Activation {
+                pid: IN13_PID,
+                window_id: IN13_WINDOW_ID,
+            }),
+            eq(true),
+        )
+        .times(1)
+        .return_const(());
+    let lost = paste(
+        &in13_request("text"),
+        &loss_host,
+        &in13_control(&cancel_loss, &clock_loss),
+    );
+    assert!(!lost.ok);
+    assert_eq!(lost.error.as_deref(), Some(ERROR_LIVE_FOCUS_UNAVAILABLE));
+
+    // Arrange: a changed snapshot refuses before delivery.
+    let cancel_changed = Cancellation::new();
+    let clock_changed = in05_clock();
+    let mut changed_host = MockPasteHost::new();
+    in13_keyboard_window(&mut changed_host);
+    in13_guard_none(&mut changed_host);
+    changed_host
+        .expect_focused_text_element()
+        .times(2)
+        .return_const(Some(IN13_ELEMENT));
+    changed_host
+        .expect_host_window_id()
+        .times(2)
+        .return_const(Some(IN13_WINDOW_ID));
+    let mut change_seq = Sequence::new();
+    changed_host
+        .expect_string_value()
+        .with(eq(IN13_ELEMENT))
+        .times(1)
+        .in_sequence(&mut change_seq)
+        .return_const(Some("before".to_owned()));
+    changed_host
+        .expect_selected_text_range()
+        .with(eq(IN13_ELEMENT))
+        .times(1)
+        .in_sequence(&mut change_seq)
+        .return_const(Some(IN13_RANGE));
+    changed_host
+        .expect_string_value()
+        .with(eq(IN13_ELEMENT))
+        .times(1)
+        .in_sequence(&mut change_seq)
+        .return_const(Some("after".to_owned()));
+    changed_host
+        .expect_selected_text_range()
+        .with(eq(IN13_ELEMENT))
+        .times(1)
+        .in_sequence(&mut change_seq)
+        .return_const(Some(IN13_RANGE));
+    changed_host
+        .expect_begin_activation()
+        .times(1)
+        .return_const(true);
+    changed_host
+        .expect_web_area_ancestor()
+        .times(1)
+        .return_const(false);
+    changed_host
+        .expect_app_terminated()
+        .times(1)
+        .return_const(false);
+    changed_host
+        .expect_frontmost_pid()
+        .times(1)
+        .return_const(Some(IN13_PID));
+    changed_host
+        .expect_element_equal()
+        .times(1)
+        .return_const(true);
+    changed_host.expect_run_prepared_paste().times(0);
+    changed_host
+        .expect_end_activation()
+        .times(1)
+        .return_const(());
+    let changed = paste(
+        &in13_request("text"),
+        &changed_host,
+        &in13_control(&cancel_changed, &clock_changed),
+    );
+    assert!(!changed.ok);
+    assert_eq!(changed.error.as_deref(), Some(ERROR_SNAPSHOT_CHANGED));
 }
