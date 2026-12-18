@@ -346,6 +346,14 @@
       "capture": "scripts/input-conformance.sh --capture-fixtures (paste runtime UDS probe)",
       "asserts": "paste delivery event trace, clipboard restore and identity revalidation",
       "row": "U-32"
+    },
+    {
+      "path": "input/set-value-electron.json",
+      "sha256": "e10561d502bf175372c992aedaecea18b3519cee81603558329448be5cb9fb16",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (set_value Electron runtime probe)",
+      "asserts": "Electron staged replacement vs AX-write order and readback",
+      "row": "U-31"
     }
   ]
 }

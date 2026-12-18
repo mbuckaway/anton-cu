@@ -234,10 +234,14 @@ Captured and written to the repo on 2026-12-18 (console unlocked):
   used_backend:"background_clipboard_paste"`, message `paste completion was not observed;
   temporary clipboard retained; observe before continuing`; observer trace has the key-9 `v`
   down/up pair; clipboard fingerprint hash/length are identical before and after (retained).
-- `set-value-electron` (U-31): skipped — no Electron target; pass `--electron-pid` and
-  `--electron-index` for an Electron app with a focused control.
+- `fixtures/kimicu-0.7.10/input/set-value-electron.json` (U-31): captured separately with
+  `scripts/capture-re4-fixtures.py --fixtures set-value-electron --write-fixtures` against Tabby
+  (Electron 43.7.0, `org.tabby`, pid 1276) — Settings → Config file `AXTextArea` at index 94,
+  value `"anton-conformance"`. Reply `ok:true, verified:true,
+  used_backend:"background_menu_paste", foreground_changed:false`; the config editor was closed
+  without saving (no probe text persisted). VSCode was not installed on this host.
 
-All six rows remain `unverified`: the runtime fixtures are captured (five of six), but no gate
-test (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) consumes them yet.
+All six rows remain `unverified`: all six runtime fixtures are captured, but no gate test
+(`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) consumes them yet.
 
-`scripts/fixtures-verify.sh` now verifies 42 fixtures.
+`scripts/fixtures-verify.sh` now verifies 43 fixtures.
