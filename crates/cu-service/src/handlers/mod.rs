@@ -12,6 +12,7 @@ pub mod list_apps;
 pub mod list_windows;
 pub mod press_key;
 pub mod scroll;
+pub mod set_value;
 pub mod system_state;
 pub mod type_text;
 
@@ -20,6 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use cu_core::clock::Clock;
 use cu_core::input::press_key::PressKeyHost;
 use cu_core::input::scroll::ScrollHost;
+use cu_core::input::set_value::SetValueHost;
 use cu_core::input::type_text::TypeTextHost;
 use cu_core::observation::snapshot::store::ObservedSnapshotStore;
 use cu_core::platform::{
@@ -74,6 +76,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn scroll_host(&self) -> Option<&dyn ScrollHost> {
         None
     }
+
+    /// Return the `set_value` platform host, when wired.
+    fn set_value_host(&self) -> Option<&dyn SetValueHost> {
+        None
+    }
 }
 
 impl HandlerPlatform for cu_macos::apps::MacApps {
@@ -112,6 +119,11 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         static HOST: OnceLock<cu_macos::input::scroll::MacScrollHost> = OnceLock::new();
         Some(HOST.get_or_init(cu_macos::input::scroll::MacScrollHost::system))
     }
+
+    fn set_value_host(&self) -> Option<&dyn SetValueHost> {
+        static HOST: OnceLock<cu_macos::input::set_value::MacSetValueHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::set_value::MacSetValueHost::system))
+    }
 }
 
 #[cfg(test)]
@@ -148,6 +160,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     }
 
     fn scroll_host(&self) -> Option<&dyn ScrollHost> {
+        Some(self)
+    }
+
+    fn set_value_host(&self) -> Option<&dyn SetValueHost> {
         Some(self)
     }
 }
@@ -317,6 +333,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
         ToolTag::TypeText => Some(type_text::handle(platform, arguments)),
         ToolTag::PressKey => Some(press_key::handle(platform, arguments)),
         ToolTag::Scroll => Some(scroll::handle(platform, arguments)),
+        ToolTag::SetValue => Some(set_value::handle(platform, arguments)),
         ToolTag::SubscribeSystemState => Some(system_state::handle(
             platform,
             arguments,
@@ -331,8 +348,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        ToolTag::SetValue
-        | ToolTag::PerformSecondaryAction
+        ToolTag::PerformSecondaryAction
         | ToolTag::SelectText
         | ToolTag::Drag
         | ToolTag::Paste

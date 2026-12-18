@@ -1106,3 +1106,356 @@ fn in08_scroll_park_and_thresholds() {
     assert!(!missing.ok);
     assert_eq!(missing.error.as_deref(), Some(ERROR_NEEDS_TARGET));
 }
+
+mod set_value_spy {
+    use std::time::Duration;
+
+    use cu_core::input::set_value::{ElementHandle, FocusClickRequest, SetValueHost};
+    use cu_core::platform::{AppClassification, PlatformError};
+    use cu_core::result::OkResult;
+    use cu_core::tools::type_text::Args as TypeTextArgs;
+
+    mockall::mock! {
+        pub Host {}
+        impl SetValueHost for Host {
+            fn cached_element(&self, pid: i32, index: i64) -> Option<ElementHandle>;
+            fn resolve_element(&self, pid: i32, index: i64) -> Option<ElementHandle>;
+            fn is_independent_native_sheet_text_field(&self, element: ElementHandle) -> bool;
+            fn element_role(&self, pid: i32, element: ElementHandle) -> Option<String>;
+            fn classify_app(&self, pid: i32) -> AppClassification;
+            fn pending_editor_write_guard(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+                operation: u8,
+            ) -> Option<OkResult>;
+            fn record_action(&self, pid: i32, index: i64, kind: u8);
+            fn ax_set_value(
+                &self,
+                pid: i32,
+                element: ElementHandle,
+                value: &str,
+            ) -> Result<(), PlatformError>;
+            fn ax_string_value(&self, pid: i32, element: ElementHandle) -> Option<String>;
+            fn focus_click_for_set_value(&self, request: &FocusClickRequest);
+            fn resolve_window_visible_fraction(&self, pid: i32) -> Option<f64>;
+            fn renderer_editing_family(&self, pid: i32) -> bool;
+            fn encode_type_text_args(&self, args: &TypeTextArgs) -> Option<String>;
+            fn dispatch_type_text(&self, pid: i32, payload: &str) -> OkResult;
+            fn electron_clear(
+                &self,
+                pid: i32,
+                element: ElementHandle,
+            ) -> Result<(), PlatformError>;
+            fn electron_type(
+                &self,
+                pid: i32,
+                element: ElementHandle,
+                value: &str,
+            ) -> Result<(), PlatformError>;
+            fn sleep(&self, duration: Duration);
+            fn axwrite_first_env(&self, key: &str) -> Option<String>;
+        }
+    }
+}
+
+use cu_core::input::set_value::{
+    AXWRITE_FIRST_ENV, CEF_REDISPATCH_ROLES, ERROR_CANCELLED, ElementHandle, FocusClickRequest,
+    MAX_READBACK_POLLS, MISMATCH_PREFIX, NATIVE_SHEET_BACKEND, PENDING_EDITOR_WRITE_OPERATION,
+    READBACK_DEADLINE, READBACK_POLL_INTERVAL, RECORD_ACTION_KIND, SetValueControl,
+    SetValueRequest, USED_BACKEND_AX_VALUE, VISIBLE_FRACTION_THRESHOLD, set_value,
+};
+use cu_core::result::OkResult;
+use cu_core::tools::type_text::Args as TypeTextArgs;
+use set_value_spy::MockHost as MockSetValueHost;
+
+const IN09_PID: i32 = 4242;
+const IN09_INDEX: i64 = 5;
+const IN09_WINDOW_ID: u32 = 9;
+const IN09_ELEMENT: ElementHandle = ElementHandle(77);
+
+fn in09_request() -> SetValueRequest {
+    SetValueRequest {
+        pid: IN09_PID,
+        index: IN09_INDEX,
+        value: "hello".to_owned(),
+        window_id: Some(IN09_WINDOW_ID),
+    }
+}
+
+fn in09_control<'a>(
+    cancel: &'a Cancellation,
+    clock: &'a dyn cu_core::clock::Clock,
+) -> SetValueControl<'a> {
+    SetValueControl {
+        cancel,
+        clock,
+        deadline: None,
+    }
+}
+
+fn in09_marked(marker: &str) -> OkResult {
+    let mut result = unverifiable();
+    result.message = Some(marker.to_owned());
+    result
+}
+
+fn in09_clock(values: Vec<Duration>) -> impl FnMut() -> Duration {
+    let mut values = values.into_iter();
+    move || values.next().unwrap_or(Duration::MAX)
+}
+
+#[test]
+fn in09_set_value_readback() {
+    use cu_core::platform::AppClassification;
+
+    // Arrange: pinned readback constants, roles and mismatch prefix.
+    assert_eq!(READBACK_DEADLINE, Duration::from_secs(2));
+    assert_eq!(READBACK_POLL_INTERVAL, Duration::from_millis(100));
+    assert_eq!(MAX_READBACK_POLLS, 20);
+    assert_eq!(VISIBLE_FRACTION_THRESHOLD, 0.002);
+    assert_eq!(PENDING_EDITOR_WRITE_OPERATION, 11);
+    assert_eq!(RECORD_ACTION_KIND, 8);
+    assert_eq!(NATIVE_SHEET_BACKEND, "native_sheet_ax_value");
+    assert_eq!(USED_BACKEND_AX_VALUE, "ax_value");
+    assert_eq!(CEF_REDISPATCH_ROLES, ["AXTextArea", "AXTextField"]);
+    assert_eq!(
+        MISMATCH_PREFIX,
+        "AXValue write did not verify exact value; observed "
+    );
+
+    // Arrange: the native-sheet fast path writes AXValue and reads it back.
+    let cancel_native = Cancellation::new();
+    let clock_native = in05_clock();
+    let mut native_host = MockSetValueHost::new();
+    native_host
+        .expect_cached_element()
+        .with(eq(IN09_PID), eq(IN09_INDEX))
+        .times(1)
+        .return_const(Some(IN09_ELEMENT));
+    native_host
+        .expect_is_independent_native_sheet_text_field()
+        .with(eq(IN09_ELEMENT))
+        .times(1)
+        .return_const(true);
+    native_host
+        .expect_ax_set_value()
+        .with(eq(IN09_PID), eq(IN09_ELEMENT), eq("hello"))
+        .times(1)
+        .returning(|_, _, _| Ok(()));
+    native_host
+        .expect_ax_string_value()
+        .with(eq(IN09_PID), eq(IN09_ELEMENT))
+        .times(1)
+        .return_const(Some("hello".to_owned()));
+
+    // Act
+    let native = set_value(
+        &in09_request(),
+        &native_host,
+        &in09_control(&cancel_native, &clock_native),
+    );
+
+    // Assert
+    assert!(native.ok);
+    assert_eq!(native.verified, Some(true));
+    assert_eq!(native.used_backend.as_deref(), Some(NATIVE_SHEET_BACKEND));
+
+    // Arrange: the non-Electron path clicks focus, writes AXValue once and
+    // polls readback every 0.1 s up to 2.0 s; a mismatch reports the exact
+    // text and is never retried.
+    let cancel_poll = Cancellation::new();
+    let mut clock_poll = MockClock::new();
+    clock_poll
+        .expect_now()
+        .times(MAX_READBACK_POLLS + 1)
+        .returning(in09_clock(
+            (0..=MAX_READBACK_POLLS)
+                .map(|step| Duration::from_millis(step as u64 * 100))
+                .collect(),
+        ));
+    let mut poll_host = MockSetValueHost::new();
+    poll_host
+        .expect_cached_element()
+        .with(eq(IN09_PID), eq(IN09_INDEX))
+        .times(1)
+        .return_const(None);
+    poll_host
+        .expect_is_independent_native_sheet_text_field()
+        .times(0);
+    poll_host
+        .expect_pending_editor_write_guard()
+        .with(
+            eq(IN09_PID),
+            eq(Some(IN09_WINDOW_ID)),
+            eq(PENDING_EDITOR_WRITE_OPERATION),
+        )
+        .times(1)
+        .return_const(None);
+    poll_host
+        .expect_record_action()
+        .with(eq(IN09_PID), eq(IN09_INDEX), eq(RECORD_ACTION_KIND))
+        .times(1)
+        .return_const(());
+    poll_host
+        .expect_classify_app()
+        .with(eq(IN09_PID))
+        .times(1)
+        .return_const(AppClassification::default());
+    poll_host
+        .expect_resolve_element()
+        .with(eq(IN09_PID), eq(IN09_INDEX))
+        .times(1)
+        .return_const(Some(IN09_ELEMENT));
+    poll_host
+        .expect_element_role()
+        .with(eq(IN09_PID), eq(IN09_ELEMENT))
+        .times(1)
+        .return_const(Some("AXTextField".to_owned()));
+    poll_host
+        .expect_renderer_editing_family()
+        .with(eq(IN09_PID))
+        .times(1)
+        .return_const(false);
+    poll_host
+        .expect_focus_click_for_set_value()
+        .with(eq(FocusClickRequest {
+            pid: IN09_PID,
+            input_pid: 9,
+            window_id: Some(IN09_WINDOW_ID),
+            element: IN09_ELEMENT,
+            role: Some("AXTextField".to_owned()),
+            is_electron_input: false,
+        }))
+        .times(1)
+        .return_const(());
+    poll_host
+        .expect_ax_set_value()
+        .with(eq(IN09_PID), eq(IN09_ELEMENT), eq("hello"))
+        .times(1)
+        .returning(|_, _, _| Ok(()));
+    poll_host
+        .expect_ax_string_value()
+        .with(eq(IN09_PID), eq(IN09_ELEMENT))
+        .times(MAX_READBACK_POLLS)
+        .return_const(Some("other\u{00A0}value".to_owned()));
+    poll_host
+        .expect_sleep()
+        .with(eq(READBACK_POLL_INTERVAL))
+        .times(MAX_READBACK_POLLS - 1)
+        .returning(|_| ());
+
+    // Act
+    let mismatch = set_value(
+        &in09_request(),
+        &poll_host,
+        &in09_control(&cancel_poll, &clock_poll),
+    );
+
+    // Assert
+    assert!(!mismatch.ok);
+    assert_eq!(
+        mismatch.error.as_deref(),
+        Some("AXValue write did not verify exact value; observed \"other value\"")
+    );
+    assert_eq!(mismatch.effect.as_deref(), Some("unverifiable"));
+
+    // Arrange: CEF text roles re-dispatch as encoded TypeTextArgs.
+    let cancel_cef = Cancellation::new();
+    let clock_cef = in05_clock();
+    let expected_args = TypeTextArgs {
+        activate: None,
+        app: None,
+        clear: None,
+        index: Some(IN09_INDEX),
+        pid: Some(IN09_PID),
+        screenshot_id: None,
+        snapshot_id: None,
+        submit: Some(false),
+        text: "hello".to_owned(),
+        window_id: Some(IN09_WINDOW_ID),
+        x: None,
+        y: None,
+    };
+    let marker = in09_marked("type_text");
+    let mut cef_host = MockSetValueHost::new();
+    cef_host
+        .expect_cached_element()
+        .with(eq(IN09_PID), eq(IN09_INDEX))
+        .times(1)
+        .return_const(None);
+    cef_host
+        .expect_is_independent_native_sheet_text_field()
+        .times(0);
+    cef_host
+        .expect_pending_editor_write_guard()
+        .with(
+            eq(IN09_PID),
+            eq(Some(IN09_WINDOW_ID)),
+            eq(PENDING_EDITOR_WRITE_OPERATION),
+        )
+        .times(1)
+        .return_const(None);
+    cef_host
+        .expect_record_action()
+        .with(eq(IN09_PID), eq(IN09_INDEX), eq(RECORD_ACTION_KIND))
+        .times(1)
+        .return_const(());
+    cef_host
+        .expect_classify_app()
+        .with(eq(IN09_PID))
+        .times(1)
+        .return_const(AppClassification {
+            is_electron: false,
+            has_cef: true,
+            has_chromium_input_surface: true,
+        });
+    cef_host
+        .expect_resolve_element()
+        .with(eq(IN09_PID), eq(IN09_INDEX))
+        .times(1)
+        .return_const(Some(IN09_ELEMENT));
+    cef_host
+        .expect_element_role()
+        .with(eq(IN09_PID), eq(IN09_ELEMENT))
+        .times(1)
+        .return_const(Some("AXTextArea".to_owned()));
+    cef_host
+        .expect_encode_type_text_args()
+        .with(eq(expected_args))
+        .times(1)
+        .return_const(Some("payload".to_owned()));
+    cef_host
+        .expect_dispatch_type_text()
+        .with(eq(IN09_PID), eq("payload"))
+        .times(1)
+        .return_const(marker.clone());
+
+    // Act
+    let cef = set_value(
+        &in09_request(),
+        &cef_host,
+        &in09_control(&cancel_cef, &clock_cef),
+    );
+
+    // Assert
+    assert_eq!(cef, marker);
+
+    // Arrange: a cancelled request writes nothing and reports cancelled.
+    let cancel = Cancellation::new();
+    cancel.cancel();
+    let clock_cancel = in05_clock();
+    let cancel_host = MockSetValueHost::new();
+
+    // Act
+    let cancelled = set_value(
+        &in09_request(),
+        &cancel_host,
+        &in09_control(&cancel, &clock_cancel),
+    );
+
+    // Assert
+    assert!(!cancelled.ok);
+    assert_eq!(cancelled.error.as_deref(), Some(ERROR_CANCELLED));
+    assert_eq!(AXWRITE_FIRST_ENV, "ANTON_CU_SET_VALUE_AXWRITE_FIRST");
+}

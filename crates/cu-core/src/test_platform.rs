@@ -16,6 +16,9 @@ use crate::input::scroll::{
     ERROR_NEEDS_TARGET, ElementHandle, FocusLease, ParkHandle, Point, ScrollHost, WindowInfo,
     decode_worker_body, has_scroll_target, worker_error,
 };
+use crate::input::set_value::{
+    ElementHandle as SetValueElementHandle, FocusClickRequest, SetValueHost,
+};
 use crate::input::type_text::{
     AxRedelivery, AxRedeliveryRequest, FieldSnapshot, SubmitOutcome, TextRange, TypeTextHost,
     TypeTextTarget, UsedBackend, WriteInput, WriteOutcome,
@@ -29,6 +32,7 @@ use crate::platform::{
     SecurityAndInstallation, Snapshot, SupplementalWindow, WindowBounds,
 };
 use crate::screenshot::{CaptureError, CaptureResult, ScreenshotRequest};
+use crate::tools::type_text::Args as TypeTextArgs;
 
 /// Hold deterministic answers for every platform trait.
 #[derive(Debug, Default, Clone, Copy)]
@@ -311,6 +315,99 @@ impl ScrollHost for TestPlatform {
             return Ok(worker_error(ERROR_NEEDS_TARGET));
         }
         Ok(crate::input::verify::unverifiable())
+    }
+}
+
+impl SetValueHost for TestPlatform {
+    fn cached_element(&self, _pid: i32, _index: i64) -> Option<SetValueElementHandle> {
+        None
+    }
+
+    fn resolve_element(&self, _pid: i32, _index: i64) -> Option<SetValueElementHandle> {
+        Some(SetValueElementHandle(1))
+    }
+
+    fn is_independent_native_sheet_text_field(&self, _element: SetValueElementHandle) -> bool {
+        false
+    }
+
+    fn element_role(&self, _pid: i32, _element: SetValueElementHandle) -> Option<String> {
+        Some("AXTextField".to_owned())
+    }
+
+    fn classify_app(&self, _pid: i32) -> AppClassification {
+        AppClassification::default()
+    }
+
+    fn pending_editor_write_guard(
+        &self,
+        _pid: i32,
+        _window_id: Option<u32>,
+        _operation: u8,
+    ) -> Option<crate::result::OkResult> {
+        None
+    }
+
+    fn record_action(&self, _pid: i32, _index: i64, _kind: u8) {}
+
+    fn ax_set_value(
+        &self,
+        _pid: i32,
+        _element: SetValueElementHandle,
+        _value: &str,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn ax_string_value(&self, _pid: i32, _element: SetValueElementHandle) -> Option<String> {
+        Some("hello".to_owned())
+    }
+
+    fn focus_click_for_set_value(&self, _request: &FocusClickRequest) {}
+
+    fn resolve_window_visible_fraction(&self, _pid: i32) -> Option<f64> {
+        Some(1.0)
+    }
+
+    fn renderer_editing_family(&self, _pid: i32) -> bool {
+        false
+    }
+
+    fn encode_type_text_args(&self, args: &TypeTextArgs) -> Option<String> {
+        serde_json::to_string(args).ok()
+    }
+
+    fn dispatch_type_text(&self, _pid: i32, payload: &str) -> crate::result::OkResult {
+        let Ok(args) = serde_json::from_str::<TypeTextArgs>(payload) else {
+            return crate::error::ToolFailure::BadArgs.into_result();
+        };
+        let mut result = crate::input::verify::unverifiable();
+        result.verified = Some(true);
+        result.message = Some(args.text);
+        result
+    }
+
+    fn electron_clear(
+        &self,
+        _pid: i32,
+        _element: SetValueElementHandle,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn electron_type(
+        &self,
+        _pid: i32,
+        _element: SetValueElementHandle,
+        _value: &str,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+
+    fn axwrite_first_env(&self, _key: &str) -> Option<String> {
+        None
     }
 }
 

@@ -333,3 +333,73 @@ fn test_test_platform_scroll_host_is_deterministic() {
     );
     assert_eq!(indexed, Ok(crate::input::verify::unverifiable()));
 }
+
+#[test]
+fn test_test_platform_set_value_host_is_deterministic() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let platform = TestPlatform::new();
+    let host: &dyn crate::input::set_value::SetValueHost = &platform;
+    let element = crate::input::set_value::ElementHandle(1);
+    let focus = crate::input::set_value::FocusClickRequest {
+        pid: 42,
+        input_pid: 42,
+        window_id: Some(7),
+        element,
+        role: Some("AXTextField".to_owned()),
+        is_electron_input: false,
+    };
+    let args = crate::tools::type_text::Args {
+        activate: None,
+        app: None,
+        clear: None,
+        index: Some(1),
+        pid: Some(42),
+        screenshot_id: None,
+        snapshot_id: None,
+        submit: Some(false),
+        text: "hello".to_owned(),
+        window_id: Some(7),
+        x: None,
+        y: None,
+    };
+    let payload = serde_json::to_string(&args)?;
+    let mut expected = crate::input::verify::unverifiable();
+    expected.verified = Some(true);
+    expected.message = Some("hello".to_owned());
+
+    // Act
+    let encoded = host.encode_type_text_args(&args);
+    let dispatched = host.dispatch_type_text(42, &payload);
+    let invalid = host.dispatch_type_text(42, "{}");
+    host.record_action(42, 1, 8);
+    host.focus_click_for_set_value(&focus);
+    host.sleep(Duration::from_millis(100));
+
+    // Assert
+    assert_eq!(host.cached_element(42, 1), None);
+    assert_eq!(host.resolve_element(42, 1), Some(element));
+    assert!(!host.is_independent_native_sheet_text_field(element));
+    assert_eq!(
+        host.element_role(42, element).as_deref(),
+        Some("AXTextField")
+    );
+    assert_eq!(
+        host.classify_app(42),
+        crate::platform::AppClassification::default()
+    );
+    assert_eq!(host.pending_editor_write_guard(42, Some(7), 11), None);
+    assert_eq!(host.ax_set_value(42, element, "hello"), Ok(()));
+    assert_eq!(host.ax_string_value(42, element).as_deref(), Some("hello"));
+    assert_eq!(host.resolve_window_visible_fraction(42), Some(1.0));
+    assert!(!host.renderer_editing_family(42));
+    assert_eq!(encoded.as_deref(), Some(payload.as_str()));
+    assert_eq!(dispatched, expected);
+    assert_eq!(invalid, crate::error::ToolFailure::BadArgs.into_result());
+    assert_eq!(host.electron_clear(42, element), Ok(()));
+    assert_eq!(host.electron_type(42, element, "hello"), Ok(()));
+    assert_eq!(
+        host.axwrite_first_env("ANTON_CU_SET_VALUE_AXWRITE_FIRST"),
+        None
+    );
+    Ok(())
+}
