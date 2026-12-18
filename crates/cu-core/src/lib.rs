@@ -14,6 +14,8 @@
 
 pub mod attachment;
 pub mod clock;
+pub mod error;
+pub mod input;
 pub mod observation;
 pub mod paths;
 pub mod platform;
