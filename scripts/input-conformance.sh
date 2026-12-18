@@ -22,7 +22,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 readonly SCRIPT_DIR ROOT_DIR
 readonly BUNDLE_ID="ca.buckaway.anton-cu.harness"
-readonly OBSERVER_SRC="${ROOT_DIR}/scripts/input-observer.swift"
+readonly OBSERVER_SRC="${ROOT_DIR}/scripts/input-observer.m"
 readonly FIXTURE_CAPTURE="${ROOT_DIR}/scripts/capture-re4-fixtures.py"
 
 RELEASE=0
@@ -64,9 +64,8 @@ EOF
 }
 
 cleanup() {
-  if [[ -n "${OBSERVER_PROC}" ]]; then
-    kill "${OBSERVER_PROC}" 2>/dev/null || true
-    wait "${OBSERVER_PROC}" 2>/dev/null || true
+  if [[ -n "${OBSERVER_PID}" ]]; then
+    kill "${OBSERVER_PID}" 2>/dev/null || true
   fi
 }
 
@@ -83,7 +82,7 @@ build_observer() {
   local exe="${app}/Contents/MacOS/InputObserver"
   local plist="${app}/Contents/Info.plist"
   mkdir -p "${app}/Contents/MacOS" || { err "mkdir observer failed"; return 1; }
-  cat > "${plist}" <<'EOF' || { err "write observer plist failed"; return 1; }
+  cat > "${plist}" <<EOF || { err "write observer plist failed"; return 1; }
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -105,22 +104,26 @@ build_observer() {
   <string>1</string>
   <key>LSUIElement</key>
   <false/>
+  <key>LSEnvironment</key>
+  <dict>
+    <key>ANTON_CU_OBSERVER_LOG</key>
+    <string>${OBSERVER_LOG}</string>
+  </dict>
 </dict>
 </plist>
 EOF
   [[ -f "${OBSERVER_SRC}" ]] || { err "missing ${OBSERVER_SRC}"; return 1; }
-  swiftc -O -framework AppKit -framework Foundation \
-    "${OBSERVER_SRC}" -o "${exe}" ||
-    { err "swiftc failed for input observer"; return 1; }
+  clang -fobjc-arc -framework Cocoa "${OBSERVER_SRC}" -o "${exe}" ||
+    { err "clang failed for input observer"; return 1; }
   chmod +x "${exe}" || { err "chmod observer failed"; return 1; }
 }
 
 start_observer() {
-  local exe="${TMP_DIR}/InputObserver.app/Contents/MacOS/InputObserver"
+  local app="${TMP_DIR}/InputObserver.app"
   : > "${OBSERVER_LOG}"
-  "${exe}" --log "${OBSERVER_LOG}" \
-    >"${TMP_DIR}/observer.stdout" 2>"${TMP_DIR}/observer.stderr" &
-  OBSERVER_PROC=$!
+  open -n "${app}" \
+    >"${TMP_DIR}/observer.stdout" 2>"${TMP_DIR}/observer.stderr" ||
+    { err "observer launch failed"; return 1; }
   local i=0
   while [[ "${i}" -lt 100 ]]; do
     if grep -q '^observer-ready ' "${OBSERVER_LOG}" 2>/dev/null; then

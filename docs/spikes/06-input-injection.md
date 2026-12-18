@@ -141,7 +141,7 @@ builds the `cu-macos` example `input_conformance`, signs a temporary `InputConfo
 bundle id `ca.buckaway.anton-cu.harness` using the stable Developer ID identity
 `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` (keychain
 `~/traillens-signing/.work/build.keychain-db`), and launches it via LaunchServices. It compiles the
-synthetic AppKit observer `scripts/input-observer.swift` into a temporary `InputObserver.app`
+synthetic AppKit observer `scripts/input-observer.m` into a temporary `InputObserver.app`
 (window with an editable text field; logs each local `NSEvent` as JSON lines). The signed harness
 posts one harmless pid-scoped key event (`InputEvent::Key { code: 0 }` via `MacInput::post_to_pid`,
 which lowers to `CGEventPostToPid`) and reads the observer log.
@@ -203,9 +203,30 @@ re-runnable.
 --capture-fixtures` also runs `scripts/capture-re4-fixtures.py`, which drives the pinned KimiCU
 0.7.10 service over its local Unix socket with the synthetic observer as the target app and writes
 draft fixtures (or `--write-fixtures` updates `fixtures/kimicu-0.7.10/input/` and `manifest.json`
-with hashes). It records only test events and clipboard hashes, never the token or user data. On
-2026-12-18 the capture was blocked before any fixture was written: the KimiCU service socket at
-`~/Library/Application Support/KimiCU/runtime.sock` refused the connection (the `kimi-cu mcp`
-children were running, not the service), and when the service is reachable with Computer app access
-off it returns `feature_disabled`. Start KimiCU 0.7.10, enable Computer app access, and grant
-KimiCU its own app-control permission before re-running; the rows stay `unverified` until then.
+with hashes). It records only test events and clipboard hashes, never the token or user data.
+
+The agent-controlled KimiCU service was started through launchd (`ai.kimi.cu.service`), the
+KimiCU Computer-use domain was enabled (`~/.kimi-cu/cua-settings.json`
+`{"enabled_domains":["computer-use"]}`, original backed up to
+`/tmp/cua-settings.backup.json`), and KimiCU.app was granted app-control/Accessibility.
+
+Captured and written to the repo on 2026-12-18:
+- `fixtures/kimicu-0.7.10/input/click-delivery.json` (U-29): oracle `click` with `count:2`,
+  `button:left`, `hold_ms:80`, `hover_ms:30`, observation geometry (`snapshot_id`,
+  `screenshot_id`); observer event trace shows the mouse move, two left-down/left-up pairs and
+  the hold timing.
+- `fixtures/kimicu-0.7.10/input/drag-synthetic.json` (U-33): oracle `drag` with 4 interpolated
+  steps; observer event trace shows left-down, dragged moves and left-up.
+
+Still blocked on 2026-12-18 (no rows flipped; rows stay `unverified`):
+- `activate-window-effect` (U-35): `activation_failed: app did not become frontmost`.
+- `key-batch-timing` (U-30): `press_key` — `menu command target is ambiguous; focus and
+  re-observe the intended window`.
+- `paste-delivery` (U-32): `live text focus is unavailable in the target window`.
+  The console was locked (`CGSSessionScreenIsLocked=Yes`; `loginwindow` frontmost), so the synthetic
+  observer cannot become frontmost/keyed and its text field cannot hold live focus. Unlock the
+  console and re-run the command above to capture these three.
+- `set-value-electron` (U-31): skipped — no Electron target; pass `--electron-pid` and
+  `--electron-index` for an Electron app with a focused control.
+
+`scripts/fixtures-verify.sh` now verifies 39 fixtures.

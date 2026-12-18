@@ -243,7 +243,7 @@ def write_fixture(
     os.makedirs(target_dir, exist_ok=True)
     path = os.path.join(target_dir, name)
     with open(path, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2)
+        json.dump(payload, handle, indent=2, ensure_ascii=False)
         handle.write("\n")
     digest = sha256_file(path)
     if write_fixtures:
@@ -268,7 +268,7 @@ def write_fixture(
         if not replaced:
             fixtures.append(entry)
         with open(MANIFEST_PATH, "w", encoding="utf-8") as handle:
-            json.dump(manifest, handle, indent=2)
+            json.dump(manifest, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
     return path
 
@@ -343,7 +343,30 @@ def main() -> int:
         height = int(geometry.get("height", "320"))
         cx = cg_x + width // 2
         cy = cg_y + height // 2
-        target = {"pid": opts.observer_pid, "window_id": window_id}
+
+        observation = oracle.invoke(
+            "get_app_state",
+            {"pid": opts.observer_pid, "window_id": window_id, "mode": "full"},
+        )
+        obs_value = observation.get("value") if isinstance(observation.get("value"), dict) else {}
+        if observation.get("ok") is not True:
+            raise Blocked(
+                f"get_app_state refused for the observer: {observation.get('error_code')}: {observation.get('error')}"
+            )
+        snapshot_id = obs_value.get("snapshot_id")
+        screenshot_id = obs_value.get("screenshot_id")
+        shot_width = int(obs_value.get("screenshot_width") or width)
+        shot_height = int(obs_value.get("screenshot_height") or height)
+        shot_cx = shot_width // 2
+        shot_cy = shot_height // 2
+
+        def reobserve_ax() -> int:
+            reply = oracle.invoke(
+                "get_app_state", {"pid": opts.observer_pid, "mode": "ax"}
+            )
+            value = reply.get("value") if isinstance(reply.get("value"), dict) else {}
+            return len(value.get("nodes") or [])
+
         base = {
             "kind": "runtime",
             "captured": today(),
@@ -354,7 +377,6 @@ def main() -> int:
                      keep: tuple[str, ...] = (), event_kinds: tuple[int, ...] | None = None,
                      require_ok: bool = True, pre: dict | None = None,
                      post_snapshot=None, extra: dict | None = None,
-                     mirror_event_types: bool = False,
                      allow_empty_events: bool = False) -> None:
             nonlocal_offset[0] = os.path.getsize(opts.observer_log) if os.path.exists(opts.observer_log) else 0
             reply = oracle.invoke(method, arguments)
@@ -396,36 +418,58 @@ def main() -> int:
 
         nonlocal_offset = [0]
 
+        if all_wanted or "click-delivery" in wanted or "U-29" in wanted:
+            click_args = {"pid": opts.observer_pid, "window_id": window_id,
+                          "x": shot_cx, "y": shot_cy, "count": 2,
+                          "button": "left", "hold_ms": 80, "hover_ms": 30}
+            if isinstance(screenshot_id, str):
+                click_args["screenshot_id"] = screenshot_id
+            if isinstance(snapshot_id, str):
+                click_args["snapshot_id"] = snapshot_id
+            run_case(
+                "click-delivery", "click", click_args,
+                "U-29", "click delivery event trace: count, mouse down/up timestamps, hold and hover timing",
+                event_kinds=(1, 2, 25, 26),
+            )
+
+        if all_wanted or "drag-synthetic" in wanted or "U-33" in wanted:
+            drag_args = {"pid": opts.observer_pid, "window_id": window_id,
+                         "from_x": max(10, shot_cx - 60), "from_y": max(10, shot_cy - 40),
+                         "to_x": min(shot_width - 10, shot_cx + 60),
+                         "to_y": min(shot_height - 10, shot_cy + 40),
+                         "hold_ms": 40, "steps": 4, "step_ms": 10}
+            if isinstance(screenshot_id, str):
+                drag_args["screenshot_id"] = screenshot_id
+            run_case(
+                "drag-synthetic", "drag", drag_args,
+                "U-33", "drag bgDrag fallback and synthetic event sequence",
+                event_kinds=(1, 2, 6, 25, 26),
+            )
+
         if all_wanted or "activate-window-effect" in wanted or "U-35" in wanted:
             try:
+                reobserve_ax()
                 run_case(
                     "activate-window-effect", "activate_window",
-                    {"pid": opts.observer_pid, "window_id": window_id},
+                    {"pid": opts.observer_pid},
                     "U-35", "exact effect bytes on the wire from activate_window",
                     keep=("effect",), allow_empty_events=True,
                 )
             except Blocked as exc:
                 blocked.append(f"activate-window-effect: {exc}")
 
-        if all_wanted or "click-delivery" in wanted or "U-29" in wanted:
-            run_case(
-                "click-delivery", "click",
-                {"pid": opts.observer_pid, "x": cx, "y": cy, "count": 2,
-                 "button": "left", "hold_ms": 80, "hover_ms": 30},
-                "U-29", "click delivery event trace: count, mouse down/up timestamps, hold and hover timing",
-                event_kinds=(1, 2, 25, 26),
-            )
-
         if all_wanted or "key-batch-timing" in wanted or "U-30" in wanted:
+            reobserve_ax()
             run_case(
                 "key-batch-timing", "press_key",
-                {"pid": opts.observer_pid, "window_id": window_id, "keys": "ab cd"},
+                {"pid": opts.observer_pid, "window_id": window_id, "keys": "a b c d"},
                 "U-30", "press_key batch dispatch timestamps and key down/up event order",
                 event_kinds=(10, 11),
             )
 
         if all_wanted or "paste-delivery" in wanted or "U-32" in wanted:
             before = clipboard_fingerprint()
+            reobserve_ax()
             run_case(
                 "paste-delivery", "paste",
                 {"pid": opts.observer_pid, "window_id": window_id,
@@ -435,17 +479,6 @@ def main() -> int:
                 post_snapshot=clipboard_fingerprint,
                 event_kinds=(10, 11, 9, 8),
                 allow_empty_events=True,
-            )
-
-        if all_wanted or "drag-synthetic" in wanted or "U-33" in wanted:
-            run_case(
-                "drag-synthetic", "drag",
-                {"pid": opts.observer_pid, "window_id": window_id,
-                 "from_x": cx - 60, "from_y": cy - 40,
-                 "to_x": cx + 60, "to_y": cy + 40,
-                 "hold_ms": 40, "steps": 4, "step_ms": 10},
-                "U-33", "drag bgDrag fallback and synthetic event sequence",
-                event_kinds=(1, 2, 6, 25, 26),
             )
 
         if all_wanted or "set-value-electron" in wanted or "U-31" in wanted:

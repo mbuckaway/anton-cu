@@ -1,0 +1,103 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-18",
+  "source": "KimiCU 0.7.10 runtime UDS probe over ~/Library/Application Support/KimiCU/runtime.sock; synthetic AppKit observer; pinned binary sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+  "scenario": "click-delivery",
+  "observed": {
+    "request": {
+      "method": "click",
+      "arguments": {
+        "pid": 83055,
+        "window_id": 913,
+        "x": 240,
+        "y": 176,
+        "count": 2,
+        "button": "left",
+        "hold_ms": 80,
+        "hover_ms": 30,
+        "screenshot_id": "080648d3-1d69-4937-abdd-4ce175154e31",
+        "snapshot_id": "4CE37D64-AC86-4A8C-BFBE-13611437D70A"
+      }
+    },
+    "response": {
+      "ok": true,
+      "error_code": null,
+      "error": null,
+      "reply_keys": [
+        "attachments",
+        "id",
+        "ok",
+        "request_id",
+        "session_id",
+        "value"
+      ],
+      "value_keys": [
+        "ax_ms",
+        "capture_ms",
+        "effect",
+        "message",
+        "ok",
+        "permission_ms",
+        "queue_ms",
+        "stage",
+        "used_backend",
+        "verification_required",
+        "verified",
+        "window_id"
+      ],
+      "value": {}
+    },
+    "events": [
+      {
+        "event": "nsevent",
+        "type": 1,
+        "ts": 34561.221224,
+        "button": 0,
+        "click_count": 1,
+        "location_x": 240.0,
+        "location_y": 176.0,
+        "screen_x": 480.0,
+        "screen_y": 416.0
+      },
+      {
+        "event": "nsevent",
+        "type": 2,
+        "ts": 34561.314649,
+        "button": 0,
+        "click_count": 1,
+        "location_x": 240.0,
+        "location_y": 176.0,
+        "screen_x": 480.0,
+        "screen_y": 416.0
+      },
+      {
+        "event": "nsevent",
+        "type": 1,
+        "ts": 34561.328938,
+        "button": 0,
+        "click_count": 1,
+        "location_x": 240.0,
+        "location_y": 176.0,
+        "screen_x": 480.0,
+        "screen_y": 416.0
+      },
+      {
+        "event": "nsevent",
+        "type": 2,
+        "ts": 34561.427602,
+        "button": 0,
+        "click_count": 1,
+        "location_x": 240.0,
+        "location_y": 176.0,
+        "screen_x": 480.0,
+        "screen_y": 416.0
+      }
+    ]
+  },
+  "evidence": {
+    "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+    "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+    "token_handling": "read from ~/Library/Application Support/KimiCU/runtime.token into memory and sent only in the hello frame; never printed or persisted",
+    "observer_log": "observer.log"
+  }
+}

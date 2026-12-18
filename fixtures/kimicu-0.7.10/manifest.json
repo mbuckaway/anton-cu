@@ -306,6 +306,22 @@
       "capture": "stat the update state files under the app state root",
       "asserts": "no state file exists on this host; recovery journal recorded unobserved/unrecovered with file null and schema null (U-48)",
       "row": "up04"
+    },
+    {
+      "path": "input/click-delivery.json",
+      "sha256": "c23f4185d8e34f83d7bf3d46468ae5d2f0d752ac60b1b2c1908929ead1fa8236",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (click runtime UDS probe)",
+      "asserts": "click delivery event trace: count, mouse down/up timestamps, hold and hover timing",
+      "row": "U-29"
+    },
+    {
+      "path": "input/drag-synthetic.json",
+      "sha256": "6b57b64159ab436df78f8d835c1afcf664020eea9395a52883f3d3f9b5ab21b1",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (drag runtime UDS probe)",
+      "asserts": "drag bgDrag fallback and synthetic event sequence",
+      "row": "U-33"
     }
   ]
 }
