@@ -241,3 +241,27 @@ fn test_skylight_default_constructs_the_runtime_bundle() {
             || matches!(result, Err(SkylightError::MissingSymbol(_)))
     );
 }
+
+#[test]
+fn test_skylight_window_location_available_true_when_availability_symbol_resolves() {
+    // Arrange
+    let bundle = Skylight::with_resolver(|_symbol| Some(0x4000));
+
+    // Act
+    let available = bundle.window_location_available();
+
+    // Assert
+    assert!(available);
+}
+
+#[test]
+fn test_skylight_window_location_available_false_when_symbol_is_missing() {
+    // Arrange
+    let bundle = Skylight::with_resolver(|_symbol| None);
+
+    // Act
+    let available = bundle.window_location_available();
+
+    // Assert
+    assert!(!available);
+}

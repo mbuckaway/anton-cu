@@ -11,6 +11,7 @@ use std::time::Duration;
 use crate::clock::Clock;
 use crate::error::ToolFailure;
 use crate::input::context_menu::{ContextMenuOwner, ContextMenuRecovery};
+use crate::input::drag::{DragHost, DragRequest, Point as DragPoint, WindowElement};
 use crate::input::paste::{
     Activation, ElementHandle as PasteElementHandle, PasteHost, PasteTarget, PendingPasteOperation,
     PreparedPaste, TextRange as PasteTextRange, WindowInfo as PasteWindowInfo,
@@ -610,6 +611,43 @@ impl PasteHost for TestPlatform {
         result.verified = Some(true);
         result.message = Some(format!("pasted {} {}", prepared.format, prepared.text));
         result
+    }
+}
+
+impl DragHost for TestPlatform {
+    fn window_frame(&self, _pid: i32, _window_id: Option<u32>) -> Option<WindowBounds> {
+        Some(WindowBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        })
+    }
+
+    fn role_at_point(&self, _pid: i32, _point: DragPoint) -> Option<String> {
+        Some("AXWindow".to_owned())
+    }
+
+    fn ax_window(&self, _pid: i32) -> Option<WindowElement> {
+        Some(WindowElement(1))
+    }
+
+    fn ax_position(&self, _element: WindowElement) -> Option<DragPoint> {
+        Some(DragPoint { x: 0.0, y: 0.0 })
+    }
+
+    fn set_ax_position(
+        &self,
+        _element: WindowElement,
+        _point: DragPoint,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+
+    fn synthetic_drag(&self, _request: &DragRequest) -> Result<(), PlatformError> {
+        Ok(())
     }
 }
 

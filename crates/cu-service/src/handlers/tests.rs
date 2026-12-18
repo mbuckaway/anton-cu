@@ -158,7 +158,7 @@ fn test_handlers_dispatch_unknown_tool_returns_none() {
 
     // Act
     let result = dispatch(
-        "drag",
+        "drag_paths",
         &arguments,
         &MockProcessAndWindows::new(),
         &mut EngineState::default(),
@@ -216,7 +216,7 @@ fn test_handlers_dispatch_follows_registry_tag_order() {
         handled,
         vec![
             true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-            false, true, false, false, true, true, true,
+            true, true, false, false, true, true, true,
         ]
     );
 }

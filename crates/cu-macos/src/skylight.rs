@@ -178,6 +178,17 @@ impl Skylight {
     pub fn is_available(&self) -> bool {
         self.resolve(Symbol::SlpsReleaseKeyFocusWithId).is_ok()
     }
+
+    /// Return whether the SkyLight window-location API is available.
+    ///
+    /// The dedicated `windowLocationAvailable` wrapper is not recovered
+    /// (Gap 43, OPEN-7), so this gate reads the recovered bundle availability
+    /// predicate. A missing symbol returns `false`, and no caller posts
+    /// globally.
+    #[must_use]
+    pub fn window_location_available(&self) -> bool {
+        self.is_available()
+    }
 }
 
 impl Default for Skylight {

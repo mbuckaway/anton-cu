@@ -1333,7 +1333,7 @@ fn test_dispatch_unimplemented_tool_returns_exact_message() -> Result<(), Box<dy
 {
     // Arrange
     let mut session = authenticated()?;
-    let body = body_of(&invoke_value(&session, json!({"method": "drag"})));
+    let body = body_of(&invoke_value(&session, json!({"method": "drag_paths"})));
 
     // Act
     let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
@@ -1343,7 +1343,7 @@ fn test_dispatch_unimplemented_tool_returns_exact_message() -> Result<(), Box<dy
     assert_eq!(reply["error_code"], json!("invalid_request"));
     assert_eq!(
         reply["error"],
-        json!("tool not implemented in Anton-CU RE1: drag")
+        json!("tool not implemented in Anton-CU RE1: drag_paths")
     );
     assert!(!outcome.close, "an unimplemented tool keeps the session");
     Ok(())
@@ -1354,7 +1354,7 @@ fn test_dispatch_unimplemented_tool_releases_the_request_id()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
-    let refused = body_of(&invoke_value(&session, json!({"method": "drag"})));
+    let refused = body_of(&invoke_value(&session, json!({"method": "drag_paths"})));
     let mut apps = MockProcessAndWindows::new();
     apps.expect_list_apps()
         .with(mockall::predicate::eq(false))
@@ -1371,7 +1371,7 @@ fn test_dispatch_unimplemented_tool_releases_the_request_id()
     // Assert
     assert_eq!(
         first_reply["error"],
-        json!("tool not implemented in Anton-CU RE1: drag")
+        json!("tool not implemented in Anton-CU RE1: drag_paths")
     );
     assert_eq!(second_reply["ok"], json!(true));
     Ok(())

@@ -2612,3 +2612,222 @@ fn in13_paste_precedence_and_format() {
     assert!(!changed.ok);
     assert_eq!(changed.error.as_deref(), Some(ERROR_SNAPSHOT_CHANGED));
 }
+
+mod drag_spy {
+    use std::time::Duration;
+
+    use cu_core::input::drag::{DragHost, DragRequest, Point, WindowElement};
+    use cu_core::platform::{PlatformError, WindowBounds};
+
+    mockall::mock! {
+        pub Host {}
+        impl DragHost for Host {
+            fn window_frame(&self, pid: i32, window_id: Option<u32>) -> Option<WindowBounds>;
+            fn role_at_point(&self, pid: i32, point: Point) -> Option<String>;
+            fn ax_window(&self, pid: i32) -> Option<WindowElement>;
+            fn ax_position(&self, element: WindowElement) -> Option<Point>;
+            fn set_ax_position(
+                &self,
+                element: WindowElement,
+                point: Point,
+            ) -> Result<(), PlatformError>;
+            fn sleep(&self, duration: Duration);
+            fn synthetic_drag(&self, request: &DragRequest) -> Result<(), PlatformError>;
+        }
+    }
+}
+
+use cu_core::input::drag::{
+    AX_MOVE_WAIT, DEFAULT_STEPS, DragControl, DragRequest as In15Request,
+    EFFECT_BACKGROUND_TARGETED, INTERACTIVE_ROLES, MESSAGE_SYNTHETIC, MESSAGE_TITLE_BAR_MOVED,
+    Point as DragPoint, TITLE_BAR_MAX_HEIGHT, VERIFICATION_SCREENSHOT, WindowElement as DragWindow,
+    drag, drag_start_is_in_window_title_bar,
+};
+use cu_core::platform::WindowBounds as DragWindowBounds;
+
+const IN15_PID: i32 = 4242;
+const IN15_WINDOW_ID: u32 = 9;
+const IN15_WINDOW: DragWindowBounds = DragWindowBounds {
+    x: 100.0,
+    y: 200.0,
+    width: 400.0,
+    height: 300.0,
+};
+const IN15_START: DragPoint = DragPoint { x: 200.0, y: 210.0 };
+const IN15_ORIGIN: DragPoint = DragPoint { x: 100.0, y: 200.0 };
+const IN15_TARGET: DragPoint = DragPoint { x: 160.0, y: 220.0 };
+const IN15_ELEMENT: DragWindow = DragWindow(11);
+
+fn in15_request() -> In15Request {
+    In15Request {
+        pid: IN15_PID,
+        from: IN15_START,
+        to: DragPoint { x: 260.0, y: 230.0 },
+        steps: DEFAULT_STEPS,
+        window_id: Some(IN15_WINDOW_ID),
+    }
+}
+
+fn in15_control<'a>(
+    cancel: &'a Cancellation,
+    clock: &'a dyn cu_core::clock::Clock,
+) -> DragControl<'a> {
+    DragControl {
+        cancel,
+        clock,
+        deadline: None,
+    }
+}
+
+fn in15_gate_host(role: &str) -> drag_spy::MockHost {
+    let mut host = drag_spy::MockHost::new();
+    host.expect_window_frame()
+        .with(eq(IN15_PID), eq(Some(IN15_WINDOW_ID)))
+        .times(1)
+        .return_const(Some(IN15_WINDOW));
+    let role = role.to_owned();
+    host.expect_role_at_point()
+        .with(eq(IN15_PID), eq(IN15_START))
+        .times(1)
+        .return_const(Some(role));
+    host
+}
+
+#[test]
+fn in15_drag_titlebar_gate() {
+    // Arrange: constants and the 29-role list.
+    assert_eq!(TITLE_BAR_MAX_HEIGHT, 56.0);
+    assert_eq!(AX_MOVE_WAIT, Duration::from_millis(50));
+    assert_eq!(INTERACTIVE_ROLES.len(), 29);
+    assert_eq!(DEFAULT_STEPS, 10);
+
+    // Act / Assert: gate boundaries over the window frame.
+    assert!(drag_start_is_in_window_title_bar(
+        IN15_START,
+        &IN15_WINDOW,
+        "AXWindow"
+    ));
+    assert!(drag_start_is_in_window_title_bar(
+        DragPoint { x: 100.0, y: 230.0 },
+        &IN15_WINDOW,
+        ""
+    ));
+    assert!(!drag_start_is_in_window_title_bar(
+        DragPoint { x: 177.9, y: 229.9 },
+        &IN15_WINDOW,
+        "AXWindow"
+    ));
+    assert!(!drag_start_is_in_window_title_bar(
+        DragPoint { x: 100.0, y: 257.0 },
+        &IN15_WINDOW,
+        "AXWindow"
+    ));
+    assert!(!drag_start_is_in_window_title_bar(
+        DragPoint { x: 500.5, y: 210.0 },
+        &IN15_WINDOW,
+        "AXWindow"
+    ));
+    assert!(!drag_start_is_in_window_title_bar(
+        DragPoint { x: 99.5, y: 210.0 },
+        &IN15_WINDOW,
+        "AXWindow"
+    ));
+    assert!(
+        INTERACTIVE_ROLES
+            .iter()
+            .all(|role| !drag_start_is_in_window_title_bar(IN15_START, &IN15_WINDOW, role))
+    );
+
+    // Arrange: the title-bar path moves the window and verifies the frame.
+    let cancel = Cancellation::new();
+    let clock = in05_clock();
+    let mut moved = in15_gate_host("AXWindow");
+    moved
+        .expect_ax_window()
+        .with(eq(IN15_PID))
+        .times(1)
+        .return_const(Some(IN15_ELEMENT));
+    let mut queue = std::collections::VecDeque::from([Some(IN15_ORIGIN), Some(IN15_TARGET)]);
+    moved
+        .expect_ax_position()
+        .with(eq(IN15_ELEMENT))
+        .times(2)
+        .returning(move |_| queue.pop_front().flatten());
+    moved
+        .expect_set_ax_position()
+        .with(eq(IN15_ELEMENT), eq(IN15_TARGET))
+        .times(1)
+        .return_const(Ok(()));
+    moved
+        .expect_sleep()
+        .with(eq(AX_MOVE_WAIT))
+        .times(1)
+        .return_const(());
+    moved.expect_synthetic_drag().times(0);
+
+    // Act
+    let moved_result = drag(&in15_request(), &moved, &in15_control(&cancel, &clock));
+
+    // Assert
+    assert!(moved_result.ok);
+    assert_eq!(moved_result.verified, Some(true));
+    assert_eq!(
+        moved_result.message.as_deref(),
+        Some(MESSAGE_TITLE_BAR_MOVED)
+    );
+    assert_eq!(moved_result.effect, None);
+
+    // Arrange: an interactive role falls back to the synthetic path.
+    let cancel_role = Cancellation::new();
+    let mut fallback = in15_gate_host("AXButton");
+    fallback
+        .expect_synthetic_drag()
+        .with(eq(in15_request()))
+        .times(1)
+        .return_const(Ok(()));
+
+    // Act
+    let fallback_result = drag(
+        &in15_request(),
+        &fallback,
+        &in15_control(&cancel_role, &clock),
+    );
+
+    // Assert
+    assert!(fallback_result.ok);
+    assert_eq!(fallback_result.verified, Some(false));
+    assert_eq!(
+        fallback_result.effect.as_deref(),
+        Some(EFFECT_BACKGROUND_TARGETED)
+    );
+    assert_eq!(
+        fallback_result.verification_required.as_deref(),
+        Some(VERIFICATION_SCREENSHOT)
+    );
+    assert_eq!(fallback_result.message.as_deref(), Some(MESSAGE_SYNTHETIC));
+
+    // Arrange: a failed synthetic move never reports success.
+    let cancel_failed = Cancellation::new();
+    let mut failed = in15_gate_host("AXButton");
+    failed
+        .expect_synthetic_drag()
+        .with(eq(in15_request()))
+        .times(1)
+        .return_const(Err(PlatformError::Unavailable));
+
+    // Act
+    let failed_result = drag(
+        &in15_request(),
+        &failed,
+        &in15_control(&cancel_failed, &clock),
+    );
+
+    // Assert
+    assert!(!failed_result.ok);
+    assert_eq!(failed_result.verified, None);
+    assert_eq!(failed_result.effect, None);
+    assert_eq!(
+        failed_result.error.as_deref(),
+        Some("platform service unavailable")
+    );
+}
