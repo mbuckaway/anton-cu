@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use cu_core::input::paste::{
     Activation, ERROR_EMPTY_PASTE, ElementHandle, PasteHost, PasteTarget, PendingPasteOperation,
-    PreparedPaste, TextRange, WindowInfo,
+    PreparedPaste, TextRange, WindowInfo, unobserved_delivery,
 };
 use cu_core::input::verify::unverifiable;
 use cu_core::platform::PlatformError;
@@ -321,7 +321,7 @@ fn test_paste_deliver_empty_text_refuses_without_clipboard_or_post() {
 }
 
 #[test]
-fn test_paste_deliver_success_saves_writes_posts_and_restores_clipboard() {
+fn test_paste_deliver_success_saves_writes_posts_and_retains_clipboard() {
     // Arrange
     let saved = ClipboardState {
         text: Some("old".to_owned()),
@@ -361,13 +361,13 @@ fn test_paste_deliver_success_saves_writes_posts_and_restores_clipboard() {
     let result = deliver_prepared_paste(&TARGET, &prepared("hello", "md"), &seams);
 
     // Assert
-    assert_eq!(result, unverifiable());
+    assert_eq!(result, unobserved_delivery(WINDOW_ID));
     assert_eq!(
         snapshot(&writes),
         vec![("hello".to_owned(), "md".to_owned())]
     );
     assert_eq!(snapshot(&posts), vec![(TARGET_PID, WINDOW_ID)]);
-    assert_eq!(snapshot(&restores), vec![saved]);
+    assert!(snapshot(&restores).is_empty());
 }
 
 #[test]
@@ -492,5 +492,5 @@ fn test_paste_deliver_quiet_seams_accept_a_normal_request() {
     let result = deliver_prepared_paste(&TARGET, &prepared("hello", "text"), &seams);
 
     // Assert
-    assert_eq!(result, unverifiable());
+    assert_eq!(result, unobserved_delivery(WINDOW_ID));
 }

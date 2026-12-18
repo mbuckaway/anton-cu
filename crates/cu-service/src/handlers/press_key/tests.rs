@@ -148,7 +148,7 @@ fn test_handlers_press_key_single_key_returns_the_unverifiable_envelope() {
 }
 
 #[test]
-fn test_handlers_press_key_batch_returns_the_unverifiable_envelope() {
+fn test_handlers_press_key_batch_returns_the_fixture_delivery_envelope() {
     // Arrange
     let arguments = Map::from_iter([
         ("pid".to_owned(), json!(42)),
@@ -166,7 +166,7 @@ fn test_handlers_press_key_batch_returns_the_unverifiable_envelope() {
             "ok": true,
             "verified": false,
             "verification_required": "screenshot",
-            "effect": "unverifiable",
+            "message": "delivered 2 keys in order: space a",
         })
     );
 }

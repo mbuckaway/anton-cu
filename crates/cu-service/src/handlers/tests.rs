@@ -484,6 +484,8 @@ fn test_handlers_dispatch_activate_window_success_keeps_the_window_binding() {
         result,
         Some(json!({
             "ok": true,
+            "used_backend": "foreground_targeted",
+            "verified": true,
             "foreground_changed": false,
             "window_id": 7,
         }))

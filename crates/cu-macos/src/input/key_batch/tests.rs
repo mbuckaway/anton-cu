@@ -4,11 +4,12 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use cu_core::input::Cancellation;
 use cu_core::input::press_key::{
-    KeyDispatch, KeySpec, Modifiers, OpenPanelBaseline, PressKeyControl, PressKeyHost,
-    PressKeyRequest, SelectAllOutcome, TextTarget, press_key,
+    INTER_KEY_GAP, KEY_HOLD, KeyDispatch, KeySpec, Modifiers, OpenPanelBaseline, PressKeyControl,
+    PressKeyHost, PressKeyRequest, SelectAllOutcome, TextTarget, batch_delivery_result, press_key,
 };
 use cu_core::input::verify::unverifiable;
 use cu_core::platform::PlatformError;
@@ -327,14 +328,24 @@ fn test_key_batch_deliver_key_with_rejects_non_positive_pid() {
     let called = AtomicUsize::new(0);
 
     // Act
-    let zero = deliver_key_with(TARGET_PID, &dispatch("space"), |_, _| {
-        called.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    });
-    let negative = deliver_key_with(0, &dispatch("space"), |_, _| {
-        called.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    });
+    let zero = deliver_key_with(
+        TARGET_PID,
+        &dispatch("space"),
+        |_, _| {
+            called.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        },
+        |_| {},
+    );
+    let negative = deliver_key_with(
+        0,
+        &dispatch("space"),
+        |_, _| {
+            called.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        },
+        |_| {},
+    );
 
     // Assert
     assert_eq!(zero, Ok(()));
@@ -348,10 +359,15 @@ fn test_key_batch_deliver_key_with_zero_pid_rejects_without_posting() {
     let called = AtomicUsize::new(0);
 
     // Act
-    let result = deliver_key_with(0, &dispatch("space"), |_, _| {
-        called.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    });
+    let result = deliver_key_with(
+        0,
+        &dispatch("space"),
+        |_, _| {
+            called.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        },
+        |_| {},
+    );
 
     // Assert
     assert_eq!(result, Err(PlatformError::Denied));
@@ -364,10 +380,15 @@ fn test_key_batch_deliver_key_with_negative_pid_rejects_without_posting() {
     let called = AtomicUsize::new(0);
 
     // Act
-    let result = deliver_key_with(-4, &dispatch("space"), |_, _| {
-        called.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    });
+    let result = deliver_key_with(
+        -4,
+        &dispatch("space"),
+        |_, _| {
+            called.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        },
+        |_| {},
+    );
 
     // Assert
     assert_eq!(result, Err(PlatformError::Denied));
@@ -380,10 +401,15 @@ fn test_key_batch_deliver_key_with_unsupported_key_returns_unavailable() {
     let called = AtomicUsize::new(0);
 
     // Act
-    let result = deliver_key_with(TARGET_PID, &dispatch("f13"), |_, _| {
-        called.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    });
+    let result = deliver_key_with(
+        TARGET_PID,
+        &dispatch("f13"),
+        |_, _| {
+            called.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        },
+        |_| {},
+    );
 
     // Assert
     assert_eq!(result, Err(PlatformError::Unavailable));
@@ -396,12 +422,17 @@ fn test_key_batch_deliver_key_with_posts_down_then_up_to_pid() {
     let posted: Mutex<Vec<(i32, EventSpec)>> = Mutex::new(Vec::new());
 
     // Act
-    let result = deliver_key_with(TARGET_PID, &dispatch("space"), |pid, spec| {
-        posted
-            .lock()
-            .map(|mut guard| guard.push((pid, *spec)))
-            .map_err(|_| PlatformError::Unavailable)
-    });
+    let result = deliver_key_with(
+        TARGET_PID,
+        &dispatch("space"),
+        |pid, spec| {
+            posted
+                .lock()
+                .map(|mut guard| guard.push((pid, *spec)))
+                .map_err(|_| PlatformError::Unavailable)
+        },
+        |_| {},
+    );
 
     // Assert
     assert_eq!(result, Ok(()));
@@ -435,13 +466,82 @@ fn test_key_batch_deliver_key_with_propagates_post_error() {
     let count = AtomicUsize::new(0);
 
     // Act
-    let result = deliver_key_with(TARGET_PID, &dispatch("space"), |_, _| {
-        fail_first_post(&count)
-    });
+    let result = deliver_key_with(
+        TARGET_PID,
+        &dispatch("space"),
+        |_, _| fail_first_post(&count),
+        |_| {},
+    );
 
     // Assert
     assert_eq!(result, Err(PlatformError::Unavailable));
     assert_eq!(count.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn test_key_batch_deliver_key_with_holds_key_and_gaps_after_key_up() {
+    // Arrange
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Step {
+        Post(bool),
+        Sleep(Duration),
+    }
+    let steps = Mutex::new(Vec::new());
+
+    // Act
+    let result = deliver_key_with(
+        TARGET_PID,
+        &dispatch("space"),
+        |_, spec| {
+            let key_down = matches!(spec, EventSpec::Key { key_down: true, .. });
+            steps
+                .lock()
+                .map(|mut guard| guard.push(Step::Post(key_down)))
+                .map_err(|_| PlatformError::Unavailable)
+        },
+        |duration| {
+            if let Ok(mut guard) = steps.lock() {
+                guard.push(Step::Sleep(duration));
+            }
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        snapshot(&steps),
+        vec![
+            Step::Post(true),
+            Step::Sleep(KEY_HOLD),
+            Step::Post(false),
+            Step::Sleep(INTER_KEY_GAP),
+        ]
+    );
+    assert_eq!(KEY_HOLD, Duration::from_millis(100));
+    assert_eq!(INTER_KEY_GAP, Duration::from_millis(70));
+}
+
+#[test]
+fn test_key_batch_deliver_key_with_does_not_sleep_after_post_error() {
+    // Arrange
+    let sleeps = Mutex::new(Vec::new());
+    let count = AtomicUsize::new(0);
+
+    // Act
+    let result = deliver_key_with(
+        TARGET_PID,
+        &dispatch("space"),
+        |_, _| fail_first_post(&count),
+        |duration| {
+            if let Ok(mut guard) = sleeps.lock() {
+                guard.push(duration);
+            }
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+    assert!(snapshot(&sleeps).is_empty());
 }
 
 #[test]
@@ -518,7 +618,10 @@ fn test_key_batch_route_batch_posts_in_order_on_the_pid_scoped_seam() {
     let result = press_key(&request, &host, &control);
 
     // Assert
-    assert_eq!(result, unverifiable());
+    assert_eq!(
+        result,
+        batch_delivery_result(&["space".to_owned(), "a".to_owned()])
+    );
     let seen = snapshot(&posted);
     assert_eq!(
         seen,

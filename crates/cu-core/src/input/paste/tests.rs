@@ -13,10 +13,12 @@ use crate::input::paste::{
     ALLOWED_FORMATS, ERROR_CANCELLED, ERROR_DEADLINE_EXCEEDED, ERROR_EMPTY_PASTE,
     ERROR_FOCUS_NOT_OWNED, ERROR_FOCUS_PREP_UNBOUND, ERROR_LIVE_FOCUS_UNAVAILABLE,
     ERROR_NO_WINDOW_FOR_PID, ERROR_SNAPSHOT_CHANGED, ElementHandle, FORMAT_ERROR_PREFIX,
-    FORMAT_ERROR_SUFFIX, FORMAT_HTML, FORMAT_MD, FORMAT_TEXT, MAX_WEB_AREA_DEPTH, MockPasteHost,
-    PasteControl, PasteRequest, PasteSnapshot, PasteTarget, PendingPasteOperation, PreparedPaste,
-    TextRange, WEB_AREA_ROLE, WindowInfo, focus_owned_by_window, format_name, format_unsupported,
-    normalize_format, paste, paste_target, resolve_window,
+    FORMAT_ERROR_SUFFIX, FORMAT_HTML, FORMAT_MD, FORMAT_TEXT, MAX_WEB_AREA_DEPTH,
+    MESSAGE_UNOBSERVED, MockPasteHost, PasteControl, PasteRequest, PasteSnapshot, PasteTarget,
+    PendingPasteOperation, PreparedPaste, TextRange, USED_BACKEND_BACKGROUND_CLIPBOARD_PASTE,
+    VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, WEB_AREA_ROLE, WindowInfo, focus_owned_by_window,
+    format_name, format_unsupported, normalize_format, paste, paste_target, resolve_window,
+    unobserved_delivery,
 };
 use crate::input::verify::unverifiable;
 use crate::result::OkResult;
@@ -148,6 +150,70 @@ fn test_paste_constants_match_recovered_values() {
     assert_eq!(ERROR_DEADLINE_EXCEEDED, "deadline_exceeded");
     assert_eq!(WEB_AREA_ROLE, "AXWebArea");
     assert_eq!(MAX_WEB_AREA_DEPTH, 64);
+    assert_eq!(
+        VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT,
+        "accessibility_or_screenshot"
+    );
+    assert_eq!(
+        USED_BACKEND_BACKGROUND_CLIPBOARD_PASTE,
+        "background_clipboard_paste"
+    );
+    assert_eq!(
+        MESSAGE_UNOBSERVED,
+        "paste completion was not observed; temporary clipboard retained; observe before continuing"
+    );
+}
+
+#[test]
+fn test_paste_unobserved_delivery_matches_fixture_fields() {
+    // Arrange / Act
+    let result = unobserved_delivery(1064);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.verified, Some(false));
+    assert_eq!(
+        result.verification_required.as_deref(),
+        Some(VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT)
+    );
+    assert_eq!(result.effect.as_deref(), Some("unverifiable"));
+    assert_eq!(result.message.as_deref(), Some(MESSAGE_UNOBSERVED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_CLIPBOARD_PASTE)
+    );
+    assert_eq!(result.window_id, Some(1064));
+    assert_eq!(result.error_code, None);
+    assert_eq!(result.recovery, None);
+    assert_eq!(result.ax_error, None);
+    assert_eq!(result.error, None);
+    assert_eq!(result.editor_write_diagnosis, None);
+    assert_eq!(result.selected_text, None);
+    assert_eq!(result.occluded, None);
+    assert_eq!(result.foreground_changed, None);
+    assert_eq!(result.user_intervened, None);
+    assert_eq!(result.window_ready, None);
+    assert_eq!(result.reused_existing, None);
+}
+
+#[test]
+fn test_paste_unobserved_delivery_serializes_fixture_value_subset() {
+    // Arrange / Act
+    let value = serde_json::to_value(unobserved_delivery(1064)).unwrap_or_default();
+
+    // Assert
+    assert_eq!(
+        value,
+        serde_json::json!({
+            "ok": true,
+            "verified": false,
+            "verification_required": "accessibility_or_screenshot",
+            "effect": "unverifiable",
+            "message": "paste completion was not observed; temporary clipboard retained; observe before continuing",
+            "used_backend": "background_clipboard_paste",
+            "window_id": 1064,
+        })
+    );
 }
 
 #[test]

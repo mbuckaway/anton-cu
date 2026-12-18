@@ -2,9 +2,9 @@
 
 //! Functional tests for the input plane's click routing and verification contracts (RE4 RT37).
 //!
-//! U-29 (`input/click-delivery.json`) is not captured on this host (no live TCC
-//! grant and no signed poster, see `docs/spikes/06-input-injection.md`), so the
-//! timing row `in04_click_delivery_timing` stays `unverified` and has no test.
+//! The delivery timing row `in04_click_delivery_timing` is fixture-gated by
+//! `fixtures/kimicu-0.7.10/input/click-delivery.json` (U-29) and lives in the
+//! integration suite (`crates/cu-core/tests/integration/in.rs`).
 
 use cu_core::input::click::{
     ClickAnchor, ClickChannel, ClickDelivery, ClickRouteHost, ClickRouteRequest,

@@ -5,13 +5,16 @@
 //! Each token maps to a key-down then key-up CoreGraphics event specification
 //! with the chord's modifier flags. Delivery uses the existing pid-scoped post
 //! layer only; no global post, low-level HID call or cursor warp exists here.
-//! The exact inter-key gap remains unverified (U-30, `input/key-batch-timing.json`).
+//! Down-to-up holds `KEY_HOLD` (100 ms) and each key-up is followed by
+//! `INTER_KEY_GAP` (70 ms), pinned by U-30 (`input/key-batch-timing.json`).
 
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use cu_core::input::press_key::{
-    KeyDispatch, KeySpec, Modifiers, OpenPanelBaseline, PressKeyHost, SelectAllOutcome, TextTarget,
+    INTER_KEY_GAP, KEY_HOLD, KeyDispatch, KeySpec, Modifiers, OpenPanelBaseline, PressKeyHost,
+    SelectAllOutcome, TextTarget,
 };
 use cu_core::platform::PlatformError;
 use cu_core::result::OkResult;
@@ -182,17 +185,22 @@ pub(crate) fn key_event_specs(spec: &KeySpec) -> Result<Vec<EventSpec>, KeycodeE
 
 /// Deliver one parsed key token to `pid` through an injected post callback.
 ///
+/// Posts key-down, sleeps `KEY_HOLD`, posts key-up, then sleeps `INTER_KEY_GAP`
+/// through the injected sleep callback.
+///
 /// # Errors
 ///
 /// Return [`PlatformError::Denied`] for a non-positive pid, map an unsupported
 /// key or a post failure to the platform error seam.
-pub(crate) fn deliver_key_with<F>(
+pub(crate) fn deliver_key_with<F, S>(
     pid: i32,
     dispatch: &KeyDispatch,
     mut post: F,
+    mut sleep: S,
 ) -> Result<(), PlatformError>
 where
     F: FnMut(i32, &EventSpec) -> Result<(), PlatformError>,
+    S: FnMut(Duration),
 {
     if pid <= 0 {
         return Err(PlatformError::Denied);
@@ -200,6 +208,11 @@ where
     let specs = key_event_specs(&dispatch.spec).map_err(PlatformError::from)?;
     for spec in &specs {
         post(pid, spec)?;
+        let pause = match spec {
+            EventSpec::Key { key_down: true, .. } => KEY_HOLD,
+            _ => INTER_KEY_GAP,
+        };
+        sleep(pause);
     }
     Ok(())
 }
@@ -273,7 +286,12 @@ impl PressKeyHost for MacPressKeyHost {
     }
 
     fn deliver_key(&self, pid: i32, dispatch: &KeyDispatch) -> Result<(), PlatformError> {
-        deliver_key_with(pid, dispatch, |pid, spec| (self.seams.post)(pid, spec))
+        deliver_key_with(
+            pid,
+            dispatch,
+            |pid, spec| (self.seams.post)(pid, spec),
+            std::thread::sleep,
+        )
     }
 
     fn raise_app(&self, pid: i32) -> Result<(), PlatformError> {

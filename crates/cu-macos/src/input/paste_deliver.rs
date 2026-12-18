@@ -6,8 +6,11 @@
 //! `runPreparedPaste` and its delivery layer are not decompiled (Gap 43), so
 //! the live host degrades to a typed refusal and the clipboard transaction is
 //! exercised through injected seams. The transaction saves the clipboard,
-//! writes the normalized payload, posts a pid-scoped paste action and always
-//! restores the saved clipboard on success and on failure. Empty text is
+//! writes the normalized payload, posts a pid-scoped paste action and restores
+//! the saved clipboard on write and post failure. On a successful post the
+//! temporary clipboard is retained and the fixture-pinned unobserved result is
+//! returned (`input/paste-delivery.json`, U-32), because paste completion is
+//! not observed and the clipboard fingerprint stays unchanged. Empty text is
 //! refused before any clipboard or delivery work. No global post, low-level
 //! HID call or cursor warp exists here.
 
@@ -17,9 +20,8 @@ use std::sync::Arc;
 use cu_core::error::ToolFailure;
 use cu_core::input::paste::{
     Activation, ERROR_EMPTY_PASTE, ElementHandle, PasteHost, PasteTarget, PendingPasteOperation,
-    PreparedPaste, TextRange, WindowInfo,
+    PreparedPaste, TextRange, WindowInfo, unobserved_delivery,
 };
-use cu_core::input::verify::unverifiable;
 use cu_core::platform::PlatformError;
 use cu_core::result::OkResult;
 
@@ -234,11 +236,12 @@ fn failure_result(error: &str) -> OkResult {
     result
 }
 
-/// Deliver one prepared paste and always restore the saved clipboard state.
+/// Deliver one prepared paste with the fixture-pinned clipboard rule.
 ///
 /// Empty text is refused before any clipboard or delivery work. The saved
-/// clipboard is restored after a write failure and after both a successful and
-/// a failed pid-scoped post.
+/// clipboard is restored after a write failure and after a failed pid-scoped
+/// post. A successful post retains the temporary clipboard and returns the
+/// unobserved delivery result (`input/paste-delivery.json`, U-32).
 pub(crate) fn deliver_prepared_paste(
     target: &PasteTarget,
     prepared: &PreparedPaste,
@@ -255,10 +258,12 @@ pub(crate) fn deliver_prepared_paste(
         return failure_result(&error.to_string());
     }
     let posted = (seams.post_paste)(target.pid, target.window_id);
-    (seams.restore_clipboard)(&saved);
     match posted {
-        Ok(()) => unverifiable(),
-        Err(error) => failure_result(&error.to_string()),
+        Ok(()) => unobserved_delivery(target.window_id),
+        Err(error) => {
+            (seams.restore_clipboard)(&saved);
+            failure_result(&error.to_string())
+        }
     }
 }
 

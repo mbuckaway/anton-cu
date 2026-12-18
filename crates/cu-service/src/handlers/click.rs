@@ -8,7 +8,7 @@ use cu_core::input::burst::{
 };
 use cu_core::input::click::{
     BurstActionContext, ClickAnchor, ClickChannel, ClickDelivery, ClickRouteHost,
-    ClickRouteRequest, channel_error_result, parse_channel, route,
+    ClickRouteRequest, channel_error_result, parse_channel, route, unconfirmed_delivery,
 };
 use cu_core::input::context_menu::stop_context_menu;
 use cu_core::input::preflight;
@@ -70,8 +70,8 @@ pub fn handle<P: HandlerPlatform>(
 
 /// Deliver one click through the platform event boundary.
 ///
-/// The result is the shared `unverifiable` outcome on a successful post
-/// because no postcondition readback exists in this phase.
+/// A successful post returns the unconfirmed delivery outcome because no
+/// postcondition readback exists in this phase.
 pub(crate) fn deliver_via_boundary(
     boundary: Option<&dyn EventBoundary>,
     pid: i32,
@@ -88,7 +88,7 @@ pub(crate) fn deliver_via_boundary(
     };
     match post_event_to_pid(boundary, pid, &event) {
         Ok(()) => ClickDelivery {
-            result: unverifiable(),
+            result: unconfirmed_delivery(request.window_id),
             diagnostic: None,
         },
         Err(error) => failure_delivery(ToolFailure::preflight(error.to_string())),

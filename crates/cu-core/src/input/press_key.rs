@@ -6,16 +6,17 @@
 //! `keys` splits on Unicode whitespace with empty fields dropped. Fewer than
 //! two tokens take the single-key path, which captures an open-panel baseline
 //! first. Two or more tokens take the ordered batch path, which records a
-//! dispatch timestamp per token. Menu-command shortcuts are pressed as menu
-//! items, `ctrl+a` uses a verified Select All on a focused text target,
-//! `space` spells the space key, background delivery is the default and
-//! `activate:true` is the only raise path. The loop polls the shared RT36
-//! cancellation flag and posts nothing after a stop.
+//! dispatch timestamp per token and returns the fixture-pinned batch delivery
+//! message when the last token was dispatched. Menu-command shortcuts are
+//! pressed as menu items, `ctrl+a` uses a verified Select All on a focused
+//! text target, `space` spells the space key, background delivery is the
+//! default and `activate:true` is the only raise path. The loop polls the
+//! shared RT36 cancellation flag and posts nothing after a stop.
 
 use std::time::Duration;
 
 use crate::clock::Clock;
-use crate::input::verify::unverifiable;
+use crate::input::verify::{VERIFICATION_SCREENSHOT, unverifiable};
 use crate::input::{Cancellation, StopReason, poll_stop};
 use crate::platform::PlatformError;
 use crate::result::OkResult;
@@ -26,6 +27,14 @@ pub const ERROR_CANCELLED: &str = "cancelled";
 
 /// The error text for a request whose deadline passed.
 pub const ERROR_DEADLINE_EXCEEDED: &str = "deadline_exceeded";
+
+/// The hold between a batch key-down and its key-up (U-30,
+/// `input/key-batch-timing.json`).
+pub const KEY_HOLD: Duration = Duration::from_millis(100);
+
+/// The gap between batch tokens, applied after each key-up (U-30,
+/// `input/key-batch-timing.json`).
+pub const INTER_KEY_GAP: Duration = Duration::from_millis(70);
 
 /// The token spelling that names the space key.
 pub const KEY_SPACE: &str = "space";
@@ -264,7 +273,7 @@ fn deliver_batch(
             return failure_result(error.to_string());
         }
     }
-    let mut last_result = unverifiable();
+    let mut last_result: Option<OkResult> = None;
     for token in tokens {
         if let Some(result) = stop_result(control) {
             return result;
@@ -282,13 +291,31 @@ fn deliver_batch(
                 if !result.ok {
                     return *result;
                 }
-                last_result = *result;
+                last_result = Some(*result);
             }
-            Ok(TokenResult::Dispatched) => last_result = unverifiable(),
+            Ok(TokenResult::Dispatched) => last_result = None,
             Err(error) => return failure_result(error.to_string()),
         }
     }
-    last_result
+    last_result.unwrap_or_else(|| batch_delivery_result(tokens))
+}
+
+/// Build the delivered batch result pinned by the U-30 runtime fixture.
+///
+/// The result is `ok:true`, `verified:false`,
+/// `verification_required:"screenshot"` and the ordered token message; it has
+/// no `effect` or `used_backend` field.
+#[must_use]
+pub fn batch_delivery_result(tokens: &[String]) -> OkResult {
+    let mut result = empty_result(true);
+    result.verified = Some(false);
+    result.verification_required = Some(VERIFICATION_SCREENSHOT.to_owned());
+    result.message = Some(format!(
+        "delivered {} keys in order: {}",
+        tokens.len(),
+        tokens.join(" ")
+    ));
+    result
 }
 
 fn route_token(

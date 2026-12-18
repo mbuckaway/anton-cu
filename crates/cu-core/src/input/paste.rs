@@ -15,6 +15,7 @@
 use std::time::Duration;
 
 use crate::clock::Clock;
+use crate::input::verify::EFFECT_UNVERIFIABLE;
 use crate::input::{Cancellation, StopReason, poll_stop};
 use crate::result::OkResult;
 use crate::tools::paste::{Args, Format};
@@ -58,6 +59,16 @@ pub const ERROR_SNAPSHOT_CHANGED: &str =
 
 /// The exact delivery-layer refusal for empty text.
 pub const ERROR_EMPTY_PASTE: &str = "empty paste; no input attempted";
+
+/// The follow-up verification channel when paste completion was not observed.
+pub const VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT: &str = "accessibility_or_screenshot";
+
+/// The delivery backend label for a background clipboard paste.
+pub const USED_BACKEND_BACKGROUND_CLIPBOARD_PASTE: &str = "background_clipboard_paste";
+
+/// The exact message when paste completion was not observed.
+pub const MESSAGE_UNOBSERVED: &str =
+    "paste completion was not observed; temporary clipboard retained; observe before continuing";
 
 /// The error text for a cancelled request.
 pub const ERROR_CANCELLED: &str = "cancelled";
@@ -289,6 +300,23 @@ pub fn format_name(format: Format) -> &'static str {
         Format::Md => FORMAT_MD,
         Format::Html => FORMAT_HTML,
     }
+}
+
+/// Return the fixture-pinned result for a paste whose completion was not
+/// observed.
+///
+/// The temporary clipboard stays in place, so the caller re-observes before
+/// continuing. Nil optionals are left unset.
+#[must_use]
+pub fn unobserved_delivery(window_id: u32) -> OkResult {
+    let mut result = empty_result(true);
+    result.verified = Some(false);
+    result.verification_required = Some(VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT.to_owned());
+    result.effect = Some(EFFECT_UNVERIFIABLE.to_owned());
+    result.message = Some(MESSAGE_UNOBSERVED.to_owned());
+    result.used_backend = Some(USED_BACKEND_BACKGROUND_CLIPBOARD_PASTE.to_owned());
+    result.window_id = Some(i64::from(window_id));
+    result
 }
 
 /// Return the effective target from the gate pid and resolved window.

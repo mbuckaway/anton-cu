@@ -68,7 +68,7 @@ fn synthetic_envelope() -> serde_json::Value {
         "ok": true,
         "verified": false,
         "verification_required": "screenshot",
-        "effect": "background_targeted",
+        "used_backend": "background_targeted",
         "message": MESSAGE_SYNTHETIC,
     })
 }

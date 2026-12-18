@@ -9,8 +9,8 @@
 //! frame; the window must reach the requested target within 2.0 pt on both
 //! axes. Any rejected gate, missing element or frame, position-write error or
 //! failed verification falls back to the synthetic background drag, which
-//! reports `effect:"background_targeted"` and `verification_required:"screenshot"`.
-//! A failed move never reports success.
+//! reports `used_backend:"background_targeted"` and
+//! `verification_required:"screenshot"`. A failed move never reports success.
 
 use std::time::Duration;
 
@@ -40,7 +40,18 @@ pub const MOVE_TOLERANCE: f64 = 2.0;
 pub const DEFAULT_STEPS: i64 = 10;
 
 /// The qualitative effect of a delivered synthetic background drag.
+///
+/// Retained for compatibility; the pinned KimiCU 0.7.10 runtime fixture for a
+/// synthetic drag reports `"background_targeted"` in the `used_backend` slot,
+/// not the `effect` slot.
 pub const EFFECT_BACKGROUND_TARGETED: &str = "background_targeted";
+
+/// The `used_backend` value of a delivered synthetic background drag.
+///
+/// The pinned KimiCU 0.7.10 runtime fixture (row U-33,
+/// `in::in16_drag_synthetic_fallback`) reports this value in `used_backend`
+/// and omits `effect` from the response.
+pub const USED_BACKEND_BACKGROUND_TARGETED: &str = "background_targeted";
 
 /// The follow-up verification channel for a synthetic drag.
 pub const VERIFICATION_SCREENSHOT: &str = "screenshot";
@@ -329,7 +340,7 @@ fn failure_result(error: String) -> OkResult {
 fn synthetic_success_result() -> OkResult {
     let mut result = empty_result(true);
     result.verified = Some(false);
-    result.effect = Some(EFFECT_BACKGROUND_TARGETED.to_owned());
+    result.used_backend = Some(USED_BACKEND_BACKGROUND_TARGETED.to_owned());
     result.verification_required = Some(VERIFICATION_SCREENSHOT.to_owned());
     result.message = Some(MESSAGE_SYNTHETIC.to_owned());
     result

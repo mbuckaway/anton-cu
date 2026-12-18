@@ -126,6 +126,34 @@ fn test_post_event_specs_honor_full_click_arguments() {
                 x: 10.0,
                 y: 20.0,
                 button: Button::Right,
+                click_state: 1,
+                mouse_down: true,
+            },
+            EventSpec::Click {
+                x: 10.0,
+                y: 20.0,
+                button: Button::Right,
+                click_state: 1,
+                mouse_down: false,
+            },
+            EventSpec::Click {
+                x: 10.0,
+                y: 20.0,
+                button: Button::Right,
+                click_state: 2,
+                mouse_down: true,
+            },
+            EventSpec::Click {
+                x: 10.0,
+                y: 20.0,
+                button: Button::Right,
+                click_state: 2,
+                mouse_down: false,
+            },
+            EventSpec::Click {
+                x: 10.0,
+                y: 20.0,
+                button: Button::Right,
                 click_state: 3,
                 mouse_down: true,
             },
@@ -134,6 +162,43 @@ fn test_post_event_specs_honor_full_click_arguments() {
                 y: 20.0,
                 button: Button::Right,
                 click_state: 3,
+                mouse_down: false,
+            },
+        ]
+    );
+}
+
+#[test]
+fn test_post_event_specs_clamp_zero_click_count_to_one_pair() {
+    // Arrange
+    let event = InputEvent::Click {
+        x: 4,
+        y: 5,
+        count: 0,
+        button: Button::Left,
+        hold_ms: 0,
+        hover_ms: None,
+    };
+
+    // Act
+    let specs = event_specs(&event);
+
+    // Assert
+    assert_eq!(
+        specs,
+        vec![
+            EventSpec::Click {
+                x: 4.0,
+                y: 5.0,
+                button: Button::Left,
+                click_state: 1,
+                mouse_down: true,
+            },
+            EventSpec::Click {
+                x: 4.0,
+                y: 5.0,
+                button: Button::Left,
+                click_state: 1,
                 mouse_down: false,
             },
         ]
@@ -236,16 +301,17 @@ fn test_post_deliver_events_with_honors_hover_and_hold_delays() {
         7,
         &event,
         |_pid, spec| {
-            timeline.borrow_mut().push(format!(
-                "post down={}",
-                matches!(
-                    spec,
-                    EventSpec::Click {
-                        mouse_down: true,
-                        ..
-                    }
-                )
-            ));
+            let (mouse_down, click_state) = match spec {
+                EventSpec::Click {
+                    click_state,
+                    mouse_down,
+                    ..
+                } => (*mouse_down, *click_state),
+                EventSpec::Key { .. } => (false, 0),
+            };
+            timeline
+                .borrow_mut()
+                .push(format!("post down={mouse_down} state={click_state}"));
             Ok(())
         },
         |delay| {
@@ -261,9 +327,11 @@ fn test_post_deliver_events_with_honors_hover_and_hold_delays() {
         timeline.into_inner(),
         vec![
             "sleep 15".to_owned(),
-            "post down=true".to_owned(),
+            "post down=true state=1".to_owned(),
+            "post down=false state=1".to_owned(),
             "sleep 40".to_owned(),
-            "post down=false".to_owned(),
+            "post down=true state=2".to_owned(),
+            "post down=false state=2".to_owned(),
         ]
     );
 }
@@ -296,6 +364,59 @@ fn test_post_deliver_events_with_ignores_absent_or_zero_click_delays() {
     // Assert
     assert_eq!(result, Ok(()));
     assert_eq!((posts.get(), sleeps.get()), (2, 0));
+}
+
+#[test]
+fn test_post_deliver_events_with_key_never_sleeps() {
+    // Arrange
+    let event = InputEvent::Key { code: 36 };
+    let sleeps = Cell::new(0_u32);
+    let posts = Cell::new(0_u32);
+
+    // Act
+    let result = deliver_events_with(
+        7,
+        &event,
+        |_, _| {
+            posts.set(posts.get() + 1);
+            Ok(())
+        },
+        |_| sleeps.set(sleeps.get() + 1),
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!((posts.get(), sleeps.get()), (2, 0));
+}
+
+#[test]
+fn test_post_deliver_events_with_click_stops_after_first_transport_failure() {
+    // Arrange
+    let event = InputEvent::Click {
+        x: 1,
+        y: 2,
+        count: 2,
+        button: Button::Left,
+        hold_ms: 40,
+        hover_ms: None,
+    };
+    let sleeps = Cell::new(0_u32);
+    let posts = Cell::new(0_u32);
+
+    // Act
+    let result = deliver_events_with(
+        7,
+        &event,
+        |_, _| {
+            posts.set(posts.get() + 1);
+            Err(PostError::EventCreationFailed)
+        },
+        |_| sleeps.set(sleeps.get() + 1),
+    );
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+    assert_eq!((posts.get(), sleeps.get()), (1, 0));
 }
 
 #[test]

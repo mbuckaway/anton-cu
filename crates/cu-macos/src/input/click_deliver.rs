@@ -2,11 +2,11 @@
 
 //! Pid-scoped click event pair construction (RE4 RT37).
 //!
-//! The exact delivery timing body (`count`, button aliasing, `hold_ms`,
-//! `hover_ms` and coordinate scaling) is not decompiled and remains gated by
-//! the runtime trace fixture `input/click-delivery.json` (U-29, Gap 40). This
-//! helper builds the paired mouse-down and mouse-up specifications for one
-//! pid-scoped click and never posts globally.
+//! The delivery timing policy (`count`, button aliasing, `hold_ms`, `hover_ms`
+//! and coordinate scaling) is pinned by the runtime trace fixture
+//! `input/click-delivery.json` (U-29, Gap 40) and the core `click_steps` plan.
+//! This helper builds the paired mouse-down and mouse-up specifications for one
+//! pid-scoped click state and never posts globally.
 
 use cu_core::tools::click::Button;
 

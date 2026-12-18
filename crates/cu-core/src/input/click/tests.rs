@@ -2,6 +2,8 @@
 
 //! Unit tests for click channel validation, routing order and diagnostics.
 
+use std::time::Duration;
+
 use mockall::predicate::eq;
 
 use crate::input::verify::unverifiable;
@@ -9,10 +11,12 @@ use crate::result::OkResult;
 use crate::tools::click::{Args, Button, Channel};
 
 use super::{
-    BurstActionContext, ClickAnchor, ClickChannel, ClickDelivery, ClickRouteRequest,
-    DIAGNOSTIC_SEPARATOR, ERROR_INVALID_CHANNEL, MockClickRouteHost, TITLE_DRIFT_PREFIX,
-    TITLE_DRIFT_SEPARATOR, TITLE_DRIFT_SUFFIX, channel_error_result, join_diagnostics,
-    parse_channel, route, title_drift_warning,
+    BurstActionContext, ClickAnchor, ClickChannel, ClickDelivery, ClickRouteRequest, ClickStep,
+    DIAGNOSTIC_SEPARATOR, ERROR_INVALID_CHANNEL, MESSAGE_UNVERIFIED, MockClickRouteHost,
+    TITLE_DRIFT_PREFIX, TITLE_DRIFT_SEPARATOR, TITLE_DRIFT_SUFFIX,
+    USED_BACKEND_BACKGROUND_TARGETED, VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT,
+    channel_error_result, click_steps, join_diagnostics, parse_channel, route, title_drift_warning,
+    unconfirmed_delivery,
 };
 
 const TARGET_PID: i32 = 77;
@@ -116,6 +120,7 @@ fn test_click_request_from_args_maps_channel_and_button_alias() {
         mouse_button: Some(Button::Middle),
         pid: Some(TARGET_PID),
         verify_after: Some(true),
+        window_id: Some(1064),
         x: Some(3.5),
         y: Some(4.5),
         ..Args::default()
@@ -130,6 +135,7 @@ fn test_click_request_from_args_maps_channel_and_button_alias() {
     assert!(!request.web_text_focus);
     assert_eq!(request.x, Some(3.5));
     assert_eq!(request.y, Some(4.5));
+    assert_eq!(request.window_id, Some(1064));
     assert_eq!(request.count, 2);
     assert_eq!(request.button, Button::Middle);
     assert_eq!(request.hold_ms, 120);
@@ -166,6 +172,7 @@ fn test_click_request_from_args_maps_remaining_channels_and_defaults() {
     assert_eq!(skylight_request.button, Button::Left);
     assert_eq!(empty_request.channel, None);
     assert_eq!(empty_request.button, Button::Left);
+    assert_eq!(empty_request.window_id, None);
 }
 
 #[test]
@@ -626,4 +633,188 @@ fn test_click_title_drift_warning_is_byte_exact() {
         TITLE_DRIFT_SUFFIX,
         "\" — the page may have changed; re-observe before trusting coordinates"
     );
+}
+
+#[test]
+fn test_click_unconfirmed_delivery_matches_fixture_fields() {
+    // Arrange / Act
+    let result = unconfirmed_delivery(Some(1064));
+
+    // Assert
+    assert_eq!(
+        VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT,
+        "accessibility_or_screenshot"
+    );
+    assert_eq!(USED_BACKEND_BACKGROUND_TARGETED, "background_targeted");
+    assert_eq!(
+        MESSAGE_UNVERIFIED,
+        "mouse sequence posted; effect is unverified; re-observe before deciding whether another click is needed; no automatic retry"
+    );
+    assert!(result.ok);
+    assert_eq!(result.verified, Some(false));
+    assert_eq!(
+        result.verification_required.as_deref(),
+        Some(VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT)
+    );
+    assert_eq!(result.effect.as_deref(), Some("unverifiable"));
+    assert_eq!(result.message.as_deref(), Some(MESSAGE_UNVERIFIED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(result.window_id, Some(1064));
+    assert_eq!(result.error, None);
+    assert_eq!(result.error_code, None);
+}
+
+#[test]
+fn test_click_unconfirmed_delivery_omits_absent_window() {
+    // Arrange / Act
+    let result = unconfirmed_delivery(None);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.window_id, None);
+    assert_eq!(result.verified, Some(false));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+}
+
+#[test]
+fn test_click_click_steps_single_click_without_delays() {
+    // Arrange / Act
+    let steps = click_steps(1, 0, None);
+
+    // Assert
+    assert_eq!(
+        steps,
+        vec![
+            ClickStep {
+                click_state: 1,
+                mouse_down: true,
+                delay_before: None,
+            },
+            ClickStep {
+                click_state: 1,
+                mouse_down: false,
+                delay_before: None,
+            },
+        ]
+    );
+}
+
+#[test]
+fn test_click_click_steps_multi_click_applies_hover_then_hold() {
+    // Arrange / Act
+    let steps = click_steps(2, 40, Some(15));
+
+    // Assert
+    assert_eq!(
+        steps,
+        vec![
+            ClickStep {
+                click_state: 1,
+                mouse_down: true,
+                delay_before: Some(Duration::from_millis(15)),
+            },
+            ClickStep {
+                click_state: 1,
+                mouse_down: false,
+                delay_before: None,
+            },
+            ClickStep {
+                click_state: 2,
+                mouse_down: true,
+                delay_before: Some(Duration::from_millis(40)),
+            },
+            ClickStep {
+                click_state: 2,
+                mouse_down: false,
+                delay_before: None,
+            },
+        ]
+    );
+}
+
+#[test]
+fn test_click_click_steps_three_clicks_hold_on_each_later_down() {
+    // Arrange / Act
+    let steps = click_steps(3, 80, Some(30));
+
+    // Assert
+    assert_eq!(steps.len(), 6);
+    assert_eq!(
+        steps
+            .iter()
+            .map(|step| (step.click_state, step.mouse_down, step.delay_before))
+            .collect::<Vec<_>>(),
+        vec![
+            (1, true, Some(Duration::from_millis(30))),
+            (1, false, None),
+            (2, true, Some(Duration::from_millis(80))),
+            (2, false, None),
+            (3, true, Some(Duration::from_millis(80))),
+            (3, false, None),
+        ]
+    );
+}
+
+#[test]
+fn test_click_click_steps_clamps_zero_count_to_one() {
+    // Arrange / Act
+    let steps = click_steps(0, 40, Some(15));
+
+    // Assert
+    assert_eq!(
+        steps,
+        vec![
+            ClickStep {
+                click_state: 1,
+                mouse_down: true,
+                delay_before: Some(Duration::from_millis(15)),
+            },
+            ClickStep {
+                click_state: 1,
+                mouse_down: false,
+                delay_before: None,
+            },
+        ]
+    );
+}
+
+#[test]
+fn test_click_click_steps_ignores_non_positive_delays() {
+    // Arrange / Act
+    let zero = click_steps(2, 0, Some(0));
+    let negative = click_steps(2, -5, Some(-1));
+
+    // Assert
+    assert_eq!(
+        zero,
+        vec![
+            ClickStep {
+                click_state: 1,
+                mouse_down: true,
+                delay_before: None,
+            },
+            ClickStep {
+                click_state: 1,
+                mouse_down: false,
+                delay_before: None,
+            },
+            ClickStep {
+                click_state: 2,
+                mouse_down: true,
+                delay_before: None,
+            },
+            ClickStep {
+                click_state: 2,
+                mouse_down: false,
+                delay_before: None,
+            },
+        ]
+    );
+    assert!(negative.iter().all(|step| step.delay_before.is_none()));
 }

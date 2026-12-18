@@ -2,7 +2,10 @@
 
 //! Unit tests for the click handler at the engine edge.
 
-use cu_core::input::click::{ClickRouteHost, ClickRouteRequest, ERROR_INVALID_CHANNEL, route};
+use cu_core::input::click::{
+    ClickRouteHost, ClickRouteRequest, ERROR_INVALID_CHANNEL, MESSAGE_UNVERIFIED,
+    USED_BACKEND_BACKGROUND_TARGETED, VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, route,
+};
 use cu_core::platform::{EventBoundary, InputEvent, MockEventBoundary, PlatformError};
 use cu_core::test_platform::TestPlatform;
 use serde_json::{Map, json};
@@ -102,8 +105,39 @@ fn test_handlers_click_success_returns_the_unverifiable_envelope() {
         json!({
             "ok": true,
             "verified": false,
-            "verification_required": "screenshot",
+            "verification_required": VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT,
             "effect": "unverifiable",
+            "message": MESSAGE_UNVERIFIED,
+            "used_backend": USED_BACKEND_BACKGROUND_TARGETED,
+        })
+    );
+    assert_eq!(
+        MESSAGE_UNVERIFIED,
+        "mouse sequence posted; effect is unverified; re-observe before deciding whether another click is needed; no automatic retry"
+    );
+}
+
+#[test]
+fn test_handlers_click_success_reports_supplied_window_id() {
+    // Arrange
+    let mut arguments = click_arguments();
+    arguments.insert("window_id".to_owned(), json!(7));
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "verified": false,
+            "verification_required": VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT,
+            "effect": "unverifiable",
+            "message": MESSAGE_UNVERIFIED,
+            "used_backend": USED_BACKEND_BACKGROUND_TARGETED,
+            "window_id": 7,
         })
     );
 }
@@ -124,8 +158,10 @@ fn test_handlers_click_dispatch_returns_the_envelope() {
         Some(json!({
             "ok": true,
             "verified": false,
-            "verification_required": "screenshot",
+            "verification_required": VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT,
             "effect": "unverifiable",
+            "message": MESSAGE_UNVERIFIED,
+            "used_backend": USED_BACKEND_BACKGROUND_TARGETED,
         }))
     );
 }
@@ -144,6 +180,15 @@ fn test_handlers_click_explicit_public_channel_delivers_unverifiable() {
     assert_eq!(value["ok"], json!(true));
     assert_eq!(value["effect"], json!("unverifiable"));
     assert_eq!(value["verified"], json!(false));
+    assert_eq!(
+        value["verification_required"],
+        json!(VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT)
+    );
+    assert_eq!(value["message"], json!(MESSAGE_UNVERIFIED));
+    assert_eq!(
+        value["used_backend"],
+        json!(USED_BACKEND_BACKGROUND_TARGETED)
+    );
 }
 
 #[test]
@@ -204,6 +249,7 @@ fn test_handlers_click_deliver_via_boundary_posts_pid_scoped_click() {
     let request = ClickRouteRequest {
         x: Some(10.4),
         y: Some(20.6),
+        window_id: Some(1064),
         ..ClickRouteRequest::default()
     };
     let mut boundary = MockEventBoundary::new();
@@ -224,6 +270,17 @@ fn test_handlers_click_deliver_via_boundary_posts_pid_scoped_click() {
     assert!(delivery.result.ok);
     assert_eq!(delivery.result.verified, Some(false));
     assert_eq!(delivery.result.effect.as_deref(), Some("unverifiable"));
+    assert_eq!(
+        delivery.result.verification_required.as_deref(),
+        Some(VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT)
+    );
+    assert_eq!(delivery.result.message.as_deref(), Some(MESSAGE_UNVERIFIED));
+    assert_eq!(
+        delivery.result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(delivery.result.window_id, Some(1064));
+    assert_eq!(delivery.diagnostic, None);
 }
 
 #[test]
