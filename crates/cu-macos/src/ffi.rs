@@ -15,10 +15,12 @@
 //! module call the platform frameworks and hold one unsafe block per foreign
 //! operation, each with its own `// SAFETY:` justification.
 
-use std::ffi::{CStr, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_void};
 use std::fmt;
 use std::ptr::{self, NonNull};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use block2::{Block, RcBlock};
@@ -43,6 +45,7 @@ use crate::capture::query::{
 };
 use crate::capture::stream::StreamConfiguration;
 use crate::capture::system::FilterSpec;
+use crate::input::post::{EventSpec, PostError};
 
 /// The AXValue type code for a `CGPoint`.
 const AX_VALUE_TYPE_POINT: u32 = 1;
@@ -504,6 +507,22 @@ unsafe extern "C" {
     fn CFRetain(cf: *const c_void) -> *const c_void;
     fn CFRelease(cf: *const c_void);
     fn CFEqual(left: *const c_void, right: *const c_void) -> u8;
+    fn CFMachPortCreateRunLoopSource(
+        allocator: *const c_void,
+        port: *const c_void,
+        order: isize,
+    ) -> *const c_void;
+    fn CFMachPortInvalidate(port: *const c_void);
+    fn CFRunLoopGetCurrent() -> *const c_void;
+    fn CFRunLoopAddSource(run_loop: *const c_void, source: *const c_void, mode: *const c_void);
+    fn CFRunLoopRemoveSource(run_loop: *const c_void, source: *const c_void, mode: *const c_void);
+    fn CFRunLoopRunInMode(
+        mode: *const c_void,
+        seconds: f64,
+        return_after_source_handled: u8,
+    ) -> i32;
+    static kCFRunLoopCommonModes: *const c_void;
+    static kCFRunLoopDefaultMode: *const c_void;
 }
 
 // --- Thin real bindings ---------------------------------------------------
@@ -760,11 +779,24 @@ fn copy_attribute_elements_status(
     if value.is_null() {
         return (AX_SUCCESS, Some(Vec::new()));
     }
-    let elements = decode_cf_array(value, |item| Some(AxElement::from_owned_cf(item)));
+    let elements = owned_cf_type_from_raw(value).map(decode_elements_list);
     (AX_SUCCESS, elements)
 }
 
-/// Copy an AX element-array attribute (for example `AXChildren` or `AXWindows`).
+fn decode_elements_list(cf: CFRetained<CFType>) -> Vec<AxElement> {
+    match cf.downcast::<CFArray>() {
+        Ok(array) => typed_cf_array(&array)
+            .iter()
+            .map(AxElement::from_owned_cf)
+            .collect(),
+        Err(single) => vec![AxElement::from_owned_cf(single)],
+    }
+}
+
+/// Copy an AX element-array attribute or a single element attribute.
+///
+/// `AXChildren` and `AXWindows` return arrays; `AXFocusedUIElement` returns
+/// one element, which is wrapped in a one-element list.
 pub(crate) fn copy_attribute_elements(
     element: &AxElement,
     attribute: &str,
@@ -1746,6 +1778,36 @@ unsafe extern "C" {
     fn CGContextDrawImage(context: *mut c_void, rect: CGRect, image: *const c_void);
     fn CGContextSetInterpolationQuality(context: *mut c_void, quality: i32);
     fn CGContextRelease(context: *mut c_void);
+    fn CGEventCreateKeyboardEvent(
+        source: *const c_void,
+        virtual_key: u16,
+        key_down: u8,
+    ) -> *const c_void;
+    fn CGEventSetFlags(event: *const c_void, flags: u64);
+    fn CGEventCreateMouseEvent(
+        source: *const c_void,
+        mouse_type: u32,
+        mouse_position: CGPoint,
+        mouse_button: u32,
+    ) -> *const c_void;
+    fn CGEventSetIntegerValueField(event: *const c_void, field: u32, value: i64);
+    fn CGEventPostToPid(pid: i32, event: *const c_void);
+    fn CGEventCreate(source: *const c_void) -> *const c_void;
+    fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+    fn CGEventSourceButtonState(state: u32, button: u32) -> u8;
+    fn CGEventSourceCounterForEventType(state: u32, event_type: u32) -> u32;
+    fn CGEventGetIntegerValueField(event: *const c_void, field: u32) -> i64;
+    fn CGEventTapCreate(
+        tap: u32,
+        place: u32,
+        options: u32,
+        events_of_interest: u64,
+        callback: Option<
+            unsafe extern "C" fn(*mut c_void, u32, *const c_void, *mut c_void) -> *const c_void,
+        >,
+        user_info: *mut c_void,
+    ) -> *const c_void;
+    fn CGEventTapEnable(tap: *const c_void, enable: u8);
 }
 
 #[link(name = "ImageIO", kind = "framework")]
@@ -1764,6 +1826,517 @@ unsafe extern "C" {
     );
     fn CGImageDestinationFinalize(destination: *mut c_void) -> u8;
     static kCGImageDestinationLossyCompressionQuality: *const c_void;
+}
+
+// --- Runtime-loaded SkyLight and pid-scoped event posting (RE4 RT35) ------
+
+/// The CoreGraphics left-mouse-down event type.
+const CG_EVENT_LEFT_MOUSE_DOWN: u32 = 1;
+
+/// The CoreGraphics left-mouse-up event type.
+const CG_EVENT_LEFT_MOUSE_UP: u32 = 2;
+
+/// The CoreGraphics right-mouse-down event type.
+const CG_EVENT_RIGHT_MOUSE_DOWN: u32 = 3;
+
+/// The CoreGraphics right-mouse-up event type.
+const CG_EVENT_RIGHT_MOUSE_UP: u32 = 4;
+
+/// The CoreGraphics other-mouse-down event type.
+const CG_EVENT_OTHER_MOUSE_DOWN: u32 = 25;
+
+/// The CoreGraphics other-mouse-up event type.
+const CG_EVENT_OTHER_MOUSE_UP: u32 = 26;
+
+/// The CoreGraphics left mouse button.
+const CG_MOUSE_BUTTON_LEFT: u32 = 0;
+
+/// The CoreGraphics right mouse button.
+const CG_MOUSE_BUTTON_RIGHT: u32 = 1;
+
+/// The CoreGraphics center mouse button.
+const CG_MOUSE_BUTTON_CENTER: u32 = 2;
+
+/// The CoreGraphics mouse click-state field.
+const CG_MOUSE_EVENT_CLICK_STATE: u32 = 1;
+
+/// One framework handle returned by `dlopen`.
+pub(crate) struct DynamicLibrary {
+    handle: NonNull<c_void>,
+}
+
+// SAFETY: A `dlopen` handle returned by libc may be queried with `dlsym` from any thread; `Skylight` guards its single handle as a shared bundle.
+unsafe impl Send for DynamicLibrary {}
+
+// SAFETY: Shared reads call the thread-safe `dlsym` on the immutable handle; the handle is closed only when the last owner drops.
+unsafe impl Sync for DynamicLibrary {}
+
+impl DynamicLibrary {
+    /// Open the framework at `path` with `RTLD_LAZY | RTLD_LOCAL`.
+    pub(crate) fn open(path: &str) -> Option<Self> {
+        let path = CString::new(path).ok()?;
+        // SAFETY: `path` is a live NUL-terminated C string; `dlopen` returns a handle or null.
+        let raw = unsafe { libc::dlopen(path.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
+        NonNull::new(raw).map(|handle| Self { handle })
+    }
+
+    /// Resolve one symbol name to its address.
+    pub(crate) fn symbol(&self, name: &str) -> Option<usize> {
+        let name = symbol_cstring(name)?;
+        // SAFETY: `self.handle` is a live `dlopen` handle and `name` is NUL-terminated; `dlsym` returns an address or null.
+        let raw = unsafe { libc::dlsym(self.handle.as_ptr(), name.as_ptr()) };
+        if raw.is_null() {
+            None
+        } else {
+            Some(raw as usize)
+        }
+    }
+}
+
+impl Drop for DynamicLibrary {
+    fn drop(&mut self) {
+        // SAFETY: `self.handle` is the live handle from one successful `dlopen`; it is closed exactly once here.
+        unsafe { libc::dlclose(self.handle.as_ptr()) };
+    }
+}
+
+/// Encode one C symbol name for `dlsym`.
+fn symbol_cstring(name: &str) -> Option<CString> {
+    CString::new(name).ok()
+}
+
+/// Own one CoreGraphics event handle with one +1 reference.
+pub(crate) struct CgEvent {
+    raw: NonNull<c_void>,
+}
+
+impl CgEvent {
+    /// Wrap a non-null CoreGraphics event pointer.
+    pub(crate) fn from_raw(raw: *const c_void) -> Option<Self> {
+        NonNull::new(raw.cast_mut()).map(|raw| Self { raw })
+    }
+
+    fn as_ptr(&self) -> *const c_void {
+        self.raw.as_ptr()
+    }
+}
+
+impl Drop for CgEvent {
+    fn drop(&mut self) {
+        // SAFETY: `CgEvent` owns one +1 CoreGraphics event CFType reference created by CGEventCreate*; CFRelease balances that reference exactly once.
+        unsafe { CFRelease(self.as_ptr()) };
+    }
+}
+
+fn create_key_event(code: u16, key_down: bool) -> Option<CgEvent> {
+    // SAFETY: CGEventCreateKeyboardEvent accepts a nullable source, a key code and a byte boolean; it returns a +1 CoreGraphics event or null.
+    let raw = unsafe { CGEventCreateKeyboardEvent(ptr::null(), code, u8::from(key_down)) };
+    CgEvent::from_raw(raw)
+}
+
+fn set_event_flags(event: &CgEvent, flags: u64) {
+    // SAFETY: `event` owns a live CoreGraphics event reference; CGEventSetFlags mutates that event only.
+    unsafe { CGEventSetFlags(event.as_ptr(), flags) };
+}
+
+fn click_event_type(button: cu_core::tools::click::Button, mouse_down: bool) -> (u32, u32) {
+    match (button, mouse_down) {
+        (cu_core::tools::click::Button::Left, true) => {
+            (CG_EVENT_LEFT_MOUSE_DOWN, CG_MOUSE_BUTTON_LEFT)
+        }
+        (cu_core::tools::click::Button::Left, false) => {
+            (CG_EVENT_LEFT_MOUSE_UP, CG_MOUSE_BUTTON_LEFT)
+        }
+        (cu_core::tools::click::Button::Right, true) => {
+            (CG_EVENT_RIGHT_MOUSE_DOWN, CG_MOUSE_BUTTON_RIGHT)
+        }
+        (cu_core::tools::click::Button::Right, false) => {
+            (CG_EVENT_RIGHT_MOUSE_UP, CG_MOUSE_BUTTON_RIGHT)
+        }
+        (cu_core::tools::click::Button::Middle, true) => {
+            (CG_EVENT_OTHER_MOUSE_DOWN, CG_MOUSE_BUTTON_CENTER)
+        }
+        (cu_core::tools::click::Button::Middle, false) => {
+            (CG_EVENT_OTHER_MOUSE_UP, CG_MOUSE_BUTTON_CENTER)
+        }
+    }
+}
+
+fn create_click_event(
+    x: f64,
+    y: f64,
+    button: cu_core::tools::click::Button,
+    mouse_down: bool,
+) -> Option<CgEvent> {
+    let position = CGPoint { x, y };
+    let (event_type, mouse_button) = click_event_type(button, mouse_down);
+    // SAFETY: CGEventCreateMouseEvent accepts a nullable source, a mouse event type, a CGPoint by value and a mouse button; it returns a +1 CoreGraphics event or null.
+    let raw = unsafe { CGEventCreateMouseEvent(ptr::null(), event_type, position, mouse_button) };
+    CgEvent::from_raw(raw)
+}
+
+fn set_click_state(event: &CgEvent, state: i64) {
+    // SAFETY: `event` owns a live CoreGraphics event reference; CGEventSetIntegerValueField mutates one field in it.
+    unsafe { CGEventSetIntegerValueField(event.as_ptr(), CG_MOUSE_EVENT_CLICK_STATE, state) };
+}
+
+/// Build one CoreGraphics event from `spec` and set its fields.
+pub(crate) fn create_event(spec: &EventSpec) -> Option<CgEvent> {
+    match spec {
+        EventSpec::Key {
+            code,
+            key_down,
+            flags,
+        } => {
+            let event = create_key_event(*code, *key_down)?;
+            set_event_flags(&event, *flags);
+            Some(event)
+        }
+        EventSpec::Click {
+            x,
+            y,
+            button,
+            click_state,
+            mouse_down,
+        } => {
+            let event = create_click_event(*x, *y, *button, *mouse_down)?;
+            set_click_state(&event, *click_state);
+            Some(event)
+        }
+    }
+}
+
+/// Post one event to `pid` with `CGEventPostToPid(pid, event)` (pid first).
+fn post_event_to_pid_raw(pid: i32, event: &CgEvent) {
+    // SAFETY: `event` owns a live CoreGraphics event reference and pid is a plain process id; CGEventPostToPid takes the pid first and the event second, and posts only to that process.
+    unsafe { CGEventPostToPid(pid, event.as_ptr()) };
+}
+
+/// The injected create and post operations for [`deliver_spec_with`].
+pub(crate) struct SpecPorter<C, P> {
+    /// Build and configure one event from a spec.
+    pub(crate) create: C,
+    /// Post the created event to the target pid.
+    pub(crate) post: P,
+}
+
+/// Deliver one event description to `pid` through injected create and post callbacks.
+pub(crate) fn deliver_spec_with<H, C, P>(
+    pid: i32,
+    spec: &EventSpec,
+    porter: SpecPorter<C, P>,
+) -> Result<(), PostError>
+where
+    C: FnOnce(&EventSpec) -> Option<H>,
+    P: FnOnce(i32, &H),
+{
+    let event = (porter.create)(spec).ok_or(PostError::EventCreationFailed)?;
+    (porter.post)(pid, &event);
+    Ok(())
+}
+
+/// Construct and post one event description to `pid` through CoreGraphics.
+pub(crate) fn deliver_spec(pid: i32, spec: &EventSpec) -> Result<(), PostError> {
+    deliver_spec_with(
+        pid,
+        spec,
+        SpecPorter {
+            create: create_event,
+            post: post_event_to_pid_raw,
+        },
+    )
+}
+
+// --- Context-menu recovery observations and tap (RE4 RT46) ----------------
+
+/// The combined-session event source state for button reads.
+const CG_EVENT_SOURCE_STATE_COMBINED: u32 = 0;
+
+/// The HID-system event source state for click counters.
+const CG_EVENT_SOURCE_STATE_HID: u32 = 1;
+
+/// Read the current cursor location through an injected event creator.
+pub(crate) fn cursor_point_with<C>(create: C) -> Option<(f64, f64)>
+where
+    C: FnOnce() -> Option<CgEvent>,
+{
+    let event = create()?;
+    Some(cursor_location(&event))
+}
+
+fn cursor_location(event: &CgEvent) -> (f64, f64) {
+    // SAFETY: `event` owns a live CoreGraphics event; CGEventGetLocation reads its location without retaining it.
+    let point = unsafe { CGEventGetLocation(event.as_ptr()) };
+    (point.x, point.y)
+}
+
+/// Read the current cursor location.
+pub(crate) fn cursor_point() -> Option<(f64, f64)> {
+    cursor_point_with(|| {
+        // SAFETY: CGEventCreate accepts a null source and returns a +1 CoreGraphics event or null.
+        let raw = unsafe { CGEventCreate(ptr::null()) };
+        CgEvent::from_raw(raw)
+    })
+}
+
+/// Return true when any of the three physical mouse buttons is held.
+pub(crate) fn any_mouse_button_down_with<F>(button_down: F) -> bool
+where
+    F: Fn(u32) -> bool,
+{
+    [0_u32, 1, 2].into_iter().any(button_down)
+}
+
+/// Read whether any of the three physical mouse buttons is held.
+pub(crate) fn any_mouse_button_down() -> bool {
+    any_mouse_button_down_with(|button| {
+        // SAFETY: CGEventSourceButtonState accepts a source-state index and button index and returns a byte boolean; it dereferences no pointer.
+        unsafe { CGEventSourceButtonState(CG_EVENT_SOURCE_STATE_COMBINED, button) != 0 }
+    })
+}
+
+/// Build the three HID click counters through an injected counter reader.
+pub(crate) fn click_counters_with<F>(counter: F) -> [u32; 3]
+where
+    F: Fn(u32) -> u32,
+{
+    [counter(1), counter(3), counter(25)]
+}
+
+/// Read the left, right and other HID mouse-down counters.
+pub(crate) fn click_counters() -> [u32; 3] {
+    click_counters_with(|event_type| {
+        // SAFETY: CGEventSourceCounterForEventType accepts a source-state index and event type and returns a plain counter; it dereferences no pointer.
+        unsafe { CGEventSourceCounterForEventType(CG_EVENT_SOURCE_STATE_HID, event_type) }
+    })
+}
+
+/// Return the owning pid of `window_id`, when the window exists.
+pub(crate) fn window_owner(window_id: u32) -> Option<i32> {
+    let list = CGWindowListCopyWindowInfo(CGWindowListOption::OptionIncludingWindow, window_id)?;
+    let dictionary = typed_cf_array(&list)
+        .iter()
+        .next()?
+        .downcast::<CFDictionary>()
+        .ok()?;
+    let info = raw_cg_window(|key| cg_field(dictionary.as_opaque(), key));
+    info.owner_pid.and_then(|pid| i32::try_from(pid).ok())
+}
+
+type TapSink = Arc<dyn Fn(Option<u32>) + Send + Sync>;
+
+struct TapSync {
+    closed: AtomicBool,
+    guard: Mutex<()>,
+}
+
+impl TapSync {
+    fn new() -> Self {
+        Self {
+            closed: AtomicBool::new(false),
+            guard: Mutex::new(()),
+        }
+    }
+}
+
+struct TapContext {
+    pid: i32,
+    sink: TapSink,
+    sync: Arc<TapSync>,
+}
+
+fn handle_tap_event(context: &TapContext, fields: crate::ctxmenu::TapEvent) {
+    let Ok(_guard) = context.sync.guard.lock() else {
+        return;
+    };
+    if context.sync.closed.load(Ordering::SeqCst) {
+        return;
+    }
+    (context.sink)(crate::ctxmenu::accepted_window(fields, context.pid));
+}
+
+struct TapGuard {
+    context: Box<TapContext>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for TapGuard {
+    fn drop(&mut self) {
+        self.context.sync.closed.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let _guard = self.context.sync.guard.lock();
+    }
+}
+
+struct TapHandles {
+    port: NonNull<c_void>,
+    run_loop: NonNull<c_void>,
+    source: NonNull<c_void>,
+}
+
+fn install_tap_with(
+    create_port: impl FnOnce() -> Option<NonNull<c_void>>,
+    current_run_loop: impl FnOnce() -> Option<NonNull<c_void>>,
+    create_source: impl FnOnce(NonNull<c_void>) -> Option<NonNull<c_void>>,
+    add_source: impl FnOnce(NonNull<c_void>, NonNull<c_void>, NonNull<c_void>),
+    enable: impl FnOnce(NonNull<c_void>),
+    release_port: impl FnOnce(NonNull<c_void>),
+) -> Option<TapHandles> {
+    let port = create_port()?;
+    let Some(run_loop) = current_run_loop() else {
+        release_port(port);
+        return None;
+    };
+    let Some(source) = create_source(port) else {
+        release_port(port);
+        return None;
+    };
+    add_source(run_loop, source, port);
+    enable(port);
+    Some(TapHandles {
+        port,
+        run_loop,
+        source,
+    })
+}
+
+/// Own one live listen-only event tap and its callback context.
+pub(crate) struct SessionTap {
+    #[expect(
+        dead_code,
+        reason = "the guard's Drop joins the tap thread and releases the callback context"
+    )]
+    guard: TapGuard,
+}
+
+// SAFETY: `SessionTap` owns the callback context and the run-loop thread; teardown closes the guard, joins the thread and locks the callback guard before the context drops.
+unsafe impl Send for SessionTap {}
+
+unsafe extern "C" fn session_tap_callback(
+    _proxy: *mut c_void,
+    event_type: u32,
+    event: *const c_void,
+    user_info: *mut c_void,
+) -> *const c_void {
+    // SAFETY: CoreGraphics passes the same non-null user_info pointer supplied to CGEventTapCreate (the live Box<TapContext> owned by SessionTap until the tap thread joins) and a live CGEventRef for the callback duration.
+    let context = unsafe { &*user_info.cast::<TapContext>() };
+    // SAFETY: `event` is the live CGEventRef supplied by CoreGraphics; CGEventGetIntegerValueField reads one integer field without retaining it.
+    let field_40 = unsafe { CGEventGetIntegerValueField(event, crate::ctxmenu::TAP_FIELD_SESSION) };
+    // SAFETY: `event` is the live CGEventRef supplied by CoreGraphics; CGEventGetIntegerValueField reads one integer field without retaining it.
+    let field_49 = unsafe { CGEventGetIntegerValueField(event, crate::ctxmenu::TAP_FIELD_PID) };
+    // SAFETY: `event` is the live CGEventRef supplied by CoreGraphics; CGEventGetIntegerValueField reads one integer field without retaining it.
+    let field_47 = unsafe { CGEventGetIntegerValueField(event, crate::ctxmenu::TAP_FIELD_WINDOW) };
+    let fields = crate::ctxmenu::TapEvent {
+        event_type,
+        field_40,
+        field_49,
+        field_47,
+    };
+    handle_tap_event(context, fields);
+    event
+}
+
+/// Create the annotated-session listen-only tap on a dedicated run-loop thread.
+pub(crate) fn create_session_tap(
+    pid: i32,
+    request: crate::ctxmenu::TapRequest,
+    sink: TapSink,
+) -> Option<SessionTap> {
+    let sync = Arc::new(TapSync::new());
+    let thread_sync = Arc::clone(&sync);
+    let mut context = Box::new(TapContext { pid, sink, sync });
+    let context_addr = ptr::from_mut(&mut *context) as usize;
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<Option<()>>(1);
+    let thread = std::thread::Builder::new()
+        .name("anton-cu-tap".to_owned())
+        .spawn(move || {
+            let context_ptr = context_addr as *mut c_void;
+            let create_port = || {
+                // SAFETY: `context_ptr` points to the live Box<TapContext> that outlives this thread until join; CGEventTapCreate accepts the recovered tap constants, a valid callback and the opaque user info pointer, and returns a +1 CFMachPortRef or null. The callback returns the event unchanged (listen-only) and never posts.
+                let raw = unsafe {
+                    CGEventTapCreate(
+                        request.location,
+                        request.placement,
+                        request.options,
+                        request.events_of_interest,
+                        Some(session_tap_callback),
+                        context_ptr,
+                    )
+                };
+                NonNull::new(raw.cast_mut())
+            };
+            let current_run_loop = || {
+                // SAFETY: CFRunLoopGetCurrent returns the non-null run loop of the calling thread.
+                let raw = unsafe { CFRunLoopGetCurrent() };
+                NonNull::new(raw.cast_mut())
+            };
+            let create_source = |port: NonNull<c_void>| {
+                // SAFETY: `port` is the live CFMachPortRef created above; CFMachPortCreateRunLoopSource returns a +1 CFRunLoopSourceRef or null.
+                let raw = unsafe { CFMachPortCreateRunLoopSource(ptr::null(), port.as_ptr(), 0) };
+                NonNull::new(raw.cast_mut())
+            };
+            let add_source = |run_loop: NonNull<c_void>,
+                              source: NonNull<c_void>,
+                              _port: NonNull<c_void>| {
+                // SAFETY: `run_loop` is the current thread's run loop, `source` is a live CFRunLoopSourceRef and kCFRunLoopCommonModes is the process-lifetime mode string.
+                unsafe {
+                    CFRunLoopAddSource(run_loop.as_ptr(), source.as_ptr(), kCFRunLoopCommonModes);
+                }
+            };
+            let enable = |port: NonNull<c_void>| {
+                // SAFETY: `port` is the live CFMachPortRef created above; CGEventTapEnable enables its callback on the tap thread.
+                unsafe { CGEventTapEnable(port.as_ptr(), 1) };
+            };
+            let release_port = |port: NonNull<c_void>| {
+                // SAFETY: `port` owns one +1 reference from CGEventTapCreate; CFRelease balances it once on failure.
+                unsafe { CFRelease(port.as_ptr()) };
+            };
+            let Some(handles) = install_tap_with(
+                create_port,
+                current_run_loop,
+                create_source,
+                add_source,
+                enable,
+                release_port,
+            ) else {
+                let _ = sender.send(None);
+                return;
+            };
+            let _ = sender.send(Some(()));
+            while !thread_sync.closed.load(Ordering::SeqCst) {
+                // SAFETY: The source is attached to this thread's run loop and enabled; CFRunLoopRunInMode spins the default mode for a short bounded interval and returns, so teardown always unblocks the thread.
+                unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, 0) };
+            }
+            // SAFETY: The run loop exited after teardown stopped it, so this thread no longer receives callbacks; disabling the live port stops callbacks.
+            unsafe { CGEventTapEnable(handles.port.as_ptr(), 0) };
+            // SAFETY: `handles.port` is the live CFMachPortRef owned by this thread; invalidating it tears down the tap.
+            unsafe { CFMachPortInvalidate(handles.port.as_ptr()) };
+            // SAFETY: `handles.run_loop` is this thread's live run loop, `handles.source` its attached source and kCFRunLoopCommonModes the process-lifetime mode string.
+            unsafe {
+                CFRunLoopRemoveSource(
+                    handles.run_loop.as_ptr(),
+                    handles.source.as_ptr(),
+                    kCFRunLoopCommonModes,
+                )
+            };
+            // SAFETY: `handles.source` owns one +1 CFRunLoopSourceRef reference from CFMachPortCreateRunLoopSource; this balances it once.
+            unsafe { CFRelease(handles.source.as_ptr()) };
+            // SAFETY: `handles.port` owns one +1 CFMachPortRef reference from CGEventTapCreate; this balances it once.
+            unsafe { CFRelease(handles.port.as_ptr()) };
+        })
+        .ok()?;
+    if receiver.recv().ok().flatten().is_none() {
+        let _ = thread.join();
+        return None;
+    }
+    Some(SessionTap {
+        guard: TapGuard {
+            context,
+            thread: Some(thread),
+        },
+    })
 }
 
 #[cfg(test)]

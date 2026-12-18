@@ -54,11 +54,13 @@ impl Drop for TempHome {
     }
 }
 
+use mockall::predicate::eq;
+
 use super::{
-    LaunchSeams, MacApps, ProbeSeam, RunningAppView, WorkspaceOps, activate_application_with,
-    app_label_for, frontmost_pid_from, installed_apps_in, is_app_bundle, is_targetable,
-    launch_app_with, list_apps_with, merge_apps, running_app_ids, running_apps_from, running_entry,
-    scan_roots,
+    LaunchDateSource, LaunchSeams, MacApps, MockLaunchDateSource, ProbeSeam, RunningAppView,
+    WorkspaceOps, activate_application_with, app_label_for, frontmost_pid_from, installed_apps_in,
+    is_app_bundle, is_targetable, launch_app_with, list_apps_with, merge_apps, running_app_ids,
+    running_apps_from, running_entry, scan_roots,
 };
 
 fn default_ops() -> WorkspaceOps {
@@ -82,6 +84,7 @@ fn test_mac_apps(ops: WorkspaceOps) -> MacApps {
         ops,
         probes: ProbeSeam::new(|| false, || false),
         observation: Arc::new(MockObservationProvider::new()),
+        launch_date: Arc::new(MockLaunchDateSource::new()),
     }
 }
 
@@ -1369,6 +1372,39 @@ fn test_apps_mac_apps_clock_uses_seam_now() {
     let result = cu_core::clock::Clock::now(&apps);
 
     assert_eq!(result, Duration::from_millis(5));
+}
+
+#[test]
+fn test_apps_mac_apps_launch_date_bits_delegates_to_the_launch_date_source() {
+    // Arrange
+    let mut source = MockLaunchDateSource::new();
+    source
+        .expect_launch_date_bits()
+        .with(eq(42))
+        .times(1)
+        .return_const(Some(0x0123_4567_89ab_cdef));
+    let apps = MacApps {
+        home: PathBuf::from("/Users/ada"),
+        ops: default_ops(),
+        probes: ProbeSeam::new(|| false, || false),
+        observation: Arc::new(MockObservationProvider::new()),
+        launch_date: Arc::new(source),
+    };
+
+    // Act
+    let bits = apps.launch_date_bits(42);
+
+    // Assert
+    assert_eq!(bits, Some(0x0123_4567_89ab_cdef));
+}
+
+#[test]
+fn test_apps_system_launch_date_reports_none_for_missing_pid() {
+    // Arrange / Act
+    let bits = super::SystemLaunchDate.launch_date_bits(i32::MAX);
+
+    // Assert
+    assert_eq!(bits, None);
 }
 
 #[test]

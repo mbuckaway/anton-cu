@@ -3,19 +3,44 @@
 //! Engine-edge tool handlers and the control-panel pseudo-tool dispatch.
 
 pub mod activate_window;
+pub mod click;
+pub mod drag;
+pub mod drag_paths;
 pub mod get_app_state;
 pub mod get_window;
 pub mod get_window_state;
 pub mod launch_app;
 pub mod list_apps;
 pub mod list_windows;
+pub mod paste;
+pub mod press_key;
+pub mod scroll;
+pub mod secondary_action;
+pub mod select_text;
+pub mod set_value;
 pub mod system_state;
+pub mod type_text;
 
-use std::sync::{Arc, Mutex, MutexGuard};
+mod support;
+pub use support::SharedInputState;
+
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use cu_core::clock::Clock;
+use cu_core::input::context_menu::ContextMenuRecovery;
+use cu_core::input::drag::DragHost;
+use cu_core::input::drag_paths::DragPathsHost;
+use cu_core::input::paste::PasteHost;
+use cu_core::input::press_key::PressKeyHost;
+use cu_core::input::scroll::ScrollHost;
+use cu_core::input::secondary_action::SecondaryActionHost;
+use cu_core::input::select_text::SelectTextHost;
+use cu_core::input::set_value::SetValueHost;
+use cu_core::input::type_text::TypeTextHost;
 use cu_core::observation::snapshot::store::ObservedSnapshotStore;
-use cu_core::platform::{Capture, ObservationProvider, Permissions, ProcessAndWindows};
+use cu_core::platform::{
+    Capture, EventBoundary, ObservationProvider, Permissions, ProcessAndWindows,
+};
 use cu_core::tools::activate_window::WindowBindings;
 use cu_core::tools::control_panel;
 use cu_core::tools::registry::{self, ToolTag};
@@ -45,6 +70,66 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn capture(&self) -> Option<&dyn Capture> {
         None
     }
+
+    /// Return the pid-scoped event boundary, when wired.
+    fn event_boundary(&self) -> Option<&dyn EventBoundary> {
+        None
+    }
+
+    /// Return the `type_text` platform host, when wired.
+    fn type_text_host(&self) -> Option<&dyn TypeTextHost> {
+        None
+    }
+
+    /// Return the `press_key` platform host, when wired.
+    fn press_key_host(&self) -> Option<&dyn PressKeyHost> {
+        None
+    }
+
+    /// Return the `scroll` platform host, when wired.
+    fn scroll_host(&self) -> Option<&dyn ScrollHost> {
+        None
+    }
+
+    /// Return the `set_value` platform host, when wired.
+    fn set_value_host(&self) -> Option<&dyn SetValueHost> {
+        None
+    }
+
+    /// Return the `select_text` platform host, when wired.
+    fn select_text_host(&self) -> Option<&dyn SelectTextHost> {
+        None
+    }
+
+    /// Return the `perform_secondary_action` platform host, when wired.
+    fn secondary_action_host(&self) -> Option<&dyn SecondaryActionHost> {
+        None
+    }
+
+    /// Return the `paste` platform host, when wired.
+    fn paste_host(&self) -> Option<&dyn PasteHost> {
+        None
+    }
+
+    /// Return the `drag` platform host, when wired.
+    fn drag_host(&self) -> Option<&dyn DragHost> {
+        None
+    }
+
+    /// Return the `drag_paths` platform host, when wired.
+    fn drag_paths_host(&self) -> Option<&dyn DragPathsHost> {
+        None
+    }
+
+    /// Return the context-menu recovery seam, when wired.
+    fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
+        None
+    }
+
+    /// Return the app launch date bits for `pid`, when measurable.
+    fn launch_date_bits(&self, _pid: i32) -> Option<u64> {
+        None
+    }
 }
 
 impl HandlerPlatform for cu_macos::apps::MacApps {
@@ -62,6 +147,67 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
 
     fn capture(&self) -> Option<&dyn Capture> {
         Some(self)
+    }
+
+    fn event_boundary(&self) -> Option<&dyn EventBoundary> {
+        static MAC_INPUT: cu_macos::input::MacInput = cu_macos::input::MacInput::new();
+        Some(&MAC_INPUT)
+    }
+
+    fn type_text_host(&self) -> Option<&dyn TypeTextHost> {
+        static HOST: OnceLock<cu_macos::input::type_text::MacTypeTextHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::type_text::MacTypeTextHost::system))
+    }
+
+    fn press_key_host(&self) -> Option<&dyn PressKeyHost> {
+        static HOST: OnceLock<cu_macos::input::key_batch::MacPressKeyHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::key_batch::MacPressKeyHost::system))
+    }
+
+    fn scroll_host(&self) -> Option<&dyn ScrollHost> {
+        static HOST: OnceLock<cu_macos::input::scroll::MacScrollHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::scroll::MacScrollHost::system))
+    }
+
+    fn set_value_host(&self) -> Option<&dyn SetValueHost> {
+        static HOST: OnceLock<cu_macos::input::set_value::MacSetValueHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::set_value::MacSetValueHost::system))
+    }
+
+    fn select_text_host(&self) -> Option<&dyn SelectTextHost> {
+        static HOST: OnceLock<cu_macos::input::select_text::MacSelectTextHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::select_text::MacSelectTextHost::system))
+    }
+
+    fn secondary_action_host(&self) -> Option<&dyn SecondaryActionHost> {
+        static HOST: OnceLock<cu_macos::input::secondary_action::MacSecondaryActionHost> =
+            OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::secondary_action::MacSecondaryActionHost::system))
+    }
+
+    fn paste_host(&self) -> Option<&dyn PasteHost> {
+        static HOST: OnceLock<cu_macos::input::paste_deliver::MacPasteHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::paste_deliver::MacPasteHost::system))
+    }
+
+    fn drag_host(&self) -> Option<&dyn DragHost> {
+        static HOST: OnceLock<cu_macos::input::drag_deliver::MacDragHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::drag_deliver::MacDragHost::system))
+    }
+
+    fn drag_paths_host(&self) -> Option<&dyn DragPathsHost> {
+        static HOST: OnceLock<cu_macos::input::drag_paths_deliver::MacDragPathsHost> =
+            OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::drag_paths_deliver::MacDragPathsHost::system))
+    }
+
+    fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
+        static RECOVERY: OnceLock<cu_macos::ctxmenu::MacContextMenuRecovery> = OnceLock::new();
+        Some(RECOVERY.get_or_init(cu_macos::ctxmenu::system_recovery))
+    }
+
+    fn launch_date_bits(&self, pid: i32) -> Option<u64> {
+        cu_macos::apps::MacApps::launch_date_bits(self, pid)
     }
 }
 
@@ -84,6 +230,54 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
 
     fn capture(&self) -> Option<&dyn Capture> {
         Some(self)
+    }
+
+    fn event_boundary(&self) -> Option<&dyn EventBoundary> {
+        Some(self)
+    }
+
+    fn type_text_host(&self) -> Option<&dyn TypeTextHost> {
+        Some(self)
+    }
+
+    fn press_key_host(&self) -> Option<&dyn PressKeyHost> {
+        Some(self)
+    }
+
+    fn scroll_host(&self) -> Option<&dyn ScrollHost> {
+        Some(self)
+    }
+
+    fn set_value_host(&self) -> Option<&dyn SetValueHost> {
+        Some(self)
+    }
+
+    fn select_text_host(&self) -> Option<&dyn SelectTextHost> {
+        Some(self)
+    }
+
+    fn secondary_action_host(&self) -> Option<&dyn SecondaryActionHost> {
+        Some(self)
+    }
+
+    fn paste_host(&self) -> Option<&dyn PasteHost> {
+        Some(self)
+    }
+
+    fn drag_host(&self) -> Option<&dyn DragHost> {
+        Some(self)
+    }
+
+    fn drag_paths_host(&self) -> Option<&dyn DragPathsHost> {
+        Some(self)
+    }
+
+    fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
+        Some(self)
+    }
+
+    fn launch_date_bits(&self, _pid: i32) -> Option<u64> {
+        Some(0)
     }
 }
 
@@ -144,6 +338,8 @@ pub struct EngineState {
     pub system_state: SharedSystemStateRegistry,
     /// The shared memory-only preview frame store (RE3 RT34).
     pub preview: cu_service::admin::PreviewStore,
+    /// The shared pending-write table and burst cache across connections.
+    pub input: SharedInputState,
     /// Whether the connection peer passed the admin app-identity gate seam.
     pub admin_peer: bool,
 }
@@ -157,16 +353,28 @@ impl EngineState {
     }
 
     /// Create per-connection state that shares both `system_state` and `preview`.
+    #[cfg(test)]
     #[must_use]
     pub fn with_shared(
         system_state: SharedSystemStateRegistry,
         preview: cu_service::admin::PreviewStore,
+    ) -> Self {
+        Self::with_shared_input(system_state, preview, SharedInputState::new())
+    }
+
+    /// Create per-connection state that shares the input runtime too.
+    #[must_use]
+    pub fn with_shared_input(
+        system_state: SharedSystemStateRegistry,
+        preview: cu_service::admin::PreviewStore,
+        input: SharedInputState,
     ) -> Self {
         Self {
             snapshots: ObservedSnapshotStore::default(),
             bindings: WindowBindings::default(),
             system_state,
             preview,
+            input,
             admin_peer: false,
         }
     }
@@ -248,6 +456,17 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             arguments,
             &mut state.bindings,
         )),
+        ToolTag::Click => Some(click::handle(platform, arguments, state)),
+        ToolTag::TypeText => Some(type_text::handle(platform, arguments, state)),
+        ToolTag::PressKey => Some(press_key::handle(platform, arguments, state)),
+        ToolTag::Scroll => Some(scroll::handle(platform, arguments, state)),
+        ToolTag::SetValue => Some(set_value::handle(platform, arguments, state)),
+        ToolTag::PerformSecondaryAction => {
+            Some(secondary_action::handle(platform, arguments, state))
+        }
+        ToolTag::SelectText => Some(select_text::handle(platform, arguments, state)),
+        ToolTag::Paste => Some(paste::handle(platform, arguments, state)),
+        ToolTag::Drag => Some(drag::handle(platform, arguments, state)),
         ToolTag::SubscribeSystemState => Some(system_state::handle(
             platform,
             arguments,
@@ -262,17 +481,8 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        ToolTag::Click
-        | ToolTag::TypeText
-        | ToolTag::PressKey
-        | ToolTag::Scroll
-        | ToolTag::SetValue
-        | ToolTag::PerformSecondaryAction
-        | ToolTag::SelectText
-        | ToolTag::Drag
-        | ToolTag::Paste
-        | ToolTag::DragPaths
-        | ToolTag::DebugTap => None,
+        ToolTag::DragPaths => Some(drag_paths::handle(platform, arguments, state)),
+        ToolTag::DebugTap => None,
     }
 }
 

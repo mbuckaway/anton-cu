@@ -175,3 +175,234 @@ fn test_test_platform_observation_runtime_is_deterministic() {
     );
     assert_eq!(readback, Ok(()));
 }
+
+#[test]
+fn test_test_platform_event_boundary_is_pid_scoped_and_refuses_global_post() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let event = InputEvent::click(1, 2);
+
+    // Act
+    let scoped = crate::platform::EventBoundary::post_to_pid(&platform, 42, &event);
+    let global = crate::platform::EventBoundary::post_global(&platform, &event);
+
+    // Assert
+    assert_eq!(scoped, Ok(()));
+    assert_eq!(global, Err(crate::platform::PlatformError::Denied));
+}
+
+#[test]
+fn test_test_platform_type_text_host_is_deterministic() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let target = crate::input::type_text::TypeTextTarget {
+        index: 1,
+        window_id: Some(7),
+    };
+    let request = crate::input::type_text::TypeTextRequest {
+        pid: 42,
+        text: "hello".to_owned(),
+        index: Some(1),
+        window_id: Some(7),
+        submit: false,
+        clear: false,
+        activate: false,
+        x: None,
+        y: None,
+    };
+    let input = crate::input::type_text::WriteInput {
+        request,
+        pre_read: crate::input::type_text::FieldSnapshot::default(),
+        content_already_present: false,
+    };
+    let redelivery = crate::input::type_text::AxRedeliveryRequest {
+        index: 1,
+        window_id: Some(7),
+        expected: "hello".to_owned(),
+    };
+    let host: &dyn crate::input::type_text::TypeTextHost = &platform;
+
+    // Act
+    let snapshot = host.read_field(42, &target);
+    let write = host.write_text(42, &input);
+    let redelivery_outcome = host.ax_redeliver(42, &redelivery);
+    host.sleep(Duration::ZERO);
+
+    // Assert
+    assert_eq!(host.frontmost_pid(), Some(42));
+    assert_eq!(snapshot.role.as_deref(), Some("AXTextArea"));
+    assert_eq!(snapshot.value.as_deref(), Some("hello"));
+    assert_eq!(
+        write,
+        Ok(crate::input::type_text::WriteOutcome {
+            used_backend: crate::input::type_text::UsedBackend::AxInsert,
+        })
+    );
+    assert_eq!(
+        redelivery_outcome,
+        crate::input::type_text::AxRedelivery::Written
+    );
+    assert!(!host.renderer_editing_family(42));
+    assert_eq!(
+        host.submit(42),
+        crate::input::type_text::SubmitOutcome::Delivered
+    );
+}
+
+#[test]
+fn test_test_platform_press_key_host_is_deterministic() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let target = crate::input::press_key::TextTarget(7);
+    let dispatch = crate::input::press_key::KeyDispatch {
+        token: "space".to_owned(),
+        spec: crate::input::press_key::KeySpec::parse("space"),
+        background: true,
+        panel_baseline: None,
+        dispatch_at: None,
+    };
+    let host: &dyn crate::input::press_key::PressKeyHost = &platform;
+
+    // Act
+    let baseline = host.capture_open_panel_baseline(42);
+    let focused = host.focused_text_target(42);
+    let select = host.verified_select_all(42, &target);
+    let deliver = host.deliver_key(42, &dispatch);
+    let raise = host.raise_app(42);
+
+    // Assert
+    assert_eq!(
+        baseline,
+        crate::input::press_key::OpenPanelBaseline::default()
+    );
+    assert_eq!(host.menu_command(42, "cmd+c"), None);
+    assert_eq!(focused, None);
+    assert_eq!(
+        select,
+        crate::input::press_key::SelectAllOutcome::NotVerified
+    );
+    assert_eq!(deliver, Ok(()));
+    assert_eq!(raise, Ok(()));
+}
+
+#[test]
+fn test_test_platform_scroll_host_is_deterministic() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let host: &dyn crate::input::scroll::ScrollHost = &platform;
+    let window = crate::input::scroll::WindowInfo {
+        window_id: 7,
+        pid: 42,
+    };
+    let point = crate::input::scroll::Point { x: 1.0, y: 2.0 };
+
+    // Act
+    let resolved = host.resolve_window(42);
+    let fraction = host.window_visible_fraction(7);
+    let park = host.park_window(42, 7, &window);
+    host.debug_log("scroll park dbg: parked win=7");
+    let cached = host.cached_element(42, 5);
+    let coordinate = host.resolve_screenshot_coordinate(42, 1.0, 2.0, Some(7));
+    let hit = host.text_element_at_point(42, point);
+    host.focus_element(crate::input::scroll::ElementHandle(1));
+    let lease = host.acquire_window_focus_without_raise(42, 7);
+    host.sleep(Duration::from_millis(800));
+    host.release_focus_lease(crate::input::scroll::FocusLease(1));
+    host.unpark_window(crate::input::scroll::ParkHandle(1), 42);
+    let missing_target = host.scroll_worker(42, "{}");
+    let invalid_body = host.scroll_worker(42, "not json");
+    let indexed = host.scroll_worker(42, "{\"index\":5}");
+
+    // Assert
+    assert_eq!(resolved, Some(window));
+    assert_eq!(fraction, Some(1.0));
+    assert_eq!(park, None);
+    assert_eq!(cached, None);
+    assert_eq!(coordinate, Some(point));
+    assert_eq!(hit, None);
+    assert_eq!(lease, None);
+    assert_eq!(
+        missing_target,
+        Ok(crate::input::scroll::worker_error(
+            crate::input::scroll::ERROR_NEEDS_TARGET
+        ))
+    );
+    assert_eq!(
+        invalid_body,
+        Err(crate::platform::PlatformError::Unavailable)
+    );
+    assert_eq!(indexed, Ok(crate::input::verify::unverifiable()));
+}
+
+#[test]
+fn test_test_platform_set_value_host_is_deterministic() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let platform = TestPlatform::new();
+    let host: &dyn crate::input::set_value::SetValueHost = &platform;
+    let element = crate::input::set_value::ElementHandle(1);
+    let focus = crate::input::set_value::FocusClickRequest {
+        pid: 42,
+        input_pid: 42,
+        window_id: Some(7),
+        element,
+        role: Some("AXTextField".to_owned()),
+        is_electron_input: false,
+    };
+    let args = crate::tools::type_text::Args {
+        activate: None,
+        app: None,
+        clear: None,
+        index: Some(1),
+        pid: Some(42),
+        screenshot_id: None,
+        snapshot_id: None,
+        submit: Some(false),
+        text: "hello".to_owned(),
+        window_id: Some(7),
+        x: None,
+        y: None,
+    };
+    let payload = serde_json::to_string(&args)?;
+    let mut expected = crate::input::verify::unverifiable();
+    expected.verified = Some(true);
+    expected.message = Some("hello".to_owned());
+
+    // Act
+    let encoded = host.encode_type_text_args(&args);
+    let dispatched = host.dispatch_type_text(42, &payload);
+    let invalid = host.dispatch_type_text(42, "{}");
+    host.record_action(42, 1, 8);
+    host.focus_click_for_set_value(&focus);
+    host.sleep(Duration::from_millis(100));
+
+    // Assert
+    assert_eq!(host.cached_element(42, 1), None);
+    assert_eq!(host.resolve_element(42, 1), Some(element));
+    assert_eq!(
+        host.is_independent_native_sheet_text_field(element),
+        Some(false)
+    );
+    assert_eq!(
+        host.element_role(42, element).as_deref(),
+        Some("AXTextField")
+    );
+    assert_eq!(
+        host.classify_app(42),
+        crate::platform::AppClassification::default()
+    );
+    assert_eq!(host.pending_editor_write_guard(42, Some(7), 11), None);
+    assert_eq!(host.ax_set_value(42, element, "hello"), Ok(()));
+    assert_eq!(host.ax_string_value(42, element).as_deref(), Some("hello"));
+    assert_eq!(host.resolve_window_visible_fraction(42), Some(1.0));
+    assert!(!host.renderer_editing_family(42));
+    assert_eq!(encoded.as_deref(), Some(payload.as_str()));
+    assert_eq!(dispatched, expected);
+    assert_eq!(invalid, crate::error::ToolFailure::BadArgs.into_result());
+    assert_eq!(host.electron_clear(42, element), Ok(()));
+    assert_eq!(host.electron_type(42, element, "hello"), Ok(()));
+    assert_eq!(
+        host.axwrite_first_env("ANTON_CU_SET_VALUE_AXWRITE_FIRST"),
+        None
+    );
+    Ok(())
+}

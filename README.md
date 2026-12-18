@@ -67,8 +67,16 @@ fixed, `shot11`/D-19). Golden-host real-SCK conformance executed 2026-12-17 and 
 signed temp bundle `ca.buckaway.anton-cu.harness` (display 2048x857, subregion 320x200, window
 989x646; all `status: ok`; evidence in [`docs/spikes/05-screencapturekit.md`](docs/spikes/05-screencapturekit.md)).
 Auth-dialog masking remains proven by the TCC-free `shot06` seam/fixture test (no live auth
-dialog used); the `tcc-integration` GitHub job is planned/not present (O-13). See
-[`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md).
+dialog used); the `tcc-integration` GitHub job is planned/not present (O-13). **RE4 — Input plane
+is IN PROGRESS — implementation complete on `topic/re4-input-plane`; PR pending merge (not DONE)**:
+all 15 tasks (`RT35`–`RT47` + `RT35A` + `RT47A`) landed with 1871 tests passed, 0 skipped in the
+default nextest profile, coverage 92.78% lines (12876/13878) / 90.88% branches (1685/1854), 37 fixtures
+verified, 17 present `in::` + 3 `res::` gate tests, 3 epic fixtures authored, and `U-15`/`U-36`/
+`U-50` closed. Honest limitation: 6 runtime-fixture-gated selectors (`in04`, `in07`, `in10`,
+`in14`, `in16`, `in19`) are absent and their rows stay `unverified` with `BLOCKING:`
+(`U-29`/`U-30`/`U-31`/`U-32`/`U-33`/`U-35` — the runtime golden-host fixtures require a live TCC
+grant / Computer-app access; not captured; no fixture invented). See [`STATUS.md`](STATUS.md) and
+[`TODO.md`](TODO.md).
 
 ## Documents
 

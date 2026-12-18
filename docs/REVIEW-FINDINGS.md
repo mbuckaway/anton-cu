@@ -483,3 +483,80 @@ golden-host pass was claimed at that snapshot. The executed/green record is belo
 **Closing note (2026-12-17):** PR #18 squash-merged to `main` as `1be4b58` (all 8 CI checks green
 including `Gate success`); branch `topic/re3-screenshots` deleted locally and on the remote; RE3 is
 DONE.
+
+## Round — 2026-12-17 RE4 input plane implementation (RT35–RT47 + RT35A + RT47A, `topic/re4-input-plane`)
+
+RE4 implementation is complete on `topic/re4-input-plane`; the PR is pending and **not** merged (not
+DONE). All 15 tasks landed: the pid-scoped input substrate (`CGEventPostToPid` only, SkyLight
+`dlopen`/`dlsym` bundle, optional signed keyboard), shared preflight (`bad args` collapse, AX gate,
+`PermissionRecovery`, `prepareExplicitActionWindow`), pending-editor-write ladder, `ToolFailure`,
+the ten input tools (`click`, `type_text`, `press_key`, `scroll`, `set_value`, `select_text`,
+`perform_secondary_action`, `paste`, `drag`, `drag_paths`) and their service handlers, context-menu
+recovery, burst context, `OkResult` (RT35A), and the minimal `activate_window::Result.effect` slot
+(RT47A).
+
+- **Docs/parity:** `docs/PARITY.md` §4 `res01` flipped to `match` (`U-15` closed; fixture
+  `result/okresult-fieldset.json`, gate test `res::res01_okresult_field_set`), `res02` target
+  corrected to `cu-core/src/result.rs::OkResult` with its landed test, `res06` records its landed
+  regression test; §7 `in04`/`in07`/`in10`/`in14`/`in16`/`in19` remain `unverified` with honest
+  `BLOCKING:` entries, the `in19` path cells are corrected, §4 totals read 4 match/1 fixed/3
+  unverified, §7 17 match/1 fixed/6 unverified, and the Gate summary 126 match/25 fixed/26
+  unverified over 177 rows; `U-36` and `U-50` were closed statically by RT47. `docs/PROJECTPLAN.md`
+  adds `RT35A`/`RT47A` (RE4 count 13 → 15), `scripts/check-docs.sh` `ALLOWED_IDS` gains them,
+  `docs/CI-AND-RELEASE.md` records the fixed `tcc-integration` selector
+  `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent rows; `in18` excluded) with no
+  `ci.yml` edit or job (O-13), and the RE4 sheet/prompt corrections are applied.
+- **Verification (measured 2026-12-17 on the branch, HEAD after the review fix batch B):**
+  `cargo nextest run --locked` → **1871 passed, 0 skipped** in the default nextest profile; 17
+  present `in::` rows in the epic's selector (23 owned, 6 fixture-gated absent); 3 `res::` tests
+  present (`res01`, `res02`, `res06`); `bash scripts/fixtures-verify.sh` → OK (37 fixtures);
+  coverage from `target/coverage-summary.json` **92.78% lines (12876/13878) / 90.88% branches
+  (1685/1854)**; `bash scripts/check-docs.sh` → 0; `node scripts/gen-ui-registry.mjs --check` → 0.
+- **Honest limitation — 6 un-captured runtime fixtures:** `U-29` (`in04`), `U-30` (`in07`), `U-31`
+  (`in10`), `U-32` (`in14`), `U-33` (`in16`) and `U-35` (`in19`) were not captured because this host
+  has no live TCC grant and KimiCU's Computer-app access is off; the 6 selectors are absent and
+  their parity rows stay `unverified` with `BLOCKING: U-nn — runtime golden-host fixture requires a
+  live TCC grant / Computer-app access; not captured; no fixture invented`. `U-36` (`in23`) and
+  `U-50` (`in22`) were captured statically and closed. Epic-authored fixtures = 3
+  (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`); the
+  manifest now holds 37 fixtures. No Rust code or tests were changed by this docs/CI bookkeeping
+  task.
+
+## Round — 2026-12-17 RE4 input plane review and fix batch B (HEAD `2270043`, `topic/re4-input-plane`)
+
+RE4 was reviewed with a three-specialist review swarm (code standards/ownership, security/safety,
+test/parity), followed by fix batch B on the branch. Fixed findings:
+
+- shared preflight and pending-writes wiring across the input tools;
+- handler clock via `platform.clock()` instead of reading the wall clock directly;
+- permissive seam defaults replaced with typed-ish refusals and `unmeasured` outcomes;
+- click channel validation plus full argument forwarding and paired down/up events;
+- context-menu maintain/stop wiring, and tap run-loop source/enable/invalidate/synchronized
+  teardown;
+- persistent burst cache;
+- `drag_paths` `Result` moved into the `input` module;
+- static-scan gate test (no `CGEventPost(`, no IOHID, no cursor warp);
+- encode-failure typed errors and `type_text` delivery error mapping;
+- `Debug` derives and the poisoned-lock pattern;
+- environment reads through the shared `config::env_value` helper with clippy
+  `disallowed-methods`;
+- `MacApps::launch_date_bits`;
+- dead helper removal;
+- mockall boundaries for the platform seams.
+
+Honest open/follow-up findings (recorded, not hidden):
+
+- **P2 — `in13` refusal fixture:** the six paste refusal strings are verified from source
+  notes/tests and statically present in the pinned binary, but they are not yet backed by a
+  committed fixture (the source only in gitignored `docs/re/` notes; static fixture
+  `input/paste-refusals.json` or U-32 capture still pending). No unconsumed fixture was invented.
+- **Documented deviation:** `EventBoundary` vs the planned `Input` trait widening — the landed seam
+  is `EventBoundary` (pid-scoped post + Skylight channel + global-post refusal) in
+  `cu-core/src/platform.rs`, while the planned `Input` trait remains the basic post seam; recorded
+  as a deviation rather than silently widening `Input`.
+- **Documented exclusion:** mac closure-seam `mockall` exclusions (the macOS closure seams are not
+  mockall-auto-mocked) are documented in the crate.
+- **Gate record on HEAD after fix batch B:** local fmt, clippy, doc, nextest (1871 passed, 0
+  skipped), coverage (92.78%/90.88%), MSRV, hack, fmt, `check-docs`, `gen-ui-registry --check`,
+  `fixtures-verify` and Swift build+test all pass. SwiftFormat and SwiftLint are not installed
+  locally; CI runs them.

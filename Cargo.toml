@@ -45,3 +45,6 @@ objc2-core-graphics = { version = "=0.3.2", default-features = false, features =
 uuid = "=1.24.0"
 # Test-only isolated directories.
 tempfile = "=3.27.0"
+# RE4 RT35: runtime dlopen/dlsym of SkyLight and the pid_t C ABI type. Already
+# locked transitively (Cargo.lock libc 0.2.191); no new version.
+libc = "=0.2.191"

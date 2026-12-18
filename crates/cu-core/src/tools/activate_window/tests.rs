@@ -98,6 +98,7 @@ fn test_activate_window_zero_window_id_returns_stale_without_platform_calls() {
             ok: false,
             message: None,
             used_backend: None,
+            effect: None,
             foreground_changed: None,
             error: Some(
                 "window_id 0 is no longer available for this app — call list_windows again"
@@ -215,6 +216,7 @@ fn test_activate_window_permission_denied_returns_recovery_record() {
             ok: false,
             message: None,
             used_backend: None,
+            effect: None,
             foreground_changed: None,
             error: Some("permission denied".to_owned()),
             error_code: None,
@@ -271,6 +273,7 @@ fn test_activate_window_window_mode_activates_binds_and_reports_foreground_chang
             ok: true,
             message: None,
             used_backend: None,
+            effect: None,
             foreground_changed: Some(true),
             error: None,
             error_code: None,
@@ -455,6 +458,7 @@ fn test_activate_window_result_into_value_matches_wire_shape() {
         ok: true,
         message: None,
         used_backend: None,
+        effect: None,
         foreground_changed: Some(true),
         error: None,
         error_code: None,
@@ -465,6 +469,7 @@ fn test_activate_window_result_into_value_matches_wire_shape() {
         ok: false,
         message: None,
         used_backend: None,
+        effect: None,
         foreground_changed: None,
         error: Some("permission denied".to_owned()),
         error_code: None,
@@ -617,6 +622,7 @@ fn test_activate_window_result_into_value_includes_every_optional_field() {
         ok: true,
         message: Some("activated".to_owned()),
         used_backend: Some("ax".to_owned()),
+        effect: Some("content_mismatch".to_owned()),
         foreground_changed: Some(true),
         error: Some("warn".to_owned()),
         error_code: Some("code".to_owned()),
@@ -626,6 +632,7 @@ fn test_activate_window_result_into_value_includes_every_optional_field() {
 
     let value = result.into_value();
 
+    assert_eq!(value["effect"], serde_json::json!("content_mismatch"));
     assert_eq!(value["foreground_changed"], serde_json::json!(true));
     assert_eq!(value["error_code"], serde_json::json!("code"));
     assert_eq!(value["window_id"], serde_json::json!(7));
@@ -637,4 +644,65 @@ fn test_activate_window_result_into_value_includes_every_optional_field() {
             "retry_after": "1",
         })
     );
+}
+
+#[test]
+fn test_activate_window_result_serde_omits_absent_effect() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let result = ActivateResult {
+        ok: true,
+        message: None,
+        used_backend: None,
+        effect: None,
+        foreground_changed: Some(true),
+        error: None,
+        error_code: None,
+        window_id: None,
+        recovery: None,
+    };
+
+    // Act
+    let value = serde_json::to_value(&result)?;
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "foreground_changed": true,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_activate_window_result_serde_emits_present_effect() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let result = ActivateResult {
+        ok: true,
+        message: None,
+        used_backend: None,
+        effect: Some("content_mismatch".to_owned()),
+        foreground_changed: Some(true),
+        error: None,
+        error_code: None,
+        window_id: None,
+        recovery: None,
+    };
+
+    // Act
+    let value = serde_json::to_value(&result)?;
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "effect": "content_mismatch",
+            "foreground_changed": true,
+        })
+    );
+    Ok(())
 }

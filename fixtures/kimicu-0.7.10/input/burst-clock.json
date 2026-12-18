@@ -1,0 +1,70 @@
+{
+  "kind": "static",
+  "captured": "2026-12-17",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398) static re-disassembly of ServiceIPC.BurstContextPolicy.decide and ServiceIPC.ToolRouter burst clock callers; local binary inspection only, no app execution",
+  "observed": {
+    "clock_source": "CFAbsoluteTimeGetCurrent",
+    "clock_kind": "wall-clock",
+    "clock_epoch": "seconds since 2001-01-01",
+    "decide_reads_clock": false,
+    "decide_now_argument": "Double passed by the caller (Swift arm64 d0); decide is a pure function over that value",
+    "elapsed_check": "now - refreshedAt >= ttlMilliseconds / 1000.0 (fsub, fdiv by 1000.0, fcmp, b.pl; unordered compare also expires; boundary is >=)",
+    "callers": [
+      {
+        "function": "ToolRouter.burstValidate",
+        "address": "0x100359bec",
+        "calls": [
+          "_CFAbsoluteTimeGetCurrent@0x100359c24 (pre-ttl now)",
+          "_CFAbsoluteTimeGetCurrent@0x100359ebc (now passed to decide at 0x100359f00)",
+          "_CFAbsoluteTimeGetCurrent@0x100359ffc (reuse refresh stored to refreshedAt at 0x10035a000)"
+        ]
+      },
+      {
+        "function": "ToolRouter.burstRecord",
+        "address": "0x10035a550",
+        "calls": [
+          "_CFAbsoluteTimeGetCurrent@0x10035a598",
+          "_CFAbsoluteTimeGetCurrent@0x10035a6f0 (stored to refreshedAt at 0x10035a6f4)"
+        ]
+      },
+      {
+        "function": "ToolRouter.burstExpireIfStale",
+        "address": "0x10035aafc",
+        "calls": [
+          "_CFAbsoluteTimeGetCurrent@0x10035abcc (compared against refreshedAt with ttlMilliseconds / 1000.0 at 0x10035abd0-0x10035abf0)"
+        ]
+      }
+    ],
+    "scheduler": {
+      "function": "ToolRouter.scheduleBurstExpiryLocked",
+      "address": "0x10035a1d0",
+      "uses": "DispatchTime.now() at 0x10035a4a0 plus ttlMilliseconds + 100 ms for asyncAfter scheduling only",
+      "expiry_compare_uses": "CFAbsoluteTimeGetCurrent"
+    },
+    "monotonic_uptime_in_ttl_math": false,
+    "clock_consistency": "decision, expiry and record paths all use CFAbsoluteTimeGetCurrent (wall clock); decide itself never reads a clock",
+    "unrecovered": null,
+    "target_note": "target decision is a pure function over the injected cu_core::clock monotonic Duration; the wall-clock vs monotonic divergence is recorded under U-50"
+  },
+  "evidence": {
+    "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+    "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+    "oracle_repo_commit": "f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca",
+    "invocations": [
+      "shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+      "nm -U /Applications/KimiCU.app/Contents/MacOS/kimi-cu | grep CFAbsoluteTimeGetCurrent",
+      "nm -n /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+      "objdump --macho -d --arch=arm64 --no-show-raw-insn /Applications/KimiCU.app/Contents/MacOS/kimi-cu"
+    ],
+    "addresses": {
+      "decide_exported_thunk": "0x100263928",
+      "decide_local_body": "0x100264444",
+      "burst_validate": "0x100359bec",
+      "burst_record": "0x10035a550",
+      "burst_expire_if_stale": "0x10035aafc",
+      "schedule_burst_expiry_locked": "0x10035a1d0"
+    },
+    "assertion": "nm shows _CFAbsoluteTimeGetCurrent imported and no mach_absolute_time/clock_gettime/gettimeofday use in these functions; decide takes now in d0 with no clock read; burstValidate (0x100359c24, 0x100359ebc, 0x100359ffc), burstRecord (0x10035a598, 0x10035a6f0) and burstExpireIfStale (0x10035abcc) all call _CFAbsoluteTimeGetCurrent; scheduleBurstExpiryLocked calls DispatchTime.now() only to schedule asyncAfter"
+  },
+  "asserts": "decide is pure and takes now from its caller; burstValidate, burstRecord and burstExpireIfStale all use CFAbsoluteTimeGetCurrent (wall clock); scheduleBurstExpiryLocked uses DispatchTime.now() only for timer scheduling"
+}

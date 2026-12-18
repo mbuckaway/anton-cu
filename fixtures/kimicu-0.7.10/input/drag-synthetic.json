@@ -1,0 +1,120 @@
+{
+  "kind": "runtime",
+  "captured": "2026-12-18",
+  "source": "KimiCU 0.7.10 runtime UDS probe over ~/Library/Application Support/KimiCU/runtime.sock; synthetic AppKit observer; pinned binary sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+  "scenario": "drag-synthetic",
+  "observed": {
+    "request": {
+      "method": "drag",
+      "arguments": {
+        "pid": 18164,
+        "window_id": 1064,
+        "from_x": 420,
+        "from_y": 312,
+        "to_x": 540,
+        "to_y": 392,
+        "hold_ms": 40,
+        "steps": 4,
+        "step_ms": 10,
+        "screenshot_id": "7c9df5c8-1b4f-4497-89c9-d16425261f5b"
+      }
+    },
+    "response": {
+      "ok": true,
+      "error_code": null,
+      "error": null,
+      "reply_keys": [
+        "attachments",
+        "id",
+        "ok",
+        "request_id",
+        "session_id",
+        "value"
+      ],
+      "value_keys": [
+        "ax_ms",
+        "capture_ms",
+        "message",
+        "ok",
+        "permission_ms",
+        "queue_ms",
+        "stage",
+        "used_backend",
+        "verification_required",
+        "verified"
+      ],
+      "value": {
+        "ok": true,
+        "verified": false,
+        "verification_required": "screenshot",
+        "message": "drag events delivered; target movement is not verified — call get_app_state to check the result",
+        "used_backend": "background_targeted",
+        "stage": "execution",
+        "ax_ms": 0,
+        "capture_ms": 0,
+        "permission_ms": 0,
+        "queue_ms": 0
+      }
+    },
+    "events": [
+      {
+        "event": "nsevent",
+        "type": 1,
+        "ts": 48316.757168,
+        "button": 0,
+        "click_count": 1,
+        "location_x": 210.0,
+        "location_y": 196.0,
+        "screen_x": 450.0,
+        "screen_y": 436.0
+      },
+      {
+        "event": "nsevent",
+        "type": 6,
+        "ts": 48316.8064,
+        "button": 0,
+        "location_x": 225.0,
+        "location_y": 186.0,
+        "screen_x": 465.0,
+        "screen_y": 426.0
+      },
+      {
+        "event": "nsevent",
+        "type": 6,
+        "ts": 48316.817355,
+        "button": 0,
+        "location_x": 240.0,
+        "location_y": 176.0,
+        "screen_x": 480.0,
+        "screen_y": 416.0
+      },
+      {
+        "event": "nsevent",
+        "type": 6,
+        "ts": 48316.834026,
+        "button": 0,
+        "location_x": 270.0,
+        "location_y": 156.0,
+        "screen_x": 510.0,
+        "screen_y": 396.0
+      },
+      {
+        "event": "nsevent",
+        "type": 2,
+        "ts": 48316.850701,
+        "button": 0,
+        "click_count": 1,
+        "location_x": 270.0,
+        "location_y": 156.0,
+        "screen_x": 510.0,
+        "screen_y": 396.0
+      }
+    ]
+  },
+  "evidence": {
+    "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+    "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+    "token_handling": "read from ~/Library/Application Support/KimiCU/runtime.token into memory and sent only in the hello frame; never printed or persisted",
+    "observer_log": "observer.log"
+  }
+}

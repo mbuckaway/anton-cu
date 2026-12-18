@@ -110,7 +110,7 @@ mod ax {
         let (mut store, id) = published_store();
         let mut page_lease = lease(&id);
         let good_args = args(&id);
-        let event = InputEvent::Click { x: 1, y: 2 };
+        let event = InputEvent::click(1, 2);
         let foreign_action = IndexedAction {
             pid: 42,
             app: None,

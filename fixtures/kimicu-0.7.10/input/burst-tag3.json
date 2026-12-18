@@ -1,0 +1,63 @@
+{
+  "kind": "static",
+  "captured": "2026-12-17",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398) static re-disassembly of ServiceIPC.BurstContextPolicy.decide and ServiceIPC.ToolRouter.burstValidate; local binary inspection only, no app execution",
+  "observed": {
+    "tag": 3,
+    "reason": "verifyAfter",
+    "decision_order": [
+      "disabled",
+      "verifyAfter",
+      "noContext",
+      "keyChanged",
+      "expired",
+      "anchorInvalidated",
+      "frameChanged",
+      "windowGone",
+      "reuse"
+    ],
+    "tags": {
+      "disabled": 0,
+      "noContext": 1,
+      "expired": 2,
+      "verifyAfter": 3,
+      "keyChanged": 4,
+      "anchorInvalidated": 5,
+      "frameChanged": 6,
+      "windowGone": 7,
+      "reuse": 8
+    },
+    "invalidate_mask": "0xF4",
+    "invalidate_tags": [2, 4, 5, 6, 7],
+    "skip_mask": "0xB",
+    "skip_tags": [0, 1, 3],
+    "tag3_invalidates": false,
+    "tag3_skipped": true,
+    "tag3_refreshes": false,
+    "behavioural_note": "tag 3 leaves the cache valid: burstValidate computes 1 << (tag & 0xff) and tests it against 0xF4; when clear it tests it against 0xB and branches to the shared skip exit without calling burstInvalidate or writing refreshedAt, so the cached context is neither reused nor invalidated",
+    "caller_skip_branch": {
+      "mask_test": "0x100359f18-0x100359f2c",
+      "invalidating_branch": "0x100359f30-0x100359f50 (calls burstInvalidate at 0x100359f50)",
+      "skip_test": "0x100359fd0-0x100359fd8",
+      "skip_exit": "0x10035a170-0x10035a184 (releases the cached snapshot and returns nil without invalidation or refresh)"
+    }
+  },
+  "evidence": {
+    "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+    "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+    "oracle_repo_commit": "f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca",
+    "invocations": [
+      "shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+      "nm -n /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+      "objdump --macho -d --arch=arm64 --no-show-raw-insn /Applications/KimiCU.app/Contents/MacOS/kimi-cu"
+    ],
+    "addresses": {
+      "decide_exported_thunk": "0x100263928",
+      "decide_local_body": "0x100264444",
+      "burst_validate": "0x100359bec",
+      "burst_invalidate_call": "0x100359f50"
+    },
+    "assertion": "decide returns 3 on tbnz w6, #0x0 (0x100264458) before the cache copy; burstValidate maps tag 3 via 1 << tag & 0xF4 (0x100359f18-0x100359f2c) to the skip path 1 << tag & 0xB (0x100359fd0-0x100359fd8) and exits at 0x10035a170 without calling burstInvalidate or storing refreshedAt"
+  },
+  "asserts": "tag 3 (verifyAfter) returns a miss tag before the cache is inspected; invalidate set 1<<tag & 0xF4 excludes bit 3; skip set 1<<tag & 0xB includes bit 3; tag 3 leaves the cached burst context valid without reuse or invalidation"
+}

@@ -7,10 +7,11 @@ use std::time::Duration;
 use crate::observation::snapshot::AxSnapshot;
 
 use super::{
-    AppClassification, AppEntry, AppId, AppLabel, AxError, CaptureRequest, MockObservation,
-    MockObservationProvider, MockProcessAndWindows, MockSecurityAndInstallation, NodeAttrs,
-    NodeRef, Observation, ObservationProvider, PlatformError, PlatformWindow, ProcessAndWindows,
-    SecurityAndInstallation, Snapshot, SupplementalWindow, WindowBounds,
+    AppClassification, AppEntry, AppId, AppLabel, AxError, CaptureRequest, InputEvent,
+    MockEventBoundary, MockObservation, MockObservationProvider, MockProcessAndWindows,
+    MockSecurityAndInstallation, NodeAttrs, NodeRef, Observation, ObservationProvider,
+    PlatformError, PlatformWindow, ProcessAndWindows, SecurityAndInstallation, Snapshot,
+    SupplementalWindow, WindowBounds, post_event_to_pid,
 };
 
 #[test]
@@ -458,4 +459,92 @@ fn test_observation_provider_mock_captures_reads_back_and_monitors() {
         (monitored, captured, readback),
         (Ok(()), Ok(expected), Ok(()))
     );
+}
+
+const KEY_EVENT: InputEvent = InputEvent::Key { code: 36 };
+
+#[test]
+fn test_platform_post_event_to_pid_posts_once_to_the_target_pid() {
+    // Arrange
+    let mut boundary = MockEventBoundary::new();
+    boundary
+        .expect_post_to_pid()
+        .with(
+            mockall::predicate::eq(42),
+            mockall::predicate::eq(KEY_EVENT),
+        )
+        .times(1)
+        .returning(|_, _| Ok(()));
+    boundary
+        .expect_post_global()
+        .with(mockall::predicate::eq(KEY_EVENT))
+        .times(0)
+        .returning(|_| Err(PlatformError::Denied));
+
+    // Act
+    let result = post_event_to_pid(&boundary, 42, &KEY_EVENT);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
+fn test_platform_post_event_to_pid_accepts_the_smallest_positive_pid() {
+    // Arrange
+    let mut boundary = MockEventBoundary::new();
+    boundary
+        .expect_post_to_pid()
+        .with(mockall::predicate::eq(1), mockall::predicate::eq(KEY_EVENT))
+        .times(1)
+        .returning(|_, _| Ok(()));
+
+    // Act
+    let result = post_event_to_pid(&boundary, 1, &KEY_EVENT);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
+fn test_platform_post_event_to_pid_zero_pid_returns_denied_without_posting() {
+    // Arrange
+    let boundary = MockEventBoundary::new();
+
+    // Act
+    let result = post_event_to_pid(&boundary, 0, &KEY_EVENT);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Denied));
+}
+
+#[test]
+fn test_platform_post_event_to_pid_negative_pid_returns_denied_without_posting() {
+    // Arrange
+    let boundary = MockEventBoundary::new();
+
+    // Act
+    let result = post_event_to_pid(&boundary, -1, &KEY_EVENT);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Denied));
+}
+
+#[test]
+fn test_platform_post_event_to_pid_propagates_the_boundary_error() {
+    // Arrange
+    let mut boundary = MockEventBoundary::new();
+    boundary
+        .expect_post_to_pid()
+        .with(
+            mockall::predicate::eq(42),
+            mockall::predicate::eq(KEY_EVENT),
+        )
+        .times(1)
+        .returning(|_, _| Err(PlatformError::TimedOut));
+
+    // Act
+    let result = post_event_to_pid(&boundary, 42, &KEY_EVENT);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::TimedOut));
 }

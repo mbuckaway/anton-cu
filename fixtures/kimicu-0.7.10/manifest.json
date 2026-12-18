@@ -84,6 +84,22 @@
       "row": "RT28"
     },
     {
+      "path": "input/burst-clock.json",
+      "sha256": "37d3aadf07f377ebf003a691f2192fbcae08155e745129f60a5e335897e03275",
+      "kind": "static",
+      "capture": "0.7.10 static re-disassembly of ServiceIPC.BurstContextPolicy.decide and ToolRouter burstValidate/burstRecord/burstExpireIfStale/scheduleBurstExpiryLocked (binary sha256 30185f52…7398)",
+      "asserts": "decide is pure and takes now from its caller; decision, expiry and record paths all call CFAbsoluteTimeGetCurrent (wall clock); scheduleBurstExpiryLocked uses DispatchTime.now() only for timer scheduling",
+      "row": "in22"
+    },
+    {
+      "path": "input/burst-tag3.json",
+      "sha256": "ce6e6d335e130daa5eadf0dfdc37b19833a9cb5d7487e040404d22a7874b30a5",
+      "kind": "static",
+      "capture": "0.7.10 static re-disassembly of BurstContextPolicy.decide and ToolRouter.burstValidate; behavioural note recorded here and in asserts (tag 3 leaves the cache valid)",
+      "asserts": "tag 3 (verifyAfter) returns a miss tag before cache inspection; 1<<tag & 0xF4 excludes bit 3 and 1<<tag & 0xB includes bit 3; burstValidate skips without burstInvalidate or refreshedAt write, so tag 3 leaves the cached burst context valid",
+      "row": "in23"
+    },
+    {
       "path": "input/debug-tap-availability.json",
       "sha256": "ca1d2d60749c15b84f4748421d64035ec94d8c9f3e1fa54b3ee05957e705368e",
       "kind": "static",
@@ -122,6 +138,14 @@
       "capture": "0.7.10 SecureInputProbe symbols and shipped prompt text",
       "asserts": "secure-input probe and no-text rule recovered; target test is RE8 RT80",
       "row": "rec10"
+    },
+    {
+      "path": "result/okresult-fieldset.json",
+      "sha256": "d5849b468088d4e1a6bd87e56ac637093aa2d2d5a9df55709440e6019c68752d",
+      "kind": "static",
+      "capture": "0.7.10 OkResult CodingKeys.stringValue jump table and encode(to:)/init(from:) re-disassembly (0x10048180c, 0x100481aa8, 0x100481ed0)",
+      "asserts": "18 coding keys; ax_error singular (no ax_errors); no value field; window_ready and reused_existing present; nil optionals omitted",
+      "row": "res01"
     },
     {
       "path": "screenshots/jpeg-encode.json",
@@ -282,6 +306,46 @@
       "capture": "stat the update state files under the app state root",
       "asserts": "no state file exists on this host; recovery journal recorded unobserved/unrecovered with file null and schema null (U-48)",
       "row": "up04"
+    },
+    {
+      "path": "input/click-delivery.json",
+      "sha256": "a271995ffdf886bef3c78c59f597dfbba16ff7e014280de335de5cfd1e06c339",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (click runtime UDS probe)",
+      "asserts": "click delivery event trace: count, mouse down/up timestamps, hold and hover timing",
+      "row": "U-29"
+    },
+    {
+      "path": "input/drag-synthetic.json",
+      "sha256": "5d5ac5ae4bbfc84995b0d1b71129ec3123859e97b2ac53759743974c09d9fc30",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (drag runtime UDS probe)",
+      "asserts": "drag bgDrag fallback and synthetic event sequence",
+      "row": "U-33"
+    },
+    {
+      "path": "input/activate-window-effect.json",
+      "sha256": "b350cacc32c4d38ba019d967462233bb58abab92658988b2904087f3952f24f5",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (activate_window runtime UDS probe)",
+      "asserts": "exact effect bytes on the wire from activate_window",
+      "row": "U-35"
+    },
+    {
+      "path": "input/key-batch-timing.json",
+      "sha256": "3d75f11d3f2a3212e97aebf2d4a56cf7890d691fb9518ccecd185cfff7efebd7",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (press_key runtime UDS probe)",
+      "asserts": "press_key batch dispatch timestamps and key down/up event order",
+      "row": "U-30"
+    },
+    {
+      "path": "input/paste-delivery.json",
+      "sha256": "1e311d9cd75376452d3871c54fce414dbae2a247840512ef0dccc87c71c97ed1",
+      "kind": "runtime",
+      "capture": "scripts/input-conformance.sh --capture-fixtures (paste runtime UDS probe)",
+      "asserts": "paste delivery event trace, clipboard restore and identity revalidation",
+      "row": "U-32"
     }
   ]
 }

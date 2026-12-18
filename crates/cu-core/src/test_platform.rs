@@ -9,15 +9,44 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::clock::Clock;
+use crate::error::ToolFailure;
+use crate::input::context_menu::{ContextMenuOwner, ContextMenuRecovery};
+use crate::input::drag::{DragHost, DragRequest, Point as DragPoint, WindowElement};
+use crate::input::drag_paths::{AnchorCheck, CursorPoint, CursorSample, DragPathsHost};
+use crate::input::paste::{
+    Activation, ElementHandle as PasteElementHandle, PasteHost, PasteTarget, PendingPasteOperation,
+    PreparedPaste, TextRange as PasteTextRange, WindowInfo as PasteWindowInfo,
+};
+use crate::input::press_key::{
+    KeyDispatch, OpenPanelBaseline, PressKeyHost, SelectAllOutcome, TextTarget,
+};
+use crate::input::scroll::{
+    ERROR_NEEDS_TARGET, ElementHandle, FocusLease, ParkHandle, Point, ScrollHost, WindowInfo,
+    decode_worker_body, has_scroll_target, worker_error,
+};
+use crate::input::secondary_action::{
+    CachedTarget, ElementHandle as SecondaryElementHandle, SecondaryActionHost, TargetLookup,
+};
+use crate::input::select_text::{
+    CachedNodeLookup, ElementHandle as SelectElementHandle, SelectTextHost, SelectTextSelection,
+};
+use crate::input::set_value::{
+    ElementHandle as SetValueElementHandle, FocusClickRequest, SetValueHost,
+};
+use crate::input::type_text::{
+    AxRedelivery, AxRedeliveryRequest, FieldSnapshot, SubmitOutcome, TextRange, TypeTextHost,
+    TypeTextTarget, UsedBackend, WriteInput, WriteOutcome,
+};
 use crate::observation::snapshot::{AxNode, AxSnapshot};
 use crate::paths::Paths;
 use crate::platform::{
-    AppClassification, AppEntry, AppId, AppLabel, AxError, Capture, CaptureRequest, Input,
-    InputEvent, NodeAttrs, NodeRef, Observation, ObservationProvider, PeerIdentity,
+    AppClassification, AppEntry, AppId, AppLabel, AxError, Capture, CaptureRequest, EventBoundary,
+    Input, InputEvent, NodeAttrs, NodeRef, Observation, ObservationProvider, PeerIdentity,
     PermissionStatus, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
     SecurityAndInstallation, Snapshot, SupplementalWindow, WindowBounds,
 };
 use crate::screenshot::{CaptureError, CaptureResult, ScreenshotRequest};
+use crate::tools::type_text::Args as TypeTextArgs;
 
 /// Hold deterministic answers for every platform trait.
 #[derive(Debug, Default, Clone, Copy)]
@@ -53,6 +82,16 @@ impl Capture for TestPlatform {
 impl Input for TestPlatform {
     fn post_event(&self, _app: &AppId, _event: &InputEvent) -> Result<(), PlatformError> {
         Ok(())
+    }
+}
+
+impl EventBoundary for TestPlatform {
+    fn post_to_pid(&self, _pid: i32, _event: &InputEvent) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn post_global(&self, _event: &InputEvent) -> Result<(), PlatformError> {
+        Err(PlatformError::Denied)
     }
 }
 
@@ -166,6 +205,533 @@ impl SecurityAndInstallation for TestPlatform {
 impl Clock for TestPlatform {
     fn now(&self) -> Duration {
         Duration::from_millis(500)
+    }
+}
+
+impl TypeTextHost for TestPlatform {
+    fn frontmost_pid(&self) -> Option<i32> {
+        Some(42)
+    }
+
+    fn read_field(&self, _pid: i32, _target: &TypeTextTarget) -> FieldSnapshot {
+        FieldSnapshot {
+            value: Some("hello".to_owned()),
+            selection: Some(TextRange {
+                location: 0,
+                length: 0,
+            }),
+            role: Some("AXTextArea".to_owned()),
+            placeholder: None,
+        }
+    }
+
+    fn write_text(&self, _pid: i32, _input: &WriteInput) -> Result<WriteOutcome, PlatformError> {
+        Ok(WriteOutcome {
+            used_backend: UsedBackend::AxInsert,
+        })
+    }
+
+    fn ax_redeliver(&self, _pid: i32, _input: &AxRedeliveryRequest) -> AxRedelivery {
+        AxRedelivery::Written
+    }
+
+    fn renderer_editing_family(&self, _pid: i32) -> bool {
+        false
+    }
+
+    fn submit(&self, _pid: i32) -> SubmitOutcome {
+        SubmitOutcome::Delivered
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+}
+
+impl PressKeyHost for TestPlatform {
+    fn capture_open_panel_baseline(&self, _pid: i32) -> OpenPanelBaseline {
+        OpenPanelBaseline::default()
+    }
+
+    fn menu_command(&self, _pid: i32, _shortcut: &str) -> Option<crate::result::OkResult> {
+        None
+    }
+
+    fn focused_text_target(&self, _pid: i32) -> Option<TextTarget> {
+        None
+    }
+
+    fn verified_select_all(&self, _pid: i32, _target: &TextTarget) -> SelectAllOutcome {
+        SelectAllOutcome::NotVerified
+    }
+
+    fn deliver_key(&self, _pid: i32, _dispatch: &KeyDispatch) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn raise_app(&self, _pid: i32) -> Result<(), PlatformError> {
+        Ok(())
+    }
+}
+
+impl ScrollHost for TestPlatform {
+    fn resolve_window(&self, pid: i32) -> Option<WindowInfo> {
+        Some(WindowInfo { window_id: 7, pid })
+    }
+
+    fn window_visible_fraction(&self, _window_id: u32) -> Option<f64> {
+        Some(1.0)
+    }
+
+    fn park_window(&self, _pid: i32, _window_id: u32, _window: &WindowInfo) -> Option<ParkHandle> {
+        None
+    }
+
+    fn debug_log(&self, _message: &str) {}
+
+    fn cached_element(&self, _pid: i32, _index: i64) -> Option<ElementHandle> {
+        None
+    }
+
+    fn resolve_screenshot_coordinate(
+        &self,
+        _pid: i32,
+        _x: f64,
+        _y: f64,
+        _window_id: Option<u32>,
+    ) -> Option<Point> {
+        Some(Point { x: 1.0, y: 2.0 })
+    }
+
+    fn text_element_at_point(&self, _pid: i32, _point: Point) -> Option<ElementHandle> {
+        None
+    }
+
+    fn focus_element(&self, _element: ElementHandle) {}
+
+    fn acquire_window_focus_without_raise(&self, _pid: i32, _window_id: u32) -> Option<FocusLease> {
+        None
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+
+    fn release_focus_lease(&self, _lease: FocusLease) {}
+
+    fn unpark_window(&self, _park: ParkHandle, _input_pid: i32) {}
+
+    fn scroll_worker(
+        &self,
+        _pid: i32,
+        body: &str,
+    ) -> Result<crate::result::OkResult, PlatformError> {
+        let Some(args) = decode_worker_body(body) else {
+            return Err(PlatformError::Unavailable);
+        };
+        if !has_scroll_target(args.index, args.x, args.y) {
+            return Ok(worker_error(ERROR_NEEDS_TARGET));
+        }
+        Ok(crate::input::verify::unverifiable())
+    }
+}
+
+impl SetValueHost for TestPlatform {
+    fn cached_element(&self, _pid: i32, _index: i64) -> Option<SetValueElementHandle> {
+        None
+    }
+
+    fn resolve_element(&self, _pid: i32, _index: i64) -> Option<SetValueElementHandle> {
+        Some(SetValueElementHandle(1))
+    }
+
+    fn is_independent_native_sheet_text_field(
+        &self,
+        _element: SetValueElementHandle,
+    ) -> Option<bool> {
+        Some(false)
+    }
+
+    fn element_role(&self, _pid: i32, _element: SetValueElementHandle) -> Option<String> {
+        Some("AXTextField".to_owned())
+    }
+
+    fn classify_app(&self, _pid: i32) -> AppClassification {
+        AppClassification::default()
+    }
+
+    fn pending_editor_write_guard(
+        &self,
+        _pid: i32,
+        _window_id: Option<u32>,
+        _operation: u8,
+    ) -> Option<crate::result::OkResult> {
+        None
+    }
+
+    fn record_action(&self, _pid: i32, _index: i64, _kind: u8) {}
+
+    fn ax_set_value(
+        &self,
+        _pid: i32,
+        _element: SetValueElementHandle,
+        _value: &str,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn ax_string_value(&self, _pid: i32, _element: SetValueElementHandle) -> Option<String> {
+        Some("hello".to_owned())
+    }
+
+    fn focus_click_for_set_value(&self, _request: &FocusClickRequest) {}
+
+    fn resolve_window_visible_fraction(&self, _pid: i32) -> Option<f64> {
+        Some(1.0)
+    }
+
+    fn renderer_editing_family(&self, _pid: i32) -> bool {
+        false
+    }
+
+    fn encode_type_text_args(&self, args: &TypeTextArgs) -> Option<String> {
+        serde_json::to_string(args).ok()
+    }
+
+    fn dispatch_type_text(&self, _pid: i32, payload: &str) -> crate::result::OkResult {
+        let Ok(args) = serde_json::from_str::<TypeTextArgs>(payload) else {
+            return crate::error::ToolFailure::BadArgs.into_result();
+        };
+        let mut result = crate::input::verify::unverifiable();
+        result.verified = Some(true);
+        result.message = Some(args.text);
+        result
+    }
+
+    fn electron_clear(
+        &self,
+        _pid: i32,
+        _element: SetValueElementHandle,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn electron_type(
+        &self,
+        _pid: i32,
+        _element: SetValueElementHandle,
+        _value: &str,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+
+    fn axwrite_first_env(&self, _key: &str) -> Option<String> {
+        None
+    }
+}
+
+impl SelectTextHost for TestPlatform {
+    fn cached_node(&self, _pid: i32, _index: i64) -> CachedNodeLookup {
+        CachedNodeLookup::Present
+    }
+
+    fn cached_element(&self, _pid: i32, _index: i64) -> Option<SelectElementHandle> {
+        Some(SelectElementHandle(1))
+    }
+
+    fn resolve_element(&self, _pid: i32, _index: i64) -> Result<SelectElementHandle, String> {
+        Ok(SelectElementHandle(1))
+    }
+
+    fn record_action(&self, _pid: i32, _index: i64, _kind: u8) {}
+
+    fn ax_select_text(
+        &self,
+        _pid: i32,
+        _element: SelectElementHandle,
+        _selection: &SelectTextSelection,
+    ) -> Result<String, PlatformError> {
+        Ok("selected".to_owned())
+    }
+
+    fn ax_set_selected_text_range(
+        &self,
+        _pid: i32,
+        _element: SelectElementHandle,
+        _start: i64,
+        _length: i64,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+}
+
+impl SecondaryActionHost for TestPlatform {
+    fn lookup_target(&self, _pid: i32, _index: i64) -> TargetLookup {
+        TargetLookup::Target(CachedTarget {
+            element: SecondaryElementHandle(1),
+            actions: vec!["AXShowMenu".to_owned()],
+            menu_bar_target: true,
+            context_menu_root: false,
+        })
+    }
+
+    fn record_action(&self, _pid: i32, _index: i64, _kind: u8) {}
+
+    fn release_context_menu(&self, _pid: i32) {}
+
+    fn native_sheet_blocked(
+        &self,
+        _pid: i32,
+        _index: i64,
+        _element: SecondaryElementHandle,
+    ) -> Option<bool> {
+        Some(false)
+    }
+
+    fn host_window_id(&self, _pid: i32, _element: SecondaryElementHandle) -> Option<u32> {
+        Some(7)
+    }
+
+    fn burst_invalidate(&self, _pid: i32) {}
+
+    fn perform_action(
+        &self,
+        _pid: i32,
+        _element: SecondaryElementHandle,
+        _action: &str,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn perform_semantic_menu_action(
+        &self,
+        _pid: i32,
+        _index: i64,
+        action: &str,
+        _window_id: Option<u32>,
+    ) -> crate::result::OkResult {
+        let mut result = crate::input::verify::unverifiable();
+        result.message = Some(format!("semantic {action}"));
+        result
+    }
+
+    fn observe_open_menu(&self, _pid: i32) -> Option<bool> {
+        Some(true)
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+}
+
+impl PasteHost for TestPlatform {
+    fn explicit_action_window(&self, _pid: i32, _window_id: u32) -> Option<PasteWindowInfo> {
+        None
+    }
+
+    fn explicit_keyboard_window(&self, _pid: i32) -> Option<PasteWindowInfo> {
+        Some(PasteWindowInfo {
+            window_id: 7,
+            pid: 42,
+        })
+    }
+
+    fn preferred_window_from_list(&self, _pid: i32) -> Option<PasteWindowInfo> {
+        None
+    }
+
+    fn resolve_window(&self, _pid: i32) -> Option<PasteWindowInfo> {
+        None
+    }
+
+    fn pending_editor_write_guard(
+        &self,
+        _target: &PasteTarget,
+        _operation: &PendingPasteOperation,
+    ) -> Option<crate::result::OkResult> {
+        None
+    }
+
+    fn focused_text_element(&self, _pid: i32) -> Option<PasteElementHandle> {
+        Some(PasteElementHandle(1))
+    }
+
+    fn focused_native_text_element(&self, _target: &PasteTarget) -> Option<PasteElementHandle> {
+        None
+    }
+
+    fn preparation_is_bound(&self, _target: &PasteTarget) -> bool {
+        true
+    }
+
+    fn preserve_inactive_text_focus(
+        &self,
+        _target: &PasteTarget,
+    ) -> Option<crate::result::OkResult> {
+        None
+    }
+
+    fn host_window_id(&self, _element: PasteElementHandle) -> Option<u32> {
+        Some(7)
+    }
+
+    fn string_value(&self, _element: PasteElementHandle) -> Option<String> {
+        Some("value".to_owned())
+    }
+
+    fn selected_text_range(&self, _element: PasteElementHandle) -> Option<PasteTextRange> {
+        Some(PasteTextRange {
+            location: 0,
+            length: 0,
+        })
+    }
+
+    fn element_equal(&self, _first: PasteElementHandle, _second: PasteElementHandle) -> bool {
+        true
+    }
+
+    fn web_area_ancestor(&self, _element: PasteElementHandle, _max_depth: usize) -> bool {
+        false
+    }
+
+    fn complete_renderer_preparation(&self, _target: &PasteTarget) {}
+
+    fn begin_activation(&self, _activation: &Activation) -> bool {
+        true
+    }
+
+    fn end_activation(&self, _activation: &Activation, _activated: bool) {}
+
+    fn app_terminated(&self, _pid: i32) -> bool {
+        false
+    }
+
+    fn frontmost_pid(&self) -> Option<i32> {
+        Some(42)
+    }
+
+    fn run_prepared_paste(
+        &self,
+        _target: &PasteTarget,
+        prepared: &PreparedPaste,
+    ) -> crate::result::OkResult {
+        let mut result = crate::input::verify::unverifiable();
+        result.verified = Some(true);
+        result.message = Some(format!("pasted {} {}", prepared.format, prepared.text));
+        result
+    }
+}
+
+impl DragHost for TestPlatform {
+    fn window_frame(&self, _pid: i32, _window_id: Option<u32>) -> Option<WindowBounds> {
+        Some(WindowBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        })
+    }
+
+    fn role_at_point(&self, _pid: i32, _point: DragPoint) -> Option<String> {
+        Some("AXWindow".to_owned())
+    }
+
+    fn ax_window(&self, _pid: i32) -> Option<WindowElement> {
+        Some(WindowElement(1))
+    }
+
+    fn ax_position(&self, _element: WindowElement) -> Option<DragPoint> {
+        Some(DragPoint { x: 0.0, y: 0.0 })
+    }
+
+    fn set_ax_position(
+        &self,
+        _element: WindowElement,
+        _point: DragPoint,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+
+    fn synthetic_drag(&self, _request: &DragRequest) -> Result<(), PlatformError> {
+        Ok(())
+    }
+}
+
+impl DragPathsHost for TestPlatform {
+    fn env_value(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn permissions_granted(&self) -> bool {
+        true
+    }
+
+    fn anchor_check(
+        &self,
+        _pid: i32,
+        _window_id: Option<u32>,
+        _screenshot_id: Option<String>,
+    ) -> AnchorCheck {
+        AnchorCheck::Fresh {
+            age: Duration::ZERO,
+            window_present: true,
+        }
+    }
+
+    fn clear_anchor(&self, _pid: i32, _window_id: Option<u32>) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn has_pending_editor_write(&self, _pid: i32, _window_id: Option<u32>) -> Option<bool> {
+        Some(false)
+    }
+
+    fn window_frame(&self, _pid: i32, _window_id: Option<u32>) -> Option<WindowBounds> {
+        Some(WindowBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        })
+    }
+
+    fn cursor_sample(&self) -> Option<CursorSample> {
+        Some(CursorSample {
+            point: CursorPoint { x: 200.0, y: 200.0 },
+            buttons: 0,
+        })
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+
+    fn begin_activation(&self, _pid: i32) -> bool {
+        true
+    }
+
+    fn end_activation(&self, _pid: i32, _activated: bool) {}
+
+    fn deliver_stroke(
+        &self,
+        _pid: i32,
+        _path: &crate::tools::drag_paths::Path,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+}
+
+impl ContextMenuRecovery for TestPlatform {
+    fn arm(&self, _pid: i32, _window_id: u32, _owner: ContextMenuOwner) -> Result<(), ToolFailure> {
+        Ok(())
+    }
+
+    fn start(&self) -> Result<(), ToolFailure> {
+        Ok(())
+    }
+
+    fn maintain(&self, _now: Duration) -> Result<(), ToolFailure> {
+        Ok(())
+    }
+
+    fn stop(&self) -> Result<(), ToolFailure> {
+        Ok(())
     }
 }
 

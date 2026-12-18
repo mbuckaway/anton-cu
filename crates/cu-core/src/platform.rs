@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::observation::snapshot::AxSnapshot;
 use crate::screenshot::{CaptureError, CaptureResult, ScreenshotRequest};
+use crate::tools::click::{Button, COUNT_MIN, HOLD_MS_DEFAULT};
 
 /// Identify an application by bundle identifier.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,7 +61,30 @@ pub enum InputEvent {
         x: i32,
         /// The vertical screen coordinate.
         y: i32,
+        /// The requested click count.
+        count: u32,
+        /// The requested mouse button.
+        button: Button,
+        /// The requested press duration in milliseconds.
+        hold_ms: i64,
+        /// The requested pre-down hover dwell in milliseconds.
+        hover_ms: Option<i64>,
     },
+}
+
+impl InputEvent {
+    /// Build a default left click at `(x, y)`.
+    #[must_use]
+    pub const fn click(x: i32, y: i32) -> Self {
+        Self::Click {
+            x,
+            y,
+            count: COUNT_MIN,
+            button: Button::Left,
+            hold_ms: HOLD_MS_DEFAULT,
+            hover_ms: None,
+        }
+    }
 }
 
 /// Report the permission state without prompting.
@@ -134,6 +158,59 @@ pub trait Input {
     ///
     /// Return [`PlatformError`] when the platform cannot deliver the event.
     fn post_event(&self, app: &AppId, event: &InputEvent) -> Result<(), PlatformError>;
+}
+
+/// The FFI boundary for one input event post.
+///
+/// The boundary exposes both the pid-scoped delivery call and the prohibited
+/// global post so a spy can prove that the delivery path calls only the
+/// pid-scoped operation (RD-6). Implementations refuse a global post with
+/// [`PlatformError::Denied`] and call no global platform symbol.
+#[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
+pub trait EventBoundary {
+    /// Deliver one event to one process id.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the platform cannot deliver the event.
+    fn post_to_pid(&self, pid: i32, event: &InputEvent) -> Result<(), PlatformError>;
+
+    /// Deliver one event through the SkyLight channel.
+    ///
+    /// A boundary without a SkyLight path refuses with
+    /// [`PlatformError::Unavailable`]; it never falls back to the public path.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the SkyLight channel cannot deliver.
+    fn post_to_pid_skylight(&self, _pid: i32, _event: &InputEvent) -> Result<(), PlatformError> {
+        Err(PlatformError::Unavailable)
+    }
+
+    /// Refuse a global event post.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError::Denied`]; implementations never call a global
+    /// post symbol.
+    fn post_global(&self, event: &InputEvent) -> Result<(), PlatformError>;
+}
+
+/// Deliver one input event to a single process id and never globally.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Denied`] when `pid` is not positive; otherwise
+/// propagate the boundary error.
+pub fn post_event_to_pid(
+    boundary: &(impl EventBoundary + ?Sized),
+    pid: i32,
+    event: &InputEvent,
+) -> Result<(), PlatformError> {
+    if pid <= 0 {
+        return Err(PlatformError::Denied);
+    }
+    boundary.post_to_pid(pid, event)
 }
 
 /// Read permission state from the platform.

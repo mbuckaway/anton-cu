@@ -33,15 +33,32 @@ runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices): preflight ok
 `docs/spikes/05-screencapturekit.md`. Auth-dialog masking remains proven by the TCC-free
 seam/fixture test `shot06` (no live auth dialog used); the `tcc-integration` GitHub job remains
 planned/not present (`O-13`). PR #18 merged to `main` via squash `1be4b58` with CI green on all 8
-checks including `Gate success`; no RE3 work remains. The 2026-12-15 documentation roll-in records
-the adopted golden host (`RD-20`) and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
+checks including `Gate success`; no RE3 work remains. **RE4 — Input plane is IN PROGRESS —
+implementation complete on `topic/re4-input-plane`; PR pending merge (not DONE).** All 15 tasks
+(`RT35`–`RT47` + `RT35A` + `RT47A`) landed on the branch: the pid-scoped input substrate
+(`CGEventPostToPid` only, SkyLight bundle, signed keyboard), shared preflight, pending-editor-write
+ladder, `ToolFailure`, the ten input tools and handlers, context-menu recovery, burst context,
+`OkResult` (RT35A), and the minimal `activate_window::Result.effect` slot (RT47A). Verification on
+the branch: 1871 tests passed, 0 skipped in the default nextest profile; coverage 92.78% lines
+(12876/13878) / 90.88% branches (1685/1854); 37 fixtures verified; 17 present `in::` + 3 `res::` (`res01`, `res02`,
+`res06`) = 20 of 26 owned gate tests present; 3 epic fixtures authored
+(`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`); 6
+runtime-fixture-gated selectors (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) are absent and
+their parity rows stay `unverified` with `BLOCKING:` (`U-29`/`U-30`/`U-31`/`U-32`/`U-33`/`U-35` —
+the runtime golden-host fixtures require a live TCC grant / Computer-app access; not captured; no
+fixture invented); `U-15`, `U-36` and `U-50` are closed. PARITY §7 reads 17 match + 1 fixed + 6
+unverified over 24 rows, §4 reads 4 match + 1 fixed + 3 unverified, and the Gate summary reads 126
+match + 25 fixed + 26 unverified over 177 rows. The next epic is RE5 after merge. The 2026-12-15
+documentation roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission
+decisions (`RD-21`, `RD-22`).
 
 ## Delivery
 - Branch: `main` (RE3 — Screenshots and attachments merged via PR #18, squash `1be4b58`, branch
   `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash; RE1/RE2 remediation merged via
   PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1 merged via PR #14).
-- Current work: none — RE3 is DONE (merged via PR #18, squash `1be4b58`; golden-host real-SCK
-  conformance green 2026-12-17); next: RE4 — Input plane (Not started).
+- Current work: **RE4 — Input plane** — implementation complete on `topic/re4-input-plane`; PR
+  pending merge (not DONE); next: RE5 — Control surfaces after merge. Prior: RE3 DONE (merged via
+  PR #18, squash `1be4b58`; golden-host real-SCK conformance green 2026-12-17).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -254,12 +271,34 @@ the adopted golden host (`RD-20`) and the macOS 27.3 permission decisions (`RD-2
       `Gate success`; branch `topic/re3-screenshots` deleted locally and on the remote; see
       `docs/epic-task-sheets/RE3-screenshots.md`).
 
+## Done — RE4 input plane implementation (`topic/re4-input-plane`, PR pending merge)
+- [x] 15 tasks (`RT35`–`RT47` + `RT35A` + `RT47A`) landed on `topic/re4-input-plane`: pid-scoped
+      `CGEventPostToPid` delivery, SkyLight `dlopen`/`dlsym` bundle and signed keyboard (RT35);
+      `OkResult` + `res01`/`res02` (RT35A); preflight, `ToolFailure`, pending-writes ladder and
+      cancellation (RT36); `click`, `type_text`, `press_key`, `scroll`, `set_value`, `select_text`/
+      `perform_secondary_action`, `paste`, `drag`, `drag_paths`, context-menu recovery, burst
+      context and the ten service handlers (RT37–RT47); minimal `activate_window::Result.effect`
+      slot and `PARITY.md` path-cell correction (RT47A).
+- [x] Verification on the branch: 1871 tests passed, 0 skipped in the default nextest profile;
+      coverage 92.78% lines (12876/13878) / 90.88% branches (1685/1854); 37 fixtures verified; 17 present `in::` +
+      3 `res::` (`res01`, `res02`, `res06`) gate tests = 20 of 26 owned; 3 epic fixtures authored
+      (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`). PARITY
+      §4 4 match/1 fixed/3 unverified; §7 17 match/1 fixed/6 unverified; Gate summary 126 match/25
+      fixed/26 unverified over 177 rows. `U-15`/`U-36`/`U-50` closed.
+- [x] Honest limitation: the 6 runtime-fixture-gated rows `in04`/`in07`/`in10`/`in14`/`in16`/`in19`
+      (`U-29`/`U-30`/`U-31`/`U-32`/`U-33`/`U-35`) stay `unverified` with `BLOCKING:` — the fixtures
+      require a live TCC grant / Computer-app access on the golden host; not captured; no fixture
+      invented. The `in19` effect bytes were not observed on the wire; `in19` stays unverified.
+- [ ] RE4 PR pending merge (not DONE); next epic is RE5 after merge.
+
 ## Open items
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
       `ax/depth-bound.json` and `ax/snapshot-payload-layout.json`); B-10 resolved (doc set and fixture
       tree committed). No `BLOCKING:` remains in `PARITY.md`.
 - [ ] Parity: unverified rows remain per `docs/PARITY.md` §Unverified register (`U-11` pending RE5
-      `RT55`; `U-39` → RE8 `RT79`, `U-41` → RE8 `RT80`, `U-42` → RE8 `RT80`; the rest per matrix).
+      `RT55`; `U-39` → RE8 `RT79`, `U-41` → RE8 `RT80`, `U-42` → RE8 `RT80`; the RE4 runtime-fixture
+      rows `U-29`–`U-33`, `U-35` remain `unverified` with `BLOCKING:` until a live TCC grant /
+      Computer-app access captures the six golden-host fixtures; the rest per matrix).
 - [x] CI: O-1, O-2, O-3, O-6 and O-10 closed — the dated nightly `nightly-2026-12-01`, tool pins
       (`cargo-nextest@0.9.152`, `cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`, `cargo-machete@0.10.1`,
       `cargo-hack@0.6.46`), SHA-pinned actions (`checkout`, `install-action`), MSRV `1.85` and the
@@ -279,7 +318,14 @@ the adopted golden host (`RD-20`) and the macOS 27.3 permission decisions (`RD-2
 - [x] RE3 — Screenshots and attachments: DONE — merged to `main` via PR #18 (squash, `1be4b58`);
       branch `topic/re3-screenshots` deleted (1082 tests, 92.73%/92.12%, 34 fixtures;
       golden-host real-SCK conformance green 2026-12-17).
-- [ ] Next: RE4 — Input plane (Not started).
+- [x] RE4 — Input plane: implementation complete on `topic/re4-input-plane` (15 tasks: `RT35`–`RT47`
+      + `RT35A` + `RT47A`); PR pending merge (not DONE). Verification on the branch: 1871 tests
+      passed, 0 skipped, 92.78%/90.88% coverage (12876/13878 lines, 1685/1854 branches), 37 fixtures verified,
+      17 present `in::` + 3 `res::` gate tests, 3 epic fixtures authored. Honest limitation: 6
+      runtime-fixture-gated rows (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`; `U-29`–`U-33`,
+      `U-35`) remain `unverified` with `BLOCKING:` (no live TCC grant / Computer-app access; no
+      fixture invented); `U-15`, `U-36` and `U-50` closed.
+- [ ] Next: RE5 — Control surfaces (after RE4 PR merge).
 
 ## Key facts (historical 0.7.6)
 

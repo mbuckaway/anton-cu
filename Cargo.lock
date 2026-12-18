@@ -80,6 +80,8 @@ version = "0.1.0"
 dependencies = [
  "block2",
  "cu-core",
+ "libc",
+ "mockall",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",

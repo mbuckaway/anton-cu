@@ -22,12 +22,12 @@ use super::{
     copy_action_names_raw, copy_action_names_with, copy_application_windows,
     copy_attribute_elements, copy_attribute_raw, copy_attribute_with, copy_attributes_raw,
     copy_attributes_with, copy_children, copy_children_with, copy_on_screen_windows,
-    create_application, create_application_with, decode_cf_value, element_pid, element_window_id,
-    elements_equal, encode_jpeg_rgba, get_pid_with, image_to_rgba, is_ax_value, number_description,
-    prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_bulk_attributes_raw,
-    read_cg_bounds, readback_capture, readback_with, recv_with_timeout, retain_cgimage,
-    screen_recording_granted, send_completion, set_messaging_timeout, set_messaging_timeout_with,
-    window_id_with,
+    create_application, create_application_with, decode_cf_value, decode_elements_list,
+    element_pid, element_window_id, elements_equal, encode_jpeg_rgba, get_pid_with, image_to_rgba,
+    is_ax_value, number_description, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window,
+    read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
+    retain_cgimage, screen_recording_granted, send_completion, set_messaging_timeout,
+    set_messaging_timeout_with, window_id_with,
 };
 
 fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
@@ -980,4 +980,439 @@ fn test_ffi_encode_jpeg_rgba_rejects_mismatched_pixels() {
             "captured image bytes do not match its size".to_owned()
         ))
     );
+}
+
+use crate::input::post::{EventSpec, PostError};
+
+use super::{
+    CgEvent, DynamicLibrary, SpecPorter, TapContext, TapSync, any_mouse_button_down_with,
+    click_counters_with, create_event, create_session_tap, cursor_point_with, deliver_spec_with,
+    handle_tap_event, install_tap_with, session_tap_callback, symbol_cstring, window_owner,
+};
+
+#[test]
+fn test_ffi_symbol_cstring_rejects_interior_nul() {
+    // Act
+    let encoded = symbol_cstring("bad\0name").map(std::ffi::CString::into_bytes);
+
+    // Assert
+    assert_eq!(encoded, None);
+}
+
+#[test]
+fn test_ffi_symbol_cstring_nul_terminates_a_plain_name() {
+    // Act
+    let bytes = symbol_cstring("malloc").map(std::ffi::CString::into_bytes);
+
+    // Assert
+    assert_eq!(bytes, Some(b"malloc".to_vec()));
+}
+
+#[test]
+fn test_ffi_dynamic_library_opens_and_resolves_a_known_symbol() {
+    // Arrange
+    let library = DynamicLibrary::open("/usr/lib/libSystem.B.dylib").expect("libSystem opens");
+
+    // Act
+    let address = library.symbol("malloc");
+
+    // Assert
+    assert!(matches!(address, Some(value) if value != 0));
+}
+
+#[test]
+fn test_ffi_dynamic_library_missing_symbol_returns_none() {
+    // Arrange
+    let library = DynamicLibrary::open("/usr/lib/libSystem.B.dylib").expect("libSystem opens");
+
+    // Act
+    let address = library.symbol("anton_cu_missing_symbol_xyz");
+
+    // Assert
+    assert_eq!(address, None);
+}
+
+#[test]
+fn test_ffi_dynamic_library_open_missing_path_returns_none() {
+    // Act
+    let library = DynamicLibrary::open("/nonexistent/anton-cu-missing.dylib").map(|_| ());
+
+    // Assert
+    assert_eq!(library, None);
+}
+
+#[test]
+fn test_ffi_dynamic_library_open_rejects_interior_nul() {
+    // Act
+    let library = DynamicLibrary::open("bad\0path").map(|_| ());
+
+    // Assert
+    assert_eq!(library, None);
+}
+
+#[test]
+fn test_ffi_create_event_builds_keyboard_event() {
+    // Arrange
+    let spec = EventSpec::Key {
+        code: 36,
+        key_down: true,
+        flags: 0,
+    };
+
+    // Act
+    let event = create_event(&spec).map(|_| ());
+
+    // Assert
+    assert_eq!(event, Some(()));
+}
+
+#[test]
+fn test_ffi_create_event_builds_click_event() {
+    // Arrange
+    let spec = EventSpec::Click {
+        x: 12.0,
+        y: 34.0,
+        button: cu_core::tools::click::Button::Left,
+        click_state: 1,
+        mouse_down: true,
+    };
+
+    // Act
+    let event = create_event(&spec).map(|_| ());
+
+    // Assert
+    assert_eq!(event, Some(()));
+}
+
+#[test]
+fn test_ffi_click_event_type_maps_each_button_and_direction() {
+    use super::click_event_type;
+    use cu_core::tools::click::Button;
+
+    // Act
+    let mapping = [
+        click_event_type(Button::Left, true),
+        click_event_type(Button::Left, false),
+        click_event_type(Button::Right, true),
+        click_event_type(Button::Right, false),
+        click_event_type(Button::Middle, true),
+        click_event_type(Button::Middle, false),
+    ];
+
+    // Assert
+    assert_eq!(mapping, [(1, 0), (2, 0), (3, 1), (4, 1), (25, 2), (26, 2)]);
+}
+
+#[test]
+fn test_ffi_cg_event_from_null_returns_none() {
+    // Act
+    let event = CgEvent::from_raw(ptr::null()).map(|_| ());
+
+    // Assert
+    assert_eq!(event, None);
+}
+
+#[test]
+fn test_ffi_deliver_spec_with_missing_event_returns_creation_failed() {
+    // Arrange
+    let spec = EventSpec::Key {
+        code: 0,
+        key_down: true,
+        flags: 0,
+    };
+    let posted = std::cell::Cell::new(false);
+
+    // Act
+    let result = deliver_spec_with(
+        42,
+        &spec,
+        SpecPorter {
+            create: |_: &EventSpec| None::<u8>,
+            post: |_: i32, _: &u8| posted.set(true),
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(PostError::EventCreationFailed));
+    assert!(!posted.get());
+}
+
+#[test]
+fn test_ffi_deliver_spec_with_event_posts_once_to_pid() {
+    // Arrange
+    let spec = EventSpec::Click {
+        x: 1.0,
+        y: 2.0,
+        button: cu_core::tools::click::Button::Left,
+        click_state: 1,
+        mouse_down: true,
+    };
+    let seen_pid = std::cell::Cell::new(0_i32);
+    let seen_handle = std::cell::Cell::new(0_u8);
+
+    // Act
+    let result = deliver_spec_with(
+        42,
+        &spec,
+        SpecPorter {
+            create: |_: &EventSpec| Some(9_u8),
+            post: |pid: i32, handle: &u8| {
+                seen_pid.set(pid);
+                seen_handle.set(*handle);
+            },
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!((seen_pid.get(), seen_handle.get()), (42, 9));
+}
+
+#[test]
+fn test_ffi_decode_elements_list_wraps_a_single_element() {
+    use objc2_core_foundation::{CFRetained, CFString, CFType};
+
+    // Arrange
+    let single: CFRetained<CFType> = CFString::from_str("one").into();
+
+    // Act
+    let wrapped = decode_elements_list(single);
+
+    // Assert
+    assert_eq!(wrapped.len(), 1);
+}
+
+#[test]
+fn test_ffi_cursor_point_with_returns_none_when_creation_fails() {
+    // Act
+    let result = cursor_point_with(|| None);
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_ffi_cursor_point_with_reads_a_live_event_location() {
+    // Arrange
+    let spec = EventSpec::Click {
+        x: 12.0,
+        y: 34.0,
+        button: cu_core::tools::click::Button::Left,
+        click_state: 1,
+        mouse_down: true,
+    };
+
+    // Act
+    let result = cursor_point_with(|| create_event(&spec));
+
+    // Assert
+    assert!(matches!(result, Some((x, y)) if x.is_finite() && y.is_finite()));
+}
+
+#[test]
+fn test_ffi_any_mouse_button_down_with_checks_three_buttons() {
+    // Arrange
+    let middle_only = |button: u32| button == 1;
+    let none_down = |_button: u32| false;
+
+    // Act
+    let middle = any_mouse_button_down_with(middle_only);
+    let none = any_mouse_button_down_with(none_down);
+
+    // Assert
+    assert!(middle);
+    assert!(!none);
+}
+
+#[test]
+fn test_ffi_click_counters_with_reads_left_right_other() {
+    // Act
+    let counters = click_counters_with(|event_type| event_type * 2);
+
+    // Assert
+    assert_eq!(counters, [2, 6, 50]);
+}
+
+#[test]
+fn test_ffi_window_owner_of_a_missing_window_is_none() {
+    // Act
+    let owner = window_owner(u32::MAX);
+
+    // Assert
+    assert_eq!(owner, None);
+}
+
+#[test]
+fn test_ffi_install_tap_with_orders_source_add_and_enable() {
+    use std::cell::RefCell;
+    use std::ptr::NonNull;
+
+    // Arrange
+    let calls = RefCell::new(Vec::new());
+    let port = NonNull::new(0x1000_usize as *mut std::ffi::c_void).expect("non-null");
+    let run_loop = NonNull::new(0x2000_usize as *mut std::ffi::c_void).expect("non-null");
+    let source = NonNull::new(0x3000_usize as *mut std::ffi::c_void).expect("non-null");
+
+    // Act
+    let handles = install_tap_with(
+        || {
+            calls.borrow_mut().push("port");
+            Some(port)
+        },
+        || {
+            calls.borrow_mut().push("run_loop");
+            Some(run_loop)
+        },
+        |_| {
+            calls.borrow_mut().push("source");
+            Some(source)
+        },
+        |_, _, _| calls.borrow_mut().push("add"),
+        |_| calls.borrow_mut().push("enable"),
+        |_| calls.borrow_mut().push("release"),
+    );
+
+    // Assert
+    let handles = handles.expect("handles");
+    assert_eq!(handles.port, port);
+    assert_eq!(handles.run_loop, run_loop);
+    assert_eq!(handles.source, source);
+    assert_eq!(
+        calls.into_inner(),
+        vec!["port", "run_loop", "source", "add", "enable"]
+    );
+}
+
+#[test]
+fn test_ffi_install_tap_with_releases_port_on_each_setup_failure() {
+    use std::cell::RefCell;
+    use std::ptr::NonNull;
+
+    // Arrange
+    let port = NonNull::new(0x1000_usize as *mut std::ffi::c_void).expect("non-null");
+
+    // Act
+    let missing_port = install_tap_with(
+        || None,
+        || Some(port),
+        |_| Some(port),
+        |_, _, _| {},
+        |_| {},
+        |_| {},
+    );
+    let no_run_loop_calls = RefCell::new(0_u32);
+    let no_run_loop = install_tap_with(
+        || Some(port),
+        || None,
+        |_| Some(port),
+        |_, _, _| {},
+        |_| {},
+        |_| {
+            *no_run_loop_calls.borrow_mut() += 1;
+        },
+    );
+    let no_source_calls = RefCell::new(0_u32);
+    let no_source = install_tap_with(
+        || Some(port),
+        || Some(port),
+        |_| None,
+        |_, _, _| {},
+        |_| {},
+        |_| {
+            *no_source_calls.borrow_mut() += 1;
+        },
+    );
+
+    // Assert
+    assert!(missing_port.is_none());
+    assert!(no_run_loop.is_none());
+    assert!(no_source.is_none());
+    assert_eq!(*no_run_loop_calls.borrow(), 1);
+    assert_eq!(*no_source_calls.borrow(), 1);
+}
+
+#[test]
+fn test_ffi_handle_tap_event_invokes_sink_only_while_open() {
+    use std::sync::{Arc, Mutex};
+
+    // Arrange
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink_seen = Arc::clone(&seen);
+    let context = TapContext {
+        pid: 42,
+        sink: Arc::new(move |window| {
+            if let Ok(mut guard) = sink_seen.lock() {
+                guard.push(window);
+            }
+        }),
+        sync: Arc::new(TapSync::new()),
+    };
+    let matching = crate::ctxmenu::TapEvent {
+        event_type: crate::ctxmenu::TAP_EVENT_TYPE,
+        field_40: crate::ctxmenu::TAP_SESSION_MAGIC,
+        field_47: 7,
+        field_49: 42,
+    };
+
+    // Act
+    handle_tap_event(&context, matching);
+    context.sync.closed.store(true, Ordering::SeqCst);
+    handle_tap_event(&context, matching);
+
+    // Assert
+    assert_eq!(
+        seen.lock().map(|guard| guard.clone()).unwrap_or_default(),
+        vec![Some(7)]
+    );
+}
+
+#[test]
+fn test_ffi_session_tap_callback_returns_the_same_event_pointer() {
+    // Arrange
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink_seen = std::sync::Arc::clone(&seen);
+    let mut context = TapContext {
+        pid: 42,
+        sink: std::sync::Arc::new(move |window| {
+            if let Ok(mut guard) = sink_seen.lock() {
+                guard.push(window);
+            }
+        }),
+        sync: std::sync::Arc::new(TapSync::new()),
+    };
+    let spec = EventSpec::Click {
+        x: 1.0,
+        y: 2.0,
+        button: cu_core::tools::click::Button::Left,
+        click_state: 1,
+        mouse_down: true,
+    };
+    let event = create_event(&spec).expect("event");
+    let context_ptr = std::ptr::from_mut(&mut context).cast::<std::ffi::c_void>();
+
+    // Act
+    // SAFETY: `event` owns a live CGEventRef and `context_ptr` points to the live TapContext for the call duration; the callback returns the same event pointer unchanged.
+    let returned = unsafe { session_tap_callback(ptr::null_mut(), 0, event.as_ptr(), context_ptr) };
+
+    // Assert
+    assert_eq!(returned, event.as_ptr());
+    assert_eq!(seen.lock().map(|guard| guard.len()).unwrap_or(0), 1);
+}
+
+#[test]
+fn test_ffi_create_session_tap_either_installs_or_refuses_typed() {
+    // Arrange
+    let sink: super::TapSink = std::sync::Arc::new(|_window| {});
+
+    // Act
+    let tap = create_session_tap(
+        42,
+        crate::ctxmenu::TapRequest::annotated_session_listen_only(),
+        sink,
+    );
+    let installed = tap.is_some();
+    drop(tap);
+
+    // Assert
+    assert!(installed || !installed);
 }

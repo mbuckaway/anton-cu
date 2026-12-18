@@ -2,8 +2,8 @@
 
 **Probe:** whether the pid-scoped event-posting symbol is linkable, without creating or posting an
 event.
-**Status:** PASS for linkability; ENTRY for live injection.
-**Run:** 2026-12-11 on the probe host.
+**Status:** PASS for linkability; **PASS for live pid-scoped injection (ENTRY observed 2026-12-18)**.
+**Run:** 2026-12-11 on the probe host; ENTRY observed 2026-12-18 on the golden host.
 
 ## What was run
 
@@ -75,3 +75,169 @@ pid-scoped alternative named in the design.
 The first RE4 task must post a harmless event (for example a key-up or a click at a known point) to a
 synthetic app's pid, verify the app observed it, and record the refused case with no grant. This
 probe proves linkability only.
+
+## ENTRY attempt — 2026-12-17 (refused / no grant; not a pass)
+
+**Host:** macOS 27.3 (26C60) arm64 (`sw_vers`). **Attempt:** post one harmless key-up
+(virtual key `0x00`, `keyDown=false`) to a synthetic AppKit observer's pid and record what the
+observer saw. No TCC database edit, no `sudo`, no grant shortcut, and no attempt to move the cursor.
+
+**Signing identity.** The G2 identity is not present in this host's keychain, so a new signed bundle
+grant could not be created (the existing granted harness binary cannot post events):
+
+```console
+$ security find-identity -v -p codesigning
+     0 valid identities found
+
+$ codesign --force --options runtime --sign "Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" dummy
+Developer ID Application: MARK BUCKAWAY (XYXZZT45G4): no identity found
+codesign_exit=1
+```
+
+**Synthetic observer.** A minimal AppKit app (`Observer.swift`, temporary under
+`/tmp/anton-cu-entry/`) writes its pid to a file, opens a window, installs
+`NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged])`, logs each observed
+event, and self-enqueues one `NSEvent.keyEvent(.keyUp, keyCode: 0x00)` at +2 s to prove the monitor
+path works. Built with `swiftc -O Observer.swift -o observer` (exit 0), wrapped as an ad-hoc signed
+`Observer.app` (`codesign --force --sign - Observer.app`, exit 0) and launched with
+`open -n /tmp/anton-cu-entry/Observer.app --args /tmp/anton-cu-entry/events.log /tmp/anton-cu-entry/pid.txt`.
+
+**Poster.** `Poster.swift` prints `AXIsProcessTrusted()`, creates
+`CGEvent(keyboardEventSource: nil, virtualKey: 0x00, keyDown: false)` and calls
+`event.postToPid(pid)` (the Swift instance method that lowers to `_CGEventPostToPid`). Built with
+`swiftc -O Poster.swift -o poster` (exit 0). Run twice against the observer pid: directly from the
+shell, and as an ad-hoc signed `Poster.app` launched with
+`open -n -W /tmp/anton-cu-entry/Poster.app --args <pid> /tmp/anton-cu-entry/open-result.txt`.
+
+**Observed output:**
+
+```console
+$ /tmp/anton-cu-entry/poster 80565 /tmp/anton-cu-entry/direct-result.txt
+AXIsProcessTrusted=false postToPid=pid:80565,virtualKey:0x00,keyDown:false
+
+$ open -n -W /tmp/anton-cu-entry/Poster.app --args 80565 /tmp/anton-cu-entry/open-result.txt
+open_exit=0
+$ cat /tmp/anton-cu-entry/open-result.txt
+AXIsProcessTrusted=false postToPid=pid:80565,virtualKey:0x00,keyDown:false
+
+$ cat /tmp/anton-cu-entry/events.log
+observer-ready pid=80565
+observer-state active=false keyWindow=false
+observer-local-selftest-enqueue
+event type=11 keyCode=0 chars=a
+```
+
+**Result: refused / no grant (recorded as-is).** Both posters reported `AXIsProcessTrusted=false`,
+and the synthetic observer saw only its own locally enqueued key-up (`type=11`, keyCode 0), never
+the externally posted pid-scoped event. This is the no-grant refused case required by the ENTRY
+rule, not a live-injection pass. A signed bundle with the G2 identity grant (or a harness binary
+that performs the post) is still needed to record the observed-effect case; tracked as `BLOCKING:`
+for the `tcc-integration` lane.
+
+## ENTRY observed — 2026-12-18 (live pid-scoped injection PASS)
+
+**Host:** macOS 27.4 (26D5036g) arm64 (`sw_vers`). **Harness:** `scripts/input-conformance.sh`
+builds the `cu-macos` example `input_conformance`, signs a temporary `InputConformance.app` with
+bundle id `ca.buckaway.anton-cu.harness` using the stable Developer ID identity
+`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` (keychain
+`~/traillens-signing/.work/build.keychain-db`), and launches it via LaunchServices. It compiles the
+synthetic AppKit observer `scripts/input-observer.m` into a temporary `InputObserver.app`
+(window with an editable text field; logs each local `NSEvent` as JSON lines). The signed harness
+posts one harmless pid-scoped key event (`InputEvent::Key { code: 0 }` via `MacInput::post_to_pid`,
+which lowers to `CGEventPostToPid`) and reads the observer log.
+
+**Grant.** The existing per-app app-control grant for bundle id `ca.buckaway.anton-cu.harness`
+(System Settings → Privacy & Security → **System & App Protection Override** → `+` → **Choose App**)
+applies to the temporary signed bundle because TCC keys the grant to the bundle id plus the
+Developer ID identity. No `TCC.db` edit, no `sudo`, no `tccutil` grant, and no Bypass System
+Protections were used.
+
+```console
+$ security unlock-keychain -p <from ~/traillens-signing/.work/kc.pw> \
+    "$HOME/traillens-signing/.work/build.keychain-db"
+$ security list-keychains -d user -s "$HOME/traillens-signing/.work/build.keychain-db" \
+    $(security list-keychains -d user | tr -d '"')
+$ DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" \
+    bash scripts/input-conformance.sh --timeout-ms 2000
+input-conformance: observer: pid=<observer>
+input-conformance: signed bundle: .../InputConformance.app
+input-conformance: result: .../result.json
+input-conformance: overall: ok
+input-conformance: ENTRY observed (pid-scoped event received by the synthetic observer).
+```
+
+Result JSON (`overall: ok`, no secrets or user data):
+
+```json
+{
+  "captured": "2026-12-18",
+  "cases": [
+    {
+      "event": "Key{code:0}",
+      "events": [
+        {"chars": "a", "event": "nsevent", "key_code": 0, "ts": 25139.967599, "type": 10},
+        {"chars": "a", "event": "nsevent", "key_code": 0, "ts": 25139.975502, "type": 11}
+      ],
+      "name": "key",
+      "observed": true,
+      "post_error": null,
+      "posted": true
+    }
+  ],
+  "harness_bundle": "ca.buckaway.anton-cu.harness",
+  "kind": "re4-entry-conformance",
+  "observer_pid": <observer>,
+  "oracle": "cu-macos MacInput::post_to_pid (CGEventPostToPid)",
+  "overall": "ok",
+  "permissions": {"accessibility": true, "screen_recording": true}
+}
+```
+
+The observer logged the paired key-down (`type=10`) and key-up (`type=11`) events with keyCode 0
+(`chars=a`) at roughly 8 ms apart. With `DEVELOPER_ID_APPLICATION_IDENTITY` unset the same script
+runs the example directly from the shell and records the refused case (`overall: refused`,
+`accessibility: false`, no observer events), so both the observed and refused ENTRY cases are
+re-runnable.
+
+**Runtime fixture capture (U-29/U-30/U-31/U-32/U-33/U-35).** `scripts/input-conformance.sh
+--capture-fixtures` also runs `scripts/capture-re4-fixtures.py`, which drives the pinned KimiCU
+0.7.10 service over its local Unix socket with the synthetic observer as the target app and writes
+draft fixtures (or `--write-fixtures` updates `fixtures/kimicu-0.7.10/input/` and `manifest.json`
+with hashes). It records only test events and clipboard hashes, never the token or user data.
+
+The agent-controlled KimiCU service was started through launchd (`ai.kimi.cu.service`), the
+KimiCU Computer-use domain was temporarily enabled (`~/.kimi-cu/cua-settings.json`
+`{"enabled_domains":["computer-use"]}`, original `[]` restored after capture), and KimiCU.app was
+granted app-control/Accessibility. Fixtures keep only safe scalar reply fields (no token,
+clipboard contents, or `selected_text`).
+
+Captured and written to the repo on 2026-12-18 (console unlocked):
+- `fixtures/kimicu-0.7.10/input/click-delivery.json` (U-29): oracle `click` with `count:2`,
+  `button:left`, `hold_ms:80`, `hover_ms:30`, observation geometry (`snapshot_id`,
+  `screenshot_id`); oracle reply `ok:true, verified:false, effect:"unverifiable",
+  used_backend:"background_targeted"`; observer event trace shows the mouse move, two
+  left-down/left-up pairs and the hold timing.
+- `fixtures/kimicu-0.7.10/input/drag-synthetic.json` (U-33): oracle `drag` with 4 interpolated
+  steps; reply `used_backend:"background_targeted", verification_required:"screenshot"`;
+  observer event trace shows left-down, dragged moves and left-up.
+- `fixtures/kimicu-0.7.10/input/activate-window-effect.json` (U-35): oracle `activate_window`
+  reply `ok:true, verified:true, used_backend:"foreground_targeted", foreground_changed:false`
+  with no `effect` key on the wire; the 19-byte `content_mismatch\0\0\0` literal did not appear
+  in this probe. No observer events (expected for activation).
+- `fixtures/kimicu-0.7.10/input/key-batch-timing.json` (U-30): oracle `press_key` `"a b c d"`
+  reply `ok:true, verified:false, verification_required:"screenshot", message:"delivered 4 keys
+  in order: a b c d"`; observer trace has four key-down/key-up (type 10/11) pairs with dispatch
+  timestamps.
+- `fixtures/kimicu-0.7.10/input/paste-delivery.json` (U-32): oracle `paste`
+  `"anton-conformance-paste"` reply `ok:true, verified:false,
+  verification_required:"accessibility_or_screenshot", effect:"unverifiable",
+  used_backend:"background_clipboard_paste"`, message `paste completion was not observed;
+  temporary clipboard retained; observe before continuing`; observer trace has the key-9 `v`
+  down/up pair; clipboard fingerprint hash/length are identical before and after (retained).
+- `set-value-electron` (U-31): skipped — no Electron target; pass `--electron-pid` and
+  `--electron-index` for an Electron app with a focused control.
+
+All six rows remain `unverified`: the runtime fixtures are captured (five of six), but no gate
+test (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) consumes them yet.
+
+`scripts/fixtures-verify.sh` now verifies 42 fixtures.
