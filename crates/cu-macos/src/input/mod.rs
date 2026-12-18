@@ -5,5 +5,6 @@
 pub mod click_deliver;
 pub mod post;
 pub mod signed_keyboard;
+pub mod type_text;
 
 pub use post::{MacInput, PostError};

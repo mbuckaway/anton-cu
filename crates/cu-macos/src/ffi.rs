@@ -761,11 +761,24 @@ fn copy_attribute_elements_status(
     if value.is_null() {
         return (AX_SUCCESS, Some(Vec::new()));
     }
-    let elements = decode_cf_array(value, |item| Some(AxElement::from_owned_cf(item)));
+    let elements = owned_cf_type_from_raw(value).map(decode_elements_list);
     (AX_SUCCESS, elements)
 }
 
-/// Copy an AX element-array attribute (for example `AXChildren` or `AXWindows`).
+fn decode_elements_list(cf: CFRetained<CFType>) -> Vec<AxElement> {
+    match cf.downcast::<CFArray>() {
+        Ok(array) => typed_cf_array(&array)
+            .iter()
+            .map(AxElement::from_owned_cf)
+            .collect(),
+        Err(single) => vec![AxElement::from_owned_cf(single)],
+    }
+}
+
+/// Copy an AX element-array attribute or a single element attribute.
+///
+/// `AXChildren` and `AXWindows` return arrays; `AXFocusedUIElement` returns
+/// one element, which is wrapped in a one-element list.
 pub(crate) fn copy_attribute_elements(
     element: &AxElement,
     attribute: &str,

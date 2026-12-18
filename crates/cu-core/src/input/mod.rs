@@ -17,6 +17,7 @@ use crate::platform::{EventBoundary, InputEvent, PlatformError, post_event_to_pi
 pub mod click;
 pub mod pending_writes;
 pub mod preflight;
+pub mod type_text;
 pub mod verify;
 
 /// A shared cancellation flag polled by input loops.

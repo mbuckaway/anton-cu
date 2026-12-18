@@ -22,12 +22,12 @@ use super::{
     copy_action_names_raw, copy_action_names_with, copy_application_windows,
     copy_attribute_elements, copy_attribute_raw, copy_attribute_with, copy_attributes_raw,
     copy_attributes_with, copy_children, copy_children_with, copy_on_screen_windows,
-    create_application, create_application_with, decode_cf_value, element_pid, element_window_id,
-    elements_equal, encode_jpeg_rgba, get_pid_with, image_to_rgba, is_ax_value, number_description,
-    prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_bulk_attributes_raw,
-    read_cg_bounds, readback_capture, readback_with, recv_with_timeout, retain_cgimage,
-    screen_recording_granted, send_completion, set_messaging_timeout, set_messaging_timeout_with,
-    window_id_with,
+    create_application, create_application_with, decode_cf_value, decode_elements_list,
+    element_pid, element_window_id, elements_equal, encode_jpeg_rgba, get_pid_with, image_to_rgba,
+    is_ax_value, number_description, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window,
+    read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
+    retain_cgimage, screen_recording_granted, send_completion, set_messaging_timeout,
+    set_messaging_timeout_with, window_id_with,
 };
 
 fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
@@ -1139,4 +1139,18 @@ fn test_ffi_deliver_spec_with_event_posts_once_to_pid() {
     // Assert
     assert_eq!(result, Ok(()));
     assert_eq!((seen_pid.get(), seen_handle.get()), (42, 9));
+}
+
+#[test]
+fn test_ffi_decode_elements_list_wraps_a_single_element() {
+    use objc2_core_foundation::{CFRetained, CFString, CFType};
+
+    // Arrange
+    let single: CFRetained<CFType> = CFString::from_str("one").into();
+
+    // Act
+    let wrapped = decode_elements_list(single);
+
+    // Assert
+    assert_eq!(wrapped.len(), 1);
 }

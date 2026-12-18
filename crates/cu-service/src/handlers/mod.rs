@@ -11,10 +11,12 @@ pub mod launch_app;
 pub mod list_apps;
 pub mod list_windows;
 pub mod system_state;
+pub mod type_text;
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use cu_core::clock::Clock;
+use cu_core::input::type_text::TypeTextHost;
 use cu_core::observation::snapshot::store::ObservedSnapshotStore;
 use cu_core::platform::{
     Capture, EventBoundary, ObservationProvider, Permissions, ProcessAndWindows,
@@ -53,6 +55,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn event_boundary(&self) -> Option<&dyn EventBoundary> {
         None
     }
+
+    /// Return the `type_text` platform host, when wired.
+    fn type_text_host(&self) -> Option<&dyn TypeTextHost> {
+        None
+    }
 }
 
 impl HandlerPlatform for cu_macos::apps::MacApps {
@@ -75,6 +82,11 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
     fn event_boundary(&self) -> Option<&dyn EventBoundary> {
         static MAC_INPUT: cu_macos::input::MacInput = cu_macos::input::MacInput::new();
         Some(&MAC_INPUT)
+    }
+
+    fn type_text_host(&self) -> Option<&dyn TypeTextHost> {
+        static HOST: OnceLock<cu_macos::input::type_text::MacTypeTextHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::type_text::MacTypeTextHost::system))
     }
 }
 
@@ -100,6 +112,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     }
 
     fn event_boundary(&self) -> Option<&dyn EventBoundary> {
+        Some(self)
+    }
+
+    fn type_text_host(&self) -> Option<&dyn TypeTextHost> {
         Some(self)
     }
 }
@@ -266,6 +282,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             &mut state.bindings,
         )),
         ToolTag::Click => Some(click::handle(platform, arguments)),
+        ToolTag::TypeText => Some(type_text::handle(platform, arguments)),
         ToolTag::SubscribeSystemState => Some(system_state::handle(
             platform,
             arguments,
@@ -280,8 +297,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        ToolTag::TypeText
-        | ToolTag::PressKey
+        ToolTag::PressKey
         | ToolTag::Scroll
         | ToolTag::SetValue
         | ToolTag::PerformSecondaryAction

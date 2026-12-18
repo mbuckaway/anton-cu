@@ -9,6 +9,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::clock::Clock;
+use crate::input::type_text::{
+    AxRedelivery, AxRedeliveryRequest, FieldSnapshot, SubmitOutcome, TextRange, TypeTextHost,
+    TypeTextTarget, UsedBackend, WriteInput, WriteOutcome,
+};
 use crate::observation::snapshot::{AxNode, AxSnapshot};
 use crate::paths::Paths;
 use crate::platform::{
@@ -177,6 +181,44 @@ impl Clock for TestPlatform {
     fn now(&self) -> Duration {
         Duration::from_millis(500)
     }
+}
+
+impl TypeTextHost for TestPlatform {
+    fn frontmost_pid(&self) -> Option<i32> {
+        Some(42)
+    }
+
+    fn read_field(&self, _pid: i32, _target: &TypeTextTarget) -> FieldSnapshot {
+        FieldSnapshot {
+            value: Some("hello".to_owned()),
+            selection: Some(TextRange {
+                location: 0,
+                length: 0,
+            }),
+            role: Some("AXTextArea".to_owned()),
+            placeholder: None,
+        }
+    }
+
+    fn write_text(&self, _pid: i32, _input: &WriteInput) -> Result<WriteOutcome, PlatformError> {
+        Ok(WriteOutcome {
+            used_backend: UsedBackend::AxInsert,
+        })
+    }
+
+    fn ax_redeliver(&self, _pid: i32, _input: &AxRedeliveryRequest) -> AxRedelivery {
+        AxRedelivery::Written
+    }
+
+    fn renderer_editing_family(&self, _pid: i32) -> bool {
+        false
+    }
+
+    fn submit(&self, _pid: i32) -> SubmitOutcome {
+        SubmitOutcome::Delivered
+    }
+
+    fn sleep(&self, _duration: Duration) {}
 }
 
 impl Paths for TestPlatform {

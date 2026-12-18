@@ -190,3 +190,61 @@ fn test_test_platform_event_boundary_is_pid_scoped_and_refuses_global_post() {
     assert_eq!(scoped, Ok(()));
     assert_eq!(global, Err(crate::platform::PlatformError::Denied));
 }
+
+#[test]
+fn test_test_platform_type_text_host_is_deterministic() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let target = crate::input::type_text::TypeTextTarget {
+        index: 1,
+        window_id: Some(7),
+    };
+    let request = crate::input::type_text::TypeTextRequest {
+        pid: 42,
+        text: "hello".to_owned(),
+        index: Some(1),
+        window_id: Some(7),
+        submit: false,
+        clear: false,
+        activate: false,
+        x: None,
+        y: None,
+    };
+    let input = crate::input::type_text::WriteInput {
+        request,
+        pre_read: crate::input::type_text::FieldSnapshot::default(),
+        content_already_present: false,
+    };
+    let redelivery = crate::input::type_text::AxRedeliveryRequest {
+        index: 1,
+        window_id: Some(7),
+        expected: "hello".to_owned(),
+    };
+    let host: &dyn crate::input::type_text::TypeTextHost = &platform;
+
+    // Act
+    let snapshot = host.read_field(42, &target);
+    let write = host.write_text(42, &input);
+    let redelivery_outcome = host.ax_redeliver(42, &redelivery);
+    host.sleep(Duration::ZERO);
+
+    // Assert
+    assert_eq!(host.frontmost_pid(), Some(42));
+    assert_eq!(snapshot.role.as_deref(), Some("AXTextArea"));
+    assert_eq!(snapshot.value.as_deref(), Some("hello"));
+    assert_eq!(
+        write,
+        Ok(crate::input::type_text::WriteOutcome {
+            used_backend: crate::input::type_text::UsedBackend::AxInsert,
+        })
+    );
+    assert_eq!(
+        redelivery_outcome,
+        crate::input::type_text::AxRedelivery::Written
+    );
+    assert!(!host.renderer_editing_family(42));
+    assert_eq!(
+        host.submit(42),
+        crate::input::type_text::SubmitOutcome::Delivered
+    );
+}
