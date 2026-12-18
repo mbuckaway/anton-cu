@@ -9,12 +9,20 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::clock::Clock;
+use crate::error::ToolFailure;
+use crate::input::context_menu::{ContextMenuOwner, ContextMenuRecovery};
 use crate::input::press_key::{
     KeyDispatch, OpenPanelBaseline, PressKeyHost, SelectAllOutcome, TextTarget,
 };
 use crate::input::scroll::{
     ERROR_NEEDS_TARGET, ElementHandle, FocusLease, ParkHandle, Point, ScrollHost, WindowInfo,
     decode_worker_body, has_scroll_target, worker_error,
+};
+use crate::input::secondary_action::{
+    CachedTarget, ElementHandle as SecondaryElementHandle, SecondaryActionHost, TargetLookup,
+};
+use crate::input::select_text::{
+    CachedNodeLookup, ElementHandle as SelectElementHandle, SelectTextHost, SelectTextSelection,
 };
 use crate::input::set_value::{
     ElementHandle as SetValueElementHandle, FocusClickRequest, SetValueHost,
@@ -408,6 +416,116 @@ impl SetValueHost for TestPlatform {
 
     fn axwrite_first_env(&self, _key: &str) -> Option<String> {
         None
+    }
+}
+
+impl SelectTextHost for TestPlatform {
+    fn cached_node(&self, _pid: i32, _index: i64) -> CachedNodeLookup {
+        CachedNodeLookup::Present
+    }
+
+    fn cached_element(&self, _pid: i32, _index: i64) -> Option<SelectElementHandle> {
+        Some(SelectElementHandle(1))
+    }
+
+    fn resolve_element(&self, _pid: i32, _index: i64) -> Result<SelectElementHandle, String> {
+        Ok(SelectElementHandle(1))
+    }
+
+    fn record_action(&self, _pid: i32, _index: i64, _kind: u8) {}
+
+    fn ax_select_text(
+        &self,
+        _pid: i32,
+        _element: SelectElementHandle,
+        _selection: &SelectTextSelection,
+    ) -> Result<String, PlatformError> {
+        Ok("selected".to_owned())
+    }
+
+    fn ax_set_selected_text_range(
+        &self,
+        _pid: i32,
+        _element: SelectElementHandle,
+        _start: i64,
+        _length: i64,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+}
+
+impl SecondaryActionHost for TestPlatform {
+    fn lookup_target(&self, _pid: i32, _index: i64) -> TargetLookup {
+        TargetLookup::Target(CachedTarget {
+            element: SecondaryElementHandle(1),
+            actions: vec!["AXShowMenu".to_owned()],
+            menu_bar_target: true,
+            context_menu_root: false,
+        })
+    }
+
+    fn record_action(&self, _pid: i32, _index: i64, _kind: u8) {}
+
+    fn release_context_menu(&self, _pid: i32) {}
+
+    fn native_sheet_blocked(
+        &self,
+        _pid: i32,
+        _index: i64,
+        _element: SecondaryElementHandle,
+    ) -> bool {
+        false
+    }
+
+    fn host_window_id(&self, _pid: i32, _element: SecondaryElementHandle) -> Option<u32> {
+        Some(7)
+    }
+
+    fn burst_invalidate(&self, _pid: i32) {}
+
+    fn perform_action(
+        &self,
+        _pid: i32,
+        _element: SecondaryElementHandle,
+        _action: &str,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn perform_semantic_menu_action(
+        &self,
+        _pid: i32,
+        _index: i64,
+        action: &str,
+        _window_id: Option<u32>,
+    ) -> crate::result::OkResult {
+        let mut result = crate::input::verify::unverifiable();
+        result.message = Some(format!("semantic {action}"));
+        result
+    }
+
+    fn observe_open_menu(&self, _pid: i32) -> bool {
+        true
+    }
+
+    fn sleep(&self, _duration: Duration) {}
+}
+
+impl ContextMenuRecovery for TestPlatform {
+    fn arm(&self, _pid: i32, _window_id: u32, _owner: ContextMenuOwner) -> Result<(), ToolFailure> {
+        Ok(())
+    }
+
+    fn start(&self) -> Result<(), ToolFailure> {
+        Ok(())
+    }
+
+    fn maintain(&self, _now: Duration) -> Result<(), ToolFailure> {
+        Ok(())
+    }
+
+    fn stop(&self) -> Result<(), ToolFailure> {
+        Ok(())
     }
 }
 

@@ -12,6 +12,8 @@ pub mod list_apps;
 pub mod list_windows;
 pub mod press_key;
 pub mod scroll;
+pub mod secondary_action;
+pub mod select_text;
 pub mod set_value;
 pub mod system_state;
 pub mod type_text;
@@ -19,8 +21,11 @@ pub mod type_text;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use cu_core::clock::Clock;
+use cu_core::input::context_menu::ContextMenuRecovery;
 use cu_core::input::press_key::PressKeyHost;
 use cu_core::input::scroll::ScrollHost;
+use cu_core::input::secondary_action::SecondaryActionHost;
+use cu_core::input::select_text::SelectTextHost;
 use cu_core::input::set_value::SetValueHost;
 use cu_core::input::type_text::TypeTextHost;
 use cu_core::observation::snapshot::store::ObservedSnapshotStore;
@@ -81,6 +86,21 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn set_value_host(&self) -> Option<&dyn SetValueHost> {
         None
     }
+
+    /// Return the `select_text` platform host, when wired.
+    fn select_text_host(&self) -> Option<&dyn SelectTextHost> {
+        None
+    }
+
+    /// Return the `perform_secondary_action` platform host, when wired.
+    fn secondary_action_host(&self) -> Option<&dyn SecondaryActionHost> {
+        None
+    }
+
+    /// Return the context-menu recovery seam, when wired.
+    fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
+        None
+    }
 }
 
 impl HandlerPlatform for cu_macos::apps::MacApps {
@@ -124,6 +144,17 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         static HOST: OnceLock<cu_macos::input::set_value::MacSetValueHost> = OnceLock::new();
         Some(HOST.get_or_init(cu_macos::input::set_value::MacSetValueHost::system))
     }
+
+    fn select_text_host(&self) -> Option<&dyn SelectTextHost> {
+        static HOST: OnceLock<cu_macos::input::select_text::MacSelectTextHost> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::select_text::MacSelectTextHost::system))
+    }
+
+    fn secondary_action_host(&self) -> Option<&dyn SecondaryActionHost> {
+        static HOST: OnceLock<cu_macos::input::secondary_action::MacSecondaryActionHost> =
+            OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::secondary_action::MacSecondaryActionHost::system))
+    }
 }
 
 #[cfg(test)]
@@ -164,6 +195,18 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     }
 
     fn set_value_host(&self) -> Option<&dyn SetValueHost> {
+        Some(self)
+    }
+
+    fn select_text_host(&self) -> Option<&dyn SelectTextHost> {
+        Some(self)
+    }
+
+    fn secondary_action_host(&self) -> Option<&dyn SecondaryActionHost> {
+        Some(self)
+    }
+
+    fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
         Some(self)
     }
 }
@@ -334,6 +377,8 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
         ToolTag::PressKey => Some(press_key::handle(platform, arguments)),
         ToolTag::Scroll => Some(scroll::handle(platform, arguments)),
         ToolTag::SetValue => Some(set_value::handle(platform, arguments)),
+        ToolTag::PerformSecondaryAction => Some(secondary_action::handle(platform, arguments)),
+        ToolTag::SelectText => Some(select_text::handle(platform, arguments)),
         ToolTag::SubscribeSystemState => Some(system_state::handle(
             platform,
             arguments,
@@ -348,12 +393,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        ToolTag::PerformSecondaryAction
-        | ToolTag::SelectText
-        | ToolTag::Drag
-        | ToolTag::Paste
-        | ToolTag::DragPaths
-        | ToolTag::DebugTap => None,
+        ToolTag::Drag | ToolTag::Paste | ToolTag::DragPaths | ToolTag::DebugTap => None,
     }
 }
 

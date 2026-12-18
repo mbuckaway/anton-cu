@@ -6,6 +6,8 @@ pub mod click_deliver;
 pub mod key_batch;
 pub mod post;
 pub mod scroll;
+pub mod secondary_action;
+pub mod select_text;
 pub mod set_value;
 pub mod signed_keyboard;
 pub mod type_text;

@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! Unit tests for the `select_text` handler at the engine edge (RE4 RT42).
+
+use std::time::Duration;
+
+use cu_core::input::select_text::SelectTextHost;
+use cu_core::platform::{
+    AppEntry, AppId, AppLabel, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
+    SupplementalWindow,
+};
+use cu_core::test_platform::TestPlatform;
+use serde_json::{Map, json};
+
+use super::handle;
+use crate::handlers::{EngineState, HandlerPlatform, dispatch};
+
+static TEST_PLATFORM: TestPlatform = TestPlatform;
+
+mod mock_platform {
+    use super::*;
+
+    mockall::mock! {
+        pub Platform {}
+        impl ProcessAndWindows for Platform {
+            fn running_apps(&self) -> Result<Vec<AppId>, PlatformError>;
+            fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+            fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError>;
+            fn supplemental_windows(
+                &self,
+                pid: i32,
+                timeout_seconds: f32,
+            ) -> Result<Vec<SupplementalWindow>, PlatformError>;
+            fn app_label(&self, pid: i32) -> Option<AppLabel>;
+            fn launch_app(
+                &self,
+                app: &str,
+                timeout: Duration,
+            ) -> Result<Option<i32>, PlatformError>;
+            fn frontmost_pid(&self) -> Option<i32>;
+            fn activate_application(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
+        }
+        impl HandlerPlatform for Platform {
+            fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
+            fn select_text_host<'a>(&'a self) -> Option<&'a dyn SelectTextHost>;
+        }
+    }
+}
+
+use mock_platform::MockPlatform;
+
+fn select_arguments() -> Map<String, serde_json::Value> {
+    Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("index".to_owned(), json!(1)),
+        ("text".to_owned(), json!("hello")),
+    ])
+}
+
+#[test]
+fn test_handlers_select_text_bad_args_returns_the_decode_collapse() {
+    // Arrange
+    let arguments = Map::new();
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments);
+
+    // Assert
+    assert_eq!(value, json!({"ok": false, "error": "bad args"}));
+}
+
+#[test]
+fn test_handlers_select_text_without_permissions_returns_unavailable() {
+    // Arrange
+    let arguments = select_arguments();
+    let platform = cu_core::platform::MockProcessAndWindows::new();
+
+    // Act
+    let value = handle(&platform, &arguments);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
+}
+
+#[test]
+fn test_handlers_select_text_unknown_app_returns_no_target_app() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("app".to_owned(), json!("Missing.app")),
+        ("index".to_owned(), json!(1)),
+        ("text".to_owned(), json!("hello")),
+    ]);
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments);
+
+    // Assert
+    assert_eq!(value, json!({"ok": false, "error": "no target app"}));
+}
+
+#[test]
+fn test_handlers_select_text_without_host_returns_unavailable() {
+    // Arrange
+    let arguments = select_arguments();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_select_text_host()
+        .times(1)
+        .returning(|| None);
+
+    // Act
+    let value = handle(&platform, &arguments);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
+}
+
+#[test]
+fn test_handlers_select_text_indexed_request_returns_ok_only() {
+    // Arrange
+    let arguments = select_arguments();
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments);
+
+    // Assert
+    assert_eq!(value, json!({"ok": true}));
+}
+
+#[test]
+fn test_handlers_select_text_range_request_returns_ok_only() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("index".to_owned(), json!(1)),
+        ("start".to_owned(), json!(2)),
+        ("length".to_owned(), json!(3)),
+    ]);
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments);
+
+    // Assert
+    assert_eq!(value, json!({"ok": true}));
+}
+
+#[test]
+fn test_handlers_select_text_dispatch_returns_the_envelope() {
+    // Arrange
+    let arguments = select_arguments();
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+
+    // Act
+    let result = dispatch("select_text", &arguments, &platform, &mut state);
+
+    // Assert
+    assert_eq!(result, Some(json!({"ok": true})));
+}

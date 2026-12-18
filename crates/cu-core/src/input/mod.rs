@@ -15,10 +15,13 @@ use crate::clock::Clock;
 use crate::platform::{EventBoundary, InputEvent, PlatformError, post_event_to_pid};
 
 pub mod click;
+pub mod context_menu;
 pub mod pending_writes;
 pub mod preflight;
 pub mod press_key;
 pub mod scroll;
+pub mod secondary_action;
+pub mod select_text;
 pub mod set_value;
 pub mod type_text;
 pub mod verify;
