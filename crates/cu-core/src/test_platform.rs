@@ -12,8 +12,8 @@ use crate::clock::Clock;
 use crate::observation::snapshot::{AxNode, AxSnapshot};
 use crate::paths::Paths;
 use crate::platform::{
-    AppClassification, AppEntry, AppId, AppLabel, AxError, Capture, CaptureRequest, Input,
-    InputEvent, NodeAttrs, NodeRef, Observation, ObservationProvider, PeerIdentity,
+    AppClassification, AppEntry, AppId, AppLabel, AxError, Capture, CaptureRequest, EventBoundary,
+    Input, InputEvent, NodeAttrs, NodeRef, Observation, ObservationProvider, PeerIdentity,
     PermissionStatus, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
     SecurityAndInstallation, Snapshot, SupplementalWindow, WindowBounds,
 };
@@ -53,6 +53,16 @@ impl Capture for TestPlatform {
 impl Input for TestPlatform {
     fn post_event(&self, _app: &AppId, _event: &InputEvent) -> Result<(), PlatformError> {
         Ok(())
+    }
+}
+
+impl EventBoundary for TestPlatform {
+    fn post_to_pid(&self, _pid: i32, _event: &InputEvent) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn post_global(&self, _event: &InputEvent) -> Result<(), PlatformError> {
+        Err(PlatformError::Denied)
     }
 }
 

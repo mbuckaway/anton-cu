@@ -14,8 +14,10 @@ use std::time::Duration;
 use crate::clock::Clock;
 use crate::platform::{EventBoundary, InputEvent, PlatformError, post_event_to_pid};
 
+pub mod click;
 pub mod pending_writes;
 pub mod preflight;
+pub mod verify;
 
 /// A shared cancellation flag polled by input loops.
 #[derive(Debug, Clone, Default)]

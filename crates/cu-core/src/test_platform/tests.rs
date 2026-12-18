@@ -175,3 +175,18 @@ fn test_test_platform_observation_runtime_is_deterministic() {
     );
     assert_eq!(readback, Ok(()));
 }
+
+#[test]
+fn test_test_platform_event_boundary_is_pid_scoped_and_refuses_global_post() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let event = InputEvent::Click { x: 1, y: 2 };
+
+    // Act
+    let scoped = crate::platform::EventBoundary::post_to_pid(&platform, 42, &event);
+    let global = crate::platform::EventBoundary::post_global(&platform, &event);
+
+    // Assert
+    assert_eq!(scoped, Ok(()));
+    assert_eq!(global, Err(crate::platform::PlatformError::Denied));
+}

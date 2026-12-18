@@ -3,6 +3,7 @@
 //! Functional tests for the wire codec and the tool catalog contracts.
 
 mod ax;
+mod r#in;
 mod res;
 mod schema;
 mod uds;

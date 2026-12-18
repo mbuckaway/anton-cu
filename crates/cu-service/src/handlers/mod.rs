@@ -3,6 +3,7 @@
 //! Engine-edge tool handlers and the control-panel pseudo-tool dispatch.
 
 pub mod activate_window;
+pub mod click;
 pub mod get_app_state;
 pub mod get_window;
 pub mod get_window_state;
@@ -15,7 +16,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use cu_core::clock::Clock;
 use cu_core::observation::snapshot::store::ObservedSnapshotStore;
-use cu_core::platform::{Capture, ObservationProvider, Permissions, ProcessAndWindows};
+use cu_core::platform::{
+    Capture, EventBoundary, ObservationProvider, Permissions, ProcessAndWindows,
+};
 use cu_core::tools::activate_window::WindowBindings;
 use cu_core::tools::control_panel;
 use cu_core::tools::registry::{self, ToolTag};
@@ -45,6 +48,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn capture(&self) -> Option<&dyn Capture> {
         None
     }
+
+    /// Return the pid-scoped event boundary, when wired.
+    fn event_boundary(&self) -> Option<&dyn EventBoundary> {
+        None
+    }
 }
 
 impl HandlerPlatform for cu_macos::apps::MacApps {
@@ -62,6 +70,11 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
 
     fn capture(&self) -> Option<&dyn Capture> {
         Some(self)
+    }
+
+    fn event_boundary(&self) -> Option<&dyn EventBoundary> {
+        static MAC_INPUT: cu_macos::input::MacInput = cu_macos::input::MacInput::new();
+        Some(&MAC_INPUT)
     }
 }
 
@@ -83,6 +96,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     }
 
     fn capture(&self) -> Option<&dyn Capture> {
+        Some(self)
+    }
+
+    fn event_boundary(&self) -> Option<&dyn EventBoundary> {
         Some(self)
     }
 }
@@ -248,6 +265,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             arguments,
             &mut state.bindings,
         )),
+        ToolTag::Click => Some(click::handle(platform, arguments)),
         ToolTag::SubscribeSystemState => Some(system_state::handle(
             platform,
             arguments,
@@ -262,8 +280,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             let mut registry = state.system_state.lock();
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
-        ToolTag::Click
-        | ToolTag::TypeText
+        ToolTag::TypeText
         | ToolTag::PressKey
         | ToolTag::Scroll
         | ToolTag::SetValue
