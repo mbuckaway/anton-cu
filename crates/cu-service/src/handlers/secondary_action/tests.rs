@@ -171,3 +171,15 @@ fn test_handlers_secondary_action_dispatch_returns_the_envelope() {
     // Assert
     assert_eq!(result, Some(semantic_envelope()));
 }
+
+#[test]
+fn test_handlers_secondary_action_mac_platform_exposes_recovery() {
+    // Arrange
+    let apps = cu_macos::apps::MacApps::new(std::env::temp_dir());
+
+    // Act
+    let stopped = apps.context_menu_recovery().map(|recovery| recovery.stop());
+
+    // Assert
+    assert_eq!(stopped, Some(Ok(())));
+}

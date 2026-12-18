@@ -3602,3 +3602,457 @@ fn in17_drag_paths_cursor_guard() {
         })
     );
 }
+
+mod context_menu_spy {
+    use std::time::Duration;
+
+    use cu_core::error::ToolFailure;
+    use cu_core::input::context_menu::{ContextMenuHost, CursorPoint, ProcessIdentity, TapSource};
+
+    mockall::mock! {
+        pub Clock {}
+        impl cu_core::clock::Clock for Clock {
+            fn now(&self) -> Duration;
+        }
+    }
+
+    mockall::mock! {
+        pub Host {}
+        impl ContextMenuHost for Host {
+            fn spi_available(&self) -> bool;
+            fn running_identity(&self, pid: i32) -> Option<ProcessIdentity>;
+            fn frontmost_identity(&self) -> Option<ProcessIdentity>;
+            fn focused_window_id(&self, pid: i32) -> Option<u32>;
+            fn cursor_position(&self) -> Option<CursorPoint>;
+            fn any_mouse_button_down(&self) -> bool;
+            fn window_owner(&self, window_id: u32) -> Option<i32>;
+            fn on_screen_order(&self) -> Vec<u32>;
+            fn click_counters(&self) -> [u32; 3];
+        }
+    }
+
+    mockall::mock! {
+        pub Tap {}
+        impl TapSource for Tap {
+            fn install(&self, pid: i32) -> Result<(), ToolFailure>;
+            fn uninstall(&self);
+        }
+    }
+}
+
+use context_menu_spy as in21_spy;
+use cu_core::error::ToolFailure;
+use cu_core::input::context_menu::{
+    CURSOR_MOVEMENT_THRESHOLD, ContextMenuRecovery, ContextMenuStateMachine,
+    CursorPoint as In21Cursor, MAINTAIN_INTERVAL, MESSAGE_DEADLINE_EXCEEDED, MESSAGE_GUARD_CHANGED,
+    MESSAGE_MISSING_INITIAL_IDENTITY, ProcessIdentity as In21Identity, RECOVERY_DEADLINE,
+};
+
+const IN21_PID: i32 = 4242;
+const IN21_FRONT_PID: i32 = 5151;
+const IN21_WINDOW_ID: u32 = 9;
+const IN21_FRONT_WINDOW_ID: u32 = 12;
+const IN21_CLICKS: [u32; 3] = [1, 2, 3];
+
+fn in21_identity(pid: i32, launch_date: u64) -> In21Identity {
+    In21Identity { pid, launch_date }
+}
+
+fn in21_cursor(x: f64, y: f64) -> In21Cursor {
+    In21Cursor { x, y }
+}
+
+fn in21_clock() -> in21_spy::MockClock {
+    let mut clock = in21_spy::MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(1000));
+    clock
+}
+
+#[test]
+fn in21_context_menu_recovery() {
+    // Arrange: the contractual deadline, maintenance tick and guard threshold.
+    assert_eq!(RECOVERY_DEADLINE, Duration::from_millis(2500));
+    assert_eq!(MAINTAIN_INTERVAL, Duration::from_millis(20));
+    assert_eq!(CURSOR_MOVEMENT_THRESHOLD, 1.0);
+    assert_eq!(
+        MESSAGE_MISSING_INITIAL_IDENTITY,
+        "menu-recovery missing initial identity/focus"
+    );
+    assert_eq!(MESSAGE_MISSING_INITIAL_IDENTITY.len(), 44);
+
+    // Arrange: a full arm, start, healthy tick and the 2.5 s deadline abort.
+    let mut host = in21_spy::MockHost::new();
+    host.expect_spi_available().times(1).return_const(true);
+    host.expect_running_identity()
+        .with(eq(IN21_PID))
+        .times(2)
+        .return_const(Some(in21_identity(IN21_PID, 100)));
+    host.expect_frontmost_identity()
+        .times(2)
+        .return_const(Some(in21_identity(IN21_FRONT_PID, 200)));
+    host.expect_focused_window_id()
+        .with(eq(IN21_FRONT_PID))
+        .times(1)
+        .return_const(Some(IN21_FRONT_WINDOW_ID));
+    host.expect_cursor_position()
+        .times(2)
+        .return_const(Some(in21_cursor(10.0, 20.0)));
+    host.expect_any_mouse_button_down()
+        .times(2)
+        .return_const(false);
+    host.expect_window_owner()
+        .with(eq(IN21_WINDOW_ID))
+        .times(2)
+        .return_const(Some(IN21_PID));
+    host.expect_on_screen_order()
+        .times(1)
+        .return_const(vec![IN21_FRONT_WINDOW_ID, IN21_WINDOW_ID]);
+    host.expect_click_counters()
+        .times(2)
+        .return_const(IN21_CLICKS);
+    let mut tap = in21_spy::MockTap::new();
+    tap.expect_install()
+        .with(eq(IN21_PID))
+        .times(1)
+        .returning(|_| Ok(()));
+    tap.expect_uninstall().times(1).return_const(());
+    let machine = ContextMenuStateMachine::new(in21_clock(), host, tap);
+
+    // Act
+    let armed = machine.arm(IN21_PID, IN21_WINDOW_ID, ContextMenuOwner::default());
+    let started = machine.start();
+    let before_deadline = machine.maintain(Duration::from_millis(3499));
+    let at_deadline = machine.maintain(Duration::from_millis(3500));
+    let stopped_again = machine.stop();
+
+    // Assert
+    assert_eq!(armed, Ok(()));
+    assert_eq!(started, Ok(()));
+    assert_eq!(before_deadline, Ok(()));
+    assert_eq!(
+        at_deadline,
+        Err(ToolFailure::preflight(MESSAGE_DEADLINE_EXCEEDED))
+    );
+    assert_eq!(stopped_again, Ok(()));
+
+    // Arrange: a 1.0 pt cursor move aborts the recovery.
+    let mut host = in21_spy::MockHost::new();
+    host.expect_spi_available().times(1).return_const(true);
+    host.expect_running_identity()
+        .with(eq(IN21_PID))
+        .times(2)
+        .return_const(Some(in21_identity(IN21_PID, 100)));
+    host.expect_frontmost_identity()
+        .times(2)
+        .return_const(Some(in21_identity(IN21_FRONT_PID, 200)));
+    host.expect_focused_window_id()
+        .with(eq(IN21_FRONT_PID))
+        .times(1)
+        .return_const(Some(IN21_FRONT_WINDOW_ID));
+    let mut cursors =
+        std::collections::VecDeque::from([in21_cursor(10.0, 20.0), in21_cursor(11.0, 20.0)]);
+    host.expect_cursor_position()
+        .times(2)
+        .returning(move || cursors.pop_front());
+    host.expect_any_mouse_button_down()
+        .times(1)
+        .return_const(false);
+    host.expect_window_owner()
+        .with(eq(IN21_WINDOW_ID))
+        .times(2)
+        .return_const(Some(IN21_PID));
+    host.expect_on_screen_order()
+        .times(1)
+        .return_const(vec![IN21_FRONT_WINDOW_ID, IN21_WINDOW_ID]);
+    host.expect_click_counters()
+        .times(1)
+        .return_const(IN21_CLICKS);
+    let mut tap = in21_spy::MockTap::new();
+    tap.expect_install()
+        .with(eq(IN21_PID))
+        .times(1)
+        .returning(|_| Ok(()));
+    tap.expect_uninstall().times(1).return_const(());
+    let machine = ContextMenuStateMachine::new(in21_clock(), host, tap);
+
+    // Act
+    let armed = machine.arm(IN21_PID, IN21_WINDOW_ID, ContextMenuOwner::default());
+    let started = machine.start();
+    let moved = machine.maintain(Duration::from_millis(1500));
+    let stopped = machine.stop();
+
+    // Assert
+    assert_eq!(armed, Ok(()));
+    assert_eq!(started, Ok(()));
+    assert_eq!(moved, Err(ToolFailure::preflight(MESSAGE_GUARD_CHANGED)));
+    assert_eq!(stopped, Ok(()));
+
+    // Arrange: a held mouse button aborts the recovery.
+    let mut host = in21_spy::MockHost::new();
+    host.expect_spi_available().times(1).return_const(true);
+    host.expect_running_identity()
+        .with(eq(IN21_PID))
+        .times(2)
+        .return_const(Some(in21_identity(IN21_PID, 100)));
+    host.expect_frontmost_identity()
+        .times(2)
+        .return_const(Some(in21_identity(IN21_FRONT_PID, 200)));
+    host.expect_focused_window_id()
+        .with(eq(IN21_FRONT_PID))
+        .times(1)
+        .return_const(Some(IN21_FRONT_WINDOW_ID));
+    host.expect_cursor_position()
+        .times(2)
+        .return_const(Some(in21_cursor(10.0, 20.0)));
+    let mut buttons = std::collections::VecDeque::from([false, true]);
+    host.expect_any_mouse_button_down()
+        .times(2)
+        .returning(move || buttons.pop_front().unwrap_or(false));
+    host.expect_window_owner()
+        .with(eq(IN21_WINDOW_ID))
+        .times(2)
+        .return_const(Some(IN21_PID));
+    host.expect_on_screen_order()
+        .times(1)
+        .return_const(vec![IN21_FRONT_WINDOW_ID, IN21_WINDOW_ID]);
+    host.expect_click_counters()
+        .times(1)
+        .return_const(IN21_CLICKS);
+    let mut tap = in21_spy::MockTap::new();
+    tap.expect_install()
+        .with(eq(IN21_PID))
+        .times(1)
+        .returning(|_| Ok(()));
+    tap.expect_uninstall().times(1).return_const(());
+    let machine = ContextMenuStateMachine::new(in21_clock(), host, tap);
+
+    // Act
+    let armed = machine.arm(IN21_PID, IN21_WINDOW_ID, ContextMenuOwner::default());
+    let started = machine.start();
+    let pressed = machine.maintain(Duration::from_millis(1500));
+
+    // Assert
+    assert_eq!(armed, Ok(()));
+    assert_eq!(started, Ok(()));
+    assert_eq!(pressed, Err(ToolFailure::preflight(MESSAGE_GUARD_CHANGED)));
+
+    // Arrange: a changed target launch date aborts the recovery.
+    let mut host = in21_spy::MockHost::new();
+    host.expect_spi_available().times(1).return_const(true);
+    let mut identities = std::collections::VecDeque::from([
+        in21_identity(IN21_PID, 100),
+        in21_identity(IN21_PID, 101),
+    ]);
+    host.expect_running_identity()
+        .with(eq(IN21_PID))
+        .times(2)
+        .returning(move |_| identities.pop_front());
+    host.expect_frontmost_identity()
+        .times(1)
+        .return_const(Some(in21_identity(IN21_FRONT_PID, 200)));
+    host.expect_focused_window_id()
+        .with(eq(IN21_FRONT_PID))
+        .times(1)
+        .return_const(Some(IN21_FRONT_WINDOW_ID));
+    host.expect_cursor_position()
+        .times(1)
+        .return_const(Some(in21_cursor(10.0, 20.0)));
+    host.expect_any_mouse_button_down()
+        .times(1)
+        .return_const(false);
+    host.expect_window_owner()
+        .with(eq(IN21_WINDOW_ID))
+        .times(1)
+        .return_const(Some(IN21_PID));
+    host.expect_on_screen_order()
+        .times(1)
+        .return_const(vec![IN21_FRONT_WINDOW_ID, IN21_WINDOW_ID]);
+    host.expect_click_counters()
+        .times(1)
+        .return_const(IN21_CLICKS);
+    let mut tap = in21_spy::MockTap::new();
+    tap.expect_install()
+        .with(eq(IN21_PID))
+        .times(1)
+        .returning(|_| Ok(()));
+    tap.expect_uninstall().times(1).return_const(());
+    let machine = ContextMenuStateMachine::new(in21_clock(), host, tap);
+
+    // Act
+    let armed = machine.arm(IN21_PID, IN21_WINDOW_ID, ContextMenuOwner::default());
+    let started = machine.start();
+    let relaunched = machine.maintain(Duration::from_millis(1500));
+
+    // Assert
+    assert_eq!(armed, Ok(()));
+    assert_eq!(started, Ok(()));
+    assert_eq!(
+        relaunched,
+        Err(ToolFailure::preflight(MESSAGE_GUARD_CHANGED))
+    );
+
+    // Arrange: an uninstalled tap refuses start and stop stays idempotent.
+    let mut host = in21_spy::MockHost::new();
+    host.expect_spi_available().times(1).return_const(true);
+    host.expect_running_identity()
+        .with(eq(IN21_PID))
+        .times(1)
+        .return_const(Some(in21_identity(IN21_PID, 100)));
+    host.expect_frontmost_identity()
+        .times(1)
+        .return_const(Some(in21_identity(IN21_FRONT_PID, 200)));
+    host.expect_focused_window_id()
+        .with(eq(IN21_FRONT_PID))
+        .times(1)
+        .return_const(Some(IN21_FRONT_WINDOW_ID));
+    host.expect_cursor_position()
+        .times(1)
+        .return_const(Some(in21_cursor(10.0, 20.0)));
+    host.expect_any_mouse_button_down()
+        .times(1)
+        .return_const(false);
+    host.expect_window_owner()
+        .with(eq(IN21_WINDOW_ID))
+        .times(1)
+        .return_const(Some(IN21_PID));
+    host.expect_on_screen_order()
+        .times(1)
+        .return_const(vec![IN21_FRONT_WINDOW_ID, IN21_WINDOW_ID]);
+    host.expect_click_counters()
+        .times(1)
+        .return_const(IN21_CLICKS);
+    let mut tap = in21_spy::MockTap::new();
+    tap.expect_install()
+        .with(eq(IN21_PID))
+        .times(1)
+        .returning(|_| Err(ToolFailure::preflight("tap refused")));
+    tap.expect_uninstall().times(0);
+    let machine = ContextMenuStateMachine::new(in21_clock(), host, tap);
+
+    // Act
+    let armed = machine.arm(IN21_PID, IN21_WINDOW_ID, ContextMenuOwner::default());
+    let refused = machine.start();
+    let stopped = machine.stop();
+    let stopped_again = machine.stop();
+
+    // Assert
+    assert_eq!(armed, Ok(()));
+    assert_eq!(refused, Err(ToolFailure::preflight("tap refused")));
+    assert_eq!(stopped, Ok(()));
+    assert_eq!(stopped_again, Ok(()));
+
+    // Arrange: stop on a started recovery uninstalls once and stays idempotent.
+    let mut host = in21_spy::MockHost::new();
+    host.expect_spi_available().times(1).return_const(true);
+    host.expect_running_identity()
+        .with(eq(IN21_PID))
+        .times(1)
+        .return_const(Some(in21_identity(IN21_PID, 100)));
+    host.expect_frontmost_identity()
+        .times(1)
+        .return_const(Some(in21_identity(IN21_FRONT_PID, 200)));
+    host.expect_focused_window_id()
+        .with(eq(IN21_FRONT_PID))
+        .times(1)
+        .return_const(Some(IN21_FRONT_WINDOW_ID));
+    host.expect_cursor_position()
+        .times(1)
+        .return_const(Some(in21_cursor(10.0, 20.0)));
+    host.expect_any_mouse_button_down()
+        .times(1)
+        .return_const(false);
+    host.expect_window_owner()
+        .with(eq(IN21_WINDOW_ID))
+        .times(1)
+        .return_const(Some(IN21_PID));
+    host.expect_on_screen_order()
+        .times(1)
+        .return_const(vec![IN21_FRONT_WINDOW_ID, IN21_WINDOW_ID]);
+    host.expect_click_counters()
+        .times(1)
+        .return_const(IN21_CLICKS);
+    let mut tap = in21_spy::MockTap::new();
+    tap.expect_install()
+        .with(eq(IN21_PID))
+        .times(1)
+        .returning(|_| Ok(()));
+    tap.expect_uninstall().times(1).return_const(());
+    let machine = ContextMenuStateMachine::new(in21_clock(), host, tap);
+
+    // Act
+    let armed = machine.arm(IN21_PID, IN21_WINDOW_ID, ContextMenuOwner::default());
+    let started = machine.start();
+    let first_stop = machine.stop();
+    let second_stop = machine.stop();
+    let after_stop = machine.maintain(Duration::from_millis(1100));
+
+    // Assert
+    assert_eq!(armed, Ok(()));
+    assert_eq!(started, Ok(()));
+    assert_eq!(first_stop, Ok(()));
+    assert_eq!(second_stop, Ok(()));
+    assert_eq!(after_stop, Ok(()));
+
+    // Arrange: a missing SkyLight SPI refuses the arm.
+    let mut host = in21_spy::MockHost::new();
+    host.expect_spi_available().times(1).return_const(false);
+    let mut tap = in21_spy::MockTap::new();
+    tap.expect_install().times(0);
+    tap.expect_uninstall().times(0);
+    let machine = ContextMenuStateMachine::new(in21_clock(), host, tap);
+
+    // Act
+    let refused = machine.arm(IN21_PID, IN21_WINDOW_ID, ContextMenuOwner::default());
+
+    // Assert
+    assert_eq!(
+        refused,
+        Err(ToolFailure::preflight(MESSAGE_MISSING_INITIAL_IDENTITY))
+    );
+
+    // Arrange: a window order missing the target reports the exact indexes.
+    let mut host = in21_spy::MockHost::new();
+    host.expect_spi_available().times(1).return_const(true);
+    host.expect_running_identity()
+        .with(eq(IN21_PID))
+        .times(1)
+        .return_const(Some(in21_identity(IN21_PID, 100)));
+    host.expect_frontmost_identity()
+        .times(1)
+        .return_const(Some(in21_identity(IN21_FRONT_PID, 200)));
+    host.expect_focused_window_id()
+        .with(eq(IN21_FRONT_PID))
+        .times(1)
+        .return_const(Some(IN21_FRONT_WINDOW_ID));
+    host.expect_cursor_position()
+        .times(1)
+        .return_const(Some(in21_cursor(10.0, 20.0)));
+    host.expect_any_mouse_button_down()
+        .times(1)
+        .return_const(false);
+    host.expect_window_owner()
+        .with(eq(IN21_WINDOW_ID))
+        .times(1)
+        .return_const(Some(IN21_PID));
+    host.expect_on_screen_order()
+        .times(1)
+        .return_const(vec![IN21_FRONT_WINDOW_ID]);
+    let mut tap = in21_spy::MockTap::new();
+    tap.expect_install().times(0);
+    tap.expect_uninstall().times(0);
+    let machine = ContextMenuStateMachine::new(in21_clock(), host, tap);
+
+    // Act
+    let refused = machine.arm(IN21_PID, IN21_WINDOW_ID, ContextMenuOwner::default());
+
+    // Assert
+    assert_eq!(
+        refused,
+        Err(ToolFailure::preflight(
+            "menu-recovery initial order target=-1 front=0"
+        ))
+    );
+}

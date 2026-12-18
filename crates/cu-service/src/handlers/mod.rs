@@ -192,6 +192,11 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
             OnceLock::new();
         Some(HOST.get_or_init(cu_macos::input::drag_paths_deliver::MacDragPathsHost::system))
     }
+
+    fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
+        static RECOVERY: OnceLock<cu_macos::ctxmenu::MacContextMenuRecovery> = OnceLock::new();
+        Some(RECOVERY.get_or_init(cu_macos::ctxmenu::system_recovery))
+    }
 }
 
 #[cfg(test)]

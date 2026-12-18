@@ -1774,6 +1774,21 @@ unsafe extern "C" {
     ) -> *const c_void;
     fn CGEventSetIntegerValueField(event: *const c_void, field: u32, value: i64);
     fn CGEventPostToPid(pid: i32, event: *const c_void);
+    fn CGEventCreate(source: *const c_void) -> *const c_void;
+    fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+    fn CGEventSourceButtonState(state: u32, button: u32) -> u8;
+    fn CGEventSourceCounterForEventType(state: u32, event_type: u32) -> u32;
+    fn CGEventGetIntegerValueField(event: *const c_void, field: u32) -> i64;
+    fn CGEventTapCreate(
+        tap: u32,
+        place: u32,
+        options: u32,
+        events_of_interest: u64,
+        callback: Option<
+            unsafe extern "C" fn(*mut c_void, u32, *const c_void, *mut c_void) -> *const c_void,
+        >,
+        user_info: *mut c_void,
+    ) -> *const c_void;
 }
 
 #[link(name = "ImageIO", kind = "framework")]
@@ -1962,6 +1977,155 @@ pub(crate) fn deliver_spec(pid: i32, spec: &EventSpec) -> Result<(), PostError> 
             post: post_event_to_pid_raw,
         },
     )
+}
+
+// --- Context-menu recovery observations and tap (RE4 RT46) ----------------
+
+/// The combined-session event source state for button reads.
+const CG_EVENT_SOURCE_STATE_COMBINED: u32 = 0;
+
+/// The HID-system event source state for click counters.
+const CG_EVENT_SOURCE_STATE_HID: u32 = 1;
+
+/// Read the current cursor location through an injected event creator.
+pub(crate) fn cursor_point_with<C>(create: C) -> Option<(f64, f64)>
+where
+    C: FnOnce() -> Option<CgEvent>,
+{
+    let event = create()?;
+    Some(cursor_location(&event))
+}
+
+fn cursor_location(event: &CgEvent) -> (f64, f64) {
+    // SAFETY: `event` owns a live CoreGraphics event; CGEventGetLocation reads its location without retaining it.
+    let point = unsafe { CGEventGetLocation(event.as_ptr()) };
+    (point.x, point.y)
+}
+
+/// Read the current cursor location.
+pub(crate) fn cursor_point() -> Option<(f64, f64)> {
+    cursor_point_with(|| {
+        // SAFETY: CGEventCreate accepts a null source and returns a +1 CoreGraphics event or null.
+        let raw = unsafe { CGEventCreate(ptr::null()) };
+        CgEvent::from_raw(raw)
+    })
+}
+
+/// Return true when any of the three physical mouse buttons is held.
+pub(crate) fn any_mouse_button_down_with<F>(button_down: F) -> bool
+where
+    F: Fn(u32) -> bool,
+{
+    [0_u32, 1, 2].into_iter().any(button_down)
+}
+
+/// Read whether any of the three physical mouse buttons is held.
+pub(crate) fn any_mouse_button_down() -> bool {
+    any_mouse_button_down_with(|button| {
+        // SAFETY: CGEventSourceButtonState accepts a source-state index and button index and returns a byte boolean; it dereferences no pointer.
+        unsafe { CGEventSourceButtonState(CG_EVENT_SOURCE_STATE_COMBINED, button) != 0 }
+    })
+}
+
+/// Build the three HID click counters through an injected counter reader.
+pub(crate) fn click_counters_with<F>(counter: F) -> [u32; 3]
+where
+    F: Fn(u32) -> u32,
+{
+    [counter(1), counter(3), counter(25)]
+}
+
+/// Read the left, right and other HID mouse-down counters.
+pub(crate) fn click_counters() -> [u32; 3] {
+    click_counters_with(|event_type| {
+        // SAFETY: CGEventSourceCounterForEventType accepts a source-state index and event type and returns a plain counter; it dereferences no pointer.
+        unsafe { CGEventSourceCounterForEventType(CG_EVENT_SOURCE_STATE_HID, event_type) }
+    })
+}
+
+/// Return the owning pid of `window_id`, when the window exists.
+pub(crate) fn window_owner(window_id: u32) -> Option<i32> {
+    let list = CGWindowListCopyWindowInfo(CGWindowListOption::OptionIncludingWindow, window_id)?;
+    let dictionary = typed_cf_array(&list)
+        .iter()
+        .next()?
+        .downcast::<CFDictionary>()
+        .ok()?;
+    let info = raw_cg_window(|key| cg_field(dictionary.as_opaque(), key));
+    info.owner_pid.and_then(|pid| i32::try_from(pid).ok())
+}
+
+type TapSink = std::sync::Arc<dyn Fn(Option<u32>) + Send + Sync>;
+
+struct TapContext {
+    pid: i32,
+    sink: TapSink,
+}
+
+/// Own one live listen-only event tap and its callback context.
+pub(crate) struct SessionTap {
+    port: NonNull<c_void>,
+    _context: Box<TapContext>,
+}
+
+// SAFETY: `SessionTap` owns the one CFMachPortRef reference and its callback context; `MacContextMenuTap` guards it under a mutex and drops it only through uninstall.
+unsafe impl Send for SessionTap {}
+
+impl Drop for SessionTap {
+    fn drop(&mut self) {
+        // SAFETY: `self.port` is the live CFMachPortRef returned by CGEventTapCreate; CFRelease balances its +1 reference exactly once.
+        unsafe { CFRelease(self.port.as_ptr()) };
+    }
+}
+
+unsafe extern "C" fn session_tap_callback(
+    _proxy: *mut c_void,
+    event_type: u32,
+    event: *const c_void,
+    user_info: *mut c_void,
+) -> *const c_void {
+    // SAFETY: CoreGraphics passes the same non-null user_info pointer supplied to CGEventTapCreate (the live Box<TapContext> owned by SessionTap) and a live CGEventRef for the callback duration.
+    let context = unsafe { &*user_info.cast::<TapContext>() };
+    // SAFETY: `event` is the live CGEventRef supplied by CoreGraphics; CGEventGetIntegerValueField reads one integer field without retaining it.
+    let field_40 = unsafe { CGEventGetIntegerValueField(event, crate::ctxmenu::TAP_FIELD_SESSION) };
+    // SAFETY: `event` is the live CGEventRef supplied by CoreGraphics; CGEventGetIntegerValueField reads one integer field without retaining it.
+    let field_49 = unsafe { CGEventGetIntegerValueField(event, crate::ctxmenu::TAP_FIELD_PID) };
+    // SAFETY: `event` is the live CGEventRef supplied by CoreGraphics; CGEventGetIntegerValueField reads one integer field without retaining it.
+    let field_47 = unsafe { CGEventGetIntegerValueField(event, crate::ctxmenu::TAP_FIELD_WINDOW) };
+    let fields = crate::ctxmenu::TapEvent {
+        event_type,
+        field_40,
+        field_49,
+        field_47,
+    };
+    (context.sink)(crate::ctxmenu::accepted_window(fields, context.pid));
+    event
+}
+
+/// Create the annotated-session listen-only tap and keep its callback context alive.
+pub(crate) fn create_session_tap(
+    pid: i32,
+    request: crate::ctxmenu::TapRequest,
+    sink: TapSink,
+) -> Option<SessionTap> {
+    let mut context = Box::new(TapContext { pid, sink });
+    let context_ptr = ptr::from_mut(&mut *context).cast::<c_void>();
+    // SAFETY: `context_ptr` points to the live Box<TapContext> moved into the returned SessionTap on success; CGEventTapCreate accepts the recovered tap constants, a valid callback and an opaque user info pointer, and returns a +1 CFMachPortRef or null. The callback returns the event unchanged (listen-only) and never posts.
+    let raw = unsafe {
+        CGEventTapCreate(
+            request.location,
+            request.placement,
+            request.options,
+            request.events_of_interest,
+            Some(session_tap_callback),
+            context_ptr,
+        )
+    };
+    let port = NonNull::new(raw.cast_mut())?;
+    Some(SessionTap {
+        port,
+        _context: context,
+    })
 }
 
 #[cfg(test)]

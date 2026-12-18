@@ -984,7 +984,10 @@ fn test_ffi_encode_jpeg_rgba_rejects_mismatched_pixels() {
 
 use crate::input::post::{EventSpec, PostError};
 
-use super::{CgEvent, DynamicLibrary, SpecPorter, create_event, deliver_spec_with, symbol_cstring};
+use super::{
+    CgEvent, DynamicLibrary, SpecPorter, any_mouse_button_down_with, click_counters_with,
+    create_event, cursor_point_with, deliver_spec_with, symbol_cstring, window_owner,
+};
 
 #[test]
 fn test_ffi_symbol_cstring_rejects_interior_nul() {
@@ -1153,4 +1156,62 @@ fn test_ffi_decode_elements_list_wraps_a_single_element() {
 
     // Assert
     assert_eq!(wrapped.len(), 1);
+}
+
+#[test]
+fn test_ffi_cursor_point_with_returns_none_when_creation_fails() {
+    // Act
+    let result = cursor_point_with(|| None);
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_ffi_cursor_point_with_reads_a_live_event_location() {
+    // Arrange
+    let spec = EventSpec::Click {
+        x: 12.0,
+        y: 34.0,
+        click_state: 1,
+    };
+
+    // Act
+    let result = cursor_point_with(|| create_event(&spec));
+
+    // Assert
+    assert!(matches!(result, Some((x, y)) if x.is_finite() && y.is_finite()));
+}
+
+#[test]
+fn test_ffi_any_mouse_button_down_with_checks_three_buttons() {
+    // Arrange
+    let middle_only = |button: u32| button == 1;
+    let none_down = |_button: u32| false;
+
+    // Act
+    let middle = any_mouse_button_down_with(middle_only);
+    let none = any_mouse_button_down_with(none_down);
+
+    // Assert
+    assert!(middle);
+    assert!(!none);
+}
+
+#[test]
+fn test_ffi_click_counters_with_reads_left_right_other() {
+    // Act
+    let counters = click_counters_with(|event_type| event_type * 2);
+
+    // Assert
+    assert_eq!(counters, [2, 6, 50]);
+}
+
+#[test]
+fn test_ffi_window_owner_of_a_missing_window_is_none() {
+    // Act
+    let owner = window_owner(u32::MAX);
+
+    // Assert
+    assert_eq!(owner, None);
 }
