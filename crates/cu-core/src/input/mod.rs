@@ -14,6 +14,7 @@ use std::time::Duration;
 use crate::clock::Clock;
 use crate::platform::{EventBoundary, InputEvent, PlatformError, post_event_to_pid};
 
+pub mod burst;
 pub mod click;
 pub mod context_menu;
 pub mod drag;

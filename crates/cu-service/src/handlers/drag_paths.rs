@@ -8,7 +8,7 @@ use cu_core::clock::Clock;
 use cu_core::error::ToolFailure;
 use cu_core::input::Cancellation;
 use cu_core::input::drag_paths::{
-    DragPathsControl, DragPathsRequest, NoBurstContext, drag_paths, validate_paths,
+    BurstPolicyCheck, DragPathsControl, DragPathsRequest, drag_paths, validate_paths,
 };
 use cu_core::input::preflight::{self, GateContext};
 use cu_core::platform::PlatformError;
@@ -66,12 +66,14 @@ pub fn handle<P: HandlerPlatform>(platform: &P, arguments: &Map<String, Value>) 
     };
     let request = DragPathsRequest::from_args(pid, &args);
     let cancel = Cancellation::new();
+    let clock = platform.clock().unwrap_or(&ZERO_CLOCK as &dyn Clock);
+    let burst = BurstPolicyCheck::new(host, clock);
     let control = DragPathsControl {
         cancel: &cancel,
-        clock: &ZERO_CLOCK,
+        clock,
         deadline: None,
     };
-    encode(drag_paths(&request, host, &NoBurstContext, &control))
+    encode(drag_paths(&request, host, &burst, &control))
 }
 
 fn failure_result(failure: ToolFailure, total: usize) -> drag_paths_tool::Result {

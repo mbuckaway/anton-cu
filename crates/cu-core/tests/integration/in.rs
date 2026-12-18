@@ -2872,12 +2872,12 @@ mod drag_paths_spy {
 }
 
 use cu_core::input::drag_paths::{
-    ANCHOR_FRESHNESS, BurstCheck, CURSOR_ABORT_ENV, CURSOR_ABORT_PROVENANCE_ENV,
-    CURSOR_RESAMPLE_DELAY, CursorPoint as In17Point, CursorSample, DragPathsControl,
-    DragPathsRequest, ERROR_BUTTON_IN_WINDOW, ERROR_CURSOR_INTRUSION, ERROR_DEADLINE_EXCEEDED,
-    ERROR_PERMISSION_DENIED, MID_BATCH_PREFIX, MID_BATCH_SUFFIX, NoBurstContext,
-    PENDING_WRITE_WITHHELD, SUFFIX_REFUSING, SUFFIX_REOBSERVE, anchor_is_fresh,
-    cursor_guard_enabled, drag_paths, point_in_window, validate_paths,
+    ANCHOR_FRESHNESS, CURSOR_ABORT_ENV, CURSOR_ABORT_PROVENANCE_ENV, CURSOR_RESAMPLE_DELAY,
+    CursorPoint as In17Point, CursorSample, DragPathsControl, DragPathsRequest,
+    ERROR_BUTTON_IN_WINDOW, ERROR_CURSOR_INTRUSION, ERROR_DEADLINE_EXCEEDED,
+    ERROR_PERMISSION_DENIED, MID_BATCH_PREFIX, MID_BATCH_SUFFIX, PENDING_WRITE_WITHHELD,
+    SUFFIX_REFUSING, SUFFIX_REOBSERVE, anchor_is_fresh, cursor_guard_enabled, drag_paths,
+    point_in_window, validate_paths,
 };
 use cu_core::tools::drag_paths::Path as In17Path;
 use drag_paths_spy::{MockBurst, MockHost as MockDragPathsHost};
@@ -3594,12 +3594,21 @@ fn in17_drag_paths_cursor_guard() {
         partial.error.as_deref(),
         Some(format!("1/2{SUFFIX_REOBSERVE}").as_str())
     );
-    assert!(
-        !NoBurstContext.has_context(&cu_core::input::drag_paths::BurstCheckRequest {
-            pid: IN17_PID,
-            window_id: None,
-            screenshot_id: None,
-        })
+    assert_eq!(
+        cu_core::input::burst::decide(
+            &cu_core::input::burst::BurstContextPolicy::default(),
+            None,
+            &cu_core::input::burst::BurstContextKey {
+                pid: IN17_PID,
+                window_id: i64::from(IN17_WINDOW_ID),
+                observation_context: String::new(),
+            },
+            Duration::from_millis(100),
+            false,
+            0,
+            cu_core::input::burst::FrameProbe::Live(IN17_WINDOW),
+        ),
+        cu_core::input::burst::BurstDecision::NoContext
     );
 }
 
@@ -4055,4 +4064,91 @@ fn in21_context_menu_recovery() {
             "menu-recovery initial order target=-1 front=0"
         ))
     );
+}
+
+#[test]
+fn in23_burst_verify_after() -> Result<(), Box<dyn std::error::Error>> {
+    use cu_core::input::burst::{
+        BurstContextKey, BurstContextPolicy, BurstContextSnapshot, BurstDecision, FrameProbe,
+        INVALIDATE_MASK, SKIP_MASK, apply_decision, decide, verify_after,
+    };
+    use cu_core::platform::WindowBounds;
+
+    // Arrange
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/input/burst-tag3.json"
+    );
+    let fixture: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let observed = &fixture["observed"];
+    let frame = WindowBounds {
+        x: 100.0,
+        y: 200.0,
+        width: 400.0,
+        height: 300.0,
+    };
+    let key = BurstContextKey {
+        pid: 42,
+        window_id: 9,
+        observation_context: "ctx-1".to_owned(),
+    };
+    let snapshot = BurstContextSnapshot {
+        pid: 42,
+        window_id: 9,
+        observation_context: "ctx-1".to_owned(),
+        refreshed_at: Duration::from_millis(1_000),
+        anchor_generation: 7,
+        frame,
+    };
+    let policy = BurstContextPolicy::new(2000);
+    let now = Duration::from_millis(1_500);
+    let mut cache = Some(snapshot.clone());
+
+    // Act
+    let decision = verify_after(
+        &policy,
+        cache.as_ref(),
+        &key,
+        now,
+        7,
+        FrameProbe::Live(frame),
+    );
+    let applied = apply_decision(&mut cache, decision, now);
+    let reuse = decide(
+        &policy,
+        cache.as_ref(),
+        &key,
+        now,
+        false,
+        7,
+        FrameProbe::Live(frame),
+    );
+    let invalidate_bit = (1_u16 << decision.tag()) & INVALIDATE_MASK;
+    let skip_bit = (1_u16 << decision.tag()) & SKIP_MASK;
+
+    // Assert — fixture-gated tag-3 warmth (U-36)
+    assert_eq!(fixture["kind"], "static");
+    assert_eq!(observed["tag"], 3);
+    assert_eq!(observed["reason"], "verifyAfter");
+    assert_eq!(observed["invalidate_mask"], "0xF4");
+    assert_eq!(observed["skip_mask"], "0xB");
+    assert_eq!(observed["tag3_invalidates"], false);
+    assert_eq!(observed["tag3_skipped"], true);
+    assert_eq!(observed["tag3_refreshes"], false);
+    assert_eq!(
+        fixture["asserts"].as_str(),
+        Some(
+            "tag 3 (verifyAfter) returns a miss tag before the cache is inspected; invalidate set 1<<tag & 0xF4 excludes bit 3; skip set 1<<tag & 0xB includes bit 3; tag 3 leaves the cached burst context valid without reuse or invalidation"
+        )
+    );
+    assert_eq!(decision, BurstDecision::VerifyAfter);
+    assert_eq!(decision.tag(), 3);
+    assert!(!decision.invalidates());
+    assert!(decision.is_skipped());
+    assert_eq!(invalidate_bit, 0);
+    assert_eq!(skip_bit, 8);
+    assert_eq!(applied, None);
+    assert_eq!(cache, Some(snapshot));
+    assert_eq!(reuse, BurstDecision::Reuse);
+    Ok(())
 }

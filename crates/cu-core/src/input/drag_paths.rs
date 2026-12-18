@@ -13,12 +13,16 @@
 //! RT36 cancellation flag before each stroke. A mid-batch abort marks the
 //! remaining paths false and never rolls back the delivered strokes.
 //!
-//! The burst decision ladder belongs to RT47; this module codes against the
-//! minimal [`BurstCheck`] seam and defaults to [`NoBurstContext`].
+//! The burst check runs the RT47 decision ladder over the injected clock and
+//! the live window frame probe behind the [`BurstCheck`] seam.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::clock::Clock;
+use crate::input::burst::{
+    self, BurstContextKey, BurstContextPolicy, BurstContextSnapshot, FrameProbe,
+};
 use crate::input::{Cancellation, StopReason, poll_stop};
 use crate::platform::{PlatformError, WindowBounds};
 use crate::tools::drag_paths::{
@@ -135,21 +139,102 @@ pub struct BurstCheckRequest {
 
 /// Validate the burst context for one `drag_paths` request.
 ///
-/// RT47 replaces the default with the real decision ladder; the trait stays
-/// the single seam so the preflight order does not change.
+/// The seam keeps the preflight order unchanged: the production
+/// [`BurstPolicyCheck`] runs the RT47 decision ladder against the cache.
 #[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
 pub trait BurstCheck {
     /// Return true when a burst context exists for `request`.
     fn has_context(&self, request: &BurstCheckRequest) -> bool;
 }
 
-/// The default burst check before RT47 wires the real ladder: no context.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoBurstContext;
+/// The sentinel non-zero rectangle for a missing window probe.
+const NO_WINDOW_PROBE: WindowBounds = WindowBounds {
+    x: 1.0,
+    y: 0.0,
+    width: 0.0,
+    height: 0.0,
+};
 
-impl BurstCheck for NoBurstContext {
-    fn has_context(&self, _request: &BurstCheckRequest) -> bool {
-        false
+/// The real burst-context check backed by the RT47 decision ladder.
+///
+/// The check reads `ANTON_CU_BURST_CONTEXT_MS` through the host, evaluates the
+/// pure decision over the injected clock and the live window frame probe, and
+/// applies the decision to the cache. An invalidating tag drops the cache, a
+/// skipped tag leaves it untouched, and `Reuse` refreshes `refreshed_at`.
+pub struct BurstPolicyCheck<'a> {
+    policy: BurstContextPolicy,
+    cache: Mutex<Option<BurstContextSnapshot>>,
+    clock: &'a dyn Clock,
+    host: &'a dyn DragPathsHost,
+    anchor_generation: u64,
+}
+
+impl<'a> BurstPolicyCheck<'a> {
+    /// Build the check over `host` and `clock`, reading the TTL from the host.
+    #[must_use]
+    pub fn new(host: &'a dyn DragPathsHost, clock: &'a dyn Clock) -> Self {
+        let raw = host.env_value(burst::TTL_ENV);
+        let policy = BurstContextPolicy::from_env_value(raw.as_deref());
+        Self::with_policy(host, clock, policy, None)
+    }
+
+    /// Build the check with an explicit policy and optional cached snapshot.
+    #[must_use]
+    pub fn with_policy(
+        host: &'a dyn DragPathsHost,
+        clock: &'a dyn Clock,
+        policy: BurstContextPolicy,
+        cached: Option<BurstContextSnapshot>,
+    ) -> Self {
+        Self {
+            policy,
+            cache: Mutex::new(cached),
+            clock,
+            host,
+            anchor_generation: 0,
+        }
+    }
+
+    /// Return the active TTL policy.
+    #[must_use]
+    pub const fn policy(&self) -> BurstContextPolicy {
+        self.policy
+    }
+
+    /// Return the cached snapshot, when present.
+    #[must_use]
+    pub fn cached(&self) -> Option<BurstContextSnapshot> {
+        self.cache().clone()
+    }
+
+    fn cache(&self) -> MutexGuard<'_, Option<BurstContextSnapshot>> {
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl BurstCheck for BurstPolicyCheck<'_> {
+    fn has_context(&self, request: &BurstCheckRequest) -> bool {
+        let key = BurstContextKey {
+            pid: request.pid,
+            window_id: request.window_id.map_or(0, i64::from),
+            observation_context: request.screenshot_id.clone().unwrap_or_default(),
+        };
+        let probe = match self.host.window_frame(request.pid, request.window_id) {
+            Some(frame) => FrameProbe::Live(frame),
+            None => FrameProbe::NoWindow(NO_WINDOW_PROBE),
+        };
+        let now = self.clock.now();
+        let mut cache = self.cache();
+        let decision = burst::decide(
+            &self.policy,
+            cache.as_ref(),
+            &key,
+            now,
+            false,
+            self.anchor_generation,
+            probe,
+        );
+        burst::apply_decision(&mut cache, decision, now).is_some()
     }
 }
 

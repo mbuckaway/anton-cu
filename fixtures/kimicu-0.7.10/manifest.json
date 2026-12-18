@@ -84,6 +84,22 @@
       "row": "RT28"
     },
     {
+      "path": "input/burst-clock.json",
+      "sha256": "37d3aadf07f377ebf003a691f2192fbcae08155e745129f60a5e335897e03275",
+      "kind": "static",
+      "capture": "0.7.10 static re-disassembly of ServiceIPC.BurstContextPolicy.decide and ToolRouter burstValidate/burstRecord/burstExpireIfStale/scheduleBurstExpiryLocked (binary sha256 30185f52…7398)",
+      "asserts": "decide is pure and takes now from its caller; decision, expiry and record paths all call CFAbsoluteTimeGetCurrent (wall clock); scheduleBurstExpiryLocked uses DispatchTime.now() only for timer scheduling",
+      "row": "in22"
+    },
+    {
+      "path": "input/burst-tag3.json",
+      "sha256": "ce6e6d335e130daa5eadf0dfdc37b19833a9cb5d7487e040404d22a7874b30a5",
+      "kind": "static",
+      "capture": "0.7.10 static re-disassembly of BurstContextPolicy.decide and ToolRouter.burstValidate; behavioural note recorded here and in asserts (tag 3 leaves the cache valid)",
+      "asserts": "tag 3 (verifyAfter) returns a miss tag before cache inspection; 1<<tag & 0xF4 excludes bit 3 and 1<<tag & 0xB includes bit 3; burstValidate skips without burstInvalidate or refreshedAt write, so tag 3 leaves the cached burst context valid",
+      "row": "in23"
+    },
+    {
       "path": "input/debug-tap-availability.json",
       "sha256": "ca1d2d60749c15b84f4748421d64035ec94d8c9f3e1fa54b3ee05957e705368e",
       "kind": "static",

@@ -10,20 +10,20 @@ use mockall::predicate::eq;
 
 use crate::clock::{Clock, MockClock};
 use crate::input::Cancellation;
+use crate::input::burst::{BurstContextPolicy, BurstContextSnapshot};
 use crate::platform::{PlatformError, WindowBounds};
 use crate::tools::drag_paths::{Args, Path};
 
 use super::{
-    ANCHOR_FRESHNESS, AnchorCheck, BurstCheck, BurstCheckRequest, CURSOR_ABORT_ENV,
-    CURSOR_ABORT_PROVENANCE_ENV, CURSOR_RESAMPLE_DELAY, CursorPoint, CursorSample,
-    DragPathsControl, DragPathsRequest, ERROR_BUTTON_IN_WINDOW, ERROR_CANCELLED,
+    ANCHOR_FRESHNESS, AnchorCheck, BurstCheck, BurstCheckRequest, BurstPolicyCheck,
+    CURSOR_ABORT_ENV, CURSOR_ABORT_PROVENANCE_ENV, CURSOR_RESAMPLE_DELAY, CursorPoint,
+    CursorSample, DragPathsControl, DragPathsRequest, ERROR_BUTTON_IN_WINDOW, ERROR_CANCELLED,
     ERROR_CURSOR_INTRUSION, ERROR_DEADLINE_EXCEEDED, ERROR_HOLD_MS_RANGE, ERROR_PATHS_RANGE,
     ERROR_PERMISSION_DENIED, ERROR_POINT_FINITE, ERROR_POINTS_RANGE, ERROR_STEP_MS_RANGE,
     ERROR_STEPS_RANGE, MID_BATCH_PREFIX, MID_BATCH_SUFFIX, MockBurstCheck, MockDragPathsHost,
-    NoBurstContext, PENDING_WRITE_WITHHELD, SUFFIX_NO_PATHS_POSTED, SUFFIX_REFUSING,
-    SUFFIX_REOBSERVE, anchor_is_fresh, cursor_guard_enabled, cursor_intrusion_reason, drag_paths,
-    elapsed_ms, mid_batch_message, point_in_window, pre_batch_guard, refusal_message,
-    validate_paths,
+    PENDING_WRITE_WITHHELD, SUFFIX_NO_PATHS_POSTED, SUFFIX_REFUSING, SUFFIX_REOBSERVE,
+    anchor_is_fresh, cursor_guard_enabled, cursor_intrusion_reason, drag_paths, elapsed_ms,
+    mid_batch_message, point_in_window, pre_batch_guard, refusal_message, validate_paths,
 };
 
 const TARGET_PID: i32 = 4242;
@@ -363,7 +363,6 @@ fn test_drag_paths_guard_helpers_cover_boundaries() {
         format!("{ERROR_CURSOR_INTRUSION}{MID_BATCH_PREFIX}2{MID_BATCH_SUFFIX}")
     );
     assert_eq!(PENDING_WRITE_WITHHELD.len(), 342);
-    assert!(!NoBurstContext.has_context(&burst_request()));
 }
 
 #[test]
@@ -1200,4 +1199,197 @@ fn test_drag_paths_guard_boundary_edges_decide_intrusion() {
 
     // Assert
     assert_eq!(refusal, None);
+}
+
+fn burst_policy_snapshot() -> BurstContextSnapshot {
+    BurstContextSnapshot {
+        pid: TARGET_PID,
+        window_id: i64::from(WINDOW_ID),
+        observation_context: "shot-1".to_owned(),
+        refreshed_at: Duration::from_millis(100),
+        anchor_generation: 0,
+        frame: WINDOW,
+    }
+}
+
+fn burst_policy_request() -> BurstCheckRequest {
+    BurstCheckRequest {
+        pid: TARGET_PID,
+        window_id: Some(WINDOW_ID),
+        screenshot_id: Some("shot-1".to_owned()),
+    }
+}
+
+#[test]
+fn test_drag_paths_burst_policy_new_reads_ttl_env_without_context() {
+    // Arrange
+    let mut host = MockDragPathsHost::new();
+    host.expect_env_value()
+        .with(eq(crate::input::burst::TTL_ENV))
+        .times(1)
+        .return_const(Some("250".to_owned()));
+    host.expect_window_frame()
+        .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
+        .times(1)
+        .return_const(Some(WINDOW));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(500));
+    let check = BurstPolicyCheck::new(&host, &clock);
+
+    // Act
+    let has_context = check.has_context(&burst_request());
+
+    // Assert
+    assert_eq!(check.policy().ttl_milliseconds(), 250);
+    assert!(!has_context);
+    assert_eq!(check.cached(), None);
+}
+
+#[test]
+fn test_drag_paths_burst_policy_matching_context_reuses_and_refreshes() {
+    // Arrange
+    let mut host = MockDragPathsHost::new();
+    host.expect_window_frame()
+        .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
+        .times(1)
+        .return_const(Some(WINDOW));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(500));
+    let check = BurstPolicyCheck::with_policy(
+        &host,
+        &clock,
+        BurstContextPolicy::new(2000),
+        Some(burst_policy_snapshot()),
+    );
+
+    // Act
+    let has_context = check.has_context(&burst_policy_request());
+
+    // Assert
+    assert!(has_context);
+    assert_eq!(
+        check.cached(),
+        Some(BurstContextSnapshot {
+            refreshed_at: Duration::from_millis(500),
+            ..burst_policy_snapshot()
+        })
+    );
+}
+
+#[test]
+fn test_drag_paths_burst_policy_expired_context_invalidates() {
+    // Arrange
+    let mut host = MockDragPathsHost::new();
+    host.expect_window_frame()
+        .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
+        .times(1)
+        .return_const(Some(WINDOW));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(2_100));
+    let check = BurstPolicyCheck::with_policy(
+        &host,
+        &clock,
+        BurstContextPolicy::new(2000),
+        Some(burst_policy_snapshot()),
+    );
+
+    // Act
+    let has_context = check.has_context(&burst_policy_request());
+
+    // Assert
+    assert!(!has_context);
+    assert_eq!(check.cached(), None);
+}
+
+#[test]
+fn test_drag_paths_burst_policy_missing_window_probe_invalidates() {
+    // Arrange
+    let mut host = MockDragPathsHost::new();
+    host.expect_window_frame()
+        .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
+        .times(1)
+        .return_const(None);
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(500));
+    let check = BurstPolicyCheck::with_policy(
+        &host,
+        &clock,
+        BurstContextPolicy::new(2000),
+        Some(burst_policy_snapshot()),
+    );
+
+    // Act
+    let has_context = check.has_context(&burst_policy_request());
+
+    // Assert
+    assert!(!has_context);
+    assert_eq!(check.cached(), None);
+}
+
+#[test]
+fn test_drag_paths_burst_policy_disabled_ttl_leaves_cache_valid() {
+    // Arrange
+    let mut host = MockDragPathsHost::new();
+    host.expect_window_frame()
+        .with(eq(TARGET_PID), eq(Some(WINDOW_ID)))
+        .times(1)
+        .return_const(Some(WINDOW));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(2_100));
+    let check = BurstPolicyCheck::with_policy(
+        &host,
+        &clock,
+        BurstContextPolicy::new(0),
+        Some(burst_policy_snapshot()),
+    );
+
+    // Act
+    let has_context = check.has_context(&burst_policy_request());
+
+    // Assert
+    assert!(!has_context);
+    assert_eq!(check.cached(), Some(burst_policy_snapshot()));
+}
+
+#[test]
+fn test_drag_paths_burst_policy_request_without_anchor_has_no_context() {
+    // Arrange
+    let mut host = MockDragPathsHost::new();
+    host.expect_window_frame()
+        .with(eq(TARGET_PID), eq(None::<u32>))
+        .times(1)
+        .return_const(Some(WINDOW));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(500));
+    let check = BurstPolicyCheck::with_policy(&host, &clock, BurstContextPolicy::new(2000), None);
+    let request = BurstCheckRequest {
+        pid: TARGET_PID,
+        window_id: None,
+        screenshot_id: None,
+    };
+
+    // Act
+    let has_context = check.has_context(&request);
+
+    // Assert
+    assert!(!has_context);
+    assert_eq!(check.cached(), None);
 }
