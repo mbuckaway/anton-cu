@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! Runtime-loaded SkyLight symbol bundle (RE4 RT35).
+//!
+//! `SkyLight.framework` is loaded at runtime with `dlopen` and each symbol is
+//! resolved lazily through `dlsym`, cached including a NULL result. Missing
+//! symbols return a typed error and never fall back to a global post.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::{Mutex, PoisonError};
+
+/// The runtime path of the SkyLight private framework.
+pub const SKYLIGHT_PATH: &str = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight";
+
+/// The recovered address of `SkyLight.canReleaseTemporaryKeyFocus.getter`.
+pub const CAN_RELEASE_TEMPORARY_KEY_FOCUS_ADDRESS: u64 = 0x1_0043_8948;
+
+/// The recovered address of `SkyLight.isAvailable`.
+pub const IS_AVAILABLE_ADDRESS: u64 = 0x1_0043_8964;
+
+/// The total symbol count of the recovered SkyLight contract.
+pub const SYMBOL_CONTRACT_SIZE: usize = 27;
+
+/// The recovered contract symbols still unnamed in the evidence (OPEN-7).
+pub const UNRESOLVED_SYMBOL_COUNT: usize = 11;
+
+/// The seven recovered Swift wrapper names (implemented by the bundle API).
+pub const RECOVERED_WRAPPER_NAMES: [&str; 7] = [
+    "focusWindow",
+    "focusWindowWithoutRaise",
+    "activateProcessNoRaise",
+    "defocusWindow",
+    "bringToFrontRaising",
+    "restoreFrontNoWindows",
+    "postEventToPid",
+];
+
+/// One recovered SkyLight C symbol resolved through `dlsym`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Symbol {
+    /// `SLPSPostEventRecordTo`.
+    SlpsPostEventRecordTo,
+    /// `SLPSPostEventToProcess`.
+    SlpsPostEventToProcess,
+    /// `SLPSSetFrontProcessWithOptions`.
+    SlpsSetFrontProcessWithOptions,
+    /// `SLPSReleaseKeyFocusWithID`.
+    SlpsReleaseKeyFocusWithId,
+    /// `_SLPSGetFrontProcess`.
+    SlpsGetFrontProcess,
+    /// `SLSEventAuthenticationMessage`.
+    SlsEventAuthenticationMessage,
+    /// `CGEventSetWindowLocation`.
+    CgEventSetWindowLocation,
+    /// `kCGSSessionSecureInputPID`.
+    SessionSecureInputPid,
+    /// `kCGSSessionScreenIsLocked`.
+    SessionScreenIsLocked,
+}
+
+impl Symbol {
+    /// Every recovered SkyLight C symbol.
+    pub const ALL: [Self; 9] = [
+        Self::SlpsPostEventRecordTo,
+        Self::SlpsPostEventToProcess,
+        Self::SlpsSetFrontProcessWithOptions,
+        Self::SlpsReleaseKeyFocusWithId,
+        Self::SlpsGetFrontProcess,
+        Self::SlsEventAuthenticationMessage,
+        Self::CgEventSetWindowLocation,
+        Self::SessionSecureInputPid,
+        Self::SessionScreenIsLocked,
+    ];
+
+    /// Return the exact C symbol name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::SlpsPostEventRecordTo => "SLPSPostEventRecordTo",
+            Self::SlpsPostEventToProcess => "SLPSPostEventToProcess",
+            Self::SlpsSetFrontProcessWithOptions => "SLPSSetFrontProcessWithOptions",
+            Self::SlpsReleaseKeyFocusWithId => "SLPSReleaseKeyFocusWithID",
+            Self::SlpsGetFrontProcess => "_SLPSGetFrontProcess",
+            Self::SlsEventAuthenticationMessage => "SLSEventAuthenticationMessage",
+            Self::CgEventSetWindowLocation => "CGEventSetWindowLocation",
+            Self::SessionSecureInputPid => "kCGSSessionSecureInputPID",
+            Self::SessionScreenIsLocked => "kCGSSessionScreenIsLocked",
+        }
+    }
+}
+
+/// One typed failure of the SkyLight symbol bundle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkylightError {
+    /// The named symbol did not resolve (`dlsym` returned NULL).
+    MissingSymbol(Symbol),
+}
+
+impl fmt::Display for SkylightError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingSymbol(symbol) => {
+                write!(formatter, "missing_symbol: {}", symbol.name())
+            }
+        }
+    }
+}
+
+impl std::error::Error for SkylightError {}
+
+type Resolver = Box<dyn Fn(Symbol) -> Option<usize> + Send + Sync>;
+
+/// The lazily resolved, cached SkyLight symbol bundle.
+pub struct Skylight {
+    resolver: Resolver,
+    cache: Mutex<HashMap<Symbol, Option<usize>>>,
+}
+
+impl Skylight {
+    /// Create the bundle over the runtime-loaded SkyLight framework.
+    #[must_use]
+    pub fn new() -> Self {
+        let library = crate::ffi::DynamicLibrary::open(SKYLIGHT_PATH);
+        Self::with_resolver(move |symbol| {
+            library
+                .as_ref()
+                .and_then(|library| library.symbol(symbol.name()))
+        })
+    }
+
+    /// Create a bundle over an injected symbol resolver.
+    #[must_use]
+    pub(crate) fn with_resolver<F>(resolver: F) -> Self
+    where
+        F: Fn(Symbol) -> Option<usize> + Send + Sync + 'static,
+    {
+        Self {
+            resolver: Box::new(resolver),
+            cache: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn cached(&self, symbol: Symbol) -> Option<usize> {
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(value) = cache.get(&symbol) {
+            return *value;
+        }
+        let resolved = (self.resolver)(symbol);
+        cache.insert(symbol, resolved);
+        resolved
+    }
+
+    /// Resolve one symbol lazily and cache the result.
+    ///
+    /// # Errors
+    ///
+    /// Return [`SkylightError::MissingSymbol`] when `dlsym` returned NULL.
+    pub fn resolve(&self, symbol: Symbol) -> Result<usize, SkylightError> {
+        self.cached(symbol)
+            .ok_or(SkylightError::MissingSymbol(symbol))
+    }
+
+    /// Return whether `SLPSReleaseKeyFocusWithID` resolved.
+    ///
+    /// Reads the cached pointer of the recovered
+    /// `SkyLight.canReleaseTemporaryKeyFocus.getter` (0x100438948).
+    #[must_use]
+    pub fn can_release_temporary_key_focus(&self) -> bool {
+        self.is_available()
+    }
+
+    /// Return whether `SLPSReleaseKeyFocusWithID` resolved.
+    ///
+    /// Mirrors the recovered `SkyLight.isAvailable` (0x100438964): availability
+    /// is the cached function pointer being non-NULL.
+    #[must_use]
+    pub fn is_available(&self) -> bool {
+        self.resolve(Symbol::SlpsReleaseKeyFocusWithId).is_ok()
+    }
+}
+
+impl Default for Skylight {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -136,6 +136,47 @@ pub trait Input {
     fn post_event(&self, app: &AppId, event: &InputEvent) -> Result<(), PlatformError>;
 }
 
+/// The FFI boundary for one input event post.
+///
+/// The boundary exposes both the pid-scoped delivery call and the prohibited
+/// global post so a spy can prove that the delivery path calls only the
+/// pid-scoped operation (RD-6). Implementations refuse a global post with
+/// [`PlatformError::Denied`] and call no global platform symbol.
+#[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
+pub trait EventBoundary {
+    /// Deliver one event to one process id.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError`] when the platform cannot deliver the event.
+    fn post_to_pid(&self, pid: i32, event: &InputEvent) -> Result<(), PlatformError>;
+
+    /// Refuse a global event post.
+    ///
+    /// # Errors
+    ///
+    /// Return [`PlatformError::Denied`]; implementations never call a global
+    /// post symbol.
+    fn post_global(&self, event: &InputEvent) -> Result<(), PlatformError>;
+}
+
+/// Deliver one input event to a single process id and never globally.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Denied`] when `pid` is not positive; otherwise
+/// propagate the boundary error.
+pub fn post_event_to_pid(
+    boundary: &(impl EventBoundary + ?Sized),
+    pid: i32,
+    event: &InputEvent,
+) -> Result<(), PlatformError> {
+    if pid <= 0 {
+        return Err(PlatformError::Denied);
+    }
+    boundary.post_to_pid(pid, event)
+}
+
 /// Read permission state from the platform.
 #[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
 pub trait Permissions {

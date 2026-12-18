@@ -981,3 +981,162 @@ fn test_ffi_encode_jpeg_rgba_rejects_mismatched_pixels() {
         ))
     );
 }
+
+use crate::input::post::{EventSpec, PostError};
+
+use super::{CgEvent, DynamicLibrary, SpecPorter, create_event, deliver_spec_with, symbol_cstring};
+
+#[test]
+fn test_ffi_symbol_cstring_rejects_interior_nul() {
+    // Act
+    let encoded = symbol_cstring("bad\0name").map(std::ffi::CString::into_bytes);
+
+    // Assert
+    assert_eq!(encoded, None);
+}
+
+#[test]
+fn test_ffi_symbol_cstring_nul_terminates_a_plain_name() {
+    // Act
+    let bytes = symbol_cstring("malloc").map(std::ffi::CString::into_bytes);
+
+    // Assert
+    assert_eq!(bytes, Some(b"malloc".to_vec()));
+}
+
+#[test]
+fn test_ffi_dynamic_library_opens_and_resolves_a_known_symbol() {
+    // Arrange
+    let library = DynamicLibrary::open("/usr/lib/libSystem.B.dylib").expect("libSystem opens");
+
+    // Act
+    let address = library.symbol("malloc");
+
+    // Assert
+    assert!(matches!(address, Some(value) if value != 0));
+}
+
+#[test]
+fn test_ffi_dynamic_library_missing_symbol_returns_none() {
+    // Arrange
+    let library = DynamicLibrary::open("/usr/lib/libSystem.B.dylib").expect("libSystem opens");
+
+    // Act
+    let address = library.symbol("anton_cu_missing_symbol_xyz");
+
+    // Assert
+    assert_eq!(address, None);
+}
+
+#[test]
+fn test_ffi_dynamic_library_open_missing_path_returns_none() {
+    // Act
+    let library = DynamicLibrary::open("/nonexistent/anton-cu-missing.dylib").map(|_| ());
+
+    // Assert
+    assert_eq!(library, None);
+}
+
+#[test]
+fn test_ffi_dynamic_library_open_rejects_interior_nul() {
+    // Act
+    let library = DynamicLibrary::open("bad\0path").map(|_| ());
+
+    // Assert
+    assert_eq!(library, None);
+}
+
+#[test]
+fn test_ffi_create_event_builds_keyboard_event() {
+    // Arrange
+    let spec = EventSpec::Key {
+        code: 36,
+        key_down: true,
+        flags: 0,
+    };
+
+    // Act
+    let event = create_event(&spec).map(|_| ());
+
+    // Assert
+    assert_eq!(event, Some(()));
+}
+
+#[test]
+fn test_ffi_create_event_builds_click_event() {
+    // Arrange
+    let spec = EventSpec::Click {
+        x: 12.0,
+        y: 34.0,
+        click_state: 1,
+    };
+
+    // Act
+    let event = create_event(&spec).map(|_| ());
+
+    // Assert
+    assert_eq!(event, Some(()));
+}
+
+#[test]
+fn test_ffi_cg_event_from_null_returns_none() {
+    // Act
+    let event = CgEvent::from_raw(ptr::null()).map(|_| ());
+
+    // Assert
+    assert_eq!(event, None);
+}
+
+#[test]
+fn test_ffi_deliver_spec_with_missing_event_returns_creation_failed() {
+    // Arrange
+    let spec = EventSpec::Key {
+        code: 0,
+        key_down: true,
+        flags: 0,
+    };
+    let posted = std::cell::Cell::new(false);
+
+    // Act
+    let result = deliver_spec_with(
+        42,
+        &spec,
+        SpecPorter {
+            create: |_: &EventSpec| None::<u8>,
+            post: |_: i32, _: &u8| posted.set(true),
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(PostError::EventCreationFailed));
+    assert!(!posted.get());
+}
+
+#[test]
+fn test_ffi_deliver_spec_with_event_posts_once_to_pid() {
+    // Arrange
+    let spec = EventSpec::Click {
+        x: 1.0,
+        y: 2.0,
+        click_state: 1,
+    };
+    let seen_pid = std::cell::Cell::new(0_i32);
+    let seen_handle = std::cell::Cell::new(0_u8);
+
+    // Act
+    let result = deliver_spec_with(
+        42,
+        &spec,
+        SpecPorter {
+            create: |_: &EventSpec| Some(9_u8),
+            post: |pid: i32, handle: &u8| {
+                seen_pid.set(pid);
+                seen_handle.set(*handle);
+            },
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!((seen_pid.get(), seen_handle.get()), (42, 9));
+}

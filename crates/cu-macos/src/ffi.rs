@@ -15,7 +15,7 @@
 //! module call the platform frameworks and hold one unsafe block per foreign
 //! operation, each with its own `// SAFETY:` justification.
 
-use std::ffi::{CStr, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_void};
 use std::fmt;
 use std::ptr::{self, NonNull};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
@@ -43,6 +43,7 @@ use crate::capture::query::{
 };
 use crate::capture::stream::StreamConfiguration;
 use crate::capture::system::FilterSpec;
+use crate::input::post::{EventSpec, PostError};
 
 /// The AXValue type code for a `CGPoint`.
 const AX_VALUE_TYPE_POINT: u32 = 1;
@@ -1746,6 +1747,20 @@ unsafe extern "C" {
     fn CGContextDrawImage(context: *mut c_void, rect: CGRect, image: *const c_void);
     fn CGContextSetInterpolationQuality(context: *mut c_void, quality: i32);
     fn CGContextRelease(context: *mut c_void);
+    fn CGEventCreateKeyboardEvent(
+        source: *const c_void,
+        virtual_key: u16,
+        key_down: u8,
+    ) -> *const c_void;
+    fn CGEventSetFlags(event: *const c_void, flags: u64);
+    fn CGEventCreateMouseEvent(
+        source: *const c_void,
+        mouse_type: u32,
+        mouse_position: CGPoint,
+        mouse_button: u32,
+    ) -> *const c_void;
+    fn CGEventSetIntegerValueField(event: *const c_void, field: u32, value: i64);
+    fn CGEventPostToPid(pid: i32, event: *const c_void);
 }
 
 #[link(name = "ImageIO", kind = "framework")]
@@ -1764,6 +1779,176 @@ unsafe extern "C" {
     );
     fn CGImageDestinationFinalize(destination: *mut c_void) -> u8;
     static kCGImageDestinationLossyCompressionQuality: *const c_void;
+}
+
+// --- Runtime-loaded SkyLight and pid-scoped event posting (RE4 RT35) ------
+
+/// The CoreGraphics left-mouse-down event type.
+const CG_EVENT_LEFT_MOUSE_DOWN: u32 = 1;
+
+/// The CoreGraphics left mouse button.
+const CG_MOUSE_BUTTON_LEFT: u32 = 0;
+
+/// The CoreGraphics mouse click-state field.
+const CG_MOUSE_EVENT_CLICK_STATE: u32 = 1;
+
+/// One framework handle returned by `dlopen`.
+pub(crate) struct DynamicLibrary {
+    handle: NonNull<c_void>,
+}
+
+// SAFETY: A `dlopen` handle returned by libc may be queried with `dlsym` from any thread; `Skylight` guards its single handle as a shared bundle.
+unsafe impl Send for DynamicLibrary {}
+
+// SAFETY: Shared reads call the thread-safe `dlsym` on the immutable handle; the handle is closed only when the last owner drops.
+unsafe impl Sync for DynamicLibrary {}
+
+impl DynamicLibrary {
+    /// Open the framework at `path` with `RTLD_LAZY | RTLD_LOCAL`.
+    pub(crate) fn open(path: &str) -> Option<Self> {
+        let path = CString::new(path).ok()?;
+        // SAFETY: `path` is a live NUL-terminated C string; `dlopen` returns a handle or null.
+        let raw = unsafe { libc::dlopen(path.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
+        NonNull::new(raw).map(|handle| Self { handle })
+    }
+
+    /// Resolve one symbol name to its address.
+    pub(crate) fn symbol(&self, name: &str) -> Option<usize> {
+        let name = symbol_cstring(name)?;
+        // SAFETY: `self.handle` is a live `dlopen` handle and `name` is NUL-terminated; `dlsym` returns an address or null.
+        let raw = unsafe { libc::dlsym(self.handle.as_ptr(), name.as_ptr()) };
+        if raw.is_null() {
+            None
+        } else {
+            Some(raw as usize)
+        }
+    }
+}
+
+impl Drop for DynamicLibrary {
+    fn drop(&mut self) {
+        // SAFETY: `self.handle` is the live handle from one successful `dlopen`; it is closed exactly once here.
+        unsafe { libc::dlclose(self.handle.as_ptr()) };
+    }
+}
+
+/// Encode one C symbol name for `dlsym`.
+fn symbol_cstring(name: &str) -> Option<CString> {
+    CString::new(name).ok()
+}
+
+/// Own one CoreGraphics event handle with one +1 reference.
+pub(crate) struct CgEvent {
+    raw: NonNull<c_void>,
+}
+
+impl CgEvent {
+    /// Wrap a non-null CoreGraphics event pointer.
+    pub(crate) fn from_raw(raw: *const c_void) -> Option<Self> {
+        NonNull::new(raw.cast_mut()).map(|raw| Self { raw })
+    }
+
+    fn as_ptr(&self) -> *const c_void {
+        self.raw.as_ptr()
+    }
+}
+
+impl Drop for CgEvent {
+    fn drop(&mut self) {
+        // SAFETY: `CgEvent` owns one +1 CoreGraphics event CFType reference created by CGEventCreate*; CFRelease balances that reference exactly once.
+        unsafe { CFRelease(self.as_ptr()) };
+    }
+}
+
+fn create_key_event(code: u16, key_down: bool) -> Option<CgEvent> {
+    // SAFETY: CGEventCreateKeyboardEvent accepts a nullable source, a key code and a byte boolean; it returns a +1 CoreGraphics event or null.
+    let raw = unsafe { CGEventCreateKeyboardEvent(ptr::null(), code, u8::from(key_down)) };
+    CgEvent::from_raw(raw)
+}
+
+fn set_event_flags(event: &CgEvent, flags: u64) {
+    // SAFETY: `event` owns a live CoreGraphics event reference; CGEventSetFlags mutates that event only.
+    unsafe { CGEventSetFlags(event.as_ptr(), flags) };
+}
+
+fn create_click_event(x: f64, y: f64) -> Option<CgEvent> {
+    let position = CGPoint { x, y };
+    // SAFETY: CGEventCreateMouseEvent accepts a nullable source, a mouse event type, a CGPoint by value and a mouse button; it returns a +1 CoreGraphics event or null.
+    let raw = unsafe {
+        CGEventCreateMouseEvent(
+            ptr::null(),
+            CG_EVENT_LEFT_MOUSE_DOWN,
+            position,
+            CG_MOUSE_BUTTON_LEFT,
+        )
+    };
+    CgEvent::from_raw(raw)
+}
+
+fn set_click_state(event: &CgEvent, state: i64) {
+    // SAFETY: `event` owns a live CoreGraphics event reference; CGEventSetIntegerValueField mutates one field in it.
+    unsafe { CGEventSetIntegerValueField(event.as_ptr(), CG_MOUSE_EVENT_CLICK_STATE, state) };
+}
+
+/// Build one CoreGraphics event from `spec` and set its fields.
+pub(crate) fn create_event(spec: &EventSpec) -> Option<CgEvent> {
+    match spec {
+        EventSpec::Key {
+            code,
+            key_down,
+            flags,
+        } => {
+            let event = create_key_event(*code, *key_down)?;
+            set_event_flags(&event, *flags);
+            Some(event)
+        }
+        EventSpec::Click { x, y, click_state } => {
+            let event = create_click_event(*x, *y)?;
+            set_click_state(&event, *click_state);
+            Some(event)
+        }
+    }
+}
+
+/// Post one event to `pid` with `CGEventPostToPid(pid, event)` (pid first).
+fn post_event_to_pid_raw(pid: i32, event: &CgEvent) {
+    // SAFETY: `event` owns a live CoreGraphics event reference and pid is a plain process id; CGEventPostToPid takes the pid first and the event second, and posts only to that process.
+    unsafe { CGEventPostToPid(pid, event.as_ptr()) };
+}
+
+/// The injected create and post operations for [`deliver_spec_with`].
+pub(crate) struct SpecPorter<C, P> {
+    /// Build and configure one event from a spec.
+    pub(crate) create: C,
+    /// Post the created event to the target pid.
+    pub(crate) post: P,
+}
+
+/// Deliver one event description to `pid` through injected create and post callbacks.
+pub(crate) fn deliver_spec_with<H, C, P>(
+    pid: i32,
+    spec: &EventSpec,
+    porter: SpecPorter<C, P>,
+) -> Result<(), PostError>
+where
+    C: FnOnce(&EventSpec) -> Option<H>,
+    P: FnOnce(i32, &H),
+{
+    let event = (porter.create)(spec).ok_or(PostError::EventCreationFailed)?;
+    (porter.post)(pid, &event);
+    Ok(())
+}
+
+/// Construct and post one event description to `pid` through CoreGraphics.
+pub(crate) fn deliver_spec(pid: i32, spec: &EventSpec) -> Result<(), PostError> {
+    deliver_spec_with(
+        pid,
+        spec,
+        SpecPorter {
+            create: create_event,
+            post: post_event_to_pid_raw,
+        },
+    )
 }
 
 #[cfg(test)]
