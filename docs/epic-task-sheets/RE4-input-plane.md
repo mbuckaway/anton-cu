@@ -7,7 +7,7 @@
 | Milestone | `M4` (`docs/PROJECTPLAN.md` §7.1) |
 | Size | XL — 15 tasks (RT35–RT47 + RT35A + RT47A), roughly one writer-day each |
 | Owner role(s) | `tech-lead-input` (phase owner); `tech-lead-platform` (SkyLight/FFI/TCC); `tech-lead-core` (preflight and result contract); `tech-lead-security` (input-safety review) |
-| Status | IN PROGRESS — implementation complete on `topic/re4-input-plane`; PR pending merge (15/15 tasks: RT35–RT47 + RT35A + RT47A; 20/26 gate tests present — 17 `in::` + 3 `res::`; 3 static epic fixtures authored + 5 runtime fixtures captured 2026-12-18 — `input/click-delivery.json` (U-29), `input/key-batch-timing.json` (U-30), `input/paste-delivery.json` (U-32), `input/drag-synthetic.json` (U-33), `input/activate-window-effect.json` (U-35); U-31 `input/set-value-electron.json` not captured (no Electron target — pass `--electron-pid`/`--electron-index`); 42 fixtures in the manifest; 6 runtime-fixture-gated `inNN` selectors absent because the gate tests (`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) are not yet authored, and rows `unverified` with `BLOCKING:` — U-29/U-30/U-31/U-32/U-33/U-35; U-35 wire reply carried no `effect` key and the 19-byte `content_mismatch\0\0\0` literal was not observed; U-15/U-36/U-50 closed) (2026-12-18) |
+| Status | DONE — merged to `main` via PR #21; branch `topic/re4-input-plane` deleted (15/15 tasks: RT35–RT47 + RT35A + RT47A; 20/26 gate tests present — 17 `in::` + 3 `res::`; 3 static epic fixtures authored + 5 runtime fixtures captured 2026-12-18 — `input/click-delivery.json` (U-29), `input/key-batch-timing.json` (U-30), `input/paste-delivery.json` (U-32), `input/drag-synthetic.json` (U-33), `input/activate-window-effect.json` (U-35); U-31 `input/set-value-electron.json` not captured (no Electron target — pass `--electron-pid`/`--electron-index`); 42 fixtures in the manifest; 6 runtime-fixture-gated `inNN` selectors absent because the gate tests (`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) are not yet authored, and rows `unverified` with `BLOCKING:` — U-29/U-30/U-31/U-32/U-33/U-35; U-35 wire reply carried no `effect` key and the 19-byte `content_mismatch\0\0\0` literal was not observed; U-15/U-36/U-50 closed) (2026-12-18) |
 | Topic branch | `topic/re4-input-plane` |
 | Plan refs | `docs/PROJECTPLAN.md` §1.2, §2.1, §2.2, §3 Phase 4, §4 RE4 (RT35–RT47, RT35A, RT47A), §5.1–§5.3, §5.7, §5.8, §6, §7.1, §7.3 · `docs/ARCHITECTURE.md` §1.1 (RD-5, RD-6, RD-11, RD-13, RD-20, RD-21, RD-22), §4.1–§4.4, §5.1–§5.2, §6 Flow 3, §7 · `docs/DESIGN.md` §2.2–§2.3, §3.1–§3.5, §5.1–§5.4, §6.3–§6.7, §7, §8.1–§8.3, §11 · `docs/PARITY.md` Oracle pin, Fidelity classes, §4, §7, §Divergences, §Unverified register, §Capture and promotion · `docs/CI-AND-RELEASE.md` §1–§4, §9, §11 · `docs/source-inventory.md` §Input plane (363–426) · `docs/spikes/06-input-injection.md` |
 
@@ -989,8 +989,8 @@ The Phase 4 Exit restated as checkable conditions:
    2026-12-18 and U-31's `set-value-electron` is still not captured — no Electron target); no
    `todo!()` remains.
 
-**Status at 2026-12-18:** IN PROGRESS — implementation complete on `topic/re4-input-plane`; PR
-pending merge (not DONE). 15/15 tasks complete; 20/26 gate tests present (17 `in::` + 3 `res::`); 3
+**Status at 2026-12-18:** DONE — merged to `main` via PR #21; branch `topic/re4-input-plane`
+deleted. 15/15 tasks complete; 20/26 gate tests present (17 `in::` + 3 `res::`); 3
 static epic fixtures authored + 5 runtime fixtures captured 2026-12-18 (42 fixtures in the
 manifest); U-31 `input/set-value-electron.json` still not captured (no Electron target); 6
 runtime-fixture-gated gate tests (`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) not yet authored, rows

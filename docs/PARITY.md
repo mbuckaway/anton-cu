@@ -10,8 +10,8 @@ is merged via PR #15 (squash; `topic/re2-observation-plane` branch deleted): the
 catalog and system-state rows are promoted with committed fixtures and default-run gate tests.
 RE3 — Screenshots and attachments is DONE and merged to `main` via PR #18 (squash, `1be4b58`;
 branch `topic/re3-screenshots` deleted): the 13 screenshot rows are promoted with committed
-fixtures and default-run gate tests. RE4 — Input plane implementation is complete on
-`topic/re4-input-plane` (PR pending merge, not DONE): the `res01` row is promoted, `U-15`/`U-36`/
+fixtures and default-run gate tests. RE4 — Input plane is DONE (merged to `main` via PR #21,
+branch `topic/re4-input-plane` deleted): the `res01` row is promoted, `U-15`/`U-36`/
 `U-50` are closed, and six runtime-fixture-gated rows stay `unverified` with `BLOCKING:` (§Gate
 summary: 126 `match` · 25 `fixed` · 0 `mismatch` · 26 `unverified`; the 26 unverified rows remain
 in the later matrices). The target symbols and tests named below remain the obligations a port
@@ -510,10 +510,11 @@ Ten matrices, 177 rows: **126 `match` · 25 `fixed` · 0 `mismatch` · 26 `unver
 blocked by the 26 unverified rows until each named fixture and gate test exists and passes, and no
 §Blocking item remains open (B-1–B-11 are resolved). The RE3 rows (`shot01`–`shot13`) are promoted
 and merged to `main` via PR #18 (squash, `1be4b58`; branch deleted). The RE4 implementation is
-complete on `topic/re4-input-plane` (PR pending merge, not DONE): 17 present `in::` + 3 `res::`
-gate tests are in the default gate, `U-15`/`U-36`/`U-50` are closed, and the six
+is DONE (merged to `main` via PR #21; branch `topic/re4-input-plane` deleted): 17 present `in::` +
+3 `res::` gate tests are in the default gate, `U-15`/`U-36`/`U-50` are closed, and the six
 runtime-fixture-gated rows (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) remain `unverified` with
-`BLOCKING:` (no fixture invented).
+`BLOCKING:` (5 runtime fixtures captured 2026-12-18; U-31 pending an Electron target; gate tests
+not yet authored).
 
 | # | Matrix | Rows | match | fixed | mismatch | unverified |
 |---|---|---:|---:|---:|---:|---:|

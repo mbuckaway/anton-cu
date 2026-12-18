@@ -13,8 +13,8 @@ drive a synthetic app, the effect is verified by readback, an unverifiable deliv
 cursor warp. This prompt is paired 1:1 with `docs/epic-task-sheets/RE4-input-plane.md`; the epic,
 tasks (`RT35`–`RT47` + `RT35A` + `RT47A`), trace id (`RFR-9`) and gate commands are identical on
 both sides. If they disagree, stop and report the discrepancy — do not pick one silently.
-**Status (2026-12-18): IN PROGRESS — implementation complete on `topic/re4-input-plane`; PR
-pending merge (not DONE).** 15/15 tasks landed; 17 present `in::` + 3 `res::` gate tests; 3 static
+**Status (2026-12-18): DONE — merged to `main` via PR #21; branch `topic/re4-input-plane`
+deleted.** 15/15 tasks landed; 17 present `in::` + 3 `res::` gate tests; 3 static
 epic fixtures authored + 5 runtime fixtures captured 2026-12-18 (`input/click-delivery.json` U-29,
 `input/key-batch-timing.json` U-30, `input/paste-delivery.json` U-32, `input/drag-synthetic.json`
 U-33, `input/activate-window-effect.json` U-35), 42 in the manifest; U-31
