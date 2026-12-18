@@ -10,15 +10,26 @@
 //! a space-pipe-space separator, and a post-delivery title drift warns
 //! without changing `ok`.
 
+use std::time::Duration;
+
 use crate::result::OkResult;
 use crate::tools::click::{
     Args as ClickArgs, Button, COUNT_MIN, Channel as ArgsChannel, HOLD_MS_DEFAULT,
 };
 
-use super::verify::normalize_delivery;
+use super::verify::{EFFECT_UNVERIFIABLE, normalize_delivery};
 
 /// The exact 41-byte channel refusal text.
 pub const ERROR_INVALID_CHANNEL: &str = "channel must be auto, skylight, or public";
+
+/// The follow-up verification channel for a target click delivery.
+pub const VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT: &str = "accessibility_or_screenshot";
+
+/// The delivery backend label for a background pid-targeted click.
+pub const USED_BACKEND_BACKGROUND_TARGETED: &str = "background_targeted";
+
+/// The exact message for a posted click sequence whose effect was not observed.
+pub const MESSAGE_UNVERIFIED: &str = "mouse sequence posted; effect is unverified; re-observe before deciding whether another click is needed; no automatic retry";
 
 /// The separator between multiple delivery diagnostics.
 pub const DIAGNOSTIC_SEPARATOR: &str = " | ";
@@ -96,6 +107,67 @@ fn empty_result(ok: bool) -> OkResult {
     }
 }
 
+/// Build the unconfirmed outcome of a posted target click sequence.
+///
+/// The result is `ok:true`, `verified:false`,
+/// `verification_required:"accessibility_or_screenshot"`,
+/// `effect:"unverifiable"`, the unverified delivery message,
+/// `used_backend:"background_targeted"`, and the target window id when known.
+#[must_use]
+pub fn unconfirmed_delivery(window_id: Option<u32>) -> OkResult {
+    let mut result = empty_result(true);
+    result.verified = Some(false);
+    result.verification_required = Some(VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT.to_owned());
+    result.effect = Some(EFFECT_UNVERIFIABLE.to_owned());
+    result.message = Some(MESSAGE_UNVERIFIED.to_owned());
+    result.used_backend = Some(USED_BACKEND_BACKGROUND_TARGETED.to_owned());
+    result.window_id = window_id.map(i64::from);
+    result
+}
+
+/// Hold one mouse down or up step in a multi-click sequence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClickStep {
+    /// The click state for this step, starting at 1.
+    pub click_state: i64,
+    /// Whether the button is pressed down.
+    pub mouse_down: bool,
+    /// The delay applied before this step, when one is requested.
+    pub delay_before: Option<Duration>,
+}
+
+/// Expand a click request into ordered down and up steps.
+///
+/// The count is clamped to at least one. Each click state emits a down step
+/// then an up step. The hover delay applies before the first down step only;
+/// the hold delay applies before the down step of every later click.
+#[must_use]
+pub fn click_steps(count: u32, hold_ms: i64, hover_ms: Option<i64>) -> Vec<ClickStep> {
+    let clicks = i64::from(count.max(COUNT_MIN));
+    let hover = hover_ms.and_then(positive_millis);
+    let hold = positive_millis(hold_ms);
+    let mut steps = Vec::new();
+    for click_state in 1..=clicks {
+        let delay_before = if click_state == 1 { hover } else { hold };
+        steps.push(ClickStep {
+            click_state,
+            mouse_down: true,
+            delay_before,
+        });
+        steps.push(ClickStep {
+            click_state,
+            mouse_down: false,
+            delay_before: None,
+        });
+    }
+    steps
+}
+
+fn positive_millis(value: i64) -> Option<Duration> {
+    let millis = u64::try_from(value).ok()?;
+    (millis > 0).then(|| Duration::from_millis(millis))
+}
+
 /// Hold the validated and decoded inputs of one click route.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClickRouteRequest {
@@ -109,6 +181,8 @@ pub struct ClickRouteRequest {
     pub x: Option<f64>,
     /// The screenshot pixel y coordinate.
     pub y: Option<f64>,
+    /// The target window id, when supplied.
+    pub window_id: Option<u32>,
     /// The click count.
     pub count: u32,
     /// The resolved mouse button.
@@ -127,6 +201,7 @@ impl Default for ClickRouteRequest {
             web_text_focus: false,
             x: None,
             y: None,
+            window_id: None,
             count: COUNT_MIN,
             button: Button::Left,
             hold_ms: HOLD_MS_DEFAULT,
@@ -145,6 +220,7 @@ impl ClickRouteRequest {
             web_text_focus: false,
             x: args.x,
             y: args.y,
+            window_id: args.window_id,
             count: args.count.unwrap_or(COUNT_MIN),
             button: args.mouse_button.or(args.button).unwrap_or(Button::Left),
             hold_ms: args.hold_ms,

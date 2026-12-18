@@ -31,6 +31,9 @@ pub const NATIVE_SHEET_BACKEND: &str = "native_sheet_ax_value";
 /// The backend label for the direct `AXValue` write path.
 pub const USED_BACKEND_AX_VALUE: &str = "ax_value";
 
+/// The backend label for the staged Electron background replacement path.
+pub const USED_BACKEND_BACKGROUND_MENU_PASTE: &str = electron::USED_BACKEND_BACKGROUND_MENU_PASTE;
+
 /// The readback deadline (2.0 s).
 pub const READBACK_DEADLINE: Duration = Duration::from_secs(2);
 
@@ -462,8 +465,16 @@ fn electron_delivery(
             return platform_failure(error);
         }
     }
-    let backend = legacy.then_some(USED_BACKEND_AX_VALUE);
-    finish_readback(context, element, backend)
+    let backend = if legacy {
+        USED_BACKEND_AX_VALUE
+    } else {
+        USED_BACKEND_BACKGROUND_MENU_PASTE
+    };
+    let mut result = finish_readback(context, element, Some(backend));
+    if result.ok {
+        result.foreground_changed = Some(false);
+    }
+    result
 }
 
 fn run_electron_step(

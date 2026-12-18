@@ -19,9 +19,9 @@ use crate::input::set_value::{
     ERROR_NATIVE_SHEET_UNVERIFIED, ERROR_RENDERER_ENCODE, ERROR_RESOLVE_FAILED, ElementHandle,
     FocusClickRequest, MAX_READBACK_POLLS, MISMATCH_PREFIX, NATIVE_SHEET_BACKEND,
     PENDING_EDITOR_WRITE_OPERATION, READBACK_DEADLINE, READBACK_POLL_INTERVAL, RECORD_ACTION_KIND,
-    SetValueControl, SetValueRequest, USED_BACKEND_AX_VALUE, VISIBLE_FRACTION_THRESHOLD,
-    decode_type_text_args, encode_type_text_args, input_pid_for, is_cef_text_role,
-    mismatch_message, set_value, type_text_args, values_match,
+    SetValueControl, SetValueRequest, USED_BACKEND_AX_VALUE, USED_BACKEND_BACKGROUND_MENU_PASTE,
+    VISIBLE_FRACTION_THRESHOLD, decode_type_text_args, encode_type_text_args, input_pid_for,
+    is_cef_text_role, mismatch_message, set_value, type_text_args, values_match,
 };
 use crate::platform::{AppClassification, PlatformError};
 use crate::tools::set_value::Args;
@@ -368,6 +368,11 @@ fn test_set_value_constants_match_recovered_values() {
     assert_eq!(RECORD_ACTION_KIND, 8);
     assert_eq!(NATIVE_SHEET_BACKEND, "native_sheet_ax_value");
     assert_eq!(USED_BACKEND_AX_VALUE, "ax_value");
+    assert_eq!(USED_BACKEND_BACKGROUND_MENU_PASTE, "background_menu_paste");
+    assert_eq!(
+        electron::USED_BACKEND_BACKGROUND_MENU_PASTE,
+        USED_BACKEND_BACKGROUND_MENU_PASTE
+    );
     assert_eq!(AXWRITE_FIRST_ENV, "ANTON_CU_SET_VALUE_AXWRITE_FIRST");
     assert_eq!(
         AXWRITE_FIRST_PROVENANCE_ENV,
@@ -1066,7 +1071,11 @@ fn test_set_value_electron_staged_order_clears_then_types() {
     // Assert
     assert!(result.ok);
     assert_eq!(result.verified, Some(true));
-    assert_eq!(result.used_backend, None);
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_MENU_PASTE)
+    );
+    assert_eq!(result.foreground_changed, Some(false));
     assert_eq!(result.window_id, Some(i64::from(WINDOW_ID)));
 }
 
@@ -1106,6 +1115,50 @@ fn test_set_value_electron_legacy_env_zero_runs_focus_click_then_ax_value() {
     // Assert
     assert!(result.ok);
     assert_eq!(result.used_backend.as_deref(), Some(USED_BACKEND_AX_VALUE));
+    assert_eq!(result.foreground_changed, Some(false));
+}
+
+#[test]
+fn test_set_value_electron_staged_mismatch_keeps_unverifiable_fields() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(2)
+        .returning(clock_sequence(vec![Duration::ZERO, READBACK_DEADLINE]));
+    let mut host = MockHost::new();
+    expect_resolved_field(&mut host, electron_app(), Some("AXTextArea"));
+    host.expect_axwrite_first_env()
+        .with(eq(AXWRITE_FIRST_ENV))
+        .times(1)
+        .return_const(None);
+    host.expect_electron_clear()
+        .with(eq(TARGET_PID), eq(ELEMENT))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    host.expect_electron_type()
+        .with(eq(TARGET_PID), eq(ELEMENT), eq("hello"))
+        .times(1)
+        .returning(|_, _, _| Ok(()));
+    host.expect_ax_string_value()
+        .with(eq(TARGET_PID), eq(ELEMENT))
+        .times(1)
+        .return_const(Some("other".to_owned()));
+    host.expect_sleep().times(0);
+
+    // Act
+    let result = set_value(&request("hello"), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(
+        result.error.as_deref(),
+        Some("AXValue write did not verify exact value; observed \"other\"")
+    );
+    assert_eq!(result.effect.as_deref(), Some("unverifiable"));
+    assert_eq!(result.used_backend, None);
+    assert_eq!(result.foreground_changed, None);
 }
 
 #[test]

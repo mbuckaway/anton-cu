@@ -14,6 +14,9 @@ use crate::tools::resolve::{ERROR_NO_TARGET_APP, resolve_pid, stale_window_messa
 /// The refusal for undecodable arguments.
 pub const ERROR_BAD_ARGS: &str = "bad args";
 
+/// The delivery backend label for a successful foreground-targeted activation.
+pub const USED_BACKEND_FOREGROUND_TARGETED: &str = "foreground_targeted";
+
 /// The refusal for an unresolved target.
 pub const ERROR_NO_TARGET: &str = ERROR_NO_TARGET_APP;
 
@@ -49,6 +52,9 @@ pub struct Result {
     /// The qualitative outcome, when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<String>,
+    /// Whether the activation was verified, when measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified: Option<bool>,
     /// Whether the frontmost app changed, when measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreground_changed: Option<bool>,
@@ -75,6 +81,7 @@ impl Result {
             message: None,
             used_backend: None,
             effect: None,
+            verified: None,
             foreground_changed: None,
             error: Some(error.into()),
             error_code: None,
@@ -91,6 +98,7 @@ impl Result {
             message: None,
             used_backend: None,
             effect: None,
+            verified: None,
             foreground_changed: None,
             error: Some(stale_window_message(window_id)),
             error_code: Some(ERROR_CODE_STALE_WINDOW.to_owned()),
@@ -107,6 +115,7 @@ impl Result {
             message: None,
             used_backend: None,
             effect: None,
+            verified: None,
             foreground_changed: None,
             error: Some(message.into()),
             error_code: None,
@@ -128,6 +137,9 @@ impl Result {
         }
         if let Some(effect) = self.effect {
             map.insert("effect".to_owned(), json!(effect));
+        }
+        if let Some(verified) = self.verified {
+            map.insert("verified".to_owned(), json!(verified));
         }
         if let Some(foreground_changed) = self.foreground_changed {
             map.insert("foreground_changed".to_owned(), json!(foreground_changed));
@@ -267,8 +279,9 @@ pub fn run(context: RunContext<'_>, args: &Args) -> Result {
     Result {
         ok: true,
         message: None,
-        used_backend: None,
+        used_backend: Some(USED_BACKEND_FOREGROUND_TARGETED.to_owned()),
         effect: None,
+        verified: Some(true),
         foreground_changed: Some(changed),
         error: None,
         error_code: None,

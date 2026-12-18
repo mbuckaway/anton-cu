@@ -15,7 +15,8 @@ use crate::result::PermissionRecovery;
 
 use super::{
     Args, ArgsError, ERROR_BAD_ARGS, ERROR_CODE_STALE_WINDOW, ERROR_NO_TARGET_APP,
-    Result as ActivateResult, RunContext, WindowBindings, from_arguments, run,
+    Result as ActivateResult, RunContext, USED_BACKEND_FOREGROUND_TARGETED, WindowBindings,
+    from_arguments, run,
 };
 
 fn window(window_id: u32, pid: i32, title: &str) -> PlatformWindow {
@@ -99,6 +100,7 @@ fn test_activate_window_zero_window_id_returns_stale_without_platform_calls() {
             message: None,
             used_backend: None,
             effect: None,
+            verified: None,
             foreground_changed: None,
             error: Some(
                 "window_id 0 is no longer available for this app — call list_windows again"
@@ -217,6 +219,7 @@ fn test_activate_window_permission_denied_returns_recovery_record() {
             message: None,
             used_backend: None,
             effect: None,
+            verified: None,
             foreground_changed: None,
             error: Some("permission denied".to_owned()),
             error_code: None,
@@ -272,8 +275,9 @@ fn test_activate_window_window_mode_activates_binds_and_reports_foreground_chang
         ActivateResult {
             ok: true,
             message: None,
-            used_backend: None,
+            used_backend: Some(USED_BACKEND_FOREGROUND_TARGETED.to_owned()),
             effect: None,
+            verified: Some(true),
             foreground_changed: Some(true),
             error: None,
             error_code: None,
@@ -457,8 +461,9 @@ fn test_activate_window_result_into_value_matches_wire_shape() {
     let success = ActivateResult {
         ok: true,
         message: None,
-        used_backend: None,
+        used_backend: Some(USED_BACKEND_FOREGROUND_TARGETED.to_owned()),
         effect: None,
+        verified: Some(true),
         foreground_changed: Some(true),
         error: None,
         error_code: None,
@@ -470,6 +475,7 @@ fn test_activate_window_result_into_value_matches_wire_shape() {
         message: None,
         used_backend: None,
         effect: None,
+        verified: None,
         foreground_changed: None,
         error: Some("permission denied".to_owned()),
         error_code: None,
@@ -486,6 +492,8 @@ fn test_activate_window_result_into_value_matches_wire_shape() {
         success_value,
         json!({
             "ok": true,
+            "used_backend": "foreground_targeted",
+            "verified": true,
             "foreground_changed": true,
             "window_id": 7,
         })
@@ -623,6 +631,7 @@ fn test_activate_window_result_into_value_includes_every_optional_field() {
         message: Some("activated".to_owned()),
         used_backend: Some("ax".to_owned()),
         effect: Some("content_mismatch".to_owned()),
+        verified: Some(false),
         foreground_changed: Some(true),
         error: Some("warn".to_owned()),
         error_code: Some("code".to_owned()),
@@ -633,6 +642,7 @@ fn test_activate_window_result_into_value_includes_every_optional_field() {
     let value = result.into_value();
 
     assert_eq!(value["effect"], serde_json::json!("content_mismatch"));
+    assert_eq!(value["verified"], serde_json::json!(false));
     assert_eq!(value["foreground_changed"], serde_json::json!(true));
     assert_eq!(value["error_code"], serde_json::json!("code"));
     assert_eq!(value["window_id"], serde_json::json!(7));
@@ -655,6 +665,7 @@ fn test_activate_window_result_serde_omits_absent_effect() -> Result<(), Box<dyn
         message: None,
         used_backend: None,
         effect: None,
+        verified: None,
         foreground_changed: Some(true),
         error: None,
         error_code: None,
@@ -685,6 +696,7 @@ fn test_activate_window_result_serde_emits_present_effect() -> Result<(), Box<dy
         message: None,
         used_backend: None,
         effect: Some("content_mismatch".to_owned()),
+        verified: None,
         foreground_changed: Some(true),
         error: None,
         error_code: None,
@@ -705,4 +717,127 @@ fn test_activate_window_result_serde_emits_present_effect() -> Result<(), Box<dy
         })
     );
     Ok(())
+}
+
+#[test]
+fn test_activate_window_result_serde_omits_absent_verified()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let result = ActivateResult::failure("failed");
+
+    // Act
+    let value = serde_json::to_value(&result)?;
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": false,
+            "error": "failed",
+        })
+    );
+    assert!(value.get("verified").is_none());
+    Ok(())
+}
+
+#[test]
+fn test_activate_window_result_serde_emits_present_verified()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let result = ActivateResult {
+        ok: true,
+        message: None,
+        used_backend: Some(USED_BACKEND_FOREGROUND_TARGETED.to_owned()),
+        effect: None,
+        verified: Some(true),
+        foreground_changed: Some(false),
+        error: None,
+        error_code: None,
+        window_id: None,
+        recovery: None,
+    };
+
+    // Act
+    let value = serde_json::to_value(&result)?;
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "used_backend": "foreground_targeted",
+            "verified": true,
+            "foreground_changed": false,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_activate_window_success_value_matches_runtime_fixture_shape() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows().times(0);
+    apps.expect_frontmost_pid()
+        .times(2)
+        .returning(front_pids(vec![Some(42), Some(42)]));
+    apps.expect_activate_application()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(None))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true));
+    let mut bindings = WindowBindings::default();
+    let args = Args {
+        app: None,
+        pid: Some(42),
+        window_id: None,
+    };
+    let context = RunContext {
+        apps: &apps,
+        permissions: &permissions,
+        bindings: &mut bindings,
+    };
+
+    // Act
+    let value = run(context, &args).into_value();
+
+    // Assert
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["verified"], json!(true));
+    assert_eq!(
+        value["used_backend"],
+        json!(USED_BACKEND_FOREGROUND_TARGETED)
+    );
+    assert_eq!(value["foreground_changed"], json!(false));
+    assert!(value.get("effect").is_none());
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "used_backend": "foreground_targeted",
+            "verified": true,
+            "foreground_changed": false,
+        })
+    );
+}
+
+#[test]
+fn test_activate_window_failure_paths_leave_verified_none() {
+    // Arrange
+    let failure = ActivateResult::failure("failed");
+    let stale = ActivateResult::stale(7);
+    let permission = ActivateResult::permission_failure(
+        PermissionRecovery::accessibility(),
+        "permission denied",
+    );
+
+    // Assert
+    assert_eq!(failure.verified, None);
+    assert_eq!(stale.verified, None);
+    assert_eq!(permission.verified, None);
+    assert_eq!(USED_BACKEND_FOREGROUND_TARGETED, "foreground_targeted");
 }

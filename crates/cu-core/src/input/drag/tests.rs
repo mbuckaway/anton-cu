@@ -17,9 +17,10 @@ use super::{
     AX_MOVE_WAIT, DEFAULT_STEPS, DragControl, DragRequest, EFFECT_BACKGROUND_TARGETED,
     ERROR_CANCELLED, ERROR_DEADLINE_EXCEEDED, INTERACTIVE_ROLES, MESSAGE_SYNTHETIC,
     MESSAGE_TITLE_BAR_MOVED, MESSAGE_TITLE_BAR_NOT_MOVED, MOVE_TOLERANCE, MockDragHost, Point,
-    TITLE_BAR_MAX_HEIGHT, TRAFFIC_LIGHT_HEIGHT, TRAFFIC_LIGHT_WIDTH, VERIFICATION_SCREENSHOT,
-    WindowElement, drag, drag_start_is_in_window_title_bar, is_interactive_role, move_target,
-    title_bar_geometry, window_reached,
+    TITLE_BAR_MAX_HEIGHT, TRAFFIC_LIGHT_HEIGHT, TRAFFIC_LIGHT_WIDTH,
+    USED_BACKEND_BACKGROUND_TARGETED, VERIFICATION_SCREENSHOT, WindowElement, drag,
+    drag_start_is_in_window_title_bar, is_interactive_role, move_target, title_bar_geometry,
+    window_reached,
 };
 
 const TARGET_PID: i32 = 4242;
@@ -128,6 +129,8 @@ fn test_drag_constants_match_recovered_contract() {
         "drag events delivered; target movement is not verified — call get_app_state to check the result"
     );
     assert_eq!(EFFECT_BACKGROUND_TARGETED, "background_targeted");
+    assert_eq!(USED_BACKEND_BACKGROUND_TARGETED, "background_targeted");
+    assert_eq!(USED_BACKEND_BACKGROUND_TARGETED, EFFECT_BACKGROUND_TARGETED);
     assert_eq!(VERIFICATION_SCREENSHOT, "screenshot");
     assert_eq!(ERROR_CANCELLED, "cancelled");
     assert_eq!(ERROR_DEADLINE_EXCEEDED, "deadline_exceeded");
@@ -460,7 +463,11 @@ fn test_drag_missing_window_frame_falls_back_to_synthetic() {
     // Assert
     assert!(result.ok);
     assert_eq!(result.verified, Some(false));
-    assert_eq!(result.effect.as_deref(), Some(EFFECT_BACKGROUND_TARGETED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(result.effect, None);
     assert_eq!(
         result.verification_required.as_deref(),
         Some(VERIFICATION_SCREENSHOT)
@@ -494,7 +501,11 @@ fn test_drag_corner_start_falls_back_to_synthetic_without_role_lookup() {
 
     // Assert
     assert!(result.ok);
-    assert_eq!(result.effect.as_deref(), Some(EFFECT_BACKGROUND_TARGETED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(result.effect, None);
     assert_eq!(
         result.verification_required.as_deref(),
         Some(VERIFICATION_SCREENSHOT)
@@ -522,7 +533,11 @@ fn test_drag_missing_role_falls_back_to_synthetic() {
     let result = drag(&request(), &host, &control(&cancel, &clock));
 
     // Assert
-    assert_eq!(result.effect.as_deref(), Some(EFFECT_BACKGROUND_TARGETED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(result.effect, None);
 }
 
 #[test]
@@ -570,7 +585,11 @@ fn test_drag_missing_ax_window_falls_back_to_synthetic() {
     let result = drag(&request(), &host, &control(&cancel, &clock));
 
     // Assert
-    assert_eq!(result.effect.as_deref(), Some(EFFECT_BACKGROUND_TARGETED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(result.effect, None);
 }
 
 #[test]
@@ -596,7 +615,11 @@ fn test_drag_missing_ax_frame_falls_back_to_synthetic() {
     let result = drag(&request(), &host, &control(&cancel, &clock));
 
     // Assert
-    assert_eq!(result.effect.as_deref(), Some(EFFECT_BACKGROUND_TARGETED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(result.effect, None);
 }
 
 #[test]
@@ -626,7 +649,11 @@ fn test_drag_ax_position_write_error_falls_back_to_synthetic() {
 
     // Assert
     assert!(result.ok);
-    assert_eq!(result.effect.as_deref(), Some(EFFECT_BACKGROUND_TARGETED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(result.effect, None);
 }
 
 #[test]
@@ -660,7 +687,11 @@ fn test_drag_window_did_not_move_falls_back_to_synthetic() {
     // Assert
     assert!(result.ok);
     assert_eq!(result.verified, Some(false));
-    assert_eq!(result.effect.as_deref(), Some(EFFECT_BACKGROUND_TARGETED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(result.effect, None);
     assert_eq!(
         result.verification_required.as_deref(),
         Some(VERIFICATION_SCREENSHOT)

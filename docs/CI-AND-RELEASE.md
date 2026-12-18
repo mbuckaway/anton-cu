@@ -240,9 +240,9 @@ That is the complete trigger. No `paths:`, no `paths-ignore:`, no `branches-igno
 test filter is fixed at RE4: `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 grant-dependent rows
 (`in01`, `in04`–`in17`, `in19`, `in21`; `in18` excluded — it already exists at
 `crates/cu-core/tests/integration/in.rs:67` and is RT08's availability-gate test; RT97/RE10 is only the
-tap body). RE4 makes no workflow edit and adds no job: six of those selectors (`in04`, `in07`,
-`in10`, `in14`, `in16`, `in19`) are currently absent because their runtime golden-host fixtures
-were not captured (rows stay `unverified` with `BLOCKING:`). When it lands it runs only on non-PR events
+tap body). RE4 makes no workflow edit and adds no job; all 17 selectors exist in
+`crates/cu-core/tests/integration/in.rs` after the 2026-12-18 runtime fixture capture and gate
+tests (`in04`, `in07`, `in10`, `in14`, `in16`, `in19` included; rows read `match`). When it lands it runs only on non-PR events
 (`if: github.event_name != 'pull_request'`), is deliberately not an input to `gate`, is not a
 `needs:` of the aggregator, and is not a required context (§2.1, §4.3). It is release-blocking through
 §8's checklist. The RE2 observation plane makes no workflow edit: its default `Gate success` tests are

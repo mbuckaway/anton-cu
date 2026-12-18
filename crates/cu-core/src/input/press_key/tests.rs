@@ -11,9 +11,9 @@ use mockall::predicate::eq;
 use crate::clock::MockClock;
 use crate::input::Cancellation;
 use crate::input::press_key::{
-    KEY_SPACE, KeyDispatch, KeySpec, MockPressKeyHost, Modifiers, OPEN_PANEL_SHORTCUT,
-    OpenPanelBaseline, PressKeyControl, PressKeyRequest, SelectAllOutcome, TextTarget, press_key,
-    tokenize_keys,
+    INTER_KEY_GAP, KEY_HOLD, KEY_SPACE, KeyDispatch, KeySpec, MockPressKeyHost, Modifiers,
+    OPEN_PANEL_SHORTCUT, OpenPanelBaseline, PressKeyControl, PressKeyRequest, SelectAllOutcome,
+    TextTarget, batch_delivery_result, press_key, tokenize_keys,
 };
 use crate::input::verify::unverifiable;
 use crate::platform::PlatformError;
@@ -640,7 +640,14 @@ fn test_press_key_batch_preserves_order_with_dispatch_timestamps() {
     let result = press_key(&request("a space", false), &host, &control);
 
     // Assert
-    assert_eq!(result, unverifiable());
+    assert_eq!(
+        result,
+        batch_delivery_result(&["a".to_owned(), "space".to_owned()])
+    );
+    assert_eq!(
+        result.message.as_deref(),
+        Some("delivered 2 keys in order: a space")
+    );
 }
 
 #[test]
@@ -669,7 +676,10 @@ fn test_press_key_batch_activate_true_raises_once() {
     let result = press_key(&request("a b", true), &host, &control);
 
     // Assert
-    assert_eq!(result, unverifiable());
+    assert_eq!(
+        result,
+        batch_delivery_result(&["a".to_owned(), "b".to_owned()])
+    );
 }
 
 #[test]
@@ -973,4 +983,61 @@ fn test_press_key_single_empty_keys_reaches_single_path() {
 
     // Assert
     assert_eq!(result, unverifiable());
+}
+
+#[test]
+fn test_press_key_timing_constants_match_the_u30_fixture_policy() {
+    // Arrange / Act / Assert
+    assert_eq!(KEY_HOLD, Duration::from_millis(100));
+    assert_eq!(INTER_KEY_GAP, Duration::from_millis(70));
+}
+
+#[test]
+fn test_press_key_batch_delivery_result_matches_the_u30_fixture_shape() {
+    // Arrange
+    let tokens = vec![
+        "a".to_owned(),
+        "b".to_owned(),
+        "c".to_owned(),
+        "d".to_owned(),
+    ];
+
+    // Act
+    let result = batch_delivery_result(&tokens);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.error, None);
+    assert_eq!(result.verified, Some(false));
+    assert_eq!(result.verification_required.as_deref(), Some("screenshot"));
+    assert_eq!(
+        result.message.as_deref(),
+        Some("delivered 4 keys in order: a b c d")
+    );
+    assert_eq!(result.effect, None);
+    assert_eq!(result.used_backend, None);
+    assert_eq!(result.error_code, None);
+    assert_eq!(result.recovery, None);
+    assert_eq!(result.ax_error, None);
+    assert_eq!(result.editor_write_diagnosis, None);
+    assert_eq!(result.selected_text, None);
+    assert_eq!(result.occluded, None);
+    assert_eq!(result.foreground_changed, None);
+    assert_eq!(result.user_intervened, None);
+    assert_eq!(result.window_id, None);
+    assert_eq!(result.window_ready, None);
+    assert_eq!(result.reused_existing, None);
+}
+
+#[test]
+fn test_press_key_batch_delivery_result_empty_tokens_reports_zero() {
+    // Arrange / Act
+    let result = batch_delivery_result(&[]);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(
+        result.message.as_deref(),
+        Some("delivered 0 keys in order: ")
+    );
 }

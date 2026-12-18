@@ -6,6 +6,9 @@
 //! `shouldRouteSetValueThroughElectronTextPath` body is not decompiled
 //! (U-31, Gap 43), so the target rule is recorded as an OPEN approximation.
 
+/// The backend label for the staged background replacement path (U-31).
+pub const USED_BACKEND_BACKGROUND_MENU_PASTE: &str = "background_menu_paste";
+
 /// The target environment key that selects the legacy `AXValue`-first path.
 pub const AXWRITE_FIRST_ENV: &str = "ANTON_CU_SET_VALUE_AXWRITE_FIRST";
 

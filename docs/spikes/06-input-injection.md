@@ -241,7 +241,7 @@ Captured and written to the repo on 2026-12-18 (console unlocked):
   used_backend:"background_menu_paste", foreground_changed:false`; the config editor was closed
   without saving (no probe text persisted). VSCode was not installed on this host.
 
-All six rows remain `unverified`: all six runtime fixtures are captured, but no gate test
-(`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) consumes them yet.
+All six runtime fixtures are captured, and their gate tests (`in04`, `in07`, `in10`, `in14`,
+`in16`, `in19`) landed 2026-12-18: all six rows read `match` and `U-29`–`U-33`, `U-35` are closed.
 
 `scripts/fixtures-verify.sh` now verifies 43 fixtures.

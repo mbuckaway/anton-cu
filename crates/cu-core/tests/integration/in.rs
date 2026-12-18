@@ -2661,10 +2661,10 @@ mod drag_spy {
 }
 
 use cu_core::input::drag::{
-    AX_MOVE_WAIT, DEFAULT_STEPS, DragControl, DragRequest as In15Request,
-    EFFECT_BACKGROUND_TARGETED, INTERACTIVE_ROLES, MESSAGE_SYNTHETIC, MESSAGE_TITLE_BAR_MOVED,
-    Point as DragPoint, TITLE_BAR_MAX_HEIGHT, VERIFICATION_SCREENSHOT, WindowElement as DragWindow,
-    drag, drag_start_is_in_window_title_bar,
+    AX_MOVE_WAIT, DEFAULT_STEPS, DragControl, DragRequest as In15Request, INTERACTIVE_ROLES,
+    MESSAGE_SYNTHETIC, MESSAGE_TITLE_BAR_MOVED, Point as DragPoint, TITLE_BAR_MAX_HEIGHT,
+    USED_BACKEND_BACKGROUND_TARGETED, VERIFICATION_SCREENSHOT, WindowElement as DragWindow, drag,
+    drag_start_is_in_window_title_bar,
 };
 use cu_core::platform::WindowBounds as DragWindowBounds;
 
@@ -2819,9 +2819,10 @@ fn in15_drag_titlebar_gate() {
     // Assert
     assert!(fallback_result.ok);
     assert_eq!(fallback_result.verified, Some(false));
+    assert_eq!(fallback_result.effect, None);
     assert_eq!(
-        fallback_result.effect.as_deref(),
-        Some(EFFECT_BACKGROUND_TARGETED)
+        fallback_result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
     );
     assert_eq!(
         fallback_result.verification_required.as_deref(),
@@ -4178,5 +4179,700 @@ fn in23_burst_verify_after() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(applied, None);
     assert_eq!(cache, Some(snapshot));
     assert_eq!(reuse, BurstDecision::Reuse);
+    Ok(())
+}
+
+fn in_fixture(name: &str) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let path = format!(
+        "{}/../../fixtures/kimicu-0.7.10/input/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
+}
+
+#[test]
+fn in04_click_delivery_timing() -> Result<(), Box<dyn std::error::Error>> {
+    use cu_core::input::click::{
+        ClickRouteRequest, MESSAGE_UNVERIFIED, USED_BACKEND_BACKGROUND_TARGETED,
+        VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, click_steps, unconfirmed_delivery,
+    };
+    use cu_core::tools::click::{Args as ClickArgs, Button};
+
+    // Arrange: fixture request decoding and the fixture-pinned result.
+    let fixture = in_fixture("click-delivery")?;
+    let observed = &fixture["observed"];
+    let args: ClickArgs = serde_json::from_value(observed["request"]["arguments"].clone())?;
+    let request = ClickRouteRequest::from_args(&args);
+    assert_eq!(request.count, 2);
+    assert_eq!(request.button, Button::Left);
+    assert_eq!(request.hold_ms, 80);
+    assert_eq!(request.hover_ms, Some(30));
+    assert_eq!(request.window_id, Some(1064));
+    assert_eq!(request.x, Some(480.0));
+    assert_eq!(request.y, Some(352.0));
+
+    // Act
+    let expected = unconfirmed_delivery(request.window_id);
+    let steps = click_steps(request.count, request.hold_ms, request.hover_ms);
+
+    // Assert: response fields match the oracle reply.
+    let value = &observed["response"]["value"];
+    assert_eq!(value["ok"].as_bool(), Some(expected.ok));
+    assert_eq!(value["verified"].as_bool(), expected.verified);
+    assert_eq!(
+        value["verification_required"].as_str(),
+        expected.verification_required.as_deref()
+    );
+    assert_eq!(value["effect"].as_str(), expected.effect.as_deref());
+    assert_eq!(value["message"].as_str(), expected.message.as_deref());
+    assert_eq!(
+        value["used_backend"].as_str(),
+        expected.used_backend.as_deref()
+    );
+    assert_eq!(value["window_id"].as_i64(), expected.window_id);
+    assert_eq!(expected.message.as_deref(), Some(MESSAGE_UNVERIFIED));
+    assert_eq!(
+        expected.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(
+        expected.verification_required.as_deref(),
+        Some(VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT)
+    );
+
+    // Assert: the target click step plan matches the oracle event trace.
+    assert_eq!(
+        steps
+            .iter()
+            .map(|step| step.click_state)
+            .collect::<Vec<_>>(),
+        vec![1, 1, 2, 2]
+    );
+    assert!(steps[0].mouse_down);
+    assert!(!steps[1].mouse_down);
+    assert_eq!(steps[0].delay_before, Some(Duration::from_millis(30)));
+    assert_eq!(steps[1].delay_before, None);
+    assert_eq!(steps[2].delay_before, Some(Duration::from_millis(80)));
+    assert_eq!(steps[3].delay_before, None);
+
+    let events = observed["events"].as_array().ok_or("click events")?;
+    assert_eq!(events.len(), steps.len());
+    for (index, (event, step)) in events.iter().zip(&steps).enumerate() {
+        assert_eq!(event["event"], "nsevent");
+        assert_eq!(
+            event["type"].as_i64(),
+            Some(if step.mouse_down { 1 } else { 2 })
+        );
+        assert_eq!(event["click_count"].as_i64(), Some(step.click_state));
+        assert_eq!(event["button"].as_i64(), Some(0));
+        if index > 0 {
+            let previous = events[index - 1]["ts"].as_f64().ok_or("previous ts")?;
+            let current = event["ts"].as_f64().ok_or("ts")?;
+            assert!(current >= previous);
+        }
+    }
+    let first_x = events[0]["location_x"].as_f64().ok_or("location_x")?;
+    let first_y = events[0]["location_y"].as_f64().ok_or("location_y")?;
+    let first_sx = events[0]["screen_x"].as_f64().ok_or("screen_x")?;
+    let first_sy = events[0]["screen_y"].as_f64().ok_or("screen_y")?;
+    for event in events {
+        assert_eq!(event["location_x"].as_f64(), Some(first_x));
+        assert_eq!(event["location_y"].as_f64(), Some(first_y));
+        assert_eq!(event["screen_x"].as_f64(), Some(first_sx));
+        assert_eq!(event["screen_y"].as_f64(), Some(first_sy));
+    }
+    let within_1 = events[1]["ts"].as_f64().ok_or("ts")? - events[0]["ts"].as_f64().ok_or("ts")?;
+    let within_2 = events[3]["ts"].as_f64().ok_or("ts")? - events[2]["ts"].as_f64().ok_or("ts")?;
+    let between = events[2]["ts"].as_f64().ok_or("ts")? - events[1]["ts"].as_f64().ok_or("ts")?;
+    assert!(within_1 < 0.005 && within_2 < 0.005);
+    let hold = request.hold_ms as f64;
+    assert!(
+        (between * 1000.0 - hold).abs() <= 15.0,
+        "inter-click gap {between}s vs hold_ms {hold}"
+    );
+    Ok(())
+}
+
+#[test]
+fn in07_key_batch_timing() -> Result<(), Box<dyn std::error::Error>> {
+    use cu_core::input::press_key::{
+        INTER_KEY_GAP, KEY_HOLD, KeyDispatch, KeySpec, PressKeyControl, PressKeyRequest,
+        batch_delivery_result, press_key, tokenize_keys,
+    };
+    use cu_core::tools::press_key::Args as PressKeyArgs;
+
+    // Arrange: fixture request decoding.
+    let fixture = in_fixture("key-batch-timing")?;
+    let observed = &fixture["observed"];
+    let args: PressKeyArgs = serde_json::from_value(observed["request"]["arguments"].clone())?;
+    let pid = args.pid.ok_or("pid")?;
+    let tokens = tokenize_keys(&args.keys);
+    assert_eq!(tokens, vec!["a", "b", "c", "d"]);
+    let request = PressKeyRequest::from_args(pid, &args);
+    assert_eq!(request.keys, "a b c d");
+    assert_eq!(request.window_id, Some(1064));
+
+    // Act: a pure batch routes every token in order with dispatch timestamps.
+    let times = [
+        Duration::from_millis(0),
+        Duration::from_millis(100),
+        Duration::from_millis(200),
+        Duration::from_millis(300),
+    ];
+    let cancel = Cancellation::new();
+    let mut sequence_times = times.into_iter();
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(tokens.len())
+        .returning(move || sequence_times.next().unwrap_or(Duration::MAX));
+    let mut sequence = Sequence::new();
+    let mut host = MockPressKeyHost::new();
+    host.expect_capture_open_panel_baseline().times(0);
+    host.expect_raise_app().times(0);
+    for (index, token) in ["a", "b", "c", "d"].into_iter().enumerate() {
+        host.expect_menu_command()
+            .with(eq(pid), eq(token))
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_, _| None);
+        let expected = KeyDispatch {
+            token: token.to_owned(),
+            spec: KeySpec::parse(token),
+            background: true,
+            panel_baseline: None,
+            dispatch_at: Some(times[index]),
+        };
+        host.expect_deliver_key()
+            .with(eq(pid), eq(expected))
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_, _| Ok(()));
+    }
+    let control = PressKeyControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let result = press_key(&request, &host, &control);
+
+    // Assert: result matches the oracle reply and the batch message.
+    let expected_result = batch_delivery_result(&tokens);
+    assert_eq!(result, expected_result);
+    let value = &observed["response"]["value"];
+    assert_eq!(value["ok"].as_bool(), Some(result.ok));
+    assert_eq!(value["verified"].as_bool(), result.verified);
+    assert_eq!(
+        value["verification_required"].as_str(),
+        result.verification_required.as_deref()
+    );
+    assert_eq!(value["message"].as_str(), result.message.as_deref());
+    assert_eq!(result.effect, None);
+    assert_eq!(result.used_backend, None);
+    assert_eq!(value.get("effect"), None);
+    assert_eq!(
+        result.message.as_deref(),
+        Some("delivered 4 keys in order: a b c d")
+    );
+
+    // Assert: fixture key trace matches the recovered hold/gap policy.
+    assert_eq!(KEY_HOLD, Duration::from_millis(100));
+    assert_eq!(INTER_KEY_GAP, Duration::from_millis(70));
+    let events = observed["events"].as_array().ok_or("key events")?;
+    assert_eq!(events.len(), tokens.len() * 2);
+    let codes = [0, 11, 8, 2];
+    for (index, token) in tokens.iter().enumerate() {
+        let down = &events[index * 2];
+        let up = &events[index * 2 + 1];
+        assert_eq!(down["type"].as_i64(), Some(10));
+        assert_eq!(up["type"].as_i64(), Some(11));
+        assert_eq!(down["key_code"].as_i64(), Some(codes[index]));
+        assert_eq!(up["key_code"].as_i64(), Some(codes[index]));
+        assert_eq!(down["chars"].as_str(), Some(token.as_str()));
+        assert_eq!(up["chars"].as_str(), Some(token.as_str()));
+        let hold_ms =
+            (up["ts"].as_f64().ok_or("up ts")? - down["ts"].as_f64().ok_or("down ts")?) * 1000.0;
+        assert!(
+            (hold_ms - 100.0).abs() <= 20.0,
+            "key hold {hold_ms}ms for {token}"
+        );
+        if index + 1 < tokens.len() {
+            let next_down = &events[(index + 1) * 2];
+            let gap_ms = (next_down["ts"].as_f64().ok_or("next ts")?
+                - up["ts"].as_f64().ok_or("up ts")?)
+                * 1000.0;
+            assert!(
+                (gap_ms - 70.0).abs() <= 20.0,
+                "inter-key gap {gap_ms}ms after {token}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
+    use cu_core::input::set_value::electron::{
+        ElectronStep, LEGACY_ORDER, STAGED_ORDER, legacy_axwrite_first, order,
+    };
+    use cu_core::input::set_value::{
+        AXWRITE_FIRST_ENV, PENDING_EDITOR_WRITE_OPERATION, RECORD_ACTION_KIND, SetValueRequest,
+        USED_BACKEND_BACKGROUND_MENU_PASTE, set_value,
+    };
+    use cu_core::platform::AppClassification;
+    use cu_core::tools::set_value::Args as SetValueArgs;
+
+    // Arrange: fixture request decoding.
+    let fixture = in_fixture("set-value-electron")?;
+    let observed = &fixture["observed"];
+    let args: SetValueArgs = serde_json::from_value(observed["request"].clone())?;
+    let pid = args.pid.ok_or("pid")?;
+    assert_eq!(args.index, 94);
+    assert_eq!(args.value, "anton-conformance");
+    let request = SetValueRequest::from_args(pid, &args);
+    assert_eq!(request.index, 94);
+    assert_eq!(request.value, "anton-conformance");
+    assert_eq!(request.window_id, None);
+
+    // Act: run the default Electron staged path against a mocked host.
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(1).returning(|| Duration::ZERO);
+    let element = ElementHandle(77);
+    let mut host = MockSetValueHost::new();
+    host.expect_cached_element()
+        .with(eq(pid), eq(94))
+        .times(1)
+        .return_const(None);
+    host.expect_is_independent_native_sheet_text_field()
+        .times(0);
+    host.expect_pending_editor_write_guard()
+        .with(eq(pid), eq(None), eq(PENDING_EDITOR_WRITE_OPERATION))
+        .times(1)
+        .return_const(None);
+    host.expect_record_action()
+        .with(eq(pid), eq(94), eq(RECORD_ACTION_KIND))
+        .times(1)
+        .return_const(());
+    host.expect_classify_app()
+        .with(eq(pid))
+        .times(1)
+        .return_const(AppClassification {
+            is_electron: true,
+            has_cef: false,
+            has_chromium_input_surface: true,
+        });
+    host.expect_resolve_element()
+        .with(eq(pid), eq(94))
+        .times(1)
+        .return_const(Some(element));
+    host.expect_element_role()
+        .with(eq(pid), eq(element))
+        .times(1)
+        .return_const(Some("AXTextArea".to_owned()));
+    host.expect_axwrite_first_env()
+        .with(eq(AXWRITE_FIRST_ENV))
+        .times(1)
+        .return_const(None);
+    host.expect_electron_clear()
+        .with(eq(pid), eq(element))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    host.expect_electron_type()
+        .with(eq(pid), eq(element), eq("anton-conformance"))
+        .times(1)
+        .returning(|_, _, _| Ok(()));
+    host.expect_ax_string_value()
+        .with(eq(pid), eq(element))
+        .times(1)
+        .return_const(Some("anton-conformance".to_owned()));
+    let result = set_value(&request, &host, &in09_control(&cancel, &clock));
+
+    // Assert: result matches the oracle reply; no effect/message/error keys.
+    let value = &observed["response"]["value"];
+    assert_eq!(value["ok"].as_bool(), Some(result.ok));
+    assert_eq!(value["verified"].as_bool(), result.verified);
+    assert_eq!(
+        value["used_backend"].as_str(),
+        result.used_backend.as_deref()
+    );
+    assert_eq!(
+        value["foreground_changed"].as_bool(),
+        result.foreground_changed
+    );
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_MENU_PASTE)
+    );
+    assert_eq!(result.foreground_changed, Some(false));
+    assert_eq!(result.effect, None);
+    assert_eq!(result.message, None);
+    assert_eq!(result.error, None);
+    assert_eq!(value.get("effect"), None);
+
+    // Assert: the staged vs legacy order and env selector are fixture-aligned.
+    assert_eq!(STAGED_ORDER, [ElectronStep::Clear, ElectronStep::Type]);
+    assert_eq!(
+        LEGACY_ORDER,
+        [ElectronStep::FocusClick, ElectronStep::AxValueWrite]
+    );
+    assert_eq!(order(false), &STAGED_ORDER);
+    assert_eq!(order(true), &LEGACY_ORDER);
+    assert!(legacy_axwrite_first(Some("0")));
+    assert!(!legacy_axwrite_first(None));
+    assert!(!legacy_axwrite_first(Some("1")));
+    Ok(())
+}
+
+#[test]
+fn in14_paste_delivery() -> Result<(), Box<dyn std::error::Error>> {
+    use cu_core::input::paste::{
+        MESSAGE_UNOBSERVED, PasteRequest, PreparedPaste, USED_BACKEND_BACKGROUND_CLIPBOARD_PASTE,
+        VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, unobserved_delivery,
+    };
+    use cu_core::tools::paste::Args as PasteArgs;
+
+    // Arrange: fixture request decoding.
+    let fixture = in_fixture("paste-delivery")?;
+    let observed = &fixture["observed"];
+    let args: PasteArgs = serde_json::from_value(observed["request"]["arguments"].clone())?;
+    let pid = args.pid.ok_or("pid")?;
+    let window_id = args.window_id.ok_or("window_id")?;
+    assert_eq!(window_id, 1064);
+    let request = PasteRequest::from_args(pid, &args);
+    assert_eq!(request.text, "anton-conformance-paste");
+    assert_eq!(request.format, "text");
+
+    // Act: run the full paste orchestration with delivery returning the
+    // fixture-pinned unobserved result.
+    let target = PasteTarget { pid, window_id };
+    let element = PasteElement(77);
+    let range = PasteTextRange {
+        location: 1,
+        length: 2,
+    };
+    let window = PasteWindow { window_id, pid };
+    let delivered = unobserved_delivery(window_id);
+    let cancel = Cancellation::new();
+    let clock = in05_clock();
+    let mut host = MockPasteHost::new();
+    host.expect_explicit_action_window()
+        .with(eq(pid), eq(window_id))
+        .times(1)
+        .return_const(Some(window));
+    host.expect_explicit_keyboard_window().times(0);
+    host.expect_preferred_window_from_list().times(0);
+    host.expect_resolve_window().times(0);
+    host.expect_pending_editor_write_guard()
+        .with(
+            eq(target),
+            eq(PendingPasteOperation {
+                format: "text".to_owned(),
+                text: "anton-conformance-paste".to_owned(),
+            }),
+        )
+        .times(1)
+        .returning(|_, _| None);
+    host.expect_focused_text_element()
+        .with(eq(pid))
+        .times(2)
+        .return_const(Some(element));
+    host.expect_host_window_id()
+        .with(eq(element))
+        .times(2)
+        .return_const(Some(window_id));
+    host.expect_string_value()
+        .with(eq(element))
+        .times(2)
+        .return_const(Some("before".to_owned()));
+    host.expect_selected_text_range()
+        .with(eq(element))
+        .times(2)
+        .return_const(Some(range));
+    host.expect_begin_activation()
+        .with(eq(cu_core::input::paste::Activation { pid, window_id }))
+        .times(1)
+        .return_const(true);
+    host.expect_web_area_ancestor()
+        .with(eq(element), eq(MAX_WEB_AREA_DEPTH))
+        .times(1)
+        .return_const(false);
+    host.expect_complete_renderer_preparation().times(0);
+    host.expect_app_terminated()
+        .with(eq(pid))
+        .times(1)
+        .return_const(false);
+    host.expect_frontmost_pid().times(1).return_const(Some(pid));
+    host.expect_element_equal()
+        .with(eq(element), eq(element))
+        .times(1)
+        .return_const(true);
+    host.expect_run_prepared_paste()
+        .with(
+            eq(target),
+            eq(PreparedPaste {
+                format: "text".to_owned(),
+                text: "anton-conformance-paste".to_owned(),
+                element: Some(element),
+            }),
+        )
+        .times(1)
+        .return_const(delivered.clone());
+    host.expect_end_activation()
+        .with(
+            eq(cu_core::input::paste::Activation { pid, window_id }),
+            eq(true),
+        )
+        .times(1)
+        .return_const(());
+    let result = paste(&request, &host, &in13_control(&cancel, &clock));
+
+    // Assert: result matches the oracle reply.
+    assert_eq!(result, delivered);
+    let value = &observed["response"]["value"];
+    assert_eq!(value["ok"].as_bool(), Some(result.ok));
+    assert_eq!(value["verified"].as_bool(), result.verified);
+    assert_eq!(
+        value["verification_required"].as_str(),
+        result.verification_required.as_deref()
+    );
+    assert_eq!(value["effect"].as_str(), result.effect.as_deref());
+    assert_eq!(value["message"].as_str(), result.message.as_deref());
+    assert_eq!(
+        value["used_backend"].as_str(),
+        result.used_backend.as_deref()
+    );
+    assert_eq!(value["window_id"].as_i64(), result.window_id);
+    assert_eq!(result.message.as_deref(), Some(MESSAGE_UNOBSERVED));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_CLIPBOARD_PASTE)
+    );
+    assert_eq!(
+        result.verification_required.as_deref(),
+        Some(VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT)
+    );
+
+    // Assert: the fixture retained the temporary clipboard and observed Cmd+V.
+    let pre = &observed["pre"]["clipboard"];
+    let post = &observed["post"];
+    assert_eq!(pre["sha256"], post["sha256"]);
+    assert_eq!(pre["length"], post["length"]);
+    assert!(
+        result
+            .message
+            .as_deref()
+            .is_some_and(|text| text.contains("retained"))
+    );
+    let events = observed["events"].as_array().ok_or("paste events")?;
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["type"].as_i64(), Some(10));
+    assert_eq!(events[1]["type"].as_i64(), Some(11));
+    assert_eq!(events[0]["key_code"].as_i64(), Some(9));
+    assert_eq!(events[1]["key_code"].as_i64(), Some(9));
+    assert_eq!(events[0]["chars"].as_str(), Some("v"));
+    assert_eq!(events[1]["chars"].as_str(), Some("v"));
+    Ok(())
+}
+
+#[test]
+fn in16_drag_synthetic_fallback() -> Result<(), Box<dyn std::error::Error>> {
+    use cu_core::input::drag::{
+        DragRequest as FixtureDragRequest, MESSAGE_SYNTHETIC, USED_BACKEND_BACKGROUND_TARGETED,
+        VERIFICATION_SCREENSHOT,
+    };
+    use cu_core::tools::drag::Args as DragArgs;
+
+    // Arrange: fixture request decoding.
+    let fixture = in_fixture("drag-synthetic")?;
+    let observed = &fixture["observed"];
+    let args: DragArgs = serde_json::from_value(observed["request"]["arguments"].clone())?;
+    let pid = args.pid.ok_or("pid")?;
+    let window_id = args.window_id.ok_or("window_id")?;
+    let request = FixtureDragRequest::from_args(pid, &args);
+    assert_eq!(request.steps, 4);
+    assert_eq!(request.window_id, Some(window_id));
+
+    // Act: no window frame falls back to the synthetic drag path.
+    let mut host = drag_spy::MockHost::new();
+    host.expect_window_frame()
+        .with(eq(pid), eq(Some(window_id)))
+        .times(1)
+        .return_const(None);
+    host.expect_synthetic_drag()
+        .with(eq(request.clone()))
+        .times(1)
+        .return_const(Ok(()));
+    let cancel = Cancellation::new();
+    let clock = in05_clock();
+    let result = drag(&request, &host, &in15_control(&cancel, &clock));
+
+    // Assert: result matches the oracle reply (used_backend, not effect).
+    let value = &observed["response"]["value"];
+    assert_eq!(value["ok"].as_bool(), Some(result.ok));
+    assert_eq!(value["verified"].as_bool(), result.verified);
+    assert_eq!(
+        value["verification_required"].as_str(),
+        result.verification_required.as_deref()
+    );
+    assert_eq!(value["message"].as_str(), result.message.as_deref());
+    assert_eq!(
+        value["used_backend"].as_str(),
+        result.used_backend.as_deref()
+    );
+    assert_eq!(value.get("effect"), None);
+    assert_eq!(result.effect, None);
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_BACKGROUND_TARGETED)
+    );
+    assert_eq!(
+        result.verification_required.as_deref(),
+        Some(VERIFICATION_SCREENSHOT)
+    );
+    assert_eq!(result.message.as_deref(), Some(MESSAGE_SYNTHETIC));
+
+    // Assert: the oracle trace is down, dragged moves, then up.
+    let events = observed["events"].as_array().ok_or("drag events")?;
+    assert!(events.len() >= 3);
+    assert_eq!(events[0]["type"].as_i64(), Some(1));
+    assert_eq!(events[events.len() - 1]["type"].as_i64(), Some(2));
+    let moves = &events[1..events.len() - 1];
+    assert!(!moves.is_empty());
+    assert!(moves.len() <= request.steps as usize);
+    for event in moves {
+        assert_eq!(event["type"].as_i64(), Some(6));
+    }
+    let last_move = &moves[moves.len() - 1];
+    let up = &events[events.len() - 1];
+    assert_eq!(last_move["screen_x"], up["screen_x"]);
+    assert_eq!(last_move["screen_y"], up["screen_y"]);
+    let first_x = events[0]["screen_x"].as_f64().ok_or("start screen_x")?;
+    let last_x = up["screen_x"].as_f64().ok_or("end screen_x")?;
+    for event in &events[1..] {
+        let x = event["screen_x"].as_f64().ok_or("screen_x")?;
+        let previous = event["ts"].as_f64().ok_or("ts")?;
+        assert!(x >= first_x && x <= last_x);
+        assert!(previous >= events[0]["ts"].as_f64().ok_or("start ts")?);
+    }
+    Ok(())
+}
+
+#[test]
+fn in19_activate_effect_literal() -> Result<(), Box<dyn std::error::Error>> {
+    use std::cell::Cell;
+
+    use cu_core::platform::{
+        AppEntry, AppId, AppLabel, PermissionStatus, PlatformError, PlatformWindow,
+        ProcessAndWindows, SupplementalWindow,
+    };
+    use cu_core::tools::activate_window::{
+        self, RunContext, USED_BACKEND_FOREGROUND_TARGETED, WindowBindings,
+    };
+
+    struct In19Apps {
+        front: Cell<i32>,
+        activated: Cell<bool>,
+    }
+    impl ProcessAndWindows for In19Apps {
+        fn running_apps(&self) -> Result<Vec<AppId>, PlatformError> {
+            Ok(Vec::new())
+        }
+        fn list_apps(&self, _running_only: bool) -> Result<Vec<AppEntry>, PlatformError> {
+            Ok(Vec::new())
+        }
+        fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError> {
+            Ok(Vec::new())
+        }
+        fn supplemental_windows(
+            &self,
+            _pid: i32,
+            _timeout_seconds: f32,
+        ) -> Result<Vec<SupplementalWindow>, PlatformError> {
+            Ok(Vec::new())
+        }
+        fn app_label(&self, _pid: i32) -> Option<AppLabel> {
+            None
+        }
+        fn launch_app(&self, _app: &str, _timeout: Duration) -> Result<Option<i32>, PlatformError> {
+            Ok(None)
+        }
+        fn frontmost_pid(&self) -> Option<i32> {
+            Some(self.front.get())
+        }
+        fn activate_application(
+            &self,
+            pid: i32,
+            _window_id: Option<u32>,
+        ) -> Result<(), PlatformError> {
+            self.activated.set(true);
+            self.front.set(pid);
+            Ok(())
+        }
+    }
+    struct In19Permissions;
+    impl cu_core::platform::Permissions for In19Permissions {
+        fn status(&self) -> PermissionStatus {
+            PermissionStatus {
+                accessibility: true,
+                screen_recording: true,
+            }
+        }
+    }
+
+    // Arrange: fixture request decoding.
+    let fixture = in_fixture("activate-window-effect")?;
+    let observed = &fixture["observed"];
+    let arguments = observed["request"]["arguments"]
+        .as_object()
+        .ok_or("activate arguments")?;
+    let args = activate_window::from_arguments(arguments).map_err(|_| "bad args")?;
+    let pid = args.pid.ok_or("pid")?;
+
+    // Act: pid-mode activation where the frontmost pid stays the same.
+    let apps = In19Apps {
+        front: Cell::new(pid),
+        activated: Cell::new(false),
+    };
+    let permissions = In19Permissions;
+    let mut bindings = WindowBindings::default();
+    let result = activate_window::run(
+        RunContext {
+            apps: &apps,
+            permissions: &permissions,
+            bindings: &mut bindings,
+        },
+        &args,
+    );
+
+    // Assert: result matches the oracle wire reply and omits effect.
+    let value = &observed["response"]["value"];
+    assert_eq!(value["ok"].as_bool(), Some(result.ok));
+    assert_eq!(value["verified"].as_bool(), result.verified);
+    assert_eq!(
+        value["used_backend"].as_str(),
+        result.used_backend.as_deref()
+    );
+    assert_eq!(
+        value["foreground_changed"].as_bool(),
+        result.foreground_changed
+    );
+    assert_eq!(value.get("effect"), None);
+    assert!(apps.activated.get());
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some(USED_BACKEND_FOREGROUND_TARGETED)
+    );
+    assert_eq!(result.verified, Some(true));
+    assert_eq!(result.foreground_changed, Some(false));
+    let wire = result.into_value();
+    assert_eq!(wire.get("effect"), None);
+    assert_eq!(wire["ok"], serde_json::json!(true));
+    assert_eq!(
+        wire["used_backend"],
+        serde_json::json!(USED_BACKEND_FOREGROUND_TARGETED)
+    );
+    assert_eq!(wire["verified"], serde_json::json!(true));
+    assert_eq!(wire["foreground_changed"], serde_json::json!(false));
     Ok(())
 }

@@ -72,8 +72,8 @@ impl From<PostError> for PlatformError {
 
 /// Map one core input event to its ordered CoreGraphics event descriptions.
 ///
-/// A key maps to key-down then key-up; a click maps to mouse-down then
-/// mouse-up with the requested button and click count.
+/// A key maps to key-down then key-up; a click maps to one mouse-down then
+/// mouse-up pair per click state from 1 through the requested count.
 #[must_use]
 pub(crate) fn event_specs(event: &InputEvent) -> Vec<EventSpec> {
     match event {
@@ -95,38 +95,28 @@ pub(crate) fn event_specs(event: &InputEvent) -> Vec<EventSpec> {
             count,
             button,
             ..
-        } => crate::input::click_deliver::click_specs(
-            f64::from(*x),
-            f64::from(*y),
-            *button,
-            i64::from(*count),
-        )
-        .to_vec(),
+        } => {
+            let mut specs = Vec::new();
+            for step in cu_core::input::click::click_steps(*count, 0, None) {
+                if step.mouse_down {
+                    specs.extend(crate::input::click_deliver::click_specs(
+                        f64::from(*x),
+                        f64::from(*y),
+                        *button,
+                        step.click_state,
+                    ));
+                }
+            }
+            specs
+        }
     }
 }
 
-fn positive_millis(value: i64) -> Option<Duration> {
-    let millis = u64::try_from(value).ok()?;
-    (millis > 0).then(|| Duration::from_millis(millis))
-}
-
-fn hover_delay(event: &InputEvent) -> Option<Duration> {
-    match event {
-        InputEvent::Click { hover_ms, .. } => hover_ms.and_then(positive_millis),
-        InputEvent::Key { .. } => None,
-    }
-}
-
-fn hold_delay(event: &InputEvent) -> Option<Duration> {
-    match event {
-        InputEvent::Click { hold_ms, .. } => positive_millis(*hold_ms),
-        InputEvent::Key { .. } => None,
-    }
-}
-
-/// Deliver one event's ordered pair to `pid` through an injected post callback.
+/// Deliver one event's ordered specs to `pid` through an injected post callback.
 ///
-/// The click pre-down hover and hold delays are applied through `sleep`.
+/// The click pre-down hover delay applies before the first down step and the
+/// hold delay applies before the down step of every later click through
+/// `sleep`.
 ///
 /// # Errors
 ///
@@ -141,18 +131,27 @@ pub(crate) fn deliver_events_with(
     if pid <= 0 {
         return Err(PlatformError::Denied);
     }
-    let hover = hover_delay(event);
-    let hold = hold_delay(event);
-    let specs = event_specs(event);
-    for (index, spec) in specs.iter().enumerate() {
-        if index == 0 {
-            if let Some(delay) = hover {
-                sleep(delay);
+    match event {
+        InputEvent::Click {
+            count,
+            hold_ms,
+            hover_ms,
+            ..
+        } => {
+            let specs = event_specs(event);
+            let steps = cu_core::input::click::click_steps(*count, *hold_ms, *hover_ms);
+            for (step, spec) in steps.iter().zip(&specs) {
+                if let Some(delay) = step.delay_before {
+                    sleep(delay);
+                }
+                post(pid, spec).map_err(PlatformError::from)?;
             }
-        } else if let Some(delay) = hold {
-            sleep(delay);
         }
-        post(pid, spec).map_err(PlatformError::from)?;
+        InputEvent::Key { .. } => {
+            for spec in &event_specs(event) {
+                post(pid, spec).map_err(PlatformError::from)?;
+            }
+        }
     }
     Ok(())
 }
