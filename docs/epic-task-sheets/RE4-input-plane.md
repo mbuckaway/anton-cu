@@ -5,11 +5,11 @@
 | Epic | `RE4` — Input plane |
 | Phase(s) | Phase 4 (`docs/PROJECTPLAN.md` §3) |
 | Milestone | `M4` (`docs/PROJECTPLAN.md` §7.1) |
-| Size | XL — 13 tasks, roughly one writer-day each |
+| Size | XL — 15 tasks (RT35–RT47 + RT35A + RT47A), roughly one writer-day each |
 | Owner role(s) | `tech-lead-input` (phase owner); `tech-lead-platform` (SkyLight/FFI/TCC); `tech-lead-core` (preflight and result contract); `tech-lead-security` (input-safety review) |
-| Status | Not started — 0/13 tasks, 0/22 epic-owned gate tests, 0/7 fixtures (2026-12-11) |
+| Status | IN PROGRESS — implementation complete on `topic/re4-input-plane`; PR pending merge (15/15 tasks: RT35–RT47 + RT35A + RT47A; 20/26 gate tests present — 17 `in::` + 3 `res::`; 3 epic fixtures authored, 37 fixtures in the manifest; 6 runtime-fixture-gated `inNN` selectors absent and rows `unverified` with `BLOCKING:` — U-29/U-30/U-31/U-32/U-33/U-35; U-15/U-36/U-50 closed) (2026-12-17) |
 | Topic branch | `topic/re4-input-plane` |
-| Plan refs | `docs/PROJECTPLAN.md` §1.2, §2.1, §2.2, §3 Phase 4, §4 RE4 (RT35–RT47), §5.1–§5.3, §5.7, §5.8, §6, §7.1, §7.3 · `docs/ARCHITECTURE.md` §1.1 (RD-5, RD-6, RD-11, RD-13, RD-20, RD-21, RD-22), §4.1–§4.4, §5.1–§5.2, §6 Flow 3, §7 · `docs/DESIGN.md` §2.2–§2.3, §3.1–§3.5, §5.1–§5.4, §6.3–§6.7, §7, §8.1–§8.3, §11 · `docs/PARITY.md` Oracle pin, Fidelity classes, §4, §7, §Divergences, §Unverified register, §Capture and promotion · `docs/CI-AND-RELEASE.md` §1–§4, §9, §11 · `docs/source-inventory.md` §Input plane (363–426) · `docs/spikes/06-input-injection.md` |
+| Plan refs | `docs/PROJECTPLAN.md` §1.2, §2.1, §2.2, §3 Phase 4, §4 RE4 (RT35–RT47, RT35A, RT47A), §5.1–§5.3, §5.7, §5.8, §6, §7.1, §7.3 · `docs/ARCHITECTURE.md` §1.1 (RD-5, RD-6, RD-11, RD-13, RD-20, RD-21, RD-22), §4.1–§4.4, §5.1–§5.2, §6 Flow 3, §7 · `docs/DESIGN.md` §2.2–§2.3, §3.1–§3.5, §5.1–§5.4, §6.3–§6.7, §7, §8.1–§8.3, §11 · `docs/PARITY.md` Oracle pin, Fidelity classes, §4, §7, §Divergences, §Unverified register, §Capture and promotion · `docs/CI-AND-RELEASE.md` §1–§4, §9, §11 · `docs/source-inventory.md` §Input plane (363–426) · `docs/spikes/06-input-injection.md` |
 
 **Shared defaults carried by this sheet and its paired prompt.** Strict TDD, tests first, one
 `tdd-rust-writer` per task (PR fixes by `pr-fix-rust-writer`). Coverage is ≥90% line **and** ≥90%
@@ -17,8 +17,9 @@ branch for Rust, with non-zero raw counts, never excluded, lowered, skipped or m
 exclusion is `src/main.rs`. The oracle is the pinned source tree — binary SHA-256
 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, repo pin
 `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` — never `main`. Fixtures are captured from that pin,
-committed under `fixtures/kimicu-0.7.10/input/`, hashed in `fixtures/kimicu-0.7.10/manifest.json`, and
-compared with snapshots or exact assertions. Toolchain: edition 2024, `rustc 1.100.0`, MSRV from
+committed under `fixtures/kimicu-0.7.10/input/` (plus `fixtures/kimicu-0.7.10/result/okresult-fieldset.json`
+for RT35A), hashed in `fixtures/kimicu-0.7.10/manifest.json`, and compared with snapshots or exact
+assertions. Toolchain: edition 2024, `rustc 1.100.0`, MSRV from
 `[workspace.package] rust-version`, branch coverage on dated `nightly-2026-12-01`. Panics:
 `#![forbid(unsafe_code)]` in `cu-core` and `cu-service`; no `unwrap`/`expect`/`panic` in library
 code. Dependencies: library first, exact pins, promoted on first use. Branch
@@ -51,9 +52,9 @@ source does, and the editor-write ladder, context-menu recovery and burst contex
 | `cu-macos` | `crates/cu-macos/src/skylight.rs` | `dlopen`/`dlsym` bundle, 27 lazily resolved symbols, availability gate |
 | `cu-macos` | `crates/cu-macos/src/ctxmenu.rs` | annotated-session listen-only tap |
 | `cu-service` | `crates/cu-service/src/handlers/` | registration of the ten input handlers on the RT14 dispatcher entry |
-| Fixtures | `fixtures/kimicu-0.7.10/input/*.json` | the seven fixture files this epic authors (see §3) |
-| CI | `.github/workflows/ci.yml` | the `tcc-integration` suite filter fixed at RE4 (`docs/CI-AND-RELEASE.md` §2.1 / O-13) |
-| Parity | `docs/PARITY.md` §7 Input semantics | the 22 rows this epic flips |
+| Fixtures | `fixtures/kimicu-0.7.10/input/*.json`, `fixtures/kimicu-0.7.10/result/okresult-fieldset.json` | 9 epic-owned fixture files: 3 authored (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`; 37 total in the manifest) and 6 runtime-gated not captured (`input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,activate-window-effect}.json`); see §3/§11 |
+| CI | `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 | the fixed `tcc-integration` selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 grant-dependent rows; **no `ci.yml` edit / no job** (not a job in `ci.yml` today — O-13) |
+| Parity | `docs/PARITY.md` §7 Input semantics + §4 `res01`/`res02`/`res06` | the 23 `in::` rows this epic owns (17 present + 6 fixture-gated absent) plus the 3 `res::` tests; §7 reads 17 match + 1 fixed + 6 unverified, `res01` flipped to `match`, `res02` target corrected, `res06` test landed |
 
 **Requirement coverage (from `docs/PROJECTPLAN.md` §5.7).** Every active requirement this epic
 decomposes, in ascending id order; each is defined once in `docs/REQUIREMENTS.md`.
@@ -79,12 +80,15 @@ decomposes, in ascending id order; each is defined once in `docs/REQUIREMENTS.md
 - `debug_tap` — `cu-core/src/input/debug_tap.rs` and the release-gated port belong to RT97 (RE10);
   `in18` is `fixed` (D-22/RD-19) and U-34 is retired. Do not create that module, fixture or feature
   here.
-- `activate_window` and `in19_activate_effect_literal` / U-35 — owned by RT25 (RE2). RE4 consumes
-  a green row; it does not re-implement activation.
+- `activate_window` activation logic — owned by RT25 (RE2). The `in19_activate_effect_literal` /
+  U-35 row is folded into RE4 `RT47A` (the minimal `effect` slot, the runtime wire probe and the
+  `docs/PARITY.md` path-cell fix); RE4 does not rewrite activation.
 - Tool schemas and the alias map — `crates/cu-core/src/tools/*.rs` and `sch01`–`sch25` are RT17
   (RE2). RE4 consumes the `Args` types and never redefines them.
-- The `OkResult` field set (`res01`, U-15) and `res07`/U-18 — result-envelope rows (matrix 4),
-  not owned here. RE4 populates fields on the existing type; it does not invent a second result type.
+- `res07`/U-18 — a result-envelope row (matrix 4), not owned here. The `OkResult` field set
+  (`res01`, U-15) and the `res02` semantics are owned here by `RT35A`: create `OkResult` from the
+  captured `result/okresult-fieldset.json` and land the `res01`/`res02` gate tests; do not invent
+  a second result type.
 - Observation, snapshot store, page lease, screenshots and attachments — RE2 and RE3. RE4 calls
   the binding refusal from RT23 and the capture/attachment path from RT29–RT33.
 - UDS dispatch, admission, deadline, cancellation, menu-owner and MCP work — RT48–RT58 (RE5).
@@ -93,8 +97,12 @@ decomposes, in ascending id order; each is defined once in `docs/REQUIREMENTS.md
 - Any global event post, IOHID use, cursor warp, TCP listener or new workflow/job. These are
   architecture-level prohibitions, not options (RD-6, RD-7).
 
-**Addendum.** None. No letter-suffixed task has been added to RE4 at this revision, and no existing
-id is renumbered or aliased.
+**Addendum.** Two letter-suffixed tasks are folded into RE4 (owner-approved): `RT35A` — create
+`cu-core::result::OkResult` from the captured `result/okresult-fieldset.json`, land
+`res01_okresult_field_set` and `res02_result_semantics`, and close `U-15`; `RT47A` — add the minimal
+`activate_window::Result.effect` slot, correct the `docs/PARITY.md` `in19` path cells, and attempt
+the runtime golden-host wire probe, keeping `in19`/`U-35` `unverified` with `BLOCKING:` until the
+bytes are capturable. No existing id is renumbered or aliased.
 
 ---
 
@@ -126,10 +134,9 @@ Entry criteria — all must be true before RT35 starts.
    into a claimed result.
 2. **Phase 2 Exit (RE2).** All of RE2 (RT17–RT28) is merged. The contracts RE4 consumes are RT17
    (catalog/schemas/aliases), RT21–RT23 (snapshot store, page lease, binding refusal), RT25
-   (`activate_window`, `in19`) and RT26–RT27 (observation tools). The
-   `OkResult` type (`crates/cu-core/src/result.rs`) and the six core traits (RT09) exist. If
-   `crates/cu-core/src/result.rs` is absent, stop with `BLOCKING:` — RE4 must not define a second
-   result type.
+   (`activate_window`; `in19` is folded into RE4 `RT47A`) and RT26–RT27 (observation tools). The
+   `crates/cu-core/src/result.rs` definition site and the six core traits (RT09) exist; `OkResult`
+   is created by `RT35A` from the captured fixture (no second result type).
 3. **Phase 3 Exit (RE3).** RT29–RT34 are merged, including the capture path and the five-key
    attachment with the RD-12 `sha256`. Input verification reads back through this path.
 4. **Golden host (RD-20, RD-21, RD-22).** The RD-20 adopted macOS 27.3 (build 26C60) arm64 host
@@ -149,9 +156,10 @@ Entry criteria — all must be true before RT35 starts.
    delivery fixtures as `RT34`, `RT36`, `RT44`. Of those, only RT44 owns an input delivery fixture
    (`input/drag-synthetic.json`, U-33); RT34 is the preview frame store and RT36 is preflight. Read
    the Entry as: every fixture-gated input row this epic consumes — U-29, U-30, U-31, U-32, U-33,
-   U-36, U-50 — is either committed under `fixtures/kimicu-0.7.10/input/` or explicitly recorded
-   `unverified` with its named fixture and a blocking note. Do not invent a fixture to satisfy RT34
-   or RT36.
+   U-35, U-36, U-50 — and the RT35A result row U-15 are either committed (fixtures under
+   `fixtures/kimicu-0.7.10/input/` or `fixtures/kimicu-0.7.10/result/okresult-fieldset.json`) or
+   explicitly recorded `unverified` with its named fixture and a blocking note. Do not invent a
+   fixture to satisfy RT34 or RT36.
 6. **Pins.** `rustc 1.100.0`, edition 2024, the MSRV recorded in the root `Cargo.toml`, and
    `nightly-2026-12-01` with `llvm-tools-preview`. `cargo nextest`, `cargo llvm-cov`, `cargo deny`,
    `cargo machete` and `cargo hack` are installed at the versions pinned by RE1. `scripts/fixtures-verify.sh`
@@ -167,30 +175,37 @@ Entry criteria — all must be true before RT35 starts.
 
 **Rows this epic does not close.** `in18_debug_tap_availability` / U-34 is `fixed` by D-22/RD-19
 and U-34 is retired; RT97 (RE10) implements the release-gated tap, so RE4 does not create the
-`debug-tap` module or fixture. `in19_activate_effect_literal` / U-35 belongs to RT25 (RE2) and is
-green before RT35 starts.
+`debug-tap` module or fixture. `in19_activate_effect_literal` / U-35 is folded into RE4 `RT47A`
+(not RT25): RT47A adds the minimal `effect` slot, corrects the `docs/PARITY.md` path cells and
+attempts the runtime golden-host wire probe; `in19` stays `unverified` with `BLOCKING:` until the
+bytes are observed on the wire (no fixture invented).
 
 ---
 
 ## 3 Task breakdown
 
 Format: `Build` (what exists at Green), `Dev-steps` (Red → Green → Refactor → validate),
-`Acceptance` (the plan's means of proof), `RFR-trace`, `Agent`. All thirteen tasks are `[PORT]`.
+`Acceptance` (the plan's means of proof), `RFR-trace`, `Agent`. All fifteen tasks are `[PORT]`
+(including `RT35A` and `RT47A`).
 An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: in::inNN_<name>`); an
-`schNN` selector is the RT17 schema test (`-P unit: schema::schNN_<name>`, `docs/PARITY.md` matrix 3).
+`schNN` selector is the RT17 schema test (`-P unit: schema::schNN_<name>`, `docs/PARITY.md` matrix 3);
+`res01`/`res02`/`res06` are matrix 4 gate tests (`-P unit: res::res01…`/`res02…`,
+`-P functional: res::res06…`).
 
 ### RT35 — Input substrate [PORT]
 
 - **Build.** `crates/cu-macos/src/input/post.rs`: construct, field-set and post events with
   `CGEventPostToPid(pid, event)` — pid first, per `docs/spikes/06-input-injection.md` — and no other
   posting symbol. `crates/cu-macos/src/skylight.rs`: `dlopen`/`dlsym` of the SkyLight module, the 27
-  symbols resolved lazily through one cached NULL-checked bundle, the `isAvailable` /
-  `canReleaseTemporaryKeyFocus` gate (`0x100438948` / `0x100438964`), the seven wrappers and the seven
-  SPI names recorded in `docs/source-inventory.md:374`, and a typed `missing_symbol` failure. The
-  optional signed-keyboard path in a module under `crates/cu-macos/src/input/`: sign → setter →
-  poster, typed degradation when any piece is missing. `.github/workflows/ci.yml`: the
-  `tcc-integration` suite filter fixed at RE4 (epic obligation from `docs/CI-AND-RELEASE.md` §2.1 /
-  O-13), and the same expression recorded in that document's §3 inventory.
+  symbols resolved lazily through one cached NULL-checked bundle, the `canReleaseTemporaryKeyFocus`
+  (`0x100438948`) / `isAvailable` (`0x100438964`) gate, the seven wrappers and the seven SPI names
+  recorded in `docs/source-inventory.md:374`, and a typed `missing_symbol` failure. The optional
+  signed-keyboard path in a module under `crates/cu-macos/src/input/`: sign → setter → poster, typed
+  degradation when any piece is missing. `.github/workflows/ci.yml`: **no edit** — record the fixed
+  `tcc-integration` selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent rows;
+  `in18` excluded — RT08's availability-gate test at `crates/cu-core/tests/integration/in.rs:8`;
+  RT97/RE10 is only the tap body) in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11; the lane is not a job
+  in `ci.yml` today (O-13).
 - **Dev-steps.**
   1. **Red.** Record the `ENTRY: RE4` proof first: post one harmless event to a synthetic app's pid,
      observe it, then record the refused no-grant case; commit the transcript beside the spike. Write
@@ -211,9 +226,33 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   - The `ENTRY: RE4` proof is recorded: a harmless pid-scoped post observed by a synthetic app, and
     the no-grant refusal recorded as-is.
 - **RFR-trace.** `RFR-9` (`docs/PARITY.md` §RFR register; matrix 7, row `in01`).
-- **Agent.** `tdd-rust-writer` (`.rs`); `config-writer` (the `.github/workflows/ci.yml` filter); the
-  matching `docs/CI-AND-RELEASE.md` §3 inventory line is a status-only doc edit by the epic owner —
-  epic obligation, not a new job.
+- **Agent.** `tdd-rust-writer` (`.rs`); the matching `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11
+  selector record is a status-only doc edit by the epic owner; no `ci.yml` edit and no job.
+
+### RT35A — `OkResult` result type [PORT]
+
+- **Build.** `crates/cu-core/src/result.rs`: `OkResult` with the 18 coding keys captured in
+  `fixtures/kimicu-0.7.10/result/okresult-fieldset.json` (323 B / 0x143: `error_code`, `recovery`,
+  `ax_error` singular, `ok`, `error`, `editor_write_diagnosis`, `selected_text`, `occluded`,
+  `verified`, `verification_required`, `effect`, `message`, `used_backend`, `foreground_changed`,
+  `user_intervened`, `window_id` `Int64?`, `window_ready`, `reused_existing`); nil optionals are
+  omitted from JSON.
+- **Dev-steps.**
+  1. **Red.** Capture `result/okresult-fieldset.json` from the pinned 0.7.10 binary with a
+     source-side assertion and a manifest hash; write `res01_okresult_field_set` and
+     `res02_result_semantics` and prove them failing.
+  2. **Green.** Implement `OkResult` with the captured keys and serde nil omission; keep
+     `PermissionRecovery` at the same definition site.
+  3. **Refactor.** One result type; no separate `Outcome` projection type.
+  4. **Validate.** `res01`/`res02` selectors plus the full gate.
+- **Acceptance.**
+  - `res::res01_okresult_field_set` and `res::res02_result_semantics` are red first and green.
+  - The field set matches the fixture (18 keys, `ax_error` singular, no `value` field, nil
+    optionals omitted).
+  - `docs/PARITY.md` §4 `res01` flips `unverified` → `match` and `res02`'s target is
+    `cu-core/src/result.rs::OkResult`; `U-15` is closed.
+- **RFR-trace.** `RFR-9` (`docs/PARITY.md` §RFR register; matrix 4, rows `res01`, `res02`).
+- **Agent.** `tdd-rust-writer`.
 
 ### RT36 — Input preflight [PORT]
 
@@ -249,21 +288,26 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   the delivery helper. `crates/cu-core/src/input/verify.rs`: the shared
   `ok:true, verified:false, effect:"unverifiable"` outcome and the no-auto-repeat rule.
 - **Dev-steps.**
-  1. **Red.** Write `in03_click_routing_order`, `in24_no_auto_repeat` and the `sch08_click` selector;
-     prove they fail. Capture `input/click-delivery.json` (U-29) from the pin with a source-side
-     assertion, hash it in `manifest.json`, and hold the timing row `unverified` until then.
+  1. **Red.** `sch08_click` is already green from RT17 — keep it green; write
+     `in03_click_routing_order` and `in24_no_auto_repeat` and prove them failing. Capture
+     `input/click-delivery.json` (U-29) from the pin with a source-side assertion only if the
+     golden-host fixture is capturable; otherwise leave `in04` absent and the row `unverified` with
+     `BLOCKING:`.
   2. **Green.** Implement the channel gate, the route order, delivery, verification and the
      no-retry rule; consume the RT17 `Args` type unchanged.
   3. **Refactor.** Keep route stages individually testable; no branch duplicated between core and
      platform.
   4. **Validate.** Task selectors, the 41-byte error assertion and the full gate.
 - **Acceptance.**
-  - `sch08_click` and `in03_click_routing_order` are red first and green.
+  - `sch08_click` stays green from RT17; `in03_click_routing_order` and `in24_no_auto_repeat` are red
+    first and green.
   - The 41-byte channel error is exact: `channel must be auto, skylight, or public`.
   - An unconfirmed effect is `ok:true`, `verified:false`, `effect:"unverifiable"` and is not retried
     (`in24_no_auto_repeat`).
   - Delivery timing is fixture-gated by `input/click-delivery.json` (U-29); the row does not flip
-    before the fixture and test are in the gate.
+    before the fixture and test are in the gate — on the current branch the fixture is not captured
+    (no live TCC grant / Computer-app access), the selector is absent and the row stays `unverified`
+    with `BLOCKING:`.
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in03`, `in04`, `in24`; U-29).
 - **Agent.** `tdd-rust-writer`.
 
@@ -275,14 +319,15 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   `used_backend ∈ {ax_insert, screenshot}` and `editor_write_diagnosis`. Platform write and AX readback
   use `crates/cu-macos/src/input/` and `crates/cu-macos/src/ax.rs`.
 - **Dev-steps.**
-  1. **Red.** Write `in05_type_verify_ladder` and the `sch09_type_text` selector; prove failure.
+  1. **Red.** `sch09_type_text` is already green from RT17 — keep it green; write
+     `in05_type_verify_ladder` and prove it failing.
   2. **Green.** Implement the pre-read, the write, the three-stage verify, the redelivery and the
      result fields.
   3. **Refactor.** The verify ladder is one function shared with `set_value` where the source shares
      it; do not create a second normaliser.
   4. **Validate.** Task selectors plus the full gate.
 - **Acceptance.**
-  - `sch09_type_text` and `in05_type_verify_ladder` are red first and green.
+  - `sch09_type_text` stays green from RT17; `in05_type_verify_ladder` is red first and green.
   - Failure never clears the field and never raises the app.
   - A coordinate input that cannot verify adoption skips auto-submit.
 - **RFR-trace.** `RFR-9` (matrix 7, row `in05`).
@@ -296,16 +341,20 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   `ctrl+a` uses verified Select All on a focused text target; background is the default and
   `activate:true` is the only raise path. `crates/cu-macos/src/input/key_batch.rs`: batch delivery.
 - **Dev-steps.**
-  1. **Red.** Write `in06_key_tokenisation_and_routing` and `sch10_press_key`; prove failure. Capture
-     `input/key-batch-timing.json` (U-30) and hash it; hold the timing row `unverified` until then.
+  1. **Red.** `sch10_press_key` is already green from RT17 — keep it green; write
+     `in06_key_tokenisation_and_routing` and prove it failing. Capture `input/key-batch-timing.json`
+     (U-30) and hash it only if the golden-host fixture is capturable; otherwise leave `in07` absent
+     and the row `unverified` with `BLOCKING:`.
   2. **Green.** Implement tokenisation, routing, the baseline, the batch loop and the shortcut paths.
   3. **Refactor.** Keep tokenisation pure and table-tested; delivery stays in the platform module.
   4. **Validate.** Task selectors plus the full gate.
 - **Acceptance.**
-  - `sch10_press_key` and `in06_key_tokenisation_and_routing` are red first and green.
+  - `sch10_press_key` stays green from RT17; `in06_key_tokenisation_and_routing` is red first and
+    green.
   - Background is the default and `activate:true` is the only raise path.
   - An inter-key timing fixture (`input/key-batch-timing.json`, U-30) is required before the timing
-    row flips.
+    row flips — on the current branch it is not captured (no live TCC grant / Computer-app access),
+    `in07` is absent and the row stays `unverified` with `BLOCKING:`.
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in06`, `in07`; U-30).
 - **Agent.** `tdd-rust-writer`.
 
@@ -316,13 +365,14 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   element; acquire focus without raise; sleep 0.8 s; scroll; release the focus lease; unpark even on
   throw); the pinned worker errors.
 - **Dev-steps.**
-  1. **Red.** Write `in08_scroll_park_and_thresholds` and `sch11_scroll`; prove failure.
+  1. **Red.** `sch11_scroll` is already green from RT17 — keep it green; write
+     `in08_scroll_park_and_thresholds` and prove it failing.
   2. **Green.** Implement the threshold, the park/unpark path with error-safe release, and the exact
      worker errors.
   3. **Refactor.** Make the park a guard object whose `Drop` unparks; test the early-error path.
   4. **Validate.** Task selectors plus the full gate.
 - **Acceptance.**
-  - `sch11_scroll` and `in08_scroll_park_and_thresholds` are red first and green.
+  - `sch11_scroll` stays green from RT17; `in08_scroll_park_and_thresholds` is red first and green.
   - Unpark runs on the error path.
   - `scroll needs {index} or {x,y}` is exact.
 - **RFR-trace.** `RFR-9` (matrix 7, row `in08`).
@@ -335,14 +385,18 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   `electron` submodule); non-Electron focus-click then `AXValue`; the 2.0 s / 0.1 s readback with the
   exact mismatch text.
 - **Dev-steps.**
-  1. **Red.** Write `in09_set_value_readback` and `sch12_set_value`; prove failure. Capture
-     `input/set-value-electron.json` (U-31) and hash it; hold that row `unverified` until then.
+  1. **Red.** `sch12_set_value` is already green from RT17 — keep it green; write
+     `in09_set_value_readback` and prove it failing. Capture `input/set-value-electron.json` (U-31)
+     and hash it only if the golden-host fixture is capturable; otherwise leave `in10` absent and
+     the row `unverified` with `BLOCKING:`.
   2. **Green.** Implement the four paths and the readback loop; report a mismatch, never retry it.
   3. **Refactor.** One readback helper; the Electron order is data, not a second code path.
   4. **Validate.** Task selectors plus the full gate.
 - **Acceptance.**
-  - `sch12_set_value` and `in09_set_value_readback` are red first and green.
-  - The Electron order is fixture-gated (`input/set-value-electron.json`, U-31).
+  - `sch12_set_value` stays green from RT17; `in09_set_value_readback` is red first and green.
+  - The Electron order is fixture-gated (`input/set-value-electron.json`, U-31); on the current
+    branch it is not captured (no live TCC grant / Computer-app access), `in10` is absent and the
+    row stays `unverified` with `BLOCKING:`.
   - A mismatch is reported, never blindly retried; the text is
     `AXValue write did not verify exact value; observed "<normalized>"`.
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in09`, `in10`; U-31).
@@ -359,15 +413,15 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   (~400 ms), else `AXShowMenu delivered once; menu not observed — re-observe before continuing` with
   `unverifiable`.
 - **Dev-steps.**
-  1. **Red.** Write `in11_select_text_semantics`, `in12_secondary_action_menu` and the
-     `sch13`/`sch14` selectors; prove failure.
+  1. **Red.** `sch13`/`sch14` are already green from RT17 — keep them green; write
+     `in11_select_text_semantics` and `in12_secondary_action_menu` and prove them failing.
   2. **Green.** Implement both tools and the menu-observation window; hand the recovery arm to RT46's
      interface.
   3. **Refactor.** One action-match function; no duplicated native-sheet guard.
   4. **Validate.** Task selectors plus the full gate.
 - **Acceptance.**
-  - `sch13_perform_secondary_action`, `sch14_select_text`, `in11_select_text_semantics` and
-    `in12_secondary_action_menu` are red first and green.
+  - `sch13_perform_secondary_action` and `sch14_select_text` stay green from RT17;
+    `in11_select_text_semantics` and `in12_secondary_action_menu` are red first and green.
   - `selected_text` stays nil (`res07`/U-18 is not this epic's row to flip; do not emit an echo).
   - The menu-not-observed text is byte-exact.
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in11`, `in12`).
@@ -382,17 +436,21 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   refusal strings from the fixture. `crates/cu-macos/src/input/paste_deliver.rs`: delivery and
   clipboard restore.
 - **Dev-steps.**
-  1. **Red.** Write `in13_paste_precedence_and_format` and `sch16_paste`; prove failure. Capture
-     `input/paste-delivery.json` (U-32) and hash it; hold that row `unverified` until then.
+  1. **Red.** `sch16_paste` is already green from RT17 — keep it green; write
+     `in13_paste_precedence_and_format` and prove it failing. Capture `input/paste-delivery.json`
+     (U-32) and hash it only if the golden-host fixture is capturable; otherwise leave `in14` absent
+     and the row `unverified` with `BLOCKING:`.
   2. **Green.** Implement precedence, focus ownership, renderer preparation, revalidation and
      delivery; a focus loss refuses instead of pasting elsewhere.
   3. **Refactor.** One ownership predicate; the six refusals come from the fixture, not from memory.
   4. **Validate.** Task selectors plus the full gate.
 - **Acceptance.**
-  - `sch16_paste` and `in13_paste_precedence_and_format` are red first and green.
+  - `sch16_paste` stays green from RT17; `in13_paste_precedence_and_format` is red first and green.
   - The format error is exact:
     `paste format <x> is unsupported; use text, md, or html`.
-  - Delivery and clipboard restore are fixture-gated (`input/paste-delivery.json`, U-32).
+  - Delivery and clipboard restore are fixture-gated (`input/paste-delivery.json`, U-32); on the
+    current branch the fixture is not captured (no live TCC grant / Computer-app access), `in14` is
+    absent and the row stays `unverified` with `BLOCKING:`.
   - A focus loss refuses instead of pasting elsewhere.
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in13`, `in14`; U-32).
 - **Agent.** `tdd-rust-writer`.
@@ -405,14 +463,18 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   `effect:"background_targeted"` and `verification_required:"screenshot"`.
   `crates/cu-macos/src/input/drag_deliver.rs`: the window-move and synthetic paths.
 - **Dev-steps.**
-  1. **Red.** Write `in15_drag_titlebar_gate` and `sch15_drag`; prove failure. Capture
-     `input/drag-synthetic.json` (U-33) and hash it; hold that row `unverified` until then.
+  1. **Red.** `sch15_drag` is already green from RT17 — keep it green; write
+     `in15_drag_titlebar_gate` and prove it failing. Capture `input/drag-synthetic.json` (U-33) and
+     hash it only if the golden-host fixture is capturable; otherwise leave `in16` absent and the
+     row `unverified` with `BLOCKING:`.
   2. **Green.** Implement the gate, the position write, the wait, the two-axis check and the fallback.
   3. **Refactor.** The gate is a pure predicate over the node frame; test its boundaries.
   4. **Validate.** Task selectors plus the full gate.
 - **Acceptance.**
-  - `sch15_drag` and `in15_drag_titlebar_gate` are red first and green.
-  - The synthetic path is fixture-gated (`input/drag-synthetic.json`, U-33).
+  - `sch15_drag` stays green from RT17; `in15_drag_titlebar_gate` is red first and green.
+  - The synthetic path is fixture-gated (`input/drag-synthetic.json`, U-33); on the current branch
+    it is not captured (no live TCC grant / Computer-app access), `in16` is absent and the row stays
+    `unverified` with `BLOCKING:`.
   - A failed move never reports success.
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in15`, `in16`; U-33).
 - **Agent.** `tdd-rust-writer`.
@@ -426,17 +488,19 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   mid-batch abort not rolled back; result carries `delivered`, `total`, `ms`, `cursor_in_window` and
   the RD-13 top-level `ok`.
 - **Dev-steps.**
-  1. **Red.** Write `in17_drag_paths_cursor_guard` and `sch17_drag_paths`; prove failure.
+  1. **Red.** `sch17_drag_paths` is already green from RT17 — keep it green; write
+     `in17_drag_paths_cursor_guard` and `res::res06_drag_paths_envelope` and prove them failing.
   2. **Green.** Implement preflight, freshness, the guard, the batch loop and the result.
   3. **Refactor.** The guard re-sample is one loop; test the abort at the boundary.
   4. **Validate.** Task selectors, `res06` and the full gate.
 - **Acceptance.**
-  - `sch17_drag_paths` and `in17_drag_paths_cursor_guard` are red first and green.
+  - `sch17_drag_paths` stays green from RT17; `in17_drag_paths_cursor_guard` and
+    `res::res06_drag_paths_envelope` are red first and green.
   - The result carries `delivered`/`total`/`ms` and the top-level `ok` fixed by RD-13/D-20
     (`res06`; U-17 stays retired).
   - A button-down or cursor intrusion refuses.
-- **RFR-trace.** `RFR-9` (matrix 7, row `in17`). The `res06` envelope is RFR-6/D-20 and flips with
-  this task's regression test.
+- **RFR-trace.** `RFR-9` (matrix 7, row `in17`). The `res06` envelope is RFR-6/D-20 and lands its
+  missing regression test `res::res06_drag_paths_envelope` with this task.
 - **Agent.** `tdd-rust-writer`.
 
 ### RT46 — Context-menu recovery [PORT]
@@ -487,27 +551,58 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in22`, `in23`; U-36, U-50).
 - **Agent.** `tdd-rust-writer`.
 
+### RT47A — `activate_window` effect literal [PORT]
+
+- **Build.** Minimal `effect: Option<String>` slot on `crates/cu-core/src/tools/activate_window.rs`'s
+  `Result` (serde-serialized), and the corrected `docs/PARITY.md` `in19` path cells
+  (`cu-core::tools::activate_window` / `crates/cu-core/src/tools/activate_window.rs`). Attempt the
+  runtime golden-host UDS wire probe of the pinned KimiCU 0.7.10 binary for
+  `fixtures/kimicu-0.7.10/input/activate-window-effect.json`; this is the one recorded
+  `tools/*.rs` scope-guard exception — no activation logic is rewritten.
+- **Dev-steps.**
+  1. **Red.** Writable: add the `effect` serialization test first. Fixture: attempt the runtime wire
+     probe; assert on the source side that the `effect` bytes are observed before the file is
+     written. If the probe is refused at `invoke` (for example `feature_disabled`) or no live TCC
+     grant exists, do not write a fixture; keep `in19` absent and `unverified` with `BLOCKING:`.
+  2. **Green.** Implement the `effect` slot; correct both wrong path cells; if the bytes were
+     observed, write `in19_activate_effect_literal` red-first and flip the row.
+  3. **Refactor.** No decompiler artefact encoded; no activation rewrite.
+  4. **Validate.** Selectors, path-cell check and the full gate.
+- **Acceptance.**
+  - The `effect` slot is serialized and tested; both wrong `PARITY.md` cells are corrected.
+  - `in19_activate_effect_literal` is green only if the runtime wire probe produced the fixture;
+    otherwise the selector is absent and `in19`/`U-35` stay `unverified` with `BLOCKING:`.
+  - No decompiler artefact is encoded in a fixture or implementation.
+- **RFR-trace.** `RFR-9` (matrix 7, row `in19`; U-35).
+- **Agent.** `tdd-rust-writer`.
+
 ### Epic RFR-trace
 
 | Task | Kind | Trace | Gate tests | Fixture rows captured here | Writer |
 |---|---|---|---|---|---|
-| `RT35` | PORT | `RFR-9` | `in01` | — (U-34 is RT97) | `tdd-rust-writer` + `config-writer` (CI filter) |
+| `RT35` | PORT | `RFR-9` | `in01` | — (U-34 is RT97) | `tdd-rust-writer` |
+| `RT35A` | PORT | `RFR-9` | `res01`, `res02` | U-15 `result/okresult-fieldset.json` (captured) | `tdd-rust-writer` |
 | `RT36` | PORT | `RFR-9` | `in02`, `in20` | — | `tdd-rust-writer` |
-| `RT37` | PORT | `RFR-9` | `in03`, `in24`, `in04` | U-29 `input/click-delivery.json` | `tdd-rust-writer` |
+| `RT37` | PORT | `RFR-9` | `in03`, `in24` present; `in04` absent/`unverified` | U-29 `input/click-delivery.json` — not captured; `BLOCKING:` | `tdd-rust-writer` |
 | `RT38` | PORT | `RFR-9` | `in05` | — | `tdd-rust-writer` |
-| `RT39` | PORT | `RFR-9` | `in06`, `in07` | U-30 `input/key-batch-timing.json` | `tdd-rust-writer` |
+| `RT39` | PORT | `RFR-9` | `in06` present; `in07` absent/`unverified` | U-30 `input/key-batch-timing.json` — not captured; `BLOCKING:` | `tdd-rust-writer` |
 | `RT40` | PORT | `RFR-9` | `in08` | — | `tdd-rust-writer` |
-| `RT41` | PORT | `RFR-9` | `in09`, `in10` | U-31 `input/set-value-electron.json` | `tdd-rust-writer` |
+| `RT41` | PORT | `RFR-9` | `in09` present; `in10` absent/`unverified` | U-31 `input/set-value-electron.json` — not captured; `BLOCKING:` | `tdd-rust-writer` |
 | `RT42` | PORT | `RFR-9` | `in11`, `in12` | — (U-18 is matrix 4, not owned) | `tdd-rust-writer` |
-| `RT43` | PORT | `RFR-9` | `in13`, `in14` | U-32 `input/paste-delivery.json` | `tdd-rust-writer` |
-| `RT44` | PORT | `RFR-9` | `in15`, `in16` | U-33 `input/drag-synthetic.json` | `tdd-rust-writer` |
-| `RT45` | PORT | `RFR-9` | `in17` | — (U-17 retired, D-20) | `tdd-rust-writer` |
+| `RT43` | PORT | `RFR-9` | `in13` present; `in14` absent/`unverified` | U-32 `input/paste-delivery.json` — not captured; `BLOCKING:` | `tdd-rust-writer` |
+| `RT44` | PORT | `RFR-9` | `in15` present; `in16` absent/`unverified` | U-33 `input/drag-synthetic.json` — not captured; `BLOCKING:` | `tdd-rust-writer` |
+| `RT45` | PORT | `RFR-9` | `in17`, `res06` | — (U-17 retired, D-20; `res06` test landed) | `tdd-rust-writer` |
 | `RT46` | PORT | `RFR-9` | `in21` | — | `tdd-rust-writer` |
-| `RT47` | PORT | `RFR-9` | `in22`, `in23` | U-36 `input/burst-tag3.json`; U-50 `input/burst-clock.json` | `tdd-rust-writer` |
+| `RT47` | PORT | `RFR-9` | `in22`, `in23` | U-36 `input/burst-tag3.json`; U-50 `input/burst-clock.json` (captured) | `tdd-rust-writer` |
+| `RT47A` | PORT | `RFR-9` | `in19` absent/`unverified` | U-35 `input/activate-window-effect.json` — not captured; `BLOCKING:` | `tdd-rust-writer` |
 
 `RFR-9` is defined once in `docs/PARITY.md` §RFR register and is cited here, never redefined. The
-seven fixture files are the epic's complete fixture obligation; `input/activate-window-effect.json`
-(U-35) is RT25's and `input/debug-tap-availability.json` (U-34) is RT97's.
+nine fixture files are the epic's complete fixture obligation: 3 authored
+(`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`; 37 fixtures
+total in the manifest) and 6 runtime-golden-host fixtures not captured
+(`input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,activate-window-effect}.json`),
+whose rows stay `unverified` with `BLOCKING:`. `input/activate-window-effect.json` (U-35) belongs
+to RT47A; `input/debug-tap-availability.json` (U-34) is RT97's and already in the manifest.
 
 ---
 
@@ -582,34 +677,42 @@ promotion, step 5). A `match` written ahead of a green gate test is a false gree
 ## 5 CI updates
 
 No new workflow, no new job and no new required context. The required check stays exactly
-`Gate success` (`.github/workflows/ci.yml`, job `gate`).
+`Gate success` (`.github/workflows/ci.yml`, job `gate`). **There is no `.github/workflows/ci.yml`
+edit in RE4** — the `tcc-integration` lane is not a job in `ci.yml` today (O-13).
 
-One change, fixed at RE4 by `docs/CI-AND-RELEASE.md` §2.1 / O-13: the `tcc-integration` job on
-`anton-tcc-arm64` selects the TCC-dependent half of the input suite. Fix the filter to the 17
-integration-tier rows that exist at RE4 completion and need the grant and post events (the same
-expression also covers `in18`, which RT97 adds in RE10):
-
-```
--E 'test(/in(01|0[4-9]|1[0-9]|21)_/)'
-```
-
-Verify the selection is exactly 17 and that the job is still not a `needs:` of `gate`:
+The selector is fixed by RE4 and recorded in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11: the
+`tcc-integration` lane on `anton-tcc-arm64` selects the 17 grant-dependent input rows (`in01`,
+`in04`–`in17`, `in19`, `in21`). `in18` is excluded because it already exists at
+`crates/cu-core/tests/integration/in.rs:8` and is RT08's availability-gate test (RT97/RE10 is only
+the tap body). The selector is:
 
 ```
-cargo nextest list -E 'test(/in(01|0[4-9]|1[0-9]|21)_/)' --message-format json \
-  | jq -e '[."rust-suites"[].testcases | keys[]] | length == 17'
+-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'
 ```
 
-The default run and the TCC lane are different sets. The 22 default-run rows are every `inNN` RE4
-owns. The 17-row `tcc-integration` overlay is `in01`, `in04`–`in17`, `in19` and `in21`: 16 of RE4's
-rows plus RT25's `in19`. Six of RE4's rows are default-run only — `in02`, `in03`, `in20`, `in22`,
-`in23` and `in24` — and never enter the TCC lane.
+The selector definition is 17 rows; on the current `topic/re4-input-plane` branch 11 of those rows
+are present and the 6 runtime-fixture-gated rows (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`)
+are absent, with their rows `unverified` and `BLOCKING:` (no fixture invented). Verify the
+present-row count:
 
-Record the expression in `.github/workflows/ci.yml` and in `docs/CI-AND-RELEASE.md` §3 in the same
-PR. Do not add a `paths:` filter, a `continue-on-error`, a step-level `if:` or a second required
-context. The default test profile gains no filter; every `in::` test runs in the default gate, so
-`Gate success` proves them on every PR. The `tcc-integration` run on the tagged commit remains
-release-blocking but is never a required PR context.
+```
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | keys[]] | map(select(test("(^|::)in(01|0[4-9]|1[0-7]|19|21)_"))) | length == 11'
+```
+
+The default run and the TCC lane are different sets. RE4 owns 23 `in::` rows (`in01`–`in24`
+excluding `in18`, which is RT08's/RT97's) plus the 3 `res::` tests (`res01`, `res02`, `res06`); all
+present `in::`/`res::` rows run in the default gate on every PR. The 17-row `tcc-integration`
+overlay is `in01`, `in04`–`in17`, `in19` and `in21` — 17 of RE4's own `in::` rows (`in19` is
+RT47A's). Six of RE4's rows are default-run only — `in02`, `in03`, `in20`, `in22`, `in23` and
+`in24` — and never enter the TCC lane.
+
+Record the selector in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 (no `.github/workflows/ci.yml` edit
+and no job; the lane is not a job in `ci.yml` today — O-13). Do not add a `paths:` filter, a
+`continue-on-error`, a step-level `if:` or a second required context. The default test profile
+gains no filter; every present `in::` test runs in the default gate, so `Gate success` proves them
+on every PR. The `tcc-integration` run on the tagged commit remains release-blocking but is never a
+required PR context.
 
 ---
 
@@ -691,7 +794,7 @@ RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
     --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 # 6-8: supply chain + MSRV
@@ -719,13 +822,19 @@ node scripts/gen-ui-registry.mjs --check
 Epic-specific assertions, appended to the same run:
 
 ```sh
-# 22 epic-owned in:: gate tests exist (in18 is RT97's, in19 is RT25's)
+# 23 epic-owned in:: rows; 17 are present (in18 is RT08/RT97's; the 6 runtime-fixture-gated rows
+# in04/in07/in10/in14/in16/in19 are absent and stay unverified with BLOCKING:)
 cargo nextest list --locked --message-format json \
-  | jq -e '[."rust-suites"[].testcases | keys[]] | map(select(test("(^|::)in(01|02|03|0[4-9]|1[0-7]|2[0-4])_"))) | length == 22'
+  | jq -e '[."rust-suites"[].testcases | keys[]] | map(select(test("(^|::)in(01|02|03|0[4-9]|1[0-7]|19|2[0-4])_"))) | length == 17'
 
-# the tcc-integration selector is exactly the 17 grant-dependent rows present at RE4 completion
-cargo nextest list -E 'test(/in(01|0[4-9]|1[0-9]|21)_/)' --message-format json \
-  | jq -e '[."rust-suites"[].testcases | keys[]] | length == 17'
+# the 3 res:: tests (res01, res02, res06) are present
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | keys[]] | map(select(test("(^|::)res(01_okresult_field_set|02_result_semantics|06_drag_paths_envelope)$"))) | length == 3'
+
+# the tcc-integration selector definition is 17 grant-dependent rows (in01, in04–in17, in19, in21;
+# in18 excluded); 11 are present on this branch, the 6 fixture-gated rows absent
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | keys[]] | map(select(test("(^|::)in(01|0[4-9]|1[0-7]|19|21)_"))) | length == 11'
 
 # no global post, no IOHID, no cursor warp anywhere in the workspace
 test -d crates
@@ -745,7 +854,8 @@ if grep -RInE --include='*.rs' --exclude='tests.rs' '\.(unwrap|expect)\(|\b(todo
   echo "FAIL: unwrap/expect/todo/unimplemented in input library code"; exit 1
 fi
 
-# fixtures this epic authored are hashed and verify offline
+# the 3 epic fixtures are hashed and verify offline (37 fixtures in the manifest; 6 runtime-gated
+# fixtures are not captured and their rows stay unverified with BLOCKING:)
 scripts/fixtures-verify.sh
 ```
 
@@ -761,41 +871,45 @@ non-zero-test-but-vacuous suite.
 
 | Agent | Tasks |
 |---|---|
-| `tdd-rust-writer` | RT35, RT36, RT37, RT38, RT39, RT40, RT41, RT42, RT43, RT44, RT45, RT46, RT47 |
-| `config-writer` | RT35 — `.github/workflows/ci.yml` `tcc-integration` filter |
+| `tdd-rust-writer` | RT35, RT35A, RT36, RT37, RT38, RT39, RT40, RT41, RT42, RT43, RT44, RT45, RT46, RT47, RT47A |
 | `pr-fix-rust-writer` | PR review fixes after the green gate |
 
-The matching `docs/CI-AND-RELEASE.md` §3 inventory line is a status-only doc edit owned by the epic
-owner (no `docs-writer` is dispatched by RE4).
+The `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 selector record is a status-only doc edit owned by the
+epic owner (no `docs-writer` is dispatched by RE4); there is **no `config-writer` and no
+`.github/workflows/ci.yml` edit** (O-13 — the lane is not a job in `ci.yml` today).
 
 **Sequential-writer rule.** One writer at a time within a compile unit — crate, module, project — and
 parallel only across disjoint units. `cu-core`, `cu-macos` and `cu-service` are separate compile
 units; a task that touches `crates/cu-core/src/input/…` and `crates/cu-macos/src/input/…` is executed
-serially by its one writer, not split across two. The `.github/workflows/ci.yml` edit is the only
-non-Rust artifact and lands in the RT35 PR before the Rust gate is declared green.
+serially by its one writer, not split across two. No non-Rust workflow edit exists in this epic;
+the selector is recorded in `docs/CI-AND-RELEASE.md` by the epic owner.
 
-**Owner split.** `.rs` → `tdd-rust-writer`; `.github/workflows/ci.yml` → `config-writer`; the matching
-`docs/CI-AND-RELEASE.md` §3 inventory line → the epic owner (status-only doc edit); `.json` fixtures
-under `fixtures/kimicu-0.7.10/input/` and their `manifest.json` entries → the task's `tdd-rust-writer`
-(evidence, not configuration); `docs/PARITY.md` §7 status flips → the task owner in the same PR, as a
-status-only edit (`docs/PARITY.md` §Capture step 5).
+**Owner split.** `.rs` → `tdd-rust-writer`; the `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 selector
+record → the epic owner (status-only doc edit; no `ci.yml` edit); `.json` fixtures under
+`fixtures/kimicu-0.7.10/input/` and `fixtures/kimicu-0.7.10/result/` and their `manifest.json`
+entries → the task's `tdd-rust-writer` (evidence, not configuration); `docs/PARITY.md` §7 and §4
+status flips → the task owner in the same PR, as a status-only edit (`docs/PARITY.md` §Capture
+step 5).
 
 ---
 
 ## 9 PR & merge
 
 - **Branch.** `topic/re4-input-plane`, cut from `main` after Phase 2 and Phase 3 Exit. One PR for the
-  epic; 13 task commits (or one commit per task group) on the branch.
+  epic; 15 task commits (or one commit per task group) on the branch.
 - **No commit to `main`.** `main` is PR-only; force-push and bypass are disabled
   (`docs/CI-AND-RELEASE.md` §4.5).
-- **PR body must carry.** The branch and the 13 task ids; each touched `docs/PARITY.md` §7 row with
-  old → new status, its fixture path + SHA-256 and its gate selector; the `cargo nextest` count and
-  the `cargo llvm-cov` line/branch totals with non-zero counts; each OPEN decision taken with its
-  evidence; the `tcc-integration` filter expression and its 17-row verification; the scope statement
-  (no `debug_tap`, no global post, no schema/result-type edit); and a statement that no `BLOCKING:`
-  remains open. A `BLOCKING:` open at merge time means the PR is not mergeable.
-- **Green check.** `Gate success` on the PR head, branch up to date with `main`, and the
-  `tcc-integration` run on `main` green after merge. Every heavy job runs; a skipped job is red.
+- **PR body must carry.** The branch and the 15 task ids; each touched `docs/PARITY.md` §7/§4 row
+  with old → new status, its fixture path + SHA-256 (where captured) and its gate selector; the
+  `cargo nextest` count and the `cargo llvm-cov` line/branch totals with non-zero counts; each OPEN
+  decision taken with its evidence; the fixed `tcc-integration` selector and its 17-row definition
+  (11 present, 6 fixture-gated absent); the scope statement (no `debug_tap`, no global post, no
+  schema/result-type edit except RT47A's minimal `activate_window::Result.effect` slot); and the six
+  un-captured runtime-fixture `BLOCKING:` rows (`U-29`–`U-33`, `U-35`; no fixture invented). A
+  `BLOCKING:` open means the epic is not DONE.
+- **Green check.** `Gate success` on the PR head and branch up to date with `main`; the
+  `tcc-integration` lane remains planned/not a job in `ci.yml` today (O-13). Every heavy job runs;
+  a skipped job is red.
 - **Merge.** Squash-merge, delete the branch, never tag. A version bump is its own PR, never part of
   this one.
 - **Review.** `tech-lead-security` reviews the input-safety surface (post symbol, cursor, typed
@@ -824,13 +938,18 @@ build on the golden host; there is no push, no publish and no update.
 
 The Phase 4 Exit restated as checkable conditions:
 
-1. `in01`–`in17`, `in20`–`in24` are green in the default gate (22 rows); `in19` is green from RT25;
-   `in18` is `fixed` by D-22/RD-19 and U-34 is retired; RT97 implements the release-gated tap. No row
-   this epic owns is `mismatch` or `unverified`.
-2. `U-29`, `U-30`, `U-31`, `U-32`, `U-33`, `U-36` and `U-50` are closed by
-   `fixtures/kimicu-0.7.10/input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,burst-tag3,burst-clock}.json`,
-   each hashed in the manifest, each cited by its gate test, and each row reads `match`.
-   `U-35` is green from RT25; `U-34` is retired.
+1. `in01`–`in17`, `in20`–`in24` and `res01`/`res02`/`res06` are green in the default gate (17
+   present `in::` + 3 `res::`); 23 `in::` rows are owned. `in04`, `in07`, `in10`, `in14`, `in16` and
+   `in19` stay `unverified` with `BLOCKING:` until their runtime golden-host fixtures are captured
+   (no fixture invented); `in18` is `fixed` by D-22/RD-19 and U-34 is retired; RT97 implements the
+   release-gated tap. No landed row this epic owns is `mismatch`; six rows remain `unverified` by
+   the recorded `BLOCKING:`.
+2. `U-36` and `U-50` are closed statically by
+   `fixtures/kimicu-0.7.10/input/{burst-tag3,burst-clock}.json` and `U-15` by
+   `fixtures/kimicu-0.7.10/result/okresult-fieldset.json` (`RT35A`), each hashed in the manifest,
+   each cited by its gate test, and each row reads `match`. `U-29`–`U-33` and `U-35` remain open
+   with `BLOCKING:` (6 runtime golden-host fixtures not captured; no fixture invented); `U-34` is
+   retired.
 3. Static test: no `CGEventPost(`, no `CGWarpMouseCursorPosition`, no IOHID symbol; the only post is
    `CGEventPostToPid`.
 4. The editor-write ladder refuses a pending write without a `format == "text"` continuation and
@@ -839,13 +958,19 @@ The Phase 4 Exit restated as checkable conditions:
    reports `delivered`/`total`.
 6. Context-menu recovery aborts within 2.5 s when identity, cursor or button counters change.
 7. Coverage ≥90% line and ≥90% branch with non-zero counts; no exclusion beyond `src/main.rs`.
-8. The `tcc-integration` filter selects exactly the 17 grant-dependent rows present at RE4
-   completion, and the job is not a `needs:` of `gate`.
-9. Every task has a green gate test, a trace pointer and a writer; no `BLOCKING:` and no `todo!()`
-   remain.
+8. The `tcc-integration` selector definition is 17 grant-dependent rows (`in01`, `in04`–`in17`,
+   `in19`, `in21`; `in18` excluded — RT08's availability-gate test), recorded in
+   `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11; no `ci.yml` edit and no job (the lane is not a job in
+   `ci.yml` today — O-13). 11 of those rows are present on this branch and 6 are fixture-gated
+   absent.
+9. Every task has its gate test, trace pointer and writer (the six runtime-fixture-gated rows are
+   absent and their rows `unverified` with `BLOCKING:`); no `todo!()` remains.
 
-**Status at 2026-12-11:** not started. 0/13 tasks complete; 0/22 epic-owned gate tests; 0/7
-fixtures; the phase gate has not run. No implementation exists at this revision.
+**Status at 2026-12-17:** IN PROGRESS — implementation complete on `topic/re4-input-plane`; PR
+pending merge (not DONE). 15/15 tasks complete; 20/26 gate tests present (17 `in::` + 3 `res::`); 3
+epic fixtures authored (37 fixtures in the manifest); 6 runtime-fixture-gated rows absent and
+`unverified` with `BLOCKING:` (`U-29`–`U-33`, `U-35`); `U-15`/`U-36`/`U-50` closed; 1817 tests
+listed; coverage 92.09% lines (12033/13067) / 91.40% branches (1616/1768).
 
 ---
 
@@ -886,12 +1011,12 @@ contracts in §3 do not move either way.
 | A fixture is fabricated or self-asserting (PR-2). | Source-side assertion before write; SHA-256 in the manifest; offline `scripts/fixtures-verify.sh`; a self-asserting round trip is rejected at review. |
 | Golden-host drift makes a delivery/timing fixture unstable (PR-14). | One RD-20 golden host (macOS 27.3 (26C60) arm64; accepted deviations are macOS 27.3/26C60 vs macOS 14, network on, and daily-use user; fixed display scaling (unrecorded) and synthetic-app provisioning (not provisioned) were not accepted and remain host-preparation/RT06 items), structural trace with a declared tolerance, re-capture on OS or toolchain change, hash the manifest. |
 | Timing assertions flake. | Inject the clock for TTL/deadline/maintenance; for real delivery assert the recovered bound with a declared tolerance and keep the trace structural. |
-| A fixture-gated row is flipped green without its fixture (PR-1). | The seven fixtures are enumerated in §3; a row without one stays `unverified` and opens `BLOCKING:`; the phase Exit lists every row. |
+| A fixture-gated row is flipped green without its fixture (PR-1). | The 9 fixture files are enumerated in §3 (3 authored, 6 runtime-gated not captured); a row without one stays `unverified` and opens `BLOCKING:`; the phase Exit lists every row. |
 | RT35 is oversized: delivery, a 27-symbol bundle and the signed keyboard in one task (PR-15). | Keep the three seams independently tested; if the task exceeds one writer-day, split with a letter-suffixed task on RT35 and take the next free trace number only if a new `RFR` is ever added — no existing id is renumbered. |
-| A test is skipped or filtered and the gate goes green with nothing run (PR-13). | Count assertions for the 22 owned tests and the 17 TCC rows; no `#[ignore]`, no default-profile filter, no step-level `if:`. |
+| A test is skipped or filtered and the gate goes green with nothing run (PR-13). | Count assertions for the 23 owned `in::` rows (17 present) + 3 `res::` tests and the 17-row TCC selector definition (11 present); no `#[ignore]`, no default-profile filter, no step-level `if:`. |
 | Accessibility is not granted on the run host, so live injection cannot be proven. | Grant Accessibility on the RD-20 golden host under System & App Protection Override via `+` → **Choose App** for the signed app (per-app scoping, never Bypass; RD-21, RD-22), launched via LaunchServices; the `ENTRY: RE4` proof records the refused case as-is; the integration half runs on `anton-tcc-arm64`; if no grant exists anywhere, stop with `BLOCKING:` naming the host and the grant. |
-| `OkResult` (`res01`, U-15) or `res07` (U-18) has not landed by entry, so a tool cannot return its fields. | §2 requires `crates/cu-core/src/result.rs` and the RT23 binding; if either is absent, stop with `BLOCKING:` rather than defining a second type or an echo. |
-| The plan's Phase 4 Exit says `in01`–`in24` while `in18` is RT97's and `in19` is RT25's. | §2 and §11 read the Exit with its own U-34 parenthetical and with the §4 ownership; RE4 never marks `in18` green and never re-implements `activate_window`. Recorded here so the next reader does not treat a 23-row state as a missing test. |
+| `OkResult` (`res01`, U-15) is created here by `RT35A`; `res07`/U-18 is a later matrix-4 row. | §2 requires `crates/cu-core/src/result.rs` and the RT23 binding; if either is absent, stop with `BLOCKING:` rather than defining a second type or an echo. |
+| The plan's Phase 4 Exit says `in01`–`in24` while `in18` is RT08's/RT97's and `in19` is folded into `RT47A`. | §2 and §11 read the Exit with its own U-34 parenthetical and with the §4 ownership; RE4 never marks `in18` green and never re-implements `activate_window` (only RT47A's minimal `effect` slot). Recorded here so the next reader does not treat a 23-row state as a missing test. |
 | A second fixture-verifier name is added next to the canonical `scripts/fixtures-verify.sh`. | The canonical name is `scripts/fixtures-verify.sh` (`PROJECTPLAN.md` RT07, Phase 0 Exit; `PARITY.md` §Capture); never add a duplicate script. |
 | The shared gate's step 9 was thought to call release-macos.sh (RT87/RE9) before RE9 exists. | Resolved, not open: app assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh, so no gate step depends on RT87. |
 

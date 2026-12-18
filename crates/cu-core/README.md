@@ -36,19 +36,30 @@
   reply. `tools::system_state` holds the three system-state subscription tools,
   their per-owner/shared-observer registry and newest-reason/revision
   notifications.
-- `result`: shared result metadata carried by permission failures
-  (`PermissionRecovery`).
+- `input`: the RE4 input-plane contracts — shared preflight (`bad args` collapse, AX/permission
+  gate, `PermissionRecovery`, `prepareExplicitActionWindow`), the pending-editor-write decision
+  ladder (`isReplay` clear asymmetry), per-tool routing/verification for the ten input tools
+  (`click`, `type_text`, `press_key`, `scroll`, `set_value`, `select_text`, `secondary_action`,
+  `paste`, `drag`, `drag_paths`), context-menu recovery and burst context. Platform delivery stays
+  behind the traits; no platform type crosses this API.
+- `result`: `OkResult` (RE4 RT35A; the 18 coding keys captured in
+  `fixtures/kimicu-0.7.10/result/okresult-fieldset.json`, nil optionals omitted) and shared
+  result metadata carried by permission failures (`PermissionRecovery`).
+- `error`: `ToolFailure`, the typed preflight/input failure carrying the literal error text
+  (`RE4 RT36`).
 - `test_platform`: the deterministic platform fake, compiled under `cfg(test)`
   or the `test-platform` feature.
 
 ## Tests
 
 Unit tests live beside their modules in `tests.rs` files and run through the
-`unit` nextest profile. Functional tests live under `tests/functional` and
-integration tests under `tests/integration` (`shot.rs` holds the RE3
-`shot::shot*` attachment/response-cap selectors); fixture-backed tests read the
-committed captures under `fixtures/kimicu-0.7.10/` and run TCC-free against the
-platform seam and fake.
+`unit` nextest profile (including `result/tests.rs` for `res01_okresult_field_set`
+and `res02_result_semantics`, and the RE4 input tests). Functional tests live
+under `tests/functional` and integration tests under `tests/integration`
+(`shot.rs` holds the RE3 `shot::shot*` attachment/response-cap selectors;
+`res.rs` holds `res06_drag_paths_envelope`, and `in.rs` holds the input-plane
+selectors); fixture-backed tests read the committed captures under
+`fixtures/kimicu-0.7.10/` and run TCC-free against the platform seam and fake.
 
 ```sh
 cargo build -p cu-core --locked

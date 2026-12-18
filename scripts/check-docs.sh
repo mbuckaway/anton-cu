@@ -26,7 +26,7 @@ fail() {
 # Ids the plan names only as future/example names in change-control prose, never as
 # defined rows (an epic that does not exist yet, a task letter-suffix that was never
 # allocated). Every other RD/RFR/RE/RT citation must resolve to a definition.
-ALLOWED_IDS="RT16A RT42A RT57A RT96A"
+ALLOWED_IDS="RT16A RT35A RT42A RT47A RT57A RT96A"
 
 # --- 1. relative Markdown links -------------------------------------------------
 # Recursive over the documentation tree. `docs/re/` is excluded: it is the local-only,

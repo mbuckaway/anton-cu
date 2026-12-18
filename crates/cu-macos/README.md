@@ -2,7 +2,7 @@
 
 `cu-macos` implements the macOS platform side of the Anton-CU platform seam defined by
 [`cu-core`](../cu-core/README.md). It holds the AppKit-backed implementations for the current
-RE1–RE3 slice and exposes no macOS type across its public API beyond core traits and opaque
+RE1–RE4 slice and exposes no macOS type across its public API beyond core traits and opaque
 handles.
 
 ## What lives here
@@ -33,10 +33,18 @@ handles.
   - `capture::mask` / `encode`: auth-dialog masking (both bundle ids) before crop and encode, and
     JPEG encoding through ImageIO with the `standard`/`high` caps and no upscale.
   - `capture::system`: live ScreenCaptureKit/CoreGraphics system queries.
+- `input`: the RE4 pid-scoped delivery modules — `post` (`CGEventPostToPid` only, never a global
+  post), `click_deliver`, `key_batch`, `paste_deliver`, `drag_deliver`, and the optional
+  signed-keyboard path with typed degradation on a missing symbol. No `CGEventPost`, IOHID symbol
+  or cursor warp exists in the crate.
+- `skylight`: the runtime-loaded SkyLight bundle (27 lazily resolved symbols) with the
+  `canReleaseTemporaryKeyFocus` / `isAvailable` availability gate (`0x100438948` / `0x100438964`)
+  and typed `missing_symbol` failure.
+- `ctxmenu`: the annotated-session listen-only context-menu tap.
 - `ffi`: the single platform FFI module (RS-7). It holds the real ScreenCaptureKit Objective-C
-  runtime wrappers and ImageIO/CoreGraphics `unsafe extern "C"` bindings behind safe helpers, with
-  one unsafe block per foreign operation and a `// SAFETY:` justification; unit tests drive the
-  decision logic through injected callbacks TCC-free.
+  runtime wrappers, ImageIO/CoreGraphics bindings and the CoreGraphics/SkyLight input bindings
+  behind safe helpers, with one unsafe block per foreign operation and a `// SAFETY:`
+  justification; unit tests drive the decision logic through injected callbacks TCC-free.
 
 ## Ownership
 
@@ -61,13 +69,16 @@ cargo nextest run -p cu-macos -P integration --locked
 
 Unit tests live beside their modules in `tests.rs` files (`apps`, `ax/attrs`, `ax/read`,
 `ax/chromium`, `capture`, `capture::encode`, `capture::geometry`, `capture::mask`,
-`capture::mode`, `capture::pool`, `capture::query`, `capture::stream`, `capture::system`, `ffi`).
-Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and integration tests under
-`tests/integration` (`ax.rs`, `shot.rs`). They run TCC-free against the `cu-core` platform seam,
-the `test-platform` fake and injected clocks; fixture-backed tests read the committed captures
-under `fixtures/kimicu-0.7.10/ax/` and `fixtures/kimicu-0.7.10/screenshots/` (`shot01`–`shot13`,
-including the JPEG encode, pixel-payload and lease-pool fixtures). The default gate capture tests
-exercise the compiled/linked SCK FFI and the ImageIO/CoreGraphics paths without TCC; real
+`capture::mode`, `capture::pool`, `capture::query`, `capture::stream`, `capture::system`,
+`input`, `ffi`). Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and
+integration tests under `tests/integration` (`ax.rs`, `shot.rs`); the RE4 input-plane gate tests
+live in `cu-core` (`in::`/`res::`) and the `cu-macos::input` unit tests cover the delivery
+helpers. They run TCC-free against the `cu-core` platform seam, the `test-platform` fake and
+injected clocks; fixture-backed tests read the committed captures under
+`fixtures/kimicu-0.7.10/ax/`, `fixtures/kimicu-0.7.10/screenshots/` (`shot01`–`shot13`,
+including the JPEG encode, pixel-payload and lease-pool fixtures) and `fixtures/kimicu-0.7.10/input/`
+(the RE4 input fixtures; the six runtime-gated ones are not captured). The default gate capture
+tests exercise the compiled/linked SCK FFI and the ImageIO/CoreGraphics paths without TCC; real
 ScreenCaptureKit golden-host conformance was executed 2026-12-17 and is green (display, subregion
 and window cases; evidence in `docs/spikes/05-screencapturekit.md`). Auth-dialog masking remains
 proven by the TCC-free `shot06` seam/fixture test (no live auth dialog used).

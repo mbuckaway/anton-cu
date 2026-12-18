@@ -4,15 +4,25 @@
 - Branch: `main` (RE3 merged via PR #18, squash `1be4b58`; branch `topic/re3-screenshots` deleted;
   RE2 merged via PR #15, squash; branch `topic/re2-observation-plane` deleted; RE1 complete via
   PR #14; remediation merged via PR #17, squash; branch `topic/re1-re2-remediation` deleted).
-- Current work: none — RE3 — Screenshots and attachments is DONE, merged to `main` via PR #18
-  (squash, `1be4b58`; branch `topic/re3-screenshots` deleted); next: RE4 — Input plane (Not
-  started). Verification at merge: 1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747)
-  / 92.12% branches (958/1040); 34 fixtures verified.
-  Golden-host real-SCK conformance executed 2026-12-17 and GREEN with the signed temp bundle
-  `ca.buckaway.anton-cu.harness` (display 2048x857, subregion 320x200, window 989x646; all
-  `status: ok`; evidence in `docs/spikes/05-screencapturekit.md`); auth-dialog masking remains
-  proven by the TCC-free `shot06` seam/fixture test (no live auth dialog used); the
-  `tcc-integration` GitHub job remains planned/not present (O-13).
+  Working branch: `topic/re4-input-plane` (RE4 implementation complete; PR pending merge).
+- Current work: **RE4 — Input plane is IN PROGRESS — implementation complete on
+  `topic/re4-input-plane`; PR pending merge (not DONE).** All 15 tasks (`RT35`–`RT47` + `RT35A` +
+  `RT47A`) landed. Verification on the branch: 1817 tests listed in the default nextest profile;
+  coverage 92.09% lines (12033/13067) / 91.40% branches (1616/1768); 37 fixtures verified; 17
+  present `in::` + 3 `res::` (`res01`, `res02`, `res06`) = 20 of 26 owned gate tests present; 3 epic
+  fixtures authored (`result/okresult-fieldset.json`, `input/burst-tag3.json`,
+  `input/burst-clock.json`; 37 total in the manifest). Honest limitation: 6 runtime-fixture-gated
+  selectors (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) are absent and their parity rows stay
+  `unverified` with `BLOCKING:` (`U-29`/`U-30`/`U-31`/`U-32`/`U-33`/`U-35` — the runtime golden-host
+  fixtures require a live TCC grant / Computer-app access; not captured; no fixture invented);
+  `U-15`, `U-36` and `U-50` are closed. Next epic: RE5 after merge.
+  Prior verification at RE3 merge: 1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747)
+  / 92.12% branches (958/1040); 34 fixtures verified. Golden-host real-SCK conformance executed
+  2026-12-17 and GREEN with the signed temp bundle `ca.buckaway.anton-cu.harness` (display
+  2048x857, subregion 320x200, window 989x646; all `status: ok`; evidence in
+  `docs/spikes/05-screencapturekit.md`); auth-dialog masking remains proven by the TCC-free `shot06`
+  seam/fixture test (no live auth dialog used); the `tcc-integration` GitHub job remains
+  planned/not present (O-13).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -149,12 +159,31 @@
       seam remains RE5 `RT53`. CI on PR #18 was green (all 8 checks passed including `Gate success`);
       branch `topic/re3-screenshots` deleted locally and on the remote.
 
+## Done — RE4 input plane implementation (`topic/re4-input-plane`, PR pending merge)
+- [x] 15 tasks (`RT35`–`RT47` + `RT35A` + `RT47A`) landed on `topic/re4-input-plane`: input
+      substrate (pid-scoped `CGEventPostToPid`, SkyLight bundle, signed keyboard), `OkResult` +
+      `res01`/`res02` (RT35A), preflight + `ToolFailure` + pending-writes ladder (RT36), the ten
+      input tools and service handlers, context-menu recovery, burst context (RT37–RT47), and the
+      `activate_window::Result.effect` slot with the `PARITY.md` path-cell correction (RT47A).
+- [x] Verification on the branch: 1817 tests listed in the default nextest profile; coverage 92.09%
+      lines (12033/13067) / 91.40% branches (1616/1768); 37 fixtures verified; 17 present `in::` +
+      3 `res::` (`res01`, `res02`, `res06`) gate tests; 3 epic fixtures authored
+      (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`; 37 in
+      the manifest). `U-15`, `U-36` and `U-50` closed.
+- [x] Honest limitation: 6 runtime-fixture-gated selectors/rows (`in04`, `in07`, `in10`, `in14`,
+      `in16`, `in19`; `U-29`–`U-33`, `U-35`) remain absent/`unverified` with `BLOCKING:` — a live
+      TCC grant / Computer-app access is required on the golden host; not captured; no fixture
+      invented. `in19` effect bytes were not observed on the wire.
+- [ ] RE4 PR pending merge (not DONE); next epic is RE5 after merge.
+
 ## Open items (2026-12-14)
 - [x] Blocking: B-7 resolved 2026-12-14 (0.7.10 re-disassembly: depth 63, `nodes` +0x50; fixtures
       captured); B-10 resolved (doc set and fixture tree committed).
 - [ ] Parity: unverified rows remain per `docs/PARITY.md` §Unverified register (`U-11` pending RE5
-      `RT55`; `U-39` → RE8 `RT79`, `U-41` → RE8 `RT80`, `U-42` → RE8 `RT80`; the remaining fixtures
-      and tests per matrix).
+      `RT55`; `U-39` → RE8 `RT79`, `U-41` → RE8 `RT80`, `U-42` → RE8 `RT80`; the RE4 runtime-fixture
+      rows `U-29`–`U-33`, `U-35` remain `unverified` with `BLOCKING:` until a live TCC grant /
+      Computer-app access captures the six golden-host fixtures; the remaining fixtures and tests
+      per matrix).
 - [x] CI: O-1, O-2, O-3, O-6 and O-10 closed — nightly `nightly-2026-12-01`, tool pins, SHA-pinned
       actions (`checkout`, `install-action`), MSRV `1.85` and the 3,000-line Swift budget are in
       `ci.yml`/`Cargo.toml`/`rust-toolchain.toml` (`docs/CI-AND-RELEASE.md` §2.2, §11).
