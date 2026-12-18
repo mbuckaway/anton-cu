@@ -1,0 +1,260 @@
+{
+  "kind": "static",
+  "captured": "2026-12-17",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398) re-disassembly of ServiceIPC.OkResult; local binary inspection only",
+  "observed": {
+    "type": "ServiceIPC.OkResult",
+    "struct_size_bytes": 323,
+    "struct_size_hex": "0x143",
+    "coding_key_count": 18,
+    "coding_keys": [
+      "error_code",
+      "recovery",
+      "ax_error",
+      "ok",
+      "error",
+      "editor_write_diagnosis",
+      "selected_text",
+      "occluded",
+      "verified",
+      "verification_required",
+      "effect",
+      "message",
+      "used_backend",
+      "foreground_changed",
+      "user_intervened",
+      "window_id",
+      "window_ready",
+      "reused_existing"
+    ],
+    "fields": [
+      {
+        "case": 0,
+        "coding_key": "error_code",
+        "property": "error_code",
+        "type": "String?",
+        "optional": true,
+        "offset": "0x00"
+      },
+      {
+        "case": 1,
+        "coding_key": "recovery",
+        "property": "recovery",
+        "type": "PermissionRecovery?",
+        "optional": true,
+        "offset": "0x10"
+      },
+      {
+        "case": 2,
+        "coding_key": "ax_error",
+        "property": "ax_error",
+        "type": "Int32?",
+        "optional": true,
+        "offset": "0x40",
+        "tag_offset": "0x44"
+      },
+      {
+        "case": 3,
+        "coding_key": "ok",
+        "property": "ok",
+        "type": "Bool",
+        "optional": false,
+        "offset": "0x45"
+      },
+      {
+        "case": 4,
+        "coding_key": "error",
+        "property": "error",
+        "type": "String?",
+        "optional": true,
+        "offset": "0x48"
+      },
+      {
+        "case": 5,
+        "coding_key": "editor_write_diagnosis",
+        "property": "editor_write_diagnosis",
+        "type": "EditorWriteDiagnosis?",
+        "optional": true,
+        "offset": "0x58"
+      },
+      {
+        "case": 6,
+        "coding_key": "selected_text",
+        "property": "selected_text",
+        "type": "String?",
+        "optional": true,
+        "offset": "0xd8"
+      },
+      {
+        "case": 7,
+        "coding_key": "occluded",
+        "property": "occluded",
+        "type": "Bool?",
+        "optional": true,
+        "offset": "0xe8"
+      },
+      {
+        "case": 8,
+        "coding_key": "verified",
+        "property": "verified",
+        "type": "Bool?",
+        "optional": true,
+        "offset": "0xe9"
+      },
+      {
+        "case": 9,
+        "coding_key": "verification_required",
+        "property": "verification_required",
+        "type": "String?",
+        "optional": true,
+        "offset": "0xf0"
+      },
+      {
+        "case": 10,
+        "coding_key": "effect",
+        "property": "effect",
+        "type": "String?",
+        "optional": true,
+        "offset": "0x100"
+      },
+      {
+        "case": 11,
+        "coding_key": "message",
+        "property": "message",
+        "type": "String?",
+        "optional": true,
+        "offset": "0x110"
+      },
+      {
+        "case": 12,
+        "coding_key": "used_backend",
+        "property": "used_backend",
+        "type": "String?",
+        "optional": true,
+        "offset": "0x120"
+      },
+      {
+        "case": 13,
+        "coding_key": "foreground_changed",
+        "property": "foreground_changed",
+        "type": "Bool?",
+        "optional": true,
+        "offset": "0x130"
+      },
+      {
+        "case": 14,
+        "coding_key": "user_intervened",
+        "property": "user_intervened",
+        "type": "Bool?",
+        "optional": true,
+        "offset": "0x131"
+      },
+      {
+        "case": 15,
+        "coding_key": "window_id",
+        "property": "window_id",
+        "type": "Int64?",
+        "optional": true,
+        "offset": "0x138",
+        "tag_offset": "0x140"
+      },
+      {
+        "case": 16,
+        "coding_key": "window_ready",
+        "property": "window_ready",
+        "type": "Bool?",
+        "optional": true,
+        "offset": "0x141"
+      },
+      {
+        "case": 17,
+        "coding_key": "reused_existing",
+        "property": "reused_existing",
+        "type": "Bool?",
+        "optional": true,
+        "offset": "0x142"
+      }
+    ],
+    "nil_optionals_omitted": true,
+    "resolved": {
+      "ax_error_spelling": "ax_error",
+      "ax_errors_key_absent": true,
+      "value_key_absent": true,
+      "extra_keys_beyond_parity_list": [
+        "window_ready",
+        "reused_existing"
+      ],
+      "window_id_type": "Int64?"
+    },
+    "semantics": {
+      "words": [
+        "ok",
+        "verified",
+        "effect",
+        "verification_required",
+        "error_code"
+      ],
+      "unverifiable_effect": "unverifiable",
+      "verification_required_screenshot": "screenshot",
+      "nil_not_false": true
+    },
+    "evidence": {
+      "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+      "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "invocations": [
+        "shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+        "nm -U /Applications/KimiCU.app/Contents/MacOS/kimi-cu | grep 8OkResultV",
+        "objdump -d --start-address=0x10048180c --stop-address=0x100481a0c /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+        "objdump -d --start-address=0x100481aa8 --stop-address=0x100481ed0 /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+        "objdump -d --start-address=0x100481ed0 --stop-address=0x100481fc0 /Applications/KimiCU.app/Contents/MacOS/kimi-cu"
+      ],
+      "addresses": {
+        "OkResult.CodingKeys.stringValue.getter": "0x10048180c",
+        "OkResult.CodingKeys.stringValue.dispatch_table": "0x1005f205e",
+        "OkResult.encode(to:)": "0x100481aa8",
+        "OkResult.init(from:)": "0x100481ed0",
+        "OkResult.init(from:).decode": "0x100492ee0",
+        "OkResult.error_code.getter": "0x100481154",
+        "OkResult.recovery.getter": "0x1004811c8",
+        "OkResult.ax_error.getter": "0x100481220",
+        "OkResult.ok.getter": "0x100481264",
+        "OkResult.error.getter": "0x100481288",
+        "OkResult.editor_write_diagnosis.getter": "0x1004812fc",
+        "OkResult.selected_text.getter": "0x100481354",
+        "OkResult.occluded.getter": "0x1004813c8",
+        "OkResult.verified.getter": "0x1004813ec",
+        "OkResult.verification_required.getter": "0x100481410",
+        "OkResult.effect.getter": "0x100481484",
+        "OkResult.message.getter": "0x1004814f8",
+        "OkResult.used_backend.getter": "0x10048156c",
+        "OkResult.foreground_changed.getter": "0x1004815e0",
+        "OkResult.user_intervened.getter": "0x100481604",
+        "OkResult.window_id.getter": "0x100481628",
+        "OkResult.window_ready.getter": "0x10048165c",
+        "OkResult.reused_existing.getter": "0x100481680"
+      },
+      "jump_table_bytes": [
+        113,
+        0,
+        6,
+        12,
+        15,
+        20,
+        26,
+        35,
+        41,
+        47,
+        55,
+        60,
+        66,
+        74,
+        81,
+        90,
+        97,
+        105
+      ],
+      "assertion": "CodingKeys.stringValue dispatches cases 0..17 to the 18 key literals in order error_code..reused_existing (case 0 returns the default error_code string, case 1 recovery, case 2 ax_error, ..., case 16 window_ready, case 17 reused_existing); encode(to:) writes cases 0..17 from offsets 0x00..0x142 with ok encoded unconditionally and optionals through encodeIfPresent paths; init(from:) copies 0x143 bytes; no case returns ax_errors or value; the ax_error property getter takes its payload at 0x40 and tag at 0x44; window_ready and reused_existing getters read bytes 0x141 and 0x142."
+    }
+  },
+  "asserts": "0.7.10 ServiceIPC.OkResult has 18 coding keys: error_code, recovery, ax_error, ok, error, editor_write_diagnosis, selected_text, occluded, verified, verification_required, effect, message, used_backend, foreground_changed, user_intervened, window_id, window_ready, reused_existing; ax_error is singular (no ax_errors), no value field exists, window_ready and reused_existing are present beyond the PARITY list, window_id is Int64?, and all optional fields are omitted from JSON when nil."
+}

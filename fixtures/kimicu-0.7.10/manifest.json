@@ -124,6 +124,14 @@
       "row": "rec10"
     },
     {
+      "path": "result/okresult-fieldset.json",
+      "sha256": "d5849b468088d4e1a6bd87e56ac637093aa2d2d5a9df55709440e6019c68752d",
+      "kind": "static",
+      "capture": "0.7.10 OkResult CodingKeys.stringValue jump table and encode(to:)/init(from:) re-disassembly (0x10048180c, 0x100481aa8, 0x100481ed0)",
+      "asserts": "18 coding keys; ax_error singular (no ax_errors); no value field; window_ready and reused_existing present; nil optionals omitted",
+      "row": "res01"
+    },
+    {
       "path": "screenshots/jpeg-encode.json",
       "sha256": "ea73354a3e4291cd004df754c56ddf3d020866ad0b6d96764d901b287e5cf25c",
       "kind": "static",
