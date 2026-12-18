@@ -46,6 +46,9 @@ pub struct Result {
     /// The delivery backend, when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub used_backend: Option<String>,
+    /// The qualitative outcome, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<String>,
     /// Whether the frontmost app changed, when measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreground_changed: Option<bool>,
@@ -71,6 +74,7 @@ impl Result {
             ok: false,
             message: None,
             used_backend: None,
+            effect: None,
             foreground_changed: None,
             error: Some(error.into()),
             error_code: None,
@@ -86,6 +90,7 @@ impl Result {
             ok: false,
             message: None,
             used_backend: None,
+            effect: None,
             foreground_changed: None,
             error: Some(stale_window_message(window_id)),
             error_code: Some(ERROR_CODE_STALE_WINDOW.to_owned()),
@@ -101,6 +106,7 @@ impl Result {
             ok: false,
             message: None,
             used_backend: None,
+            effect: None,
             foreground_changed: None,
             error: Some(message.into()),
             error_code: None,
@@ -119,6 +125,9 @@ impl Result {
         }
         if let Some(used_backend) = self.used_backend {
             map.insert("used_backend".to_owned(), json!(used_backend));
+        }
+        if let Some(effect) = self.effect {
+            map.insert("effect".to_owned(), json!(effect));
         }
         if let Some(foreground_changed) = self.foreground_changed {
             map.insert("foreground_changed".to_owned(), json!(foreground_changed));
@@ -259,6 +268,7 @@ pub fn run(context: RunContext<'_>, args: &Args) -> Result {
         ok: true,
         message: None,
         used_backend: None,
+        effect: None,
         foreground_changed: Some(changed),
         error: None,
         error_code: None,
