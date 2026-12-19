@@ -1,0 +1,65 @@
+# XcodeGen manifest for the AntonCU app target (O-14; CI-AND-RELEASE §5.2.1).
+# The generated AntonCU.xcodeproj is disposed of; never commit or hand-edit it.
+name: AntonCU
+options:
+  deploymentTarget: { macOS: "14.0" }
+  developmentLanguage: en
+packages:
+  ShellKit: { path: Packages/ShellKit }
+targets:
+  AntonCU:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/AntonCU
+      - path: Resources
+        excludes:
+          - LaunchAgents/
+      # The launch agent is a bundle resource under Contents/Library/LaunchAgents/ (RD-2A),
+      # excluded from the generic Resources copy so the plist exists once.
+      - path: Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchAgents
+    info:
+      path: Sources/AntonCU/Info.plist
+      properties:
+        LSUIElement: true
+        LSMinimumSystemVersion: "14.0"
+        CFBundleIdentifier: io.github.mbuckaway.anton-cu
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: en
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.mbuckaway.anton-cu
+        PRODUCT_NAME: AntonCU
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        ARCHS: arm64
+        ONLY_ACTIVE_ARCH: NO
+        DEVELOPMENT_LANGUAGE: en
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        LOCALIZATION_EXPORT_SUPPORTED: YES
+    dependencies:
+      - package: ShellKit
+    preBuildScripts:
+      - name: Build Rust service
+        script: |
+          cd "$SRCROOT/../.."
+          cargo build --release --locked --target aarch64-apple-darwin --workspace
+          mkdir -p "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH"
+          cp target/aarch64-apple-darwin/release/anton-cu \
+            "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/"
+        basedOnDependencyAnalysis: false
+    scheme:
+      testTargets: [AntonCUTests]
+  AntonCUTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests/AntonCUTests]
+    dependencies: [{ target: AntonCU }]
