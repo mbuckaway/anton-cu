@@ -16,7 +16,9 @@ use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+use cu_core::attachment::encode_base64;
 use cu_core::clock::MockClock;
+use cu_core::test_platform::TestPlatform;
 use cu_core::uds::cancel::{CancelOutcome, ERROR_CANCELLED, ERROR_NOT_IN_FLIGHT, cancel};
 use cu_core::uds::conn::Connection;
 use cu_core::uds::deadline::{
@@ -24,9 +26,14 @@ use cu_core::uds::deadline::{
     ERROR_DEADLINE_EXCEEDED_LEN, complete,
 };
 use cu_core::uds::dispatch::ProtocolError;
-use cu_core::uds::frame::FrameCodec;
+use cu_core::uds::frame::{FrameCodec, MAX_BODY};
 use cu_core::uds::invoke::{InvokeRequest, Session, admit};
 use cu_core::uds::json::RpcId;
+use cu_core::uds::response::{PrepareOutcome, ResultEnvelope, prepare};
+use cu_service::admin::{
+    ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, ERROR_UNSUPPORTED_OP, FROZEN_ADMIN_OPS,
+    LATER_ADMIN_OPS, PreviewStore, REASON_NOT_IMPLEMENTED, SubsystemState, route_op,
+};
 use serde_json::{Map, Number, Value, json};
 
 const PROTOCOL: &str = "ANTON-CU-UDS-1";
@@ -671,5 +678,275 @@ fn uds13_finish_cell() -> Result<(), Box<dyn std::error::Error>> {
     finish_refusal(&bad_flag, json!("finish-bad-flag"));
     assert!(owner_closed);
     finish_refusal(&removed_owner, json!("finish-removed"));
+    Ok(())
+}
+
+const ADMIN_TIER_ERROR: &str = "admin requests require an admin-tier peer";
+const ADMIN_TEST_RUNTIME: &str = "test-runtime";
+
+fn admin_message(session_id: &str, id: Value, op: &str, args: Value) -> Value {
+    json!({
+        "type": "admin",
+        "id": id,
+        "admin_version": 1,
+        "op": op,
+        "session_id": session_id,
+        "args": args,
+    })
+}
+
+fn assert_admin_refusal(reply: &Value, id: &Value) {
+    assert_eq!(keys_of(reply), vec!["error", "error_code", "id", "ok"]);
+    assert_eq!(&reply["id"], id);
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(reply["error"], json!(ADMIN_TIER_ERROR));
+    assert_eq!(
+        reply["error"],
+        json!("admin requests require an admin-tier peer")
+    );
+}
+
+fn assert_admin_invalid_request(reply: &Value, id: &Value, message: &str) {
+    assert_eq!(keys_of(reply), vec!["error", "error_code", "id", "ok"]);
+    assert_eq!(&reply["id"], id);
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(&reply["error"], &json!(message));
+}
+
+fn send_tool_tier_op_matrix(
+    stream: &mut UnixStream,
+    session_id: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    for (index, op) in ADMIN_OPS.iter().enumerate() {
+        let id = json!(format!("admin-op-{index}"));
+        let reply = send_message(
+            stream,
+            &admin_message(session_id, id.clone(), op, json!({})),
+        )?;
+        assert_admin_refusal(&reply, &id);
+    }
+    Ok(())
+}
+
+fn send_tool_tier_refusal_paths(
+    stream: &mut UnixStream,
+    session_id: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let unknown_id = json!("admin-unknown-op");
+    let unknown = send_message(
+        stream,
+        &admin_message(session_id, unknown_id.clone(), "bogus.admin.op", json!({})),
+    )?;
+    assert_admin_refusal(&unknown, &unknown_id);
+
+    let later_id = json!("admin-later-op");
+    let later = send_message(
+        stream,
+        &admin_message(session_id, later_id.clone(), "settings.get", json!({})),
+    )?;
+    assert_admin_refusal(&later, &later_id);
+
+    let missing_args_id = json!("admin-missing-args");
+    let missing_args = send_message(
+        stream,
+        &json!({
+            "type": "admin",
+            "id": missing_args_id.clone(),
+            "admin_version": 1,
+            "op": "status.get",
+            "session_id": session_id,
+        }),
+    )?;
+    assert_admin_refusal(&missing_args, &missing_args_id);
+
+    let preview_args_id = json!("admin-preview-args");
+    let preview_args = send_message(
+        stream,
+        &admin_message(
+            session_id,
+            preview_args_id.clone(),
+            "preview.get",
+            json!({"session_id": 7}),
+        ),
+    )?;
+    assert_admin_refusal(&preview_args, &preview_args_id);
+
+    let follow_id = json!("admin-follow-up");
+    let follow = send_message(
+        stream,
+        &admin_message(session_id, follow_id.clone(), "status.get", json!({})),
+    )?;
+    assert_admin_refusal(&follow, &follow_id);
+    Ok(())
+}
+
+fn send_admin_envelope_validation(
+    stream: &mut UnixStream,
+    session_id: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let missing_version_id = json!("admin-missing-version");
+    let missing_version = send_message(
+        stream,
+        &json!({
+            "type": "admin",
+            "id": missing_version_id.clone(),
+            "op": "status.get",
+            "session_id": session_id,
+            "args": {},
+        }),
+    )?;
+    assert_admin_invalid_request(
+        &missing_version,
+        &missing_version_id,
+        "admin_version must be 1",
+    );
+
+    let bad_version_id = json!("admin-bad-version");
+    let bad_version = send_message(
+        stream,
+        &json!({
+            "type": "admin",
+            "id": bad_version_id.clone(),
+            "admin_version": 2,
+            "op": "status.get",
+            "session_id": session_id,
+            "args": {},
+        }),
+    )?;
+    assert_admin_invalid_request(&bad_version, &bad_version_id, "admin_version must be 1");
+
+    let mismatch_id = json!("admin-session-mismatch");
+    let mismatch = send_message(
+        stream,
+        &json!({
+            "type": "admin",
+            "id": mismatch_id.clone(),
+            "admin_version": 1,
+            "op": "status.get",
+            "session_id": "not-the-session",
+            "args": {},
+        }),
+    )?;
+    assert_admin_invalid_request(&mismatch, &mismatch_id, "session_id does not match");
+    Ok(())
+}
+
+fn unlanded_admin_value(op: &str) -> Value {
+    json!({
+        "ok": false,
+        "op": op,
+        "state": SubsystemState::Unavailable.as_str(),
+        "reason": REASON_NOT_IMPLEMENTED,
+        "error": format!("{op} is not implemented in this runtime"),
+    })
+}
+
+fn assert_admin_op_table_routes(
+    platform: &TestPlatform,
+    preview: &PreviewStore,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    let context = AdminContext {
+        runtime_version: ADMIN_TEST_RUNTIME,
+        permissions: Some(platform),
+        preview,
+    };
+    let empty = Map::new();
+
+    let status = route_op("status.get", &empty, &context)?;
+    assert_eq!(
+        status,
+        json!({
+            "ok": true,
+            "runtime_version": ADMIN_TEST_RUNTIME,
+            "status": "listening",
+            "permissions": {
+                "state": "available",
+                "accessibility": true,
+                "screen_recording": true,
+            },
+            "desktop_access": {"state": "unknown"},
+            "agents": {"state": "unknown"},
+            "recording": {"state": "idle"},
+            "update": {"state": "unknown"},
+        })
+    );
+
+    let mut preview_message = Map::new();
+    preview_message.insert("args".to_owned(), json!({"session_id": "s1"}));
+    let preview_reply = route_op("preview.get", &preview_message, &context)?;
+    assert_eq!(
+        preview_reply,
+        json!({
+            "ok": true,
+            "state": "live",
+            "frame_base64": encode_base64(&[0xFF, 0xD8, 1]),
+        })
+    );
+
+    for op in ADMIN_OPS {
+        if matches!(*op, "status.get" | "preview.get") {
+            continue;
+        }
+        assert_eq!(route_op(op, &empty, &context)?, unlanded_admin_value(op));
+    }
+    for op in LATER_ADMIN_OPS {
+        assert_eq!(route_op(op, &empty, &context)?, unlanded_admin_value(op));
+    }
+    assert_eq!(
+        route_op("bogus.admin.op", &empty, &context),
+        Err(ProtocolError::invalid_request(ERROR_UNSUPPORTED_OP))
+    );
+    assert_eq!(ADMIN_VERSION, 1);
+    assert_eq!(ADMIN_OPS.len(), 11);
+    assert_eq!(FROZEN_ADMIN_OPS.len(), 17);
+    assert_eq!(AdminOp::parse("status.get"), Some(AdminOp::StatusGet));
+    assert_eq!(AdminOp::parse("bogus.admin.op"), None);
+    Ok(status)
+}
+
+fn assert_admin_envelope_over_socket(status: &Value) -> Result<(), Box<dyn std::error::Error>> {
+    let envelope = ResultEnvelope::from_value(RpcId::Null, status.clone());
+    let PrepareOutcome::Body { body, .. } = prepare(&envelope, MAX_BODY) else {
+        return Err(io::Error::other("the status envelope exceeded the frame cap").into());
+    };
+    let (server_socket, mut client_socket) = UnixStream::pair()?;
+    let mut connection = Connection::new(server_socket);
+    connection.send(&body)?;
+    let received = FrameCodec::read_frame(&mut client_socket)?;
+    let reply: Value = serde_json::from_slice(&received)?;
+    assert_eq!(keys_of(&reply), vec!["attachments", "id", "ok", "value"]);
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"], status.clone());
+    Ok(())
+}
+
+#[test]
+fn uds33_admin_messages() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a real service whose unsigned test peer is admitted at the tool tier.
+    let service = Service::start()?;
+    let token = service.token()?;
+    let mut stream = service.connect()?;
+    let hello = send_message(&mut stream, &hello_request(&token))?;
+    let session_id = hello["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("hello has no session_id"))?
+        .to_owned();
+
+    // Act and assert: the tool-tier peer is refused every op and every reply path.
+    send_tool_tier_op_matrix(&mut stream, &session_id)?;
+    send_tool_tier_refusal_paths(&mut stream, &session_id)?;
+    send_admin_envelope_validation(&mut stream, &session_id)?;
+
+    // Arrange: the admin-tier table behind the gate with the fake platform and a live frame.
+    let platform = TestPlatform::new();
+    let preview = PreviewStore::new();
+    preview.start_session("s1");
+    assert!(preview.put_frame("s1", vec![0xFF, 0xD8, 1]));
+
+    // Act and assert: status.get, preview.get, the unlanded ops and the unknown op.
+    let status = assert_admin_op_table_routes(&platform, &preview)?;
+    assert_admin_envelope_over_socket(&status)?;
     Ok(())
 }

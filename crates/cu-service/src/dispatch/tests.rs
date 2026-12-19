@@ -12,6 +12,7 @@ use cu_core::platform::{
     AppEntry, AppId, AppLabel, MockProcessAndWindows, PlatformError, PlatformWindow,
     ProcessAndWindows, SupplementalWindow,
 };
+use cu_core::test_platform::TestPlatform;
 use cu_core::tools::registry::methods;
 use cu_core::uds::approval::{ApprovalPolicy, ApprovalSecret};
 use cu_core::uds::menu::{ERROR_FINISH_CELL, ERROR_OWNER_UNAVAILABLE, SharedMenuOwners};
@@ -2283,7 +2284,13 @@ fn test_admin_message_oversize_fallback_that_still_exceeds_limit_closes()
     let id = cu_core::uds::json::RpcId::String("x".repeat(cu_core::uds::frame::MAX_BODY));
 
     // Act
-    let outcome = super::admin_message(&session, &object, &id, &state);
+    let outcome = super::admin_message(
+        &session,
+        &object,
+        &id,
+        &MockProcessAndWindows::new(),
+        &state,
+    );
 
     // Assert
     assert_eq!(outcome.reply, None);
@@ -3060,5 +3067,229 @@ fn test_dispatch_invoke_with_policy_disabled_allows_get_window_state_without_tok
     // Assert
     assert_ne!(reply["error_code"], json!("approval_required"));
     assert!(reply.get("value").is_some());
+    Ok(())
+}
+
+fn admin_state() -> EngineState {
+    EngineState {
+        peer_tier: PeerTier::Admin,
+        ..Default::default()
+    }
+}
+
+fn admin_request_body(session: &Session, id: u64, op: &str, extra: Value) -> Vec<u8> {
+    let value = merged(
+        json!({
+            "type": "admin",
+            "id": id,
+            "admin_version": 1,
+            "op": op,
+            "session_id": session.session_id(),
+            "args": {},
+        }),
+        extra,
+    );
+    body_of(&value)
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_status_get_reports_platform_permissions()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = admin_state();
+    let body = admin_request_body(&session, 21, "status.get", json!({}));
+    let apps = TestPlatform::new();
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &apps, &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["ok"], json!(true));
+    assert_eq!(
+        reply["value"]["runtime_version"],
+        json!(env!("CARGO_PKG_VERSION"))
+    );
+    assert_eq!(reply["value"]["status"], json!("listening"));
+    assert_eq!(
+        reply["value"]["permissions"],
+        json!({
+            "state": "available",
+            "accessibility": true,
+            "screen_recording": true,
+        })
+    );
+    assert_eq!(
+        reply["value"]["desktop_access"],
+        json!({"state": "unknown"})
+    );
+    assert_eq!(reply["value"]["agents"], json!({"state": "unknown"}));
+    assert_eq!(reply["value"]["recording"], json!({"state": "idle"}));
+    assert_eq!(reply["value"]["update"], json!({"state": "unknown"}));
+    assert!(!outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_status_get_without_permission_seam_reports_unavailable()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = admin_state();
+    let body = admin_request_body(&session, 22, "status.get", json!({}));
+    let apps = MockProcessAndWindows::new();
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &apps, &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(
+        reply["value"]["permissions"],
+        json!({"state": "unavailable"})
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_unlanded_op_returns_typed_unavailable()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = admin_state();
+    let body = admin_request_body(
+        &session,
+        23,
+        "recording.start",
+        json!({"args": {"consent": true}}),
+    );
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["value"]["ok"], json!(false));
+    assert_eq!(reply["value"]["op"], json!("recording.start"));
+    assert_eq!(reply["value"]["state"], json!("unavailable"));
+    assert_eq!(reply["value"]["reason"], json!("not_implemented"));
+    assert_eq!(reply.get("error_code"), None);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_later_owned_op_returns_typed_unavailable()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = admin_state();
+    let body = admin_request_body(&session, 24, "settings.get", json!({}));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["value"]["op"], json!("settings.get"));
+    assert_eq!(reply["value"]["state"], json!("unavailable"));
+    assert_eq!(reply["value"]["reason"], json!("not_implemented"));
+    assert_eq!(reply.get("error_code"), None);
+    assert_eq!(
+        reply.get("error"),
+        Some(&json!("settings.get is not implemented in this runtime"))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_tool_tier_refuses_status_get_without_args()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let body = body_of(&json!({
+        "type": "admin",
+        "id": 25,
+        "admin_version": 1,
+        "op": "status.get",
+        "session_id": session.session_id(),
+    }));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &TestPlatform::new(), &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("admin requests require an admin-tier peer")
+    );
+    assert!(!outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_tool_tier_refuses_preview_get_before_args_validation()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let body = admin_request_body(
+        &session,
+        26,
+        "preview.get",
+        json!({"args": {"session_id": 7}}),
+    );
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &TestPlatform::new(), &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("admin requests require an admin-tier peer")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_tool_tier_refuses_later_owned_op()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let body = admin_request_body(&session, 27, "settings.get", json!({}));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &TestPlatform::new(), &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("admin requests require an admin-tier peer")
+    );
     Ok(())
 }
