@@ -6,3 +6,4 @@
 #![deny(clippy::disallowed_types)]
 
 pub mod admin;
+pub mod mcp;

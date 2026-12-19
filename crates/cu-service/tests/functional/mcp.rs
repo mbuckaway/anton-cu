@@ -1,0 +1,531 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! RT54 functional selectors for the MCP stdio front-end.
+//!
+//! `mcp01_line_delimited_jsonrpc`: one response line per request line, a
+//! JSON-RPC error for malformed input, EOF exits 0 and stdout carries only
+//! protocol output.
+//! `mcp02_twenty_one_tool_surface`: `tools/list` exposes the same active tool
+//! names and input schemas as UDS, and `tools/call` returns the tool value over
+//! the UDS client session.
+//! `mcp03_tool_vs_transport_error`: tool failures and malformed arguments are
+//! JSON-RPC results carrying the tool object; a transport refusal is a
+//! JSON-RPC error.
+
+use std::collections::BTreeSet;
+use std::io;
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::thread;
+
+use cu_core::paths::InstallPaths;
+use cu_core::test_platform::TestPlatform;
+use cu_core::tools::{list_apps, system_state};
+use cu_core::uds::conn::Connection;
+use cu_core::uds::token::Token;
+use cu_service::mcp::client::UdsClient;
+use cu_service::mcp::server::{MCP_PROTOCOL_VERSION, run};
+use serde_json::{Value, json};
+
+const TOKEN: &str = "01234567-89ab-cdef-0123-456789abcdef";
+const FAKE_SESSION_ID: &str = "11111111-1111-4111-8111-111111111111";
+const DEBUG_TAP: &str = "debug_tap";
+
+type ReplyFn = fn(&Value) -> Value;
+
+fn token_paths(root: &Path) -> Result<InstallPaths, Box<dyn std::error::Error>> {
+    let paths = InstallPaths::new(root);
+    paths.write_token(&Token::parse(TOKEN.as_bytes())?)?;
+    Ok(paths)
+}
+
+fn run_front_end(
+    input: &str,
+    paths: &InstallPaths,
+) -> Result<(u8, String, String), Box<dyn std::error::Error>> {
+    let mut client = UdsClient::connect(paths)?;
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = run(
+        io::Cursor::new(input.as_bytes()),
+        &mut out,
+        &mut err,
+        &mut client,
+    );
+    Ok((code, String::from_utf8(out)?, String::from_utf8(err)?))
+}
+
+fn parse_lines(out: &str) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    out.lines()
+        .map(|line| Ok(serde_json::from_str(line)?))
+        .collect()
+}
+
+fn value_at(lines: &[Value], index: usize) -> Value {
+    lines.get(index).cloned().unwrap_or(Value::Null)
+}
+
+fn strip_descriptions(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            object.remove("description");
+            for child in object.values_mut() {
+                strip_descriptions(child);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                strip_descriptions(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn expected_tool_names() -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let artifact = crate::support::artifact()?;
+    let methods = artifact["methodsInEnumOrder"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("methodsInEnumOrder"))?;
+    let names: Vec<String> = methods
+        .iter()
+        .map(|item| item.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| io::Error::other("methodsInEnumOrder item"))?;
+    let keep_debug_tap = cu_core::tools::debug_tap::available();
+    Ok(names
+        .into_iter()
+        .filter(|name| keep_debug_tap || name != DEBUG_TAP)
+        .collect())
+}
+
+fn expected_tool_count() -> usize {
+    20 + usize::from(cu_core::tools::debug_tap::available())
+}
+
+fn tool_schemas_artifact() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../artifacts/tool-schemas.json"
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn assert_tool_catalogue(tools: &[Value]) -> Result<(), Box<dyn std::error::Error>> {
+    let expected_names = expected_tool_names()?;
+    assert_eq!(tools.len(), expected_tool_count());
+    assert_eq!(tools.len(), expected_names.len());
+    let actual_names: Vec<String> = tools
+        .iter()
+        .map(|tool| tool["name"].as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| io::Error::other("tools/list item has no name"))?;
+    assert_eq!(actual_names, expected_names);
+    let artifact = tool_schemas_artifact()?;
+    let schemas = artifact["schemas"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("schemas"))?;
+    for tool in tools {
+        let object = tool
+            .as_object()
+            .ok_or_else(|| io::Error::other("tools/list item is not an object"))?;
+        let keys: BTreeSet<&str> = object.keys().map(String::as_str).collect();
+        assert_eq!(keys, BTreeSet::from(["name", "inputSchema"]));
+        let name = tool["name"]
+            .as_str()
+            .ok_or_else(|| io::Error::other("tools/list item has no name"))?;
+        let artifact_entry = schemas
+            .iter()
+            .find(|item| item["name"].as_str() == Some(name))
+            .ok_or_else(|| io::Error::other(format!("missing artifact schema {name}")))?;
+        let mut expected = artifact_entry["inputSchema"].clone();
+        strip_descriptions(&mut expected);
+        assert_eq!(tool["inputSchema"], expected);
+    }
+    Ok(())
+}
+
+fn tool_envelope(request: &Value, value: Value) -> Value {
+    let ok = value.get("ok").and_then(Value::as_bool).unwrap_or(true);
+    let error_code = value
+        .get("error_code")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let error = value
+        .get("error")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let mut envelope = json!({
+        "id": request.get("id").cloned().unwrap_or(Value::Null),
+        "ok": ok,
+        "request_id": request.get("request_id").cloned().unwrap_or(Value::Null),
+        "session_id": request.get("session_id").cloned().unwrap_or(Value::Null),
+        "value": value,
+        "attachments": [],
+    });
+    if let Some(error_code) = error_code {
+        envelope["error_code"] = json!(error_code);
+    }
+    if let Some(error) = error {
+        envelope["error"] = json!(error);
+    }
+    envelope
+}
+
+fn list_apps_reply(request: &Value) -> Value {
+    let arguments = request
+        .get("arguments")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let value = match list_apps::Args::from_arguments(&arguments) {
+        Ok(args) => list_apps::run(&TestPlatform::new(), &args).into_value(),
+        Err(error) => list_apps::Result::failure(error).into_value(),
+    };
+    tool_envelope(request, value)
+}
+
+fn expected_list_apps_value() -> Value {
+    let args = list_apps::Args {
+        running_only: true,
+        include_usage: false,
+        sort_by_usage: false,
+    };
+    list_apps::run(&TestPlatform::new(), &args).into_value()
+}
+
+fn get_system_state_reply(request: &Value) -> Value {
+    let arguments = request
+        .get("arguments")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let registry = system_state::Registry::default();
+    let owner = system_state::SubscriptionOwner::default();
+    let value = system_state::get_reply(&registry, &owner, &arguments);
+    tool_envelope(request, value)
+}
+
+fn mixed_reply(request: &Value) -> Value {
+    let method = request.get("method").and_then(Value::as_str);
+    if method == Some("unsubscribe_system_state") {
+        json!({
+            "id": request.get("id").cloned().unwrap_or(Value::Null),
+            "ok": false,
+            "error_code": "approval_required",
+            "error": "approval_token is invalid or missing",
+        })
+    } else {
+        get_system_state_reply(request)
+    }
+}
+
+fn fake_response(request: &Value, reply: ReplyFn) -> Result<Value, String> {
+    let kind = request.get("type").and_then(Value::as_str);
+    let id = request.get("id").cloned().unwrap_or(Value::Null);
+    match kind {
+        Some("hello") => {
+            let protocol_ok =
+                request.get("protocol").and_then(Value::as_str) == Some("ANTON-CU-UDS-1");
+            let version_ok = request
+                .get("versions")
+                .and_then(Value::as_array)
+                .is_some_and(|items| items.iter().any(|item| item.as_i64() == Some(1)));
+            let token_ok = request.get("token").and_then(Value::as_str) == Some(TOKEN);
+            if protocol_ok && version_ok && token_ok {
+                Ok(json!({
+                    "id": id,
+                    "ok": true,
+                    "protocol": "ANTON-CU-UDS-1",
+                    "version": 1,
+                    "session_id": FAKE_SESSION_ID,
+                }))
+            } else {
+                Err(format!("invalid hello: {request}"))
+            }
+        }
+        Some("invoke") => Ok(reply(request)),
+        _ => Err(format!("unexpected message: {request}")),
+    }
+}
+
+fn serve_one(listener: UnixListener, reply: ReplyFn) -> Result<Vec<Value>, String> {
+    let (stream, _) = listener
+        .accept()
+        .map_err(|error| format!("accept: {error}"))?;
+    let mut connection = Connection::new(stream);
+    let mut received = Vec::new();
+    while let Ok(body) = connection.read_frame() {
+        let request: Value =
+            serde_json::from_slice(&body).map_err(|error| format!("request JSON: {error}"))?;
+        received.push(request.clone());
+        let response = fake_response(&request, reply)?;
+        let bytes =
+            serde_json::to_vec(&response).map_err(|error| format!("response JSON: {error}"))?;
+        connection
+            .send(&bytes)
+            .map_err(|error| format!("send: {error}"))?;
+    }
+    Ok(received)
+}
+
+struct FakeService {
+    handle: thread::JoinHandle<Result<Vec<Value>, String>>,
+}
+
+impl FakeService {
+    fn start(socket: PathBuf, reply: ReplyFn) -> Result<Self, Box<dyn std::error::Error>> {
+        let listener = UnixListener::bind(&socket)?;
+        let handle = thread::spawn(move || serve_one(listener, reply));
+        Ok(Self { handle })
+    }
+
+    fn join(self) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+        let joined = self
+            .handle
+            .join()
+            .map_err(|_| io::Error::other("fake service thread panicked"))?;
+        match joined {
+            Ok(messages) => Ok(messages),
+            Err(message) => Err(io::Error::other(message).into()),
+        }
+    }
+}
+
+fn invoked_methods(received: &[Value]) -> Vec<String> {
+    received
+        .iter()
+        .filter(|message| message.get("type").and_then(Value::as_str) == Some("invoke"))
+        .filter_map(|message| message["method"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn mcp01_line_delimited_jsonrpc() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = token_paths(root.path())?;
+    let initialize = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersion": "2024-11-05"},
+    });
+    let tools_list = json!({"jsonrpc": "2.0", "id": "list", "method": "tools/list"});
+    let input = format!("{initialize}\nnot json\n{tools_list}");
+
+    // Act
+    let (code, out, err) = run_front_end(&input, &paths)?;
+    let lines = parse_lines(&out)?;
+
+    // Assert
+    assert_eq!(code, 0);
+    assert_eq!(lines.len(), 3);
+    assert_eq!(out.matches('\n').count(), 3);
+    assert!(out.ends_with('\n'));
+    assert!(!out.contains("anton-cu mcp:"));
+    let first = value_at(&lines, 0);
+    assert_eq!(first["jsonrpc"], json!("2.0"));
+    assert_eq!(first["id"], json!(1));
+    assert_eq!(
+        first["result"]["protocolVersion"],
+        json!(MCP_PROTOCOL_VERSION)
+    );
+    assert_eq!(first["result"]["capabilities"], json!({"tools": {}}));
+    assert_eq!(first["result"]["serverInfo"]["name"], json!("anton-cu"));
+    assert_eq!(
+        first["result"]["serverInfo"]["version"],
+        json!(env!("CARGO_PKG_VERSION"))
+    );
+    let second = value_at(&lines, 1);
+    assert_eq!(second["id"], Value::Null);
+    assert_eq!(second["error"]["code"], json!(-32700));
+    assert_eq!(second["error"]["message"], json!("Parse error"));
+    let third = value_at(&lines, 2);
+    assert_eq!(third["id"], json!("list"));
+    assert_eq!(
+        third["result"]["tools"].as_array().map(Vec::len),
+        Some(expected_tool_count())
+    );
+    assert_eq!(err, "anton-cu mcp: parse error\n");
+    Ok(())
+}
+
+#[test]
+fn mcp02_twenty_one_tool_surface() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = token_paths(root.path())?;
+    let service = FakeService::start(root.path().join("runtime.sock"), list_apps_reply)?;
+    let input = format!(
+        "{}\n{}\n",
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+        json!({
+            "jsonrpc": "2.0",
+            "id": "call",
+            "method": "tools/call",
+            "params": {"name": "list_apps", "arguments": {"running_only": true}},
+        })
+    );
+
+    // Act
+    let (code, out, err) = run_front_end(&input, &paths)?;
+    let received = service.join()?;
+    let lines = parse_lines(&out)?;
+
+    // Assert
+    assert_eq!(code, 0);
+    assert_eq!(err, "");
+    assert_eq!(lines.len(), 2);
+    let list = value_at(&lines, 0);
+    let tools = list["result"]["tools"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_tool_catalogue(&tools)?;
+    let call = value_at(&lines, 1);
+    assert_eq!(call["jsonrpc"], json!("2.0"));
+    assert_eq!(call["id"], json!("call"));
+    assert_eq!(call["result"], expected_list_apps_value());
+    assert_eq!(call.get("error"), None);
+    assert_eq!(received.len(), 2);
+    let hello = value_at(&received, 0);
+    assert_eq!(hello["type"], json!("hello"));
+    assert_eq!(hello["protocol"], json!("ANTON-CU-UDS-1"));
+    assert_eq!(hello["versions"], json!([1]));
+    assert_eq!(hello["token"], json!(TOKEN));
+    let invoke = value_at(&received, 1);
+    assert_eq!(invoke["type"], json!("invoke"));
+    assert_eq!(invoke["method"], json!("list_apps"));
+    assert_eq!(invoke["arguments"], json!({"running_only": true}));
+    assert_eq!(invoke["session_id"], json!(FAKE_SESSION_ID));
+    assert_eq!(invoke["deadline_ms"], json!(180_000));
+    assert_eq!(invoke.get("approval_token"), None);
+    assert_eq!(
+        invoke["request_id"].as_str().map(str::is_empty),
+        Some(false)
+    );
+    assert_eq!(invoke["id"], invoke["request_id"]);
+    Ok(())
+}
+
+#[test]
+fn mcp03_tool_vs_transport_error() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a fake UDS service serving a typed tool failure and a refusal.
+    let root = tempfile::TempDir::new()?;
+    let paths = token_paths(root.path())?;
+    let service = FakeService::start(root.path().join("runtime.sock"), mixed_reply)?;
+    let input = format!(
+        "{}\n{}\n{}\n",
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "get_system_state", "arguments": {}},
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "get_system_state", "arguments": "not-an-object"},
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {"name": "unsubscribe_system_state", "arguments": {"subscription_id": "x"}},
+        })
+    );
+
+    // Act
+    let (code, out, err) = run_front_end(&input, &paths)?;
+    let received = service.join()?;
+    let lines = parse_lines(&out)?;
+
+    // Assert: the tool failure is a result carrying the ok:false object.
+    assert_eq!(code, 0);
+    assert_eq!(lines.len(), 3);
+    let tool_failure = value_at(&lines, 0);
+    assert_eq!(tool_failure["id"], json!(1));
+    assert_eq!(tool_failure.get("error"), None);
+    assert_eq!(
+        tool_failure["result"],
+        json!({
+            "ok": false,
+            "error": "get_system_state requires a valid subscription_id",
+            "error_code": "invalid_arguments",
+        })
+    );
+    // Assert: malformed arguments are a tool error and never cross UDS.
+    let malformed = value_at(&lines, 1);
+    assert_eq!(malformed["id"], json!(2));
+    assert_eq!(malformed.get("error"), None);
+    assert_eq!(
+        malformed["result"],
+        json!({
+            "ok": false,
+            "error": "bad args: arguments must be an object",
+            "error_code": "invalid_arguments",
+        })
+    );
+    // Assert: a transport refusal is a JSON-RPC error, not a tool result.
+    let transport = value_at(&lines, 2);
+    assert_eq!(transport["id"], json!(3));
+    assert_eq!(transport.get("result"), None);
+    assert_eq!(transport["error"]["code"], json!(-32000));
+    assert_eq!(
+        transport["error"]["message"],
+        json!("approval_token is invalid or missing")
+    );
+    assert_eq!(
+        transport["error"]["data"],
+        json!({"error_code": "approval_required"})
+    );
+    assert_eq!(
+        err,
+        "anton-cu mcp: error -32000: approval_token is invalid or missing\n"
+    );
+    assert_eq!(
+        invoked_methods(&received),
+        vec![
+            "get_system_state".to_owned(),
+            "unsubscribe_system_state".to_owned()
+        ]
+    );
+
+    // Arrange: no service socket exists, so a call cannot be served in-process.
+    let down_root = tempfile::TempDir::new()?;
+    let down_paths = token_paths(down_root.path())?;
+    let down_input = format!(
+        "{}\n",
+        json!({
+            "jsonrpc": "2.0",
+            "id": "down",
+            "method": "tools/call",
+            "params": {"name": "list_apps", "arguments": {}},
+        })
+    );
+
+    // Act
+    let (down_code, down_out, down_err) = run_front_end(&down_input, &down_paths)?;
+    let down_lines = parse_lines(&down_out)?;
+
+    // Assert
+    assert_eq!(down_code, 0);
+    assert_eq!(down_lines.len(), 1);
+    let down = value_at(&down_lines, 0);
+    assert_eq!(down["id"], json!("down"));
+    assert_eq!(down.get("result"), None);
+    assert_eq!(down["error"]["code"], json!(-32000));
+    assert_eq!(
+        down["error"]["message"],
+        json!("cannot connect to the runtime socket: NotFound")
+    );
+    assert_eq!(down["error"]["data"], json!({"error_code": "unavailable"}));
+    assert_eq!(
+        down_err,
+        "anton-cu mcp: error -32000: cannot connect to the runtime socket: NotFound\n"
+    );
+    Ok(())
+}
