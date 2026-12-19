@@ -309,8 +309,8 @@ ID.
   the `type:"admin"` boundary before op routing; an admin refusal carries
   `error_code:"unauthorized"`, an unknown op returns `invalid_request`, `preview.get` reads
   `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level
-  `session_id` must equal the authenticated session. The 11-op handler table remains RE5 `RT53`
-  work; `preview.get` semantics stay RT34.
+  `session_id` must equal the authenticated session. The 11-op handler table and `status.get`
+  honest fields landed in RE5 `RT53`; `preview.get` semantics stay RT34.
 - **Binding enforcement (RE2 RT23 / RE4 RT36).** `BindingContext` and `deliver_indexed_action` are
   wired into the input handlers. Only calls supplying `snapshot_id`, `index` or `screenshot_id`
   are bound; a `window_id`-only call keeps live-window validation. A refusal returns the
@@ -413,7 +413,7 @@ Capability keys, all observed and all frozen (`docs/source-inventory.md:73`): `s
 | Result | `id`, `ok`, `request_id`, `session_id`, `value`, `attachments`; `error` and `error_code` only on failure |
 | Attachment | `id`, `screenshot_id`, optional `window_id`, `mime_type`, `byte_length`, `data_base64`, `sha256` (populated on every attachment; RD-12) |
 
-Approval policy: when `requires_approval_token` is true, `list_apps` and `get_app_state` are exempt; all other tools require the token, compared in constant time. Failure is `approval_required` (`docs/source-inventory.md:86`). Whether `get_window_state` should be exempt is unresolved in the source (`docs/source-inventory.md:677`); the port requires the token until Q14 is answered.
+Approval policy: `requires_approval_token` defaults to true (a deliberate tightening over the source's false; D-25/RD-25); the token is compared in constant time against a distinct 0600 `~/Library/Application Support/AntonCU/runtime.approval` secret (source `approvalTokenPath`), never logged, echoed or fixtured. `list_apps` and `get_app_state` are exempt; all other tools, including `get_window_state`, require the token. Failure is `approval_required` (`docs/source-inventory.md:86`).
 
 ### 6.4 Admin messages
 
@@ -439,7 +439,7 @@ Approval policy: when `requires_approval_token` is true, `list_apps` and `get_ap
 | `update.check` | — | Checking result; no data sent |
 | `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written |
 
-Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table remains RE5 `RT53` work; `preview.get` semantics stay RT34.
+Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table landed in RE5 `RT53`: `status.get` reports runtime version, watchdog status and permissions from the existing platform seams, while desktop access, detected agents, recording and update return honest typed `unknown`/`idle`/`unavailable` states until RE6/RE7/RE8/RE9 land those subsystems; `preview.get` semantics stay RT34.
 
 ### 6.4A Agent MCP configuration writer (RD-15; Q12)
 
@@ -747,7 +747,7 @@ A seam does not flip until:
 | Q2 | Which casing and coding-key strategy is canonical on the wire? (`docs/source-inventory.md:661`) | `cu-core` | RD-5A freezes snake_case; build a codec golden from the committed UDS protocol artifact; keep camelCase in memory only. |
 | Q3 | Is the wire token the file contents verbatim, and when does it rotate? (`docs/source-inventory.md:660`) | `cu-service` | Adopt the 36-byte UUID file contents verbatim; rotate on reinstall or explicit user action; test mode 0600 and constant-time compare. |
 | Q4 | What is the default peer allow-list, and is an unsigned override allowed? (`docs/source-inventory.md:658-659`) | `cu-macos` security | Default to the app's Developer ID designated requirement plus explicit bundle and team allow-lists; unsigned override off in release; capture source policy facts before marking the row `fixed`. |
-| Q5 | Does `invoke` inherit the 180 s default when `deadline_ms` is absent? (`docs/source-inventory.md:657`) | `cu-core` | `invoke` requires a positive deadline; the MCP front-end and context entry supply 180 s; record as a fixed divergence. |
+| Q5 | **Resolved (D-24/RD-24).** Does `invoke` inherit the 180 s default when `deadline_ms` is absent? (`docs/source-inventory.md:657`) | `cu-core` | `invoke` requires a positive deadline; the service supplies no default; the MCP front-end supplies 180 s; the source accepted an absent deadline per `fixtures/kimicu-0.7.10/uds/invoke-deadline-default.json`; recorded as `fixed` under D-24/RD-24. |
 | Q6 | What is the desktop-access filename and schema? (`docs/source-inventory.md:700`) | `cu-service` | Adopt `desktop-access.json` with `{version, enabled, updated_at}`; exclusive lock plus atomic rename; parity row `fixed`. |
 | Q7 | What are the panel route enum and per-route heights? (`docs/source-inventory.md:698`) | `apps/AntonCU` | **Resolved.** The route enum stands — the nine frozen ids are the panel's only routes, and 03/06/07 are content-sized floating surfaces outside the stack. Per-route heights and scroll policy are measured, not chosen, and are frozen in [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md); the shell sets each route's content size from the table below and keeps one snapshot golden per route. |
 | Q8 | Where is recording consent enforced? The source enforces it only in a front-end (`docs/source-inventory.md:711`). | `cu-service` | Require `consent:true` on the admin start, refuse tool-tier peers, prompt in the MCP front-end, and test the refusal. |
@@ -756,7 +756,7 @@ A seam does not flip until:
 | Q11 | What feeds the Browser bridge route while the bridge is out of scope? (`docs/source-inventory.md:727`) | `apps/AntonCU` | Read only a bridge status file if a future bridge writes one; otherwise show `not-installed`; no socket, no HTTP, no polling (RD-10). |
 | Q12 | What does an agent-connection "connect" toggle change? (`docs/source-inventory.md:488`) | `cu-service` | **Amended by RD-15 and RD-16.** The per-agent connect switches stay copy-only; the Dashboard `Use Safari MCP` toggle is the only writer. It configures detected agents at user scope through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC, Kimi Code plain-JSON merge), classifies each entry absent/equivalent/conflict, never overwrites a user entry, and journals, backs up, reads back and rolls back every write. The same toggle performs the Safari automation write through `mcp.safari.enable`, gated on Full Disk Access and followed by the Restart-Safari dialog. It never runs `safaridriver --enable` and never wraps, spawns or proxies Apple's Safari MCP server. |
 | Q13 | What is the update commit choreography and journal schema? (`docs/source-inventory.md:701`) | `cu-service` | Freeze journal fields and the stop, apply, restart, rollback steps; the shell spawns the short-lived `update` helper; test a forced rollback on the golden host. |
-| Q14 | Should `get_window_state` be exempt from the approval token? (`docs/source-inventory.md:677`) | `cu-service` | Require the token by default; capture the source's policy flag behaviour, then record `match` or `fixed`. |
+| Q14 | **Resolved (D-25/RD-25).** Should `get_window_state` be exempt from the approval token? (`docs/source-inventory.md:677`) | `cu-service` | The target requires the token for `get_window_state`; approval is on by default against the distinct 0600 `runtime.approval` secret; recorded as `fixed` under D-25/RD-25. |
 | Q15 | What is the System and App Protection Override deep link on macOS 27.3, and does a public probe expose grant scope? | `cu-macos` | Verify the pane link on the golden host in RE7 `RT71` and record the observed URL or the Privacy and Security root fallback. Record scope visibility as a limitation if no public API exists: the public trust probe does not report Choose App versus the broad override, so no scope-probe API is invented (RD-21). |
 
 Questions Q1 to Q15 are owned by the named component. An answer that changes a wire shape or a security gate also updates `docs/ARCHITECTURE.md` in the same change.

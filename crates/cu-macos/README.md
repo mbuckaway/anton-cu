@@ -28,7 +28,9 @@ handles.
     timer) and `capture(request)` dispatch into the five modes.
   - `capture::mode` / `query` / `geometry`: the five modes in tag order, the shareable-content
     query (exclude-desktop `false`, on-screen-only `true`), and display intersection/crop error
-    mapping.
+    mapping. `mode::select_panel_proxy_window` routes the panel-proxy capture mode to the proxy
+    window by id, with `panel proxy window <id> not found` on a miss; `capture::system::plan_capture`
+    applies that routing for `WindowByIdIgnoringShadows`.
   - `capture::stream` / `pool`: stream configuration and the leased window-capture pool.
   - `capture::mask` / `encode`: auth-dialog masking (both bundle ids) before crop and encode, and
     JPEG encoding through ImageIO with the `standard`/`high` caps and no upscale.
