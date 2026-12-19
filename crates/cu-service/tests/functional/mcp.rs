@@ -24,6 +24,9 @@ use cu_core::tools::{list_apps, system_state};
 use cu_core::uds::conn::Connection;
 use cu_core::uds::token::Token;
 use cu_service::mcp::client::UdsClient;
+use cu_service::mcp::observe::{
+    DEFAULT_MAX_ENTRIES, Decoration, ObservationStateTracker, ResetOutcome, Surface,
+};
 use cu_service::mcp::server::{MCP_PROTOCOL_VERSION, run};
 use serde_json::{Value, json};
 
@@ -527,5 +530,82 @@ fn mcp03_tool_vs_transport_error() -> Result<(), Box<dyn std::error::Error>> {
         down_err,
         "anton-cu mcp: error -32000: cannot connect to the runtime socket: NotFound\n"
     );
+    Ok(())
+}
+
+fn observation_state_fixture() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/mcp/observation-state-bound.json"
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn decorate_range(tracker: &ObservationStateTracker, start: usize, end: usize) -> Vec<Decoration> {
+    let mut decorations = Vec::new();
+    let mut index = start;
+    while index < end {
+        let surface = Surface::new(format!("surface-{index}"));
+        decorations.push(tracker.decorate(surface, json!({"surface": index})));
+        index += 1;
+    }
+    decorations
+}
+
+fn repeated_surfaces(tracker: &ObservationStateTracker, observations: usize, surfaces: usize) {
+    let mut index = 0;
+    while index < observations {
+        let surface = Surface::new(format!("surface-{}", index % surfaces));
+        let _decoration = tracker.decorate(surface, json!({"observation": index}));
+        index += 1;
+    }
+}
+
+#[test]
+fn mcp04_observation_state_bound() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let fixture = observation_state_fixture()?;
+    let fixture_bound = fixture["observed"]["default_maxEntries"]
+        .as_u64()
+        .ok_or_else(|| io::Error::other("observed.default_maxEntries"))?;
+    let bound = usize::try_from(fixture_bound)?;
+    let tracker = ObservationStateTracker::new(FAKE_SESSION_ID);
+
+    // Act
+    let at_bound = decorate_range(&tracker, 0, bound);
+    let len_at_bound = tracker.len();
+    let over = tracker.decorate(Surface::new("surface-over"), json!({"over": true}));
+    let len_after_eviction = tracker.len();
+    let under_tracker = ObservationStateTracker::new(FAKE_SESSION_ID);
+    let under = decorate_range(&under_tracker, 0, bound - 1);
+    let probe = ObservationStateTracker::new(FAKE_SESSION_ID);
+    repeated_surfaces(&probe, bound * 32, bound * 4);
+    let probe_len = probe.len();
+    let probe_revisions = probe.next_revision();
+    let mismatch = tracker.reset("other-session");
+    let after_mismatch = tracker.len();
+    let cleared = tracker.reset(FAKE_SESSION_ID);
+
+    // Assert
+    assert_eq!(fixture_bound, 128);
+    assert_eq!(DEFAULT_MAX_ENTRIES, bound);
+    assert_eq!(tracker.max_entries(), bound);
+    assert_eq!(tracker.session_id(), FAKE_SESSION_ID);
+    assert_eq!(len_at_bound, bound);
+    assert_eq!(at_bound.last().and_then(|item| item.evicted.as_ref()), None);
+    assert_eq!(
+        over.evicted.as_ref().map(|item| item.surface.as_str()),
+        Some("surface-0")
+    );
+    assert_eq!(len_after_eviction, bound);
+    assert_eq!(under_tracker.len(), bound - 1);
+    assert_eq!(under.last().and_then(|item| item.evicted.as_ref()), None);
+    assert_eq!(probe_len, bound);
+    assert_eq!(probe_revisions, u64::try_from(bound * 32)?);
+    assert_eq!(mismatch, ResetOutcome::SessionMismatch);
+    assert_eq!(after_mismatch, bound);
+    assert_eq!(cleared, ResetOutcome::Cleared { entries: bound });
+    assert_eq!(tracker.len(), 0);
     Ok(())
 }

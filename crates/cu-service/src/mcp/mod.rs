@@ -6,6 +6,7 @@
 //! the service (`RD-4`). It never links the tool engine in-process.
 
 pub mod client;
+pub mod observe;
 pub mod result;
 pub mod server;
 pub mod tools;
