@@ -27,6 +27,7 @@ use cu_service::mcp::client::UdsClient;
 use cu_service::mcp::observe::{
     DEFAULT_MAX_ENTRIES, Decoration, ObservationStateTracker, ResetOutcome, Surface,
 };
+use cu_service::mcp::recording::{self, ELICITATION_CREATE, recording_tool_names};
 use cu_service::mcp::server::{MCP_PROTOCOL_VERSION, run};
 use serde_json::{Value, json};
 
@@ -607,5 +608,295 @@ fn mcp04_observation_state_bound() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(after_mismatch, bound);
     assert_eq!(cleared, ResetOutcome::Cleared { entries: bound });
     assert_eq!(tracker.len(), 0);
+    Ok(())
+}
+
+fn run_recording_front_end(
+    input: &str,
+    paths: &InstallPaths,
+) -> Result<(u8, String, String), Box<dyn std::error::Error>> {
+    let mut client = UdsClient::connect(paths)?;
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = recording::run(
+        io::Cursor::new(input.as_bytes()),
+        &mut out,
+        &mut err,
+        &mut client,
+    );
+    Ok((code, String::from_utf8(out)?, String::from_utf8(err)?))
+}
+
+fn join_lines(lines: &[Value]) -> String {
+    let mut text = String::new();
+    for line in lines {
+        text.push_str(&line.to_string());
+        text.push('\n');
+    }
+    text
+}
+
+fn recording_value(method: &str) -> Value {
+    match method {
+        "event_stream_start" => {
+            json!({"ok": true, "method": "event_stream_start", "recording": true})
+        }
+        "event_stream_start_task" => {
+            json!({"ok": true, "method": "event_stream_start_task", "recording": true})
+        }
+        "event_stream_status" => {
+            json!({"ok": true, "method": "event_stream_status", "recording": false})
+        }
+        "event_stream_stop" => {
+            json!({"ok": true, "method": "event_stream_stop", "recording": false})
+        }
+        _ => json!({"ok": false, "error": "unexpected recording method"}),
+    }
+}
+
+fn recording_reply(request: &Value) -> Value {
+    let method = request["method"].as_str().unwrap_or("");
+    tool_envelope(request, recording_value(method))
+}
+
+fn recording_start_request(id: &str, name: &str, arguments: Value) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": arguments},
+    })
+}
+
+fn recording_consent_reply(id: &str, action: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": {"action": action},
+    })
+}
+
+fn expected_elicitation_request(id: &str, tool: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "elicitation/create",
+        "params": {
+            "message": format!("Allow {tool} to record the session?"),
+            "requestedSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["accept", "decline", "cancel"],
+                    },
+                },
+                "required": ["action"],
+            },
+        },
+    })
+}
+
+fn expected_consent_denied() -> Value {
+    json!({
+        "ok": false,
+        "error": "recording consent denied",
+        "error_code": "consent_denied",
+    })
+}
+
+fn assert_no_connection(listener: &UnixListener) {
+    let outcome = listener.accept();
+    assert!(
+        matches!(outcome, Err(ref error) if error.kind() == io::ErrorKind::WouldBlock),
+        "the recording front-end opened a UDS connection without consent"
+    );
+}
+
+#[test]
+fn mcp05_recording_tools_and_consent() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the four frozen recording tool names and the consent method.
+    let frozen_names = [
+        "event_stream_start",
+        "event_stream_status",
+        "event_stream_stop",
+        "event_stream_start_task",
+    ];
+
+    // Act: initialize and tools/list over a client that opens no socket.
+    let list_root = tempfile::TempDir::new()?;
+    let list_paths = token_paths(list_root.path())?;
+    let list_input = join_lines(&[
+        json!({"jsonrpc": "2.0", "id": "init", "method": "initialize", "params": {}}),
+        json!({"jsonrpc": "2.0", "id": "list", "method": "tools/list"}),
+    ]);
+    let (list_code, list_out, list_err) = run_recording_front_end(&list_input, &list_paths)?;
+    let list_lines = parse_lines(&list_out)?;
+
+    // Assert: the front-end exposes the four frozen names and elicitation/create.
+    assert_eq!(recording_tool_names(), frozen_names.as_slice());
+    assert_eq!(ELICITATION_CREATE, "elicitation/create");
+    assert_eq!(list_code, 0);
+    assert_eq!(list_err, "");
+    assert_eq!(list_lines.len(), 2);
+    let init = value_at(&list_lines, 0);
+    assert_eq!(init["id"], json!("init"));
+    assert_eq!(init["result"]["capabilities"]["elicitation"], json!({}));
+    let list = value_at(&list_lines, 1);
+    assert_eq!(list["id"], json!("list"));
+    let listed = list["result"]["tools"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(
+        listed,
+        vec![
+            json!({"name": "event_stream_start", "inputSchema": {"type": "object"}}),
+            json!({"name": "event_stream_status", "inputSchema": {"type": "object"}}),
+            json!({"name": "event_stream_stop", "inputSchema": {"type": "object"}}),
+            json!({"name": "event_stream_start_task", "inputSchema": {"type": "object"}}),
+        ]
+    );
+
+    // Arrange: a fake UDS service that records every invoke it receives.
+    let accept_root = tempfile::TempDir::new()?;
+    let accept_paths = token_paths(accept_root.path())?;
+    let service = FakeService::start(accept_root.path().join("runtime.sock"), recording_reply)?;
+    let accept_input = join_lines(&[
+        recording_start_request("start", "event_stream_start", json!({"name": "demo"})),
+        recording_consent_reply("consent-1", "accept"),
+        recording_start_request(
+            "task",
+            "event_stream_start_task",
+            json!({"name": "demo-task"}),
+        ),
+        recording_consent_reply("consent-2", "accept"),
+        recording_start_request("status", "event_stream_status", json!({})),
+        recording_start_request("stop", "event_stream_stop", json!({})),
+    ]);
+
+    // Act: two consented starts, then status and stop without consent.
+    let (accept_code, accept_out, accept_err) =
+        run_recording_front_end(&accept_input, &accept_paths)?;
+    let received = service.join()?;
+    let accept_lines = parse_lines(&accept_out)?;
+
+    // Assert: each start asks consent before its response; status and stop do not.
+    assert_eq!(accept_code, 0);
+    assert_eq!(accept_err, "");
+    assert_eq!(
+        accept_lines,
+        vec![
+            expected_elicitation_request("consent-1", "event_stream_start"),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "start",
+                "result": recording_value("event_stream_start"),
+            }),
+            expected_elicitation_request("consent-2", "event_stream_start_task"),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "task",
+                "result": recording_value("event_stream_start_task"),
+            }),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "status",
+                "result": recording_value("event_stream_status"),
+            }),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "stop",
+                "result": recording_value("event_stream_stop"),
+            }),
+        ]
+    );
+    assert_eq!(
+        invoked_methods(&received),
+        vec![
+            "event_stream_start".to_owned(),
+            "event_stream_start_task".to_owned(),
+            "event_stream_status".to_owned(),
+            "event_stream_stop".to_owned(),
+        ]
+    );
+    let first_invoke = value_at(&received, 1);
+    assert_eq!(first_invoke["type"], json!("invoke"));
+    assert_eq!(first_invoke["method"], json!("event_stream_start"));
+    assert_eq!(first_invoke["arguments"], json!({"name": "demo"}));
+    assert_eq!(first_invoke["session_id"], json!(FAKE_SESSION_ID));
+    assert_eq!(first_invoke["deadline_ms"], json!(180_000));
+    let task_invoke = value_at(&received, 2);
+    assert_eq!(task_invoke["type"], json!("invoke"));
+    assert_eq!(task_invoke["method"], json!("event_stream_start_task"));
+    assert_eq!(task_invoke["arguments"], json!({"name": "demo-task"}));
+
+    // Arrange: a nonblocking listener proves denial opens no UDS connection.
+    let deny_root = tempfile::TempDir::new()?;
+    let deny_paths = token_paths(deny_root.path())?;
+    let listener = UnixListener::bind(deny_paths.runtime_socket())?;
+    listener.set_nonblocking(true)?;
+    let decline_start_input = join_lines(&[
+        recording_start_request("start", "event_stream_start", json!({})),
+        recording_consent_reply("consent-1", "decline"),
+    ]);
+    let decline_task_input = join_lines(&[
+        recording_start_request("task", "event_stream_start_task", json!({})),
+        recording_consent_reply("consent-1", "decline"),
+    ]);
+    let unanswered_input = join_lines(&[recording_start_request(
+        "start",
+        "event_stream_start",
+        json!({}),
+    )]);
+
+    // Act: decline each start and close stdin before the consent answer.
+    let (decline_code, decline_out, decline_err) =
+        run_recording_front_end(&decline_start_input, &deny_paths)?;
+    let (task_code, task_out, task_err) =
+        run_recording_front_end(&decline_task_input, &deny_paths)?;
+    let (eof_code, eof_out, eof_err) = run_recording_front_end(&unanswered_input, &deny_paths)?;
+
+    // Assert: every denied start asks consent and forwards nothing.
+    assert_eq!(decline_code, 0);
+    assert_eq!(task_code, 0);
+    assert_eq!(eof_code, 0);
+    assert_eq!(decline_err, "");
+    assert_eq!(task_err, "");
+    assert_eq!(eof_err, "");
+    assert_eq!(
+        parse_lines(&decline_out)?,
+        vec![
+            expected_elicitation_request("consent-1", "event_stream_start"),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "start",
+                "result": expected_consent_denied(),
+            }),
+        ]
+    );
+    assert_eq!(
+        parse_lines(&task_out)?,
+        vec![
+            expected_elicitation_request("consent-1", "event_stream_start_task"),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "task",
+                "result": expected_consent_denied(),
+            }),
+        ]
+    );
+    assert_eq!(
+        parse_lines(&eof_out)?,
+        vec![
+            expected_elicitation_request("consent-1", "event_stream_start"),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "start",
+                "result": expected_consent_denied(),
+            }),
+        ]
+    );
+    assert_no_connection(&listener);
     Ok(())
 }

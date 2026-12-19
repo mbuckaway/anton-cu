@@ -12,8 +12,10 @@
 //! The front-end supplies the 180 s default only when the agent omits a
 //! deadline; an explicit zero is forwarded for the service's `invalid_request`.
 
+use std::collections::BTreeSet;
 use std::io;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Component, Path, PathBuf};
 use std::thread;
 
 use cu_core::paths::InstallPaths;
@@ -264,5 +266,343 @@ fn mcp07_mcp_over_uds() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(zero_invoke["type"], json!("invoke"));
     assert_eq!(zero_invoke["session_id"], json!("session-2"));
     assert_eq!(zero_invoke["deadline_ms"], json!(0));
+    Ok(())
+}
+
+const TELEMETRY_FORBIDDEN_TOKENS: &[&str] = &[
+    "cu_tool_call",
+    "cu_service_start",
+    "cu_service_alive",
+    "X-MCS-AppKey",
+    "gator.volces.com",
+    "user_unique_id",
+    "device_id",
+    "mod telemetry",
+];
+
+const TELEMETRY_FORBIDDEN_DEPENDENCIES: &[&str] = &[
+    "telemetry",
+    "analytics",
+    "sentry",
+    "posthog",
+    "mixpanel",
+    "amplitude",
+    "segment",
+    "datadog",
+    "reqwest",
+    "ureq",
+    "hyper",
+    "curl",
+];
+
+const TELEMETRY_SESSION_ID: &str = "22222222-2222-4222-8222-222222222222";
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
+}
+
+fn collect_rust_sources(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            if entry.file_name() != "tests" {
+                collect_rust_sources(&path, out)?;
+            }
+        } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs")
+            && path.file_name().and_then(|name| name.to_str()) != Some("tests.rs")
+        {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn production_sources() -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
+    let crates = repo_root().join("crates");
+    let mut sources = Vec::new();
+    for entry in std::fs::read_dir(crates)? {
+        let src = entry?.path().join("src");
+        if src.is_dir() {
+            collect_rust_sources(&src, &mut sources)?;
+        }
+    }
+    sources.sort();
+    Ok(sources)
+}
+
+fn manifest_paths() -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
+    let root = repo_root();
+    let mut manifests = vec![root.join("Cargo.toml"), root.join("Cargo.lock")];
+    for entry in std::fs::read_dir(root.join("crates"))? {
+        let manifest = entry?.path().join("Cargo.toml");
+        if manifest.is_file() {
+            manifests.push(manifest);
+        }
+    }
+    manifests.sort();
+    Ok(manifests)
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
+}
+
+fn assert_telemetry_sources_absent() -> Result<(), Box<dyn std::error::Error>> {
+    let sources = production_sources()?;
+    assert!(!sources.is_empty(), "production sources were discovered");
+    for path in &sources {
+        let text = std::fs::read_to_string(path)?;
+        for token in TELEMETRY_FORBIDDEN_TOKENS {
+            assert!(
+                !text.contains(token),
+                "{} contains forbidden telemetry token {token}",
+                path.display()
+            );
+        }
+        for component in path.components() {
+            if let Component::Normal(part) = component {
+                let part = part.to_string_lossy();
+                assert!(
+                    !part.eq_ignore_ascii_case("telemetry"),
+                    "{} has a forbidden telemetry path component",
+                    path.display()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn assert_telemetry_manifests_absent() -> Result<(), Box<dyn std::error::Error>> {
+    for path in manifest_paths()? {
+        let text = std::fs::read_to_string(&path)?.to_ascii_lowercase();
+        for token in TELEMETRY_FORBIDDEN_DEPENDENCIES {
+            assert!(
+                !text.contains(token),
+                "{} mentions forbidden dependency {token}",
+                path.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+fn assert_telemetry_binary_absent() -> Result<(), Box<dyn std::error::Error>> {
+    let binary = std::fs::read(env!("CARGO_BIN_EXE_anton-cu"))?;
+    for token in TELEMETRY_FORBIDDEN_TOKENS {
+        assert!(
+            !contains_bytes(&binary, token.as_bytes()),
+            "the built binary contains forbidden telemetry token {token}"
+        );
+    }
+    Ok(())
+}
+
+fn serve_telemetry_request(request: &Value) -> Result<Value, String> {
+    let id = request.get("id").cloned().unwrap_or(Value::Null);
+    match request.get("type").and_then(Value::as_str) {
+        Some("hello") => {
+            if !hello_ok(request) {
+                return Err(format!("invalid hello: {request}"));
+            }
+            Ok(json!({
+                "id": id,
+                "ok": true,
+                "protocol": "ANTON-CU-UDS-1",
+                "version": 1,
+                "session_id": TELEMETRY_SESSION_ID,
+            }))
+        }
+        Some("invoke") => Ok(json!({
+            "id": id,
+            "ok": true,
+            "request_id": request.get("request_id").cloned().unwrap_or(Value::Null),
+            "session_id": TELEMETRY_SESSION_ID,
+            "value": {"ok": true, "apps": []},
+            "attachments": [],
+        })),
+        _ => Err(format!("unexpected request: {request}")),
+    }
+}
+
+fn serve_telemetry_probe(listener: UnixListener) -> Result<Vec<Value>, String> {
+    let (stream, _) = listener
+        .accept()
+        .map_err(|error| format!("accept: {error}"))?;
+    let mut connection = Connection::new(stream);
+    let mut records = Vec::new();
+    while let Ok(body) = connection.read_frame() {
+        let request: Value =
+            serde_json::from_slice(&body).map_err(|error| format!("request JSON: {error}"))?;
+        records.push(request.clone());
+        let response = serve_telemetry_request(&request)?;
+        let bytes =
+            serde_json::to_vec(&response).map_err(|error| format!("response JSON: {error}"))?;
+        connection
+            .send(&bytes)
+            .map_err(|error| format!("send: {error}"))?;
+    }
+    Ok(records)
+}
+
+fn assert_protocol_lines_only(
+    out_text: &str,
+    lines: &[Value],
+) -> Result<(), Box<dyn std::error::Error>> {
+    assert!(out_text.ends_with('\n'));
+    assert_eq!(out_text.matches('\n').count(), lines.len());
+    assert!(!out_text.contains("anton-cu mcp:"));
+    for line in lines {
+        let object = line
+            .as_object()
+            .ok_or_else(|| io::Error::other("stdout line is not a JSON object"))?;
+        assert_eq!(object.get("jsonrpc"), Some(&json!("2.0")));
+        assert!(object.contains_key("id"));
+        assert!(object.contains_key("result") || object.contains_key("error"));
+        for key in object.keys() {
+            assert!(
+                matches!(key.as_str(), "jsonrpc" | "id" | "result" | "error"),
+                "stdout carried non-protocol key {key}"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn assert_no_telemetry_text(out_text: &str, err_text: &str) {
+    let combined = format!("{out_text}{err_text}").to_ascii_lowercase();
+    for token in TELEMETRY_FORBIDDEN_TOKENS {
+        assert!(
+            !combined.contains(&token.to_ascii_lowercase()),
+            "stdout or stderr contained telemetry token {token}"
+        );
+    }
+    for field in [
+        "local_time_ms",
+        "duration_ms",
+        "error_code",
+        "x-mcs-appkey",
+        "appkey",
+    ] {
+        assert!(
+            !combined.contains(field),
+            "stdout or stderr contained telemetry field {field}"
+        );
+    }
+    assert!(!combined.contains(&TOKEN.to_ascii_lowercase()));
+}
+
+fn assert_protocol_frame_keys(records: &[Value]) -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(records.len(), 2);
+    let hello = records.first().cloned().unwrap_or(Value::Null);
+    assert_eq!(hello["type"], json!("hello"));
+    let hello_keys: BTreeSet<&str> = hello
+        .as_object()
+        .ok_or_else(|| io::Error::other("hello frame is not an object"))?
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        hello_keys,
+        BTreeSet::from(["type", "id", "protocol", "versions", "token", "client_name",])
+    );
+    let invoke = records.get(1).cloned().unwrap_or(Value::Null);
+    assert_eq!(invoke["type"], json!("invoke"));
+    let invoke_keys: BTreeSet<&str> = invoke
+        .as_object()
+        .ok_or_else(|| io::Error::other("invoke frame is not an object"))?
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        invoke_keys,
+        BTreeSet::from([
+            "type",
+            "id",
+            "request_id",
+            "session_id",
+            "method",
+            "arguments",
+            "deadline_ms",
+        ])
+    );
+    for key in hello_keys.iter().chain(invoke_keys.iter()) {
+        let lowered = key.to_ascii_lowercase();
+        for forbidden in [
+            "header",
+            "events",
+            "transport",
+            "success",
+            "duration_ms",
+            "appkey",
+            "aid",
+        ] {
+            assert_ne!(lowered, forbidden, "wire frame carried telemetry key {key}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn mcp06_no_tool_call_telemetry() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: first-party production sources, manifests and the built binary.
+    // Act and assert: no telemetry dependency, module, event name or identifying header.
+    assert_telemetry_sources_absent()?;
+    assert_telemetry_manifests_absent()?;
+    assert_telemetry_binary_absent()?;
+
+    // Arrange: one live MCP session crossing a real UDS socket to a fake service.
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    paths.write_token(&Token::parse(TOKEN.as_bytes())?)?;
+    let listener = UnixListener::bind(paths.runtime_socket())?;
+    let server = thread::spawn(move || serve_telemetry_probe(listener));
+    let input = format!(
+        "{}\n{}\n{}\n",
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {},
+        }),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        json!({
+            "jsonrpc": "2.0",
+            "id": "call",
+            "method": "tools/call",
+            "params": {"name": "list_apps", "arguments": {}},
+        }),
+    );
+
+    // Act: run the stdio loop to completion over the real socket.
+    let mut client = UdsClient::connect(&paths)?;
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = run(
+        io::Cursor::new(input.as_bytes()),
+        &mut out,
+        &mut err,
+        &mut client,
+    );
+    drop(client);
+    let records = server
+        .join()
+        .map_err(|_| io::Error::other("server thread panicked"))?
+        .map_err(io::Error::other)?;
+    let out_text = String::from_utf8(out)?;
+    let err_text = String::from_utf8(err)?;
+    let lines = parse_lines(&out_text)?;
+
+    // Assert: stdout carries protocol lines only and no telemetry event or header.
+    assert_eq!(code, 0);
+    assert_eq!(err_text, "");
+    assert_eq!(lines.len(), 3);
+    assert_protocol_lines_only(&out_text, &lines)?;
+    assert_no_telemetry_text(&out_text, &err_text);
+    assert_protocol_frame_keys(&records)?;
     Ok(())
 }

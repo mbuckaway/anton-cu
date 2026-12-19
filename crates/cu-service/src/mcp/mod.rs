@@ -7,6 +7,7 @@
 
 pub mod client;
 pub mod observe;
+pub mod recording;
 pub mod result;
 pub mod server;
 pub mod tools;
