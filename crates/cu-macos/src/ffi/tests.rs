@@ -992,8 +992,9 @@ fn test_ffi_encode_jpeg_rgba_rejects_mismatched_pixels() {
 use crate::input::post::{EventSpec, PostError};
 
 use super::{
-    CgEvent, DynamicLibrary, SpecPorter, TapContext, TapSync, any_mouse_button_down_with,
-    click_counters_with, create_event, create_session_tap, cursor_point_with, deliver_spec_with,
+    AxSheetsState, CgEvent, DynamicLibrary, SpecPorter, TapContext, TapSync,
+    any_mouse_button_down_with, button_mask, classify_sheets, click_counters_with, create_event,
+    create_session_tap, cursor_point_with, cursor_witness_with, deliver_spec_with,
     handle_tap_event, install_tap_with, session_tap_callback, symbol_cstring, window_owner,
 };
 
@@ -2471,4 +2472,88 @@ fn test_ffi_host_window_id_with_missing_parent_returns_none() {
 
     // Assert
     assert_eq!(result, None);
+}
+
+#[test]
+fn test_ffi_button_mask_keeps_the_low_32_bits() {
+    // Act
+    let high = button_mask(0x1_0000_0001);
+    let zero = button_mask(0);
+
+    // Assert
+    assert_eq!(high, 1);
+    assert_eq!(zero, 0);
+}
+
+#[test]
+fn test_ffi_cursor_witness_with_creation_failure_skips_buttons() {
+    // Arrange
+    let called = std::cell::Cell::new(false);
+
+    // Act
+    let result = cursor_witness_with(
+        || None,
+        || {
+            called.set(true);
+            1
+        },
+    );
+
+    // Assert
+    assert_eq!(result, None);
+    assert!(!called.get());
+}
+
+#[test]
+fn test_ffi_cursor_witness_with_reads_event_location_and_buttons() {
+    // Arrange
+    let spec = EventSpec::Click {
+        x: 12.0,
+        y: 34.0,
+        button: cu_core::tools::click::Button::Left,
+        click_state: 1,
+        mouse_down: true,
+    };
+
+    // Act
+    let result = cursor_witness_with(|| create_event(&spec), || 2);
+
+    // Assert
+    assert!(matches!(result, Some((x, y, 2)) if x.is_finite() && y.is_finite()));
+}
+
+#[test]
+fn test_ffi_classify_sheets_no_value_is_empty() {
+    // Act
+    let state = classify_sheets(-25205, None);
+
+    // Assert
+    assert_eq!(state, AxSheetsState::Empty);
+}
+
+#[test]
+fn test_ffi_classify_sheets_empty_array_is_empty() {
+    // Act
+    let state = classify_sheets(0, Some(0));
+
+    // Assert
+    assert_eq!(state, AxSheetsState::Empty);
+}
+
+#[test]
+fn test_ffi_classify_sheets_present_sheets_are_invalid() {
+    // Act
+    let state = classify_sheets(0, Some(2));
+
+    // Assert
+    assert_eq!(state, AxSheetsState::PresentOrInvalid);
+}
+
+#[test]
+fn test_ffi_classify_sheets_other_error_carries_the_code() {
+    // Act
+    let state = classify_sheets(-25204, None);
+
+    // Assert
+    assert_eq!(state, AxSheetsState::Error(-25204));
 }

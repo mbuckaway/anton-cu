@@ -864,6 +864,42 @@ pub(crate) fn copy_children(element: &AxElement) -> Result<Vec<AxElement>, FfiEr
     })
 }
 
+/// The `kAXErrorNoValue` error code for an absent AX attribute.
+const AX_ERROR_NO_VALUE: i32 = -25205;
+
+/// The decoded state of one `AXSheets` attribute read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AxSheetsState {
+    /// The attribute is absent or holds an empty element array.
+    Empty,
+    /// The attribute holds elements or a non-array value.
+    PresentOrInvalid,
+    /// The attribute read failed with another AX error code.
+    Error(i32),
+}
+
+/// Classify one `AXSheets` read from its status and element count.
+#[must_use]
+pub(crate) fn classify_sheets(status: i32, count: Option<usize>) -> AxSheetsState {
+    if status == AX_ERROR_NO_VALUE {
+        return AxSheetsState::Empty;
+    }
+    if status != AX_SUCCESS {
+        return AxSheetsState::Error(status);
+    }
+    match count {
+        None | Some(0) => AxSheetsState::Empty,
+        Some(_) => AxSheetsState::PresentOrInvalid,
+    }
+}
+
+/// Read the `AXSheets` attribute of `element` and classify its state.
+#[must_use]
+pub(crate) fn sheets_state(element: &AxElement) -> AxSheetsState {
+    let (status, elements) = copy_attribute_elements_status(element, "AXSheets");
+    classify_sheets(status, elements.as_ref().map(Vec::len))
+}
+
 fn element_window_id_raw(element: &AxElement) -> (i32, u32) {
     let mut window_id = 0_u32;
     // SAFETY: `element` owns a valid AXUIElement and `window_id` is a writable u32 out pointer for _AXUIElementGetWindow.
@@ -1608,6 +1644,17 @@ pub(crate) fn parent_element(element: &AxElement) -> Option<AxElement> {
 #[must_use]
 pub(crate) fn running_application_exists(pid: i32) -> bool {
     pid > 0 && NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some()
+}
+
+/// Read the launch-date bits of one running application.
+///
+/// The bits are the IEEE-754 `f64` seconds-since-1970 value produced by
+/// `NSRunningApplication.launchDate`.
+#[must_use]
+pub(crate) fn running_application_launch_date_bits(pid: i32) -> Option<u64> {
+    let application = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+    let seconds = application.launchDate()?.timeIntervalSince1970();
+    Some(seconds.to_bits())
 }
 
 /// Copy the application's focused UI element and its AX status code.
@@ -3545,6 +3592,49 @@ pub(crate) fn cursor_point() -> Option<(f64, f64)> {
         let raw = unsafe { CGEventCreate(ptr::null()) };
         CgEvent::from_raw(raw)
     })
+}
+
+/// Truncate an NSEvent button mask to its low 32 bits.
+#[must_use]
+pub(crate) fn button_mask(raw: u64) -> u32 {
+    u32::try_from(raw & u64::from(u32::MAX)).unwrap_or(u32::MAX)
+}
+
+/// Read the `NSEvent.pressedMouseButtons` mask.
+#[must_use]
+pub(crate) fn pressed_mouse_buttons() -> u32 {
+    let Some(class) = AnyClass::get(c"NSEvent") else {
+        return 0;
+    };
+    // SAFETY: NSEvent is a live AppKit class and +pressedMouseButtons returns a plain NSUInteger bitmask without borrowing pointers.
+    let raw: usize = unsafe { msg_send![class, pressedMouseButtons] };
+    button_mask(u64::try_from(raw).unwrap_or(u64::MAX))
+}
+
+/// Build one cursor witness from an injected event creator and button reader.
+pub(crate) fn cursor_witness_with<C, B>(create: C, buttons: B) -> Option<(f64, f64, u32)>
+where
+    C: FnOnce() -> Option<CgEvent>,
+    B: FnOnce() -> u32,
+{
+    let (x, y) = cursor_point_with(create)?;
+    Some((x, y, buttons()))
+}
+
+/// Read the cursor witness `(x, y, pressedMouseButtons)`.
+///
+/// `None` means `CGEventCreate(NULL)` returned no event, which marks the
+/// witness invalid for the cursor-intrusion guard.
+#[must_use]
+pub(crate) fn cursor_witness() -> Option<(f64, f64, u32)> {
+    cursor_witness_with(
+        || {
+            // SAFETY: CGEventCreate accepts a null source and returns a +1 CoreGraphics event or null.
+            let raw = unsafe { CGEventCreate(ptr::null()) };
+            CgEvent::from_raw(raw)
+        },
+        pressed_mouse_buttons,
+    )
 }
 
 /// Return true when any of the three physical mouse buttons is held.
