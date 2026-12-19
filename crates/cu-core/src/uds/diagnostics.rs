@@ -9,6 +9,8 @@
 
 use serde_json::{Map, Value};
 
+use super::json::WireKeys;
+
 /// The reason that a logical close records for each interrupted request.
 pub const REASON_DISCONNECTED: &str = super::pending::DISCONNECTED_REASON;
 
@@ -69,21 +71,33 @@ pub fn record_with(
     diagnostics: &Diagnostics,
 ) -> String {
     let mut object = Map::new();
-    object.insert("stage".to_owned(), Value::String(diagnostics.stage.clone()));
-    object.insert("queue_ms".to_owned(), Value::from(diagnostics.queue_ms));
     object.insert(
-        "permission_ms".to_owned(),
+        WireKeys::STAGE.to_owned(),
+        Value::String(diagnostics.stage.clone()),
+    );
+    object.insert(
+        WireKeys::QUEUE_MS.to_owned(),
+        Value::from(diagnostics.queue_ms),
+    );
+    object.insert(
+        WireKeys::PERMISSION_MS.to_owned(),
         Value::from(diagnostics.permission_ms),
     );
-    object.insert("ax_ms".to_owned(), Value::from(diagnostics.ax_ms));
-    object.insert("capture_ms".to_owned(), Value::from(diagnostics.capture_ms));
+    object.insert(WireKeys::AX_MS.to_owned(), Value::from(diagnostics.ax_ms));
     object.insert(
-        "request_id".to_owned(),
+        WireKeys::CAPTURE_MS.to_owned(),
+        Value::from(diagnostics.capture_ms),
+    );
+    object.insert(
+        WireKeys::REQUEST_ID.to_owned(),
         Value::String(request_id.to_owned()),
     );
-    object.insert("method".to_owned(), Value::String(method.to_owned()));
     object.insert(
-        "error_code".to_owned(),
+        WireKeys::METHOD.to_owned(),
+        Value::String(method.to_owned()),
+    );
+    object.insert(
+        WireKeys::ERROR_CODE.to_owned(),
         Value::String(error_code.to_owned()),
     );
     let mut line = serde_json::to_string(&Value::Object(object)).unwrap_or_default();

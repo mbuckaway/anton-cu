@@ -13,6 +13,7 @@ use super::dispatch::{
     ERROR_ARGUMENTS, ERROR_DEADLINE, ERROR_DUPLICATE, ERROR_METHOD, ERROR_REQUEST_ID,
     ERROR_SESSION, ProtocolError,
 };
+use super::json::WireKeys;
 use super::pending::Pending;
 use crate::tools::registry::{self, UNKNOWN_TOOL_SENTINEL};
 
@@ -177,7 +178,7 @@ pub fn is_supported_method(method: &str) -> bool {
 /// Return `invalid_request` with `request_id must be a non-empty string`.
 pub fn read_request_id(object: &Map<String, Value>) -> Result<String, ProtocolError> {
     object
-        .get("request_id")
+        .get(WireKeys::REQUEST_ID)
         .and_then(Value::as_str)
         .filter(|request_id| !request_id.is_empty())
         .map(str::to_owned)
@@ -195,7 +196,7 @@ pub fn check_session_id(
     object: &Map<String, Value>,
 ) -> Result<(), ProtocolError> {
     let supplied = object
-        .get("session_id")
+        .get(WireKeys::SESSION_ID)
         .and_then(Value::as_str)
         .filter(|supplied| !supplied.is_empty())
         .ok_or_else(|| ProtocolError::invalid_request(ERROR_SESSION))?;
@@ -240,14 +241,14 @@ pub fn admit_with(
     let request_id = read_request_id(object)?;
     check_session_id(session.session_id(), object)?;
     let method = object
-        .get("method")
+        .get(WireKeys::METHOD)
         .and_then(Value::as_str)
         .filter(|method| is_supported_method(method))
         .ok_or_else(|| ProtocolError::invalid_request(ERROR_METHOD))?;
     if session.pending().is_in_flight(&request_id) {
         return Err(ProtocolError::duplicate_request(ERROR_DUPLICATE));
     }
-    let approval_token = object.get("approval_token").and_then(Value::as_str);
+    let approval_token = object.get(WireKeys::APPROVAL_TOKEN).and_then(Value::as_str);
     approval(method, approval_token)?;
     let deadline_ms = positive_deadline_ms(object)?;
     let arguments = arguments(object)?;
@@ -263,7 +264,7 @@ pub fn admit_with(
 /// Read a positive integer `deadline_ms`.
 fn positive_deadline_ms(object: &Map<String, Value>) -> Result<i64, ProtocolError> {
     object
-        .get("deadline_ms")
+        .get(WireKeys::DEADLINE_MS)
         .and_then(Value::as_i64)
         .filter(|deadline| *deadline > 0)
         .ok_or_else(|| ProtocolError::invalid_request(ERROR_DEADLINE))
@@ -271,7 +272,7 @@ fn positive_deadline_ms(object: &Map<String, Value>) -> Result<i64, ProtocolErro
 
 /// Read the `arguments` object and re-encode it with the `{}` fallback.
 fn arguments(object: &Map<String, Value>) -> Result<Map<String, Value>, ProtocolError> {
-    match object.get("arguments") {
+    match object.get(WireKeys::ARGUMENTS) {
         None => Ok(Map::new()),
         Some(Value::Object(arguments)) => Ok(reencode(arguments)),
         Some(_) => Err(ProtocolError::invalid_request(ERROR_ARGUMENTS)),

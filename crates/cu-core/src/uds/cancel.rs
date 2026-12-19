@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use super::dispatch::ProtocolError;
 use super::invoke::Session;
-use super::json::RpcId;
+use super::json::{RpcId, WireKeys};
 use crate::clock::Clock;
 
 /// The exact refusal message when the request is unknown or not in flight.
@@ -55,10 +55,10 @@ pub fn cancel(
     object: &Map<String, Value>,
     clock: &dyn Clock,
 ) -> CancelOutcome {
-    let Some(request_id) = read_field(object, "request_id") else {
+    let Some(request_id) = read_field(object, WireKeys::REQUEST_ID) else {
         return not_found();
     };
-    let Some(session_id) = read_field(object, "session_id") else {
+    let Some(session_id) = read_field(object, WireKeys::SESSION_ID) else {
         return not_found();
     };
     if session_id != session.session_id() {

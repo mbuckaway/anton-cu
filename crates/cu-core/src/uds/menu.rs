@@ -19,15 +19,16 @@ use serde_json::{Map, Value};
 
 use super::dispatch::ProtocolError;
 use super::invoke::Session;
+use super::json::WireKeys;
 
 /// The `context_menu_owner` value that mints a fresh owner token.
 pub const CREATE: &str = "create";
 
 /// The wire key of the hello menu-owner field.
-pub const CONTEXT_MENU_OWNER_KEY: &str = "context_menu_owner";
+pub const CONTEXT_MENU_OWNER_KEY: &str = WireKeys::CONTEXT_MENU_OWNER;
 
 /// The wire key of the optional handoff flag.
-pub const PRESERVE_CONTEXT_MENU_KEY: &str = "preserve_context_menu";
+pub const PRESERVE_CONTEXT_MENU_KEY: &str = WireKeys::PRESERVE_CONTEXT_MENU;
 
 /// The length of a menu-owner token in bytes.
 pub const TOKEN_LEN: usize = 72;
