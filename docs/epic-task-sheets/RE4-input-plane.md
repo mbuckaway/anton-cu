@@ -61,7 +61,7 @@ source does, and the editor-write ladder, context-menu recovery and burst contex
 | `cu-service` | `crates/cu-service/src/handlers/` | registration of the ten input handlers on the RT14 dispatcher entry |
 | Fixtures | `fixtures/kimicu-0.7.10/input/*.json`, `fixtures/kimicu-0.7.10/result/okresult-fieldset.json` | 9 epic-owned fixture files: 3 static authored (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`) + 6 runtime captured 2026-12-18 (`input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,activate-window-effect}.json`; U-31 `input/set-value-electron.json` captured against Tabby — Electron 43.7.0, Settings → Config file `AXTextArea` index 94, value `"anton-conformance"`, reply `ok:true`, `verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`), 44 total in the manifest (including the remediation `input/paste-refusals.json` consumed by `in13`); the six runtime gate tests landed 2026-12-18: `in04`/`in07`/`in14`/`in19` read `match` (production macOS seams are `Unavailable` for `in10`/`in16`, which remain residual `unverified`; fixtures and gate tests present); see §3/§11 |
 | CI | `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 | the fixed `tcc-integration` selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 grant-dependent rows, all 17 present; **no `ci.yml` edit / no job** (still not a job in `ci.yml` today — O-13) |
-| Parity | `docs/PARITY.md` §7 Input semantics + §4 `res01`/`res02`/`res06` | the 23 `in::` rows this epic owns (all 23 present) plus the 3 `res::` tests; §7 reads 23 match + 1 fixed + 0 unverified, `res01` flipped to `match`, `res02` target corrected, `res06` test landed |
+| Parity | `docs/PARITY.md` §7 Input semantics + §4 `res01`/`res02`/`res06` | the 23 `in::` rows this epic owns (all 23 present) plus the 3 `res::` tests; §7 reads 21 match + 1 fixed + 0 mismatch + 2 unverified (`in10`/`in16` residual `unverified` with fixtures and gate tests present; production macOS seams `Unavailable`), `res01` flipped to `match`, `res02` target corrected, `res06` test landed |
 
 **Requirement coverage (from `docs/PROJECTPLAN.md` §5.7).** Every active requirement this epic
 decomposes, in ascending id order; each is defined once in `docs/REQUIREMENTS.md`.
@@ -1045,7 +1045,8 @@ remain residual `unverified` (`U-31`/`U-33`: production macOS seams return `Unav
 and gate tests present; no open `BLOCKING:`; U-35's wire reply carried no `effect` key —
 `used_backend:"foreground_targeted"`, `verified:true`, `foreground_changed:false` — and the
 19-byte `content_mismatch` literal was not observed); `U-15`/`U-36`/`U-50` closed; 1900 tests
-passed, 0 skipped; coverage 92.81% lines (12943/13945) / 91.02% branches (1693/1860).
+passed, 0 skipped; coverage 92.81% lines (12943/13945) / 91.02% branches (1693/1860) (PR #21 merge
+snapshot; current 2685 tests / 91.52% lines / 92.13% branches after the PR #23 remediation).
 
 ---
 
