@@ -59,11 +59,11 @@ the service-handler entry shared with XPC and MCP.
 |---|---|---|---|
 | Envelope parse | `(local: docs/re/notes/uds-connection-handle.md:55-68,348-365)` | `handle(_ data: Data)` `0x1002cee80` | JSON object; requires `"type"` (String) and optional `"id"` (default `NSNull`); parse failure, non-object, or `{}` → close with no reply. |
 | `hello` handshake | `(local: docs/re/notes/uds-connection-handle.md:70-99)`; `artifacts/kimicu-uds-protocol.json:111-121` | `handle`; `secureEqual` `0x1002d90fc` | `type=="hello"`, not yet authenticated, `protocol=="KimiCU-UDS-1"`, `versions` contains `NSNumber(1)`, `token == self.token`; optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`. |
-| `hello` reply | `docs/KIMICU-HOW-IT-WORKS.md:123-126`; `artifacts/kimicu-uds-protocol.json:122-133` | `handle` | `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`, `observation_context`, `methods` (18), `capabilities` (14), optional `context_menu_owner`, optional `service_identity`. |
+| `hello` reply | `docs/KIMICU-HOW-IT-WORKS.md:123-126`; `artifacts/kimicu-uds-protocol.json:122-133` | `handle` | `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`, `observation_context`, `methods` (21; the 20-name release list omits `debug_tap` per RD-19/D-22), `capabilities` (14), optional `context_menu_owner`, optional `service_identity`. |
 | `context_menu_owner` | `docs/KIMICU-HOW-IT-WORKS.md:120-122,334-337`; `(local: docs/re/notes/uds-connection-handle.md:140-162)` | `RuntimeMenuOwners.register` `0x1002b569c`; `resolve` `0x1002b5840` | `"create"` mints a 72-char token (two uppercase UUIDs); an existing token is adopted only if the session `recordingTaskID` matches; failure → `invalid_menu_owner` and close. |
 | `finish_cell` | `(local: docs/re/notes/uds-connection-handle.md:164-174)` | `handle`; `menuHandoff` slot | Requires a live open menu owner and no in-flight request; optional `preserve_context_menu` Bool; replies `{id, ok: Bool}`; else `invalid_request` / `finish_cell requires a live menu owner and no in-flight requests`. |
 | `cancel` | `(local: docs/re/notes/uds-connection-handle.md:176-188)`; `(local: docs/re/notes/uds-interruption.md:137)` | `handle`; `recordInterruption` `0x1002d77fc` | `request_id` + `session_id` must match ours; unknown → `request_not_found` / `request is not in flight`; found → mark cancelled (first-wins stop stamp), `ToolRouter.cancelInputRequest` `0x1003414c4`, reply `error_code:"cancelled"`. |
-| `invoke` gate order | `(local: docs/re/notes/uds-connection-handle.md:190-237,399-409)` | `handle`; `ToolName.init?(rawValue:)` `0x10041d410` | Non-empty `request_id` → session match → method (18 names; invalid sentinel `0x12`) → duplicate guard → approval → `deadline_ms > 0` → `arguments` re-encode (`"{}"` fallback) → register pending record → timer + async dispatch. |
+| `invoke` gate order | `(local: docs/re/notes/uds-connection-handle.md:190-237,399-409)` | `handle`; `ToolName.init?(rawValue:)` `0x10041d410` | Non-empty `request_id` → session match → method (21 names; invalid sentinel `0x15`) → duplicate guard → approval → `deadline_ms > 0` → `arguments` re-encode (`"{}"` fallback) → register pending record → timer + async dispatch. |
 | Unknown / unauthenticated type | `(local: docs/re/notes/uds-connection-handle.md:232-237,348-365)` | `handle` | Pre-auth non-hello → `unauthorized` / `hello required`; owner/finished-cell connection → `invalid_request`; unknown type → `invalid_request` / `hello, matching session_id, and supported method required`. |
 
 ### Capabilities and error codes
@@ -165,10 +165,10 @@ records the stale fields for doc readers.
 
 ### Dispatch
 
-Recovered jump table: `ToolRouter.dispatch` `0x10040927c`, switch `0x10040bb80`, 18 × u16 offsets ×4
-from `0x10040bb9c`, table at `0x10056bc10` (`artifacts/tool-dispatch-table.json:2-16`;
-`docs/KIMICU-HOW-IT-WORKS.md:199-204`). `ToolName` is a 1-byte payload-free enum, `allCases` = 18 tags
-`0x00…0x11`.
+Recovered jump table: `ToolRouter.dispatch` `0x10040927c`, switch `0x10040bb80`, 22 × u16 offsets ×4
+(21 tools + invalid sentinel) from `0x10040bb9c`, table at `0x10056bc10`
+(`artifacts/tool-dispatch-table.json:2-16`; `docs/KIMICU-HOW-IT-WORKS.md:199-204`). `ToolName` is a
+1-byte payload-free enum, `allCases` = 21 tags `0x00…0x14` with invalid sentinel `0x15`.
 
 | Tag | Tool | Handler | Address |
 |---:|---|---|---|
