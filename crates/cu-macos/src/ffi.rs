@@ -3013,6 +3013,9 @@ fn cgimage_from_rgba(
     height: u32,
     space: &CgColorSpace,
 ) -> Result<(CgDataProvider, CgImage), CaptureError> {
+    if width == 0 || height == 0 {
+        return Err(capture_message("captured image has zero width or height"));
+    }
     let width_usize =
         usize::try_from(width).map_err(|_| capture_message("captured image is too large"))?;
     let height_usize =
