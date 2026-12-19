@@ -46,14 +46,37 @@ fn strip_descriptions(value: &mut Value) {
     }
 }
 
+/// The artifact's `debug_tap` position in `methodsInEnumOrder` (DEC-1).
+const DEBUG_TAP_ENUM_INDEX: usize = 17;
+
+/// The artifact's `methodsInEnumOrder` length.
+const ARTIFACT_METHOD_COUNT: usize = 21;
+
 fn artifact_methods(artifact: &Value) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     string_array(&artifact["methodsInEnumOrder"], "methodsInEnumOrder")
 }
 
 fn release_methods(artifact: &Value) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    Ok(artifact_methods(artifact)?
+    let methods = artifact_methods(artifact)?;
+    if methods.len() != ARTIFACT_METHOD_COUNT {
+        return Err(io::Error::other(format!(
+            "methodsInEnumOrder has {} names, expected {ARTIFACT_METHOD_COUNT}",
+            methods.len()
+        ))
+        .into());
+    }
+    let debug_tap_at = methods
+        .get(DEBUG_TAP_ENUM_INDEX)
+        .map(String::as_str)
+        .ok_or_else(|| io::Error::other("methodsInEnumOrder has no index 17"))?;
+    if debug_tap_at != "debug_tap" {
+        return Err(io::Error::other("methodsInEnumOrder index 17 is not debug_tap").into());
+    }
+    Ok(methods
         .into_iter()
-        .filter(|name| name != "debug_tap")
+        .enumerate()
+        .filter(|(index, _)| *index != DEBUG_TAP_ENUM_INDEX)
+        .map(|(_, name)| name)
         .collect())
 }
 
@@ -722,6 +745,94 @@ mod schema {
             assert_eq!(actual.len(), 20);
             assert!(!actual.contains(&"debug_tap"));
         }
+    }
+
+    #[test]
+    fn test_registry_tag_order_matches_artifact_enum_order()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let artifact = protocol_artifact()?;
+        let expected = artifact_methods(&artifact)?;
+        let actual: Vec<String> = registry::TAG_ORDER
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+
+        // Act
+        let debug_tap_at = actual.get(DEBUG_TAP_ENUM_INDEX).cloned();
+
+        // Assert
+        assert_eq!(actual, expected);
+        assert_eq!(actual.len(), ARTIFACT_METHOD_COUNT);
+        assert_eq!(debug_tap_at.as_deref(), Some("debug_tap"));
+        Ok(())
+    }
+
+    #[test]
+    fn test_registry_methods_false_match_artifact_without_debug_tap()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let artifact = protocol_artifact()?;
+        let expected = release_methods(&artifact)?;
+        let from_methods: Vec<String> = registry::methods(false)
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+        let from_constant: Vec<String> = registry::RELEASE_TAG_ORDER
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+
+        // Act / Assert
+        assert_eq!(from_methods, expected);
+        assert_eq!(from_constant, expected);
+        assert_eq!(from_methods.len(), ARTIFACT_METHOD_COUNT - 1);
+        assert!(!from_methods.contains(&"debug_tap".to_owned()));
+        Ok(())
+    }
+
+    #[test]
+    fn test_registry_methods_true_match_the_21_artifact_methods()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let artifact = protocol_artifact()?;
+        let expected = artifact_methods(&artifact)?;
+        let actual: Vec<String> = registry::methods(true)
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        assert_eq!(actual.len(), ARTIFACT_METHOD_COUNT);
+        Ok(())
+    }
+
+    #[test]
+    fn test_registry_active_methods_match_artifact_for_feature_state()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let artifact = protocol_artifact()?;
+        let enabled = cfg!(feature = "debug-tap");
+        let expected = if enabled {
+            artifact_methods(&artifact)?
+        } else {
+            release_methods(&artifact)?
+        };
+        let actual: Vec<String> = registry::active_methods()
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+
+        // Act / Assert
+        assert_eq!(actual, expected);
+        assert_eq!(
+            actual.len(),
+            if enabled { 21 } else { 20 },
+            "active method count"
+        );
+        assert_eq!(actual.contains(&"debug_tap".to_owned()), enabled);
+        Ok(())
     }
 }
 

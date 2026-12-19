@@ -3,8 +3,8 @@
 //! The walking-skeleton gate: `hello`, `invoke list_apps` and a typed value.
 //!
 //! The test drives the real `anton-cu service` binary over the real socket.
-//! It asserts the echoed ids, the frozen 21 method names, the 14 capability
-//! keys and the typed `list_apps` value (`RE1` RT16).
+//! It asserts the echoed ids, the frozen method list (20 by default, 21 with
+//! `debug-tap`), the 14 capability keys and the typed `list_apps` value (`RE1` RT16).
 
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, BufReader, Write};
@@ -15,8 +15,11 @@ use cu_core::uds::frame::FrameCodec;
 use serde_json::{Value, json};
 
 const PROTOCOL: &str = "ANTON-CU-UDS-1";
-const METHOD_COUNT: usize = if cfg!(feature = "debug-tap") { 21 } else { 20 };
 const CAPABILITY_COUNT: usize = 14;
+/// The artifact's `debug_tap` position in `methodsInEnumOrder` (DEC-1).
+const DEBUG_TAP_ENUM_INDEX: usize = 17;
+/// The artifact's `methodsInEnumOrder` length.
+const ARTIFACT_METHOD_COUNT: usize = 21;
 
 /// A real service process on a temporary state root.
 struct Service {
@@ -90,6 +93,29 @@ fn artifact() -> Result<Value, Box<dyn std::error::Error>> {
     );
     let text = std::fs::read_to_string(path)?;
     Ok(serde_json::from_str(&text)?)
+}
+
+/// Return the artifact method names for the active `debug-tap` feature state.
+fn expected_methods(artifact: &Value) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    let methods = artifact["methodsInEnumOrder"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("methodsInEnumOrder"))?;
+    if methods.len() != ARTIFACT_METHOD_COUNT {
+        return Err(io::Error::other(format!(
+            "methodsInEnumOrder has {} names, expected {ARTIFACT_METHOD_COUNT}",
+            methods.len()
+        ))
+        .into());
+    }
+    if methods.get(DEBUG_TAP_ENUM_INDEX).and_then(Value::as_str) != Some("debug_tap") {
+        return Err(io::Error::other("methodsInEnumOrder index 17 is not debug_tap").into());
+    }
+    if cfg!(feature = "debug-tap") {
+        return Ok(methods.clone());
+    }
+    let mut release = methods.clone();
+    release.remove(DEBUG_TAP_ENUM_INDEX);
+    Ok(release)
 }
 
 /// Read the 0.7.10 hello capture.
@@ -178,23 +204,12 @@ fn ws01_hello_invoke_list_apps() -> Result<(), Box<dyn std::error::Error>> {
         hello["observation_context"].as_str().map(str::len),
         Some(36)
     );
-    let methods = artifact["methodsInEnumOrder"]
-        .as_array()
-        .ok_or_else(|| io::Error::other("methodsInEnumOrder"))?;
-    let expected_methods: Vec<Value> = if cfg!(feature = "debug-tap") {
-        methods.clone()
-    } else {
-        methods
-            .iter()
-            .filter(|name| name.as_str() != Some("debug_tap"))
-            .cloned()
-            .collect()
-    };
-    assert_eq!(hello["methods"], Value::Array(expected_methods));
+    let expected_methods = expected_methods(&artifact)?;
     assert_eq!(
         hello["methods"].as_array().map(Vec::len),
-        Some(METHOD_COUNT)
+        Some(expected_methods.len())
     );
+    assert_eq!(hello["methods"], Value::Array(expected_methods));
     assert_eq!(
         hello["capabilities"].as_object().map(serde_json::Map::len),
         Some(CAPABILITY_COUNT)

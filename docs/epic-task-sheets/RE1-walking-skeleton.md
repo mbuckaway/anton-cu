@@ -54,8 +54,9 @@ aggregator; `FrameCodec`, `hello`, `invoke`, `list_apps`; shell status card; the
 
 **Non-goals — this epic must not deliver them.**
 
-- Any tool other than `list_apps`. `hello.methods` advertises the frozen 21 names, but the dispatcher
-  refuses the other 20 with a typed error. The catalog, the 20 schemas and the alias map are `RT17`
+- Any tool other than `list_apps`. `hello.methods` advertises the frozen 21-name catalog in enum
+  order with `debug_tap` omitted in the default/release build (20 names; 21 with the `debug-tap`
+  feature, RD-19/D-22), and the dispatcher refuses the other 19 with a typed error. The catalog, the 20 schemas and the alias map are `RT17`
   (`RE2`); the other handlers are `RE2`–`RE4`, and the three `*_system_state` handlers are `RT17A`
   (`RE2`) — a dependency note only, since RE1 freezes their names and schemas and implements none.
 - `cancel`, `finish_cell`, deadlines beyond the positive-`deadline_ms` gate, the approval policy, the
@@ -609,8 +610,9 @@ machine in `cu-core::uds::conn` generic over `Read + Write`. No unsafe: `set_non
 
 **Build.** Implement the `hello` handshake, the minimal `invoke` admission, the dispatcher and the
 `list_apps` handler over `cu-macos::apps` (workspace scan, `NSWorkspace`, running-wins dedupe, name
-sort, pid 0 for not-running). `hello.methods` advertises the frozen 21 names from
-`artifacts/kimicu-uds-protocol.json:74-96`; only `list_apps` has a handler.
+sort, pid 0 for not-running). `hello.methods` advertises the frozen catalog from
+`artifacts/kimicu-uds-protocol.json` `methodsInEnumOrder` (20 names by default; 21 with the
+`debug-tap` feature, RD-19/D-22); only `list_apps` has a handler.
 
 **Dev-steps.**
 
