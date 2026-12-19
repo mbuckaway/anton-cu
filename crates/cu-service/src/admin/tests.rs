@@ -2,10 +2,12 @@
 
 //! Unit tests for the preview frame store states and admin gate.
 
+use std::path::Path;
+
 use cu_core::attachment::encode_base64;
 use serde_json::json;
 
-use super::{PreviewError, PreviewState, PreviewStore};
+use super::{PreviewError, PreviewReply, PreviewState, PreviewStore};
 
 fn allowed() -> bool {
     true
@@ -192,26 +194,170 @@ fn test_admin_preview_shared_store_clones_share_one_instance()
     Ok(())
 }
 
+fn assert_memory_only(root: &Path) {
+    assert_eq!(
+        std::fs::read_dir(root)
+            .expect("read temp state root")
+            .count(),
+        0
+    );
+}
+
+fn reply(state: PreviewState, frame: Option<Vec<u8>>) -> PreviewReply {
+    PreviewReply {
+        state,
+        frame_jpeg: frame,
+    }
+}
+
+fn allowed_preview(store: &PreviewStore, session: Option<&str>) -> PreviewReply {
+    store
+        .preview_get(session, &allowed)
+        .expect("allowed preview get")
+}
+
+fn check_states_without_frames(store: &PreviewStore, root: &Path) {
+    // Empty store with no live session reads waiting.
+    assert_eq!(
+        allowed_preview(store, None),
+        reply(PreviewState::Waiting, None)
+    );
+    assert_memory_only(root);
+
+    // An absent session reads unavailable.
+    assert_eq!(
+        allowed_preview(store, Some("absent")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_memory_only(root);
+
+    // A tool-tier peer is refused.
+    assert_eq!(
+        store.preview_get(Some("absent"), &denied),
+        Err(PreviewError::Refused)
+    );
+    assert_memory_only(root);
+    assert_eq!(store.preview_get(None, &denied), Err(PreviewError::Refused));
+    assert_memory_only(root);
+
+    // A live session with no frame reads waiting.
+    store.start_session("session-a");
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Waiting, None)
+    );
+    assert_memory_only(root);
+}
+
+fn check_frames_and_sessions(store: &PreviewStore, root: &Path) {
+    // The first frame reads live.
+    let first = vec![0xFF, 0xD8, 0x01];
+    assert!(store.put_frame("session-a", first.clone()));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Live, Some(first))
+    );
+    assert_memory_only(root);
+
+    // A second frame for the same session replaces the first.
+    let latest = vec![0xFF, 0xD8, 0x02];
+    assert!(store.put_frame("session-a", latest.clone()));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Live, Some(latest.clone()))
+    );
+    assert_memory_only(root);
+
+    // Two live sessions do not overwrite each other.
+    store.start_session("session-b");
+    assert_memory_only(root);
+    let frame_b = vec![0xFF, 0xD8, 0x03];
+    assert!(store.put_frame("session-b", frame_b.clone()));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Live, Some(latest))
+    );
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-b")),
+        reply(PreviewState::Live, Some(frame_b))
+    );
+    assert_memory_only(root);
+    assert_eq!(store.live_session_count(), 2);
+
+    // An undecodable frame reads unavailable.
+    assert!(store.put_frame("session-a", vec![0xFF]));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_memory_only(root);
+}
+
+fn check_clear_on_end(store: &PreviewStore, root: &Path) {
+    // Restore a valid frame so the end clears real frame content.
+    let frame_a = vec![0xFF, 0xD8, 0x04];
+    assert!(store.put_frame("session-a", frame_a.clone()));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Live, Some(frame_a))
+    );
+    assert_memory_only(root);
+
+    // An ended session reads unavailable, never a stale frame.
+    store.end_session("session-a");
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_memory_only(root);
+    assert!(!store.put_frame("session-a", vec![0xFF, 0xD8, 0x05]));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_eq!(store.live_session_count(), 1);
+    assert_eq!(
+        allowed_preview(store, None),
+        reply(PreviewState::Live, Some(vec![0xFF, 0xD8, 0x03]))
+    );
+    assert_memory_only(root);
+
+    // Ending the last live session returns the store to waiting.
+    store.end_session("session-b");
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-b")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, None),
+        reply(PreviewState::Waiting, None)
+    );
+    assert_eq!(store.live_session_count(), 0);
+    assert_memory_only(root);
+}
+
 #[test]
 fn rt34_preview_frame_store() {
-    // Arrange
+    // Arrange: a memory-only store beside a temporary state root it never writes.
+    let state_root = tempfile::tempdir().expect("temp state root");
+    let root = state_root.path();
     let store = PreviewStore::new();
-    let frame = vec![0xFF, 0xD8, 0x42, 0x19];
-    store.start_session("session-a");
-    assert!(store.put_frame("session-a", frame.clone()));
 
-    // Act
-    let value = store.preview_get_value(Some("session-a"), &allowed);
-    store.end_session("session-a");
-    let ended = store.preview_get_value(Some("session-a"), &allowed);
-
-    // Assert
-    assert_eq!(value["ok"], json!(true));
-    assert_eq!(value["state"], json!("live"));
-    assert_eq!(value["frame_base64"], json!(encode_base64(&frame)));
-    assert_eq!(value.get("frame_jpeg"), None);
-    assert_eq!(ended["state"], json!("unavailable"));
-    assert_eq!(ended.get("frame_base64"), None);
+    // Act and assert: walk the full lifecycle and inspect the state root each step.
+    check_states_without_frames(&store, root);
+    check_frames_and_sessions(&store, root);
+    check_clear_on_end(&store, root);
 }
 
 #[test]
