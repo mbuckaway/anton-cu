@@ -49,9 +49,12 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE10 | Not started | — |
 | RE11 | Not started | — |
 
-Remediation 2026-12-18: topic/re1-re4-audit-remediation lands the RE1–RE4 audit remediation (RT51
-peer gate, binding enforcement, delivery seams, fixture/doc corrections) before RE5 starts; RE1–RE4
-remain DONE and RE5 Not started until that PR merges.
+Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) (open, CI green
+including `Gate success` run `50438886783`) on `topic/re1-re4-audit-remediation` lands the RE1–RE4
+audit remediation (RT51 peer gate landed, binding enforcement, delivery seams, fixture/doc
+corrections) before RE5 starts; RE1–RE4 remain DONE, and RE5 remains Not started until PR #23
+merges (RT51 and the RT53 admin-gate/preview/admin error contract have landed in that PR; the
+other RE5 tasks remain).
 
 ## Supersession note
 

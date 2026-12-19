@@ -7,7 +7,7 @@
 | Milestone | `M4` (`docs/PROJECTPLAN.md` §7.1) |
 | Size | XL — 15 tasks (RT35–RT47 + RT35A + RT47A), roughly one writer-day each |
 | Owner role(s) | `tech-lead-input` (phase owner); `tech-lead-platform` (SkyLight/FFI/TCC); `tech-lead-core` (preflight and result contract); `tech-lead-security` (input-safety review) |
-| Status | DONE — merged to `main` via PR #21; branch `topic/re4-input-plane` deleted (15/15 tasks: RT35–RT47 + RT35A + RT47A; 26/26 gate tests present — 23 `in::` + 3 `res::`; 3 static epic fixtures authored + 6 runtime fixtures captured 2026-12-18 — `input/click-delivery.json` (U-29), `input/key-batch-timing.json` (U-30), `input/set-value-electron.json` (U-31, captured against Tabby — Electron 43.7.0, bundle `org.tabby`, pid 1276, Settings → Config file `AXTextArea` index 94, value `"anton-conformance"`, editor closed without saving; reply `ok:true`, `verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`), `input/paste-delivery.json` (U-32), `input/drag-synthetic.json` (U-33), `input/activate-window-effect.json` (U-35); 43 fixtures in the manifest; all six runtime-fixture-gated gate tests (`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) landed 2026-12-18 and their rows read `match` — U-29/U-30/U-31/U-32/U-33/U-35 closed, no open `BLOCKING:`; U-35 wire reply carried no `effect` key (`used_backend:"foreground_targeted"`, `verified:true`, `foreground_changed:false`) and the 19-byte `content_mismatch\0\0\0` literal was not observed; U-15/U-36/U-50 closed; 1900 tests passed) (2026-12-18) |
+| Status | DONE — merged to `main` via PR #21; branch `topic/re4-input-plane` deleted (15/15 tasks: RT35–RT47 + RT35A + RT47A; 26/26 gate tests present — 23 `in::` + 3 `res::`; 3 static epic fixtures authored + 6 runtime fixtures captured 2026-12-18 — `input/click-delivery.json` (U-29), `input/key-batch-timing.json` (U-30), `input/set-value-electron.json` (U-31, captured against Tabby — Electron 43.7.0, bundle `org.tabby`, pid 1276, Settings → Config file `AXTextArea` index 94, value `"anton-conformance"`, editor closed without saving; reply `ok:true`, `verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`), `input/paste-delivery.json` (U-32), `input/drag-synthetic.json` (U-33), `input/activate-window-effect.json` (U-35); 44 fixtures in the manifest; the six runtime-fixture-gated gate tests landed 2026-12-18: `in04`/`in07`/`in14`/`in19` read `match` (U-29/U-30/U-32/U-35 closed), no open `BLOCKING:`; U-35 wire reply carried no `effect` key (`used_backend:"foreground_targeted"`, `verified:true`, `foreground_changed:false`) and the 19-byte `content_mismatch\0\0\0` literal was not observed; U-15/U-36/U-50 closed; 1900 tests passed; `in10`/`in16` remain residual `unverified` (U-31/U-33: production macOS seams return `Unavailable`; fixture and gate test present)) (2026-12-18) |
 | Post-merge remediation (2026-12-18) | Phase-4 delivery seams implemented from decompiled helper bodies; `docs/PARITY.md`/RT47A corrections landed; gate tests hardened; `input/paste-refusals.json` fixture added; library `.expect` removed. |
 | Topic branch | `topic/re4-input-plane` |
 | Plan refs | `docs/PROJECTPLAN.md` §1.2, §2.1, §2.2, §3 Phase 4, §4 RE4 (RT35–RT47, RT35A, RT47A), §5.1–§5.3, §5.7, §5.8, §6, §7.1, §7.3 · `docs/ARCHITECTURE.md` §1.1 (RD-5, RD-6, RD-11, RD-13, RD-20, RD-21, RD-22), §4.1–§4.4, §5.1–§5.2, §6 Flow 3, §7 · `docs/DESIGN.md` §2.2–§2.3, §3.1–§3.5, §5.1–§5.4, §6.3–§6.7, §7, §8.1–§8.3, §11 · `docs/PARITY.md` Oracle pin, Fidelity classes, §4, §7, §Divergences, §Unverified register, §Capture and promotion · `docs/CI-AND-RELEASE.md` §1–§4, §9, §11 · `docs/source-inventory.md` §Input plane (363–426) · `docs/spikes/06-input-injection.md` |
@@ -59,7 +59,7 @@ source does, and the editor-write ladder, context-menu recovery and burst contex
 | `cu-macos` | `crates/cu-macos/src/skylight.rs` | `dlopen`/`dlsym` bundle, 9 named symbols of the 27-symbol contract (11 names unresolved, per Gap 42; `SYMBOL_CONTRACT_SIZE=27`, `UNRESOLVED_SYMBOL_COUNT=11`), availability gate |
 | `cu-macos` | `crates/cu-macos/src/ctxmenu.rs` | annotated-session listen-only tap |
 | `cu-service` | `crates/cu-service/src/handlers/` | registration of the ten input handlers on the RT14 dispatcher entry |
-| Fixtures | `fixtures/kimicu-0.7.10/input/*.json`, `fixtures/kimicu-0.7.10/result/okresult-fieldset.json` | 9 epic-owned fixture files: 3 static authored (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`) + 6 runtime captured 2026-12-18 (`input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,activate-window-effect}.json`; U-31 `input/set-value-electron.json` captured against Tabby — Electron 43.7.0, Settings → Config file `AXTextArea` index 94, value `"anton-conformance"`, reply `ok:true`, `verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`), 43 total in the manifest; all six runtime gate tests (`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) landed 2026-12-18 and their rows read `match`; see §3/§11 |
+| Fixtures | `fixtures/kimicu-0.7.10/input/*.json`, `fixtures/kimicu-0.7.10/result/okresult-fieldset.json` | 9 epic-owned fixture files: 3 static authored (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`) + 6 runtime captured 2026-12-18 (`input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,activate-window-effect}.json`; U-31 `input/set-value-electron.json` captured against Tabby — Electron 43.7.0, Settings → Config file `AXTextArea` index 94, value `"anton-conformance"`, reply `ok:true`, `verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`), 44 total in the manifest (including the remediation `input/paste-refusals.json` consumed by `in13`); the six runtime gate tests landed 2026-12-18: `in04`/`in07`/`in14`/`in19` read `match` (production macOS seams are `Unavailable` for `in10`/`in16`, which remain residual `unverified`; fixtures and gate tests present); see §3/§11 |
 | CI | `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 | the fixed `tcc-integration` selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 grant-dependent rows, all 17 present; **no `ci.yml` edit / no job** (still not a job in `ci.yml` today — O-13) |
 | Parity | `docs/PARITY.md` §7 Input semantics + §4 `res01`/`res02`/`res06` | the 23 `in::` rows this epic owns (all 23 present) plus the 3 `res::` tests; §7 reads 23 match + 1 fixed + 0 unverified, `res01` flipped to `match`, `res02` target corrected, `res06` test landed |
 
@@ -417,8 +417,10 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
     the staged default path is Clear→Type and reports `ok:true`, `verified:true`,
     `used_backend:"background_menu_paste"`, `foreground_changed:false`; the legacy path when
     `ANTON_CU_SET_VALUE_AXWRITE_FIRST=0` is FocusClick→AxValueWrite (`used_backend:"ax_value"`).
-    Gate test `in10_set_value_electron_path` landed 2026-12-18; `in10` reads `match` and `U-31` is
-    closed.
+    Gate test `in10_set_value_electron_path` landed 2026-12-18; `in10` remains residual
+    `unverified` (`U-31`) because the production `MacSetValueHost::system` electron callbacks
+    return `PlatformError::Unavailable` (fixture and gate test present; owner: RE4 follow-up /
+    RE10 parity audit).
   - A mismatch is reported, never blindly retried; the text is
     `AXValue write did not verify exact value; observed "<normalized>"`.
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in09`, `in10`; U-31).
@@ -503,8 +505,10 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
     `ok:true`, `verified:false`, `used_backend:"background_targeted"` (no `effect`),
     `verification_required:"screenshot"`, message `drag events delivered; target movement is not
     verified — call get_app_state to check the result`. The fixture was captured 2026-12-18 and
-    gate test `in16_drag_synthetic_fallback` landed 2026-12-18; `in16` reads `match` and `U-33` is
-    closed.
+    gate test `in16_drag_synthetic_fallback` landed 2026-12-18; `in16` remains residual
+    `unverified` (`U-33`) because the production `MacDragHost::system` synthetic path returns
+    `PlatformError::Unavailable` (fixture and gate test present; owner: RE4 follow-up / RE10
+    parity audit).
   - A failed move never reports success.
 - **RFR-trace.** `RFR-9` (matrix 7, rows `in15`, `in16`; U-33).
 - **Agent.** `tdd-rust-writer`.
@@ -623,10 +627,10 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
 | `RT38` | PORT | `RFR-9` | `in05` | — | `tdd-rust-writer` |
 | `RT39` | PORT | `RFR-9` | `in06`, `in07` present (`in07` landed 2026-12-18) | U-30 `input/key-batch-timing.json` — captured 2026-12-18; `in07` landed 2026-12-18; row `match` | `tdd-rust-writer` |
 | `RT40` | PORT | `RFR-9` | `in08` | — | `tdd-rust-writer` |
-| `RT41` | PORT | `RFR-9` | `in09`, `in10` present (`in10` landed 2026-12-18) | U-31 `input/set-value-electron.json` — captured 2026-12-18 against Tabby (Electron 43.7.0; reply `ok:true`, `verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`); `in10` landed 2026-12-18; row `match` | `tdd-rust-writer` |
+| `RT41` | PORT | `RFR-9` | `in09`, `in10` present (`in10` landed 2026-12-18) | U-31 `input/set-value-electron.json` — captured 2026-12-18 against Tabby (Electron 43.7.0; reply `ok:true`, `verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`); `in10` landed 2026-12-18; row residual `unverified` (production macOS seam returns `Unavailable`; fixture and gate test present) | `tdd-rust-writer` |
 | `RT42` | PORT | `RFR-9` | `in11`, `in12` | — (U-18 is matrix 4, not owned) | `tdd-rust-writer` |
 | `RT43` | PORT | `RFR-9` | `in13`, `in14` present (`in14` landed 2026-12-18) | U-32 `input/paste-delivery.json` — captured 2026-12-18; `in14` landed 2026-12-18; row `match` | `tdd-rust-writer` |
-| `RT44` | PORT | `RFR-9` | `in15`, `in16` present (`in16` landed 2026-12-18) | U-33 `input/drag-synthetic.json` — captured 2026-12-18; `in16` landed 2026-12-18; row `match` | `tdd-rust-writer` |
+| `RT44` | PORT | `RFR-9` | `in15`, `in16` present (`in16` landed 2026-12-18) | U-33 `input/drag-synthetic.json` — captured 2026-12-18; `in16` landed 2026-12-18; row residual `unverified` (production macOS seam returns `Unavailable`; fixture and gate test present) | `tdd-rust-writer` |
 | `RT45` | PORT | `RFR-9` | `in17`, `res06` | — (U-17 retired, D-20; `res06` test landed) | `tdd-rust-writer` |
 | `RT46` | PORT | `RFR-9` | `in21` | — | `tdd-rust-writer` |
 | `RT47` | PORT | `RFR-9` | `in22`, `in23` | U-36 `input/burst-tag3.json`; U-50 `input/burst-clock.json` (captured) | `tdd-rust-writer` |
@@ -636,9 +640,11 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
 nine fixture files are the epic's complete fixture obligation: 3 static authored
 (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`) + 6 runtime
 captured 2026-12-18 (`input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,activate-window-effect}.json`;
-43 fixtures total in the manifest); all six runtime-fixture-gated gate tests
-(`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) landed 2026-12-18 and all six rows read `match`;
-`U-29`–`U-33` and `U-35` are closed and no `BLOCKING:` remains.
+44 fixtures total in the manifest, including the remediation `input/paste-refusals.json` consumed by
+`in13`); all six runtime-fixture-gated gate tests (`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) landed
+2026-12-18: `in04`/`in07`/`in14`/`in19` read `match` (`U-29`/`U-30`/`U-32`/`U-35` closed) and
+`in10`/`in16` remain residual `unverified` (`U-31`/`U-33`: production macOS seams return
+`Unavailable`; fixtures and gate tests present); no `BLOCKING:` remains.
 U-31 `input/set-value-electron.json` was captured against Tabby (Electron 43.7.0, bundle
 `org.tabby`, pid 1276, Settings → Config file `AXTextArea` index 94, value `"anton-conformance"`,
 editor closed without saving; reply `ok:true`, `verified:true`,
@@ -734,8 +740,10 @@ the tap body). The selector is:
 
 The selector definition is 17 rows; on the current `topic/re4-input-plane` branch all 17 of those
 rows are present (17/17), including the 6 runtime-fixture-gated rows (`in04`, `in07`, `in10`,
-`in14`, `in16`, `in19`) whose gate tests landed 2026-12-18 and whose rows read `match` (no fixture
-invented; no row is `unverified` and no `BLOCKING:` remains). Verify the present-row count:
+`in14`, `in16`, `in19`) whose gate tests landed 2026-12-18: `in04`/`in07`/`in14`/`in19` read
+`match`, and `in10`/`in16` remain residual `unverified` because their production macOS seams return
+`PlatformError::Unavailable` (fixtures and gate tests present; no fixture invented; no `BLOCKING:`
+remains). Verify the present-row count:
 
 ```
 cargo nextest list --locked --message-format json \
@@ -865,8 +873,9 @@ Epic-specific assertions, appended to the same run:
 
 ```sh
 # 23 epic-owned in:: rows; all 23 are present (in18 is RT08/RT97's; the 6 runtime-fixture-gated rows
-# in04/in07/in10/in14/in16/in19 landed 2026-12-18 and read match; no row is unverified and no
-# BLOCKING: remains)
+# are in04/in07/in10/in14/in16/in19, all landed 2026-12-18)
+# rows reading match: in04/in07/in14/in19; residual unverified: in10/in16 (production macOS seams
+# return PlatformError::Unavailable; fixture+test exist); no BLOCKING: remains)
 cargo nextest list --locked --message-format json \
   | jq -e '[."rust-suites"[].testcases | keys[]] | map(select(test("(^|::)in(01|02|03|0[4-9]|1[0-7]|19|2[0-4])_"))) | length == 23'
 
@@ -897,9 +906,10 @@ if grep -RInE --include='*.rs' --exclude='tests.rs' '\.(unwrap|expect)\(|\b(todo
   echo "FAIL: unwrap/expect/todo/unimplemented in input library code"; exit 1
 fi
 
-# the epic fixtures are hashed and verify offline (43 fixtures in the manifest; 6 runtime fixtures
+# the epic fixtures are hashed and verify offline (44 fixtures in the manifest; 6 runtime fixtures
 # captured 2026-12-18, U-31 set-value-electron against Tabby; all 6 runtime gate tests landed
-# 2026-12-18 and their rows read match; no BLOCKING: remains)
+# 2026-12-18: in04/in07/in14/in19 read match, in10/in16 remain residual unverified (production
+# macOS seams return Unavailable; fixture+test exist); no BLOCKING: remains)
 scripts/fixtures-verify.sh
 ```
 
@@ -948,9 +958,11 @@ step 5).
   `cargo nextest` count and the `cargo llvm-cov` line/branch totals with non-zero counts; each OPEN
   decision taken with its evidence; the fixed `tcc-integration` selector and its 17-row definition
   (all 17 present); the scope statement (no `debug_tap`, no global post, no schema/result-type edit
-  except RT47A's minimal `activate_window::Result.effect`/`verified` slots); and all six runtime-fixture rows
-  closed with captured fixtures and gate tests landed 2026-12-18 (`U-29`–`U-33`, `U-35`; no fixture
-  invented). A `BLOCKING:` open means the epic is not DONE; no `BLOCKING:` remains open in RE4.
+  except RT47A's minimal `activate_window::Result.effect`/`verified` slots); `in04`/`in07`/`in14`/`in19`
+  closed with captured fixtures and gate tests landed 2026-12-18 (`U-29`/`U-30`/`U-32`/`U-35`; no
+  fixture invented), and `in10`/`in16` recorded residual `unverified` (`U-31`/`U-33`: production
+  macOS seams return `PlatformError::Unavailable`; fixtures and gate tests present). A `BLOCKING:`
+  open means the epic is not DONE; no `BLOCKING:` remains open in RE4.
 - **Green check.** `Gate success` on the PR head and branch up to date with `main`; the
   `tcc-integration` lane remains planned/not a job in `ci.yml` today (O-13). Every heavy job runs;
   a skipped job is red.
@@ -984,21 +996,25 @@ The Phase 4 Exit restated as checkable conditions:
 
 1. `in01`–`in17`, `in20`–`in24` and `res01`/`res02`/`res06` are green in the default gate (26/26 =
    23 present `in::` + 3 `res::`); all 23 `in::` rows are owned. The six runtime-fixture-gated rows
-   (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) are closed by their captured fixtures and gate
-   tests landed 2026-12-18 (all 6 runtime fixtures were captured 2026-12-18 — U-31
-   `input/set-value-electron.json` against Tabby; no fixture invented); `in18` is `fixed` by
-   D-22/RD-19 and U-34 is retired; RT97 implements the release-gated tap. No row this epic owns is
-   `mismatch` or `unverified`; no `BLOCKING:` remains.
+   (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) have captured fixtures and gate tests landed
+   2026-12-18 (all 6 runtime fixtures were captured 2026-12-18 — U-31 `input/set-value-electron.json`
+   against Tabby; no fixture invented): `in04`/`in07`/`in14`/`in19` are closed (`U-29`/`U-30`/
+   `U-32`/`U-35`), while `in10`/`in16` remain residual `unverified` (`U-31`/`U-33`) because the
+   production `MacSetValueHost::system` electron callbacks and `MacDragHost::system` synthetic path
+   return `PlatformError::Unavailable` (owner: RE4 follow-up / RE10 parity audit); `in18` is `fixed`
+   by D-22/RD-19 and U-34 is retired; RT97 implements the release-gated tap. No row this epic owns
+   is `mismatch`; no `BLOCKING:` remains.
 2. `U-36` and `U-50` are closed statically by
    `fixtures/kimicu-0.7.10/input/{burst-tag3,burst-clock}.json` and `U-15` by
    `fixtures/kimicu-0.7.10/result/okresult-fieldset.json` (`RT35A`), each hashed in the manifest,
-   each cited by its gate test, and each row reads `match`. `U-29`–`U-33` and `U-35` are closed by
-   their captured runtime fixtures (`input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,activate-window-effect}.json`)
-   and gate tests `in04`/`in07`/`in10`/`in14`/`in16`/`in19` landed 2026-12-18 (U-31
-   `input/set-value-electron.json` against Tabby; U-35's wire reply carried no `effect` key —
+   each cited by its gate test, and each row reads `match`. `U-29`, `U-30`, `U-32` and `U-35` are
+   closed by their captured runtime fixtures (`input/{click-delivery,key-batch-timing,paste-delivery,activate-window-effect}.json`)
+   and gate tests `in04`/`in07`/`in14`/`in19` landed 2026-12-18 (U-31 `input/set-value-electron.json`
+   against Tabby; `input/drag-synthetic.json` for U-33; U-35's wire reply carried no `effect` key —
    `used_backend:"foreground_targeted"`, `verified:true`, `foreground_changed:false` — and the
-   19-byte `content_mismatch` literal was not observed; no fixture invented); `U-34` is retired;
-   no `BLOCKING:` remains.
+   19-byte `content_mismatch` literal was not observed; no fixture invented); `U-31` and `U-33`
+   remain residual `unverified` with fixtures and gate tests present (`in10`/`in16`); `U-34` is
+   retired; no `BLOCKING:` remains.
 3. Static test: no `CGEventPost(`, no `CGWarpMouseCursorPosition`, no IOHID symbol; the only post is
    `CGEventPostToPid`.
 4. The editor-write ladder refuses a pending write without a `format == "text"` continuation and
@@ -1012,23 +1028,24 @@ The Phase 4 Exit restated as checkable conditions:
    `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11; no `ci.yml` edit and no job (the lane is still not a
    job in `ci.yml` today — O-13). All 17 of those rows are present on this branch (17/17).
 9. Every task has its gate test, trace pointer and writer (all six runtime-fixture-gated gate
-   tests landed 2026-12-18 and their rows read `match`; all 6 runtime fixtures were captured
-   2026-12-18, U-31's `set-value-electron` against Tabby; no `BLOCKING:` remains); no
-   `todo!()` remains.
+   tests landed 2026-12-18: `in04`/`in07`/`in14`/`in19` read `match`, `in10`/`in16` remain residual
+   `unverified`; all 6 runtime fixtures were captured 2026-12-18, U-31's `set-value-electron`
+   against Tabby; no `BLOCKING:` remains); no `todo!()` remains.
 
 **Status at 2026-12-18:** DONE — merged to `main` via PR #21; branch `topic/re4-input-plane`
 deleted. 15/15 tasks complete; 26/26 gate tests present (23 `in::` + 3 `res::`); 3
-static epic fixtures authored + 6 runtime fixtures captured 2026-12-18 (43 fixtures in the
-manifest); U-31 `input/set-value-electron.json` captured against Tabby (Electron 43.7.0, bundle
-`org.tabby`, pid 1276, Settings → Config file `AXTextArea` index 94, value `"anton-conformance"`,
-editor closed without saving; reply `ok:true`, `verified:true`,
-`used_backend:"background_menu_paste"`, `foreground_changed:false`); all six
-runtime-fixture-gated gate tests (`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) landed 2026-12-18 and
-their rows read `match` (`U-29`–`U-33`, `U-35` closed; no open `BLOCKING:`; U-35's wire reply
-carried no `effect` key — `used_backend:"foreground_targeted"`, `verified:true`,
-`foreground_changed:false` — and the 19-byte `content_mismatch` literal was not observed);
-`U-15`/`U-36`/`U-50` closed; 1900 tests passed, 0 skipped; coverage 92.81% lines (12943/13945) /
-91.02% branches (1693/1860).
+static epic fixtures authored + 6 runtime fixtures captured 2026-12-18 (44 fixtures in the
+manifest after the remediation `input/paste-refusals.json`); U-31 `input/set-value-electron.json`
+captured against Tabby (Electron 43.7.0, bundle `org.tabby`, pid 1276, Settings → Config file
+`AXTextArea` index 94, value `"anton-conformance"`, editor closed without saving; reply `ok:true`,
+`verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`); all six
+runtime-fixture-gated gate tests (`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) landed 2026-12-18:
+`in04`/`in07`/`in14`/`in19` read `match` (`U-29`/`U-30`/`U-32`/`U-35` closed), while `in10`/`in16`
+remain residual `unverified` (`U-31`/`U-33`: production macOS seams return `Unavailable`; fixtures
+and gate tests present; no open `BLOCKING:`; U-35's wire reply carried no `effect` key —
+`used_backend:"foreground_targeted"`, `verified:true`, `foreground_changed:false` — and the
+19-byte `content_mismatch` literal was not observed); `U-15`/`U-36`/`U-50` closed; 1900 tests
+passed, 0 skipped; coverage 92.81% lines (12943/13945) / 91.02% branches (1693/1860).
 
 ---
 
@@ -1069,7 +1086,7 @@ contracts in §3 do not move either way.
 | A fixture is fabricated or self-asserting (PR-2). | Source-side assertion before write; SHA-256 in the manifest; offline `scripts/fixtures-verify.sh`; a self-asserting round trip is rejected at review. |
 | Golden-host drift makes a delivery/timing fixture unstable (PR-14). | One RD-20 golden host (macOS 27.3 (26C60) arm64; accepted deviations are macOS 27.3/26C60 vs macOS 14, network on, and daily-use user; fixed display scaling (unrecorded) and synthetic-app provisioning (not provisioned) were not accepted and remain host-preparation/RT06 items), structural trace with a declared tolerance, re-capture on OS or toolchain change, hash the manifest. |
 | Timing assertions flake. | Inject the clock for TTL/deadline/maintenance; for real delivery assert the recovered bound with a declared tolerance and keep the trace structural. |
-| A fixture-gated row is flipped green without its fixture (PR-1). | The 9 fixture files are enumerated in §3 (3 static authored + 6 runtime captured 2026-12-18, U-31 `set-value-electron` against Tabby); all six runtime gate tests landed 2026-12-18 and their rows read `match` (no `BLOCKING:` remains); a row without its gate test stays `unverified` and opens `BLOCKING:`; the phase Exit lists every row. |
+| A fixture-gated row is flipped green without its fixture (PR-1). | The 9 fixture files are enumerated in §3 (3 static authored + 6 runtime captured 2026-12-18, U-31 `set-value-electron` against Tabby); the six runtime gate tests landed 2026-12-18 (`in04`/`in07`/`in14`/`in19` read `match`; `in10`/`in16` remain residual `unverified` with fixtures and gate tests present; no `BLOCKING:` remains); a row without its gate test stays `unverified` and opens `BLOCKING:`; the phase Exit lists every row. |
 | RT35 is oversized: delivery, a 27-symbol bundle and the signed keyboard in one task (PR-15). | Keep the three seams independently tested; if the task exceeds one writer-day, split with a letter-suffixed task on RT35 and take the next free trace number only if a new `RFR` is ever added — no existing id is renumbered. |
 | A test is skipped or filtered and the gate goes green with nothing run (PR-13). | Count assertions for the 23 owned `in::` rows (23 present) + 3 `res::` tests and the 17-row TCC selector definition (17 present); no `#[ignore]`, no default-profile filter, no step-level `if:`. |
 | Accessibility is not granted on the run host, so live injection cannot be proven. | Grant Accessibility on the RD-20 golden host under System & App Protection Override via `+` → **Choose App** for the signed app (per-app scoping, never Bypass; RD-21, RD-22), launched via LaunchServices; the `ENTRY: RE4` proof records the refused case as-is; the integration half runs on `anton-tcc-arm64`; if no grant exists anywhere, stop with `BLOCKING:` naming the host and the grant. |

@@ -477,8 +477,9 @@ golden-host pass was claimed at that snapshot. The executed/green record is belo
   (no live auth dialog used). The `tcc-integration` GitHub job remains planned/not present (O-13);
   this is a recorded golden-host run. The leased-window path tracks the pool lease around
   single-shot `SCScreenshotManager` (not full leased `SCStream`); `PreviewStore` is shared across
-  connections but the RT34 fake-session seam remains until RE8; the admin gate seam remains RE5
-  `RT53`.
+  connections but the RT34 fake-session seam remains until RE8; the admin gate seam then remained
+  RE5 `RT53` (historical; the gate landed at the dispatcher boundary in PR #23 and RT53 re-proves
+  the 11-op admin table).
 
 **Closing note (2026-12-17):** PR #18 squash-merged to `main` as `1be4b58` (all 8 CI checks green
 including `Gate success`); branch `topic/re3-screenshots` deleted locally and on the remote; RE3 is
@@ -568,15 +569,16 @@ items, 1 regression item and 20 carried deltas (RE1: 3 missed + 1 regression + 6
 missed + 7 deltas; RE3: 10 missed + 5 deltas; RE4: 15 missed + 2 deltas). The remediation lands on
 `topic/re1-re4-audit-remediation` before RE5 starts.
 
-**Verification state (Phase 8 final):** 2685 tests in the default nextest profile (0 skipped),
-44 fixtures verified (`scripts/fixtures-verify.sh`), workspace coverage 91.52% lines
+**Verification state (Phase 8 final, PR #23 open):** 2685 tests in the default nextest profile
+(0 skipped), 44 fixtures verified (`scripts/fixtures-verify.sh`), workspace coverage 91.52% lines
 (17638/19273) and 92.13% branches (2633/2858) on `nightly-2026-12-01` with the only exclusion
 `src/main.rs`; local canonical gate all exit 0 (`fmt`, `clippy -D warnings`, `doc -D warnings`,
 `nextest`, coverage jq, `cargo deny`, `cargo machete`, `cargo hack --rust-version`, Swift
 build/test/format/lint line budget, `check-docs`, `gen-ui-registry --check`, `fixtures-verify`,
 `cargo nextest run --locked uds::`, release build free of the unsigned override strings, no
-library `.expect`). RE1–RE4 remain DONE, and RE5 stays Not started until the remediation PR
-merges.
+library `.expect`); CI run `50438886783` on PR #23 is green including `Gate success`. RE1–RE4
+remain DONE, and RE5 stays Not started until PR #23 merges (RT51 peer gate and the RT53
+admin-gate/preview/admin error contract have landed in PR #23; the other RE5 tasks remain).
 
 ### RE1 audit (3 missed, 1 regression)
 
@@ -590,7 +592,7 @@ merges.
 - **RE1 record-range finding (refuted).** Refuted: `RE1-walking-skeleton.md` already reads
   records `10`–`16` and `18`; no edit was needed.
 - **Carried deltas (RE1).** RT06 golden-host TCC probe → RE7; U-11/`mcp04` → RE5 `RT55`;
-  U-04/05/06/08/09 → RE5 (U-08 closed by this remediation via D-13/RD-2 and
+  U-04/05/06/08/09 → RE5 (U-08 retired by this remediation via D-13/RD-2 and
   `uds/peer-policy-seccode-errors.json`); U-39/41/42 → RE8; U-48 → RE9; U-03 historical
   unrecorded owner.
 
@@ -676,3 +678,22 @@ merges.
 - **Carried deltas (RE4).** Paste-refusals static fixture closed in Phase 5
   (`input/paste-refusals.json`, sha256 `bb187dc8…f0757`, manifest row `in13`); `EventBoundary`
   deviation and macOS closure-seam `mockall` exclusions recorded.
+
+## Round — 2026-12-18 RE1–RE4 remediation Phase 8 review (PR #23)
+
+Three specialist reviewers (correctness, standards, tests) reviewed the remediation diff on
+`topic/re1-re4-audit-remediation`. Fixed P0/P1 items: codesign full-match policy +
+`SecStaticCodeCheckValidity` + `kSecCSRequirementInformation` + tap null/disabled guards; click
+handle/`click_state`/cancellation; indexed `type_text`; `set_value` predicate; scroll
+stamping/park; binding `window_id`; admin dispatch gate/error codes/session validation; clipboard
+non-text refusal; dead code; test leaks; rustdoc links; cgimage zero-dimension guard crash
+(CI-found). Residuals: `in10`/U-31 and `in16`/U-33 remain `unverified` (production macOS seams
+return typed `PlatformError::Unavailable`; fixtures and core-seam gate tests exist; owner: RE4
+follow-up / RE10 parity audit); signed-peer positive proof remains golden-host ENTRY
+(`uds21`/`uds23` use injected `PeerProbe` identities plus real unsigned rejection/override on the
+socket); lock poison recovery is an owner-approved deviation from `CODINGSTANDARDS-RUST.md:278`
+(`PoisonError::into_inner` with tests at every site); non-text clipboard refusal and pending
+clipboard restore are documented limitations. Final verification: 2685 tests, 44 fixtures,
+coverage 91.52% lines / 92.13% branches, CI run `50438886783` green including `Gate success`,
+local canonical gate all exit 0; RE1–RE4 remain DONE and RE5 remains Not started until PR #23
+merges.

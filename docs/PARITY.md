@@ -13,8 +13,9 @@ branch `topic/re3-screenshots` deleted): the 13 screenshot rows are promoted wit
 fixtures and default-run gate tests. RE4 — Input plane is DONE (merged to `main` via PR #21,
 branch `topic/re4-input-plane` deleted): the `res01` row is promoted, `U-15`/`U-36`/
 `U-50` are closed, and the six runtime-fixture-gated rows (`U-29`–`U-33`, `U-35`) have captured
-fixtures and gate tests landed 2026-12-18 (U-31 and U-33 remain `unverified` while their macOS
-production seams return `Unavailable`); all 43 fixtures verify and 26/26 RE4 gate
+fixtures and gate tests landed 2026-12-18 (U-31/`in10` and U-33/`in16` remain `unverified` while
+their macOS production seams return `PlatformError::Unavailable`; owner: RE4 follow-up / RE10
+parity audit); all 44 fixtures verify and 26/26 RE4 gate
 tests (23 `in::` + 3 `res::`) are present (§Gate summary: 130 `match` · 26 `fixed` · 0 `mismatch` ·
 21 `unverified`; the 21 unverified rows remain in the later matrices). The target symbols and tests
 named below remain the obligations a port unit must satisfy before it flips.
@@ -219,7 +220,7 @@ exact strings are bytes.
 | UDS/JSON | `cu-core::uds::json` | `id` defaults to JSON null; the deadline reply copies `rpcID` as `Any`, preserving number/string/null type per path. | `uds-connection-handle.md:63-64,274`; `uds-deadline.md:215`; Gap 12 | `cu-core/src/uds/json.rs::RpcId` | `-P functional: uds::uds20_rpc_id_type_preservation` | functional | unverified | RFR-2 · **U-06** (Gap 12): fixture `uds/id-type-preservation.json`; stringifying a numeric id breaks clients. |
 | UDS/peer | `cu-macos::codesign` | Accept gate: `getpeereid` peer euid must equal `getuid()` (not `geteuid`); the 32-byte audit token is read and the peer's code signature is validated against the app identity; unsigned same-user peers are rejected unless `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` (off by default, compiled out of release). | `kimi-cu:RuntimePeerPolicy.accepts@0x1002b63ec`; `docs/KIMICU-HOW-IT-WORKS.md:69-79`; Gap 8; `docs/ARCHITECTURE.md:48,348-351` | `cu-macos/src/codesign.rs::accepts` | `-P functional: uds::uds21_peer_signature_gate` | functional | fixed | RFR-3 · **D-13** (RD-2): source default was token + same-user only (Gap 8); target adds audit-token signature policy and rejects unsigned by default. Implemented in the RE1–RE4 remediation PR: `cu-macos::codesign` (safe policy over `ffi.rs` bindings) wired at accept in `cu-service/src/server.rs`; dev override `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` requires the `dev-allow-unsigned` feature or a debug build and is absent from the release binary. |
 | UDS/peer | `cu-macos::codesign` | Peer audit token is `getsockopt(fd, SOL_LOCAL=0, LOCAL_PEERTOKEN=6)` into a 32-byte buffer; failure iff `rc != 0 \|\| optlen < 32` (unsigned); payload zeroed. | `kimi-cu:RuntimePeerPolicy.peerAuditToken@0x1002b6b94`; `peer-policy-audit.md:56-66,88-97` | `cu-macos/src/codesign.rs::audit_token` | `-P functional: uds::uds22_peer_audit_token` | functional | match | RFR-3 · the 32-byte threshold is bytes; policy evaluation is separate. Implemented in the RE1–RE4 remediation PR with the `rc != 0 || optlen < 32` threshold, buffer zeroing and real socket-pair tests. |
-| UDS/peer | `cu-macos::codesign` | Policy evaluation reads team (uppercased), bundle id, and designated requirement via `SecCodeCopyGuestWithAttributes(kSecGuestAttributeAudit)` / `SecCodeCopyStaticCode` / `SecCodeCopySigningInformation`; the error mapping is inferred. | `kimi-cu:RuntimePeerPolicy.accepts@0x1002b63ec`; `peer-policy-audit.md:174-197`; Gap 9 | `cu-macos/src/codesign.rs::evaluate` | `-P functional: uds::uds23_peer_seccode_mapping` | functional | fixed | RFR-3 · **D-13** (RD-2) · **U-08** closed: fixture `uds/peer-policy-seccode-errors.json` (2026-12-13) records that the 0.7.10 default gate has no SecCode requirement and that its OSStatus mapping is `unrecovered (U-08)`; the target's typed verdict mapping and D-13 tightening are gated without inventing OSStatus values. |
+| UDS/peer | `cu-macos::codesign` | Policy evaluation reads team (uppercased), bundle id, and designated requirement via `SecCodeCopyGuestWithAttributes(kSecGuestAttributeAudit)` / `SecCodeCopyStaticCode` / `SecCodeCopySigningInformation`; the error mapping is inferred. | `kimi-cu:RuntimePeerPolicy.accepts@0x1002b63ec`; `peer-policy-audit.md:174-197`; Gap 9 | `cu-macos/src/codesign.rs::evaluate` | `-P functional: uds::uds23_peer_seccode_mapping` | functional | fixed | RFR-3 · **D-13** (RD-2) · **U-08** retired: fixture `uds/peer-policy-seccode-errors.json` (2026-12-13) records that the 0.7.10 default gate has no SecCode requirement and that its OSStatus mapping is `unrecovered (U-08)`; the target's typed verdict mapping and D-13 tightening are gated without inventing OSStatus values. |
 | UDS/peer | `cu-macos::codesign` | Policy env keys are `KIMICU_RUNTIME_ALLOWED_TEAM_IDS`, `…_ALLOWED_BUNDLE_IDS`, `…_DESIGNATED_REQUIREMENT`, `…_REQUIRE_PEER_TOKEN`; truthy `1/true/yes/on`; `require_peer_token = explicit \|\| !teams \|\| !bundles \|\| designated.is_some()`. | `kimi-cu:RuntimePeerPolicy.fromEnvironment@0x1002b63ac`; `peer-policy-env.md:46-66,125-159` | `cu-macos/src/codesign.rs::from_env` | `-P unit: uds::uds24_peer_policy_env` | unit | fixed | RFR-3 · **D-02** (RD-11): keys become `ANTON_CU_RUNTIME_*`; truthy parsing and the derivation rule are reproduced. |
 | UDS/approval | `cu-core::uds::approval` | When `requireApprovalToken` is true and the method is not `list_apps`/`get_app_state`, `approval_token` must match the runtime approval token under constant-time compare; failure → `approval_required`/`approval_token is invalid or missing`. Whether `get_window_state` is exempt is unresolved. | `kimi-cu:secureEqual@0x1002fd0d0`; `artifacts/kimicu-uds-protocol.json` (`wireCapabilities.requires_approval_token`, `approvalExemptTools`); Gap 27 | `cu-core/src/uds/approval.rs::check` | `-P functional: uds::uds25_approval_policy` | functional | unverified | RFR-3 · **U-09** (Gap 27): fixture `uds/approval-policy.json`; the exempt set changes who can drive the desktop. |
 | UDS/server | `cu-service::server` | `start()` operates on an already-open listen fd (never binds/listens); arms the read source and a 15 s watchdog; writes `kimi-cu runtime: listening on UDS\n` (34 B) to stderr unconditionally. | `kimi-cu:RuntimeSocketServer.start@0x1002ca0b8`; `runtime-socket.md:72-86` | `cu-service/src/server.rs::run` (`run_connections`) | `-P integration: uds26::uds26_server_start_stderr` | integration | fixed | RFR-1 · **D-03** (RD-11): the line becomes `anton-cu runtime: listening on UDS\n`; length/format preserved. |
@@ -233,7 +234,7 @@ exact strings are bytes.
 | UDS/system-state | `cu-core::tools::system_state` | `subscribe_system_state` takes `{app?: string, pid?: integer}`; omitting both observes frontmost changes, supplying one adds focus, window, menu/panel and process-liveness evidence. One subscription per observation context + connection; a repeat call idempotently reuses it; the reply carries a `subscription_id` and the latest state; notifications retain only the newest reason/revision, never screen contents or text values. | `kimi-cu mcp tools/list` (0.7.10, 2026-12-13); `artifacts/tool-schemas.json` (`subscribe_system_state`); `artifacts/kimicu-uds-protocol.json` (`methodsInEnumOrder`); `fixtures/kimicu-0.7.10/tools/subscribe-system-state.json`; `fixtures/kimicu-0.7.10/tools/subscribe-system-state-schema.json` | `cu-core/src/tools/system_state.rs::subscribe`; `cu-service/src/handlers/system_state.rs` | `-P functional: uds::uds34_subscribe_system_state` | functional | match | RFR-5 · **U-50A** closed: fixture `tools/subscribe-system-state.json` captured 2026-12-14 (static handler/error/result evidence; live probe blocked by `feature_disabled` (limitation: `docs/spikes/17-observation-plane.md` §Runtime-probe limitations)) and gate test `uds::uds34_subscribe_system_state` landed in RE2 `RT17A`. |
 | UDS/system-state | `cu-core::tools::system_state` | `get_system_state` takes `{subscription_id (required, string)}`; returns only the latest snapshot for a subscription owned by this observation context and connection; no event history and no text values. | `kimi-cu mcp tools/list` (0.7.10, 2026-12-13); `artifacts/tool-schemas.json` (`get_system_state`); `fixtures/kimicu-0.7.10/tools/get-system-state.json`; `fixtures/kimicu-0.7.10/tools/get-system-state-schema.json` | `cu-core/src/tools/system_state.rs::get`; `cu-service/src/handlers/system_state.rs` | `-P functional: uds::uds35_get_system_state` | functional | match | RFR-5 · **U-50B** closed: fixture `tools/get-system-state.json` captured 2026-12-14 (static latest-snapshot/error evidence; live probe blocked by `feature_disabled` (limitation: `docs/spikes/17-observation-plane.md` §Runtime-probe limitations)) and gate test `uds::uds35_get_system_state` landed in RE2 `RT17A`. |
 | UDS/system-state | `cu-core::tools::system_state` | `unsubscribe_system_state` takes `{subscription_id (required, string)}`; stops the subscription; the underlying shared observer stops after its last subscriber leaves. | `kimi-cu mcp tools/list` (0.7.10, 2026-12-13); `artifacts/tool-schemas.json` (`unsubscribe_system_state`); `fixtures/kimicu-0.7.10/tools/unsubscribe-system-state.json`; `fixtures/kimicu-0.7.10/tools/unsubscribe-system-state-schema.json` | `cu-core/src/tools/system_state.rs::unsubscribe`; `cu-service/src/handlers/system_state.rs` | `-P functional: uds::uds36_unsubscribe_system_state` | functional | match | RFR-5 · **U-50C** closed: fixture `tools/unsubscribe-system-state.json` captured 2026-12-14 (static removeLocked→invalidate teardown/error evidence; live probe blocked by `feature_disabled` (limitation: `docs/spikes/17-observation-plane.md` §Runtime-probe limitations)) and gate test `uds::uds36_unsubscribe_system_state` landed in RE2 `RT17A`. |
-| UDS/**Total** | **36 rows** | **22 match · 10 fixed · 0 mismatch · 4 unverified** | — | — | — | — | — | RFR-1/2/3 · unverified = U-04, U-05, U-06, U-09; fixed = D-01…D-06, D-13, D-14; U-08 closed by its fixture and `uds23_peer_seccode_mapping` (RE1–RE4 remediation). |
+| UDS/**Total** | **36 rows** | **22 match · 10 fixed · 0 mismatch · 4 unverified** | — | — | — | — | — | RFR-1/2/3 · unverified = U-04, U-05, U-06, U-09; fixed = D-01…D-06, D-13, D-14; U-08 retired (resolved by its fixture and `uds23_peer_seccode_mapping`; RE1–RE4 remediation). |
 
 ---
 
@@ -516,7 +517,7 @@ DONE (merged to `main` via PR #21; branch `topic/re4-input-plane` deleted): 26/2
 `in::` + 3 `res::`) are in the default gate, `U-15`/`U-36`/`U-50` are closed, and the six
 runtime-fixture-gated rows (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`; `U-29`–`U-33`, `U-35`)
 have captured fixtures and gate tests landed 2026-12-18; `in10` and `in16` remain `unverified`
-because their macOS production seams still return `PlatformError::Unavailable`; all 43 fixtures
+because their macOS production seams still return `PlatformError::Unavailable`; all 44 fixtures
 verify; no `BLOCKING:` remains on RE4.
 
 | # | Matrix | Rows | match | fixed | mismatch | unverified |
@@ -669,7 +670,10 @@ RD/D-entry. Fixtures live under `fixtures/kimicu-0.7.10/<area>/`.
 `BLOCKING:` lines are contracts that cannot be resolved from the pinned evidence without a source
 change, an RD, or a design amendment. They do not stop this document from being written; they stop
 the affected rows from turning green. Unresolved: **none**. Resolved
-records (B-1 through B-11) are retained so no ID is renumbered.
+records (B-1 through B-11) are retained so no ID is renumbered. The two residual `unverified` RE4
+rows (`in10`/`U-31` and `in16`/`U-33`) are not blockers: their fixtures and gate tests exist, and
+they stay `unverified` because the production macOS seams return `PlatformError::Unavailable`
+(owner: RE4 follow-up / RE10 parity audit).
 
 - **B-1 — RESOLVED (RD-18).** The MCP observation-state tracker is recovered:
   `ServiceIPC.ObservationStateTracker` defaults to 128 entries keyed by Surface, with
@@ -688,7 +692,7 @@ records (B-1 through B-11) are retained so no ID is renumbered.
   (`source-inventory.md:356-359,684`; Gap 34); no source change is implied (F-3).
 - **B-4 — RESOLVED (RD-2/Q4).** D-13 records the target's audit-token signature policy and the
   release-off unsigned override; the source's permissive default remains F-4. U-07 is retired; U-08
-  (the exact OSStatus mapping) remains a fixture-gated implementation detail.
+  (the exact OSStatus mapping) is retired by its fixture and gate test (RE1–RE4 remediation).
 - **B-5 — RESOLVED (RD-19/D-22).** The 0.7.10 build lists `debug_tap` in `hello.methods` and the
   21-tool `tools/list` with no observed runtime guard (Gap 28); the target release-disables it
   behind the `debug-tap` Cargo feature with no environment override and omits it from the release
@@ -809,10 +813,12 @@ fixture would record the patch, not the oracle).
   §1/§2/§4/§6/§8/§9/§10 appears in §Divergences and cites an RD. Cross-references (D-04 in `up08`,
   D-14 in `uds30`) are references, not second definitions.
 - `U-01`…`U-50` and the `U-50A`…`U-50F` addenda are defined once in §Unverified register. Every active `unverified` row cites exactly
-  one U-n and names a fixture + gate test; the twelve retired entries (U-01, U-02, U-03, U-07, U-10,
-  U-17, U-34, U-43, U-44, U-45, U-47, U-49) are marked `Retired` with the resolving RD/D-entry, and the
-  twenty-four closed entries (`U-15`, `U-20`…`U-33`, `U-35`, `U-36`, `U-50`, `U-50A`…`U-50F`) are
-  marked `Closed` with their fixture and gate-test reference; none is counted as a blocker.
+  one U-n and names a fixture + gate test; the thirteen retired entries (U-01, U-02, U-03, U-07, U-08,
+  U-10, U-17, U-34, U-43, U-44, U-45, U-47, U-49) are marked `Retired` with the resolving D-entry/fixture,
+  and the twenty-two closed entries (`U-15`, `U-20`…`U-30`, `U-32`, `U-35`, `U-36`, `U-50`, `U-50A`…`U-50F`)
+  are marked `Closed` with their fixture and gate-test reference; `U-31` and `U-33` remain active
+  residual `unverified` (production macOS seams return `Unavailable`; fixture and gate test exist);
+  none is counted as a blocker.
 - `F-1`…`F-10` are findings, defined once in §Findings; they are not parity rows and do not carry a
   pass/fail status.
 - `RD-1`…`RD-23` (including the letter-suffixed RD-2A/RD-4A/RD-5A) are owned by
@@ -827,7 +833,7 @@ fixture would record the patch, not the oracle).
 - **Completeness check.** Extract every `RFR-`, `D-`, `U-`, and `F-` token from this file; assert
   each is defined exactly once in its owner register and cited at least once; assert ascending order
   within each register. The result is the `R-id integrity` row of the completeness review. This
-  revision passes: 13 RFR, 22 D, 56 U (50 numbered: 12 retired, 18 closed across RE2/RE3/RE4, 20
-  active; plus `U-50A`–`U-50F`, six closed in RE2), 10 F, all defined and cited, no orphans. `RFR-13`
+  revision passes: 13 RFR, 22 D, 56 U (50 numbered: 13 retired, 16 closed across RE2/RE3/RE4, 21
+  active including residual `U-31` and `U-33`; plus `U-50A`–`U-50F`, six closed in RE2), 10 F, all defined and cited, no orphans. `RFR-13`
   is a design addition with no source row; §RFR register says so. The RD namespace is owned by
   `ARCHITECTURE.md` §1.1.

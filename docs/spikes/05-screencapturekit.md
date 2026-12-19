@@ -160,4 +160,6 @@ signed test harness identity:
   `SCStream`/`WindowCaptureRefresh` stream. `PreviewStore` is shared across connections through
   `PreviewStore::shared()` (a frame written on one connection is served by `preview.get` on
   another), while the RT34 fake-session seam remains until RE8 binds the real recording
-  coordinator; the admin app-identity gate remains the injected seam re-proved by RE5 `RT53`.
+  coordinator; the admin app-identity gate landed at the dispatcher boundary in PR #23
+  (`peer_tier == Admin`; refusal `error_code:"unauthorized"`) and RE5 `RT53` re-proves the 11-op
+  admin table.

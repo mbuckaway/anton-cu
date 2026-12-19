@@ -727,8 +727,9 @@ proven by the TCC-free seam/fixture test `shot06` (no live auth dialog used); th
 `tcc-integration` GitHub job
 remains planned/not present (O-13); the leased-window path tracks the pool lease around the
 single-shot `SCScreenshotManager` (not a full leased `SCStream`); `PreviewStore` is shared across
-connections but the RT34 fake-session seam remains until RE8; the admin gate seam remains RE5
-`RT53`. What remains for RE3: nothing — PR #18 merged with CI green and branch
+connections but the RT34 fake-session seam remains until RE8; the admin gate seam landed at the
+dispatcher boundary in PR #23 (`peer_tier == Admin`; refusal `error_code:"unauthorized"`), and
+RE5 `RT53` re-proves the 11-op admin table. What remains for RE3: nothing — PR #18 merged with CI green and branch
 `topic/re3-screenshots` was deleted locally and on the remote.
 
 **Status 2026-12-16 (Phase 0, historical):** Phase 0 executed on `topic/re3-screenshots` after

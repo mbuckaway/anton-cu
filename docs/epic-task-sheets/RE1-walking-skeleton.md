@@ -774,7 +774,7 @@ epic's exit — a row is not flipped by a green test alone (`PARITY.md` §Captur
 | `RT02` | `RFR-7` | `ax12` / `U-22` — `ax/snapshot-payload-layout.json` | `unverified`; fixture committed, row flips at `RT28` (RE2) |
 | `RT03` | `RFR-10` | `rec07`, `rec09`, `rec10` / `U-39`, `U-41`, `U-42`; `B-8` | `unverified`; fixtures committed 2026-12-14 (B-8 resolved by RD-17); `rec07` flips at `RT79`, `rec09`/`rec10` at `RT80` (RE8) |
 | `RT04` | `RFR-12` | `up04` / `U-48` — `update/state-schemas.json` | `unverified`; fixture committed, row flips at `RT93` (RE9) |
-| `RT05` | `RFR-1` | `uds05`, `uds06`, `uds10`, `uds11`, `uds16`, `uds20`, `uds23`, `uds25` / `U-01`–`U-06`, `U-08`, `U-09` | `uds05` and `uds10` are `match` (U-01/U-03 retired by their capture tests); remaining rows `unverified`, fixtures committed, rows flip in `RT49`, `RT51`, `RT52`, `RT56` or the `RT57`/`RT99` suites |
+| `RT05` | `RFR-1` | `uds05`, `uds06`, `uds10`, `uds11`, `uds16`, `uds20`, `uds23`, `uds25` / `U-01`–`U-06`, `U-08`, `U-09` | `uds05`, `uds06`, `uds10` are `match` and `uds23` is `fixed` (U-01/U-02/U-03/U-08 retired; U-08 retired by the RE1–RE4 remediation PR #23 with `uds23_peer_seccode_mapping` green); remaining rows `uds11`/`uds16`/`uds20`/`uds25` await fixtures and tests (U-04/U-05/U-06/U-09), fixtures committed, rows flip in `RT49`, `RT52`, `RT56` or the `RT57`/`RT99` suites (not `uds23`) |
 | `RT06` | `RFR-11` | — (host evidence for `DESIGN.md` §8.3) | no row |
 | `RT07` | `RFR-1` | — (fixture integrity, `PARITY.md` §Capture step 3) | no row |
 | `RT08` | `RFR-4` | `mcp04` / `U-11`; `in18` / `U-34` | `mcp04`/U-11 fixture captured 2026-12-14 (RD-18; target test RE5 `RT55`); `in18` `fixed` (D-22/RD-19) and U-34 retired |
