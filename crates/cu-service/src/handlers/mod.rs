@@ -320,14 +320,11 @@ impl SharedSystemStateRegistry {
         }
     }
 
-    /// Lock the registry.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+    /// Lock the registry, recovering from a poisoned lock.
     pub fn lock(&self) -> MutexGuard<'_, SystemStateRegistry> {
-        self.inner.lock().expect("a poisoned lock is a bug")
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Return true when another thread holds the registry lock.

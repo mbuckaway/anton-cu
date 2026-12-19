@@ -120,7 +120,7 @@ fn run_connections_with_gate(
                 PeerVerdict::Accepted(tier) => tier,
                 PeerVerdict::Rejected(rejection) => {
                     let line = rejection.log_line();
-                    let mut writer = lock_or_panic(out_ref);
+                    let mut writer = lock_recovering(out_ref);
                     writer
                         .write_all(line.as_bytes())
                         .map_err(ServerError::from_io)?;
@@ -166,22 +166,19 @@ struct LockedWriter<'a, W> {
 
 impl<W: Write> Write for LockedWriter<'_, W> {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        lock_or_panic(self.out).write(buffer)
+        lock_recovering(self.out).write(buffer)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        lock_or_panic(self.out).flush()
+        lock_recovering(self.out).flush()
     }
 }
 
-/// Lock `mutex`, treating a poisoned lock as a bug.
-///
-/// # Panics
-///
-/// Panic when a panic poisoned the lock.
-#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
-fn lock_or_panic<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("a poisoned lock is a bug")
+/// Lock `mutex`, recovering from a poisoned lock.
+fn lock_recovering<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Bind and chmod the runtime socket and create the lock file.
@@ -393,7 +390,7 @@ impl ConnectionSendLock {
 
     /// Write one frame under the per-connection lock.
     fn send(&self, body: &[u8]) -> Result<Result<(), SendError>, ServerError> {
-        let mut writer = lock_or_panic(&self.writer);
+        let mut writer = lock_recovering(&self.writer);
         writer.set_nonblocking(true).map_err(ServerError::from_io)?;
         let sent = write_frame_with(
             |bytes| writer.write(bytes),

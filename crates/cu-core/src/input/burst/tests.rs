@@ -2,6 +2,7 @@
 
 //! Unit tests for the burst-context decision ladder (RE4 RT47).
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::platform::WindowBounds;
@@ -1036,4 +1037,32 @@ fn test_burst_context_cache_insert_get_refresh_remove_and_debug() {
     assert_eq!(missing_after_remove, None);
     assert_eq!(missing_refresh, None);
     assert_eq!(cache.any_snapshot(), None);
+}
+
+fn poison<T: Send>(mutex: &Mutex<T>) {
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let _guard = mutex
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            panic!("poison the lock");
+        });
+        assert!(handle.join().is_err(), "the helper thread poisons the lock");
+    });
+}
+
+#[test]
+fn test_burst_context_cache_recovers_after_poisoned_lock() {
+    // Arrange
+    let cache = super::BurstContextCache::new();
+    let snapshot = snapshot();
+    let key = snapshot.key();
+    poison(cache.inner.as_ref());
+
+    // Act
+    cache.insert(snapshot.clone());
+    let present = cache.get(&key);
+
+    // Assert
+    assert_eq!(present, Some(snapshot));
 }

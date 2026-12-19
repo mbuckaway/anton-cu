@@ -1576,8 +1576,7 @@ fn test_handlers_dispatch_activate_window_without_permissions_returns_typed_fail
 }
 
 #[test]
-#[should_panic(expected = "a poisoned lock is a bug")]
-fn test_handlers_shared_registry_lock_panics_when_poisoned() {
+fn test_handlers_shared_registry_lock_recovers_after_poison() {
     let shared = SharedSystemStateRegistry::new();
     let worker = shared.clone();
     let handle = std::thread::spawn(move || {
@@ -1588,7 +1587,15 @@ fn test_handlers_shared_registry_lock_panics_when_poisoned() {
         handle.join().is_err(),
         "the helper thread poisons the registry lock"
     );
-    let _guard = shared.lock();
+    let mut guard = shared.lock();
+    let initial = guard.subscription_count();
+    let released = guard.release_owner(&SubscriptionOwner::default());
+    let remaining = guard.subscription_count();
+
+    assert_eq!(initial, 0);
+    assert_eq!(released.removed_subscriptions.len(), 0);
+    assert_eq!(released.stopped_observers, 0);
+    assert_eq!(remaining, 0);
 }
 
 #[test]

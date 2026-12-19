@@ -620,13 +620,15 @@ fn test_server_locked_writer_writes_and_flushes() -> Result<(), Box<dyn std::err
 }
 
 #[test]
-#[should_panic(expected = "a poisoned lock is a bug")]
-fn test_server_locked_writer_panics_when_the_output_lock_is_poisoned() {
+fn test_server_locked_writer_recovers_after_poisoned_output_lock()
+-> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let out = Mutex::new(Vec::<u8>::new());
     let poisoned = std::thread::scope(|scope| {
         let handle = scope.spawn(|| {
-            let _guard = super::lock_or_panic(&out);
+            let _guard = out
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             panic!("poison the output lock");
         });
         handle.join().is_err()
@@ -635,7 +637,16 @@ fn test_server_locked_writer_panics_when_the_output_lock_is_poisoned() {
     let mut writer = LockedWriter { out: &out };
 
     // Act
-    let _result = writer.flush();
+    writer.write_all(b"after-poison")?;
+    writer.flush()?;
+    let bytes = out
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+
+    // Assert
+    assert_eq!(bytes, b"after-poison".to_vec());
+    Ok(())
 }
 
 fn flatten_send(

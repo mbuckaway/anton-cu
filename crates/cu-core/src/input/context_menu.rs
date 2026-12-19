@@ -224,9 +224,10 @@ impl<C, H, T> ContextMenuStateMachine<C, H, T> {
         }
     }
 
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().expect("a poisoned lock is a bug")
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

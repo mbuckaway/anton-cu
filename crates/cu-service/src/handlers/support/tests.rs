@@ -2,6 +2,7 @@
 
 //! Unit tests for the shared handler support seams.
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -690,4 +691,59 @@ fn test_support_run_preflight_binding_without_clock_returns_unavailable() {
             PlatformError::Unavailable.to_string()
         ))
     );
+}
+
+fn poison<T: Send>(mutex: &Mutex<T>) {
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let _guard = mutex
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            panic!("poison the lock");
+        });
+        assert!(handle.join().is_err(), "the helper thread poisons the lock");
+    });
+}
+
+#[test]
+fn test_support_shared_input_state_recovers_after_poisoned_pending_lock() {
+    // Arrange
+    let state = EngineState::default();
+    poison(state.input.pending.as_ref());
+
+    // Act
+    let recorded = record_pending(&TestPlatform, &state, 42, None, Operation::Other);
+    let has_pending = state.input.has_pending(42, None);
+
+    // Assert
+    assert_eq!(recorded, Ok(()));
+    assert!(has_pending);
+}
+
+#[test]
+fn test_support_shared_input_state_recovers_after_poisoned_click_release_lock() {
+    // Arrange
+    let shared = SharedInputState::new();
+    poison(shared.click_release.as_ref());
+
+    // Act
+    shared.release_public_click(42);
+    let released = shared.last_click_release();
+
+    // Assert
+    assert_eq!(released, Some(42));
+}
+
+#[test]
+fn test_support_shared_input_state_recovers_after_poisoned_dropped_element_lock() {
+    // Arrange
+    let shared = SharedInputState::new();
+    poison(shared.dropped_element.as_ref());
+
+    // Act
+    shared.drop_cached_ax_element(7);
+    let dropped = shared.last_dropped_element();
+
+    // Assert
+    assert_eq!(dropped, Some(7));
 }

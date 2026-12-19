@@ -136,24 +136,18 @@ type TapSink = Arc<dyn Fn(Option<u32>) + Send + Sync>;
 type TapCreatorFn =
     dyn Fn(i32, &TapRequest, TapSink) -> Result<Box<dyn Send>, TapError> + Send + Sync;
 
-/// Lock the pending accepted-window token.
-///
-/// # Panics
-///
-/// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+/// Lock the pending accepted-window token, recovering from a poisoned lock.
 fn lock_pending(pending: &Mutex<Option<u32>>) -> MutexGuard<'_, Option<u32>> {
-    pending.lock().expect("a poisoned lock is a bug")
+    pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Lock the installed-tap handle.
-///
-/// # Panics
-///
-/// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+/// Lock the installed-tap handle, recovering from a poisoned lock.
 fn lock_handle(handle: &Mutex<Option<Box<dyn Send>>>) -> MutexGuard<'_, Option<Box<dyn Send>>> {
-    handle.lock().expect("a poisoned lock is a bug")
+    handle
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The macOS listen-only tap source behind the core recovery seam.

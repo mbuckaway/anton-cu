@@ -3,8 +3,8 @@
 //! Unit tests for the runtime-loaded SkyLight symbol bundle.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 use super::{
     CAN_RELEASE_TEMPORARY_KEY_FOCUS_ADDRESS, IS_AVAILABLE_ADDRESS, RECOVERED_WRAPPER_NAMES,
@@ -276,4 +276,36 @@ fn test_skylight_debug_reports_the_type() {
 
     // Assert
     assert!(debug.contains("Skylight"));
+}
+
+fn poison<T: Send>(mutex: &Mutex<T>) {
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let _guard = mutex
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            panic!("poison the lock");
+        });
+        assert!(handle.join().is_err(), "the helper thread poisons the lock");
+    });
+}
+
+#[test]
+fn test_skylight_resolve_recovers_after_poisoned_cache_lock() {
+    // Arrange
+    let calls = Arc::new(AtomicU32::new(0));
+    let counter = Arc::clone(&calls);
+    let bundle = Skylight::with_resolver(move |symbol| {
+        counter.fetch_add(1, Ordering::SeqCst);
+        (symbol == Symbol::SlpsReleaseKeyFocusWithId).then_some(0x1234)
+    });
+    poison(&bundle.cache);
+
+    // Act
+    let first = bundle.resolve(Symbol::SlpsReleaseKeyFocusWithId);
+    let second = bundle.resolve(Symbol::SlpsReleaseKeyFocusWithId);
+
+    // Assert
+    assert_eq!((first, second), (Ok(0x1234), Ok(0x1234)));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 }

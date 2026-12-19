@@ -1295,3 +1295,51 @@ fn test_system_state_subscribe_reply_capacity_returns_subscription_capacity()
     assert_eq!(starts.get(), 1);
     Ok(())
 }
+
+fn poison<T: Send>(mutex: &Mutex<T>) {
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let _guard = mutex
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            panic!("poison the lock");
+        });
+        assert!(handle.join().is_err(), "the helper thread poisons the lock");
+    });
+}
+
+#[test]
+fn test_system_state_observer_recovers_after_poisoned_state_and_callback_locks() {
+    let observer = SharedSystemStateObserver::new(snapshot(None, 0));
+    poison(&observer.state);
+    poison(&observer.callback);
+
+    let notification = observer.apply_update(snapshot(Some("focus_changed"), 4));
+    let latest = observer.snapshot();
+
+    assert_eq!(
+        notification,
+        SystemStateNotification {
+            latest_reason: Some("focus_changed".to_owned()),
+            revision: 4,
+        }
+    );
+    assert_eq!(
+        (latest.latest_reason.as_deref(), latest.revision),
+        (Some("focus_changed"), 4)
+    );
+}
+
+#[test]
+fn test_system_state_notification_receiver_recovers_after_poisoned_slot_lock()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let observer = SharedSystemStateObserver::new(snapshot(None, 0));
+    let receiver = observer.notification_channel();
+    poison(receiver.slot.as_ref());
+
+    let sent = observer.apply_update(snapshot(Some("frontmost_changed"), 5));
+    let received = receiver.try_recv()?;
+
+    assert_eq!(received, sent);
+    Ok(())
+}

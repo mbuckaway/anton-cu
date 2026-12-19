@@ -48,64 +48,47 @@ impl SharedInputState {
         Self::default()
     }
 
-    /// Lock the pending-write table.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+    /// Lock the pending-write table, recovering from a poisoned lock.
     pub fn pending(&self) -> MutexGuard<'_, PendingEditorWrites> {
-        self.pending.lock().expect("a poisoned lock is a bug")
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Record the release of the public-click lease for `pid`.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn release_public_click(&self, pid: i32) {
-        *self.click_release.lock().expect("a poisoned lock is a bug") = Some(pid);
+        *self
+            .click_release
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pid);
     }
 
     /// Return the last released public-click pid, when present.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
     #[cfg(test)]
     #[must_use]
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn last_click_release(&self) -> Option<i32> {
-        *self.click_release.lock().expect("a poisoned lock is a bug")
+        *self
+            .click_release
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Record the drop of the cached AX element for `pid`.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn drop_cached_ax_element(&self, pid: i32) {
         *self
             .dropped_element
             .lock()
-            .expect("a poisoned lock is a bug") = Some(pid);
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pid);
     }
 
     /// Return the last pid whose cached AX element was dropped, when present.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
     #[cfg(test)]
     #[must_use]
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn last_dropped_element(&self) -> Option<i32> {
         *self
             .dropped_element
             .lock()
-            .expect("a poisoned lock is a bug")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

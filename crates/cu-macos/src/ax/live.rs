@@ -125,14 +125,11 @@ pub(crate) struct LiveObservation<H> {
     elements: Mutex<HashMap<usize, H>>,
 }
 
-/// Lock `elements`, treating a poisoned lock as a bug.
-///
-/// # Panics
-///
-/// Panics when a panic poisoned the lock.
-#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+/// Lock `elements`, recovering from a poisoned lock.
 fn lock_elements<H>(elements: &Mutex<HashMap<usize, H>>) -> MutexGuard<'_, HashMap<usize, H>> {
-    elements.lock().expect("a poisoned lock is a bug")
+    elements
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl<H> fmt::Debug for LiveObservation<H> {

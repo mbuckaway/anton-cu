@@ -4,6 +4,7 @@
 //! (RE4 RT42).
 
 use std::collections::VecDeque;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use mockall::predicate::eq;
@@ -1269,4 +1270,35 @@ fn test_context_menu_pending_token_only_reads_when_started() {
     assert_eq!(armed_token, None);
     assert_eq!(started, Ok(()));
     assert_eq!(after, Some(9));
+}
+
+fn poison<T: Send>(mutex: &Mutex<T>) {
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let _guard = mutex
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            panic!("poison the lock");
+        });
+        assert!(handle.join().is_err(), "the helper thread poisons the lock");
+    });
+}
+
+#[test]
+fn test_context_menu_state_machine_recovers_after_poisoned_state_lock() {
+    // Arrange
+    let machine = Machine::new(
+        silent_clock(),
+        MockContextMenuHost::new(),
+        MockTapSource::new(),
+    );
+    poison(&machine.state);
+
+    // Act
+    let token = machine.pending_token();
+    let stopped = machine.stop();
+
+    // Assert
+    assert_eq!(token, None);
+    assert_eq!(stopped, Ok(()));
 }
