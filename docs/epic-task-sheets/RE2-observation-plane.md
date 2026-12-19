@@ -12,6 +12,7 @@ in the same PR.
 | Size | L — 13 tasks, one writer-day each (T-shirt estimate, not a date) |
 | Owner role(s) | `tech-lead-platform` (AX) with `tech-lead-core` (store/render) |
 | Status | DONE — PR #15 — all 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed; `Gate success` green on the PR #15 head; squash-merged; branch deleted (`PROJECTPLAN.md` §7.4) |
+| Post-merge remediation (2026-12-18) | RT23 binding refusal is satisfied: `BindingContext`/`deliver_indexed_action` wired into the input handlers with the byte-exact 120-byte `STALE_BINDING_ERROR`; padded `ax_filter` is trimmed across publish/continuation; `launch_app` wait bound uses the injected clock. |
 | Topic branch | `topic/re2-observation-plane` (branch deleted after merge) |
 | Plan refs | `PROJECTPLAN.md` §2.1, §2.2, §3 (Phase 2), §4 (RE2), §5.1, §5.6, §5.7, §6, §7.1; `ARCHITECTURE.md` §1.1 (`RD-5`, `RD-5A`), §4.1, §4.4, §5.2, §6 (Flow 3), §9.4; `DESIGN.md` §2.2 (step 4), §3.2, §3.4, §5.3, §6.5, §6.7, §7, §8, §11 (`Q1`, `Q2`); `PARITY.md` §Oracle pin, §Fidelity classes, §RFR register, §3, §4, §5, §Unverified register (`U-12`–`U-25`, `U-35`, `U-50A`–`U-50F`), §Blocking (`B-7`), §Capture and promotion; `CI-AND-RELEASE.md` §2.1, §2.2, §4.1, §4.4, §9, §11 (`O-13`); `source-inventory.md` 118–141, 153–271, 274–330; `ANTON-CU-DESIGN-AND-FLOW.md` §5.1, §6 |
 

@@ -49,6 +49,10 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE10 | Not started | — |
 | RE11 | Not started | — |
 
+Remediation 2026-12-18: topic/re1-re4-audit-remediation lands the RE1–RE4 audit remediation (RT51
+peer gate, binding enforcement, delivery seams, fixture/doc corrections) before RE5 starts; RE1–RE4
+remain DONE and RE5 Not started until that PR merges.
+
 ## Supersession note
 
 `RD-20` adopts the macOS 27.3 (build 26C60) arm64 golden host with macOS 14 as the deployment floor

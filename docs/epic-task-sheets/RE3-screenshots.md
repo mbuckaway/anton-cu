@@ -792,6 +792,21 @@ body).**
   `shot::shot09`–`shot12` tests (test hosts: `crates/cu-macos/tests/{functional,integration}/{main.rs,shot.rs}`,
   `crates/cu-core/tests/integration/{main.rs,shot.rs}`).
 
+### Documented limitations (2026-12-18 RE1–RE4 audit remediation)
+
+- **Live masked-auth-dialog proof.** Owned by RE7 `tcc-integration` (`RT71`); live auth-dialog and
+  TCC proof cannot run in CI, and `shot06_auth_dialog_masking` remains the TCC-free seam proof.
+- **Preview frame producer.** The RT34 fake-session seam remains; binding it to the real producer
+  is owned by RE8.
+- **`get_window_state` screenshot attachment wiring.** The handler wiring test
+  `test_handlers_get_window_state_attaches_screenshot_through_capture_seam` now exists in
+  `crates/cu-service/src/handlers/tests.rs`.
+- **`screenshots_for` `CaptureError` swallowing.** Documented RE3-follow-up limitation; a
+  behaviour change needs a source decision.
+- **RT29–RT31 fixture-gated tests and Shot/query claim.** The gate tests are hardened in the
+  remediation; the Shot/query `ShareableContentCache` claim is a documented RE10 parity-audit
+  limitation.
+
 ### Risks
 
 | Risk | Mitigation |

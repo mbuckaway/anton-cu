@@ -8,6 +8,7 @@
 | Size | XL — 15 tasks (RT35–RT47 + RT35A + RT47A), roughly one writer-day each |
 | Owner role(s) | `tech-lead-input` (phase owner); `tech-lead-platform` (SkyLight/FFI/TCC); `tech-lead-core` (preflight and result contract); `tech-lead-security` (input-safety review) |
 | Status | DONE — merged to `main` via PR #21; branch `topic/re4-input-plane` deleted (15/15 tasks: RT35–RT47 + RT35A + RT47A; 26/26 gate tests present — 23 `in::` + 3 `res::`; 3 static epic fixtures authored + 6 runtime fixtures captured 2026-12-18 — `input/click-delivery.json` (U-29), `input/key-batch-timing.json` (U-30), `input/set-value-electron.json` (U-31, captured against Tabby — Electron 43.7.0, bundle `org.tabby`, pid 1276, Settings → Config file `AXTextArea` index 94, value `"anton-conformance"`, editor closed without saving; reply `ok:true`, `verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`), `input/paste-delivery.json` (U-32), `input/drag-synthetic.json` (U-33), `input/activate-window-effect.json` (U-35); 43 fixtures in the manifest; all six runtime-fixture-gated gate tests (`in04`/`in07`/`in10`/`in14`/`in16`/`in19`) landed 2026-12-18 and their rows read `match` — U-29/U-30/U-31/U-32/U-33/U-35 closed, no open `BLOCKING:`; U-35 wire reply carried no `effect` key (`used_backend:"foreground_targeted"`, `verified:true`, `foreground_changed:false`) and the 19-byte `content_mismatch\0\0\0` literal was not observed; U-15/U-36/U-50 closed; 1900 tests passed) (2026-12-18) |
+| Post-merge remediation (2026-12-18) | Phase-4 delivery seams implemented from decompiled helper bodies; `docs/PARITY.md`/RT47A corrections landed; gate tests hardened; `input/paste-refusals.json` fixture added; library `.expect` removed. |
 | Topic branch | `topic/re4-input-plane` |
 | Plan refs | `docs/PROJECTPLAN.md` §1.2, §2.1, §2.2, §3 Phase 4, §4 RE4 (RT35–RT47, RT35A, RT47A), §5.1–§5.3, §5.7, §5.8, §6, §7.1, §7.3 · `docs/ARCHITECTURE.md` §1.1 (RD-5, RD-6, RD-11, RD-13, RD-20, RD-21, RD-22), §4.1–§4.4, §5.1–§5.2, §6 Flow 3, §7 · `docs/DESIGN.md` §2.2–§2.3, §3.1–§3.5, §5.1–§5.4, §6.3–§6.7, §7, §8.1–§8.3, §11 · `docs/PARITY.md` Oracle pin, Fidelity classes, §4, §7, §Divergences, §Unverified register, §Capture and promotion · `docs/CI-AND-RELEASE.md` §1–§4, §9, §11 · `docs/source-inventory.md` §Input plane (363–426) · `docs/spikes/06-input-injection.md` |
 
@@ -87,7 +88,7 @@ decomposes, in ascending id order; each is defined once in `docs/REQUIREMENTS.md
   `in18` is `fixed` (D-22/RD-19) and U-34 is retired. Do not create that module, fixture or feature
   here.
 - `activate_window` activation logic — owned by RT25 (RE2). The `in19_activate_effect_literal` /
-  U-35 row is folded into RE4 `RT47A` (the minimal `effect` slot, the runtime wire probe and the
+  U-35 row is folded into RE4 `RT47A` (the minimal `effect` and `verified` slots, the runtime wire probe and the
   `docs/PARITY.md` path-cell fix); RE4 does not rewrite activation.
 - Tool schemas and the alias map — `crates/cu-core/src/tools/*.rs` and `sch01`–`sch25` are RT17
   (RE2). RE4 consumes the `Args` types and never redefines them.
@@ -106,7 +107,7 @@ decomposes, in ascending id order; each is defined once in `docs/REQUIREMENTS.md
 **Addendum.** Two letter-suffixed tasks are folded into RE4 (owner-approved): `RT35A` — create
 `cu-core::result::OkResult` from the captured `result/okresult-fieldset.json`, land
 `res01_okresult_field_set` and `res02_result_semantics`, and close `U-15`; `RT47A` — add the minimal
-`activate_window::Result.effect` slot, correct the `docs/PARITY.md` `in19` path cells, and capture
+`activate_window::Result.effect` and `verified` slots, correct the `docs/PARITY.md` `in19` path cells, and capture
 the runtime golden-host wire probe: the fixture `input/activate-window-effect.json` was captured
 2026-12-18 (the wire reply carried no `effect` key; `ok:true`, `verified:true`,
 `used_backend:"foreground_targeted"`, `foreground_changed:false`), gate test `in19_activate_effect_literal`
@@ -184,7 +185,7 @@ Entry criteria — all must be true before RT35 starts.
 **Rows this epic does not close.** `in18_debug_tap_availability` / U-34 is `fixed` by D-22/RD-19
 and U-34 is retired; RT97 (RE10) implements the release-gated tap, so RE4 does not create the
 `debug-tap` module or fixture. `in19_activate_effect_literal` / U-35 is folded into RE4 `RT47A`
-(not RT25): RT47A adds the minimal `effect` slot, corrects the `docs/PARITY.md` path cells and
+(not RT25): RT47A adds the minimal `effect` and `verified` slots, corrects the `docs/PARITY.md` path cells and
 captured the runtime golden-host wire probe on 2026-12-18 (the reply carried no `effect` key:
 `ok:true`, `verified:true`, `used_backend:"foreground_targeted"`, `foreground_changed:false`; the
 19-byte `content_mismatch` literal was not observed); `in19` landed 2026-12-18 and reads `match`,
@@ -485,7 +486,7 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
 - **Build.** `crates/cu-core/src/input/drag.rs`: title-bar gate (start inside the window,
   `dy ≤ min(height, 56.0)`, reject `x < 78 && y < 30`, reject the 29 interactive roles);
   `AXPosition` write; 50 ms wait; ≥2.0 pt movement on both axes, else synthetic fallback reporting
-  `effect:"background_targeted"` and `verification_required:"screenshot"`.
+  `used_backend:"background_targeted"` (no `effect` key) and `verification_required:"screenshot"`.
   `crates/cu-macos/src/input/drag_deliver.rs`: the window-move and synthetic paths.
 - **Dev-steps.**
   1. **Red.** `sch15_drag` is already green from RT17 — keep it green; write
@@ -497,7 +498,8 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   4. **Validate.** Task selectors plus the full gate.
 - **Acceptance.**
   - `sch15_drag` stays green from RT17; `in15_drag_titlebar_gate` is red first and green.
-  - The synthetic path is fixture-gated (`input/drag-synthetic.json`, U-33): the result reports
+  - The synthetic path is fixture-gated (`input/drag-synthetic.json`, U-33): the fixture records
+    left-down, three dragged moves (type 6) and left-up; the result reports
     `ok:true`, `verified:false`, `used_backend:"background_targeted"` (no `effect`),
     `verification_required:"screenshot"`, message `drag events delivered; target movement is not
     verified — call get_app_state to check the result`. The fixture was captured 2026-12-18 and
@@ -581,24 +583,26 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
 
 ### RT47A — `activate_window` effect literal [PORT]
 
-- **Build.** Minimal `effect: Option<String>` slot on `crates/cu-core/src/tools/activate_window.rs`'s
-  `Result` (serde-serialized), and the corrected `docs/PARITY.md` `in19` path cells
-  (`cu-core::tools::activate_window` / `crates/cu-core/src/tools/activate_window.rs`). Attempt the
+- **Build.** Minimal `effect: Option<String>` and `verified: Option<bool>` slots on
+  `crates/cu-core/src/tools/activate_window.rs`'s `Result` (serde-serialized; DEC-4; the captured
+  wire fixture carries `"verified": true`), and the corrected `docs/PARITY.md` `in19` path cells
+  (`cu-core::tools::activate_window` / `crates/cu-core/src/tools/activate_window.rs`). Capture the
   runtime golden-host UDS wire probe of the pinned KimiCU 0.7.10 binary for
   `fixtures/kimicu-0.7.10/input/activate-window-effect.json`; this is the one recorded
   `tools/*.rs` scope-guard exception — no activation logic is rewritten.
 - **Dev-steps.**
-  1. **Red.** Writable: add the `effect` serialization test first. Fixture: run the runtime wire
-     probe and record the observed wire bytes; the probe was captured 2026-12-18 and wrote
-     `input/activate-window-effect.json` (`ok:true`, `verified:true`,
+  1. **Red.** Writable: add the `effect` and `verified` serialization tests first. Fixture: run the
+     runtime wire probe and record the observed wire bytes; the probe was captured 2026-12-18 and
+     wrote `input/activate-window-effect.json` (`ok:true`, `verified:true`,
      `used_backend:"foreground_targeted"`, `foreground_changed:false`, no `effect` key on the wire),
      and the 19-byte `content_mismatch\0\0\0` literal was not observed.
-  2. **Green.** Implement the `effect` slot; correct both wrong path cells; `in19_activate_effect_literal`
+  2. **Green.** Implement both slots; correct both wrong path cells; `in19_activate_effect_literal`
      landed 2026-12-18 and the row is `match`.
   3. **Refactor.** No decompiler artefact encoded; no activation rewrite.
   4. **Validate.** Selectors, path-cell check and the full gate.
 - **Acceptance.**
-  - The `effect` slot is serialized and tested; both wrong `PARITY.md` cells are corrected.
+  - Both the `effect` and `verified` slots are serialized and tested; both wrong `PARITY.md` cells
+    are corrected.
   - `in19_activate_effect_literal` is green with the captured runtime wire fixture: the probe was
     captured 2026-12-18, its wire reply carried no `effect` key (`ok:true`, `verified:true`,
     `used_backend:"foreground_targeted"`, `foreground_changed:false`), and the 19-byte
@@ -944,7 +948,7 @@ step 5).
   `cargo nextest` count and the `cargo llvm-cov` line/branch totals with non-zero counts; each OPEN
   decision taken with its evidence; the fixed `tcc-integration` selector and its 17-row definition
   (all 17 present); the scope statement (no `debug_tap`, no global post, no schema/result-type edit
-  except RT47A's minimal `activate_window::Result.effect` slot); and all six runtime-fixture rows
+  except RT47A's minimal `activate_window::Result.effect`/`verified` slots); and all six runtime-fixture rows
   closed with captured fixtures and gate tests landed 2026-12-18 (`U-29`–`U-33`, `U-35`; no fixture
   invented). A `BLOCKING:` open means the epic is not DONE; no `BLOCKING:` remains open in RE4.
 - **Green check.** `Gate success` on the PR head and branch up to date with `main`; the
