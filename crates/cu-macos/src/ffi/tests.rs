@@ -2143,3 +2143,332 @@ fn test_ffi_post_unicode_text_empty_returns_ok_without_ffi() {
     // Assert
     assert_eq!(result, Ok(()));
 }
+
+// --- Menu and paste shared AX walker helpers (tasks 4.5, 4.6) -------------
+
+fn fixture_text_role(element: &u32) -> Option<String> {
+    let role = match *element {
+        1 => "AXTextArea",
+        2 => "AXTextField",
+        _ => "AXGroup",
+    };
+    Some(role.to_owned())
+}
+
+fn fixture_parent(element: &u32) -> Option<u32> {
+    match *element {
+        3 => Some(2),
+        2 => Some(4),
+        _ => None,
+    }
+}
+
+#[test]
+fn test_ffi_element_registry_entries_for_pid_returns_index_order_and_none_absent() {
+    // Arrange
+    let mut registry: super::ElementRegistry<u32> = super::ElementRegistry::new();
+
+    // Act
+    registry.publish_with_depths(42, &[10, 11], &[0, 1]);
+    let entries = registry.entries_for_pid(42);
+    let absent = registry.entries_for_pid(7);
+
+    // Assert
+    assert_eq!(
+        entries,
+        Some(vec![(0, Some(vec![]), 1), (1, Some(vec![0]), 2)])
+    );
+    assert_eq!(absent, None);
+}
+
+#[test]
+fn test_ffi_focused_text_element_with_returns_matching_first_element() {
+    // Arrange
+    let parent_calls = std::cell::Cell::new(0);
+
+    // Act
+    let result = super::focused_text_element_with(
+        || Some(1_u32),
+        fixture_text_role,
+        |_element| {
+            parent_calls.set(parent_calls.get() + 1);
+            Some(99_u32)
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Some(1));
+    assert_eq!(parent_calls.get(), 0);
+}
+
+#[test]
+fn test_ffi_focused_text_element_with_walks_to_text_ancestor() {
+    // Arrange
+    let parent_calls = std::cell::Cell::new(0);
+
+    // Act
+    let result = super::focused_text_element_with(
+        || Some(3_u32),
+        fixture_text_role,
+        |element| {
+            parent_calls.set(parent_calls.get() + 1);
+            fixture_parent(element)
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Some(2));
+    assert_eq!(parent_calls.get(), 1);
+}
+
+#[test]
+fn test_ffi_focused_text_element_with_returns_none_when_chain_ends() {
+    // Act
+    let result = super::focused_text_element_with(
+        || Some(3_u32),
+        |_element| Some("AXGroup".to_owned()),
+        fixture_parent,
+    );
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_ffi_focused_text_element_with_stops_after_sixteen_iterations() {
+    // Arrange
+    let role_calls = std::cell::Cell::new(0);
+    let parent_calls = std::cell::Cell::new(0);
+
+    // Act
+    let result = super::focused_text_element_with(
+        || Some(3_u32),
+        |_element| {
+            role_calls.set(role_calls.get() + 1);
+            Some("AXGroup".to_owned())
+        },
+        |_element| {
+            parent_calls.set(parent_calls.get() + 1);
+            Some(3_u32)
+        },
+    );
+
+    // Assert
+    assert_eq!(result, None);
+    assert_eq!(role_calls.get(), super::FOCUSED_TEXT_WALK_LIMIT);
+    assert_eq!(parent_calls.get(), super::FOCUSED_TEXT_WALK_LIMIT);
+}
+
+#[test]
+fn test_ffi_focused_text_element_with_no_focused_element_returns_none() {
+    // Arrange
+    let role_calls = std::cell::Cell::new(0);
+
+    // Act
+    let result = super::focused_text_element_with(
+        || None::<u32>,
+        |_element| {
+            role_calls.set(role_calls.get() + 1);
+            Some("AXTextArea".to_owned())
+        },
+        |_element| Some(1_u32),
+    );
+
+    // Assert
+    assert_eq!(result, None);
+    assert_eq!(role_calls.get(), 0);
+}
+
+#[test]
+fn test_ffi_ancestor_or_self_with_zero_depth_returns_none_without_callbacks() {
+    // Arrange
+    let called = std::cell::Cell::new(0);
+
+    // Act
+    let result = super::ancestor_or_self_with(
+        1_u32,
+        "AXWebArea",
+        0,
+        |_element| {
+            called.set(called.get() + 1);
+            Some("AXWebArea".to_owned())
+        },
+        |_element| {
+            called.set(called.get() + 1);
+            Some(2_u32)
+        },
+    );
+
+    // Assert
+    assert_eq!(result, None);
+    assert_eq!(called.get(), 0);
+}
+
+#[test]
+fn test_ffi_ancestor_or_self_with_matches_self() {
+    // Act
+    let result = super::ancestor_or_self_with(
+        1_u32,
+        "AXWebArea",
+        2,
+        |_element| Some("AXWebArea".to_owned()),
+        |_element| Some(2_u32),
+    );
+
+    // Assert
+    assert_eq!(result, Some(1));
+}
+
+#[test]
+fn test_ffi_ancestor_or_self_with_matches_ancestor() {
+    // Act
+    let result = super::ancestor_or_self_with(
+        1_u32,
+        "AXWebArea",
+        3,
+        |element| {
+            Some(
+                match *element {
+                    2 => "AXWebArea",
+                    _ => "AXGroup",
+                }
+                .to_owned(),
+            )
+        },
+        |element| (*element == 1).then_some(2_u32),
+    );
+
+    // Assert
+    assert_eq!(result, Some(2));
+}
+
+#[test]
+fn test_ffi_ancestor_or_self_with_exhausted_depth_or_missing_parent_returns_none() {
+    // Act
+    let missing_parent = super::ancestor_or_self_with(
+        1_u32,
+        "AXWebArea",
+        4,
+        |_element| Some("AXGroup".to_owned()),
+        |_element| None::<u32>,
+    );
+    let exhausted = super::ancestor_or_self_with(
+        1_u32,
+        "AXWebArea",
+        2,
+        |element| {
+            Some(
+                match *element {
+                    3 => "AXWebArea",
+                    _ => "AXGroup",
+                }
+                .to_owned(),
+            )
+        },
+        |element| match *element {
+            1 => Some(2_u32),
+            2 => Some(3_u32),
+            _ => None,
+        },
+    );
+
+    // Assert
+    assert_eq!(missing_parent, None);
+    assert_eq!(exhausted, None);
+}
+
+#[test]
+fn test_ffi_ancestor_or_self_with_missing_role_continues_to_parent() {
+    // Act
+    let result = super::ancestor_or_self_with(
+        1_u32,
+        "AXWebArea",
+        2,
+        |element| (*element == 2).then(|| "AXWebArea".to_owned()),
+        |element| (*element == 1).then_some(2_u32),
+    );
+
+    // Assert
+    assert_eq!(result, Some(2));
+}
+
+#[test]
+fn test_ffi_host_window_id_with_prefers_direct_window_id() {
+    // Act
+    let result = super::host_window_id_with(
+        1_u32,
+        |element| (*element == 1).then_some(7_u32),
+        |_element| Some(99_u32),
+        |_element| Some(2_u32),
+    );
+
+    // Assert
+    assert_eq!(result, Some(7));
+}
+
+#[test]
+fn test_ffi_host_window_id_with_uses_ax_window_attribute() {
+    // Act
+    let result = super::host_window_id_with(
+        1_u32,
+        |element| (*element == 2).then_some(8_u32),
+        |element| (*element == 1).then_some(2_u32),
+        |_element| Some(3_u32),
+    );
+
+    // Assert
+    assert_eq!(result, Some(8));
+}
+
+#[test]
+fn test_ffi_host_window_id_with_walks_parent_chain() {
+    // Act
+    let result = super::host_window_id_with(
+        1_u32,
+        |element| (*element == 3).then_some(9_u32),
+        |_element| None::<u32>,
+        |element| match *element {
+            1 => Some(2_u32),
+            2 => Some(3_u32),
+            _ => None,
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Some(9));
+}
+
+#[test]
+fn test_ffi_host_window_id_with_stops_after_sixteen_iterations() {
+    // Arrange
+    let parent_calls = std::cell::Cell::new(0);
+
+    // Act
+    let result = super::host_window_id_with(
+        1_u32,
+        |_element| None::<u32>,
+        |_element| None::<u32>,
+        |_element| {
+            parent_calls.set(parent_calls.get() + 1);
+            Some(1_u32)
+        },
+    );
+
+    // Assert
+    assert_eq!(result, None);
+    assert_eq!(parent_calls.get(), super::HOST_WINDOW_WALK_LIMIT);
+}
+
+#[test]
+fn test_ffi_host_window_id_with_missing_parent_returns_none() {
+    // Act
+    let result = super::host_window_id_with(
+        1_u32,
+        |_element| None::<u32>,
+        |_element| None::<u32>,
+        |_element| None::<u32>,
+    );
+
+    // Assert
+    assert_eq!(result, None);
+}

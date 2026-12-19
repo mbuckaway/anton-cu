@@ -31,6 +31,7 @@ use cu_core::screenshot::CaptureError;
 use objc2::msg_send;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
+use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFData, CFDictionary, CFMutableData, CFNumber, CFRetained, CFString,
     CFType, CFURL, CGPoint, CGRect, CGSize,
@@ -38,7 +39,7 @@ use objc2_core_foundation::{
 use objc2_core_graphics::{
     CGPreflightScreenCaptureAccess, CGWindowListCopyWindowInfo, CGWindowListOption, kCGNullWindowID,
 };
-use objc2_foundation::NSArray;
+use objc2_foundation::{NSArray, NSString};
 
 use crate::ax::attrs::{AttributeMap, BULK_ATTRIBUTE_NAMES, RawValue};
 use crate::capture::query::{
@@ -78,6 +79,32 @@ const AX_VALUE_ATTRIBUTE: &str = "AXValue";
 
 /// The decoded AX attribute name for the selected text range.
 const AX_SELECTED_TEXT_RANGE_ATTRIBUTE: &str = "AXSelectedTextRange";
+
+/// The maximum parent-walk iterations for a focused text element.
+pub(crate) const FOCUSED_TEXT_WALK_LIMIT: usize = 16;
+
+/// The maximum parent-walk iterations for a host-window lookup.
+pub(crate) const HOST_WINDOW_WALK_LIMIT: usize = 16;
+
+/// The role attribute name.
+const ROLE_ATTRIBUTE: &str = "AXRole";
+
+/// The focused-element attribute name.
+const FOCUSED_UI_ELEMENT_ATTRIBUTE: &str = "AXFocusedUIElement";
+
+/// The window attribute name.
+const AX_WINDOW_ATTRIBUTE: &str = "AXWindow";
+
+/// The focused text roles recovered from the static role table; the two
+/// unresolved global strings at 0x1006e7e90 and 0x1006e7ea0 are not decoded
+/// in the supplied dumps and are not guessed.
+const FOCUSED_TEXT_ROLES: [&str; 2] = ["AXTextArea", "AXTextField"];
+
+/// The per-attribute timeout for the focused UI element read (0.2 s).
+const FOCUSED_UI_TIMEOUT_SECONDS: f32 = 0.2;
+
+/// The pasteboard plain-text type (`NSPasteboardTypeString`).
+const PASTEBOARD_STRING_TYPE: &str = "public.utf8-plain-text";
 
 /// Report a typed FFI failure before it crosses into the platform seam.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1008,6 +1035,9 @@ struct SnapshotMeta {
     published_at: Instant,
 }
 
+/// One `(index, path, handle)` snapshot entry triple.
+pub(crate) type CachedEntryTriple = (i64, Option<Vec<i64>>, u64);
+
 /// One element registry entry keyed by pid, snapshot index and stable handle.
 struct RegistryEntry<H> {
     id: u64,
@@ -1111,6 +1141,21 @@ impl<H: Clone> ElementRegistry<H> {
             .find(|entry| entry.id == handle)
             .map(|entry| entry.element.clone())
     }
+
+    /// Return the snapshot entries for `pid` in index order, or `None` when
+    /// no snapshot exists for that pid.
+    #[must_use]
+    pub(crate) fn entries_for_pid(&self, pid: i32) -> Option<Vec<CachedEntryTriple>> {
+        self.snapshots.iter().find(|snapshot| snapshot.pid == pid)?;
+        let mut entries: Vec<CachedEntryTriple> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.pid == pid)
+            .map(|entry| (entry.index, entry.path.clone(), entry.id))
+            .collect();
+        entries.sort_by_key(|(index, _path, _id)| *index);
+        Some(entries)
+    }
 }
 
 /// Derive child-index paths from a depth-first pre-order depth sequence.
@@ -1183,6 +1228,36 @@ pub(crate) fn cached_node_path(pid: i32, index: i64) -> Option<Vec<i64>> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .lookup_path(pid, index)
+}
+
+/// One cached snapshot entry with its index, path and stable handle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CachedSnapshotEntry {
+    /// The snapshot index.
+    pub(crate) index: i64,
+    /// The child-index path of the node.
+    pub(crate) path: Option<Vec<i64>>,
+    /// The stable handle of the captured element.
+    pub(crate) handle: u64,
+}
+
+/// Return the cached snapshot entries for `pid` in index order.
+#[must_use]
+pub(crate) fn cached_snapshot_entries(pid: i32) -> Option<Vec<CachedSnapshotEntry>> {
+    let entries = snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entries_for_pid(pid)?;
+    Some(
+        entries
+            .into_iter()
+            .map(|(index, path, handle)| CachedSnapshotEntry {
+                index,
+                path,
+                handle,
+            })
+            .collect(),
+    )
 }
 
 /// Return the cached snapshot node count and age in seconds for `pid`.
@@ -1527,6 +1602,211 @@ pub(crate) fn parent_element(element: &AxElement) -> Option<AxElement> {
         .ok()?
         .into_iter()
         .next()
+}
+
+/// Return whether a running application exists for `pid`.
+#[must_use]
+pub(crate) fn running_application_exists(pid: i32) -> bool {
+    pid > 0 && NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some()
+}
+
+/// Copy the application's focused UI element and its AX status code.
+///
+/// The element is `None` when the value is missing or the AX read fails.
+#[must_use]
+pub(crate) fn copy_focused_ui_element(pid: i32, timeout_seconds: f32) -> (i32, Option<AxElement>) {
+    let Ok(app) = create_application(pid) else {
+        return (-1, None);
+    };
+    if set_messaging_timeout(&app, timeout_seconds).is_err() {
+        return (-1, None);
+    }
+    let (status, elements) = copy_attribute_elements_status(&app, FOCUSED_UI_ELEMENT_ATTRIBUTE);
+    (status, elements.and_then(|mut list| list.drain(..).next()))
+}
+
+/// Walk a focused element up its parent chain to a text role.
+///
+/// The walk checks at most [`FOCUSED_TEXT_WALK_LIMIT`] elements and returns
+/// `None` when no element carries a text role.
+#[must_use]
+pub(crate) fn focused_text_element_with<H: Clone>(
+    focused: impl FnOnce() -> Option<H>,
+    role_of: impl Fn(&H) -> Option<String>,
+    parent_of: impl Fn(&H) -> Option<H>,
+) -> Option<H> {
+    let mut current = focused()?;
+    for _ in 0..FOCUSED_TEXT_WALK_LIMIT {
+        if role_of(&current).is_some_and(|role| FOCUSED_TEXT_ROLES.contains(&role.as_str())) {
+            return Some(current);
+        }
+        current = parent_of(&current)?;
+    }
+    None
+}
+
+/// Return the focused text element for `pid`, when one exists.
+#[must_use]
+pub(crate) fn focused_text_element(pid: i32) -> Option<AxElement> {
+    if !running_application_exists(pid) {
+        return None;
+    }
+    let (status, element) = copy_focused_ui_element(pid, FOCUSED_UI_TIMEOUT_SECONDS);
+    if status != AX_SUCCESS {
+        return None;
+    }
+    let start = element?;
+    focused_text_element_with(
+        || Some(start),
+        |element| match copy_attribute_raw(element, ROLE_ATTRIBUTE).1 {
+            Some(RawValue::String(role)) => Some(role),
+            Some(_) | None => None,
+        },
+        parent_element,
+    )
+}
+
+/// Walk `element` and its ancestors up to `max_depth` for an exact role.
+///
+/// A zero depth returns `None` without reading the element.
+#[must_use]
+pub(crate) fn ancestor_or_self_with<H: Clone>(
+    element: H,
+    role: &str,
+    max_depth: usize,
+    role_of: impl Fn(&H) -> Option<String>,
+    parent_of: impl Fn(&H) -> Option<H>,
+) -> Option<H> {
+    if max_depth == 0 {
+        return None;
+    }
+    let mut current = element;
+    for _ in 0..max_depth {
+        if role_of(&current).as_deref() == Some(role) {
+            return Some(current);
+        }
+        current = parent_of(&current)?;
+    }
+    None
+}
+
+/// Return `element` or its ancestor with the exact `role`.
+#[must_use]
+pub(crate) fn ancestor_or_self(
+    element: &AxElement,
+    role: &str,
+    max_depth: usize,
+) -> Option<AxElement> {
+    ancestor_or_self_with(
+        element.clone(),
+        role,
+        max_depth,
+        |candidate| match copy_attribute_raw(candidate, ROLE_ATTRIBUTE).1 {
+            Some(RawValue::String(role)) => Some(role),
+            Some(_) | None => None,
+        },
+        parent_element,
+    )
+}
+
+/// Resolve the host window id behind `element` through window ids and parents.
+#[must_use]
+pub(crate) fn host_window_id_with<H: Clone>(
+    element: H,
+    window_id_of: impl Fn(&H) -> Option<u32>,
+    attribute_window: impl Fn(&H) -> Option<H>,
+    parent_of: impl Fn(&H) -> Option<H>,
+) -> Option<u32> {
+    let mut current = element;
+    for _ in 0..HOST_WINDOW_WALK_LIMIT {
+        if let Some(window_id) = window_id_of(&current) {
+            return Some(window_id);
+        }
+        if let Some(window) = attribute_window(&current) {
+            if let Some(window_id) = window_id_of(&window) {
+                return Some(window_id);
+            }
+        }
+        current = parent_of(&current)?;
+    }
+    None
+}
+
+/// Return the host window id behind `element`, when it resolves.
+#[must_use]
+pub(crate) fn host_window_id(element: &AxElement) -> Option<u32> {
+    host_window_id_with(
+        element.clone(),
+        |candidate| element_window_id(candidate).ok().filter(|id| *id != 0),
+        |candidate| {
+            copy_attribute_elements(candidate, AX_WINDOW_ATTRIBUTE)
+                .ok()?
+                .into_iter()
+                .next()
+        },
+        parent_element,
+    )
+}
+
+fn pasteboard() -> Option<Retained<AnyObject>> {
+    let class = AnyClass::get(c"NSPasteboard")?;
+    // SAFETY: NSPasteboard is a live Objective-C class and generalPasteboard returns the shared pasteboard singleton.
+    let board: Retained<AnyObject> = unsafe { msg_send![class, generalPasteboard] };
+    Some(board)
+}
+
+/// Read the plain-text pasteboard value and its change count.
+#[must_use]
+pub(crate) fn clipboard_text_and_generation() -> Option<(Option<String>, i64)> {
+    let board = pasteboard()?;
+    // SAFETY: `board` is the live shared NSPasteboard and changeCount returns a plain integer.
+    let change: isize = unsafe { msg_send![&*board, changeCount] };
+    let data_type = NSString::from_str(PASTEBOARD_STRING_TYPE);
+    // SAFETY: `board` is a live NSPasteboard and `data_type` is a live NSString pasteboard type; stringForType returns a retained NSString or nil.
+    let value: Option<Retained<AnyObject>> =
+        unsafe { msg_send![&*board, stringForType: &*data_type] };
+    let text = value.and_then(|string| nsstring_to_string(&string));
+    Some((text, i64::try_from(change).ok()?))
+}
+
+/// Return the current pasteboard change count.
+#[must_use]
+pub(crate) fn clipboard_generation() -> Option<i64> {
+    let board = pasteboard()?;
+    // SAFETY: `board` is the live shared NSPasteboard and changeCount returns a plain integer.
+    let change: isize = unsafe { msg_send![&*board, changeCount] };
+    i64::try_from(change).ok()
+}
+
+/// Replace the pasteboard with one plain-text string and return its change count.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Unavailable`] when the pasteboard cannot store the string.
+pub(crate) fn clipboard_write_text(text: &str) -> Result<i64, PlatformError> {
+    let board = pasteboard().ok_or(PlatformError::Unavailable)?;
+    let string = NSString::from_str(text);
+    let data_type = NSString::from_str(PASTEBOARD_STRING_TYPE);
+    // SAFETY: `board` is the live shared NSPasteboard; clearContents returns the new change count.
+    let change: isize = unsafe { msg_send![&*board, clearContents] };
+    // SAFETY: `board` is a live NSPasteboard, `string` is a live NSString and `data_type` is a live pasteboard type NSString; setString:forType: returns a byte BOOL.
+    let stored: bool = unsafe { msg_send![&*board, setString: &*string, forType: &*data_type] };
+    if !stored {
+        return Err(PlatformError::Unavailable);
+    }
+    i64::try_from(change).map_err(|_| PlatformError::Unavailable)
+}
+
+/// Clear the general pasteboard.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Unavailable`] when the pasteboard is missing.
+pub(crate) fn clipboard_clear() -> Result<(), PlatformError> {
+    let board = pasteboard().ok_or(PlatformError::Unavailable)?;
+    // SAFETY: `board` is the live shared NSPasteboard; clearContents returns the new change count.
+    let _change: isize = unsafe { msg_send![&*board, clearContents] };
+    Ok(())
 }
 
 /// Hit-test the accessibility element at one screen point for `pid`.
