@@ -34,13 +34,14 @@ pub fn handle<P: HandlerPlatform>(
     let Some(clock) = platform.clock() else {
         return unavailable.into_value();
     };
+    let capture = platform.capture();
     let context = get_app_state::RunContext {
         apps: platform,
         provider,
         permissions,
         clock,
         store: snapshots,
-        capture: platform.capture(),
+        capture: capture.as_deref(),
     };
     get_window_state::run(context, &args).into_value()
 }

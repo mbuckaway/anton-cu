@@ -85,6 +85,7 @@ fn test_seams() -> AxSeams<u32> {
         readback: Arc::new(|_, _| Ok(())),
         now: Arc::new(|| Duration::ZERO),
         cancelled: Arc::new(|| false),
+        publish_snapshot: Arc::new(|_, _, _| {}),
     }
 }
 
@@ -487,4 +488,35 @@ fn test_live_debug_omits_seams() {
     let rendered = format!("{live:?}");
 
     assert_eq!(rendered, "LiveObservation { .. }");
+}
+
+fn poison<T: Send>(mutex: &Mutex<T>) {
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let _guard = mutex
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            panic!("poison the lock");
+        });
+        assert!(handle.join().is_err(), "the helper thread poisons the lock");
+    });
+}
+
+#[test]
+fn test_live_read_node_attrs_recovers_after_poisoned_elements_lock() {
+    let live: LiveObservation<u32> = LiveObservation::new(test_seams());
+    let _snapshot = live.capture_snapshot(&request(Some(7)));
+    poison(&live.elements);
+
+    let attrs = live.read_node_attrs(&NodeRef::new(1));
+
+    assert_eq!(
+        attrs,
+        Ok(cu_core::platform::NodeAttrs {
+            role: Some("AXButton".to_owned()),
+            title: Some("Save".to_owned()),
+            actions: vec!["AXPress".to_owned()],
+            ..cu_core::platform::NodeAttrs::default()
+        })
+    );
 }

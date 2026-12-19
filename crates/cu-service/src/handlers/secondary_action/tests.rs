@@ -5,7 +5,10 @@
 
 use std::time::Duration;
 
+use cu_core::clock::Clock;
 use cu_core::input::secondary_action::SecondaryActionHost;
+use cu_core::observation::snapshot::store::SnapshotPublish;
+use cu_core::observation::snapshot::{AxNode, AxSnapshot};
 use cu_core::platform::{
     AppEntry, AppId, AppLabel, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
     SupplementalWindow,
@@ -48,6 +51,7 @@ mod mock_platform {
         impl HandlerPlatform for Platform {
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn secondary_action_host<'a>(&'a self) -> Option<&'a dyn SecondaryActionHost>;
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
         }
     }
 }
@@ -59,6 +63,26 @@ fn secondary_arguments() -> Map<String, serde_json::Value> {
         ("pid".to_owned(), json!(42)),
         ("index".to_owned(), json!(1)),
     ])
+}
+
+fn bound_state(index: i64) -> EngineState {
+    let mut state = EngineState::default();
+    state.snapshots.publish(SnapshotPublish {
+        pid: 42,
+        snapshot: AxSnapshot {
+            pid: 42,
+            app: "com.example.app".to_owned(),
+            primary_window_id: Some(7),
+            nodes: vec![AxNode {
+                index,
+                depth: 0,
+                description: "node".to_owned(),
+            }],
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    state
 }
 
 fn semantic_envelope() -> serde_json::Value {
@@ -126,12 +150,17 @@ fn test_handlers_secondary_action_without_host_returns_unavailable() {
         .times(1)
         .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
     platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
         .expect_secondary_action_host()
         .times(1)
         .returning(|| None);
+    let mut state = bound_state(1);
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(
@@ -145,9 +174,10 @@ fn test_handlers_secondary_action_indexed_request_returns_the_semantic_envelope(
     // Arrange
     let arguments = secondary_arguments();
     let platform = TestPlatform::new();
+    let mut state = bound_state(1);
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(value, semantic_envelope());
@@ -158,7 +188,7 @@ fn test_handlers_secondary_action_dispatch_returns_the_envelope() {
     // Arrange
     let arguments = secondary_arguments();
     let platform = TestPlatform::new();
-    let mut state = EngineState::default();
+    let mut state = bound_state(1);
 
     // Act
     let result = dispatch(
@@ -182,4 +212,40 @@ fn test_handlers_secondary_action_mac_platform_exposes_recovery() {
 
     // Assert
     assert_eq!(stopped, Some(Ok(())));
+}
+
+#[test]
+fn test_handlers_secondary_action_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = secondary_arguments();
+    let mut sequence = mockall::Sequence::new();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_secondary_action_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn SecondaryActionHost));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| None);
+    let mut state = bound_state(1);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
 }

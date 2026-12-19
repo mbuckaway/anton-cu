@@ -10,8 +10,9 @@ use cu_core::input::drag::{DEFAULT_STEPS, DragHost, DragRequest, Point, WindowEl
 use cu_core::platform::{PlatformError, WindowBounds};
 
 use super::{
-    DragSeams, MacDragHost, deliver_synthetic_with, system_post_synthetic,
-    window_bounds_from_windows,
+    DragSeams, MacDragHost, SyntheticDragOps, deliver_bg_drag_with, deliver_synthetic_with,
+    first_window_element, position_from_frame, role_at_point_with, set_ax_position_with,
+    system_post_synthetic, window_bounds_from_windows,
 };
 use crate::ffi::RawAxWindow;
 
@@ -323,4 +324,194 @@ fn test_drag_deliver_system_post_synthetic_returns_unavailable() {
 
     // Assert
     assert_eq!(result, Err(PlatformError::Unavailable));
+}
+
+#[test]
+fn test_drag_deliver_role_at_point_with_returns_the_role() {
+    // Arrange
+    let point = Point { x: 4.0, y: 5.0 };
+
+    // Act
+    let role = role_at_point_with(point, |_| Some(7_u64), |_| Some("AXWindow".to_owned()));
+
+    // Assert
+    assert_eq!(role.as_deref(), Some("AXWindow"));
+}
+
+#[test]
+fn test_drag_deliver_role_at_point_with_missing_element_returns_none() {
+    // Arrange
+    let point = Point { x: 4.0, y: 5.0 };
+
+    // Act
+    let role = role_at_point_with(point, |_| None::<u64>, |_| Some("AXWindow".to_owned()));
+
+    // Assert
+    assert_eq!(role, None);
+}
+
+#[test]
+fn test_drag_deliver_role_at_point_with_missing_role_returns_none() {
+    // Arrange
+    let point = Point { x: 4.0, y: 5.0 };
+
+    // Act
+    let role = role_at_point_with(point, |_| Some(7_u64), |_| None);
+
+    // Assert
+    assert_eq!(role, None);
+}
+
+#[test]
+fn test_drag_deliver_position_from_frame_returns_the_origin() {
+    // Act
+    let position = position_from_frame(Some([3.0, 4.0, 300.0, 200.0]));
+
+    // Assert
+    assert_eq!(position, Some(Point { x: 3.0, y: 4.0 }));
+}
+
+#[test]
+fn test_drag_deliver_position_from_frame_missing_returns_none() {
+    // Act
+    let position = position_from_frame(None);
+
+    // Assert
+    assert_eq!(position, None);
+}
+
+#[test]
+fn test_drag_deliver_first_window_element_returns_the_first_handle() {
+    // Act
+    let first = first_window_element(vec![WindowElement(3), WindowElement(4)]);
+    let empty = first_window_element(Vec::new());
+
+    // Assert
+    assert_eq!(first, Some(WindowElement(3)));
+    assert_eq!(empty, None);
+}
+
+#[test]
+fn test_drag_deliver_set_ax_position_with_maps_the_point_and_error() {
+    // Arrange
+    let seen = std::cell::Cell::new([0.0, 0.0]);
+
+    // Act
+    let ok = set_ax_position_with(WindowElement(5), Point { x: 7.0, y: 8.0 }, |_, point| {
+        seen.set(point);
+        Ok(())
+    });
+    let failed = set_ax_position_with(WindowElement(5), Point { x: 1.0, y: 2.0 }, |_, _| {
+        Err(PlatformError::Denied)
+    });
+
+    // Assert
+    assert_eq!(ok, Ok(()));
+    assert_eq!(seen.get(), [7.0, 8.0]);
+    assert_eq!(failed, Err(PlatformError::Denied));
+}
+
+#[test]
+fn test_drag_deliver_bg_drag_with_unavailable_gate_skips_callbacks() {
+    // Arrange
+    let calls = AtomicUsize::new(0);
+    let ops = SyntheticDragOps {
+        window_location_available: false,
+        note_delivery: &|_pid| {
+            calls.fetch_add(1, Ordering::SeqCst);
+        },
+        begin_activation: &|_pid| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            true
+        },
+        end_activation: &|_pid, _activated| {
+            calls.fetch_add(1, Ordering::SeqCst);
+        },
+        post: &|_request| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        },
+    };
+    let drag_request = request();
+
+    // Act
+    let result = deliver_bg_drag_with(&drag_request, &ops);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_drag_deliver_bg_drag_with_runs_note_begin_post_end_in_order() {
+    // Arrange
+    use std::sync::Mutex;
+    let order: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let activated = std::cell::Cell::new(false);
+    let ops = SyntheticDragOps {
+        window_location_available: true,
+        note_delivery: &|_pid| {
+            order
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push("note");
+        },
+        begin_activation: &|_pid| {
+            order
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push("begin");
+            true
+        },
+        end_activation: &|_pid, value| {
+            activated.set(value);
+            order
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push("end");
+        },
+        post: &|_request| {
+            order
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push("post");
+            Ok(())
+        },
+    };
+    let drag_request = request();
+
+    // Act
+    let result = deliver_bg_drag_with(&drag_request, &ops);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert!(activated.get());
+    let seen = order
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    assert_eq!(seen, vec!["note", "begin", "post", "end"]);
+}
+
+#[test]
+fn test_drag_deliver_bg_drag_with_post_error_still_ends_activation() {
+    // Arrange
+    let ended = std::cell::Cell::new(false);
+    let ops = SyntheticDragOps {
+        window_location_available: true,
+        note_delivery: &|_pid| {},
+        begin_activation: &|_pid| true,
+        end_activation: &|_pid, activated| {
+            ended.set(activated);
+        },
+        post: &|_request| Err(PlatformError::Denied),
+    };
+    let drag_request = request();
+
+    // Act
+    let result = deliver_bg_drag_with(&drag_request, &ops);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Denied));
+    assert!(ended.get());
 }

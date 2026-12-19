@@ -219,6 +219,11 @@ impl MacApps {
     pub fn launch_date_bits(&self, pid: i32) -> Option<u64> {
         self.launch_date.launch_date_bits(pid)
     }
+
+    /// Wait `duration` on the platform sleep seam.
+    pub fn sleep(&self, duration: Duration) {
+        (self.ops.sleep)(duration);
+    }
 }
 
 impl ProcessAndWindows for MacApps {

@@ -19,6 +19,7 @@ fn uds26_server_start_stderr() -> Result<(), Box<dyn std::error::Error>> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
         .arg("service")
         .env("ANTON_CU_DATA_DIR", root.path())
+        .env("ANTON_CU_ALLOW_UNSIGNED_PEERS", "1")
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()?;

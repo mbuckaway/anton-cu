@@ -7,7 +7,9 @@ use std::sync::Mutex;
 
 use cu_core::screenshot::{CaptureError, CaptureResult, ScreenshotRequest};
 
-use super::{lease_key, lease_pool, monotonic_seconds, preflight_with, with_capture_lease};
+use super::{
+    lease_key, lease_pool, monotonic_seconds, preflight, preflight_with, with_capture_lease,
+};
 use crate::capture::pool::CaptureLeasePool;
 
 fn granted() -> bool {
@@ -99,4 +101,21 @@ fn test_capture_lease_is_acquired_and_retained_only_under_pool_condition() {
         Err(CaptureError::Message("failed".to_owned()))
     );
     assert_eq!(pool.lock().expect("pool").deadline("window:7"), None);
+}
+
+#[test]
+fn test_capture_lease_skips_pool_for_unpooled_ok_capture() {
+    let pool = Mutex::new(CaptureLeasePool::default());
+    let result = with_capture_lease(&request(false, Some(7)), &pool, 120.0, capture_ok)
+        .expect("unpooled capture");
+    assert_eq!((result.pixel_width, result.pixel_height), (1, 1));
+    assert!(pool.lock().expect("pool").entries().is_empty());
+}
+
+#[test]
+fn test_capture_preflight_matches_screen_recording_permission() {
+    let expected = crate::ffi::screen_recording_granted()
+        .then_some(())
+        .ok_or(CaptureError::PermissionDenied);
+    assert_eq!(preflight(), expected);
 }

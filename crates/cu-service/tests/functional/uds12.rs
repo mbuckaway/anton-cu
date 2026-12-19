@@ -25,20 +25,33 @@ fn capture() -> Result<Value, Box<dyn std::error::Error>> {
     Ok(serde_json::from_str(&text)?)
 }
 
+/// The artifact's `debug_tap` position in `methodsInEnumOrder` (DEC-1).
+const DEBUG_TAP_ENUM_INDEX: usize = 17;
+
+/// The artifact's `methodsInEnumOrder` length.
+const ARTIFACT_METHOD_COUNT: usize = 21;
+
 /// Return the artifact method names for the active `debug-tap` feature state.
 fn expected_methods(artifact: &Value) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
     let methods = artifact["methodsInEnumOrder"]
         .as_array()
         .ok_or_else(|| io::Error::other("methodsInEnumOrder"))?;
-    if cfg!(feature = "debug-tap") {
-        Ok(methods.clone())
-    } else {
-        Ok(methods
-            .iter()
-            .filter(|name| name.as_str() != Some("debug_tap"))
-            .cloned()
-            .collect())
+    if methods.len() != ARTIFACT_METHOD_COUNT {
+        return Err(io::Error::other(format!(
+            "methodsInEnumOrder has {} names, expected {ARTIFACT_METHOD_COUNT}",
+            methods.len()
+        ))
+        .into());
     }
+    if methods.get(DEBUG_TAP_ENUM_INDEX).and_then(Value::as_str) != Some("debug_tap") {
+        return Err(io::Error::other("methodsInEnumOrder index 17 is not debug_tap").into());
+    }
+    if cfg!(feature = "debug-tap") {
+        return Ok(methods.clone());
+    }
+    let mut release = methods.clone();
+    release.remove(DEBUG_TAP_ENUM_INDEX);
+    Ok(release)
 }
 
 /// Build the expected capability map from the artifact and the capture.
@@ -110,11 +123,11 @@ fn uds12_hello_reply_and_capabilities() -> Result<(), Box<dyn std::error::Error>
     assert_eq!(session_id.len(), 36);
     assert!(cu_core::uds::is_uuid(session_id), "session_id is a UUID");
     let expected_methods = expected_methods(&artifact)?;
-    assert_eq!(reply["methods"], Value::Array(expected_methods));
     assert_eq!(
         reply["methods"].as_array().map(Vec::len),
-        Some(if cfg!(feature = "debug-tap") { 21 } else { 20 })
+        Some(expected_methods.len())
     );
+    assert_eq!(reply["methods"], Value::Array(expected_methods));
     let identity = reply["service_identity"]
         .as_str()
         .ok_or_else(|| io::Error::other("hello has no service_identity"))?;

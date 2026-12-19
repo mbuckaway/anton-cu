@@ -139,7 +139,7 @@ Figure: `docs/diagrams/02-containers.mmd`.
 | Crate | Modules | Owns | Must not |
 |---|---|---|---|
 | `crates/cu-core` | `protocol`, `wire`, `uds`, `tools`, `observation`, `platform`, `session`, `pending`, `menuowners`, `admission`, `record`, `agentconfig`, `result`, `error`, `clock`, `paths` | Wire types and the frame/connection state machine in `cu-core::uds` (generic over `Read` + `Write`), the platform seam (`platform`: six core traits plus `ObservationProvider`), 21-tool catalog/schemas/alias map under `cu-core::tools`, session and pending state, menu-owner tokens, admission gate, cancellation tokens, observation model/bounds/snapshots/page lease/binding under `cu-core::observation`, recording pipeline, agent MCP configuration journal, ownership classification and adapters, typed results and errors | Depend on `cu-macos`, link AppKit, AX, ScreenCaptureKit, Security, or any macOS type |
-| `crates/cu-macos` | `ax`, `capture`, `input`, `skylight`, `apps`, `windows`, `permissions`, `webdriver`, `launchd`, `codesign`, `agentconfig`, `paths` | AX reads and traversal, ScreenCaptureKit and JPEG encode, mask rules, `CGEventPostToPid`, SkyLight loading, app and window resolution, TCC probes, the Safari plist writer and Full Disk Access probe, agent registration, agent-host paths and CLI detection (Claude Code, Codex, Gemini, Kimi Code), peer audit token and SecCode validation | Expose macOS types across its public API except through core traits and opaque handles |
+| `crates/cu-macos` | `ax`, `capture`, `input`, `skylight`, `apps`, `windows`, `permissions`, `webdriver`, `launchd`, `codesign`, `agentconfig`, `paths` | AX reads and traversal, ScreenCaptureKit and JPEG encode, mask rules, `CGEventPostToPid`, SkyLight loading, app and window resolution, TCC probes, the Safari plist writer and Full Disk Access probe, agent registration, agent-host paths and CLI detection (Claude Code, Codex, Gemini, Kimi Code), peer audit token and SecCode validation (`codesign` is a safe wrapper over the single `ffi.rs` module, RS-7) | Expose macOS types across its public API except through core traits and opaque handles |
 | `crates/cu-service` | `main`, `server`, `conn`, `watchdog`, `dispatcher`, `handlers`, `admin`, `recording`, `update`, `mcp` | The `anton-cu` binary, accept loop, connection lifecycle over `cu-core::uds`, deadlines and cancellation, 21 handlers, admin messages, recording controller, update engine, MCP stdio loop | Put engine logic in the shell or a second protocol |
 | `apps/AntonCU` | `App`, `StatusItem`, `Panel`, `Routes`, `Onboarding`, `HUD`, `Preview`, `UDSClient` | Menu-bar access, route stack, onboarding card, HUD, preview, drawing, local view state | Decide tool behaviour, parse snapshots, hold permissions state as truth, or write the state directory |
 
@@ -168,6 +168,14 @@ Every surface converges on one engine (`docs/ANTON-CU-DESIGN-AND-FLOW.md:327-342
 The pipeline is identical for UDS `invoke` and for the MCP front-end; both are UDS clients after RD-2/RD-4. There is no second engine and no direct engine call from Swift.
 
 **Admin tier (RD-4A).** `admin` messages are routed by the dispatcher but do not enter the 21-tool catalog. They carry `type: "admin"`, `op`, `id`, `session_id` and `args`, and reuse the response envelope. The ops are frozen here (17): `status.get`, `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, `recording.start`, `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. The shell routes launch-at-login and menu-bar-icon writes through `settings.set`; the `Use Safari MCP` toggle routes through `mcp.safari.set` (RD-15) and the Safari write through `mcp.safari.enable` (RD-16); it never writes service state directly (RD-3). Admin ops are refused for peers that do not match the Anton-CU app identity, so a local agent cannot toggle desktop access, reconfigure another agent, start a recording, or drive an update even after it is admitted for tools. The admin surface has its own version field, `admin_version: 1`; adding an op is additive.
+
+**Peer and binding gates.** The accept loop runs `cu-macos::codesign` (a safe wrapper over the
+`ffi.rs` bindings, RS-7) and stores the derived `PeerTier` (`Admin` or `Tool`) on the connection.
+The dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing; an
+admin refusal carries `error_code:"unauthorized"`. Input handlers call `BindingContext` and
+`deliver_indexed_action` before delivery: a stale or foreign binding returns the byte-exact
+120-byte `STALE_BINDING_ERROR` with no delivery call, and only calls supplying `snapshot_id`,
+`index` or `screenshot_id` are bound (`window_id`-only calls keep live-window validation).
 
 ### 4.3 Presentation shell
 
@@ -226,14 +234,16 @@ Figure: `docs/diagrams/08-panel-routes.mmd`.
 |---|---|---|
 | Observation | AXUIElement multi-attribute reads, 0.2 s messaging timeout, traversal budget | One multi-copy per node; 4000 nodes, depth 63, 2 MiB text, 5 s monotonic deadline; cancellation polled per node and wins over the deadline (`docs/source-inventory.md:283-298`) |
 | Capture | ScreenCaptureKit single-shot, ImageIO JPEG, crop and mask | Screen-recording preflight throws immediately without prompting; `showsCursor` off; auth dialog windows masked (`docs/source-inventory.md:336-348`) |
-| Input | `CGEventPostToPid`, SkyLight via `dlopen`/`dlsym`, optional signed keyboard | No global post, no IOHID, no cursor warp; missing SkyLight symbols degrade, never fall back to global post (`docs/source-inventory.md:372-376`) |
+| Input | `CGEventPostToPid`, SkyLight via `dlopen`/`dlsym`, optional signed keyboard; `cu-macos::input` owns the delivery seams (type_text, scroll, set_value, select_text, secondary_action, paste, drag, drag_paths, key batch, click) | No global post, no IOHID, no cursor warp; missing SkyLight symbols degrade, never fall back to global post; `in10`/`in16` production seams return typed `PlatformError::Unavailable` (documented residual limitation) (`docs/source-inventory.md:372-376`) |
 | Permissions | TCC probes and the polling waiter | Probe without prompting; timeout returns current values, not an error (`docs/source-inventory.md:462-467`) |
 | Process and windows | Workspace launch, pid resolution, window list, app classification | Launch never activates; window identity is pid plus window id; Chromium flags are load-bearing (`docs/source-inventory.md:198-204,315-317`) |
-| Security and installation | Peer audit token, SecCode checks, launch agent registration | 32-byte `LOCAL_PEERTOKEN`; team, bundle and designated-requirement policy; per-user agent, no privileged helper (`docs/source-inventory.md:81-86,443-446`) |
+| Security and installation | Peer audit token, SecCode checks, launch agent registration; `cu-macos::codesign` is a safe wrapper over the single `ffi.rs` module (RS-7) | 32-byte `LOCAL_PEERTOKEN` (zeroed); every configured team/bundle/designated-requirement criterion must match; `SecStaticCodeCheckValidity` + `kSecCSRequirementInformation`; per-user agent, no privileged helper (`docs/source-inventory.md:81-86,443-446`) |
 
 The AX observation seam is `ObservationProvider` in `cu-core::platform` (per-node attribute reads, messaging timeout, Chromium classification/priming, snapshot capture and readback); `cu-macos::ax` implements it, and app listing is folded into the Process and windows trait rather than a seventh trait (`AppLister` was folded into `ProcessAndWindows`).
 
 Two additional core utilities — a monotonic clock and path resolution — are tiny traits so tests can inject them. No other platform abstraction is introduced.
+
+All platform FFI lives in the single `cu-macos::ffi` module (RS-7); `cu-macos::codesign` is the safe accept-time wrapper (getpeereid + getuid, 32-byte `LOCAL_PEERTOKEN` with zeroing, full-match SecCode policy, `SecStaticCodeCheckValidity` + `kSecCSRequirementInformation`, `require_peer_token` on the absent-token path, unsigned-override gating with release absence) and `cu-macos::input` owns the input delivery seams. The `in10` Electron Clear→Type and `in16` background-drag production seams return typed `PlatformError::Unavailable`; their fixtures and core-seam gate tests exist, so both rows remain residual `unverified` (owner: RE4 follow-up / RE10 parity audit). A real signed-peer positive test remains golden-host ENTRY (`uds21`/`uds23` use injected `PeerProbe` identities plus real unsigned rejection/override on the socket).
 
 Figure: `docs/diagrams/03-components.mmd`.
 
@@ -390,11 +400,11 @@ The runtime token is a shared secret readable by any same-user process with file
 
 ### 7.3 Deny floor
 
-1. `accept` then `getpeereid`; the peer euid must equal the real user id (`getuid`, not `geteuid`).
-2. Read the 32-byte `LOCAL_PEERTOKEN`; a short or failed read is a rejection.
-3. If the peer is signed, validate team, bundle and designated requirement against policy. An unsigned same-user peer is rejected. `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` is a developer override that is off by default and compiled out of release builds (Q4); the release gate is enforced by a CI scan that fails if the override string or the `dev-allow-unsigned` feature reaches a release binary, so the absence of the override is gate-enforced, not merely reviewed.
+1. `accept` then `getpeereid`; the peer euid must equal the real user id (`getuid`, not `geteuid`). `cu-macos::codesign` is the safe wrapper over the `ffi.rs` bindings (RS-7).
+2. Read the 32-byte `LOCAL_PEERTOKEN`; a short or failed read is a rejection and the buffer is zeroed.
+3. The SecCode policy requires every configured criterion (team, bundle id, designated requirement) to match; identity requests `kSecCSRequirementInformation` and validates with `SecStaticCodeCheckValidity` before reading signing information. The default app identity is team `XYXZZT45G4` plus bundle `io.github.mbuckaway.anton-cu`; `require_peer_token` is consumed on the absent-token path. An unsigned same-user peer is rejected unless `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` **and** (`dev-allow-unsigned` feature or a debug build) (Q4). The release binary carries neither string (`strings`/`nm` count 0), guarded by `scripts/release-macos.sh`.
 4. Compare the handshake token in constant time; length differences fail without a data-dependent early exit.
-5. Reject and close. No error frame is sent to an unauthenticated peer (`docs/source-inventory.md:81`).
+5. Reject and close. Rejection logs `rejected peer uid=<n>` or `rejected peer identity`; no error frame is sent to an unauthenticated peer (`docs/source-inventory.md:81`). A real signed-peer positive test remains a golden-host ENTRY limitation (`uds21`/`uds23` use injected `PeerProbe` identities plus real unsigned rejection/override on the socket).
 
 ### 7.4 Edge verification
 

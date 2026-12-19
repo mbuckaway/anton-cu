@@ -34,7 +34,9 @@ pub fn handle<P: HandlerPlatform>(
             window_id: args.window_id,
             screenshot_id: args.screenshot_id.as_deref(),
             snapshot_id: None,
+            index: None,
             needs_geometry: true,
+            needs_snapshot: false,
         },
     ) {
         Ok(pid) => pid,

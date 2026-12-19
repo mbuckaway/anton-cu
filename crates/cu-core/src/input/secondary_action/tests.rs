@@ -1109,3 +1109,33 @@ fn test_secondary_action_pending_tap_token_counts_as_observed_menu() {
     // Assert
     assert!(result.ok);
 }
+
+#[test]
+fn test_secondary_action_cancel_during_record_action_returns_cancelled() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let flag = cancel.clone();
+    let clock = no_clock();
+    let mut host = MockSecondaryActionHost::new();
+    host.expect_lookup_target()
+        .with(eq(TARGET_PID), eq(INDEX))
+        .times(1)
+        .return_const(TargetLookup::Target(target(false, true, &["AXPress"])));
+    host.expect_record_action()
+        .with(eq(TARGET_PID), eq(INDEX), eq(RECORD_ACTION_KIND))
+        .times(1)
+        .returning(move |_, _, _| flag.cancel());
+    host.expect_release_context_menu().times(0);
+
+    // Act
+    let result = perform_secondary_action(
+        &request(Some("AXPress"), Some(WINDOW_ID)),
+        &host,
+        None,
+        &control(&cancel, &clock),
+    );
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+}

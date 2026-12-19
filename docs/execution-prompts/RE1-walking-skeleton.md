@@ -284,8 +284,9 @@ builds.
 13. **`RT14` — hello, invoke and `list_apps` end-to-end** (`RFR-5`; `uds09` fixed `D-01`, `uds12`,
     `sch01`, `res03`). The `hello` handshake; minimal `invoke` admission; the dispatcher; `list_apps`
     over `cu-macos::apps` (workspace scan, `NSWorkspace`, running-wins dedupe, name sort, pid 0 for
-    not-running). `hello.methods` advertises the frozen 21 names from
-    `artifacts/kimicu-uds-protocol.json:74-96`; only `list_apps` has a handler.
+    not-running). `hello.methods` advertises the frozen catalog from
+    `artifacts/kimicu-uds-protocol.json` `methodsInEnumOrder` (20 names by default; 21 with the
+    `debug-tap` feature, RD-19/D-22); only `list_apps` has a handler.
     *Acceptance:* `uds09_hello_gate` and `uds12_hello_reply_and_capabilities` red first and green;
     `sch01_list_apps` and `res03_list_envelopes` pass; a known-but-unimplemented tool is refused with a
     typed error, never panics.
@@ -333,7 +334,8 @@ builds.
     `-P integration: ws01::ws01_hello_invoke_list_apps` on the real socket and wire it into the default
     run.
     *Acceptance:* it fails before `RT14` lands and passes after; it asserts `id`/`request_id`/
-    `session_id`, the 21-name method list, the capability map and the typed `list_apps` value;
+    `session_id`, the method list derived from the artifact (20 names by default, 21 with the
+    `debug-tap` feature; RD-19/D-22), the capability map and the typed `list_apps` value;
     `Gate success` is green on `main`; coverage is ≥ 90/90.
     *Placement:* `crates/cu-service/tests/` (it needs the real binary and the real platform), so the
     `core-linux` job's `cargo nextest run -p cu-core` never runs it. It runs in CI's `test` job on
@@ -350,7 +352,8 @@ builds.
     and is cited as history, never re-pinned.
     *Acceptance:* every oracle pin in the sheet, this prompt, `PARITY.md` and the manifest reads 0.7.10
     at that sha256 and no 0.7.6 gate reference remains; the three artifacts are re-captured and hashed;
-    `hello.methods` and the catalog both carry the 21 names in enum order; the sentinel is `0x15`; the
+    `hello.methods` and the catalog both carry the 21-name frozen list in enum order (20 in the
+    default/release build with `debug_tap` omitted; RD-19/D-22); the sentinel is `0x15`; the
     six new rows exist with their `U-50A`–`U-50F` cells, each `unverified` with a named fixture;
     `docs/KIMICU-HOW-IT-WORKS.md` is unchanged.
     *Writer:* `shell-code-writer` for the re-capture probe; the artifact, `PARITY.md` and sheet edits are

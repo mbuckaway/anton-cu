@@ -727,8 +727,9 @@ proven by the TCC-free seam/fixture test `shot06` (no live auth dialog used); th
 `tcc-integration` GitHub job
 remains planned/not present (O-13); the leased-window path tracks the pool lease around the
 single-shot `SCScreenshotManager` (not a full leased `SCStream`); `PreviewStore` is shared across
-connections but the RT34 fake-session seam remains until RE8; the admin gate seam remains RE5
-`RT53`. What remains for RE3: nothing — PR #18 merged with CI green and branch
+connections but the RT34 fake-session seam remains until RE8; the admin gate seam landed at the
+dispatcher boundary in PR #23 (`peer_tier == Admin`; refusal `error_code:"unauthorized"`), and
+RE5 `RT53` re-proves the 11-op admin table. What remains for RE3: nothing — PR #18 merged with CI green and branch
 `topic/re3-screenshots` was deleted locally and on the remote.
 
 **Status 2026-12-16 (Phase 0, historical):** Phase 0 executed on `topic/re3-screenshots` after
@@ -791,6 +792,21 @@ body).**
   `response.rs` (gate 7.6 single non-test mention), keep `uds06`/`uds07` green, and add the frozen
   `shot::shot09`–`shot12` tests (test hosts: `crates/cu-macos/tests/{functional,integration}/{main.rs,shot.rs}`,
   `crates/cu-core/tests/integration/{main.rs,shot.rs}`).
+
+### Documented limitations (2026-12-18 RE1–RE4 audit remediation)
+
+- **Live masked-auth-dialog proof.** Owned by RE7 `tcc-integration` (`RT71`); live auth-dialog and
+  TCC proof cannot run in CI, and `shot06_auth_dialog_masking` remains the TCC-free seam proof.
+- **Preview frame producer.** The RT34 fake-session seam remains; binding it to the real producer
+  is owned by RE8.
+- **`get_window_state` screenshot attachment wiring.** The handler wiring test
+  `test_handlers_get_window_state_attaches_screenshot_through_capture_seam` now exists in
+  `crates/cu-service/src/handlers/tests.rs`.
+- **`screenshots_for` `CaptureError` swallowing.** Documented RE3-follow-up limitation; a
+  behaviour change needs a source decision.
+- **RT29–RT31 fixture-gated tests and Shot/query claim.** The gate tests are hardened in the
+  remediation; the Shot/query `ShareableContentCache` claim is a documented RE10 parity-audit
+  limitation.
 
 ### Risks
 

@@ -148,6 +148,31 @@ fn test_handlers_press_key_single_key_returns_the_unverifiable_envelope() {
 }
 
 #[test]
+fn test_handlers_press_key_explicit_window_without_snapshot_is_accepted() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("window_id".to_owned(), json!(7)),
+        ("keys".to_owned(), json!("space")),
+    ]);
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "verified": false,
+            "verification_required": "screenshot",
+            "effect": "unverifiable",
+        })
+    );
+}
+
+#[test]
 fn test_handlers_press_key_batch_returns_the_fixture_delivery_envelope() {
     // Arrange
     let arguments = Map::from_iter([
@@ -208,5 +233,29 @@ fn test_handlers_press_key_dispatch_returns_the_envelope() {
             "verification_required": "screenshot",
             "effect": "unverifiable",
         }))
+    );
+}
+
+#[test]
+fn test_handlers_press_key_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = press_arguments();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_press_key_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn PressKeyHost));
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
     );
 }

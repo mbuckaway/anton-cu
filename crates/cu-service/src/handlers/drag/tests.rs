@@ -177,6 +177,27 @@ fn test_handlers_drag_returns_the_title_bar_moved_envelope() {
 }
 
 #[test]
+fn test_handlers_drag_explicit_window_without_snapshot_is_accepted() {
+    // Arrange
+    let mut arguments = drag_arguments();
+    arguments.insert("window_id".to_owned(), json!(7));
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "verified": true,
+            "message": cu_core::input::drag::MESSAGE_TITLE_BAR_MOVED,
+        })
+    );
+}
+
+#[test]
 fn test_handlers_drag_corner_start_returns_the_synthetic_envelope() {
     // Arrange
     let arguments = Map::from_iter([
@@ -213,5 +234,43 @@ fn test_handlers_drag_dispatch_returns_the_envelope() {
             "verified": true,
             "message": cu_core::input::drag::MESSAGE_TITLE_BAR_MOVED,
         }))
+    );
+}
+
+#[test]
+fn test_handlers_drag_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = drag_arguments();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_drag_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn DragHost));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: 42,
+            layer: 0,
+            bounds: cu_core::platform::WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    });
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
     );
 }

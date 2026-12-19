@@ -221,11 +221,13 @@ fn test_ctxmenu_tap_install_passes_exact_request_and_tracks_token() {
     let first = tap.install(TARGET_PID);
     let second = tap.install(TARGET_PID);
     let token = tap.pending_token();
+    let accepted = tap.accepted_token();
 
     // Assert
     assert_eq!(first, Ok(()));
     assert_eq!(second, Ok(()));
     assert_eq!(token, Some(WINDOW_ID));
+    assert_eq!(accepted, Some(WINDOW_ID));
     assert_eq!(creator_calls.load(Ordering::SeqCst), 1);
     assert_eq!(
         *captured.lock().unwrap_or_else(PoisonError::into_inner),
@@ -379,4 +381,47 @@ fn test_ctxmenu_system_clock_is_monotonic() {
     // Assert
     assert!(second >= first);
     assert!(first >= Duration::ZERO);
+}
+
+fn poison<T: Send>(mutex: &Mutex<T>) {
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let _guard = mutex.lock().unwrap_or_else(PoisonError::into_inner);
+            panic!("poison the lock");
+        });
+        assert!(handle.join().is_err(), "the helper thread poisons the lock");
+    });
+}
+
+#[test]
+fn test_ctxmenu_tap_recovers_after_poisoned_pending_lock() {
+    // Arrange
+    let tap = MacContextMenuTap::with_creator(|_pid, _request, sink| {
+        sink(Some(WINDOW_ID));
+        Ok(Box::new(()))
+    });
+    poison(tap.pending.as_ref());
+
+    // Act
+    let installed = tap.install(TARGET_PID);
+    let token = tap.pending_token();
+
+    // Assert
+    assert_eq!(installed, Ok(()));
+    assert_eq!(token, Some(WINDOW_ID));
+}
+
+#[test]
+fn test_ctxmenu_tap_recovers_after_poisoned_handle_lock() {
+    // Arrange
+    let tap = MacContextMenuTap::with_creator(|_pid, _request, _sink| Ok(Box::new(())));
+    poison(&tap.handle);
+
+    // Act
+    let first = tap.install(TARGET_PID);
+    tap.uninstall();
+    let second = tap.install(TARGET_PID);
+
+    // Assert
+    assert_eq!((first, second), (Ok(()), Ok(())));
 }

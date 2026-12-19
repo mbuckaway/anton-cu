@@ -1658,3 +1658,15 @@ fn test_drag_paths_burst_policy_no_context_without_live_window_does_not_record()
     assert!(!has_context);
     assert_eq!(cache.any_snapshot(), None);
 }
+
+#[test]
+fn test_drag_paths_point_in_window_below_minimum_y_is_outside() {
+    // Arrange
+    let point = CursorPoint { x: 150.0, y: 199.9 };
+
+    // Act
+    let inside = point_in_window(point, &WINDOW);
+
+    // Assert
+    assert!(!inside);
+}

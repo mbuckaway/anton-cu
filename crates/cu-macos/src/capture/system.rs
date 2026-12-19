@@ -7,6 +7,7 @@
 //! into the single unsafe FFI module.
 
 use cu_core::observation::snapshot::Bounds;
+use cu_core::platform::WindowBounds;
 use cu_core::screenshot::{CaptureError, CaptureMode, CaptureResult, ScreenshotRequest};
 
 use super::encode;
@@ -59,6 +60,19 @@ pub(crate) struct CapturePlan {
     pub(crate) crop_to_rect: Option<Bounds>,
 }
 
+/// One captured screenshot anchor derived from a successful window capture.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CaptureAnchor {
+    /// The owning process id.
+    pub(crate) pid: i32,
+    /// The captured window id.
+    pub(crate) window_id: u32,
+    /// The window frame in screen points.
+    pub(crate) frame: WindowBounds,
+    /// The captured image pixel dimensions.
+    pub(crate) image: [f64; 2],
+}
+
 /// Capture one screenshot through the system backend.
 ///
 /// # Errors
@@ -69,7 +83,47 @@ pub(crate) fn capture(request: &ScreenshotRequest) -> Result<CaptureResult, Capt
     let snapshot = content.snapshot();
     let plan = plan_capture(request, &snapshot)?;
     let captured = content.capture_image(&plan.filter, &plan.configuration)?;
-    process_capture(captured, &snapshot, &plan, crate::ffi::encode_jpeg_rgba)
+    let result = process_capture(captured, &snapshot, &plan, crate::ffi::encode_jpeg_rgba)?;
+    record_capture_anchor(&snapshot, &plan, &result);
+    Ok(result)
+}
+
+/// Derive the screenshot anchor record for one window capture plan.
+#[must_use]
+pub(crate) fn capture_anchor_for_plan(
+    content: &ShareableContent,
+    plan: &CapturePlan,
+    result: &CaptureResult,
+) -> Option<CaptureAnchor> {
+    let FilterSpec::Window { index } = plan.filter else {
+        return None;
+    };
+    let window = content.windows.get(index)?;
+    Some(CaptureAnchor {
+        pid: window.pid,
+        window_id: window.window_id,
+        frame: WindowBounds {
+            x: window.frame.x,
+            y: window.frame.y,
+            width: window.frame.width,
+            height: window.frame.height,
+        },
+        image: [
+            f64::from(result.pixel_width),
+            f64::from(result.pixel_height),
+        ],
+    })
+}
+
+fn record_capture_anchor(content: &ShareableContent, plan: &CapturePlan, result: &CaptureResult) {
+    if let Some(anchor) = capture_anchor_for_plan(content, plan, result) {
+        crate::input::drag_paths_deliver::record_screenshot_anchor(
+            anchor.pid,
+            Some(anchor.window_id),
+            anchor.frame,
+            anchor.image,
+        );
+    }
 }
 
 /// Plan target selection, geometry and stream configuration for one request.

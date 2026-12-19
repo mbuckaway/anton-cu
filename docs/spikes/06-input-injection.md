@@ -146,6 +146,10 @@ synthetic AppKit observer `scripts/input-observer.m` into a temporary `InputObse
 posts one harmless pid-scoped key event (`InputEvent::Key { code: 0 }` via `MacInput::post_to_pid`,
 which lowers to `CGEventPostToPid`) and reads the observer log.
 
+**Host OS drift (2026-12-18).** This ENTRY record observed macOS 27.4 (26D5036g) arm64, while the
+adopted golden-host pin `RD-20` is macOS 27.3 (26C60). Record this drift and re-capture/re-record
+the evidence on the adopted golden host.
+
 **Grant.** The existing per-app app-control grant for bundle id `ca.buckaway.anton-cu.harness`
 (System Settings → Privacy & Security → **System & App Protection Override** → `+` → **Choose App**)
 applies to the temporary signed bundle because TCC keys the grant to the bundle id plus the
@@ -241,7 +245,12 @@ Captured and written to the repo on 2026-12-18 (console unlocked):
   used_backend:"background_menu_paste", foreground_changed:false`; the config editor was closed
   without saving (no probe text persisted). VSCode was not installed on this host.
 
-All six runtime fixtures are captured, and their gate tests (`in04`, `in07`, `in10`, `in14`,
-`in16`, `in19`) landed 2026-12-18: all six rows read `match` and `U-29`–`U-33`, `U-35` are closed.
+All six runtime fixtures are captured, and their gate tests landed 2026-12-18 (`in04`, `in07`,
+`in10`, `in14`, `in16`, `in19`).
+The `match` rows are `in04`, `in07`, `in14`, `in19` (U-29/U-30/U-32/U-35
+closed); `in10`/`in16` remain residual `unverified` (U-31/U-33) because the production macOS
+seams (`MacSetValueHost::system` electron callbacks, `MacDragHost::system` synthetic path) return
+`PlatformError::Unavailable`; fixtures and gate tests exist (owner: RE4 follow-up / RE10 parity
+audit).
 
-`scripts/fixtures-verify.sh` now verifies 43 fixtures.
+`scripts/fixtures-verify.sh` now verifies 44 fixtures.

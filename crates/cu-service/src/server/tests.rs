@@ -3,7 +3,7 @@
 //! Unit tests for the server lines, the token bootstrap and the error text.
 
 use std::io;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
@@ -17,6 +17,7 @@ use cu_core::tools::system_state::SubscriptionOwner;
 use cu_core::uds::conn::{Connection, SendError};
 use cu_core::uds::frame::FrameCodec;
 use cu_core::uds::token::{Token, TokenError};
+use cu_macos::codesign::{PeerRejection, PeerTier, PeerVerdict};
 use serde_json::{Value, json};
 
 use cu_service::admin::PreviewStore;
@@ -25,7 +26,8 @@ use crate::handlers::{EngineState, SharedSystemStateRegistry};
 
 use super::{
     ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind,
-    ensure_token, run, run_connections, serve, serve_with_registry, serve_with_state,
+    ensure_token, run, run_connections, run_connections_with_gate, serve, serve_with_registry,
+    serve_with_state,
 };
 
 /// Return the permission bits of `path`.
@@ -408,13 +410,17 @@ fn test_server_run_connections_accepts_and_serves_one_client()
         bytes: Vec::new(),
     };
     std::thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
-        let handle = scope.spawn(|| {
-            run_connections(
-                &paths,
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let handle = scope.spawn(move || {
+            let gate = |_stream: &UnixStream| PeerVerdict::Accepted(PeerTier::Admin);
+            run_connections_with_gate(
+                paths_ref,
                 &MockProcessAndWindows::new(),
                 &ServerInfo::default(),
-                &mut out,
+                out_ref,
                 1,
+                &gate,
             )
         });
         receiver.recv()?;
@@ -509,7 +515,14 @@ fn test_server_run_connections_serves_an_active_client_while_another_is_idle()
 
     // Act
     let reply = std::thread::scope(|scope| -> Result<Value, Box<dyn std::error::Error>> {
-        let handle = scope.spawn(|| run_connections(&paths, &apps, &info, &mut out, 2));
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let apps_ref = &apps;
+        let info_ref = &info;
+        let handle = scope.spawn(move || {
+            let gate = |_stream: &UnixStream| PeerVerdict::Accepted(PeerTier::Admin);
+            run_connections_with_gate(paths_ref, apps_ref, info_ref, out_ref, 2, &gate)
+        });
         receiver.recv()?;
         let token = std::fs::read_to_string(paths.runtime_token())?;
         let idle = UnixStream::connect(&socket)?;
@@ -608,13 +621,15 @@ fn test_server_locked_writer_writes_and_flushes() -> Result<(), Box<dyn std::err
 }
 
 #[test]
-#[should_panic(expected = "a poisoned lock is a bug")]
-fn test_server_locked_writer_panics_when_the_output_lock_is_poisoned() {
+fn test_server_locked_writer_recovers_after_poisoned_output_lock()
+-> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let out = Mutex::new(Vec::<u8>::new());
     let poisoned = std::thread::scope(|scope| {
         let handle = scope.spawn(|| {
-            let _guard = super::lock_or_panic(&out);
+            let _guard = out
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             panic!("poison the output lock");
         });
         handle.join().is_err()
@@ -623,7 +638,16 @@ fn test_server_locked_writer_panics_when_the_output_lock_is_poisoned() {
     let mut writer = LockedWriter { out: &out };
 
     // Act
-    let _result = writer.flush();
+    writer.write_all(b"after-poison")?;
+    writer.flush()?;
+    let bytes = out
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+
+    // Assert
+    assert_eq!(bytes, b"after-poison".to_vec());
+    Ok(())
 }
 
 fn flatten_send(
@@ -905,7 +929,7 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
         let handle_b = scope.spawn(move || {
             let mut out = Vec::new();
             let mut state = EngineState::with_shared(SharedSystemStateRegistry::new(), preview_b);
-            state.admin_peer = true;
+            state.peer_tier = PeerTier::Admin;
             let result = serve_with_state(server_b, token_ref, apps_ref, info_ref, &mut out, state);
             (result, out)
         });
@@ -936,7 +960,11 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
                 "token": TOKEN_TEXT,
             }),
         )?;
-        let _hello_b = read_json(&mut client_b)?;
+        let hello_b = read_json(&mut client_b)?;
+        let session_b = hello_b["session_id"]
+            .as_str()
+            .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+            .to_owned();
         send_json(
             &mut client_b,
             &json!({
@@ -944,7 +972,8 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
                 "id": 3,
                 "admin_version": 1,
                 "op": "preview.get",
-                "session_id": session_a,
+                "session_id": session_b,
+                "args": {"session_id": session_a},
             }),
         )?;
         let reply = read_json(&mut client_b)?;
@@ -968,5 +997,300 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
         reply["value"]["frame_base64"],
         json!(cu_core::attachment::encode_base64(&frame))
     );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_connections_rejects_peer_uid_with_log_and_no_reply()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+
+    // Act
+    let read = std::thread::scope(|scope| -> Result<usize, Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let handle = scope.spawn(move || {
+            let gate = |_stream: &UnixStream| PeerVerdict::Rejected(PeerRejection::Uid(4242));
+            run_connections_with_gate(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                1,
+                &gate,
+            )
+        });
+        receiver.recv()?;
+        let mut client = UnixStream::connect(&socket)?;
+        let mut buffer = [0_u8; 1];
+        let read = client.read(&mut buffer)?;
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        Ok(read)
+    })?;
+
+    // Assert
+    assert_eq!(read, 0);
+    assert_eq!(
+        out.bytes,
+        format!("{START_LINE}anton-cu runtime: rejected peer uid=4242\n").into_bytes()
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_connections_rejects_peer_identity_with_log_and_no_reply()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+
+    // Act
+    let read = std::thread::scope(|scope| -> Result<usize, Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let handle = scope.spawn(move || {
+            let gate = |_stream: &UnixStream| PeerVerdict::Rejected(PeerRejection::Identity);
+            run_connections_with_gate(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                1,
+                &gate,
+            )
+        });
+        receiver.recv()?;
+        let mut client = UnixStream::connect(&socket)?;
+        let mut buffer = [0_u8; 1];
+        let read = client.read(&mut buffer)?;
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        Ok(read)
+    })?;
+
+    // Assert
+    assert_eq!(read, 0);
+    assert_eq!(
+        out.bytes,
+        format!("{START_LINE}anton-cu runtime: rejected peer identity\n").into_bytes()
+    );
+    Ok(())
+}
+
+fn preview_reply_for_tier(tier: PeerTier) -> Result<Value, Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+    std::thread::scope(|scope| -> Result<Value, Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let handle = scope.spawn(move || {
+            let gate = move |_stream: &UnixStream| PeerVerdict::Accepted(tier);
+            run_connections_with_gate(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                1,
+                &gate,
+            )
+        });
+        receiver.recv()?;
+        let token = std::fs::read_to_string(paths.runtime_token())?;
+        let mut client = UnixStream::connect(&socket)?;
+        send_json(
+            &mut client,
+            &json!({
+                "type": "hello",
+                "id": 1,
+                "protocol": crate::dispatch::PROTOCOL,
+                "versions": [1],
+                "token": token,
+            }),
+        )?;
+        let hello = read_json(&mut client)?;
+        let session_id = hello["session_id"]
+            .as_str()
+            .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+            .to_owned();
+        send_json(
+            &mut client,
+            &json!({
+                "type": "admin",
+                "id": 2,
+                "admin_version": 1,
+                "op": "preview.get",
+                "session_id": session_id,
+                "args": {},
+            }),
+        )?;
+        let reply = read_json(&mut client)?;
+        client.shutdown(Shutdown::Both)?;
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        Ok(reply)
+    })
+}
+
+#[test]
+fn test_server_gate_admin_tier_admits_admin_ops() -> Result<(), Box<dyn std::error::Error>> {
+    // Act
+    let reply = preview_reply_for_tier(PeerTier::Admin)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["ok"], json!(true));
+    assert_eq!(reply["value"]["state"], json!("waiting"));
+    Ok(())
+}
+
+#[test]
+fn test_server_gate_tool_tier_refuses_admin_ops() -> Result<(), Box<dyn std::error::Error>> {
+    // Act
+    let reply = preview_reply_for_tier(PeerTier::Tool)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("admin requests require an admin-tier peer")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_preview_frame_never_reaches_stderr() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let info = ServerInfo::default();
+    let apps = TestPlatform::new();
+    let preview = PreviewStore::shared();
+    let frame = vec![0xFF, 0xD8, 0x42, 0x19];
+    preview.start_session("preview-session");
+    assert!(preview.put_frame("preview-session", frame.clone()));
+    let mut state = EngineState::with_shared(SharedSystemStateRegistry::new(), preview);
+    state.peer_tier = PeerTier::Admin;
+    let (mut client, server) = UnixStream::pair()?;
+
+    // Act
+    let (reply, out) = std::thread::scope(
+        |scope| -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
+            let token_ref = &token;
+            let info_ref = &info;
+            let apps_ref = &apps;
+            let handle = scope.spawn(move || {
+                let mut out = Vec::new();
+                let result =
+                    serve_with_state(server, token_ref, apps_ref, info_ref, &mut out, state);
+                (result, out)
+            });
+            send_json(
+                &mut client,
+                &json!({
+                    "type": "hello",
+                    "id": 1,
+                    "protocol": crate::dispatch::PROTOCOL,
+                    "versions": [1],
+                    "token": TOKEN_TEXT,
+                }),
+            )?;
+            let hello = read_json(&mut client)?;
+            let session_id = hello["session_id"]
+                .as_str()
+                .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+                .to_owned();
+            send_json(
+                &mut client,
+                &json!({
+                    "type": "admin",
+                    "id": 2,
+                    "admin_version": 1,
+                    "op": "preview.get",
+                    "session_id": session_id,
+                    "args": {"session_id": "preview-session"},
+                }),
+            )?;
+            let reply = read_json(&mut client)?;
+            client.shutdown(Shutdown::Both)?;
+            let (result, out) = handle
+                .join()
+                .map_err(|_| io::Error::other("the connection thread panicked"))?;
+            result?;
+            Ok((reply, out))
+        },
+    )?;
+
+    // Assert
+    assert_eq!(reply["value"]["state"], json!("live"));
+    assert_eq!(
+        reply["value"]["frame_base64"],
+        json!(cu_core::attachment::encode_base64(&frame))
+    );
+    assert_eq!(out, Vec::<u8>::new());
+    Ok(())
+}
+
+#[test]
+fn test_server_run_connections_uses_the_codesign_gate() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+    std::thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let handle = scope.spawn(move || {
+            run_connections(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                1,
+            )
+        });
+        receiver.recv()?;
+        let client = UnixStream::connect(&socket)?;
+        drop(client);
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        Ok(())
+    })?;
+
+    // Assert
+    assert!(out.bytes.starts_with(START_LINE.as_bytes()));
     Ok(())
 }

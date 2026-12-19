@@ -841,3 +841,102 @@ fn test_activate_window_failure_paths_leave_verified_none() {
     assert_eq!(permission.verified, None);
     assert_eq!(USED_BACKEND_FOREGROUND_TARGETED, "foreground_targeted");
 }
+
+#[test]
+fn test_activate_window_run_context_debug_redacts_dyn_traits() {
+    // Arrange
+    let apps = MockProcessAndWindows::new();
+    let permissions = MockPermissions::new();
+    let mut bindings = WindowBindings::default();
+    let context = RunContext {
+        apps: &apps,
+        permissions: &permissions,
+        bindings: &mut bindings,
+    };
+
+    // Act
+    let debug = format!("{context:?}");
+
+    // Assert
+    assert_eq!(
+        debug,
+        "RunContext { apps: \"<dyn ProcessAndWindows>\", permissions: \"<dyn Permissions>\", bindings: WindowBindings { windows: {} } }"
+    );
+}
+
+#[test]
+fn test_activate_window_activation_failure_without_window_id_returns_typed_error() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows().times(0);
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(true))
+        .times(1)
+        .returning(|_| Ok(vec![AppEntry::new("Ada", "com.example.ada", 42)]));
+    apps.expect_frontmost_pid()
+        .times(1)
+        .returning(front_pids(vec![Some(42)]));
+    apps.expect_activate_application()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(None))
+        .times(1)
+        .returning(|_, _| Err(PlatformError::Denied));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true));
+    let mut bindings = WindowBindings::default();
+    let args = Args {
+        app: Some("Ada".to_owned()),
+        pid: None,
+        window_id: None,
+    };
+    let context = RunContext {
+        apps: &apps,
+        permissions: &permissions,
+        bindings: &mut bindings,
+    };
+
+    // Act
+    let result = run(context, &args);
+
+    // Assert
+    assert_eq!(result, ActivateResult::failure("window activation failed"));
+}
+
+#[test]
+fn test_activate_window_window_mode_resolve_error_returns_failure() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, "Main")]));
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(true))
+        .times(1)
+        .returning(|_| Err(PlatformError::Unavailable));
+    apps.expect_frontmost_pid().times(0);
+    apps.expect_activate_application().times(0);
+    let mut permissions = MockPermissions::new();
+    permissions.expect_status().times(0);
+    let mut bindings = WindowBindings::default();
+    let args = Args {
+        app: Some("Ada".to_owned()),
+        pid: None,
+        window_id: Some(7),
+    };
+    let context = RunContext {
+        apps: &apps,
+        permissions: &permissions,
+        bindings: &mut bindings,
+    };
+
+    // Act
+    let result = run(context, &args);
+
+    // Assert
+    assert_eq!(
+        result,
+        ActivateResult::failure(PlatformError::Unavailable.to_string())
+    );
+}

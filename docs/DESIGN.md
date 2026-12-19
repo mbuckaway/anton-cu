@@ -246,7 +246,7 @@ The live macOS platform layer (`cu-macos::ffi`) binds AX, `CGWindowListCopyWindo
 
 | Flag | Default | Purpose | Release rule |
 |---|---|---|---|
-| `dev-allow-unsigned` | off | Permit unsigned same-user peers for development tests | Compiled out of release; also requires `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` (Q4) |
+| `dev-allow-unsigned` | off | Permit unsigned same-user peers for development tests | Compiled out of release; also requires both `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` and either this feature or a debug build; the release binary carries neither string (`strings`/`nm` count 0; Q4) |
 | `debug-tap` | off | Enable the `debug_tap` tool | Release-disabled behind the `debug-tap` Cargo feature with no environment override (RD-19, D-22); availability gate implemented in RT08 (`cu-core::tools::debug_tap::available`; release method list omits `debug_tap`); tap body implemented in RE10 `RT97` |
 | `test-platform` | off | Fake platform traits for functional tests | Test builds only |
 
@@ -287,6 +287,49 @@ Seven source-inventory passes were collapsed into one design. This section recor
 6. **No silent fallback.** A missing SkyLight symbol, a missing permission, a failed signature and a stale reference all fail typed; none degrade to a less safe path.
 7. **Bounded everything.** Frames, nodes, depth, bytes, time, retries, backoff, queues and recordings have explicit caps.
 8. **Every divergence is recorded.** A parity row is `fixed` with an RD and a rationale, never quietly `match`.
+
+### 4.3 Implementation decisions — RE1–RE4 audit remediation (2026-12-18)
+
+These are prose decisions recorded by the RE1–RE4 audit remediation (PR #23); they add no frozen
+ID.
+
+- **Peer policy and admin identity (RT51; Q4 fallback (a), hardened).** `cu-macos::codesign` is a
+  safe wrapper over the `ffi.rs` bindings (RS-7). Admission checks `getpeereid` against `getuid`
+  and reads the 32-byte `LOCAL_PEERTOKEN` (buffer zeroed). The SecCode policy requires **every**
+  configured criterion (team, bundle id, designated requirement) to match; identity requests
+  `kSecCSRequirementInformation` and validates with `SecStaticCodeCheckValidity` before reading
+  signing information. `require_peer_token` is consumed on the absent-token path. The default app
+  identity is team `XYXZZT45G4` and bundle `io.github.mbuckaway.anton-cu`. The unsigned override
+  requires `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` **and** (`dev-allow-unsigned` feature or a debug
+  build); the release binary carries neither string (`strings`/`nm` count 0). A reject logs
+  `rejected peer uid=<n>` or `rejected peer identity` and closes with no reply. A signed-peer
+  positive proof remains a golden-host ENTRY limitation; `uds21`/`uds23` use injected `PeerProbe`
+  identities plus real unsigned rejection/override tests on the socket.
+- **Admin gate and error contract (part of RT53).** The dispatcher checks `peer_tier == Admin` at
+  the `type:"admin"` boundary before op routing; an admin refusal carries
+  `error_code:"unauthorized"`, an unknown op returns `invalid_request`, `preview.get` reads
+  `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level
+  `session_id` must equal the authenticated session. The 11-op handler table remains RE5 `RT53`
+  work; `preview.get` semantics stay RT34.
+- **Binding enforcement (RE2 RT23 / RE4 RT36).** `BindingContext` and `deliver_indexed_action` are
+  wired into the input handlers. Only calls supplying `snapshot_id`, `index` or `screenshot_id`
+  are bound; a `window_id`-only call keeps live-window validation. A refusal returns the
+  byte-exact 120-byte `STALE_BINDING_ERROR` and makes no delivery call.
+- **Environment-key prefix.** All new target keys use the `ANTON_CU_*` prefix (RD-11): the peer
+  policy keys `ANTON_CU_RUNTIME_*`, the unsigned override `ANTON_CU_ALLOW_UNSIGNED_PEERS`, the
+  burst TTL `ANTON_CU_BURST_CONTEXT_MS`, and the drag-paths cursor guard
+  `ANTON_CU_DRAG_PATHS_CURSOR_ABORT`. `KIMI_CU_*` names remain provenance only.
+- **Lock poison recovery — deviation from `CODINGSTANDARDS-RUST.md:278`.** The standard says to
+  treat a poisoned lock as a bug and call `expect`; the remediation replaced library
+  `.expect("a poisoned lock is a bug")` sites with inline `PoisonError::into_inner` recovery and
+  tests at every site. This is an explicit, owner-approved deviation recorded through the
+  remediation plan, not standard conformance.
+- **Input seam limitation (`in10`/`in16`).** The production `MacSetValueHost::system` Electron
+  callbacks (`electron_clear`/`electron_type`) and the `MacDragHost::system` synthetic path return
+  typed `PlatformError::Unavailable`; fixtures and gate tests exist and drive the core seams with
+  injected seams, so `in10`/`U-31` and `in16`/`U-33` remain residual `unverified` (owner: RE4
+  follow-up / RE10 parity audit). Non-text clipboard refusal and pending clipboard restore remain
+  documented limitations.
 
 ## 5. Concurrency and liveness
 
@@ -396,7 +439,7 @@ Approval policy: when `requires_approval_token` is true, `list_apps` and `get_ap
 | `update.check` | — | Checking result; no data sent |
 | `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written |
 
-Admin ops are refused for tool-tier peers (RD-4A). Unknown ops are `invalid_request`; adding an op is additive and does not change `admin_version` unless the envelope changes.
+Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table remains RE5 `RT53` work; `preview.get` semantics stay RT34.
 
 ### 6.4A Agent MCP configuration writer (RD-15; Q12)
 
@@ -525,7 +568,7 @@ API and no elevation. The probe is local, short-lived and sends nothing anywhere
 
 ### 6.5 Observation and recording shapes
 
-- Binding: `snapshot_id` plus `index` plus `screenshot_id`, optional `window_id`; all four are strings or integers as observed, never coerced across types.
+- Binding: `snapshot_id` plus `index` plus `screenshot_id`, optional `window_id`; all four are strings or integers as observed, never coerced across types. Only calls supplying `snapshot_id`, `index` or `screenshot_id` are bound; a `window_id`-only call keeps live-window validation; a refusal returns the byte-exact 120-byte `STALE_BINDING_ERROR` before any delivery call.
 - Snapshot: UUID `snapshot_id`, pid, app, node count, truncation flag and reasons, nodes, windows, primary window id.
 - Page lease: pid, page id, filter, bundle, app selector, start time; valid while `0 <= now - start < 60 s`.
 - Burst context: pid, window, observation context, anchor, frame; TTL default 2000 ms, override with `ANTON_CU_BURST_CONTEXT_MS`.
@@ -583,12 +626,12 @@ RE11 keeps the cross-doc references current; `scripts/check-docs.sh` check 4 enf
 | Class | Codes or shape | Source | Retry policy |
 |---|---|---|---|
 | Transport | Silent close, `response_too_large` | `docs/source-inventory.md:74-75` | Reconnect; no automatic resend of an in-flight tool call |
-| Authentication | `unauthorized` | Same | Fix token or signature; never retry blindly |
-| Protocol | `invalid_request`, `duplicate_request`, `request_not_found` | Same | New request id; correct the field |
+| Authentication | `unauthorized` (handshake or admin-tier refusal) | Same | Fix token or signature; never retry blindly |
+| Protocol | `invalid_request` (including unknown admin op and non-string `args.session_id`), `duplicate_request`, `request_not_found` | Same | New request id; correct the field |
 | Policy | `approval_required`, `desktop_access_denied` | Same; `docs/source-inventory.md:474` | Obtain approval or enable desktop access, then retry |
 | Deadline and cancel | `deadline_exceeded`, `cancelled` | Same | Re-observe before retrying input |
 | Menu ownership | `invalid_menu_owner` | Same | Acquire or refresh an owner |
-| Tool | `stale_window`, `native_sheet_guard`, `ax_window_move`, `unverifiable` | `docs/source-inventory.md:382` | Re-list or re-observe; `unverifiable` requires a screenshot check |
+| Tool | `stale_window`, stale or foreign binding (`STALE_BINDING_ERROR`, 120 B), `native_sheet_guard`, `ax_window_move`, `unverifiable` | `docs/source-inventory.md:382` | Re-list or re-observe; `unverifiable` requires a screenshot check |
 | Permission | Recovery record `{permission, entrypoint, retry_after}` | `docs/source-inventory.md:384` | Guide the user, then retry after the stated delay |
 | Full Disk Access | `webdriver_plist_denied` with a recovery record naming `SystemPolicyAllFiles` and no retry-after | RD-16; R-77 | Guide only: open the pane, the user grants and relaunches the app; never retry in a loop and never escalate |
 | Safari restart | `safari_restart_required` | RD-16; R-121 | Retry after the user has quit and reopened Safari; `Check Again` re-reads the launch date, it does not probe |

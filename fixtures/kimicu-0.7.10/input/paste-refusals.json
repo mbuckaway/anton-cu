@@ -1,0 +1,66 @@
+{
+  "kind": "static",
+  "captured": "2026-12-18",
+  "source": "docs/re/notes/paste.md:57-60,84,102,112,144,152,203-218,233-246 literal table; KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) strings offsets re-checked",
+  "observed": {
+    "function": "ServiceIPC.ToolRouter.paste",
+    "address": "0x1003a8d2c",
+    "note_reference": "docs/re/notes/paste.md:57-60,84,102,112,144,152,203-218,233-246",
+    "binary": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "arch": "arm64"
+    }
+  },
+  "strings": [
+    {
+      "text": "paste format <lowercased> is unsupported; use text, md, or html",
+      "name": "unsupported_format",
+      "condition": "format not in {text, md, html}",
+      "prefix": "paste format ",
+      "prefix_hex": "0x6f66206574736170/0xed00002074616d72",
+      "suffix": " is unsupported; use text, md, or html",
+      "suffix_byte_length": 38,
+      "suffix_address": "0x10059a390",
+      "suffix_file_offset": "0x623600",
+      "capacity_hint": 53
+    },
+    {
+      "text": "no window for pid",
+      "byte_length": 17,
+      "address": "0x100594bf0",
+      "file_offset": "0x61d8a0",
+      "name": "no_window_for_pid"
+    },
+    {
+      "text": "text focus does not belong to the target window; no input delivered",
+      "byte_length": 67,
+      "address": "0x10059a500",
+      "file_offset": "0x623770",
+      "name": "focus_other_window"
+    },
+    {
+      "text": "observe or explicitly select the input window before preparing text focus; no paste attempted",
+      "byte_length": 93,
+      "address": "0x10059a3c0",
+      "file_offset": "0x623630",
+      "name": "focus_target_unbound"
+    },
+    {
+      "text": "live text focus is unavailable in the target window; no paste attempted",
+      "byte_length": 71,
+      "address": "0x10059a420",
+      "file_offset": "0x623690",
+      "name": "live_focus_unavailable"
+    },
+    {
+      "text": "background preparation changed the text target or selection; no paste attempted",
+      "byte_length": 79,
+      "address": "0x10059a470",
+      "file_offset": "0x6236e0",
+      "name": "snapshot_mismatch"
+    }
+  ],
+  "decision": "The format rejection is built from the prefix \"paste format \" plus the lowercased format plus the 38-char suffix at 0x10059a390; the five remaining refusal strings are byte-exact literals in the 0.7.10 binary and the target emits all six verbatim. Delivery's \"empty paste; no input attempted\" (0x10058a260) does not belong to this function and is not included.",
+  "0_7_10_verified": true,
+  "asserts": "six paste refusals verbatim from 0.7.10: format rejection pattern, no window for pid, cross-window text focus, unbound preparation target, live focus unavailable after activation, and snapshot mismatch after renderer preparation"
+}

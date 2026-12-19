@@ -179,9 +179,10 @@ impl BurstContextCache {
         self.lock().values().next().cloned()
     }
 
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     fn lock(&self) -> MutexGuard<'_, HashMap<BurstContextKey, BurstContextSnapshot>> {
-        self.inner.lock().expect("a poisoned lock is a bug")
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

@@ -123,16 +123,13 @@ impl fmt::Debug for Skylight {
     }
 }
 
-/// Lock the symbol cache.
-///
-/// # Panics
-///
-/// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+/// Lock the symbol cache, recovering from a poisoned lock.
 fn lock_cache(
     cache: &Mutex<HashMap<Symbol, Option<usize>>>,
 ) -> MutexGuard<'_, HashMap<Symbol, Option<usize>>> {
-    cache.lock().expect("a poisoned lock is a bug")
+    cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Skylight {

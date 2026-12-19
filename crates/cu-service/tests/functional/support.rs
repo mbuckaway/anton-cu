@@ -4,7 +4,7 @@
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStderr, Command, Stdio};
 
 use cu_core::uds::frame::FrameCodec;
 use serde_json::{Value, json};
@@ -12,19 +12,34 @@ use serde_json::{Value, json};
 /// The protocol name of the version-1 wire.
 pub const PROTOCOL: &str = "ANTON-CU-UDS-1";
 
+/// The developer unsigned-peer override variable (DEC-6).
+pub const UNSIGNED_OVERRIDE_ENV: &str = "ANTON_CU_ALLOW_UNSIGNED_PEERS";
+
 /// A real service process on a temporary state root.
 pub struct Service {
     child: Child,
     root: tempfile::TempDir,
+    stderr: BufReader<ChildStderr>,
 }
 
 impl Service {
-    /// Spawn `anton-cu service` and wait for its start line.
+    /// Spawn `anton-cu service` with the dev unsigned override and wait for its start line.
     pub fn start() -> Result<Self, Box<dyn std::error::Error>> {
+        Self::start_with_unsigned_override(true)
+    }
+
+    /// Spawn `anton-cu service` without the dev unsigned override.
+    pub fn start_rejecting_unsigned() -> Result<Self, Box<dyn std::error::Error>> {
+        Self::start_with_unsigned_override(false)
+    }
+
+    fn start_with_unsigned_override(allow: bool) -> Result<Self, Box<dyn std::error::Error>> {
         let root = tempfile::TempDir::new()?;
+        let override_value = if allow { "1" } else { "0" };
         let mut child = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
             .arg("service")
             .env("ANTON_CU_DATA_DIR", root.path())
+            .env(UNSIGNED_OVERRIDE_ENV, override_value)
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()?;
@@ -38,7 +53,18 @@ impl Service {
         if line != "anton-cu runtime: listening on UDS\n" {
             return Err(io::Error::other(format!("unexpected start line: {line:?}")).into());
         }
-        Ok(Self { child, root })
+        Ok(Self {
+            child,
+            root,
+            stderr: reader,
+        })
+    }
+
+    /// Read the next stderr log line from the service.
+    pub fn read_stderr_line(&mut self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut line = String::new();
+        self.stderr.read_line(&mut line)?;
+        Ok(line)
     }
 
     /// Return the runtime socket path.

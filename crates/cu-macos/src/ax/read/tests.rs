@@ -358,3 +358,39 @@ fn test_system_reader_empty_attributes_uses_multi_path() {
     assert_eq!(result, Some(AttributeMap::new()));
     assert_eq!(*events.borrow(), vec!["timeout", "multi"]);
 }
+
+fn read_with_reused_callbacks(
+    status: i32,
+    value: Option<RawValue>,
+    names: &[String],
+) -> Option<AttributeMap> {
+    let reader = SystemAXReader::new(
+        |_: &u32, _: f32| {},
+        |_: &u32, _: &str| (status, value.clone()),
+        |_: &u32, _: &[String]| Some(Vec::new()),
+    );
+    reader.read(&7_u32, names)
+}
+
+#[test]
+fn test_system_reader_reused_callbacks_cover_single_status_paths() {
+    // Arrange
+    let role = [String::from("AXRole")];
+    let names = [String::from("AXRole"), String::from("AXTitle")];
+
+    // Act
+    let success =
+        read_with_reused_callbacks(0, Some(RawValue::String("AXButton".to_owned())), &role);
+    let missing = read_with_reused_callbacks(0, None, &role);
+    let failure = read_with_reused_callbacks(-25_204, None, &role);
+    let multi = read_with_reused_callbacks(0, None, &names);
+
+    // Assert
+    assert_eq!(success, Some(map(&[("AXRole", string("AXButton"))])));
+    assert_eq!(missing, None);
+    assert_eq!(
+        failure,
+        Some(map(&[("AXRole", RawValue::AxError(-25_204))]))
+    );
+    assert_eq!(multi, Some(AttributeMap::new()));
+}

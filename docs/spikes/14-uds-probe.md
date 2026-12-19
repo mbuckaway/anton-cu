@@ -1,11 +1,17 @@
 # 14-uds-probe
 
 **Probe:** RT05 — read-only UDS dynamic probe against the pinned KimiCU 0.7.10 build.
-**Status:** PASS for the probe set; partial on U-05/U-06/U-08/U-09; U-01 and U-03 are verified at
+**Status:** PASS for the probe set; partial on U-05/U-06/U-09; U-01 and U-03 are verified at
 0.7.10 by static re-derivation (2026-12-16) and their capture tests (`uds05`/`uds10` `match`);
 U-02's `uds/response-too-large.json` fixture is complete at 0.7.10 (300-byte error text) and
-`uds06` is `match` after RT11A (`prepare` and gate test landed); U-11 is resolved by RD-18 and its
-2026-12-14 fixture, recorded in `18-control-surfaces.md`, with the target test in RE5 `RT55`.
+`uds06` is `match` after RT11A (`prepare` and gate test landed); U-08 is retired by the RE1–RE4
+remediation PR #23 (`uds23` `fixed`, `uds23_peer_seccode_mapping` green; target policy D-13/RD-2
+requires all configured criteria to match, validates with `SecStaticCodeCheckValidity` +
+`kSecCSRequirementInformation`, and gates the unsigned override behind
+`ANTON_CU_ALLOW_UNSIGNED_PEERS=1` plus `dev-allow-unsigned` or a debug build, absent from the
+release binary; signed-peer positive proof remains golden-host ENTRY); U-11 is resolved by RD-18
+and its 2026-12-14 fixture, recorded in `18-control-surfaces.md`, with the target test in RE5
+`RT55`.
 **Run:** 2026-12-13 on the capture host (`15-golden-host.md`); static re-derivation 2026-12-16.
 **Evidence kind:** runtime probes (unmodified 0.7.10 service) plus 0.7.10 static re-disassembly and
 the retained historical 0.7.6 notes; requests and replies are pinned in `fixtures/kimicu-0.7.10/uds/`.
@@ -99,7 +105,7 @@ Read-only disassembly of the pinned 0.7.10 binary re-derived the three static fi
 | U-05 | Deadline default | `uds/invoke-deadline-default.json` | partial (absent accepted; no-timer vs 180 s unobservable) |
 | U-06 | `RpcId` type | `uds/id-type-preservation.json` | partial (numeric `42` pinned; string/null not exercised) |
 | U-07 | Peer signature gate | — | retired (RD-2/Q4; source default in D-13) |
-| U-08 | SecCode mapping | `uds/peer-policy-seccode-errors.json` | partial (unsigned peer admitted; OSStatus mapping unrecovered) |
+| U-08 | SecCode mapping | `uds/peer-policy-seccode-errors.json` | retired — resolved by the fixture and gate test `-P functional: uds::uds23_peer_seccode_mapping` (RE1–RE4 remediation, PR #23); `uds23` is `fixed`; target policy D-13/RD-2 requires every configured criterion to match and validates identity with `SecStaticCodeCheckValidity` plus `kSecCSRequirementInformation`; unsigned override requires `ANTON_CU_ALLOW_UNSIGNED_PEERS=1` and (`dev-allow-unsigned` feature or debug build) and is absent from release; signed-peer positive proof remains golden-host ENTRY |
 | U-09 | Approval exempt set | `uds/approval-policy.json` | partial (`requires_approval_token:false`; `get_window_state` unresolved) |
 | U-10 | Wire-key naming | — | retired (RD-5A) |
 | U-11 | MCP state bound | `mcp/observation-state-bound.json` | fixture captured 2026-12-14 (RD-18); U-11 remains active until RE5 `RT55` target test |
@@ -107,10 +113,15 @@ Read-only disassembly of the pinned 0.7.10 binary re-derived the three static fi
 ## Decision / blocking
 
 - The capture tests read `U-01`/`U-03`/`U-02`'s fixtures, so `uds05`/`uds10`/`uds06` are `match`
-  and U-01/U-03/U-02 are retired; remaining rows flip only with a green gate test in the same change
-  (`docs/PARITY.md` §Capture step 5). `U-02`'s fixture is complete at 0.7.10 and RT11A landed the
-  target `prepare` path and gate test; U-05/U-09 stay open with `Q5`/`Q14`.
-- The permissive peer gate is recorded as observed, not copied; RD-2/D-13 fix the target posture.
+  and U-01/U-03/U-02 are retired; U-08 is retired by the RE1–RE4 remediation PR #23 (`uds23`
+  `fixed`, `uds23_peer_seccode_mapping` green); remaining rows flip only with a green gate test in
+  the same change (`docs/PARITY.md` §Capture step 5). `U-02`'s fixture is complete at 0.7.10 and
+  RT11A landed the target `prepare` path and gate test; U-05/U-09 stay open with `Q5`/`Q14`.
+- The permissive peer gate is recorded as observed, not copied; RD-2/D-13 fix the target posture:
+  all configured SecCode criteria must match, the default app identity is team `XYXZZT45G4` plus
+  bundle `io.github.mbuckaway.anton-cu`, and the unsigned override
+  (`ANTON_CU_ALLOW_UNSIGNED_PEERS=1` plus `dev-allow-unsigned` or debug build) is absent from the
+  release binary.
 
 ## Dependents
 

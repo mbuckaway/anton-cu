@@ -11,6 +11,7 @@
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Mutex, MutexGuard};
@@ -19,6 +20,7 @@ use std::thread;
 use cu_core::paths::{InstallPaths, PathsError};
 use cu_core::uds::conn::{Connection, SEND_RETRY_DELAY, STALL_LINE, SendError, write_frame_with};
 use cu_core::uds::token::{Token, TokenError};
+use cu_macos::codesign::{self, PeerTier, PeerVerdict};
 
 use cu_service::admin::PreviewStore;
 
@@ -80,6 +82,24 @@ fn run_connections(
     out: &mut (impl Write + Send),
     limit: usize,
 ) -> Result<(), ServerError> {
+    let policy = codesign::from_env();
+    let gate = |stream: &UnixStream| codesign::accepts(stream.as_raw_fd(), &policy);
+    run_connections_with_gate(paths, apps, info, out, limit, &gate)
+}
+
+/// Bind, announce and serve at most `limit` connections behind an injected gate.
+///
+/// # Errors
+///
+/// Return [`ServerError`] when the state root, the token or the socket fails.
+fn run_connections_with_gate(
+    paths: &InstallPaths,
+    apps: &(impl HandlerPlatform + Sync),
+    info: &ServerInfo,
+    out: &mut (impl Write + Send),
+    limit: usize,
+    gate: &impl Fn(&UnixStream) -> PeerVerdict,
+) -> Result<(), ServerError> {
     let token = ensure_token(paths)?;
     let listener = bind(paths)?;
     out.write_all(START_LINE.as_bytes())
@@ -96,6 +116,19 @@ fn run_connections(
         let mut handles = Vec::new();
         for _ in 0..limit {
             let (stream, _address) = listener.accept().map_err(ServerError::from_io)?;
+            let peer_tier = match gate(&stream) {
+                PeerVerdict::Accepted(tier) => tier,
+                PeerVerdict::Rejected(rejection) => {
+                    let line = rejection.log_line();
+                    let mut writer = lock_recovering(out_ref);
+                    writer
+                        .write_all(line.as_bytes())
+                        .map_err(ServerError::from_io)?;
+                    writer.flush().map_err(ServerError::from_io)?;
+                    drop(stream);
+                    continue;
+                }
+            };
             let system_state = system_state.clone();
             let preview = preview.clone();
             let input = input.clone();
@@ -111,6 +144,7 @@ fn run_connections(
                         system_state,
                         preview,
                         input,
+                        peer_tier,
                     },
                 )
             }));
@@ -132,22 +166,19 @@ struct LockedWriter<'a, W> {
 
 impl<W: Write> Write for LockedWriter<'_, W> {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        lock_or_panic(self.out).write(buffer)
+        lock_recovering(self.out).write(buffer)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        lock_or_panic(self.out).flush()
+        lock_recovering(self.out).flush()
     }
 }
 
-/// Lock `mutex`, treating a poisoned lock as a bug.
-///
-/// # Panics
-///
-/// Panic when a panic poisoned the lock.
-#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
-fn lock_or_panic<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("a poisoned lock is a bug")
+/// Lock `mutex`, recovering from a poisoned lock.
+fn lock_recovering<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Bind and chmod the runtime socket and create the lock file.
@@ -243,6 +274,7 @@ fn serve_with_registry(
             system_state,
             preview,
             input: SharedInputState::new(),
+            peer_tier: PeerTier::Tool,
         },
     )
 }
@@ -251,6 +283,7 @@ struct ConnectionShared {
     system_state: SharedSystemStateRegistry,
     preview: PreviewStore,
     input: SharedInputState,
+    peer_tier: PeerTier,
 }
 
 /// Serve one connection with a shared input runtime too.
@@ -272,7 +305,8 @@ fn serve_with_registry_input(
         apps,
         info,
         out,
-        EngineState::with_shared_input(shared.system_state, shared.preview, shared.input),
+        EngineState::with_shared_input(shared.system_state, shared.preview, shared.input)
+            .with_peer_tier(shared.peer_tier),
     )
 }
 
@@ -356,7 +390,7 @@ impl ConnectionSendLock {
 
     /// Write one frame under the per-connection lock.
     fn send(&self, body: &[u8]) -> Result<Result<(), SendError>, ServerError> {
-        let mut writer = lock_or_panic(&self.writer);
+        let mut writer = lock_recovering(&self.writer);
         writer.set_nonblocking(true).map_err(ServerError::from_io)?;
         let sent = write_frame_with(
             |bytes| writer.write(bytes),

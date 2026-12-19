@@ -477,8 +477,9 @@ golden-host pass was claimed at that snapshot. The executed/green record is belo
   (no live auth dialog used). The `tcc-integration` GitHub job remains planned/not present (O-13);
   this is a recorded golden-host run. The leased-window path tracks the pool lease around
   single-shot `SCScreenshotManager` (not full leased `SCStream`); `PreviewStore` is shared across
-  connections but the RT34 fake-session seam remains until RE8; the admin gate seam remains RE5
-  `RT53`.
+  connections but the RT34 fake-session seam remains until RE8; the admin gate seam then remained
+  RE5 `RT53` (historical; the gate landed at the dispatcher boundary in PR #23 and RT53 re-proves
+  the 11-op admin table).
 
 **Closing note (2026-12-17):** PR #18 squash-merged to `main` as `1be4b58` (all 8 CI checks green
 including `Gate success`); branch `topic/re3-screenshots` deleted locally and on the remote; RE3 is
@@ -560,3 +561,139 @@ Honest open/follow-up findings (recorded, not hidden):
   skipped), coverage (92.78%/90.88%), MSRV, hack, fmt, `check-docs`, `gen-ui-registry --check`,
   `fixtures-verify` and Swift build+test all pass. SwiftFormat and SwiftLint are not installed
   locally; CI runs them.
+
+## Round — 2026-12-18 RE1–RE4 audit remediation
+
+Four `delivery-auditor` agents audited the landed epics RE1–RE4 on `main` and found 33 missed-work
+items, 1 regression item and 20 carried deltas (RE1: 3 missed + 1 regression + 6 deltas; RE2: 5
+missed + 7 deltas; RE3: 10 missed + 5 deltas; RE4: 15 missed + 2 deltas). The remediation lands on
+`topic/re1-re4-audit-remediation` before RE5 starts.
+
+**Verification state (Phase 8 final, PR #23 open):** 2685 tests in the default nextest profile
+(0 skipped), 44 fixtures verified (`scripts/fixtures-verify.sh`), workspace coverage 91.52% lines
+(17638/19273) and 92.13% branches (2633/2858) on `nightly-2026-12-01` with the only exclusion
+`src/main.rs`; local canonical gate all exit 0 (`fmt`, `clippy -D warnings`, `doc -D warnings`,
+`nextest`, coverage jq, `cargo deny`, `cargo machete`, `cargo hack --rust-version`, Swift
+build/test/format/lint line budget, `check-docs`, `gen-ui-registry --check`, `fixtures-verify`,
+`cargo nextest run --locked uds::`, release build free of the unsigned override strings, no
+library `.expect`); CI run `50438886783` on PR #23 is green including `Gate success`. RE1–RE4
+remain DONE, and RE5 stays Not started until PR #23 merges (RT51 peer gate and the RT53
+admin-gate/preview/admin error contract have landed in PR #23; the other RE5 tasks remain).
+
+### RE1 audit (3 missed, 1 regression)
+
+- **Regression — `hello.methods` 20 vs 21 (`uds12`).** Fixed in Phase 1: `registry::TAG_ORDER`
+  and `active_methods()` assert the 21-name `methodsInEnumOrder` list from
+  `artifacts/kimicu-uds-protocol.json` in order, the expected 20-list is derived from the artifact
+  in `uds12`/`ws01`, and D-22 documents 20 default / 21 with the `debug-tap` feature.
+- **`list_apps` usage flags unimplemented (Medium).** Recorded as a documented limitation; owner
+  RE2 follow-up. The `include_usage`/`sort_by_usage` argument decode and schema exist; the usage
+  metadata path is not implemented.
+- **RE1 record-range finding (refuted).** Refuted: `RE1-walking-skeleton.md` already reads
+  records `10`–`16` and `18`; no edit was needed.
+- **Carried deltas (RE1).** RT06 golden-host TCC probe → RE7; U-11/`mcp04` → RE5 `RT55`;
+  U-04/05/06/08/09 → RE5 (U-08 retired by this remediation via D-13/RD-2 and
+  `uds/peer-policy-seccode-errors.json`); U-39/41/42 → RE8; U-48 → RE9; U-03 historical
+  unrecorded owner.
+
+### RE2 audit (5 missed, 7 carried deltas)
+
+- **RT23 binding never wired (High).** Fixed in Phase 2: `BindingContext` and
+  `deliver_indexed_action` are wired into the input handlers; foreign snapshot ids, app/window
+  mismatches, index-without-snapshot and expired 60 s leases return the byte-exact 120-byte
+  `STALE_BINDING_ERROR` with no delivery call; valid and unbound calls behave as before. Tests
+  cover the refusal paths in `observation/binding/tests.rs` and `handlers/support/tests.rs`.
+- **`ax_filter` lease trim mismatch (Medium).** Fixed in Phase 2: padded `ax_filter` is trimmed
+  across publish and continuation (`page.rs`, `get_app_state.rs`; tests
+  `test_page_read_page_filter_trim_matches_and_mismatch_fails`,
+  `test_get_app_state_publish_trims_padded_ax_filter_in_page_lease`).
+- **`launch_app` wall clock for wait bound (Medium).** Fixed in Phase 2: the wait bound uses the
+  injected `Clock`; tests use `MockClock`.
+- **Spike 17 fixture count 31 (Low).** Fixed in Phase 7: `docs/spikes/17-observation-plane.md`
+  now reads 44 fixtures.
+- **Snapshot memory-only assertion missing (Low).** Fixed in Phase 2:
+  `test_store_module_is_memory_only_without_filesystem_apis` asserts the snapshot store uses no
+  filesystem APIs.
+- **Carried deltas (RE2).** U-12/13/14 → RE10; U-16 → RE10; U-25 → RE10; U-50A–C → RE10;
+  `describe_node` format OPEN → RE10; Electron/CEF heuristic OPEN → RE10; real-AX golden-host
+  conformance ENTRY → RE7/RE9 `tcc-integration` lane.
+
+### RE3 audit (10 missed, 5 carried deltas)
+
+- **App-identity admin gate never enabled in production (High).** Fixed in Phase 3: the admin gate
+  is wired through `cu-macos::codesign` (RT51 peer policy).
+- **`preview.get` session fallback and validation (High).** Fixed in Phase 3: `preview.get` reads
+  `args.session_id` only and validates the requested session.
+- **Unknown admin op missing `error_code` (Medium).** Fixed in Phase 3: unknown ops return
+  `error_code:"invalid_request"`.
+- **Preview frame memory-only test vacuous (Low-Med).** Fixed in Phase 3: the memory-only check
+  is a real assertion and the log regex gap is closed.
+- **Masked-auth-dialog live proof absent (High).** Documented limitation: live auth-dialog and
+  TCC proof is owned by RE7 `tcc-integration` (`RT71`); the TCC-free seam test
+  `shot06_auth_dialog_masking` remains the gate proof.
+- **`get_window_state` screenshot attachment wiring untested (Med).** Fixed in Phase 5:
+  `test_handlers_get_window_state_attaches_screenshot_through_capture_seam` proves the handler
+  attaches the screenshot through the capture seam.
+- **`screenshots_for` swallows `CaptureError` (Med-Low).** Documented RE3-follow-up limitation: a
+  behaviour change needs a source decision and is not invented here.
+- **RT29/RT30/RT31 fixture-gated tests and Shot/query claim (Med/Low).** Hardened in the
+  remediation; the Shot/query `ShareableContentCache` claim is a documented RE10 parity-audit
+  limitation.
+- **Carried deltas (RE3).** Preview frame producer → RE8; `maintain_window_capture`/leased
+  `SCStream` → RE8; admin-tier seam → RE5 `RT53`; `preview.get` frame shape → RE6 `RT67`;
+  `tcc-integration` job O-13 → RE7/RE9.
+
+### RE4 audit (15 missed, 2 carried deltas)
+
+- **8 macOS delivery seams were typed-refusal stubs (High).** Fixed in Phase 4: all eight seams
+  implement the decompiled helper bodies (decompiled 2026-12-18 with r2ghidra from the pinned
+  0.7.10 binary; notes `docs/re/notes/p4-*-helpers.md`).
+- **Click/press_key seam stages stubbed (High).** Fixed in Phase 4: the `menu_command` and
+  `indexed_ax_press` stages and the `key_batch` seam are wired.
+- **Runtime-fixture gate tests self-consistent (High).** Fixed in Phase 5: `in04`, `in07`, `in10`,
+  `in14`, `in16` and `in19` drive the production seam functions with `mockall`/injected seams.
+- **RT36 binding refusal not wired (High).** Fixed in Phase 2 (see RE2 above).
+- **Click cancellation/deadline polling absent (Medium).** Fixed in Phase 4: the click route polls
+  `Cancellation` and the deadline through the multi-click loop.
+- **RT47 burst env not wired on click (Medium).** Fixed in Phase 4: the click burst path reads
+  `ANTON_CU_BURST_CONTEXT_MS` through `config::env_value`.
+- **RT41/RT43/RT37 fixture-evidence caveats (Medium/Low).** Recorded in the `docs/PARITY.md`
+  rationales: U-31 has no Electron event trace (single reply), U-32 pre/post clipboard
+  fingerprints are identical and equal the pasted payload hash (retention vs restore
+  indistinguishable), and U-29 has no hover-delay-before-first-down timestamp.
+- **RT35/RT46/RT47 `.expect()` in library code (Medium).** Fixed in Phase 6: library lock sites
+  recover with `PoisonError::into_inner`; no library `.expect(` remains.
+- **RT47A `verified` field unauthorized and stale acceptance (Medium).** Fixed in Phase 7
+  (DEC-4): `activate_window::Result` authorizes both `effect: Option<String>` and
+  `verified: Option<bool>` (the wire fixture carries `"verified": true`), and the stale
+  `BLOCKING:` wording is removed.
+- **Doc drift (drag/res06/env/exit enumeration) (Low).** Fixed in Phase 7: `res06` path, `in15`
+  `used_backend`, `in16` three dragged moves, `in17` source and target env names, and the Phase 4
+  Exit enumeration (`in01–in17, in19, in20–in24`).
+- **Golden-host OS drift 27.4 vs 27.3 (Medium).** Recorded in Phase 7: the 2026-12-18 RE4 ENTRY
+  record observed macOS 27.4 (26D5036g) while RD-20/PARITY/CI name the adopted macOS 27.3
+  (26C60) host; re-capture/record is required.
+- **RT35 cursor-never-moves not measured (Low).** Recorded as a rationale caveat: the claim rests
+  on static scan and design evidence, not a live cursor-measurement probe.
+- **Carried deltas (RE4).** Paste-refusals static fixture closed in Phase 5
+  (`input/paste-refusals.json`, sha256 `bb187dc8…f0757`, manifest row `in13`); `EventBoundary`
+  deviation and macOS closure-seam `mockall` exclusions recorded.
+
+## Round — 2026-12-18 RE1–RE4 remediation Phase 8 review (PR #23)
+
+Three specialist reviewers (correctness, standards, tests) reviewed the remediation diff on
+`topic/re1-re4-audit-remediation`. Fixed P0/P1 items: codesign full-match policy +
+`SecStaticCodeCheckValidity` + `kSecCSRequirementInformation` + tap null/disabled guards; click
+handle/`click_state`/cancellation; indexed `type_text`; `set_value` predicate; scroll
+stamping/park; binding `window_id`; admin dispatch gate/error codes/session validation; clipboard
+non-text refusal; dead code; test leaks; rustdoc links; cgimage zero-dimension guard crash
+(CI-found). Residuals: `in10`/U-31 and `in16`/U-33 remain `unverified` (production macOS seams
+return typed `PlatformError::Unavailable`; fixtures and core-seam gate tests exist; owner: RE4
+follow-up / RE10 parity audit); signed-peer positive proof remains golden-host ENTRY
+(`uds21`/`uds23` use injected `PeerProbe` identities plus real unsigned rejection/override on the
+socket); lock poison recovery is an owner-approved deviation from `CODINGSTANDARDS-RUST.md:278`
+(`PoisonError::into_inner` with tests at every site); non-text clipboard refusal and pending
+clipboard restore are documented limitations. Final verification: 2685 tests, 44 fixtures,
+coverage 91.52% lines / 92.13% branches, CI run `50438886783` green including `Gate success`,
+local canonical gate all exit 0; RE1–RE4 remain DONE and RE5 remains Not started until PR #23
+merges.

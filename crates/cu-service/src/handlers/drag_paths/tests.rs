@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use cu_core::clock::Clock;
 use cu_core::input::drag_paths::DragPathsHost;
 use cu_core::platform::{
     AppEntry, AppId, AppLabel, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
@@ -47,6 +48,7 @@ mod mock_platform {
         impl HandlerPlatform for Platform {
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn drag_paths_host<'a>(&'a self) -> Option<&'a dyn DragPathsHost>;
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
         }
     }
 }
@@ -219,6 +221,31 @@ fn test_handlers_drag_paths_returns_the_bespoke_envelope() {
 }
 
 #[test]
+fn test_handlers_drag_paths_explicit_window_without_snapshot_is_accepted() {
+    // Arrange
+    let mut arguments = drag_paths_arguments();
+    arguments.insert("window_id".to_owned(), json!(7));
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "error": null,
+            "results": [true],
+            "delivered": 1,
+            "total": 1,
+            "ms": 0,
+            "cursor_in_window": false,
+        })
+    );
+}
+
+#[test]
 fn test_handlers_drag_paths_dispatch_returns_the_envelope() {
     // Arrange
     let arguments = drag_paths_arguments();
@@ -278,4 +305,98 @@ fn test_handlers_drag_paths_burst_cache_persists_across_requests()
     assert!(cached_after_first);
     assert_eq!(second["ok"], json!(true));
     Ok(())
+}
+
+#[test]
+fn test_handlers_drag_paths_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = drag_paths_arguments();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_drag_paths_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn DragPathsHost));
+    platform.expect_clock().times(1).returning(|| None);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": false,
+            "error": "platform service unavailable",
+            "results": [false],
+            "delivered": 0,
+            "total": 1,
+            "ms": 0,
+        })
+    );
+}
+
+#[test]
+fn test_handlers_drag_paths_blocked_pending_write_returns_typed_refusal() {
+    // Arrange
+    let arguments = drag_paths_arguments();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_drag_paths_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn DragPathsHost));
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    let mut state = EngineState::default();
+    let id = state.input.pending().record_unverified(
+        cu_core::input::pending_writes::Scope {
+            pid: 42,
+            launch_date: cu_core::input::pending_writes::LaunchDate::from_bits(0),
+            window: None,
+        },
+        cu_core::input::pending_writes::Operation::Other,
+    );
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": false,
+            "error": format!(
+                "pending editor write {id} blocks this write; observe the field with get_app_state before retrying"
+            ),
+            "results": [false],
+            "delivered": 0,
+            "total": 1,
+            "ms": 0,
+        })
+    );
+}
+
+#[test]
+fn test_handlers_drag_paths_pending_aware_host_clear_anchor_delegates() {
+    // Arrange
+    let state = EngineState::default();
+    let host = super::PendingAwareHost {
+        inner: &TEST_PLATFORM,
+        state: &state,
+    };
+
+    // Act
+    let cleared = host.clear_anchor(42, Some(7));
+
+    // Assert
+    assert_eq!(cleared, Ok(()));
 }

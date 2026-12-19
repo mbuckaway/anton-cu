@@ -1184,3 +1184,53 @@ fn test_pending_writes_has_pending_windowless_scope_matches_any_window() {
     assert!(pending.has_pending(PID, Some("7")));
     assert!(pending.has_pending(PID, Some("8")));
 }
+
+#[test]
+fn test_pending_writes_assess_earlier_unverified_clear_mismatch_blocks() {
+    // Arrange
+    let entry_id = id(1);
+    let main = main_scope();
+    let operation = edit("abc", false, FORMAT_TEXT);
+    let mut pending = seeded(
+        &main,
+        Entry {
+            earlier_unverified: vec![UnverifiedWrite {
+                text: "abc".to_owned(),
+                clear: true,
+                format: FORMAT_TEXT.to_owned(),
+            }],
+            ..entry(entry_id, Operation::Other)
+        },
+    );
+
+    // Act
+    let result = pending.assess(&request(PID, Some(&main), &operation, None), |_| false);
+
+    // Assert
+    assert_eq!(result, Decision::Blocked(entry_id));
+}
+
+#[test]
+fn test_pending_writes_assess_earlier_unverified_format_mismatch_blocks() {
+    // Arrange
+    let entry_id = id(1);
+    let main = main_scope();
+    let operation = edit("abc", false, FORMAT_TEXT);
+    let mut pending = seeded(
+        &main,
+        Entry {
+            earlier_unverified: vec![UnverifiedWrite {
+                text: "abc".to_owned(),
+                clear: false,
+                format: "md".to_owned(),
+            }],
+            ..entry(entry_id, Operation::Other)
+        },
+    );
+
+    // Act
+    let result = pending.assess(&request(PID, Some(&main), &operation, None), |_| false);
+
+    // Assert
+    assert_eq!(result, Decision::Blocked(entry_id));
+}

@@ -197,3 +197,45 @@ fn test_signed_keyboard_error_display_returns_each_message() {
         )
     );
 }
+
+fn run_signed_post(
+    environment: Option<&str>,
+    signer_present: bool,
+    setter_present: bool,
+    poster_present: bool,
+    sign_ok: bool,
+) -> Result<(), SignedKeyboardError> {
+    let request = SignedKeyboardRequest {
+        environment,
+        pid: 42,
+    };
+    let signer = |_event: &u32, _pid: i32| sign_ok.then_some(7_u8);
+    let setter = |_event: &mut u32, _signed: u8| {};
+    let poster = |_pid: i32, _event: &u32| {};
+    let roles = SignedKeyboardRoles {
+        signer: signer_present.then_some(signer),
+        setter: setter_present.then_some(setter),
+        poster: poster_present.then_some(poster),
+    };
+    let mut event = 0_u32;
+    try_signed_post(request, roles, &mut event)
+}
+
+#[test]
+fn test_signed_keyboard_reused_roles_cover_every_degradation() {
+    // Act
+    let disabled = run_signed_post(Some("0"), true, true, true, true);
+    let missing_signer = run_signed_post(None, false, true, true, true);
+    let missing_setter = run_signed_post(None, true, false, true, true);
+    let missing_poster = run_signed_post(None, true, true, false, true);
+    let sign_failed = run_signed_post(Some("1"), true, true, true, false);
+    let delivered = run_signed_post(Some("1"), true, true, true, true);
+
+    // Assert
+    assert_eq!(disabled, Err(SignedKeyboardError::Disabled));
+    assert_eq!(missing_signer, Err(SignedKeyboardError::MissingSigner));
+    assert_eq!(missing_setter, Err(SignedKeyboardError::MissingSetter));
+    assert_eq!(missing_poster, Err(SignedKeyboardError::MissingPoster));
+    assert_eq!(sign_failed, Err(SignedKeyboardError::SignFailed));
+    assert_eq!(delivered, Ok(()));
+}

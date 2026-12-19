@@ -16,6 +16,7 @@ use cu_core::uds::frame::MAX_BODY;
 use cu_core::uds::handshake::secure_eq;
 use cu_core::uds::json::WireKeys;
 use cu_core::uds::response::{PrepareOutcome, ResultEnvelope, prepare};
+use cu_macos::codesign::PeerTier;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -66,6 +67,12 @@ const ERROR_ARGUMENTS: &str = "arguments must be an object";
 
 /// The message that a missing or unsupported `admin_version` receives.
 const ERROR_ADMIN_VERSION: &str = "admin_version must be 1";
+
+/// The message that a non-string `args.session_id` receives.
+const ERROR_ADMIN_ARGS_SESSION_ID: &str = "args.session_id must be a string";
+
+/// The message that a tool-tier peer receives for any admin request.
+const ERROR_ADMIN_TIER: &str = "admin requests require an admin-tier peer";
 
 /// The message that a reply which cannot be encoded receives.
 const ERROR_ENCODE: &str = "response could not be encoded";
@@ -353,7 +360,7 @@ pub fn handle_with_state<P: HandlerPlatform>(
                     true,
                 );
             }
-            admin_message(object, &id, state)
+            admin_message(session, object, &id, state)
         }
         "cancel" | "finish_cell" => {
             if !session.authenticated {
@@ -382,18 +389,21 @@ fn check_admin_version(object: &Map<String, Value>) -> Result<(), ProtocolError>
     }
 }
 
-/// Read `args.session_id` when present, falling back to the top-level field.
-fn admin_session_id(object: &Map<String, Value>) -> Option<&str> {
-    object
-        .get("args")
-        .and_then(Value::as_object)
-        .and_then(|args| args.get("session_id"))
-        .and_then(Value::as_str)
-        .or_else(|| object.get("session_id").and_then(Value::as_str))
+/// Read `args.session_id` only; the top-level field authenticates the connection.
+fn admin_args_session_id(object: &Map<String, Value>) -> Result<Option<&str>, ProtocolError> {
+    let Some(args) = object.get("args").and_then(Value::as_object) else {
+        return Ok(None);
+    };
+    match args.get("session_id") {
+        None => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(ProtocolError::invalid_request(ERROR_ADMIN_ARGS_SESSION_ID)),
+    }
 }
 
 /// Handle the minimal `type:"admin"` / `preview.get` lane (RE3 RT34).
 fn admin_message(
+    session: &Session,
     object: &Map<String, Value>,
     id: &cu_core::uds::json::RpcId,
     state: &EngineState,
@@ -401,14 +411,27 @@ fn admin_message(
     if let Err(error) = check_admin_version(object) {
         return refusal(id, &error, false);
     }
+    if let Err(error) = check_session_id(session, object) {
+        return refusal(id, &error, false);
+    }
+    if state.peer_tier != PeerTier::Admin {
+        return refusal(id, &ProtocolError::unauthorized(ERROR_ADMIN_TIER), false);
+    }
     let op = object.get("op").and_then(Value::as_str).unwrap_or_default();
     let value = if op == cu_service::admin::PREVIEW_GET {
-        let session_id = admin_session_id(object);
+        let session_id = match admin_args_session_id(object) {
+            Ok(session_id) => session_id,
+            Err(error) => return refusal(id, &error, false),
+        };
         state
             .preview
-            .preview_get_value(session_id, &|| state.admin_peer)
+            .preview_get_value(session_id, &|| state.peer_tier == PeerTier::Admin)
     } else {
-        json!({"ok": false, "error": "unsupported admin op"})
+        json!({
+            "ok": false,
+            "error": "unsupported admin op",
+            "error_code": "invalid_request",
+        })
     };
     let envelope = ResultEnvelope::from_value(id.clone(), value);
     match prepare(&envelope, MAX_BODY) {

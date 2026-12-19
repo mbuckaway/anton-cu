@@ -20,10 +20,17 @@ use cu_core::input::drag::{DragHost, DragRequest, Point, WindowElement};
 use cu_core::platform::{PlatformError, WindowBounds};
 
 use crate::ffi::RawAxWindow;
+use crate::input::type_text::string_from_raw;
 use crate::skylight::Skylight;
 
 /// The per-call AX messaging timeout in seconds.
 const AX_TIMEOUT_SECONDS: f32 = 0.2;
+
+/// The AX role attribute read for the title-bar hit test.
+const ROLE_ATTRIBUTE: &str = "AXRole";
+
+/// The AX position attribute written by the title-bar move.
+const AX_POSITION_ATTRIBUTE: &str = "AXPosition";
 
 type WindowFrameFn = dyn Fn(i32, Option<u32>) -> Option<WindowBounds> + Send + Sync;
 type RoleFn = dyn Fn(i32, Point) -> Option<String> + Send + Sync;
@@ -130,13 +137,79 @@ pub(crate) fn deliver_synthetic_with(
     post(request)
 }
 
+/// Resolve the AX role at `point` through an injected hit test and role read.
+pub(crate) fn role_at_point_with<H>(
+    point: Point,
+    element_at: impl FnOnce(Point) -> Option<H>,
+    role_of: impl FnOnce(&H) -> Option<String>,
+) -> Option<String> {
+    element_at(point).and_then(|element| role_of(&element))
+}
+
+/// Map an AX frame `[x, y, width, height]` to its origin point.
+pub(crate) fn position_from_frame(frame: Option<[f64; 4]>) -> Option<Point> {
+    let frame = frame?;
+    Some(Point {
+        x: *frame.first()?,
+        y: *frame.get(1)?,
+    })
+}
+
+/// Select the first window element handle from an ordered window list.
+pub(crate) fn first_window_element(elements: Vec<WindowElement>) -> Option<WindowElement> {
+    elements.into_iter().next()
+}
+
+/// Write the AX position of `element` through an injected setter.
+///
+/// # Errors
+///
+/// Return the setter error when the attribute write fails.
+pub(crate) fn set_ax_position_with(
+    element: WindowElement,
+    point: Point,
+    setter: impl FnOnce(WindowElement, [f64; 2]) -> Result<(), PlatformError>,
+) -> Result<(), PlatformError> {
+    setter(element, [point.x, point.y])
+}
+
+/// Hold the documented `bgDrag` orchestration callbacks.
+pub(crate) struct SyntheticDragOps<'a> {
+    pub(crate) window_location_available: bool,
+    pub(crate) note_delivery: &'a dyn Fn(i32),
+    pub(crate) begin_activation: &'a dyn Fn(i32) -> bool,
+    pub(crate) end_activation: &'a dyn Fn(i32, bool),
+    pub(crate) post: &'a dyn Fn(&DragRequest) -> Result<(), PlatformError>,
+}
+
+/// Run the documented `bgDrag` orchestration: SkyLight gate, focus-steal note,
+/// front-gated activation span, post callback and activation end.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Unavailable`] when the SkyLight window-location
+/// gate is false, or propagate the post callback error.
+pub(crate) fn deliver_bg_drag_with(
+    request: &DragRequest,
+    ops: &SyntheticDragOps<'_>,
+) -> Result<(), PlatformError> {
+    if !ops.window_location_available {
+        return Err(PlatformError::Unavailable);
+    }
+    (ops.note_delivery)(request.pid);
+    let activated = (ops.begin_activation)(request.pid);
+    let result = (ops.post)(request);
+    (ops.end_activation)(request.pid, activated);
+    result
+}
+
 fn system_seams() -> DragSeams {
     DragSeams {
         window_frame: Arc::new(system_window_frame),
-        role_at_point: Arc::new(|_pid, _point| None),
-        ax_window: Arc::new(|_pid| None),
-        ax_position: Arc::new(|_element| None),
-        set_ax_position: Arc::new(|_element, _point| Err(PlatformError::Unavailable)),
+        role_at_point: Arc::new(system_role_at_point),
+        ax_window: Arc::new(system_ax_window),
+        ax_position: Arc::new(system_ax_position),
+        set_ax_position: Arc::new(system_set_ax_position),
         sleep: Arc::new(std::thread::sleep),
         window_location_available: Arc::new(system_window_location_available),
         post_synthetic: Arc::new(system_post_synthetic),
@@ -146,6 +219,36 @@ fn system_seams() -> DragSeams {
 fn system_window_frame(pid: i32, window_id: Option<u32>) -> Option<WindowBounds> {
     let windows = crate::ffi::copy_application_windows(pid, AX_TIMEOUT_SECONDS).ok()?;
     window_bounds_from_windows(&windows, window_id)
+}
+
+fn system_role_at_point(pid: i32, point: Point) -> Option<String> {
+    role_at_point_with(
+        point,
+        |point| crate::ffi::element_at_position(pid, [point.x, point.y]),
+        |element| string_from_raw(crate::ffi::copy_attribute_raw(element, ROLE_ATTRIBUTE).1),
+    )
+}
+
+fn system_ax_window(pid: i32) -> Option<WindowElement> {
+    let elements = crate::ffi::copy_window_elements(pid, AX_TIMEOUT_SECONDS).ok()?;
+    let handles: Vec<WindowElement> = elements
+        .into_iter()
+        .map(|element| WindowElement(crate::ffi::intern_element(element)))
+        .collect();
+    first_window_element(handles)
+}
+
+fn system_ax_position(element: WindowElement) -> Option<Point> {
+    let target = crate::ffi::element_by_handle(element.0)?;
+    position_from_frame(crate::ffi::element_frame(&target))
+}
+
+fn system_set_ax_position(element: WindowElement, point: Point) -> Result<(), PlatformError> {
+    set_ax_position_with(element, point, |element, point| {
+        let target = crate::ffi::element_by_handle(element.0).ok_or(PlatformError::Unavailable)?;
+        crate::ffi::set_point_attribute(&target, AX_POSITION_ATTRIBUTE, point)
+            .map_err(PlatformError::from)
+    })
 }
 
 /// Pick the matching AX window frame, or the first complete frame without a
@@ -179,9 +282,33 @@ fn system_window_location_available() -> bool {
         .window_location_available()
 }
 
-fn system_post_synthetic(_request: &DragRequest) -> Result<(), PlatformError> {
-    // The `bgDrag` body is not decompiled (Gap 43, U-33); degrade typed and
-    // never fall back to a global post.
+fn system_post_synthetic(request: &DragRequest) -> Result<(), PlatformError> {
+    let window_location_available = system_window_location_available();
+    let note_delivery = |_pid: i32| {
+        // noteDeliveryForFocusStealWatch records focus-steal telemetry only;
+        // its body is not in the p4 notes, so only the call site is kept.
+    };
+    let begin_activation = |pid: i32| pid > 0 && crate::ffi::activate_no_raise(pid, None).is_ok();
+    let end_activation = |_pid: i32, _activated: bool| {
+        // withFrontGatedProcessActivation's end closure body is not in the p4
+        // notes.
+    };
+    let post = |_request: &DragRequest| post_bg_drag_outlined();
+    let ops = SyntheticDragOps {
+        window_location_available,
+        note_delivery: &note_delivery,
+        begin_activation: &begin_activation,
+        end_activation: &end_activation,
+        post: &post,
+    };
+    deliver_bg_drag_with(request, &ops)
+}
+
+fn post_bg_drag_outlined() -> Result<(), PlatformError> {
+    // The pixel-level step-interpolation closure lives in the outlined
+    // `withFrontGatedProcessActivation` body, not in the p4-drag PDG (Gap 43,
+    // U-33). Keep the documented typed refusal instead of inventing event
+    // bytes; no global post is ever used.
     Err(PlatformError::Unavailable)
 }
 

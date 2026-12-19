@@ -52,6 +52,7 @@ type MonitorFn = dyn Fn(i32) -> Result<(), PlatformError> + Send + Sync;
 type ReadbackFn = dyn Fn(i32, Option<u32>) -> Result<(), PlatformError> + Send + Sync;
 type NowFn = dyn Fn() -> Duration + Send + Sync;
 type CancelledFn = dyn Fn() -> bool + Send + Sync;
+type PublishSnapshotFn<H> = dyn Fn(i32, &[H], &[usize]) + Send + Sync;
 
 /// Hold the injected callbacks that back [`LiveObservation`].
 pub(crate) struct AxSeams<H> {
@@ -85,6 +86,8 @@ pub(crate) struct AxSeams<H> {
     pub(crate) now: Arc<NowFn>,
     /// Per-node cancellation predicate.
     pub(crate) cancelled: Arc<CancelledFn>,
+    /// Publish the captured element list for cached index lookup.
+    pub(crate) publish_snapshot: Arc<PublishSnapshotFn<H>>,
 }
 
 impl AxSeams<AxElement> {
@@ -109,6 +112,7 @@ impl AxSeams<AxElement> {
             readback: Arc::new(crate::ffi::readback_capture),
             now: Arc::new(monotonic_now),
             cancelled: Arc::new(|| false),
+            publish_snapshot: Arc::new(crate::ffi::publish_snapshot_elements),
         }
     }
 }
@@ -121,14 +125,11 @@ pub(crate) struct LiveObservation<H> {
     elements: Mutex<HashMap<usize, H>>,
 }
 
-/// Lock `elements`, treating a poisoned lock as a bug.
-///
-/// # Panics
-///
-/// Panics when a panic poisoned the lock.
-#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+/// Lock `elements`, recovering from a poisoned lock.
 fn lock_elements<H>(elements: &Mutex<HashMap<usize, H>>) -> MutexGuard<'_, HashMap<usize, H>> {
-    elements.lock().expect("a poisoned lock is a bug")
+    elements
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl<H> fmt::Debug for LiveObservation<H> {
@@ -318,11 +319,13 @@ where
         } = walk;
         let mut element_map = HashMap::with_capacity(nodes.len());
         let mut node_refs = Vec::with_capacity(nodes.len());
-        for (node, element) in nodes.iter().zip(elements) {
+        for (node, element) in nodes.iter().zip(elements.iter()) {
             let index = usize::try_from(node.index).unwrap_or(0);
-            element_map.insert(index, element);
+            element_map.insert(index, element.clone());
             node_refs.push(NodeRef::new(index));
         }
+        let depths: Vec<usize> = nodes.iter().map(|node| node.depth).collect();
+        (self.seams.publish_snapshot)(request.pid, &elements, &depths);
         self.store_elements(element_map);
         let primary = window_infos
             .iter()

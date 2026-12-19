@@ -1359,3 +1359,125 @@ fn test_paste_revalidation_refuses_when_host_window_missing() {
     assert!(!result.ok);
     assert_eq!(result.error.as_deref(), Some(ERROR_LIVE_FOCUS_UNAVAILABLE));
 }
+
+#[test]
+fn test_paste_cancel_during_focus_preparation_returns_cancelled() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let flag = cancel.clone();
+    let clock = no_clock();
+    let mut host = MockPasteHost::new();
+    keyboard_window(&mut host);
+    guard_none(&mut host, "text");
+    host.expect_focused_text_element()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(move |_| {
+            flag.cancel();
+            Some(ELEMENT)
+        });
+    host.expect_host_window_id()
+        .with(eq(ELEMENT))
+        .times(1)
+        .return_const(Some(WINDOW_ID));
+    snapshot_reads(&mut host, 1);
+    host.expect_begin_activation().times(0);
+    host.expect_end_activation().times(0);
+
+    // Act
+    let result = paste(&request("text"), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+}
+
+#[test]
+fn test_paste_prepared_focus_ownership_refusal_returns_error() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = no_clock();
+    let mut host = MockPasteHost::new();
+    keyboard_window(&mut host);
+    guard_none(&mut host, "text");
+    let mut seq = Sequence::new();
+    host.expect_focused_text_element()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .in_sequence(&mut seq)
+        .return_const(None);
+    host.expect_focused_native_text_element()
+        .with(eq(TARGET))
+        .times(1)
+        .in_sequence(&mut seq)
+        .return_const(None);
+    host.expect_preparation_is_bound()
+        .with(eq(TARGET))
+        .times(1)
+        .in_sequence(&mut seq)
+        .return_const(true);
+    host.expect_preserve_inactive_text_focus()
+        .with(eq(TARGET))
+        .times(1)
+        .in_sequence(&mut seq)
+        .returning(|_| None);
+    host.expect_focused_text_element()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .in_sequence(&mut seq)
+        .return_const(Some(ELEMENT));
+    host.expect_host_window_id()
+        .with(eq(ELEMENT))
+        .times(1)
+        .in_sequence(&mut seq)
+        .return_const(Some(7));
+    host.expect_begin_activation().times(0);
+    host.expect_string_value().times(0);
+
+    // Act
+    let result = paste(&request("text"), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_FOCUS_NOT_OWNED));
+}
+
+#[test]
+fn test_paste_cancel_during_begin_activation_returns_cancelled() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let flag = cancel.clone();
+    let clock = no_clock();
+    let mut host = MockPasteHost::new();
+    keyboard_window(&mut host);
+    guard_none(&mut host, "text");
+    host.expect_focused_text_element()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(Some(ELEMENT));
+    host.expect_host_window_id()
+        .with(eq(ELEMENT))
+        .times(1)
+        .return_const(Some(WINDOW_ID));
+    snapshot_reads(&mut host, 1);
+    host.expect_begin_activation()
+        .with(eq(crate::input::paste::Activation {
+            pid: TARGET_PID,
+            window_id: WINDOW_ID,
+        }))
+        .times(1)
+        .returning(move |_| {
+            flag.cancel();
+            true
+        });
+    host.expect_end_activation().times(1).return_const(());
+    host.expect_web_area_ancestor().times(0);
+    host.expect_run_prepared_paste().times(0);
+
+    // Act
+    let result = paste(&request("text"), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+}

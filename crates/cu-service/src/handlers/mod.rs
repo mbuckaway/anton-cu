@@ -25,6 +25,7 @@ mod support;
 pub use support::SharedInputState;
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
 
 use cu_core::clock::Clock;
 use cu_core::input::context_menu::ContextMenuRecovery;
@@ -47,6 +48,7 @@ use cu_core::tools::registry::{self, ToolTag};
 use cu_core::tools::system_state::{
     Registry as SystemStateRegistry, SubscriptionOwner, get_reply, unsubscribe_reply,
 };
+use cu_macos::codesign::PeerTier;
 use serde_json::{Map, Value, json};
 
 /// The platform capabilities that the handlers may use.
@@ -66,8 +68,16 @@ pub trait HandlerPlatform: ProcessAndWindows {
         None
     }
 
+    /// Read one environment variable through the shared configuration seam.
+    fn env_value(&self, key: &str) -> Option<String> {
+        cu_core::config::env_value(key)
+    }
+
+    /// Wait for `duration` between platform polls.
+    fn sleep(&self, _duration: Duration) {}
+
     /// Return the screenshot capture seam, when wired.
-    fn capture(&self) -> Option<&dyn Capture> {
+    fn capture(&self) -> Option<Box<dyn Capture>> {
         None
     }
 
@@ -145,8 +155,12 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         Some(self)
     }
 
-    fn capture(&self) -> Option<&dyn Capture> {
-        Some(self)
+    fn sleep(&self, duration: Duration) {
+        cu_macos::apps::MacApps::sleep(self, duration);
+    }
+
+    fn capture(&self) -> Option<Box<dyn Capture>> {
+        Some(Box::new(self.clone()))
     }
 
     fn event_boundary(&self) -> Option<&dyn EventBoundary> {
@@ -228,8 +242,8 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
         Some(self)
     }
 
-    fn capture(&self) -> Option<&dyn Capture> {
-        Some(self)
+    fn capture(&self) -> Option<Box<dyn Capture>> {
+        Some(Box::new(*self))
     }
 
     fn event_boundary(&self) -> Option<&dyn EventBoundary> {
@@ -306,14 +320,11 @@ impl SharedSystemStateRegistry {
         }
     }
 
-    /// Lock the registry.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+    /// Lock the registry, recovering from a poisoned lock.
     pub fn lock(&self) -> MutexGuard<'_, SystemStateRegistry> {
-        self.inner.lock().expect("a poisoned lock is a bug")
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Return true when another thread holds the registry lock.
@@ -340,8 +351,8 @@ pub struct EngineState {
     pub preview: cu_service::admin::PreviewStore,
     /// The shared pending-write table and burst cache across connections.
     pub input: SharedInputState,
-    /// Whether the connection peer passed the admin app-identity gate seam.
-    pub admin_peer: bool,
+    /// The evaluated authorization tier of the connection peer.
+    pub peer_tier: PeerTier,
 }
 
 impl EngineState {
@@ -375,8 +386,15 @@ impl EngineState {
             system_state,
             preview,
             input,
-            admin_peer: false,
+            peer_tier: PeerTier::Tool,
         }
+    }
+
+    /// Set the evaluated peer tier for this connection.
+    #[must_use]
+    pub fn with_peer_tier(mut self, peer_tier: PeerTier) -> Self {
+        self.peer_tier = peer_tier;
+        self
     }
 }
 

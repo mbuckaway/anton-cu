@@ -1247,3 +1247,39 @@ fn test_render_node_page_with_filter_applies_filter_after_page_selection() {
     assert_eq!(filtered, Ok("- AXButton Save".to_owned()));
     assert_eq!(omitted_by_limit, Ok(String::new()));
 }
+
+#[test]
+fn test_render_fold_latin_diacritic_maps_every_letter_family() {
+    // Arrange / Act
+    let mapped = [
+        super::fold_latin_diacritic('á'),
+        super::fold_latin_diacritic('ç'),
+        super::fold_latin_diacritic('ď'),
+        super::fold_latin_diacritic('é'),
+        super::fold_latin_diacritic('ğ'),
+        super::fold_latin_diacritic('ĥ'),
+        super::fold_latin_diacritic('í'),
+        super::fold_latin_diacritic('ĵ'),
+        super::fold_latin_diacritic('ķ'),
+        super::fold_latin_diacritic('ł'),
+        super::fold_latin_diacritic('ñ'),
+        super::fold_latin_diacritic('ö'),
+        super::fold_latin_diacritic('ř'),
+        super::fold_latin_diacritic('š'),
+        super::fold_latin_diacritic('ť'),
+        super::fold_latin_diacritic('ü'),
+        super::fold_latin_diacritic('ŵ'),
+        super::fold_latin_diacritic('ý'),
+        super::fold_latin_diacritic('ž'),
+        super::fold_latin_diacritic('x'),
+    ];
+
+    // Assert
+    assert_eq!(
+        mapped,
+        [
+            'a', 'c', 'd', 'e', 'g', 'h', 'i', 'j', 'k', 'l', 'n', 'o', 'r', 's', 't', 'u', 'w',
+            'y', 'z', 'x'
+        ]
+    );
+}

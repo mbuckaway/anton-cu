@@ -242,7 +242,9 @@ test filter is fixed at RE4: `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 gra
 `crates/cu-core/tests/integration/in.rs:67` and is RT08's availability-gate test; RT97/RE10 is only the
 tap body). RE4 makes no workflow edit and adds no job; all 17 selectors exist in
 `crates/cu-core/tests/integration/in.rs` after the 2026-12-18 runtime fixture capture and gate
-tests (`in04`, `in07`, `in10`, `in14`, `in16`, `in19` included; rows read `match`). When it lands it runs only on non-PR events
+tests (`in04`, `in07`, `in10`, `in14`, `in16`, `in19` included; `in04`/`in07`/`in14`/`in19` read
+`match`, while `in10`/`in16` remain residual `unverified` because their macOS production seams
+return `PlatformError::Unavailable`; fixtures and gate tests exist). When it lands it runs only on non-PR events
 (`if: github.event_name != 'pull_request'`), is deliberately not an input to `gate`, is not a
 `needs:` of the aggregator, and is not a required context (§2.1, §4.3). It is release-blocking through
 §8's checklist. The RE2 observation plane makes no workflow edit: its default `Gate success` tests are
@@ -685,9 +687,11 @@ exists.
 - Asserts the release binary carries no unsigned-peer override (`ARCHITECTURE.md` §7.3, R-03):
   `! strings -a dist/AntonCU.app/Contents/MacOS/anton-cu | grep -q 'ANTON_CU_ALLOW_UNSIGNED_PEERS'`,
   the same for `dev-allow-unsigned`, and the same two asserts over `nm -a` output. The override
-  exists in debug builds only; a release that can be told to accept an unsigned peer is exactly the
-  hole RD-2 closes. The assert runs at assembly time inside `build-sign`, before the keychain import
-  and the first `codesign`.
+  exists in debug builds or with the `dev-allow-unsigned` feature only, and also requires
+  `ANTON_CU_ALLOW_UNSIGNED_PEERS=1`; a release that can be told to accept an unsigned peer is
+  exactly the hole RD-2 closes. The assert is implemented and guarded in
+  `scripts/release-macos.sh` (assembly-time `strings`/`nm` count 0; verified on the remediation
+  release build) and runs inside `build-sign`, before the keychain import and the first `codesign`.
 - No signing, no secrets: `--assemble-only` proves the bundle layout and plist before a signing
   identity is touched.
 

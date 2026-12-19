@@ -344,10 +344,11 @@ pub trait SystemStateObserver: Send + Sync {
     fn invalidate(&self);
 }
 
-/// Lock `mutex`, treating a poisoned lock as a bug.
-#[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
-fn lock_or_panic<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("a poisoned lock is a bug")
+/// Lock `mutex`, recovering from a poisoned lock.
+fn lock_recovering<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Create one shared observer for a target.
@@ -405,11 +406,11 @@ impl SharedSystemStateObserver {
     pub fn apply_update(&self, state: SystemStateSnapshot) -> SystemStateNotification {
         let notification = SystemStateNotification::from_snapshot(&state);
         {
-            let mut guard = lock_or_panic(&self.state);
+            let mut guard = lock_recovering(&self.state);
             *guard = state;
         }
         let callback = {
-            let guard = lock_or_panic(&self.callback);
+            let guard = lock_recovering(&self.callback);
             guard.as_ref().map(Arc::clone)
         };
         if let Some(callback) = callback {
@@ -421,13 +422,13 @@ impl SharedSystemStateObserver {
     /// Return the newest reason and revision currently retained.
     #[must_use]
     pub fn latest_notification(&self) -> SystemStateNotification {
-        let guard = lock_or_panic(&self.state);
+        let guard = lock_recovering(&self.state);
         SystemStateNotification::from_snapshot(&guard)
     }
 
     /// Install the callback that receives each newest reason and revision.
     pub fn set_notification_callback(&self, callback: NotificationCallback) {
-        let mut guard = lock_or_panic(&self.callback);
+        let mut guard = lock_recovering(&self.callback);
         *guard = Some(callback);
     }
 
@@ -448,7 +449,7 @@ impl SharedSystemStateObserver {
             if callback_closed.load(Ordering::SeqCst) {
                 return;
             }
-            let mut guard = lock_or_panic(&callback_slot);
+            let mut guard = lock_recovering(&callback_slot);
             *guard = Some(notification);
             drop(guard);
             match sender.try_send(()) {
@@ -488,7 +489,7 @@ impl SharedSystemStateObserver {
 
 impl SystemStateObserver for SharedSystemStateObserver {
     fn snapshot(&self) -> SystemStateSnapshot {
-        lock_or_panic(&self.state).clone()
+        lock_recovering(&self.state).clone()
     }
 
     fn publish_update(&self, state: SystemStateSnapshot) -> SystemStateNotification {
@@ -518,7 +519,7 @@ impl NotificationReceiver {
     pub fn recv(&self) -> std::result::Result<SystemStateNotification, RecvError> {
         loop {
             self.signal.recv()?;
-            let notification = lock_or_panic(&self.slot).take();
+            let notification = lock_recovering(&self.slot).take();
             if let Some(notification) = notification {
                 return Ok(notification);
             }
@@ -534,7 +535,9 @@ impl NotificationReceiver {
     /// channel.
     pub fn try_recv(&self) -> std::result::Result<SystemStateNotification, TryRecvError> {
         match self.signal.try_recv() {
-            Ok(()) => lock_or_panic(&self.slot).take().ok_or(TryRecvError::Empty),
+            Ok(()) => lock_recovering(&self.slot)
+                .take()
+                .ok_or(TryRecvError::Empty),
             Err(error) => Err(error),
         }
     }

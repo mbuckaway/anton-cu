@@ -13,6 +13,7 @@ use cu_core::input::pending_writes::{
     AssessRequest, LaunchDate, Operation, PendingEditorWrites, Scope,
 };
 use cu_core::input::preflight::{self, ActionWindowState, GateContext, PreflightRequest};
+use cu_core::observation::binding::{BindingContext, BindingFields, validate_binding};
 use cu_core::observation::snapshot::store::ObservedSnapshotStore;
 use cu_core::platform::PlatformError;
 use cu_core::result::OkResult;
@@ -47,64 +48,47 @@ impl SharedInputState {
         Self::default()
     }
 
-    /// Lock the pending-write table.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
+    /// Lock the pending-write table, recovering from a poisoned lock.
     pub fn pending(&self) -> MutexGuard<'_, PendingEditorWrites> {
-        self.pending.lock().expect("a poisoned lock is a bug")
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Record the release of the public-click lease for `pid`.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn release_public_click(&self, pid: i32) {
-        *self.click_release.lock().expect("a poisoned lock is a bug") = Some(pid);
+        *self
+            .click_release
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pid);
     }
 
     /// Return the last released public-click pid, when present.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
     #[cfg(test)]
     #[must_use]
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn last_click_release(&self) -> Option<i32> {
-        *self.click_release.lock().expect("a poisoned lock is a bug")
+        *self
+            .click_release
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Record the drop of the cached AX element for `pid`.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn drop_cached_ax_element(&self, pid: i32) {
         *self
             .dropped_element
             .lock()
-            .expect("a poisoned lock is a bug") = Some(pid);
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pid);
     }
 
     /// Return the last pid whose cached AX element was dropped, when present.
-    ///
-    /// # Panics
-    ///
-    /// Panic when a panic poisoned the lock; a poisoned lock is a bug.
     #[cfg(test)]
     #[must_use]
-    #[expect(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn last_dropped_element(&self) -> Option<i32> {
         *self
             .dropped_element
             .lock()
-            .expect("a poisoned lock is a bug")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -269,15 +253,20 @@ pub(super) struct PreflightInputs<'a> {
     pub screenshot_id: Option<&'a str>,
     /// The snapshot id binding, when supplied.
     pub snapshot_id: Option<&'a str>,
+    /// The element index binding, when supplied.
+    pub index: Option<i64>,
     /// Whether cached geometry is required.
     pub needs_geometry: bool,
+    /// Whether a cached snapshot must be available.
+    pub needs_snapshot: bool,
 }
 
 /// Run the shared input preflight against real window and snapshot state.
 ///
 /// # Errors
 ///
-/// Return the permission gate or the explicit-action window failure verbatim.
+/// Return the permission gate, the binding refusal or the explicit-action
+/// window failure verbatim.
 pub(super) fn run_preflight<P: HandlerPlatform>(
     platform: &P,
     state: &EngineState,
@@ -292,19 +281,56 @@ pub(super) fn run_preflight<P: HandlerPlatform>(
         apps: platform,
         permissions,
     };
+    let pid = preflight::gate_ax(inputs.pid, inputs.app, &gate)?;
+    check_binding(platform, state, inputs, pid)?;
     let request = PreflightRequest {
         pid: inputs.pid,
         app: inputs.app,
         window_id: inputs.window_id,
         screenshot_id: inputs.screenshot_id,
-        needs_snapshot: inputs.snapshot_id.is_some(),
+        needs_snapshot: inputs.needs_snapshot,
         needs_geometry: inputs.needs_geometry,
     };
     let action_state = HandlerActionState {
         platform,
         snapshots: &state.snapshots,
     };
-    preflight::preflight(&request, &gate, &action_state)
+    if let Some(failure) = preflight::prepare_explicit_action_window(pid, &request, &action_state) {
+        return Err(failure);
+    }
+    Ok(pid)
+}
+
+fn check_binding<P: HandlerPlatform>(
+    platform: &P,
+    state: &EngineState,
+    inputs: &PreflightInputs<'_>,
+    pid: i32,
+) -> Result<(), ToolFailure> {
+    let fields = BindingFields {
+        pid,
+        app: inputs.app,
+        snapshot_id: inputs.snapshot_id,
+        index: inputs.index,
+        screenshot_id: inputs.screenshot_id,
+        window_id: inputs.window_id,
+    };
+    if !fields.is_bound() {
+        return Ok(());
+    }
+    let Some(clock) = platform.clock() else {
+        return Err(ToolFailure::preflight(
+            PlatformError::Unavailable.to_string(),
+        ));
+    };
+    let context = BindingContext {
+        store: &state.snapshots,
+        lease: state.snapshots.page_lease(),
+        now: clock.now().as_secs_f64(),
+    };
+    validate_binding(&context, &fields)
+        .map_err(|error| ToolFailure::preflight(error.to_string()))?;
+    Ok(())
 }
 
 /// Hold the injected clock and its derived request deadline.

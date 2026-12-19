@@ -345,3 +345,23 @@ fn test_store_snapshot_ref_prefers_matching_pinned_target() {
         Some("pinned")
     );
 }
+
+#[test]
+fn test_store_module_is_memory_only_without_filesystem_apis() {
+    let source = include_str!("../store.rs");
+
+    assert_eq!(
+        (
+            source.contains("std::fs"),
+            source.contains("std::path"),
+            source.contains("std::io"),
+            source.contains("File::"),
+            source.contains("OpenOptions"),
+            source.contains("create_dir"),
+            source.contains("read_to_string"),
+            source.contains("serde"),
+        ),
+        (false, false, false, false, false, false, false, false)
+    );
+    assert!(source.contains("entries: HashMap<i32, Entry>"));
+}

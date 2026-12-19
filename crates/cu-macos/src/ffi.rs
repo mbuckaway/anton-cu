@@ -17,10 +17,11 @@
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::fmt;
+use std::os::fd::RawFd;
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use block2::{Block, RcBlock};
@@ -30,14 +31,15 @@ use cu_core::screenshot::CaptureError;
 use objc2::msg_send;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
+use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFDictionary, CFMutableData, CFNumber, CFRetained, CFString, CFType, CFURL,
-    CGPoint, CGRect, CGSize,
+    CFArray, CFBoolean, CFData, CFDictionary, CFMutableData, CFNumber, CFRetained, CFString,
+    CFType, CFURL, CGPoint, CGRect, CGSize,
 };
 use objc2_core_graphics::{
     CGPreflightScreenCaptureAccess, CGWindowListCopyWindowInfo, CGWindowListOption, kCGNullWindowID,
 };
-use objc2_foundation::NSArray;
+use objc2_foundation::{NSArray, NSString};
 
 use crate::ax::attrs::{AttributeMap, BULK_ATTRIBUTE_NAMES, RawValue};
 use crate::capture::query::{
@@ -45,6 +47,7 @@ use crate::capture::query::{
 };
 use crate::capture::stream::StreamConfiguration;
 use crate::capture::system::FilterSpec;
+use crate::codesign::{AUDIT_TOKEN_LEN, LOCAL_PEERTOKEN, PeerIdentity, SOL_LOCAL};
 use crate::input::post::{EventSpec, PostError};
 
 /// The AXValue type code for a `CGPoint`.
@@ -56,6 +59,9 @@ const AX_VALUE_TYPE_SIZE: u32 = 2;
 /// The AXValue type code for a `CGRect`.
 const AX_VALUE_TYPE_RECT: u32 = 3;
 
+/// The AXValue type code for a `CFRange`.
+const AX_VALUE_TYPE_RANGE: u32 = 4;
+
 /// The AXValue type code for a boxed AXError payload.
 const AX_VALUE_TYPE_ERROR: u32 = 5;
 
@@ -64,6 +70,41 @@ const AX_SUCCESS: i32 = 0;
 
 /// The CFBoolean bit for true.
 const CF_TRUE: u8 = 1;
+
+/// The per-call AX messaging timeout for fresh element resolution (0.5 s).
+pub(crate) const RESOLVE_TIMEOUT_SECONDS: f32 = 0.5;
+
+/// The decoded AX attribute name for an element value.
+const AX_VALUE_ATTRIBUTE: &str = "AXValue";
+
+/// The decoded AX attribute name for the selected text range.
+const AX_SELECTED_TEXT_RANGE_ATTRIBUTE: &str = "AXSelectedTextRange";
+
+/// The maximum parent-walk iterations for a focused text element.
+pub(crate) const FOCUSED_TEXT_WALK_LIMIT: usize = 16;
+
+/// The maximum parent-walk iterations for a host-window lookup.
+pub(crate) const HOST_WINDOW_WALK_LIMIT: usize = 16;
+
+/// The role attribute name.
+const ROLE_ATTRIBUTE: &str = "AXRole";
+
+/// The focused-element attribute name.
+const FOCUSED_UI_ELEMENT_ATTRIBUTE: &str = "AXFocusedUIElement";
+
+/// The window attribute name.
+const AX_WINDOW_ATTRIBUTE: &str = "AXWindow";
+
+/// The focused text roles recovered from the static role table; the two
+/// unresolved global strings at 0x1006e7e90 and 0x1006e7ea0 are not decoded
+/// in the supplied dumps and are not guessed.
+const FOCUSED_TEXT_ROLES: [&str; 2] = ["AXTextArea", "AXTextField"];
+
+/// The per-attribute timeout for the focused UI element read (0.2 s).
+const FOCUSED_UI_TIMEOUT_SECONDS: f32 = 0.2;
+
+/// The pasteboard plain-text type (`NSPasteboardTypeString`).
+const PASTEBOARD_STRING_TYPE: &str = "public.utf8-plain-text";
 
 /// Report a typed FFI failure before it crosses into the platform seam.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -493,6 +534,14 @@ unsafe extern "C" {
     ) -> i32;
     fn AXUIElementGetPid(element: *const c_void, pid: *mut i32) -> i32;
     fn _AXUIElementGetWindow(element: *const c_void, window_id: *mut u32) -> i32;
+    fn AXUIElementCopyElementAtPosition(
+        application: *const c_void,
+        x: f32,
+        y: f32,
+        element: *mut *const c_void,
+    ) -> i32;
+    fn AXUIElementPerformAction(element: *const c_void, action: *const c_void) -> i32;
+    fn AXValueCreate(kind: u32, value: *const c_void) -> *const c_void;
     fn AXValueGetTypeID() -> usize;
     fn AXValueGetType(value: *const c_void) -> u32;
     fn AXValueGetValue(value: *const c_void, kind: u32, out: *mut c_void) -> u8;
@@ -815,6 +864,42 @@ pub(crate) fn copy_children(element: &AxElement) -> Result<Vec<AxElement>, FfiEr
     })
 }
 
+/// The `kAXErrorNoValue` error code for an absent AX attribute.
+const AX_ERROR_NO_VALUE: i32 = -25205;
+
+/// The decoded state of one `AXSheets` attribute read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AxSheetsState {
+    /// The attribute is absent or holds an empty element array.
+    Empty,
+    /// The attribute holds elements or a non-array value.
+    PresentOrInvalid,
+    /// The attribute read failed with another AX error code.
+    Error(i32),
+}
+
+/// Classify one `AXSheets` read from its status and element count.
+#[must_use]
+pub(crate) fn classify_sheets(status: i32, count: Option<usize>) -> AxSheetsState {
+    if status == AX_ERROR_NO_VALUE {
+        return AxSheetsState::Empty;
+    }
+    if status != AX_SUCCESS {
+        return AxSheetsState::Error(status);
+    }
+    match count {
+        None | Some(0) => AxSheetsState::Empty,
+        Some(_) => AxSheetsState::PresentOrInvalid,
+    }
+}
+
+/// Read the `AXSheets` attribute of `element` and classify its state.
+#[must_use]
+pub(crate) fn sheets_state(element: &AxElement) -> AxSheetsState {
+    let (status, elements) = copy_attribute_elements_status(element, "AXSheets");
+    classify_sheets(status, elements.as_ref().map(Vec::len))
+}
+
 fn element_window_id_raw(element: &AxElement) -> (i32, u32) {
     let mut window_id = 0_u32;
     // SAFETY: `element` owns a valid AXUIElement and `window_id` is a writable u32 out pointer for _AXUIElementGetWindow.
@@ -975,6 +1060,1336 @@ pub(crate) fn copy_on_screen_windows() -> Result<Vec<RawCgWindowInfo>, PlatformE
         raw.push(raw_cg_window(|key| cg_field(dictionary.as_opaque(), key)));
     }
     Ok(raw)
+}
+
+// --- Element snapshot registry (shared cached-element lookup) --------------
+
+/// One published snapshot metadata record.
+struct SnapshotMeta {
+    pid: i32,
+    node_count: usize,
+    published_at: Instant,
+}
+
+/// One `(index, path, handle)` snapshot entry triple.
+pub(crate) type CachedEntryTriple = (i64, Option<Vec<i64>>, u64);
+
+/// One element registry entry keyed by pid, snapshot index and stable handle.
+struct RegistryEntry<H> {
+    id: u64,
+    pid: i32,
+    index: i64,
+    path: Option<Vec<i64>>,
+    element: H,
+}
+
+/// One element registry keyed by `(pid, snapshot index)` and stable handles.
+pub(crate) struct ElementRegistry<H> {
+    next_id: u64,
+    entries: Vec<RegistryEntry<H>>,
+    snapshots: Vec<SnapshotMeta>,
+}
+
+impl<H: Clone> ElementRegistry<H> {
+    /// Create an empty registry.
+    #[must_use]
+    pub(crate) const fn new() -> Self {
+        Self {
+            next_id: 1,
+            entries: Vec::new(),
+            snapshots: Vec::new(),
+        }
+    }
+
+    /// Replace the snapshot entries for `pid`, deriving each node path from the
+    /// captured pre-order depth sequence.
+    pub(crate) fn publish_with_depths(&mut self, pid: i32, elements: &[H], depths: &[usize]) {
+        let paths = snapshot_paths_from_depths(depths);
+        self.publish_with_paths(pid, elements, &paths);
+    }
+
+    fn publish_with_paths(&mut self, pid: i32, elements: &[H], paths: &[Vec<i64>]) {
+        self.entries.retain(|entry| entry.pid != pid);
+        self.snapshots.retain(|snapshot| snapshot.pid != pid);
+        for (index, element) in elements.iter().enumerate() {
+            let id = self.next_id;
+            self.next_id = self.next_id.saturating_add(1);
+            self.entries.push(RegistryEntry {
+                id,
+                pid,
+                index: i64::try_from(index).unwrap_or(i64::MAX),
+                path: paths.get(index).cloned(),
+                element: element.clone(),
+            });
+        }
+        self.snapshots.push(SnapshotMeta {
+            pid,
+            node_count: elements.len(),
+            published_at: Instant::now(),
+        });
+    }
+
+    /// Return the stable handle for the snapshot element at `index`.
+    #[must_use]
+    pub(crate) fn lookup(&self, pid: i32, index: i64) -> Option<u64> {
+        self.entries
+            .iter()
+            .find(|entry| entry.pid == pid && entry.index == index)
+            .map(|entry| entry.id)
+    }
+
+    /// Return the stored child-index path for the snapshot element at `index`.
+    #[must_use]
+    pub(crate) fn lookup_path(&self, pid: i32, index: i64) -> Option<Vec<i64>> {
+        self.entries
+            .iter()
+            .find(|entry| entry.pid == pid && entry.index == index)
+            .and_then(|entry| entry.path.clone())
+    }
+
+    /// Return the cached snapshot node count and age in seconds for `pid`.
+    #[must_use]
+    pub(crate) fn snapshot_meta(&self, pid: i32, now: Instant) -> Option<(usize, f64)> {
+        let snapshot = self.snapshots.iter().find(|snapshot| snapshot.pid == pid)?;
+        let age = now.saturating_duration_since(snapshot.published_at);
+        Some((snapshot.node_count, age.as_secs_f64()))
+    }
+
+    /// Store one live element under a fresh handle.
+    pub(crate) fn intern(&mut self, element: H) -> u64 {
+        let id = self.next_id;
+        self.next_id = self.next_id.saturating_add(1);
+        self.entries.push(RegistryEntry {
+            id,
+            pid: i32::MIN,
+            index: -1,
+            path: None,
+            element,
+        });
+        id
+    }
+
+    /// Return a clone of the element stored under `handle`.
+    #[must_use]
+    pub(crate) fn get(&self, handle: u64) -> Option<H> {
+        self.entries
+            .iter()
+            .find(|entry| entry.id == handle)
+            .map(|entry| entry.element.clone())
+    }
+
+    /// Return the snapshot entries for `pid` in index order, or `None` when
+    /// no snapshot exists for that pid.
+    #[must_use]
+    pub(crate) fn entries_for_pid(&self, pid: i32) -> Option<Vec<CachedEntryTriple>> {
+        self.snapshots.iter().find(|snapshot| snapshot.pid == pid)?;
+        let mut entries: Vec<CachedEntryTriple> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.pid == pid)
+            .map(|entry| (entry.index, entry.path.clone(), entry.id))
+            .collect();
+        entries.sort_by_key(|(index, _path, _id)| *index);
+        Some(entries)
+    }
+}
+
+/// Derive child-index paths from a depth-first pre-order depth sequence.
+#[must_use]
+pub(crate) fn snapshot_paths_from_depths(depths: &[usize]) -> Vec<Vec<i64>> {
+    let mut paths = Vec::with_capacity(depths.len());
+    let mut stack: Vec<Vec<i64>> = Vec::new();
+    let mut child_counts: Vec<i64> = Vec::new();
+    for depth in depths {
+        if *depth == 0 {
+            stack.clear();
+            child_counts.clear();
+            stack.push(Vec::new());
+            child_counts.push(0);
+            paths.push(Vec::new());
+            continue;
+        }
+        while stack.len() < *depth {
+            let child = stack
+                .last()
+                .map_or(0, |_parent| child_counts.last().copied().unwrap_or(0));
+            let mut path = stack.last().cloned().unwrap_or_default();
+            path.push(child);
+            stack.push(path);
+            child_counts.push(0);
+        }
+        stack.truncate(*depth);
+        child_counts.truncate(*depth);
+        let parent = stack.last().cloned().unwrap_or_default();
+        let sibling = child_counts.last_mut().map_or(0, |count| {
+            let seen = *count;
+            *count = count.saturating_add(1);
+            seen
+        });
+        let mut path = parent;
+        path.push(sibling);
+        stack.push(path.clone());
+        child_counts.push(0);
+        paths.push(path);
+    }
+    paths
+}
+
+fn snapshot_registry() -> &'static Mutex<ElementRegistry<AxElement>> {
+    static REGISTRY: OnceLock<Mutex<ElementRegistry<AxElement>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(ElementRegistry::new()))
+}
+
+/// Publish the elements of one captured snapshot for cached lookup.
+pub(crate) fn publish_snapshot_elements(pid: i32, elements: &[AxElement], depths: &[usize]) {
+    snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .publish_with_depths(pid, elements, depths);
+}
+
+/// Return the handle of the cached snapshot element at `index`.
+#[must_use]
+pub(crate) fn cached_element_handle(pid: i32, index: i64) -> Option<u64> {
+    snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .lookup(pid, index)
+}
+
+/// Return the child-index path of the cached snapshot element at `index`.
+#[must_use]
+pub(crate) fn cached_node_path(pid: i32, index: i64) -> Option<Vec<i64>> {
+    snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .lookup_path(pid, index)
+}
+
+/// One cached snapshot entry with its index, path and stable handle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CachedSnapshotEntry {
+    /// The snapshot index.
+    pub(crate) index: i64,
+    /// The child-index path of the node.
+    pub(crate) path: Option<Vec<i64>>,
+    /// The stable handle of the captured element.
+    pub(crate) handle: u64,
+}
+
+/// Return the cached snapshot entries for `pid` in index order.
+#[must_use]
+pub(crate) fn cached_snapshot_entries(pid: i32) -> Option<Vec<CachedSnapshotEntry>> {
+    let entries = snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entries_for_pid(pid)?;
+    Some(
+        entries
+            .into_iter()
+            .map(|(index, path, handle)| CachedSnapshotEntry {
+                index,
+                path,
+                handle,
+            })
+            .collect(),
+    )
+}
+
+/// Return the cached snapshot node count and age in seconds for `pid`.
+#[must_use]
+pub(crate) fn cached_snapshot_meta(pid: i32) -> Option<(usize, f64)> {
+    snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .snapshot_meta(pid, Instant::now())
+}
+
+/// Store one live element and return its handle.
+pub(crate) fn intern_element(element: AxElement) -> u64 {
+    snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .intern(element)
+}
+
+/// Return a retained clone of the element stored under `handle`.
+#[must_use]
+pub(crate) fn element_by_handle(handle: u64) -> Option<AxElement> {
+    snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(handle)
+}
+
+/// Walk a child-index path from `root` through an injected child lookup.
+///
+/// # Errors
+///
+/// Return [`FfiError::MissingAttribute`] when a path component is negative or
+/// has no child.
+pub(crate) fn walk_to_path_with<H>(
+    root: H,
+    path: &[i64],
+    child_at: impl Fn(&H, i64) -> Option<H>,
+) -> Result<H, FfiError> {
+    let mut current = root;
+    for component in path {
+        if *component < 0 {
+            return Err(FfiError::MissingAttribute);
+        }
+        current = child_at(&current, *component).ok_or(FfiError::MissingAttribute)?;
+    }
+    Ok(current)
+}
+
+/// The injected operations for one fresh element resolution.
+pub(crate) struct ResolveBackend<C, S, W> {
+    /// Create the application element for the pid.
+    pub(crate) create: C,
+    /// Set the AX messaging timeout on the application element.
+    pub(crate) set_timeout: S,
+    /// Walk the path from the application element.
+    pub(crate) walk: W,
+}
+
+/// Resolve an element through injected create, timeout and walk callbacks.
+///
+/// # Errors
+///
+/// Return the first [`FfiError`] from the create, timeout or walk step.
+pub(crate) fn resolve_element_with<H, C, S, W>(
+    pid: i32,
+    path: &[i64],
+    backend: ResolveBackend<C, S, W>,
+) -> Result<H, FfiError>
+where
+    C: FnOnce(i32) -> Result<H, FfiError>,
+    S: for<'a> FnOnce(&'a H, f32) -> Result<(), FfiError>,
+    W: for<'a> FnOnce(H, &'a [i64]) -> Result<H, FfiError>,
+{
+    let app = (backend.create)(pid)?;
+    (backend.set_timeout)(&app, RESOLVE_TIMEOUT_SECONDS)?;
+    if path.is_empty() {
+        return Ok(app);
+    }
+    (backend.walk)(app, path)
+}
+
+fn child_at_path(parent: &AxElement, index: i64) -> Option<AxElement> {
+    let position = usize::try_from(index).ok()?;
+    copy_children(parent).ok()?.into_iter().nth(position)
+}
+
+/// Resolve a fresh element from the live accessibility tree at `path`.
+///
+/// # Errors
+///
+/// Return [`FfiError`] when the application element cannot be created, the
+/// messaging timeout fails, or the path walk fails.
+pub(crate) fn resolve_element(pid: i32, path: &[i64]) -> Result<AxElement, FfiError> {
+    resolve_element_with(
+        pid,
+        path,
+        ResolveBackend {
+            create: create_application,
+            set_timeout: set_messaging_timeout,
+            walk: |app: AxElement, target: &[i64]| walk_to_path_with(app, target, child_at_path),
+        },
+    )
+}
+
+/// Map an extracted CoreFoundation range to non-negative `(location, length)`.
+#[must_use]
+pub(crate) fn decode_cf_range(
+    kind: u32,
+    extracted: bool,
+    location: isize,
+    length: isize,
+) -> Option<(usize, usize)> {
+    if kind != AX_VALUE_TYPE_RANGE || !extracted {
+        return None;
+    }
+    Some((
+        usize::try_from(location).ok()?,
+        usize::try_from(length).ok()?,
+    ))
+}
+
+/// The injected operations for one selected-range write.
+pub(crate) struct RangeWriteBackend<C, S> {
+    /// Create the range value for `(location, length)`.
+    pub(crate) create: C,
+    /// Write the created value to the attribute.
+    pub(crate) set: S,
+}
+
+/// Write an `AXSelectedTextRange` value through injected callbacks.
+///
+/// # Errors
+///
+/// Return [`FfiError::MissingAttribute`] when value creation fails, or the set
+/// callback error.
+pub(crate) fn set_selected_text_range_with<H, C, S>(
+    location: isize,
+    length: isize,
+    backend: RangeWriteBackend<C, S>,
+) -> Result<(), FfiError>
+where
+    C: FnOnce(isize, isize) -> Option<H>,
+    S: for<'a> FnOnce(&'a H) -> Result<(), FfiError>,
+{
+    let value = (backend.create)(location, length).ok_or(FfiError::MissingAttribute)?;
+    (backend.set)(&value)
+}
+
+/// Set the `AXSelectedTextRange` attribute of `element`.
+///
+/// # Errors
+///
+/// Return [`FfiError`] when the range value cannot be created or the attribute
+/// write fails.
+pub(crate) fn set_selected_text_range(
+    element: &AxElement,
+    location: isize,
+    length: isize,
+) -> Result<(), FfiError> {
+    set_selected_text_range_with(
+        location,
+        length,
+        RangeWriteBackend {
+            create: |location, length| {
+                let range = CFRange { location, length };
+                // SAFETY: `range` is a live CFRange with C layout and AX_VALUE_TYPE_RANGE type code (4); AXValueCreate returns a +1 retained CFType or null.
+                let raw = unsafe {
+                    AXValueCreate(
+                        AX_VALUE_TYPE_RANGE,
+                        (&range as *const CFRange).cast::<c_void>(),
+                    )
+                };
+                owned_cf_type_from_raw(raw)
+            },
+            set: |value: &CFRetained<CFType>| {
+                let pointer = CFRetained::as_ptr(value).as_ptr().cast::<c_void>();
+                set_cf_value_attribute(element, AX_SELECTED_TEXT_RANGE_ATTRIBUTE, pointer)
+            },
+        },
+    )
+}
+
+/// Set the `AXValue` string attribute of `element` through injected callbacks.
+///
+/// # Errors
+///
+/// Return [`FfiError::InvalidHandle`] when `element` is absent, or the set
+/// callback error.
+pub(crate) fn set_ax_value_with<H>(
+    element: Option<&H>,
+    value: &str,
+    set: impl FnOnce(&H, &str, &str) -> Result<(), FfiError>,
+) -> Result<(), FfiError> {
+    let element = require_handle(element)?;
+    set(element, AX_VALUE_ATTRIBUTE, value)
+}
+
+/// Read the `AXValue` string of `element` through injected callbacks.
+#[must_use]
+pub(crate) fn read_ax_string_with<H>(
+    element: Option<&H>,
+    read: impl FnOnce(&H, &str) -> (i32, Option<RawValue>),
+) -> Option<String> {
+    let element = require_handle(element).ok()?;
+    let (status, value) = read(element, AX_VALUE_ATTRIBUTE);
+    if status != AX_SUCCESS {
+        return None;
+    }
+    match value {
+        Some(RawValue::String(text)) => Some(text),
+        Some(_) | None => None,
+    }
+}
+
+/// Set the `AXValue` string attribute of `element`.
+///
+/// # Errors
+///
+/// Return [`FfiError`] when the attribute write fails.
+pub(crate) fn set_ax_value(element: &AxElement, value: &str) -> Result<(), FfiError> {
+    set_ax_value_with(Some(element), value, set_string_attribute)
+}
+
+/// Read the `AXValue` string of `element`.
+#[must_use]
+pub(crate) fn read_ax_string(element: &AxElement) -> Option<String> {
+    read_ax_string_with(Some(element), copy_attribute_raw)
+}
+
+// --- Accessibility attribute writes and hit testing -----------------------
+
+fn set_cf_value_attribute(
+    element: &AxElement,
+    name: &str,
+    value: *const c_void,
+) -> Result<(), FfiError> {
+    let cf_name = CFString::from_str(name);
+    // SAFETY: `element` owns a valid AXUIElement, `cf_name` is a live CFString and `value` is a live CFType or process-lifetime CFBoolean owned by the caller for this call.
+    let status = unsafe {
+        AXUIElementSetAttributeValue(
+            element.as_ptr(),
+            CFRetained::as_ptr(&cf_name).as_ptr().cast::<c_void>(),
+            value,
+        )
+    };
+    if status == AX_SUCCESS {
+        Ok(())
+    } else {
+        Err(FfiError::AxError(status))
+    }
+}
+
+/// Set a boolean attribute on `element`.
+pub(crate) fn set_bool_attribute(
+    element: &AxElement,
+    name: &str,
+    value: bool,
+) -> Result<(), FfiError> {
+    let cf_value = CFBoolean::new(value);
+    set_cf_value_attribute(
+        element,
+        name,
+        (cf_value as *const CFBoolean).cast::<c_void>(),
+    )
+}
+
+/// Set a string attribute on `element`.
+pub(crate) fn set_string_attribute(
+    element: &AxElement,
+    name: &str,
+    value: &str,
+) -> Result<(), FfiError> {
+    let cf_value = CFString::from_str(value);
+    set_cf_value_attribute(
+        element,
+        name,
+        CFRetained::as_ptr(&cf_value).as_ptr().cast::<c_void>(),
+    )
+}
+
+/// Set a floating-point number attribute on `element`.
+pub(crate) fn set_number_attribute(
+    element: &AxElement,
+    name: &str,
+    value: f64,
+) -> Result<(), FfiError> {
+    let number = CFNumber::new_f64(value);
+    set_cf_value_attribute(
+        element,
+        name,
+        CFRetained::as_ptr(&number).as_ptr().cast::<c_void>(),
+    )
+}
+
+/// Set a `CGPoint` AXValue attribute on `element`.
+pub(crate) fn set_point_attribute(
+    element: &AxElement,
+    name: &str,
+    point: [f64; 2],
+) -> Result<(), FfiError> {
+    let value = CGPoint {
+        x: point[0],
+        y: point[1],
+    };
+    // SAFETY: `value` is a live CGPoint and AXValueCreate reads one CGPoint for the point type code.
+    let raw = unsafe {
+        AXValueCreate(
+            AX_VALUE_TYPE_POINT,
+            (&value as *const CGPoint).cast::<c_void>(),
+        )
+    };
+    let owned = owned_cf_type_from_raw(raw).ok_or(FfiError::MissingAttribute)?;
+    set_cf_value_attribute(
+        element,
+        name,
+        CFRetained::as_ptr(&owned).as_ptr().cast::<c_void>(),
+    )
+}
+
+/// Perform one named accessibility action on `element`.
+pub(crate) fn perform_action(element: &AxElement, action: &str) -> Result<(), FfiError> {
+    let cf_action = CFString::from_str(action);
+    // SAFETY: `element` owns a valid AXUIElement and `cf_action` is a live CFString action name.
+    let status = unsafe {
+        AXUIElementPerformAction(
+            element.as_ptr(),
+            CFRetained::as_ptr(&cf_action).as_ptr().cast::<c_void>(),
+        )
+    };
+    if status == AX_SUCCESS {
+        Ok(())
+    } else {
+        Err(FfiError::AxError(status))
+    }
+}
+
+/// Copy the parent element of `element`.
+#[must_use]
+pub(crate) fn parent_element(element: &AxElement) -> Option<AxElement> {
+    copy_attribute_elements(element, "AXParent")
+        .ok()?
+        .into_iter()
+        .next()
+}
+
+/// Return whether a running application exists for `pid`.
+#[must_use]
+pub(crate) fn running_application_exists(pid: i32) -> bool {
+    pid > 0 && NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some()
+}
+
+/// Read the launch-date bits of one running application.
+///
+/// The bits are the IEEE-754 `f64` seconds-since-1970 value produced by
+/// `NSRunningApplication.launchDate`.
+#[must_use]
+pub(crate) fn running_application_launch_date_bits(pid: i32) -> Option<u64> {
+    let application = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+    let seconds = application.launchDate()?.timeIntervalSince1970();
+    Some(seconds.to_bits())
+}
+
+/// Copy the application's focused UI element and its AX status code.
+///
+/// The element is `None` when the value is missing or the AX read fails.
+#[must_use]
+pub(crate) fn copy_focused_ui_element(pid: i32, timeout_seconds: f32) -> (i32, Option<AxElement>) {
+    let Ok(app) = create_application(pid) else {
+        return (-1, None);
+    };
+    if set_messaging_timeout(&app, timeout_seconds).is_err() {
+        return (-1, None);
+    }
+    let (status, elements) = copy_attribute_elements_status(&app, FOCUSED_UI_ELEMENT_ATTRIBUTE);
+    (status, elements.and_then(|mut list| list.drain(..).next()))
+}
+
+/// Walk a focused element up its parent chain to a text role.
+///
+/// The walk checks at most [`FOCUSED_TEXT_WALK_LIMIT`] elements and returns
+/// `None` when no element carries a text role.
+#[must_use]
+pub(crate) fn focused_text_element_with<H: Clone>(
+    focused: impl FnOnce() -> Option<H>,
+    role_of: impl Fn(&H) -> Option<String>,
+    parent_of: impl Fn(&H) -> Option<H>,
+) -> Option<H> {
+    let mut current = focused()?;
+    for _ in 0..FOCUSED_TEXT_WALK_LIMIT {
+        if role_of(&current).is_some_and(|role| FOCUSED_TEXT_ROLES.contains(&role.as_str())) {
+            return Some(current);
+        }
+        current = parent_of(&current)?;
+    }
+    None
+}
+
+/// Return the focused text element for `pid`, when one exists.
+#[must_use]
+pub(crate) fn focused_text_element(pid: i32) -> Option<AxElement> {
+    if !running_application_exists(pid) {
+        return None;
+    }
+    let (status, element) = copy_focused_ui_element(pid, FOCUSED_UI_TIMEOUT_SECONDS);
+    if status != AX_SUCCESS {
+        return None;
+    }
+    let start = element?;
+    focused_text_element_with(
+        || Some(start),
+        |element| match copy_attribute_raw(element, ROLE_ATTRIBUTE).1 {
+            Some(RawValue::String(role)) => Some(role),
+            Some(_) | None => None,
+        },
+        parent_element,
+    )
+}
+
+/// Walk `element` and its ancestors up to `max_depth` for an exact role.
+///
+/// A zero depth returns `None` without reading the element.
+#[must_use]
+pub(crate) fn ancestor_or_self_with<H: Clone>(
+    element: H,
+    role: &str,
+    max_depth: usize,
+    role_of: impl Fn(&H) -> Option<String>,
+    parent_of: impl Fn(&H) -> Option<H>,
+) -> Option<H> {
+    if max_depth == 0 {
+        return None;
+    }
+    let mut current = element;
+    for _ in 0..max_depth {
+        if role_of(&current).as_deref() == Some(role) {
+            return Some(current);
+        }
+        current = parent_of(&current)?;
+    }
+    None
+}
+
+/// Return `element` or its ancestor with the exact `role`.
+#[must_use]
+pub(crate) fn ancestor_or_self(
+    element: &AxElement,
+    role: &str,
+    max_depth: usize,
+) -> Option<AxElement> {
+    ancestor_or_self_with(
+        element.clone(),
+        role,
+        max_depth,
+        |candidate| match copy_attribute_raw(candidate, ROLE_ATTRIBUTE).1 {
+            Some(RawValue::String(role)) => Some(role),
+            Some(_) | None => None,
+        },
+        parent_element,
+    )
+}
+
+/// Resolve the host window id behind `element` through window ids and parents.
+#[must_use]
+pub(crate) fn host_window_id_with<H: Clone>(
+    element: H,
+    window_id_of: impl Fn(&H) -> Option<u32>,
+    attribute_window: impl Fn(&H) -> Option<H>,
+    parent_of: impl Fn(&H) -> Option<H>,
+) -> Option<u32> {
+    let mut current = element;
+    for _ in 0..HOST_WINDOW_WALK_LIMIT {
+        if let Some(window_id) = window_id_of(&current) {
+            return Some(window_id);
+        }
+        if let Some(window) = attribute_window(&current) {
+            if let Some(window_id) = window_id_of(&window) {
+                return Some(window_id);
+            }
+        }
+        current = parent_of(&current)?;
+    }
+    None
+}
+
+/// Return the host window id behind `element`, when it resolves.
+#[must_use]
+pub(crate) fn host_window_id(element: &AxElement) -> Option<u32> {
+    host_window_id_with(
+        element.clone(),
+        |candidate| element_window_id(candidate).ok().filter(|id| *id != 0),
+        |candidate| {
+            copy_attribute_elements(candidate, AX_WINDOW_ATTRIBUTE)
+                .ok()?
+                .into_iter()
+                .next()
+        },
+        parent_element,
+    )
+}
+
+fn pasteboard() -> Option<Retained<AnyObject>> {
+    let class = AnyClass::get(c"NSPasteboard")?;
+    // SAFETY: NSPasteboard is a live Objective-C class and generalPasteboard returns the shared pasteboard singleton.
+    let board: Retained<AnyObject> = unsafe { msg_send![class, generalPasteboard] };
+    Some(board)
+}
+
+/// Return true when a pasteboard carries only plain text or nothing.
+///
+/// A board with any other type (image, file URL, rich text) is refused so a
+/// restore never clears a saved non-text clipboard.
+#[must_use]
+pub(crate) fn pasteboard_is_plain_text_only(types: &[String]) -> bool {
+    types.is_empty() || (types.len() == 1 && types[0] == PASTEBOARD_STRING_TYPE)
+}
+
+fn pasteboard_type_names(board: &AnyObject) -> Option<Vec<String>> {
+    // SAFETY: `board` is the live shared NSPasteboard; `types` returns a retained NSArray of NSString pasteboard types or nil.
+    let types: Option<Retained<NSArray<AnyObject>>> = unsafe { msg_send![board, types] };
+    let types = types?;
+    types
+        .to_vec()
+        .iter()
+        .map(|name| nsstring_to_string(name))
+        .collect()
+}
+
+/// Read the plain-text pasteboard value and its change count.
+///
+/// Return `None` when the board carries non-text content, so the paste path
+/// refuses before writing rather than clearing a non-text clipboard later.
+#[must_use]
+pub(crate) fn clipboard_text_and_generation() -> Option<(Option<String>, i64)> {
+    let board = pasteboard()?;
+    // SAFETY: `board` is the live shared NSPasteboard and changeCount returns a plain integer.
+    let change: isize = unsafe { msg_send![&*board, changeCount] };
+    let types = pasteboard_type_names(&board)?;
+    if !pasteboard_is_plain_text_only(&types) {
+        return None;
+    }
+    let data_type = NSString::from_str(PASTEBOARD_STRING_TYPE);
+    // SAFETY: `board` is a live NSPasteboard and `data_type` is a live NSString pasteboard type; stringForType returns a retained NSString or nil.
+    let value: Option<Retained<AnyObject>> =
+        unsafe { msg_send![&*board, stringForType: &*data_type] };
+    let text = value.and_then(|string| nsstring_to_string(&string));
+    Some((text, i64::try_from(change).ok()?))
+}
+
+/// Return the current pasteboard change count.
+#[must_use]
+pub(crate) fn clipboard_generation() -> Option<i64> {
+    let board = pasteboard()?;
+    // SAFETY: `board` is the live shared NSPasteboard and changeCount returns a plain integer.
+    let change: isize = unsafe { msg_send![&*board, changeCount] };
+    i64::try_from(change).ok()
+}
+
+/// Replace the pasteboard with one plain-text string and return its change count.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Unavailable`] when the pasteboard cannot store the string.
+pub(crate) fn clipboard_write_text(text: &str) -> Result<i64, PlatformError> {
+    let board = pasteboard().ok_or(PlatformError::Unavailable)?;
+    let string = NSString::from_str(text);
+    let data_type = NSString::from_str(PASTEBOARD_STRING_TYPE);
+    // SAFETY: `board` is the live shared NSPasteboard; clearContents returns the new change count.
+    let change: isize = unsafe { msg_send![&*board, clearContents] };
+    // SAFETY: `board` is a live NSPasteboard, `string` is a live NSString and `data_type` is a live pasteboard type NSString; setString:forType: returns a byte BOOL.
+    let stored: bool = unsafe { msg_send![&*board, setString: &*string, forType: &*data_type] };
+    if !stored {
+        return Err(PlatformError::Unavailable);
+    }
+    i64::try_from(change).map_err(|_| PlatformError::Unavailable)
+}
+
+/// Clear the general pasteboard.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Unavailable`] when the pasteboard is missing.
+pub(crate) fn clipboard_clear() -> Result<(), PlatformError> {
+    let board = pasteboard().ok_or(PlatformError::Unavailable)?;
+    // SAFETY: `board` is the live shared NSPasteboard; clearContents returns the new change count.
+    let _change: isize = unsafe { msg_send![&*board, clearContents] };
+    Ok(())
+}
+
+/// Hit-test the accessibility element at one screen point for `pid`.
+#[must_use]
+pub(crate) fn element_at_position(pid: i32, point: [f64; 2]) -> Option<AxElement> {
+    let app = create_application(pid).ok()?;
+    set_messaging_timeout(&app, 0.5).ok()?;
+    let mut element: *const c_void = ptr::null();
+    // SAFETY: `app` owns a valid AXUIElement, the two coordinates are plain floats and `element` is a writable out pointer.
+    let status = unsafe {
+        AXUIElementCopyElementAtPosition(
+            app.as_ptr(),
+            point[0] as f32,
+            point[1] as f32,
+            &mut element,
+        )
+    };
+    if status == AX_SUCCESS {
+        AxElement::from_owned_raw(element)
+    } else {
+        None
+    }
+}
+
+/// Read the frame of one AX window element as `[x, y, width, height]`.
+#[must_use]
+pub(crate) fn element_frame(element: &AxElement) -> Option<[f64; 4]> {
+    let attributes = read_bulk_attributes_raw(element);
+    if let Some(RawValue::Rect(rect)) = attributes.get("AXFrame") {
+        return Some(*rect);
+    }
+    let position = match attributes.get("AXPosition") {
+        Some(RawValue::Point(point)) => Some(*point),
+        _ => None,
+    }?;
+    let size = match attributes.get("AXSize") {
+        Some(RawValue::Size(size)) => Some(*size),
+        _ => None,
+    }?;
+    Some([position[0], position[1], size[0], size[1]])
+}
+
+/// Copy the AX window elements of `pid` under a messaging timeout.
+pub(crate) fn copy_window_elements(
+    pid: i32,
+    timeout_seconds: f32,
+) -> Result<Vec<AxElement>, FfiError> {
+    let app = create_application(pid)?;
+    set_messaging_timeout(&app, timeout_seconds)?;
+    copy_attribute_elements(&app, "AXWindows")
+}
+
+/// Find the AX window element whose window-server id equals `window_id`.
+#[must_use]
+pub(crate) fn find_window_element(
+    pid: i32,
+    window_id: u32,
+    timeout_seconds: f32,
+) -> Option<AxElement> {
+    copy_window_elements(pid, timeout_seconds)
+        .ok()?
+        .into_iter()
+        .find(|window| element_window_id(window).ok() == Some(window_id))
+}
+
+/// Read the `AXSelectedTextRange` of `element` as `(location, length)`.
+#[must_use]
+pub(crate) fn copy_selected_text_range(element: &AxElement) -> Option<(usize, usize)> {
+    let cf_name = CFString::from_str(AX_SELECTED_TEXT_RANGE_ATTRIBUTE);
+    let mut value: *const c_void = ptr::null();
+    // SAFETY: `element` owns a valid AXUIElement, `cf_name` is a live CFString and `value` is a writable out pointer.
+    let status = unsafe {
+        AXUIElementCopyAttributeValue(
+            element.as_ptr(),
+            CFRetained::as_ptr(&cf_name).as_ptr().cast::<c_void>(),
+            &mut value,
+        )
+    };
+    if status != AX_SUCCESS || value.is_null() {
+        return None;
+    }
+    let owned = owned_cf_type_from_raw(value)?;
+    let raw = CFRetained::as_ptr(&owned).as_ptr().cast::<c_void>();
+    // SAFETY: `owned` is a live CFType copied from the attribute; AXValueGetType returns its type code without dereferencing other pointers.
+    let kind = unsafe { AXValueGetType(raw) };
+    let mut range = CFRange {
+        location: 0,
+        length: 0,
+    };
+    // SAFETY: `raw` is a live CFType and `range` is a writable CFRange matching the range type code (4).
+    let extracted = unsafe {
+        AXValueGetValue(
+            raw,
+            AX_VALUE_TYPE_RANGE,
+            (&mut range as *mut CFRange).cast::<c_void>(),
+        )
+    };
+    decode_cf_range(kind, extracted == CF_TRUE, range.location, range.length)
+}
+
+/// The CoreFoundation range layout used by `AXSelectedTextRange`.
+#[repr(C)]
+struct CFRange {
+    location: isize,
+    length: isize,
+}
+
+// --- Keyboard event steps and Unicode text posting ------------------------
+
+/// One step of the key press event sequence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyPressStep {
+    /// A flags-changed event carrying `flags`.
+    FlagsChanged(u64),
+    /// A key-down keyboard event.
+    KeyDown,
+    /// A key-up keyboard event.
+    KeyUp,
+    /// A flags-restore event carrying the current HID source flags.
+    FlagsRestore,
+}
+
+/// Build the documented key press event steps for one key press.
+#[must_use]
+pub(crate) fn key_press_event_steps(flags: u64, flagswrap: bool) -> Vec<KeyPressStep> {
+    if flags == 0 && !flagswrap {
+        return vec![KeyPressStep::KeyDown, KeyPressStep::KeyUp];
+    }
+    vec![
+        KeyPressStep::FlagsChanged(flags),
+        KeyPressStep::KeyDown,
+        KeyPressStep::KeyUp,
+        KeyPressStep::FlagsRestore,
+    ]
+}
+
+type CreateKeyFn<H> = dyn Fn(u16, bool) -> Option<H>;
+type CreateEventFn<H> = dyn Fn() -> Option<H>;
+type SetTypeFn<H> = dyn Fn(&H, u32);
+type SetFlagsFn<H> = dyn Fn(&H, u64);
+type SourceFlagsFn = dyn Fn() -> u64;
+type PostEventFn<H> = dyn Fn(i32, &H);
+
+/// The injected event operations for one key press sequence.
+pub(crate) struct KeyPressBackend<H> {
+    /// Create one keyboard event for the keycode and down flag.
+    pub(crate) create_key: Box<CreateKeyFn<H>>,
+    /// Create one generic event for a flags-changed or flags-restore step.
+    pub(crate) create_event: Box<CreateEventFn<H>>,
+    /// Set the event type.
+    pub(crate) set_type: Box<SetTypeFn<H>>,
+    /// Set the event flags.
+    pub(crate) set_flags: Box<SetFlagsFn<H>>,
+    /// Read the current HID source flags.
+    pub(crate) source_flags: Box<SourceFlagsFn>,
+    /// Post one event to the target pid.
+    pub(crate) post: Box<PostEventFn<H>>,
+}
+
+/// Deliver one key press sequence through injected event callbacks.
+///
+/// # Errors
+///
+/// Return [`PostError::EventCreationFailed`] when an event cannot be created.
+pub(crate) fn deliver_key_press_with<H>(
+    pid: i32,
+    keycode: u16,
+    flags: u64,
+    flagswrap: bool,
+    backend: &KeyPressBackend<H>,
+) -> Result<(), PostError> {
+    for step in key_press_event_steps(flags, flagswrap) {
+        let event = match step {
+            KeyPressStep::KeyDown | KeyPressStep::KeyUp => {
+                let event = (backend.create_key)(keycode, step == KeyPressStep::KeyDown)
+                    .ok_or(PostError::EventCreationFailed)?;
+                if flags != 0 {
+                    (backend.set_flags)(&event, flags);
+                }
+                event
+            }
+            KeyPressStep::FlagsChanged(value) => {
+                let event = (backend.create_event)().ok_or(PostError::EventCreationFailed)?;
+                (backend.set_type)(&event, CG_EVENT_FLAGS_CHANGED_TYPE);
+                (backend.set_flags)(&event, value);
+                event
+            }
+            KeyPressStep::FlagsRestore => {
+                let event = (backend.create_event)().ok_or(PostError::EventCreationFailed)?;
+                (backend.set_type)(&event, CG_EVENT_FLAGS_CHANGED_TYPE);
+                let current = (backend.source_flags)();
+                (backend.set_flags)(&event, current);
+                event
+            }
+        };
+        (backend.post)(pid, &event);
+    }
+    Ok(())
+}
+
+/// Create a keyboard event with one event source.
+fn create_key_event_with_source(
+    source: *const c_void,
+    code: u16,
+    key_down: bool,
+) -> Option<CgEvent> {
+    // SAFETY: `source` is a live CGEventSource (or null) and `code`/`key_down` are plain values; CGEventCreateKeyboardEvent returns one +1 event or null.
+    let raw = unsafe { CGEventCreateKeyboardEvent(source, code, u8::from(key_down)) };
+    CgEvent::from_raw(raw)
+}
+
+/// Post one key press to `pid` using the documented event steps.
+///
+/// # Errors
+///
+/// Return [`PostError::EventCreationFailed`] when the event source or an event cannot be created.
+pub(crate) fn post_key_press(pid: i32, keycode: u16, flags: u64) -> Result<(), PostError> {
+    let flagswrap = cu_core::config::env_value("ANTON_CU_KEY_FLAGSWRAP").as_deref() == Some("1");
+    let source_raw = {
+        // SAFETY: CGEventSourceCreate accepts the HID system state index and returns a +1 event source or null.
+        unsafe { CGEventSourceCreate(CG_EVENT_SOURCE_STATE_HID) }
+    };
+    let source = owned_cf_type_from_raw(source_raw).ok_or(PostError::EventCreationFailed)?;
+    let source_ptr = CFRetained::as_ptr(&source).as_ptr().cast::<c_void>();
+    let backend = KeyPressBackend {
+        create_key: Box::new(move |code, down| {
+            create_key_event_with_source(source_ptr, code, down)
+        }),
+        create_event: Box::new(move || {
+            // SAFETY: `source_ptr` stays live for the whole delivery and CGEventCreate returns one +1 event or null.
+            CgEvent::from_raw(unsafe { CGEventCreate(source_ptr) })
+        }),
+        set_type: Box::new(|event, event_type| {
+            // SAFETY: `event` is a live CoreGraphics event and `event_type` is a plain event type code.
+            unsafe { CGEventSetType(event.as_ptr(), event_type) };
+        }),
+        set_flags: Box::new(set_event_flags),
+        source_flags: Box::new(|| {
+            // SAFETY: CGEventSourceFlagsState accepts the HID state index and dereferences no pointer.
+            unsafe { CGEventSourceFlagsState(CG_EVENT_SOURCE_STATE_HID) }
+        }),
+        post: Box::new(post_event_to_pid_raw),
+    };
+    deliver_key_press_with(pid, keycode, flags, flagswrap, &backend)
+}
+
+/// Post literal Unicode text to `pid` as a key-down then key-up pair carrying
+/// the UTF-16 units through `CGEventKeyboardSetUnicodeString`.
+///
+/// # Errors
+///
+/// Return [`PostError::EventCreationFailed`] when the event source or an event cannot be created.
+pub(crate) fn post_unicode_text(pid: i32, text: &str) -> Result<(), PostError> {
+    if text.is_empty() {
+        return Ok(());
+    }
+    let source_raw = {
+        // SAFETY: CGEventSourceCreate accepts the HID system state index and returns a +1 event source or null.
+        unsafe { CGEventSourceCreate(CG_EVENT_SOURCE_STATE_HID) }
+    };
+    let source = owned_cf_type_from_raw(source_raw).ok_or(PostError::EventCreationFailed)?;
+    let source_ptr = CFRetained::as_ptr(&source).as_ptr().cast::<c_void>();
+    let units: Vec<u16> = text.encode_utf16().collect();
+    for key_down in [true, false] {
+        let event = create_key_event_with_source(source_ptr, 0, key_down)
+            .ok_or(PostError::EventCreationFailed)?;
+        // SAFETY: `event` is a live CoreGraphics keyboard event and `units` is a contiguous UTF-16 buffer valid for the call.
+        unsafe { CGEventKeyboardSetUnicodeString(event.as_ptr(), units.len(), units.as_ptr()) };
+        post_event_to_pid_raw(pid, &event);
+    }
+    Ok(())
+}
+
+// --- Scroll wheel events and display bounds -------------------------------
+
+/// The CoreGraphics scroll wheel event fields for one scroll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ScrollWheelSpec {
+    /// The scroll unit code (0 pixel, 1 line).
+    pub(crate) units: u32,
+    /// The wheel count (1 or 2).
+    pub(crate) wheel_count: u32,
+    /// The vertical delta.
+    pub(crate) wheel1: i32,
+    /// The horizontal delta.
+    pub(crate) wheel2: i32,
+}
+
+/// Multiply two i32 values with saturation.
+#[must_use]
+pub(crate) fn saturating_mul_i32(left: i32, right: i32) -> i32 {
+    let product = i64::from(left) * i64::from(right);
+    i32::try_from(product).unwrap_or(if product < 0 { i32::MIN } else { i32::MAX })
+}
+
+/// Build the scroll wheel event specification from the deltas and environment.
+#[must_use]
+pub(crate) fn scroll_wheel_spec(
+    dy: i32,
+    dx: i32,
+    pixel_deltas: bool,
+    pixel_env: Option<&str>,
+    pixels_per_line_env: Option<&str>,
+) -> ScrollWheelSpec {
+    if pixel_deltas {
+        return ScrollWheelSpec {
+            units: 0,
+            wheel_count: if dx != 0 { 2 } else { 1 },
+            wheel1: dy,
+            wheel2: dx,
+        };
+    }
+    if pixel_env == Some("0") {
+        return ScrollWheelSpec {
+            units: 1,
+            wheel_count: 2,
+            wheel1: dy,
+            wheel2: dx,
+        };
+    }
+    let pixels_per_line = pixels_per_line_env
+        .and_then(|raw| raw.parse::<i32>().ok())
+        .unwrap_or(10);
+    ScrollWheelSpec {
+        units: 0,
+        wheel_count: 2,
+        wheel1: saturating_mul_i32(dy, pixels_per_line),
+        wheel2: saturating_mul_i32(dx, pixels_per_line),
+    }
+}
+
+/// The CoreGraphics field carrying the target Unix process id.
+const CG_EVENT_TARGET_PID_FIELD: u32 = 40;
+
+/// The CoreGraphics field carrying the target window number.
+const CG_EVENT_TARGET_WINDOW_FIELD: u32 = 0x33;
+
+/// The CoreGraphics routing marker field set on stamped input events.
+const CG_EVENT_ROUTING_MARKER_FIELD: u32 = 0x3a;
+
+/// The CoreGraphics HID source lineage field.
+const CG_EVENT_HID_LINEAGE_FIELD: u32 = 0x2d;
+
+/// One resolved scroll target carried through the scroll event spec.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ScrollEventTarget {
+    /// The target process id stamped on the event.
+    pub(crate) pid: i32,
+    /// The target window id stamped on the event.
+    pub(crate) window_id: u32,
+    /// The resolved screen point stamped as the event location.
+    pub(crate) screen_point: [f64; 2],
+}
+
+/// Return the integer `(field, value)` pairs stamped on one scroll event.
+#[must_use]
+pub(crate) fn scroll_event_fields(target: &ScrollEventTarget) -> [(u32, i64); 4] {
+    [
+        (CG_EVENT_TARGET_PID_FIELD, i64::from(target.pid)),
+        (CG_EVENT_TARGET_WINDOW_FIELD, i64::from(target.window_id)),
+        (CG_EVENT_ROUTING_MARKER_FIELD, 1),
+        (CG_EVENT_HID_LINEAGE_FIELD, 1),
+    ]
+}
+
+fn stamp_scroll_event(event: &CgEvent, target: &ScrollEventTarget) {
+    // SAFETY: `event` owns a live CGEventRef and the location is a plain CGPoint value; CGEventSetLocation mutates only that event.
+    unsafe {
+        CGEventSetLocation(
+            event.as_ptr(),
+            CGPoint {
+                x: target.screen_point[0],
+                y: target.screen_point[1],
+            },
+        );
+    }
+    for (field, value) in scroll_event_fields(target) {
+        // SAFETY: `event` owns a live CGEventRef and `field`/`value` are plain integers; CGEventSetIntegerValueField mutates only that event.
+        unsafe { CGEventSetIntegerValueField(event.as_ptr(), field, value) };
+    }
+}
+
+/// Build one scroll wheel event with the resolved environment and optional stamp.
+fn create_scroll_event_with_env(
+    dy: i32,
+    dx: i32,
+    pixel_deltas: bool,
+    pixel_env: Option<&str>,
+    per_line_env: Option<&str>,
+    target: Option<&ScrollEventTarget>,
+) -> Result<CgEvent, PostError> {
+    if dy == 0 && dx == 0 {
+        return Err(PostError::EventCreationFailed);
+    }
+    let spec = scroll_wheel_spec(dy, dx, pixel_deltas, pixel_env, per_line_env);
+    let source_raw = {
+        // SAFETY: CGEventSourceCreate accepts the HID system state index and returns a +1 event source or null.
+        unsafe { CGEventSourceCreate(CG_EVENT_SOURCE_STATE_HID) }
+    };
+    let source = owned_cf_type_from_raw(source_raw).ok_or(PostError::EventCreationFailed)?;
+    let source_ptr = CFRetained::as_ptr(&source).as_ptr().cast::<c_void>();
+    let raw = {
+        // SAFETY: `source_ptr` is a live event source and the wheel fields are plain values; CGEventCreateScrollWheelEvent2 returns one +1 event or null.
+        unsafe {
+            CGEventCreateScrollWheelEvent2(
+                source_ptr,
+                spec.units,
+                spec.wheel_count,
+                spec.wheel1,
+                spec.wheel2,
+                0,
+            )
+        }
+    };
+    let event = CgEvent::from_raw(raw).ok_or(PostError::EventCreationFailed)?;
+    if let Some(target) = target {
+        stamp_scroll_event(&event, target);
+    }
+    Ok(event)
+}
+
+/// Create and post one scroll wheel event to `pid`.
+///
+/// # Errors
+///
+/// Return [`PostError::EventCreationFailed`] for zero deltas or when the event source or event cannot be created.
+pub(crate) fn post_scroll_event(
+    pid: i32,
+    dy: i32,
+    dx: i32,
+    pixel_deltas: bool,
+    target: Option<ScrollEventTarget>,
+) -> Result<(), PostError> {
+    let pixel_env = cu_core::config::env_value("ANTON_CU_SCROLL_PIXEL");
+    let per_line_env = cu_core::config::env_value("ANTON_CU_SCROLL_PIXELS_PER_LINE");
+    let event = create_scroll_event_with_env(
+        dy,
+        dx,
+        pixel_deltas,
+        pixel_env.as_deref(),
+        per_line_env.as_deref(),
+        target.as_ref(),
+    )?;
+    post_event_to_pid_raw(pid, &event);
+    Ok(())
+}
+
+#[cfg(test)]
+fn scroll_event_location(event: &CgEvent) -> [f64; 2] {
+    // SAFETY: `event` owns a live CoreGraphics event; CGEventGetLocation reads its location without retaining it.
+    let point = unsafe { CGEventGetLocation(event.as_ptr()) };
+    [point.x, point.y]
+}
+
+#[cfg(test)]
+fn scroll_event_integer_field(event: &CgEvent, field: u32) -> i64 {
+    // SAFETY: `event` owns a live CoreGraphics event; CGEventGetIntegerValueField reads one integer field without retaining it.
+    unsafe { CGEventGetIntegerValueField(event.as_ptr(), field) }
+}
+
+/// Return the ids of every online display.
+#[must_use]
+pub(crate) fn online_displays() -> Vec<u32> {
+    let mut displays = [0_u32; 16];
+    let mut count = 0_u32;
+    // SAFETY: `displays` is a writable 16-element u32 buffer and `count` is a writable u32 out pointer; the cap matches the buffer length.
+    let status = unsafe { CGGetOnlineDisplayList(16, displays.as_mut_ptr(), &mut count) };
+    if status != 0 {
+        return Vec::new();
+    }
+    let count = usize::try_from(count).unwrap_or(0).min(displays.len());
+    displays[..count].to_vec()
+}
+
+/// Return the bounds of one display as `[x, y, width, height]`.
+#[must_use]
+pub(crate) fn display_bounds(display: u32) -> [f64; 4] {
+    // SAFETY: CGDisplayBounds accepts any display id and returns a CGRect by value without dereferencing pointers.
+    let rect = unsafe { CGDisplayBounds(display) };
+    [
+        rect.origin.x,
+        rect.origin.y,
+        rect.size.width,
+        rect.size.height,
+    ]
+}
+
+/// Return the online display containing `point`, when any.
+#[must_use]
+pub(crate) fn display_at_point(point: [f64; 2]) -> Option<u32> {
+    let mut display = 0_u32;
+    let mut count = 0_u32;
+    // SAFETY: `point` is passed by value and `display`/`count` are writable out pointers for one display id.
+    let status = unsafe {
+        CGGetDisplaysWithPoint(
+            CGPoint {
+                x: point[0],
+                y: point[1],
+            },
+            1,
+            &mut display,
+            &mut count,
+        )
+    };
+    if status == 0 && count > 0 {
+        Some(display)
+    } else {
+        None
+    }
 }
 
 // --- ScreenCaptureKit and ImageIO capture bindings ------------------------
@@ -1598,6 +3013,9 @@ fn cgimage_from_rgba(
     height: u32,
     space: &CgColorSpace,
 ) -> Result<(CgDataProvider, CgImage), CaptureError> {
+    if width == 0 || height == 0 {
+        return Err(capture_message("captured image has zero width or height"));
+    }
     let width_usize =
         usize::try_from(width).map_err(|_| capture_message("captured image is too large"))?;
     let height_usize =
@@ -1794,6 +3212,7 @@ unsafe extern "C" {
     fn CGEventPostToPid(pid: i32, event: *const c_void);
     fn CGEventCreate(source: *const c_void) -> *const c_void;
     fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+    fn CGEventSetLocation(event: *const c_void, location: CGPoint);
     fn CGEventSourceButtonState(state: u32, button: u32) -> u8;
     fn CGEventSourceCounterForEventType(state: u32, event_type: u32) -> u32;
     fn CGEventGetIntegerValueField(event: *const c_void, field: u32) -> i64;
@@ -1808,6 +3227,30 @@ unsafe extern "C" {
         user_info: *mut c_void,
     ) -> *const c_void;
     fn CGEventTapEnable(tap: *const c_void, enable: u8);
+    fn CGEventSourceCreate(state_id: u32) -> *const c_void;
+    fn CGEventSetType(event: *const c_void, event_type: u32);
+    fn CGEventSourceFlagsState(state_id: u32) -> u64;
+    fn CGEventKeyboardSetUnicodeString(
+        event: *const c_void,
+        length: usize,
+        unicode_string: *const u16,
+    );
+    fn CGEventCreateScrollWheelEvent2(
+        source: *const c_void,
+        units: u32,
+        wheel_count: u32,
+        wheel1: i32,
+        wheel2: i32,
+        wheel3: i32,
+    ) -> *const c_void;
+    fn CGGetOnlineDisplayList(max_displays: u32, displays: *mut u32, count: *mut u32) -> i32;
+    fn CGDisplayBounds(display: u32) -> CGRect;
+    fn CGGetDisplaysWithPoint(
+        point: CGPoint,
+        max_displays: u32,
+        displays: *mut u32,
+        count: *mut u32,
+    ) -> i32;
 }
 
 #[link(name = "ImageIO", kind = "framework")]
@@ -1826,6 +3269,274 @@ unsafe extern "C" {
     );
     fn CGImageDestinationFinalize(destination: *mut c_void) -> u8;
     static kCGImageDestinationLossyCompressionQuality: *const c_void;
+}
+
+// --- Peer audit token and SecCode identity (RE5 RT51 / Phase 3) ----------
+
+/// The Security framework success status (`errSecSuccess`).
+const SEC_SUCCESS: i32 = 0;
+
+/// The `kSecCSSigningInformation` flag value.
+const SEC_CS_SIGNING_INFORMATION: u32 = 2;
+
+/// The `kSecCSRequirementInformation` flag value.
+const SEC_CS_REQUIREMENT_INFORMATION: u32 = 4;
+
+/// The signing-information flags requesting both the signing identity and the
+/// designated requirement (`kSecCSSigningInformation | kSecCSRequirementInformation`).
+pub(crate) const SEC_CS_SIGNING_INFO_FLAGS: u32 =
+    SEC_CS_SIGNING_INFORMATION | SEC_CS_REQUIREMENT_INFORMATION;
+
+/// The audit-token byte length as the kernel's `socklen_t` initial value.
+const AUDIT_TOKEN_LEN_SOCKLEN: libc::socklen_t = 32;
+
+#[link(name = "Security", kind = "framework")]
+// SAFETY: These declarations mirror the macOS Security framework C headers.
+// Every pointer argument is a live CoreFoundation/SecCode object, a live
+// CFDictionary or a writable out pointer owned by the calling Rust function;
+// the framework key constants have process lifetime, and the signatures use
+// C-compatible integer and pointer types only.
+unsafe extern "C" {
+    fn SecCodeCopyGuestWithAttributes(
+        host: *const c_void,
+        attributes: *const c_void,
+        flags: u32,
+        guest: *mut *const c_void,
+    ) -> i32;
+    fn SecCodeCopyStaticCode(
+        code: *const c_void,
+        flags: u32,
+        static_code: *mut *const c_void,
+    ) -> i32;
+    fn SecStaticCodeCheckValidity(
+        static_code: *const c_void,
+        flags: u32,
+        requirement: *const c_void,
+    ) -> i32;
+    fn SecCodeCopySigningInformation(
+        code: *const c_void,
+        flags: u32,
+        information: *mut *const c_void,
+    ) -> i32;
+    fn SecRequirementCopyString(
+        requirement: *const c_void,
+        flags: u32,
+        text: *mut *const c_void,
+    ) -> i32;
+    static kSecGuestAttributeAudit: *const c_void;
+    static kSecCodeInfoTeamIdentifier: *const c_void;
+    static kSecCodeInfoIdentifier: *const c_void;
+    static kSecCodeInfoDesignatedRequirement: *const c_void;
+}
+
+/// Map one Security-framework status and out value to an optional result.
+fn security_outcome<T>(status: i32, value: impl FnOnce() -> Option<T>) -> Option<T> {
+    if status == SEC_SUCCESS { value() } else { None }
+}
+
+fn framework_string_key(raw: *const c_void) -> Option<&'static CFString> {
+    if raw.is_null() {
+        return None;
+    }
+    // SAFETY: `raw` is a non-null Security.framework key constant that stays a live CFString for the process lifetime.
+    Some(unsafe { &*raw.cast::<CFString>() })
+}
+
+fn guest_attribute_audit_key() -> *const c_void {
+    // SAFETY: kSecGuestAttributeAudit is a process-lifetime Security.framework CFString constant.
+    unsafe { kSecGuestAttributeAudit }
+}
+
+fn code_info_team_key() -> *const c_void {
+    // SAFETY: kSecCodeInfoTeamIdentifier is a process-lifetime Security.framework CFString constant.
+    unsafe { kSecCodeInfoTeamIdentifier }
+}
+
+fn code_info_identifier_key() -> *const c_void {
+    // SAFETY: kSecCodeInfoIdentifier is a process-lifetime Security.framework CFString constant.
+    unsafe { kSecCodeInfoIdentifier }
+}
+
+fn code_info_designated_key() -> *const c_void {
+    // SAFETY: kSecCodeInfoDesignatedRequirement is a process-lifetime Security.framework CFString constant.
+    unsafe { kSecCodeInfoDesignatedRequirement }
+}
+
+fn signing_string(dictionary: &CFDictionary<CFString, CFType>, key: &CFString) -> Option<String> {
+    let value = dictionary.get(key)?;
+    value.downcast_ref::<CFString>().map(ToString::to_string)
+}
+
+fn designated_requirement_string(
+    dictionary: &CFDictionary<CFString, CFType>,
+    key: &CFString,
+) -> Option<String> {
+    let requirement = dictionary.get(key)?;
+    let mut text: *const c_void = ptr::null();
+    // SAFETY: `requirement` is a live SecRequirementRef from the signing-info dictionary and `text` is a writable out pointer for one CFString.
+    let status = unsafe {
+        SecRequirementCopyString(
+            CFRetained::as_ptr(&requirement).as_ptr().cast::<c_void>(),
+            0,
+            &mut text,
+        )
+    };
+    let text = security_outcome(status, || owned_cf_type_from_raw(text))?;
+    text.downcast_ref::<CFString>().map(ToString::to_string)
+}
+
+/// Return the peer effective uid for an accepted socket, or `None` on failure.
+pub(crate) fn peer_euid(fd: RawFd) -> Option<u32> {
+    let mut euid: libc::uid_t = 0;
+    let mut egid: libc::gid_t = 0;
+    // SAFETY: `fd` is the accepted connected socket owned by the caller; `euid` and `egid` are writable uid_t/gid_t out pointers. getpeereid returns 0 on success and does not retain the pointers.
+    let status = unsafe { libc::getpeereid(fd, &mut euid, &mut egid) };
+    security_outcome(status, || Some(euid))
+}
+
+/// Return the real user id of the current process (`getuid`, not `geteuid`).
+pub(crate) fn current_uid() -> u32 {
+    // SAFETY: getuid takes no arguments and always returns the real user id.
+    unsafe { libc::getuid() }
+}
+
+/// Read the 32-byte `LOCAL_PEERTOKEN` without validating its length.
+pub(crate) fn peer_audit_token_raw(fd: RawFd) -> (i32, u32, [u8; AUDIT_TOKEN_LEN]) {
+    let mut token = [0_u8; AUDIT_TOKEN_LEN];
+    let mut length = AUDIT_TOKEN_LEN_SOCKLEN;
+    // SAFETY: `fd` is the accepted connected socket owned by the caller; `token` is a writable 32-byte buffer and `length` a writable socklen_t whose initial value is the buffer size, so getsockopt writes at most 32 bytes.
+    let status = unsafe {
+        libc::getsockopt(
+            fd,
+            SOL_LOCAL,
+            LOCAL_PEERTOKEN,
+            token.as_mut_ptr().cast::<c_void>(),
+            &mut length,
+        )
+    };
+    (status, length, token)
+}
+
+/// The typed failure of one code-signing identity lookup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SecCodeFailure {
+    /// `SecCodeCopyGuestWithAttributes` failed with the status.
+    CopyGuest(i32),
+    /// `SecCodeCopyStaticCode` failed with the status.
+    CopyStaticCode(i32),
+    /// The code signature is invalid or tampered (`SecStaticCodeCheckValidity`).
+    CheckValidity(i32),
+    /// `SecCodeCopySigningInformation` failed with the status.
+    SigningInformation(i32),
+    /// The signing information was not a CFDictionary or a key constant was missing.
+    MalformedInformation,
+}
+
+/// Run the guest, static-code, validity-check and signing-information steps in order.
+fn checked_signing_information<H>(
+    copy_guest: impl FnOnce() -> Result<H, i32>,
+    copy_static: impl FnOnce(&H) -> Result<H, i32>,
+    check_validity: impl FnOnce(&H) -> Result<(), i32>,
+    copy_info: impl FnOnce(&H, u32) -> Result<H, i32>,
+) -> Result<H, SecCodeFailure> {
+    let guest = copy_guest().map_err(SecCodeFailure::CopyGuest)?;
+    let static_code = copy_static(&guest).map_err(SecCodeFailure::CopyStaticCode)?;
+    check_validity(&static_code).map_err(SecCodeFailure::CheckValidity)?;
+    copy_info(&static_code, SEC_CS_SIGNING_INFO_FLAGS).map_err(SecCodeFailure::SigningInformation)
+}
+
+/// Resolve the code-signing identity of the peer named by one audit token.
+///
+/// # Errors
+///
+/// Return [`SecCodeFailure`] when the guest or static code cannot be copied,
+/// the signature check fails, the signing information cannot be read, or the
+/// information is malformed.
+pub(crate) fn sec_code_identity(
+    token: &[u8; AUDIT_TOKEN_LEN],
+) -> Result<PeerIdentity, SecCodeFailure> {
+    let audit_key = framework_string_key(guest_attribute_audit_key())
+        .ok_or(SecCodeFailure::MalformedInformation)?;
+    let data = CFData::from_bytes(token);
+    let data_ref: &CFData = &data;
+    let attributes = CFDictionary::from_slices(&[audit_key], &[data_ref]);
+    let information = checked_signing_information(
+        || {
+            let mut guest: *const c_void = ptr::null();
+            // SAFETY: `attributes` is a live CFDictionary mapping the live kSecGuestAttributeAudit CFString to a live 32-byte CFData; null selects the default host and `guest` is a writable out pointer.
+            let status = unsafe {
+                SecCodeCopyGuestWithAttributes(
+                    ptr::null(),
+                    CFRetained::as_ptr(&attributes).as_ptr().cast::<c_void>(),
+                    0,
+                    &mut guest,
+                )
+            };
+            if status != SEC_SUCCESS {
+                return Err(status);
+            }
+            owned_cf_type_from_raw(guest).ok_or(status)
+        },
+        |guest| {
+            let mut static_code: *const c_void = ptr::null();
+            // SAFETY: `guest` owns a live SecCodeRef from SecCodeCopyGuestWithAttributes and `static_code` is a writable out pointer.
+            let status = unsafe {
+                SecCodeCopyStaticCode(
+                    CFRetained::as_ptr(guest).as_ptr().cast::<c_void>(),
+                    0,
+                    &mut static_code,
+                )
+            };
+            if status != SEC_SUCCESS {
+                return Err(status);
+            }
+            owned_cf_type_from_raw(static_code).ok_or(status)
+        },
+        |static_code| {
+            // SAFETY: `static_code` owns a live SecStaticCodeRef; a null requirement asks for the basic signature validity check.
+            let status = unsafe {
+                SecStaticCodeCheckValidity(
+                    CFRetained::as_ptr(static_code).as_ptr().cast::<c_void>(),
+                    0,
+                    ptr::null(),
+                )
+            };
+            if status == SEC_SUCCESS {
+                Ok(())
+            } else {
+                Err(status)
+            }
+        },
+        |static_code, flags| {
+            let mut information: *const c_void = ptr::null();
+            // SAFETY: `static_code` owns a live SecStaticCodeRef, `flags` requests signing and requirement information, and `information` is a writable out pointer.
+            let status = unsafe {
+                SecCodeCopySigningInformation(
+                    CFRetained::as_ptr(static_code).as_ptr().cast::<c_void>(),
+                    flags,
+                    &mut information,
+                )
+            };
+            if status != SEC_SUCCESS {
+                return Err(status);
+            }
+            owned_cf_type_from_raw(information).ok_or(status)
+        },
+    )?;
+    let dictionary = information
+        .downcast::<CFDictionary>()
+        .map_err(|_| SecCodeFailure::MalformedInformation)?;
+    let typed = {
+        // SAFETY: the signing-information dictionary is keyed by CFString with CFType values.
+        unsafe { dictionary.cast_unchecked::<CFString, CFType>() }
+    };
+    let team =
+        framework_string_key(code_info_team_key()).and_then(|key| signing_string(typed, key));
+    let bundle =
+        framework_string_key(code_info_identifier_key()).and_then(|key| signing_string(typed, key));
+    let designated = framework_string_key(code_info_designated_key())
+        .and_then(|key| designated_requirement_string(typed, key));
+    Ok(PeerIdentity::new(team, bundle, designated))
 }
 
 // --- Runtime-loaded SkyLight and pid-scoped event posting (RE4 RT35) ------
@@ -1859,6 +3570,9 @@ const CG_MOUSE_BUTTON_CENTER: u32 = 2;
 
 /// The CoreGraphics mouse click-state field.
 const CG_MOUSE_EVENT_CLICK_STATE: u32 = 1;
+
+/// The CoreGraphics flags-changed event type.
+const CG_EVENT_FLAGS_CHANGED_TYPE: u32 = 12;
 
 /// One framework handle returned by `dlopen`.
 pub(crate) struct DynamicLibrary {
@@ -2079,6 +3793,49 @@ pub(crate) fn cursor_point() -> Option<(f64, f64)> {
     })
 }
 
+/// Truncate an NSEvent button mask to its low 32 bits.
+#[must_use]
+pub(crate) fn button_mask(raw: u64) -> u32 {
+    u32::try_from(raw & u64::from(u32::MAX)).unwrap_or(u32::MAX)
+}
+
+/// Read the `NSEvent.pressedMouseButtons` mask.
+#[must_use]
+pub(crate) fn pressed_mouse_buttons() -> u32 {
+    let Some(class) = AnyClass::get(c"NSEvent") else {
+        return 0;
+    };
+    // SAFETY: NSEvent is a live AppKit class and +pressedMouseButtons returns a plain NSUInteger bitmask without borrowing pointers.
+    let raw: usize = unsafe { msg_send![class, pressedMouseButtons] };
+    button_mask(u64::try_from(raw).unwrap_or(u64::MAX))
+}
+
+/// Build one cursor witness from an injected event creator and button reader.
+pub(crate) fn cursor_witness_with<C, B>(create: C, buttons: B) -> Option<(f64, f64, u32)>
+where
+    C: FnOnce() -> Option<CgEvent>,
+    B: FnOnce() -> u32,
+{
+    let (x, y) = cursor_point_with(create)?;
+    Some((x, y, buttons()))
+}
+
+/// Read the cursor witness `(x, y, pressedMouseButtons)`.
+///
+/// `None` means `CGEventCreate(NULL)` returned no event, which marks the
+/// witness invalid for the cursor-intrusion guard.
+#[must_use]
+pub(crate) fn cursor_witness() -> Option<(f64, f64, u32)> {
+    cursor_witness_with(
+        || {
+            // SAFETY: CGEventCreate accepts a null source and returns a +1 CoreGraphics event or null.
+            let raw = unsafe { CGEventCreate(ptr::null()) };
+            CgEvent::from_raw(raw)
+        },
+        pressed_mouse_buttons,
+    )
+}
+
 /// Return true when any of the three physical mouse buttons is held.
 pub(crate) fn any_mouse_button_down_with<F>(button_down: F) -> bool
 where
@@ -2214,12 +3971,28 @@ pub(crate) struct SessionTap {
 // SAFETY: `SessionTap` owns the callback context and the run-loop thread; teardown closes the guard, joins the thread and locks the callback guard before the context drops.
 unsafe impl Send for SessionTap {}
 
+/// The event type CoreGraphics sends when the tap is disabled by timeout.
+const CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
+
+/// The event type CoreGraphics sends when the tap is disabled by user input.
+const CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
+
+/// Return true for the CoreGraphics tap-disabled sentinel event types.
+#[must_use]
+pub(crate) fn is_tap_disabled_event_type(event_type: u32) -> bool {
+    event_type == CG_EVENT_TAP_DISABLED_BY_TIMEOUT
+        || event_type == CG_EVENT_TAP_DISABLED_BY_USER_INPUT
+}
+
 unsafe extern "C" fn session_tap_callback(
     _proxy: *mut c_void,
     event_type: u32,
     event: *const c_void,
     user_info: *mut c_void,
 ) -> *const c_void {
+    if event.is_null() || is_tap_disabled_event_type(event_type) {
+        return event;
+    }
     // SAFETY: CoreGraphics passes the same non-null user_info pointer supplied to CGEventTapCreate (the live Box<TapContext> owned by SessionTap until the tap thread joins) and a live CGEventRef for the callback duration.
     let context = unsafe { &*user_info.cast::<TapContext>() };
     // SAFETY: `event` is the live CGEventRef supplied by CoreGraphics; CGEventGetIntegerValueField reads one integer field without retaining it.
