@@ -68,6 +68,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
         None
     }
 
+    /// Read one environment variable through the shared configuration seam.
+    fn env_value(&self, key: &str) -> Option<String> {
+        cu_core::config::env_value(key)
+    }
+
     /// Wait for `duration` between platform polls.
     fn sleep(&self, _duration: Duration) {}
 

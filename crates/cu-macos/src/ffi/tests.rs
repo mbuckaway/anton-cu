@@ -1504,3 +1504,285 @@ fn test_ffi_sec_code_identity_rejects_an_all_zero_token() {
     // Assert
     assert_eq!(identity, None);
 }
+
+#[test]
+fn test_ffi_element_registry_publish_lookup_and_replace() {
+    // Arrange
+    let mut registry: super::ElementRegistry<u32> = super::ElementRegistry::new();
+
+    // Act
+    registry.publish(42, &[10, 11]);
+    let first = registry.lookup(42, 1);
+    registry.publish(42, &[20]);
+    let replaced = registry.lookup(42, 1);
+    let kept = registry.lookup(42, 0);
+
+    // Assert
+    assert_eq!(first, Some(2));
+    assert_eq!(replaced, None);
+    assert_eq!(kept, Some(3));
+    assert_eq!(registry.get(1), None);
+    assert_eq!(registry.get(2), None);
+}
+
+#[test]
+fn test_ffi_element_registry_intern_and_missing_handle() {
+    // Arrange
+    let mut registry: super::ElementRegistry<u32> = super::ElementRegistry::new();
+
+    // Act
+    let handle = registry.intern(77);
+
+    // Assert
+    assert_eq!(handle, 1);
+    assert_eq!(registry.get(1), Some(77));
+    assert_eq!(registry.get(99), None);
+    assert_eq!(registry.lookup(42, 0), None);
+}
+
+#[test]
+fn test_ffi_key_press_event_steps_plain_press_has_down_then_up() {
+    // Act
+    let steps = super::key_press_event_steps(0, false);
+
+    // Assert
+    assert_eq!(
+        steps,
+        vec![super::KeyPressStep::KeyDown, super::KeyPressStep::KeyUp]
+    );
+}
+
+#[test]
+fn test_ffi_key_press_event_steps_flags_wrap_and_flagswrap_env() {
+    // Act
+    let flags = super::key_press_event_steps(0x100000, false);
+    let wrapped = super::key_press_event_steps(0, true);
+
+    // Assert
+    assert_eq!(
+        flags,
+        vec![
+            super::KeyPressStep::FlagsChanged(0x100000),
+            super::KeyPressStep::KeyDown,
+            super::KeyPressStep::KeyUp,
+            super::KeyPressStep::FlagsRestore,
+        ]
+    );
+    assert_eq!(
+        wrapped,
+        vec![
+            super::KeyPressStep::FlagsChanged(0),
+            super::KeyPressStep::KeyDown,
+            super::KeyPressStep::KeyUp,
+            super::KeyPressStep::FlagsRestore,
+        ]
+    );
+}
+
+#[test]
+fn test_ffi_deliver_key_press_with_posts_ordered_steps_and_flags() {
+    // Arrange
+    let log = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let log_from_key = Arc::clone(&log);
+    let log_from_event = Arc::clone(&log);
+    let log_from_type = Arc::clone(&log);
+    let log_from_flags = Arc::clone(&log);
+    let log_from_post = Arc::clone(&log);
+    let backend = super::KeyPressBackend {
+        create_key: Box::new(move |code, down| {
+            log_from_key
+                .lock()
+                .map(|mut seen| seen.push(format!("key:{code}:{down}")))
+                .ok();
+            Some(format!("key:{code}:{down}"))
+        }),
+        create_event: Box::new(move || {
+            log_from_event
+                .lock()
+                .map(|mut seen| seen.push("changed".to_owned()))
+                .ok();
+            Some("changed".to_owned())
+        }),
+        set_type: Box::new(move |event, kind| {
+            log_from_type
+                .lock()
+                .map(|mut seen| seen.push(format!("type:{event}:{kind}")))
+                .ok();
+        }),
+        set_flags: Box::new(move |event, value| {
+            log_from_flags
+                .lock()
+                .map(|mut seen| seen.push(format!("flags:{event}:{value}")))
+                .ok();
+        }),
+        source_flags: Box::new(|| 0x100),
+        post: Box::new(move |pid, event| {
+            log_from_post
+                .lock()
+                .map(|mut seen| seen.push(format!("post:{pid}:{event}")))
+                .ok();
+        }),
+    };
+
+    // Act
+    let result = super::deliver_key_press_with(42, 0, 0x100000, false, &backend);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    let seen = log.lock().map(|guard| guard.clone()).unwrap_or_default();
+    assert_eq!(
+        seen,
+        vec![
+            "changed".to_owned(),
+            "type:changed:12".to_owned(),
+            "flags:changed:1048576".to_owned(),
+            "post:42:changed".to_owned(),
+            "key:0:true".to_owned(),
+            "flags:key:0:true:1048576".to_owned(),
+            "post:42:key:0:true".to_owned(),
+            "key:0:false".to_owned(),
+            "flags:key:0:false:1048576".to_owned(),
+            "post:42:key:0:false".to_owned(),
+            "changed".to_owned(),
+            "type:changed:12".to_owned(),
+            "flags:changed:256".to_owned(),
+            "post:42:changed".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn test_ffi_deliver_key_press_with_plain_key_omits_set_flags() {
+    // Arrange
+    let log = Arc::new(std::sync::Mutex::new(Vec::<usize>::new()));
+    let create_log = Arc::clone(&log);
+    let flags_log = Arc::clone(&log);
+    let backend = super::KeyPressBackend {
+        create_key: Box::new(move |_code, _down| {
+            create_log.lock().map(|mut seen| seen.push(1)).ok();
+            Some(7_u32)
+        }),
+        create_event: Box::new(|| None),
+        set_type: Box::new(|_event, _kind| {}),
+        set_flags: Box::new(move |_event, _value| {
+            flags_log.lock().map(|mut seen| seen.push(2)).ok();
+        }),
+        source_flags: Box::new(|| 0),
+        post: Box::new(|_pid, _event| {}),
+    };
+
+    // Act
+    let result = super::deliver_key_press_with(42, 36, 0, false, &backend);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    let seen = log.lock().map(|guard| guard.clone()).unwrap_or_default();
+    assert_eq!(seen, vec![1, 1]);
+}
+
+#[test]
+fn test_ffi_deliver_key_press_with_missing_event_returns_creation_failed() {
+    // Arrange
+    let backend = super::KeyPressBackend {
+        create_key: Box::new(|_code, _down| None),
+        create_event: Box::new(|| None),
+        set_type: Box::new(|_event: &u32, _kind| {}),
+        set_flags: Box::new(|_event: &u32, _value| {}),
+        source_flags: Box::new(|| 0),
+        post: Box::new(|_pid, _event: &u32| {}),
+    };
+
+    // Act
+    let result = super::deliver_key_press_with(42, 36, 0, false, &backend);
+
+    // Assert
+    assert_eq!(result, Err(super::PostError::EventCreationFailed));
+}
+
+#[test]
+fn test_ffi_scroll_wheel_spec_pixel_deltas_sets_wheel_count_by_dx() {
+    // Act
+    let vertical = super::scroll_wheel_spec(5, 0, true, None, None);
+    let both = super::scroll_wheel_spec(5, -2, true, Some("0"), Some("99"));
+
+    // Assert
+    assert_eq!(
+        vertical,
+        super::ScrollWheelSpec {
+            units: 0,
+            wheel_count: 1,
+            wheel1: 5,
+            wheel2: 0,
+        }
+    );
+    assert_eq!(
+        both,
+        super::ScrollWheelSpec {
+            units: 0,
+            wheel_count: 2,
+            wheel1: 5,
+            wheel2: -2,
+        }
+    );
+}
+
+#[test]
+fn test_ffi_scroll_wheel_spec_line_mode_uses_unscaled_deltas() {
+    // Act
+    let spec = super::scroll_wheel_spec(3, 4, false, Some("0"), Some("25"));
+
+    // Assert
+    assert_eq!(
+        spec,
+        super::ScrollWheelSpec {
+            units: 1,
+            wheel_count: 2,
+            wheel1: 3,
+            wheel2: 4,
+        }
+    );
+}
+
+#[test]
+fn test_ffi_scroll_wheel_spec_pixel_mode_scales_with_default_and_env() {
+    // Act
+    let default = super::scroll_wheel_spec(3, -4, false, None, None);
+    let configured = super::scroll_wheel_spec(3, -4, false, Some("1"), Some("25"));
+    let invalid = super::scroll_wheel_spec(3, -4, false, Some("1"), Some("bad"));
+
+    // Assert
+    assert_eq!(default.wheel1, 30);
+    assert_eq!(default.wheel2, -40);
+    assert_eq!(configured.wheel1, 75);
+    assert_eq!(configured.wheel2, -100);
+    assert_eq!(invalid.wheel1, 30);
+}
+
+#[test]
+fn test_ffi_saturating_mul_i32_clamps_extremes() {
+    // Act
+    let high = super::saturating_mul_i32(i32::MAX, 2);
+    let low = super::saturating_mul_i32(i32::MIN, 2);
+
+    // Assert
+    assert_eq!(high, i32::MAX);
+    assert_eq!(low, i32::MIN);
+}
+
+#[test]
+fn test_ffi_post_scroll_event_rejects_zero_delta_without_ffi() {
+    // Act
+    let result = super::post_scroll_event(42, 0, 0, false);
+
+    // Assert
+    assert_eq!(result, Err(super::PostError::EventCreationFailed));
+}
+
+#[test]
+fn test_ffi_post_unicode_text_empty_returns_ok_without_ffi() {
+    // Act
+    let result = super::post_unicode_text(42, "");
+
+    // Assert
+    assert_eq!(result, Ok(()));
+}

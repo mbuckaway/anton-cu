@@ -14,11 +14,12 @@ use std::time::Duration;
 
 use cu_core::input::type_text::{
     AxRedelivery, AxRedeliveryRequest, FieldSnapshot, SubmitOutcome, TypeTextHost, TypeTextTarget,
-    WriteInput, WriteOutcome,
+    UsedBackend, WriteInput, WriteOutcome, normalize_text,
 };
 use cu_core::platform::{AppLabel, EventBoundary, InputEvent, PlatformError};
 use objc2_app_kit::NSWorkspace;
 
+use super::key_batch::FLAG_CMD;
 use super::post::MacInput;
 use crate::ax::attrs::RawValue;
 use crate::ax::chromium::classify_app_label;
@@ -26,6 +27,12 @@ use crate::ffi::{AxElement, create_application, set_messaging_timeout};
 
 /// The macOS virtual key code for Return.
 const RETURN_KEY_CODE: u16 = 36;
+
+/// The macOS virtual key code for the `a` key (`cmd+a` select-all).
+const KEYCODE_A: u16 = 0;
+
+/// The macOS virtual key code for Delete.
+const KEYCODE_DELETE: u16 = 51;
 
 /// The per-call AX messaging timeout in seconds.
 const AX_TIMEOUT_SECONDS: f32 = 0.2;
@@ -198,24 +205,241 @@ pub(crate) fn string_from_raw(value: Option<RawValue>) -> Option<String> {
     }
 }
 
-fn system_write_text(_pid: i32, _input: &WriteInput) -> Result<WriteOutcome, PlatformError> {
-    // The base typeText delivery body is not decompiled (Gap 43); the seam
-    // refuses typed rather than inventing a delivery path.
-    Err(PlatformError::Unavailable)
+/// One keycode press derived from the layout table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KeycodePress {
+    /// The virtual key code.
+    pub(crate) keycode: u16,
+    /// The raw layout flag word.
+    pub(crate) raw_flags: u32,
+    /// The CoreGraphics modifier mask computed from the raw flags.
+    pub(crate) modifiers: u64,
+    /// The normalized UTF-16 unit as a string.
+    pub(crate) character: Option<String>,
 }
 
-/// Return the AX redelivery outcome when no safe AX string write exists.
+/// One segment of keycode presses or literal text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum TextSegment {
+    /// Consecutive keycode presses.
+    Keycodes(Vec<KeycodePress>),
+    /// Consecutive literal UTF-16 units.
+    Text(String),
+}
+
+/// Compute the CoreGraphics modifier mask from a layout flag word.
 #[must_use]
-pub(crate) fn redelivery_with_focus(has_focus: bool) -> AxRedelivery {
-    if has_focus {
-        AxRedelivery::DidNotVerify
-    } else {
-        AxRedelivery::LiveEditorMissing
+pub(crate) fn layout_modifier_flags(raw_flags: u32) -> u64 {
+    let mut mask = 0_u64;
+    if raw_flags & (1 << 9) != 0 {
+        mask |= 0x0002_0000;
+    }
+    if raw_flags & (1 << 11) != 0 {
+        mask |= 0x0008_0000;
+    }
+    if raw_flags & (1 << 12) != 0 {
+        mask |= 0x0004_0000;
+    }
+    mask
+}
+
+/// Split text into keycode presses and literal text segments.
+///
+/// Each UTF-16 unit is looked up in the layout table after normalizing LF to
+/// CR for the lookup only; a miss keeps the original unit in the literal text
+/// buffer.
+#[must_use]
+pub(crate) fn keycode_text_segments(
+    text: &str,
+    lookup: impl Fn(u16) -> Option<(u16, u32)>,
+) -> Vec<TextSegment> {
+    let mut segments = Vec::new();
+    let mut pending_text: Vec<u16> = Vec::new();
+    let mut pending_keys: Vec<KeycodePress> = Vec::new();
+    for unit in text.encode_utf16() {
+        let lookup_unit = if unit == 0x000A { 0x000D } else { unit };
+        match lookup(lookup_unit) {
+            None => {
+                if !pending_keys.is_empty() {
+                    segments.push(TextSegment::Keycodes(std::mem::take(&mut pending_keys)));
+                }
+                pending_text.push(unit);
+            }
+            Some((keycode, raw_flags)) => {
+                if !pending_text.is_empty() {
+                    segments.push(TextSegment::Text(String::from_utf16_lossy(&pending_text)));
+                    pending_text.clear();
+                }
+                pending_keys.push(KeycodePress {
+                    keycode,
+                    raw_flags,
+                    modifiers: layout_modifier_flags(raw_flags),
+                    character: Some(String::from_utf16_lossy(&[lookup_unit])),
+                });
+            }
+        }
+    }
+    if !pending_keys.is_empty() {
+        segments.push(TextSegment::Keycodes(pending_keys));
+    }
+    if !pending_text.is_empty() {
+        segments.push(TextSegment::Text(String::from_utf16_lossy(&pending_text)));
+    }
+    segments
+}
+
+type PostKeyFn = dyn Fn(i32, u16, u64) -> Result<(), PlatformError> + Send + Sync;
+type PostTextFn = dyn Fn(i32, &str) -> Result<(), PlatformError> + Send + Sync;
+type LayoutLookupFn = dyn Fn(u16) -> Option<(u16, u32)> + Send + Sync;
+type ReadValueFn = dyn Fn(i32) -> Option<String> + Send + Sync;
+type SelectionMatchesFn = dyn Fn(i32) -> bool + Send + Sync;
+
+/// The injected platform operations for one adaptive text write.
+#[derive(Clone)]
+pub(crate) struct WriteBackend {
+    /// Post one key press with modifier flags.
+    pub(crate) post_key: Arc<PostKeyFn>,
+    /// Post literal Unicode text.
+    pub(crate) post_text: Arc<PostTextFn>,
+    /// Look up one normalized UTF-16 unit in the layout table.
+    pub(crate) layout_lookup: Arc<LayoutLookupFn>,
+    /// Read the target field value after a clear.
+    pub(crate) read_value: Arc<ReadValueFn>,
+    /// Return true when the whole field is selected after select-all.
+    pub(crate) selection_matches: Arc<SelectionMatchesFn>,
+}
+
+/// Run the adaptive text write through injected platform operations.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Unavailable`] when a key or text post fails or when
+/// the clear replacement cannot be verified.
+pub(crate) fn write_text_with(
+    pid: i32,
+    input: &WriteInput,
+    backend: &WriteBackend,
+) -> Result<WriteOutcome, PlatformError> {
+    if input.request.clear {
+        (backend.post_key)(pid, KEYCODE_A, FLAG_CMD)?;
+        if !(backend.selection_matches)(pid) {
+            // The host seam has no richer refusal channel, so an unverified
+            // full-field selection stops before Delete or typing.
+            return Err(PlatformError::Unavailable);
+        }
+        (backend.post_key)(pid, KEYCODE_DELETE, 0)?;
+        let cleared = (backend.read_value)(pid).is_some_and(|value| value.is_empty());
+        if !cleared {
+            // The delete did not clear the target value; refuse rather than type.
+            return Err(PlatformError::Unavailable);
+        }
+    }
+    let segments = keycode_text_segments(&input.request.text, |unit| (backend.layout_lookup)(unit));
+    for segment in segments {
+        match segment {
+            TextSegment::Keycodes(presses) => {
+                for press in presses {
+                    (backend.post_key)(pid, press.keycode, press.modifiers)?;
+                }
+            }
+            TextSegment::Text(text) => (backend.post_text)(pid, &text)?,
+        }
+    }
+    Ok(WriteOutcome {
+        used_backend: UsedBackend::AxInsert,
+    })
+}
+
+fn write_target_element(pid: i32, index: Option<i64>) -> Option<AxElement> {
+    match index {
+        Some(index) => {
+            let handle = crate::ffi::cached_element_handle(pid, index)?;
+            crate::ffi::element_by_handle(handle)
+        }
+        None => focused_element(pid),
     }
 }
 
-fn system_redeliver(pid: i32, _input: &AxRedeliveryRequest) -> AxRedelivery {
-    redelivery_with_focus(focused_element(pid).is_some())
+fn target_ax_value(pid: i32, index: Option<i64>) -> Option<String> {
+    let element = write_target_element(pid, index)?;
+    string_from_raw(crate::ffi::copy_attribute_raw(&element, VALUE_ATTRIBUTE).1)
+}
+
+fn full_field_selected(pid: i32, index: Option<i64>) -> bool {
+    let Some(element) = write_target_element(pid, index) else {
+        return false;
+    };
+    let Some(value) = string_from_raw(crate::ffi::copy_attribute_raw(&element, VALUE_ATTRIBUTE).1)
+    else {
+        return false;
+    };
+    let Some((location, length)) = crate::ffi::copy_selected_text_range(&element) else {
+        return false;
+    };
+    location == 0 && length == value.encode_utf16().count()
+}
+
+fn system_write_text(pid: i32, input: &WriteInput) -> Result<WriteOutcome, PlatformError> {
+    let index = input.request.index;
+    // The keyboard layout translator table is not part of the supplied
+    // decompilation notes; the documented miss path carries every character
+    // as literal text through `CGEventKeyboardSetUnicodeString`.
+    let backend = WriteBackend {
+        post_key: Arc::new(|pid, keycode, flags| {
+            crate::ffi::post_key_press(pid, keycode, flags).map_err(PlatformError::from)
+        }),
+        post_text: Arc::new(|pid, text| {
+            crate::ffi::post_unicode_text(pid, text).map_err(PlatformError::from)
+        }),
+        layout_lookup: Arc::new(|_unit: u16| None),
+        read_value: Arc::new(move |pid: i32| target_ax_value(pid, index)),
+        selection_matches: Arc::new(move |pid: i32| full_field_selected(pid, index)),
+    };
+    write_text_with(pid, input, &backend)
+}
+
+/// Run one AX redelivery through injected element callbacks.
+#[must_use]
+pub(crate) fn redeliver_with<H>(
+    pid: i32,
+    input: &AxRedeliveryRequest,
+    resolve: impl FnOnce(i32, i64, Option<u32>) -> Option<H>,
+    refuse: impl FnOnce(&H) -> bool,
+    write_value: impl FnOnce(&H, &str) -> bool,
+    read_value: impl FnOnce(&H) -> Option<String>,
+) -> AxRedelivery {
+    let Some(element) = resolve(pid, input.index, input.window_id) else {
+        return AxRedelivery::LiveEditorMissing;
+    };
+    if refuse(&element) {
+        return AxRedelivery::RefusedEditingCommands;
+    }
+    if !write_value(&element, &input.expected) {
+        return AxRedelivery::DidNotVerify;
+    }
+    match read_value(&element) {
+        Some(observed) if normalize_text(&observed) == normalize_text(&input.expected) => {
+            AxRedelivery::Written
+        }
+        Some(_) | None => AxRedelivery::DidNotVerify,
+    }
+}
+
+fn system_redeliver(pid: i32, input: &AxRedeliveryRequest) -> AxRedelivery {
+    redeliver_with(
+        pid,
+        input,
+        |pid, index, _window_id| {
+            crate::ffi::cached_element_handle(pid, index).and_then(crate::ffi::element_by_handle)
+        },
+        |_element| {
+            // The exact renderer-editing refusal predicate is not in the
+            // supplied notes, so the documented AXValue write path runs.
+            false
+        },
+        |element, value| crate::ffi::set_string_attribute(element, VALUE_ATTRIBUTE, value).is_ok(),
+        |element| string_from_raw(crate::ffi::copy_attribute_raw(element, VALUE_ATTRIBUTE).1),
+    )
 }
 
 /// Return the submit outcome from the focus check and the Return delivery.

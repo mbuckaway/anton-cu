@@ -2,26 +2,36 @@
 
 //! Unit tests for the click handler at the engine edge.
 
+use std::cell::RefCell;
 use std::time::Duration;
 
-use cu_core::clock::Clock;
+use cu_core::clock::{Clock, MockClock};
+use cu_core::input::Cancellation;
+use cu_core::input::burst::TTL_ENV;
 use cu_core::input::click::{
-    ClickRouteHost, ClickRouteRequest, ERROR_INVALID_CHANNEL, MESSAGE_UNVERIFIED,
-    USED_BACKEND_BACKGROUND_TARGETED, VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, route,
+    ClickControl, ClickLoopStop, ClickRouteHost, ClickRouteRequest, ERROR_CANCELLED,
+    ERROR_DEADLINE_EXCEEDED, ERROR_DEGENERATE_FRAME, ERROR_DISABLED_TARGET, ERROR_INVALID_CHANNEL,
+    ERROR_MENU_CLICK_SHAPE, ERROR_NO_CACHED_SNAPSHOT, ERROR_NO_CAPTURED_HANDLE,
+    FRAME_STRIP_HANDSHAKE_ENV, MESSAGE_AX_PRESS_DELIVERED, MESSAGE_UNVERIFIED,
+    USED_BACKEND_AX_PRESS, USED_BACKEND_BACKGROUND_TARGETED,
+    VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, deliver_click_states, route,
 };
+use cu_core::input::drag_paths::DragPathsHost;
+use cu_core::input::secondary_action::SecondaryActionHost;
 use cu_core::observation::binding::STALE_BINDING_ERROR;
 use cu_core::observation::snapshot::store::SnapshotPublish;
 use cu_core::observation::snapshot::{AxNode, AxSnapshot};
 use cu_core::platform::{
-    AppEntry, AppId, AppLabel, EventBoundary, InputEvent, MockEventBoundary, Permissions,
-    PlatformError, PlatformWindow, ProcessAndWindows, SupplementalWindow,
+    AppEntry, AppId, AppLabel, EventBoundary, InputEvent, MockEventBoundary, NodeAttrs, NodeRef,
+    ObservationProvider, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
+    SupplementalWindow, WindowBounds,
 };
 use cu_core::test_platform::TestPlatform;
 use serde_json::{Map, json};
 
 use super::{
-    ERROR_SKYLIGHT_UNAVAILABLE, PlatformClickHost, deliver_via_boundary, deliver_via_skylight,
-    handle,
+    ERROR_SKYLIGHT_UNAVAILABLE, PlatformClickHost, deliver_via_boundary,
+    deliver_via_boundary_controlled, deliver_via_skylight, handle,
 };
 use crate::handlers::{EngineState, HandlerPlatform, dispatch};
 
@@ -57,9 +67,13 @@ mod mock_platform {
             ) -> Result<(), PlatformError>;
         }
         impl HandlerPlatform for Platform {
+            fn observation<'a>(&'a self) -> Option<&'a dyn ObservationProvider>;
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
             fn event_boundary<'a>(&'a self) -> Option<&'a dyn EventBoundary>;
+            fn secondary_action_host<'a>(&'a self) -> Option<&'a dyn SecondaryActionHost>;
+            fn drag_paths_host<'a>(&'a self) -> Option<&'a dyn DragPathsHost>;
+            fn env_value(&self, key: &str) -> Option<String>;
         }
     }
 }
@@ -420,6 +434,7 @@ fn test_handlers_click_host_current_window_title_reads_platform_windows() {
     let host = PlatformClickHost {
         platform: &platform,
         state: &mut state,
+        control: None,
     };
 
     // Act
@@ -437,14 +452,16 @@ fn test_handlers_click_host_stages_update_state_or_return_no_route() {
     let host = PlatformClickHost {
         platform: &platform,
         state: &mut state,
+        control: None,
     };
 
     // Act
     host.release_public_click(TARGET_PID);
     host.release_context_menu();
     host.drop_cached_ax_element(TARGET_PID);
-    let menu = host.menu_command(TARGET_PID);
-    let indexed = host.indexed_ax_press(TARGET_PID);
+    let request = ClickRouteRequest::default();
+    let menu = host.menu_command(TARGET_PID, &request);
+    let indexed = host.indexed_ax_press(TARGET_PID, &request);
     let anchor = host.anchor(TARGET_PID);
     let burst = host.burst_validate(TARGET_PID, None, false);
     let released = state.input.last_click_release();
@@ -464,6 +481,7 @@ fn test_handlers_click_host_explicit_channel_uses_the_boundary() {
     let host = PlatformClickHost {
         platform: &platform,
         state: &mut state,
+        control: None,
     };
     let request = ClickRouteRequest {
         x: Some(10.0),
@@ -491,6 +509,7 @@ fn test_handlers_click_host_route_uses_the_host() {
     let host = PlatformClickHost {
         platform: &platform,
         state: &mut state,
+        control: None,
     };
     let request = ClickRouteRequest {
         x: Some(10.0),
@@ -683,6 +702,7 @@ fn test_handlers_click_host_anchor_and_burst_use_snapshot_and_shared_cache()
     let host = PlatformClickHost {
         platform: &platform,
         state: &mut state,
+        control: None,
     };
 
     // Act
@@ -706,4 +726,515 @@ fn test_handlers_click_host_anchor_and_burst_use_snapshot_and_shared_cache()
     );
     assert_eq!(verify, None);
     Ok(())
+}
+
+mod mock_observation {
+    use super::*;
+
+    mockall::mock! {
+        pub Observation {}
+        impl ObservationProvider for Observation {
+            fn read_node_attrs(&self, node: &NodeRef)
+                -> Result<NodeAttrs, cu_core::platform::AxError>;
+            fn set_messaging_timeout(&self, seconds: f32);
+            fn classify_app(&self, pid: i32) -> cu_core::platform::AppClassification;
+            fn prime_chromium_ax(&self, pid: i32);
+            fn acquire_monitor(&self, pid: i32) -> Result<(), PlatformError>;
+            fn capture_snapshot(
+                &self,
+                request: &cu_core::platform::CaptureRequest,
+            ) -> Result<AxSnapshot, PlatformError>;
+            fn readback_capture(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
+        }
+    }
+}
+
+fn menu_state() -> EngineState {
+    let mut state = EngineState::default();
+    state.snapshots.publish(SnapshotPublish {
+        pid: TARGET_PID,
+        snapshot: AxSnapshot {
+            pid: TARGET_PID,
+            app: "com.example.app".to_owned(),
+            primary_window_id: Some(7),
+            nodes: vec![
+                AxNode {
+                    index: 0,
+                    depth: 0,
+                    description: "AXMenuBar".to_owned(),
+                },
+                AxNode {
+                    index: 1,
+                    depth: 1,
+                    description: "AXMenuBarItem File".to_owned(),
+                },
+            ],
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    state
+}
+
+fn indexed_state() -> EngineState {
+    let mut state = EngineState::default();
+    state.snapshots.publish(SnapshotPublish {
+        pid: TARGET_PID,
+        snapshot: AxSnapshot {
+            pid: TARGET_PID,
+            app: "com.example.app".to_owned(),
+            primary_window_id: Some(7),
+            nodes: vec![AxNode {
+                index: 0,
+                depth: 0,
+                description: "AXButton Run".to_owned(),
+            }],
+            elements: vec![NodeRef::new(0)],
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    state
+}
+
+fn leaked_observation() -> &'static mock_observation::MockObservation {
+    let mut observation = mock_observation::MockObservation::new();
+    observation
+        .expect_read_node_attrs()
+        .with(mockall::predicate::eq(NodeRef::new(0)))
+        .times(2)
+        .returning(|_| {
+            Ok(NodeAttrs {
+                role: Some("AXButton".to_owned()),
+                enabled: Some(true),
+                position: Some([10.0, 20.0]),
+                size: Some([30.0, 40.0]),
+                actions: vec!["AXPress".to_owned()],
+                ..NodeAttrs::default()
+            })
+        });
+    let leaked: &'static mock_observation::MockObservation = Box::leak(Box::new(observation));
+    leaked
+}
+
+#[test]
+fn test_handlers_click_host_menu_command_uses_semantic_menu_action() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut state = menu_state();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+    let request = ClickRouteRequest {
+        index: Some(1),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = host.menu_command(TARGET_PID, &request);
+
+    // Assert
+    assert_eq!(
+        result.map(|value| (value.ok, value.message, value.used_backend)),
+        Some((true, Some("semantic AXPress".to_owned()), None))
+    );
+}
+
+#[test]
+fn test_handlers_click_host_menu_command_rejects_unsupported_shape() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut state = menu_state();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+    let request = ClickRouteRequest {
+        index: Some(1),
+        count: 2,
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = host.menu_command(TARGET_PID, &request);
+
+    // Assert
+    assert_eq!(
+        result.map(|value| (value.ok, value.error, value.message, value.effect)),
+        Some((false, Some(ERROR_MENU_CLICK_SHAPE.to_owned()), None, None))
+    );
+}
+
+#[test]
+fn test_handlers_click_host_indexed_ax_press_delivers_via_secondary_host() {
+    // Arrange
+    let observation = leaked_observation();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_observation()
+        .times(2)
+        .returning(move || Some(observation as &dyn ObservationProvider));
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_secondary_action_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn SecondaryActionHost));
+    platform
+        .expect_env_value()
+        .with(mockall::predicate::eq(FRAME_STRIP_HANDSHAKE_ENV))
+        .times(1)
+        .returning(|_| None);
+    platform
+        .expect_drag_paths_host()
+        .times(2)
+        .returning(|| None);
+    let mut state = indexed_state();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+    let request = ClickRouteRequest {
+        index: Some(0),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = host.indexed_ax_press(TARGET_PID, &request);
+
+    // Assert
+    assert_eq!(
+        result.map(|value| (
+            value.ok,
+            value.message,
+            value.used_backend,
+            value.verified,
+            value.effect
+        )),
+        Some((
+            true,
+            Some(MESSAGE_AX_PRESS_DELIVERED.to_owned()),
+            Some(USED_BACKEND_AX_PRESS.to_owned()),
+            Some(false),
+            Some("unverifiable".to_owned())
+        ))
+    );
+}
+
+#[test]
+fn test_handlers_click_host_indexed_ax_press_missing_snapshot_refuses() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+    let request = ClickRouteRequest {
+        index: Some(0),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = host.indexed_ax_press(TARGET_PID, &request);
+
+    // Assert
+    assert_eq!(
+        result.map(|value| (value.ok, value.error)),
+        Some((false, Some(ERROR_NO_CACHED_SNAPSHOT.to_owned())))
+    );
+}
+
+#[test]
+fn test_handlers_click_host_burst_validate_reads_ttl_env() {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_clock()
+        .times(2)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform.expect_windows().times(2).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: TARGET_PID,
+            layer: 0,
+            bounds: WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    });
+    platform
+        .expect_env_value()
+        .with(mockall::predicate::eq(TTL_ENV))
+        .times(2)
+        .returning(|_| Some("0".to_owned()));
+    let mut state = snapshot_state();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+
+    // Act
+    let first = host.burst_validate(TARGET_PID, Some(7), false);
+    let second = host.burst_validate(TARGET_PID, Some(7), false);
+
+    // Assert
+    assert_eq!((first, second), (None, None));
+    assert_eq!(state.input.burst_cache().any_snapshot(), None);
+}
+
+#[test]
+fn test_handlers_click_delivery_loop_cancelled_after_first_state() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let cancel_after_post = cancel.clone();
+    let mut boundary = MockEventBoundary::new();
+    boundary
+        .expect_post_to_pid()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(InputEvent::Click {
+                x: 10,
+                y: 20,
+                count: 1,
+                button: cu_core::tools::click::Button::Left,
+                hold_ms: 90,
+                hover_ms: None,
+            }),
+        )
+        .times(1)
+        .returning(move |_, _| {
+            cancel_after_post.cancel();
+            Ok(())
+        });
+    boundary.expect_post_global().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        count: 2,
+        hold_ms: 90,
+        hover_ms: Some(15),
+        ..ClickRouteRequest::default()
+    };
+    let sleeps = RefCell::new(Vec::new());
+
+    // Act
+    let delivery =
+        deliver_via_boundary_controlled(Some(&boundary), TARGET_PID, &request, &control, |delay| {
+            sleeps.borrow_mut().push(delay)
+        });
+
+    // Assert
+    assert_eq!(delivery.result.error.as_deref(), Some(ERROR_CANCELLED));
+    assert_eq!(*sleeps.borrow(), vec![Duration::from_millis(15)]);
+}
+
+#[test]
+fn test_handlers_click_delivery_loop_completes_multi_click_with_timing() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let mut boundary = MockEventBoundary::new();
+    boundary
+        .expect_post_to_pid()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(InputEvent::Click {
+                x: 10,
+                y: 20,
+                count: 1,
+                button: cu_core::tools::click::Button::Left,
+                hold_ms: 90,
+                hover_ms: None,
+            }),
+        )
+        .times(2)
+        .returning(|_, _| Ok(()));
+    boundary.expect_post_global().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        count: 2,
+        hold_ms: 90,
+        hover_ms: Some(15),
+        ..ClickRouteRequest::default()
+    };
+    let sleeps = RefCell::new(Vec::new());
+
+    // Act
+    let delivery =
+        deliver_via_boundary_controlled(Some(&boundary), TARGET_PID, &request, &control, |delay| {
+            sleeps.borrow_mut().push(delay)
+        });
+
+    // Assert
+    assert!(delivery.result.ok);
+    assert_eq!(
+        *sleeps.borrow(),
+        vec![Duration::from_millis(15), Duration::from_millis(90)]
+    );
+}
+
+#[test]
+fn test_handlers_click_delivery_loop_deadline_exceeded_before_first_post() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let boundary = MockEventBoundary::new();
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(5));
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: Some(Duration::from_secs(5)),
+    };
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let delivery =
+        deliver_via_boundary_controlled(Some(&boundary), TARGET_PID, &request, &control, |_| ());
+
+    // Assert
+    assert_eq!(
+        delivery.result.error.as_deref(),
+        Some(ERROR_DEADLINE_EXCEEDED)
+    );
+}
+
+#[test]
+fn test_handlers_click_delivery_loop_missing_boundary_returns_unavailable() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let delivery = deliver_via_boundary_controlled(None, TARGET_PID, &request, &control, |_| ());
+
+    // Assert
+    assert_eq!(
+        delivery.result.error.as_deref(),
+        Some("platform service unavailable")
+    );
+}
+
+#[test]
+fn test_handlers_click_handle_menu_command_short_circuits() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(TARGET_PID)),
+        ("index".to_owned(), json!(1)),
+    ]);
+    let platform = TestPlatform::new();
+    let mut state = menu_state();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "verified": false,
+            "verification_required": "screenshot",
+            "effect": "unverifiable",
+            "message": "semantic AXPress",
+        })
+    );
+}
+
+#[test]
+fn test_handlers_click_deliver_click_states_helper_completes_via_boundary() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let states = RefCell::new(Vec::new());
+
+    // Act
+    let result = deliver_click_states(
+        1,
+        40,
+        None,
+        &control,
+        |_| (),
+        |step| {
+            states.borrow_mut().push(step.click_state);
+            Ok(())
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(*states.borrow(), vec![1]);
+}
+
+#[test]
+fn test_handlers_click_constants_match_helper_note_lengths() {
+    // Arrange / Act / Assert
+    assert_eq!(ERROR_DISABLED_TARGET.len(), 84);
+    assert_eq!(ERROR_DEGENERATE_FRAME.len(), 76);
+    assert_eq!(ERROR_NO_CAPTURED_HANDLE.len(), 61);
+    assert_eq!(
+        deliver_via_boundary(None, TARGET_PID, &ClickRouteRequest::default())
+            .result
+            .error
+            .as_deref(),
+        Some("platform service unavailable")
+    );
+    assert_eq!(
+        ClickLoopStop::Stopped(cu_core::input::StopReason::Cancelled),
+        ClickLoopStop::Stopped(cu_core::input::StopReason::Cancelled)
+    );
 }

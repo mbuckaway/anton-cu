@@ -28,10 +28,12 @@ mod route_host {
         pub Host {}
         impl ClickRouteHost for Host {
             fn release_public_click(&self, pid: i32);
-            fn menu_command(&self, pid: i32) -> Option<OkResult>;
+            fn menu_command(&self, pid: i32, request: &ClickRouteRequest)
+                -> Option<OkResult>;
             fn release_context_menu(&self);
             fn drop_cached_ax_element(&self, pid: i32);
-            fn indexed_ax_press(&self, pid: i32) -> Option<OkResult>;
+            fn indexed_ax_press(&self, pid: i32, request: &ClickRouteRequest)
+                -> Option<OkResult>;
             fn anchor(&self, pid: i32) -> Option<ClickAnchor>;
             fn burst_validate(
                 &self,
@@ -117,10 +119,10 @@ fn in03_click_routing_order() {
         .returning(|_| ());
     auto_host
         .expect_menu_command()
-        .with(eq(TARGET_PID))
+        .with(eq(TARGET_PID), eq(request.clone()))
         .times(1)
         .in_sequence(&mut sequence)
-        .returning(|_| None);
+        .returning(|_, _| None);
     auto_host
         .expect_release_context_menu()
         .times(1)
@@ -134,10 +136,10 @@ fn in03_click_routing_order() {
         .returning(|_| ());
     auto_host
         .expect_indexed_ax_press()
-        .with(eq(TARGET_PID))
+        .with(eq(TARGET_PID), eq(request.clone()))
         .times(1)
         .in_sequence(&mut sequence)
-        .returning(|_| None);
+        .returning(|_, _| None);
     auto_host
         .expect_anchor()
         .with(eq(TARGET_PID))
@@ -181,6 +183,7 @@ fn in03_click_routing_order() {
     );
 
     // Arrange: menu short-circuit returns its result and stops the route.
+    let menu_request = ClickRouteRequest::default();
     let mut menu_host = MockHost::new();
     menu_host
         .expect_release_public_click()
@@ -189,9 +192,9 @@ fn in03_click_routing_order() {
         .returning(|_| ());
     menu_host
         .expect_menu_command()
-        .with(eq(TARGET_PID))
+        .with(eq(TARGET_PID), eq(menu_request.clone()))
         .times(1)
-        .returning(|_| {
+        .returning(|_, _| {
             let mut result = unverifiable();
             result.message = Some("menu handled".to_owned());
             Some(result)
@@ -204,7 +207,7 @@ fn in03_click_routing_order() {
     menu_host.expect_deliver().times(0);
 
     // Act
-    let menu_result = route(TARGET_PID, &ClickRouteRequest::default(), &menu_host);
+    let menu_result = route(TARGET_PID, &menu_request, &menu_host);
 
     // Assert
     assert_eq!(menu_result.message.as_deref(), Some("menu handled"));
@@ -279,18 +282,18 @@ fn in24_no_auto_repeat() -> Result<(), Box<dyn std::error::Error>> {
         .times(1)
         .returning(|_| ());
     host.expect_menu_command()
-        .with(eq(TARGET_PID))
+        .with(eq(TARGET_PID), eq(request.clone()))
         .times(1)
-        .returning(|_| None);
+        .returning(|_, _| None);
     host.expect_release_context_menu().times(1).returning(|| ());
     host.expect_drop_cached_ax_element()
         .with(eq(TARGET_PID))
         .times(1)
         .returning(|_| ());
     host.expect_indexed_ax_press()
-        .with(eq(TARGET_PID))
+        .with(eq(TARGET_PID), eq(request.clone()))
         .times(1)
-        .returning(|_| None);
+        .returning(|_, _| None);
     host.expect_anchor()
         .with(eq(TARGET_PID))
         .times(1)

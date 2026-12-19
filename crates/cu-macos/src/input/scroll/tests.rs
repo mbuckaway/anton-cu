@@ -7,14 +7,24 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cu_core::input::scroll::{
-    ERROR_NEEDS_TARGET, ElementHandle, FocusLease, ParkHandle, Point, ScrollHost, WindowInfo,
-    worker_error,
+    ERROR_MOVEMENT_UNVERIFIED, ERROR_NEEDS_TARGET, ERROR_NO_MOVEMENT, ElementHandle, FocusLease,
+    ParkHandle, Point, ScrollHost, WindowInfo, worker_error,
 };
 use cu_core::input::verify::unverifiable;
-use cu_core::platform::PlatformError;
+use cu_core::platform::{PlatformError, WindowBounds};
+use cu_core::result::OkResult;
 
-use super::{MacScrollHost, ScrollSeams, window_info_from_windows};
-use crate::ffi::RawAxWindow;
+use super::{
+    CoordinateBackend, CoordinateError, CoveringWindow, FocusTracker, FrontPsn, MacScrollHost,
+    OccludedPark, ParkBackend, ScreenshotAnchor, ScrollMovementStatus, ScrollSeams, ScrollVector,
+    WorkerBackend, choose_park_point, coordinate_page_pixels, dominant_scroll_amount,
+    element_scroll_movement_status, native_scroll_movement_status, native_wheel_fallback_dy,
+    page_action_name, park_candidates, park_with, resolve_coordinate_with, run_scroll_worker,
+    scroll_action_repeats, scroll_movement_result, scroll_vector, scrollbar_moved,
+    scrollbar_new_value, text_element_at_point_with, visible_fraction, web_ax_scroll_amount,
+    window_info_from_windows, window_visible_fraction_from_windows,
+};
+use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 
 const TARGET_PID: i32 = 42;
 
@@ -189,20 +199,1199 @@ fn test_scroll_mac_system_host_is_safe_on_the_test_process() {
     host.focus_element(ElementHandle(0));
     let lease = host.acquire_window_focus_without_raise(pid, 9);
     host.sleep(Duration::ZERO);
-    host.release_focus_lease(FocusLease(0));
+    host.release_focus_lease(FocusLease(1));
     host.unpark_window(ParkHandle(0), pid);
     let no_target = host.scroll_worker(pid, "{}");
     let invalid = host.scroll_worker(pid, "not json");
     let indexed = host.scroll_worker(pid, "{\"index\":5}");
 
     // Assert
-    assert_eq!(fraction, None);
+    assert!(matches!(fraction, Some(value) if (0.0..=1.0).contains(&value)));
     assert_eq!(park, None);
     assert_eq!(cached, None);
     assert_eq!(coordinate, None);
     assert_eq!(hit, None);
-    assert_eq!(lease, None);
+    assert_eq!(lease, Some(FocusLease(1)));
     assert_eq!(no_target, Ok(worker_error(ERROR_NEEDS_TARGET)));
-    assert_eq!(invalid, Err(PlatformError::Unavailable));
+    assert_eq!(invalid, Ok(worker_error("bad args")));
     assert_eq!(indexed, Err(PlatformError::Unavailable));
+}
+
+fn raw_cg(
+    number: Option<i64>,
+    owner: Option<i64>,
+    layer: Option<i64>,
+    bounds: Option<[f64; 4]>,
+) -> RawCgWindowInfo {
+    RawCgWindowInfo {
+        window_number: number,
+        owner_pid: owner,
+        layer,
+        bounds: bounds.map(|[x, y, width, height]| WindowBounds {
+            x,
+            y,
+            width,
+            height,
+        }),
+        title: None,
+    }
+}
+
+#[test]
+fn test_scroll_mac_visible_fraction_small_or_uncovered_is_one() {
+    // Act
+    let small = visible_fraction([0.0, 0.0, 1.0, 100.0], &[[0.0, 0.0, 10.0, 10.0]]);
+    let empty = visible_fraction([0.0, 0.0, 100.0, 100.0], &[]);
+    let outside = visible_fraction([0.0, 0.0, 100.0, 100.0], &[[200.0, 200.0, 10.0, 10.0]]);
+
+    // Assert
+    assert_eq!((small, empty, outside), (1.0, 1.0, 1.0));
+}
+
+#[test]
+fn test_scroll_mac_visible_fraction_full_and_partial_cover() {
+    // Act
+    let covered = visible_fraction([0.0, 0.0, 100.0, 100.0], &[[0.0, 0.0, 100.0, 100.0]]);
+    let half = visible_fraction([0.0, 0.0, 100.0, 100.0], &[[0.0, 0.0, 100.0, 50.0]]);
+    let overlapping = visible_fraction(
+        [0.0, 0.0, 100.0, 100.0],
+        &[[0.0, 0.0, 100.0, 60.0], [0.0, 60.0, 100.0, 20.0]],
+    );
+
+    // Assert
+    assert_eq!(covered, 0.0);
+    assert_eq!(half, 0.5);
+    assert_eq!(overlapping, 0.2);
+}
+
+#[test]
+fn test_scroll_mac_visible_fraction_splits_uncovered_rectangles() {
+    // Act
+    let fraction = visible_fraction(
+        [0.0, 0.0, 100.0, 100.0],
+        &[[25.0, 0.0, 50.0, 100.0], [0.0, 25.0, 25.0, 50.0]],
+    );
+
+    // Assert
+    assert_eq!(fraction, 0.375);
+}
+
+#[test]
+fn test_scroll_mac_window_visible_fraction_zero_and_empty() {
+    // Arrange
+    let windows = vec![raw_cg(
+        Some(9),
+        Some(1),
+        Some(0),
+        Some([0.0, 0.0, 100.0, 100.0]),
+    )];
+
+    // Act
+    let zero = window_visible_fraction_from_windows(0, &windows);
+    let empty = window_visible_fraction_from_windows(9, &[]);
+    let missing = window_visible_fraction_from_windows(4, &windows);
+
+    // Assert
+    assert_eq!((zero, empty, missing), (1.0, 0.0, 0.0));
+}
+
+#[test]
+fn test_scroll_mac_window_visible_fraction_missing_bounds_is_one() {
+    // Arrange
+    let windows = vec![raw_cg(Some(9), Some(1), Some(0), None)];
+
+    // Act
+    let fraction = window_visible_fraction_from_windows(9, &windows);
+
+    // Assert
+    assert_eq!(fraction, 1.0);
+}
+
+#[test]
+fn test_scroll_mac_window_visible_fraction_excludes_same_owner_coverer() {
+    // Arrange
+    let windows = vec![
+        raw_cg(Some(10), Some(1), Some(0), Some([0.0, 0.0, 100.0, 100.0])),
+        raw_cg(Some(9), Some(1), Some(0), Some([0.0, 0.0, 100.0, 100.0])),
+    ];
+
+    // Act
+    let same_owner = window_visible_fraction_from_windows(9, &windows);
+    let mut other = windows;
+    other[0].owner_pid = Some(3);
+    let different_owner = window_visible_fraction_from_windows(9, &other);
+
+    // Assert
+    assert_eq!(same_owner, 1.0);
+    assert_eq!(different_owner, 0.0);
+}
+
+#[test]
+fn test_scroll_mac_window_visible_fraction_missing_owner_covers_with_all_ahead() {
+    // Arrange
+    let windows = vec![
+        raw_cg(Some(10), Some(7), Some(0), Some([0.0, 0.0, 100.0, 100.0])),
+        raw_cg(Some(9), None, Some(0), Some([0.0, 0.0, 100.0, 100.0])),
+    ];
+
+    // Act
+    let fraction = window_visible_fraction_from_windows(9, &windows);
+
+    // Assert
+    assert_eq!(fraction, 0.0);
+}
+
+#[test]
+fn test_scroll_mac_window_visible_fraction_skips_missing_layer_and_nonzero_layer() {
+    // Arrange
+    let windows = vec![
+        raw_cg(Some(10), Some(2), None, Some([0.0, 0.0, 100.0, 100.0])),
+        raw_cg(Some(11), Some(3), Some(1), Some([0.0, 0.0, 100.0, 100.0])),
+        raw_cg(Some(9), Some(1), None, Some([0.0, 0.0, 100.0, 100.0])),
+    ];
+
+    // Act
+    let fraction = window_visible_fraction_from_windows(9, &windows);
+
+    // Assert
+    assert_eq!(fraction, 0.0);
+}
+
+#[test]
+fn test_scroll_mac_scroll_vector_page_and_delta_paths() {
+    // Act
+    let page = scroll_vector(Some(2), Some(7), Some(8));
+    let delta = scroll_vector(None, Some(3), Some(-4));
+    let empty = scroll_vector(None, None, None);
+
+    // Assert
+    assert_eq!(
+        page,
+        ScrollVector {
+            dy: 2,
+            dx: 0,
+            pages: Some(2),
+            wheel_dy: 20,
+            wheel_dx: 0,
+        }
+    );
+    assert_eq!(
+        delta,
+        ScrollVector {
+            dy: 3,
+            dx: -4,
+            pages: None,
+            wheel_dy: 3,
+            wheel_dx: -4,
+        }
+    );
+    assert_eq!(
+        empty,
+        ScrollVector {
+            dy: 0,
+            dx: 0,
+            pages: None,
+            wheel_dy: 0,
+            wheel_dx: 0,
+        }
+    );
+}
+
+#[test]
+fn test_scroll_mac_scroll_vector_int_min_and_saturating_wheel() {
+    // Act
+    let page = scroll_vector(Some(i64::from(i32::MIN)), None, None);
+
+    // Assert
+    assert_eq!(page.dy, i32::MIN);
+    assert_eq!(page.pages, Some(i32::MAX));
+    assert_eq!(page.wheel_dy, i32::MIN);
+}
+
+#[test]
+fn test_scroll_mac_scroll_action_repeats_and_fallback_dy() {
+    // Arrange
+    let page = scroll_vector(Some(-3), None, None);
+    let delta = scroll_vector(None, Some(0), Some(1));
+    let zero = scroll_vector(None, None, None);
+
+    // Act
+    let repeats = (
+        scroll_action_repeats(&page),
+        scroll_action_repeats(&delta),
+        scroll_action_repeats(&zero),
+    );
+    let fallback = (
+        native_wheel_fallback_dy(&page),
+        native_wheel_fallback_dy(&delta),
+    );
+
+    // Assert
+    assert_eq!(repeats, (3, 1, 0));
+    assert_eq!(fallback, (-90, 0));
+}
+
+#[test]
+fn test_scroll_mac_web_ax_scroll_amount_is_only_for_delta_scrolls() {
+    // Act
+    let delta = web_ax_scroll_amount(None, 4);
+    let page = web_ax_scroll_amount(Some(2), 4);
+
+    // Assert
+    assert_eq!((delta, page), (Some(4), None));
+}
+
+#[test]
+fn test_scroll_mac_coordinate_page_pixels_rounds_and_rejects_invalid() {
+    // Act
+    let zero_page = coordinate_page_pixels(0, 100.0);
+    let zero_height = coordinate_page_pixels(1, 0.0);
+    let non_finite = coordinate_page_pixels(1, f64::NAN);
+    let rounded = coordinate_page_pixels(1, 10.5);
+    let negative_half = coordinate_page_pixels(-1, 10.5);
+    let huge = coordinate_page_pixels(2, 2.0e9);
+
+    // Assert
+    assert_eq!(zero_page, None);
+    assert_eq!(zero_height, None);
+    assert_eq!(non_finite, None);
+    assert_eq!(rounded, Some(11));
+    assert_eq!(negative_half, Some(-11));
+    assert_eq!(huge, Some(i32::MAX));
+}
+
+#[test]
+fn test_scroll_mac_element_scroll_movement_status_variants() {
+    // Act
+    let moved = element_scroll_movement_status(true, Some("a"), Some("b"));
+    let unverified = element_scroll_movement_status(true, Some("a"), Some("a"));
+    let not_moved = element_scroll_movement_status(false, None, Some("a"));
+    let missing_before = element_scroll_movement_status(true, None, Some("a"));
+
+    // Assert
+    assert_eq!(
+        (moved, unverified, not_moved, missing_before),
+        (
+            ScrollMovementStatus::Moved,
+            ScrollMovementStatus::Unverified,
+            ScrollMovementStatus::NotMoved,
+            ScrollMovementStatus::Unverified,
+        )
+    );
+}
+
+#[test]
+fn test_scroll_mac_native_scroll_movement_status_variants() {
+    // Act
+    let moved = native_scroll_movement_status(Some("a"), Some("b"));
+    let equal = native_scroll_movement_status(Some("a"), Some("a"));
+    let missing = native_scroll_movement_status(None, Some("a"));
+
+    // Assert
+    assert_eq!(
+        (moved, equal, missing),
+        (
+            ScrollMovementStatus::Moved,
+            ScrollMovementStatus::NotMoved,
+            ScrollMovementStatus::Unverified,
+        )
+    );
+}
+
+#[test]
+fn test_scroll_mac_scroll_movement_result_shapes() {
+    // Act
+    let moved = scroll_movement_result(ScrollMovementStatus::Moved, ERROR_NO_MOVEMENT);
+    let not_moved = scroll_movement_result(ScrollMovementStatus::NotMoved, ERROR_NO_MOVEMENT);
+    let unverified = scroll_movement_result(ScrollMovementStatus::Unverified, ERROR_NO_MOVEMENT);
+
+    // Assert
+    assert_eq!(
+        moved,
+        OkResult {
+            error_code: None,
+            recovery: None,
+            ax_error: None,
+            ok: true,
+            error: None,
+            editor_write_diagnosis: None,
+            selected_text: None,
+            occluded: None,
+            verified: None,
+            verification_required: None,
+            effect: None,
+            message: None,
+            used_backend: None,
+            foreground_changed: None,
+            user_intervened: None,
+            window_id: None,
+            window_ready: None,
+            reused_existing: None
+        }
+    );
+    assert_eq!(not_moved, worker_error(ERROR_NO_MOVEMENT));
+    assert!(unverified.ok);
+    assert_eq!(
+        unverified.verification_required.as_deref(),
+        Some("screenshot")
+    );
+    assert_eq!(
+        unverified.message.as_deref(),
+        Some(ERROR_MOVEMENT_UNVERIFIED)
+    );
+}
+
+#[test]
+fn test_scroll_mac_park_candidates_order_and_margin() {
+    // Act
+    let candidates = park_candidates(
+        [100.0, 100.0, 200.0, 150.0],
+        [100.0, 100.0, 100.0, 100.0],
+        [0.0, 0.0, 2000.0, 2000.0],
+    );
+
+    // Assert
+    assert_eq!(
+        candidates,
+        vec![[100.0, 51.0], [100.0, 99.0], [99.0, 100.0], [1.0, 100.0]]
+    );
+}
+
+#[test]
+fn test_scroll_mac_park_candidates_skip_when_display_too_small() {
+    // Act
+    let candidates = park_candidates(
+        [0.0, 0.0, 200.0, 150.0],
+        [0.0, 0.0, 100.0, 100.0],
+        [0.0, 0.0, 1.0, 1.0],
+    );
+
+    // Assert
+    assert_eq!(candidates, Vec::<[f64; 2]>::new());
+}
+
+#[test]
+fn test_scroll_mac_choose_park_point_picks_first_intersecting_display() {
+    // Arrange
+    let candidates = vec![[10.0, 10.0], [500.0, 500.0], [1500.0, 1500.0]];
+    let displays = vec![[300.0, 0.0, 1000.0, 1000.0], [1400.0, 1400.0, 500.0, 500.0]];
+    let ax_frame = [0.0, 0.0, 100.0, 100.0];
+
+    // Act
+    let chosen = choose_park_point(ax_frame, &candidates, &displays);
+    let none = choose_park_point(ax_frame, &[[3000.0, 3000.0]], &[[0.0, 0.0, 1000.0, 1000.0]]);
+    let no_displays = choose_park_point(ax_frame, &candidates, &[]);
+
+    // Assert
+    assert_eq!(chosen, Some([500.0, 500.0]));
+    assert_eq!(none, None);
+    assert_eq!(no_displays, Some([10.0, 10.0]));
+}
+
+fn park_backend<H: Clone + 'static>(
+    log: Arc<Mutex<Vec<String>>>,
+    ax_window: Option<(H, [f64; 4])>,
+    set_position_ok: bool,
+) -> ParkBackend<H> {
+    let log_cef = Arc::clone(&log);
+    ParkBackend {
+        never_fronted: Box::new(|_pid| false),
+        has_cef: Box::new(move |_pid| {
+            let _ = log_cef.lock().map(|mut seen| seen.push("cef".to_owned()));
+            false
+        }),
+        env: Box::new(|_key| None),
+        front_psn: Box::new(|| Some(FrontPsn { pid: 9, flags: 1 })),
+        covering_window: Box::new(|_pid, _host, _fallback| {
+            Some(CoveringWindow {
+                window: WindowInfo {
+                    window_id: 8,
+                    pid: 7,
+                },
+                frame: [0.0, 0.0, 100.0, 100.0],
+            })
+        }),
+        ax_window: Box::new(move |_pid, _host| {
+            ax_window
+                .as_ref()
+                .map(|(element, frame)| (element.clone(), *frame))
+        }),
+        point_display: Box::new(|_point| Some(1)),
+        display_bounds: Box::new(|_display| [0.0, 0.0, 2000.0, 2000.0]),
+        online_displays: Box::new(|| vec![1]),
+        set_position: Box::new(move |_element, _point| set_position_ok),
+        debug_log: Box::new(move |message| {
+            let _ = log
+                .lock()
+                .map(|mut seen| seen.push(format!("dbg:{message}")));
+        }),
+    }
+}
+
+#[test]
+fn test_scroll_mac_park_with_never_fronted_logs_and_returns_none() {
+    // Arrange
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mut backend = park_backend::<u32>(
+        Arc::clone(&log),
+        Some((5, [10.0, 20.0, 100.0, 100.0])),
+        true,
+    );
+    backend.never_fronted = Box::new(|_pid| true);
+
+    // Act
+    let result = park_with(
+        42,
+        9,
+        &WindowInfo {
+            window_id: 9,
+            pid: 42,
+        },
+        &backend,
+    );
+
+    // Assert
+    assert_eq!(result, None);
+    let seen = log.lock().map(|guard| guard.clone()).unwrap_or_default();
+    assert_eq!(
+        seen,
+        vec!["dbg:park=thaw denied: never-fronted policy win=9".to_owned()]
+    );
+}
+
+#[test]
+fn test_scroll_mac_park_with_cef_no_park_logs_and_returns_none() {
+    // Arrange
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mut backend = park_backend::<u32>(
+        Arc::clone(&log),
+        Some((5, [10.0, 20.0, 100.0, 100.0])),
+        true,
+    );
+    backend.has_cef = Box::new(|_pid| true);
+
+    // Act
+    let result = park_with(
+        42,
+        9,
+        &WindowInfo {
+            window_id: 9,
+            pid: 42,
+        },
+        &backend,
+    );
+
+    // Assert
+    assert_eq!(result, None);
+    let seen = log.lock().map(|guard| guard.clone()).unwrap_or_default();
+    assert_eq!(
+        seen,
+        vec!["dbg:park=thaw skipped: CEF no-park doctrine win=9".to_owned()]
+    );
+}
+
+#[test]
+fn test_scroll_mac_park_with_cef_env_zero_proceeds_to_candidates() {
+    // Arrange
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mut backend = park_backend::<u32>(
+        Arc::clone(&log),
+        Some((5, [10.0, 20.0, 100.0, 100.0])),
+        true,
+    );
+    backend.has_cef = Box::new(|_pid| true);
+    backend.env = Box::new(|key| (key == "KIMI_CU_CEF_NO_PARK").then(|| "0".to_owned()));
+
+    // Act
+    let result = park_with(
+        42,
+        9,
+        &WindowInfo {
+            window_id: 9,
+            pid: 42,
+        },
+        &backend,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Some((
+            5,
+            OccludedPark {
+                host_wid: 9,
+                original_position: [10.0, 20.0],
+                front_psn: Some(FrontPsn { pid: 9, flags: 1 }),
+                fallback_window: WindowInfo {
+                    window_id: 9,
+                    pid: 42,
+                },
+                covering_window: WindowInfo {
+                    window_id: 8,
+                    pid: 7,
+                },
+            }
+        ))
+    );
+}
+
+#[test]
+fn test_scroll_mac_park_with_missing_ax_window_returns_none() {
+    // Arrange
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let backend = park_backend::<u32>(log, None, true);
+
+    // Act
+    let result = park_with(
+        42,
+        9,
+        &WindowInfo {
+            window_id: 9,
+            pid: 42,
+        },
+        &backend,
+    );
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_scroll_mac_park_with_failed_position_set_returns_none() {
+    // Arrange
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let backend = park_backend::<u32>(log, Some((5, [10.0, 20.0, 100.0, 100.0])), false);
+
+    // Act
+    let result = park_with(
+        42,
+        9,
+        &WindowInfo {
+            window_id: 9,
+            pid: 42,
+        },
+        &backend,
+    );
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_scroll_mac_focus_tracker_reasserts_only_for_same_active_lease() {
+    // Arrange
+    let mut tracker = FocusTracker::default();
+    let reasserts = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&reasserts);
+
+    // Act
+    let first = tracker.acquire(42, 9, || {});
+    let second = tracker.acquire(43, 9, || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    tracker.release(first);
+    tracker.release(second);
+
+    // Assert
+    assert_eq!(first, FocusLease(1));
+    assert_eq!(second, FocusLease(2));
+    assert_eq!(reasserts.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_scroll_mac_focus_tracker_reasserts_when_tracked_matches_and_token_positive() {
+    // Arrange
+    let mut tracker = FocusTracker::default();
+    let reasserts = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&reasserts);
+    let first = tracker.acquire(42, 9, || {});
+
+    // Act
+    let second = tracker.acquire(42, 9, || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    let third = tracker.acquire(43, 9, || {
+        count.fetch_add(100, Ordering::SeqCst);
+    });
+    tracker.release(first);
+    tracker.release(second);
+    tracker.release(third);
+
+    // Assert
+    assert_eq!(second, FocusLease(2));
+    assert_eq!(third, FocusLease(3));
+    assert_eq!(reasserts.load(Ordering::SeqCst), 1);
+}
+
+fn coordinate_backend(
+    anchor: Option<ScreenshotAnchor>,
+    frames: Vec<Option<[f64; 4]>>,
+) -> (CoordinateBackend, Arc<Mutex<Vec<String>>>) {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let sleeps = Arc::clone(&log);
+    let cleared = Arc::clone(&log);
+    let frames = Arc::new(Mutex::new(frames));
+    let frame_log = Arc::clone(&log);
+    let backend = CoordinateBackend {
+        renderer_error: Box::new(|_pid, _window| None),
+        anchor: Box::new(move |_pid, _window| anchor),
+        live_frame: Box::new(move |_pid, _window| {
+            let _ = frame_log
+                .lock()
+                .map(|mut seen| seen.push("frame".to_owned()));
+            frames
+                .lock()
+                .ok()
+                .and_then(|mut queue| {
+                    if queue.is_empty() {
+                        None
+                    } else {
+                        Some(queue.remove(0))
+                    }
+                })
+                .flatten()
+        }),
+        clear_anchor: Box::new(move |_pid, _window| {
+            let _ = cleared.lock().map(|mut seen| seen.push("clear".to_owned()));
+        }),
+        sleep: Box::new(move |_duration| {
+            let _ = sleeps.lock().map(|mut seen| seen.push("sleep".to_owned()));
+        }),
+        debug_log: Box::new(|_message| {}),
+    };
+    (backend, log)
+}
+
+fn test_anchor() -> ScreenshotAnchor {
+    ScreenshotAnchor {
+        window_id: 9,
+        origin: [100.0, 200.0],
+        size: [500.0, 400.0],
+        image: [1000.0, 800.0],
+    }
+}
+
+#[test]
+fn test_scroll_mac_resolve_coordinate_renderer_error_wins() {
+    // Arrange
+    let (mut backend, _log) = coordinate_backend(
+        Some(test_anchor()),
+        vec![Some([100.0, 200.0, 500.0, 400.0])],
+    );
+    backend.renderer_error =
+        Box::new(|_pid, _window| Some("ambiguous coordinate target".to_owned()));
+
+    // Act
+    let result = resolve_coordinate_with(42, 10.0, 20.0, Some(9), &backend);
+
+    // Assert
+    assert_eq!(result, Err(CoordinateError::Renderer));
+}
+
+#[test]
+fn test_scroll_mac_resolve_coordinate_missing_anchor_errors() {
+    // Arrange
+    let (backend, _log) = coordinate_backend(None, vec![None]);
+
+    // Act
+    let result = resolve_coordinate_with(42, 10.0, 20.0, Some(9), &backend);
+
+    // Assert
+    assert_eq!(result, Err(CoordinateError::MissingAnchor));
+}
+
+#[test]
+fn test_scroll_mac_resolve_coordinate_outside_image_errors() {
+    // Arrange
+    let (backend, _log) = coordinate_backend(Some(test_anchor()), vec![]);
+
+    // Act
+    let negative = resolve_coordinate_with(42, -1.0, 20.0, Some(9), &backend);
+    let edge_x = resolve_coordinate_with(42, 1000.0, 20.0, Some(9), &backend);
+    let edge_y = resolve_coordinate_with(42, 10.0, 800.0, Some(9), &backend);
+
+    // Assert
+    assert_eq!(
+        (negative, edge_x, edge_y),
+        (
+            Err(CoordinateError::Outside),
+            Err(CoordinateError::Outside),
+            Err(CoordinateError::Outside),
+        )
+    );
+}
+
+#[test]
+fn test_scroll_mac_resolve_coordinate_maps_pixel_into_screen_point() {
+    // Arrange
+    let (backend, _log) = coordinate_backend(
+        Some(test_anchor()),
+        vec![Some([100.0, 200.0, 500.0, 400.0])],
+    );
+
+    // Act
+    let result = resolve_coordinate_with(42, 250.0, 600.0, Some(9), &backend);
+
+    // Assert
+    assert_eq!(result, Ok(Point { x: 225.0, y: 500.0 }));
+}
+
+#[test]
+fn test_scroll_mac_resolve_coordinate_missing_live_window_errors() {
+    // Arrange
+    let (backend, _log) = coordinate_backend(Some(test_anchor()), vec![None]);
+
+    // Act
+    let result = resolve_coordinate_with(42, 10.0, 20.0, Some(9), &backend);
+
+    // Assert
+    assert_eq!(result, Err(CoordinateError::WindowGone));
+}
+
+#[test]
+fn test_scroll_mac_resolve_coordinate_retries_until_frame_matches() {
+    // Arrange
+    let anchor_frame = [100.0, 200.0, 500.0, 400.0];
+    let (backend, log) = coordinate_backend(
+        Some(test_anchor()),
+        vec![
+            Some([0.0, 0.0, 1.0, 1.0]),
+            Some([0.0, 0.0, 1.0, 1.0]),
+            Some(anchor_frame),
+        ],
+    );
+
+    // Act
+    let result = resolve_coordinate_with(42, 500.0, 400.0, Some(9), &backend);
+
+    // Assert
+    assert_eq!(result, Ok(Point { x: 350.0, y: 400.0 }));
+    let seen = log.lock().map(|guard| guard.clone()).unwrap_or_default();
+    assert_eq!(
+        seen,
+        vec![
+            "frame".to_owned(),
+            "sleep".to_owned(),
+            "frame".to_owned(),
+            "sleep".to_owned(),
+            "frame".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn test_scroll_mac_resolve_coordinate_exhausted_retries_clears_anchor_and_reports_moved() {
+    // Arrange
+    let (backend, log) = coordinate_backend(
+        Some(test_anchor()),
+        vec![
+            Some([0.0, 0.0, 1.0, 1.0]),
+            Some([0.0, 0.0, 1.0, 1.0]),
+            Some([0.0, 0.0, 1.0, 1.0]),
+            Some([0.0, 0.0, 1.0, 1.0]),
+            Some([0.0, 0.0, 1.0, 1.0]),
+            Some([0.0, 0.0, 1.0, 1.0]),
+            Some([0.0, 0.0, 1.0, 1.0]),
+            Some([0.0, 0.0, 1.0, 1.0]),
+        ],
+    );
+
+    // Act
+    let result = resolve_coordinate_with(42, 10.0, 20.0, Some(9), &backend);
+
+    // Assert
+    assert_eq!(result, Err(CoordinateError::WindowMoved));
+    let seen = log.lock().map(|guard| guard.clone()).unwrap_or_default();
+    assert!(seen.contains(&"clear".to_owned()));
+}
+
+#[test]
+fn test_scroll_mac_resolve_coordinate_window_disappears_during_retry() {
+    // Arrange
+    let (backend, _log) =
+        coordinate_backend(Some(test_anchor()), vec![Some([0.0, 0.0, 1.0, 1.0]), None]);
+
+    // Act
+    let result = resolve_coordinate_with(42, 10.0, 20.0, Some(9), &backend);
+
+    // Assert
+    assert_eq!(result, Err(CoordinateError::WindowGone));
+}
+
+#[test]
+fn test_scroll_mac_text_element_at_point_finds_direct_text_role() {
+    // Act
+    let found = text_element_at_point_with(
+        Some(1_u32),
+        |_element| Some("AXTextField".to_owned()),
+        |_element| None,
+    );
+
+    // Assert
+    assert_eq!(found, Some(1));
+}
+
+#[test]
+fn test_scroll_mac_text_element_at_point_walks_parents_to_text_role() {
+    // Act
+    let found = text_element_at_point_with(
+        Some(1_u32),
+        |element| match element {
+            1 => Some("AXGroup".to_owned()),
+            2 => Some("AXButton".to_owned()),
+            3 => Some("AXTextArea".to_owned()),
+            _ => None,
+        },
+        |element| (*element < 3).then_some(*element + 1),
+    );
+
+    // Assert
+    assert_eq!(found, Some(3));
+}
+
+#[test]
+fn test_scroll_mac_text_element_at_point_stops_at_sixteen_levels() {
+    // Act
+    let found = text_element_at_point_with(
+        Some(0_u32),
+        |element| (*element == 17).then(|| "AXTextArea".to_owned()),
+        |element| Some(*element + 1),
+    );
+    let at_sixteen = text_element_at_point_with(
+        Some(0_u32),
+        |element| (*element == 15).then(|| "AXTextArea".to_owned()),
+        |element| Some(*element + 1),
+    );
+
+    // Assert
+    assert_eq!(found, None);
+    assert_eq!(at_sixteen, Some(15));
+}
+
+#[test]
+fn test_scroll_mac_scrollbar_new_value_caps_and_signs_step() {
+    // Act
+    let down = scrollbar_new_value(0.5, -1);
+    let up = scrollbar_new_value(0.5, 1);
+    let capped = scrollbar_new_value(0.9, -100);
+    let unchanged = scrollbar_new_value(0.5, 0);
+
+    // Assert
+    assert_eq!(down, Some(0.5 + 0.05));
+    assert_eq!(up, Some(0.5 - 0.05));
+    assert_eq!(capped, Some(1.0));
+    assert_eq!(unchanged, None);
+}
+
+#[test]
+fn test_scroll_mac_scrollbar_moved_detects_readback_difference() {
+    // Act
+    let moved = scrollbar_moved(Some(0.2), 0.3);
+    let missing = scrollbar_moved(None, 0.3);
+    let stuck = scrollbar_moved(Some(0.3), 0.3);
+
+    // Assert
+    assert_eq!((moved, missing, stuck), (true, true, false));
+}
+
+#[test]
+fn test_scroll_mac_dominant_scroll_amount_picks_axis() {
+    // Act
+    let vertical = dominant_scroll_amount(10, 3);
+    let horizontal = dominant_scroll_amount(2, -8);
+    let zero = dominant_scroll_amount(0, 0);
+
+    // Assert
+    assert_eq!(vertical, Some((10, true)));
+    assert_eq!(horizontal, Some((-8, false)));
+    assert_eq!(zero, None);
+}
+
+#[test]
+fn test_scroll_mac_page_action_name_maps_axis_and_sign() {
+    // Act
+    let names = (
+        page_action_name(true, 1),
+        page_action_name(true, -1),
+        page_action_name(false, 1),
+        page_action_name(false, -1),
+    );
+
+    // Assert
+    assert_eq!(
+        names,
+        (
+            "AXScrollUpByPage",
+            "AXScrollDownByPage",
+            "AXScrollRightByPage",
+            "AXScrollLeftByPage",
+        )
+    );
+}
+
+fn worker_backend(
+    element: Option<ElementHandle>,
+    ax_scroll: bool,
+    signatures: Vec<Option<String>>,
+) -> WorkerBackend {
+    let signatures = Arc::new(Mutex::new(signatures));
+    let native_signatures = Arc::new(Mutex::new(vec![
+        Some("before".to_owned()),
+        Some("after".to_owned()),
+    ]));
+    WorkerBackend {
+        cached_element: Box::new(move |_pid, _index| element),
+        resolve_element: Box::new(move |_pid, _index| element),
+        resolve_window: Box::new(|_pid| {
+            Some(WindowInfo {
+                window_id: 9,
+                pid: TARGET_PID,
+            })
+        }),
+        resolve_coordinate: Box::new(|_pid, _x, _y, _window| Some(Point { x: 1.0, y: 2.0 })),
+        window_frame: Box::new(|_pid, _window| Some([0.0, 0.0, 100.0, 200.0])),
+        ax_scroll: Box::new(move |_pid, _element, _dy, _dx| ax_scroll),
+        element_signature: Box::new(move |_pid, _element| {
+            signatures
+                .lock()
+                .ok()
+                .and_then(|mut queue| {
+                    if queue.is_empty() {
+                        None
+                    } else {
+                        Some(queue.remove(0))
+                    }
+                })
+                .flatten()
+        }),
+        bg_scroll: Box::new(|_window, _point, _dy, _dx, _pixel| Ok(())),
+        native_signature: Box::new(move |_pid, _x, _y| {
+            native_signatures
+                .lock()
+                .ok()
+                .and_then(|mut queue| {
+                    if queue.is_empty() {
+                        None
+                    } else {
+                        Some(queue.remove(0))
+                    }
+                })
+                .flatten()
+        }),
+        sleep: Box::new(|_duration| {}),
+    }
+}
+
+#[test]
+fn test_scroll_mac_worker_invalid_body_returns_bad_args() {
+    // Arrange
+    let backend = worker_backend(None, false, vec![]);
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "not json", &backend);
+
+    // Assert
+    assert_eq!(result, Ok(worker_error("bad args")));
+}
+
+#[test]
+fn test_scroll_mac_worker_missing_target_returns_needs_target() {
+    // Arrange
+    let backend = worker_backend(None, false, vec![]);
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{}", &backend);
+
+    // Assert
+    assert_eq!(result, Ok(worker_error(ERROR_NEEDS_TARGET)));
+}
+
+#[test]
+fn test_scroll_mac_worker_missing_index_snapshot_refuses_typed() {
+    // Arrange
+    let backend = worker_backend(None, false, vec![]);
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"index\":5,\"dy\":2}", &backend);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+}
+
+#[test]
+fn test_scroll_mac_worker_index_ax_scroll_moved_returns_ok() {
+    // Arrange
+    let backend = worker_backend(
+        Some(ElementHandle(5)),
+        true,
+        vec![Some("before".to_owned()), Some("after".to_owned())],
+    );
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"index\":5,\"dy\":2}", &backend);
+
+    // Assert
+    assert_eq!(result.map(|value| value.ok), Ok(true));
+}
+
+#[test]
+fn test_scroll_mac_worker_index_ax_scroll_unverified_reports_screenshot() {
+    // Arrange
+    let backend = worker_backend(
+        Some(ElementHandle(5)),
+        true,
+        vec![Some("same".to_owned()), Some("same".to_owned())],
+    );
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"index\":5,\"page\":1}", &backend);
+
+    // Assert
+    assert_eq!(
+        result.map(|value| (value.ok, value.verification_required, value.message)),
+        Ok((
+            true,
+            Some("screenshot".to_owned()),
+            Some(ERROR_MOVEMENT_UNVERIFIED.to_owned()),
+        ))
+    );
+}
+
+#[test]
+fn test_scroll_mac_worker_index_not_moved_and_no_coordinate_returns_no_movement() {
+    // Arrange
+    let backend = worker_backend(
+        Some(ElementHandle(5)),
+        false,
+        vec![Some("same".to_owned()), Some("same".to_owned())],
+    );
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"index\":5,\"dy\":2}", &backend);
+
+    // Assert
+    assert_eq!(result, Ok(worker_error(ERROR_NO_MOVEMENT)));
+}
+
+#[test]
+fn test_scroll_mac_worker_index_not_moved_falls_back_to_wheel() {
+    // Arrange
+    let backend = worker_backend(
+        Some(ElementHandle(5)),
+        false,
+        vec![Some("same".to_owned()), Some("same".to_owned())],
+    );
+
+    // Act
+    let result = run_scroll_worker(
+        TARGET_PID,
+        "{\"index\":5,\"dy\":2,\"x\":1.0,\"y\":2.0}",
+        &backend,
+    );
+
+    // Assert
+    assert_eq!(result.map(|value| value.ok), Ok(true));
+}
+
+#[test]
+fn test_scroll_mac_worker_coordinate_missing_coordinate_returns_error() {
+    // Arrange
+    let mut backend = worker_backend(None, false, vec![]);
+    backend.resolve_coordinate = Box::new(|_pid, _x, _y, _window| None);
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"x\":1.0,\"y\":2.0,\"dy\":2}", &backend);
+
+    // Assert
+    assert_eq!(
+        result,
+        Ok(worker_error("could not resolve screenshot coordinate"))
+    );
+}
+
+#[test]
+fn test_scroll_mac_worker_coordinate_missing_window_returns_no_window_error() {
+    // Arrange
+    let mut backend = worker_backend(None, false, vec![]);
+    backend.resolve_window = Box::new(|_pid| None);
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"x\":1.0,\"y\":2.0,\"dy\":2}", &backend);
+
+    // Assert
+    assert_eq!(result, Ok(worker_error("no window for pid")));
+}
+
+#[test]
+fn test_scroll_mac_worker_coordinate_page_posts_pixel_scroll() {
+    // Arrange
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let scroll_log = Arc::clone(&log);
+    let mut backend = worker_backend(None, false, vec![]);
+    backend.bg_scroll = Box::new(move |_window, _point, dy, dx, pixel| {
+        let _ = scroll_log
+            .lock()
+            .map(|mut seen| seen.push(format!("{dy}:{dx}:{pixel}")));
+        Ok(())
+    });
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"x\":1.0,\"y\":2.0,\"page\":2}", &backend);
+
+    // Assert
+    assert_eq!(result.map(|value| value.ok), Ok(true));
+    let seen = log.lock().map(|guard| guard.clone()).unwrap_or_default();
+    assert_eq!(seen, vec!["400:0:true".to_owned()]);
+}
+
+#[test]
+fn test_scroll_mac_worker_coordinate_page_zero_height_refuses_typed() {
+    // Arrange
+    let mut backend = worker_backend(None, false, vec![]);
+    backend.window_frame = Box::new(|_pid, _window| Some([0.0, 0.0, 100.0, 0.0]));
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"x\":1.0,\"y\":2.0,\"page\":2}", &backend);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+}
+
+#[test]
+fn test_scroll_mac_worker_coordinate_delta_posts_line_scroll() {
+    // Arrange
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let scroll_log = Arc::clone(&log);
+    let mut backend = worker_backend(None, false, vec![]);
+    backend.bg_scroll = Box::new(move |_window, _point, dy, dx, pixel| {
+        let _ = scroll_log
+            .lock()
+            .map(|mut seen| seen.push(format!("{dy}:{dx}:{pixel}")));
+        Ok(())
+    });
+
+    // Act
+    let result = run_scroll_worker(
+        TARGET_PID,
+        "{\"x\":1.0,\"y\":2.0,\"dy\":3,\"dx\":-4}",
+        &backend,
+    );
+
+    // Assert
+    assert_eq!(result.map(|value| value.ok), Ok(true));
+    let seen = log.lock().map(|guard| guard.clone()).unwrap_or_default();
+    assert_eq!(seen, vec!["3:-4:false".to_owned()]);
+}
+
+#[test]
+fn test_scroll_mac_worker_propagates_bg_scroll_error() {
+    // Arrange
+    let mut backend = worker_backend(None, false, vec![]);
+    backend.bg_scroll = Box::new(|_window, _point, _dy, _dx, _pixel| Err(PlatformError::TimedOut));
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"x\":1.0,\"y\":2.0,\"dy\":3}", &backend);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::TimedOut));
 }
