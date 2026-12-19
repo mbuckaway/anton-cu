@@ -2,16 +2,22 @@
 
 //! Unit tests for the server lines, the token bootstrap and the error text.
 
+use std::collections::VecDeque;
 use std::io;
 use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
-use std::sync::Mutex;
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
+use cu_core::clock::{Clock, MockClock};
 use cu_core::paths::{DATA_DIR_ENV, InstallPaths, PathsError};
-use cu_core::platform::{AppEntry, MockProcessAndWindows};
+use cu_core::platform::{
+    AppEntry, AppId, AppLabel, MockProcessAndWindows, PlatformError, PlatformWindow,
+    ProcessAndWindows, SupplementalWindow,
+};
 use cu_core::test_platform::TestPlatform;
 use cu_core::tools::system_state::SubscriptionOwner;
 use cu_core::uds::conn::{Connection, SendError};
@@ -22,7 +28,7 @@ use serde_json::{Value, json};
 
 use cu_service::admin::PreviewStore;
 
-use crate::handlers::{EngineState, SharedSystemStateRegistry};
+use crate::handlers::{EngineState, HandlerPlatform, SharedSystemStateRegistry};
 
 use super::{
     ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind,
@@ -1292,5 +1298,150 @@ fn test_server_run_connections_uses_the_codesign_gate() -> Result<(), Box<dyn st
 
     // Assert
     assert!(out.bytes.starts_with(START_LINE.as_bytes()));
+    Ok(())
+}
+
+mod lifecycle_platform {
+    use super::*;
+
+    mockall::mock! {
+        pub Platform {}
+        impl ProcessAndWindows for Platform {
+            fn running_apps(&self) -> Result<Vec<AppId>, PlatformError>;
+            fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+            fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError>;
+            fn supplemental_windows(
+                &self,
+                pid: i32,
+                timeout_seconds: f32,
+            ) -> Result<Vec<SupplementalWindow>, PlatformError>;
+            fn app_label(&self, pid: i32) -> Option<AppLabel>;
+            fn launch_app(
+                &self,
+                app: &str,
+                timeout: Duration,
+            ) -> Result<Option<i32>, PlatformError>;
+            fn frontmost_pid(&self) -> Option<i32>;
+            fn activate_application(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
+        }
+        impl HandlerPlatform for Platform {
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
+        }
+    }
+}
+
+use lifecycle_platform::MockPlatform as MockLifecyclePlatform;
+
+static SERVER_LIFECYCLE_CLOCK: OnceLock<MockClock> = OnceLock::new();
+
+fn server_lifecycle_clock() -> &'static MockClock {
+    SERVER_LIFECYCLE_CLOCK.get_or_init(|| {
+        let mut clock = MockClock::new();
+        let ticks: Arc<Mutex<VecDeque<Duration>>> = Arc::new(Mutex::new(VecDeque::from([
+            Duration::ZERO,
+            Duration::from_millis(500),
+            Duration::from_millis(500),
+        ])));
+        clock.expect_now().times(3).returning(move || {
+            let mut guard = match ticks.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            guard.pop_front().unwrap_or(Duration::from_millis(500))
+        });
+        clock
+    })
+}
+
+#[test]
+fn test_server_serve_with_state_writes_the_expiry_interruption_line()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let info = ServerInfo::default();
+    let _clock = server_lifecycle_clock();
+    let mut platform = MockLifecyclePlatform::new();
+    platform.expect_clock().times(2).returning(|| {
+        SERVER_LIFECYCLE_CLOCK
+            .get()
+            .map(|clock| clock as &dyn Clock)
+    });
+    platform
+        .expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![AppEntry::new("Ada", "com.example.ada", 42)]));
+    let (mut client, server) = UnixStream::pair()?;
+    let state = EngineState::default();
+
+    // Act
+    let (reply, out) = std::thread::scope(
+        |scope| -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
+            let token_ref = &token;
+            let info_ref = &info;
+            let platform_ref = &platform;
+            let handle = scope.spawn(move || {
+                let mut out = Vec::new();
+                let result =
+                    serve_with_state(server, token_ref, platform_ref, info_ref, &mut out, state);
+                (result, out)
+            });
+            send_json(
+                &mut client,
+                &json!({
+                    "type": "hello",
+                    "id": 1,
+                    "protocol": crate::dispatch::PROTOCOL,
+                    "versions": [1],
+                    "token": TOKEN_TEXT,
+                }),
+            )?;
+            let hello = read_json(&mut client)?;
+            let session_id = hello["session_id"]
+                .as_str()
+                .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+                .to_owned();
+            send_json(
+                &mut client,
+                &json!({
+                    "type": "invoke",
+                    "id": 2,
+                    "request_id": "req-expire",
+                    "session_id": session_id,
+                    "method": "list_apps",
+                    "arguments": {},
+                    "deadline_ms": 100,
+                }),
+            )?;
+            let reply = read_json(&mut client)?;
+            client.shutdown(Shutdown::Both)?;
+            let (result, out) = handle
+                .join()
+                .map_err(|_| io::Error::other("the connection thread panicked"))?;
+            result?;
+            Ok((reply, out))
+        },
+    )?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(2));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["request_id"], json!("req-expire"));
+    assert_eq!(reply["error_code"], json!("deadline_exceeded"));
+    assert_eq!(
+        reply["error"],
+        json!("runtime request deadline exceeded; if input started, re-observe before retrying")
+    );
+    assert_eq!(reply["error"].as_str().map(str::len), Some(79));
+    let text = String::from_utf8(out)?;
+    assert_eq!(text.matches('\n').count(), 1);
+    let line: Value = serde_json::from_str(&text)?;
+    assert_eq!(line["request_id"], json!("req-expire"));
+    assert_eq!(line["method"], json!("list_apps"));
+    assert_eq!(line["error_code"], json!("deadline_exceeded"));
     Ok(())
 }

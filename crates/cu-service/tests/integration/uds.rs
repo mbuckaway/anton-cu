@@ -1,0 +1,490 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! RT49 request-lifecycle selectors over the real socket and fake clock.
+//!
+//! `uds14_cancel`: a cancel requires a matching `request_id` and `session_id`;
+//! a miss is `request_not_found` / `request is not in flight`, and a hit marks
+//! the request cancelled with the first-wins stop stamp and replies
+//! `error_code:"cancelled"`.
+//! `uds17_deadline_expiry_once`: expiry closes the first-wins completion latch
+//! before I/O, cancels the input request, emits one `deadline_exceeded` line
+//! and replies six keys with the 79-byte text; reply and deadline cannot both
+//! fire.
+
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use cu_core::clock::MockClock;
+use cu_core::uds::cancel::{CancelOutcome, ERROR_CANCELLED, ERROR_NOT_IN_FLIGHT, cancel};
+use cu_core::uds::conn::Connection;
+use cu_core::uds::deadline::{
+    Deadline, DeadlineOutcome, ERROR_CODE_DEADLINE_EXCEEDED, ERROR_DEADLINE_EXCEEDED,
+    ERROR_DEADLINE_EXCEEDED_LEN, complete,
+};
+use cu_core::uds::dispatch::ProtocolError;
+use cu_core::uds::frame::FrameCodec;
+use cu_core::uds::invoke::{InvokeRequest, Session, admit};
+use cu_core::uds::json::RpcId;
+use serde_json::{Map, Number, Value, json};
+
+const PROTOCOL: &str = "ANTON-CU-UDS-1";
+const START_LINE: &str = "anton-cu runtime: listening on UDS\n";
+
+/// A real service process on a temporary state root.
+struct Service {
+    child: Child,
+    root: tempfile::TempDir,
+}
+
+impl Service {
+    fn start() -> Result<Self, Box<dyn std::error::Error>> {
+        let root = tempfile::TempDir::new()?;
+        let mut child = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+            .arg("service")
+            .env("ANTON_CU_DATA_DIR", root.path())
+            .env("ANTON_CU_ALLOW_UNSIGNED_PEERS", "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| io::Error::other("the child has no stderr"))?;
+        let mut reader = BufReader::new(stderr);
+        let mut line = String::new();
+        let _ = reader.read_line(&mut line)?;
+        if line == START_LINE {
+            Ok(Self { child, root })
+        } else {
+            Err(io::Error::other(format!("unexpected start line: {line:?}")).into())
+        }
+    }
+
+    fn socket(&self) -> std::path::PathBuf {
+        self.root.path().join("runtime.sock")
+    }
+
+    fn token(&self) -> Result<String, Box<dyn std::error::Error>> {
+        Ok(std::fs::read_to_string(
+            self.root.path().join("runtime.token"),
+        )?)
+    }
+
+    fn connect(&self) -> Result<UnixStream, Box<dyn std::error::Error>> {
+        Ok(UnixStream::connect(self.socket())?)
+    }
+}
+
+impl Drop for Service {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn send_value(stream: &mut UnixStream, value: &Value) -> Result<(), Box<dyn std::error::Error>> {
+    let body = serde_json::to_vec(value)?;
+    let frame = FrameCodec::encode(&body)?;
+    stream.write_all(&frame)?;
+    stream.flush()?;
+    Ok(())
+}
+
+fn read_value(stream: &mut UnixStream) -> Result<Value, Box<dyn std::error::Error>> {
+    let body = FrameCodec::read_frame(stream)?;
+    Ok(serde_json::from_slice(&body)?)
+}
+
+fn send_message(
+    stream: &mut UnixStream,
+    value: &Value,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    send_value(stream, value)?;
+    read_value(stream)
+}
+
+fn hello_request(token: &str) -> Value {
+    json!({
+        "type": "hello",
+        "id": "hello-lifecycle",
+        "protocol": PROTOCOL,
+        "versions": [1],
+        "token": token,
+    })
+}
+
+fn object_of(value: Value) -> Map<String, Value> {
+    value.as_object().cloned().unwrap_or_default()
+}
+
+fn keys_of(value: &Value) -> Vec<String> {
+    let mut names: Vec<String> = value
+        .as_object()
+        .map(|object| object.keys().cloned().collect())
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+fn mock_clock_at(millis: u64) -> MockClock {
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(millis));
+    clock
+}
+
+fn response_keys() -> Vec<String> {
+    vec![
+        "error".to_owned(),
+        "error_code".to_owned(),
+        "id".to_owned(),
+        "ok".to_owned(),
+        "request_id".to_owned(),
+        "session_id".to_owned(),
+    ]
+}
+
+fn interruption_keys() -> Vec<String> {
+    vec![
+        "ax_ms".to_owned(),
+        "capture_ms".to_owned(),
+        "error_code".to_owned(),
+        "method".to_owned(),
+        "permission_ms".to_owned(),
+        "queue_ms".to_owned(),
+        "request_id".to_owned(),
+        "stage".to_owned(),
+    ]
+}
+
+fn cancelled_parts(
+    outcome: CancelOutcome,
+) -> Result<(Vec<u8>, String), Box<dyn std::error::Error>> {
+    match outcome {
+        CancelOutcome::Cancelled {
+            reply,
+            interruption,
+        } => Ok((reply, interruption)),
+        CancelOutcome::NotFound(error) => {
+            Err(io::Error::other(format!("expected cancelled, got {error:?}")).into())
+        }
+    }
+}
+
+fn expired_parts(
+    outcome: DeadlineOutcome,
+) -> Result<(Vec<u8>, String), Box<dyn std::error::Error>> {
+    match outcome {
+        DeadlineOutcome::Expired {
+            reply,
+            interruption,
+        } => Ok((reply, interruption)),
+        other => Err(io::Error::other(format!("expected expired, got {other:?}")).into()),
+    }
+}
+
+fn assert_refusal(reply: &Value, id: Value) {
+    assert_eq!(reply["id"], id);
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("request_not_found"));
+    assert_eq!(reply["error"], json!("request is not in flight"));
+    assert_eq!(reply["error"], json!(ERROR_NOT_IN_FLIGHT));
+    assert_eq!(ERROR_NOT_IN_FLIGHT.len(), 24);
+    assert_eq!(keys_of(reply), vec!["error", "error_code", "id", "ok"]);
+}
+
+#[test]
+fn uds14_cancel() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a real service connection for the miss path.
+    let service = Service::start()?;
+    let token = service.token()?;
+    let mut stream = service.connect()?;
+    let hello = send_message(&mut stream, &hello_request(&token))?;
+    let session_id = hello["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("hello has no session_id"))?
+        .to_owned();
+
+    // Act: unknown, wrong-session and absent-field cancels on the real socket.
+    let unknown = send_message(
+        &mut stream,
+        &json!({
+            "type": "cancel",
+            "id": "cancel-unknown",
+            "request_id": "req-missing",
+            "session_id": session_id,
+        }),
+    )?;
+    let wrong_session = send_message(
+        &mut stream,
+        &json!({
+            "type": "cancel",
+            "id": 8,
+            "request_id": "req-missing",
+            "session_id": "other-session",
+        }),
+    )?;
+    let absent_fields = send_message(&mut stream, &json!({"type": "cancel", "id": 9}))?;
+    let follow_up = send_message(
+        &mut stream,
+        &json!({
+            "type": "invoke",
+            "id": 10,
+            "request_id": "req-after-cancel",
+            "session_id": session_id,
+            "method": "subscribe_system_state",
+            "arguments": {},
+            "deadline_ms": 5000,
+        }),
+    )?;
+
+    // Arrange: an admitted in-flight request over the core contract.
+    let mut core = Session::new();
+    core.authenticate("session-cancel".to_owned());
+    let invoke = object_of(json!({
+        "type": "invoke",
+        "id": 1,
+        "request_id": "req-hit",
+        "session_id": "session-cancel",
+        "method": "list_apps",
+        "arguments": {},
+        "deadline_ms": 1000,
+    }));
+    let request = admit(&mut core, &invoke)?;
+    let clock = mock_clock_at(1234);
+    let cancel_object = object_of(json!({
+        "type": "cancel",
+        "id": 7,
+        "request_id": request.request_id,
+        "session_id": "session-cancel",
+    }));
+
+    // Act: cancel the in-flight request and put the reply on a real socket.
+    let outcome = cancel(
+        &mut core,
+        &RpcId::Number(Number::from(7)),
+        &cancel_object,
+        &clock,
+    );
+    let (reply_bytes, interruption) = cancelled_parts(outcome)?;
+    let (server_socket, mut client_socket) = UnixStream::pair()?;
+    let mut connection = Connection::new(server_socket);
+    connection.send(&reply_bytes)?;
+    let received = FrameCodec::read_frame(&mut client_socket)?;
+    let reply: Value = serde_json::from_slice(&received)?;
+    let line: Value = serde_json::from_str(&interruption)?;
+
+    // Act: a second cancel misses once the latch closed.
+    let mut second_clock = MockClock::new();
+    second_clock.expect_now().times(0);
+    let second = cancel(&mut core, &RpcId::Null, &cancel_object, &second_clock);
+
+    // Assert: real-socket miss replies are typed and keep the connection open.
+    assert_refusal(&unknown, json!("cancel-unknown"));
+    assert_refusal(&wrong_session, json!(8));
+    assert_refusal(&absent_fields, json!(9));
+    assert_eq!(follow_up["ok"], json!(true));
+
+    // Assert: the hit reply is the six-key cancelled envelope.
+    assert_eq!(keys_of(&reply), response_keys());
+    assert_eq!(reply["id"], json!(7));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["request_id"], json!("req-hit"));
+    assert_eq!(reply["session_id"], json!("session-cancel"));
+    assert_eq!(reply["error_code"], json!("cancelled"));
+    assert_eq!(reply["error"], json!(ERROR_CANCELLED));
+    assert_eq!(ERROR_CANCELLED, "runtime request cancelled");
+    assert_eq!(ERROR_CANCELLED.len(), 25);
+
+    // Assert: one interruption line with the frozen key set and reason.
+    assert_eq!(keys_of(&line), interruption_keys());
+    assert_eq!(line["request_id"], json!("req-hit"));
+    assert_eq!(line["method"], json!("list_apps"));
+    assert_eq!(line["error_code"], json!("cancelled"));
+    assert_eq!(line["stage"], json!("queue"));
+    assert_eq!(line["queue_ms"], json!(0));
+    assert_eq!(line["permission_ms"], json!(0));
+    assert_eq!(line["ax_ms"], json!(0));
+    assert_eq!(line["capture_ms"], json!(0));
+    assert_eq!(interruption.matches('\n').count(), 1);
+
+    // Assert: the first-wins stop stamp, completion latch and input cancel.
+    assert_eq!(core.pending().len(), 1);
+    assert!(core.pending().contains("req-hit"));
+    assert!(!core.pending().is_in_flight("req-hit"));
+    assert_eq!(
+        core.pending().cancelled_reason("req-hit"),
+        Some("cancelled")
+    );
+    assert_eq!(
+        core.pending()
+            .entry("req-hit")
+            .and_then(|entry| entry.stopped_ns()),
+        Some(Duration::from_millis(1234).as_nanos())
+    );
+    assert!(core.pending().had_interruption());
+    assert!(
+        core.pending()
+            .input_session()
+            .is_request_cancelled("req-hit")
+    );
+    assert_eq!(
+        second,
+        CancelOutcome::NotFound(ProtocolError::request_not_found(ERROR_NOT_IN_FLIGHT))
+    );
+    Ok(())
+}
+
+fn expiring_request(core: &mut Session, request_id: &str) -> Result<InvokeRequest, ProtocolError> {
+    core.authenticate("session-deadline".to_owned());
+    let invoke = object_of(json!({
+        "type": "invoke",
+        "id": 1,
+        "request_id": request_id,
+        "session_id": "session-deadline",
+        "method": "list_apps",
+        "arguments": {},
+        "deadline_ms": 100,
+    }));
+    admit(core, &invoke)
+}
+
+#[test]
+fn uds17_deadline_expiry_once() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: an admitted request with a 100 ms deadline.
+    let mut core = Session::new();
+    let request = expiring_request(&mut core, "req-expire")?;
+    let deadline = Deadline::start(Duration::ZERO, request.deadline_ms);
+    let expiry_clock = mock_clock_at(150);
+
+    // Act: expiry wins the latch and its reply goes out over a real socket.
+    let outcome = complete(
+        core.pending_mut(),
+        &RpcId::Number(Number::from(42)),
+        &request,
+        "session-deadline",
+        &deadline,
+        &expiry_clock,
+    );
+    let (reply_bytes, interruption) = expired_parts(outcome)?;
+    let (server_socket, mut client_socket) = UnixStream::pair()?;
+    let mut connection = Connection::new(server_socket);
+    connection.send(&reply_bytes)?;
+    let received = FrameCodec::read_frame(&mut client_socket)?;
+    let reply: Value = serde_json::from_slice(&received)?;
+    let line: Value = serde_json::from_str(&interruption)?;
+
+    // Act: the timer and a late handler result both lose to the latch.
+    let second_clock = mock_clock_at(5000);
+    let second = complete(
+        core.pending_mut(),
+        &RpcId::Number(Number::from(42)),
+        &request,
+        "session-deadline",
+        &deadline,
+        &second_clock,
+    );
+    let late_handler_claimed = core.pending_mut().try_complete("req-expire");
+
+    // Assert: six keys, ok false, the 79-byte text and the preserved id.
+    assert_eq!(keys_of(&reply), response_keys());
+    assert_eq!(reply["id"], json!(42));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["request_id"], json!("req-expire"));
+    assert_eq!(reply["session_id"], json!("session-deadline"));
+    assert_eq!(reply["error_code"], json!(ERROR_CODE_DEADLINE_EXCEEDED));
+    assert_eq!(reply["error"], json!(ERROR_DEADLINE_EXCEEDED));
+    assert_eq!(
+        ERROR_DEADLINE_EXCEEDED,
+        "runtime request deadline exceeded; if input started, re-observe before retrying"
+    );
+    assert_eq!(ERROR_DEADLINE_EXCEEDED.len(), ERROR_DEADLINE_EXCEEDED_LEN);
+    assert_eq!(ERROR_DEADLINE_EXCEEDED_LEN, 79);
+    assert_eq!(reply["error"].as_str().map(str::len), Some(79));
+
+    // Assert: one deadline_exceeded interruption line with the frozen key set.
+    assert_eq!(keys_of(&line), interruption_keys());
+    assert_eq!(line["request_id"], json!("req-expire"));
+    assert_eq!(line["method"], json!("list_apps"));
+    assert_eq!(line["error_code"], json!("deadline_exceeded"));
+    assert_eq!(line["stage"], json!("queue"));
+    assert_eq!(line["queue_ms"], json!(0));
+    assert_eq!(line["permission_ms"], json!(0));
+    assert_eq!(line["ax_ms"], json!(0));
+    assert_eq!(line["capture_ms"], json!(0));
+    assert_eq!(interruption.matches('\n').count(), 1);
+
+    // Assert: the entry stays in place, completed, cancelled and stopped first-wins.
+    assert_eq!(core.pending().len(), 1);
+    assert!(core.pending().contains("req-expire"));
+    assert!(!core.pending().is_in_flight("req-expire"));
+    assert_eq!(
+        core.pending()
+            .entry("req-expire")
+            .map(|entry| entry.completed()),
+        Some(true)
+    );
+    assert_eq!(
+        core.pending().cancelled_reason("req-expire"),
+        Some("deadline_exceeded")
+    );
+    assert_eq!(
+        core.pending()
+            .entry("req-expire")
+            .and_then(|entry| entry.stopped_ns()),
+        Some(Duration::from_millis(150).as_nanos())
+    );
+    assert!(core.pending().had_interruption());
+    assert!(
+        core.pending()
+            .input_session()
+            .is_request_cancelled("req-expire")
+    );
+    assert_eq!(second, DeadlineOutcome::AlreadyCompleted);
+    assert!(!late_handler_claimed);
+
+    // Arrange: the other race order, where the handler reply wins first.
+    let mut reply_core = Session::new();
+    reply_core.authenticate("session-reply".to_owned());
+    let reply_invoke = object_of(json!({
+        "type": "invoke",
+        "id": 1,
+        "request_id": "req-reply",
+        "session_id": "session-reply",
+        "method": "list_apps",
+        "arguments": {},
+        "deadline_ms": 100,
+    }));
+    let reply_request = admit(&mut reply_core, &reply_invoke)?;
+    let reply_deadline = Deadline::start(Duration::ZERO, reply_request.deadline_ms);
+    let reply_claimed = reply_core.pending_mut().try_complete("req-reply");
+    let reply_clock = mock_clock_at(5000);
+
+    // Act: the deadline timer fires after the reply already completed.
+    let late_deadline = complete(
+        reply_core.pending_mut(),
+        &RpcId::Null,
+        &reply_request,
+        "session-reply",
+        &reply_deadline,
+        &reply_clock,
+    );
+
+    // Assert: no second terminal outcome can fire.
+    assert!(reply_claimed);
+    assert_eq!(late_deadline, DeadlineOutcome::AlreadyCompleted);
+    assert!(!reply_core.pending().had_interruption());
+    assert_eq!(reply_core.pending().cancelled_reason("req-reply"), None);
+    assert_eq!(
+        reply_core
+            .pending()
+            .entry("req-reply")
+            .and_then(|entry| entry.stopped_ns()),
+        None
+    );
+    Ok(())
+}

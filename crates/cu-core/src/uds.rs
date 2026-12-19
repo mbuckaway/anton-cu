@@ -5,7 +5,10 @@
 //! Each codec works on bytes. The socket loops that call them live in
 //! `cu-service`; the crate links no platform framework.
 
+pub mod cancel;
 pub mod conn;
+pub mod deadline;
+pub mod diagnostics;
 pub mod dispatch;
 pub mod frame;
 pub mod handshake;

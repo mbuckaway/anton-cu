@@ -2,10 +2,16 @@
 
 //! Unit tests for the handshake, the invoke admission and `list_apps`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::io;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
-use cu_core::platform::{AppEntry, MockProcessAndWindows, PlatformError};
+use cu_core::clock::{Clock, MockClock};
+use cu_core::platform::{
+    AppEntry, AppId, AppLabel, MockProcessAndWindows, PlatformError, PlatformWindow,
+    ProcessAndWindows, SupplementalWindow,
+};
 use cu_core::tools::registry::methods;
 use cu_macos::codesign::PeerTier;
 use serde_json::{Map, Value, json};
@@ -905,8 +911,8 @@ fn test_dispatch_pre_auth_invoke_returns_unauthorized_and_closes()
 }
 
 #[test]
-fn test_dispatch_post_auth_cancel_returns_invalid_request() -> Result<(), Box<dyn std::error::Error>>
-{
+fn test_dispatch_post_auth_cancel_returns_request_not_found()
+-> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
 
@@ -919,15 +925,10 @@ fn test_dispatch_post_auth_cancel_returns_invalid_request() -> Result<(), Box<dy
     let reply = parse(&outcome)?;
 
     // Assert
-    assert_eq!(reply["error_code"], json!("invalid_request"));
-    assert_eq!(
-        reply["error"],
-        json!("message type not implemented in Anton-CU RE1: cancel")
-    );
-    assert!(
-        !outcome.close,
-        "an unimplemented message type keeps the session"
-    );
+    assert_eq!(reply["error_code"], json!("request_not_found"));
+    assert_eq!(reply["error"], json!("request is not in flight"));
+    assert_eq!(outcome.diagnostics, Vec::<String>::new());
+    assert!(!outcome.close, "a cancel miss keeps the session");
     Ok(())
 }
 
@@ -2198,4 +2199,162 @@ fn test_dispatch_result_outcome_closes_when_envelope_exceeds_max_body() {
     // Assert
     assert_eq!(outcome.reply, None);
     assert!(outcome.close);
+}
+
+mod lifecycle_platform {
+    use super::*;
+
+    mockall::mock! {
+        pub Platform {}
+        impl ProcessAndWindows for Platform {
+            fn running_apps(&self) -> Result<Vec<AppId>, PlatformError>;
+            fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+            fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError>;
+            fn supplemental_windows(
+                &self,
+                pid: i32,
+                timeout_seconds: f32,
+            ) -> Result<Vec<SupplementalWindow>, PlatformError>;
+            fn app_label(&self, pid: i32) -> Option<AppLabel>;
+            fn launch_app(
+                &self,
+                app: &str,
+                timeout: Duration,
+            ) -> Result<Option<i32>, PlatformError>;
+            fn frontmost_pid(&self) -> Option<i32>;
+            fn activate_application(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
+        }
+        impl HandlerPlatform for Platform {
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
+        }
+    }
+}
+
+use lifecycle_platform::MockPlatform as LifecyclePlatform;
+
+static LIFECYCLE_CLOCK: OnceLock<MockClock> = OnceLock::new();
+
+fn lifecycle_clock() -> &'static MockClock {
+    LIFECYCLE_CLOCK.get_or_init(|| {
+        let mut clock = MockClock::new();
+        let ticks: Arc<Mutex<VecDeque<Duration>>> = Arc::new(Mutex::new(VecDeque::from([
+            Duration::ZERO,
+            Duration::from_millis(500),
+        ])));
+        clock.expect_now().times(2).returning(move || {
+            let mut guard = match ticks.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            guard.pop_front().unwrap_or(Duration::from_millis(500))
+        });
+        clock
+    })
+}
+
+#[test]
+fn test_dispatch_cancel_in_flight_request_replies_cancelled_with_one_line()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    session
+        .pending_mut()
+        .register_request("req-cancel", "list_apps");
+    let body = body_of(&json!({
+        "type": "cancel",
+        "id": 8,
+        "request_id": "req-cancel",
+        "session_id": session.session_id(),
+    }));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(8));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["request_id"], json!("req-cancel"));
+    assert_eq!(reply["session_id"], json!(session.session_id()));
+    assert_eq!(reply["error_code"], json!("cancelled"));
+    assert_eq!(reply["error"], json!("runtime request cancelled"));
+    assert_eq!(outcome.diagnostics.len(), 1);
+    assert_eq!(outcome.diagnostics[0].matches('\n').count(), 1);
+    let line: Value = serde_json::from_str(&outcome.diagnostics[0])?;
+    assert_eq!(line["request_id"], json!("req-cancel"));
+    assert_eq!(line["method"], json!("list_apps"));
+    assert_eq!(line["error_code"], json!("cancelled"));
+    assert!(!session.pending_mut().is_in_flight("req-cancel"));
+    assert_eq!(
+        session.pending_mut().cancelled_reason("req-cancel"),
+        Some("cancelled")
+    );
+    assert_eq!(
+        session
+            .pending_mut()
+            .entry("req-cancel")
+            .and_then(|entry| entry.stopped_ns()),
+        Some(0)
+    );
+    assert!(session.pending_mut().had_interruption());
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_deadline_expiry_replies_deadline_exceeded_once()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let _clock = lifecycle_clock();
+    let mut platform = LifecyclePlatform::new();
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| LIFECYCLE_CLOCK.get().map(|clock| clock as &dyn Clock));
+    platform
+        .expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![entry()]));
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(&session, json!({"deadline_ms": 100})));
+    let mut state = EngineState::default();
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &platform, &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(7));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["request_id"], json!("req-1"));
+    assert_eq!(reply["session_id"], json!(session.session_id()));
+    assert_eq!(reply["error_code"], json!("deadline_exceeded"));
+    assert_eq!(
+        reply["error"],
+        json!("runtime request deadline exceeded; if input started, re-observe before retrying")
+    );
+    assert_eq!(reply["error"].as_str().map(str::len), Some(79));
+    assert_eq!(outcome.diagnostics.len(), 1);
+    assert_eq!(outcome.diagnostics[0].matches('\n').count(), 1);
+    let line: Value = serde_json::from_str(&outcome.diagnostics[0])?;
+    assert_eq!(line["request_id"], json!("req-1"));
+    assert_eq!(line["method"], json!("list_apps"));
+    assert_eq!(line["error_code"], json!("deadline_exceeded"));
+    assert!(!session.pending_mut().is_in_flight("req-1"));
+    assert_eq!(
+        session.pending_mut().cancelled_reason("req-1"),
+        Some("deadline_exceeded")
+    );
+    assert!(session.pending_mut().had_interruption());
+    assert!(
+        session
+            .pending_mut()
+            .input_session()
+            .is_request_cancelled("req-1")
+    );
+    Ok(())
 }

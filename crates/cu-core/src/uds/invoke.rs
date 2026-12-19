@@ -184,7 +184,7 @@ pub fn admit_with(
     approval(method, approval_token)?;
     let deadline_ms = positive_deadline_ms(object)?;
     let arguments = arguments(object)?;
-    session.pending_mut().register(&request_id);
+    session.pending_mut().register_request(&request_id, method);
     Ok(InvokeRequest {
         request_id,
         method: method.to_owned(),

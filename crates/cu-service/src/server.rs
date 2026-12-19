@@ -337,7 +337,13 @@ fn serve_with_state(
     );
     let owner = session.subscription_owner();
     drop(state.system_state.lock().release_owner(&owner));
-    connection.close(session.pending_mut());
+    let clock = dispatch::platform_clock(apps);
+    let lines = connection.close_with_clock(session.pending_mut(), clock);
+    for line in lines {
+        out.write_all(line.as_bytes())
+            .map_err(ServerError::from_io)?;
+        out.flush().map_err(ServerError::from_io)?;
+    }
     result
 }
 
@@ -354,6 +360,11 @@ fn serve_frames<P: HandlerPlatform>(
             return Ok(());
         };
         let outcome = dispatch::handle_with_state(session, &body, apps, state);
+        for line in &outcome.diagnostics {
+            out.write_all(line.as_bytes())
+                .map_err(ServerError::from_io)?;
+            out.flush().map_err(ServerError::from_io)?;
+        }
         let Some(reply) = outcome.reply else {
             if outcome.close {
                 return Ok(());

@@ -5,7 +5,22 @@
 use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
+use std::time::Duration;
 
+use cu_core::clock::MockClock;
+use cu_core::uds::cancel::{CancelOutcome, cancel};
+use cu_core::uds::conn::Connection;
+use cu_core::uds::deadline::{
+    Deadline, DeadlineOutcome, ERROR_CODE_DEADLINE_EXCEEDED, ERROR_DEADLINE_EXCEEDED,
+    ERROR_DEADLINE_EXCEEDED_LEN, complete,
+};
+use cu_core::uds::diagnostics::{
+    Diagnostics, REASON_CANCELLED, REASON_DEADLINE_EXCEEDED, REASON_DISCONNECTED, record,
+    record_with,
+};
+use cu_core::uds::invoke::{Session, admit};
+use cu_core::uds::json::RpcId;
+use cu_core::uds::pending::Pending;
 use cu_macos::codesign::{
     APP_BUNDLE_ID, APP_TEAM_ID, AuditToken, LOCAL_PEERTOKEN, PeerIdentity, PeerPolicy, PeerProbe,
     PeerRejection, PeerTier, PeerVerdict, SOL_LOCAL, accepts_with, audit_token,
@@ -839,7 +854,7 @@ fn uds08_envelope_and_message_types() -> Result<(), Box<dyn std::error::Error>> 
     let unknown_post_auth = send_message(&mut unknown_stream, &json!({"type": "bogus", "id": 4}))?;
     let unknown_post_auth_closed = is_closed(&mut unknown_stream);
 
-    // Act: post-auth source types are routed; cancel and finish_cell stay typed refusals.
+    // Act: post-auth source types are routed; cancel misses and finish_cell stays a typed refusal.
     let (mut cancel_stream, cancel_session) = authenticated_stream(&service, "hello-cancel")?;
     let cancel_reply = send_message(&mut cancel_stream, &json!({"type": "cancel", "id": 5}))?;
     let cancel_follow_up = send_message(
@@ -944,11 +959,8 @@ fn uds08_envelope_and_message_types() -> Result<(), Box<dyn std::error::Error>> 
     assert!(unknown_post_auth_closed);
 
     // Assert: known source types and admin route without closing.
-    assert_eq!(cancel_reply["error_code"], json!("invalid_request"));
-    assert_eq!(
-        cancel_reply["error"],
-        json!("message type not implemented in Anton-CU RE1: cancel")
-    );
+    assert_eq!(cancel_reply["error_code"], json!("request_not_found"));
+    assert_eq!(cancel_reply["error"], json!("request is not in flight"));
     assert_eq!(cancel_follow_up["ok"], json!(true));
     assert_eq!(finish_reply["error_code"], json!("invalid_request"));
     assert_eq!(
@@ -1288,5 +1300,358 @@ fn uds19_pending_and_logical_close() -> Result<(), Box<dyn std::error::Error>> {
             "request_id is already in flight"
         ))
     );
+    Ok(())
+}
+
+fn deadline_fixture() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = format!(
+        "{}/../../fixtures/kimicu-0.7.10/uds/invoke-deadline-default.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn mock_clock_at(millis: u64) -> MockClock {
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(millis));
+    clock
+}
+
+fn diagnostics_keys() -> Vec<String> {
+    vec![
+        "ax_ms".to_owned(),
+        "capture_ms".to_owned(),
+        "error_code".to_owned(),
+        "method".to_owned(),
+        "permission_ms".to_owned(),
+        "queue_ms".to_owned(),
+        "request_id".to_owned(),
+        "stage".to_owned(),
+    ]
+}
+
+fn cancelled_interruption(outcome: CancelOutcome) -> Result<String, Box<dyn std::error::Error>> {
+    match outcome {
+        CancelOutcome::Cancelled {
+            reply: _,
+            interruption,
+        } => Ok(interruption),
+        CancelOutcome::NotFound(error) => {
+            Err(io::Error::other(format!("expected cancelled, got {error:?}")).into())
+        }
+    }
+}
+
+fn expired_interruption(outcome: DeadlineOutcome) -> Result<String, Box<dyn std::error::Error>> {
+    match outcome {
+        DeadlineOutcome::Expired {
+            reply: _,
+            interruption,
+        } => Ok(interruption),
+        other => Err(io::Error::other(format!("expected expired, got {other:?}")).into()),
+    }
+}
+
+fn assert_diagnostics_line(
+    line: &str,
+    request_id: &str,
+    method: &str,
+    reason: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(line.matches('\n').count(), 1);
+    assert!(line.ends_with('\n'));
+    let value: Value = serde_json::from_str(line)?;
+    assert_eq!(keys(&value)?, diagnostics_keys());
+    assert_eq!(value["request_id"], json!(request_id));
+    assert_eq!(value["method"], json!(method));
+    assert_eq!(value["error_code"], json!(reason));
+    assert_eq!(value["stage"], json!("queue"));
+    assert_eq!(value["queue_ms"], json!(0));
+    assert_eq!(value["permission_ms"], json!(0));
+    assert_eq!(value["ax_ms"], json!(0));
+    assert_eq!(value["capture_ms"], json!(0));
+    Ok(())
+}
+
+#[test]
+fn uds16_deadline_gate_and_default() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the pinned fixture records the source accepting an absent deadline.
+    let fixture = deadline_fixture()?;
+    let cases = fixture["cases"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("cases"))?;
+    assert_eq!(cases.len(), 2);
+    assert_eq!(cases[0]["deadline_ms"], json!("absent"));
+    let observation = cases[0]["observation"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("observation"))?;
+    assert!(observation.contains("accepted and dispatched"));
+    let asserts = fixture["asserts"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("asserts"))?;
+    assert!(asserts.contains("absent deadline_ms is accepted (no invalid_request)"));
+    assert_eq!(cases[1]["deadline_ms"], json!(1000));
+
+    // Arrange: the new positive deadline seam (D-24/RD-24 strict target).
+    let positive_one = Deadline::start(Duration::ZERO, 1);
+    let positive_thousand = Deadline::start(Duration::ZERO, 1000);
+    let zero = Deadline::start(Duration::ZERO, 0);
+    let negative = Deadline::start(Duration::ZERO, -1);
+    assert_eq!(positive_one.expires(), Some(Duration::from_millis(1)));
+    assert_eq!(
+        positive_thousand.expires(),
+        Some(Duration::from_millis(1000))
+    );
+    assert_eq!(zero.expires(), None);
+    assert_eq!(negative.expires(), None);
+
+    // Arrange: a real service connection.
+    let service = Service::start()?;
+    let (mut stream, session_id, _context) = hello(&service, None)?;
+
+    // Act: absent and non-positive deadlines are refused; a positive one dispatches.
+    let absent = send_message(
+        &mut stream,
+        &without(
+            invoke_message(&session_id, json!({"request_id": "req-deadline-absent"})),
+            "deadline_ms",
+        ),
+    )?;
+    let zero_reply = send_message(
+        &mut stream,
+        &invoke_message(
+            &session_id,
+            json!({"request_id": "req-deadline-zero", "deadline_ms": 0}),
+        ),
+    )?;
+    let negative_reply = send_message(
+        &mut stream,
+        &invoke_message(
+            &session_id,
+            json!({"request_id": "req-deadline-negative", "deadline_ms": -1}),
+        ),
+    )?;
+    let min_reply = send_message(
+        &mut stream,
+        &invoke_message(
+            &session_id,
+            json!({"request_id": "req-deadline-min", "deadline_ms": i64::MIN}),
+        ),
+    )?;
+    let float_reply = send_message(
+        &mut stream,
+        &invoke_message(
+            &session_id,
+            json!({"request_id": "req-deadline-float", "deadline_ms": 1.5}),
+        ),
+    )?;
+    let string_reply = send_message(
+        &mut stream,
+        &invoke_message(
+            &session_id,
+            json!({"request_id": "req-deadline-string", "deadline_ms": "1000"}),
+        ),
+    )?;
+    let positive_reply = send_message(
+        &mut stream,
+        &invoke_message(
+            &session_id,
+            json!({"request_id": "req-deadline-positive", "deadline_ms": 5000}),
+        ),
+    )?;
+
+    // Assert: the target is strict (fixed divergence D-24/RD-24, no service default).
+    assert_eq!(absent["error_code"], json!("invalid_request"));
+    assert_eq!(
+        absent["error"],
+        json!("deadline_ms must be a positive integer")
+    );
+    assert_eq!(absent["error"].as_str().map(str::len), Some(38));
+    assert_eq!(zero_reply["error_code"], json!("invalid_request"));
+    assert_eq!(
+        zero_reply["error"],
+        json!("deadline_ms must be a positive integer")
+    );
+    assert_eq!(negative_reply["error_code"], json!("invalid_request"));
+    assert_eq!(
+        negative_reply["error"],
+        json!("deadline_ms must be a positive integer")
+    );
+    assert_eq!(min_reply["error_code"], json!("invalid_request"));
+    assert_eq!(
+        min_reply["error"],
+        json!("deadline_ms must be a positive integer")
+    );
+    assert_eq!(float_reply["error_code"], json!("invalid_request"));
+    assert_eq!(
+        float_reply["error"],
+        json!("deadline_ms must be a positive integer")
+    );
+    assert_eq!(string_reply["error_code"], json!("invalid_request"));
+    assert_eq!(
+        string_reply["error"],
+        json!("deadline_ms must be a positive integer")
+    );
+    assert_eq!(positive_reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn uds18_interruption_json_line() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the frozen reason literals and one default diagnostics line.
+    let disconnected_line = record("req-1", "list_apps", REASON_DISCONNECTED);
+    let cancelled_line = record("req-2", "get_app_state", REASON_CANCELLED);
+    let deadline_line = record("req-3", "type_text", REASON_DEADLINE_EXCEEDED);
+    let custom = Diagnostics {
+        stage: "ax".to_owned(),
+        queue_ms: 12,
+        permission_ms: 3,
+        ax_ms: 45,
+        capture_ms: 6,
+    };
+    let custom_line = record_with("req-4", "click", REASON_DEADLINE_EXCEEDED, &custom);
+
+    // Assert: the three reason literals, compact shape and frozen key set.
+    assert_eq!(REASON_DISCONNECTED, "disconnected");
+    assert_eq!(REASON_CANCELLED, "cancelled");
+    assert_eq!(REASON_DEADLINE_EXCEEDED, "deadline_exceeded");
+    assert_diagnostics_line(&disconnected_line, "req-1", "list_apps", "disconnected")?;
+    assert_diagnostics_line(&cancelled_line, "req-2", "get_app_state", "cancelled")?;
+    assert_diagnostics_line(&deadline_line, "req-3", "type_text", "deadline_exceeded")?;
+    let custom_value: Value = serde_json::from_str(&custom_line)?;
+    assert_eq!(keys(&custom_value)?, diagnostics_keys());
+    assert_eq!(custom_value["stage"], json!("ax"));
+    assert_eq!(custom_value["queue_ms"], json!(12));
+    assert_eq!(custom_value["permission_ms"], json!(3));
+    assert_eq!(custom_value["ax_ms"], json!(45));
+    assert_eq!(custom_value["capture_ms"], json!(6));
+    assert_eq!(custom_line.matches('\n').count(), 1);
+    assert!(!custom_line.contains(": "));
+    assert!(!custom_line.contains(", "));
+
+    // Arrange: a disconnect with two live requests and one completed request.
+    let mut pending = Pending::new();
+    pending.register_request("req-a", "list_apps");
+    pending.register_request("req-b", "get_app_state");
+    pending.register_request("req-done", "list_apps");
+    pending.complete("req-done");
+    let (server_socket, _client_socket) = UnixStream::pair()?;
+    let mut connection = Connection::new(server_socket);
+    let disconnect_clock = mock_clock_at(250);
+
+    // Act: close emits one line per non-completed pending request.
+    let closed_lines = connection.close_with_clock(&mut pending, &disconnect_clock);
+
+    // Assert: two disconnected lines, entries left in place and input closed.
+    assert_eq!(closed_lines.len(), 2);
+    assert_diagnostics_line(&closed_lines[0], "req-a", "list_apps", "disconnected")?;
+    assert_diagnostics_line(&closed_lines[1], "req-b", "get_app_state", "disconnected")?;
+    assert_eq!(pending.len(), 3);
+    assert_eq!(pending.cancelled_reason("req-a"), Some("disconnected"));
+    assert_eq!(pending.cancelled_reason("req-b"), Some("disconnected"));
+    assert_eq!(pending.cancelled_reason("req-done"), None);
+    assert_eq!(
+        pending.entry("req-a").and_then(|entry| entry.stopped_ns()),
+        Some(Duration::from_millis(250).as_nanos())
+    );
+    assert!(pending.input_session().is_closed());
+
+    // Arrange: one cancel hit over the core contract.
+    let mut cancel_core = Session::new();
+    cancel_core.authenticate("session-18".to_owned());
+    let cancel_invoke = object_of(json!({
+        "type": "invoke",
+        "id": 1,
+        "request_id": "req-cancel",
+        "session_id": "session-18",
+        "method": "list_apps",
+        "arguments": {},
+        "deadline_ms": 1000,
+    }));
+    let _cancel_request = admit(&mut cancel_core, &cancel_invoke)?;
+    let cancel_clock = mock_clock_at(500);
+
+    // Act: cancel emits the cancelled line exactly once.
+    let cancelled_outcome = cancel(
+        &mut cancel_core,
+        &RpcId::Null,
+        &object_of(json!({
+            "type": "cancel",
+            "id": 2,
+            "request_id": "req-cancel",
+            "session_id": "session-18",
+        })),
+        &cancel_clock,
+    );
+    let cancelled_line = cancelled_interruption(cancelled_outcome)?;
+    let mut second_clock = MockClock::new();
+    second_clock.expect_now().times(0);
+    let _second_cancel = cancel(
+        &mut cancel_core,
+        &RpcId::Null,
+        &object_of(json!({
+            "type": "cancel",
+            "id": 3,
+            "request_id": "req-cancel",
+            "session_id": "session-18",
+        })),
+        &second_clock,
+    );
+
+    // Arrange: one deadline expiry over the core contract.
+    let mut deadline_core = Session::new();
+    deadline_core.authenticate("session-18-deadline".to_owned());
+    let deadline_invoke = object_of(json!({
+        "type": "invoke",
+        "id": 4,
+        "request_id": "req-deadline",
+        "session_id": "session-18-deadline",
+        "method": "type_text",
+        "arguments": {},
+        "deadline_ms": 10,
+    }));
+    let deadline_request = admit(&mut deadline_core, &deadline_invoke)?;
+    let deadline_timer = Deadline::start(Duration::ZERO, deadline_request.deadline_ms);
+    let deadline_clock = mock_clock_at(20);
+
+    // Act: expiry emits the deadline_exceeded line exactly once.
+    let deadline_outcome = complete(
+        deadline_core.pending_mut(),
+        &RpcId::Null,
+        &deadline_request,
+        "session-18-deadline",
+        &deadline_timer,
+        &deadline_clock,
+    );
+    let deadline_line = expired_interruption(deadline_outcome)?;
+    assert!(!deadline_core.pending_mut().try_complete("req-deadline"));
+
+    // Assert: the expiry line has the frozen key set and the 17-byte reason.
+    assert_diagnostics_line(
+        &deadline_line,
+        "req-deadline",
+        "type_text",
+        ERROR_CODE_DEADLINE_EXCEEDED,
+    )?;
+    assert_eq!(deadline_line.matches('\n').count(), 1);
+
+    // Assert: exactly one line per interrupted request across the three reasons.
+    let all_lines = [
+        closed_lines[0].as_str(),
+        closed_lines[1].as_str(),
+        cancelled_line.as_str(),
+        deadline_line.as_str(),
+    ];
+    assert_eq!(all_lines.len(), 4);
+    assert_eq!(all_lines[0].matches('\n').count(), 1);
+    assert_eq!(all_lines[1].matches('\n').count(), 1);
+    assert_eq!(all_lines[2].matches('\n').count(), 1);
+    assert_eq!(all_lines[3].matches('\n').count(), 1);
+    assert_eq!(ERROR_DEADLINE_EXCEEDED_LEN, 79);
+    assert_eq!(ERROR_DEADLINE_EXCEEDED.len(), 79);
     Ok(())
 }

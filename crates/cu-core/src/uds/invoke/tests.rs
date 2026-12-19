@@ -358,6 +358,28 @@ fn test_invoke_admit_valid_request_returns_the_request_and_registers_pending() {
 }
 
 #[test]
+fn test_invoke_admit_records_the_method_on_the_pending_entry() {
+    // Arrange
+    let mut session = authenticated();
+    let object = request(&session, json!({"method": "get_app_state"}));
+
+    // Act
+    let result = admit(&mut session, &object);
+
+    // Assert
+    assert_eq!(
+        result
+            .as_ref()
+            .map(|request| (request.request_id.as_str(), request.method.as_str())),
+        Ok(("req-1", "get_app_state"))
+    );
+    assert_eq!(
+        session.pending().entry("req-1").map(|entry| entry.method()),
+        Some("get_app_state")
+    );
+}
+
+#[test]
 fn test_invoke_admit_absent_arguments_defaults_to_empty_object() {
     // Arrange
     let mut session = authenticated();

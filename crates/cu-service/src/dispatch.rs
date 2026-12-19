@@ -8,13 +8,19 @@
 //! three gates share the oracle's single refusal
 //! (`fixtures/kimicu-0.7.10/uds/hello-token-compare.json`).
 
+use std::time::Duration;
+
+use cu_core::clock::Clock;
 use cu_core::tools::system_state::SubscriptionOwner;
+use cu_core::uds::cancel::{CancelOutcome, cancel as cancel_request};
+use cu_core::uds::deadline::{Deadline, DeadlineOutcome};
 use cu_core::uds::dispatch::{
     ERROR_DUPLICATE, ERROR_HANDSHAKE, EnvelopeError, ParsedEnvelope, optional_uuid, parse_envelope,
 };
 use cu_core::uds::frame::MAX_BODY;
 use cu_core::uds::handshake::secure_eq;
 use cu_core::uds::invoke::{InvokeRequest, Session as CoreSession};
+use cu_core::uds::json::RpcId;
 use cu_core::uds::response::{PrepareOutcome, ResultEnvelope, prepare};
 use cu_macos::codesign::PeerTier;
 use serde::Serialize;
@@ -204,6 +210,22 @@ impl Session {
     }
 }
 
+/// A clock that always reads the zero epoch.
+struct EpochClock;
+
+impl Clock for EpochClock {
+    fn now(&self) -> Duration {
+        Duration::ZERO
+    }
+}
+
+static EPOCH_CLOCK: EpochClock = EpochClock;
+
+/// Borrow the platform clock, or the zero epoch when the platform exposes none.
+pub(crate) fn platform_clock<P: HandlerPlatform>(apps: &P) -> &dyn Clock {
+    apps.clock().unwrap_or(&EPOCH_CLOCK)
+}
+
 /// The action that the connection loop takes after one message.
 #[derive(Debug, Default)]
 pub struct Outcome {
@@ -211,6 +233,8 @@ pub struct Outcome {
     pub reply: Option<Vec<u8>>,
     /// Whether the connection closes after the message.
     pub close: bool,
+    /// The interruption lines to write to stderr before the reply.
+    pub diagnostics: Vec<String>,
 }
 
 impl Outcome {
@@ -220,6 +244,7 @@ impl Outcome {
         Self {
             reply: Some(body),
             close: false,
+            diagnostics: Vec::new(),
         }
     }
 
@@ -229,6 +254,7 @@ impl Outcome {
         Self {
             reply: Some(body),
             close: true,
+            diagnostics: Vec::new(),
         }
     }
 
@@ -238,7 +264,15 @@ impl Outcome {
         Self {
             reply: None,
             close: true,
+            diagnostics: Vec::new(),
         }
+    }
+
+    /// Attach interruption diagnostics lines to this outcome.
+    #[must_use]
+    pub fn with_diagnostics(mut self, diagnostics: Vec<String>) -> Self {
+        self.diagnostics = diagnostics;
+        self
     }
 }
 
@@ -267,6 +301,7 @@ fn route<P: HandlerPlatform>(
     match kind.as_str() {
         "hello" => hello(session, &object, &id),
         "invoke" => invoke(session, &object, &id, apps, state),
+        "cancel" => cancel_message(session, &object, &id, apps),
         "admin" => admin_message(session, &object, &id, state),
         _ => {
             let error = ProtocolError::invalid_request(format!(
@@ -348,6 +383,23 @@ fn admin_message(
     match prepare(&envelope, MAX_BODY) {
         PrepareOutcome::Body { body, .. } => Outcome::reply(body),
         PrepareOutcome::Close => Outcome::close(),
+    }
+}
+
+/// Handle one `cancel` message after authentication.
+fn cancel_message<P: HandlerPlatform>(
+    session: &mut Session,
+    object: &Map<String, Value>,
+    id: &RpcId,
+    apps: &P,
+) -> Outcome {
+    let clock = platform_clock(apps);
+    match cancel_request(&mut session.core, id, object, clock) {
+        CancelOutcome::Cancelled {
+            reply,
+            interruption,
+        } => Outcome::reply(reply).with_diagnostics(vec![interruption]),
+        CancelOutcome::NotFound(error) => refusal(id, &error, false),
     }
 }
 
@@ -545,6 +597,8 @@ fn dispatch<P: HandlerPlatform>(
     apps: &P,
     state: &mut EngineState,
 ) -> Outcome {
+    let clock = platform_clock(apps);
+    let deadline = Deadline::start(clock.now(), request.deadline_ms);
     let owner = if matches!(
         request.method.as_str(),
         "subscribe_system_state" | "get_system_state" | "unsubscribe_system_state"
@@ -568,8 +622,22 @@ fn dispatch<P: HandlerPlatform>(
             return refusal(id, &error, false);
         }
     };
+    let session_id = session.session_id().to_owned();
+    if let DeadlineOutcome::Expired {
+        reply,
+        interruption,
+    } = cu_core::uds::deadline::complete(
+        session.pending_mut(),
+        id,
+        request,
+        &session_id,
+        &deadline,
+        clock,
+    ) {
+        return Outcome::reply(reply).with_diagnostics(vec![interruption]);
+    }
     session.release(&request.request_id);
-    result_outcome(id, request, session.session_id(), value)
+    result_outcome(id, request, &session_id, value)
 }
 
 /// Encode the tool result in the result envelope.
