@@ -9,7 +9,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 2 | [RE2-observation-plane.md](RE2-observation-plane.md) | RE2 Observation plane | 2 | M2 | DONE — PR #15 | `topic/re2-observation-plane` (branch deleted) |
 | 3 | [RE3-screenshots.md](RE3-screenshots.md) | RE3 Screenshots | 3 | M3 | DONE — PR #18 (squash, 1be4b58) | `main` (branch deleted) |
 | 4 | [RE4-input-plane.md](RE4-input-plane.md) | RE4 Input plane | 4 | M4 | DONE — PR #21 | `main` (branch deleted) |
-| 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | DONE — PR #(this PR) | `topic/re5-control-surfaces` |
+| 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | DONE — PR #24 | `topic/re5-control-surfaces` |
 | 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | Not started | `topic/re6-menu-bar-app` |
 | 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | Not started | `topic/re7-lifecycle-install` |
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | Not started | `topic/re8-record-replay` |
@@ -41,7 +41,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE2 | DONE — PR #15 | `topic/re2-observation-plane` (branch deleted) |
 | RE3 | DONE — PR #18 (squash, 1be4b58) | `main` (branch deleted) |
 | RE4 | DONE — PR #21 | `main` (branch deleted) |
-| RE5 | DONE — PR #(this PR) | `topic/re5-control-surfaces` |
+| RE5 | DONE — PR #24 | `topic/re5-control-surfaces` |
 | RE6 | Not started | — |
 | RE7 | Not started | — |
 | RE8 | Not started | — |
