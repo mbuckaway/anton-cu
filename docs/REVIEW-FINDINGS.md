@@ -568,9 +568,15 @@ items, 1 regression item and 20 carried deltas (RE1: 3 missed + 1 regression + 6
 missed + 7 deltas; RE3: 10 missed + 5 deltas; RE4: 15 missed + 2 deltas). The remediation lands on
 `topic/re1-re4-audit-remediation` before RE5 starts.
 
-**Verification state:** 2424 tests in the default nextest profile, 44 fixtures verified
-(`scripts/fixtures-verify.sh`), RE1–RE4 remain DONE, and RE5 stays Not started. Coverage, local
-gates and the PR/Gate-success result are recorded in Phase 8 and appended here when available.
+**Verification state (Phase 8 final):** 2685 tests in the default nextest profile (0 skipped),
+44 fixtures verified (`scripts/fixtures-verify.sh`), workspace coverage 91.52% lines
+(17638/19273) and 92.13% branches (2633/2858) on `nightly-2026-12-01` with the only exclusion
+`src/main.rs`; local canonical gate all exit 0 (`fmt`, `clippy -D warnings`, `doc -D warnings`,
+`nextest`, coverage jq, `cargo deny`, `cargo machete`, `cargo hack --rust-version`, Swift
+build/test/format/lint line budget, `check-docs`, `gen-ui-registry --check`, `fixtures-verify`,
+`cargo nextest run --locked uds::`, release build free of the unsigned override strings, no
+library `.expect`). RE1–RE4 remain DONE, and RE5 stays Not started until the remediation PR
+merges.
 
 ### RE1 audit (3 missed, 1 regression)
 
