@@ -3,25 +3,40 @@
 //! The macOS `set_value` host over the existing AX reader and pid-scoped input
 //! layer (RE4 RT41).
 //!
-//! The element cache, element resolution, native-sheet predicate, pending
-//! editor-write table, focus click, window visibility, `AXValue` setter and
-//! staged Electron mechanics are not decompiled (Gap 43), so those seams
-//! degrade to a typed refusal or a no-op instead of inventing a delivery path.
-//! No global post, low-level HID call or cursor warp exists here.
+//! The cached snapshot lookup, fresh path resolution, pending-write guard,
+//! `AXValue` write/readback, window visibility and action marker follow
+//! `docs/re/notes/p4-set-value-helpers.md`. The native-sheet predicate, the
+//! focus-click body and the staged Electron clear/type closure body are not in
+//! the recovered notes, so those branches keep the existing typed refusal
+//! instead of inventing a delivery path. No global post, low-level HID call or
+//! cursor warp exists here.
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
+use cu_core::input::Cancellation;
+use cu_core::input::pending_writes::{
+    AssessRequest, Decision, Entry, Operation, PendingEditorWrites,
+};
 use cu_core::input::set_value::{
     ElementHandle, FocusClickRequest, SetValueHost, decode_type_text_args, encode_type_text_args,
 };
+use cu_core::input::type_text::{TypeTextControl, TypeTextRequest, type_text as run_type_text};
 use cu_core::platform::{AppClassification, AppLabel, PlatformError};
 use cu_core::result::OkResult;
 use cu_core::tools::type_text::Args as TypeTextArgs;
 use objc2_app_kit::NSWorkspace;
 
-use super::type_text::renderer_from_label;
+use super::type_text::{renderer_from_label, string_from_raw};
+use crate::ctxmenu::SystemClock;
+use crate::ffi::{RawAxWindow, RawCgWindowInfo};
+
+/// The per-call AX messaging timeout for window lookups (0.2 s).
+const AX_WINDOW_TIMEOUT_SECONDS: f32 = 0.2;
+
+/// The AX role attribute name.
+const ROLE_ATTRIBUTE: &str = "AXRole";
 
 type CachedFn = dyn Fn(i32, i64) -> Option<ElementHandle> + Send + Sync;
 type ResolveFn = dyn Fn(i32, i64) -> Option<ElementHandle> + Send + Sync;
@@ -183,28 +198,177 @@ impl SetValueHost for MacSetValueHost {
     }
 }
 
-fn unavailable_result() -> OkResult {
-    cu_core::error::ToolFailure::preflight(PlatformError::Unavailable.to_string()).into_result()
+/// Hold the inputs of one pending-editor-write assessment.
+pub(crate) struct PendingGuardInputs<'a> {
+    /// The resolved target process id.
+    pub(crate) pid: i32,
+    /// The resolved editor-write scope, when known.
+    pub(crate) scope: Option<&'a cu_core::input::pending_writes::Scope>,
+    /// The operation under assessment.
+    pub(crate) operation: &'a Operation,
+    /// The replacement-confirmation callback.
+    pub(crate) replacement_confirms: &'a dyn Fn(&Entry) -> bool,
+}
+
+fn pending_blocked_result(id: impl fmt::Display) -> OkResult {
+    cu_core::error::ToolFailure::preflight(format!(
+        "pending editor write {id} blocks this write; observe the field with get_app_state before retrying"
+    ))
+    .into_result()
+}
+
+/// Assess one pending editor write and map `allow` to `None`.
+///
+/// Any non-allow decision returns a blocking [`OkResult`]. The 0.7.10 jump
+/// table that selects the four message strings is unrecovered, so this reuses
+/// the existing typed refusal text instead of inventing bytes
+/// (`p4-set-value-helpers.md` §3b).
+pub(crate) fn pending_editor_write_guard(
+    pending: &mut PendingEditorWrites,
+    inputs: &PendingGuardInputs<'_>,
+) -> Option<OkResult> {
+    let request = AssessRequest {
+        pid: inputs.pid,
+        scope: inputs.scope,
+        operation: inputs.operation,
+        requested_target: None,
+    };
+    let decision = pending.assess(&request, inputs.replacement_confirms);
+    match decision {
+        Decision::Allow => None,
+        Decision::Blocked(id)
+        | Decision::Acknowledged { id, .. }
+        | Decision::AcknowledgedTransformation(id)
+        | Decision::AcknowledgedUnverified(id) => Some(pending_blocked_result(id)),
+    }
+}
+
+fn system_pending_writes() -> &'static Mutex<PendingEditorWrites> {
+    static PENDING: OnceLock<Mutex<PendingEditorWrites>> = OnceLock::new();
+    PENDING.get_or_init(|| Mutex::new(PendingEditorWrites::new()))
+}
+
+fn system_pending_guard(pid: i32, _window_id: Option<u32>, _operation: u8) -> Option<OkResult> {
+    let mut pending = system_pending_writes()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let operation = Operation::Other;
+    let replacement_confirms = |_entry: &Entry| false;
+    pending_editor_write_guard(
+        &mut pending,
+        &PendingGuardInputs {
+            pid,
+            scope: None,
+            operation: &operation,
+            replacement_confirms: &replacement_confirms,
+        },
+    )
+}
+
+/// Decode a re-dispatched `type_text` payload and run it through `run`.
+///
+/// A malformed payload collapses to the shared `bad args` failure.
+pub(crate) fn dispatch_type_text_with(
+    pid: i32,
+    payload: &str,
+    run: impl FnOnce(&TypeTextRequest) -> OkResult,
+) -> OkResult {
+    let Some(args) = decode_type_text_args(payload) else {
+        return cu_core::error::ToolFailure::BadArgs.into_result();
+    };
+    let request = TypeTextRequest::from_args(pid, &args);
+    run(&request)
+}
+
+/// Route the cached snapshot window visibility through the scroll helpers.
+#[must_use]
+pub(crate) fn visible_fraction_from_window_lists(
+    pid: i32,
+    ax_windows: &[RawAxWindow],
+    cg_windows: &[RawCgWindowInfo],
+) -> Option<f64> {
+    let window = crate::input::scroll::window_info_from_windows(pid, ax_windows)?;
+    Some(crate::input::scroll::window_visible_fraction_from_windows(
+        window.window_id,
+        cg_windows,
+    ))
+}
+
+fn system_resolve_window_visible_fraction(pid: i32) -> Option<f64> {
+    let ax_windows = crate::ffi::copy_application_windows(pid, AX_WINDOW_TIMEOUT_SECONDS).ok()?;
+    let cg_windows = crate::ffi::copy_on_screen_windows().ok()?;
+    visible_fraction_from_window_lists(pid, &ax_windows, &cg_windows)
+}
+
+fn system_cached_element(pid: i32, index: i64) -> Option<ElementHandle> {
+    crate::ffi::cached_element_handle(pid, index).map(ElementHandle)
+}
+
+fn system_resolve_element(pid: i32, index: i64) -> Option<ElementHandle> {
+    if let Some(path) = crate::ffi::cached_node_path(pid, index) {
+        let element = crate::ffi::resolve_element(pid, &path).ok()?;
+        return Some(ElementHandle(crate::ffi::intern_element(element)));
+    }
+    // The cached snapshot node paths are not retained in this crate yet.
+    crate::ffi::cached_element_handle(pid, index).map(ElementHandle)
+}
+
+fn system_element_role(_pid: i32, element: ElementHandle) -> Option<String> {
+    let target = crate::ffi::element_by_handle(element.0)?;
+    string_from_raw(crate::ffi::copy_attribute_raw(&target, ROLE_ATTRIBUTE).1)
+}
+
+fn system_ax_set_value(
+    _pid: i32,
+    element: ElementHandle,
+    value: &str,
+) -> Result<(), PlatformError> {
+    let target = crate::ffi::element_by_handle(element.0).ok_or(PlatformError::Unavailable)?;
+    crate::ffi::set_ax_value(&target, value).map_err(PlatformError::from)
+}
+
+fn system_ax_string_value(_pid: i32, element: ElementHandle) -> Option<String> {
+    let target = crate::ffi::element_by_handle(element.0)?;
+    crate::ffi::read_ax_string(&target)
+}
+
+fn system_record_action(pid: i32, index: i64, kind: u8) {
+    crate::input::select_text::record_action_for_index(pid, index, kind);
 }
 
 fn system_seams() -> SetValueSeams {
     SetValueSeams {
-        cached_element: Arc::new(|_pid, _index| None),
-        resolve_element: Arc::new(|_pid, _index| None),
-        is_native_sheet: Arc::new(|_element| None),
-        element_role: Arc::new(|_pid, _element| None),
+        cached_element: Arc::new(system_cached_element),
+        resolve_element: Arc::new(system_resolve_element),
+        is_native_sheet: Arc::new(|_element| {
+            // isIndependentNativeSheetTextField is not in the supplied notes;
+            // keep the typed refusal for this unverified predicate.
+            None
+        }),
+        element_role: Arc::new(system_element_role),
         classify_app: Arc::new(classify_app_pid),
-        pending_guard: Arc::new(|_pid, _window_id, _operation| Some(unavailable_result())),
-        record_action: Arc::new(|_pid, _index, _kind| {}),
-        ax_set_value: Arc::new(|_pid, _element, _value| Err(PlatformError::Unavailable)),
-        ax_string_value: Arc::new(|_pid, _element| None),
-        focus_click: Arc::new(|_request| {}),
-        visible_fraction: Arc::new(|_pid| None),
+        pending_guard: Arc::new(system_pending_guard),
+        record_action: Arc::new(system_record_action),
+        ax_set_value: Arc::new(system_ax_set_value),
+        ax_string_value: Arc::new(system_ax_string_value),
+        focus_click: Arc::new(|_request| {
+            // focusClickForSetValue is not in the supplied notes; no global
+            // post or cursor warp is invented.
+        }),
+        visible_fraction: Arc::new(system_resolve_window_visible_fraction),
         renderer: Arc::new(renderer_for_pid),
         encode_type_text: Arc::new(encode_type_text_args),
         dispatch_type_text: Arc::new(dispatch_type_text_payload),
-        electron_clear: Arc::new(|_pid, _element| Err(PlatformError::Unavailable)),
-        electron_type: Arc::new(|_pid, _element, _value| Err(PlatformError::Unavailable)),
+        electron_clear: Arc::new(|_pid, _element| {
+            // The staged clear+type closure (@0x100399bbc) is not in the PDG;
+            // keep the typed refusal for this unverified branch.
+            Err(PlatformError::Unavailable)
+        }),
+        electron_type: Arc::new(|_pid, _element, _value| {
+            // The staged clear+type closure (@0x100399bbc) is not in the PDG;
+            // keep the typed refusal for this unverified branch.
+            Err(PlatformError::Unavailable)
+        }),
         sleep: Arc::new(std::thread::sleep),
         env: Arc::new(cu_core::config::env_value),
     }
@@ -238,13 +402,20 @@ fn renderer_for_pid(pid: i32) -> bool {
     renderer_from_label(system_app_label(pid).as_ref())
 }
 
-/// Refuse a valid re-dispatch payload with the typed unavailable failure.
+/// Dispatch a re-encoded `type_text` payload to the live type-text host.
 #[must_use]
-pub(crate) fn dispatch_type_text_payload(_pid: i32, payload: &str) -> OkResult {
-    if decode_type_text_args(payload).is_none() {
-        return cu_core::error::ToolFailure::BadArgs.into_result();
-    }
-    cu_core::error::ToolFailure::preflight(PlatformError::Unavailable.to_string()).into_result()
+pub(crate) fn dispatch_type_text_payload(pid: i32, payload: &str) -> OkResult {
+    dispatch_type_text_with(pid, payload, |request| {
+        let host = crate::input::type_text::MacTypeTextHost::system();
+        let cancel = Cancellation::new();
+        let clock = SystemClock;
+        let control = TypeTextControl {
+            cancel: &cancel,
+            clock: &clock,
+            deadline: None,
+        };
+        run_type_text(request, &host, &control)
+    })
 }
 
 #[cfg(test)]

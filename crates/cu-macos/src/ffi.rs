@@ -70,6 +70,15 @@ const AX_SUCCESS: i32 = 0;
 /// The CFBoolean bit for true.
 const CF_TRUE: u8 = 1;
 
+/// The per-call AX messaging timeout for fresh element resolution (0.5 s).
+pub(crate) const RESOLVE_TIMEOUT_SECONDS: f32 = 0.5;
+
+/// The decoded AX attribute name for an element value.
+const AX_VALUE_ATTRIBUTE: &str = "AXValue";
+
+/// The decoded AX attribute name for the selected text range.
+const AX_SELECTED_TEXT_RANGE_ATTRIBUTE: &str = "AXSelectedTextRange";
+
 /// Report a typed FFI failure before it crosses into the platform seam.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FfiError {
@@ -992,10 +1001,27 @@ pub(crate) fn copy_on_screen_windows() -> Result<Vec<RawCgWindowInfo>, PlatformE
 
 // --- Element snapshot registry (shared cached-element lookup) --------------
 
+/// One published snapshot metadata record.
+struct SnapshotMeta {
+    pid: i32,
+    node_count: usize,
+    published_at: Instant,
+}
+
+/// One element registry entry keyed by pid, snapshot index and stable handle.
+struct RegistryEntry<H> {
+    id: u64,
+    pid: i32,
+    index: i64,
+    path: Option<Vec<i64>>,
+    element: H,
+}
+
 /// One element registry keyed by `(pid, snapshot index)` and stable handles.
 pub(crate) struct ElementRegistry<H> {
     next_id: u64,
-    entries: Vec<(u64, i32, i64, H)>,
+    entries: Vec<RegistryEntry<H>>,
+    snapshots: Vec<SnapshotMeta>,
 }
 
 impl<H: Clone> ElementRegistry<H> {
@@ -1005,23 +1031,36 @@ impl<H: Clone> ElementRegistry<H> {
         Self {
             next_id: 1,
             entries: Vec::new(),
+            snapshots: Vec::new(),
         }
     }
 
-    /// Replace the snapshot entries for `pid`, assigning one handle per index.
-    pub(crate) fn publish(&mut self, pid: i32, elements: &[H]) {
-        self.entries
-            .retain(|(_, entry_pid, _, _)| *entry_pid != pid);
+    /// Replace the snapshot entries for `pid`, deriving each node path from the
+    /// captured pre-order depth sequence.
+    pub(crate) fn publish_with_depths(&mut self, pid: i32, elements: &[H], depths: &[usize]) {
+        let paths = snapshot_paths_from_depths(depths);
+        self.publish_with_paths(pid, elements, &paths);
+    }
+
+    fn publish_with_paths(&mut self, pid: i32, elements: &[H], paths: &[Vec<i64>]) {
+        self.entries.retain(|entry| entry.pid != pid);
+        self.snapshots.retain(|snapshot| snapshot.pid != pid);
         for (index, element) in elements.iter().enumerate() {
             let id = self.next_id;
             self.next_id = self.next_id.saturating_add(1);
-            self.entries.push((
+            self.entries.push(RegistryEntry {
                 id,
                 pid,
-                i64::try_from(index).unwrap_or(i64::MAX),
-                element.clone(),
-            ));
+                index: i64::try_from(index).unwrap_or(i64::MAX),
+                path: paths.get(index).cloned(),
+                element: element.clone(),
+            });
         }
+        self.snapshots.push(SnapshotMeta {
+            pid,
+            node_count: elements.len(),
+            published_at: Instant::now(),
+        });
     }
 
     /// Return the stable handle for the snapshot element at `index`.
@@ -1029,15 +1068,38 @@ impl<H: Clone> ElementRegistry<H> {
     pub(crate) fn lookup(&self, pid: i32, index: i64) -> Option<u64> {
         self.entries
             .iter()
-            .find(|(_, entry_pid, entry_index, _)| *entry_pid == pid && *entry_index == index)
-            .map(|(id, _, _, _)| *id)
+            .find(|entry| entry.pid == pid && entry.index == index)
+            .map(|entry| entry.id)
+    }
+
+    /// Return the stored child-index path for the snapshot element at `index`.
+    #[must_use]
+    pub(crate) fn lookup_path(&self, pid: i32, index: i64) -> Option<Vec<i64>> {
+        self.entries
+            .iter()
+            .find(|entry| entry.pid == pid && entry.index == index)
+            .and_then(|entry| entry.path.clone())
+    }
+
+    /// Return the cached snapshot node count and age in seconds for `pid`.
+    #[must_use]
+    pub(crate) fn snapshot_meta(&self, pid: i32, now: Instant) -> Option<(usize, f64)> {
+        let snapshot = self.snapshots.iter().find(|snapshot| snapshot.pid == pid)?;
+        let age = now.saturating_duration_since(snapshot.published_at);
+        Some((snapshot.node_count, age.as_secs_f64()))
     }
 
     /// Store one live element under a fresh handle.
     pub(crate) fn intern(&mut self, element: H) -> u64 {
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
-        self.entries.push((id, i32::MIN, -1, element));
+        self.entries.push(RegistryEntry {
+            id,
+            pid: i32::MIN,
+            index: -1,
+            path: None,
+            element,
+        });
         id
     }
 
@@ -1046,9 +1108,50 @@ impl<H: Clone> ElementRegistry<H> {
     pub(crate) fn get(&self, handle: u64) -> Option<H> {
         self.entries
             .iter()
-            .find(|(id, _, _, _)| *id == handle)
-            .map(|(_, _, _, element)| element.clone())
+            .find(|entry| entry.id == handle)
+            .map(|entry| entry.element.clone())
     }
+}
+
+/// Derive child-index paths from a depth-first pre-order depth sequence.
+#[must_use]
+pub(crate) fn snapshot_paths_from_depths(depths: &[usize]) -> Vec<Vec<i64>> {
+    let mut paths = Vec::with_capacity(depths.len());
+    let mut stack: Vec<Vec<i64>> = Vec::new();
+    let mut child_counts: Vec<i64> = Vec::new();
+    for depth in depths {
+        if *depth == 0 {
+            stack.clear();
+            child_counts.clear();
+            stack.push(Vec::new());
+            child_counts.push(0);
+            paths.push(Vec::new());
+            continue;
+        }
+        while stack.len() < *depth {
+            let child = stack
+                .last()
+                .map_or(0, |_parent| child_counts.last().copied().unwrap_or(0));
+            let mut path = stack.last().cloned().unwrap_or_default();
+            path.push(child);
+            stack.push(path);
+            child_counts.push(0);
+        }
+        stack.truncate(*depth);
+        child_counts.truncate(*depth);
+        let parent = stack.last().cloned().unwrap_or_default();
+        let sibling = child_counts.last_mut().map_or(0, |count| {
+            let seen = *count;
+            *count = count.saturating_add(1);
+            seen
+        });
+        let mut path = parent;
+        path.push(sibling);
+        stack.push(path.clone());
+        child_counts.push(0);
+        paths.push(path);
+    }
+    paths
 }
 
 fn snapshot_registry() -> &'static Mutex<ElementRegistry<AxElement>> {
@@ -1057,11 +1160,11 @@ fn snapshot_registry() -> &'static Mutex<ElementRegistry<AxElement>> {
 }
 
 /// Publish the elements of one captured snapshot for cached lookup.
-pub(crate) fn publish_snapshot_elements(pid: i32, elements: &[AxElement]) {
+pub(crate) fn publish_snapshot_elements(pid: i32, elements: &[AxElement], depths: &[usize]) {
     snapshot_registry()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .publish(pid, elements);
+        .publish_with_depths(pid, elements, depths);
 }
 
 /// Return the handle of the cached snapshot element at `index`.
@@ -1071,6 +1174,24 @@ pub(crate) fn cached_element_handle(pid: i32, index: i64) -> Option<u64> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .lookup(pid, index)
+}
+
+/// Return the child-index path of the cached snapshot element at `index`.
+#[must_use]
+pub(crate) fn cached_node_path(pid: i32, index: i64) -> Option<Vec<i64>> {
+    snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .lookup_path(pid, index)
+}
+
+/// Return the cached snapshot node count and age in seconds for `pid`.
+#[must_use]
+pub(crate) fn cached_snapshot_meta(pid: i32) -> Option<(usize, f64)> {
+    snapshot_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .snapshot_meta(pid, Instant::now())
 }
 
 /// Store one live element and return its handle.
@@ -1088,6 +1209,208 @@ pub(crate) fn element_by_handle(handle: u64) -> Option<AxElement> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(handle)
+}
+
+/// Walk a child-index path from `root` through an injected child lookup.
+///
+/// # Errors
+///
+/// Return [`FfiError::MissingAttribute`] when a path component is negative or
+/// has no child.
+pub(crate) fn walk_to_path_with<H>(
+    root: H,
+    path: &[i64],
+    child_at: impl Fn(&H, i64) -> Option<H>,
+) -> Result<H, FfiError> {
+    let mut current = root;
+    for component in path {
+        if *component < 0 {
+            return Err(FfiError::MissingAttribute);
+        }
+        current = child_at(&current, *component).ok_or(FfiError::MissingAttribute)?;
+    }
+    Ok(current)
+}
+
+/// The injected operations for one fresh element resolution.
+pub(crate) struct ResolveBackend<C, S, W> {
+    /// Create the application element for the pid.
+    pub(crate) create: C,
+    /// Set the AX messaging timeout on the application element.
+    pub(crate) set_timeout: S,
+    /// Walk the path from the application element.
+    pub(crate) walk: W,
+}
+
+/// Resolve an element through injected create, timeout and walk callbacks.
+///
+/// # Errors
+///
+/// Return the first [`FfiError`] from the create, timeout or walk step.
+pub(crate) fn resolve_element_with<H, C, S, W>(
+    pid: i32,
+    path: &[i64],
+    backend: ResolveBackend<C, S, W>,
+) -> Result<H, FfiError>
+where
+    C: FnOnce(i32) -> Result<H, FfiError>,
+    S: for<'a> FnOnce(&'a H, f32) -> Result<(), FfiError>,
+    W: for<'a> FnOnce(H, &'a [i64]) -> Result<H, FfiError>,
+{
+    let app = (backend.create)(pid)?;
+    (backend.set_timeout)(&app, RESOLVE_TIMEOUT_SECONDS)?;
+    if path.is_empty() {
+        return Ok(app);
+    }
+    (backend.walk)(app, path)
+}
+
+fn child_at_path(parent: &AxElement, index: i64) -> Option<AxElement> {
+    let position = usize::try_from(index).ok()?;
+    copy_children(parent).ok()?.into_iter().nth(position)
+}
+
+/// Resolve a fresh element from the live accessibility tree at `path`.
+///
+/// # Errors
+///
+/// Return [`FfiError`] when the application element cannot be created, the
+/// messaging timeout fails, or the path walk fails.
+pub(crate) fn resolve_element(pid: i32, path: &[i64]) -> Result<AxElement, FfiError> {
+    resolve_element_with(
+        pid,
+        path,
+        ResolveBackend {
+            create: create_application,
+            set_timeout: set_messaging_timeout,
+            walk: |app: AxElement, target: &[i64]| walk_to_path_with(app, target, child_at_path),
+        },
+    )
+}
+
+/// Map an extracted CoreFoundation range to non-negative `(location, length)`.
+#[must_use]
+pub(crate) fn decode_cf_range(
+    kind: u32,
+    extracted: bool,
+    location: isize,
+    length: isize,
+) -> Option<(usize, usize)> {
+    if kind != AX_VALUE_TYPE_RANGE || !extracted {
+        return None;
+    }
+    Some((
+        usize::try_from(location).ok()?,
+        usize::try_from(length).ok()?,
+    ))
+}
+
+/// The injected operations for one selected-range write.
+pub(crate) struct RangeWriteBackend<C, S> {
+    /// Create the range value for `(location, length)`.
+    pub(crate) create: C,
+    /// Write the created value to the attribute.
+    pub(crate) set: S,
+}
+
+/// Write an `AXSelectedTextRange` value through injected callbacks.
+///
+/// # Errors
+///
+/// Return [`FfiError::MissingAttribute`] when value creation fails, or the set
+/// callback error.
+pub(crate) fn set_selected_text_range_with<H, C, S>(
+    location: isize,
+    length: isize,
+    backend: RangeWriteBackend<C, S>,
+) -> Result<(), FfiError>
+where
+    C: FnOnce(isize, isize) -> Option<H>,
+    S: for<'a> FnOnce(&'a H) -> Result<(), FfiError>,
+{
+    let value = (backend.create)(location, length).ok_or(FfiError::MissingAttribute)?;
+    (backend.set)(&value)
+}
+
+/// Set the `AXSelectedTextRange` attribute of `element`.
+///
+/// # Errors
+///
+/// Return [`FfiError`] when the range value cannot be created or the attribute
+/// write fails.
+pub(crate) fn set_selected_text_range(
+    element: &AxElement,
+    location: isize,
+    length: isize,
+) -> Result<(), FfiError> {
+    set_selected_text_range_with(
+        location,
+        length,
+        RangeWriteBackend {
+            create: |location, length| {
+                let range = CFRange { location, length };
+                // SAFETY: `range` is a live CFRange with C layout and AX_VALUE_TYPE_RANGE type code (4); AXValueCreate returns a +1 retained CFType or null.
+                let raw = unsafe {
+                    AXValueCreate(
+                        AX_VALUE_TYPE_RANGE,
+                        (&range as *const CFRange).cast::<c_void>(),
+                    )
+                };
+                owned_cf_type_from_raw(raw)
+            },
+            set: |value: &CFRetained<CFType>| {
+                let pointer = CFRetained::as_ptr(value).as_ptr().cast::<c_void>();
+                set_cf_value_attribute(element, AX_SELECTED_TEXT_RANGE_ATTRIBUTE, pointer)
+            },
+        },
+    )
+}
+
+/// Set the `AXValue` string attribute of `element` through injected callbacks.
+///
+/// # Errors
+///
+/// Return [`FfiError::InvalidHandle`] when `element` is absent, or the set
+/// callback error.
+pub(crate) fn set_ax_value_with<H>(
+    element: Option<&H>,
+    value: &str,
+    set: impl FnOnce(&H, &str, &str) -> Result<(), FfiError>,
+) -> Result<(), FfiError> {
+    let element = require_handle(element)?;
+    set(element, AX_VALUE_ATTRIBUTE, value)
+}
+
+/// Read the `AXValue` string of `element` through injected callbacks.
+#[must_use]
+pub(crate) fn read_ax_string_with<H>(
+    element: Option<&H>,
+    read: impl FnOnce(&H, &str) -> (i32, Option<RawValue>),
+) -> Option<String> {
+    let element = require_handle(element).ok()?;
+    let (status, value) = read(element, AX_VALUE_ATTRIBUTE);
+    if status != AX_SUCCESS {
+        return None;
+    }
+    match value {
+        Some(RawValue::String(text)) => Some(text),
+        Some(_) | None => None,
+    }
+}
+
+/// Set the `AXValue` string attribute of `element`.
+///
+/// # Errors
+///
+/// Return [`FfiError`] when the attribute write fails.
+pub(crate) fn set_ax_value(element: &AxElement, value: &str) -> Result<(), FfiError> {
+    set_ax_value_with(Some(element), value, set_string_attribute)
+}
+
+/// Read the `AXValue` string of `element`.
+#[must_use]
+pub(crate) fn read_ax_string(element: &AxElement) -> Option<String> {
+    read_ax_string_with(Some(element), copy_attribute_raw)
 }
 
 // --- Accessibility attribute writes and hit testing -----------------------
@@ -1272,7 +1595,7 @@ pub(crate) fn find_window_element(
 /// Read the `AXSelectedTextRange` of `element` as `(location, length)`.
 #[must_use]
 pub(crate) fn copy_selected_text_range(element: &AxElement) -> Option<(usize, usize)> {
-    let cf_name = CFString::from_str("AXSelectedTextRange");
+    let cf_name = CFString::from_str(AX_SELECTED_TEXT_RANGE_ATTRIBUTE);
     let mut value: *const c_void = ptr::null();
     // SAFETY: `element` owns a valid AXUIElement, `cf_name` is a live CFString and `value` is a writable out pointer.
     let status = unsafe {
@@ -1286,23 +1609,22 @@ pub(crate) fn copy_selected_text_range(element: &AxElement) -> Option<(usize, us
         return None;
     }
     let owned = owned_cf_type_from_raw(value)?;
+    let raw = CFRetained::as_ptr(&owned).as_ptr().cast::<c_void>();
+    // SAFETY: `owned` is a live CFType copied from the attribute; AXValueGetType returns its type code without dereferencing other pointers.
+    let kind = unsafe { AXValueGetType(raw) };
     let mut range = CFRange {
         location: 0,
         length: 0,
     };
-    // SAFETY: `owned` is a live AXValueRef and `range` is a writable CFRange matching the range type code (4).
-    let ok = unsafe {
+    // SAFETY: `raw` is a live CFType and `range` is a writable CFRange matching the range type code (4).
+    let extracted = unsafe {
         AXValueGetValue(
-            CFRetained::as_ptr(&owned).as_ptr().cast::<c_void>(),
+            raw,
             AX_VALUE_TYPE_RANGE,
             (&mut range as *mut CFRange).cast::<c_void>(),
         )
     };
-    if ok == CF_TRUE && range.location >= 0 && range.length >= 0 {
-        Some((range.location as usize, range.length as usize))
-    } else {
-        None
-    }
+    decode_cf_range(kind, extracted == CF_TRUE, range.location, range.length)
 }
 
 /// The CoreFoundation range layout used by `AXSelectedTextRange`.

@@ -85,7 +85,7 @@ fn test_seams() -> AxSeams<u32> {
         readback: Arc::new(|_, _| Ok(())),
         now: Arc::new(|| Duration::ZERO),
         cancelled: Arc::new(|| false),
-        publish_snapshot: Arc::new(|_, _| {}),
+        publish_snapshot: Arc::new(|_, _, _| {}),
     }
 }
 

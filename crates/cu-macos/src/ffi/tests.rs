@@ -7,7 +7,7 @@ use std::os::unix::net::UnixStream;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cu_core::platform::{PlatformError, WindowBounds};
 use objc2::rc::Retained;
@@ -19,19 +19,22 @@ use crate::ax::attrs::{AttributeMap, RawValue};
 
 use super::{
     AxElement, CgColorSpace, CgDataProvider, CgField, CgImage, CompletionObject, FfiError,
-    RawAxWindow, RawCgWindowInfo, accessibility_trusted, acquire_monitor, acquire_monitor_with,
-    activate_no_raise, activate_no_raise_with, backing_scale_from_pixels, bounds_from_cg_rect,
+    RESOLVE_TIMEOUT_SECONDS, RangeWriteBackend, RawAxWindow, RawCgWindowInfo, ResolveBackend,
+    accessibility_trusted, acquire_monitor, acquire_monitor_with, activate_no_raise,
+    activate_no_raise_with, backing_scale_from_pixels, bounds_from_cg_rect,
     capture_error_from_nserror, capture_message, cg_rect_from_bounds, cgimage_from_rgba,
     copy_action_names_raw, copy_action_names_with, copy_application_windows,
     copy_attribute_elements, copy_attribute_raw, copy_attribute_with, copy_attributes_raw,
     copy_attributes_with, copy_children, copy_children_with, copy_on_screen_windows,
-    create_application, create_application_with, current_uid, decode_cf_value,
+    create_application, create_application_with, current_uid, decode_cf_range, decode_cf_value,
     decode_elements_list, element_pid, element_window_id, elements_equal, encode_jpeg_rgba,
     framework_string_key, get_pid_with, image_to_rgba, is_ax_value, number_description,
     peer_audit_token_raw, peer_euid, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window,
-    read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
-    retain_cgimage, screen_recording_granted, sec_code_identity, security_outcome, send_completion,
-    set_messaging_timeout, set_messaging_timeout_with, signing_string, window_id_with,
+    read_ax_string_with, read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with,
+    recv_with_timeout, resolve_element_with, retain_cgimage, screen_recording_granted,
+    sec_code_identity, security_outcome, send_completion, set_ax_value_with, set_messaging_timeout,
+    set_messaging_timeout_with, set_selected_text_range_with, signing_string,
+    snapshot_paths_from_depths, walk_to_path_with, window_id_with,
 };
 
 fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
@@ -1511,9 +1514,9 @@ fn test_ffi_element_registry_publish_lookup_and_replace() {
     let mut registry: super::ElementRegistry<u32> = super::ElementRegistry::new();
 
     // Act
-    registry.publish(42, &[10, 11]);
+    registry.publish_with_depths(42, &[10, 11], &[0, 1]);
     let first = registry.lookup(42, 1);
-    registry.publish(42, &[20]);
+    registry.publish_with_depths(42, &[20], &[0]);
     let replaced = registry.lookup(42, 1);
     let kept = registry.lookup(42, 0);
 
@@ -1538,6 +1541,360 @@ fn test_ffi_element_registry_intern_and_missing_handle() {
     assert_eq!(registry.get(1), Some(77));
     assert_eq!(registry.get(99), None);
     assert_eq!(registry.lookup(42, 0), None);
+}
+
+#[test]
+fn test_ffi_snapshot_paths_from_depths_builds_child_paths() {
+    // Arrange
+    let depths = [0_usize, 1, 2, 1];
+
+    // Act
+    let paths = snapshot_paths_from_depths(&depths);
+
+    // Assert
+    assert_eq!(paths, vec![vec![], vec![0], vec![0, 0], vec![1]]);
+}
+
+#[test]
+fn test_ffi_snapshot_paths_from_depths_handles_empty_and_depth_jump() {
+    // Arrange / Act
+    let empty = snapshot_paths_from_depths(&[]);
+    let jump = snapshot_paths_from_depths(&[0, 2]);
+
+    // Assert
+    assert_eq!(empty, Vec::<Vec<i64>>::new());
+    assert_eq!(jump, vec![vec![], vec![0, 0]]);
+}
+
+#[test]
+fn test_ffi_element_registry_publish_with_depths_stores_paths_and_meta() {
+    // Arrange
+    let mut registry: super::ElementRegistry<u32> = super::ElementRegistry::new();
+    let now = Instant::now();
+
+    // Act
+    registry.publish_with_depths(42, &[10, 11], &[0, 1]);
+    let path = registry.lookup_path(42, 1);
+    let meta = registry.snapshot_meta(42, now);
+
+    // Assert
+    assert_eq!(path, Some(vec![0]));
+    assert_eq!(meta.map(|(count, _age)| count), Some(2));
+    assert!(meta.is_some_and(|(_count, age)| age.is_finite() && age >= 0.0));
+}
+
+#[test]
+fn test_ffi_element_registry_snapshot_meta_absent_is_none() {
+    // Arrange
+    let registry: super::ElementRegistry<u32> = super::ElementRegistry::new();
+
+    // Act
+    let meta = registry.snapshot_meta(7, Instant::now());
+    let path = registry.lookup_path(7, 0);
+
+    // Assert
+    assert_eq!(meta, None);
+    assert_eq!(path, None);
+}
+
+#[test]
+fn test_ffi_walk_to_path_with_empty_path_returns_root() {
+    // Arrange
+    let called = std::cell::Cell::new(false);
+
+    // Act
+    let result = walk_to_path_with(10_u32, &[], |_parent, _index| {
+        called.set(true);
+        Some(11_u32)
+    });
+
+    // Assert
+    assert_eq!(result, Ok(10));
+    assert!(!called.get());
+}
+
+#[test]
+fn test_ffi_walk_to_path_with_walks_child_indices_in_order() {
+    // Arrange / Act
+    let result = walk_to_path_with(1_u32, &[0, 1], |parent, index| match (*parent, index) {
+        (1, 0) => Some(2_u32),
+        (2, 1) => Some(3_u32),
+        _ => None,
+    });
+
+    // Assert
+    assert_eq!(result, Ok(3));
+}
+
+#[test]
+fn test_ffi_walk_to_path_with_missing_child_returns_missing_attribute() {
+    // Act
+    let result = walk_to_path_with(1_u32, &[0, 1], |parent, index| {
+        (*parent == 1 && index == 0).then_some(2_u32)
+    });
+
+    // Assert
+    assert_eq!(result, Err(FfiError::MissingAttribute));
+}
+
+#[test]
+fn test_ffi_walk_to_path_with_negative_index_returns_missing_attribute() {
+    // Arrange
+    let called = std::cell::Cell::new(false);
+
+    // Act
+    let result = walk_to_path_with(1_u32, &[-1], |_parent, _index| {
+        called.set(true);
+        Some(2_u32)
+    });
+
+    // Assert
+    assert_eq!(result, Err(FfiError::MissingAttribute));
+    assert!(!called.get());
+}
+
+#[test]
+fn test_ffi_resolve_element_with_empty_path_returns_application() {
+    // Arrange
+    let timeout_seen = std::cell::Cell::new(0.0_f32);
+    let walked = std::cell::Cell::new(false);
+
+    // Act
+    let result = resolve_element_with(
+        42,
+        &[],
+        ResolveBackend {
+            create: |pid| (pid == 42).then_some(7_u32).ok_or(FfiError::InvalidHandle),
+            set_timeout: |_: &u32, seconds: f32| {
+                timeout_seen.set(seconds);
+                Ok(())
+            },
+            walk: |root: u32, _path: &[i64]| {
+                walked.set(true);
+                Ok(root)
+            },
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(7));
+    assert_eq!(timeout_seen.get(), RESOLVE_TIMEOUT_SECONDS);
+    assert!(!walked.get());
+}
+
+#[test]
+fn test_ffi_resolve_element_with_nonempty_path_walks_application() {
+    // Arrange
+    let path = [0_i64, 1];
+
+    // Act
+    let result = resolve_element_with(
+        42,
+        &path,
+        ResolveBackend {
+            create: |_pid| Ok(1_u32),
+            set_timeout: |_: &u32, _: f32| Ok(()),
+            walk: |root: u32, seen: &[i64]| {
+                (seen == &path[..])
+                    .then_some(root + 10)
+                    .ok_or(FfiError::MissingAttribute)
+            },
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(11));
+}
+
+#[test]
+fn test_ffi_resolve_element_with_creation_failure_returns_invalid_handle() {
+    // Act
+    let result = resolve_element_with(
+        42,
+        &[],
+        ResolveBackend {
+            create: |_pid| Err(FfiError::InvalidHandle),
+            set_timeout: |_: &u32, _| Ok(()),
+            walk: |root: u32, _: &[i64]| Ok(root),
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_resolve_element_with_walk_failure_propagates() {
+    // Act
+    let result = resolve_element_with(
+        42,
+        &[0],
+        ResolveBackend {
+            create: |_pid| Ok(1_u32),
+            set_timeout: |_: &u32, _: f32| Ok(()),
+            walk: |_root: u32, _: &[i64]| Err(FfiError::MissingAttribute),
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(FfiError::MissingAttribute));
+}
+
+#[test]
+fn test_ffi_resolve_element_with_timeout_failure_propagates() {
+    // Act
+    let result = resolve_element_with(
+        42,
+        &[],
+        ResolveBackend {
+            create: |_pid| Ok(1_u32),
+            set_timeout: |_: &u32, _: f32| Err(FfiError::AxError(-25205)),
+            walk: |root: u32, _: &[i64]| Ok(root),
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(FfiError::AxError(-25205)));
+}
+
+#[test]
+fn test_ffi_decode_cf_range_requires_range_type() {
+    // Act / Assert
+    assert_eq!(decode_cf_range(1, true, 1, 2), None);
+    assert_eq!(decode_cf_range(4, true, 1, 2), Some((1, 2)));
+}
+
+#[test]
+fn test_ffi_decode_cf_range_requires_successful_extraction() {
+    // Act
+    let result = decode_cf_range(4, false, 1, 2);
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_ffi_decode_cf_range_rejects_negative_components() {
+    // Act / Assert
+    assert_eq!(decode_cf_range(4, true, -1, 2), None);
+    assert_eq!(decode_cf_range(4, true, 1, -2), None);
+    assert_eq!(decode_cf_range(4, true, 0, 0), Some((0, 0)));
+}
+
+#[test]
+fn test_ffi_set_selected_text_range_with_missing_value_returns_missing_attribute() {
+    // Arrange
+    let set_called = std::cell::Cell::new(false);
+
+    // Act
+    let result = set_selected_text_range_with(
+        1,
+        2,
+        RangeWriteBackend {
+            create: |_location, _length| None::<u32>,
+            set: |_value: &u32| {
+                set_called.set(true);
+                Ok(())
+            },
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(FfiError::MissingAttribute));
+    assert!(!set_called.get());
+}
+
+#[test]
+fn test_ffi_set_selected_text_range_with_writes_created_value() {
+    // Arrange
+    let seen = std::cell::Cell::new((0_isize, 0_isize, 0_u32));
+
+    // Act
+    let result = set_selected_text_range_with(
+        1,
+        2,
+        RangeWriteBackend {
+            create: |location, length| Some((location, length)),
+            set: |value: &(isize, isize)| {
+                seen.set((value.0, value.1, 9));
+                Ok(())
+            },
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(seen.get(), (1, 2, 9));
+}
+
+#[test]
+fn test_ffi_set_selected_text_range_with_propagates_set_error() {
+    // Act
+    let result = set_selected_text_range_with(
+        1,
+        2,
+        RangeWriteBackend {
+            create: |_location, _length| Some(7_u32),
+            set: |_value: &u32| Err(FfiError::AxError(-25201)),
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(FfiError::AxError(-25201)));
+}
+
+#[test]
+fn test_ffi_set_ax_value_with_rejects_null_handle() {
+    // Arrange
+    let called = std::cell::Cell::new(false);
+
+    // Act
+    let result = set_ax_value_with(None::<&u32>, "hello", |_element, _name, _value| {
+        called.set(true);
+        Ok(())
+    });
+
+    // Assert
+    assert_eq!(result, Err(FfiError::InvalidHandle));
+    assert!(!called.get());
+}
+
+#[test]
+fn test_ffi_set_ax_value_with_passes_ax_value_attribute() {
+    // Arrange
+    let handle = 7_u32;
+
+    // Act
+    let result = set_ax_value_with(Some(&handle), "hello", |element, name, value| {
+        assert_eq!((*element, name, value), (7, "AXValue", "hello"));
+        Ok(())
+    });
+
+    // Assert
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
+fn test_ffi_read_ax_string_with_reads_string_only() {
+    // Arrange
+    let handle = 7_u32;
+
+    // Act
+    let text = read_ax_string_with(Some(&handle), |_element, name| {
+        assert_eq!(name, "AXValue");
+        (0, Some(RawValue::String("hello".to_owned())))
+    });
+    let non_string = read_ax_string_with(Some(&handle), |_element, _name| {
+        (0, Some(RawValue::Bool(true)))
+    });
+    let status_error = read_ax_string_with(Some(&handle), |_element, _name| (-25205, None));
+    let null = read_ax_string_with(None::<&u32>, |_element, _name| (0, None));
+
+    // Assert
+    assert_eq!(text.as_deref(), Some("hello"));
+    assert_eq!(non_string, None);
+    assert_eq!(status_error, None);
+    assert_eq!(null, None);
 }
 
 #[test]

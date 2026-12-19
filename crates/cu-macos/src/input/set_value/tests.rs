@@ -6,14 +6,21 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use cu_core::input::pending_writes::{Entry, LaunchDate, Operation, PendingEditorWrites, Scope};
 use cu_core::input::set_value::{
     ElementHandle, FocusClickRequest, SetValueHost, decode_type_text_args, encode_type_text_args,
 };
-use cu_core::platform::{AppClassification, AppLabel, PlatformError};
+use cu_core::platform::{AppClassification, AppLabel, PlatformError, WindowBounds};
 use cu_core::result::OkResult;
 use cu_core::tools::type_text::Args as TypeTextArgs;
 
-use super::{MacSetValueHost, SetValueSeams, classify_set_value_app, dispatch_type_text_payload};
+use crate::ffi::{RawAxWindow, RawCgWindowInfo};
+
+use super::{
+    MacSetValueHost, PendingGuardInputs, SetValueSeams, classify_set_value_app,
+    dispatch_type_text_payload, dispatch_type_text_with, pending_editor_write_guard,
+    visible_fraction_from_window_lists,
+};
 
 const TARGET_PID: i32 = 42;
 const ELEMENT: ElementHandle = ElementHandle(9);
@@ -251,19 +258,264 @@ fn test_set_value_mac_dispatch_type_text_rejects_invalid_payload() {
 }
 
 #[test]
-fn test_set_value_mac_dispatch_type_text_refuses_valid_payload_typed() {
+fn test_set_value_dispatch_type_text_with_valid_payload_runs_decoded_request() {
     // Arrange
     let encoded = encode_type_text_args(&type_text_args()).unwrap_or_default();
 
     // Act
-    let result = dispatch_type_text_payload(TARGET_PID, &encoded);
+    let result = dispatch_type_text_with(TARGET_PID, &encoded, |request| {
+        assert_eq!(request.pid, TARGET_PID);
+        assert_eq!(request.text, "hello");
+        assert_eq!(request.index, Some(1));
+        assert_eq!(request.window_id, Some(7));
+        assert!(!request.submit);
+        assert!(!request.clear);
+        assert!(!request.activate);
+        marked_result()
+    });
 
     // Assert
-    assert!(!result.ok);
-    assert_eq!(
-        result.error.as_deref(),
-        Some("platform service unavailable")
+    assert_eq!(result, marked_result());
+}
+
+#[test]
+fn test_set_value_dispatch_type_text_with_invalid_payload_returns_bad_args() {
+    // Arrange
+    let called = std::cell::Cell::new(false);
+
+    // Act
+    let result = dispatch_type_text_with(TARGET_PID, "not json", |_request| {
+        called.set(true);
+        marked_result()
+    });
+
+    // Assert
+    assert_eq!(result, cu_core::error::ToolFailure::BadArgs.into_result());
+    assert!(!called.get());
+}
+
+#[test]
+fn test_set_value_pending_guard_allows_when_no_entry_matches() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    let operation = Operation::Other;
+
+    // Act
+    let result = pending_editor_write_guard(
+        &mut pending,
+        &PendingGuardInputs {
+            pid: TARGET_PID,
+            scope: None,
+            operation: &operation,
+            replacement_confirms: &|_entry| false,
+        },
     );
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_set_value_pending_guard_blocks_when_pid_entry_exists_without_scope() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    let scope = Scope {
+        pid: TARGET_PID,
+        launch_date: LaunchDate::from_bits(7),
+        window: Some("9".to_owned()),
+    };
+    let operation = Operation::Other;
+    let id = pending.record_unverified(scope, operation.clone());
+    let expected = format!(
+        "pending editor write {id} blocks this write; observe the field with get_app_state before retrying"
+    );
+
+    // Act
+    let result = pending_editor_write_guard(
+        &mut pending,
+        &PendingGuardInputs {
+            pid: TARGET_PID,
+            scope: None,
+            operation: &operation,
+            replacement_confirms: &|_entry| false,
+        },
+    );
+
+    // Assert
+    assert_eq!(result.and_then(|result| result.error), Some(expected));
+}
+
+fn pending_scope() -> Scope {
+    Scope {
+        pid: TARGET_PID,
+        launch_date: LaunchDate::from_bits(7),
+        window: Some("9".to_owned()),
+    }
+}
+
+fn edit_operation() -> Operation {
+    Operation::Edit {
+        text: "hello".to_owned(),
+        clear: false,
+        format: "text".to_owned(),
+    }
+}
+
+fn seeded_entry(pending: &mut PendingEditorWrites, scope: &Scope, operation: Operation) -> Entry {
+    let id = pending.record_unverified(scope.clone(), operation.clone());
+    Entry {
+        id,
+        operation,
+        expected_content: None,
+        allows_replacement_confirmation: false,
+        reconciled: false,
+        transformed: false,
+        earlier_unverified: Vec::new(),
+        continuation_matches: None,
+        continuation_preparation_matches: None,
+        edit_authorization: None,
+        continuation_target_matches: None,
+        confirms_original_effect: Box::new(|| false),
+        confirms_transformed_effect: None,
+    }
+}
+
+#[test]
+fn test_set_value_pending_guard_blocks_confirmed_replay_as_acknowledged() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    let scope = pending_scope();
+    let operation = edit_operation();
+    let mut entry = seeded_entry(&mut pending, &scope, operation.clone());
+    entry.reconciled = true;
+    pending.insert(scope.clone(), entry);
+
+    // Act
+    let result = pending_editor_write_guard(
+        &mut pending,
+        &PendingGuardInputs {
+            pid: TARGET_PID,
+            scope: Some(&scope),
+            operation: &operation,
+            replacement_confirms: &|_entry| false,
+        },
+    );
+
+    // Assert
+    assert!(matches!(result, Some(result) if !result.ok && result.error.is_some()));
+}
+
+#[test]
+fn test_set_value_pending_guard_blocks_transformed_replay() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    let scope = pending_scope();
+    let operation = edit_operation();
+    let mut entry = seeded_entry(&mut pending, &scope, operation.clone());
+    entry.transformed = true;
+    pending.insert(scope.clone(), entry);
+
+    // Act
+    let result = pending_editor_write_guard(
+        &mut pending,
+        &PendingGuardInputs {
+            pid: TARGET_PID,
+            scope: Some(&scope),
+            operation: &operation,
+            replacement_confirms: &|_entry| false,
+        },
+    );
+
+    // Assert
+    assert!(matches!(result, Some(result) if !result.ok && result.error.is_some()));
+}
+
+#[test]
+fn test_set_value_pending_guard_blocks_unverified_continuation_replay() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    let scope = pending_scope();
+    let operation = edit_operation();
+    let mut entry = seeded_entry(&mut pending, &scope, operation.clone());
+    entry.continuation_matches = Some(Box::new(|| true));
+    pending.insert(scope.clone(), entry);
+
+    // Act
+    let result = pending_editor_write_guard(
+        &mut pending,
+        &PendingGuardInputs {
+            pid: TARGET_PID,
+            scope: Some(&scope),
+            operation: &operation,
+            replacement_confirms: &|_entry| false,
+        },
+    );
+
+    // Assert
+    assert!(matches!(result, Some(result) if !result.ok && result.error.is_some()));
+}
+
+#[test]
+fn test_set_value_pending_guard_blocks_default_unreconciled_entry() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    let scope = pending_scope();
+    let operation = edit_operation();
+    let entry = seeded_entry(&mut pending, &scope, operation.clone());
+    pending.insert(scope.clone(), entry);
+
+    // Act
+    let result = pending_editor_write_guard(
+        &mut pending,
+        &PendingGuardInputs {
+            pid: TARGET_PID,
+            scope: Some(&scope),
+            operation: &operation,
+            replacement_confirms: &|_entry| false,
+        },
+    );
+
+    // Assert
+    assert!(matches!(result, Some(result) if !result.ok && result.error.is_some()));
+}
+
+#[test]
+fn test_set_value_visible_fraction_from_window_lists_returns_visible_fraction() {
+    // Arrange
+    let ax_windows = [RawAxWindow {
+        window_id: Some(7),
+        subrole: None,
+        title: None,
+        position: Some([0.0, 0.0]),
+        size: Some([100.0, 100.0]),
+    }];
+    let cg_windows = [RawCgWindowInfo {
+        window_number: Some(7),
+        owner_pid: Some(i64::from(TARGET_PID)),
+        layer: Some(0),
+        bounds: Some(WindowBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+        }),
+        title: None,
+    }];
+
+    // Act
+    let fraction = visible_fraction_from_window_lists(TARGET_PID, &ax_windows, &cg_windows);
+
+    // Assert
+    assert_eq!(fraction, Some(1.0));
+}
+
+#[test]
+fn test_set_value_visible_fraction_from_window_lists_missing_window_is_none() {
+    // Arrange / Act
+    let fraction = visible_fraction_from_window_lists(TARGET_PID, &[], &[]);
+
+    // Assert
+    assert_eq!(fraction, None);
 }
 
 #[test]
@@ -287,7 +539,7 @@ fn test_set_value_mac_system_seams_degrade_typed() {
     let visible = host.resolve_window_visible_fraction(TARGET_PID);
     let renderer = host.renderer_editing_family(TARGET_PID);
     let encoded_seam = host.encode_type_text_args(&args);
-    let dispatched = host.dispatch_type_text(TARGET_PID, &encoded);
+    let dispatched = host.dispatch_type_text(TARGET_PID, "not json");
     let cleared = host.electron_clear(TARGET_PID, ELEMENT);
     let typed = host.electron_type(TARGET_PID, ELEMENT, "hello");
     host.sleep(Duration::ZERO);
@@ -299,10 +551,7 @@ fn test_set_value_mac_system_seams_degrade_typed() {
     assert_eq!(native, None);
     assert_eq!(role, None);
     assert_eq!(app, AppClassification::default());
-    assert_eq!(
-        pending.and_then(|result| result.error),
-        Some(PlatformError::Unavailable.to_string())
-    );
+    assert_eq!(pending, None);
     assert_eq!(set, Err(PlatformError::Unavailable));
     assert_eq!(read, None);
     assert_eq!(visible, None);
@@ -310,8 +559,7 @@ fn test_set_value_mac_system_seams_degrade_typed() {
     assert_eq!(encoded_seam, Some(encoded));
     assert_eq!(
         dispatched,
-        cu_core::error::ToolFailure::preflight(PlatformError::Unavailable.to_string())
-            .into_result()
+        cu_core::error::ToolFailure::BadArgs.into_result()
     );
     assert_eq!(cleared, Err(PlatformError::Unavailable));
     assert_eq!(typed, Err(PlatformError::Unavailable));

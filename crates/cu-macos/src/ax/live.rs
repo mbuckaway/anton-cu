@@ -52,7 +52,7 @@ type MonitorFn = dyn Fn(i32) -> Result<(), PlatformError> + Send + Sync;
 type ReadbackFn = dyn Fn(i32, Option<u32>) -> Result<(), PlatformError> + Send + Sync;
 type NowFn = dyn Fn() -> Duration + Send + Sync;
 type CancelledFn = dyn Fn() -> bool + Send + Sync;
-type PublishSnapshotFn<H> = dyn Fn(i32, &[H]) + Send + Sync;
+type PublishSnapshotFn<H> = dyn Fn(i32, &[H], &[usize]) + Send + Sync;
 
 /// Hold the injected callbacks that back [`LiveObservation`].
 pub(crate) struct AxSeams<H> {
@@ -327,7 +327,8 @@ where
             element_map.insert(index, element.clone());
             node_refs.push(NodeRef::new(index));
         }
-        (self.seams.publish_snapshot)(request.pid, &elements);
+        let depths: Vec<usize> = nodes.iter().map(|node| node.depth).collect();
+        (self.seams.publish_snapshot)(request.pid, &elements, &depths);
         self.store_elements(element_map);
         let primary = window_infos
             .iter()
