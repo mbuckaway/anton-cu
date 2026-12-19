@@ -556,3 +556,41 @@ fn test_post_mac_input_skylight_channel_refuses_zero_pid_and_unavailable() {
     assert_eq!(zero, Err(PlatformError::Denied));
     assert_eq!(positive, Err(PlatformError::Unavailable));
 }
+
+#[test]
+fn test_post_click_specs_single_click_is_one_pair() {
+    // Arrange
+    let event = InputEvent::Click {
+        x: 10,
+        y: 20,
+        count: 1,
+        button: Button::Left,
+        hold_ms: 90,
+        hover_ms: None,
+    };
+
+    // Act
+    let specs = event_specs(&event);
+
+    // Assert
+    assert_eq!(
+        specs,
+        vec![
+            EventSpec::Click {
+                x: 10.0,
+                y: 20.0,
+                button: Button::Left,
+                click_state: CLICK_STATE_SINGLE,
+                mouse_down: true,
+            },
+            EventSpec::Click {
+                x: 10.0,
+                y: 20.0,
+                button: Button::Left,
+                click_state: CLICK_STATE_SINGLE,
+                mouse_down: false,
+            },
+        ]
+    );
+    assert_eq!(specs.len(), 2);
+}

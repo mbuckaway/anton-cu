@@ -139,16 +139,15 @@ pub(crate) fn deliver_via_boundary_controlled(
     let (Some(x), Some(y)) = (request.x, request.y) else {
         return failure_delivery(ToolFailure::BadArgs);
     };
-    // Each state carries its per-state click count through the event, and the
-    // state loop preserves hover/hold timing and cancellation polling between
-    // states.
+    // Each mouse-down state posts exactly one click event, and the state loop
+    // preserves hover/hold timing and cancellation polling between states.
     let outcome = deliver_click_states(
         request.count,
         request.hold_ms,
         request.hover_ms,
         control,
         &mut sleep,
-        |step| post_event_to_pid(boundary, pid, &click_state_event(step, x, y, request)),
+        |_| post_event_to_pid(boundary, pid, &click_state_event(x, y, request)),
     );
     match outcome {
         Ok(()) => ClickDelivery {
@@ -188,16 +187,11 @@ fn click_event(request: &ClickRouteRequest) -> Result<InputEvent, ToolFailure> {
     })
 }
 
-fn click_state_event(
-    step: &cu_core::input::click::ClickStep,
-    x: f64,
-    y: f64,
-    request: &ClickRouteRequest,
-) -> InputEvent {
+fn click_state_event(x: f64, y: f64, request: &ClickRouteRequest) -> InputEvent {
     InputEvent::Click {
         x: coordinate(x),
         y: coordinate(y),
-        count: u32::try_from(step.click_state).unwrap_or(COUNT_MIN),
+        count: COUNT_MIN,
         button: request.button,
         hold_ms: request.hold_ms,
         hover_ms: None,
@@ -246,7 +240,7 @@ pub(crate) fn deliver_via_skylight_controlled(
         request.hover_ms,
         control,
         &mut sleep,
-        |step| boundary.post_to_pid_skylight(pid, &click_state_event(step, x, y, request)),
+        |_| boundary.post_to_pid_skylight(pid, &click_state_event(x, y, request)),
     );
     match outcome {
         Ok(()) => unverifiable(),
