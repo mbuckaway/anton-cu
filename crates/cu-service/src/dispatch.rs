@@ -16,6 +16,7 @@ use cu_core::uds::frame::MAX_BODY;
 use cu_core::uds::handshake::secure_eq;
 use cu_core::uds::json::WireKeys;
 use cu_core::uds::response::{PrepareOutcome, ResultEnvelope, prepare};
+use cu_macos::codesign::PeerTier;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -353,7 +354,7 @@ pub fn handle_with_state<P: HandlerPlatform>(
                     true,
                 );
             }
-            admin_message(object, &id, state)
+            admin_message(session, object, &id, state)
         }
         "cancel" | "finish_cell" => {
             if !session.authenticated {
@@ -382,18 +383,18 @@ fn check_admin_version(object: &Map<String, Value>) -> Result<(), ProtocolError>
     }
 }
 
-/// Read `args.session_id` when present, falling back to the top-level field.
-fn admin_session_id(object: &Map<String, Value>) -> Option<&str> {
+/// Read `args.session_id` only; the top-level field authenticates the connection.
+fn admin_args_session_id(object: &Map<String, Value>) -> Option<&str> {
     object
         .get("args")
         .and_then(Value::as_object)
         .and_then(|args| args.get("session_id"))
         .and_then(Value::as_str)
-        .or_else(|| object.get("session_id").and_then(Value::as_str))
 }
 
 /// Handle the minimal `type:"admin"` / `preview.get` lane (RE3 RT34).
 fn admin_message(
+    session: &Session,
     object: &Map<String, Value>,
     id: &cu_core::uds::json::RpcId,
     state: &EngineState,
@@ -401,14 +402,21 @@ fn admin_message(
     if let Err(error) = check_admin_version(object) {
         return refusal(id, &error, false);
     }
+    if let Err(error) = check_session_id(session, object) {
+        return refusal(id, &error, false);
+    }
     let op = object.get("op").and_then(Value::as_str).unwrap_or_default();
     let value = if op == cu_service::admin::PREVIEW_GET {
-        let session_id = admin_session_id(object);
+        let session_id = admin_args_session_id(object);
         state
             .preview
-            .preview_get_value(session_id, &|| state.admin_peer)
+            .preview_get_value(session_id, &|| state.peer_tier == PeerTier::Admin)
     } else {
-        json!({"ok": false, "error": "unsupported admin op"})
+        json!({
+            "ok": false,
+            "error": "unsupported admin op",
+            "error_code": "invalid_request",
+        })
     };
     let envelope = ResultEnvelope::from_value(id.clone(), value);
     match prepare(&envelope, MAX_BODY) {

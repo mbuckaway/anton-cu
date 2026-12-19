@@ -2,9 +2,15 @@
 
 //! Functional tests for the three system-state subscription tools over UDS.
 
-use std::io;
+use std::io::{self, Read};
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 
+use cu_macos::codesign::{
+    APP_BUNDLE_ID, APP_TEAM_ID, AuditToken, LOCAL_PEERTOKEN, PeerIdentity, PeerPolicy, PeerProbe,
+    PeerRejection, PeerTier, PeerVerdict, SOL_LOCAL, accepts_with, audit_token,
+    audit_token_from_result,
+};
 use serde_json::{Value, json};
 
 use crate::support::{Service, hello_request, merged, read_value, send_value};
@@ -524,5 +530,192 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let owned_stop_value = value_of(&owned_stop)?;
     assert_eq!(owned_stop_value["ok"], json!(true));
     assert_eq!(owned_stop_value["subscription_id"], json!(second_id));
+    Ok(())
+}
+
+fn peer_policy_fixture() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = format!(
+        "{}/../../fixtures/kimicu-0.7.10/uds/peer-policy-seccode-errors.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn peer_verdict(
+    identity: Option<PeerIdentity>,
+    token: Option<AuditToken>,
+    allow_unsigned: bool,
+) -> PeerVerdict {
+    let peer_uid = |_fd| Some(501);
+    let current_uid = || 501;
+    let audit_token = move |_fd| token;
+    let identity = move |_token: &AuditToken| identity.clone();
+    let probe = PeerProbe {
+        peer_uid: &peer_uid,
+        current_uid: &current_uid,
+        audit_token: &audit_token,
+        identity: &identity,
+        allow_unsigned,
+    };
+    accepts_with(3, &PeerPolicy::app_identity(), &probe)
+}
+
+#[test]
+fn uds21_peer_signature_gate() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the target policy through injected facts (no TCC).
+    let app = PeerIdentity::new(
+        Some(APP_TEAM_ID.to_owned()),
+        Some(APP_BUNDLE_ID.to_owned()),
+        None,
+    );
+    let team_only = PeerIdentity::new(
+        Some(APP_TEAM_ID.to_owned()),
+        Some("ca.buckaway.anton-cu.harness".to_owned()),
+        None,
+    );
+    let outside = PeerIdentity::new(
+        Some("OTHERTEAM1".to_owned()),
+        Some("com.example.agent".to_owned()),
+        None,
+    );
+    let token = Some([3_u8; 32]);
+
+    // Act: policy verdicts.
+    let signed_app = peer_verdict(Some(app), token, false);
+    let signed_agent = peer_verdict(Some(team_only), token, false);
+    let unsigned_rejected = peer_verdict(None, None, false);
+    let outside_policy = peer_verdict(Some(outside), token, true);
+    let dev_override = peer_verdict(None, None, true);
+
+    // Assert: policy verdicts.
+    assert_eq!(signed_app, PeerVerdict::Accepted(PeerTier::Admin));
+    assert_eq!(signed_agent, PeerVerdict::Accepted(PeerTier::Tool));
+    assert_eq!(
+        unsigned_rejected,
+        PeerVerdict::Rejected(PeerRejection::Identity)
+    );
+    assert_eq!(
+        outside_policy,
+        PeerVerdict::Rejected(PeerRejection::Identity)
+    );
+    assert_eq!(dev_override, PeerVerdict::Accepted(PeerTier::Tool));
+
+    // Act: a real service with the override off closes an unsigned peer with no reply.
+    let mut rejecting = Service::start_rejecting_unsigned()?;
+    let rejecting_token = rejecting.token()?;
+    let mut rejected_stream = rejecting.connect()?;
+    send_value(
+        &mut rejected_stream,
+        &hello_request("unsigned", &rejecting_token),
+    )?;
+    let mut buffer = [0_u8; 1];
+    let read = rejected_stream.read(&mut buffer)?;
+    let log_line = rejecting.read_stderr_line()?;
+
+    // Assert: closed with no reply and logged.
+    assert_eq!(read, 0);
+    assert_eq!(log_line, "anton-cu runtime: rejected peer identity\n");
+
+    // Act: the dev spawn harness admits its unsigned client with the override.
+    let service = Service::start()?;
+    let token = service.token()?;
+    let mut stream = service.connect()?;
+    send_value(&mut stream, &hello_request("override", &token))?;
+    let reply = read_value(&mut stream)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn uds22_peer_audit_token() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut short_buffer = [9_u8; 32];
+    let mut failed_buffer = [9_u8; 32];
+    let mut exact_buffer = [9_u8; 32];
+    let mut long_buffer = [9_u8; 32];
+    let (client, _server) = UnixStream::pair()?;
+
+    // Act
+    let short = audit_token_from_result(0, 31, &mut short_buffer);
+    let failed = audit_token_from_result(1, 32, &mut failed_buffer);
+    let exact = audit_token_from_result(0, 32, &mut exact_buffer);
+    let long = audit_token_from_result(0, 64, &mut long_buffer);
+    let real = audit_token(client.as_raw_fd());
+
+    // Assert
+    assert_eq!(SOL_LOCAL, 0);
+    assert_eq!(LOCAL_PEERTOKEN, 6);
+    assert_eq!(short, None);
+    assert_eq!(short_buffer, [0_u8; 32]);
+    assert_eq!(failed, None);
+    assert_eq!(failed_buffer, [0_u8; 32]);
+    assert_eq!(exact, Some([9_u8; 32]));
+    assert_eq!(long, Some([9_u8; 32]));
+    assert_eq!(real.map(|value| value.len()), Some(32));
+    Ok(())
+}
+
+#[test]
+fn uds23_peer_seccode_mapping() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the fixture records the 0.7.10 facts and the unrecovered OSStatus mapping.
+    let fixture = peer_policy_fixture()?;
+    let observed = &fixture["observed"];
+    let static_facts = &fixture["static"];
+    let app = PeerIdentity::new(
+        Some(APP_TEAM_ID.to_owned()),
+        Some(APP_BUNDLE_ID.to_owned()),
+        None,
+    );
+    let team_only = PeerIdentity::new(
+        Some(APP_TEAM_ID.to_owned()),
+        Some("ca.buckaway.anton-cu.harness".to_owned()),
+        None,
+    );
+    let outside = PeerIdentity::new(
+        Some("OTHERTEAM1".to_owned()),
+        Some("com.example.agent".to_owned()),
+        None,
+    );
+    let token = Some([5_u8; 32]);
+
+    // Act: the target typed mapping (D-13/RD-2) over identity outcomes.
+    let app_tier = cu_macos::codesign::evaluate(&app, &PeerPolicy::app_identity());
+    let team_tier = cu_macos::codesign::evaluate(&team_only, &PeerPolicy::app_identity());
+    let outside_tier = cu_macos::codesign::evaluate(&outside, &PeerPolicy::app_identity());
+    let unsigned = peer_verdict(None, None, false);
+    let override_admit = peer_verdict(None, None, true);
+    let signed_admit = peer_verdict(Some(app), token, false);
+
+    // Assert: fixture facts, no invented OSStatus values.
+    assert_eq!(observed["client"], json!("unsigned same-user python3"));
+    assert_eq!(observed["hello_ok"], json!(true));
+    assert_eq!(observed["requires_approval_token"], json!(false));
+    assert_eq!(
+        static_facts["gate"],
+        json!("token file + same-user euid check by default; no SecCode requirement observed")
+    );
+    assert_eq!(
+        static_facts["osstatus_mapping"],
+        json!("unrecovered (U-08)")
+    );
+    assert_eq!(
+        static_facts["note_reference"],
+        json!("docs/re/notes/peer-policy-audit.md")
+    );
+    assert_eq!(
+        fixture["asserts"],
+        json!("an unsigned same-user peer is admitted on the default 0.7.10 build")
+    );
+
+    // Assert: target mapping rejects on any missing or mismatched identity.
+    assert_eq!(app_tier, Some(PeerTier::Admin));
+    assert_eq!(team_tier, Some(PeerTier::Tool));
+    assert_eq!(outside_tier, None);
+    assert_eq!(unsigned, PeerVerdict::Rejected(PeerRejection::Identity));
+    assert_eq!(override_admit, PeerVerdict::Accepted(PeerTier::Tool));
+    assert_eq!(signed_admit, PeerVerdict::Accepted(PeerTier::Admin));
     Ok(())
 }

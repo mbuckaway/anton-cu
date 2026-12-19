@@ -17,6 +17,7 @@
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::fmt;
+use std::os::fd::RawFd;
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
@@ -31,8 +32,8 @@ use objc2::msg_send;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFDictionary, CFMutableData, CFNumber, CFRetained, CFString, CFType, CFURL,
-    CGPoint, CGRect, CGSize,
+    CFArray, CFBoolean, CFData, CFDictionary, CFMutableData, CFNumber, CFRetained, CFString,
+    CFType, CFURL, CGPoint, CGRect, CGSize,
 };
 use objc2_core_graphics::{
     CGPreflightScreenCaptureAccess, CGWindowListCopyWindowInfo, CGWindowListOption, kCGNullWindowID,
@@ -45,6 +46,7 @@ use crate::capture::query::{
 };
 use crate::capture::stream::StreamConfiguration;
 use crate::capture::system::FilterSpec;
+use crate::codesign::{AUDIT_TOKEN_LEN, LOCAL_PEERTOKEN, PeerIdentity, SOL_LOCAL};
 use crate::input::post::{EventSpec, PostError};
 
 /// The AXValue type code for a `CGPoint`.
@@ -1826,6 +1828,188 @@ unsafe extern "C" {
     );
     fn CGImageDestinationFinalize(destination: *mut c_void) -> u8;
     static kCGImageDestinationLossyCompressionQuality: *const c_void;
+}
+
+// --- Peer audit token and SecCode identity (RE5 RT51 / Phase 3) ----------
+
+/// The Security framework success status (`errSecSuccess`).
+const SEC_SUCCESS: i32 = 0;
+
+/// The `kSecCSSigningInformation` flag value.
+const SEC_CS_SIGNING_INFORMATION: u32 = 2;
+
+/// The audit-token byte length as the kernel's `socklen_t` initial value.
+const AUDIT_TOKEN_LEN_SOCKLEN: libc::socklen_t = 32;
+
+#[link(name = "Security", kind = "framework")]
+// SAFETY: These declarations mirror the macOS Security framework C headers.
+// Every pointer argument is a live CoreFoundation/SecCode object, a live
+// CFDictionary or a writable out pointer owned by the calling Rust function;
+// the framework key constants have process lifetime, and the signatures use
+// C-compatible integer and pointer types only.
+unsafe extern "C" {
+    fn SecCodeCopyGuestWithAttributes(
+        host: *const c_void,
+        attributes: *const c_void,
+        flags: u32,
+        guest: *mut *const c_void,
+    ) -> i32;
+    fn SecCodeCopyStaticCode(
+        code: *const c_void,
+        flags: u32,
+        static_code: *mut *const c_void,
+    ) -> i32;
+    fn SecCodeCopySigningInformation(
+        code: *const c_void,
+        flags: u32,
+        information: *mut *const c_void,
+    ) -> i32;
+    fn SecRequirementCopyString(
+        requirement: *const c_void,
+        flags: u32,
+        text: *mut *const c_void,
+    ) -> i32;
+    static kSecGuestAttributeAudit: *const c_void;
+    static kSecCodeInfoTeamIdentifier: *const c_void;
+    static kSecCodeInfoIdentifier: *const c_void;
+    static kSecCodeInfoDesignatedRequirement: *const c_void;
+}
+
+/// Map one Security-framework status and out value to an optional result.
+fn security_outcome<T>(status: i32, value: impl FnOnce() -> Option<T>) -> Option<T> {
+    if status == SEC_SUCCESS { value() } else { None }
+}
+
+fn framework_string_key(raw: *const c_void) -> Option<&'static CFString> {
+    if raw.is_null() {
+        return None;
+    }
+    // SAFETY: `raw` is a non-null Security.framework key constant that stays a live CFString for the process lifetime.
+    Some(unsafe { &*raw.cast::<CFString>() })
+}
+
+fn guest_attribute_audit_key() -> *const c_void {
+    // SAFETY: kSecGuestAttributeAudit is a process-lifetime Security.framework CFString constant.
+    unsafe { kSecGuestAttributeAudit }
+}
+
+fn code_info_team_key() -> *const c_void {
+    // SAFETY: kSecCodeInfoTeamIdentifier is a process-lifetime Security.framework CFString constant.
+    unsafe { kSecCodeInfoTeamIdentifier }
+}
+
+fn code_info_identifier_key() -> *const c_void {
+    // SAFETY: kSecCodeInfoIdentifier is a process-lifetime Security.framework CFString constant.
+    unsafe { kSecCodeInfoIdentifier }
+}
+
+fn code_info_designated_key() -> *const c_void {
+    // SAFETY: kSecCodeInfoDesignatedRequirement is a process-lifetime Security.framework CFString constant.
+    unsafe { kSecCodeInfoDesignatedRequirement }
+}
+
+fn signing_string(dictionary: &CFDictionary<CFString, CFType>, key: &CFString) -> Option<String> {
+    let value = dictionary.get(key)?;
+    value.downcast_ref::<CFString>().map(ToString::to_string)
+}
+
+fn designated_requirement_string(
+    dictionary: &CFDictionary<CFString, CFType>,
+    key: &CFString,
+) -> Option<String> {
+    let requirement = dictionary.get(key)?;
+    let mut text: *const c_void = ptr::null();
+    // SAFETY: `requirement` is a live SecRequirementRef from the signing-info dictionary and `text` is a writable out pointer for one CFString.
+    let status = unsafe {
+        SecRequirementCopyString(
+            CFRetained::as_ptr(&requirement).as_ptr().cast::<c_void>(),
+            0,
+            &mut text,
+        )
+    };
+    let text = security_outcome(status, || owned_cf_type_from_raw(text))?;
+    text.downcast_ref::<CFString>().map(ToString::to_string)
+}
+
+/// Return the peer effective uid for an accepted socket, or `None` on failure.
+pub(crate) fn peer_euid(fd: RawFd) -> Option<u32> {
+    let mut euid: libc::uid_t = 0;
+    let mut egid: libc::gid_t = 0;
+    // SAFETY: `fd` is the accepted connected socket owned by the caller; `euid` and `egid` are writable uid_t/gid_t out pointers. getpeereid returns 0 on success and does not retain the pointers.
+    let status = unsafe { libc::getpeereid(fd, &mut euid, &mut egid) };
+    security_outcome(status, || Some(euid))
+}
+
+/// Return the real user id of the current process (`getuid`, not `geteuid`).
+pub(crate) fn current_uid() -> u32 {
+    // SAFETY: getuid takes no arguments and always returns the real user id.
+    unsafe { libc::getuid() }
+}
+
+/// Read the 32-byte `LOCAL_PEERTOKEN` without validating its length.
+pub(crate) fn peer_audit_token_raw(fd: RawFd) -> (i32, u32, [u8; AUDIT_TOKEN_LEN]) {
+    let mut token = [0_u8; AUDIT_TOKEN_LEN];
+    let mut length = AUDIT_TOKEN_LEN_SOCKLEN;
+    // SAFETY: `fd` is the accepted connected socket owned by the caller; `token` is a writable 32-byte buffer and `length` a writable socklen_t whose initial value is the buffer size, so getsockopt writes at most 32 bytes.
+    let status = unsafe {
+        libc::getsockopt(
+            fd,
+            SOL_LOCAL,
+            LOCAL_PEERTOKEN,
+            token.as_mut_ptr().cast::<c_void>(),
+            &mut length,
+        )
+    };
+    (status, length, token)
+}
+
+/// Resolve the code-signing identity of the peer named by one audit token.
+pub(crate) fn sec_code_identity(token: &[u8; AUDIT_TOKEN_LEN]) -> Option<PeerIdentity> {
+    let audit_key = framework_string_key(guest_attribute_audit_key())?;
+    let data = CFData::from_bytes(token);
+    let data_ref: &CFData = &data;
+    let attributes = CFDictionary::from_slices(&[audit_key], &[data_ref]);
+    let mut guest: *const c_void = ptr::null();
+    // SAFETY: `attributes` is a live CFDictionary mapping the live kSecGuestAttributeAudit CFString to a live 32-byte CFData; null selects the default host and `guest` is a writable out pointer.
+    let status = unsafe {
+        SecCodeCopyGuestWithAttributes(
+            ptr::null(),
+            CFRetained::as_ptr(&attributes).as_ptr().cast::<c_void>(),
+            0,
+            &mut guest,
+        )
+    };
+    let guest = security_outcome(status, || owned_cf_type_from_raw(guest))?;
+    let mut static_code: *const c_void = ptr::null();
+    // SAFETY: `guest` owns a live SecCodeRef from SecCodeCopyGuestWithAttributes and `static_code` is a writable out pointer.
+    let status = unsafe {
+        SecCodeCopyStaticCode(
+            CFRetained::as_ptr(&guest).as_ptr().cast::<c_void>(),
+            0,
+            &mut static_code,
+        )
+    };
+    let static_code = security_outcome(status, || owned_cf_type_from_raw(static_code))?;
+    let mut information: *const c_void = ptr::null();
+    // SAFETY: `static_code` owns a live SecStaticCodeRef, the flag requests signing information, and `information` is a writable out pointer.
+    let status = unsafe {
+        SecCodeCopySigningInformation(
+            CFRetained::as_ptr(&static_code).as_ptr().cast::<c_void>(),
+            SEC_CS_SIGNING_INFORMATION,
+            &mut information,
+        )
+    };
+    let information = security_outcome(status, || owned_cf_type_from_raw(information))?;
+    let dictionary = information.downcast::<CFDictionary>().ok()?;
+    let typed = {
+        // SAFETY: the signing-information dictionary is keyed by CFString with CFType values.
+        unsafe { dictionary.cast_unchecked::<CFString, CFType>() }
+    };
+    let team = signing_string(typed, framework_string_key(code_info_team_key())?);
+    let bundle = signing_string(typed, framework_string_key(code_info_identifier_key())?);
+    let designated = framework_string_key(code_info_designated_key())
+        .and_then(|key| designated_requirement_string(typed, key));
+    Some(PeerIdentity::new(team, bundle, designated))
 }
 
 // --- Runtime-loaded SkyLight and pid-scoped event posting (RE4 RT35) ------

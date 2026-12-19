@@ -14,6 +14,7 @@
 pub mod apps;
 pub mod ax;
 pub mod capture;
+pub mod codesign;
 pub mod ctxmenu;
 pub(crate) mod ffi;
 pub mod input;

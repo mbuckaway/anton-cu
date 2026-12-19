@@ -34,6 +34,7 @@ impl Service {
         let mut child = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
             .arg("service")
             .env("ANTON_CU_DATA_DIR", root.path())
+            .env("ANTON_CU_ALLOW_UNSIGNED_PEERS", "1")
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()?;

@@ -11,6 +11,11 @@ publish.workspace = true
 # RS-21: the crate ships no doctests.
 doctest = false
 
+[features]
+# DESIGN.md §3.5: development-only unsigned-peer override; off by default and
+# compiled out of release builds.
+dev-allow-unsigned = []
+
 [dependencies]
 block2 = { workspace = true }
 cu-core = { version = "0.1.0", path = "../cu-core" }

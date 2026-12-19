@@ -14,6 +14,8 @@ path = "src/main.rs"
 [features]
 # RD-19/D-22: off by default; forwards the release gate to `cu-core`.
 debug-tap = ["cu-core/debug-tap"]
+# DESIGN.md §3.5: forwards the development-only unsigned-peer override.
+dev-allow-unsigned = ["cu-macos/dev-allow-unsigned"]
 
 [dependencies]
 cu-core = { version = "0.1.0", path = "../cu-core" }

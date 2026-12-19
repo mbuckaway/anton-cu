@@ -48,6 +48,7 @@ use cu_core::tools::registry::{self, ToolTag};
 use cu_core::tools::system_state::{
     Registry as SystemStateRegistry, SubscriptionOwner, get_reply, unsubscribe_reply,
 };
+use cu_macos::codesign::PeerTier;
 use serde_json::{Map, Value, json};
 
 /// The platform capabilities that the handlers may use.
@@ -348,8 +349,8 @@ pub struct EngineState {
     pub preview: cu_service::admin::PreviewStore,
     /// The shared pending-write table and burst cache across connections.
     pub input: SharedInputState,
-    /// Whether the connection peer passed the admin app-identity gate seam.
-    pub admin_peer: bool,
+    /// The evaluated authorization tier of the connection peer.
+    pub peer_tier: PeerTier,
 }
 
 impl EngineState {
@@ -383,8 +384,15 @@ impl EngineState {
             system_state,
             preview,
             input,
-            admin_peer: false,
+            peer_tier: PeerTier::Tool,
         }
+    }
+
+    /// Set the evaluated peer tier for this connection.
+    #[must_use]
+    pub fn with_peer_tier(mut self, peer_tier: PeerTier) -> Self {
+        self.peer_tier = peer_tier;
+        self
     }
 }
 

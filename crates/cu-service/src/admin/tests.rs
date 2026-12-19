@@ -190,3 +190,25 @@ fn test_admin_preview_shared_store_clones_share_one_instance()
     assert_eq!(separate.live_session_count(), 0);
     Ok(())
 }
+
+#[test]
+fn rt34_preview_frame_store() {
+    // Arrange
+    let store = PreviewStore::new();
+    let frame = vec![0xFF, 0xD8, 0x42, 0x19];
+    store.start_session("session-a");
+    assert!(store.put_frame("session-a", frame.clone()));
+
+    // Act
+    let value = store.preview_get_value(Some("session-a"), &allowed);
+    store.end_session("session-a");
+    let ended = store.preview_get_value(Some("session-a"), &allowed);
+
+    // Assert
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["state"], json!("live"));
+    assert_eq!(value["frame_base64"], json!(encode_base64(&frame)));
+    assert_eq!(value.get("frame_jpeg"), None);
+    assert_eq!(ended["state"], json!("unavailable"));
+    assert_eq!(ended.get("frame_base64"), None);
+}

@@ -2,6 +2,8 @@
 
 //! Unit tests for the safe FFI decision wrappers (TCC-free, injected callbacks).
 
+use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -10,6 +12,7 @@ use std::time::Duration;
 use cu_core::platform::{PlatformError, WindowBounds};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
+use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
 use objc2_foundation::NSArray;
 
 use crate::ax::attrs::{AttributeMap, RawValue};
@@ -22,12 +25,13 @@ use super::{
     copy_action_names_raw, copy_action_names_with, copy_application_windows,
     copy_attribute_elements, copy_attribute_raw, copy_attribute_with, copy_attributes_raw,
     copy_attributes_with, copy_children, copy_children_with, copy_on_screen_windows,
-    create_application, create_application_with, decode_cf_value, decode_elements_list,
-    element_pid, element_window_id, elements_equal, encode_jpeg_rgba, get_pid_with, image_to_rgba,
-    is_ax_value, number_description, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window,
+    create_application, create_application_with, current_uid, decode_cf_value,
+    decode_elements_list, element_pid, element_window_id, elements_equal, encode_jpeg_rgba,
+    framework_string_key, get_pid_with, image_to_rgba, is_ax_value, number_description,
+    peer_audit_token_raw, peer_euid, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window,
     read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
-    retain_cgimage, screen_recording_granted, send_completion, set_messaging_timeout,
-    set_messaging_timeout_with, window_id_with,
+    retain_cgimage, screen_recording_granted, sec_code_identity, security_outcome, send_completion,
+    set_messaging_timeout, set_messaging_timeout_with, signing_string, window_id_with,
 };
 
 fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
@@ -1415,4 +1419,88 @@ fn test_ffi_create_session_tap_either_installs_or_refuses_typed() {
 
     // Assert
     assert!(installed || !installed);
+}
+
+#[test]
+fn test_ffi_security_outcome_maps_success_and_failure() {
+    // Act
+    let success = security_outcome(0, || Some(7_u32));
+    let failure = security_outcome(1, || Some(7_u32));
+
+    // Assert
+    assert_eq!(success, Some(7));
+    assert_eq!(failure, None);
+}
+
+#[test]
+fn test_ffi_framework_string_key_reads_a_cfstring_and_rejects_null() {
+    // Arrange
+    let key = CFString::from_str("audit");
+    let raw = CFRetained::as_ptr(&key).as_ptr().cast::<std::ffi::c_void>();
+
+    // Act
+    let live = framework_string_key(raw);
+    let missing = framework_string_key(ptr::null());
+
+    // Assert
+    assert_eq!(live.map(ToString::to_string), Some("audit".to_owned()));
+    assert_eq!(missing.map(ToString::to_string), None);
+}
+
+#[test]
+fn test_ffi_signing_string_reads_a_cfstring_value_only() {
+    // Arrange
+    let key = CFString::from_str("k");
+    let value = CFString::from_str("v");
+    let value_ref: &CFType = &value;
+    let key_ref: &CFString = &key;
+    let dictionary = CFDictionary::from_slices(&[key_ref], &[value_ref]);
+
+    // Act
+    let present = signing_string(&dictionary, &key);
+    let other_key = CFString::from_str("other");
+    let missing = signing_string(&dictionary, &other_key);
+
+    // Assert
+    assert_eq!(present, Some("v".to_owned()));
+    assert_eq!(missing, None);
+}
+
+#[test]
+fn test_ffi_peer_euid_matches_current_uid_for_a_socket_pair()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (client, _server) = UnixStream::pair()?;
+
+    // Act
+    let peer = peer_euid(client.as_raw_fd());
+    let current = current_uid();
+
+    // Assert
+    assert_eq!(peer, Some(current));
+    Ok(())
+}
+
+#[test]
+fn test_ffi_peer_audit_token_raw_reads_32_bytes_for_a_socket_pair()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (client, _server) = UnixStream::pair()?;
+
+    // Act
+    let (status, length, _token) = peer_audit_token_raw(client.as_raw_fd());
+
+    // Assert
+    assert_eq!(status, 0);
+    assert_eq!(length, 32);
+    Ok(())
+}
+
+#[test]
+fn test_ffi_sec_code_identity_rejects_an_all_zero_token() {
+    // Act
+    let identity = sec_code_identity(&[0_u8; 32]);
+
+    // Assert
+    assert_eq!(identity, None);
 }
