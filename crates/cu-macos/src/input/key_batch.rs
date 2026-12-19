@@ -45,9 +45,6 @@ pub const FLAG_CAPS_LOCK: u64 = 0x0001_0000;
 /// The CoreGraphics event flag for Function.
 pub const FLAG_FN: u64 = 0x0080_0000;
 
-/// The CoreGraphics event flag preserved on non-key event types.
-pub const FLAG_PRESERVE: u64 = 0x0000_0100;
-
 /// The batch inter-key sleep between successful keys (0.04 s).
 pub const BATCH_INTER_KEY_GAP: Duration = Duration::from_millis(40);
 
@@ -1179,17 +1176,6 @@ fn register_baseline(handle: u64, _pid: i32, _window_id: u32) -> u64 {
     let token = registry.next_token;
     registry.handles.insert(token, handle);
     token
-}
-
-/// Return the stored window handle for one captured open-panel baseline.
-#[must_use]
-pub fn baseline_window_handle(baseline: OpenPanelBaseline) -> Option<u64> {
-    baseline_registry()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .handles
-        .get(&baseline.0)
-        .copied()
 }
 
 fn system_panel_window_id(pid: i32) -> Option<u32> {

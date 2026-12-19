@@ -237,9 +237,10 @@ fn test_click_route_explicit_public_skips_auto_stages() {
             eq(TARGET_PID),
             eq(ClickChannel::Public),
             eq(request.clone()),
+            mockall::predicate::always(),
         )
         .times(1)
-        .returning(|_, _, _| marked_result("explicit"));
+        .returning(|_, _, _, _| marked_result("explicit"));
 
     // Act
     let result = route(TARGET_PID, &request, &host);
@@ -269,9 +270,10 @@ fn test_click_route_explicit_skylight_skips_auto_stages() {
             eq(TARGET_PID),
             eq(ClickChannel::Skylight),
             eq(request.clone()),
+            mockall::predicate::always(),
         )
         .times(1)
-        .returning(|_, _, _| marked_result("skylight"));
+        .returning(|_, _, _, _| marked_result("skylight"));
 
     // Act
     let result = route(TARGET_PID, &request, &host);
@@ -2394,6 +2396,81 @@ fn test_click_route_with_control_deadline_before_explicit_channel_returns_deadli
     // Assert
     assert!(!result.ok);
     assert_eq!(result.error.as_deref(), Some(ERROR_DEADLINE_EXCEEDED));
+}
+
+#[test]
+fn test_click_route_with_control_explicit_channel_receives_control() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let seen_control = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen_control_in_host = std::sync::Arc::clone(&seen_control);
+    let mut host = MockClickRouteHost::new();
+    host.expect_release_context_menu().times(1).returning(|| ());
+    host.expect_click_with_explicit_channel()
+        .with(
+            eq(TARGET_PID),
+            eq(ClickChannel::Public),
+            eq(ClickRouteRequest {
+                channel: Some("public".to_owned()),
+                ..ClickRouteRequest::default()
+            }),
+            mockall::predicate::always(),
+        )
+        .times(1)
+        .returning(move |_, _, _, control| {
+            seen_control_in_host.store(control.is_some(), std::sync::atomic::Ordering::SeqCst);
+            marked_result("explicit-controlled")
+        });
+    let request = ClickRouteRequest {
+        channel: Some("public".to_owned()),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = route_with_control(TARGET_PID, &request, &host, &control);
+
+    // Assert
+    assert_eq!(result.message.as_deref(), Some("explicit-controlled"));
+    assert!(
+        seen_control.load(std::sync::atomic::Ordering::SeqCst),
+        "route_with_control passes the control to the explicit channel"
+    );
+}
+
+#[test]
+fn test_click_route_with_control_cancelled_during_explicit_channel_release() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let cancel_in_release = cancel.clone();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let mut host = MockClickRouteHost::new();
+    host.expect_release_context_menu()
+        .times(1)
+        .returning(move || cancel_in_release.cancel());
+    host.expect_click_with_explicit_channel().times(0);
+    let request = ClickRouteRequest {
+        channel: Some("public".to_owned()),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = route_with_control(TARGET_PID, &request, &host, &control);
+
+    // Assert
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
 }
 
 #[test]

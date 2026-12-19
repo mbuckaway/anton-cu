@@ -77,7 +77,7 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn sleep(&self, _duration: Duration) {}
 
     /// Return the screenshot capture seam, when wired.
-    fn capture(&self) -> Option<&dyn Capture> {
+    fn capture(&self) -> Option<Box<dyn Capture>> {
         None
     }
 
@@ -159,8 +159,8 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         cu_macos::apps::MacApps::sleep(self, duration);
     }
 
-    fn capture(&self) -> Option<&dyn Capture> {
-        Some(self)
+    fn capture(&self) -> Option<Box<dyn Capture>> {
+        Some(Box::new(self.clone()))
     }
 
     fn event_boundary(&self) -> Option<&dyn EventBoundary> {
@@ -242,8 +242,8 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
         Some(self)
     }
 
-    fn capture(&self) -> Option<&dyn Capture> {
-        Some(self)
+    fn capture(&self) -> Option<Box<dyn Capture>> {
+        Some(Box::new(*self))
     }
 
     fn event_boundary(&self) -> Option<&dyn EventBoundary> {

@@ -249,6 +249,7 @@ fn test_support_run_preflight_without_permissions_returns_unavailable() {
         snapshot_id: None,
         index: None,
         needs_geometry: false,
+        needs_snapshot: false,
     };
 
     // Act
@@ -449,6 +450,7 @@ fn test_support_run_preflight_foreign_snapshot_id_returns_stale_binding_error() 
         snapshot_id: Some("foreign"),
         index: Some(1),
         needs_geometry: false,
+        needs_snapshot: true,
     };
 
     let result = run_preflight(&platform, &state, &inputs);
@@ -472,6 +474,7 @@ fn test_support_run_preflight_app_mismatch_returns_stale_binding_error() {
         snapshot_id: Some(&id),
         index: None,
         needs_geometry: false,
+        needs_snapshot: true,
     };
 
     let result = run_preflight(&platform, &state, &inputs);
@@ -495,6 +498,7 @@ fn test_support_run_preflight_window_mismatch_returns_stale_binding_error() {
         snapshot_id: Some(&id),
         index: None,
         needs_geometry: false,
+        needs_snapshot: true,
     };
 
     let result = run_preflight(&platform, &state, &inputs);
@@ -518,6 +522,7 @@ fn test_support_run_preflight_expired_lease_returns_stale_binding_error() {
         snapshot_id: Some(&id),
         index: None,
         needs_geometry: false,
+        needs_snapshot: true,
     };
 
     let result = run_preflight(&platform, &state, &inputs);
@@ -541,6 +546,7 @@ fn test_support_run_preflight_lease_at_60_second_boundary_returns_stale_binding_
         snapshot_id: Some(&id),
         index: None,
         needs_geometry: false,
+        needs_snapshot: true,
     };
 
     let result = run_preflight(&platform, &state, &inputs);
@@ -564,6 +570,7 @@ fn test_support_run_preflight_index_without_snapshot_returns_stale_binding_error
         snapshot_id: None,
         index: Some(1),
         needs_geometry: false,
+        needs_snapshot: false,
     };
 
     let result = run_preflight(&platform, &state, &inputs);
@@ -597,11 +604,91 @@ fn test_support_run_preflight_matching_binding_is_accepted() {
         snapshot_id: Some(&id),
         index: Some(1),
         needs_geometry: false,
+        needs_snapshot: true,
     };
 
     let result = run_preflight(&platform, &state, &inputs);
 
     assert_eq!(result, Ok(42));
+}
+
+#[test]
+fn test_support_run_preflight_window_only_skips_snapshot_binding_and_keeps_live_window() {
+    // Arrange
+    let state = EngineState::default();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform.expect_clock().times(0);
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: 42,
+            layer: 0,
+            bounds: WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Main".to_owned(),
+        }])
+    });
+    let inputs = PreflightInputs {
+        pid: Some(42),
+        app: None,
+        window_id: Some(7),
+        screenshot_id: None,
+        snapshot_id: None,
+        index: None,
+        needs_geometry: false,
+        needs_snapshot: false,
+    };
+
+    // Act
+    let result = run_preflight(&platform, &state, &inputs);
+
+    // Assert
+    assert_eq!(result, Ok(42));
+}
+
+#[test]
+fn test_support_run_preflight_window_only_missing_window_refuses_live_window() {
+    // Arrange
+    let state = EngineState::default();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform.expect_clock().times(0);
+    platform
+        .expect_windows()
+        .times(1)
+        .returning(|| Ok(Vec::new()));
+    let inputs = PreflightInputs {
+        pid: Some(42),
+        app: None,
+        window_id: Some(8),
+        screenshot_id: None,
+        snapshot_id: None,
+        index: None,
+        needs_geometry: false,
+        needs_snapshot: false,
+    };
+
+    // Act
+    let result = run_preflight(&platform, &state, &inputs);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ToolFailure::preflight(
+            "window_id 8 is no longer available for pid 42"
+        ))
+    );
 }
 
 #[test]
@@ -625,6 +712,7 @@ fn test_support_run_preflight_without_binding_fields_skips_binding_check() {
         snapshot_id: None,
         index: None,
         needs_geometry: false,
+        needs_snapshot: false,
     };
 
     let result = run_preflight(&platform, &state, &inputs);
@@ -648,6 +736,7 @@ fn test_support_run_preflight_out_of_range_index_returns_typed_message() {
         snapshot_id: None,
         index: Some(9),
         needs_geometry: false,
+        needs_snapshot: false,
     };
 
     let result = run_preflight(&platform, &state, &inputs);
@@ -681,6 +770,7 @@ fn test_support_run_preflight_binding_without_clock_returns_unavailable() {
         snapshot_id: None,
         index: Some(1),
         needs_geometry: false,
+        needs_snapshot: false,
     };
 
     let result = run_preflight(&platform, &state, &inputs);

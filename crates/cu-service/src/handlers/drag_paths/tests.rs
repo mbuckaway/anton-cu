@@ -219,6 +219,31 @@ fn test_handlers_drag_paths_returns_the_bespoke_envelope() {
 }
 
 #[test]
+fn test_handlers_drag_paths_explicit_window_without_snapshot_is_accepted() {
+    // Arrange
+    let mut arguments = drag_paths_arguments();
+    arguments.insert("window_id".to_owned(), json!(7));
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "error": null,
+            "results": [true],
+            "delivered": 1,
+            "total": 1,
+            "ms": 0,
+            "cursor_in_window": false,
+        })
+    );
+}
+
+#[test]
 fn test_handlers_drag_paths_dispatch_returns_the_envelope() {
     // Arrange
     let arguments = drag_paths_arguments();

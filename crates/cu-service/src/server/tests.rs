@@ -1176,9 +1176,10 @@ fn test_server_gate_tool_tier_refuses_admin_ops() -> Result<(), Box<dyn std::err
 
     // Assert
     assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
     assert_eq!(
         reply["error"],
-        json!("preview.get requires an admin-tier peer")
+        json!("admin requests require an admin-tier peer")
     );
     Ok(())
 }

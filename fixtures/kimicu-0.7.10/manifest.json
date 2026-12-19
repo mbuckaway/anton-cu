@@ -328,7 +328,7 @@
       "sha256": "b350cacc32c4d38ba019d967462233bb58abab92658988b2904087f3952f24f5",
       "kind": "runtime",
       "capture": "scripts/input-conformance.sh --capture-fixtures (activate_window runtime UDS probe)",
-      "asserts": "exact effect bytes on the wire from activate_window",
+      "asserts": "runtime wire reply ok:true, verified:true, used_backend:\"foreground_targeted\", foreground_changed:false with no effect key on the wire; the content_mismatch literal was not observed",
       "row": "U-35"
     },
     {
@@ -344,7 +344,7 @@
       "sha256": "1e311d9cd75376452d3871c54fce414dbae2a247840512ef0dccc87c71c97ed1",
       "kind": "runtime",
       "capture": "scripts/input-conformance.sh --capture-fixtures (paste runtime UDS probe)",
-      "asserts": "paste delivery event trace, clipboard restore and identity revalidation",
+      "asserts": "paste delivery event trace (key-9 v down/up), reply ok:true, verified:false, verification_required:\"accessibility_or_screenshot\", effect:\"unverifiable\", used_backend:\"background_clipboard_paste\", window_id:1064, temporary clipboard retained; pre/post clipboard fingerprints are identical and equal the pasted payload hash (retention and restore indistinguishable); no identity-revalidation field captured",
       "row": "U-32"
     },
     {

@@ -548,7 +548,7 @@ fn test_set_value_mac_system_seams_degrade_typed() {
     // Assert
     assert_eq!(cached, None);
     assert_eq!(resolved, None);
-    assert_eq!(native, None);
+    assert_eq!(native, Some(false));
     assert_eq!(role, None);
     assert_eq!(app, AppClassification::default());
     assert_eq!(pending, None);
@@ -564,4 +564,20 @@ fn test_set_value_mac_system_seams_degrade_typed() {
     assert_eq!(cleared, Err(PlatformError::Unavailable));
     assert_eq!(typed, Err(PlatformError::Unavailable));
     assert_eq!(env, None);
+}
+
+#[test]
+fn test_set_value_mac_system_seams_measured_false_with_real_cached_snapshot() {
+    // Arrange
+    let pid = i32::try_from(std::process::id()).unwrap_or(1);
+    let app = crate::ffi::create_application(pid).expect("application element");
+    crate::ffi::publish_snapshot_elements(pid, &[app], &[0]);
+    let host = MacSetValueHost::system();
+
+    // Act
+    let cached = host.cached_element(pid, 0);
+    let native = cached.map(|element| host.is_independent_native_sheet_text_field(element));
+
+    // Assert
+    assert_eq!(native, Some(Some(false)));
 }

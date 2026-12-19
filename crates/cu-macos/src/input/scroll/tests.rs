@@ -18,11 +18,13 @@ use super::{
     CoordinateBackend, CoordinateError, CoveringWindow, FocusTracker, FrontPsn, MacScrollHost,
     OccludedPark, ParkBackend, ScreenshotAnchor, ScrollMovementStatus, ScrollSeams, ScrollVector,
     WorkerBackend, choose_park_point, coordinate_page_pixels, dominant_scroll_amount,
-    element_scroll_movement_status, native_scroll_movement_status, native_wheel_fallback_dy,
-    page_action_name, park_candidates, park_with, resolve_coordinate_with, run_scroll_worker,
-    scroll_action_repeats, scroll_movement_result, scroll_vector, scrollbar_moved,
-    scrollbar_new_value, text_element_at_point_with, visible_fraction, web_ax_scroll_amount,
-    window_info_from_windows, window_visible_fraction_from_windows,
+    element_scroll_movement_status, focus_element_with, frame_midpoint,
+    native_scroll_movement_status, native_wheel_fallback_dy, page_action_name, park_candidates,
+    park_with, resolve_coordinate_with, restore_parked_position_with, run_scroll_worker,
+    screenshot_anchor_from_record, scroll_action_repeats, scroll_event_target,
+    scroll_movement_result, scroll_vector, scrollbar_moved, scrollbar_new_value,
+    text_element_at_point_with, visible_fraction, web_ax_scroll_amount, window_info_from_windows,
+    window_visible_fraction_from_windows,
 };
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 
@@ -94,6 +96,7 @@ fn counted_seams() -> (ScrollSeams, Counters, LogSink) {
         }),
         focus_element: Arc::new(move |_element| {
             focus.fetch_add(1, Ordering::SeqCst);
+            Ok(())
         }),
         acquire_window_focus_without_raise: Arc::new(move |_pid, _window_id| {
             acquire.fetch_add(1, Ordering::SeqCst);
@@ -107,6 +110,7 @@ fn counted_seams() -> (ScrollSeams, Counters, LogSink) {
         }),
         unpark_window: Arc::new(move |_park, _input_pid| {
             unpark.fetch_add(1, Ordering::SeqCst);
+            Ok(())
         }),
         scroll_worker: Arc::new(move |_pid, _body| {
             worker.fetch_add(1, Ordering::SeqCst);
@@ -700,7 +704,7 @@ fn test_scroll_mac_park_with_cef_env_zero_proceeds_to_candidates() {
         true,
     );
     backend.has_cef = Box::new(|_pid| true);
-    backend.env = Box::new(|key| (key == "KIMI_CU_CEF_NO_PARK").then(|| "0".to_owned()));
+    backend.env = Box::new(|key| (key == "ANTON_CU_CEF_NO_PARK").then(|| "0".to_owned()));
 
     // Act
     let result = park_with(
@@ -1394,4 +1398,187 @@ fn test_scroll_mac_worker_propagates_bg_scroll_error() {
 
     // Assert
     assert_eq!(result, Err(PlatformError::TimedOut));
+}
+
+#[test]
+fn test_scroll_mac_host_logs_focus_and_unpark_errors() {
+    // Arrange
+    let (mut seams, _counts, logs) = counted_seams();
+    seams.focus_element = Arc::new(|_element| Err(PlatformError::TimedOut));
+    seams.unpark_window = Arc::new(|_park, _input_pid| Err(PlatformError::Denied));
+    let host = MacScrollHost::with_seams(seams);
+
+    // Act
+    host.focus_element(ElementHandle(5));
+    host.unpark_window(ParkHandle(3), TARGET_PID);
+
+    // Assert
+    let seen = logs.lock().map(|seen| seen.clone()).unwrap_or_default();
+    assert_eq!(
+        seen,
+        vec![
+            format!("focus element failed: {}", PlatformError::TimedOut),
+            format!("unpark restore failed: {}", PlatformError::Denied),
+        ]
+    );
+}
+
+#[test]
+fn test_scroll_mac_frame_midpoint_uses_origin_and_size() {
+    // Act
+    let point = frame_midpoint([10.0, 20.0, 100.0, 60.0]);
+
+    // Assert
+    assert_eq!(point, [60.0, 50.0]);
+}
+
+#[test]
+fn test_scroll_mac_park_with_point_display_uses_ax_window_midpoint() {
+    // Arrange
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let points = Arc::new(Mutex::new(Vec::new()));
+    let points_c = Arc::clone(&points);
+    let mut backend = park_backend::<u32>(
+        Arc::clone(&log),
+        Some((5, [10.0, 20.0, 100.0, 100.0])),
+        true,
+    );
+    backend.point_display = Box::new(move |point| {
+        points_c
+            .lock()
+            .map(|mut seen| seen.push(point))
+            .unwrap_or(());
+        Some(1)
+    });
+
+    // Act
+    let result = park_with(
+        42,
+        9,
+        &WindowInfo {
+            window_id: 9,
+            pid: 42,
+        },
+        &backend,
+    );
+
+    // Assert
+    assert!(result.is_some());
+    assert_eq!(
+        points.lock().map(|seen| seen.clone()).unwrap_or_default(),
+        vec![[60.0, 70.0]]
+    );
+}
+
+#[test]
+fn test_scroll_mac_focus_element_with_maps_missing_and_setter_error() {
+    // Act
+    let missing = focus_element_with(None::<u32>, |_element| Ok(()));
+    let ok = focus_element_with(Some(7_u32), |_element| Ok(()));
+    let failed = focus_element_with(Some(7_u32), |_element| Err(PlatformError::TimedOut));
+
+    // Assert
+    assert_eq!(missing, Err(PlatformError::Unavailable));
+    assert_eq!(ok, Ok(()));
+    assert_eq!(failed, Err(PlatformError::TimedOut));
+}
+
+#[test]
+fn test_scroll_mac_restore_parked_position_with_maps_missing_and_setter_error() {
+    // Act
+    let missing = restore_parked_position_with(None::<u32>, [1.0, 2.0], |_element, _point| Ok(()));
+    let ok = restore_parked_position_with(Some(7_u32), [1.0, 2.0], |_element, _point| Ok(()));
+    let failed = restore_parked_position_with(Some(7_u32), [1.0, 2.0], |_element, _point| {
+        Err(PlatformError::Denied)
+    });
+
+    // Assert
+    assert_eq!(missing, Err(PlatformError::Unavailable));
+    assert_eq!(ok, Ok(()));
+    assert_eq!(failed, Err(PlatformError::Denied));
+}
+
+#[test]
+fn test_scroll_mac_anchor_from_record_maps_geometry() {
+    // Arrange
+    let record = crate::input::drag_paths_deliver::AnchorRecord {
+        captured_at: std::time::Instant::now(),
+        window_id: Some(9),
+        frame: WindowBounds {
+            x: 100.0,
+            y: 200.0,
+            width: 500.0,
+            height: 400.0,
+        },
+        image: [1000.0, 800.0],
+    };
+
+    // Act
+    let anchor = screenshot_anchor_from_record(Some(9), Some(record));
+    let missing = screenshot_anchor_from_record(Some(9), None);
+
+    // Assert
+    assert_eq!(anchor, Some(test_anchor()));
+    assert_eq!(missing, None);
+}
+
+#[test]
+fn test_scroll_mac_scroll_event_target_uses_window_pid_and_falls_back() {
+    // Act
+    let with_pid = scroll_event_target(
+        42,
+        &WindowInfo {
+            window_id: 9,
+            pid: 7,
+        },
+        Point { x: 3.0, y: 4.0 },
+    );
+    let fallback = scroll_event_target(
+        42,
+        &WindowInfo {
+            window_id: 9,
+            pid: 0,
+        },
+        Point { x: 3.0, y: 4.0 },
+    );
+
+    // Assert
+    assert_eq!(with_pid.pid, 7);
+    assert_eq!(with_pid.window_id, 9);
+    assert_eq!(with_pid.screen_point, [3.0, 4.0]);
+    assert_eq!(fallback.pid, 42);
+}
+
+#[test]
+fn test_scroll_mac_worker_bg_scroll_receives_resolved_window_and_point() {
+    // Arrange
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let seen_c = Arc::clone(&seen);
+    let mut backend = worker_backend(None, false, vec![]);
+    backend.resolve_window = Box::new(|_pid| {
+        Some(WindowInfo {
+            window_id: 9,
+            pid: TARGET_PID,
+        })
+    });
+    backend.resolve_coordinate = Box::new(|_pid, _x, _y, _window| Some(Point { x: 11.0, y: 22.0 }));
+    backend.bg_scroll = Box::new(move |window, point, _dy, _dx, _pixel| {
+        seen_c
+            .lock()
+            .map(|mut records| records.push((window.window_id, window.pid, point.x, point.y)))
+            .unwrap_or(());
+        Ok(())
+    });
+
+    // Act
+    let result = run_scroll_worker(TARGET_PID, "{\"x\":1.0,\"y\":2.0,\"dy\":3}", &backend);
+
+    // Assert
+    assert_eq!(result.map(|value| value.ok), Ok(true));
+    assert_eq!(
+        seen.lock()
+            .map(|records| records.clone())
+            .unwrap_or_default(),
+        vec![(9, TARGET_PID, 11.0, 22.0)]
+    );
 }

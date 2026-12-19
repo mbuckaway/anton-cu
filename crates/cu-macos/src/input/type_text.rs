@@ -180,19 +180,29 @@ fn focused_element(pid: i32) -> Option<AxElement> {
         .next()
 }
 
-fn system_read_field(pid: i32, _target: &TypeTextTarget) -> FieldSnapshot {
-    let Some(element) = focused_element(pid) else {
+fn system_read_field(pid: i32, target: &TypeTextTarget) -> FieldSnapshot {
+    read_field_with(
+        indexed_element(pid, target.index),
+        || focused_element(pid),
+        |element, name| crate::ffi::copy_attribute_raw(element, name).1,
+    )
+}
+
+/// Read one field snapshot from the indexed target element, falling back to
+/// the focused element only when no indexed element resolves.
+pub(crate) fn read_field_with<H>(
+    indexed: Option<H>,
+    focused: impl FnOnce() -> Option<H>,
+    read: impl Fn(&H, &str) -> Option<RawValue>,
+) -> FieldSnapshot {
+    let Some(element) = indexed.or_else(focused) else {
         return FieldSnapshot::default();
     };
-    let role = string_from_raw(crate::ffi::copy_attribute_raw(&element, ROLE_ATTRIBUTE).1);
-    let value = string_from_raw(crate::ffi::copy_attribute_raw(&element, VALUE_ATTRIBUTE).1);
-    let placeholder =
-        string_from_raw(crate::ffi::copy_attribute_raw(&element, PLACEHOLDER_ATTRIBUTE).1);
     FieldSnapshot {
-        value,
+        value: string_from_raw(read(&element, VALUE_ATTRIBUTE)),
         selection: None,
-        role,
-        placeholder,
+        role: string_from_raw(read(&element, ROLE_ATTRIBUTE)),
+        placeholder: string_from_raw(read(&element, PLACEHOLDER_ATTRIBUTE)),
     }
 }
 
@@ -350,12 +360,36 @@ pub(crate) fn write_text_with(
     })
 }
 
+/// Resolve one indexed element from the cached snapshot handle or a fresh path resolve.
+pub(crate) fn indexed_element_with<H>(
+    index: i64,
+    cached: impl FnOnce(i64) -> Option<u64>,
+    by_handle: impl FnOnce(u64) -> Option<H>,
+    path: impl FnOnce(i64) -> Option<Vec<i64>>,
+    resolve: impl FnOnce(&[i64]) -> Option<H>,
+) -> Option<H> {
+    if let Some(handle) = cached(index) {
+        if let Some(element) = by_handle(handle) {
+            return Some(element);
+        }
+    }
+    let path = path(index)?;
+    resolve(&path)
+}
+
+fn indexed_element(pid: i32, index: i64) -> Option<AxElement> {
+    indexed_element_with(
+        index,
+        |index| crate::ffi::cached_element_handle(pid, index),
+        crate::ffi::element_by_handle,
+        |index| crate::ffi::cached_node_path(pid, index),
+        |path| crate::ffi::resolve_element(pid, path).ok(),
+    )
+}
+
 fn write_target_element(pid: i32, index: Option<i64>) -> Option<AxElement> {
     match index {
-        Some(index) => {
-            let handle = crate::ffi::cached_element_handle(pid, index)?;
-            crate::ffi::element_by_handle(handle)
-        }
+        Some(index) => indexed_element(pid, index),
         None => focused_element(pid),
     }
 }
@@ -379,8 +413,51 @@ fn full_field_selected(pid: i32, index: Option<i64>) -> bool {
     location == 0 && length == value.encode_utf16().count()
 }
 
+/// Focus the indexed write target before any key is posted.
+pub(crate) fn focus_indexed_target_with<H>(
+    index: Option<i64>,
+    resolve: impl FnOnce(i64) -> Option<H>,
+    focus: impl FnOnce(&H) -> bool,
+) -> Result<(), PlatformError> {
+    let Some(index) = index else {
+        return Ok(());
+    };
+    let element = resolve(index).ok_or(PlatformError::Unavailable)?;
+    if focus(&element) {
+        Ok(())
+    } else {
+        Err(PlatformError::Unavailable)
+    }
+}
+
+/// Focus one element through `AXPress`, falling back to `AXFocused`.
+pub(crate) fn focus_element_with<H>(
+    element: &H,
+    press: impl FnOnce(&H) -> bool,
+    set_focused: impl FnOnce(&H) -> bool,
+) -> bool {
+    if press(element) {
+        true
+    } else {
+        set_focused(element)
+    }
+}
+
+fn focus_target_element(element: &AxElement) -> bool {
+    focus_element_with(
+        element,
+        |target| crate::ffi::perform_action(target, "AXPress").is_ok(),
+        |target| crate::ffi::set_bool_attribute(target, "AXFocused", true).is_ok(),
+    )
+}
+
 fn system_write_text(pid: i32, input: &WriteInput) -> Result<WriteOutcome, PlatformError> {
     let index = input.request.index;
+    focus_indexed_target_with(
+        index,
+        |index| indexed_element(pid, index),
+        focus_target_element,
+    )?;
     // The keyboard layout translator table is not part of the supplied
     // decompilation notes; the documented miss path carries every character
     // as literal text through `CGEventKeyboardSetUnicodeString`.

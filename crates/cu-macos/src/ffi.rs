@@ -1802,12 +1802,39 @@ fn pasteboard() -> Option<Retained<AnyObject>> {
     Some(board)
 }
 
+/// Return true when a pasteboard carries only plain text or nothing.
+///
+/// A board with any other type (image, file URL, rich text) is refused so a
+/// restore never clears a saved non-text clipboard.
+#[must_use]
+pub(crate) fn pasteboard_is_plain_text_only(types: &[String]) -> bool {
+    types.is_empty() || (types.len() == 1 && types[0] == PASTEBOARD_STRING_TYPE)
+}
+
+fn pasteboard_type_names(board: &AnyObject) -> Option<Vec<String>> {
+    // SAFETY: `board` is the live shared NSPasteboard; `types` returns a retained NSArray of NSString pasteboard types or nil.
+    let types: Option<Retained<NSArray<AnyObject>>> = unsafe { msg_send![board, types] };
+    let types = types?;
+    types
+        .to_vec()
+        .iter()
+        .map(|name| nsstring_to_string(name))
+        .collect()
+}
+
 /// Read the plain-text pasteboard value and its change count.
+///
+/// Return `None` when the board carries non-text content, so the paste path
+/// refuses before writing rather than clearing a non-text clipboard later.
 #[must_use]
 pub(crate) fn clipboard_text_and_generation() -> Option<(Option<String>, i64)> {
     let board = pasteboard()?;
     // SAFETY: `board` is the live shared NSPasteboard and changeCount returns a plain integer.
     let change: isize = unsafe { msg_send![&*board, changeCount] };
+    let types = pasteboard_type_names(&board)?;
+    if !pasteboard_is_plain_text_only(&types) {
+        return None;
+    }
     let data_type = NSString::from_str(PASTEBOARD_STRING_TYPE);
     // SAFETY: `board` is a live NSPasteboard and `data_type` is a live NSString pasteboard type; stringForType returns a retained NSString or nil.
     let value: Option<Retained<AnyObject>> =
@@ -2071,7 +2098,7 @@ fn create_key_event_with_source(
 ///
 /// Return [`PostError::EventCreationFailed`] when the event source or an event cannot be created.
 pub(crate) fn post_key_press(pid: i32, keycode: u16, flags: u64) -> Result<(), PostError> {
-    let flagswrap = cu_core::config::env_value("KIMI_CU_KEY_FLAGSWRAP").as_deref() == Some("1");
+    let flagswrap = cu_core::config::env_value("ANTON_CU_KEY_FLAGSWRAP").as_deref() == Some("1");
     let source_raw = {
         // SAFETY: CGEventSourceCreate accepts the HID system state index and returns a +1 event source or null.
         unsafe { CGEventSourceCreate(CG_EVENT_SOURCE_STATE_HID) }
@@ -2185,29 +2212,70 @@ pub(crate) fn scroll_wheel_spec(
     }
 }
 
-/// Create and post one scroll wheel event to `pid`.
-///
-/// # Errors
-///
-/// Return [`PostError::EventCreationFailed`] for zero deltas or when the event source or event cannot be created.
-pub(crate) fn post_scroll_event(
-    pid: i32,
+/// The CoreGraphics field carrying the target Unix process id.
+const CG_EVENT_TARGET_PID_FIELD: u32 = 40;
+
+/// The CoreGraphics field carrying the target window number.
+const CG_EVENT_TARGET_WINDOW_FIELD: u32 = 0x33;
+
+/// The CoreGraphics routing marker field set on stamped input events.
+const CG_EVENT_ROUTING_MARKER_FIELD: u32 = 0x3a;
+
+/// The CoreGraphics HID source lineage field.
+const CG_EVENT_HID_LINEAGE_FIELD: u32 = 0x2d;
+
+/// One resolved scroll target carried through the scroll event spec.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ScrollEventTarget {
+    /// The target process id stamped on the event.
+    pub(crate) pid: i32,
+    /// The target window id stamped on the event.
+    pub(crate) window_id: u32,
+    /// The resolved screen point stamped as the event location.
+    pub(crate) screen_point: [f64; 2],
+}
+
+/// Return the integer `(field, value)` pairs stamped on one scroll event.
+#[must_use]
+pub(crate) fn scroll_event_fields(target: &ScrollEventTarget) -> [(u32, i64); 4] {
+    [
+        (CG_EVENT_TARGET_PID_FIELD, i64::from(target.pid)),
+        (CG_EVENT_TARGET_WINDOW_FIELD, i64::from(target.window_id)),
+        (CG_EVENT_ROUTING_MARKER_FIELD, 1),
+        (CG_EVENT_HID_LINEAGE_FIELD, 1),
+    ]
+}
+
+fn stamp_scroll_event(event: &CgEvent, target: &ScrollEventTarget) {
+    // SAFETY: `event` owns a live CGEventRef and the location is a plain CGPoint value; CGEventSetLocation mutates only that event.
+    unsafe {
+        CGEventSetLocation(
+            event.as_ptr(),
+            CGPoint {
+                x: target.screen_point[0],
+                y: target.screen_point[1],
+            },
+        );
+    }
+    for (field, value) in scroll_event_fields(target) {
+        // SAFETY: `event` owns a live CGEventRef and `field`/`value` are plain integers; CGEventSetIntegerValueField mutates only that event.
+        unsafe { CGEventSetIntegerValueField(event.as_ptr(), field, value) };
+    }
+}
+
+/// Build one scroll wheel event with the resolved environment and optional stamp.
+fn create_scroll_event_with_env(
     dy: i32,
     dx: i32,
     pixel_deltas: bool,
-) -> Result<(), PostError> {
+    pixel_env: Option<&str>,
+    per_line_env: Option<&str>,
+    target: Option<&ScrollEventTarget>,
+) -> Result<CgEvent, PostError> {
     if dy == 0 && dx == 0 {
         return Err(PostError::EventCreationFailed);
     }
-    let pixel_env = cu_core::config::env_value("KIMI_CU_SCROLL_PIXEL");
-    let per_line_env = cu_core::config::env_value("KIMI_CU_SCROLL_PIXELS_PER_LINE");
-    let spec = scroll_wheel_spec(
-        dy,
-        dx,
-        pixel_deltas,
-        pixel_env.as_deref(),
-        per_line_env.as_deref(),
-    );
+    let spec = scroll_wheel_spec(dy, dx, pixel_deltas, pixel_env, per_line_env);
     let source_raw = {
         // SAFETY: CGEventSourceCreate accepts the HID system state index and returns a +1 event source or null.
         unsafe { CGEventSourceCreate(CG_EVENT_SOURCE_STATE_HID) }
@@ -2228,8 +2296,49 @@ pub(crate) fn post_scroll_event(
         }
     };
     let event = CgEvent::from_raw(raw).ok_or(PostError::EventCreationFailed)?;
+    if let Some(target) = target {
+        stamp_scroll_event(&event, target);
+    }
+    Ok(event)
+}
+
+/// Create and post one scroll wheel event to `pid`.
+///
+/// # Errors
+///
+/// Return [`PostError::EventCreationFailed`] for zero deltas or when the event source or event cannot be created.
+pub(crate) fn post_scroll_event(
+    pid: i32,
+    dy: i32,
+    dx: i32,
+    pixel_deltas: bool,
+    target: Option<ScrollEventTarget>,
+) -> Result<(), PostError> {
+    let pixel_env = cu_core::config::env_value("ANTON_CU_SCROLL_PIXEL");
+    let per_line_env = cu_core::config::env_value("ANTON_CU_SCROLL_PIXELS_PER_LINE");
+    let event = create_scroll_event_with_env(
+        dy,
+        dx,
+        pixel_deltas,
+        pixel_env.as_deref(),
+        per_line_env.as_deref(),
+        target.as_ref(),
+    )?;
     post_event_to_pid_raw(pid, &event);
     Ok(())
+}
+
+#[cfg(test)]
+fn scroll_event_location(event: &CgEvent) -> [f64; 2] {
+    // SAFETY: `event` owns a live CoreGraphics event; CGEventGetLocation reads its location without retaining it.
+    let point = unsafe { CGEventGetLocation(event.as_ptr()) };
+    [point.x, point.y]
+}
+
+#[cfg(test)]
+fn scroll_event_integer_field(event: &CgEvent, field: u32) -> i64 {
+    // SAFETY: `event` owns a live CoreGraphics event; CGEventGetIntegerValueField reads one integer field without retaining it.
+    unsafe { CGEventGetIntegerValueField(event.as_ptr(), field) }
 }
 
 /// Return the ids of every online display.
@@ -3100,6 +3209,7 @@ unsafe extern "C" {
     fn CGEventPostToPid(pid: i32, event: *const c_void);
     fn CGEventCreate(source: *const c_void) -> *const c_void;
     fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+    fn CGEventSetLocation(event: *const c_void, location: CGPoint);
     fn CGEventSourceButtonState(state: u32, button: u32) -> u8;
     fn CGEventSourceCounterForEventType(state: u32, event_type: u32) -> u32;
     fn CGEventGetIntegerValueField(event: *const c_void, field: u32) -> i64;
@@ -3166,6 +3276,14 @@ const SEC_SUCCESS: i32 = 0;
 /// The `kSecCSSigningInformation` flag value.
 const SEC_CS_SIGNING_INFORMATION: u32 = 2;
 
+/// The `kSecCSRequirementInformation` flag value.
+const SEC_CS_REQUIREMENT_INFORMATION: u32 = 4;
+
+/// The signing-information flags requesting both the signing identity and the
+/// designated requirement (`kSecCSSigningInformation | kSecCSRequirementInformation`).
+pub(crate) const SEC_CS_SIGNING_INFO_FLAGS: u32 =
+    SEC_CS_SIGNING_INFORMATION | SEC_CS_REQUIREMENT_INFORMATION;
+
 /// The audit-token byte length as the kernel's `socklen_t` initial value.
 const AUDIT_TOKEN_LEN_SOCKLEN: libc::socklen_t = 32;
 
@@ -3186,6 +3304,11 @@ unsafe extern "C" {
         code: *const c_void,
         flags: u32,
         static_code: *mut *const c_void,
+    ) -> i32;
+    fn SecStaticCodeCheckValidity(
+        static_code: *const c_void,
+        flags: u32,
+        requirement: *const c_void,
     ) -> i32;
     fn SecCodeCopySigningInformation(
         code: *const c_void,
@@ -3291,53 +3414,126 @@ pub(crate) fn peer_audit_token_raw(fd: RawFd) -> (i32, u32, [u8; AUDIT_TOKEN_LEN
     (status, length, token)
 }
 
+/// The typed failure of one code-signing identity lookup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SecCodeFailure {
+    /// `SecCodeCopyGuestWithAttributes` failed with the status.
+    CopyGuest(i32),
+    /// `SecCodeCopyStaticCode` failed with the status.
+    CopyStaticCode(i32),
+    /// The code signature is invalid or tampered (`SecStaticCodeCheckValidity`).
+    CheckValidity(i32),
+    /// `SecCodeCopySigningInformation` failed with the status.
+    SigningInformation(i32),
+    /// The signing information was not a CFDictionary or a key constant was missing.
+    MalformedInformation,
+}
+
+/// Run the guest, static-code, validity-check and signing-information steps in order.
+fn checked_signing_information<H>(
+    copy_guest: impl FnOnce() -> Result<H, i32>,
+    copy_static: impl FnOnce(&H) -> Result<H, i32>,
+    check_validity: impl FnOnce(&H) -> Result<(), i32>,
+    copy_info: impl FnOnce(&H, u32) -> Result<H, i32>,
+) -> Result<H, SecCodeFailure> {
+    let guest = copy_guest().map_err(SecCodeFailure::CopyGuest)?;
+    let static_code = copy_static(&guest).map_err(SecCodeFailure::CopyStaticCode)?;
+    check_validity(&static_code).map_err(SecCodeFailure::CheckValidity)?;
+    copy_info(&static_code, SEC_CS_SIGNING_INFO_FLAGS).map_err(SecCodeFailure::SigningInformation)
+}
+
 /// Resolve the code-signing identity of the peer named by one audit token.
-pub(crate) fn sec_code_identity(token: &[u8; AUDIT_TOKEN_LEN]) -> Option<PeerIdentity> {
-    let audit_key = framework_string_key(guest_attribute_audit_key())?;
+///
+/// # Errors
+///
+/// Return [`SecCodeFailure`] when the guest or static code cannot be copied,
+/// the signature check fails, the signing information cannot be read, or the
+/// information is malformed.
+pub(crate) fn sec_code_identity(
+    token: &[u8; AUDIT_TOKEN_LEN],
+) -> Result<PeerIdentity, SecCodeFailure> {
+    let audit_key = framework_string_key(guest_attribute_audit_key())
+        .ok_or(SecCodeFailure::MalformedInformation)?;
     let data = CFData::from_bytes(token);
     let data_ref: &CFData = &data;
     let attributes = CFDictionary::from_slices(&[audit_key], &[data_ref]);
-    let mut guest: *const c_void = ptr::null();
-    // SAFETY: `attributes` is a live CFDictionary mapping the live kSecGuestAttributeAudit CFString to a live 32-byte CFData; null selects the default host and `guest` is a writable out pointer.
-    let status = unsafe {
-        SecCodeCopyGuestWithAttributes(
-            ptr::null(),
-            CFRetained::as_ptr(&attributes).as_ptr().cast::<c_void>(),
-            0,
-            &mut guest,
-        )
-    };
-    let guest = security_outcome(status, || owned_cf_type_from_raw(guest))?;
-    let mut static_code: *const c_void = ptr::null();
-    // SAFETY: `guest` owns a live SecCodeRef from SecCodeCopyGuestWithAttributes and `static_code` is a writable out pointer.
-    let status = unsafe {
-        SecCodeCopyStaticCode(
-            CFRetained::as_ptr(&guest).as_ptr().cast::<c_void>(),
-            0,
-            &mut static_code,
-        )
-    };
-    let static_code = security_outcome(status, || owned_cf_type_from_raw(static_code))?;
-    let mut information: *const c_void = ptr::null();
-    // SAFETY: `static_code` owns a live SecStaticCodeRef, the flag requests signing information, and `information` is a writable out pointer.
-    let status = unsafe {
-        SecCodeCopySigningInformation(
-            CFRetained::as_ptr(&static_code).as_ptr().cast::<c_void>(),
-            SEC_CS_SIGNING_INFORMATION,
-            &mut information,
-        )
-    };
-    let information = security_outcome(status, || owned_cf_type_from_raw(information))?;
-    let dictionary = information.downcast::<CFDictionary>().ok()?;
+    let information = checked_signing_information(
+        || {
+            let mut guest: *const c_void = ptr::null();
+            // SAFETY: `attributes` is a live CFDictionary mapping the live kSecGuestAttributeAudit CFString to a live 32-byte CFData; null selects the default host and `guest` is a writable out pointer.
+            let status = unsafe {
+                SecCodeCopyGuestWithAttributes(
+                    ptr::null(),
+                    CFRetained::as_ptr(&attributes).as_ptr().cast::<c_void>(),
+                    0,
+                    &mut guest,
+                )
+            };
+            if status != SEC_SUCCESS {
+                return Err(status);
+            }
+            owned_cf_type_from_raw(guest).ok_or(status)
+        },
+        |guest| {
+            let mut static_code: *const c_void = ptr::null();
+            // SAFETY: `guest` owns a live SecCodeRef from SecCodeCopyGuestWithAttributes and `static_code` is a writable out pointer.
+            let status = unsafe {
+                SecCodeCopyStaticCode(
+                    CFRetained::as_ptr(guest).as_ptr().cast::<c_void>(),
+                    0,
+                    &mut static_code,
+                )
+            };
+            if status != SEC_SUCCESS {
+                return Err(status);
+            }
+            owned_cf_type_from_raw(static_code).ok_or(status)
+        },
+        |static_code| {
+            // SAFETY: `static_code` owns a live SecStaticCodeRef; a null requirement asks for the basic signature validity check.
+            let status = unsafe {
+                SecStaticCodeCheckValidity(
+                    CFRetained::as_ptr(static_code).as_ptr().cast::<c_void>(),
+                    0,
+                    ptr::null(),
+                )
+            };
+            if status == SEC_SUCCESS {
+                Ok(())
+            } else {
+                Err(status)
+            }
+        },
+        |static_code, flags| {
+            let mut information: *const c_void = ptr::null();
+            // SAFETY: `static_code` owns a live SecStaticCodeRef, `flags` requests signing and requirement information, and `information` is a writable out pointer.
+            let status = unsafe {
+                SecCodeCopySigningInformation(
+                    CFRetained::as_ptr(static_code).as_ptr().cast::<c_void>(),
+                    flags,
+                    &mut information,
+                )
+            };
+            if status != SEC_SUCCESS {
+                return Err(status);
+            }
+            owned_cf_type_from_raw(information).ok_or(status)
+        },
+    )?;
+    let dictionary = information
+        .downcast::<CFDictionary>()
+        .map_err(|_| SecCodeFailure::MalformedInformation)?;
     let typed = {
         // SAFETY: the signing-information dictionary is keyed by CFString with CFType values.
         unsafe { dictionary.cast_unchecked::<CFString, CFType>() }
     };
-    let team = signing_string(typed, framework_string_key(code_info_team_key())?);
-    let bundle = signing_string(typed, framework_string_key(code_info_identifier_key())?);
+    let team =
+        framework_string_key(code_info_team_key()).and_then(|key| signing_string(typed, key));
+    let bundle =
+        framework_string_key(code_info_identifier_key()).and_then(|key| signing_string(typed, key));
     let designated = framework_string_key(code_info_designated_key())
         .and_then(|key| designated_requirement_string(typed, key));
-    Some(PeerIdentity::new(team, bundle, designated))
+    Ok(PeerIdentity::new(team, bundle, designated))
 }
 
 // --- Runtime-loaded SkyLight and pid-scoped event posting (RE4 RT35) ------
@@ -3772,12 +3968,28 @@ pub(crate) struct SessionTap {
 // SAFETY: `SessionTap` owns the callback context and the run-loop thread; teardown closes the guard, joins the thread and locks the callback guard before the context drops.
 unsafe impl Send for SessionTap {}
 
+/// The event type CoreGraphics sends when the tap is disabled by timeout.
+const CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
+
+/// The event type CoreGraphics sends when the tap is disabled by user input.
+const CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
+
+/// Return true for the CoreGraphics tap-disabled sentinel event types.
+#[must_use]
+pub(crate) fn is_tap_disabled_event_type(event_type: u32) -> bool {
+    event_type == CG_EVENT_TAP_DISABLED_BY_TIMEOUT
+        || event_type == CG_EVENT_TAP_DISABLED_BY_USER_INPUT
+}
+
 unsafe extern "C" fn session_tap_callback(
     _proxy: *mut c_void,
     event_type: u32,
     event: *const c_void,
     user_info: *mut c_void,
 ) -> *const c_void {
+    if event.is_null() || is_tap_disabled_event_type(event_type) {
+        return event;
+    }
     // SAFETY: CoreGraphics passes the same non-null user_info pointer supplied to CGEventTapCreate (the live Box<TapContext> owned by SessionTap until the tap thread joins) and a live CGEventRef for the callback duration.
     let context = unsafe { &*user_info.cast::<TapContext>() };
     // SAFETY: `event` is the live CGEventRef supplied by CoreGraphics; CGEventGetIntegerValueField reads one integer field without retaining it.

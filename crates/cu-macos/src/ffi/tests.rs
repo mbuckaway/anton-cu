@@ -20,21 +20,24 @@ use crate::ax::attrs::{AttributeMap, RawValue};
 use super::{
     AxElement, CgColorSpace, CgDataProvider, CgField, CgImage, CompletionObject, FfiError,
     RESOLVE_TIMEOUT_SECONDS, RangeWriteBackend, RawAxWindow, RawCgWindowInfo, ResolveBackend,
-    accessibility_trusted, acquire_monitor, acquire_monitor_with, activate_no_raise,
-    activate_no_raise_with, backing_scale_from_pixels, bounds_from_cg_rect,
-    capture_error_from_nserror, capture_message, cg_rect_from_bounds, cgimage_from_rgba,
-    copy_action_names_raw, copy_action_names_with, copy_application_windows,
-    copy_attribute_elements, copy_attribute_raw, copy_attribute_with, copy_attributes_raw,
-    copy_attributes_with, copy_children, copy_children_with, copy_on_screen_windows,
-    create_application, create_application_with, current_uid, decode_cf_range, decode_cf_value,
+    SEC_CS_SIGNING_INFO_FLAGS, ScrollEventTarget, SecCodeFailure, accessibility_trusted,
+    acquire_monitor, acquire_monitor_with, activate_no_raise, activate_no_raise_with,
+    backing_scale_from_pixels, bounds_from_cg_rect, capture_error_from_nserror, capture_message,
+    cg_rect_from_bounds, cgimage_from_rgba, checked_signing_information, copy_action_names_raw,
+    copy_action_names_with, copy_application_windows, copy_attribute_elements, copy_attribute_raw,
+    copy_attribute_with, copy_attributes_raw, copy_attributes_with, copy_children,
+    copy_children_with, copy_on_screen_windows, create_application, create_application_with,
+    create_scroll_event_with_env, current_uid, decode_cf_range, decode_cf_value,
     decode_elements_list, element_pid, element_window_id, elements_equal, encode_jpeg_rgba,
-    framework_string_key, get_pid_with, image_to_rgba, is_ax_value, number_description,
-    peer_audit_token_raw, peer_euid, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window,
-    read_ax_string_with, read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with,
-    recv_with_timeout, resolve_element_with, retain_cgimage, screen_recording_granted,
-    sec_code_identity, security_outcome, send_completion, set_ax_value_with, set_messaging_timeout,
-    set_messaging_timeout_with, set_selected_text_range_with, signing_string,
-    snapshot_paths_from_depths, walk_to_path_with, window_id_with,
+    framework_string_key, get_pid_with, image_to_rgba, is_ax_value, is_tap_disabled_event_type,
+    number_description, pasteboard_is_plain_text_only, peer_audit_token_raw, peer_euid,
+    prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
+    read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
+    resolve_element_with, retain_cgimage, screen_recording_granted, scroll_event_fields,
+    scroll_event_integer_field, scroll_event_location, sec_code_identity, security_outcome,
+    send_completion, set_ax_value_with, set_messaging_timeout, set_messaging_timeout_with,
+    set_selected_text_range_with, signing_string, snapshot_paths_from_depths, walk_to_path_with,
+    window_id_with,
 };
 
 fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
@@ -1408,6 +1411,78 @@ fn test_ffi_session_tap_callback_returns_the_same_event_pointer() {
 }
 
 #[test]
+fn test_ffi_is_tap_disabled_event_type_matches_both_sentinels() {
+    // Act / Assert
+    assert!(is_tap_disabled_event_type(0xFFFF_FFFE));
+    assert!(is_tap_disabled_event_type(0xFFFF_FFFF));
+    assert!(!is_tap_disabled_event_type(0));
+    assert!(!is_tap_disabled_event_type(0x15));
+}
+
+#[test]
+fn test_ffi_session_tap_callback_ignores_null_event() {
+    // Arrange
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink_seen = std::sync::Arc::clone(&seen);
+    let mut context = TapContext {
+        pid: 42,
+        sink: std::sync::Arc::new(move |window| {
+            if let Ok(mut guard) = sink_seen.lock() {
+                guard.push(window);
+            }
+        }),
+        sync: std::sync::Arc::new(TapSync::new()),
+    };
+    let context_ptr = std::ptr::from_mut(&mut context).cast::<std::ffi::c_void>();
+
+    // Act
+    // SAFETY: `context_ptr` points to the live TapContext for the call duration and the null event is rejected before any field read.
+    let returned = unsafe { session_tap_callback(ptr::null_mut(), 0, ptr::null(), context_ptr) };
+
+    // Assert
+    assert_eq!(returned, ptr::null());
+    assert!(seen.lock().map(|guard| guard.is_empty()).unwrap_or(true));
+}
+
+#[test]
+fn test_ffi_session_tap_callback_ignores_disabled_sentinels() {
+    // Arrange
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink_seen = std::sync::Arc::clone(&seen);
+    let mut context = TapContext {
+        pid: 42,
+        sink: std::sync::Arc::new(move |window| {
+            if let Ok(mut guard) = sink_seen.lock() {
+                guard.push(window);
+            }
+        }),
+        sync: std::sync::Arc::new(TapSync::new()),
+    };
+    let spec = EventSpec::Click {
+        x: 1.0,
+        y: 2.0,
+        button: cu_core::tools::click::Button::Left,
+        click_state: 1,
+        mouse_down: true,
+    };
+    let event = create_event(&spec).expect("event");
+    let context_ptr = std::ptr::from_mut(&mut context).cast::<std::ffi::c_void>();
+
+    // Act
+    // SAFETY: `event` owns a live CGEventRef and `context_ptr` points to the live TapContext for the call duration; the disabled sentinel returns before any field read.
+    let timeout_returned =
+        unsafe { session_tap_callback(ptr::null_mut(), 0xFFFF_FFFE, event.as_ptr(), context_ptr) };
+    // SAFETY: `event` owns a live CGEventRef and `context_ptr` points to the live TapContext for the call duration; the disabled sentinel returns before any field read.
+    let user_returned =
+        unsafe { session_tap_callback(ptr::null_mut(), 0xFFFF_FFFF, event.as_ptr(), context_ptr) };
+
+    // Assert
+    assert_eq!(timeout_returned, event.as_ptr());
+    assert_eq!(user_returned, event.as_ptr());
+    assert!(seen.lock().map(|guard| guard.is_empty()).unwrap_or(true));
+}
+
+#[test]
 fn test_ffi_create_session_tap_either_installs_or_refuses_typed() {
     // Arrange
     let sink: super::TapSink = std::sync::Arc::new(|_window| {});
@@ -1506,7 +1581,84 @@ fn test_ffi_sec_code_identity_rejects_an_all_zero_token() {
     let identity = sec_code_identity(&[0_u8; 32]);
 
     // Assert
-    assert_eq!(identity, None);
+    assert!(matches!(identity, Err(SecCodeFailure::CopyGuest(_))));
+}
+
+#[test]
+fn test_ffi_sec_code_signing_info_flags_request_requirement_information() {
+    // Act / Assert
+    assert_eq!(SEC_CS_SIGNING_INFO_FLAGS, 2 | 4);
+    assert_eq!(SEC_CS_SIGNING_INFO_FLAGS, 6);
+}
+
+#[test]
+fn test_ffi_checked_signing_information_requests_flags_and_returns_info() {
+    // Arrange
+    let seen_flags = std::cell::Cell::new(0_u32);
+
+    // Act
+    let result = checked_signing_information(
+        || Ok(1_u8),
+        |_guest| Ok(2_u8),
+        |_static_code| Ok(()),
+        |_static_code, flags| {
+            seen_flags.set(flags);
+            Ok(3_u8)
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(3));
+    assert_eq!(seen_flags.get(), 6);
+}
+
+#[test]
+fn test_ffi_checked_signing_information_rejects_invalid_code_and_skips_info() {
+    // Arrange
+    let info_called = std::cell::Cell::new(false);
+
+    // Act
+    let result = checked_signing_information(
+        || Ok(1_u8),
+        |_guest| Ok(2_u8),
+        |_static_code| Err(-67054_i32),
+        |_static_code, _flags| {
+            info_called.set(true);
+            Ok(3_u8)
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(SecCodeFailure::CheckValidity(-67054)));
+    assert!(!info_called.get());
+}
+
+#[test]
+fn test_ffi_checked_signing_information_maps_each_step_failure() {
+    // Act
+    let guest = checked_signing_information(
+        || Err::<u8, i32>(-1),
+        |_guest| Ok(2_u8),
+        |_static_code| Ok(()),
+        |_static_code, _flags| Ok(3_u8),
+    );
+    let static_code = checked_signing_information(
+        || Ok(1_u8),
+        |_guest| Err::<u8, i32>(-2),
+        |_static_code| Ok(()),
+        |_static_code, _flags| Ok(3_u8),
+    );
+    let info = checked_signing_information(
+        || Ok(1_u8),
+        |_guest| Ok(2_u8),
+        |_static_code| Ok(()),
+        |_static_code, _flags| Err::<u8, i32>(-3),
+    );
+
+    // Assert
+    assert_eq!(guest, Err(SecCodeFailure::CopyGuest(-1)));
+    assert_eq!(static_code, Err(SecCodeFailure::CopyStaticCode(-2)));
+    assert_eq!(info, Err(SecCodeFailure::SigningInformation(-3)));
 }
 
 #[test]
@@ -2130,10 +2282,67 @@ fn test_ffi_saturating_mul_i32_clamps_extremes() {
 #[test]
 fn test_ffi_post_scroll_event_rejects_zero_delta_without_ffi() {
     // Act
-    let result = super::post_scroll_event(42, 0, 0, false);
+    let result = super::post_scroll_event(42, 0, 0, false, None);
 
     // Assert
     assert_eq!(result, Err(super::PostError::EventCreationFailed));
+}
+
+#[test]
+fn test_ffi_scroll_event_fields_stamp_pid_window_routing_and_lineage() {
+    // Arrange
+    let target = ScrollEventTarget {
+        pid: 42,
+        window_id: 9,
+        screen_point: [12.0, 34.0],
+    };
+
+    // Act
+    let fields = scroll_event_fields(&target);
+
+    // Assert
+    assert_eq!(fields, [(40, 42), (0x33, 9), (0x3a, 1), (0x2d, 1)]);
+}
+
+#[test]
+fn test_ffi_scroll_event_stamps_location_and_target_fields() {
+    // Arrange
+    let target = ScrollEventTarget {
+        pid: 42,
+        window_id: 9,
+        screen_point: [12.5, 34.25],
+    };
+
+    // Act
+    let event = create_scroll_event_with_env(3, -4, false, None, None, Some(&target)).ok();
+    let location = event
+        .as_ref()
+        .map(scroll_event_location)
+        .unwrap_or_default();
+    let fields = event.as_ref().map(|event| {
+        [
+            scroll_event_integer_field(event, 40),
+            scroll_event_integer_field(event, 0x33),
+            scroll_event_integer_field(event, 0x3a),
+            scroll_event_integer_field(event, 0x2d),
+        ]
+    });
+
+    // Assert
+    assert_eq!(location, [12.5, 34.25]);
+    assert_eq!(fields, Some([42, 9, 1, 1]));
+}
+
+#[test]
+fn test_ffi_scroll_event_without_target_leaves_pid_field_unstamped() {
+    // Act
+    let event = create_scroll_event_with_env(3, 0, true, None, None, None).ok();
+    let field = event
+        .as_ref()
+        .map(|event| scroll_event_integer_field(event, 40));
+
+    // Assert
+    assert!(matches!(field, Some(value) if value != 42));
 }
 
 #[test]
@@ -2556,4 +2765,18 @@ fn test_ffi_classify_sheets_other_error_carries_the_code() {
 
     // Assert
     assert_eq!(state, AxSheetsState::Error(-25204));
+}
+
+#[test]
+fn test_ffi_pasteboard_is_plain_text_only_accepts_empty_and_text_only() {
+    // Act / Assert
+    assert!(pasteboard_is_plain_text_only(&[]));
+    assert!(pasteboard_is_plain_text_only(&[
+        "public.utf8-plain-text".to_owned()
+    ]));
+    assert!(!pasteboard_is_plain_text_only(&["public.png".to_owned()]));
+    assert!(!pasteboard_is_plain_text_only(&[
+        "public.utf8-plain-text".to_owned(),
+        "public.rtf".to_owned(),
+    ]));
 }

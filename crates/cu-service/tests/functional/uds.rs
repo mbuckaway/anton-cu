@@ -590,7 +590,7 @@ fn uds21_peer_signature_gate() -> Result<(), Box<dyn std::error::Error>> {
 
     // Assert: policy verdicts.
     assert_eq!(signed_app, PeerVerdict::Accepted(PeerTier::Admin));
-    assert_eq!(signed_agent, PeerVerdict::Accepted(PeerTier::Tool));
+    assert_eq!(signed_agent, PeerVerdict::Rejected(PeerRejection::Identity));
     assert_eq!(
         unsigned_rejected,
         PeerVerdict::Rejected(PeerRejection::Identity)
@@ -712,7 +712,7 @@ fn uds23_peer_seccode_mapping() -> Result<(), Box<dyn std::error::Error>> {
 
     // Assert: target mapping rejects on any missing or mismatched identity.
     assert_eq!(app_tier, Some(PeerTier::Admin));
-    assert_eq!(team_tier, Some(PeerTier::Tool));
+    assert_eq!(team_tier, None);
     assert_eq!(outside_tier, None);
     assert_eq!(unsigned, PeerVerdict::Rejected(PeerRejection::Identity));
     assert_eq!(override_admit, PeerVerdict::Accepted(PeerTier::Tool));

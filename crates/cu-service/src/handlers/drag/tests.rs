@@ -177,6 +177,27 @@ fn test_handlers_drag_returns_the_title_bar_moved_envelope() {
 }
 
 #[test]
+fn test_handlers_drag_explicit_window_without_snapshot_is_accepted() {
+    // Arrange
+    let mut arguments = drag_arguments();
+    arguments.insert("window_id".to_owned(), json!(7));
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "verified": true,
+            "message": cu_core::input::drag::MESSAGE_TITLE_BAR_MOVED,
+        })
+    );
+}
+
+#[test]
 fn test_handlers_drag_corner_start_returns_the_synthetic_envelope() {
     // Arrange
     let arguments = Map::from_iter([

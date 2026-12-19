@@ -46,6 +46,7 @@ pub fn handle<P: HandlerPlatform>(
             snapshot_id: None,
             index: None,
             needs_geometry: false,
+            needs_snapshot: false,
         },
     ) {
         Ok(pid) => pid,

@@ -2,7 +2,7 @@
 
 //! The safe accept-time peer gate and audit-token signature policy.
 //!
-//! All platform calls live in [`crate::ffi`] (RS-7). This module holds only
+//! All platform calls live in the `ffi` module (RS-7). This module holds only
 //! the decision logic and receives the platform facts through injected
 //! callbacks, so tests drive every branch without TCC or a signed peer.
 
@@ -210,35 +210,32 @@ impl PeerIdentity {
 /// Match one signed identity against the policy.
 ///
 /// Return `Some(Admin)` when every configured criterion matches,
-/// `Some(Tool)` for an unconstrained policy or a partial match, and `None`
-/// when no configured criterion matches.
+/// `Some(Tool)` for an unconstrained policy, and `None` when any configured
+/// criterion is missing or does not match.
 #[must_use]
 pub fn evaluate(identity: &PeerIdentity, policy: &PeerPolicy) -> Option<PeerTier> {
-    let team_configured = !policy.allowed_team_ids.is_empty();
-    let bundle_configured = !policy.allowed_bundle_ids.is_empty();
-    let requirement_configured = policy.designated_requirement.is_some();
-    if !team_configured && !bundle_configured && !requirement_configured {
+    if !policy_has_constraints(policy) {
         return Some(PeerTier::Tool);
     }
-    let team_match = !team_configured
+    let team_match = policy.allowed_team_ids.is_empty()
         || identity
             .team_id
             .as_ref()
             .is_some_and(|team| policy.allowed_team_ids.contains(&team.to_uppercase()));
-    let bundle_match = !bundle_configured
+    let bundle_match = policy.allowed_bundle_ids.is_empty()
         || identity
             .bundle_id
             .as_ref()
             .is_some_and(|bundle| policy.allowed_bundle_ids.contains(bundle));
-    let requirement_match = !requirement_configured
+    let requirement_match = policy.designated_requirement.is_none()
         || identity.designated_requirement.as_deref() == policy.designated_requirement.as_deref();
-    if team_match && bundle_match && requirement_match {
-        return Some(PeerTier::Admin);
-    }
-    let partial_match = (team_configured && team_match)
-        || (bundle_configured && bundle_match)
-        || (requirement_configured && requirement_match);
-    partial_match.then_some(PeerTier::Tool)
+    (team_match && bundle_match && requirement_match).then_some(PeerTier::Admin)
+}
+
+fn policy_has_constraints(policy: &PeerPolicy) -> bool {
+    !policy.allowed_team_ids.is_empty()
+        || !policy.allowed_bundle_ids.is_empty()
+        || policy.designated_requirement.is_some()
 }
 
 /// The platform facts injected into the accept gate.
@@ -283,7 +280,7 @@ pub fn accepts(fd: RawFd, policy: &PeerPolicy) -> PeerVerdict {
         peer_uid: &|fd| crate::ffi::peer_euid(fd),
         current_uid: &crate::ffi::current_uid,
         audit_token: &|fd| audit_token(fd),
-        identity: &|token| crate::ffi::sec_code_identity(token),
+        identity: &|token| crate::ffi::sec_code_identity(token).ok(),
         allow_unsigned: unsigned_override_enabled(),
     };
     accepts_with(fd, policy, &probe)
@@ -300,7 +297,7 @@ pub fn accepts_with(fd: RawFd, policy: &PeerPolicy, probe: &PeerProbe<'_>) -> Pe
     }
     let identity = (probe.audit_token)(fd).and_then(|token| (probe.identity)(&token));
     let Some(identity) = identity else {
-        return unsigned_verdict(probe.allow_unsigned);
+        return unsigned_verdict(policy, probe.allow_unsigned);
     };
     match evaluate(&identity, policy) {
         Some(tier) => PeerVerdict::Accepted(tier),
@@ -311,8 +308,9 @@ pub fn accepts_with(fd: RawFd, policy: &PeerPolicy, probe: &PeerProbe<'_>) -> Pe
     }
 }
 
-fn unsigned_verdict(allow_unsigned: bool) -> PeerVerdict {
-    if allow_unsigned {
+fn unsigned_verdict(policy: &PeerPolicy, allow_unsigned: bool) -> PeerVerdict {
+    let unconstrained_allowed = !policy.require_peer_token && !policy_has_constraints(policy);
+    if allow_unsigned || unconstrained_allowed {
         PeerVerdict::Accepted(PeerTier::Tool)
     } else {
         PeerVerdict::Rejected(PeerRejection::Identity)

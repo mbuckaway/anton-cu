@@ -511,11 +511,12 @@ pub trait ClickRouteHost {
     fn current_window_title(&self, pid: i32, window_id: u32) -> Option<String>;
 
     /// Deliver the click through an explicit channel.
-    fn click_with_explicit_channel(
+    fn click_with_explicit_channel<'a>(
         &self,
         pid: i32,
         channel: ClickChannel,
         request: &ClickRouteRequest,
+        control: Option<&'a ClickControl<'a>>,
     ) -> OkResult;
 }
 
@@ -566,7 +567,7 @@ fn route_inner(
         if let Some(result) = check_stop(control) {
             return result;
         }
-        return host.click_with_explicit_channel(pid, channel, request);
+        return host.click_with_explicit_channel(pid, channel, request, control);
     }
     if let Some(result) = check_stop(control) {
         return result;

@@ -211,6 +211,7 @@ impl PreviewStore {
             }
             Err(PreviewError::Refused) => json!({
                 "ok": false,
+                "error_code": "unauthorized",
                 "error": "preview.get requires an admin-tier peer",
             }),
         }

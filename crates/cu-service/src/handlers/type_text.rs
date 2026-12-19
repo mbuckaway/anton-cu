@@ -38,6 +38,7 @@ pub fn handle<P: HandlerPlatform>(
             snapshot_id: args.snapshot_id.as_deref(),
             index: args.index,
             needs_geometry: args.x.is_some() || args.y.is_some(),
+            needs_snapshot: args.snapshot_id.is_some(),
         },
     ) {
         Ok(pid) => pid,

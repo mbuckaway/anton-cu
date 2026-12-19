@@ -86,7 +86,7 @@ fn marker() -> OkResult {
 fn delivery_seams(
     save: impl Fn() -> Option<ClipboardState> + Send + Sync + 'static,
     write: impl Fn(&str, &str) -> Result<(), PlatformError> + Send + Sync + 'static,
-    restore: impl Fn(&ClipboardState) + Send + Sync + 'static,
+    restore: impl Fn(&ClipboardState) -> Result<(), PlatformError> + Send + Sync + 'static,
     post: impl Fn(i32, u32) -> Result<(), PlatformError> + Send + Sync + 'static,
 ) -> PasteDeliverySeams {
     PasteDeliverySeams {
@@ -324,7 +324,7 @@ fn test_paste_deliver_empty_text_refuses_without_clipboard_or_post() {
             writes_c.fetch_add(1, Ordering::SeqCst);
             Ok(())
         },
-        |_state| {},
+        |_state| Ok(()),
         |_pid, _window_id| Ok(()),
     );
 
@@ -365,6 +365,7 @@ fn test_paste_deliver_success_saves_writes_posts_and_retains_clipboard() {
                 .lock()
                 .map(|mut guard| guard.push(state.clone()))
                 .unwrap_or(());
+            Ok(())
         },
         move |pid, window_id| {
             posts_c
@@ -413,6 +414,7 @@ fn test_paste_deliver_write_failure_restores_clipboard_and_skips_post() {
                 .lock()
                 .map(|mut guard| guard.push(state.clone()))
                 .unwrap_or(());
+            Ok(())
         },
         move |_pid, _window_id| {
             posted_c.fetch_add(1, Ordering::SeqCst);
@@ -445,6 +447,7 @@ fn test_paste_deliver_post_failure_restores_clipboard_when_generation_unchanged(
                 .lock()
                 .map(|mut guard| guard.push(state.clone()))
                 .unwrap_or(());
+            Ok(())
         },
         |_pid, _window_id| Err(PlatformError::TimedOut),
     );
@@ -473,6 +476,7 @@ fn test_paste_deliver_post_failure_skips_restore_when_generation_changed() {
                 .lock()
                 .map(|mut guard| guard.push(state.clone()))
                 .unwrap_or(());
+            Ok(())
         },
         |_pid, _window_id| Err(PlatformError::TimedOut),
     );
@@ -504,7 +508,7 @@ fn test_paste_deliver_save_unavailable_returns_unavailable() {
             writes_c.fetch_add(1, Ordering::SeqCst);
             Ok(())
         },
-        |_state| {},
+        |_state| Ok(()),
         |_pid, _window_id| Ok(()),
     );
 
@@ -537,7 +541,7 @@ fn test_paste_deliver_quiet_seams_accept_a_normal_request() {
     let seams = delivery_seams(
         || Some(saved_state(None, 0)),
         |_text, _format| Ok(()),
-        |_state| {},
+        |_state| Ok(()),
         |_pid, _window_id| Ok(()),
     );
 
@@ -1748,4 +1752,65 @@ fn test_paste_deliver_traverse_single_text_candidate_marks_limit_exceeded() {
     // Assert
     assert!(!done);
     assert_eq!(found, vec![1]);
+}
+
+#[test]
+fn test_paste_deliver_write_failure_restore_error_is_reported() {
+    // Arrange
+    let seams = delivery_seams(
+        || Some(saved_state(Some("old"), 3)),
+        |_text, _format| Err(PlatformError::Denied),
+        |_state| Err(PlatformError::TimedOut),
+        |_pid, _window_id| Ok(()),
+    );
+
+    // Act
+    let result = deliver_prepared_paste(&TARGET, &prepared("hello", "text"), &seams);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(
+        result.error.as_deref(),
+        Some("permission denied; clipboard restore failed: platform call timed out")
+    );
+}
+
+#[test]
+fn test_paste_deliver_post_failure_restore_error_is_reported() {
+    // Arrange
+    let seams = delivery_seams(
+        || Some(saved_state(Some("old"), 3)),
+        |_text, _format| Ok(()),
+        |_state| Err(PlatformError::Unavailable),
+        |_pid, _window_id| Err(PlatformError::TimedOut),
+    );
+
+    // Act
+    let result = deliver_prepared_paste(&TARGET, &prepared("hello", "text"), &seams);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(
+        result.error.as_deref(),
+        Some("platform call timed out; clipboard restore failed: platform service unavailable")
+    );
+}
+
+#[test]
+fn test_paste_deliver_restore_clipboard_state_propagates_errors() {
+    // Act
+    let write_failed = restore_clipboard_state_with(
+        &saved_state(Some("old"), 1),
+        |_text| Err(PlatformError::Denied),
+        || Ok(()),
+    );
+    let clear_failed = restore_clipboard_state_with(
+        &saved_state(None, 1),
+        |_text| Ok(()),
+        || Err(PlatformError::Unavailable),
+    );
+
+    // Assert
+    assert_eq!(write_failed, Err(PlatformError::Denied));
+    assert_eq!(clear_failed, Err(PlatformError::Unavailable));
 }

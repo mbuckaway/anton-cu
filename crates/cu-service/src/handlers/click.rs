@@ -17,7 +17,9 @@ use cu_core::input::click::{
 };
 use cu_core::input::context_menu::stop_context_menu;
 use cu_core::input::preflight::{self, PreflightRequest};
-use cu_core::input::secondary_action::ElementHandle as SecondaryElementHandle;
+use cu_core::input::secondary_action::{
+    ElementHandle as SecondaryElementHandle, SecondaryActionHost, TargetLookup,
+};
 use cu_core::input::verify::unverifiable;
 use cu_core::input::{Cancellation, StopReason};
 use cu_core::observation::snapshot::AxSnapshot;
@@ -66,6 +68,7 @@ pub fn handle<P: HandlerPlatform>(
             snapshot_id: args.snapshot_id.as_deref(),
             index: args.index,
             needs_geometry: args.x.is_some() || args.y.is_some(),
+            needs_snapshot: args.snapshot_id.is_some(),
         },
     ) {
         Ok(pid) => pid,
@@ -136,16 +139,16 @@ pub(crate) fn deliver_via_boundary_controlled(
     let (Some(x), Some(y)) = (request.x, request.y) else {
         return failure_delivery(ToolFailure::BadArgs);
     };
-    // The event boundary carries one click pair per call and no click-state
-    // field; the state loop preserves hover/hold timing and cancellation
-    // polling between states.
+    // Each state carries its per-state click count through the event, and the
+    // state loop preserves hover/hold timing and cancellation polling between
+    // states.
     let outcome = deliver_click_states(
         request.count,
         request.hold_ms,
         request.hover_ms,
         control,
         &mut sleep,
-        |_step| post_event_to_pid(boundary, pid, &click_state_event(x, y, request)),
+        |step| post_event_to_pid(boundary, pid, &click_state_event(step, x, y, request)),
     );
     match outcome {
         Ok(()) => ClickDelivery {
@@ -185,11 +188,16 @@ fn click_event(request: &ClickRouteRequest) -> Result<InputEvent, ToolFailure> {
     })
 }
 
-fn click_state_event(x: f64, y: f64, request: &ClickRouteRequest) -> InputEvent {
+fn click_state_event(
+    step: &cu_core::input::click::ClickStep,
+    x: f64,
+    y: f64,
+    request: &ClickRouteRequest,
+) -> InputEvent {
     InputEvent::Click {
         x: coordinate(x),
         y: coordinate(y),
-        count: COUNT_MIN,
+        count: u32::try_from(step.click_state).unwrap_or(COUNT_MIN),
         button: request.button,
         hold_ms: request.hold_ms,
         hover_ms: None,
@@ -214,6 +222,43 @@ fn deliver_via_skylight(
             ToolFailure::preflight(ERROR_SKYLIGHT_UNAVAILABLE).into_result()
         }
         Err(error) => ToolFailure::preflight(error.to_string()).into_result(),
+    }
+}
+
+/// Deliver one click through the SkyLight channel while polling cancellation
+/// and the deadline between click states.
+pub(crate) fn deliver_via_skylight_controlled(
+    boundary: Option<&dyn EventBoundary>,
+    pid: i32,
+    request: &ClickRouteRequest,
+    control: &ClickControl<'_>,
+    mut sleep: impl FnMut(Duration),
+) -> OkResult {
+    let Some(boundary) = boundary else {
+        return unavailable_result();
+    };
+    let (Some(x), Some(y)) = (request.x, request.y) else {
+        return ToolFailure::BadArgs.into_result();
+    };
+    let outcome = deliver_click_states(
+        request.count,
+        request.hold_ms,
+        request.hover_ms,
+        control,
+        &mut sleep,
+        |step| boundary.post_to_pid_skylight(pid, &click_state_event(step, x, y, request)),
+    );
+    match outcome {
+        Ok(()) => unverifiable(),
+        Err(ClickLoopStop::Stopped(reason)) => {
+            ToolFailure::preflight(stop_text(reason)).into_result()
+        }
+        Err(ClickLoopStop::Failed(PlatformError::Unavailable)) => {
+            ToolFailure::preflight(ERROR_SKYLIGHT_UNAVAILABLE).into_result()
+        }
+        Err(ClickLoopStop::Failed(error)) => {
+            ToolFailure::preflight(error.to_string()).into_result()
+        }
     }
 }
 
@@ -367,12 +412,19 @@ impl<P: HandlerPlatform> ClickRouteHost for PlatformClickHost<'_, '_, '_, P> {
             .map(|window| window.title.clone())
     }
 
-    fn click_with_explicit_channel(
+    fn click_with_explicit_channel<'a>(
         &self,
         pid: i32,
         channel: ClickChannel,
         request: &ClickRouteRequest,
+        control: Option<&'a ClickControl<'a>>,
     ) -> OkResult {
+        if let Some(control) = control {
+            return self.deliver_explicit_controlled(pid, channel, request, control);
+        }
+        if let Some(control) = self.control {
+            return self.deliver_explicit_controlled(pid, channel, request, control);
+        }
         match channel {
             ClickChannel::Skylight => {
                 deliver_via_skylight(self.platform.event_boundary(), pid, request)
@@ -385,6 +437,34 @@ impl<P: HandlerPlatform> ClickRouteHost for PlatformClickHost<'_, '_, '_, P> {
 }
 
 impl<P: HandlerPlatform> PlatformClickHost<'_, '_, '_, P> {
+    fn deliver_explicit_controlled(
+        &self,
+        pid: i32,
+        channel: ClickChannel,
+        request: &ClickRouteRequest,
+        control: &ClickControl<'_>,
+    ) -> OkResult {
+        match channel {
+            ClickChannel::Skylight => deliver_via_skylight_controlled(
+                self.platform.event_boundary(),
+                pid,
+                request,
+                control,
+                |duration| self.platform.sleep(duration),
+            ),
+            ClickChannel::Auto | ClickChannel::Public => {
+                deliver_via_boundary_controlled(
+                    self.platform.event_boundary(),
+                    pid,
+                    request,
+                    control,
+                    |duration| self.platform.sleep(duration),
+                )
+                .result
+            }
+        }
+    }
+
     fn burst_probe(&self, pid: i32, window_id: Option<u32>) -> FrameProbe {
         let frame = self.platform.windows().ok().and_then(|windows| {
             windows
@@ -427,6 +507,7 @@ impl<P: HandlerPlatform> PlatformClickAux<'_, P> {
         observation: Option<&dyn ObservationProvider>,
         snapshot: &AxSnapshot,
     ) -> ClickSnapshot {
+        let action_host = self.platform.secondary_action_host();
         let nodes = snapshot
             .nodes
             .iter()
@@ -452,7 +533,8 @@ impl<P: HandlerPlatform> PlatformClickAux<'_, P> {
                     enabled: attrs.as_ref().and_then(|value| value.enabled),
                     position: attrs.as_ref().and_then(|value| value.position),
                     size: attrs.as_ref().and_then(|value| value.size),
-                    handle: node_ref.and_then(|reference| u64::try_from(reference.index()).ok()),
+                    handle: action_host
+                        .and_then(|host| node_handle(host, snapshot.pid, node.index)),
                 }
             })
             .collect();
@@ -460,6 +542,15 @@ impl<P: HandlerPlatform> PlatformClickAux<'_, P> {
             active_modal: snapshot.active_surface.is_modal,
             nodes,
         }
+    }
+}
+
+fn node_handle(host: &dyn SecondaryActionHost, pid: i32, index: i64) -> Option<u64> {
+    match host.lookup_target(pid, index) {
+        TargetLookup::Target(target) => Some(target.element.0),
+        TargetLookup::IndexError(_)
+        | TargetLookup::MissingSnapshot
+        | TargetLookup::MissingHandle => None,
     }
 }
 

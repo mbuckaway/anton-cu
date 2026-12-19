@@ -14,9 +14,10 @@ use cu_core::input::type_text::{
 use cu_core::platform::{AppLabel, PlatformError};
 
 use super::{
-    KeycodePress, MacTypeTextHost, TextSegment, TypeTextSeams, WriteBackend, keycode_text_segments,
-    layout_modifier_flags, redeliver_with, renderer_from_label, string_from_raw,
-    submit_outcome_with, write_text_with,
+    KeycodePress, MacTypeTextHost, TextSegment, TypeTextSeams, WriteBackend, focus_element_with,
+    focus_indexed_target_with, indexed_element_with, keycode_text_segments, layout_modifier_flags,
+    read_field_with, redeliver_with, renderer_from_label, string_from_raw, submit_outcome_with,
+    write_text_with,
 };
 use crate::ax::attrs::RawValue;
 
@@ -223,6 +224,7 @@ fn test_type_text_mac_system_host_is_safe_on_the_test_process() {
     let pid = i32::try_from(std::process::id()).unwrap_or(1);
     let mut empty_input = write_input();
     empty_input.request.text = String::new();
+    empty_input.request.index = None;
 
     // Act
     let _frontmost = host.frontmost_pid();
@@ -646,4 +648,177 @@ fn test_type_text_mac_redeliver_normalized_readback_match_returns_written() {
 
     // Assert
     assert_eq!(outcome, AxRedelivery::Written);
+}
+
+#[test]
+fn test_type_text_mac_read_field_with_uses_indexed_element_not_focused() {
+    // Arrange
+    let indexed_value = |element: &u32, name: &str| match (*element, name) {
+        (2, "AXValue") => Some(RawValue::String("indexed".to_owned())),
+        (1, "AXValue") => Some(RawValue::String("focused".to_owned())),
+        _ => None,
+    };
+
+    // Act
+    let snapshot = read_field_with(Some(2_u32), || Some(1_u32), indexed_value);
+
+    // Assert
+    assert_eq!(snapshot.value.as_deref(), Some("indexed"));
+}
+
+#[test]
+fn test_type_text_mac_read_field_with_falls_back_to_focused_when_index_missing() {
+    // Arrange
+    let read = |_element: &u32, name: &str| {
+        (name == "AXValue").then(|| RawValue::String("focused".to_owned()))
+    };
+
+    // Act
+    let snapshot = read_field_with(None::<u32>, || Some(1_u32), read);
+
+    // Assert
+    assert_eq!(snapshot.value.as_deref(), Some("focused"));
+}
+
+#[test]
+fn test_type_text_mac_indexed_element_with_prefers_cached_handle() {
+    // Act
+    let resolved = indexed_element_with(
+        7_i64,
+        |_index| Some(11_u64),
+        |handle| u32::try_from(handle).ok().map(|value| value + 100),
+        |_index| Some(vec![1, 2]),
+        |_path| Some(999_u32),
+    );
+
+    // Assert
+    assert_eq!(resolved, Some(111_u32));
+}
+
+#[test]
+fn test_type_text_mac_indexed_element_with_resolves_path_when_handle_missing() {
+    // Act
+    let resolved = indexed_element_with(
+        7_i64,
+        |_index| Some(11_u64),
+        |_handle| None::<u32>,
+        |_index| Some(vec![1, 2]),
+        |path| Some(u32::try_from(path.len()).unwrap_or(0)),
+    );
+
+    // Assert
+    assert_eq!(resolved, Some(2_u32));
+}
+
+#[test]
+fn test_type_text_mac_indexed_element_with_missing_path_returns_none() {
+    // Act
+    let resolved = indexed_element_with(
+        7_i64,
+        |_index| None,
+        |_handle| Some(1_u32),
+        |_index| None,
+        |_path| Some(2_u32),
+    );
+
+    // Assert
+    assert_eq!(resolved, None);
+}
+
+#[test]
+fn test_type_text_mac_focus_indexed_target_with_focuses_indexed_element() {
+    // Arrange
+    let focused = std::sync::Mutex::new(Vec::new());
+
+    // Act
+    let result = focus_indexed_target_with(
+        Some(2_i64),
+        |index| (index == 2).then_some(2_u32),
+        |element| {
+            focused
+                .lock()
+                .map(|mut seen| seen.push(*element))
+                .unwrap_or(());
+            *element == 2
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        focused.lock().map(|seen| seen.clone()).unwrap_or_default(),
+        vec![2]
+    );
+}
+
+#[test]
+fn test_type_text_mac_focus_indexed_target_with_missing_index_skips_focus() {
+    // Arrange
+    let called = std::cell::Cell::new(false);
+
+    // Act
+    let result = focus_indexed_target_with(
+        None,
+        |_index| {
+            called.set(true);
+            Some(1_u32)
+        },
+        |_element| {
+            called.set(true);
+            true
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert!(!called.get());
+}
+
+#[test]
+fn test_type_text_mac_focus_indexed_target_with_missing_element_refuses() {
+    // Act
+    let result = focus_indexed_target_with(None::<i64>, |_index| None::<u32>, |_element| true);
+    let missing = focus_indexed_target_with(Some(2_i64), |_index| None::<u32>, |_element| true);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(missing, Err(PlatformError::Unavailable));
+}
+
+#[test]
+fn test_type_text_mac_focus_indexed_target_with_failed_focus_refuses() {
+    // Act
+    let result = focus_indexed_target_with(Some(2_i64), |_index| Some(2_u32), |_element| false);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+}
+
+#[test]
+fn test_type_text_mac_focus_element_with_prefers_press_and_falls_back() {
+    // Arrange
+    let fallback_called = std::cell::Cell::new(false);
+
+    // Act
+    let pressed = focus_element_with(
+        &7_u32,
+        |_element| true,
+        |_element| {
+            fallback_called.set(true);
+            true
+        },
+    );
+    let fallback = focus_element_with(
+        &7_u32,
+        |_element| false,
+        |_element| {
+            fallback_called.set(true);
+            true
+        },
+    );
+
+    // Assert
+    assert!(pressed);
+    assert!(fallback);
+    assert!(fallback_called.get());
 }

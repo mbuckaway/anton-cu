@@ -218,6 +218,17 @@ pub fn record_screenshot_anchor(
     );
 }
 
+/// Return one recorded screenshot anchor for `(pid, window_id)`.
+#[must_use]
+pub(crate) fn screenshot_anchor_record(pid: i32, window_id: Option<u32>) -> Option<AnchorRecord> {
+    anchor_store().lookup(pid, window_id)
+}
+
+/// Clear one recorded screenshot anchor for `(pid, window_id)`.
+pub(crate) fn clear_screenshot_anchor(pid: i32, window_id: Option<u32>) {
+    let _removed = anchor_store().clear(pid, window_id);
+}
+
 /// Map an anchor record and its age inputs to the core anchor check.
 #[must_use]
 pub(crate) fn anchor_check_with(

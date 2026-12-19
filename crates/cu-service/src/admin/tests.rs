@@ -149,6 +149,7 @@ fn test_admin_preview_get_value_ok_frame_state_and_refusal() {
         refused,
         json!({
             "ok": false,
+            "error_code": "unauthorized",
             "error": "preview.get requires an admin-tier peer",
         })
     );

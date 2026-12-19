@@ -24,6 +24,8 @@ mod route_host {
     };
     use cu_core::input::click::BurstActionContext;
 
+    use cu_core::input::click::ClickControl;
+
     mockall::mock! {
         pub Host {}
         impl ClickRouteHost for Host {
@@ -48,11 +50,12 @@ mod route_host {
                 burst: Option<BurstActionContext>,
             ) -> ClickDelivery;
             fn current_window_title(&self, pid: i32, window_id: u32) -> Option<String>;
-            fn click_with_explicit_channel(
+            fn click_with_explicit_channel<'a>(
                 &self,
                 pid: i32,
                 channel: ClickChannel,
                 request: &ClickRouteRequest,
+                control: Option<&'a ClickControl<'a>>,
             ) -> OkResult;
         }
     }
@@ -235,9 +238,10 @@ fn in03_click_routing_order() {
             eq(TARGET_PID),
             eq(ClickChannel::Public),
             eq(explicit.clone()),
+            mockall::predicate::always(),
         )
         .times(1)
-        .returning(|_, _, _| unverifiable());
+        .returning(|_, _, _, _| unverifiable());
 
     // Act
     let explicit_result = route(TARGET_PID, &explicit, &explicit_host);

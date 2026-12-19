@@ -2198,10 +2198,11 @@ mod paste_spy {
 }
 
 use cu_core::input::paste::{
-    ERROR_FOCUS_NOT_OWNED, ERROR_LIVE_FOCUS_UNAVAILABLE, ERROR_NO_WINDOW_FOR_PID,
-    ERROR_SNAPSHOT_CHANGED, ElementHandle as PasteElement, MAX_WEB_AREA_DEPTH, PasteControl,
-    PasteRequest, PasteTarget, PendingPasteOperation, PreparedPaste, TextRange as PasteTextRange,
-    WindowInfo as PasteWindow, normalize_format, paste, resolve_window,
+    ERROR_FOCUS_NOT_OWNED, ERROR_FOCUS_PREP_UNBOUND, ERROR_LIVE_FOCUS_UNAVAILABLE,
+    ERROR_NO_WINDOW_FOR_PID, ERROR_SNAPSHOT_CHANGED, ElementHandle as PasteElement,
+    FORMAT_ERROR_PREFIX, FORMAT_ERROR_SUFFIX, MAX_WEB_AREA_DEPTH, PasteControl, PasteRequest,
+    PasteTarget, PendingPasteOperation, PreparedPaste, TextRange as PasteTextRange,
+    WindowInfo as PasteWindow, format_unsupported, normalize_format, paste, resolve_window,
 };
 use paste_spy::MockHost as MockPasteHost;
 
@@ -2281,7 +2282,34 @@ fn in13_marker() -> cu_core::result::OkResult {
 }
 
 #[test]
-fn in13_paste_precedence_and_format() {
+fn in13_paste_precedence_and_format() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the static refusal fixture is consumed against production
+    // constants and exact failure outputs.
+    let fixture = in_fixture("paste-refusals")?;
+    let strings = fixture["strings"]
+        .as_array()
+        .ok_or("paste refusal strings")?;
+    let expected_at = |index: usize| -> Result<&str, Box<dyn std::error::Error>> {
+        Ok(strings.get(index).ok_or("paste refusal entry")?["text"]
+            .as_str()
+            .ok_or("paste refusal text")?)
+    };
+
+    // Assert: all six 0.7.10 refusal strings match production constants.
+    let format_entry = strings.first().ok_or("format refusal entry")?;
+    assert_eq!(
+        format_entry["text"].as_str(),
+        Some(format_unsupported("<lowercased>").as_str())
+    );
+    assert_eq!(format_entry["prefix"].as_str(), Some(FORMAT_ERROR_PREFIX));
+    assert_eq!(format_entry["suffix"].as_str(), Some(FORMAT_ERROR_SUFFIX));
+    assert_eq!(expected_at(1)?, ERROR_NO_WINDOW_FOR_PID);
+    assert_eq!(expected_at(2)?, ERROR_FOCUS_NOT_OWNED);
+    assert_eq!(expected_at(3)?, ERROR_FOCUS_PREP_UNBOUND);
+    assert_eq!(expected_at(4)?, ERROR_LIVE_FOCUS_UNAVAILABLE);
+    assert_eq!(expected_at(5)?, ERROR_SNAPSHOT_CHANGED);
+    assert_eq!(fixture["0_7_10_verified"], serde_json::json!(true));
+
     // Arrange / Act / Assert: format normalisation, lowercasing and exact error.
     assert_eq!(normalize_format(""), Ok("text".to_owned()));
     assert_eq!(normalize_format("TEXT"), Ok("text".to_owned()));
@@ -2634,6 +2662,7 @@ fn in13_paste_precedence_and_format() {
     );
     assert!(!changed.ok);
     assert_eq!(changed.error.as_deref(), Some(ERROR_SNAPSHOT_CHANGED));
+    Ok(())
 }
 
 mod drag_spy {

@@ -6,7 +6,7 @@
 //! The window visibility fraction, park/unpark flow, focus lease tracker,
 //! screenshot coordinate resolution, text-element hit test and the documented
 //! native scroll worker path are implemented as safe wrappers over injected
-//! callbacks; every platform C call lives in [`crate::ffi`] (RS-7). No global
+//! callbacks; every platform C call lives in the `ffi` module (RS-7). No global
 //! post, low-level HID call or cursor warp exists here.
 
 use std::collections::HashMap;
@@ -55,7 +55,9 @@ const TEXT_FIELD_ROLES: [&str; 4] = ["AXTextArea", "AXTextField", "AXComboBox", 
 const PARK_MARGIN: f64 = 1.0;
 
 /// The environment key that disables the CEF no-park doctrine.
-const CEF_NO_PARK_ENV: &str = "KIMI_CU_CEF_NO_PARK";
+///
+/// Provenance: upstream `KIMI_CU_CEF_NO_PARK`.
+const CEF_NO_PARK_ENV: &str = "ANTON_CU_CEF_NO_PARK";
 
 type ResolveFn = dyn Fn(i32) -> Option<WindowInfo> + Send + Sync;
 type FractionFn = dyn Fn(u32) -> Option<f64> + Send + Sync;
@@ -64,11 +66,11 @@ type LogFn = dyn Fn(&str) + Send + Sync;
 type CachedFn = dyn Fn(i32, i64) -> Option<ElementHandle> + Send + Sync;
 type CoordinateFn = dyn Fn(i32, f64, f64, Option<u32>) -> Option<Point> + Send + Sync;
 type HitTestFn = dyn Fn(i32, Point) -> Option<ElementHandle> + Send + Sync;
-type FocusFn = dyn Fn(ElementHandle) + Send + Sync;
+type FocusFn = dyn Fn(ElementHandle) -> Result<(), PlatformError> + Send + Sync;
 type AcquireFn = dyn Fn(i32, u32) -> Option<FocusLease> + Send + Sync;
 type SleepFn = dyn Fn(Duration) + Send + Sync;
 type ReleaseFn = dyn Fn(FocusLease) + Send + Sync;
-type UnparkFn = dyn Fn(ParkHandle, i32) + Send + Sync;
+type UnparkFn = dyn Fn(ParkHandle, i32) -> Result<(), PlatformError> + Send + Sync;
 type WorkerFn = dyn Fn(i32, &str) -> Result<OkResult, PlatformError> + Send + Sync;
 
 /// Hold the injected callbacks that back [`MacScrollHost`].
@@ -159,7 +161,9 @@ impl ScrollHost for MacScrollHost {
     }
 
     fn focus_element(&self, element: ElementHandle) {
-        (self.seams.focus_element)(element);
+        if let Err(error) = (self.seams.focus_element)(element) {
+            (self.seams.debug_log)(&format!("focus element failed: {error}"));
+        }
     }
 
     fn acquire_window_focus_without_raise(&self, pid: i32, window_id: u32) -> Option<FocusLease> {
@@ -175,7 +179,9 @@ impl ScrollHost for MacScrollHost {
     }
 
     fn unpark_window(&self, park: ParkHandle, input_pid: i32) {
-        (self.seams.unpark_window)(park, input_pid);
+        if let Err(error) = (self.seams.unpark_window)(park, input_pid) {
+            (self.seams.debug_log)(&format!("unpark restore failed: {error}"));
+        }
     }
 
     fn scroll_worker(&self, pid: i32, body: &str) -> Result<OkResult, PlatformError> {
@@ -468,9 +474,7 @@ pub(crate) fn park_with<H>(
     let front_psn = (backend.front_psn)();
     let covering = (backend.covering_window)(pid, host_wid, fallback)?;
     let (ax_element, ax_frame) = (backend.ax_window)(pid, host_wid)?;
-    let mid_x = covering.frame[0] + covering.frame[2] / 2.0;
-    let mid_y = covering.frame[1] + covering.frame[3] / 2.0;
-    let point_display = (backend.point_display)([mid_x, mid_y]);
+    let point_display = (backend.point_display)(frame_midpoint(ax_frame));
     let point_display_bounds = point_display.map(|display| (backend.display_bounds)(display));
     let other_displays: Vec<[f64; 4]> = (backend.online_displays)()
         .into_iter()
@@ -494,6 +498,12 @@ pub(crate) fn park_with<H>(
         covering_window: covering.window,
     };
     Some((ax_element, park))
+}
+
+/// Return the midpoint of one window frame.
+#[must_use]
+pub(crate) fn frame_midpoint(frame: [f64; 4]) -> [f64; 2] {
+    [frame[0] + frame[2] / 2.0, frame[1] + frame[3] / 2.0]
 }
 
 fn display_bounds(point_display: Option<[f64; 4]>) -> [f64; 4] {
@@ -626,19 +636,35 @@ fn system_park_window(pid: i32, window_id: u32, window: &WindowInfo) -> Option<P
     Some(ParkHandle(id))
 }
 
-fn system_unpark_window(park: ParkHandle, _input_pid: i32) {
+/// Restore one parked window position through an injected attribute setter.
+pub(crate) fn restore_parked_position_with<H>(
+    element: Option<H>,
+    position: [f64; 2],
+    set_position: impl FnOnce(&H, [f64; 2]) -> Result<(), PlatformError>,
+) -> Result<(), PlatformError> {
+    let element = element.ok_or(PlatformError::Unavailable)?;
+    set_position(&element, position)
+}
+
+fn system_unpark_window(park: ParkHandle, _input_pid: i32) -> Result<(), PlatformError> {
     let entry = {
         let mut state = park_state().lock().unwrap_or_else(PoisonError::into_inner);
         let Some(entry) = state.entries.remove(&park.0) else {
-            return;
+            return Ok(());
         };
         state
             .parked_window_ids
             .retain(|window_id| *window_id != entry.park.host_wid);
         entry
     };
-    let _ =
-        crate::ffi::set_point_attribute(&entry.element, "AXPosition", entry.park.original_position);
+    restore_parked_position_with(
+        Some(&entry.element),
+        entry.park.original_position,
+        |element, point| {
+            crate::ffi::set_point_attribute(element, "AXPosition", point)
+                .map_err(PlatformError::from)
+        },
+    )
     // restoreCovererAfterOccludedInput and restoreFrontIfUnchanged bodies are
     // not in the supplied decompilation notes, so no coverer or front restore
     // bytes are invented here.
@@ -707,11 +733,19 @@ fn system_cached_element(pid: i32, index: i64) -> Option<ElementHandle> {
     crate::ffi::cached_element_handle(pid, index).map(ElementHandle)
 }
 
-fn system_focus_element(element: ElementHandle) {
-    let Some(target) = crate::ffi::element_by_handle(element.0) else {
-        return;
-    };
-    let _ = crate::ffi::set_bool_attribute(&target, "AXFocused", true);
+/// Focus one element through an injected attribute setter.
+pub(crate) fn focus_element_with<H>(
+    element: Option<H>,
+    set_focused: impl FnOnce(&H) -> Result<(), PlatformError>,
+) -> Result<(), PlatformError> {
+    let element = element.ok_or(PlatformError::Unavailable)?;
+    set_focused(&element)
+}
+
+fn system_focus_element(element: ElementHandle) -> Result<(), PlatformError> {
+    focus_element_with(crate::ffi::element_by_handle(element.0), |target| {
+        crate::ffi::set_bool_attribute(target, "AXFocused", true).map_err(PlatformError::from)
+    })
 }
 
 fn ax_role(element: &AxElement) -> Option<String> {
@@ -846,6 +880,21 @@ fn system_live_window_frame(pid: i32, window_id: Option<u32>) -> Option<[f64; 4]
     crate::ffi::element_frame(&element)
 }
 
+/// Convert one recorded screenshot anchor into the scroll anchor geometry.
+#[must_use]
+pub(crate) fn screenshot_anchor_from_record(
+    window_id: Option<u32>,
+    record: Option<crate::input::drag_paths_deliver::AnchorRecord>,
+) -> Option<ScreenshotAnchor> {
+    let record = record?;
+    Some(ScreenshotAnchor {
+        window_id: window_id.or(record.window_id)?,
+        origin: [record.frame.x, record.frame.y],
+        size: [record.frame.width, record.frame.height],
+        image: record.image,
+    })
+}
+
 fn system_resolve_screenshot_coordinate(
     pid: i32,
     x: f64,
@@ -857,12 +906,14 @@ fn system_resolve_screenshot_coordinate(
             // rendererScreenshotCoordinateError is not in the supplied notes.
             None
         }),
-        anchor: Box::new(|_pid, _window| {
-            // No screenshot anchor store is wired into this crate yet.
-            None
+        anchor: Box::new(|pid, window_id| {
+            screenshot_anchor_from_record(
+                window_id,
+                crate::input::drag_paths_deliver::screenshot_anchor_record(pid, window_id),
+            )
         }),
         live_frame: Box::new(system_live_window_frame),
-        clear_anchor: Box::new(|_pid, _window| {}),
+        clear_anchor: Box::new(crate::input::drag_paths_deliver::clear_screenshot_anchor),
         sleep: Box::new(std::thread::sleep),
         debug_log: Box::new(|_message| {}),
     };
@@ -1297,8 +1348,21 @@ fn perform_page_action(element: &AxElement, vertical: bool, amount: i32) -> bool
         && crate::ffi::perform_action(element, required).is_ok()
 }
 
-fn system_ax_scroll(pid: i32, element: ElementHandle, dy: i32, dx: i32) -> bool {
-    let _ = pid;
+/// Build the stamped scroll event target from the worker window and point.
+#[must_use]
+pub(crate) fn scroll_event_target(
+    pid: i32,
+    window: &WindowInfo,
+    point: Point,
+) -> crate::ffi::ScrollEventTarget {
+    crate::ffi::ScrollEventTarget {
+        pid: if window.pid > 0 { window.pid } else { pid },
+        window_id: window.window_id,
+        screen_point: [point.x, point.y],
+    }
+}
+
+fn system_ax_scroll(_pid: i32, element: ElementHandle, dy: i32, dx: i32) -> bool {
     let Some(target) = crate::ffi::element_by_handle(element.0) else {
         return false;
     };
@@ -1332,8 +1396,10 @@ fn system_scroll_worker(pid: i32, body: &str) -> Result<OkResult, PlatformError>
             // the supplied notes; movement stays unverified without one.
             None
         }),
-        bg_scroll: Box::new(move |_window, _point, dy, dx, pixel_deltas| {
-            crate::ffi::post_scroll_event(pid, dy, dx, pixel_deltas).map_err(PlatformError::from)
+        bg_scroll: Box::new(move |window, point, dy, dx, pixel_deltas| {
+            let target = scroll_event_target(pid, window, point);
+            crate::ffi::post_scroll_event(pid, dy, dx, pixel_deltas, Some(target))
+                .map_err(PlatformError::from)
         }),
         native_signature: Box::new(|_pid, _x, _y| {
             // nativeScrollSignature body is not in the supplied notes.

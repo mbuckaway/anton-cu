@@ -2023,7 +2023,7 @@ mod capture_platform {
             fn observation<'a>(&'a self) -> Option<&'a dyn ObservationProvider>;
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
-            fn capture<'a>(&'a self) -> Option<&'a dyn Capture>;
+            fn capture(&self) -> Option<Box<dyn Capture>>;
         }
     }
 }
@@ -2031,7 +2031,7 @@ mod capture_platform {
 #[test]
 fn test_handlers_get_window_state_attaches_screenshot_through_capture_seam()
 -> Result<(), Box<dyn std::error::Error>> {
-    use cu_core::platform::{Capture, MockCapture};
+    use cu_core::platform::MockCapture;
     use cu_core::screenshot::{CaptureMode, CaptureResult, ScreenshotDetail, ScreenshotRequest};
 
     // Arrange: a fake capture seam returning fixed image bytes for the
@@ -2060,7 +2060,6 @@ fn test_handlers_get_window_state_attaches_screenshot_through_capture_seam()
                 frame_readiness_failure: None,
             })
         });
-    let capture: &'static MockCapture = Box::leak(Box::new(capture));
     let mut platform = capture_platform::MockPlatform::new();
     platform
         .expect_observation()
@@ -2077,7 +2076,7 @@ fn test_handlers_get_window_state_attaches_screenshot_through_capture_seam()
     platform
         .expect_capture()
         .times(1)
-        .returning(move || Some(capture as &dyn Capture));
+        .return_once(move || Some(Box::new(capture)));
     platform.expect_windows().times(1).returning(|| {
         Ok(vec![PlatformWindow {
             window_id: 7,

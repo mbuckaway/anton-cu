@@ -73,13 +73,13 @@ pub struct BindingFields<'a> {
 }
 
 impl BindingFields<'_> {
-    /// Return true when the call supplies at least one binding field.
+    /// Return true when the call supplies a snapshot or element binding field.
+    ///
+    /// A lone `window_id` is validated against the live window list instead of
+    /// the snapshot store.
     #[must_use]
     pub const fn is_bound(&self) -> bool {
-        self.snapshot_id.is_some()
-            || self.index.is_some()
-            || self.screenshot_id.is_some()
-            || self.window_id.is_some()
+        self.snapshot_id.is_some() || self.index.is_some() || self.screenshot_id.is_some()
     }
 }
 

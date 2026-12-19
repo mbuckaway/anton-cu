@@ -17,7 +17,10 @@ use cu_core::input::click::{
     VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, deliver_click_states, route,
 };
 use cu_core::input::drag_paths::DragPathsHost;
-use cu_core::input::secondary_action::SecondaryActionHost;
+use cu_core::input::secondary_action::{
+    CachedTarget, ElementHandle as SecondaryElementHandle, MockSecondaryActionHost,
+    SecondaryActionHost, TargetLookup,
+};
 use cu_core::observation::binding::STALE_BINDING_ERROR;
 use cu_core::observation::snapshot::store::SnapshotPublish;
 use cu_core::observation::snapshot::{AxNode, AxSnapshot};
@@ -31,7 +34,7 @@ use serde_json::{Map, json};
 
 use super::{
     ERROR_SKYLIGHT_UNAVAILABLE, PlatformClickHost, deliver_via_boundary,
-    deliver_via_boundary_controlled, deliver_via_skylight, handle,
+    deliver_via_boundary_controlled, deliver_via_skylight, deliver_via_skylight_controlled, handle,
 };
 use crate::handlers::{EngineState, HandlerPlatform, dispatch};
 
@@ -206,6 +209,32 @@ fn test_handlers_click_success_reports_supplied_window_id() {
     arguments.insert("window_id".to_owned(), json!(7));
     let platform = TestPlatform::new();
     let mut state = snapshot_state();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "verified": false,
+            "verification_required": VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT,
+            "effect": "unverifiable",
+            "message": MESSAGE_UNVERIFIED,
+            "used_backend": USED_BACKEND_BACKGROUND_TARGETED,
+            "window_id": 7,
+        })
+    );
+}
+
+#[test]
+fn test_handlers_click_explicit_window_without_snapshot_is_accepted() {
+    // Arrange
+    let mut arguments = click_arguments();
+    arguments.insert("window_id".to_owned(), json!(7));
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
 
     // Act
     let value = handle(&platform, &arguments, &mut state);
@@ -494,6 +523,7 @@ fn test_handlers_click_host_explicit_channel_uses_the_boundary() {
         TARGET_PID,
         cu_core::input::click::ClickChannel::Public,
         &request,
+        None,
     );
 
     // Assert
@@ -887,7 +917,7 @@ fn test_handlers_click_host_indexed_ax_press_delivers_via_secondary_host() {
         .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
     platform
         .expect_secondary_action_host()
-        .times(1)
+        .times(3)
         .returning(|| Some(&TEST_PLATFORM as &dyn SecondaryActionHost));
     platform
         .expect_env_value()
@@ -928,6 +958,152 @@ fn test_handlers_click_host_indexed_ax_press_delivers_via_secondary_host() {
             Some(false),
             Some("unverifiable".to_owned())
         ))
+    );
+}
+
+fn two_node_indexed_state() -> EngineState {
+    let mut state = EngineState::default();
+    state.snapshots.publish(SnapshotPublish {
+        pid: TARGET_PID,
+        snapshot: AxSnapshot {
+            pid: TARGET_PID,
+            app: "com.example.app".to_owned(),
+            primary_window_id: Some(7),
+            nodes: vec![
+                AxNode {
+                    index: 0,
+                    depth: 0,
+                    description: "AXButton First".to_owned(),
+                },
+                AxNode {
+                    index: 1,
+                    depth: 0,
+                    description: "AXButton Second".to_owned(),
+                },
+            ],
+            elements: vec![NodeRef::new(0), NodeRef::new(1)],
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    state
+}
+
+fn two_node_observation() -> &'static mock_observation::MockObservation {
+    let mut observation = mock_observation::MockObservation::new();
+    observation
+        .expect_read_node_attrs()
+        .with(mockall::predicate::eq(NodeRef::new(0)))
+        .times(2)
+        .returning(|_| {
+            Ok(NodeAttrs {
+                role: Some("AXButton".to_owned()),
+                enabled: Some(true),
+                position: Some([0.0, 0.0]),
+                size: Some([10.0, 10.0]),
+                actions: vec!["AXPress".to_owned()],
+                ..NodeAttrs::default()
+            })
+        });
+    observation
+        .expect_read_node_attrs()
+        .with(mockall::predicate::eq(NodeRef::new(1)))
+        .times(2)
+        .returning(|_| {
+            Ok(NodeAttrs {
+                role: Some("AXButton".to_owned()),
+                enabled: Some(true),
+                position: Some([20.0, 20.0]),
+                size: Some([30.0, 30.0]),
+                actions: vec!["AXPress".to_owned()],
+                ..NodeAttrs::default()
+            })
+        });
+    Box::leak(Box::new(observation))
+}
+
+fn two_handle_secondary_host() -> &'static MockSecondaryActionHost {
+    let mut host = MockSecondaryActionHost::new();
+    host.expect_lookup_target()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(0),
+        )
+        .times(2)
+        .return_const(TargetLookup::Target(CachedTarget {
+            element: SecondaryElementHandle(0x11),
+            actions: vec!["AXPress".to_owned()],
+            menu_bar_target: false,
+            context_menu_root: false,
+        }));
+    host.expect_lookup_target()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(1),
+        )
+        .times(2)
+        .return_const(TargetLookup::Target(CachedTarget {
+            element: SecondaryElementHandle(0x22),
+            actions: vec!["AXPress".to_owned()],
+            menu_bar_target: false,
+            context_menu_root: false,
+        }));
+    host.expect_perform_action()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(SecondaryElementHandle(0x22)),
+            mockall::predicate::eq("AXPress"),
+        )
+        .times(1)
+        .return_const(Ok(()));
+    Box::leak(Box::new(host))
+}
+
+#[test]
+fn test_handlers_click_host_indexed_ax_press_uses_target_registry_handle() {
+    // Arrange
+    let observation = two_node_observation();
+    let secondary = two_handle_secondary_host();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_observation()
+        .times(2)
+        .returning(move || Some(observation as &dyn ObservationProvider));
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_secondary_action_host()
+        .times(3)
+        .returning(move || Some(secondary as &dyn SecondaryActionHost));
+    platform
+        .expect_env_value()
+        .with(mockall::predicate::eq(FRAME_STRIP_HANDSHAKE_ENV))
+        .times(1)
+        .returning(|_| None);
+    platform
+        .expect_drag_paths_host()
+        .times(2)
+        .returning(|| None);
+    let mut state = two_node_indexed_state();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+    let request = ClickRouteRequest {
+        index: Some(1),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = host.indexed_ax_press(TARGET_PID, &request);
+
+    // Assert
+    assert_eq!(
+        result.map(|value| (value.ok, value.used_backend)),
+        Some((true, Some(USED_BACKEND_AX_PRESS.to_owned())))
     );
 }
 
@@ -1055,7 +1231,10 @@ fn test_handlers_click_delivery_loop_cancelled_after_first_state() {
 #[test]
 fn test_handlers_click_delivery_loop_completes_multi_click_with_timing() {
     // Arrange
+    use mockall::Sequence;
+
     let cancel = Cancellation::new();
+    let mut sequence = Sequence::new();
     let mut boundary = MockEventBoundary::new();
     boundary
         .expect_post_to_pid()
@@ -1070,7 +1249,24 @@ fn test_handlers_click_delivery_loop_completes_multi_click_with_timing() {
                 hover_ms: None,
             }),
         )
-        .times(2)
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_, _| Ok(()));
+    boundary
+        .expect_post_to_pid()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(InputEvent::Click {
+                x: 10,
+                y: 20,
+                count: 2,
+                button: cu_core::tools::click::Button::Left,
+                hold_ms: 90,
+                hover_ms: None,
+            }),
+        )
+        .times(1)
+        .in_sequence(&mut sequence)
         .returning(|_, _| Ok(()));
     boundary.expect_post_global().times(0);
     let mut clock = MockClock::new();
@@ -1187,6 +1383,131 @@ fn test_handlers_click_handle_menu_command_short_circuits() {
             "message": "semantic AXPress",
         })
     );
+}
+
+#[test]
+fn test_handlers_click_skylight_controlled_posts_states_in_order() {
+    // Arrange
+    use mockall::Sequence;
+
+    let cancel = Cancellation::new();
+    let mut sequence = Sequence::new();
+    let mut boundary = MockEventBoundary::new();
+    boundary
+        .expect_post_to_pid_skylight()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(InputEvent::Click {
+                x: 10,
+                y: 20,
+                count: 1,
+                button: cu_core::tools::click::Button::Left,
+                hold_ms: 90,
+                hover_ms: None,
+            }),
+        )
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_, _| Ok(()));
+    boundary
+        .expect_post_to_pid_skylight()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(InputEvent::Click {
+                x: 10,
+                y: 20,
+                count: 2,
+                button: cu_core::tools::click::Button::Left,
+                hold_ms: 90,
+                hover_ms: None,
+            }),
+        )
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_, _| Ok(()));
+    boundary.expect_post_to_pid().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        count: 2,
+        hold_ms: 90,
+        hover_ms: Some(15),
+        ..ClickRouteRequest::default()
+    };
+    let sleeps = RefCell::new(Vec::new());
+
+    // Act
+    let result =
+        deliver_via_skylight_controlled(Some(&boundary), TARGET_PID, &request, &control, |delay| {
+            sleeps.borrow_mut().push(delay)
+        });
+
+    // Assert
+    assert_eq!(result, cu_core::input::verify::unverifiable());
+    assert_eq!(
+        *sleeps.borrow(),
+        vec![Duration::from_millis(15), Duration::from_millis(90)]
+    );
+}
+
+#[test]
+fn test_handlers_click_skylight_controlled_cancels_between_states() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let cancel_after_post = cancel.clone();
+    let mut boundary = MockEventBoundary::new();
+    boundary
+        .expect_post_to_pid_skylight()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(InputEvent::Click {
+                x: 10,
+                y: 20,
+                count: 1,
+                button: cu_core::tools::click::Button::Left,
+                hold_ms: 90,
+                hover_ms: None,
+            }),
+        )
+        .times(1)
+        .returning(move |_, _| {
+            cancel_after_post.cancel();
+            Ok(())
+        });
+    boundary.expect_post_to_pid().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        count: 2,
+        hold_ms: 90,
+        hover_ms: Some(15),
+        ..ClickRouteRequest::default()
+    };
+    let sleeps = RefCell::new(Vec::new());
+
+    // Act
+    let result =
+        deliver_via_skylight_controlled(Some(&boundary), TARGET_PID, &request, &control, |delay| {
+            sleeps.borrow_mut().push(delay)
+        });
+
+    // Assert
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+    assert_eq!(*sleeps.borrow(), vec![Duration::from_millis(15)]);
 }
 
 #[test]

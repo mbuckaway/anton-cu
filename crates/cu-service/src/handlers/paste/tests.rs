@@ -242,6 +242,23 @@ fn test_handlers_paste_request_returns_the_prepared_envelope() {
 }
 
 #[test]
+fn test_handlers_paste_explicit_window_without_snapshot_is_accepted() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("window_id".to_owned(), json!(7)),
+        ("text".to_owned(), json!("hello")),
+    ]);
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(value, pasted_envelope());
+}
+
+#[test]
 fn test_handlers_paste_dispatch_returns_the_envelope() {
     // Arrange
     let arguments = paste_arguments();

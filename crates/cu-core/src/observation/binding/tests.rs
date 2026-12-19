@@ -492,8 +492,27 @@ fn test_binding_fields_is_bound_truth_table() {
             screenshot.is_bound(),
             window.is_bound(),
         ),
-        (false, true, true, true, true)
+        (false, true, true, true, false)
     );
+}
+
+#[test]
+fn test_binding_fields_window_id_alone_is_not_bound() {
+    // Arrange
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: None,
+        index: None,
+        screenshot_id: None,
+        window_id: Some(7),
+    };
+
+    // Act
+    let bound = fields.is_bound();
+
+    // Assert
+    assert!(!bound);
 }
 
 #[test]

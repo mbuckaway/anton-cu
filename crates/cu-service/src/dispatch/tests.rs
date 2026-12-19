@@ -1780,9 +1780,43 @@ fn test_dispatch_authenticated_admin_preview_get_and_refusal()
     );
     let refused_reply = parse(&refused)?;
     assert_eq!(refused_reply["ok"], json!(false));
+    assert_eq!(refused_reply["error_code"], json!("unauthorized"));
     assert_eq!(
         refused_reply["error"],
-        json!("preview.get requires an admin-tier peer")
+        json!("admin requests require an admin-tier peer")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_tool_tier_refuses_unknown_op()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let body = body_of(&json!({
+        "type": "admin",
+        "id": 18,
+        "admin_version": 1,
+        "op": "bogus",
+        "session_id": session.session_id(),
+    }));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("admin requests require an admin-tier peer")
     );
     Ok(())
 }
@@ -1792,7 +1826,10 @@ fn test_dispatch_authenticated_admin_unsupported_op_returns_failure()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
-    let mut state = EngineState::default();
+    let mut state = EngineState {
+        peer_tier: PeerTier::Admin,
+        ..Default::default()
+    };
     let body = body_of(&json!({
         "type": "admin",
         "id": 11,
@@ -1814,6 +1851,42 @@ fn test_dispatch_authenticated_admin_unsupported_op_returns_failure()
     assert_eq!(reply["ok"], json!(false));
     assert_eq!(reply["error"], json!("unsupported admin op"));
     assert_eq!(reply["error_code"], json!("invalid_request"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_non_string_args_session_id_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState {
+        peer_tier: PeerTier::Admin,
+        ..Default::default()
+    };
+    state.preview.start_session("latest");
+    assert!(state.preview.put_frame("latest", vec![0xFF, 0xD8, 2]));
+    let body = body_of(&json!({
+        "type": "admin",
+        "id": 19,
+        "admin_version": 1,
+        "op": "preview.get",
+        "session_id": session.session_id(),
+        "args": {"session_id": 7},
+    }));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!("args.session_id must be a string"));
     Ok(())
 }
 

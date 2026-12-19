@@ -16,8 +16,9 @@ use cu_core::tools::drag_paths::Path;
 
 use super::{
     AnchorGeometry, AnchorRecord, AnchorStore, DragPathsSeams, MacDragPathsHost, anchor_check_with,
-    clamp_scale_denominator, cursor_intrusion_in_window, cursor_sample_from, editor_write_scope,
-    pending_editor_write_result, reanchor_on_ax_frame_with,
+    clamp_scale_denominator, clear_screenshot_anchor, cursor_intrusion_in_window,
+    cursor_sample_from, editor_write_scope, pending_editor_write_result, reanchor_on_ax_frame_with,
+    record_screenshot_anchor, screenshot_anchor_record,
 };
 
 const TARGET_PID: i32 = 42;
@@ -523,4 +524,29 @@ fn test_drag_paths_pending_editor_write_result_empty_is_false() {
 
     // Assert
     assert_eq!(result, Some(false));
+}
+
+#[test]
+fn test_drag_paths_record_screenshot_anchor_is_lookupable_and_clearable() {
+    // Arrange
+    let pid = 424_242;
+    let frame = WindowBounds {
+        x: 100.0,
+        y: 200.0,
+        width: 500.0,
+        height: 400.0,
+    };
+
+    // Act
+    record_screenshot_anchor(pid, Some(WINDOW_ID), frame, [1000.0, 800.0]);
+    let recorded = screenshot_anchor_record(pid, Some(WINDOW_ID));
+    clear_screenshot_anchor(pid, Some(WINDOW_ID));
+    let cleared = screenshot_anchor_record(pid, Some(WINDOW_ID));
+
+    // Assert
+    assert!(matches!(
+        recorded,
+        Some(record) if record.window_id == Some(WINDOW_ID) && record.frame == frame && record.image == [1000.0, 800.0]
+    ));
+    assert_eq!(cleared, None);
 }

@@ -257,6 +257,8 @@ pub(super) struct PreflightInputs<'a> {
     pub index: Option<i64>,
     /// Whether cached geometry is required.
     pub needs_geometry: bool,
+    /// Whether a cached snapshot must be available.
+    pub needs_snapshot: bool,
 }
 
 /// Run the shared input preflight against real window and snapshot state.
@@ -286,7 +288,7 @@ pub(super) fn run_preflight<P: HandlerPlatform>(
         app: inputs.app,
         window_id: inputs.window_id,
         screenshot_id: inputs.screenshot_id,
-        needs_snapshot: inputs.snapshot_id.is_some(),
+        needs_snapshot: inputs.needs_snapshot,
         needs_geometry: inputs.needs_geometry,
     };
     let action_state = HandlerActionState {

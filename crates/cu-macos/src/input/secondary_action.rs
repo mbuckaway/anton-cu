@@ -6,7 +6,7 @@
 //! The cached snapshot lookup, menu-bar target rule, semantic menu delivery
 //! and open-menu wait rules follow `docs/re/notes/p4-secondary-action-helpers.md`
 //! and the P4 decompiled helpers. The live host binds the safe decision logic
-//! to [`crate::ffi`]; tests drive it through injected callbacks without TCC.
+//! to the `ffi` module; tests drive it through injected callbacks without TCC.
 //! Undecoded failure literals and helpers keep a typed refusal instead of
 //! inventing bytes. No global post, low-level HID call or cursor warp exists
 //! here.

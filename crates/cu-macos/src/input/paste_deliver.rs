@@ -74,7 +74,7 @@ pub struct ClipboardState {
 
 type SaveClipboardFn = dyn Fn() -> Option<ClipboardState> + Send + Sync;
 type WriteClipboardFn = dyn Fn(&str, &str) -> Result<(), PlatformError> + Send + Sync;
-type RestoreClipboardFn = dyn Fn(&ClipboardState) + Send + Sync;
+type RestoreClipboardFn = dyn Fn(&ClipboardState) -> Result<(), PlatformError> + Send + Sync;
 type PostPasteFn = dyn Fn(i32, u32) -> Result<(), PlatformError> + Send + Sync;
 type ClipboardGenerationFn = dyn Fn() -> Option<i64> + Send + Sync;
 type RegisterPendingFn = dyn Fn(&ClipboardState, Option<i64>) + Send + Sync;
@@ -359,8 +359,10 @@ pub(crate) fn deliver_prepared_paste(
         return unavailable_result();
     };
     if let Err(error) = (seams.write_clipboard)(&prepared.text, &prepared.format) {
-        (seams.restore_clipboard)(&saved);
-        return failure_result(&error.to_string());
+        return match (seams.restore_clipboard)(&saved) {
+            Ok(()) => failure_result(&error.to_string()),
+            Err(restore_error) => failure_result(&restore_error_message(&error, restore_error)),
+        };
     }
     let published_generation = (seams.clipboard_generation)();
     match (seams.post_paste)(target.pid, target.window_id) {
@@ -368,24 +370,28 @@ pub(crate) fn deliver_prepared_paste(
             (seams.register_pending_restore)(&saved, published_generation);
             unobserved_delivery(target.window_id)
         }
-        Err(error) => {
-            let _restored = restore_if_unchanged(&saved, published_generation, seams);
-            failure_result(&error.to_string())
-        }
+        Err(error) => match restore_if_unchanged(&saved, published_generation, seams) {
+            Ok(_restored) => failure_result(&error.to_string()),
+            Err(restore_error) => failure_result(&restore_error_message(&error, restore_error)),
+        },
     }
+}
+
+fn restore_error_message(error: &PlatformError, restore_error: PlatformError) -> String {
+    format!("{error}; clipboard restore failed: {restore_error}")
 }
 
 fn restore_if_unchanged(
     saved: &ClipboardState,
     expected_generation: Option<i64>,
     seams: &PasteDeliverySeams,
-) -> bool {
+) -> Result<bool, PlatformError> {
     let current_generation = (seams.clipboard_generation)();
     if current_generation == expected_generation {
-        (seams.restore_clipboard)(saved);
-        true
+        (seams.restore_clipboard)(saved)?;
+        Ok(true)
     } else {
-        false
+        Ok(false)
     }
 }
 
@@ -919,12 +925,12 @@ fn system_write_clipboard(text: &str, format: &str) -> Result<(), PlatformError>
     write_clipboard_for_format(format, text, crate::ffi::clipboard_write_text)
 }
 
-fn system_restore_clipboard(state: &ClipboardState) {
-    let _ = restore_clipboard_state_with(
+fn system_restore_clipboard(state: &ClipboardState) -> Result<(), PlatformError> {
+    restore_clipboard_state_with(
         state,
         |text| crate::ffi::clipboard_write_text(text).map(|_generation| ()),
         crate::ffi::clipboard_clear,
-    );
+    )
 }
 
 fn system_clipboard_generation() -> Option<i64> {

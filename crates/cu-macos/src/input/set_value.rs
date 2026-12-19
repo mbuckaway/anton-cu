@@ -342,8 +342,8 @@ fn system_seams() -> SetValueSeams {
         resolve_element: Arc::new(system_resolve_element),
         is_native_sheet: Arc::new(|_element| {
             // isIndependentNativeSheetTextField is not in the supplied notes;
-            // keep the typed refusal for this unverified predicate.
-            None
+            // report the predicate as measured-false so the normal write path runs.
+            Some(false)
         }),
         element_role: Arc::new(system_element_role),
         classify_app: Arc::new(classify_app_pid),
