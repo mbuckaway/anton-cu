@@ -2,7 +2,7 @@
 
 //! Functional tests for the three system-state subscription tools over UDS.
 
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 
@@ -11,9 +11,9 @@ use cu_macos::codesign::{
     PeerRejection, PeerTier, PeerVerdict, SOL_LOCAL, accepts_with, audit_token,
     audit_token_from_result,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use crate::support::{Service, hello_request, merged, read_value, send_value};
+use crate::support::{PROTOCOL, Service, hello_request, is_closed, merged, read_value, send_value};
 
 fn fixture(name: &str) -> Result<Value, Box<dyn std::error::Error>> {
     let path = format!(
@@ -717,5 +717,576 @@ fn uds23_peer_seccode_mapping() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(unsigned, PeerVerdict::Rejected(PeerRejection::Identity));
     assert_eq!(override_admit, PeerVerdict::Accepted(PeerTier::Tool));
     assert_eq!(signed_admit, PeerVerdict::Accepted(PeerTier::Admin));
+    Ok(())
+}
+
+fn send_raw(stream: &mut UnixStream, body: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let frame = cu_core::uds::frame::FrameCodec::encode(body)?;
+    stream.write_all(&frame)?;
+    stream.flush()?;
+    Ok(())
+}
+
+fn raw_close(service: &Service, body: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut stream = service.connect()?;
+    send_raw(&mut stream, body)?;
+    Ok(is_closed(&mut stream))
+}
+
+fn wire_failure(
+    service: &Service,
+    value: &Value,
+) -> Result<(Value, bool), Box<dyn std::error::Error>> {
+    let mut stream = service.connect()?;
+    send_value(&mut stream, value)?;
+    let reply = read_value(&mut stream)?;
+    let closed = is_closed(&mut stream);
+    Ok((reply, closed))
+}
+
+fn send_message(
+    stream: &mut UnixStream,
+    value: &Value,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    send_value(stream, value)?;
+    read_value(stream)
+}
+
+fn without(mut value: Value, key: &str) -> Value {
+    if let Some(object) = value.as_object_mut() {
+        object.remove(key);
+    }
+    value
+}
+
+fn object_of(value: Value) -> Map<String, Value> {
+    value.as_object().cloned().unwrap_or_default()
+}
+
+fn without_object(value: Value, key: &str) -> Map<String, Value> {
+    object_of(without(value, key))
+}
+
+fn hello_without_id(token: &str) -> Value {
+    json!({
+        "type": "hello",
+        "protocol": PROTOCOL,
+        "versions": [1],
+        "token": token,
+    })
+}
+
+fn invoke_message(session_id: &str, extra: Value) -> Value {
+    merged(
+        json!({
+            "type": "invoke",
+            "id": "gate",
+            "request_id": "req-gate",
+            "session_id": session_id,
+            "method": "subscribe_system_state",
+            "arguments": {},
+            "deadline_ms": 5000,
+        }),
+        extra,
+    )
+}
+
+fn authenticated_stream(
+    service: &Service,
+    id: &str,
+) -> Result<(UnixStream, String), Box<dyn std::error::Error>> {
+    let token = service.token()?;
+    let mut stream = service.connect()?;
+    send_value(&mut stream, &hello_request(id, &token))?;
+    let reply = read_value(&mut stream)?;
+    let session_id = reply["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("hello has no session_id"))?
+        .to_owned();
+    Ok((stream, session_id))
+}
+
+#[test]
+fn uds08_envelope_and_message_types() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the four source types and the additive admin type.
+    assert_eq!(
+        cu_core::uds::dispatch::SOURCE_MESSAGE_TYPES,
+        ["hello", "finish_cell", "cancel", "invoke"]
+    );
+    assert_eq!(cu_core::uds::dispatch::ADMIN_MESSAGE_TYPE, "admin");
+    let service = Service::start()?;
+    let token = service.token()?;
+
+    // Act: parse failures, non-objects, empty objects and a non-string type close with no reply.
+    let malformed_closed = raw_close(&service, b"not json")?;
+    let non_object_closed = raw_close(&service, b"[]")?;
+    let empty_object_closed = raw_close(&service, b"{}")?;
+    let missing_type_closed = raw_close(&service, br#"{"id":1}"#)?;
+    let non_string_type_closed = raw_close(&service, br#"{"type":5}"#)?;
+
+    // Act: pre-auth non-hello known types return unauthorized and close.
+    let pre_auth_invoke = wire_failure(&service, &json!({"type": "invoke", "id": "pre-invoke"}))?;
+    let pre_auth_cancel = wire_failure(&service, &json!({"type": "cancel", "id": "pre-cancel"}))?;
+    let pre_auth_finish = wire_failure(
+        &service,
+        &json!({"type": "finish_cell", "id": "pre-finish"}),
+    )?;
+    let pre_auth_admin = wire_failure(&service, &json!({"type": "admin", "id": "pre-admin"}))?;
+
+    // Act: unknown types return the admission refusal and close, before and after auth.
+    let unknown_pre_auth = wire_failure(&service, &json!({"type": "bogus", "id": 3}))?;
+    let (mut unknown_stream, _unknown_session) = authenticated_stream(&service, "hello-unknown")?;
+    let unknown_post_auth = send_message(&mut unknown_stream, &json!({"type": "bogus", "id": 4}))?;
+    let unknown_post_auth_closed = is_closed(&mut unknown_stream);
+
+    // Act: post-auth source types are routed; cancel and finish_cell stay typed refusals.
+    let (mut cancel_stream, cancel_session) = authenticated_stream(&service, "hello-cancel")?;
+    let cancel_reply = send_message(&mut cancel_stream, &json!({"type": "cancel", "id": 5}))?;
+    let cancel_follow_up = send_message(
+        &mut cancel_stream,
+        &invoke_message(&cancel_session, json!({})),
+    )?;
+    let (mut finish_stream, finish_session) = authenticated_stream(&service, "hello-finish")?;
+    let finish_reply = send_message(&mut finish_stream, &json!({"type": "finish_cell", "id": 6}))?;
+    let finish_follow_up = send_message(
+        &mut finish_stream,
+        &invoke_message(&finish_session, json!({})),
+    )?;
+
+    // Act: admin is accepted additively and reaches the admin boundary.
+    let (mut admin_stream, admin_session) = authenticated_stream(&service, "hello-admin")?;
+    let admin_reply = send_message(&mut admin_stream, &json!({"type": "admin", "id": 7}))?;
+    let admin_follow_up = send_message(
+        &mut admin_stream,
+        &invoke_message(&admin_session, json!({})),
+    )?;
+
+    // Act: a hello without an id gets JSON null echoed.
+    let mut null_stream = service.connect()?;
+    let null_reply = send_message(&mut null_stream, &hello_without_id(&token))?;
+
+    // Act: the optional hello UUID fields are validated.
+    let recording = wire_failure(
+        &service,
+        &merged(
+            hello_request("uuid-recording", &token),
+            json!({"recording_task_id": "not-a-uuid"}),
+        ),
+    )?;
+    let recording_number = wire_failure(
+        &service,
+        &merged(
+            hello_request("uuid-recording-number", &token),
+            json!({"recording_task_id": 7}),
+        ),
+    )?;
+    let observation = wire_failure(
+        &service,
+        &merged(
+            hello_request("uuid-observation", &token),
+            json!({"observation_context": "not-a-uuid"}),
+        ),
+    )?;
+    let mut uuid_stream = service.connect()?;
+    let valid_reply = send_message(
+        &mut uuid_stream,
+        &merged(
+            hello_request("uuid-valid", &token),
+            json!({"recording_task_id": "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1"}),
+        ),
+    )?;
+
+    // Act: the cu-core envelope parser enforces the same contract directly.
+    let parsed_hello = cu_core::uds::dispatch::parse_envelope(br#"{"type":"hello"}"#, false);
+    let parsed_admin = cu_core::uds::dispatch::parse_envelope(br#"{"type":"admin","id":9}"#, true);
+    let parsed_pre_auth =
+        cu_core::uds::dispatch::parse_envelope(br#"{"type":"invoke","id":7}"#, false);
+    let parsed_unknown =
+        cu_core::uds::dispatch::parse_envelope(br#"{"type":"bogus","id":3}"#, true);
+    let parsed_closed = cu_core::uds::dispatch::parse_envelope(b"{}", false);
+
+    // Assert: closing rules.
+    assert!(malformed_closed);
+    assert!(non_object_closed);
+    assert!(empty_object_closed);
+    assert!(missing_type_closed);
+    assert!(non_string_type_closed);
+
+    // Assert: pre-auth refusals.
+    assert_eq!(pre_auth_invoke.0["error_code"], json!("unauthorized"));
+    assert_eq!(pre_auth_invoke.0["error"], json!("hello required"));
+    assert_eq!(pre_auth_invoke.0["id"], json!("pre-invoke"));
+    assert!(pre_auth_invoke.1);
+    assert_eq!(pre_auth_cancel.0["error_code"], json!("unauthorized"));
+    assert_eq!(pre_auth_cancel.0["error"], json!("hello required"));
+    assert!(pre_auth_cancel.1);
+    assert_eq!(pre_auth_finish.0["error_code"], json!("unauthorized"));
+    assert_eq!(pre_auth_finish.0["error"], json!("hello required"));
+    assert!(pre_auth_finish.1);
+    assert_eq!(pre_auth_admin.0["error_code"], json!("unauthorized"));
+    assert_eq!(pre_auth_admin.0["error"], json!("hello required"));
+    assert!(pre_auth_admin.1);
+
+    // Assert: unknown types.
+    assert_eq!(unknown_pre_auth.0["id"], json!(3));
+    assert_eq!(unknown_pre_auth.0["error_code"], json!("invalid_request"));
+    assert_eq!(
+        unknown_pre_auth.0["error"],
+        json!("hello, matching session_id, and supported method required")
+    );
+    assert!(unknown_pre_auth.1);
+    assert_eq!(unknown_post_auth["id"], json!(4));
+    assert_eq!(unknown_post_auth["error_code"], json!("invalid_request"));
+    assert_eq!(
+        unknown_post_auth["error"],
+        json!("hello, matching session_id, and supported method required")
+    );
+    assert!(unknown_post_auth_closed);
+
+    // Assert: known source types and admin route without closing.
+    assert_eq!(cancel_reply["error_code"], json!("invalid_request"));
+    assert_eq!(
+        cancel_reply["error"],
+        json!("message type not implemented in Anton-CU RE1: cancel")
+    );
+    assert_eq!(cancel_follow_up["ok"], json!(true));
+    assert_eq!(finish_reply["error_code"], json!("invalid_request"));
+    assert_eq!(
+        finish_reply["error"],
+        json!("message type not implemented in Anton-CU RE1: finish_cell")
+    );
+    assert_eq!(finish_follow_up["ok"], json!(true));
+    assert_eq!(admin_reply["error_code"], json!("invalid_request"));
+    assert_eq!(admin_reply["error"], json!("admin_version must be 1"));
+    assert_eq!(admin_follow_up["ok"], json!(true));
+
+    // Assert: null id default and optional UUID rules.
+    assert_eq!(null_reply.get("id"), Some(&Value::Null));
+    assert_eq!(null_reply["ok"], json!(true));
+    assert_eq!(recording.0["error_code"], json!("invalid_request"));
+    assert_eq!(
+        recording.0["error"],
+        json!("recording_task_id must be a UUID")
+    );
+    assert_eq!(recording.0["error"].as_str().map(str::len), Some(32));
+    assert!(recording.1);
+    assert_eq!(
+        recording_number.0["error"],
+        json!("recording_task_id must be a UUID")
+    );
+    assert!(recording_number.1);
+    assert_eq!(observation.0["error_code"], json!("invalid_request"));
+    assert_eq!(
+        observation.0["error"],
+        json!("observation_context must be a UUID")
+    );
+    assert!(observation.1);
+    assert_eq!(valid_reply["ok"], json!(true));
+
+    // Assert: direct envelope parsing.
+    assert_eq!(
+        parsed_hello.map(|envelope| (envelope.kind, envelope.id)),
+        Ok(("hello".to_owned(), cu_core::uds::json::RpcId::Null))
+    );
+    assert_eq!(
+        parsed_admin.map(|envelope| (envelope.kind, envelope.id)),
+        Ok((
+            "admin".to_owned(),
+            cu_core::uds::json::RpcId::Number(serde_json::Number::from(9))
+        ))
+    );
+    assert_eq!(
+        parsed_pre_auth.err(),
+        Some(cu_core::uds::dispatch::EnvelopeError::Unauthorized {
+            id: cu_core::uds::json::RpcId::Number(serde_json::Number::from(7)),
+            message: "hello required",
+        })
+    );
+    assert_eq!(
+        parsed_unknown.err(),
+        Some(cu_core::uds::dispatch::EnvelopeError::InvalidRequest {
+            id: cu_core::uds::json::RpcId::Number(serde_json::Number::from(3)),
+            message: "hello, matching session_id, and supported method required",
+        })
+    );
+    assert_eq!(
+        parsed_closed.err(),
+        Some(cu_core::uds::dispatch::EnvelopeError::CloseNoReply)
+    );
+    Ok(())
+}
+
+#[test]
+fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a real authenticated connection.
+    let service = Service::start()?;
+    let (mut stream, session_id, _context) = hello(&service, None)?;
+    assert_eq!(cu_core::uds::invoke::method_tag("list_apps"), 0);
+    assert_eq!(
+        cu_core::uds::invoke::method_tag("bogus"),
+        cu_core::tools::registry::UNKNOWN_TOOL_SENTINEL
+    );
+    assert_eq!(cu_core::tools::registry::UNKNOWN_TOOL_SENTINEL, 0x15);
+
+    // Act: each gate wins over the gates that follow it.
+    let empty_request_id = send_message(
+        &mut stream,
+        &invoke_message(
+            &session_id,
+            json!({
+                "request_id": "",
+                "session_id": "other",
+                "method": "bogus",
+                "deadline_ms": 0,
+                "arguments": [],
+            }),
+        ),
+    )?;
+    let wrong_session = send_message(
+        &mut stream,
+        &invoke_message(
+            &session_id,
+            json!({
+                "session_id": "other",
+                "method": "bogus",
+                "deadline_ms": 0,
+                "arguments": [],
+            }),
+        ),
+    )?;
+    let unknown_method = send_message(
+        &mut stream,
+        &invoke_message(
+            &session_id,
+            json!({"method": "bogus", "deadline_ms": 0, "arguments": []}),
+        ),
+    )?;
+    let bad_deadline = send_message(
+        &mut stream,
+        &invoke_message(&session_id, json!({"deadline_ms": 0, "arguments": []})),
+    )?;
+    let bad_arguments = send_message(
+        &mut stream,
+        &invoke_message(&session_id, json!({"arguments": []})),
+    )?;
+    let absent_arguments = send_message(
+        &mut stream,
+        &without(invoke_message(&session_id, json!({})), "arguments"),
+    )?;
+    let first_request = send_message(
+        &mut stream,
+        &invoke_message(&session_id, json!({"request_id": "req-reuse"})),
+    )?;
+    let reused_request = send_message(
+        &mut stream,
+        &invoke_message(&session_id, json!({"request_id": "req-reuse"})),
+    )?;
+
+    // Act: the direct gate pins duplicate, approval, deadline and arguments order.
+    let mut duplicate_core = cu_core::uds::invoke::Session::new();
+    duplicate_core.authenticate(session_id.clone());
+    let _duplicate_reservation = duplicate_core.reserve("req-dup");
+    let duplicate_over_deadline = cu_core::uds::invoke::admit(
+        &mut duplicate_core,
+        &object_of(invoke_message(
+            &session_id,
+            json!({
+                "request_id": "req-dup",
+                "deadline_ms": 0,
+                "arguments": [],
+            }),
+        )),
+    );
+    let mut approval_core = cu_core::uds::invoke::Session::new();
+    approval_core.authenticate(session_id.clone());
+    let approval_rejection = |_: &str, _: Option<&str>| {
+        Err(cu_core::uds::dispatch::ProtocolError::approval_required(
+            "approval_token is invalid or missing",
+        ))
+    };
+    let approval_over_deadline = cu_core::uds::invoke::admit_with(
+        &mut approval_core,
+        &object_of(invoke_message(
+            &session_id,
+            json!({
+                "request_id": "req-approval",
+                "deadline_ms": 0,
+                "arguments": [],
+            }),
+        )),
+        approval_rejection,
+    );
+    let mut approval_duplicate_core = cu_core::uds::invoke::Session::new();
+    approval_duplicate_core.authenticate(session_id.clone());
+    let _approval_reservation = approval_duplicate_core.reserve("req-dup-approval");
+    let duplicate_over_approval = cu_core::uds::invoke::admit_with(
+        &mut approval_duplicate_core,
+        &object_of(invoke_message(
+            &session_id,
+            json!({
+                "request_id": "req-dup-approval",
+                "deadline_ms": 0,
+                "arguments": [],
+            }),
+        )),
+        approval_rejection,
+    );
+    let mut admitted_session = cu_core::uds::invoke::Session::new();
+    admitted_session.authenticate("session-admitted".to_owned());
+    let admitted_result = cu_core::uds::invoke::admit(
+        &mut admitted_session,
+        &without_object(
+            invoke_message(
+                "session-admitted",
+                json!({"request_id": "req-admitted", "deadline_ms": 250}),
+            ),
+            "arguments",
+        ),
+    );
+    let admitted_request = admitted_result?;
+
+    // Assert: real socket gate order.
+    assert_eq!(empty_request_id["error_code"], json!("invalid_request"));
+    assert_eq!(
+        empty_request_id["error"],
+        json!("request_id must be a non-empty string")
+    );
+    assert_eq!(wrong_session["error_code"], json!("invalid_request"));
+    assert_eq!(wrong_session["error"], json!("session_id does not match"));
+    assert_eq!(unknown_method["error_code"], json!("invalid_request"));
+    assert_eq!(unknown_method["error"], json!("unsupported method"));
+    assert_eq!(bad_deadline["error_code"], json!("invalid_request"));
+    assert_eq!(
+        bad_deadline["error"],
+        json!("deadline_ms must be a positive integer")
+    );
+    assert_eq!(bad_arguments["error_code"], json!("invalid_request"));
+    assert_eq!(bad_arguments["error"], json!("arguments must be an object"));
+    assert_eq!(absent_arguments["ok"], json!(true));
+    assert_eq!(first_request["ok"], json!(true));
+    assert_eq!(reused_request["ok"], json!(true));
+
+    // Assert: duplicate guard wins over deadline and approval.
+    assert_eq!(
+        duplicate_over_deadline,
+        Err(cu_core::uds::dispatch::ProtocolError::duplicate_request(
+            "request_id is already in flight"
+        ))
+    );
+    let duplicate_error = duplicate_over_deadline.as_ref().err();
+    assert_eq!(
+        duplicate_error.map(|error| error.code()),
+        Some("duplicate_request")
+    );
+    assert_eq!(
+        duplicate_error.map(|error| error.message()),
+        Some("request_id is already in flight")
+    );
+    assert_eq!(duplicate_error.map(|error| error.message().len()), Some(31));
+    assert_eq!(
+        duplicate_over_approval,
+        Err(cu_core::uds::dispatch::ProtocolError::duplicate_request(
+            "request_id is already in flight"
+        ))
+    );
+
+    // Assert: approval wins over deadline and arguments.
+    assert_eq!(
+        approval_over_deadline,
+        Err(cu_core::uds::dispatch::ProtocolError::approval_required(
+            "approval_token is invalid or missing"
+        ))
+    );
+    let approval_error = approval_over_deadline.as_ref().err();
+    assert_eq!(
+        approval_error.map(|error| error.code()),
+        Some("approval_required")
+    );
+    assert_eq!(approval_error.map(|error| error.message().len()), Some(36));
+
+    // Assert: a valid admission re-encodes the empty arguments and registers pending.
+    assert_eq!(admitted_request.request_id, "req-admitted");
+    assert_eq!(admitted_request.method, "subscribe_system_state");
+    assert_eq!(admitted_request.arguments, Map::new());
+    assert_eq!(admitted_request.deadline_ms, 250);
+    assert!(admitted_session.pending().is_in_flight("req-admitted"));
+    Ok(())
+}
+
+#[test]
+fn uds19_pending_and_logical_close() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a real service connection and the direct pending registry.
+    let service = Service::start()?;
+    let (mut stream, session_id, _context) = hello(&service, None)?;
+
+    // Act: completed requests leave the request id reusable; a logical close keeps serving.
+    let first_reply = send_message(
+        &mut stream,
+        &invoke_message(&session_id, json!({"request_id": "req-uds19"})),
+    )?;
+    let second_reply = send_message(
+        &mut stream,
+        &invoke_message(&session_id, json!({"request_id": "req-uds19"})),
+    )?;
+    drop(stream);
+    let (mut after_close, after_session, _context) = hello(&service, None)?;
+    let after_reply = send_message(
+        &mut after_close,
+        &invoke_message(&after_session, json!({"request_id": "req-after-close"})),
+    )?;
+
+    // Act: logical close is idempotent and never closes the stream.
+    let mut pending = cu_core::uds::pending::Pending::new();
+    pending.register("inflight");
+    pending.register("completed");
+    pending.complete("completed");
+    let (client, mut peer) = UnixStream::pair()?;
+    let mut connection = cu_core::uds::conn::Connection::new(client);
+    connection.close(&mut pending);
+    connection.logical_close(&mut pending);
+    connection.io_mut().write_all(b"x")?;
+    let mut byte = [0_u8; 1];
+    peer.read_exact(&mut byte)?;
+
+    // Act: the direct pending duplicate guard refuses an in-flight request id.
+    let mut core = cu_core::uds::invoke::Session::new();
+    core.authenticate("session-uds19".to_owned());
+    let _reserved = core.reserve("req-inflight");
+    let duplicate = cu_core::uds::invoke::admit(
+        &mut core,
+        &object_of(invoke_message(
+            "session-uds19",
+            json!({"request_id": "req-inflight"}),
+        )),
+    );
+
+    // Assert: the real server survived the client disconnect and reused the id.
+    assert_eq!(first_reply["ok"], json!(true));
+    assert_eq!(second_reply["ok"], json!(true));
+    assert_eq!(after_reply["ok"], json!(true));
+
+    // Assert: logical close marks only non-completed entries and keeps them.
+    assert_eq!(byte[0], b'x');
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending.cancelled_reason("inflight"), Some("disconnected"));
+    assert_eq!(pending.cancelled_reason("completed"), None);
+    assert!(
+        pending
+            .entry("inflight")
+            .is_some_and(|entry| !entry.completed())
+    );
+    assert!(
+        pending
+            .entry("completed")
+            .is_some_and(|entry| entry.completed())
+    );
+
+    // Assert: duplicate detection refuses the in-flight request id.
+    assert_eq!(
+        duplicate,
+        Err(cu_core::uds::dispatch::ProtocolError::duplicate_request(
+            "request_id is already in flight"
+        ))
+    );
     Ok(())
 }

@@ -3,13 +3,14 @@
 //! Unit tests for the connection read accumulator and the send budget.
 
 use std::cell::{Cell, RefCell};
-use std::io::{self, Cursor};
+use std::io::{self, Cursor, Write};
 
 use super::{
     ConnError, Connection, EAGAIN_RETRIES, ReadEvent, SEND_RETRY_DELAY, STALL_LINE, SendError,
     write_frame_with,
 };
 use crate::uds::frame::{FrameCodec, FrameError, HEADER_LEN, MAX_BODY};
+use crate::uds::pending::Pending;
 
 fn body() -> Vec<u8> {
     br#"{"type":"hello"}"#.to_vec()
@@ -80,7 +81,7 @@ fn test_conn_read_complete_frame_keeps_trailing_bytes() -> Result<(), Box<dyn st
 #[test]
 fn test_conn_read_eof_returns_closed() {
     // Arrange
-    let mut connection = Connection::new(Cursor::new(Vec::new()));
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
 
     // Act
     let result = connection.read_available();
@@ -133,7 +134,7 @@ fn test_conn_read_frame_returns_the_body() -> Result<(), Box<dyn std::error::Err
 #[test]
 fn test_conn_send_writes_length_prefixed_frame() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
-    let mut connection = Connection::new(Cursor::new(Vec::new()));
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
 
     // Act
     let result = connection.send(&body());
@@ -384,4 +385,89 @@ fn test_uds05_capture_matches_the_eagain_budget() -> Result<(), Box<dyn std::err
     assert_eq!(observed["retry_cap"].as_u64(), Some(1999));
     assert_eq!(observed["budget_seconds"].as_f64(), Some(2.0));
     Ok(())
+}
+
+#[test]
+fn test_conn_close_marks_only_in_flight_pending_disconnected() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    pending.register("req-live");
+    pending.register("req-done");
+    pending.complete("req-done");
+
+    // Act
+    connection.close(&mut pending);
+
+    // Assert
+    assert!(connection.is_closed());
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending.cancelled_reason("req-live"), Some("disconnected"));
+    assert_eq!(pending.cancelled_reason("req-done"), None);
+    assert_eq!(
+        pending.entry("req-done").map(|entry| entry.completed()),
+        Some(true)
+    );
+}
+
+#[test]
+fn test_conn_close_is_idempotent() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    pending.register("req-a");
+    connection.close(&mut pending);
+    pending.register("req-b");
+
+    // Act
+    connection.close(&mut pending);
+
+    // Assert
+    assert_eq!(pending.cancelled_reason("req-a"), Some("disconnected"));
+    assert_eq!(pending.cancelled_reason("req-b"), None);
+    assert_eq!(pending.len(), 2);
+}
+
+#[test]
+fn test_conn_close_with_empty_pending_leaves_the_registry_empty() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+
+    // Act
+    connection.close(&mut pending);
+
+    // Assert
+    assert!(connection.is_closed());
+    assert_eq!(pending.len(), 0);
+}
+
+#[test]
+fn test_conn_close_never_closes_the_underlying_stream() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+
+    // Act
+    connection.close(&mut pending);
+    connection.io_mut().write_all(b"still-open")?;
+
+    // Assert
+    assert_eq!(connection.io_mut().get_ref().as_slice(), b"still-open");
+    Ok(())
+}
+
+#[test]
+fn test_conn_logical_close_delegates_to_close() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    pending.register("req-a");
+
+    // Act
+    connection.logical_close(&mut pending);
+
+    // Assert
+    assert!(connection.is_closed());
+    assert_eq!(pending.cancelled_reason("req-a"), Some("disconnected"));
 }

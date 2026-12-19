@@ -337,6 +337,7 @@ fn serve_with_state(
     );
     let owner = session.subscription_owner();
     drop(state.system_state.lock().release_owner(&owner));
+    connection.close(session.pending_mut());
     result
 }
 

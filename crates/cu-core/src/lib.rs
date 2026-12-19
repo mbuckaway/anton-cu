@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::disallowed_types)]
 
+pub mod admission;
 pub mod attachment;
 pub mod clock;
 pub mod config;

@@ -12,6 +12,7 @@ use std::io::{self, Read, Write};
 use std::time::Duration;
 
 use super::frame::{FrameCodec, FrameError, HEADER_LEN};
+use super::pending::Pending;
 
 /// The receive size of one readiness event: 64 KiB.
 pub const RECV_CHUNK: usize = 65_536;
@@ -39,6 +40,7 @@ pub enum ReadEvent {
 pub struct Connection<IO> {
     io: IO,
     accumulator: Vec<u8>,
+    closed: bool,
 }
 
 impl<IO> Connection<IO> {
@@ -48,6 +50,7 @@ impl<IO> Connection<IO> {
         Self {
             io,
             accumulator: Vec::new(),
+            closed: false,
         }
     }
 
@@ -60,6 +63,30 @@ impl<IO> Connection<IO> {
     /// Return the wrapped stream.
     pub fn io_mut(&mut self) -> &mut IO {
         &mut self.io
+    }
+
+    /// Return whether the logical close already ran.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.closed
+    }
+
+    /// Logically close the connection without closing the wrapped stream.
+    ///
+    /// The call is idempotent. It marks every non-completed pending request
+    /// cancelled `"disconnected"` and leaves every entry in place. It never
+    /// calls `close(2)` on the wrapped stream.
+    pub fn close(&mut self, pending: &mut Pending) {
+        if self.closed {
+            return;
+        }
+        self.closed = true;
+        let _ = pending.cancel_all();
+    }
+
+    /// Logically close the connection; the alias of [`Connection::close`].
+    pub fn logical_close(&mut self, pending: &mut Pending) {
+        self.close(pending);
     }
 }
 

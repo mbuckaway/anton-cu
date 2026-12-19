@@ -2183,6 +2183,7 @@ fn test_dispatch_result_outcome_closes_when_envelope_exceeds_max_body() {
         request_id: "r".repeat(cu_core::uds::frame::MAX_BODY),
         method: "list_apps".to_owned(),
         arguments: Map::new(),
+        deadline_ms: 1000,
     };
     let value = json!({"ok": true});
 
