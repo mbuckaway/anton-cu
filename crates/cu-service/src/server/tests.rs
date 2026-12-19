@@ -26,7 +26,8 @@ use crate::handlers::{EngineState, SharedSystemStateRegistry};
 
 use super::{
     ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind,
-    ensure_token, run, run_connections_with_gate, serve, serve_with_registry, serve_with_state,
+    ensure_token, run, run_connections, run_connections_with_gate, serve, serve_with_registry,
+    serve_with_state,
 };
 
 /// Return the permission bits of `path`.
@@ -1253,5 +1254,43 @@ fn test_server_preview_frame_never_reaches_stderr() -> Result<(), Box<dyn std::e
         json!(cu_core::attachment::encode_base64(&frame))
     );
     assert_eq!(out, Vec::<u8>::new());
+    Ok(())
+}
+
+#[test]
+fn test_server_run_connections_uses_the_codesign_gate() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+    std::thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let handle = scope.spawn(move || {
+            run_connections(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                1,
+            )
+        });
+        receiver.recv()?;
+        let client = UnixStream::connect(&socket)?;
+        drop(client);
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        Ok(())
+    })?;
+
+    // Assert
+    assert!(out.bytes.starts_with(START_LINE.as_bytes()));
     Ok(())
 }

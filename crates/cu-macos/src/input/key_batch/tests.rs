@@ -2214,3 +2214,300 @@ fn test_key_batch_deliver_key_batch_with_cancel_before_second_key() {
         Some("stopped before key 2/2 (1/2 delivered); earlier keys were not rolled back")
     );
 }
+
+fn deliver_key_with_reused_callbacks(
+    pid: i32,
+    token: &str,
+    fail_post: bool,
+    sleeps: &std::cell::Cell<usize>,
+) -> (Result<(), PlatformError>, usize) {
+    let posts = std::cell::Cell::new(0_usize);
+    let result = deliver_key_with(
+        pid,
+        &dispatch(token),
+        |_pid, _spec| {
+            posts.set(posts.get() + 1);
+            if fail_post {
+                Err(PlatformError::Denied)
+            } else {
+                Ok(())
+            }
+        },
+        |_duration| sleeps.set(sleeps.get() + 1),
+    );
+    (result, posts.get())
+}
+
+#[test]
+fn test_key_batch_normalize_key_dsl_sorts_equal_rank_parts() {
+    // Act
+    let repeated = normalize_key_dsl("shift+shift");
+    let unknown = normalize_key_dsl("foo+bar");
+
+    // Assert
+    assert_eq!(repeated, "shift+shift");
+    assert_eq!(unknown, "bar+foo");
+}
+
+#[test]
+fn test_key_batch_parse_key_dsl_plus_only_is_empty_error() {
+    // Act
+    let result = parse_key_dsl("++");
+
+    // Assert
+    assert_eq!(result, Err(KeyDslError::Empty));
+}
+
+#[test]
+fn test_key_batch_shifted_symbols_map_to_shifted_keycodes() {
+    assert_keycodes(&[
+        ("!", 18),
+        ("@", 19),
+        ("#", 20),
+        ("$", 21),
+        ("%", 23),
+        ("^", 22),
+        ("&", 26),
+        ("*", 28),
+        ("(", 25),
+        (")", 29),
+        ("+", 24),
+        ("_", 27),
+        ("{", 33),
+        ("}", 30),
+        ("|", 42),
+        (":", 41),
+        ("\"", 39),
+        ("<", 43),
+        (">", 47),
+        ("?", 44),
+        ("~", 50),
+    ]);
+}
+
+#[test]
+fn test_key_batch_keypad_digit_aliases_map_to_keycodes() {
+    assert_keycodes(&[
+        ("kp_1", 83),
+        ("numpad_1", 83),
+        ("kp_2", 84),
+        ("kp_3", 85),
+        ("kp_4", 86),
+        ("kp_5", 87),
+        ("kp_6", 88),
+    ]);
+}
+
+#[test]
+fn test_key_batch_event_specs_shifted_symbol_adds_shift_flag() {
+    // Arrange
+    let spec = KeySpec::parse("!");
+
+    // Act
+    let events = key_event_specs(&spec);
+
+    // Assert
+    assert_eq!(
+        events,
+        Ok(vec![
+            EventSpec::Key {
+                code: 18,
+                key_down: true,
+                flags: FLAG_SHIFT,
+            },
+            EventSpec::Key {
+                code: 18,
+                key_down: false,
+                flags: FLAG_SHIFT,
+            },
+        ])
+    );
+}
+
+#[test]
+fn test_key_batch_menu_shortcut_matches_alt_and_ctrl_modifiers() {
+    // Arrange
+    let alt = shortcut_attrs(None, Some(31), Some(2));
+    let ctrl = shortcut_attrs(None, Some(31), Some(4));
+    let wrong_alt = shortcut_attrs(None, Some(31), Some(0));
+
+    // Act
+    let alt_match = menu_shortcut_matches(&alt, 31, FLAG_CMD | FLAG_ALT);
+    let ctrl_match = menu_shortcut_matches(&ctrl, 31, FLAG_CMD | FLAG_CTRL);
+    let alt_mismatch = menu_shortcut_matches(&wrong_alt, 31, FLAG_CMD | FLAG_ALT);
+
+    // Assert
+    assert!(alt_match);
+    assert!(ctrl_match);
+    assert!(!alt_mismatch);
+}
+
+#[test]
+fn test_key_batch_find_menu_item_with_depth_zero_returns_none() {
+    // Act
+    let found = super::find_menu_item_with(
+        &1_u64,
+        0,
+        31,
+        FLAG_CMD,
+        &menu_children,
+        &menu_role,
+        &menu_shortcut,
+    );
+
+    // Assert
+    assert_eq!(found, None);
+}
+
+#[test]
+fn test_key_batch_panel_observation_without_host_confirms() {
+    // Arrange
+    let inputs = PanelVerifyInputs {
+        keys: "cmd+o",
+        window_id: Some(9),
+        panel_was_absent: true,
+        baseline_still_matches: &|| true,
+        observe: &|_window| {
+            Some(PanelObservation {
+                host: None,
+                observed: true,
+            })
+        },
+        sleep: &|_duration| {},
+        log: &|_message| {},
+    };
+    let result = key_result(Some(false), None, None, None, None);
+
+    // Act
+    let verified = verify_explicit_open_panel_result(&result, &inputs);
+
+    // Assert
+    assert_eq!(verified.verified, Some(true));
+    assert_eq!(verified.effect.as_deref(), Some("confirmed"));
+}
+
+#[test]
+fn test_key_batch_panel_observation_refuses_intervened_absent_or_wrong_window() {
+    // Arrange
+    let observe = |_window| {
+        Some(PanelObservation {
+            host: Some(9),
+            observed: true,
+        })
+    };
+    let intervened_inputs = PanelVerifyInputs {
+        keys: "cmd+o",
+        window_id: Some(9),
+        panel_was_absent: true,
+        baseline_still_matches: &|| true,
+        observe: &observe,
+        sleep: &|_duration| {},
+        log: &|_message| {},
+    };
+    let not_absent_inputs = PanelVerifyInputs {
+        panel_was_absent: false,
+        ..PanelVerifyInputs {
+            keys: "cmd+o",
+            window_id: Some(9),
+            panel_was_absent: true,
+            baseline_still_matches: &|| true,
+            observe: &observe,
+            sleep: &|_duration| {},
+            log: &|_message| {},
+        }
+    };
+    let intervened = key_result(Some(false), None, Some(true), None, None);
+    let other_window = key_result(Some(false), None, None, None, Some(77));
+
+    // Act
+    let intervened_result = verify_explicit_open_panel_result(&intervened, &intervened_inputs);
+    let not_absent_result = verify_explicit_open_panel_result(
+        &key_result(Some(false), None, None, None, None),
+        &not_absent_inputs,
+    );
+    let other_window_result = verify_explicit_open_panel_result(&other_window, &intervened_inputs);
+
+    // Assert
+    assert_eq!(intervened_result.verified, Some(false));
+    assert_eq!(not_absent_result.verified, Some(false));
+    assert_eq!(other_window_result.verified, Some(false));
+}
+
+#[test]
+fn test_key_batch_verified_select_all_with_missing_initial_range_writes_and_verifies() {
+    // Arrange
+    let calls = std::cell::Cell::new(0_usize);
+    let read_range = |_target: &TextTarget| {
+        let call = calls.get();
+        calls.set(call + 1);
+        (call > 0).then_some((0, 3))
+    };
+    let backend = super::SelectAllBackend {
+        read_value: &|_target| Some("abc".to_owned()),
+        read_range: &read_range,
+        write_range: &|_target, _location, _length| Ok(()),
+    };
+
+    // Act
+    let outcome = verified_select_all_with(&TextTarget(4), &backend);
+
+    // Assert
+    assert_eq!(outcome, SelectAllOutcome::Verified);
+    assert_eq!(calls.get(), 2);
+}
+
+#[test]
+fn test_key_batch_deliver_key_batch_with_stops_on_unverifiable_errors() {
+    // Arrange
+    let tokens = batch_tokens(&["a"]);
+    let mode = std::cell::Cell::new(0_u8);
+    let mut deliver = |_token: &str| match mode.get() {
+        0 => failed_batch(Some("unverifiable")),
+        _ => failed_batch(Some("pending_editor_write_guard")),
+    };
+    let mut sleep = |_duration| {};
+    let cancelled = || false;
+    let mut seams = BatchDeliverySeams {
+        deliver: &mut deliver,
+        sleep: &mut sleep,
+        is_cancelled: &cancelled,
+    };
+
+    // Act
+    let first = deliver_key_batch_with(&tokens, &mut seams);
+    mode.set(1);
+    let second = deliver_key_batch_with(&tokens, &mut seams);
+
+    // Assert
+    let expected = Some("key batch stopped at 1/1; remaining keys were not delivered");
+    assert_eq!(first.error.as_deref(), expected);
+    assert_eq!(second.error.as_deref(), expected);
+}
+
+#[test]
+fn test_key_batch_deliver_key_with_reused_callbacks_covers_paths() {
+    // Arrange
+    let sleeps = std::cell::Cell::new(0_usize);
+
+    // Act
+    let zero = deliver_key_with_reused_callbacks(0, "space", false, &sleeps);
+    let unsupported = deliver_key_with_reused_callbacks(TARGET_PID, "f25", false, &sleeps);
+    let delivered = deliver_key_with_reused_callbacks(TARGET_PID, "space", false, &sleeps);
+    let failed = deliver_key_with_reused_callbacks(TARGET_PID, "space", true, &sleeps);
+
+    // Assert
+    assert_eq!(zero, (Err(PlatformError::Denied), 0));
+    assert_eq!(unsupported, (Err(PlatformError::Unavailable), 0));
+    assert_eq!(delivered, (Ok(()), 2));
+    assert_eq!(failed, (Err(PlatformError::Denied), 1));
+    assert_eq!(sleeps.get(), 2);
+}
+
+#[test]
+fn test_key_batch_system_verified_select_all_missing_handle_is_unverified() {
+    // Act
+    let outcome = super::system_verified_select_all(0, &TextTarget(u64::MAX));
+
+    // Assert
+    assert_eq!(outcome, SelectAllOutcome::NotVerified);
+}

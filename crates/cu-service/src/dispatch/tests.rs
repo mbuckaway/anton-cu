@@ -2175,3 +2175,26 @@ fn test_admin_message_oversize_fallback_that_still_exceeds_limit_closes()
     assert!(outcome.close);
     Ok(())
 }
+
+#[test]
+fn test_dispatch_result_outcome_closes_when_envelope_exceeds_max_body() {
+    // Arrange
+    let request = super::InvokeRequest {
+        request_id: "r".repeat(cu_core::uds::frame::MAX_BODY),
+        method: "list_apps".to_owned(),
+        arguments: Map::new(),
+    };
+    let value = json!({"ok": true});
+
+    // Act
+    let outcome = super::result_outcome(
+        &cu_core::uds::json::RpcId::Null,
+        &request,
+        "session-1",
+        value,
+    );
+
+    // Assert
+    assert_eq!(outcome.reply, None);
+    assert!(outcome.close);
+}

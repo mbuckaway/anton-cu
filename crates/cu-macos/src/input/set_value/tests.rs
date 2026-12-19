@@ -162,6 +162,7 @@ fn test_set_value_mac_host_delegates_every_method_to_its_seams() {
     let (seams, counts) = counted_seams();
     let host = MacSetValueHost::with_seams(seams);
     let args = type_text_args();
+    let debug = format!("{host:?}");
 
     // Act
     let cached = host.cached_element(TARGET_PID, 1);
@@ -207,6 +208,7 @@ fn test_set_value_mac_host_delegates_every_method_to_its_seams() {
         .map(|count| count.load(Ordering::SeqCst))
         .collect();
     assert_eq!(seen, vec![1; 18]);
+    assert!(debug.contains("MacSetValueHost"));
 }
 
 #[test]
@@ -580,4 +582,27 @@ fn test_set_value_mac_system_seams_measured_false_with_real_cached_snapshot() {
 
     // Assert
     assert_eq!(native, Some(Some(false)));
+}
+
+#[test]
+fn test_set_value_dispatch_type_text_with_reused_runner_handles_both_payloads() {
+    // Arrange
+    let encoded = encode_type_text_args(&type_text_args()).unwrap_or_default();
+    let calls = std::cell::Cell::new(0_usize);
+    let runner = |_request: &cu_core::input::type_text::TypeTextRequest| {
+        calls.set(calls.get() + 1);
+        marked_result()
+    };
+    let bad = cu_core::error::ToolFailure::BadArgs.into_result();
+
+    // Act
+    let invalid = dispatch_type_text_with(TARGET_PID, "not json", runner);
+    let invalid_again = dispatch_type_text_with(TARGET_PID, "also not json", runner);
+    let valid = dispatch_type_text_with(TARGET_PID, &encoded, runner);
+    let valid_again = dispatch_type_text_with(TARGET_PID, &encoded, runner);
+
+    // Assert
+    assert_eq!((invalid, invalid_again), (bad.clone(), bad));
+    assert_eq!((valid, valid_again), (marked_result(), marked_result()));
+    assert_eq!(calls.get(), 2);
 }

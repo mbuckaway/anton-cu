@@ -636,3 +636,65 @@ fn test_list_windows_supplement_duplicate_ids_keep_first_entry() {
         ListResult::success(vec![window_entry("com.example.ada", 42, 8, Some("First"))])
     );
 }
+
+#[test]
+fn test_list_windows_error_message_returns_exact_texts() {
+    // Arrange / Act / Assert
+    assert_eq!(
+        ListWindowsError::InvalidArguments.message(),
+        ERROR_INVALID_ARGS
+    );
+    assert_eq!(
+        ListWindowsError::EmptyAppFilter.message(),
+        ERROR_EMPTY_APP_FILTER
+    );
+    assert_eq!(ListWindowsError::NoTargetApp.message(), ERROR_NO_TARGET_APP);
+    assert_eq!(
+        ListWindowsError::Platform(PlatformError::TimedOut).message(),
+        "platform call timed out"
+    );
+}
+
+#[test]
+fn test_list_windows_error_from_platform_error_wraps_variant() {
+    // Arrange / Act
+    let wrapped = ListWindowsError::from(PlatformError::Denied);
+
+    // Assert
+    assert_eq!(wrapped, ListWindowsError::Platform(PlatformError::Denied));
+}
+
+#[test]
+fn test_list_windows_supplement_short_height_is_filtered() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows().times(1).returning(|| Ok(Vec::new()));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Some(label("com.example.ada", "Ada")));
+    apps.expect_supplemental_windows()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(0.2_f32))
+        .times(1)
+        .returning(|_, _| {
+            Ok(vec![supplemental(
+                8,
+                "AXStandardWindow",
+                "Short",
+                50.0,
+                1.0,
+            )])
+        });
+
+    // Act
+    let result = run(
+        &apps,
+        &Args {
+            app: None,
+            pid: Some(42),
+        },
+    );
+
+    // Assert
+    assert_eq!(result, ListResult::success(Vec::new()));
+}

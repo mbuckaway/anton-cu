@@ -236,3 +236,41 @@ fn test_handlers_drag_dispatch_returns_the_envelope() {
         }))
     );
 }
+
+#[test]
+fn test_handlers_drag_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = drag_arguments();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_drag_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn DragHost));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: 42,
+            layer: 0,
+            bounds: cu_core::platform::WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    });
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
+}

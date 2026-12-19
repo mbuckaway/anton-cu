@@ -408,3 +408,48 @@ fn test_get_window_app_lookup_platform_error_returns_failure() {
         GetWindowResult::failure("platform service unavailable")
     );
 }
+
+#[test]
+fn test_get_window_pid_filter_skips_foreign_pid_window() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(true))
+        .times(1)
+        .returning(|_| Ok(vec![AppEntry::new("Ada", "com.example.ada", 42)]));
+    apps.expect_windows().times(1).returning(|| {
+        Ok(vec![
+            window(7, 43, 100.0, 80.0, "Foreign"),
+            window(7, 42, 100.0, 80.0, "Target"),
+        ])
+    });
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| {
+            Some(AppLabel {
+                bundle_id: Some("com.example.ada".to_owned()),
+                name: Some("Ada".to_owned()),
+            })
+        });
+    let args = Args {
+        app: Some("Ada".to_owned()),
+        pid: None,
+        window_id: 7,
+    };
+
+    // Act
+    let result = run(&apps, &args);
+
+    // Assert
+    assert_eq!(
+        result,
+        GetWindowResult {
+            ok: true,
+            window: Some(entry("com.example.ada", 42, 7, Some("Target"))),
+            error: None,
+            error_code: None,
+        }
+    );
+    Ok(())
+}

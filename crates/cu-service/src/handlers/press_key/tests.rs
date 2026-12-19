@@ -235,3 +235,27 @@ fn test_handlers_press_key_dispatch_returns_the_envelope() {
         }))
     );
 }
+
+#[test]
+fn test_handlers_press_key_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = press_arguments();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_press_key_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn PressKeyHost));
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
+}

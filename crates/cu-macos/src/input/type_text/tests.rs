@@ -822,3 +822,274 @@ fn test_type_text_mac_focus_element_with_prefers_press_and_falls_back() {
     assert!(fallback);
     assert!(fallback_called.get());
 }
+
+fn press_for(character: &str) -> KeycodePress {
+    KeycodePress {
+        keycode: 0,
+        raw_flags: 1 << 9,
+        modifiers: 0x2_0000,
+        character: Some(character.to_owned()),
+    }
+}
+
+fn present_focused_element() -> Option<u32> {
+    Some(1)
+}
+
+fn absent_focused_element() -> Option<u32> {
+    None
+}
+
+fn read_field_attribute(element: &u32, name: &str) -> Option<RawValue> {
+    match (*element, name) {
+        (2, "AXValue") => Some(RawValue::String("indexed".to_owned())),
+        (1, "AXRole") => Some(RawValue::String("AXTextField".to_owned())),
+        _ => None,
+    }
+}
+
+#[test]
+fn test_type_text_mac_host_debug_names_the_host() {
+    // Arrange
+    let (seams, _counts) = counted_seams();
+    let host = MacTypeTextHost::with_seams(seams);
+
+    // Act
+    let debug = format!("{host:?}");
+
+    // Assert
+    assert!(debug.contains("MacTypeTextHost"));
+}
+
+#[test]
+fn test_type_text_mac_read_field_with_reused_callbacks_covers_sources() {
+    // Arrange
+    let present: fn() -> Option<u32> = present_focused_element;
+    let absent: fn() -> Option<u32> = absent_focused_element;
+
+    // Act
+    let indexed = read_field_with(Some(2_u32), present, read_field_attribute);
+    let focused = read_field_with(None::<u32>, present, read_field_attribute);
+    let missing = read_field_with(None::<u32>, absent, read_field_attribute);
+
+    // Assert
+    assert_eq!(indexed.value.as_deref(), Some("indexed"));
+    assert_eq!(focused.role.as_deref(), Some("AXTextField"));
+    assert_eq!(missing, FieldSnapshot::default());
+}
+
+#[test]
+fn test_type_text_mac_indexed_element_with_reused_callbacks_covers_paths() {
+    // Arrange
+    let cached = |index: i64| match index {
+        1 => Some(11_u64),
+        2 => Some(12_u64),
+        _ => None,
+    };
+    let by_handle = |handle: u64| (handle == 11).then_some(111_u32);
+    let path = |index: i64| match index {
+        3 => Some(vec![0, 1]),
+        4 => Some(Vec::new()),
+        _ => None,
+    };
+    let resolve = |segments: &[i64]| (!segments.is_empty()).then_some(202_u32);
+
+    // Act
+    let cached_hit = indexed_element_with(1, cached, by_handle, path, resolve);
+    let handle_miss_and_path_miss = indexed_element_with(2, cached, by_handle, path, resolve);
+    let resolved = indexed_element_with(3, cached, by_handle, path, resolve);
+    let resolve_miss = indexed_element_with(4, cached, by_handle, path, resolve);
+
+    // Assert
+    assert_eq!(cached_hit, Some(111));
+    assert_eq!(handle_miss_and_path_miss, None);
+    assert_eq!(resolved, Some(202));
+    assert_eq!(resolve_miss, None);
+}
+
+#[test]
+fn test_type_text_mac_keycode_segments_reused_lookup_covers_all_branches() {
+    // Arrange
+    let mode = std::cell::Cell::new(0_u8);
+    let lookup = |unit: u16| match mode.get() {
+        0 => matches!(unit, 0x000D | 0x0061).then_some((0_u16, 1_u32 << 9)),
+        _ => None,
+    };
+
+    // Act
+    let text_then_key = keycode_text_segments("ba", lookup);
+    let key_then_text = keycode_text_segments("ab", lookup);
+    let linefeed = keycode_text_segments("\n", lookup);
+    let key_run = keycode_text_segments("aa", lookup);
+    let mixed_run = keycode_text_segments("aabbaabb", lookup);
+    let empty = keycode_text_segments("", lookup);
+    mode.set(1);
+    let all_misses = keycode_text_segments("aa", lookup);
+
+    // Assert
+    assert_eq!(
+        text_then_key,
+        vec![
+            TextSegment::Text("b".to_owned()),
+            TextSegment::Keycodes(vec![press_for("a")]),
+        ]
+    );
+    assert_eq!(
+        key_then_text,
+        vec![
+            TextSegment::Keycodes(vec![press_for("a")]),
+            TextSegment::Text("b".to_owned()),
+        ]
+    );
+    assert_eq!(linefeed, vec![TextSegment::Keycodes(vec![press_for("\r")])]);
+    assert_eq!(
+        key_run,
+        vec![TextSegment::Keycodes(vec![press_for("a"), press_for("a")])]
+    );
+    assert_eq!(
+        mixed_run,
+        vec![
+            TextSegment::Keycodes(vec![press_for("a"), press_for("a")]),
+            TextSegment::Text("bb".to_owned()),
+            TextSegment::Keycodes(vec![press_for("a"), press_for("a")]),
+            TextSegment::Text("bb".to_owned()),
+        ]
+    );
+    assert_eq!(empty, Vec::<TextSegment>::new());
+    assert_eq!(all_misses, vec![TextSegment::Text("aa".to_owned())]);
+}
+
+#[test]
+fn test_type_text_mac_focus_indexed_target_with_reused_callbacks_covers_paths() {
+    // Arrange
+    let resolve = |index: i64| match index {
+        2 => Some(2_u32),
+        3 => Some(3_u32),
+        _ => None,
+    };
+    let focus = |element: &u32| *element == 2;
+
+    // Act
+    let focused = focus_indexed_target_with(Some(2), resolve, focus);
+    let skipped = focus_indexed_target_with(None, resolve, focus);
+    let focus_refused = focus_indexed_target_with(Some(3), resolve, focus);
+    let missing = focus_indexed_target_with(Some(4), resolve, focus);
+
+    // Assert
+    assert_eq!(focused, Ok(()));
+    assert_eq!(skipped, Ok(()));
+    assert_eq!(focus_refused, Err(PlatformError::Unavailable));
+    assert_eq!(missing, Err(PlatformError::Unavailable));
+}
+
+#[test]
+fn test_type_text_mac_focus_element_with_reused_callbacks_covers_paths() {
+    // Arrange
+    let press = |element: &u32| *element == 1;
+    let set_focused = |element: &u32| *element != 0;
+
+    // Act
+    let pressed = focus_element_with(&1_u32, press, set_focused);
+    let fallback = focus_element_with(&2_u32, press, set_focused);
+    let failed = focus_element_with(&0_u32, press, set_focused);
+
+    // Assert
+    assert!(pressed);
+    assert!(fallback);
+    assert!(!failed);
+}
+
+#[test]
+fn test_type_text_mac_redeliver_with_reused_callbacks_covers_all_outcomes() {
+    // Arrange
+    let stage = std::cell::Cell::new(0_u8);
+    let resolve =
+        |_pid: i32, _index: i64, _window: Option<u32>| (stage.get() != 0).then_some(7_u32);
+    let refuse = |_element: &u32| stage.get() == 2;
+    let write_value = |_element: &u32, _value: &str| stage.get() != 3;
+    let read_value = |_element: &u32| match stage.get() {
+        4 => None,
+        5 => Some("hello!".to_owned()),
+        _ => Some("hello".to_owned()),
+    };
+    let request = redelivery_request();
+
+    // Act
+    let missing = redeliver_with(42, &request, resolve, refuse, write_value, read_value);
+    stage.set(2);
+    let refused = redeliver_with(42, &request, resolve, refuse, write_value, read_value);
+    stage.set(3);
+    let write_failed = redeliver_with(42, &request, resolve, refuse, write_value, read_value);
+    stage.set(4);
+    let no_readback = redeliver_with(42, &request, resolve, refuse, write_value, read_value);
+    stage.set(5);
+    let mismatch = redeliver_with(42, &request, resolve, refuse, write_value, read_value);
+    stage.set(1);
+    let written = redeliver_with(42, &request, resolve, refuse, write_value, read_value);
+
+    // Assert
+    assert_eq!(missing, AxRedelivery::LiveEditorMissing);
+    assert_eq!(refused, AxRedelivery::RefusedEditingCommands);
+    assert_eq!(write_failed, AxRedelivery::DidNotVerify);
+    assert_eq!(no_readback, AxRedelivery::DidNotVerify);
+    assert_eq!(mismatch, AxRedelivery::DidNotVerify);
+    assert_eq!(written, AxRedelivery::Written);
+}
+
+#[test]
+fn test_type_text_mac_submit_outcome_with_reused_callbacks_covers_paths() {
+    // Arrange
+    let stage = std::cell::Cell::new(0_u8);
+    let focused = || stage.get() != 1;
+    let deliver = || match stage.get() {
+        2 => Err(PlatformError::Unavailable),
+        _ => Ok(()),
+    };
+
+    // Act
+    let delivered = submit_outcome_with(focused, deliver);
+    stage.set(1);
+    let missing = submit_outcome_with(focused, deliver);
+    stage.set(2);
+    let failed = submit_outcome_with(focused, deliver);
+
+    // Assert
+    assert_eq!(delivered, SubmitOutcome::Delivered);
+    assert_eq!(missing, SubmitOutcome::LiveEditorMissing);
+    assert_eq!(
+        failed,
+        SubmitOutcome::DeliveryFailed(PlatformError::Unavailable)
+    );
+}
+
+#[test]
+fn test_type_text_mac_renderer_from_label_accepts_cef_and_chromium_labels() {
+    // Arrange
+    let cef = AppLabel {
+        bundle_id: Some("com.example.chromiumembedded.helper".to_owned()),
+        name: None,
+    };
+    let chrome = AppLabel {
+        bundle_id: Some("com.google.chrome".to_owned()),
+        name: None,
+    };
+
+    // Act
+    let cef_renderer = renderer_from_label(Some(&cef));
+    let chrome_renderer = renderer_from_label(Some(&chrome));
+
+    // Assert
+    assert!(cef_renderer);
+    assert!(chrome_renderer);
+}
+
+#[test]
+fn test_type_text_mac_indexed_target_helpers_return_none_without_cached_element() {
+    // Act
+    let value = super::target_ax_value(0, Some(0));
+    let selected = super::full_field_selected(0, Some(0));
+
+    // Assert
+    assert_eq!(value, None);
+    assert!(!selected);
+}

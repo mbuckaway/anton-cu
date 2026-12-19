@@ -3,20 +3,23 @@
 //! Unit tests for the click handler at the engine edge.
 
 use std::cell::RefCell;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cu_core::clock::{Clock, MockClock};
+use cu_core::error::{PermissionRecovery, ToolFailure};
 use cu_core::input::Cancellation;
-use cu_core::input::burst::TTL_ENV;
+use cu_core::input::burst::{BurstContextSnapshot, TTL_ENV};
 use cu_core::input::click::{
-    ClickControl, ClickLoopStop, ClickRouteHost, ClickRouteRequest, ERROR_CANCELLED,
-    ERROR_DEADLINE_EXCEEDED, ERROR_DEGENERATE_FRAME, ERROR_DISABLED_TARGET, ERROR_INVALID_CHANNEL,
-    ERROR_MENU_CLICK_SHAPE, ERROR_NO_CACHED_SNAPSHOT, ERROR_NO_CAPTURED_HANDLE,
-    FRAME_STRIP_HANDSHAKE_ENV, MESSAGE_AX_PRESS_DELIVERED, MESSAGE_UNVERIFIED,
-    USED_BACKEND_AX_PRESS, USED_BACKEND_BACKGROUND_TARGETED,
-    VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, deliver_click_states, route,
+    ClickAuxHost, ClickControl, ClickLoopStop, ClickRouteHost, ClickRouteRequest, ClickSnapshot,
+    ClickSnapshotNode, ERROR_CANCELLED, ERROR_DEADLINE_EXCEEDED, ERROR_DEGENERATE_FRAME,
+    ERROR_DISABLED_TARGET, ERROR_INVALID_CHANNEL, ERROR_MENU_CLICK_SHAPE, ERROR_NO_CACHED_SNAPSHOT,
+    ERROR_NO_CAPTURED_HANDLE, FRAME_STRIP_HANDSHAKE_ENV, MESSAGE_AX_PRESS_DELIVERED,
+    MESSAGE_UNVERIFIED, USED_BACKEND_AX_PRESS, USED_BACKEND_BACKGROUND_TARGETED,
+    VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, deliver_click_states, observable_ax_state_signature,
+    route,
 };
-use cu_core::input::drag_paths::DragPathsHost;
+use cu_core::input::drag_paths::{DragPathsHost, MockDragPathsHost};
 use cu_core::input::secondary_action::{
     CachedTarget, ElementHandle as SecondaryElementHandle, MockSecondaryActionHost,
     SecondaryActionHost, TargetLookup,
@@ -25,16 +28,17 @@ use cu_core::observation::binding::STALE_BINDING_ERROR;
 use cu_core::observation::snapshot::store::SnapshotPublish;
 use cu_core::observation::snapshot::{AxNode, AxSnapshot};
 use cu_core::platform::{
-    AppEntry, AppId, AppLabel, EventBoundary, InputEvent, MockEventBoundary, NodeAttrs, NodeRef,
-    ObservationProvider, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
-    SupplementalWindow, WindowBounds,
+    AppEntry, AppId, AppLabel, CaptureRequest, EventBoundary, InputEvent, MockEventBoundary,
+    MockPermissions, NodeAttrs, NodeRef, ObservationProvider, PermissionStatus, Permissions,
+    PlatformError, PlatformWindow, ProcessAndWindows, SupplementalWindow, WindowBounds,
 };
 use cu_core::test_platform::TestPlatform;
 use serde_json::{Map, json};
 
 use super::{
-    ERROR_SKYLIGHT_UNAVAILABLE, PlatformClickHost, deliver_via_boundary,
+    ERROR_SKYLIGHT_UNAVAILABLE, PlatformClickAux, PlatformClickHost, deliver_via_boundary,
     deliver_via_boundary_controlled, deliver_via_skylight, deliver_via_skylight_controlled, handle,
+    node_handle,
 };
 use crate::handlers::{EngineState, HandlerPlatform, dispatch};
 
@@ -77,6 +81,7 @@ mod mock_platform {
             fn secondary_action_host<'a>(&'a self) -> Option<&'a dyn SecondaryActionHost>;
             fn drag_paths_host<'a>(&'a self) -> Option<&'a dyn DragPathsHost>;
             fn env_value(&self, key: &str) -> Option<String>;
+            fn sleep(&self, duration: Duration);
         }
     }
 }
@@ -1558,4 +1563,839 @@ fn test_handlers_click_constants_match_helper_note_lengths() {
         ClickLoopStop::Stopped(cu_core::input::StopReason::Cancelled),
         ClickLoopStop::Stopped(cu_core::input::StopReason::Cancelled)
     );
+}
+
+#[test]
+fn test_handlers_click_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = click_arguments();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: TARGET_PID,
+            layer: 0,
+            bounds: WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    });
+    platform.expect_clock().times(1).returning(|| None);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
+}
+
+#[test]
+fn test_handlers_click_delivery_loop_boundary_failure_maps_post_error() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let mut boundary = MockEventBoundary::new();
+    boundary
+        .expect_post_to_pid()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(InputEvent::Click {
+                x: 10,
+                y: 20,
+                count: 1,
+                button: cu_core::tools::click::Button::Left,
+                hold_ms: 40,
+                hover_ms: None,
+            }),
+        )
+        .times(1)
+        .returning(|_, _| Err(PlatformError::Denied));
+    boundary.expect_post_global().times(0);
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let delivery =
+        deliver_via_boundary_controlled(Some(&boundary), TARGET_PID, &request, &control, |_| ());
+
+    // Assert
+    assert_eq!(delivery.result.error.as_deref(), Some("permission denied"));
+    assert!(!delivery.result.ok);
+}
+
+#[test]
+fn test_handlers_click_skylight_controlled_without_boundary_returns_unavailable() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = deliver_via_skylight_controlled(None, TARGET_PID, &request, &control, |_| ());
+
+    // Assert
+    assert_eq!(
+        result.error.as_deref(),
+        Some("platform service unavailable")
+    );
+    assert!(!result.ok);
+}
+
+#[test]
+fn test_handlers_click_skylight_controlled_without_coordinates_returns_bad_args() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let boundary = TestPlatform::new();
+    let request = ClickRouteRequest::default();
+
+    // Act
+    let result =
+        deliver_via_skylight_controlled(Some(&boundary), TARGET_PID, &request, &control, |_| ());
+
+    // Assert
+    assert_eq!(result.error.as_deref(), Some("bad args"));
+    assert!(!result.ok);
+}
+
+#[test]
+fn test_handlers_click_skylight_controlled_post_failure_maps_error() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let mut boundary = MockEventBoundary::new();
+    boundary
+        .expect_post_to_pid_skylight()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(InputEvent::Click {
+                x: 10,
+                y: 20,
+                count: 1,
+                button: cu_core::tools::click::Button::Left,
+                hold_ms: 40,
+                hover_ms: None,
+            }),
+        )
+        .times(1)
+        .returning(|_, _| Err(PlatformError::Denied));
+    boundary.expect_post_to_pid().times(0);
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result =
+        deliver_via_skylight_controlled(Some(&boundary), TARGET_PID, &request, &control, |_| ());
+
+    // Assert
+    assert_eq!(result.error.as_deref(), Some("permission denied"));
+    assert!(!result.ok);
+}
+
+#[test]
+fn test_handlers_click_hover_sleeps_through_the_platform_seam() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(TARGET_PID)),
+        ("x".to_owned(), json!(10.0)),
+        ("y".to_owned(), json!(20.0)),
+        ("hover_ms".to_owned(), json!(15)),
+    ]);
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "verified": false,
+            "verification_required": VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT,
+            "effect": "unverifiable",
+            "message": MESSAGE_UNVERIFIED,
+            "used_backend": USED_BACKEND_BACKGROUND_TARGETED,
+        })
+    );
+}
+
+#[test]
+fn test_handlers_click_explicit_skylight_hover_reaches_the_controlled_delivery() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(TARGET_PID)),
+        ("x".to_owned(), json!(10.0)),
+        ("y".to_owned(), json!(20.0)),
+        ("channel".to_owned(), json!("skylight")),
+        ("hover_ms".to_owned(), json!(15)),
+    ]);
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": ERROR_SKYLIGHT_UNAVAILABLE})
+    );
+}
+
+#[test]
+fn test_handlers_click_explicit_public_hover_reaches_the_controlled_delivery() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(TARGET_PID)),
+        ("x".to_owned(), json!(10.0)),
+        ("y".to_owned(), json!(20.0)),
+        ("channel".to_owned(), json!("public")),
+        ("hover_ms".to_owned(), json!(15)),
+    ]);
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "verified": false,
+            "verification_required": VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT,
+            "effect": "unverifiable",
+            "message": MESSAGE_UNVERIFIED,
+            "used_backend": USED_BACKEND_BACKGROUND_TARGETED,
+        })
+    );
+}
+
+#[test]
+fn test_handlers_click_host_release_context_menu_without_recovery_is_noop() {
+    // Arrange
+    let platform = MockPlatform::new();
+    let mut state = EngineState::default();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+
+    // Act
+    host.release_context_menu();
+
+    // Assert
+    assert_eq!(state.input.last_click_release(), None);
+}
+
+#[test]
+fn test_handlers_click_host_burst_validate_invalidates_expired_cache() {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: TARGET_PID,
+            layer: 0,
+            bounds: WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    });
+    platform
+        .expect_env_value()
+        .with(mockall::predicate::eq(TTL_ENV))
+        .times(1)
+        .returning(|_| Some("1".to_owned()));
+    let mut state = EngineState::default();
+    let id = state.snapshots.publish(SnapshotPublish {
+        pid: TARGET_PID,
+        snapshot: AxSnapshot {
+            pid: TARGET_PID,
+            primary_window_id: Some(7),
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    state.input.burst_cache().insert(BurstContextSnapshot {
+        pid: TARGET_PID,
+        window_id: 7,
+        observation_context: id,
+        refreshed_at: Duration::ZERO,
+        anchor_generation: 0,
+        frame: WindowBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        },
+    });
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+
+    // Act
+    let burst = host.burst_validate(TARGET_PID, Some(7), false);
+
+    // Assert
+    assert_eq!(burst, None);
+    assert_eq!(state.input.burst_cache().any_snapshot(), None);
+}
+
+#[test]
+fn test_handlers_click_host_burst_validate_without_matching_window_uses_no_window_probe() {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![
+            PlatformWindow {
+                window_id: 7,
+                pid: 99,
+                layer: 0,
+                bounds: WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 100.0,
+                    height: 50.0,
+                },
+                title: "Foreign".to_owned(),
+            },
+            PlatformWindow {
+                window_id: 8,
+                pid: TARGET_PID,
+                layer: 0,
+                bounds: WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 100.0,
+                    height: 50.0,
+                },
+                title: "Other".to_owned(),
+            },
+        ])
+    });
+    platform
+        .expect_env_value()
+        .with(mockall::predicate::eq(TTL_ENV))
+        .times(1)
+        .returning(|_| None);
+    let mut state = snapshot_state();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+
+    // Act
+    let burst = host.burst_validate(TARGET_PID, Some(7), false);
+
+    // Assert
+    assert_eq!(burst, None);
+    assert_eq!(state.input.burst_cache().any_snapshot(), None);
+}
+
+#[test]
+fn test_handlers_click_host_current_window_title_skips_foreign_pid_window() {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![
+            PlatformWindow {
+                window_id: 8,
+                pid: TARGET_PID,
+                layer: 0,
+                bounds: WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 10.0,
+                    height: 10.0,
+                },
+                title: "Other".to_owned(),
+            },
+            PlatformWindow {
+                window_id: 7,
+                pid: 99,
+                layer: 0,
+                bounds: WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 10.0,
+                    height: 10.0,
+                },
+                title: "Foreign".to_owned(),
+            },
+            PlatformWindow {
+                window_id: 7,
+                pid: TARGET_PID,
+                layer: 0,
+                bounds: WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 10.0,
+                    height: 10.0,
+                },
+                title: "Target".to_owned(),
+            },
+        ])
+    });
+    let mut state = EngineState::default();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+
+    // Act
+    let title = host.current_window_title(TARGET_PID, 7);
+
+    // Assert
+    assert_eq!(title.as_deref(), Some("Target"));
+}
+
+#[test]
+fn test_handlers_click_host_explicit_channel_uses_the_stored_control() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+    let cancel = Cancellation::new();
+    let clock = MockClock::new();
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: Some(&control),
+    };
+    let request = ClickRouteRequest {
+        channel: Some("public".to_owned()),
+        x: Some(10.0),
+        y: Some(20.0),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = route(TARGET_PID, &request, &host);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.effect.as_deref(), Some("unverifiable"));
+}
+
+#[test]
+fn test_handlers_click_host_explicit_skylight_channel_without_controls_uses_skylight() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+    let request = ClickRouteRequest {
+        channel: Some("skylight".to_owned()),
+        x: Some(10.0),
+        y: Some(20.0),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let result = route(TARGET_PID, &request, &host);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_SKYLIGHT_UNAVAILABLE));
+}
+
+#[test]
+fn test_handlers_click_node_handle_missing_handle_returns_none() {
+    // Arrange
+    let mut host = MockSecondaryActionHost::new();
+    host.expect_lookup_target()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(5),
+        )
+        .times(1)
+        .return_const(TargetLookup::MissingHandle);
+
+    // Act
+    let handle = node_handle(&host, TARGET_PID, 5);
+
+    // Assert
+    assert_eq!(handle, None);
+}
+
+#[test]
+fn test_handlers_click_aux_ax_gate_without_permissions_returns_unavailable() {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform.expect_permissions().times(1).returning(|| None);
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+
+    // Act
+    let result = aux.ax_gate(TARGET_PID);
+
+    // Assert
+    assert_eq!(
+        result,
+        Some(ToolFailure::preflight(PlatformError::Unavailable.to_string()).into_result())
+    );
+}
+
+#[test]
+fn test_handlers_click_aux_ax_gate_without_accessibility_returns_permission_failure() {
+    // Arrange
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| PermissionStatus {
+            accessibility: false,
+            screen_recording: false,
+        });
+    let permissions: &'static MockPermissions = Box::leak(Box::new(permissions));
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(move || Some(permissions as &dyn Permissions));
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+
+    // Act
+    let result = aux.ax_gate(TARGET_PID);
+
+    // Assert
+    assert_eq!(
+        result,
+        Some(ToolFailure::Permission(PermissionRecovery::accessibility()).into_result())
+    );
+}
+
+#[test]
+fn test_handlers_click_aux_fresh_snapshot_signature_returns_the_captured_signature() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+    let expected = ClickSnapshot {
+        active_modal: false,
+        nodes: vec![ClickSnapshotNode {
+            depth: 0,
+            role: "Example".to_owned(),
+            actions: Vec::new(),
+            enabled: None,
+            position: None,
+            size: None,
+            handle: Some(1),
+        }],
+    };
+
+    // Act
+    let signature = aux.fresh_snapshot_signature(TARGET_PID);
+
+    // Assert
+    assert_eq!(signature, Some(observable_ax_state_signature(&expected)));
+}
+
+#[test]
+fn test_handlers_click_aux_fresh_snapshot_signature_without_observation_returns_none() {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform.expect_observation().times(1).returning(|| None);
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+
+    // Act
+    let signature = aux.fresh_snapshot_signature(TARGET_PID);
+
+    // Assert
+    assert_eq!(signature, None);
+}
+
+#[test]
+fn test_handlers_click_aux_fresh_snapshot_signature_capture_error_returns_none() {
+    // Arrange
+    let mut observation = mock_observation::MockObservation::new();
+    observation
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: TARGET_PID,
+            window_id: None,
+        }))
+        .times(1)
+        .returning(|_| Err(PlatformError::Unavailable));
+    let observation: &'static mock_observation::MockObservation = Box::leak(Box::new(observation));
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_observation()
+        .times(1)
+        .returning(move || Some(observation as &dyn ObservationProvider));
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+
+    // Act
+    let signature = aux.fresh_snapshot_signature(TARGET_PID);
+
+    // Assert
+    assert_eq!(signature, None);
+}
+
+#[test]
+fn test_handlers_click_aux_cursor_position_reads_the_sample() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+
+    // Act
+    let point = aux.cursor_position();
+
+    // Assert
+    assert_eq!(point.map(|point| (point.x, point.y)), Some((200.0, 200.0)));
+}
+
+#[test]
+fn test_handlers_click_aux_sleep_delegates_to_the_platform_seam() {
+    // Arrange
+    let slept = Arc::new(Mutex::new(Vec::new()));
+    let record = Arc::clone(&slept);
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_sleep()
+        .with(mockall::predicate::eq(Duration::from_millis(30)))
+        .times(1)
+        .returning(move |duration| {
+            if let Ok(mut durations) = record.lock() {
+                durations.push(duration);
+            }
+        });
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+
+    // Act
+    aux.sleep(Duration::from_millis(30));
+
+    // Assert
+    let slept_durations = slept
+        .lock()
+        .map(|durations| durations.clone())
+        .unwrap_or_default();
+    assert_eq!(slept_durations, vec![Duration::from_millis(30)]);
+}
+
+#[test]
+fn test_handlers_click_host_anchor_without_primary_window_returns_none() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+    state.snapshots.publish(SnapshotPublish {
+        pid: TARGET_PID,
+        snapshot: AxSnapshot {
+            pid: TARGET_PID,
+            primary_window_id: None,
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+
+    // Act
+    let anchor = host.anchor(TARGET_PID);
+
+    // Assert
+    assert_eq!(anchor, None);
+}
+
+#[test]
+fn test_handlers_click_host_burst_validate_without_clock_returns_none() {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform.expect_clock().times(1).returning(|| None);
+    let mut state = snapshot_state();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+
+    // Act
+    let burst = host.burst_validate(TARGET_PID, Some(7), false);
+
+    // Assert
+    assert_eq!(burst, None);
+    assert_eq!(state.input.burst_cache().any_snapshot(), None);
+}
+
+#[test]
+fn test_handlers_click_host_current_window_title_platform_error_returns_none() {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_windows()
+        .times(1)
+        .return_const(Err(PlatformError::Unavailable));
+    let mut state = EngineState::default();
+    let host = PlatformClickHost {
+        platform: &platform,
+        state: &mut state,
+        control: None,
+    };
+
+    // Act
+    let title = host.current_window_title(TARGET_PID, 7);
+
+    // Assert
+    assert_eq!(title, None);
+}
+
+#[test]
+fn test_handlers_click_aux_snapshot_without_state_returns_none() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+
+    // Act
+    let snapshot = aux.snapshot(TARGET_PID);
+
+    // Assert
+    assert_eq!(snapshot, None);
+}
+
+#[test]
+fn test_handlers_click_aux_perform_action_without_host_returns_unavailable() {
+    // Arrange
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_secondary_action_host()
+        .times(1)
+        .returning(|| None);
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+
+    // Act
+    let result = aux.perform_action(TARGET_PID, 7, "AXPress");
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+}
+
+#[test]
+fn test_handlers_click_aux_cursor_position_without_sample_returns_none() {
+    // Arrange
+    let mut drag = MockDragPathsHost::new();
+    drag.expect_cursor_sample().times(1).return_const(None);
+    let drag: &'static MockDragPathsHost = Box::leak(Box::new(drag));
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_drag_paths_host()
+        .times(1)
+        .returning(move || Some(drag as &dyn DragPathsHost));
+    let state = EngineState::default();
+    let aux = PlatformClickAux {
+        platform: &platform,
+        state: &state,
+    };
+
+    // Act
+    let point = aux.cursor_position();
+
+    // Assert
+    assert_eq!(point, None);
 }

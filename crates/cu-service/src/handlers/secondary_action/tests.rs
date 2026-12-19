@@ -213,3 +213,39 @@ fn test_handlers_secondary_action_mac_platform_exposes_recovery() {
     // Assert
     assert_eq!(stopped, Some(Ok(())));
 }
+
+#[test]
+fn test_handlers_secondary_action_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = secondary_arguments();
+    let mut sequence = mockall::Sequence::new();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_secondary_action_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn SecondaryActionHost));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| None);
+    let mut state = bound_state(1);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
+}

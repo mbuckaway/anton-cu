@@ -837,3 +837,31 @@ fn test_support_shared_input_state_recovers_after_poisoned_dropped_element_lock(
     // Assert
     assert_eq!(dropped, Some(7));
 }
+
+#[test]
+fn test_support_action_state_windowless_snapshot_matches_any_window() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut state = EngineState::default();
+    let id = state.snapshots.publish(SnapshotPublish {
+        pid: 42,
+        snapshot: AxSnapshot {
+            pid: 42,
+            app: "com.example.app".to_owned(),
+            primary_window_id: None,
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    let action = HandlerActionState {
+        platform: &platform,
+        snapshots: &state.snapshots,
+    };
+
+    // Act
+    let available = action.snapshot_available(42, Some(7));
+    let current = action.screenshot_current(42, Some(7), &id);
+
+    // Assert
+    assert_eq!((available, current), (Ok(true), Ok(true)));
+}

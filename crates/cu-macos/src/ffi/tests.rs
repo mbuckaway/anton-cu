@@ -5,15 +5,17 @@
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::ptr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use cu_core::platform::{PlatformError, WindowBounds};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
-use objc2_foundation::NSArray;
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType,
+};
+use objc2_foundation::{NSArray, NSString};
 
 use crate::ax::attrs::{AttributeMap, RawValue};
 
@@ -22,16 +24,17 @@ use super::{
     RESOLVE_TIMEOUT_SECONDS, RangeWriteBackend, RawAxWindow, RawCgWindowInfo, ResolveBackend,
     SEC_CS_SIGNING_INFO_FLAGS, ScrollEventTarget, SecCodeFailure, accessibility_trusted,
     acquire_monitor, acquire_monitor_with, activate_no_raise, activate_no_raise_with,
-    backing_scale_from_pixels, bounds_from_cg_rect, capture_error_from_nserror, capture_message,
-    cg_rect_from_bounds, cgimage_from_rgba, checked_signing_information, copy_action_names_raw,
-    copy_action_names_with, copy_application_windows, copy_attribute_elements, copy_attribute_raw,
-    copy_attribute_with, copy_attributes_raw, copy_attributes_with, copy_children,
-    copy_children_with, copy_on_screen_windows, create_application, create_application_with,
-    create_scroll_event_with_env, current_uid, decode_cf_range, decode_cf_value,
+    backing_scale_from_pixels, bounds_from_cg_rect, build_stream_configuration,
+    capture_error_from_nserror, capture_message, cg_field, cg_rect_from_bounds, cgimage_from_rgba,
+    checked_signing_information, copy_action_names_raw, copy_action_names_with,
+    copy_application_windows, copy_attribute_elements, copy_attribute_raw, copy_attribute_with,
+    copy_attributes_raw, copy_attributes_with, copy_children, copy_children_with,
+    copy_on_screen_windows, create_application, create_application_with,
+    create_scroll_event_with_env, current_uid, decode_cf_array, decode_cf_range, decode_cf_value,
     decode_elements_list, element_pid, element_window_id, elements_equal, encode_jpeg_rgba,
     framework_string_key, get_pid_with, image_to_rgba, is_ax_value, is_tap_disabled_event_type,
-    number_description, pasteboard_is_plain_text_only, peer_audit_token_raw, peer_euid,
-    prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
+    nsstring_to_string, number_description, pasteboard_is_plain_text_only, peer_audit_token_raw,
+    peer_euid, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
     read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
     resolve_element_with, retain_cgimage, screen_recording_granted, scroll_event_fields,
     scroll_event_integer_field, scroll_event_location, sec_code_identity, security_outcome,
@@ -2779,4 +2782,971 @@ fn test_ffi_pasteboard_is_plain_text_only_accepts_empty_and_text_only() {
         "public.utf8-plain-text".to_owned(),
         "public.rtf".to_owned(),
     ]));
+}
+
+fn fake_ax_element(label: &str) -> AxElement {
+    let cf: CFRetained<CFType> = CFString::from_str(label).into();
+    AxElement::from_owned_cf(cf)
+}
+
+fn cf_number_i64_type(value: i64) -> CFRetained<CFType> {
+    CFNumber::new_i64(value).into()
+}
+
+fn cf_number_f64_type(value: f64) -> CFRetained<CFType> {
+    CFNumber::new_f64(value).into()
+}
+
+fn cf_string_type(value: &str) -> CFRetained<CFType> {
+    CFString::from_str(value).into()
+}
+
+fn cf_bool_type(value: bool) -> CFRetained<CFType> {
+    CFBoolean::new(value).into()
+}
+
+fn cf_dictionary_entries(
+    entries: &[(&str, CFRetained<CFType>)],
+) -> CFRetained<CFDictionary<CFString, CFType>> {
+    let keys: Vec<CFRetained<CFString>> = entries
+        .iter()
+        .map(|(key, _)| CFString::from_str(key))
+        .collect();
+    let key_refs: Vec<&CFString> = keys.iter().map(|key| &**key).collect();
+    let value_refs: Vec<&CFType> = entries.iter().map(|(_, value)| &**value).collect();
+    CFDictionary::from_slices(&key_refs, &value_refs)
+}
+
+fn call_set_messaging_timeout_with(present: bool, fail: bool) -> Result<(), FfiError> {
+    let handle = 7_u32;
+    set_messaging_timeout_with(present.then_some(&handle), 0.2, |_, _| {
+        if fail { -25201 } else { 0 }
+    })
+}
+
+fn call_copy_attribute_with(
+    present: bool,
+    status: i32,
+    with_value: bool,
+) -> Result<Option<RawValue>, FfiError> {
+    let handle = 7_u32;
+    copy_attribute_with(present.then_some(&handle), "AXTitle", |_, _| {
+        (
+            status,
+            with_value.then(|| RawValue::String("value".to_owned())),
+        )
+    })
+}
+
+fn call_copy_attributes_with(
+    present: bool,
+    status: i32,
+    with_values: bool,
+) -> Result<Vec<RawValue>, FfiError> {
+    let handle = 7_u32;
+    let names = vec!["AXRole".to_owned()];
+    copy_attributes_with(present.then_some(&handle), &names, |_, _| {
+        (
+            status,
+            with_values.then(|| vec![RawValue::String("AXButton".to_owned())]),
+        )
+    })
+}
+
+fn call_copy_action_names_with(
+    present: bool,
+    status: i32,
+    with_names: bool,
+) -> Result<Vec<String>, FfiError> {
+    let handle = 7_u32;
+    copy_action_names_with(present.then_some(&handle), |_| {
+        (status, with_names.then(|| vec!["AXPress".to_owned()]))
+    })
+}
+
+fn call_copy_children_with(
+    present: bool,
+    status: i32,
+    with_children: bool,
+) -> Result<Vec<u32>, FfiError> {
+    let handle = 7_u32;
+    copy_children_with(present.then_some(&handle), |_| {
+        (status, with_children.then(|| vec![3_u32, 4]))
+    })
+}
+
+fn call_window_id_with(present: bool, status: i32, window_id: u32) -> Result<u32, FfiError> {
+    let handle = 7_u32;
+    window_id_with(present.then_some(&handle), |_| (status, window_id))
+}
+
+fn call_get_pid_with(present: bool, status: i32, pid: i32) -> Result<i32, FfiError> {
+    let handle = 7_u32;
+    get_pid_with(present.then_some(&handle), |_| (status, pid))
+}
+
+fn call_prime_chromium_ax_with(create_ok: bool, fail_on_call: usize) -> Result<(), FfiError> {
+    let calls = std::cell::Cell::new(0_usize);
+    prime_chromium_ax_with(
+        42,
+        |_pid| create_ok.then_some(7_u32).ok_or(FfiError::InvalidHandle),
+        |_element, _name, _value| {
+            let call = calls.get() + 1;
+            calls.set(call);
+            if call == fail_on_call {
+                Err(FfiError::AxError(-1))
+            } else {
+                Ok(())
+            }
+        },
+    )
+}
+
+fn call_activate_no_raise_with(
+    create_ok: bool,
+    window_id: Option<u32>,
+    windows_ok: bool,
+    window_ids: &[u32],
+    window_id_ok: bool,
+    frontmost_ok: bool,
+    focus_ok: bool,
+) -> Result<(), FfiError> {
+    let windows = window_ids.to_vec();
+    activate_no_raise_with(
+        42,
+        window_id,
+        |_pid| create_ok.then_some(7_u32).ok_or(FfiError::InvalidHandle),
+        |_app| {
+            if windows_ok {
+                Ok(windows.clone())
+            } else {
+                Err(FfiError::AxError(-1))
+            }
+        },
+        |candidate| {
+            if window_id_ok {
+                Ok(*candidate)
+            } else {
+                Err(FfiError::AxError(-2))
+            }
+        },
+        |_app| {
+            if frontmost_ok {
+                Ok(())
+            } else {
+                Err(FfiError::AxError(-3))
+            }
+        },
+        |_window| {
+            if focus_ok {
+                Ok(())
+            } else {
+                Err(FfiError::AxError(-4))
+            }
+        },
+    )
+}
+
+fn call_acquire_monitor_with(trusted: bool, create_ok: bool) -> Result<(), PlatformError> {
+    acquire_monitor_with(trusted, 42, |_pid| {
+        create_ok.then_some(7_u32).ok_or(FfiError::InvalidHandle)
+    })
+}
+
+fn call_readback_with(
+    create_ok: bool,
+    process_ok: bool,
+    reported_pid: i32,
+    window_id: Option<u32>,
+    windows_ok: bool,
+    window_ids: &[u32],
+    window_id_ok: bool,
+) -> Result<(), PlatformError> {
+    let windows = window_ids.to_vec();
+    readback_with(
+        42,
+        window_id,
+        |_pid| create_ok.then_some(7_u32).ok_or(FfiError::InvalidHandle),
+        |_app| {
+            if process_ok {
+                Ok(reported_pid)
+            } else {
+                Err(FfiError::AxError(-1))
+            }
+        },
+        |_app| {
+            if windows_ok {
+                Ok(windows.clone())
+            } else {
+                Err(FfiError::AxError(-2))
+            }
+        },
+        |candidate| {
+            if window_id_ok {
+                Ok(*candidate)
+            } else {
+                Err(FfiError::AxError(-3))
+            }
+        },
+    )
+}
+
+fn call_focused_text_element_with(mode: u8) -> Option<u32> {
+    super::focused_text_element_with(
+        || match mode {
+            0 => None,
+            _ => Some(3_u32),
+        },
+        |element| match mode {
+            1 => Some("AXTextArea".to_owned()),
+            2 => Some(
+                if *element == 3 {
+                    "AXGroup"
+                } else {
+                    "AXTextArea"
+                }
+                .to_owned(),
+            ),
+            3 | 4 => Some("AXGroup".to_owned()),
+            _ => None,
+        },
+        |element| match mode {
+            2 if *element == 3 => Some(2_u32),
+            4 => Some(3_u32),
+            _ => None,
+        },
+    )
+}
+
+fn call_ancestor_or_self_with(depth: usize, mode: u8) -> Option<u32> {
+    super::ancestor_or_self_with(
+        1_u32,
+        "AXGroup",
+        depth,
+        |element| match mode {
+            1 => Some("AXGroup".to_owned()),
+            2 => Some(if *element == 1 { "AXOther" } else { "AXGroup" }.to_owned()),
+            3 => Some("AXOther".to_owned()),
+            _ => None,
+        },
+        |element| match mode {
+            2 if *element == 1 => Some(2_u32),
+            4 => Some(1_u32),
+            _ => None,
+        },
+    )
+}
+
+fn call_host_window_id_with(mode: u8) -> Option<u32> {
+    super::host_window_id_with(
+        1_u32,
+        |element| match (mode, *element) {
+            (1, _) => Some(11),
+            (2, 2) => Some(22),
+            _ => None,
+        },
+        |element| match (mode, *element) {
+            (2 | 3, 1) => Some(2_u32),
+            _ => None,
+        },
+        |element| match (mode, *element) {
+            (5, 1) => Some(2_u32),
+            (6, _) => Some(1_u32),
+            _ => None,
+        },
+    )
+}
+
+fn call_walk_to_path_with(path: &[i64], mode: u8) -> Result<u32, FfiError> {
+    walk_to_path_with(1_u32, path, |parent, component| match mode {
+        0 => Some(parent.saturating_add(u32::try_from(component).unwrap_or_default())),
+        1 => None,
+        _ => Some(0),
+    })
+}
+
+fn call_resolve_element_with(
+    create_ok: bool,
+    timeout_ok: bool,
+    path: &[i64],
+    walk_ok: bool,
+) -> Result<u32, FfiError> {
+    resolve_element_with(
+        42,
+        path,
+        ResolveBackend {
+            create: |_pid| create_ok.then_some(1_u32).ok_or(FfiError::InvalidHandle),
+            set_timeout: |_: &u32, _: f32| {
+                if timeout_ok {
+                    Ok(())
+                } else {
+                    Err(FfiError::AxError(-1))
+                }
+            },
+            walk: |application: u32, target: &[i64]| {
+                if walk_ok {
+                    Ok(application.saturating_add(u32::try_from(target.len()).unwrap_or_default()))
+                } else {
+                    Err(FfiError::MissingAttribute)
+                }
+            },
+        },
+    )
+}
+
+fn call_read_ax_string_with(present: bool, status: i32, value: Option<RawValue>) -> Option<String> {
+    let handle = 7_u32;
+    read_ax_string_with(present.then_some(&handle), |_, _| (status, value.clone()))
+}
+
+#[test]
+fn test_ffi_error_display_covers_every_variant() {
+    // Act
+    let invalid = FfiError::InvalidHandle.to_string();
+    let ax_error = FfiError::AxError(-25201).to_string();
+    let missing = FfiError::MissingAttribute.to_string();
+
+    // Assert
+    assert_eq!(invalid, "invalid platform handle");
+    assert_eq!(ax_error, "accessibility call failed with AXError -25201");
+    assert_eq!(missing, "missing platform attribute");
+}
+
+#[test]
+fn test_ffi_decode_cf_value_returns_other_for_unrelated_cftype() {
+    // Arrange
+    let items: Vec<CFRetained<CFString>> = Vec::new();
+    let typed_array = CFArray::from_retained_objects(&items);
+    let opaque_array: CFRetained<CFArray> = CFRetained::from(typed_array.as_opaque());
+    let array: CFRetained<CFType> = opaque_array.into();
+
+    // Act
+    let value = decode_cf_value(&array);
+
+    // Assert
+    assert_eq!(value, RawValue::Other);
+}
+
+#[test]
+fn test_ffi_decode_cf_array_decodes_array_and_rejects_non_array() {
+    // Arrange
+    let items = vec![CFString::from_str("a"), CFString::from_str("b")];
+    let array = CFArray::from_retained_objects(&items);
+    let raw = CFRetained::into_raw(array)
+        .as_ptr()
+        .cast::<std::ffi::c_void>();
+    let decode =
+        |item: CFRetained<CFType>| item.downcast_ref::<CFString>().map(ToString::to_string);
+
+    // Act
+    let decoded = decode_cf_array(raw.cast_const(), &decode);
+    let single: CFRetained<CFType> = CFString::from_str("x").into();
+    let raw_single = CFRetained::into_raw(single)
+        .as_ptr()
+        .cast::<std::ffi::c_void>();
+    let rejected = decode_cf_array(raw_single.cast_const(), &decode);
+
+    // Assert
+    assert_eq!(decoded, Some(vec!["a".to_owned(), "b".to_owned()]));
+    assert_eq!(rejected, None);
+}
+
+#[test]
+fn test_ffi_cg_field_decodes_each_dictionary_value_kind() {
+    // Arrange
+    let integer = cf_dictionary_entries(&[("kCGWindowNumber", cf_number_i64_type(42))]);
+    let float = cf_dictionary_entries(&[("kCGWindowNumber", cf_number_f64_type(2.5))]);
+    let text = cf_dictionary_entries(&[("kCGWindowName", cf_string_type("Main"))]);
+    let flag = cf_dictionary_entries(&[("kCGWindowName", cf_bool_type(true))]);
+    let empty = cf_dictionary_entries(&[]);
+
+    // Act
+    let integer_field = cg_field(integer.as_opaque(), "kCGWindowNumber");
+    let float_field = cg_field(float.as_opaque(), "kCGWindowNumber");
+    let text_field = cg_field(text.as_opaque(), "kCGWindowName");
+    let flag_field = cg_field(flag.as_opaque(), "kCGWindowName");
+    let missing_field = cg_field(empty.as_opaque(), "kCGWindowName");
+
+    // Assert
+    assert_eq!(integer_field, Some(CgField::Int(42)));
+    assert_eq!(float_field, Some(CgField::Float(2.5)));
+    assert_eq!(text_field, Some(CgField::String("Main".to_owned())));
+    assert_eq!(flag_field, None);
+    assert_eq!(missing_field, None);
+}
+
+#[test]
+fn test_ffi_cg_field_decodes_nested_bounds_dictionary() {
+    // Arrange
+    let bounds = cf_dictionary_entries(&[
+        ("X", cf_number_f64_type(1.0)),
+        ("Y", cf_number_f64_type(2.5)),
+        ("Width", cf_number_f64_type(300.0)),
+        ("Height", cf_number_i64_type(200)),
+    ]);
+    let outer_key = CFString::from_str("kCGWindowBounds");
+    let outer_key_ref: &CFString = &outer_key;
+    let bounds_ref: &CFDictionary = bounds.as_opaque();
+    let outer = CFDictionary::from_slices(&[outer_key_ref], &[bounds_ref]);
+
+    // Act
+    let field = cg_field(outer.as_opaque(), "kCGWindowBounds");
+
+    // Assert
+    assert_eq!(
+        field,
+        Some(CgField::Bounds(WindowBounds {
+            x: 1.0,
+            y: 2.5,
+            width: 300.0,
+            height: 200.0,
+        }))
+    );
+}
+
+#[test]
+fn test_ffi_decode_elements_list_collects_array_elements() {
+    // Arrange
+    let items = vec![CFString::from_str("one"), CFString::from_str("two")];
+    let typed_array = CFArray::from_retained_objects(&items);
+    let opaque_array: CFRetained<CFArray> = CFRetained::from(typed_array.as_opaque());
+    let array: CFRetained<CFType> = opaque_array.into();
+
+    // Act
+    let elements = decode_elements_list(array);
+
+    // Assert
+    assert_eq!(elements.len(), 2);
+}
+
+#[test]
+fn test_ffi_nsstring_to_string_reads_an_nsstring() {
+    // Arrange
+    let text = NSString::from_str("hello");
+
+    // Act
+    let decoded = nsstring_to_string(&text);
+
+    // Assert
+    assert_eq!(decoded, Some("hello".to_owned()));
+}
+
+#[test]
+fn test_ffi_build_stream_configuration_handles_plain_and_source_rect() {
+    use crate::capture::stream::StreamConfiguration;
+    use cu_core::observation::snapshot::Bounds;
+
+    // Arrange
+    let plain = StreamConfiguration {
+        width: 640,
+        height: 480,
+        shows_cursor: false,
+        ignore_shadows_single_window: true,
+        ignore_shadows_display: false,
+        source_rect: None,
+    };
+    let subregion = StreamConfiguration {
+        width: 100,
+        height: 80,
+        shows_cursor: false,
+        ignore_shadows_single_window: false,
+        ignore_shadows_display: true,
+        source_rect: Some(Bounds {
+            x: 1.0,
+            y: 2.0,
+            width: 3.0,
+            height: 4.0,
+        }),
+    };
+
+    // Act
+    let plain_object = build_stream_configuration(&plain).map(|_| ());
+    let subregion_object = build_stream_configuration(&subregion).map(|_| ());
+
+    // Assert
+    assert_eq!(plain_object, Ok(()));
+    assert_eq!(subregion_object, Ok(()));
+}
+
+#[test]
+fn test_ffi_cached_snapshot_wrappers_and_intern_roundtrip() {
+    // Arrange
+    let pid = 990_001;
+    let first = fake_ax_element("first");
+    let second = fake_ax_element("second");
+    crate::ffi::publish_snapshot_elements(pid, &[first, second], &[0, 1]);
+
+    // Act
+    let entries = crate::ffi::cached_snapshot_entries(pid);
+    let meta = crate::ffi::cached_snapshot_meta(pid);
+    let path = crate::ffi::cached_node_path(pid, 1);
+    let handle = crate::ffi::cached_element_handle(pid, 0);
+    let absent_entries = crate::ffi::cached_snapshot_entries(pid + 1);
+    let absent_meta = crate::ffi::cached_snapshot_meta(pid + 1);
+    let interned = crate::ffi::intern_element(fake_ax_element("interned"));
+    let found = crate::ffi::element_by_handle(interned)
+        .is_some_and(|element| elements_equal(&element, &fake_ax_element("interned")));
+    let missing = crate::ffi::element_by_handle(u64::MAX).is_some();
+
+    // Assert
+    assert_eq!(entries.as_ref().map(Vec::len), Some(2));
+    assert_eq!(
+        entries
+            .as_ref()
+            .and_then(|list| list.first())
+            .map(|entry| entry.path.clone()),
+        Some(Some(Vec::new()))
+    );
+    assert_eq!(path, Some(vec![0]));
+    assert_eq!(
+        handle,
+        entries
+            .as_ref()
+            .and_then(|list| list.first())
+            .map(|entry| entry.handle)
+    );
+    assert_eq!(meta.map(|(count, _age)| count), Some(2));
+    assert_eq!(absent_entries, None);
+    assert_eq!(absent_meta, None);
+    assert!(found);
+    assert!(!missing);
+}
+
+#[test]
+fn test_ffi_code_info_keys_resolve_to_non_empty_cfstrings() {
+    // Act
+    let team =
+        framework_string_key(super::code_info_team_key()).map(|key| !key.to_string().is_empty());
+    let identifier = framework_string_key(super::code_info_identifier_key())
+        .map(|key| !key.to_string().is_empty());
+    let designated = framework_string_key(super::code_info_designated_key())
+        .map(|key| !key.to_string().is_empty());
+
+    // Assert
+    assert_eq!(
+        (team, identifier, designated),
+        (Some(true), Some(true), Some(true))
+    );
+}
+
+#[test]
+fn test_ffi_backing_scale_zero_height_falls_back_to_one() {
+    use cu_core::observation::snapshot::Bounds;
+
+    // Arrange
+    let zero_height = Bounds {
+        x: 0.0,
+        y: 0.0,
+        width: 1440.0,
+        height: 0.0,
+    };
+
+    // Act
+    let scale = backing_scale_from_pixels(2880, 1800, zero_height);
+
+    // Assert
+    assert_eq!(scale, 1.0);
+}
+
+#[test]
+fn test_ffi_scroll_event_with_zero_dy_and_nonzero_dx_builds_event() {
+    // Act
+    let event = create_scroll_event_with_env(0, 5, false, None, None, None)
+        .map(|event| scroll_event_integer_field(&event, 40) != 42);
+
+    // Assert
+    assert_eq!(event, Ok(true));
+}
+
+#[test]
+fn test_ffi_set_messaging_timeout_reused_callback_covers_paths() {
+    // Act
+    let null = call_set_messaging_timeout_with(false, false);
+    let ok = call_set_messaging_timeout_with(true, false);
+    let failed = call_set_messaging_timeout_with(true, true);
+
+    // Assert
+    assert_eq!(null, Err(FfiError::InvalidHandle));
+    assert_eq!(ok, Ok(()));
+    assert_eq!(failed, Err(FfiError::AxError(-25201)));
+}
+
+#[test]
+fn test_ffi_copy_attribute_reused_callback_covers_paths() {
+    // Act
+    let present = call_copy_attribute_with(true, 0, true);
+    let missing = call_copy_attribute_with(true, 0, false);
+    let failed = call_copy_attribute_with(true, -25204, false);
+    let null = call_copy_attribute_with(false, 0, true);
+
+    // Assert
+    assert_eq!(present, Ok(Some(RawValue::String("value".to_owned()))));
+    assert_eq!(missing, Ok(None));
+    assert_eq!(failed, Err(FfiError::AxError(-25204)));
+    assert_eq!(null, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_copy_attributes_reused_callback_covers_paths() {
+    // Act
+    let values = call_copy_attributes_with(true, 0, true);
+    let missing = call_copy_attributes_with(true, 0, false);
+    let failed = call_copy_attributes_with(true, -25205, false);
+    let null = call_copy_attributes_with(false, 0, true);
+
+    // Assert
+    assert_eq!(values, Ok(vec![RawValue::String("AXButton".to_owned())]));
+    assert_eq!(missing, Err(FfiError::MissingAttribute));
+    assert_eq!(failed, Err(FfiError::AxError(-25205)));
+    assert_eq!(null, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_copy_action_names_reused_callback_covers_paths() {
+    // Act
+    let names = call_copy_action_names_with(true, 0, true);
+    let empty = call_copy_action_names_with(true, 0, false);
+    let failed = call_copy_action_names_with(true, -25205, false);
+    let null = call_copy_action_names_with(false, 0, true);
+
+    // Assert
+    assert_eq!(names, Ok(vec!["AXPress".to_owned()]));
+    assert_eq!(empty, Ok(Vec::new()));
+    assert_eq!(failed, Err(FfiError::AxError(-25205)));
+    assert_eq!(null, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_copy_children_reused_callback_covers_paths() {
+    // Act
+    let children = call_copy_children_with(true, 0, true);
+    let empty = call_copy_children_with(true, 0, false);
+    let failed = call_copy_children_with(true, -25205, false);
+    let null = call_copy_children_with(false, 0, true);
+
+    // Assert
+    assert_eq!(children, Ok(vec![3, 4]));
+    assert_eq!(empty, Ok(Vec::new()));
+    assert_eq!(failed, Err(FfiError::AxError(-25205)));
+    assert_eq!(null, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_window_id_reused_callback_covers_paths() {
+    // Act
+    let found = call_window_id_with(true, 0, 99);
+    let zero = call_window_id_with(true, 0, 0);
+    let failed = call_window_id_with(true, -25205, 99);
+    let null = call_window_id_with(false, 0, 99);
+
+    // Assert
+    assert_eq!(found, Ok(99));
+    assert_eq!(zero, Err(FfiError::MissingAttribute));
+    assert_eq!(failed, Err(FfiError::AxError(-25205)));
+    assert_eq!(null, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_get_pid_reused_callback_covers_paths() {
+    // Act
+    let found = call_get_pid_with(true, 0, 42);
+    let failed = call_get_pid_with(true, -25201, 42);
+    let null = call_get_pid_with(false, 0, 42);
+
+    // Assert
+    assert_eq!(found, Ok(42));
+    assert_eq!(failed, Err(FfiError::AxError(-25201)));
+    assert_eq!(null, Err(FfiError::InvalidHandle));
+}
+
+#[test]
+fn test_ffi_prime_chromium_ax_reused_callbacks_cover_paths() {
+    // Act
+    let create_failed = call_prime_chromium_ax_with(false, 0);
+    let first_failed = call_prime_chromium_ax_with(true, 1);
+    let second_failed = call_prime_chromium_ax_with(true, 2);
+    let both_set = call_prime_chromium_ax_with(true, 0);
+
+    // Assert
+    assert_eq!(create_failed, Err(FfiError::InvalidHandle));
+    assert_eq!(first_failed, Err(FfiError::AxError(-1)));
+    assert_eq!(second_failed, Err(FfiError::AxError(-1)));
+    assert_eq!(both_set, Ok(()));
+}
+
+#[test]
+fn test_ffi_activate_no_raise_reused_callbacks_cover_paths() {
+    // Act
+    let create_failed = call_activate_no_raise_with(false, None, true, &[], true, true, true);
+    let frontmost_failed = call_activate_no_raise_with(true, None, true, &[], true, false, true);
+    let no_window = call_activate_no_raise_with(true, None, true, &[], true, true, true);
+    let windows_failed = call_activate_no_raise_with(true, Some(7), false, &[7], true, true, true);
+    let missing_window = call_activate_no_raise_with(true, Some(7), true, &[8], true, true, true);
+    let id_failed = call_activate_no_raise_with(true, Some(7), true, &[7], false, true, true);
+    let focus_failed = call_activate_no_raise_with(true, Some(7), true, &[7], true, true, false);
+    let focused = call_activate_no_raise_with(true, Some(7), true, &[7], true, true, true);
+
+    // Assert
+    assert_eq!(create_failed, Err(FfiError::InvalidHandle));
+    assert_eq!(frontmost_failed, Err(FfiError::AxError(-3)));
+    assert_eq!(no_window, Ok(()));
+    assert_eq!(windows_failed, Err(FfiError::AxError(-1)));
+    assert_eq!(missing_window, Err(FfiError::MissingAttribute));
+    assert_eq!(id_failed, Err(FfiError::MissingAttribute));
+    assert_eq!(focus_failed, Err(FfiError::AxError(-4)));
+    assert_eq!(focused, Ok(()));
+}
+
+#[test]
+fn test_ffi_acquire_monitor_reused_callback_covers_paths() {
+    // Act
+    let untrusted = call_acquire_monitor_with(false, true);
+    let create_failed = call_acquire_monitor_with(true, false);
+    let acquired = call_acquire_monitor_with(true, true);
+
+    // Assert
+    assert_eq!(untrusted, Err(PlatformError::Unavailable));
+    assert_eq!(create_failed, Err(PlatformError::Unavailable));
+    assert_eq!(acquired, Ok(()));
+}
+
+#[test]
+fn test_ffi_readback_reused_callbacks_cover_paths() {
+    // Act
+    let create_failed = call_readback_with(false, true, 42, None, true, &[], true);
+    let process_failed = call_readback_with(true, false, 42, None, true, &[], true);
+    let pid_mismatch = call_readback_with(true, true, 99, None, true, &[], true);
+    let no_window = call_readback_with(true, true, 42, None, true, &[], true);
+    let windows_failed = call_readback_with(true, true, 42, Some(7), false, &[7], true);
+    let missing_window = call_readback_with(true, true, 42, Some(7), true, &[8], true);
+    let id_failed = call_readback_with(true, true, 42, Some(7), true, &[7], false);
+    let found = call_readback_with(true, true, 42, Some(7), true, &[7], true);
+
+    // Assert
+    assert_eq!(create_failed, Err(PlatformError::Unavailable));
+    assert_eq!(process_failed, Err(PlatformError::Unavailable));
+    assert_eq!(pid_mismatch, Err(PlatformError::Unavailable));
+    assert_eq!(no_window, Ok(()));
+    assert_eq!(windows_failed, Err(PlatformError::Unavailable));
+    assert_eq!(missing_window, Err(PlatformError::Unavailable));
+    assert_eq!(id_failed, Err(PlatformError::Unavailable));
+    assert_eq!(found, Ok(()));
+}
+
+#[test]
+fn test_ffi_focused_text_element_with_reused_callbacks_covers_paths() {
+    // Act
+    let no_focus = call_focused_text_element_with(0);
+    let direct = call_focused_text_element_with(1);
+    let ancestor = call_focused_text_element_with(2);
+    let parent_missing = call_focused_text_element_with(3);
+    let exhausted = call_focused_text_element_with(4);
+    let role_missing = call_focused_text_element_with(5);
+
+    // Assert
+    assert_eq!(no_focus, None);
+    assert_eq!(direct, Some(3));
+    assert_eq!(ancestor, Some(2));
+    assert_eq!(parent_missing, None);
+    assert_eq!(exhausted, None);
+    assert_eq!(role_missing, None);
+}
+
+#[test]
+fn test_ffi_ancestor_or_self_with_reused_callbacks_covers_paths() {
+    // Act
+    let zero = call_ancestor_or_self_with(0, 1);
+    let direct = call_ancestor_or_self_with(1, 1);
+    let ancestor = call_ancestor_or_self_with(2, 2);
+    let missing_parent = call_ancestor_or_self_with(1, 3);
+    let exhausted = call_ancestor_or_self_with(2, 4);
+
+    // Assert
+    assert_eq!(zero, None);
+    assert_eq!(direct, Some(1));
+    assert_eq!(ancestor, Some(2));
+    assert_eq!(missing_parent, None);
+    assert_eq!(exhausted, None);
+}
+
+#[test]
+fn test_ffi_host_window_id_with_reused_callbacks_covers_paths() {
+    // Act
+    let direct = call_host_window_id_with(1);
+    let attribute_window = call_host_window_id_with(2);
+    let attribute_missing_id = call_host_window_id_with(3);
+    let parent_missing = call_host_window_id_with(5);
+    let exhausted = call_host_window_id_with(6);
+
+    // Assert
+    assert_eq!(direct, Some(11));
+    assert_eq!(attribute_window, Some(22));
+    assert_eq!(attribute_missing_id, None);
+    assert_eq!(parent_missing, None);
+    assert_eq!(exhausted, None);
+}
+
+#[test]
+fn test_ffi_walk_to_path_reused_callback_covers_paths() {
+    // Act
+    let empty = call_walk_to_path_with(&[], 0);
+    let single = call_walk_to_path_with(&[0], 0);
+    let nested = call_walk_to_path_with(&[0, 1], 0);
+    let negative = call_walk_to_path_with(&[-1], 0);
+    let missing_child = call_walk_to_path_with(&[0], 1);
+
+    // Assert
+    assert_eq!(empty, Ok(1));
+    assert_eq!(single, Ok(1));
+    assert_eq!(nested, Ok(2));
+    assert_eq!(negative, Err(FfiError::MissingAttribute));
+    assert_eq!(missing_child, Err(FfiError::MissingAttribute));
+}
+
+#[test]
+fn test_ffi_resolve_element_reused_backend_covers_paths() {
+    // Act
+    let create_failed = call_resolve_element_with(false, true, &[], true);
+    let timeout_failed = call_resolve_element_with(true, false, &[], true);
+    let empty_path = call_resolve_element_with(true, true, &[], false);
+    let walk_failed = call_resolve_element_with(true, true, &[0, 1], false);
+    let walked = call_resolve_element_with(true, true, &[0, 1], true);
+
+    // Assert
+    assert_eq!(create_failed, Err(FfiError::InvalidHandle));
+    assert_eq!(timeout_failed, Err(FfiError::AxError(-1)));
+    assert_eq!(empty_path, Ok(1));
+    assert_eq!(walk_failed, Err(FfiError::MissingAttribute));
+    assert_eq!(walked, Ok(3));
+}
+
+#[test]
+fn test_ffi_read_ax_string_reused_callback_covers_paths() {
+    // Act
+    let null = call_read_ax_string_with(false, 0, None);
+    let failed = call_read_ax_string_with(true, -25205, None);
+    let missing = call_read_ax_string_with(true, 0, None);
+    let wrong_type = call_read_ax_string_with(true, 0, Some(RawValue::Bool(true)));
+    let present = call_read_ax_string_with(true, 0, Some(RawValue::String("hello".to_owned())));
+
+    // Assert
+    assert_eq!(null, None);
+    assert_eq!(failed, None);
+    assert_eq!(missing, None);
+    assert_eq!(wrong_type, None);
+    assert_eq!(present, Some("hello".to_owned()));
+}
+
+fn poison_mutex<T: Send>(mutex: &std::sync::Mutex<T>) {
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let _guard = mutex
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            panic!("poison the lock");
+        });
+        assert!(handle.join().is_err(), "the helper thread poisons the lock");
+    });
+}
+
+#[test]
+fn test_ffi_completion_outcome_maps_error_and_content_pointers() {
+    // Arrange
+    let array: Retained<NSArray<AnyObject>> = NSArray::from_slice(&[]);
+    let raw = Retained::as_ptr(&array).cast::<AnyObject>().cast_mut();
+
+    // Act
+    let success = super::completion_outcome(raw, ptr::null_mut())
+        .ok()
+        .map(|object| object.into_inner().is_some());
+    let failure = super::completion_outcome(ptr::null_mut(), raw)
+        .err()
+        .map(|object| object.into_inner().is_some());
+
+    // Assert
+    assert_eq!(success, Some(true));
+    assert_eq!(failure, Some(true));
+}
+
+#[test]
+fn test_ffi_capture_error_from_nserror_reads_description() {
+    // Arrange
+    let array: Retained<NSArray<AnyObject>> = NSArray::from_slice(&[]);
+    let raw = Retained::as_ptr(&array).cast::<AnyObject>().cast_mut();
+
+    // Act
+    let error = capture_error_from_nserror(CompletionObject::retain(raw));
+
+    // Assert
+    assert!(
+        matches!(error, cu_core::screenshot::CaptureError::Message(ref text) if !text.is_empty())
+    );
+}
+
+#[test]
+fn test_ffi_cgimage_from_rgba_rejects_zero_dimensions() {
+    // Arrange
+    let space = CgColorSpace::device_rgb().expect("color space");
+
+    // Act
+    let outcome = cgimage_from_rgba(&[], 0, 0, &space);
+
+    // Assert
+    assert!(matches!(
+        outcome,
+        Err(cu_core::screenshot::CaptureError::Message(_))
+    ));
+}
+
+#[test]
+fn test_ffi_handle_tap_event_skips_when_guard_is_poisoned() {
+    // Arrange
+    let sync = Arc::new(super::TapSync::new());
+    poison_mutex(&sync.guard);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&calls);
+    let sink: super::TapSink = Arc::new(move |_window| {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    let context = super::TapContext {
+        pid: 42,
+        sink,
+        sync: Arc::clone(&sync),
+    };
+
+    // Act
+    super::handle_tap_event(
+        &context,
+        crate::ctxmenu::TapEvent {
+            event_type: crate::ctxmenu::TAP_EVENT_TYPE,
+            field_40: crate::ctxmenu::TAP_SESSION_MAGIC,
+            field_49: 42,
+            field_47: 7,
+        },
+    );
+
+    // Assert
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_ffi_tap_guard_drop_without_thread_still_marks_closed() {
+    // Arrange
+    let sync = Arc::new(super::TapSync::new());
+    let closed = Arc::clone(&sync);
+    let sink: super::TapSink = Arc::new(|_window| {});
+    let guard = super::TapGuard {
+        context: Box::new(super::TapContext {
+            pid: 42,
+            sink,
+            sync,
+        }),
+        thread: None,
+    };
+
+    // Act
+    drop(guard);
+
+    // Assert
+    assert!(closed.closed.load(Ordering::SeqCst));
 }

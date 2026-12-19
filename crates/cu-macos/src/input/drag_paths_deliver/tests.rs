@@ -550,3 +550,38 @@ fn test_drag_paths_record_screenshot_anchor_is_lookupable_and_clearable() {
     ));
     assert_eq!(cleared, None);
 }
+
+#[test]
+fn test_drag_paths_clamp_scale_denominator_rejects_nonfinite_values() {
+    // Act
+    let nan = clamp_scale_denominator(f64::NAN);
+    let infinity = clamp_scale_denominator(f64::INFINITY);
+
+    // Assert
+    assert_eq!(nan, f64::from_bits(1));
+    assert_eq!(infinity, f64::from_bits(1));
+}
+
+#[test]
+fn test_drag_paths_cursor_intrusion_moved_outside_both_points_clears() {
+    // Arrange
+    let previous = sample_at(100.0, 100.0, 0);
+    let current = sample_at(200.0, 200.0, 0);
+
+    // Act
+    let reason = cursor_intrusion_in_window(Some(&previous), Some(&current), &bounds());
+
+    // Assert
+    assert_eq!(reason, None);
+}
+
+#[test]
+fn test_drag_paths_window_present_rejects_zero_window_and_invalid_pid() {
+    // Act
+    let zero_window = super::window_present(0, Some(0));
+    let invalid_pid = super::window_present(0, None);
+
+    // Assert
+    assert!(!zero_window);
+    assert!(!invalid_pid);
+}

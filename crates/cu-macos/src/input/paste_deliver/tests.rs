@@ -1814,3 +1814,85 @@ fn test_paste_deliver_restore_clipboard_state_propagates_errors() {
     assert_eq!(write_failed, Err(PlatformError::Denied));
     assert_eq!(clear_failed, Err(PlatformError::Unavailable));
 }
+
+#[test]
+fn test_paste_deliver_collect_initial_states_empty_with_flag_returns_some() {
+    // Arrange
+    let mut seams = base_preserve_seams();
+    seams.collect_states = Arc::new(|_pid, _window| CollectedStates {
+        states: Some(Vec::new()),
+        label: None,
+        flag: true,
+    });
+
+    // Act
+    let result = super::collect_initial_states(preserve_request(), AX_WINDOW, &seams);
+
+    // Assert
+    assert_eq!(result.map_err(|boxed| *boxed), Ok(Some(Vec::new())));
+}
+
+#[test]
+fn test_paste_deliver_recollect_matching_states_rejects_length_mismatch() {
+    // Arrange
+    let first = [editor_state(1, "AXTextArea", "body", 4)];
+    let mut seams = base_preserve_seams();
+    seams.collect_states = Arc::new(|_pid, _window| CollectedStates {
+        states: Some(vec![
+            editor_state(1, "AXTextArea", "body", 4),
+            editor_state(2, "AXTextArea", "body", 4),
+        ]),
+        label: None,
+        flag: false,
+    });
+
+    // Act
+    let result = super::recollect_matching_states(preserve_request(), AX_WINDOW, &first, &seams);
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_paste_deliver_handles_equal_matches_identical_and_missing_handles() {
+    // Act
+    let identical = super::handles_equal(7, 7);
+    let missing = super::handles_equal(u64::MAX - 1, u64::MAX);
+
+    // Assert
+    assert!(identical);
+    assert!(!missing);
+}
+
+#[test]
+fn test_paste_deliver_system_early_paths_are_safe_for_invalid_pid() {
+    // Act
+    let terminated = super::system_app_terminated(0);
+    let focused = super::system_read_focused_ui(0);
+    let explicit = super::system_explicit_action_window(0, WINDOW_ID);
+    let preferred = super::system_preferred_window_from_list(0);
+
+    // Assert
+    assert!(terminated);
+    assert_eq!(focused, FocusRead::Error(0));
+    assert_eq!(explicit, None);
+    assert_eq!(preferred, None);
+}
+
+#[test]
+fn test_paste_deliver_system_handle_lookups_reject_missing_handles() {
+    // Arrange
+    let missing = ElementHandle(u64::MAX);
+
+    // Act
+    let host_window = super::system_host_window_id(missing);
+    let value = super::system_string_value(missing);
+    let selected = super::system_selected_text_range(missing);
+    let web_area = super::system_web_area_ancestor(missing, 4);
+
+    // Assert
+    assert_eq!(host_window, None);
+    assert_eq!(value, None);
+    assert_eq!(selected, None);
+    assert!(!web_area);
+}

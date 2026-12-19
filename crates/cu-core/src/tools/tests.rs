@@ -1931,3 +1931,40 @@ mod resolve_tests {
         Ok(())
     }
 }
+
+#[test]
+fn test_list_apps_args_error_message_returns_each_exact_text() {
+    // Arrange / Act / Assert
+    assert_eq!(
+        super::list_apps::ArgsError::RunningOnly.message(),
+        super::list_apps::ERROR_RUNNING_ONLY
+    );
+    assert_eq!(
+        super::list_apps::ArgsError::IncludeUsage.message(),
+        super::list_apps::ERROR_INCLUDE_USAGE
+    );
+    assert_eq!(
+        super::list_apps::ArgsError::SortByUsage.message(),
+        super::list_apps::ERROR_SORT_BY_USAGE
+    );
+}
+
+#[test]
+fn test_tools_borrowed_map_access_missing_value_returns_error() {
+    // Arrange
+    let map = Map::from_iter([("a".to_owned(), json!(1))]);
+    let mut access = super::BorrowedMapAccess {
+        iter: map.iter(),
+        value: None,
+    };
+
+    // Act
+    let result =
+        serde::de::MapAccess::next_value_seed(&mut access, std::marker::PhantomData::<Value>);
+
+    // Assert
+    assert_eq!(
+        result.err().map(|error| error.to_string()),
+        Some("missing map value".to_owned())
+    );
+}

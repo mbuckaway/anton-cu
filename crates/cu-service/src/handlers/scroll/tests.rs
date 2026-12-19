@@ -348,3 +348,53 @@ fn test_handlers_scroll_dispatch_returns_the_envelope() {
         }))
     );
 }
+
+#[test]
+fn test_handlers_scroll_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = scroll_arguments();
+    let mut sequence = mockall::Sequence::new();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: 42,
+            layer: 0,
+            bounds: cu_core::platform::WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    });
+    platform
+        .expect_scroll_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn ScrollHost));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| None);
+    let mut state = bound_state(5);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
+}

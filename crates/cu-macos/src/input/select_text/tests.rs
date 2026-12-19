@@ -812,3 +812,22 @@ fn test_select_text_mac_system_seams_degrade_typed() {
     assert_eq!(ranged, Err(PlatformError::Unavailable));
     assert!(format!("{host:?}").contains("MacSelectTextHost"));
 }
+
+#[test]
+fn test_select_text_preferred_index_target_point_falls_back_on_nonfinite_y_and_height() {
+    // Act
+    let y_nan = preferred_index_target_point(
+        Some([5.0, 6.0]),
+        Some([10.0, 20.0]),
+        Some([10.0, f64::NAN, 100.0, 50.0]),
+    );
+    let height_inf = preferred_index_target_point(
+        Some([5.0, 6.0]),
+        Some([10.0, 20.0]),
+        Some([10.0, 20.0, 100.0, f64::INFINITY]),
+    );
+
+    // Assert
+    assert_eq!(y_nan, Some((10.0, 16.0)));
+    assert_eq!(height_inf, Some((10.0, 16.0)));
+}

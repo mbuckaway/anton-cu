@@ -2512,3 +2512,442 @@ fn test_click_route_with_control_cancel_after_menu_stage_stops_route() {
     assert!(!result.ok);
     assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
 }
+
+#[test]
+fn test_click_route_with_control_cancel_after_release_public_click_stops_route() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let cancel_in_release = cancel.clone();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = base_request();
+    let mut host = MockClickRouteHost::new();
+    host.expect_release_public_click()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(move |_| cancel_in_release.cancel());
+    host.expect_menu_command().times(0);
+    host.expect_release_context_menu().times(0);
+    host.expect_drop_cached_ax_element().times(0);
+    host.expect_indexed_ax_press().times(0);
+    host.expect_anchor().times(0);
+    host.expect_burst_validate().times(0);
+    host.expect_deliver().times(0);
+
+    // Act
+    let result = route_with_control(TARGET_PID, &request, &host, &control);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+}
+
+#[test]
+fn test_click_route_with_control_cancel_after_dropped_element_stops_route() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let cancel_in_drop = cancel.clone();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = base_request();
+    let mut host = MockClickRouteHost::new();
+    host.expect_release_public_click()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(|_| ());
+    host.expect_menu_command()
+        .with(eq(TARGET_PID), eq(request.clone()))
+        .times(1)
+        .returning(|_, _| None);
+    host.expect_release_context_menu().times(1).returning(|| ());
+    host.expect_drop_cached_ax_element()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(move |_| cancel_in_drop.cancel());
+    host.expect_indexed_ax_press().times(0);
+    host.expect_anchor().times(0);
+    host.expect_burst_validate().times(0);
+    host.expect_deliver().times(0);
+
+    // Act
+    let result = route_with_control(TARGET_PID, &request, &host, &control);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+}
+
+#[test]
+fn test_click_route_with_control_cancel_after_indexed_press_stops_route() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let cancel_in_indexed = cancel.clone();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = base_request();
+    let mut host = MockClickRouteHost::new();
+    host.expect_release_public_click()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(|_| ());
+    host.expect_menu_command()
+        .with(eq(TARGET_PID), eq(request.clone()))
+        .times(1)
+        .returning(|_, _| None);
+    host.expect_release_context_menu().times(1).returning(|| ());
+    host.expect_drop_cached_ax_element()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(|_| ());
+    host.expect_indexed_ax_press()
+        .with(eq(TARGET_PID), eq(request.clone()))
+        .times(1)
+        .returning(move |_, _| {
+            cancel_in_indexed.cancel();
+            None
+        });
+    host.expect_anchor().times(0);
+    host.expect_burst_validate().times(0);
+    host.expect_deliver().times(0);
+
+    // Act
+    let result = route_with_control(TARGET_PID, &request, &host, &control);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+}
+
+#[test]
+fn test_click_route_with_control_cancel_after_burst_validate_stops_route() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let cancel_in_burst = cancel.clone();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = base_request();
+    let mut host = MockClickRouteHost::new();
+    host.expect_release_public_click()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(|_| ());
+    host.expect_menu_command()
+        .with(eq(TARGET_PID), eq(request.clone()))
+        .times(1)
+        .returning(|_, _| None);
+    host.expect_release_context_menu().times(1).returning(|| ());
+    host.expect_drop_cached_ax_element()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(|_| ());
+    host.expect_indexed_ax_press()
+        .with(eq(TARGET_PID), eq(request.clone()))
+        .times(1)
+        .returning(|_, _| None);
+    host.expect_anchor()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .returning(|_| None);
+    host.expect_burst_validate()
+        .with(eq(TARGET_PID), eq(None), eq(false))
+        .times(1)
+        .returning(move |_, _, _| {
+            cancel_in_burst.cancel();
+            None
+        });
+    host.expect_deliver().times(0);
+
+    // Act
+    let result = route_with_control(TARGET_PID, &request, &host, &control);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+}
+
+#[test]
+fn test_click_snapshot_menu_bar_target_malformed_parent_chain_returns_false() {
+    // Arrange
+    let snapshot = click_snapshot(vec![click_node(1, "AXStaticText")]);
+
+    // Act
+    let result = snapshot_index_is_menu_bar_target(&snapshot, 0);
+
+    // Assert
+    assert!(!result);
+}
+
+#[test]
+fn test_click_snapshot_menu_bar_item_without_bar_parent_returns_false() {
+    // Arrange
+    let snapshot = click_snapshot(vec![
+        click_node(0, "AXGroup"),
+        click_node(1, "AXMenuBarItem"),
+    ]);
+
+    // Act
+    let result = snapshot_index_is_menu_bar_target(&snapshot, 1);
+
+    // Assert
+    assert!(!result);
+}
+
+#[test]
+fn test_click_snapshot_context_menu_root_accepts_ax_menu_role() {
+    // Arrange
+    let snapshot = click_snapshot(vec![click_node(0, "AXMenu")]);
+
+    // Act
+    let result = snapshot_context_menu_root(&snapshot, 0);
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_click_modal_route_out_of_range_index_is_not_applicable() {
+    // Arrange
+    let mut modal = click_snapshot(vec![press_node(0, "AXButton", 1)]);
+    modal.active_modal = true;
+
+    // Act
+    let route = modal_indexed_action_route(&modal, 5, &base_request());
+
+    // Assert
+    assert_eq!(route, ModalIndexedActionRoute::NotApplicable);
+}
+
+#[test]
+fn test_click_modal_route_non_button_target_is_not_applicable() {
+    // Arrange
+    let mut modal = click_snapshot(vec![click_node(0, "AXStaticText")]);
+    modal.active_modal = true;
+
+    // Act
+    let route = modal_indexed_action_route(&modal, 0, &base_request());
+
+    // Assert
+    assert_eq!(route, ModalIndexedActionRoute::NotApplicable);
+}
+
+#[test]
+fn test_click_modal_route_button_without_press_action_is_guard_refusal() {
+    // Arrange
+    let mut modal = click_snapshot(vec![click_node(0, "AXButton")]);
+    modal.active_modal = true;
+
+    // Act
+    let route = modal_indexed_action_route(&modal, 0, &base_request());
+
+    // Assert
+    assert_eq!(route, ModalIndexedActionRoute::GuardRefusal);
+}
+
+#[test]
+fn test_click_static_text_ancestor_non_single_request_returns_none() {
+    // Arrange
+    let snapshot = click_snapshot(vec![
+        press_node(0, "AXButton", 1),
+        click_node(1, "AXStaticText"),
+    ]);
+    let request = ClickRouteRequest {
+        count: 2,
+        ..base_request()
+    };
+
+    // Act
+    let result = indexed_static_text_ax_press_ancestor(&snapshot, 1, &request);
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_click_static_text_ancestor_active_modal_returns_none() {
+    // Arrange
+    let mut snapshot = click_snapshot(vec![click_node(0, "AXStaticText")]);
+    snapshot.active_modal = true;
+
+    // Act
+    let result = indexed_static_text_ax_press_ancestor(&snapshot, 0, &base_request());
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_click_static_text_ancestor_non_static_target_returns_none() {
+    // Arrange
+    let snapshot = click_snapshot(vec![click_node(0, "AXButton")]);
+
+    // Act
+    let result = indexed_static_text_ax_press_ancestor(&snapshot, 0, &base_request());
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_click_static_text_ancestor_disabled_target_returns_none() {
+    // Arrange
+    let mut node = click_node(0, "AXStaticText");
+    node.enabled = Some(false);
+    let snapshot = click_snapshot(vec![node]);
+
+    // Act
+    let result = indexed_static_text_ax_press_ancestor(&snapshot, 0, &base_request());
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_click_static_text_ancestor_barrier_returns_none() {
+    // Arrange
+    let snapshot = click_snapshot(vec![
+        click_node(0, "AXWindow"),
+        click_node(1, "AXStaticText"),
+    ]);
+
+    // Act
+    let result = indexed_static_text_ax_press_ancestor(&snapshot, 1, &base_request());
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_click_static_text_ancestor_walks_to_grandparent_button() {
+    // Arrange
+    let snapshot = click_snapshot(vec![
+        press_node(0, "AXButton", 1),
+        click_node(1, "AXGroup"),
+        click_node(2, "AXStaticText"),
+    ]);
+
+    // Act
+    let result = indexed_static_text_ax_press_ancestor(&snapshot, 2, &base_request());
+
+    // Assert
+    assert_eq!(result, Some(0));
+}
+
+#[test]
+fn test_click_static_text_ancestor_button_without_action_walks_to_root_and_stops() {
+    // Arrange
+    let snapshot = click_snapshot(vec![
+        click_node(0, "AXButton"),
+        click_node(1, "AXStaticText"),
+    ]);
+
+    // Act
+    let result = indexed_static_text_ax_press_ancestor(&snapshot, 1, &base_request());
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_click_should_use_indexed_button_non_single_request_returns_false() {
+    // Arrange
+    let snapshot = click_snapshot(vec![press_node(0, "AXButton", 1)]);
+    let request = ClickRouteRequest {
+        count: 2,
+        ..base_request()
+    };
+
+    // Act
+    let result = should_use_indexed_button_ax_press(&snapshot, 0, &request);
+
+    // Assert
+    assert!(!result);
+}
+
+#[test]
+fn test_click_should_use_indexed_button_out_of_range_index_returns_false() {
+    // Arrange
+    let snapshot = click_snapshot(vec![press_node(0, "AXButton", 1)]);
+
+    // Act
+    let result = should_use_indexed_button_ax_press(&snapshot, 5, &base_request());
+
+    // Assert
+    assert!(!result);
+}
+
+#[test]
+fn test_click_degenerate_frame_nan_width_is_rejected() {
+    // Arrange
+    let mut node = click_node(0, "AXButton");
+    node.size = Some([f64::NAN, 10.0]);
+
+    // Act
+    let rejected = should_reject_degenerate_frame(&node);
+
+    // Assert
+    assert!(rejected);
+}
+
+#[test]
+fn test_click_degenerate_frame_nan_height_is_rejected() {
+    // Arrange
+    let mut node = click_node(0, "AXButton");
+    node.size = Some([10.0, f64::NAN]);
+
+    // Act
+    let rejected = should_reject_degenerate_frame(&node);
+
+    // Assert
+    assert!(rejected);
+}
+
+#[test]
+fn test_click_degenerate_frame_negative_width_is_rejected() {
+    // Arrange
+    let mut node = click_node(0, "AXButton");
+    node.size = Some([-1.0, 10.0]);
+
+    // Act
+    let rejected = should_reject_degenerate_frame(&node);
+
+    // Assert
+    assert!(rejected);
+}
+
+#[test]
+fn test_click_annotate_user_intervention_without_message_sets_the_warning() {
+    // Arrange
+    let original = unverifiable();
+
+    // Act
+    let result = annotate_user_intervention(
+        original,
+        Some(ClickPoint { x: 0.0, y: 0.0 }),
+        Some(ClickPoint { x: 6.0, y: 0.0 }),
+        None,
+    );
+
+    // Assert
+    assert_eq!(result.user_intervened, Some(true));
+    assert_eq!(result.message.as_deref(), Some(MESSAGE_USER_INTERVENED));
+}

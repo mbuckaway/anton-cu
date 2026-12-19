@@ -51,6 +51,7 @@ mod mock_platform {
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn set_value_host<'a>(&'a self) -> Option<&'a dyn SetValueHost>;
             fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
+            fn launch_date_bits(&self, pid: i32) -> Option<u64>;
         }
     }
 }
@@ -198,4 +199,189 @@ fn test_handlers_set_value_dispatch_returns_the_envelope() {
             "used_backend": USED_BACKEND_AX_VALUE,
         }))
     );
+}
+
+#[test]
+fn test_handlers_set_value_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = set_value_arguments();
+    let mut sequence = mockall::Sequence::new();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| None);
+    platform
+        .expect_set_value_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn SetValueHost));
+    let mut state = bound_state(1);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
+}
+
+#[test]
+fn test_handlers_set_value_blocked_pending_write_returns_typed_refusal() {
+    // Arrange
+    let arguments = set_value_arguments();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(2)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_set_value_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn SetValueHost));
+    platform
+        .expect_launch_date_bits()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| None);
+    let mut state = bound_state(1);
+    let id = state.input.pending().record_unverified(
+        cu_core::input::pending_writes::Scope {
+            pid: 42,
+            launch_date: cu_core::input::pending_writes::LaunchDate::from_bits(0),
+            window: None,
+        },
+        cu_core::input::pending_writes::Operation::Other,
+    );
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": false,
+            "error": format!(
+                "pending editor write {id} blocks this write; observe the field with get_app_state before retrying"
+            ),
+        })
+    );
+}
+
+#[test]
+fn test_handlers_set_value_unverified_result_without_launch_date_returns_scope_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let arguments = set_value_arguments();
+    let mut host = cu_core::input::set_value::MockSetValueHost::new();
+    host.expect_cached_element()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(1))
+        .times(1)
+        .return_const(None);
+    host.expect_pending_editor_write_guard()
+        .with(
+            mockall::predicate::eq(42),
+            mockall::predicate::eq(None),
+            mockall::predicate::eq(cu_core::input::set_value::PENDING_EDITOR_WRITE_OPERATION),
+        )
+        .times(1)
+        .returning(|_, _, _| Some(cu_core::input::verify::unverifiable()));
+    let host: &'static cu_core::input::set_value::MockSetValueHost = Box::leak(Box::new(host));
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(2)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_set_value_host()
+        .times(1)
+        .returning(move || Some(host as &dyn SetValueHost));
+    platform
+        .expect_launch_date_bits()
+        .with(mockall::predicate::eq(42))
+        .times(2)
+        .returning(|_| None);
+    let mut state = bound_state(1);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": false,
+            "error": "pending editor write tracking is unavailable: launch date is unknown",
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_handlers_set_value_unverified_result_records_pending_and_returns_envelope() {
+    // Arrange
+    let arguments = set_value_arguments();
+    let mut host = cu_core::input::set_value::MockSetValueHost::new();
+    host.expect_cached_element()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(1))
+        .times(1)
+        .return_const(None);
+    host.expect_pending_editor_write_guard()
+        .with(
+            mockall::predicate::eq(42),
+            mockall::predicate::eq(None),
+            mockall::predicate::eq(cu_core::input::set_value::PENDING_EDITOR_WRITE_OPERATION),
+        )
+        .times(1)
+        .returning(|_, _, _| Some(cu_core::input::verify::unverifiable()));
+    let host: &'static cu_core::input::set_value::MockSetValueHost = Box::leak(Box::new(host));
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(2)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_set_value_host()
+        .times(1)
+        .returning(move || Some(host as &dyn SetValueHost));
+    platform
+        .expect_launch_date_bits()
+        .with(mockall::predicate::eq(42))
+        .times(2)
+        .return_const(Some(0));
+    let mut state = bound_state(1);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["verified"], json!(false));
+    assert_eq!(value["effect"], json!("unverifiable"));
+    assert_eq!(value["verification_required"], json!("screenshot"));
+    assert!(state.input.has_pending(42, None));
 }

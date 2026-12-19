@@ -221,11 +221,13 @@ fn test_ctxmenu_tap_install_passes_exact_request_and_tracks_token() {
     let first = tap.install(TARGET_PID);
     let second = tap.install(TARGET_PID);
     let token = tap.pending_token();
+    let accepted = tap.accepted_token();
 
     // Assert
     assert_eq!(first, Ok(()));
     assert_eq!(second, Ok(()));
     assert_eq!(token, Some(WINDOW_ID));
+    assert_eq!(accepted, Some(WINDOW_ID));
     assert_eq!(creator_calls.load(Ordering::SeqCst), 1);
     assert_eq!(
         *captured.lock().unwrap_or_else(PoisonError::into_inner),

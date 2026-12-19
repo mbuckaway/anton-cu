@@ -621,3 +621,55 @@ fn test_process_capture_anchor_for_plan_skips_display_and_missing_window() {
     assert_eq!(display_anchor, None);
     assert_eq!(missing_anchor, None);
 }
+
+#[test]
+fn test_process_record_capture_anchor_records_window_plan_and_skips_display() {
+    // Arrange
+    let pid = 424_243;
+    let content = ShareableContent {
+        windows: vec![window(
+            7,
+            pid,
+            "com.example.app",
+            rect(100.0, 50.0, 800.0, 600.0),
+        )],
+        displays: vec![ShareableDisplay {
+            display_id: 1,
+            frame: rect(0.0, 0.0, 1440.0, 900.0),
+            backing_scale: 2.0,
+        }],
+    };
+    let mut window_req = request(CaptureMode::WindowById);
+    window_req.window_id = Some(7);
+    let window_plan = plan_capture(&window_req, &content).expect("window plan");
+    let display_plan =
+        plan_capture(&request(CaptureMode::Display), &content).expect("display plan");
+    let result = CaptureResult {
+        image_data: Vec::new(),
+        pixel_width: 800,
+        pixel_height: 600,
+        sampled_rect_in_window: None,
+        is_blank: false,
+        frame_readiness_failure: None,
+    };
+
+    // Act
+    record_capture_anchor(&content, &window_plan, &result);
+    record_capture_anchor(&content, &display_plan, &result);
+    let recorded = crate::input::drag_paths_deliver::screenshot_anchor_record(pid, Some(7));
+    crate::input::drag_paths_deliver::clear_screenshot_anchor(pid, Some(7));
+
+    // Assert
+    assert!(matches!(
+        recorded,
+        Some(record)
+            if record.frame
+                == WindowBounds {
+                    x: 100.0,
+                    y: 50.0,
+                    width: 800.0,
+                    height: 600.0,
+                }
+                && record.image == [800.0, 600.0]
+    ));
+}

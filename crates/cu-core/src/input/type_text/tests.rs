@@ -1447,3 +1447,25 @@ fn test_type_text_unverified_without_observed_value_uses_empty_observed_text() {
     assert_eq!(diagnosis["observed_utf"], json!(""));
     assert_eq!(diagnosis["observed_normalized_utf"], json!(""));
 }
+
+#[test]
+fn test_type_text_coordinate_input_with_only_y_returns_true() {
+    // Arrange
+    let request = TypeTextRequest {
+        pid: PID,
+        text: "hello".to_owned(),
+        index: None,
+        window_id: None,
+        submit: false,
+        clear: false,
+        activate: false,
+        x: None,
+        y: Some(2.0),
+    };
+
+    // Act
+    let coordinate = request.is_coordinate_input();
+
+    // Assert
+    assert!(coordinate);
+}

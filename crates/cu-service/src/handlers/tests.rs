@@ -2134,3 +2134,71 @@ fn test_handlers_get_window_state_attaches_screenshot_through_capture_seam()
     );
     Ok(())
 }
+
+#[test]
+fn test_handlers_default_platform_optional_seams_are_none() {
+    // Arrange
+    let platform = MockProcessAndWindows::new();
+
+    // Act / Assert
+    assert!(platform.event_boundary().is_none());
+    assert!(platform.type_text_host().is_none());
+    assert!(platform.press_key_host().is_none());
+    assert!(platform.scroll_host().is_none());
+    assert!(platform.set_value_host().is_none());
+    assert!(platform.select_text_host().is_none());
+    assert!(platform.secondary_action_host().is_none());
+    assert!(platform.paste_host().is_none());
+    assert!(platform.drag_host().is_none());
+    assert!(platform.drag_paths_host().is_none());
+    assert!(platform.context_menu_recovery().is_none());
+    assert_eq!(platform.launch_date_bits(42), None);
+}
+
+#[test]
+fn test_handlers_mac_platform_optional_seams_are_wired() {
+    // Arrange
+    let apps = cu_macos::apps::MacApps::new(std::env::temp_dir());
+
+    // Act / Assert
+    assert!(HandlerPlatform::observation(&apps).is_some());
+    assert!(HandlerPlatform::permissions(&apps).is_some());
+    assert!(HandlerPlatform::clock(&apps).is_some());
+    assert!(HandlerPlatform::capture(&apps).is_some());
+    assert!(HandlerPlatform::event_boundary(&apps).is_some());
+    assert!(HandlerPlatform::type_text_host(&apps).is_some());
+    assert!(HandlerPlatform::press_key_host(&apps).is_some());
+    assert!(HandlerPlatform::scroll_host(&apps).is_some());
+    assert!(HandlerPlatform::set_value_host(&apps).is_some());
+    assert!(HandlerPlatform::select_text_host(&apps).is_some());
+    assert!(HandlerPlatform::secondary_action_host(&apps).is_some());
+    assert!(HandlerPlatform::paste_host(&apps).is_some());
+    assert!(HandlerPlatform::drag_host(&apps).is_some());
+    assert!(HandlerPlatform::drag_paths_host(&apps).is_some());
+    assert!(HandlerPlatform::context_menu_recovery(&apps).is_some());
+    assert_eq!(HandlerPlatform::launch_date_bits(&apps, i32::MAX), None);
+}
+
+#[test]
+fn test_handlers_dispatch_launch_app_without_clock_returns_unavailable() {
+    // Arrange
+    let arguments = Map::from_iter([("app".to_owned(), json!("Safari"))]);
+    let platform = MockProcessAndWindows::new();
+
+    // Act
+    let result = dispatch(
+        "launch_app",
+        &arguments,
+        &platform,
+        &mut EngineState::default(),
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Some(json!({
+            "ok": false,
+            "error": "platform service unavailable",
+        }))
+    );
+}

@@ -56,6 +56,7 @@ mod mock_platform {
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn type_text_host<'a>(&'a self) -> Option<&'a dyn TypeTextHost>;
             fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
+            fn launch_date_bits(&self, pid: i32) -> Option<u64>;
         }
     }
 }
@@ -401,4 +402,148 @@ fn test_handlers_type_text_matching_binding_accepts_and_delivers() {
             "window_id": 7,
         })
     );
+}
+
+#[test]
+fn test_handlers_type_text_clock_error_returns_unavailable() {
+    // Arrange
+    let arguments = indexed_arguments();
+    let mut sequence = mockall::Sequence::new();
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_type_text_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn TypeTextHost));
+    platform
+        .expect_clock()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| None);
+    let (mut state, _id) = bound_state(None);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "platform service unavailable"})
+    );
+}
+
+#[test]
+fn test_handlers_type_text_unverified_result_without_launch_date_returns_scope_error() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("text".to_owned(), json!("hello")),
+        ("x".to_owned(), json!(10.0)),
+        ("y".to_owned(), json!(20.0)),
+    ]);
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_type_text_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn TypeTextHost));
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: 42,
+            layer: 0,
+            bounds: cu_core::platform::WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    });
+    platform
+        .expect_launch_date_bits()
+        .with(mockall::predicate::eq(42))
+        .times(2)
+        .returning(|_| None);
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": false,
+            "error": "pending editor write tracking is unavailable: launch date is unknown",
+        })
+    );
+}
+
+#[test]
+fn test_handlers_type_text_unverified_result_records_pending_and_returns_envelope() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("text".to_owned(), json!("hello")),
+        ("x".to_owned(), json!(10.0)),
+        ("y".to_owned(), json!(20.0)),
+    ]);
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_type_text_host()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn TypeTextHost));
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: 42,
+            layer: 0,
+            bounds: cu_core::platform::WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    });
+    platform
+        .expect_launch_date_bits()
+        .with(mockall::predicate::eq(42))
+        .times(2)
+        .return_const(Some(0));
+    let mut state = EngineState::default();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["verified"], json!(false));
+    assert_eq!(value["effect"], json!("unverifiable"));
+    assert!(state.input.has_pending(42, None));
 }

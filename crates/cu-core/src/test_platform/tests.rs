@@ -406,3 +406,103 @@ fn test_test_platform_set_value_host_is_deterministic() -> Result<(), Box<dyn st
     );
     Ok(())
 }
+
+#[test]
+fn test_test_platform_select_text_resolve_element_returns_the_fixed_handle() {
+    // Arrange
+    let platform = TestPlatform::new();
+
+    // Act
+    let resolved = crate::input::select_text::SelectTextHost::resolve_element(&platform, 42, 0);
+
+    // Assert
+    assert_eq!(resolved, Ok(crate::input::select_text::ElementHandle(1)));
+}
+
+#[test]
+fn test_test_platform_secondary_action_host_methods_are_deterministic() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let handle = crate::input::secondary_action::ElementHandle(1);
+
+    // Act
+    crate::input::secondary_action::SecondaryActionHost::release_context_menu(&platform, 42);
+    let blocked = crate::input::secondary_action::SecondaryActionHost::native_sheet_blocked(
+        &platform, 42, 0, handle,
+    );
+    let window =
+        crate::input::secondary_action::SecondaryActionHost::host_window_id(&platform, 42, handle);
+    crate::input::secondary_action::SecondaryActionHost::burst_invalidate(&platform, 42);
+    let open =
+        crate::input::secondary_action::SecondaryActionHost::observe_open_menu(&platform, 42);
+    crate::input::secondary_action::SecondaryActionHost::sleep(&platform, Duration::from_millis(5));
+
+    // Assert
+    assert_eq!((blocked, window, open), (Some(false), Some(7), Some(true)));
+}
+
+#[test]
+fn test_test_platform_paste_host_window_and_focus_seams_are_deterministic() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let target = crate::input::paste::PasteTarget {
+        pid: 42,
+        window_id: 7,
+    };
+
+    // Act
+    let preferred = crate::input::paste::PasteHost::preferred_window_from_list(&platform, 42);
+    let resolved = crate::input::paste::PasteHost::resolve_window(&platform, 42);
+    let native_focus =
+        crate::input::paste::PasteHost::focused_native_text_element(&platform, &target);
+    let bound = crate::input::paste::PasteHost::preparation_is_bound(&platform, &target);
+    let preserved =
+        crate::input::paste::PasteHost::preserve_inactive_text_focus(&platform, &target);
+    crate::input::paste::PasteHost::complete_renderer_preparation(&platform, &target);
+
+    // Assert
+    assert_eq!(preferred, None);
+    assert_eq!(resolved, None);
+    assert_eq!(native_focus, None);
+    assert!(bound);
+    assert_eq!(preserved, None);
+}
+
+#[test]
+fn test_test_platform_drag_paths_host_clear_anchor_and_pending_are_deterministic() {
+    // Arrange
+    let platform = TestPlatform::new();
+
+    // Act
+    let cleared = crate::input::drag_paths::DragPathsHost::clear_anchor(&platform, 42, Some(7));
+    let pending =
+        crate::input::drag_paths::DragPathsHost::has_pending_editor_write(&platform, 42, Some(7));
+
+    // Assert
+    assert_eq!((cleared, pending), (Ok(()), Some(false)));
+}
+
+#[test]
+fn test_test_platform_context_menu_recovery_methods_return_ok() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let owner = crate::input::context_menu::ContextMenuOwner {
+        session: None,
+        request: None,
+    };
+
+    // Act
+    let armed = crate::input::context_menu::ContextMenuRecovery::arm(&platform, 42, 7, owner);
+    let started = crate::input::context_menu::ContextMenuRecovery::start(&platform);
+    let maintained = crate::input::context_menu::ContextMenuRecovery::maintain(
+        &platform,
+        Duration::from_millis(1),
+    );
+    let stopped = crate::input::context_menu::ContextMenuRecovery::stop(&platform);
+
+    // Assert
+    assert_eq!(
+        (armed, started, maintained, stopped),
+        (Ok(()), Ok(()), Ok(()), Ok(()))
+    );
+}

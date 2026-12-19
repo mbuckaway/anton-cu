@@ -213,3 +213,15 @@ fn rt34_preview_frame_store() {
     assert_eq!(ended["state"], json!("unavailable"));
     assert_eq!(ended.get("frame_base64"), None);
 }
+
+#[test]
+fn test_admin_decodable_jpeg_checks_magic_and_length() {
+    // Arrange / Act
+    let empty = super::decodable_jpeg(&[]);
+    let one = super::decodable_jpeg(&[0xFF]);
+    let wrong = super::decodable_jpeg(&[0x00, 0xD8]);
+    let valid = super::decodable_jpeg(&[0xFF, 0xD8, 0x00]);
+
+    // Assert
+    assert_eq!((empty, one, wrong, valid), (false, false, false, true));
+}

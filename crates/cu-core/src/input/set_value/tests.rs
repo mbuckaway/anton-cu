@@ -1362,3 +1362,154 @@ fn test_set_value_uses_kimi_provenance_key_never_as_the_environment_read() {
     assert_ne!(AXWRITE_FIRST_ENV, AXWRITE_FIRST_PROVENANCE_ENV);
     assert_ne!(AXWRITE_FIRST_ENV, "KIMI_CU_SET_VALUE_AXWRITE_FIRST");
 }
+
+#[test]
+fn test_set_value_cached_non_native_element_uses_ax_value() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = clock_once();
+    let mut host = MockHost::new();
+    host.expect_cached_element()
+        .with(eq(TARGET_PID), eq(INDEX))
+        .times(1)
+        .return_const(Some(ELEMENT));
+    host.expect_is_independent_native_sheet_text_field()
+        .with(eq(ELEMENT))
+        .times(1)
+        .return_const(Some(false));
+    host.expect_pending_editor_write_guard()
+        .with(
+            eq(TARGET_PID),
+            eq(Some(WINDOW_ID)),
+            eq(PENDING_EDITOR_WRITE_OPERATION),
+        )
+        .times(1)
+        .return_const(None);
+    host.expect_record_action()
+        .with(eq(TARGET_PID), eq(INDEX), eq(RECORD_ACTION_KIND))
+        .times(1)
+        .return_const(());
+    host.expect_classify_app()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(default_app());
+    host.expect_resolve_element().times(0);
+    host.expect_element_role()
+        .with(eq(TARGET_PID), eq(ELEMENT))
+        .times(1)
+        .return_const(Some("AXTextField".to_owned()));
+    host.expect_renderer_editing_family()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(false);
+    host.expect_focus_click_for_set_value()
+        .with(eq(focus_request(false)))
+        .times(1)
+        .return_const(());
+    host.expect_ax_set_value()
+        .with(eq(TARGET_PID), eq(ELEMENT), eq("hello"))
+        .times(1)
+        .returning(|_, _, _| Ok(()));
+    host.expect_ax_string_value()
+        .with(eq(TARGET_PID), eq(ELEMENT))
+        .times(1)
+        .return_const(Some("hello".to_owned()));
+
+    // Act
+    let result = set_value(&request("hello"), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.verified, Some(true));
+    assert_eq!(result.used_backend.as_deref(), Some(USED_BACKEND_AX_VALUE));
+}
+
+#[test]
+fn test_set_value_cancel_during_record_action_returns_cancelled() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let flag = cancel.clone();
+    let clock = no_clock();
+    let mut host = MockHost::new();
+    expect_non_native_cached(&mut host);
+    host.expect_pending_editor_write_guard()
+        .with(
+            eq(TARGET_PID),
+            eq(Some(WINDOW_ID)),
+            eq(PENDING_EDITOR_WRITE_OPERATION),
+        )
+        .times(1)
+        .return_const(None);
+    host.expect_record_action()
+        .with(eq(TARGET_PID), eq(INDEX), eq(RECORD_ACTION_KIND))
+        .times(1)
+        .returning(move |_, _, _| flag.cancel());
+
+    // Act
+    let result = set_value(&request("hello"), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+}
+
+#[test]
+fn test_set_value_cancel_during_focus_click_returns_cancelled() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let flag = cancel.clone();
+    let clock = no_clock();
+    let mut host = MockHost::new();
+    expect_resolved_field(&mut host, default_app(), Some("AXTextField"));
+    host.expect_renderer_editing_family()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(false);
+    host.expect_focus_click_for_set_value()
+        .with(eq(focus_request(false)))
+        .times(1)
+        .returning(move |_| flag.cancel());
+    host.expect_ax_set_value().times(0);
+
+    // Act
+    let result = set_value(&request("hello"), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_CANCELLED));
+}
+
+#[test]
+fn test_set_value_cef_app_with_non_text_role_uses_ax_value() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = clock_once();
+    let mut host = MockHost::new();
+    expect_resolved_field(&mut host, cef_app(), Some("AXButton"));
+    host.expect_renderer_editing_family()
+        .with(eq(TARGET_PID))
+        .times(1)
+        .return_const(false);
+    let mut expected_focus = focus_request(false);
+    expected_focus.role = Some("AXButton".to_owned());
+    host.expect_focus_click_for_set_value()
+        .with(eq(expected_focus))
+        .times(1)
+        .return_const(());
+    host.expect_ax_set_value()
+        .with(eq(TARGET_PID), eq(ELEMENT), eq("hello"))
+        .times(1)
+        .returning(|_, _, _| Ok(()));
+    host.expect_ax_string_value()
+        .with(eq(TARGET_PID), eq(ELEMENT))
+        .times(1)
+        .return_const(Some("hello".to_owned()));
+
+    // Act
+    let result = set_value(&request("hello"), &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.verified, Some(true));
+    assert_eq!(result.used_backend.as_deref(), Some(USED_BACKEND_AX_VALUE));
+}

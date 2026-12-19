@@ -772,3 +772,49 @@ mod uds {
         assert!(!explicit_require_for("off"));
     }
 }
+
+#[test]
+fn test_codesign_evaluate_bundle_only_policy_matches_identity_bundle() {
+    // Arrange
+    let policy = PeerPolicy {
+        allowed_team_ids: BTreeSet::new(),
+        allowed_bundle_ids: BTreeSet::from(["com.example.app".to_owned()]),
+        designated_requirement: None,
+        require_peer_token: false,
+    };
+    let identity = PeerIdentity::new(None, Some("com.example.app".to_owned()), None);
+
+    // Act
+    let tier = evaluate(&identity, &policy);
+
+    // Assert
+    assert_eq!(tier, Some(PeerTier::Admin));
+}
+
+#[test]
+fn test_codesign_accepts_constrained_identity_without_team_and_override_is_tool() {
+    // Arrange
+    let peer_uid = |_fd| Some(501);
+    let current_uid = || 501;
+    let audit_token = |_fd| Some(token());
+    let identity = |_token: &AuditToken| {
+        Some(PeerIdentity::new(
+            None,
+            Some("com.example.other".to_owned()),
+            None,
+        ))
+    };
+    let probe = PeerProbe {
+        peer_uid: &peer_uid,
+        current_uid: &current_uid,
+        audit_token: &audit_token,
+        identity: &identity,
+        allow_unsigned: true,
+    };
+
+    // Act
+    let verdict = accepts_with(3, &PeerPolicy::app_identity(), &probe);
+
+    // Assert
+    assert_eq!(verdict, PeerVerdict::Accepted(PeerTier::Tool));
+}

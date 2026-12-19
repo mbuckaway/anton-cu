@@ -1106,3 +1106,103 @@ fn test_secondary_action_semantic_result_builders_match_contract() {
     );
     assert_eq!(unverifiable.message.as_deref(), Some("message"));
 }
+
+#[test]
+fn test_secondary_action_menu_bar_target_false_for_item_with_empty_path() {
+    // Arrange
+    let nodes = vec![node("AXMenuBarItem", &[])];
+
+    // Act
+    let target = snapshot_index_is_menu_bar_target(&nodes, 0);
+
+    // Assert
+    assert!(!target);
+}
+
+#[test]
+fn test_secondary_action_context_menu_root_excludes_menu_bar_subtree_item() {
+    // Arrange
+    let nodes = vec![
+        node("AXMenuBar", &[]),
+        node("AXMenuBarItem", &[0]),
+        node("AXMenu", &[0, 0]),
+        node("AXMenuItem", &[0, 0, 0]),
+    ];
+
+    // Act
+    let root = snapshot_context_menu_root(&nodes, 3);
+
+    // Assert
+    assert_eq!(root, None);
+}
+
+#[test]
+fn test_secondary_action_semantic_shortcut_bypass_requires_current_focus() {
+    // Arrange
+    let calls = counter();
+    let calls_c = Arc::clone(&calls);
+    let mut seams = base_semantic_seams();
+    seams.snapshot_nodes = Arc::new(|_pid| Some(non_menu_nodes()));
+    seams.cached_handle = Arc::new(|_pid, _index| Some(HANDLE));
+    seams.focused_text_element = Arc::new(move |_pid| {
+        (calls_c.fetch_add(1, Ordering::SeqCst) == 0).then_some(FOCUSED_HANDLE)
+    });
+    seams.selection_covers_entire_value = Arc::new(|_element| true);
+    seams.menu_item_for_shortcut = Arc::new(|_pid| Some(HANDLE));
+
+    // Act
+    let result = perform_semantic_menu_action_with(&semantic_request(0), &seams);
+
+    // Assert
+    assert_eq!(
+        result.message.as_deref(),
+        Some("menu action delivered once; verify the requested effect before continuing")
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn test_secondary_action_system_early_paths_are_safe_without_live_targets() {
+    // Arrange
+    let target = node("AXButton", &[]);
+
+    // Act
+    let fresh = super::system_fresh_snapshot(0, 0, &target, u64::MAX);
+    let resolve = super::system_resolve_matching(0, &[], u64::MAX);
+    let perform = super::system_perform_action(0, ElementHandle(u64::MAX), "AXPress");
+    let focused = super::system_focused_text_element(0);
+    let host_window = super::system_host_window_id(0, ElementHandle(u64::MAX));
+    let cached = super::system_cached_handle(0, 0);
+    let snapshot = super::system_snapshot_nodes(0);
+    let lookup = super::system_lookup_target(0, 0);
+
+    // Assert
+    assert!(!fresh);
+    assert_eq!(resolve, Err("invalid platform handle".to_owned()));
+    assert_eq!(perform, Err(PlatformError::Unavailable));
+    assert_eq!(focused, None);
+    assert_eq!(host_window, None);
+    assert_eq!(cached, None);
+    assert_eq!(snapshot, None);
+    assert_eq!(lookup, TargetLookup::MissingSnapshot);
+}
+
+#[test]
+fn test_secondary_action_handles_equal_matches_identical_and_missing_handles() {
+    // Act
+    let identical = super::handles_equal(7, 7);
+    let missing = super::handles_equal(u64::MAX - 1, u64::MAX);
+
+    // Assert
+    assert!(identical);
+    assert!(!missing);
+}
+
+#[test]
+fn test_secondary_action_system_index_error_reports_missing_snapshot() {
+    // Act
+    let message = super::system_index_error(0, 0);
+
+    // Assert
+    assert!(matches!(message, Some(text) if !text.is_empty()));
+}
