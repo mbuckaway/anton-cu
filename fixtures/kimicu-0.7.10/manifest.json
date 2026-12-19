@@ -354,6 +354,14 @@
       "capture": "scripts/input-conformance.sh --capture-fixtures (set_value Electron runtime probe)",
       "asserts": "Electron staged replacement vs AX-write order and readback",
       "row": "U-31"
+    },
+    {
+      "path": "input/paste-refusals.json",
+      "sha256": "bb187dc8d9faff9bdb2021d66b971f64dd616c57b4d05810503bd9c1633f0757",
+      "kind": "static",
+      "capture": "0.7.10 paste.md literals (docs/re/notes/paste.md:57-60,84,102,112,144,152,203-218,233-246) with binary string offsets re-checked",
+      "asserts": "six paste refusals verbatim: format rejection pattern, no window for pid, cross-window text focus, unbound preparation target, live focus unavailable after activation, snapshot mismatch after renderer preparation",
+      "row": "in13"
     }
   ]
 }

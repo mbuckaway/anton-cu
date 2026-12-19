@@ -4412,9 +4412,6 @@ fn in07_key_batch_timing() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
-    use cu_core::input::set_value::electron::{
-        ElectronStep, LEGACY_ORDER, STAGED_ORDER, legacy_axwrite_first, order,
-    };
     use cu_core::input::set_value::{
         AXWRITE_FIRST_ENV, PENDING_EDITOR_WRITE_OPERATION, RECORD_ACTION_KIND, SetValueRequest,
         USED_BACKEND_BACKGROUND_MENU_PASTE, set_value,
@@ -4427,21 +4424,22 @@ fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
     let observed = &fixture["observed"];
     let args: SetValueArgs = serde_json::from_value(observed["request"].clone())?;
     let pid = args.pid.ok_or("pid")?;
-    assert_eq!(args.index, 94);
-    assert_eq!(args.value, "anton-conformance");
     let request = SetValueRequest::from_args(pid, &args);
-    assert_eq!(request.index, 94);
-    assert_eq!(request.value, "anton-conformance");
-    assert_eq!(request.window_id, None);
+    let expected_value = args.value.clone();
+    assert_eq!(request.index, args.index);
+    assert_eq!(request.value, expected_value);
+    assert_eq!(request.window_id, args.window_id);
 
-    // Act: run the default Electron staged path against a mocked host.
+    // Act: run the default Electron staged path through the production
+    // `set_value` seam with a mockall host and the fixture value as input.
     let cancel = Cancellation::new();
     let mut clock = MockClock::new();
     clock.expect_now().times(1).returning(|| Duration::ZERO);
     let element = ElementHandle(77);
+    let mut sequence = Sequence::new();
     let mut host = MockSetValueHost::new();
     host.expect_cached_element()
-        .with(eq(pid), eq(94))
+        .with(eq(pid), eq(request.index))
         .times(1)
         .return_const(None);
     host.expect_is_independent_native_sheet_text_field()
@@ -4451,7 +4449,7 @@ fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
         .times(1)
         .return_const(None);
     host.expect_record_action()
-        .with(eq(pid), eq(94), eq(RECORD_ACTION_KIND))
+        .with(eq(pid), eq(request.index), eq(RECORD_ACTION_KIND))
         .times(1)
         .return_const(());
     host.expect_classify_app()
@@ -4463,7 +4461,7 @@ fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
             has_chromium_input_surface: true,
         });
     host.expect_resolve_element()
-        .with(eq(pid), eq(94))
+        .with(eq(pid), eq(request.index))
         .times(1)
         .return_const(Some(element));
     host.expect_element_role()
@@ -4474,21 +4472,34 @@ fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
         .with(eq(AXWRITE_FIRST_ENV))
         .times(1)
         .return_const(None);
+    host.expect_focus_click_for_set_value().times(0);
+    host.expect_ax_set_value().times(0);
     host.expect_electron_clear()
         .with(eq(pid), eq(element))
         .times(1)
+        .in_sequence(&mut sequence)
         .returning(|_, _| Ok(()));
+    let expected_type_value = expected_value.clone();
     host.expect_electron_type()
-        .with(eq(pid), eq(element), eq("anton-conformance"))
+        .with(
+            eq(pid),
+            eq(element),
+            mockall::predicate::function(move |candidate: &str| {
+                candidate == expected_type_value.as_str()
+            }),
+        )
         .times(1)
+        .in_sequence(&mut sequence)
         .returning(|_, _, _| Ok(()));
+    let observed_value = expected_value.clone();
     host.expect_ax_string_value()
         .with(eq(pid), eq(element))
         .times(1)
-        .return_const(Some("anton-conformance".to_owned()));
+        .returning(move |_, _| Some(observed_value.clone()));
     let result = set_value(&request, &host, &in09_control(&cancel, &clock));
 
-    // Assert: result matches the oracle reply; no effect/message/error keys.
+    // Assert: production result matches the fixture reply; the staged Clear
+    // then Type order ran and no effect/message/error key was added.
     let value = &observed["response"]["value"];
     assert_eq!(value["ok"].as_bool(), Some(result.ok));
     assert_eq!(value["verified"].as_bool(), result.verified);
@@ -4509,42 +4520,37 @@ fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(result.message, None);
     assert_eq!(result.error, None);
     assert_eq!(value.get("effect"), None);
-
-    // Assert: the staged vs legacy order and env selector are fixture-aligned.
-    assert_eq!(STAGED_ORDER, [ElectronStep::Clear, ElectronStep::Type]);
-    assert_eq!(
-        LEGACY_ORDER,
-        [ElectronStep::FocusClick, ElectronStep::AxValueWrite]
-    );
-    assert_eq!(order(false), &STAGED_ORDER);
-    assert_eq!(order(true), &LEGACY_ORDER);
-    assert!(legacy_axwrite_first(Some("0")));
-    assert!(!legacy_axwrite_first(None));
-    assert!(!legacy_axwrite_first(Some("1")));
     Ok(())
 }
 
 #[test]
 fn in14_paste_delivery() -> Result<(), Box<dyn std::error::Error>> {
+    use std::fmt::Write as _;
+
     use cu_core::input::paste::{
         MESSAGE_UNOBSERVED, PasteRequest, PreparedPaste, USED_BACKEND_BACKGROUND_CLIPBOARD_PASTE,
         VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, unobserved_delivery,
     };
+    use cu_core::input::verify::EFFECT_UNVERIFIABLE;
     use cu_core::tools::paste::Args as PasteArgs;
+    use sha2::{Digest, Sha256};
 
-    // Arrange: fixture request decoding.
+    // Arrange: fixture request decoding and fixture-pinned clipboard evidence.
     let fixture = in_fixture("paste-delivery")?;
     let observed = &fixture["observed"];
-    let args: PasteArgs = serde_json::from_value(observed["request"]["arguments"].clone())?;
+    let raw_args = &observed["request"]["arguments"];
+    let args: PasteArgs = serde_json::from_value(raw_args.clone())?;
     let pid = args.pid.ok_or("pid")?;
     let window_id = args.window_id.ok_or("window_id")?;
-    assert_eq!(window_id, 1064);
+    let text = raw_args["text"].as_str().ok_or("text")?.to_owned();
+    let format = raw_args["format"].as_str().ok_or("format")?.to_owned();
     let request = PasteRequest::from_args(pid, &args);
-    assert_eq!(request.text, "anton-conformance-paste");
-    assert_eq!(request.format, "text");
+    assert_eq!(request.text, text);
+    assert_eq!(request.format, format);
+    assert_eq!(request.window_id, Some(window_id));
 
-    // Act: run the full paste orchestration with delivery returning the
-    // fixture-pinned unobserved result.
+    // Act: run the full paste orchestration with the production
+    // unobserved-delivery seam keyed by the resolved target window.
     let target = PasteTarget { pid, window_id };
     let element = PasteElement(77);
     let range = PasteTextRange {
@@ -4552,7 +4558,6 @@ fn in14_paste_delivery() -> Result<(), Box<dyn std::error::Error>> {
         length: 2,
     };
     let window = PasteWindow { window_id, pid };
-    let delivered = unobserved_delivery(window_id);
     let cancel = Cancellation::new();
     let clock = in05_clock();
     let mut host = MockPasteHost::new();
@@ -4567,8 +4572,8 @@ fn in14_paste_delivery() -> Result<(), Box<dyn std::error::Error>> {
         .with(
             eq(target),
             eq(PendingPasteOperation {
-                format: "text".to_owned(),
-                text: "anton-conformance-paste".to_owned(),
+                format: format.clone(),
+                text: text.clone(),
             }),
         )
         .times(1)
@@ -4611,13 +4616,13 @@ fn in14_paste_delivery() -> Result<(), Box<dyn std::error::Error>> {
         .with(
             eq(target),
             eq(PreparedPaste {
-                format: "text".to_owned(),
-                text: "anton-conformance-paste".to_owned(),
+                format: format.clone(),
+                text: text.clone(),
                 element: Some(element),
             }),
         )
         .times(1)
-        .return_const(delivered.clone());
+        .returning(|target, _| unobserved_delivery(target.window_id));
     host.expect_end_activation()
         .with(
             eq(cu_core::input::paste::Activation { pid, window_id }),
@@ -4627,8 +4632,7 @@ fn in14_paste_delivery() -> Result<(), Box<dyn std::error::Error>> {
         .return_const(());
     let result = paste(&request, &host, &in13_control(&cancel, &clock));
 
-    // Assert: result matches the oracle reply.
-    assert_eq!(result, delivered);
+    // Assert: production result matches the fixture reply.
     let value = &observed["response"]["value"];
     assert_eq!(value["ok"].as_bool(), Some(result.ok));
     assert_eq!(value["verified"].as_bool(), result.verified);
@@ -4644,6 +4648,7 @@ fn in14_paste_delivery() -> Result<(), Box<dyn std::error::Error>> {
     );
     assert_eq!(value["window_id"].as_i64(), result.window_id);
     assert_eq!(result.message.as_deref(), Some(MESSAGE_UNOBSERVED));
+    assert_eq!(result.effect.as_deref(), Some(EFFECT_UNVERIFIABLE));
     assert_eq!(
         result.used_backend.as_deref(),
         Some(USED_BACKEND_BACKGROUND_CLIPBOARD_PASTE)
@@ -4653,16 +4658,25 @@ fn in14_paste_delivery() -> Result<(), Box<dyn std::error::Error>> {
         Some(VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT)
     );
 
-    // Assert: the fixture retained the temporary clipboard and observed Cmd+V.
+    // Assert: the fixture clipboard evidence is the digest of the fixture
+    // request text and was retained unchanged across the paste.
+    let digest = Sha256::digest(text.as_bytes());
+    let sha256_hex = digest.iter().fold(String::new(), |mut out, byte| {
+        let _ = write!(out, "{byte:02x}");
+        out
+    });
+    let length = u64::try_from(text.len())?;
     let pre = &observed["pre"]["clipboard"];
     let post = &observed["post"];
-    assert_eq!(pre["sha256"], post["sha256"]);
-    assert_eq!(pre["length"], post["length"]);
+    assert_eq!(pre["sha256"].as_str(), Some(sha256_hex.as_str()));
+    assert_eq!(post["sha256"].as_str(), Some(sha256_hex.as_str()));
+    assert_eq!(pre["length"].as_u64(), Some(length));
+    assert_eq!(post["length"].as_u64(), Some(length));
     assert!(
         result
             .message
             .as_deref()
-            .is_some_and(|text| text.contains("retained"))
+            .is_some_and(|message| message.contains("retained"))
     );
     let events = observed["events"].as_array().ok_or("paste events")?;
     assert_eq!(events.len(), 2);
@@ -4686,19 +4700,31 @@ fn in16_drag_synthetic_fallback() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange: fixture request decoding.
     let fixture = in_fixture("drag-synthetic")?;
     let observed = &fixture["observed"];
-    let args: DragArgs = serde_json::from_value(observed["request"]["arguments"].clone())?;
+    let raw_args = &observed["request"]["arguments"];
+    let args: DragArgs = serde_json::from_value(raw_args.clone())?;
     let pid = args.pid.ok_or("pid")?;
     let window_id = args.window_id.ok_or("window_id")?;
     let request = FixtureDragRequest::from_args(pid, &args);
-    assert_eq!(request.steps, 4);
+    let expected_steps = raw_args["steps"].as_i64().ok_or("steps")?;
+    assert_eq!(request.steps, expected_steps);
     assert_eq!(request.window_id, Some(window_id));
+    assert_eq!(request.from.x, args.from_x);
+    assert_eq!(request.from.y, args.from_y);
+    assert_eq!(request.to.x, args.to_x);
+    assert_eq!(request.to.y, args.to_y);
 
-    // Act: no window frame falls back to the synthetic drag path.
+    // Act: missing window frame falls back to the production synthetic drag
+    // seam with no title-bar lookup or move.
     let mut host = drag_spy::MockHost::new();
     host.expect_window_frame()
         .with(eq(pid), eq(Some(window_id)))
         .times(1)
         .return_const(None);
+    host.expect_role_at_point().times(0);
+    host.expect_ax_window().times(0);
+    host.expect_ax_position().times(0);
+    host.expect_set_ax_position().times(0);
+    host.expect_sleep().times(0);
     host.expect_synthetic_drag()
         .with(eq(request.clone()))
         .times(1)
@@ -4732,93 +4758,93 @@ fn in16_drag_synthetic_fallback() -> Result<(), Box<dyn std::error::Error>> {
     );
     assert_eq!(result.message.as_deref(), Some(MESSAGE_SYNTHETIC));
 
-    // Assert: the oracle trace is down, dragged moves, then up.
+    // Assert: the oracle trace has one down, steps - 1 monotone moves and one
+    // up step; the last move coincides with the up event.
     let events = observed["events"].as_array().ok_or("drag events")?;
-    assert!(events.len() >= 3);
-    assert_eq!(events[0]["type"].as_i64(), Some(1));
-    assert_eq!(events[events.len() - 1]["type"].as_i64(), Some(2));
-    let moves = &events[1..events.len() - 1];
-    assert!(!moves.is_empty());
-    assert!(moves.len() <= request.steps as usize);
-    for event in moves {
-        assert_eq!(event["type"].as_i64(), Some(6));
-    }
-    let last_move = &moves[moves.len() - 1];
-    let up = &events[events.len() - 1];
+    let steps = usize::try_from(expected_steps)?;
+    assert_eq!(events.len(), steps + 1);
+    let down = events.first().ok_or("down event")?;
+    let up = events.last().ok_or("up event")?;
+    let moves = events.get(1..events.len() - 1).ok_or("move events")?;
+    assert_eq!(moves.len(), steps - 1);
+    let first_move = moves.first().ok_or("first move")?;
+    let middle_move = moves.get(1).ok_or("middle move")?;
+    let last_move = moves.last().ok_or("last move")?;
+    assert_eq!(down["type"].as_i64(), Some(1));
+    assert_eq!(first_move["type"].as_i64(), Some(6));
+    assert_eq!(middle_move["type"].as_i64(), Some(6));
+    assert_eq!(last_move["type"].as_i64(), Some(6));
+    assert_eq!(up["type"].as_i64(), Some(2));
     assert_eq!(last_move["screen_x"], up["screen_x"]);
     assert_eq!(last_move["screen_y"], up["screen_y"]);
-    let first_x = events[0]["screen_x"].as_f64().ok_or("start screen_x")?;
-    let last_x = up["screen_x"].as_f64().ok_or("end screen_x")?;
-    for event in &events[1..] {
-        let x = event["screen_x"].as_f64().ok_or("screen_x")?;
-        let previous = event["ts"].as_f64().ok_or("ts")?;
-        assert!(x >= first_x && x <= last_x);
-        assert!(previous >= events[0]["ts"].as_f64().ok_or("start ts")?);
-    }
+    let x_values = [
+        down["screen_x"].as_f64().ok_or("down screen_x")?,
+        first_move["screen_x"].as_f64().ok_or("first screen_x")?,
+        middle_move["screen_x"].as_f64().ok_or("middle screen_x")?,
+        last_move["screen_x"].as_f64().ok_or("last screen_x")?,
+        up["screen_x"].as_f64().ok_or("up screen_x")?,
+    ];
+    let timestamps = [
+        down["ts"].as_f64().ok_or("down ts")?,
+        first_move["ts"].as_f64().ok_or("first ts")?,
+        middle_move["ts"].as_f64().ok_or("middle ts")?,
+        last_move["ts"].as_f64().ok_or("last ts")?,
+        up["ts"].as_f64().ok_or("up ts")?,
+    ];
+    assert!(x_values.windows(2).all(|pair| pair[0] <= pair[1]));
+    assert!(timestamps.windows(2).all(|pair| pair[0] <= pair[1]));
     Ok(())
+}
+
+mod activate_spy {
+    use std::time::Duration;
+
+    use cu_core::platform::{
+        AppEntry, AppId, AppLabel, PermissionStatus, Permissions, PlatformError, PlatformWindow,
+        ProcessAndWindows, SupplementalWindow,
+    };
+
+    mockall::mock! {
+        pub Apps {}
+        impl ProcessAndWindows for Apps {
+            fn running_apps(&self) -> Result<Vec<AppId>, PlatformError>;
+            fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+            fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError>;
+            fn supplemental_windows(
+                &self,
+                pid: i32,
+                timeout_seconds: f32,
+            ) -> Result<Vec<SupplementalWindow>, PlatformError>;
+            fn app_label(&self, pid: i32) -> Option<AppLabel>;
+            fn launch_app(
+                &self,
+                app: &str,
+                timeout: Duration,
+            ) -> Result<Option<i32>, PlatformError>;
+            fn frontmost_pid(&self) -> Option<i32>;
+            fn activate_application(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
+        }
+    }
+
+    mockall::mock! {
+        pub PermissionProbe {}
+        impl Permissions for PermissionProbe {
+            fn status(&self) -> PermissionStatus;
+        }
+    }
 }
 
 #[test]
 fn in19_activate_effect_literal() -> Result<(), Box<dyn std::error::Error>> {
-    use std::cell::Cell;
-
-    use cu_core::platform::{
-        AppEntry, AppId, AppLabel, PermissionStatus, PlatformError, PlatformWindow,
-        ProcessAndWindows, SupplementalWindow,
-    };
+    use activate_spy::{MockApps, MockPermissionProbe};
+    use cu_core::platform::PermissionStatus;
     use cu_core::tools::activate_window::{
         self, RunContext, USED_BACKEND_FOREGROUND_TARGETED, WindowBindings,
     };
-
-    struct In19Apps {
-        front: Cell<i32>,
-        activated: Cell<bool>,
-    }
-    impl ProcessAndWindows for In19Apps {
-        fn running_apps(&self) -> Result<Vec<AppId>, PlatformError> {
-            Ok(Vec::new())
-        }
-        fn list_apps(&self, _running_only: bool) -> Result<Vec<AppEntry>, PlatformError> {
-            Ok(Vec::new())
-        }
-        fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError> {
-            Ok(Vec::new())
-        }
-        fn supplemental_windows(
-            &self,
-            _pid: i32,
-            _timeout_seconds: f32,
-        ) -> Result<Vec<SupplementalWindow>, PlatformError> {
-            Ok(Vec::new())
-        }
-        fn app_label(&self, _pid: i32) -> Option<AppLabel> {
-            None
-        }
-        fn launch_app(&self, _app: &str, _timeout: Duration) -> Result<Option<i32>, PlatformError> {
-            Ok(None)
-        }
-        fn frontmost_pid(&self) -> Option<i32> {
-            Some(self.front.get())
-        }
-        fn activate_application(
-            &self,
-            pid: i32,
-            _window_id: Option<u32>,
-        ) -> Result<(), PlatformError> {
-            self.activated.set(true);
-            self.front.set(pid);
-            Ok(())
-        }
-    }
-    struct In19Permissions;
-    impl cu_core::platform::Permissions for In19Permissions {
-        fn status(&self) -> PermissionStatus {
-            PermissionStatus {
-                accessibility: true,
-                screen_recording: true,
-            }
-        }
-    }
 
     // Arrange: fixture request decoding.
     let fixture = in_fixture("activate-window-effect")?;
@@ -4829,12 +4855,22 @@ fn in19_activate_effect_literal() -> Result<(), Box<dyn std::error::Error>> {
     let args = activate_window::from_arguments(arguments).map_err(|_| "bad args")?;
     let pid = args.pid.ok_or("pid")?;
 
-    // Act: pid-mode activation where the frontmost pid stays the same.
-    let apps = In19Apps {
-        front: Cell::new(pid),
-        activated: Cell::new(false),
-    };
-    let permissions = In19Permissions;
+    // Act: pid-mode activation through the mockall platform seam where the
+    // fixture pid stays frontmost before and after activation.
+    let mut apps = MockApps::new();
+    apps.expect_frontmost_pid().times(2).return_const(Some(pid));
+    apps.expect_activate_application()
+        .with(eq(pid), eq(args.window_id))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissionProbe::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .return_const(PermissionStatus {
+            accessibility: true,
+            screen_recording: true,
+        });
     let mut bindings = WindowBindings::default();
     let result = activate_window::run(
         RunContext {
@@ -4858,21 +4894,18 @@ fn in19_activate_effect_literal() -> Result<(), Box<dyn std::error::Error>> {
         result.foreground_changed
     );
     assert_eq!(value.get("effect"), None);
-    assert!(apps.activated.get());
     assert_eq!(
         result.used_backend.as_deref(),
         Some(USED_BACKEND_FOREGROUND_TARGETED)
     );
     assert_eq!(result.verified, Some(true));
     assert_eq!(result.foreground_changed, Some(false));
+    assert_eq!(result.effect, None);
     let wire = result.into_value();
     assert_eq!(wire.get("effect"), None);
-    assert_eq!(wire["ok"], serde_json::json!(true));
-    assert_eq!(
-        wire["used_backend"],
-        serde_json::json!(USED_BACKEND_FOREGROUND_TARGETED)
-    );
-    assert_eq!(wire["verified"], serde_json::json!(true));
-    assert_eq!(wire["foreground_changed"], serde_json::json!(false));
+    assert_eq!(wire["ok"], value["ok"]);
+    assert_eq!(wire["used_backend"], value["used_backend"]);
+    assert_eq!(wire["verified"], value["verified"]);
+    assert_eq!(wire["foreground_changed"], value["foreground_changed"]);
     Ok(())
 }

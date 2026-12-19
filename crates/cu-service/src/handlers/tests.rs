@@ -1983,3 +1983,148 @@ fn test_handlers_engine_state_shares_preview_across_connections() {
     assert_eq!(reply.state, PreviewState::Live);
     assert_eq!(reply.frame_jpeg, Some(vec![0xFF, 0xD8, 5]));
 }
+
+mod capture_platform {
+    use super::*;
+    use cu_core::platform::Capture;
+
+    mockall::mock! {
+        pub Platform {}
+        impl ProcessAndWindows for Platform {
+            fn running_apps(&self) -> Result<Vec<AppId>, PlatformError>;
+            fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+            fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError>;
+            fn supplemental_windows(
+                &self,
+                pid: i32,
+                timeout_seconds: f32,
+            ) -> Result<Vec<SupplementalWindow>, PlatformError>;
+            fn app_label(&self, pid: i32) -> Option<AppLabel>;
+            fn launch_app(
+                &self,
+                app: &str,
+                timeout: Duration,
+            ) -> Result<Option<i32>, PlatformError>;
+            fn frontmost_pid(&self) -> Option<i32>;
+            fn activate_application(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
+        }
+        impl HandlerPlatform for Platform {
+            fn observation<'a>(&'a self) -> Option<&'a dyn ObservationProvider>;
+            fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
+            fn capture<'a>(&'a self) -> Option<&'a dyn Capture>;
+        }
+    }
+}
+
+#[test]
+fn test_handlers_get_window_state_attaches_screenshot_through_capture_seam()
+-> Result<(), Box<dyn std::error::Error>> {
+    use cu_core::platform::{Capture, MockCapture};
+    use cu_core::screenshot::{CaptureMode, CaptureResult, ScreenshotDetail, ScreenshotRequest};
+
+    // Arrange: a fake capture seam returning fixed image bytes for the
+    // requested window capture.
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(ScreenshotRequest {
+            pid: 42,
+            mode: CaptureMode::WindowById,
+            crop_to_rect: None,
+            window_id: Some(7),
+            subregion: None,
+            detail: ScreenshotDetail::Standard,
+            maintain_window_capture: false,
+            session_owner: None,
+        }))
+        .times(1)
+        .returning(|_| {
+            Ok(CaptureResult {
+                image_data: vec![0x01, 0x02, 0x03],
+                pixel_width: 16,
+                pixel_height: 16,
+                sampled_rect_in_window: None,
+                is_blank: false,
+                frame_readiness_failure: None,
+            })
+        });
+    let capture: &'static MockCapture = Box::leak(Box::new(capture));
+    let mut platform = capture_platform::MockPlatform::new();
+    platform
+        .expect_observation()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn ObservationProvider));
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_capture()
+        .times(1)
+        .returning(move || Some(capture as &dyn Capture));
+    platform.expect_windows().times(1).returning(|| {
+        Ok(vec![PlatformWindow {
+            window_id: 7,
+            pid: 42,
+            layer: 0,
+            bounds: WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0,
+            },
+            title: "Example".to_owned(),
+        }])
+    });
+    platform
+        .expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .return_const(None);
+    let arguments = Map::from_iter([
+        ("pid".to_owned(), json!(42)),
+        ("window_id".to_owned(), json!(7)),
+        ("include_screenshot".to_owned(), json!(true)),
+        ("include_text".to_owned(), json!(true)),
+    ]);
+    let mut state = EngineState::default();
+
+    // Act
+    let result = dispatch("get_window_state", &arguments, &platform, &mut state);
+
+    // Assert: the handler result carries the tree text and the screenshot
+    // attachment built from the capture seam bytes.
+    let value = result.ok_or("get_window_state result")?;
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["pid"], json!(42));
+    assert!(
+        value["tree_text"]
+            .as_str()
+            .is_some_and(|text| text.contains("Example window"))
+    );
+    assert_eq!(
+        value["attachments"],
+        json!([{
+            "id": "screenshot",
+            "screenshot_id": "screenshot",
+            "mime_type": "image/jpeg",
+            "byte_length": 3,
+            "data_base64": "AQID",
+            "sha256": "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",
+        }])
+    );
+    assert_eq!(
+        value["snapshot_id"].as_str().map(cu_core::uds::is_uuid),
+        Some(true)
+    );
+    Ok(())
+}
