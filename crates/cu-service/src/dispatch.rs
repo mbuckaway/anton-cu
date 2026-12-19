@@ -399,6 +399,7 @@ fn admin_message<P: HandlerPlatform>(
         return refusal(id, &ProtocolError::unauthorized(ERROR_ADMIN_TIER), false);
     }
     let op_name = object.get("op").and_then(Value::as_str).unwrap_or_default();
+    let safari_admin = apps.safari_admin();
     let context = cu_service::admin::AdminContext {
         runtime_version: session.info.runtime_version,
         permissions: apps.permissions(),
@@ -407,6 +408,9 @@ fn admin_message<P: HandlerPlatform>(
             .watchdog
             .as_ref()
             .map(cu_service::watchdog::SharedWatchdogStatus::get),
+        safari: safari_admin
+            .as_ref()
+            .map(|admin| admin.as_ref() as &dyn cu_service::admin::SafariAdmin),
     };
     let value = match cu_service::admin::route_op(op_name, object, &context) {
         Ok(value) => value,

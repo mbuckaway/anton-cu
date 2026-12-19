@@ -4,14 +4,150 @@
 //! (RE3 RT34, RE5 RT53).
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use cu_core::agentconfig::{
+    AdapterError, AgentDetection, AgentId, ApplyResult, DetectionReport, Outcome, Ownership,
+};
 use cu_core::attachment::encode_base64;
 use cu_core::platform::Permissions;
 use cu_core::uds::dispatch::ProtocolError;
+use cu_macos::safari_automation::{ProbeState, ProbeTiming};
+use cu_macos::webdriver::{self, WebdriverContext, WriteOutcome, WriteState};
 use serde_json::{Map, Value, json};
 
 use crate::watchdog::WatchdogStatus;
+
+/// The Safari Developer-features pane label named in the status line.
+pub const SAFARI_PANE_WEB_DEVELOPER: &str =
+    "Settings ▸ Advanced ▸ Show features for web developers";
+
+/// The Safari remote-automation pane label named in the status line.
+pub const SAFARI_PANE_REMOTE_AUTOMATION: &str = "Settings ▸ Developer ▸ Allow remote automation";
+
+/// The error text for a non-boolean `args.enabled`.
+pub const ERROR_ARGS_ENABLED: &str = "args.enabled must be a boolean";
+
+/// The error text for a malformed `args.agents` filter.
+pub const ERROR_ARGS_AGENTS: &str = "args.agents must be an array of agent ids";
+
+/// The error code when a peer calls a Safari op without the seam wired.
+pub const REASON_SAFARI_UNAVAILABLE: &str = "safari_unavailable";
+
+/// The error code for a missing Full Disk Access grant.
+pub const ERROR_WEBDRIVER_PLIST_DENIED: &str = "webdriver_plist_denied";
+
+/// The error code when a successful write needs a Safari restart.
+pub const ERROR_SAFARI_RESTART_REQUIRED: &str = "safari_restart_required";
+
+/// The dialog title shown when Safari must restart.
+pub const RESTART_DIALOG_TITLE: &str = "Restart Safari to finish enabling Safari automation";
+
+/// The three dialog buttons in order.
+pub const RESTART_DIALOG_BUTTONS: [&str; 3] = ["Later", "Check Again", "Open Safari"];
+
+/// The Full Disk Access pane URL returned with the denial record.
+pub const FULL_DISK_ACCESS_PANE: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
+
+/// The Safari admin I/O boundary; unit tests replace it with a mock.
+#[cfg_attr(test, mockall::automock)]
+pub trait SafariAdmin {
+    /// Detect every present agent and classify each existing entry.
+    fn detect(&self) -> DetectionReport;
+
+    /// Apply the enable or disable operation to one detected agent.
+    ///
+    /// # Errors
+    ///
+    /// Return the typed adapter refusal.
+    fn apply_agent(&self, agent: AgentId, enabled: bool) -> Result<ApplyResult, AdapterError>;
+
+    /// Run the user-initiated WebDriver probe.
+    fn probe(&self) -> ProbeState;
+
+    /// Write or remove the Safari automation plist value.
+    fn write_webdriver(&self, enabled: bool) -> WriteOutcome;
+}
+
+/// The real macOS Safari admin implementation.
+pub struct SystemSafariAdmin {
+    host: cu_macos::agentconfig::AgentHost,
+    home: PathBuf,
+    state_root: PathBuf,
+    timestamp: u64,
+}
+
+impl SystemSafariAdmin {
+    /// Build the admin for an explicit home directory.
+    #[must_use]
+    pub fn for_home(home: &std::path::Path) -> Self {
+        let home = home.to_path_buf();
+        let host = cu_macos::agentconfig::AgentHost::system(&home);
+        let state_root = host.state_root().to_path_buf();
+        Self {
+            host,
+            home,
+            state_root,
+            timestamp: current_timestamp(),
+        }
+    }
+
+    /// Build the admin from `HOME` and the process environment.
+    #[must_use]
+    pub fn from_env() -> Option<Self> {
+        let home = cu_core::config::env_value("HOME").filter(|value| !value.is_empty())?;
+        Some(Self::for_home(std::path::Path::new(&home)))
+    }
+
+    /// Build the admin from explicit values for hermetic unit tests.
+    #[cfg(test)]
+    #[must_use]
+    pub fn synthetic(
+        host: cu_macos::agentconfig::AgentHost,
+        home: std::path::PathBuf,
+        state_root: std::path::PathBuf,
+        timestamp: u64,
+    ) -> Self {
+        Self {
+            host,
+            home,
+            state_root,
+            timestamp,
+        }
+    }
+}
+
+fn current_timestamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
+}
+
+impl SafariAdmin for SystemSafariAdmin {
+    fn detect(&self) -> DetectionReport {
+        cu_macos::agentconfig::detect_and_resolve(&self.host)
+    }
+
+    fn apply_agent(&self, agent: AgentId, enabled: bool) -> Result<ApplyResult, AdapterError> {
+        cu_macos::agentconfig::apply_agent(agent, &self.host, enabled, self.timestamp)
+    }
+
+    fn probe(&self) -> ProbeState {
+        cu_macos::safari_automation::probe_system(&self.home, &ProbeTiming::default())
+    }
+
+    fn write_webdriver(&self, enabled: bool) -> WriteOutcome {
+        let context = WebdriverContext::system(
+            &self.home,
+            &self.state_root,
+            self.timestamp,
+            webdriver::safari_running(),
+        );
+        webdriver::write_and_restart_state(&context, enabled)
+    }
+}
 
 /// The only admin tier type supported in RE3 (`type:"admin"`).
 pub const ADMIN_TYPE: &str = "admin";
@@ -240,6 +376,8 @@ pub struct AdminContext<'a> {
     pub preview: &'a PreviewStore,
     /// The live watchdog status, or `None` when no watchdog is wired.
     pub watchdog_status: Option<WatchdogStatus>,
+    /// The Safari admin I/O seam, when wired.
+    pub safari: Option<&'a dyn SafariAdmin>,
 }
 
 /// Route one admin op name after the dispatcher's envelope and tier gates.
@@ -250,8 +388,8 @@ pub struct AdminContext<'a> {
 ///
 /// # Errors
 ///
-/// Return `invalid_request` for an op outside the frozen 17 or a non-string
-/// `args.session_id` on `preview.get`.
+/// Return `invalid_request` for an op outside the frozen 17, a non-string
+/// `args.session_id` on `preview.get`, or a non-boolean `args.enabled`.
 pub fn route_op(
     op_name: &str,
     object: &Map<String, Value>,
@@ -271,7 +409,7 @@ pub fn route_op(
 /// # Errors
 ///
 /// Return `invalid_request` when `preview.get` receives a non-string
-/// `args.session_id`.
+/// `args.session_id` or `mcp.safari.*` receives malformed arguments.
 pub fn dispatch_op(
     op: AdminOp,
     object: &Map<String, Value>,
@@ -280,6 +418,10 @@ pub fn dispatch_op(
     match op {
         AdminOp::StatusGet => Ok(status_get(context)),
         AdminOp::PreviewGet => preview_get(object, context.preview),
+        AdminOp::McpSafariGet => Ok(mcp_safari_get(context)),
+        AdminOp::McpSafariSet => mcp_safari_set(object, context),
+        AdminOp::McpSafariCheck => Ok(mcp_safari_check(context)),
+        AdminOp::McpSafariEnable => mcp_safari_enable(object, context),
         AdminOp::PermissionsEnsure
         | AdminOp::PermissionsGuide
         | AdminOp::DesktopAccessSet
@@ -290,20 +432,16 @@ pub fn dispatch_op(
         | AdminOp::UpdateCheck
         | AdminOp::UpdatePrepare
         | AdminOp::SettingsGet
-        | AdminOp::SettingsSet
-        | AdminOp::McpSafariGet
-        | AdminOp::McpSafariSet
-        | AdminOp::McpSafariCheck
-        | AdminOp::McpSafariEnable => Ok(not_implemented_value(op)),
+        | AdminOp::SettingsSet => Ok(not_implemented_value(op)),
     }
 }
 
 /// Return the `status.get` value with real seams and honest typed states.
 ///
-/// Runtime version, permissions and the watchdog status come from the
-/// existing seams. Desktop access, detected agents, recording, and update
-/// belong to RE6, RE7, RE8, and RE9 and report an honest typed state until
-/// those subsystems land.
+/// Runtime version, permissions, the watchdog status and the detected agents
+/// come from the existing seams. Desktop access, recording, and update belong
+/// to RE7, RE8, and RE9 and report an honest typed state until those
+/// subsystems land.
 #[must_use]
 pub fn status_get(context: &AdminContext<'_>) -> Value {
     json!({
@@ -312,10 +450,270 @@ pub fn status_get(context: &AdminContext<'_>) -> Value {
         "status": RuntimeStatus::from_watchdog(context.watchdog_status).as_str(),
         "permissions": permissions_value(context.permissions),
         "desktop_access": {"state": SubsystemState::Unknown.as_str()},
-        "agents": {"state": SubsystemState::Unknown.as_str()},
+        "agents": agents_value(context),
         "recording": {"state": SubsystemState::Idle.as_str()},
         "update": {"state": SubsystemState::Unknown.as_str()},
     })
+}
+
+fn agents_value(context: &AdminContext<'_>) -> Value {
+    match context.safari {
+        Some(safari) => {
+            let report = safari.detect();
+            let detected: Vec<Value> = report.agents.iter().map(agent_summary_json).collect();
+            json!({
+                "state": SubsystemState::Available.as_str(),
+                "detected": detected,
+            })
+        }
+        None => json!({"state": SubsystemState::Unknown.as_str()}),
+    }
+}
+
+fn agent_summary_json(detection: &AgentDetection) -> Value {
+    json!({
+        "agent": detection.agent.as_str(),
+        "display_name": detection.agent.display_name(),
+        "ownership": detection.ownership.as_str(),
+        "owned": detection.owned,
+        "copy_only": detection.copy_only,
+    })
+}
+
+fn agent_detail_json(detection: &AgentDetection) -> Value {
+    json!({
+        "agent": detection.agent.as_str(),
+        "display_name": detection.agent.display_name(),
+        "adapter": detection.adapter.as_str(),
+        "host_path": detection.host_path.display().to_string(),
+        "ownership": detection.ownership.as_str(),
+        "owned": detection.owned,
+        "copy_only": detection.copy_only,
+        "diff": detection.diff,
+        "error": detection.error,
+    })
+}
+
+/// Build the status line naming both Safari pane labels and the agents.
+#[must_use]
+pub fn safari_status_line(configured: &[&str]) -> String {
+    let agents = if configured.is_empty() {
+        "none".to_owned()
+    } else {
+        configured.join(", ")
+    };
+    format!(
+        "Configured agents: {agents}. Enable Safari automation in {SAFARI_PANE_WEB_DEVELOPER} and {SAFARI_PANE_REMOTE_AUTOMATION}."
+    )
+}
+
+fn safari_unavailable_value(op: &str) -> Value {
+    json!({
+        "ok": false,
+        "op": op,
+        "state": SubsystemState::Unavailable.as_str(),
+        "reason": REASON_SAFARI_UNAVAILABLE,
+        "error": format!("{op} requires the Safari admin seam"),
+    })
+}
+
+fn mcp_safari_get(context: &AdminContext<'_>) -> Value {
+    let Some(safari) = context.safari else {
+        return safari_unavailable_value("mcp.safari.get");
+    };
+    let report = safari.detect();
+    let agents: Vec<Value> = report.agents.iter().map(agent_detail_json).collect();
+    let configured: Vec<&str> = report
+        .agents
+        .iter()
+        .filter(|entry| entry.ownership == Ownership::Equivalent)
+        .map(|entry| entry.agent.display_name())
+        .collect();
+    let status = safari_status_line(&configured);
+    json!({
+        "ok": true,
+        "enabled": !configured.is_empty(),
+        "agents": agents,
+        "status": status,
+        "panes": {
+            "web_developer_features": SAFARI_PANE_WEB_DEVELOPER,
+            "remote_automation": SAFARI_PANE_REMOTE_AUTOMATION,
+        },
+    })
+}
+
+fn admin_args_object(object: &Map<String, Value>) -> Option<&Map<String, Value>> {
+    object.get("args").and_then(Value::as_object)
+}
+
+fn admin_args_enabled(object: &Map<String, Value>) -> Result<bool, ProtocolError> {
+    match admin_args_object(object).and_then(|args| args.get("enabled")) {
+        Some(Value::Bool(enabled)) => Ok(*enabled),
+        _ => Err(ProtocolError::invalid_request(ERROR_ARGS_ENABLED)),
+    }
+}
+
+fn admin_args_agents(object: &Map<String, Value>) -> Result<Option<Vec<AgentId>>, ProtocolError> {
+    let Some(args) = admin_args_object(object) else {
+        return Ok(None);
+    };
+    match args.get("agents") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .and_then(AgentId::parse)
+                    .ok_or_else(|| ProtocolError::invalid_request(ERROR_ARGS_AGENTS))
+            })
+            .collect::<Result<Vec<AgentId>, ProtocolError>>()
+            .map(Some),
+        Some(_) => Err(ProtocolError::invalid_request(ERROR_ARGS_AGENTS)),
+    }
+}
+
+fn apply_result_json(agent: AgentId, result: Result<ApplyResult, AdapterError>) -> Value {
+    match result {
+        Ok(apply) => json!({
+            "agent": agent.as_str(),
+            "outcome": apply.outcome.as_str(),
+            "path": apply.path.display().to_string(),
+            "journal_id": apply.journal_id,
+        }),
+        Err(AdapterError::Conflict(conflict)) => json!({
+            "agent": agent.as_str(),
+            "outcome": Outcome::Conflict.as_str(),
+            "ownership": Ownership::Conflict.as_str(),
+            "diff": conflict.diff,
+            "refused": true,
+        }),
+        Err(error) => json!({
+            "agent": agent.as_str(),
+            "outcome": Outcome::Refused.as_str(),
+            "error": error.to_string(),
+        }),
+    }
+}
+
+fn skipped_absent_json(agent: AgentId) -> Value {
+    json!({
+        "agent": agent.as_str(),
+        "outcome": Outcome::SkippedAbsent.as_str(),
+    })
+}
+
+fn mcp_safari_set(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(safari) = context.safari else {
+        return Ok(safari_unavailable_value("mcp.safari.set"));
+    };
+    let enabled = admin_args_enabled(object)?;
+    let filter = admin_args_agents(object)?;
+    let report = safari.detect();
+    let mut results = Vec::new();
+    let mut journal_id: Option<String> = None;
+    match filter {
+        Some(requested) => {
+            for agent in requested {
+                if report.get(agent).is_none() {
+                    results.push(skipped_absent_json(agent));
+                    continue;
+                }
+                let result = safari.apply_agent(agent, enabled);
+                if let Ok(apply) = &result {
+                    if journal_id.is_none() {
+                        journal_id = apply.journal_id.clone();
+                    }
+                }
+                results.push(apply_result_json(agent, result));
+            }
+        }
+        None => {
+            for detection in &report.agents {
+                let agent = detection.agent;
+                let result = safari.apply_agent(agent, enabled);
+                if let Ok(apply) = &result {
+                    if journal_id.is_none() {
+                        journal_id = apply.journal_id.clone();
+                    }
+                }
+                results.push(apply_result_json(agent, result));
+            }
+        }
+    }
+    Ok(json!({
+        "ok": true,
+        "enabled": enabled,
+        "journal_id": journal_id,
+        "agents": results,
+    }))
+}
+
+fn mcp_safari_check(context: &AdminContext<'_>) -> Value {
+    let Some(safari) = context.safari else {
+        return safari_unavailable_value("mcp.safari.check");
+    };
+    let state = safari.probe();
+    json!({
+        "ok": true,
+        "state": state.as_str(),
+        "label": state.label(),
+        "user_initiated": true,
+    })
+}
+
+fn mcp_safari_enable(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(safari) = context.safari else {
+        return Ok(safari_unavailable_value("mcp.safari.enable"));
+    };
+    let enabled = admin_args_enabled(object)?;
+    let outcome = safari.write_webdriver(enabled);
+    Ok(enable_outcome_value(&outcome))
+}
+
+fn enable_outcome_value(outcome: &WriteOutcome) -> Value {
+    match outcome.state {
+        WriteState::Denied => json!({
+            "ok": false,
+            "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
+            "error": "Full Disk Access is required to write the Safari automation plist",
+            "state": outcome.state.as_str(),
+            "journal_id": outcome.journal_id,
+            "recovery": {
+                "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
+                "pane": FULL_DISK_ACCESS_PANE,
+            },
+        }),
+        WriteState::Refused | WriteState::RolledBack => json!({
+            "ok": false,
+            "error": "the Safari automation plist was not written",
+            "state": outcome.state.as_str(),
+            "journal_id": outcome.journal_id,
+        }),
+        _ if outcome.restart_required => json!({
+            "ok": false,
+            "error_code": ERROR_SAFARI_RESTART_REQUIRED,
+            "error": RESTART_DIALOG_TITLE,
+            "state": outcome.state.as_str(),
+            "journal_id": outcome.journal_id,
+            "safari_restart_required": true,
+            "dialog": {
+                "title": RESTART_DIALOG_TITLE,
+                "buttons": RESTART_DIALOG_BUTTONS,
+            },
+        }),
+        _ => json!({
+            "ok": true,
+            "state": outcome.state.as_str(),
+            "journal_id": outcome.journal_id,
+            "safari_restart_required": false,
+        }),
+    }
 }
 
 /// Return the permission fields from the platform seam, or the honest state.

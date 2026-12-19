@@ -74,6 +74,13 @@ pub trait HandlerPlatform: ProcessAndWindows {
         cu_core::config::env_value(key)
     }
 
+    /// Return the Safari admin seam for the real macOS platform.
+    fn safari_admin(
+        &self,
+    ) -> Option<std::sync::Arc<dyn cu_service::admin::SafariAdmin + Send + Sync>> {
+        None
+    }
+
     /// Wait for `duration` between platform polls.
     fn sleep(&self, _duration: Duration) {}
 
@@ -154,6 +161,14 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
 
     fn clock(&self) -> Option<&dyn Clock> {
         Some(self)
+    }
+
+    fn safari_admin(
+        &self,
+    ) -> Option<std::sync::Arc<dyn cu_service::admin::SafariAdmin + Send + Sync>> {
+        Some(std::sync::Arc::new(
+            cu_service::admin::SystemSafariAdmin::for_home(self.home()),
+        ))
     }
 
     fn sleep(&self, duration: Duration) {

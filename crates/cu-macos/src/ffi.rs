@@ -33,8 +33,9 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFData, CFDictionary, CFMutableData, CFNumber, CFRetained, CFString,
-    CFType, CFURL, CGPoint, CGRect, CGSize,
+    CFArray, CFBoolean, CFData, CFDictionary, CFMutableData, CFMutableDictionary, CFNumber,
+    CFRetained, CFString, CFType, CFURL, CGPoint, CGRect, CGSize, kCFTypeDictionaryKeyCallBacks,
+    kCFTypeDictionaryValueCallBacks,
 };
 use objc2_core_graphics::{
     CGPreflightScreenCaptureAccess, CGWindowListCopyWindowInfo, CGWindowListOption, kCGNullWindowID,
@@ -4110,6 +4111,175 @@ pub(crate) fn create_session_tap(
             thread: Some(thread),
         },
     })
+}
+
+/// The result of opening a directory as the Full Disk Access probe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DirectoryProbe {
+    /// The directory opened, so the process holds Full Disk Access.
+    Opened,
+    /// The directory does not exist yet.
+    Absent,
+    /// The open call returned a permission error.
+    Denied,
+    /// Any other open error.
+    Failed,
+}
+
+/// Probe `path` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` and close it.
+pub(crate) fn probe_directory(path: &std::path::Path) -> DirectoryProbe {
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(c_path) = CString::new(path.as_os_str().as_bytes()) else {
+        return DirectoryProbe::Failed;
+    };
+    // SAFETY: c_path is a valid NUL-terminated path and the flags are plain integers; open reads the path only for the call.
+    let fd = unsafe {
+        libc::open(
+            c_path.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    };
+    if fd >= 0 {
+        // SAFETY: fd is the descriptor just returned by open and close releases it exactly once.
+        unsafe { libc::close(fd) };
+        return DirectoryProbe::Opened;
+    }
+    match std::io::Error::last_os_error().raw_os_error() {
+        Some(libc::ENOENT) => DirectoryProbe::Absent,
+        Some(libc::EPERM | libc::EACCES) => DirectoryProbe::Denied,
+        _ => DirectoryProbe::Failed,
+    }
+}
+
+/// Return whether a Safari process is currently running.
+pub(crate) fn safari_running() -> bool {
+    let bundle = NSString::from_str("com.apple.Safari");
+    !NSRunningApplication::runningApplicationsWithBundleIdentifier(&bundle).is_empty()
+}
+
+const XML_PLIST_FORMAT: isize = 100;
+
+unsafe extern "C-unwind" {
+    fn CFPropertyListCreateWithData(
+        allocator: *const c_void,
+        data: &CFData,
+        options: usize,
+        format: *mut isize,
+        error: *mut *const c_void,
+    ) -> *const c_void;
+
+    fn CFPropertyListCreateData(
+        allocator: *const c_void,
+        property_list: *const c_void,
+        format: isize,
+        options: usize,
+        error: *mut *const c_void,
+    ) -> *const CFData;
+}
+
+fn create_cf_data(bytes: &[u8]) -> Option<CFRetained<CFData>> {
+    let length = isize::try_from(bytes.len()).ok()?;
+    let pointer = if bytes.is_empty() {
+        ptr::null()
+    } else {
+        bytes.as_ptr()
+    };
+    // SAFETY: pointer is valid for length bytes (or null when length is zero) and CFDataCreate copies the buffer.
+    unsafe { CFData::new(None, pointer, length) }
+}
+
+fn parse_property_list(bytes: &[u8]) -> Option<CFRetained<CFType>> {
+    let data = create_cf_data(bytes)?;
+    // SAFETY: data is a live CFData and the Create call accepts null out-pointers and returns a +1 retained plist or NULL.
+    let raw = unsafe {
+        CFPropertyListCreateWithData(ptr::null(), &data, 0, ptr::null_mut(), ptr::null_mut())
+    };
+    owned_cf_type_from_raw(raw)
+}
+
+/// Read one boolean key from a property-list byte buffer.
+pub(crate) fn plist_bool(bytes: &[u8], key: &str) -> Option<bool> {
+    let root = parse_property_list(bytes)?;
+    let dictionary = root.downcast::<CFDictionary>().ok()?;
+    let typed = {
+        // SAFETY: property-list dictionaries use CFString keys and CFType values.
+        unsafe { dictionary.cast_unchecked::<CFString, CFType>() }
+    };
+    let cf_key = CFString::from_str(key);
+    let value = typed.get(&cf_key)?;
+    value.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)
+}
+
+fn mutable_dictionary(existing: Option<&[u8]>) -> Option<CFRetained<CFMutableDictionary>> {
+    match existing {
+        Some(bytes) => {
+            let root = parse_property_list(bytes)?;
+            let dictionary = root.downcast::<CFDictionary>().ok()?;
+            // SAFETY: dictionary is a live CFDictionary and the copy call returns a +1 mutable copy or NULL.
+            unsafe { CFMutableDictionary::new_copy(None, 0, Some(&dictionary)) }
+        }
+        None => {
+            let key_callbacks = ptr::addr_of!(kCFTypeDictionaryKeyCallBacks);
+            let value_callbacks = ptr::addr_of!(kCFTypeDictionaryValueCallBacks);
+            // SAFETY: both callback structures are process-lifetime CoreFoundation statics.
+            unsafe { CFMutableDictionary::new(None, 0, key_callbacks, value_callbacks) }
+        }
+    }
+}
+
+fn serialize_property_list(mutable: &CFRetained<CFMutableDictionary>) -> Option<Vec<u8>> {
+    // SAFETY: mutable is a live property-list dictionary and the CreateData call returns a +1 retained CFData or NULL.
+    let raw = unsafe {
+        CFPropertyListCreateData(
+            ptr::null(),
+            CFRetained::as_ptr(mutable).as_ptr().cast::<c_void>(),
+            XML_PLIST_FORMAT,
+            0,
+            ptr::null_mut(),
+        )
+    };
+    let pointer = NonNull::new(raw.cast_mut())?;
+    let pointer = pointer.cast::<CFData>();
+    // SAFETY: the Create rule returned one +1 retained CFData and CFRetained adopts it once.
+    let data = unsafe { CFRetained::from_raw(pointer) };
+    let length = usize::try_from(data.length()).ok()?;
+    if length == 0 {
+        return Some(Vec::new());
+    }
+    // SAFETY: data is a live CFData holding `length` bytes at byte_ptr.
+    let slice = unsafe { std::slice::from_raw_parts(data.byte_ptr(), length) };
+    Some(slice.to_vec())
+}
+
+/// Set one boolean key in an existing or new property list and return XML bytes.
+pub(crate) fn plist_set_bool(existing: Option<&[u8]>, key: &str, value: bool) -> Option<Vec<u8>> {
+    let mutable = mutable_dictionary(existing)?;
+    let cf_key = CFString::from_str(key);
+    let cf_value = CFBoolean::new(value);
+    // SAFETY: mutable is a live mutable CFDictionary, cf_key a live CFString and cf_value a process-lifetime CFBoolean.
+    unsafe {
+        CFMutableDictionary::set_value(
+            Some(&mutable),
+            CFRetained::as_ptr(&cf_key).as_ptr().cast::<c_void>(),
+            (cf_value as *const CFBoolean).cast::<c_void>(),
+        );
+    }
+    serialize_property_list(&mutable)
+}
+
+/// Remove one key from an existing property list and return XML bytes.
+pub(crate) fn plist_remove_key(existing: &[u8], key: &str) -> Option<Vec<u8>> {
+    let mutable = mutable_dictionary(Some(existing))?;
+    let cf_key = CFString::from_str(key);
+    // SAFETY: mutable is a live mutable CFDictionary and cf_key is a live CFString.
+    unsafe {
+        CFMutableDictionary::remove_value(
+            Some(&mutable),
+            CFRetained::as_ptr(&cf_key).as_ptr().cast::<c_void>(),
+        );
+    }
+    serialize_property_list(&mutable)
 }
 
 #[cfg(test)]

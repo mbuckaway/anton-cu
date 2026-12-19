@@ -90,21 +90,27 @@ where
 
 /// Run one command verb.
 ///
-/// The `serve` value starts the service. The `mcp` and `update` handlers land
-/// in a later epic.
+/// The `serve` value starts the service and the `mcp` value runs the MCP
+/// stdio front-end. `update` lands in a later epic.
 ///
 /// # Errors
 ///
 /// Return [`RunError::Verb`] for a missing or unknown verb and for an
-/// unimplemented one, and [`RunError::Server`] when the service fails.
-pub fn run<I>(args: I, serve: impl FnOnce() -> Result<(), ServerError>) -> Result<(), RunError>
+/// unimplemented one, [`RunError::Server`] when the service fails, and the
+/// MCP handler error when the front-end fails.
+pub fn run<I>(
+    args: I,
+    serve: impl FnOnce() -> Result<(), ServerError>,
+    mcp: impl FnOnce() -> Result<(), RunError>,
+) -> Result<(), RunError>
 where
     I: IntoIterator<Item = String>,
 {
     let verb = parse(args)?;
     match verb {
         Verb::Service => serve().map_err(RunError::Server),
-        Verb::Mcp | Verb::Update => Err(RunError::Verb(VerbError::Unimplemented(verb))),
+        Verb::Mcp => mcp(),
+        Verb::Update => Err(RunError::Verb(VerbError::Unimplemented(verb))),
     }
 }
 
@@ -115,6 +121,10 @@ pub enum RunError {
     Verb(VerbError),
     /// The service failed.
     Server(ServerError),
+    /// The MCP client could not connect or handshake.
+    McpClient(cu_service::mcp::client::ClientError),
+    /// The MCP front-end exited with a non-zero status.
+    McpExit(u8),
 }
 
 impl From<VerbError> for RunError {
@@ -128,6 +138,8 @@ impl fmt::Display for RunError {
         match self {
             Self::Verb(error) => write!(formatter, "{error}"),
             Self::Server(error) => write!(formatter, "{error}"),
+            Self::McpClient(error) => write!(formatter, "mcp client failed: {error}"),
+            Self::McpExit(code) => write!(formatter, "mcp front-end exited with status {code}"),
         }
     }
 }

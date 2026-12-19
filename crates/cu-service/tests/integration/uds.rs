@@ -863,6 +863,7 @@ fn assert_admin_op_table_routes(
         permissions: Some(platform),
         preview,
         watchdog_status: Some(WatchdogStatus::Listening),
+        safari: None,
     };
     let empty = Map::new();
 
@@ -904,7 +905,12 @@ fn assert_admin_op_table_routes(
         assert_eq!(route_op(op, &empty, &context)?, unlanded_admin_value(op));
     }
     for op in LATER_ADMIN_OPS {
-        assert_eq!(route_op(op, &empty, &context)?, unlanded_admin_value(op));
+        let value = route_op(op, &empty, &context)?;
+        if op.starts_with("settings.") {
+            assert_eq!(value, unlanded_admin_value(op));
+        } else {
+            assert_eq!(value["reason"], json!("safari_unavailable"));
+        }
     }
     assert_eq!(
         route_op("bogus.admin.op", &empty, &context),
@@ -1436,6 +1442,7 @@ fn assert_status_handler_vocabulary() {
             permissions: None,
             preview: &store,
             watchdog_status,
+            safari: None,
         };
         assert_eq!(status_get(&context)["status"], json!(expected));
     }
