@@ -4,7 +4,10 @@
 
 use std::time::Duration;
 
+use cu_core::clock::Clock;
 use cu_core::input::scroll::ScrollHost;
+use cu_core::observation::snapshot::store::SnapshotPublish;
+use cu_core::observation::snapshot::{AxNode, AxSnapshot};
 use cu_core::platform::{
     AppEntry, AppId, AppLabel, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
     SupplementalWindow,
@@ -47,6 +50,7 @@ mod mock_platform {
         impl HandlerPlatform for Platform {
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn scroll_host<'a>(&'a self) -> Option<&'a dyn ScrollHost>;
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
         }
     }
 }
@@ -58,6 +62,26 @@ fn scroll_arguments() -> Map<String, serde_json::Value> {
         ("pid".to_owned(), json!(42)),
         ("index".to_owned(), json!(5)),
     ])
+}
+
+fn bound_state(index: i64) -> EngineState {
+    let mut state = EngineState::default();
+    state.snapshots.publish(SnapshotPublish {
+        pid: 42,
+        snapshot: AxSnapshot {
+            pid: 42,
+            app: "com.example.app".to_owned(),
+            primary_window_id: Some(7),
+            nodes: vec![AxNode {
+                index,
+                depth: 0,
+                description: "node".to_owned(),
+            }],
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    state
 }
 
 #[test]
@@ -114,10 +138,15 @@ fn test_handlers_scroll_without_host_returns_unavailable() {
         .expect_permissions()
         .times(1)
         .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
     platform.expect_scroll_host().times(1).returning(|| None);
+    let mut state = bound_state(5);
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(
@@ -131,9 +160,10 @@ fn test_handlers_scroll_indexed_request_returns_the_unverifiable_envelope() {
     // Arrange
     let arguments = scroll_arguments();
     let platform = TestPlatform::new();
+    let mut state = bound_state(5);
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(
@@ -168,7 +198,7 @@ fn test_handlers_scroll_dispatch_returns_the_envelope() {
     // Arrange
     let arguments = scroll_arguments();
     let platform = TestPlatform::new();
-    let mut state = EngineState::default();
+    let mut state = bound_state(5);
 
     // Act
     let result = dispatch("scroll", &arguments, &platform, &mut state);

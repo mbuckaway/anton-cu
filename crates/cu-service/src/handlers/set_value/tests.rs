@@ -4,7 +4,10 @@
 
 use std::time::Duration;
 
+use cu_core::clock::Clock;
 use cu_core::input::set_value::{NATIVE_SHEET_BACKEND, SetValueHost, USED_BACKEND_AX_VALUE};
+use cu_core::observation::snapshot::store::SnapshotPublish;
+use cu_core::observation::snapshot::{AxNode, AxSnapshot};
 use cu_core::platform::{
     AppEntry, AppId, AppLabel, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
     SupplementalWindow,
@@ -47,6 +50,7 @@ mod mock_platform {
         impl HandlerPlatform for Platform {
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn set_value_host<'a>(&'a self) -> Option<&'a dyn SetValueHost>;
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
         }
     }
 }
@@ -59,6 +63,26 @@ fn set_value_arguments() -> Map<String, serde_json::Value> {
         ("index".to_owned(), json!(1)),
         ("value".to_owned(), json!("hello")),
     ])
+}
+
+fn bound_state(index: i64) -> EngineState {
+    let mut state = EngineState::default();
+    state.snapshots.publish(SnapshotPublish {
+        pid: 42,
+        snapshot: AxSnapshot {
+            pid: 42,
+            app: "com.example.app".to_owned(),
+            primary_window_id: Some(7),
+            nodes: vec![AxNode {
+                index,
+                depth: 0,
+                description: "node".to_owned(),
+            }],
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    state
 }
 
 #[test]
@@ -116,10 +140,15 @@ fn test_handlers_set_value_without_host_returns_unavailable() {
         .expect_permissions()
         .times(1)
         .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
     platform.expect_set_value_host().times(1).returning(|| None);
+    let mut state = bound_state(1);
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(
@@ -133,9 +162,10 @@ fn test_handlers_set_value_indexed_request_returns_verified_envelope() {
     // Arrange
     let arguments = set_value_arguments();
     let platform = TestPlatform::new();
+    let mut state = bound_state(1);
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(
@@ -154,7 +184,7 @@ fn test_handlers_set_value_dispatch_returns_the_envelope() {
     // Arrange
     let arguments = set_value_arguments();
     let platform = TestPlatform::new();
-    let mut state = EngineState::default();
+    let mut state = bound_state(1);
 
     // Act
     let result = dispatch("set_value", &arguments, &platform, &mut state);

@@ -1470,3 +1470,21 @@ fn test_apps_system_operations_tolerate_the_host() {
 
     assert_eq!(apps.home(), home.as_path());
 }
+
+#[test]
+fn test_apps_sleep_uses_the_injected_sleep_seam() {
+    let slept = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&slept);
+    let mut ops = default_ops();
+    ops.sleep = Arc::new(move |duration| {
+        let _ = recorded.lock().map(|mut values| values.push(duration));
+    });
+    let apps = test_mac_apps(ops);
+
+    apps.sleep(Duration::from_millis(7));
+
+    assert_eq!(
+        slept.lock().ok().map(|values| values.to_vec()),
+        Some(vec![Duration::from_millis(7)])
+    );
+}

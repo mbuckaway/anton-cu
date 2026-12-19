@@ -530,7 +530,7 @@ fn run_ax(context: AxRun<'_>) -> Result {
     store.set_page_lease(Some(PageLease {
         pid,
         id: snapshot_id.clone(),
-        filter: args.ax_filter.clone().unwrap_or_default(),
+        filter: args.ax_filter.as_deref().unwrap_or("").trim().to_owned(),
         bundle: app_bundle.clone().unwrap_or_default(),
         app_selector: args.app.clone(),
         started_at: started.as_secs_f64(),

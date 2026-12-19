@@ -3,8 +3,8 @@
 //! Unit tests for binding refusal before input delivery.
 
 use super::{
-    BindingContext, BindingError, IndexedAction, STALE_BINDING_ERROR, STALE_BINDING_ERROR_LEN,
-    deliver_indexed_action,
+    BindingContext, BindingError, BindingFields, IndexedAction, STALE_BINDING_ERROR,
+    STALE_BINDING_ERROR_LEN, deliver_indexed_action, validate_binding,
 };
 use crate::observation::page::PageLease;
 use crate::observation::snapshot::store::{ObservedSnapshotStore, SnapshotPublish};
@@ -455,4 +455,311 @@ fn test_binding_error_display_returns_exact_messages() {
     assert_eq!(empty, "screenshot_id must be a non-empty string");
     assert_eq!(range, "index 9 is out of range for 2 saved nodes");
     assert_eq!(delivery, "input delivery failed: permission denied");
+}
+
+#[test]
+fn test_binding_fields_is_bound_truth_table() {
+    let none = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: None,
+        index: None,
+        screenshot_id: None,
+        window_id: None,
+    };
+    let snapshot = BindingFields {
+        snapshot_id: Some("id"),
+        ..none
+    };
+    let index = BindingFields {
+        index: Some(10),
+        ..none
+    };
+    let screenshot = BindingFields {
+        screenshot_id: Some("shot"),
+        ..none
+    };
+    let window = BindingFields {
+        window_id: Some(7),
+        ..none
+    };
+
+    assert_eq!(
+        (
+            none.is_bound(),
+            snapshot.is_bound(),
+            index.is_bound(),
+            screenshot.is_bound(),
+            window.is_bound(),
+        ),
+        (false, true, true, true, true)
+    );
+}
+
+#[test]
+fn test_binding_validate_matching_fields_resolves_pinned_node() {
+    let (mut store, id) = published();
+    store.set_action_target(Some(ActionTarget {
+        pid: 42,
+        observed_id: Some(id.clone()),
+        snapshot: snapshot("pinned"),
+    }));
+    let context = BindingContext {
+        store: &store,
+        lease: None,
+        now: 110.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: Some(" com.example.app "),
+        snapshot_id: Some(&id),
+        index: Some(10),
+        screenshot_id: Some("shot-1"),
+        window_id: Some(7),
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(
+        result,
+        Ok(Some(super::BoundTarget {
+            pid: 42,
+            snapshot_id: Some(id),
+            index: 10,
+            node: AxNode {
+                index: 10,
+                depth: 0,
+                description: "pinned".to_owned(),
+            },
+        }))
+    );
+}
+
+#[test]
+fn test_binding_validate_fields_without_index_returns_none() {
+    let (store, id) = published();
+    let context = BindingContext {
+        store: &store,
+        lease: None,
+        now: 110.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: Some(&id),
+        index: None,
+        screenshot_id: None,
+        window_id: Some(7),
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(result, Ok(None));
+}
+
+#[test]
+fn test_binding_validate_foreign_snapshot_id_refuses() {
+    let (store, _id) = published();
+    let context = BindingContext {
+        store: &store,
+        lease: None,
+        now: 110.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: Some("foreign"),
+        index: Some(10),
+        screenshot_id: None,
+        window_id: None,
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(result, Err(BindingError::Stale));
+}
+
+#[test]
+fn test_binding_validate_app_mismatch_refuses() {
+    let (store, id) = published();
+    let context = BindingContext {
+        store: &store,
+        lease: None,
+        now: 110.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: Some("Mail"),
+        snapshot_id: Some(&id),
+        index: None,
+        screenshot_id: None,
+        window_id: None,
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(result, Err(BindingError::Stale));
+}
+
+#[test]
+fn test_binding_validate_window_mismatch_refuses() {
+    let (store, id) = published();
+    let context = BindingContext {
+        store: &store,
+        lease: None,
+        now: 110.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: Some(&id),
+        index: None,
+        screenshot_id: None,
+        window_id: Some(99),
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(result, Err(BindingError::Stale));
+}
+
+#[test]
+fn test_binding_validate_expired_lease_refuses() {
+    let (store, id) = published();
+    let expired = lease(42, &id, 100.0);
+    let context = BindingContext {
+        store: &store,
+        lease: Some(&expired),
+        now: 160.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: Some(&id),
+        index: None,
+        screenshot_id: None,
+        window_id: None,
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(result, Err(BindingError::Stale));
+}
+
+#[test]
+fn test_binding_validate_lease_at_the_60_second_boundary_refuses() {
+    let (store, id) = published();
+    let at_boundary = lease(42, &id, 100.0);
+    let context = BindingContext {
+        store: &store,
+        lease: Some(&at_boundary),
+        now: 160.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: Some(&id),
+        index: None,
+        screenshot_id: None,
+        window_id: None,
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(result, Err(BindingError::Stale));
+}
+
+#[test]
+fn test_binding_validate_lease_just_under_60_seconds_is_accepted() {
+    let (store, id) = published();
+    let fresh = lease(42, &id, 100.0);
+    let context = BindingContext {
+        store: &store,
+        lease: Some(&fresh),
+        now: 159.999,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: Some(&id),
+        index: None,
+        screenshot_id: None,
+        window_id: None,
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(result, Ok(None));
+}
+
+#[test]
+fn test_binding_validate_index_without_snapshot_refuses() {
+    let store = ObservedSnapshotStore::new();
+    let context = BindingContext {
+        store: &store,
+        lease: None,
+        now: 110.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: None,
+        index: Some(10),
+        screenshot_id: None,
+        window_id: None,
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(result, Err(BindingError::Stale));
+}
+
+#[test]
+fn test_binding_validate_index_out_of_range_refuses_typed() {
+    let (store, id) = published();
+    let context = BindingContext {
+        store: &store,
+        lease: None,
+        now: 110.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: Some(&id),
+        index: Some(99),
+        screenshot_id: None,
+        window_id: None,
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(
+        result,
+        Err(BindingError::IndexOutOfRange {
+            index: 99,
+            node_count: 2,
+        })
+    );
+}
+
+#[test]
+fn test_binding_validate_empty_screenshot_id_refuses() {
+    let (store, id) = published();
+    let context = BindingContext {
+        store: &store,
+        lease: None,
+        now: 110.0,
+    };
+    let fields = BindingFields {
+        pid: 42,
+        app: None,
+        snapshot_id: Some(&id),
+        index: None,
+        screenshot_id: Some("  "),
+        window_id: None,
+    };
+
+    let result = validate_binding(&context, &fields);
+
+    assert_eq!(result, Err(BindingError::EmptyScreenshotId));
 }

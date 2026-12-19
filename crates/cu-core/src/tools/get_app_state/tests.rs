@@ -2743,3 +2743,148 @@ fn test_get_app_state_image_mode_with_capture_attaches_primary_screenshot() {
         vec!["screenshot"]
     );
 }
+
+#[test]
+fn test_get_app_state_publish_trims_padded_ax_filter_in_page_lease() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(2)));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(5));
+    let mut store = ObservedSnapshotStore::new();
+    let args = Args {
+        pid: Some(42),
+        ax_filter: Some("  node  ".to_owned()),
+        ..Args::default()
+    };
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: None,
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(
+        store.page_lease().map(|lease| lease.filter.as_str()),
+        Some("node")
+    );
+}
+
+#[test]
+fn test_get_app_state_saved_page_accepts_padded_ax_filter_after_publish() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(3)));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(5));
+    let mut store = ObservedSnapshotStore::new();
+    let published = {
+        let context = RunContext {
+            apps: &apps,
+            provider: &provider,
+            permissions: &permissions,
+            clock: &clock,
+            store: &mut store,
+            capture: None,
+        };
+        run(
+            context,
+            Args {
+                pid: Some(42),
+                ax_filter: Some("  node  ".to_owned()),
+                ..Args::default()
+            },
+        )
+    };
+    let snapshot_id = published.snapshot_id.clone().unwrap_or_default();
+    let page_args = Args {
+        pid: Some(42),
+        snapshot_id: Some(snapshot_id.clone()),
+        offset: Some(1),
+        limit: 1,
+        ax_filter: Some("  node  ".to_owned()),
+        ..Args::default()
+    };
+
+    // Act
+    let page = run_saved_page_request(&mut store, page_args, Duration::from_secs(6));
+
+    // Assert
+    assert_eq!(
+        (page.ok, page.pid, page.tree_text.as_str()),
+        (true, 42, "  - node 1")
+    );
+}

@@ -11,8 +11,8 @@
 use std::fmt;
 
 use crate::observation::page::PageLease;
-use crate::observation::snapshot::AxNode;
 use crate::observation::snapshot::store::ObservedSnapshotStore;
+use crate::observation::snapshot::{AxNode, AxSnapshot};
 use crate::platform::{AppId, Input, InputEvent, PlatformError};
 
 /// The byte-exact 120-byte stale or foreign binding error.
@@ -38,6 +38,49 @@ pub struct IndexedAction {
     pub window_id: Option<u32>,
     /// The input event to deliver after the binding check passes.
     pub event: InputEvent,
+}
+
+impl IndexedAction {
+    /// Borrow the binding fields of this action.
+    #[must_use]
+    pub fn binding_fields(&self) -> BindingFields<'_> {
+        BindingFields {
+            pid: self.pid,
+            app: self.app.as_deref(),
+            snapshot_id: self.snapshot_id.as_deref(),
+            index: Some(self.index),
+            screenshot_id: self.screenshot_id.as_deref(),
+            window_id: self.window_id,
+        }
+    }
+}
+
+/// Hold the binding fields supplied by one input call.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BindingFields<'a> {
+    /// The target process id.
+    pub pid: i32,
+    /// The optional app selector trim-compared against the observation.
+    pub app: Option<&'a str>,
+    /// The saved snapshot id bound to the index, when supplied.
+    pub snapshot_id: Option<&'a str>,
+    /// The element index inside the observed snapshot, when supplied.
+    pub index: Option<i64>,
+    /// The optional screenshot id bound to the action.
+    pub screenshot_id: Option<&'a str>,
+    /// The optional window id the action targets.
+    pub window_id: Option<u32>,
+}
+
+impl BindingFields<'_> {
+    /// Return true when the call supplies at least one binding field.
+    #[must_use]
+    pub const fn is_bound(&self) -> bool {
+        self.snapshot_id.is_some()
+            || self.index.is_some()
+            || self.screenshot_id.is_some()
+            || self.window_id.is_some()
+    }
 }
 
 /// Hold the store, lease and clock inputs for one binding check.
@@ -120,67 +163,98 @@ pub fn deliver_indexed_action(
     action: &IndexedAction,
     input: &impl Input,
 ) -> Result<BoundTarget, BindingError> {
-    let (target, app) = validate_binding(context, action)?;
-    let app_id = AppId::new(app);
+    let fields = action.binding_fields();
+    let (resolved, snapshot_id) = validate_preamble(context, &fields)?;
+    let node = resolve_node(resolved, action.index)?;
+    let target = BoundTarget {
+        pid: action.pid,
+        snapshot_id,
+        index: action.index,
+        node,
+    };
+    let app_id = AppId::new(resolved.app.clone());
     input
         .post_event(&app_id, &action.event)
         .map_err(BindingError::Delivery)?;
     Ok(target)
 }
 
-fn validate_binding(
+/// Validate one input call's binding fields without delivering an event.
+///
+/// Return `None` when the call supplies no index, or the resolved pinned
+/// target when it does.
+///
+/// # Errors
+///
+/// Return [`BindingError`] when the screenshot id, lease, entry, snapshot id,
+/// app selector, window binding or index check fails.
+pub fn validate_binding(
     context: &BindingContext<'_>,
-    action: &IndexedAction,
-) -> Result<(BoundTarget, String), BindingError> {
-    if let Some(screenshot_id) = action.screenshot_id.as_deref() {
+    fields: &BindingFields<'_>,
+) -> Result<Option<BoundTarget>, BindingError> {
+    let (resolved, snapshot_id) = validate_preamble(context, fields)?;
+    let Some(index) = fields.index else {
+        return Ok(None);
+    };
+    let node = resolve_node(resolved, index)?;
+    Ok(Some(BoundTarget {
+        pid: fields.pid,
+        snapshot_id,
+        index,
+        node,
+    }))
+}
+
+fn validate_preamble<'a>(
+    context: &BindingContext<'a>,
+    fields: &BindingFields<'_>,
+) -> Result<(&'a AxSnapshot, Option<String>), BindingError> {
+    if let Some(screenshot_id) = fields.screenshot_id {
         if screenshot_id.trim().is_empty() {
             return Err(BindingError::EmptyScreenshotId);
         }
     }
     if let Some(lease) = context.lease {
-        if lease.is_empty() || !lease.is_active(context.now) || lease.pid != action.pid {
+        if lease.is_empty() || !lease.is_active(context.now) || lease.pid != fields.pid {
             return Err(BindingError::stale());
         }
     }
-    let entry = context
-        .store
-        .entry_ref(action.pid)
+    let store: &'a ObservedSnapshotStore = context.store;
+    let entry = store
+        .entry_ref(fields.pid)
         .ok_or_else(BindingError::stale)?;
-    if let Some(snapshot_id) = action.snapshot_id.as_deref() {
+    if let Some(snapshot_id) = fields.snapshot_id {
         if !snapshot_id.is_empty() && entry.id.as_deref() != Some(snapshot_id) {
             return Err(BindingError::stale());
         }
     }
-    let resolved = context
-        .store
-        .snapshot_ref(action.pid)
+    let snapshot_id = entry.id.clone();
+    let resolved = store
+        .snapshot_ref(fields.pid)
         .ok_or_else(BindingError::stale)?;
-    check_app_selector(resolved, context.lease, action.app.as_deref())?;
-    if let Some(window_id) = action.window_id {
+    check_app_selector(resolved, context.lease, fields.app)?;
+    if let Some(window_id) = fields.window_id {
         if resolved.primary_window_id != Some(window_id) {
             return Err(BindingError::stale());
         }
     }
-    let node = resolved
+    Ok((resolved, snapshot_id))
+}
+
+fn resolve_node(snapshot: &AxSnapshot, index: i64) -> Result<AxNode, BindingError> {
+    snapshot
         .nodes
         .iter()
-        .find(|node| node.index == action.index)
+        .find(|node| node.index == index)
         .cloned()
         .ok_or(BindingError::IndexOutOfRange {
-            index: action.index,
-            node_count: resolved.nodes.len(),
-        })?;
-    let target = BoundTarget {
-        pid: action.pid,
-        snapshot_id: entry.id.clone(),
-        index: action.index,
-        node,
-    };
-    Ok((target, resolved.app.clone()))
+            index,
+            node_count: snapshot.nodes.len(),
+        })
 }
 
 fn check_app_selector(
-    snapshot: &crate::observation::snapshot::AxSnapshot,
+    snapshot: &AxSnapshot,
     lease: Option<&PageLease>,
     app: Option<&str>,
 ) -> Result<(), BindingError> {

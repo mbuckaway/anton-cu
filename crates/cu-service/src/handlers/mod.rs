@@ -25,6 +25,7 @@ mod support;
 pub use support::SharedInputState;
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
 
 use cu_core::clock::Clock;
 use cu_core::input::context_menu::ContextMenuRecovery;
@@ -65,6 +66,9 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn clock(&self) -> Option<&dyn Clock> {
         None
     }
+
+    /// Wait for `duration` between platform polls.
+    fn sleep(&self, _duration: Duration) {}
 
     /// Return the screenshot capture seam, when wired.
     fn capture(&self) -> Option<&dyn Capture> {
@@ -143,6 +147,10 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
 
     fn clock(&self) -> Option<&dyn Clock> {
         Some(self)
+    }
+
+    fn sleep(&self, duration: Duration) {
+        cu_macos::apps::MacApps::sleep(self, duration);
     }
 
     fn capture(&self) -> Option<&dyn Capture> {

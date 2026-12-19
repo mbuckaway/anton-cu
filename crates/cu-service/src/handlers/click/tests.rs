@@ -2,11 +2,20 @@
 
 //! Unit tests for the click handler at the engine edge.
 
+use std::time::Duration;
+
+use cu_core::clock::Clock;
 use cu_core::input::click::{
     ClickRouteHost, ClickRouteRequest, ERROR_INVALID_CHANNEL, MESSAGE_UNVERIFIED,
     USED_BACKEND_BACKGROUND_TARGETED, VERIFICATION_ACCESSIBILITY_OR_SCREENSHOT, route,
 };
-use cu_core::platform::{EventBoundary, InputEvent, MockEventBoundary, PlatformError};
+use cu_core::observation::binding::STALE_BINDING_ERROR;
+use cu_core::observation::snapshot::store::SnapshotPublish;
+use cu_core::observation::snapshot::{AxNode, AxSnapshot};
+use cu_core::platform::{
+    AppEntry, AppId, AppLabel, EventBoundary, InputEvent, MockEventBoundary, Permissions,
+    PlatformError, PlatformWindow, ProcessAndWindows, SupplementalWindow,
+};
 use cu_core::test_platform::TestPlatform;
 use serde_json::{Map, json};
 
@@ -14,9 +23,68 @@ use super::{
     ERROR_SKYLIGHT_UNAVAILABLE, PlatformClickHost, deliver_via_boundary, deliver_via_skylight,
     handle,
 };
-use crate::handlers::{EngineState, dispatch};
+use crate::handlers::{EngineState, HandlerPlatform, dispatch};
 
 const TARGET_PID: i32 = 42;
+
+static TEST_PLATFORM: TestPlatform = TestPlatform;
+
+mod mock_platform {
+    use super::*;
+
+    mockall::mock! {
+        pub Platform {}
+        impl ProcessAndWindows for Platform {
+            fn running_apps(&self) -> Result<Vec<AppId>, PlatformError>;
+            fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+            fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError>;
+            fn supplemental_windows(
+                &self,
+                pid: i32,
+                timeout_seconds: f32,
+            ) -> Result<Vec<SupplementalWindow>, PlatformError>;
+            fn app_label(&self, pid: i32) -> Option<AppLabel>;
+            fn launch_app(
+                &self,
+                app: &str,
+                timeout: Duration,
+            ) -> Result<Option<i32>, PlatformError>;
+            fn frontmost_pid(&self) -> Option<i32>;
+            fn activate_application(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
+        }
+        impl HandlerPlatform for Platform {
+            fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
+            fn event_boundary<'a>(&'a self) -> Option<&'a dyn EventBoundary>;
+        }
+    }
+}
+
+use mock_platform::MockPlatform;
+
+fn snapshot_state() -> EngineState {
+    let mut state = EngineState::default();
+    state.snapshots.publish(SnapshotPublish {
+        pid: TARGET_PID,
+        snapshot: AxSnapshot {
+            pid: TARGET_PID,
+            app: "com.example.app".to_owned(),
+            primary_window_id: Some(7),
+            nodes: vec![AxNode {
+                index: 1,
+                depth: 0,
+                description: "node".to_owned(),
+            }],
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    state
+}
 
 fn click_arguments() -> Map<String, serde_json::Value> {
     Map::from_iter([
@@ -123,9 +191,10 @@ fn test_handlers_click_success_reports_supplied_window_id() {
     let mut arguments = click_arguments();
     arguments.insert("window_id".to_owned(), json!(7));
     let platform = TestPlatform::new();
+    let mut state = snapshot_state();
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(
@@ -140,6 +209,39 @@ fn test_handlers_click_success_reports_supplied_window_id() {
             "window_id": 7,
         })
     );
+}
+
+#[test]
+fn test_handlers_click_foreign_snapshot_id_refuses_without_delivery() {
+    // Arrange
+    let mut arguments = click_arguments();
+    arguments.insert("window_id".to_owned(), json!(7));
+    arguments.insert("index".to_owned(), json!(1));
+    arguments.insert("snapshot_id".to_owned(), json!("foreign"));
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_permissions()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_event_boundary()
+        .times(0)
+        .returning(|| Some(&TEST_PLATFORM as &dyn EventBoundary));
+    platform
+        .expect_windows()
+        .times(0)
+        .returning(|| Ok(Vec::new()));
+    let mut state = snapshot_state();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(value, json!({"ok": false, "error": STALE_BINDING_ERROR}));
 }
 
 #[test]

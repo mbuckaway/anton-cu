@@ -4,7 +4,10 @@
 
 use std::time::Duration;
 
+use cu_core::clock::Clock;
 use cu_core::input::select_text::SelectTextHost;
+use cu_core::observation::snapshot::store::SnapshotPublish;
+use cu_core::observation::snapshot::{AxNode, AxSnapshot};
 use cu_core::platform::{
     AppEntry, AppId, AppLabel, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
     SupplementalWindow,
@@ -47,6 +50,7 @@ mod mock_platform {
         impl HandlerPlatform for Platform {
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn select_text_host<'a>(&'a self) -> Option<&'a dyn SelectTextHost>;
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
         }
     }
 }
@@ -59,6 +63,26 @@ fn select_arguments() -> Map<String, serde_json::Value> {
         ("index".to_owned(), json!(1)),
         ("text".to_owned(), json!("hello")),
     ])
+}
+
+fn bound_state(index: i64) -> EngineState {
+    let mut state = EngineState::default();
+    state.snapshots.publish(SnapshotPublish {
+        pid: 42,
+        snapshot: AxSnapshot {
+            pid: 42,
+            app: "com.example.app".to_owned(),
+            primary_window_id: Some(7),
+            nodes: vec![AxNode {
+                index,
+                depth: 0,
+                description: "node".to_owned(),
+            }],
+            ..AxSnapshot::default()
+        },
+        captured_at: Duration::ZERO,
+    });
+    state
 }
 
 #[test]
@@ -117,12 +141,17 @@ fn test_handlers_select_text_without_host_returns_unavailable() {
         .times(1)
         .returning(|| Some(&TEST_PLATFORM as &dyn Permissions));
     platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
         .expect_select_text_host()
         .times(1)
         .returning(|| None);
+    let mut state = bound_state(1);
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(
@@ -136,9 +165,10 @@ fn test_handlers_select_text_indexed_request_returns_ok_only() {
     // Arrange
     let arguments = select_arguments();
     let platform = TestPlatform::new();
+    let mut state = bound_state(1);
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(value, json!({"ok": true}));
@@ -154,9 +184,10 @@ fn test_handlers_select_text_range_request_returns_ok_only() {
         ("length".to_owned(), json!(3)),
     ]);
     let platform = TestPlatform::new();
+    let mut state = bound_state(1);
 
     // Act
-    let value = handle(&platform, &arguments, &mut EngineState::default());
+    let value = handle(&platform, &arguments, &mut state);
 
     // Assert
     assert_eq!(value, json!({"ok": true}));
@@ -167,7 +198,7 @@ fn test_handlers_select_text_dispatch_returns_the_envelope() {
     // Arrange
     let arguments = select_arguments();
     let platform = TestPlatform::new();
-    let mut state = EngineState::default();
+    let mut state = bound_state(1);
 
     // Act
     let result = dispatch("select_text", &arguments, &platform, &mut state);

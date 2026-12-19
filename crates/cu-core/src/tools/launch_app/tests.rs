@@ -2,10 +2,12 @@
 
 //! Unit tests for the `launch_app` success, failure and guard behavior.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use serde_json::{Map, json};
 
+use crate::clock::MockClock;
 use crate::platform::{
     AppEntry, MockProcessAndWindows, PlatformError, PlatformWindow, WindowBounds,
 };
@@ -14,6 +16,11 @@ use super::{
     Args, ArgsError, ERROR_REQUIRES_APP, POLL_INTERVAL_MS, Result as LaunchResult,
     clamped_timeout_ms, from_arguments, run, wait_for_primary_window_with,
 };
+
+fn clock_sequence(values: Vec<Duration>) -> impl FnMut() -> Duration {
+    let mut values: VecDeque<Duration> = values.into();
+    move || values.pop_front().unwrap_or(Duration::MAX)
+}
 
 fn window(window_id: u32, pid: i32, layer: i32) -> PlatformWindow {
     PlatformWindow {
@@ -71,7 +78,7 @@ fn test_launch_app_empty_app_returns_requires_app_without_platform_calls() {
     };
 
     // Act
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     // Assert
     assert_eq!(result, LaunchResult::failure(ERROR_REQUIRES_APP));
@@ -94,7 +101,7 @@ fn test_launch_app_already_running_returns_success_without_launching() {
     };
 
     // Act
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     // Assert
     assert_eq!(
@@ -138,7 +145,7 @@ fn test_launch_app_not_running_launches_with_two_second_timeout() {
     };
 
     // Act
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     // Assert
     assert!(result.ok);
@@ -176,7 +183,7 @@ fn test_launch_app_measures_foreground_change_from_frontmost_pid() {
         timeout_ms: super::TIMEOUT_MS_DEFAULT,
     };
 
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     assert_eq!(result.foreground_changed, Some(true));
 }
@@ -204,7 +211,7 @@ fn test_launch_app_launch_failure_returns_the_typed_error_string() {
     };
 
     // Act
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     // Assert
     assert_eq!(
@@ -230,7 +237,7 @@ fn test_launch_app_platform_error_returns_the_same_typed_failure() {
     };
 
     // Act
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     // Assert
     assert_eq!(
@@ -303,7 +310,7 @@ fn rt25_wait_for_window_and_result_fields() {
     };
 
     // Act
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     // Assert
     assert_eq!(
@@ -345,7 +352,7 @@ fn test_launch_app_wait_for_window_timeout_stays_ok_with_ready_false() {
     };
 
     // Act
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     // Assert
     assert_eq!(
@@ -383,7 +390,7 @@ fn test_launch_app_wait_for_window_reused_existing_marks_true() {
     };
 
     // Act
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     // Assert
     assert_eq!(
@@ -423,7 +430,7 @@ fn test_launch_app_wait_for_window_ignores_non_matching_pid_and_layer() {
     };
 
     // Act
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     // Assert
     assert_eq!(
@@ -576,22 +583,115 @@ fn test_launch_app_wait_for_primary_window_treats_window_list_error_as_empty() {
     apps.expect_windows()
         .times(1)
         .returning(|| Err(PlatformError::Denied));
+    let clock = MockClock::new();
 
-    let result = super::wait_for_primary_window(&apps, 42, 0);
+    let result = super::wait_for_primary_window(&apps, &clock, |_| {}, 42, 0);
 
     assert_eq!(result, None);
 }
 
 #[test]
-fn test_launch_app_wait_loop_runs_clock_and_sleep_with_empty_windows() {
+fn test_launch_app_wait_loop_uses_injected_clock_and_sleep_with_empty_windows() {
     let mut apps = MockProcessAndWindows::new();
     apps.expect_windows()
         .times(2)
         .returning(|| Err(PlatformError::Denied));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(3).returning(clock_sequence(vec![
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(1),
+    ]));
+    let sleeps = std::cell::RefCell::new(Vec::new());
 
-    let result = super::wait_for_primary_window(&apps, 42, 1);
+    let result =
+        super::wait_for_primary_window(&apps, &clock, |wait| sleeps.borrow_mut().push(wait), 42, 1);
 
     assert_eq!(result, None);
+    assert_eq!(*sleeps.borrow(), vec![Duration::from_millis(1)]);
+}
+
+#[test]
+fn test_launch_app_wait_bound_uses_injected_clock_deadline() {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Err(PlatformError::Denied));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(2).returning(clock_sequence(vec![
+        Duration::from_millis(1_000),
+        Duration::from_millis(1_050),
+    ]));
+    let sleeps = std::cell::RefCell::new(Vec::new());
+
+    let result = super::wait_for_primary_window(
+        &apps,
+        &clock,
+        |wait| sleeps.borrow_mut().push(wait),
+        42,
+        50,
+    );
+
+    assert_eq!(result, None);
+    assert!(sleeps.borrow().is_empty());
+}
+
+#[test]
+fn test_launch_app_wait_bound_saturates_non_representable_clock() {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Err(PlatformError::Denied));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(2).return_const(Duration::MAX);
+    let sleeps = std::cell::RefCell::new(Vec::new());
+
+    let result =
+        super::wait_for_primary_window(&apps, &clock, |wait| sleeps.borrow_mut().push(wait), 42, 1);
+
+    assert_eq!(result, None);
+    assert!(sleeps.borrow().is_empty());
+}
+
+#[test]
+fn test_launch_app_run_wait_for_window_uses_injected_clock_and_sleep() {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(true))
+        .times(1)
+        .returning(|_| Ok(Vec::new()));
+    apps.expect_launch_app()
+        .with(
+            mockall::predicate::eq("Safari"),
+            mockall::predicate::eq(Duration::from_secs(2)),
+        )
+        .times(1)
+        .returning(|_, _| Ok(Some(42)));
+    apps.expect_frontmost_pid().times(2).returning(|| Some(42));
+    apps.expect_windows().times(2).returning(|| Ok(Vec::new()));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(3).returning(clock_sequence(vec![
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(1),
+    ]));
+    let sleeps = std::cell::RefCell::new(Vec::new());
+    let args = Args {
+        app: "Safari".to_owned(),
+        wait_for_window: true,
+        timeout_ms: 1,
+    };
+
+    let result = run(&apps, &clock, |wait| sleeps.borrow_mut().push(wait), &args);
+
+    assert_eq!(
+        (
+            result.window_ready,
+            result.window_id,
+            sleeps.borrow().clone(),
+        ),
+        (Some(false), None, vec![Duration::from_millis(1)])
+    );
 }
 
 #[test]
@@ -615,7 +715,7 @@ fn test_launch_app_run_reports_a_launch_error() {
         timeout_ms: 0,
     };
 
-    let result = run(&apps, &args);
+    let result = run(&apps, &MockClock::new(), |_| {}, &args);
 
     assert_eq!(
         result,

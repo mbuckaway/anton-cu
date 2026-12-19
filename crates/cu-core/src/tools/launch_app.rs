@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::clock::Clock;
 use crate::platform::{PlatformError, PlatformWindow, ProcessAndWindows};
 use crate::tools::resolve::{LAUNCH_WAIT_TIMEOUT, find_running_entry};
 
@@ -225,25 +226,35 @@ fn wait_for_primary_window_with(
     }
 }
 
+fn now_ms(clock: &dyn Clock) -> u64 {
+    u64::try_from(clock.now().as_millis()).unwrap_or(u64::MAX)
+}
+
 fn wait_for_primary_window(
     apps: &impl ProcessAndWindows,
+    clock: &dyn Clock,
+    mut sleep: impl FnMut(Duration),
     pid: i32,
     timeout_ms: u64,
 ) -> Option<u32> {
-    let started = std::time::Instant::now();
     wait_for_primary_window_with(
         pid,
         timeout_ms,
         POLL_INTERVAL_MS,
         || apps.windows().unwrap_or_default(),
-        || u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        |millis| std::thread::sleep(Duration::from_millis(millis)),
+        || now_ms(clock),
+        |millis| sleep(Duration::from_millis(millis)),
     )
 }
 
 /// Run `launch_app` over the platform seam without activating the app.
 #[must_use]
-pub fn run(apps: &impl ProcessAndWindows, args: &Args) -> Result {
+pub fn run(
+    apps: &impl ProcessAndWindows,
+    clock: &dyn Clock,
+    sleep: impl FnMut(Duration),
+    args: &Args,
+) -> Result {
     if args.app.is_empty() {
         return Result::failure(ERROR_REQUIRES_APP);
     }
@@ -256,7 +267,8 @@ pub fn run(apps: &impl ProcessAndWindows, args: &Args) -> Result {
     let mut result = Result::success(&args.app);
     result.foreground_changed = Some(before_frontmost != after_frontmost);
     if args.wait_for_window {
-        let window_id = wait_for_primary_window(apps, pid, clamped_timeout_ms(args.timeout_ms));
+        let window_id =
+            wait_for_primary_window(apps, clock, sleep, pid, clamped_timeout_ms(args.timeout_ms));
         result.window_ready = Some(window_id.is_some());
         result.window_id = window_id;
         result.reused_existing = Some(reused);

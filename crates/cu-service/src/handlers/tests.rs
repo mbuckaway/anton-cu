@@ -2,11 +2,12 @@
 
 //! Unit tests for the pseudo-tool dispatch at the handler edge.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use cu_core::clock::Clock;
+use cu_core::clock::{Clock, MockClock};
 use cu_core::platform::{
     AppEntry, AppId, AppLabel, MockProcessAndWindows, ObservationProvider, Permissions,
     PlatformError, PlatformWindow, ProcessAndWindows, SupplementalWindow, WindowBounds,
@@ -29,6 +30,11 @@ use super::{
 
 /// A deterministic provider shared by the capability mocks.
 static TEST_PLATFORM: TestPlatform = TestPlatform;
+
+fn clock_sequence(values: Vec<Duration>) -> impl FnMut() -> Duration {
+    let mut values: VecDeque<Duration> = values.into();
+    move || values.pop_front().unwrap_or(Duration::MAX)
+}
 
 mod mock_platform {
     use super::*;
@@ -61,6 +67,7 @@ mod mock_platform {
             fn observation<'a>(&'a self) -> Option<&'a dyn ObservationProvider>;
             fn permissions<'a>(&'a self) -> Option<&'a dyn Permissions>;
             fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
+            fn sleep(&self, duration: Duration);
         }
     }
 }
@@ -416,22 +423,36 @@ fn test_handlers_dispatch_get_window_missing_window_id_returns_the_40_byte_error
 fn test_handlers_dispatch_launch_app_returns_the_success_envelope() {
     // Arrange
     let arguments = Map::from_iter([("app".to_owned(), json!("Safari"))]);
-    let mut apps = MockProcessAndWindows::new();
-    apps.expect_list_apps()
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| Some(&TEST_PLATFORM as &dyn Clock));
+    platform
+        .expect_list_apps()
         .with(mockall::predicate::eq(true))
         .times(1)
         .returning(|_| Ok(Vec::new()));
-    apps.expect_launch_app()
+    platform
+        .expect_launch_app()
         .with(
             mockall::predicate::eq("Safari"),
             mockall::predicate::eq(std::time::Duration::from_secs(2)),
         )
         .times(1)
         .returning(|_, _| Ok(Some(42)));
-    apps.expect_frontmost_pid().times(2).returning(|| Some(42));
+    platform
+        .expect_frontmost_pid()
+        .times(2)
+        .returning(|| Some(42));
 
     // Act
-    let result = dispatch("launch_app", &arguments, &apps, &mut EngineState::default());
+    let result = dispatch(
+        "launch_app",
+        &arguments,
+        &platform,
+        &mut EngineState::default(),
+    );
 
     // Assert
     assert_eq!(
@@ -443,6 +464,97 @@ fn test_handlers_dispatch_launch_app_returns_the_success_envelope() {
             "foreground_changed": false,
         }))
     );
+}
+
+#[test]
+fn test_handlers_dispatch_launch_app_wait_uses_injected_clock_and_sleep() {
+    // Arrange
+    let arguments = Map::from_iter([
+        ("app".to_owned(), json!("Safari")),
+        ("wait_for_window".to_owned(), json!(true)),
+        ("timeout_ms".to_owned(), json!(1)),
+    ]);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(3).returning(clock_sequence(vec![
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(1),
+    ]));
+    let clock: &'static MockClock = Box::leak(Box::new(clock));
+    let mut platform = MockPlatform::new();
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(move || Some(clock as &dyn Clock));
+    platform
+        .expect_list_apps()
+        .with(mockall::predicate::eq(true))
+        .times(1)
+        .returning(|_| Ok(Vec::new()));
+    platform
+        .expect_launch_app()
+        .with(
+            mockall::predicate::eq("Safari"),
+            mockall::predicate::eq(Duration::from_secs(2)),
+        )
+        .times(1)
+        .returning(|_, _| Ok(Some(42)));
+    platform
+        .expect_frontmost_pid()
+        .times(2)
+        .returning(|| Some(42));
+    platform
+        .expect_windows()
+        .times(2)
+        .returning(|| Ok(Vec::new()));
+    platform
+        .expect_sleep()
+        .with(mockall::predicate::eq(Duration::from_millis(1)))
+        .times(1)
+        .returning(|_| ());
+
+    // Act
+    let result = dispatch(
+        "launch_app",
+        &arguments,
+        &platform,
+        &mut EngineState::default(),
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Some(json!({
+            "ok": true,
+            "message": "launched Safari",
+            "used_backend": "launch_services",
+            "foreground_changed": false,
+            "window_ready": false,
+            "reused_existing": false,
+        }))
+    );
+}
+
+#[test]
+fn test_handlers_default_platform_sleep_is_a_noop() {
+    let platform = TestPlatform::new();
+
+    HandlerPlatform::sleep(&platform, Duration::from_millis(7));
+
+    assert_eq!(
+        platform.clock().map(|clock| clock.now()),
+        Some(Duration::from_millis(500))
+    );
+}
+
+#[test]
+fn test_handlers_mac_platform_sleep_delegates_to_apps_seam() {
+    let home = std::env::temp_dir();
+    let apps = cu_macos::apps::MacApps::new(home.clone());
+
+    HandlerPlatform::sleep(&apps, Duration::ZERO);
+
+    assert_eq!(apps.home(), home.as_path());
 }
 
 #[test]
