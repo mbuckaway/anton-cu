@@ -136,9 +136,14 @@ pub(crate) fn plan_capture(
     content: &ShareableContent,
 ) -> Result<CapturePlan, CaptureError> {
     match request.mode {
-        CaptureMode::WindowById | CaptureMode::WindowByIdIgnoringShadows => {
+        CaptureMode::WindowById => {
             let id = request.window_id.unwrap_or(0);
             let index = mode::select_window_by_id(&content.windows, id)?;
+            window_plan(request, content, index, None)
+        }
+        CaptureMode::WindowByIdIgnoringShadows => {
+            let id = request.window_id.unwrap_or(0);
+            let index = mode::select_panel_proxy_window(&content.windows, id)?;
             window_plan(request, content, index, None)
         }
         CaptureMode::AppByPid => {
