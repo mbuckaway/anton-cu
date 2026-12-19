@@ -3,13 +3,18 @@
 //! Unit tests for the connection read accumulator and the send budget.
 
 use std::cell::{Cell, RefCell};
-use std::io::{self, Cursor};
+use std::io::{self, Cursor, Write};
+use std::time::Duration;
+
+use serde_json::{Value, json};
 
 use super::{
     ConnError, Connection, EAGAIN_RETRIES, ReadEvent, SEND_RETRY_DELAY, STALL_LINE, SendError,
     write_frame_with,
 };
+use crate::clock::MockClock;
 use crate::uds::frame::{FrameCodec, FrameError, HEADER_LEN, MAX_BODY};
+use crate::uds::pending::Pending;
 
 fn body() -> Vec<u8> {
     br#"{"type":"hello"}"#.to_vec()
@@ -80,7 +85,7 @@ fn test_conn_read_complete_frame_keeps_trailing_bytes() -> Result<(), Box<dyn st
 #[test]
 fn test_conn_read_eof_returns_closed() {
     // Arrange
-    let mut connection = Connection::new(Cursor::new(Vec::new()));
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
 
     // Act
     let result = connection.read_available();
@@ -133,7 +138,7 @@ fn test_conn_read_frame_returns_the_body() -> Result<(), Box<dyn std::error::Err
 #[test]
 fn test_conn_send_writes_length_prefixed_frame() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
-    let mut connection = Connection::new(Cursor::new(Vec::new()));
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
 
     // Act
     let result = connection.send(&body());
@@ -383,5 +388,240 @@ fn test_uds05_capture_matches_the_eagain_budget() -> Result<(), Box<dyn std::err
     );
     assert_eq!(observed["retry_cap"].as_u64(), Some(1999));
     assert_eq!(observed["budget_seconds"].as_f64(), Some(2.0));
+    Ok(())
+}
+
+#[test]
+fn test_conn_close_marks_only_in_flight_pending_disconnected() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    pending.register("req-live");
+    pending.register("req-done");
+    pending.complete("req-done");
+
+    // Act
+    connection.close(&mut pending);
+
+    // Assert
+    assert!(connection.is_closed());
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending.cancelled_reason("req-live"), Some("disconnected"));
+    assert_eq!(pending.cancelled_reason("req-done"), None);
+    assert_eq!(
+        pending.entry("req-done").map(|entry| entry.completed()),
+        Some(true)
+    );
+}
+
+#[test]
+fn test_conn_close_is_idempotent() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    pending.register("req-a");
+    connection.close(&mut pending);
+    pending.register("req-b");
+
+    // Act
+    connection.close(&mut pending);
+
+    // Assert
+    assert_eq!(pending.cancelled_reason("req-a"), Some("disconnected"));
+    assert_eq!(pending.cancelled_reason("req-b"), None);
+    assert_eq!(pending.len(), 2);
+}
+
+#[test]
+fn test_conn_close_with_empty_pending_leaves_the_registry_empty() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+
+    // Act
+    connection.close(&mut pending);
+
+    // Assert
+    assert!(connection.is_closed());
+    assert_eq!(pending.len(), 0);
+}
+
+#[test]
+fn test_conn_close_never_closes_the_underlying_stream() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+
+    // Act
+    connection.close(&mut pending);
+    connection.io_mut().write_all(b"still-open")?;
+
+    // Assert
+    assert_eq!(connection.io_mut().get_ref().as_slice(), b"still-open");
+    Ok(())
+}
+
+#[test]
+fn test_conn_logical_close_delegates_to_close() {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    pending.register("req-a");
+
+    // Act
+    connection.logical_close(&mut pending);
+
+    // Assert
+    assert!(connection.is_closed());
+    assert_eq!(pending.cancelled_reason("req-a"), Some("disconnected"));
+}
+
+fn clock_at(millis: u64) -> MockClock {
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(millis));
+    clock
+}
+
+fn clock_unused() -> MockClock {
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    clock
+}
+
+fn keys_of(value: &Value) -> Vec<String> {
+    let mut names: Vec<String> = value
+        .as_object()
+        .map(|object| object.keys().cloned().collect())
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+#[test]
+fn test_conn_close_returns_one_disconnected_line_per_live_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    pending.register_request("req-live", "list_apps");
+    pending.register_request("req-done", "get_app_state");
+    pending.complete("req-done");
+
+    // Act
+    let lines = connection.close(&mut pending);
+
+    // Assert
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].matches('\n').count(), 1);
+    let parsed: Value = serde_json::from_str(&lines[0])?;
+    assert_eq!(keys_of(&parsed).len(), 8);
+    assert_eq!(parsed["request_id"], json!("req-live"));
+    assert_eq!(parsed["method"], json!("list_apps"));
+    assert_eq!(parsed["error_code"], json!("disconnected"));
+    assert_eq!(parsed["stage"], json!("queue"));
+    assert_eq!(parsed["queue_ms"], json!(0));
+    assert_eq!(parsed["permission_ms"], json!(0));
+    assert_eq!(parsed["ax_ms"], json!(0));
+    assert_eq!(parsed["capture_ms"], json!(0));
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending.cancelled_reason("req-live"), Some("disconnected"));
+    assert_eq!(pending.cancelled_reason("req-done"), None);
+    assert_eq!(
+        pending
+            .entry("req-live")
+            .and_then(|entry| entry.stopped_ns()),
+        None
+    );
+    assert!(pending.input_session().is_closed());
+    Ok(())
+}
+
+#[test]
+fn test_conn_close_with_clock_stamps_stop_and_closes_the_input_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    pending.register_request("req-live", "list_apps");
+    let clock = clock_at(250);
+
+    // Act
+    let lines = connection.close_with_clock(&mut pending, &clock);
+
+    // Assert
+    assert_eq!(lines.len(), 1);
+    let parsed: Value = serde_json::from_str(&lines[0])?;
+    assert_eq!(parsed["request_id"], json!("req-live"));
+    assert_eq!(parsed["error_code"], json!("disconnected"));
+    assert_eq!(
+        pending
+            .entry("req-live")
+            .and_then(|entry| entry.stopped_ns()),
+        Some(Duration::from_millis(250).as_nanos())
+    );
+    assert_eq!(pending.len(), 1);
+    assert!(pending.input_session().is_closed());
+    Ok(())
+}
+
+#[test]
+fn test_conn_close_with_clock_is_idempotent_and_returns_no_second_line()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    pending.register_request("req-live", "list_apps");
+    let first_clock = clock_at(250);
+    let second_clock = clock_unused();
+    let _first = connection.close_with_clock(&mut pending, &first_clock);
+
+    // Act
+    let second = connection.close_with_clock(&mut pending, &second_clock);
+
+    // Assert
+    assert_eq!(second, Vec::<String>::new());
+    assert_eq!(
+        pending
+            .entry("req-live")
+            .and_then(|entry| entry.stopped_ns()),
+        Some(Duration::from_millis(250).as_nanos())
+    );
+    Ok(())
+}
+
+#[test]
+fn test_conn_close_with_empty_pending_closes_the_input_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+
+    // Act
+    let lines = connection.close(&mut pending);
+
+    // Assert
+    assert_eq!(lines, Vec::<String>::new());
+    assert!(pending.input_session().is_closed());
+    assert_eq!(pending.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn test_conn_close_with_clock_never_closes_the_underlying_stream()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut connection = Connection::new(Cursor::new(Vec::<u8>::new()));
+    let mut pending = Pending::new();
+    let clock = clock_at(10);
+
+    // Act
+    let _lines = connection.close_with_clock(&mut pending, &clock);
+    connection.io_mut().write_all(b"still-open")?;
+
+    // Assert
+    assert_eq!(connection.io_mut().get_ref().as_slice(), b"still-open");
     Ok(())
 }

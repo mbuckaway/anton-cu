@@ -5,24 +5,37 @@ the per-connection loop, the `hello`/`invoke` dispatch and the tool handlers.
 
 ## What lives here
 
-- `lib`: the library target exposing `pub mod admin` so the RE3 proof name
-  `cu_service::admin::rt34_preview_frame_store` resolves; the `anton-cu` binary is kept.
+- `lib`: the library target exposing `pub mod admin`, `pub mod mcp` and `pub mod watchdog` so the
+  binary and the functional/integration selectors share them; the `anton-cu` binary is kept.
 - `main`: the `anton-cu` binary entry point (`service`, `mcp` and `update` verbs; `mcp` and
   `update` currently return the typed "not implemented" refusal).
 - `cli`: command-verb parsing and dispatch.
 - `server`: binds `runtime.sock` (mode `0600`), writes the
-  `anton-cu runtime: listening on UDS\n` start line, creates or reads the `0600` runtime token, and
-  serves each connection on its own thread.
+  `anton-cu runtime: listening on UDS\n` start line, creates or reads the `0600` runtime token and
+  the distinct `0600` `runtime.approval` secret, and serves each connection on its own thread.
+- `watchdog`: the RE5 15 s UDS listener watchdog (`Watchdog`, `SharedWatchdogStatus`) — checks the
+  listen fd and socket dev/ino, backs off `min(0.5 · 2^retry, 30) s`, and reports the
+  `stopped`/`rebinding`/`listening` status vocabulary with `listen-fd-invalid` and
+  `path-missing-or-replaced` reasons.
 - `dispatch`: the `hello` handshake (protocol `ANTON-CU-UDS-1`, version 1, constant-time token
   compare, optional UUID fields), the `invoke` gate order (request id, session, method, duplicate
-  guard, deadline, arguments) and the handoff to handlers. The frozen 21-method list and 14-key
-  capability map live here. It also carries the minimal `type: "admin"` / `preview.get` dispatch
-  path (RE3 RT34) gated by the injected app-identity predicate; the full admin tier and peer policy
-  stay RE5 `RT53`.
+  guard, approval, deadline, arguments) and the handoff to handlers. The frozen 21-method list and
+  14-key capability map live here (the `requires_approval_token` value follows the on-by-default
+  policy). It also carries the `type: "admin"` boundary gated by the injected app-identity
+  predicate (tool-tier peers are refused every admin op); the peer policy is `cu-macos::codesign`.
 - `admin`: the RE3 RT34 memory-only `PreviewStore` and the `preview.get` admin op — one bounded
   frame per live session, cleared at session end, never persisted, and mapped to `live` (frame),
   `waiting` (no live session) or `unavailable` (absent/ended session or undecodable frame);
-  `preview.get` never captures.
+  `preview.get` never captures. RE5 RT53 adds the 11-op frozen admin table (`ADMIN_OPS`: the 11
+  XPC-replacement ops of the 17-op frozen set), `AdminOp` parsing/routing, and `status.get` with
+  honest fields — runtime version, watchdog status and permissions from the existing platform
+  seams, while desktop access, agents, recording and update report typed `unknown`/`idle`/
+  `unavailable` until RE6/RE7/RE8/RE9 land their subsystems.
+- `mcp`: the RE5 MCP stdio front-end modules — `server` (line-delimited JSON-RPC 2.0 stdio loop),
+  `tools` (the 21-tool surface), `result` (tool-vs-transport error mapping), `observe` (the
+  128-entry Surface-keyed `ObservationStateTracker`, RD-18), `recording` (the four recording tool
+  names and `elicitation/create` consent gate) and `client` (the `ANTON-CU-UDS-1` UDS client with
+  the front-end-only 180 s default deadline).
 - `handlers`: the engine-edge tool handlers (`list_apps`, `list_windows`, `get_window`,
   `get_app_state`, `get_window_state`, `launch_app`, `activate_window`, `system_state`) and the
   `control_panel.*` pseudo-tool reply. Per-connection memory-only state (`EngineState`: snapshot
@@ -52,7 +65,9 @@ cargo nextest run -p cu-service -P functional --locked
 cargo nextest run -p cu-service -P integration --locked
 ```
 
-Unit tests live beside their modules in `tests.rs` files (`admin`, `cli`, `server`, `dispatch`,
+Unit tests live beside their modules in `tests.rs` files (`admin`, `cli`, `server`, `watchdog`,
+`mcp/client`, `mcp/observe`, `mcp/recording`, `mcp/result`, `mcp/server`, `mcp/tools`, `dispatch`,
 `handlers`, `main`). Functional tests live under `tests/functional` (`uds.rs`, `uds09.rs`,
-`uds12.rs` over a real local socket) and integration tests under `tests/integration` (`ws01.rs`,
-`uds26.rs`). `cu_service::admin::rt34_preview_frame_store` runs in the default profile.
+`uds12.rs`, `mcp.rs` — the RE5 `uds::` and `mcp::` selectors over a real local socket) and
+integration tests under `tests/integration` (`ws01.rs`, `uds26.rs`, `uds.rs`, `mcp.rs`).
+`cu_service::admin::rt34_preview_frame_store` runs in the default profile.

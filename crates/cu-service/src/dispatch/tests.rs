@@ -2,11 +2,20 @@
 
 //! Unit tests for the handshake, the invoke admission and `list_apps`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::io;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
-use cu_core::platform::{AppEntry, MockProcessAndWindows, PlatformError};
+use cu_core::clock::{Clock, MockClock};
+use cu_core::platform::{
+    AppEntry, AppId, AppLabel, MockProcessAndWindows, PlatformError, PlatformWindow,
+    ProcessAndWindows, SupplementalWindow,
+};
+use cu_core::test_platform::TestPlatform;
 use cu_core::tools::registry::methods;
+use cu_core::uds::approval::{ApprovalPolicy, ApprovalSecret};
+use cu_core::uds::menu::{ERROR_FINISH_CELL, ERROR_OWNER_UNAVAILABLE, SharedMenuOwners};
 use cu_macos::codesign::PeerTier;
 use serde_json::{Map, Value, json};
 
@@ -15,6 +24,7 @@ use crate::handlers::{EngineState, HandlerPlatform};
 use crate::server::ServerInfo;
 
 const TOKEN_TEXT: &str = "01234567-89ab-cdef-0123-456789abcdef";
+const APPROVAL_TEXT: &str = "fedcba98-7654-3210-fedc-ba9876543210";
 const OBSERVATION_TEXT: &str = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1";
 const SERVICE_IDENTITY_TEXT: &str =
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -28,8 +38,12 @@ fn token() -> [u8; 36] {
     TOKEN_TEXT.as_bytes().try_into().unwrap_or([0_u8; 36])
 }
 
+fn approval_secret() -> ApprovalSecret {
+    ApprovalSecret::from_bytes(*b"fedcba98-7654-3210-fedc-ba9876543210")
+}
+
 fn session() -> Session {
-    Session::new(&token(), &ServerInfo::default())
+    Session::new(&token(), &ServerInfo::default()).with_approval_secret(approval_secret())
 }
 
 fn server_info_with_identity(identity: Option<&str>) -> ServerInfo {
@@ -84,7 +98,7 @@ fn method_values(names: &[&str]) -> Vec<Value> {
 /// capture supplies that one boolean.
 fn expected_capabilities(
     wire: &Map<String, Value>,
-    observed: &Map<String, Value>,
+    requires_approval_token: bool,
 ) -> Result<Map<String, Value>, Box<dyn std::error::Error>> {
     let mut expected = Map::new();
     for (key, value) in wire {
@@ -96,11 +110,10 @@ fn expected_capabilities(
             .ok_or_else(|| io::Error::other(format!("wireCapabilities.{key} is not a boolean")))?;
         expected.insert(key.clone(), Value::Bool(boolean));
     }
-    let approval = observed
-        .get(APPROVAL_KEY)
-        .and_then(Value::as_bool)
-        .ok_or_else(|| io::Error::other("the capture has no requires_approval_token"))?;
-    expected.insert(APPROVAL_KEY.to_owned(), Value::Bool(approval));
+    expected.insert(
+        APPROVAL_KEY.to_owned(),
+        Value::Bool(requires_approval_token),
+    );
     Ok(expected)
 }
 
@@ -150,8 +163,7 @@ fn body_of(value: &Value) -> Vec<u8> {
     serde_json::to_vec(value).unwrap_or_default()
 }
 
-fn authenticated() -> Result<Session, Box<dyn std::error::Error>> {
-    let mut session = session();
+fn authenticate(mut session: Session) -> Result<Session, Box<dyn std::error::Error>> {
     let outcome = handle(
         &mut session,
         &hello_body(json!({})),
@@ -162,6 +174,10 @@ fn authenticated() -> Result<Session, Box<dyn std::error::Error>> {
     Ok(session)
 }
 
+fn authenticated() -> Result<Session, Box<dyn std::error::Error>> {
+    authenticate(session())
+}
+
 fn invoke_value(session: &Session, extra: Value) -> Value {
     merged(
         json!({
@@ -170,6 +186,7 @@ fn invoke_value(session: &Session, extra: Value) -> Value {
             "request_id": "req-1",
             "session_id": session.session_id(),
             "method": "list_apps",
+            "approval_token": APPROVAL_TEXT,
             "arguments": {},
             "deadline_ms": 1000,
         }),
@@ -304,15 +321,119 @@ fn test_dispatch_capabilities_match_artifact_keys_and_values()
         .ok_or_else(|| io::Error::other("reply.capabilities"))?;
     let wire_keys: BTreeSet<&str> = wire.keys().map(String::as_str).collect();
     let observed_keys: BTreeSet<&str> = observed.keys().map(String::as_str).collect();
-    let expected = expected_capabilities(wire, observed)?;
+    let expected = expected_capabilities(wire, true)?;
 
     // Act
-    let value = serde_json::to_value(capabilities())?;
+    let value = serde_json::to_value(capabilities(true))?;
 
     // Assert
     assert_eq!(observed_keys, wire_keys);
+    assert_eq!(observed[APPROVAL_KEY], json!(false));
     assert_eq!(value, Value::Object(expected));
     Ok(())
+}
+
+#[test]
+fn test_dispatch_capabilities_requires_approval_token_follows_policy() {
+    // Act
+    let enabled = capabilities(true);
+    let disabled = capabilities(false);
+
+    // Assert
+    assert!(enabled.requires_approval_token);
+    assert!(!disabled.requires_approval_token);
+}
+
+#[test]
+fn test_dispatch_capabilities_fix_the_three_always_false_keys() {
+    // Act
+    let enabled = capabilities(true);
+    let disabled = capabilities(false);
+
+    // Assert
+    assert!(!enabled.moves_real_pointer);
+    assert!(!enabled.supports_audio_recording);
+    assert!(!enabled.supports_app_policy);
+    assert!(!disabled.moves_real_pointer);
+    assert!(!disabled.supports_audio_recording);
+    assert!(!disabled.supports_app_policy);
+}
+
+#[test]
+fn test_dispatch_hello_reply_requires_approval_token_defaults_true()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(
+        reply["capabilities"]["requires_approval_token"],
+        json!(true)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_reply_requires_approval_token_follows_disabled_policy()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session().with_approval_policy(ApprovalPolicy::new(false));
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(
+        reply["capabilities"]["requires_approval_token"],
+        json!(false)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_reply_never_contains_the_approval_secret()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let body = outcome
+        .reply
+        .ok_or_else(|| io::Error::other("hello has no reply"))?;
+    let text = String::from_utf8(body)?;
+
+    // Assert
+    assert!(!text.contains(APPROVAL_TEXT));
+    assert!(text.contains("\"requires_approval_token\":true"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_session_debug_redacts_the_approval_secret() {
+    // Act
+    let text = format!("{:?}", session());
+
+    // Assert
+    assert!(text.contains("<redacted>"));
+    assert!(!text.contains(APPROVAL_TEXT));
 }
 
 #[test]
@@ -905,8 +1026,8 @@ fn test_dispatch_pre_auth_invoke_returns_unauthorized_and_closes()
 }
 
 #[test]
-fn test_dispatch_post_auth_cancel_returns_invalid_request() -> Result<(), Box<dyn std::error::Error>>
-{
+fn test_dispatch_post_auth_cancel_returns_request_not_found()
+-> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
 
@@ -919,15 +1040,10 @@ fn test_dispatch_post_auth_cancel_returns_invalid_request() -> Result<(), Box<dy
     let reply = parse(&outcome)?;
 
     // Assert
-    assert_eq!(reply["error_code"], json!("invalid_request"));
-    assert_eq!(
-        reply["error"],
-        json!("message type not implemented in Anton-CU RE1: cancel")
-    );
-    assert!(
-        !outcome.close,
-        "an unimplemented message type keeps the session"
-    );
+    assert_eq!(reply["error_code"], json!("request_not_found"));
+    assert_eq!(reply["error"], json!("request is not in flight"));
+    assert_eq!(outcome.diagnostics, Vec::<String>::new());
+    assert!(!outcome.close, "a cancel miss keeps the session");
     Ok(())
 }
 
@@ -2168,7 +2284,13 @@ fn test_admin_message_oversize_fallback_that_still_exceeds_limit_closes()
     let id = cu_core::uds::json::RpcId::String("x".repeat(cu_core::uds::frame::MAX_BODY));
 
     // Act
-    let outcome = super::admin_message(&session, &object, &id, &state);
+    let outcome = super::admin_message(
+        &session,
+        &object,
+        &id,
+        &MockProcessAndWindows::new(),
+        &state,
+    );
 
     // Assert
     assert_eq!(outcome.reply, None);
@@ -2183,6 +2305,7 @@ fn test_dispatch_result_outcome_closes_when_envelope_exceeds_max_body() {
         request_id: "r".repeat(cu_core::uds::frame::MAX_BODY),
         method: "list_apps".to_owned(),
         arguments: Map::new(),
+        deadline_ms: 1000,
     };
     let value = json!({"ok": true});
 
@@ -2197,4 +2320,1001 @@ fn test_dispatch_result_outcome_closes_when_envelope_exceeds_max_body() {
     // Assert
     assert_eq!(outcome.reply, None);
     assert!(outcome.close);
+}
+
+mod lifecycle_platform {
+    use super::*;
+
+    mockall::mock! {
+        pub Platform {}
+        impl ProcessAndWindows for Platform {
+            fn running_apps(&self) -> Result<Vec<AppId>, PlatformError>;
+            fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+            fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError>;
+            fn supplemental_windows(
+                &self,
+                pid: i32,
+                timeout_seconds: f32,
+            ) -> Result<Vec<SupplementalWindow>, PlatformError>;
+            fn app_label(&self, pid: i32) -> Option<AppLabel>;
+            fn launch_app(
+                &self,
+                app: &str,
+                timeout: Duration,
+            ) -> Result<Option<i32>, PlatformError>;
+            fn frontmost_pid(&self) -> Option<i32>;
+            fn activate_application(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
+        }
+        impl HandlerPlatform for Platform {
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
+        }
+    }
+}
+
+use lifecycle_platform::MockPlatform as LifecyclePlatform;
+
+static LIFECYCLE_CLOCK: OnceLock<MockClock> = OnceLock::new();
+
+fn lifecycle_clock() -> &'static MockClock {
+    LIFECYCLE_CLOCK.get_or_init(|| {
+        let mut clock = MockClock::new();
+        let ticks: Arc<Mutex<VecDeque<Duration>>> = Arc::new(Mutex::new(VecDeque::from([
+            Duration::ZERO,
+            Duration::from_millis(500),
+        ])));
+        clock.expect_now().times(2).returning(move || {
+            let mut guard = match ticks.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            guard.pop_front().unwrap_or(Duration::from_millis(500))
+        });
+        clock
+    })
+}
+
+#[test]
+fn test_dispatch_cancel_in_flight_request_replies_cancelled_with_one_line()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    session
+        .pending_mut()
+        .register_request("req-cancel", "list_apps");
+    let body = body_of(&json!({
+        "type": "cancel",
+        "id": 8,
+        "request_id": "req-cancel",
+        "session_id": session.session_id(),
+    }));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(8));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["request_id"], json!("req-cancel"));
+    assert_eq!(reply["session_id"], json!(session.session_id()));
+    assert_eq!(reply["error_code"], json!("cancelled"));
+    assert_eq!(reply["error"], json!("runtime request cancelled"));
+    assert_eq!(outcome.diagnostics.len(), 1);
+    assert_eq!(outcome.diagnostics[0].matches('\n').count(), 1);
+    let line: Value = serde_json::from_str(&outcome.diagnostics[0])?;
+    assert_eq!(line["request_id"], json!("req-cancel"));
+    assert_eq!(line["method"], json!("list_apps"));
+    assert_eq!(line["error_code"], json!("cancelled"));
+    assert!(!session.pending_mut().is_in_flight("req-cancel"));
+    assert_eq!(
+        session.pending_mut().cancelled_reason("req-cancel"),
+        Some("cancelled")
+    );
+    assert_eq!(
+        session
+            .pending_mut()
+            .entry("req-cancel")
+            .and_then(|entry| entry.stopped_ns()),
+        Some(0)
+    );
+    assert!(session.pending_mut().had_interruption());
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_deadline_expiry_replies_deadline_exceeded_once()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let _clock = lifecycle_clock();
+    let mut platform = LifecyclePlatform::new();
+    platform
+        .expect_clock()
+        .times(1)
+        .returning(|| LIFECYCLE_CLOCK.get().map(|clock| clock as &dyn Clock));
+    platform
+        .expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![entry()]));
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(&session, json!({"deadline_ms": 100})));
+    let mut state = EngineState::default();
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &platform, &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(7));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["request_id"], json!("req-1"));
+    assert_eq!(reply["session_id"], json!(session.session_id()));
+    assert_eq!(reply["error_code"], json!("deadline_exceeded"));
+    assert_eq!(
+        reply["error"],
+        json!("runtime request deadline exceeded; if input started, re-observe before retrying")
+    );
+    assert_eq!(reply["error"].as_str().map(str::len), Some(79));
+    assert_eq!(outcome.diagnostics.len(), 1);
+    assert_eq!(outcome.diagnostics[0].matches('\n').count(), 1);
+    let line: Value = serde_json::from_str(&outcome.diagnostics[0])?;
+    assert_eq!(line["request_id"], json!("req-1"));
+    assert_eq!(line["method"], json!("list_apps"));
+    assert_eq!(line["error_code"], json!("deadline_exceeded"));
+    assert!(!session.pending_mut().is_in_flight("req-1"));
+    assert_eq!(
+        session.pending_mut().cancelled_reason("req-1"),
+        Some("deadline_exceeded")
+    );
+    assert!(session.pending_mut().had_interruption());
+    assert!(
+        session
+            .pending_mut()
+            .input_session()
+            .is_request_cancelled("req-1")
+    );
+    Ok(())
+}
+
+const MENU_OBSERVATION: &str = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1";
+const MENU_OTHER_OBSERVATION: &str = "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE";
+const MENU_RECORDING: &str = "0F0E0D0C-0B0A-4908-8706-050403020100";
+const MENU_OTHER_RECORDING: &str = "11111111-2222-4333-8444-555555555555";
+const MENU_UNKNOWN_TOKEN: &str =
+    "01234567-89AB-4CDE-8F01-23456789ABCD01234567-89AB-4CDE-8F01-23456789ABCD";
+const MENU_INVOKE_BLOCKED: &str = "owner and finished-cell connections cannot invoke tools";
+
+fn hello_with_owners(
+    session: &mut Session,
+    menus: &SharedMenuOwners,
+    extra: Value,
+) -> Result<(Value, bool), Box<dyn std::error::Error>> {
+    let mut state = EngineState::default().with_menu_owners(menus.clone());
+    let outcome = handle_with_state(
+        session,
+        &hello_body(extra),
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    Ok((parse(&outcome)?, outcome.close))
+}
+
+fn handle_with_owners(
+    session: &mut Session,
+    menus: &SharedMenuOwners,
+    value: &Value,
+) -> Result<Outcome, Box<dyn std::error::Error>> {
+    let mut state = EngineState::default().with_menu_owners(menus.clone());
+    let outcome = handle_with_state(
+        session,
+        &body_of(value),
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    Ok(outcome)
+}
+
+fn owner_hello_extra(observation: &str, recording: &str, owner: &str) -> Value {
+    json!({
+        "observation_context": observation,
+        "recording_task_id": recording,
+        "context_menu_owner": owner,
+    })
+}
+
+fn create_owner(menus: &SharedMenuOwners) -> Result<(Session, String), Box<dyn std::error::Error>> {
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, "create");
+    let (reply, closed) = hello_with_owners(&mut session, menus, extra)?;
+    assert!(!closed, "create keeps the connection open");
+    assert_eq!(reply["ok"], json!(true));
+    let token = reply
+        .get("context_menu_owner")
+        .and_then(Value::as_str)
+        .ok_or_else(|| io::Error::other("hello has no context_menu_owner"))?
+        .to_owned();
+    Ok((session, token))
+}
+
+fn adopt_owner(
+    menus: &SharedMenuOwners,
+    token: &str,
+) -> Result<Session, Box<dyn std::error::Error>> {
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, token);
+    let (reply, closed) = hello_with_owners(&mut session, menus, extra)?;
+    assert!(!closed, "adoption keeps the connection open");
+    assert_eq!(reply["ok"], json!(true));
+    Ok(session)
+}
+
+#[test]
+fn test_dispatch_hello_create_mints_a_72_char_menu_owner_token()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, "create");
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+    let token = reply
+        .get("context_menu_owner")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+
+    // Assert
+    assert!(!closed);
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(token.len(), 72);
+    assert_eq!(menus.len(), 1);
+    assert_eq!(session.core.owned_menu_owner(), Some(token));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_adopts_existing_owner_with_matching_task()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, &token);
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert!(!closed);
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply.get("context_menu_owner"), None);
+    assert_eq!(session.core.borrowed_menu_owner(), Some(token.as_str()));
+    assert_eq!(menus.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_unknown_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, MENU_UNKNOWN_TOKEN);
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert_eq!(reply["error"], json!(ERROR_OWNER_UNAVAILABLE));
+    assert!(closed);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_malformed_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, "not-a-token");
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert_eq!(reply["error"], json!(ERROR_OWNER_UNAVAILABLE));
+    assert!(closed);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_non_string_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let mut session = session();
+    let extra = merged(
+        hello_value(json!({})),
+        json!({
+            "observation_context": MENU_OBSERVATION,
+            "recording_task_id": MENU_RECORDING,
+            "context_menu_owner": 7,
+        }),
+    );
+
+    // Act
+    let mut state = EngineState::default().with_menu_owners(menus);
+    let outcome = handle_with_state(
+        &mut session,
+        &body_of(&extra),
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert!(outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_wrong_context_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OTHER_OBSERVATION, MENU_RECORDING, &token);
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert!(closed);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_wrong_recording_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_OTHER_RECORDING, &token);
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert!(closed);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_owner_connection_invoke_returns_blocked_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (mut owner, _token) = create_owner(&menus)?;
+    let body = body_of(&invoke_value(&owner, json!({})));
+
+    // Act
+    let outcome = handle(&mut owner, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(MENU_INVOKE_BLOCKED));
+    assert_eq!(MENU_INVOKE_BLOCKED.len(), 55);
+    assert!(!outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_owner_connection_finish_cell_returns_blocked_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (mut owner, _token) = create_owner(&menus)?;
+
+    // Act
+    let outcome = handle_with_owners(&mut owner, &menus, &json!({"type": "finish_cell", "id": 3}))?;
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(MENU_INVOKE_BLOCKED));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_borrowed_owner_connection_invoke_is_admitted()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut borrower = adopt_owner(&menus, &token)?;
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![entry()]));
+    let body = body_of(&invoke_value(&borrower, json!({})));
+
+    // Act
+    let outcome = handle(&mut borrower, &body, &apps);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_finish_cell_without_owner_returns_the_exact_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&json!({"type": "finish_cell", "id": 6}));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(6));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(ERROR_FINISH_CELL));
+    assert_eq!(ERROR_FINISH_CELL.len(), 64);
+    assert!(!outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_finish_cell_replies_id_and_ok_true_when_preserved()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut borrower = adopt_owner(&menus, &token)?;
+
+    // Act
+    let outcome = handle_with_owners(
+        &mut borrower,
+        &menus,
+        &json!({
+            "type": "finish_cell",
+            "id": 13,
+            "preserve_context_menu": true,
+        }),
+    )?;
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(13));
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply.as_object().map(Map::len), Some(2));
+    assert!(borrower.core.cell_finished());
+    assert!(borrower.core.preserve_context_menu());
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_finish_cell_replies_ok_false_when_cleared()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut borrower = adopt_owner(&menus, &token)?;
+
+    // Act
+    let outcome = handle_with_owners(
+        &mut borrower,
+        &menus,
+        &json!({
+            "type": "finish_cell",
+            "id": "finish-clear",
+            "preserve_context_menu": false,
+        }),
+    )?;
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!("finish-clear"));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply.as_object().map(Map::len), Some(2));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_finished_cell_connection_invoke_returns_blocked_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut borrower = adopt_owner(&menus, &token)?;
+    let _finished = handle_with_owners(
+        &mut borrower,
+        &menus,
+        &json!({"type": "finish_cell", "id": 1, "preserve_context_menu": true}),
+    )?;
+    let body = body_of(&invoke_value(&borrower, json!({})));
+
+    // Act
+    let outcome = handle(&mut borrower, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(MENU_INVOKE_BLOCKED));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_list_apps_requires_no_approval_token()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![entry()]));
+    let body = body_of(&without(
+        invoke_value(&session, json!({})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &apps);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(
+        reply["value"]["apps"][0]["bundle_id"],
+        json!("com.example.ada")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_get_app_state_requires_no_approval_token()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&without(
+        invoke_value(&session, json!({"method": "get_app_state"})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_ne!(reply["error_code"], json!("approval_required"));
+    assert!(reply.get("value").is_some());
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_get_window_state_without_token_returns_approval_required()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&without(
+        invoke_value(&session, json!({"method": "get_window_state"})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    assert_eq!(
+        reply["error"],
+        json!("approval_token is invalid or missing")
+    );
+    assert_eq!(reply["error"].as_str().map(str::len), Some(36));
+    assert!(
+        !outcome.close,
+        "an approval refusal keeps the connection open"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_list_windows_without_token_returns_approval_required()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&without(
+        invoke_value(&session, json!({"method": "list_windows"})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    assert_eq!(
+        reply["error"],
+        json!("approval_token is invalid or missing")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_get_window_state_with_wrong_token_returns_approval_required()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({
+            "method": "get_window_state",
+            "approval_token": "00000000-0000-4000-8000-000000000000",
+        }),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_runtime_token_is_not_the_approval_secret()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({
+            "method": "get_window_state",
+            "approval_token": TOKEN_TEXT,
+        }),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_wrong_length_approval_token_is_not_echoed()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({
+            "method": "get_window_state",
+            "approval_token": "short-token",
+        }),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+    let text = reply.to_string();
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    assert!(!text.contains("short-token"));
+    assert!(!text.contains(APPROVAL_TEXT));
+    assert!(!text.contains(TOKEN_TEXT));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_get_window_state_with_approval_secret_is_admitted()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({"method": "get_window_state"}),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_ne!(reply["error_code"], json!("approval_required"));
+    assert!(reply.get("value").is_some());
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_with_policy_disabled_allows_get_window_state_without_token()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticate(session().with_approval_policy(ApprovalPolicy::new(false)))?;
+    let body = body_of(&without(
+        invoke_value(&session, json!({"method": "get_window_state"})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_ne!(reply["error_code"], json!("approval_required"));
+    assert!(reply.get("value").is_some());
+    Ok(())
+}
+
+fn admin_state() -> EngineState {
+    EngineState {
+        peer_tier: PeerTier::Admin,
+        ..Default::default()
+    }
+}
+
+fn admin_request_body(session: &Session, id: u64, op: &str, extra: Value) -> Vec<u8> {
+    let value = merged(
+        json!({
+            "type": "admin",
+            "id": id,
+            "admin_version": 1,
+            "op": op,
+            "session_id": session.session_id(),
+            "args": {},
+        }),
+        extra,
+    );
+    body_of(&value)
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_status_get_reports_platform_permissions()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = admin_state();
+    let body = admin_request_body(&session, 21, "status.get", json!({}));
+    let apps = TestPlatform::new();
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &apps, &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["ok"], json!(true));
+    assert_eq!(
+        reply["value"]["runtime_version"],
+        json!(env!("CARGO_PKG_VERSION"))
+    );
+    assert_eq!(reply["value"]["status"], json!("disabled"));
+    assert_eq!(
+        reply["value"]["permissions"],
+        json!({
+            "state": "available",
+            "accessibility": true,
+            "screen_recording": true,
+        })
+    );
+    assert_eq!(
+        reply["value"]["desktop_access"],
+        json!({"state": "unknown"})
+    );
+    assert_eq!(reply["value"]["agents"], json!({"state": "unknown"}));
+    assert_eq!(reply["value"]["recording"], json!({"state": "idle"}));
+    assert_eq!(reply["value"]["update"], json!({"state": "unknown"}));
+    assert!(!outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_status_get_without_permission_seam_reports_unavailable()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = admin_state();
+    let body = admin_request_body(&session, 22, "status.get", json!({}));
+    let apps = MockProcessAndWindows::new();
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &apps, &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(
+        reply["value"]["permissions"],
+        json!({"state": "unavailable"})
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_unlanded_op_returns_typed_unavailable()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = admin_state();
+    let body = admin_request_body(
+        &session,
+        23,
+        "recording.start",
+        json!({"args": {"consent": true}}),
+    );
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["value"]["ok"], json!(false));
+    assert_eq!(reply["value"]["op"], json!("recording.start"));
+    assert_eq!(reply["value"]["state"], json!("unavailable"));
+    assert_eq!(reply["value"]["reason"], json!("not_implemented"));
+    assert_eq!(reply.get("error_code"), None);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_later_owned_op_returns_typed_unavailable()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = admin_state();
+    let body = admin_request_body(&session, 24, "settings.get", json!({}));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["value"]["op"], json!("settings.get"));
+    assert_eq!(reply["value"]["state"], json!("unavailable"));
+    assert_eq!(reply["value"]["reason"], json!("not_implemented"));
+    assert_eq!(reply.get("error_code"), None);
+    assert_eq!(
+        reply.get("error"),
+        Some(&json!("settings.get is not implemented in this runtime"))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_tool_tier_refuses_status_get_without_args()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let body = body_of(&json!({
+        "type": "admin",
+        "id": 25,
+        "admin_version": 1,
+        "op": "status.get",
+        "session_id": session.session_id(),
+    }));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &TestPlatform::new(), &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("admin requests require an admin-tier peer")
+    );
+    assert!(!outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_tool_tier_refuses_preview_get_before_args_validation()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let body = admin_request_body(
+        &session,
+        26,
+        "preview.get",
+        json!({"args": {"session_id": 7}}),
+    );
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &TestPlatform::new(), &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("admin requests require an admin-tier peer")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_tool_tier_refuses_later_owned_op()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let body = admin_request_body(&session, 27, "settings.get", json!({}));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &TestPlatform::new(), &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("unauthorized"));
+    assert_eq!(
+        reply["error"],
+        json!("admin requests require an admin-tier peer")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_admin_status_get_reports_shared_watchdog_status()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let shared = cu_service::watchdog::SharedWatchdogStatus::new(
+        cu_service::watchdog::WatchdogStatus::Rebinding,
+    );
+    let mut state = EngineState {
+        peer_tier: PeerTier::Admin,
+        ..Default::default()
+    }
+    .with_watchdog(Some(shared));
+    let body = admin_request_body(&session, 28, "status.get", json!({}));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &TestPlatform::new(), &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["status"], json!("rebinding"));
+    Ok(())
 }

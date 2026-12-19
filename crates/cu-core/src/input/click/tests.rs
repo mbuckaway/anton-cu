@@ -2951,3 +2951,12 @@ fn test_click_annotate_user_intervention_without_message_sets_the_warning() {
     assert_eq!(result.user_intervened, Some(true));
     assert_eq!(result.message.as_deref(), Some(MESSAGE_USER_INTERVENED));
 }
+
+#[test]
+fn test_click_frame_strip_handshake_env_uses_anton_prefix() {
+    // Act
+    let name = FRAME_STRIP_HANDSHAKE_ENV;
+
+    // Assert
+    assert_eq!(name, "ANTON_CU_FRAME_STRIP_HANDSHAKE");
+}

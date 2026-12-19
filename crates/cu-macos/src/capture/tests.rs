@@ -119,3 +119,80 @@ fn test_capture_preflight_matches_screen_recording_permission() {
         .ok_or(CaptureError::PermissionDenied);
     assert_eq!(preflight(), expected);
 }
+
+const CAPTURE_CALL_PATTERNS: [&str; 9] = [
+    "thread::sleep",
+    "std::thread::sleep",
+    "sleep(",
+    "usleep(",
+    "nanosleep(",
+    ".timeout(",
+    "timeout(",
+    ".retry(",
+    "retry(",
+];
+
+struct SourceScan {
+    files: Vec<String>,
+    offending_lines: Vec<String>,
+}
+
+fn capture_source_files(dir: &std::path::Path) -> Result<Vec<std::path::PathBuf>, String> {
+    let mut files = Vec::new();
+    let entries =
+        std::fs::read_dir(dir).map_err(|error| format!("read {}: {error}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("entry in {}: {error}", dir.display()))?;
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(capture_source_files(&path)?);
+        } else if path.extension().is_some_and(|extension| extension == "rs")
+            && path.file_name().is_none_or(|name| name != "tests.rs")
+        {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn is_capture_call(line: &str) -> bool {
+    CAPTURE_CALL_PATTERNS
+        .iter()
+        .any(|pattern| line.contains(pattern))
+}
+
+fn scan_capture_sources() -> Result<SourceScan, String> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/capture");
+    let paths = capture_source_files(&root)?;
+    let mut files = Vec::with_capacity(paths.len());
+    let mut offending_lines = Vec::new();
+    for path in paths {
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("read {}: {error}", path.display()))?;
+        files.push(path.display().to_string());
+        for (number, line) in text.lines().enumerate() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("//") {
+                continue;
+            }
+            if is_capture_call(line) {
+                offending_lines.push(format!("{}:{}: {line}", path.display(), number + 1));
+            }
+        }
+    }
+    Ok(SourceScan {
+        files,
+        offending_lines,
+    })
+}
+
+#[test]
+fn capture_source_has_no_sleep_retry_or_timeout_calls() {
+    // The capture path must not sleep, retry or time out: a doc-comment mention
+    // of "retry" is allowed, but a call in code is a defect.
+    let scan = scan_capture_sources().expect("scan capture sources");
+
+    assert!(scan.files.len() >= 9, "scanned capture source files");
+    assert_eq!(scan.offending_lines, Vec::<String>::new());
+}

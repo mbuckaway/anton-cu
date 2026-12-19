@@ -68,6 +68,28 @@ fn test_attachment_decode_base64_rejects_invalid_sextets_and_padding() {
 }
 
 #[test]
+fn decode_base64_rejects_padding_in_non_final_chunk() {
+    assert_eq!(decode_base64("AA==AAAA"), None);
+    assert_eq!(decode_base64("AAA=AAAA"), None);
+    assert_eq!(decode_base64("QUI=QUJD"), None);
+    assert_eq!(decode_base64("QQ==QQ=="), None);
+}
+
+#[test]
+fn decode_base64_accepts_padding_only_in_final_chunk() {
+    assert_eq!(decode_base64("QUJDAA=="), Some(b"ABC\0".to_vec()));
+    assert_eq!(decode_base64("QUJDQUI="), Some(b"ABCAB".to_vec()));
+    assert_eq!(decode_base64("QUJDQUJD"), Some(b"ABCABC".to_vec()));
+    assert_eq!(decode_base64(""), Some(Vec::new()));
+}
+
+#[test]
+fn attachment_builder_rejects_mid_stream_padding_base64() {
+    assert_eq!(top_level("AA==AAAA", None), None);
+    assert_eq!(per_window("AA==AAAA", None, Some(1), 0, None), None);
+}
+
+#[test]
 fn test_attachment_per_window_handles_none_sides_and_window_id_fallback() {
     let both_none = per_window(PAYLOAD, None, None, 2, None).expect("none sides");
     assert_eq!(both_none.id, format!("{WINDOW_PREFIX}2"));

@@ -79,6 +79,16 @@ impl Service {
         )?)
     }
 
+    /// Return the distinct approval secret path.
+    pub fn approval_path(&self) -> std::path::PathBuf {
+        self.root.path().join("runtime.approval")
+    }
+
+    /// Return the distinct approval secret text.
+    pub fn approval(&self) -> Result<String, Box<dyn std::error::Error>> {
+        Ok(std::fs::read_to_string(self.approval_path())?)
+    }
+
     /// Connect one client to the runtime socket.
     pub fn connect(&self) -> Result<UnixStream, Box<dyn std::error::Error>> {
         Ok(UnixStream::connect(self.socket())?)

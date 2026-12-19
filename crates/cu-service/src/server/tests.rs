@@ -2,38 +2,53 @@
 
 //! Unit tests for the server lines, the token bootstrap and the error text.
 
+use std::collections::VecDeque;
 use std::io;
 use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
-use std::sync::Mutex;
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
+use cu_core::clock::{Clock, MockClock};
 use cu_core::paths::{DATA_DIR_ENV, InstallPaths, PathsError};
-use cu_core::platform::{AppEntry, MockProcessAndWindows};
+use cu_core::platform::{
+    AppEntry, AppId, AppLabel, MockProcessAndWindows, PlatformError, PlatformWindow,
+    ProcessAndWindows, SupplementalWindow,
+};
 use cu_core::test_platform::TestPlatform;
 use cu_core::tools::system_state::SubscriptionOwner;
+use cu_core::uds::approval::ApprovalSecret;
 use cu_core::uds::conn::{Connection, SendError};
 use cu_core::uds::frame::FrameCodec;
+use cu_core::uds::menu::SharedMenuOwners;
 use cu_core::uds::token::{Token, TokenError};
 use cu_macos::codesign::{PeerRejection, PeerTier, PeerVerdict};
 use serde_json::{Value, json};
 
 use cu_service::admin::PreviewStore;
+use cu_service::watchdog::{
+    RebindReason, SharedWatchdogStatus, TickOutcome, Watchdog, WatchdogStatus, socket_identity,
+};
 
-use crate::handlers::{EngineState, SharedSystemStateRegistry};
+use crate::handlers::{EngineState, HandlerPlatform, SharedInputState, SharedSystemStateRegistry};
 
 use super::{
-    ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind,
-    ensure_token, run, run_connections, run_connections_with_gate, serve, serve_with_registry,
-    serve_with_state,
+    ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo,
+    TEST_APPROVAL_TEXT, bind, ensure_approval, ensure_token, run, run_connections,
+    run_connections_with_gate, serve, serve_with_registry, serve_with_state, sync_watchdog,
 };
 
 /// Return the permission bits of `path`.
 fn mode_of(path: &std::path::Path) -> Result<u32, Box<dyn std::error::Error>> {
     let metadata = std::fs::metadata(path)?;
     Ok(metadata.permissions().mode() & 0o777)
+}
+
+fn test_approval() -> Result<ApprovalSecret, Box<dyn std::error::Error>> {
+    Ok(ApprovalSecret::parse(TEST_APPROVAL_TEXT.as_bytes())?)
 }
 
 #[test]
@@ -121,6 +136,99 @@ fn test_server_ensure_token_refuses_wrong_mode() -> Result<(), Box<dyn std::erro
     assert_eq!(
         result,
         Err(ServerError::Paths(PathsError::TokenMode { mode }))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_creates_0600_secret() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+
+    // Act
+    let secret = ensure_approval(&paths)?;
+    let mode = mode_of(&paths.runtime_approval())?;
+
+    // Assert
+    assert_eq!(secret.as_bytes().len(), 36);
+    assert_eq!(mode, 0o600);
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_reuses_existing_secret() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let first = ensure_approval(&paths)?;
+
+    // Act
+    let second = ensure_approval(&paths)?;
+
+    // Assert
+    assert_eq!(first.as_bytes(), second.as_bytes());
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_refuses_wrong_mode() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    ensure_approval(&paths)?;
+    let mode = 0o644;
+    std::fs::set_permissions(
+        paths.runtime_approval(),
+        std::fs::Permissions::from_mode(mode),
+    )?;
+
+    // Act
+    let result = ensure_approval(&paths);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ServerError::Paths(PathsError::ApprovalMode { mode }))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_is_distinct_from_the_token() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+
+    // Act
+    let token = ensure_token(&paths)?;
+    let approval = ensure_approval(&paths)?;
+
+    // Assert
+    assert_ne!(approval.as_bytes(), token.as_bytes());
+    assert_eq!(mode_of(&paths.runtime_approval())?, 0o600);
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_returns_paths_error_when_the_root_is_a_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let base = tempfile::TempDir::new()?;
+    let file = base.path().join("state");
+    std::fs::write(&file, b"not a directory")?;
+    let paths = InstallPaths::new(&file);
+
+    // Act
+    let result = ensure_approval(&paths);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ServerError::Paths(PathsError::Io(
+            io::ErrorKind::AlreadyExists
+        )))
     );
     Ok(())
 }
@@ -543,6 +651,12 @@ fn test_server_run_connections_serves_an_active_client_while_another_is_idle()
     assert_eq!(reply["ok"], json!(true));
     assert_eq!(reply["id"], json!(1));
     assert!(out.bytes.starts_with(START_LINE.as_bytes()));
+    let token = std::fs::read_to_string(paths.runtime_token())?;
+    let approval = std::fs::read_to_string(paths.runtime_approval())?;
+    assert_eq!(mode_of(&paths.runtime_approval())?, 0o600);
+    assert_eq!(approval.len(), 36);
+    assert!(cu_core::uds::is_uuid(&approval));
+    assert_ne!(approval, token);
     Ok(())
 }
 
@@ -755,6 +869,7 @@ fn hello_and_subscribe(
             "request_id": "req-sub",
             "session_id": session_id,
             "method": "subscribe_system_state",
+            "approval_token": TEST_APPROVAL_TEXT,
             "arguments": {},
             "deadline_ms": 1000,
         }),
@@ -902,6 +1017,7 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
     let info = ServerInfo::default();
     let apps = TestPlatform::new();
     let preview = PreviewStore::shared();
+    let approval = test_approval()?;
     let (mut client_a, server_a) = UnixStream::pair()?;
     let (mut client_b, server_b) = UnixStream::pair()?;
     let frame = vec![0xFF, 0xD8, 0x42];
@@ -909,6 +1025,7 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
     // Act
     let reply = std::thread::scope(|scope| -> Result<Value, Box<dyn std::error::Error>> {
         let token_ref = &token;
+        let approval_ref = &approval;
         let info_ref = &info;
         let apps_ref = &apps;
         let preview_a = preview.clone();
@@ -930,7 +1047,15 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
             let mut out = Vec::new();
             let mut state = EngineState::with_shared(SharedSystemStateRegistry::new(), preview_b);
             state.peer_tier = PeerTier::Admin;
-            let result = serve_with_state(server_b, token_ref, apps_ref, info_ref, &mut out, state);
+            let result = serve_with_state(
+                server_b,
+                token_ref,
+                approval_ref,
+                apps_ref,
+                info_ref,
+                &mut out,
+                state,
+            );
             (result, out)
         });
         send_json(
@@ -1192,6 +1317,7 @@ fn test_server_preview_frame_never_reaches_stderr() -> Result<(), Box<dyn std::e
     let info = ServerInfo::default();
     let apps = TestPlatform::new();
     let preview = PreviewStore::shared();
+    let approval = test_approval()?;
     let frame = vec![0xFF, 0xD8, 0x42, 0x19];
     preview.start_session("preview-session");
     assert!(preview.put_frame("preview-session", frame.clone()));
@@ -1203,12 +1329,20 @@ fn test_server_preview_frame_never_reaches_stderr() -> Result<(), Box<dyn std::e
     let (reply, out) = std::thread::scope(
         |scope| -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
             let token_ref = &token;
+            let approval_ref = &approval;
             let info_ref = &info;
             let apps_ref = &apps;
             let handle = scope.spawn(move || {
                 let mut out = Vec::new();
-                let result =
-                    serve_with_state(server, token_ref, apps_ref, info_ref, &mut out, state);
+                let result = serve_with_state(
+                    server,
+                    token_ref,
+                    approval_ref,
+                    apps_ref,
+                    info_ref,
+                    &mut out,
+                    state,
+                );
                 (result, out)
             });
             send_json(
@@ -1292,5 +1426,436 @@ fn test_server_run_connections_uses_the_codesign_gate() -> Result<(), Box<dyn st
 
     // Assert
     assert!(out.bytes.starts_with(START_LINE.as_bytes()));
+    Ok(())
+}
+
+mod lifecycle_platform {
+    use super::*;
+
+    mockall::mock! {
+        pub Platform {}
+        impl ProcessAndWindows for Platform {
+            fn running_apps(&self) -> Result<Vec<AppId>, PlatformError>;
+            fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+            fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError>;
+            fn supplemental_windows(
+                &self,
+                pid: i32,
+                timeout_seconds: f32,
+            ) -> Result<Vec<SupplementalWindow>, PlatformError>;
+            fn app_label(&self, pid: i32) -> Option<AppLabel>;
+            fn launch_app(
+                &self,
+                app: &str,
+                timeout: Duration,
+            ) -> Result<Option<i32>, PlatformError>;
+            fn frontmost_pid(&self) -> Option<i32>;
+            fn activate_application(
+                &self,
+                pid: i32,
+                window_id: Option<u32>,
+            ) -> Result<(), PlatformError>;
+        }
+        impl HandlerPlatform for Platform {
+            fn clock<'a>(&'a self) -> Option<&'a dyn Clock>;
+        }
+    }
+}
+
+use lifecycle_platform::MockPlatform as MockLifecyclePlatform;
+
+static SERVER_LIFECYCLE_CLOCK: OnceLock<MockClock> = OnceLock::new();
+
+fn server_lifecycle_clock() -> &'static MockClock {
+    SERVER_LIFECYCLE_CLOCK.get_or_init(|| {
+        let mut clock = MockClock::new();
+        let ticks: Arc<Mutex<VecDeque<Duration>>> = Arc::new(Mutex::new(VecDeque::from([
+            Duration::ZERO,
+            Duration::from_millis(500),
+            Duration::from_millis(500),
+        ])));
+        clock.expect_now().times(3).returning(move || {
+            let mut guard = match ticks.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            guard.pop_front().unwrap_or(Duration::from_millis(500))
+        });
+        clock
+    })
+}
+
+#[test]
+fn test_server_serve_with_state_writes_the_expiry_interruption_line()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let info = ServerInfo::default();
+    let _clock = server_lifecycle_clock();
+    let mut platform = MockLifecyclePlatform::new();
+    platform.expect_clock().times(2).returning(|| {
+        SERVER_LIFECYCLE_CLOCK
+            .get()
+            .map(|clock| clock as &dyn Clock)
+    });
+    platform
+        .expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![AppEntry::new("Ada", "com.example.ada", 42)]));
+    let (mut client, server) = UnixStream::pair()?;
+    let state = EngineState::default();
+    let approval = test_approval()?;
+
+    // Act
+    let (reply, out) = std::thread::scope(
+        |scope| -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
+            let token_ref = &token;
+            let approval_ref = &approval;
+            let info_ref = &info;
+            let platform_ref = &platform;
+            let handle = scope.spawn(move || {
+                let mut out = Vec::new();
+                let result = serve_with_state(
+                    server,
+                    token_ref,
+                    approval_ref,
+                    platform_ref,
+                    info_ref,
+                    &mut out,
+                    state,
+                );
+                (result, out)
+            });
+            send_json(
+                &mut client,
+                &json!({
+                    "type": "hello",
+                    "id": 1,
+                    "protocol": crate::dispatch::PROTOCOL,
+                    "versions": [1],
+                    "token": TOKEN_TEXT,
+                }),
+            )?;
+            let hello = read_json(&mut client)?;
+            let session_id = hello["session_id"]
+                .as_str()
+                .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+                .to_owned();
+            send_json(
+                &mut client,
+                &json!({
+                    "type": "invoke",
+                    "id": 2,
+                    "request_id": "req-expire",
+                    "session_id": session_id,
+                    "method": "list_apps",
+                    "arguments": {},
+                    "deadline_ms": 100,
+                }),
+            )?;
+            let reply = read_json(&mut client)?;
+            client.shutdown(Shutdown::Both)?;
+            let (result, out) = handle
+                .join()
+                .map_err(|_| io::Error::other("the connection thread panicked"))?;
+            result?;
+            Ok((reply, out))
+        },
+    )?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(2));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["request_id"], json!("req-expire"));
+    assert_eq!(reply["error_code"], json!("deadline_exceeded"));
+    assert_eq!(
+        reply["error"],
+        json!("runtime request deadline exceeded; if input started, re-observe before retrying")
+    );
+    assert_eq!(reply["error"].as_str().map(str::len), Some(79));
+    let text = String::from_utf8(out)?;
+    assert_eq!(text.matches('\n').count(), 1);
+    let line: Value = serde_json::from_str(&text)?;
+    assert_eq!(line["request_id"], json!("req-expire"));
+    assert_eq!(line["method"], json!("list_apps"));
+    assert_eq!(line["error_code"], json!("deadline_exceeded"));
+    Ok(())
+}
+
+#[test]
+fn test_server_serve_with_state_releases_the_owned_menu_token_on_close()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let menu_owners = SharedMenuOwners::new();
+    let state = EngineState::with_shared_input(
+        SharedSystemStateRegistry::new(),
+        PreviewStore::new(),
+        SharedInputState::new(),
+    )
+    .with_menu_owners(menu_owners.clone());
+    let (mut client, server) = UnixStream::pair()?;
+    let hello = json!({
+        "type": "hello",
+        "id": 1,
+        "protocol": "ANTON-CU-UDS-1",
+        "versions": [1],
+        "token": TOKEN_TEXT,
+        "observation_context": "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1",
+        "recording_task_id": "0F0E0D0C-0B0A-4908-8706-050403020100",
+        "context_menu_owner": "create",
+    });
+    client.write_all(&FrameCodec::encode(serde_json::to_vec(&hello)?.as_slice())?)?;
+    client.shutdown(Shutdown::Write)?;
+    let mut out: Vec<u8> = Vec::new();
+    let approval = test_approval()?;
+
+    // Act
+    let result = serve_with_state(
+        server,
+        &token,
+        &approval,
+        &MockProcessAndWindows::new(),
+        &ServerInfo::default(),
+        &mut out,
+        state,
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    let reply = Connection::new(client).read_frame()?;
+    let value: Value = serde_json::from_slice(&reply)?;
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["context_menu_owner"].as_str().map(str::len), Some(72));
+    assert!(
+        menu_owners.is_empty(),
+        "logical close removed the owned token"
+    );
+    Ok(())
+}
+
+fn watchdog_clock_sequence(values: Vec<u64>) -> MockClock {
+    let calls = values.len();
+    let ticks: Arc<Mutex<VecDeque<Duration>>> = Arc::new(Mutex::new(
+        values.into_iter().map(Duration::from_millis).collect(),
+    ));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(calls).returning(move || {
+        let mut guard = match ticks.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.pop_front().unwrap_or(Duration::MAX)
+    });
+    clock
+}
+
+#[test]
+fn test_server_sync_watchdog_not_due_keeps_listening() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let mut listener = bind(&paths)?;
+    let socket_path = paths.runtime_socket();
+    let mut identity = socket_identity(&socket_path)?;
+    let clock = watchdog_clock_sequence(vec![0, 1_000]);
+    let mut watchdog = Watchdog::new(&clock);
+    let shared = SharedWatchdogStatus::new(watchdog.arm());
+
+    // Act
+    let outcome = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Assert
+    assert_eq!(outcome, TickOutcome::Idle);
+    assert_eq!(watchdog.status(), WatchdogStatus::Listening);
+    assert_eq!(shared.get(), WatchdogStatus::Listening);
+    Ok(())
+}
+
+#[test]
+fn test_server_sync_watchdog_path_missing_schedules_rebind_and_updates_shared()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let mut listener = bind(&paths)?;
+    let socket_path = paths.runtime_socket();
+    let mut identity = socket_identity(&socket_path)?;
+    std::fs::remove_file(&socket_path)?;
+    let clock = watchdog_clock_sequence(vec![0, 15_000]);
+    let mut watchdog = Watchdog::new(&clock);
+    let shared = SharedWatchdogStatus::new(watchdog.arm());
+
+    // Act
+    let outcome = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Assert
+    assert_eq!(
+        outcome,
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(500),
+        }
+    );
+    assert_eq!(watchdog.status(), WatchdogStatus::Rebinding);
+    assert_eq!(
+        watchdog.last_reason(),
+        Some(RebindReason::PathMissingOrReplaced)
+    );
+    assert_eq!(shared.get(), WatchdogStatus::Rebinding);
+    Ok(())
+}
+
+#[test]
+fn test_server_sync_watchdog_rebinds_after_backoff_and_restores_listening()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let mut listener = bind(&paths)?;
+    let socket_path = paths.runtime_socket();
+    let mut identity = socket_identity(&socket_path)?;
+    std::fs::remove_file(&socket_path)?;
+    let clock = watchdog_clock_sequence(vec![0, 15_000, 15_500]);
+    let mut watchdog = Watchdog::new(&clock);
+    let shared = SharedWatchdogStatus::new(watchdog.arm());
+    let first = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Act
+    let second = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+    let rebound_identity = socket_identity(&socket_path)?;
+    let connected = UnixStream::connect(&socket_path).map(|_| ());
+
+    // Assert
+    assert_eq!(
+        first,
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(500),
+        }
+    );
+    assert_eq!(second, TickOutcome::Listening);
+    assert_eq!(watchdog.status(), WatchdogStatus::Listening);
+    assert_eq!(watchdog.retry(), 0);
+    assert_eq!(watchdog.last_reason(), None);
+    assert_eq!(shared.get(), WatchdogStatus::Listening);
+    assert_eq!(identity, rebound_identity);
+    assert!(socket_path.exists(), "the rebound socket path exists");
+    assert!(matches!(connected, Ok(())));
+    Ok(())
+}
+
+#[test]
+fn test_server_sync_watchdog_rebind_failure_keeps_rebinding_with_next_backoff()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let mut listener = bind(&paths)?;
+    let socket_path = paths.runtime_socket();
+    let mut identity = socket_identity(&socket_path)?;
+    std::fs::remove_file(&socket_path)?;
+    std::fs::create_dir(&socket_path)?;
+    let clock = watchdog_clock_sequence(vec![0, 15_000, 15_500]);
+    let mut watchdog = Watchdog::new(&clock);
+    let shared = SharedWatchdogStatus::new(watchdog.arm());
+    let first = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Act
+    let second = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Assert
+    assert_eq!(
+        first,
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(500),
+        }
+    );
+    assert_eq!(
+        second,
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(1_000),
+        }
+    );
+    assert_eq!(watchdog.retry(), 2);
+    assert_eq!(watchdog.status(), WatchdogStatus::Rebinding);
+    assert_eq!(shared.get(), WatchdogStatus::Rebinding);
+    Ok(())
+}
+
+fn admin_status_reply_for_connections() -> Result<Value, Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+    std::thread::scope(|scope| -> Result<Value, Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let handle = scope.spawn(move || {
+            let gate = move |_stream: &UnixStream| PeerVerdict::Accepted(PeerTier::Admin);
+            run_connections_with_gate(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                1,
+                &gate,
+            )
+        });
+        receiver.recv()?;
+        let token = std::fs::read_to_string(paths.runtime_token())?;
+        let mut client = UnixStream::connect(&socket)?;
+        send_json(
+            &mut client,
+            &json!({
+                "type": "hello",
+                "id": 1,
+                "protocol": crate::dispatch::PROTOCOL,
+                "versions": [1],
+                "token": token,
+            }),
+        )?;
+        let hello = read_json(&mut client)?;
+        let session_id = hello["session_id"]
+            .as_str()
+            .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+            .to_owned();
+        send_json(
+            &mut client,
+            &json!({
+                "type": "admin",
+                "id": 2,
+                "admin_version": 1,
+                "op": "status.get",
+                "session_id": session_id,
+                "args": {},
+            }),
+        )?;
+        let reply = read_json(&mut client)?;
+        client.shutdown(Shutdown::Both)?;
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        Ok(reply)
+    })
+}
+
+#[test]
+fn test_server_run_connections_status_get_reports_watchdog_listening()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Act
+    let reply = admin_status_reply_for_connections()?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["status"], json!("listening"));
     Ok(())
 }

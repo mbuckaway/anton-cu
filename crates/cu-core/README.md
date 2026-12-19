@@ -31,7 +31,14 @@
   the target-only RD-12 `sha256` over the decoded image bytes (`D-19`);
   re-exported from `uds::response` with the shared 8 MiB cap unchanged.
 - `uds`: the `ANTON-CU-UDS-1` frame codec, connection helper, handshake token
-  check, JSON wire keys, result envelope and runtime token.
+  check, JSON wire keys, result envelope and runtime token, plus the RE5
+  control-surface contracts — `uds::{dispatch, invoke, pending, cancel,
+  deadline, menu, approval, diagnostics}` and the generated `uds::json`
+  wire-key golden (`uds::json::wire_keys_golden`, with `RpcId` type
+  preservation).
+- `admission`: the RE5 admission gate — `Admission`, the bounded ~25 ms lock
+  slices (`LOCK_SLICE`), the 256-entry job queue (`JOB_QUEUE_CAPACITY`) and
+  the 32-pending-requests-per-connection cap (`MAX_PENDING_PER_CONNECTION`).
 - `tools`: the frozen 21-tool catalog. Each tool module owns its typed `Args`
   and input schema (properties, required fields, enums, defaults and numeric
   bounds). `tools::registry` holds tag order, catalog order metadata, the
@@ -61,12 +68,15 @@
 
 Unit tests live beside their modules in `tests.rs` files and run through the
 `unit` nextest profile (including `result/tests.rs` for `res01_okresult_field_set`
-and `res02_result_semantics`, and the RE4 input tests). Functional tests live
-under `tests/functional` and integration tests under `tests/integration`
-(`shot.rs` holds the RE3 `shot::shot*` attachment/response-cap selectors;
-`res.rs` holds `res06_drag_paths_envelope`, and `in.rs` holds the input-plane
-selectors); fixture-backed tests read the committed captures under
-`fixtures/kimicu-0.7.10/` and run TCC-free against the platform seam and fake.
+and `res02_result_semantics`, the RE4 input tests, and the RE5 `uds::json`
+wire-key golden and `uds::approval`/`uds::menu`/`uds::invoke` unit tests).
+Functional tests live under `tests/functional` and integration tests under
+`tests/integration` (`shot.rs` holds the RE3 `shot::shot*` attachment/response-cap
+selectors; `res.rs` holds `res06_drag_paths_envelope`, `in.rs` holds the
+input-plane selectors, and `uds.rs` holds the RE5 `uds::` control-plane
+selectors including `uds20_rpc_id_type_preservation`); fixture-backed tests
+read the committed captures under `fixtures/kimicu-0.7.10/` and run TCC-free
+against the platform seam and fake.
 
 ```sh
 cargo build -p cu-core --locked

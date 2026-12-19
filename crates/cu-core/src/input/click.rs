@@ -93,7 +93,7 @@ pub const USED_BACKEND_AX_PRESS: &str = "ax_press";
 pub const ACTION_AX_PRESS: &str = "AXPress";
 
 /// The environment key that disables user-intervention annotation.
-pub const FRAME_STRIP_HANDSHAKE_ENV: &str = "KIMI_CU_FRAME_STRIP_HANDSHAKE";
+pub const FRAME_STRIP_HANDSHAKE_ENV: &str = "ANTON_CU_FRAME_STRIP_HANDSHAKE";
 
 /// The cursor movement threshold in points for user-intervention annotation.
 pub const USER_INTERVENTION_THRESHOLD: f64 = 5.0;

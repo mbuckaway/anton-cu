@@ -103,20 +103,22 @@ Each task is atomic, has one writer, one trace pointer and at most five acceptan
 
 ### RT70 — Service lifecycle [PORT]
 
-**Build.** Implement the startup sequence in `crates/cu-service/src/main.rs`: acquire `runtime.sock.lock` exclusively and non-blocking (second instance refused), create `~/Library/Application Support/AntonCU/` with mode 0700, bind `runtime.sock`, chmod it 0600, write the start line (`anton-cu runtime: listening on UDS\n`, `D-03`), then enter the accept/watchdog loop. Implement `crates/cu-service/src/server.rs` bind/chmod/accept and stop-accept. Implement `crates/cu-service/src/watchdog.rs`: a 15 s tick that checks `fcntl(F_GETFD)` and `fstat` dev/ino, rebinds on `listen-fd-invalid` or `path-missing-or-replaced`, backs off `min(0.5 * 2^retry, 30) s`, and reports status `stopped` / `rebinding` / `listening` (plus `disabled` at the handler layer) (`source-inventory.md:51-53`; `PARITY.md` `uds27`). Implement shutdown: stop accepting, cancel pending requests (`cu-core::pending`), finalise a live recording as interrupted (`crates/cu-service/src/recording.rs`), remove the socket, release the lock. On startup, mark unfinished recordings interrupted (`DESIGN.md` §5.4). The gate test is `-P integration: uds::uds27_watchdog_rebind_status`; `uds26_server_start_stderr` remains a regression (`D-03`).
+**Status:** `uds26_server_start_stderr` (`fixed`, D-03), `uds32_state_paths_anton_cu` (`fixed`, D-06) and `uds27_watchdog_rebind_status` (`match`) already landed and are green (the watchdog and `uds27` landed in RE5 RT57; `uds26`/`uds32` landed earlier); RE7 RT70 owns only the launch-agent/lifecycle integration re-proof. `ui12` is a non-§1 UI row and stays RE7.
+
+**Build.** Implement the startup sequence in `crates/cu-service/src/main.rs`: acquire `runtime.sock.lock` exclusively and non-blocking (second instance refused), create `~/Library/Application Support/AntonCU/` with mode 0700, bind `runtime.sock`, chmod it 0600, write the start line (`anton-cu runtime: listening on UDS\n`, `D-03`), then enter the accept/watchdog loop. Implement `crates/cu-service/src/server.rs` bind/chmod/accept and stop-accept. Implement `crates/cu-service/src/watchdog.rs`: a 15 s tick that checks `fcntl(F_GETFD)` and `fstat` dev/ino, rebinds on `listen-fd-invalid` or `path-missing-or-replaced`, backs off `min(0.5 * 2^retry, 30) s`, and reports status `stopped` / `rebinding` / `listening` (plus `disabled` at the handler layer) (`source-inventory.md:51-53`; `PARITY.md` `uds27`). Implement shutdown: stop accepting, cancel pending requests (`cu-core::pending`), finalise a live recording as interrupted (`crates/cu-service/src/recording.rs`), remove the socket, release the lock. On startup, mark unfinished recordings interrupted (`DESIGN.md` §5.4). The watchdog and `uds27_watchdog_rebind_status` already landed in RE5 RT57; RT70 wires and re-proves the launch-agent/lifecycle integration, and `uds26_server_start_stderr` remains a regression (`D-03`).
 
 **Dev-steps (Red → Green → Refactor → validate).**
-- **Red:** author `uds27_watchdog_rebind_status` first; add the single-instance and shutdown assertions (descriptive `up::single_instance_lock`; no `upNN` id is minted, `OPEN-4`). Run `cargo nextest run --locked -P integration -E 'test(uds27_watchdog_rebind_status) | test(up::single_instance_lock)'` and observe the failure locally. Do not commit red (`RS-14`).
+- **Red:** `uds27_watchdog_rebind_status` already landed and is green in RE5 RT57; author the launch-agent/lifecycle integration proof and the single-instance and shutdown assertions (descriptive `up::single_instance_lock`; no `upNN` id is minted, `OPEN-4`). Run `cargo nextest run --locked -P integration -E 'test(uds27_watchdog_rebind_status) | test(up::single_instance_lock)'` and observe the new lifecycle failure locally. Do not commit red (`RS-14`).
 - **Green:** implement startup, bind/chmod, watchdog and shutdown. Use an injected `cu-core::clock::Clock` for the 15 s tick and backoff in unit tests (`DESIGN.md` §3.4; `RS-19`); the integration test may use real time with bounded waits.
 - **Refactor:** one lifecycle state machine; no thread holds the gate while waiting on a socket write or platform callback (`DESIGN.md` §5.2); no `unwrap`/`expect`.
 - **Validate:** targeted integration test; `uds26_server_start_stderr`; `cargo fmt --check`; `cargo clippy --all-targets --locked -- -D warnings`; the full gate in §7.
 
 **Acceptance.**
-1. `-P integration: uds::uds27_watchdog_rebind_status` is green for `listen-fd-invalid` and `path-missing-or-replaced`, with the 15 s tick, the 30 s backoff cap and the three status literals.
+1. `-P integration: uds::uds27_watchdog_rebind_status` remains green as regression for `listen-fd-invalid` and `path-missing-or-replaced`, with the 15 s tick, the 30 s backoff cap and the three status literals (the watchdog landed and is green in RE5 RT57; RT70 re-proves the launch-agent/lifecycle integration).
 2. A second instance is refused by `runtime.sock.lock`; the first instance stays listening.
 3. Deleting the socket path triggers a `path-missing-or-replaced` rebind; the socket is restored and the status returns to `listening`.
 4. Shutdown stops accept, cancels pending with the existing semantics, finalises a live recording as interrupted, removes the socket and releases the lock, leaving no socket path.
-5. Startup order is lock → state root 0700 → bind → chmod 0600 → start line; `uds26_server_start_stderr` remains green.
+5. Startup order is lock → state root 0700 → bind → chmod 0600 → start line; `uds26_server_start_stderr` (`fixed`, D-03) remains green as a regression (already landed; not re-flipped in RE7).
 
 **RFR-trace.** `RFR-1` (`PARITY.md` matrix 1, `uds27`, `match`; `uds26`, `fixed`, `D-03`; `R-18`).
 
@@ -169,7 +171,7 @@ Each task is atomic, has one writer, one trace pointer and at most five acceptan
 
 ### RT72 — Mode-correct state [PORT]
 
-**Build.** Implement mode-correct state in `crates/cu-core/src/paths.rs`: the state root 0700; `runtime.sock`, `runtime.token`, `settings.json` and `desktop-access.json` 0600 (`ARCHITECTURE.md` §5.3; `R-09`). Implement `crates/cu-core/src/access.rs` `DesktopAccessFile` with the versioned envelope `{version, enabled, updated_at}` (`RD-14`, `D-21`), enabled iff the persisted state contains `computer-use` (`source-inventory.md:473-475`; `Q6`), exclusive file lock and write-to-temp + rename. Implement `settings.json` with a version field and the same exclusive-lock/temp-and-rename discipline. A version mismatch aborts the write; a failed rename leaves the old file intact. Implement token handling: 36-byte UUID, constant-time compare through RT12's `secure_eq`, never logged, `Debug` redacted; rotation only on reinstall or explicit user action (`Q3`). Implement the single-instance lock file semantics shared with RT70. Gate tests: `-P integration: ui::ui12_desktop_access_toggle`, `-P functional: ui::ui14_desktop_access_file`, `-P unit: uds::uds32_state_paths_anton_cu`. `uds10_token_compare` is RT12's row and is `match` (U-03 retired); RE7 does not reclassify it.
+**Build.** Implement mode-correct state in `crates/cu-core/src/paths.rs`: the state root 0700; `runtime.sock`, `runtime.token`, `settings.json` and `desktop-access.json` 0600 (`ARCHITECTURE.md` §5.3; `R-09`). (`uds32_state_paths_anton_cu` and the `0600` runtime files, including the distinct `runtime.approval` secret, are already landed and green from RE5; RT72 re-runs them as regression.) Implement `crates/cu-core/src/access.rs` `DesktopAccessFile` with the versioned envelope `{version, enabled, updated_at}` (`RD-14`, `D-21`), enabled iff the persisted state contains `computer-use` (`source-inventory.md:473-475`; `Q6`), exclusive file lock and write-to-temp + rename. Implement `settings.json` with a version field and the same exclusive-lock/temp-and-rename discipline. A version mismatch aborts the write; a failed rename leaves the old file intact. Implement token handling: 36-byte UUID, constant-time compare through RT12's `secure_eq`, never logged, `Debug` redacted; rotation only on reinstall or explicit user action (`Q3`). Implement the single-instance lock file semantics shared with RT70. Gate tests: `-P integration: ui::ui12_desktop_access_toggle`, `-P functional: ui::ui14_desktop_access_file`, `-P unit: uds::uds32_state_paths_anton_cu`. `uds10_token_compare` is RT12's row and is `match` (U-03 retired); RE7 does not reclassify it.
 
 **Dev-steps (Red → Green → Refactor → validate).**
 - **Red:** author the unit tests first: mode bits on each path, the `{version, enabled, updated_at}` envelope, a version-mismatch refusal, a failed rename that leaves the old file, and a `Debug` output that does not contain the token. Use a `TempDir` (`RS-19`) and force the rename failure by making the destination directory read-only after the old file and the temp file exist — do not mock `std::fs`. Run `cargo nextest run --locked -E 'test(uds32_state_paths_anton_cu) | test(access) | test(token)'` and observe the failure locally. Do not commit red (`RS-14`).
@@ -182,7 +184,7 @@ Each task is atomic, has one writer, one trace pointer and at most five acceptan
 2. `-P integration: ui::ui12_desktop_access_toggle` and `-P functional: ui::ui14_desktop_access_file` are green, including the versioned envelope and the enabled/disabled semantics.
 3. A failed rename leaves the old file intact; a version mismatch aborts the write; a successful write is atomic.
 4. The token is a 36-byte UUID, compared in constant time, never logged, and `Debug` does not reveal it; rotation happens only on reinstall or explicit user action.
-5. The single-instance lock is enforced with RT70; `uds32_state_paths_anton_cu` remains green; `uds10_token_compare` is not reclassified by this task.
+5. The single-instance lock is enforced with RT70; `uds32_state_paths_anton_cu` remains green as a regression (already landed and green; not re-flipped in RE7); `uds10_token_compare` is not reclassified by this task.
 
 **RFR-trace.** `RFR-3` (`PARITY.md` matrix 1, `uds32`, `fixed`, `D-06`). RT72 also must leave `ui12` and `ui14` (RFR-11) green; RT72's trace pointer remains RFR-3. `uds10_token_compare` is RT12's row and is `match` (U-03 retired); RE7 does not flip it.
 
@@ -239,14 +241,14 @@ The launchd-restart, mode-matrix, coexistence and install/uninstall test names a
 
 | RFR | Task(s) | Parity rows this epic must leave green |
 |---|---|---|
-| `RFR-1` | RT70 | `uds26_server_start_stderr` (`fixed`, `D-03`), `uds27_watchdog_rebind_status` (`match`) |
-| `RFR-3` | RT72 | `uds32_state_paths_anton_cu` (`fixed`, `D-06`); `uds10_token_compare` is RT12's row and is not reclassified by RE7 |
+| `RFR-1` | RT70 | `uds26_server_start_stderr` (`fixed`, `D-03`, already landed and green), `uds27_watchdog_rebind_status` (`match`, already landed and green in RE5 RT57); RT70 re-proves the launch-agent/lifecycle integration |
+| `RFR-3` | RT72 | `uds32_state_paths_anton_cu` (`fixed`, `D-06`, already landed and green as regression); `uds10_token_compare` is RT12's row and is not reclassified by RE7 |
 | `RFR-11` | RT71, RT72, RT116 | `ui12_desktop_access_toggle` (`match`), `ui13_permission_guidance` (`match`), `ui14_desktop_access_file` (`fixed`, `D-21`); RT116 leaves `permissions::full_disk_access_probe` green for `R-77` |
 | `RFR-12` | RT69, RT73, RT74 | `up08_launch_agent_identity` (`fixed`, `D-11`), `up09_tcc_reidentity` (`match`) |
 
 No row this epic owns may read `mismatch` or `unverified` at hand-back. RT72's trace pointer is `RFR-3`; the `ui12`/`ui14` rows it also leaves green are `RFR-11` and remain owned by `RFR-11`.
 
-**Row ownership.** `uds26_server_start_stderr` (`fixed`, `D-03`), `uds32_state_paths_anton_cu` (`fixed`, `D-06`) and `ui12_desktop_access_toggle` (`match`) flip in RE7; RE1 and RE6 do not claim them.
+**Row ownership.** `uds26_server_start_stderr` (`fixed`, `D-03`) and `uds32_state_paths_anton_cu` (`fixed`, `D-06`) already landed and are green; RE7 RT70/RT72 re-run them as regression rather than re-flipping them. `ui12_desktop_access_toggle` (`match`) is a non-§1 UI row and flips in RE7; RE1 and RE6 do not claim it.
 
 ---
 
@@ -277,7 +279,7 @@ A host capture (grant matrix, mode matrix, restart trace) is test evidence and i
 
 | Workflow / job | Change | Required context |
 |---|---|---|
-| `.github/workflows/ci.yml` — `test` (`macos-15`) | Adds the TCC-independent integration tests: `up08_launch_agent_identity`, `uds27_watchdog_rebind_status`, `ui12_desktop_access_toggle`, `ui13_permission_guidance`, `up::launchd_sigkill_restart`, `up::state_mode_matrix`, `up::coexistence_original_app`, `up::install_uninstall_bootstrap`, `up::single_instance_lock`; unit `uds32_state_paths_anton_cu`; functional `ui14_desktop_access_file` | Part of `Gate success` |
+| `.github/workflows/ci.yml` — `test` (`macos-15`) | Adds the TCC-independent integration tests: `up08_launch_agent_identity`, `ui12_desktop_access_toggle`, `ui13_permission_guidance`, `up::launchd_sigkill_restart`, `up::state_mode_matrix`, `up::coexistence_original_app`, `up::install_uninstall_bootstrap`, `up::single_instance_lock`; regression re-runs `uds27_watchdog_rebind_status`, `uds26_server_start_stderr` and unit `uds32_state_paths_anton_cu` (already green); functional `ui14_desktop_access_file` | Part of `Gate success` |
 | `.github/workflows/ci.yml` — `tcc-integration` (`anton-tcc-arm64`) | Adds `up09_tcc_reidentity` and the TCC re-prompt half through the suite's TCC filter; runs on `push: main` and `workflow_dispatch`, never on `pull_request` | Not required; release-blocking (`CI-AND-RELEASE.md` §2.1, §8) |
 | `.github/workflows/release.yml` | No change from RE7. In RE9, RT87 consumes the launch-agent plist and asserts it at `Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` | None (`Release success` is terminal, not required) |
 
@@ -421,7 +423,7 @@ If the lane cannot register the service or hold the grant, register a temporary 
 
 **PR body requirements.**
 - A task checklist for RT69–RT74 and RT116 with the writer, the trace ID and the acceptance evidence for each, including RT71's OS-aware guide routing and the `Q15` golden-host pane verification or Privacy and Security root fallback.
-- Every parity row this epic owns with its status and test: `uds26` (`fixed`, `D-03`), `uds27` (`match`), `uds32` (`fixed`, `D-06`), `ui12` (`match`), `ui13` (`match`), `ui14` (`fixed`, `D-21`), `up08` (`fixed`, `D-11`), `up09` (`match`).
+- Every parity row this epic leaves green with its status and test: `uds26` (`fixed`, `D-03`, already landed), `uds27` (`match`, already landed in RE5 RT57), `uds32` (`fixed`, `D-06`, already landed), `ui12` (`match`, flips in RE7), `ui13` (`match`), `ui14` (`fixed`, `D-21`), `up08` (`fixed`, `D-11`), `up09` (`match`).
 - The `## Phase 7 evidence` section: a link for each of the four RT74 tests and each host run (`macos-15`, `anton-tcc-arm64`), plus the local targeted runs.
 - The `OPEN-*` decisions taken, with the option chosen and the evidence; any changed contract (`PARITY.md` `target_impl` cell under `OPEN-2`) updated in the same PR.
 - The coverage summary (`target/coverage-summary.json`) and the `Gate success` run link.
@@ -462,7 +464,7 @@ The Phase 7 Exit (`PROJECTPLAN.md` §3 Phase 7) restated as checkable conditions
 - [ ] The coexistence test proves distinct bundle, launch label, socket, token, state directory and recordings root; no original recording is imported; no namespace is shared.
 - [ ] The desktop-access file uses the `RD-14`/`D-21` versioned envelope; RT72/RT73 and `ui12` prove the 0600 mode and the enabled/disabled semantics.
 - [ ] RT69–RT74 and RT116 are accepted; every task's named test is in its gate lane; no test is `#[ignore]`d, filtered or excluded from its lane (the TCC half runs in `tcc-integration`).
-- [ ] Every parity row this epic owns reads `match` or `fixed` and cites its fixture/test: `uds26`, `uds27`, `uds32`, `ui12`, `ui13`, `ui14`, `up08`, `up09`; `uds26`, `uds32` and `ui12` flip in RE7 and RE1 and RE6 do not claim them.
+- [ ] Every parity row this epic leaves green reads `match` or `fixed` and cites its fixture/test: `uds26`, `uds27`, `uds32`, `ui12`, `ui13`, `ui14`, `up08`, `up09`; `uds26`/`uds32` already landed and are green (RE7 RT70/RT72 re-run them as regression), and `ui12` (a non-§1 UI row) flips in RE7; RE1 and RE6 do not claim it.
 - [ ] Coverage is 90% line and 90% branch with non-zero counts; the only exclusion is `src/main.rs`.
 - [ ] `Gate success` is green; the aggregator does not depend on `tcc-integration`.
 - [ ] `tcc-integration` is green or `OPEN-7` with the named host requirement; it is release-blocking and not a `Gate success` input.

@@ -1264,7 +1264,7 @@ fn test_handlers_click_delivery_loop_completes_multi_click_with_timing() {
             mockall::predicate::eq(InputEvent::Click {
                 x: 10,
                 y: 20,
-                count: 2,
+                count: 1,
                 button: cu_core::tools::click::Button::Left,
                 hold_ms: 90,
                 hover_ms: None,
@@ -1421,7 +1421,7 @@ fn test_handlers_click_skylight_controlled_posts_states_in_order() {
             mockall::predicate::eq(InputEvent::Click {
                 x: 10,
                 y: 20,
-                count: 2,
+                count: 1,
                 button: cu_core::tools::click::Button::Left,
                 hold_ms: 90,
                 hover_ms: None,
@@ -2398,4 +2398,63 @@ fn test_handlers_click_aux_cursor_position_without_sample_returns_none() {
 
     // Assert
     assert_eq!(point, None);
+}
+
+#[test]
+fn test_handlers_click_count_two_posts_two_single_click_events() {
+    // Arrange
+    use mockall::Sequence;
+
+    let cancel = Cancellation::new();
+    let mut sequence = Sequence::new();
+    let mut boundary = MockEventBoundary::new();
+    let single_click = InputEvent::Click {
+        x: 10,
+        y: 20,
+        count: 1,
+        button: cu_core::tools::click::Button::Left,
+        hold_ms: 90,
+        hover_ms: None,
+    };
+    boundary
+        .expect_post_to_pid()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(single_click),
+        )
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_, _| Ok(()));
+    boundary
+        .expect_post_to_pid()
+        .with(
+            mockall::predicate::eq(TARGET_PID),
+            mockall::predicate::eq(single_click),
+        )
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_, _| Ok(()));
+    boundary.expect_post_global().times(0);
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = ClickControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    let request = ClickRouteRequest {
+        x: Some(10.0),
+        y: Some(20.0),
+        count: 2,
+        hold_ms: 90,
+        hover_ms: Some(15),
+        ..ClickRouteRequest::default()
+    };
+
+    // Act
+    let delivery =
+        deliver_via_boundary_controlled(Some(&boundary), TARGET_PID, &request, &control, |_| ());
+
+    // Assert
+    assert!(delivery.result.ok);
 }

@@ -54,13 +54,14 @@ fn expected_methods(artifact: &Value) -> Result<Vec<Value>, Box<dyn std::error::
     Ok(release)
 }
 
-/// Build the expected capability map from the artifact and the capture.
+/// Build the expected capability map from the artifact.
 ///
-/// The artifact records `requires_approval_token` as a policy string, so the
-/// capture supplies that one boolean.
+/// The artifact records `requires_approval_token` as a policy string; the
+/// target's default policy supplies `true` (D-25/RD-25). The source capture
+/// recorded `false`.
 fn expected_capabilities(
     wire: &Map<String, Value>,
-    observed: &Map<String, Value>,
+    requires_approval_token: bool,
 ) -> Result<Map<String, Value>, Box<dyn std::error::Error>> {
     let mut expected = Map::new();
     for (key, value) in wire {
@@ -72,11 +73,10 @@ fn expected_capabilities(
             .ok_or_else(|| io::Error::other(format!("wireCapabilities.{key} is not a boolean")))?;
         expected.insert(key.clone(), Value::Bool(boolean));
     }
-    let approval = observed
-        .get(APPROVAL_KEY)
-        .and_then(Value::as_bool)
-        .ok_or_else(|| io::Error::other("the capture has no requires_approval_token"))?;
-    expected.insert(APPROVAL_KEY.to_owned(), Value::Bool(approval));
+    expected.insert(
+        APPROVAL_KEY.to_owned(),
+        Value::Bool(requires_approval_token),
+    );
     Ok(expected)
 }
 
@@ -95,7 +95,7 @@ fn uds12_hello_reply_and_capabilities() -> Result<(), Box<dyn std::error::Error>
         .ok_or_else(|| io::Error::other("reply.capabilities"))?;
     let wire_keys: BTreeSet<&str> = wire.keys().map(String::as_str).collect();
     let observed_keys: BTreeSet<&str> = observed.keys().map(String::as_str).collect();
-    let expected = expected_capabilities(wire, observed)?;
+    let expected = expected_capabilities(wire, true)?;
     let expected_identity =
         cu_core::uds::handshake::file_sha256(Path::new(env!("CARGO_BIN_EXE_anton-cu")))
             .ok_or_else(|| io::Error::other("cannot hash the service binary"))?;
@@ -110,7 +110,19 @@ fn uds12_hello_reply_and_capabilities() -> Result<(), Box<dyn std::error::Error>
     let reply = read_value(&mut stream)?;
 
     // Assert
+    assert_eq!(wire.len(), 14);
     assert_eq!(observed_keys, wire_keys);
+    assert_eq!(observed[APPROVAL_KEY], json!(false));
+    assert_eq!(
+        reply["capabilities"]["requires_approval_token"],
+        json!(true)
+    );
+    assert_eq!(reply["capabilities"]["moves_real_pointer"], json!(false));
+    assert_eq!(
+        reply["capabilities"]["supports_audio_recording"],
+        json!(false)
+    );
+    assert_eq!(reply["capabilities"]["supports_app_policy"], json!(false));
     assert_eq!(reply["id"], json!("hello-uds12"));
     assert_eq!(reply["ok"], json!(true));
     assert_eq!(reply["protocol"], json!("ANTON-CU-UDS-1"));

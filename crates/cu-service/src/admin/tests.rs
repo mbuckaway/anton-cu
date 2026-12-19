@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! Unit tests for the preview frame store states and admin gate.
+//! Unit tests for the preview frame store states, the admin op table and `status.get`.
+
+use std::collections::BTreeSet;
+use std::path::Path;
 
 use cu_core::attachment::encode_base64;
-use serde_json::json;
+use cu_core::platform::{MockPermissions, PermissionStatus};
+use cu_core::uds::dispatch::ProtocolError;
+use serde_json::{Map, Value, json};
 
-use super::{PreviewError, PreviewState, PreviewStore};
+use crate::watchdog::WatchdogStatus;
+
+use super::{
+    ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, ERROR_ARGS_SESSION_ID, ERROR_UNSUPPORTED_OP,
+    FROZEN_ADMIN_OPS, LATER_ADMIN_OPS, PreviewError, PreviewReply, PreviewState, PreviewStore,
+    REASON_NOT_IMPLEMENTED, RuntimeStatus, SubsystemState, route_op, status_get,
+};
 
 fn allowed() -> bool {
     true
@@ -192,26 +203,170 @@ fn test_admin_preview_shared_store_clones_share_one_instance()
     Ok(())
 }
 
+fn assert_memory_only(root: &Path) {
+    assert_eq!(
+        std::fs::read_dir(root)
+            .expect("read temp state root")
+            .count(),
+        0
+    );
+}
+
+fn reply(state: PreviewState, frame: Option<Vec<u8>>) -> PreviewReply {
+    PreviewReply {
+        state,
+        frame_jpeg: frame,
+    }
+}
+
+fn allowed_preview(store: &PreviewStore, session: Option<&str>) -> PreviewReply {
+    store
+        .preview_get(session, &allowed)
+        .expect("allowed preview get")
+}
+
+fn check_states_without_frames(store: &PreviewStore, root: &Path) {
+    // Empty store with no live session reads waiting.
+    assert_eq!(
+        allowed_preview(store, None),
+        reply(PreviewState::Waiting, None)
+    );
+    assert_memory_only(root);
+
+    // An absent session reads unavailable.
+    assert_eq!(
+        allowed_preview(store, Some("absent")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_memory_only(root);
+
+    // A tool-tier peer is refused.
+    assert_eq!(
+        store.preview_get(Some("absent"), &denied),
+        Err(PreviewError::Refused)
+    );
+    assert_memory_only(root);
+    assert_eq!(store.preview_get(None, &denied), Err(PreviewError::Refused));
+    assert_memory_only(root);
+
+    // A live session with no frame reads waiting.
+    store.start_session("session-a");
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Waiting, None)
+    );
+    assert_memory_only(root);
+}
+
+fn check_frames_and_sessions(store: &PreviewStore, root: &Path) {
+    // The first frame reads live.
+    let first = vec![0xFF, 0xD8, 0x01];
+    assert!(store.put_frame("session-a", first.clone()));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Live, Some(first))
+    );
+    assert_memory_only(root);
+
+    // A second frame for the same session replaces the first.
+    let latest = vec![0xFF, 0xD8, 0x02];
+    assert!(store.put_frame("session-a", latest.clone()));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Live, Some(latest.clone()))
+    );
+    assert_memory_only(root);
+
+    // Two live sessions do not overwrite each other.
+    store.start_session("session-b");
+    assert_memory_only(root);
+    let frame_b = vec![0xFF, 0xD8, 0x03];
+    assert!(store.put_frame("session-b", frame_b.clone()));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Live, Some(latest))
+    );
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-b")),
+        reply(PreviewState::Live, Some(frame_b))
+    );
+    assert_memory_only(root);
+    assert_eq!(store.live_session_count(), 2);
+
+    // An undecodable frame reads unavailable.
+    assert!(store.put_frame("session-a", vec![0xFF]));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_memory_only(root);
+}
+
+fn check_clear_on_end(store: &PreviewStore, root: &Path) {
+    // Restore a valid frame so the end clears real frame content.
+    let frame_a = vec![0xFF, 0xD8, 0x04];
+    assert!(store.put_frame("session-a", frame_a.clone()));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Live, Some(frame_a))
+    );
+    assert_memory_only(root);
+
+    // An ended session reads unavailable, never a stale frame.
+    store.end_session("session-a");
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_memory_only(root);
+    assert!(!store.put_frame("session-a", vec![0xFF, 0xD8, 0x05]));
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-a")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_eq!(store.live_session_count(), 1);
+    assert_eq!(
+        allowed_preview(store, None),
+        reply(PreviewState::Live, Some(vec![0xFF, 0xD8, 0x03]))
+    );
+    assert_memory_only(root);
+
+    // Ending the last live session returns the store to waiting.
+    store.end_session("session-b");
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, Some("session-b")),
+        reply(PreviewState::Unavailable, None)
+    );
+    assert_memory_only(root);
+    assert_eq!(
+        allowed_preview(store, None),
+        reply(PreviewState::Waiting, None)
+    );
+    assert_eq!(store.live_session_count(), 0);
+    assert_memory_only(root);
+}
+
 #[test]
 fn rt34_preview_frame_store() {
-    // Arrange
+    // Arrange: a memory-only store beside a temporary state root it never writes.
+    let state_root = tempfile::tempdir().expect("temp state root");
+    let root = state_root.path();
     let store = PreviewStore::new();
-    let frame = vec![0xFF, 0xD8, 0x42, 0x19];
-    store.start_session("session-a");
-    assert!(store.put_frame("session-a", frame.clone()));
 
-    // Act
-    let value = store.preview_get_value(Some("session-a"), &allowed);
-    store.end_session("session-a");
-    let ended = store.preview_get_value(Some("session-a"), &allowed);
-
-    // Assert
-    assert_eq!(value["ok"], json!(true));
-    assert_eq!(value["state"], json!("live"));
-    assert_eq!(value["frame_base64"], json!(encode_base64(&frame)));
-    assert_eq!(value.get("frame_jpeg"), None);
-    assert_eq!(ended["state"], json!("unavailable"));
-    assert_eq!(ended.get("frame_base64"), None);
+    // Act and assert: walk the full lifecycle and inspect the state root each step.
+    check_states_without_frames(&store, root);
+    check_frames_and_sessions(&store, root);
+    check_clear_on_end(&store, root);
 }
 
 #[test]
@@ -224,4 +379,475 @@ fn test_admin_decodable_jpeg_checks_magic_and_length() {
 
     // Assert
     assert_eq!((empty, one, wrong, valid), (false, false, false, true));
+}
+
+fn unlanded_value(op: &str) -> Value {
+    json!({
+        "ok": false,
+        "op": op,
+        "state": SubsystemState::Unavailable.as_str(),
+        "reason": REASON_NOT_IMPLEMENTED,
+        "error": format!("{op} is not implemented in this runtime"),
+    })
+}
+
+fn route_value(op: &str, object: &Map<String, Value>, context: &AdminContext<'_>) -> Value {
+    route_op(op, object, context).expect("the admin op routes")
+}
+
+fn assert_ops_unlanded(context: &AdminContext<'_>, ops: &[&str]) {
+    let empty = Map::new();
+    for op in ops {
+        assert_eq!(route_value(op, &empty, context), unlanded_value(op));
+    }
+}
+
+fn status_with_permissions(accessibility: bool, screen_recording: bool) -> Value {
+    let store = PreviewStore::new();
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .return_const(PermissionStatus {
+            accessibility,
+            screen_recording,
+        });
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: Some(&permissions),
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+    status_get(&context)
+}
+
+fn assert_frozen_ops_parse_and_round_trip() {
+    let mut seen = BTreeSet::new();
+    for name in FROZEN_ADMIN_OPS {
+        let parsed = AdminOp::parse(name);
+        assert_eq!(parsed.map(AdminOp::as_str), Some(*name));
+        seen.insert(*name);
+    }
+    assert_eq!(seen.len(), FROZEN_ADMIN_OPS.len());
+    assert_eq!(seen.len(), 17);
+}
+
+fn assert_preview_invalid_session_id(session_id: Value) {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!({"session_id": session_id}));
+    assert_eq!(
+        route_op("preview.get", &object, &context),
+        Err(ProtocolError::invalid_request(ERROR_ARGS_SESSION_ID))
+    );
+}
+
+#[test]
+fn test_admin_op_tables_are_the_frozen_11_and_17() {
+    assert_eq!(
+        ADMIN_OPS,
+        &[
+            "status.get",
+            "permissions.ensure",
+            "permissions.guide",
+            "desktop_access.set",
+            "preview.get",
+            "recording.start",
+            "recording.stop",
+            "recording.discard",
+            "recording.status",
+            "update.check",
+            "update.prepare",
+        ][..]
+    );
+    assert_eq!(
+        LATER_ADMIN_OPS,
+        &[
+            "settings.get",
+            "settings.set",
+            "mcp.safari.get",
+            "mcp.safari.set",
+            "mcp.safari.check",
+            "mcp.safari.enable",
+        ][..]
+    );
+    assert_eq!(
+        FROZEN_ADMIN_OPS,
+        &[
+            "status.get",
+            "settings.get",
+            "settings.set",
+            "permissions.ensure",
+            "permissions.guide",
+            "desktop_access.set",
+            "preview.get",
+            "mcp.safari.get",
+            "mcp.safari.set",
+            "mcp.safari.check",
+            "mcp.safari.enable",
+            "recording.start",
+            "recording.stop",
+            "recording.discard",
+            "recording.status",
+            "update.check",
+            "update.prepare",
+        ][..]
+    );
+    assert_eq!(ADMIN_OPS.len(), 11);
+    assert_eq!(LATER_ADMIN_OPS.len(), 6);
+    assert_eq!(FROZEN_ADMIN_OPS.len(), 17);
+    assert_eq!(ADMIN_VERSION, 1);
+}
+
+#[test]
+fn test_admin_op_as_str_returns_each_wire_name() {
+    assert_eq!(AdminOp::StatusGet.as_str(), "status.get");
+    assert_eq!(AdminOp::PermissionsEnsure.as_str(), "permissions.ensure");
+    assert_eq!(AdminOp::PermissionsGuide.as_str(), "permissions.guide");
+    assert_eq!(AdminOp::DesktopAccessSet.as_str(), "desktop_access.set");
+    assert_eq!(AdminOp::PreviewGet.as_str(), "preview.get");
+    assert_eq!(AdminOp::RecordingStart.as_str(), "recording.start");
+    assert_eq!(AdminOp::RecordingStop.as_str(), "recording.stop");
+    assert_eq!(AdminOp::RecordingDiscard.as_str(), "recording.discard");
+    assert_eq!(AdminOp::RecordingStatus.as_str(), "recording.status");
+    assert_eq!(AdminOp::UpdateCheck.as_str(), "update.check");
+    assert_eq!(AdminOp::UpdatePrepare.as_str(), "update.prepare");
+    assert_eq!(AdminOp::SettingsGet.as_str(), "settings.get");
+    assert_eq!(AdminOp::SettingsSet.as_str(), "settings.set");
+    assert_eq!(AdminOp::McpSafariGet.as_str(), "mcp.safari.get");
+    assert_eq!(AdminOp::McpSafariSet.as_str(), "mcp.safari.set");
+    assert_eq!(AdminOp::McpSafariCheck.as_str(), "mcp.safari.check");
+    assert_eq!(AdminOp::McpSafariEnable.as_str(), "mcp.safari.enable");
+}
+
+#[test]
+fn test_admin_op_parse_round_trips_every_frozen_name() {
+    assert_frozen_ops_parse_and_round_trip();
+}
+
+#[test]
+fn test_admin_op_parse_rejects_names_outside_the_frozen_set() {
+    assert_eq!(AdminOp::parse("bogus"), None);
+    assert_eq!(AdminOp::parse(""), None);
+    assert_eq!(AdminOp::parse("status"), None);
+    assert_eq!(AdminOp::parse("status.get "), None);
+    assert_eq!(AdminOp::parse("Status.get"), None);
+    assert_eq!(AdminOp::parse("mcp.safari.remove"), None);
+}
+
+#[test]
+fn test_admin_route_op_unknown_op_returns_invalid_request() {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+    let empty = Map::new();
+    assert_eq!(
+        route_op("bogus", &empty, &context),
+        Err(ProtocolError::invalid_request(ERROR_UNSUPPORTED_OP))
+    );
+    assert_eq!(ERROR_UNSUPPORTED_OP, "unsupported admin op");
+}
+
+#[test]
+fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
+    let store = PreviewStore::new();
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .return_const(PermissionStatus {
+            accessibility: true,
+            screen_recording: false,
+        });
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: Some(&permissions),
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+
+    let value = status_get(&context);
+
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "runtime_version": "0.1.0",
+            "status": "listening",
+            "permissions": {
+                "state": "available",
+                "accessibility": true,
+                "screen_recording": false,
+            },
+            "desktop_access": {"state": "unknown"},
+            "agents": {"state": "unknown"},
+            "recording": {"state": "idle"},
+            "update": {"state": "unknown"},
+        })
+    );
+}
+
+#[test]
+fn test_admin_status_get_permissions_both_granted() {
+    let value = status_with_permissions(true, true);
+    assert_eq!(
+        value["permissions"],
+        json!({
+            "state": "available",
+            "accessibility": true,
+            "screen_recording": true,
+        })
+    );
+}
+
+#[test]
+fn test_admin_status_get_permissions_accessibility_only() {
+    let value = status_with_permissions(true, false);
+    assert_eq!(
+        value["permissions"],
+        json!({
+            "state": "available",
+            "accessibility": true,
+            "screen_recording": false,
+        })
+    );
+}
+
+#[test]
+fn test_admin_status_get_permissions_screen_recording_only() {
+    let value = status_with_permissions(false, true);
+    assert_eq!(
+        value["permissions"],
+        json!({
+            "state": "available",
+            "accessibility": false,
+            "screen_recording": true,
+        })
+    );
+}
+
+#[test]
+fn test_admin_status_get_permissions_both_denied() {
+    let value = status_with_permissions(false, false);
+    assert_eq!(
+        value["permissions"],
+        json!({
+            "state": "available",
+            "accessibility": false,
+            "screen_recording": false,
+        })
+    );
+}
+
+#[test]
+fn test_admin_status_get_without_permission_seam_reports_unavailable() {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+
+    let value = status_get(&context);
+
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["runtime_version"], json!("0.1.0"));
+    assert_eq!(value["permissions"], json!({"state": "unavailable"}));
+}
+
+#[test]
+fn test_admin_subsystem_state_as_str_covers_every_variant() {
+    assert_eq!(SubsystemState::Available.as_str(), "available");
+    assert_eq!(SubsystemState::Unknown.as_str(), "unknown");
+    assert_eq!(SubsystemState::Idle.as_str(), "idle");
+    assert_eq!(SubsystemState::Unavailable.as_str(), "unavailable");
+}
+
+#[test]
+fn test_admin_runtime_status_as_str_is_listening() {
+    assert_eq!(RuntimeStatus::Listening.as_str(), "listening");
+}
+
+#[test]
+fn test_admin_route_op_re5_unlanded_ops_return_typed_unavailable() {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+    let unlanded = [
+        "permissions.ensure",
+        "permissions.guide",
+        "desktop_access.set",
+        "recording.start",
+        "recording.stop",
+        "recording.discard",
+        "recording.status",
+        "update.check",
+        "update.prepare",
+    ];
+
+    assert_ops_unlanded(&context, &unlanded);
+}
+
+#[test]
+fn test_admin_route_op_later_owned_ops_return_typed_unavailable() {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+
+    assert_ops_unlanded(&context, LATER_ADMIN_OPS);
+}
+
+#[test]
+fn test_admin_route_op_preview_get_without_args_returns_waiting() {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+    let empty = Map::new();
+
+    assert_eq!(
+        route_value("preview.get", &empty, &context),
+        json!({"ok": true, "state": "waiting"})
+    );
+}
+
+#[test]
+fn test_admin_route_op_preview_get_non_object_args_ignores_session_id() {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!("not-an-object"));
+
+    assert_eq!(
+        route_value("preview.get", &object, &context),
+        json!({"ok": true, "state": "waiting"})
+    );
+}
+
+#[test]
+fn test_admin_route_op_preview_get_explicit_live_returns_frame() {
+    let store = PreviewStore::new();
+    store.start_session("s1");
+    assert!(store.put_frame("s1", vec![0xFF, 0xD8, 1]));
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!({"session_id": "s1"}));
+
+    assert_eq!(
+        route_value("preview.get", &object, &context),
+        json!({
+            "ok": true,
+            "state": "live",
+            "frame_base64": encode_base64(&[0xFF, 0xD8, 1]),
+        })
+    );
+}
+
+#[test]
+fn test_admin_route_op_preview_get_explicit_absent_returns_unavailable() {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+    };
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!({"session_id": "missing"}));
+
+    assert_eq!(
+        route_value("preview.get", &object, &context),
+        json!({"ok": true, "state": "unavailable"})
+    );
+}
+
+#[test]
+fn test_admin_route_op_preview_get_numeric_session_id_returns_invalid_request() {
+    assert_preview_invalid_session_id(json!(7));
+}
+
+#[test]
+fn test_admin_route_op_preview_get_null_session_id_returns_invalid_request() {
+    assert_preview_invalid_session_id(Value::Null);
+}
+
+#[test]
+fn test_admin_runtime_status_covers_every_variant() {
+    assert_eq!(RuntimeStatus::Listening.as_str(), "listening");
+    assert_eq!(RuntimeStatus::Stopped.as_str(), "stopped");
+    assert_eq!(RuntimeStatus::Rebinding.as_str(), "rebinding");
+    assert_eq!(RuntimeStatus::Disabled.as_str(), "disabled");
+    assert_eq!(
+        RuntimeStatus::from_watchdog(Some(WatchdogStatus::Listening)),
+        RuntimeStatus::Listening
+    );
+    assert_eq!(
+        RuntimeStatus::from_watchdog(Some(WatchdogStatus::Stopped)),
+        RuntimeStatus::Stopped
+    );
+    assert_eq!(
+        RuntimeStatus::from_watchdog(Some(WatchdogStatus::Rebinding)),
+        RuntimeStatus::Rebinding
+    );
+    assert_eq!(RuntimeStatus::from_watchdog(None), RuntimeStatus::Disabled);
+}
+
+fn status_for_watchdog(watchdog_status: Option<WatchdogStatus>) -> Value {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status,
+    };
+    status_get(&context)["status"].clone()
+}
+
+#[test]
+fn test_admin_status_get_reports_each_watchdog_status() {
+    assert_eq!(
+        status_for_watchdog(Some(WatchdogStatus::Listening)),
+        json!("listening")
+    );
+    assert_eq!(
+        status_for_watchdog(Some(WatchdogStatus::Stopped)),
+        json!("stopped")
+    );
+    assert_eq!(
+        status_for_watchdog(Some(WatchdogStatus::Rebinding)),
+        json!("rebinding")
+    );
+    assert_eq!(status_for_watchdog(None), json!("disabled"));
 }

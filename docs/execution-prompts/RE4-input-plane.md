@@ -28,7 +28,7 @@ remain residual `unverified` (U-31/U-33: production macOS seams return `Unavaila
 gate test present), no open `BLOCKING:`;
 U-35's captured wire reply carried no `effect` key — `used_backend:"foreground_targeted"`,
 `verified:true`, `foreground_changed:false` — and the 19-byte `content_mismatch` literal was not
-observed; no fixture invented); U-15/U-36/U-50 closed; 1900 tests passed.
+observed; no fixture invented); U-15/U-36/U-50 closed; 1900 tests passed (PR #21 merge snapshot; current 2685 tests after the PR #23 remediation).
 
 **Writer mandate.** One `tdd-rust-writer` per task, PR fixes by `pr-fix-rust-writer`. Strict TDD,
 tests first. **Coverage mandate.** ≥90% line and ≥90% branch for Rust, non-zero raw counts, never

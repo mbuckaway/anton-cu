@@ -9,7 +9,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 2 | [RE2-observation-plane.md](RE2-observation-plane.md) | RE2 Observation plane | 2 | M2 | DONE — PR #15 | `topic/re2-observation-plane` (branch deleted) |
 | 3 | [RE3-screenshots.md](RE3-screenshots.md) | RE3 Screenshots | 3 | M3 | DONE — PR #18 (squash, 1be4b58) | `main` (branch deleted) |
 | 4 | [RE4-input-plane.md](RE4-input-plane.md) | RE4 Input plane | 4 | M4 | DONE — PR #21 | `main` (branch deleted) |
-| 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | Not started | `topic/re5-control-surfaces` |
+| 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | DONE — PR #24 | `topic/re5-control-surfaces` |
 | 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | Not started | `topic/re6-menu-bar-app` |
 | 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | Not started | `topic/re7-lifecycle-install` |
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | Not started | `topic/re8-record-replay` |
@@ -21,10 +21,10 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 
 | Prefix | Owner document |
 |---|---|
-| `RD-1`..`RD-23` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
+| `RD-1`..`RD-25` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
 | `R-01`..`R-121` | `docs/REQUIREMENTS.md` |
 | `RFR-1`..`RFR-13` | `docs/PARITY.md` |
-| `U-01`..`U-50` (+`U-50A`..`U-50F`), `D-01`..`D-23`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
+| `U-01`..`U-50` (+`U-50A`..`U-50F`), `D-01`..`D-25`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
 | `RE1`..`RE11`, `RT01`..`RT121`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
 | `Q1`..`Q15` | `docs/DESIGN.md` |
 | `O-1`..`O-15`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
@@ -41,7 +41,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE2 | DONE — PR #15 | `topic/re2-observation-plane` (branch deleted) |
 | RE3 | DONE — PR #18 (squash, 1be4b58) | `main` (branch deleted) |
 | RE4 | DONE — PR #21 | `main` (branch deleted) |
-| RE5 | Not started | — |
+| RE5 | DONE — PR #24 | `topic/re5-control-surfaces` |
 | RE6 | Not started | — |
 | RE7 | Not started | — |
 | RE8 | Not started | — |
@@ -49,12 +49,10 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE10 | Not started | — |
 | RE11 | Not started | — |
 
-Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) (open, CI green
-including `Gate success` run `50438886783`) on `topic/re1-re4-audit-remediation` lands the RE1–RE4
-audit remediation (RT51 peer gate landed, binding enforcement, delivery seams, fixture/doc
-corrections) before RE5 starts; RE1–RE4 remain DONE, and RE5 remains Not started until PR #23
-merges (RT51 and the RT53 admin-gate/preview/admin error contract have landed in that PR; the
-other RE5 tasks remain).
+Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
+lands the RE1–RE4 audit remediation (RT51 peer gate landed, binding enforcement, delivery seams,
+fixture/doc corrections); RE1–RE4 remain DONE. RE5 is DONE on `topic/re5-control-surfaces`
+(RT48–RT58 landed; RT51 and RT53 fully landed; PR pending).
 
 ## Supersession note
 

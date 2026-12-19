@@ -12,6 +12,8 @@ use std::io::{self, Read, Write};
 use std::time::Duration;
 
 use super::frame::{FrameCodec, FrameError, HEADER_LEN};
+use super::pending::Pending;
+use crate::clock::Clock;
 
 /// The receive size of one readiness event: 64 KiB.
 pub const RECV_CHUNK: usize = 65_536;
@@ -39,6 +41,7 @@ pub enum ReadEvent {
 pub struct Connection<IO> {
     io: IO,
     accumulator: Vec<u8>,
+    closed: bool,
 }
 
 impl<IO> Connection<IO> {
@@ -48,6 +51,7 @@ impl<IO> Connection<IO> {
         Self {
             io,
             accumulator: Vec::new(),
+            closed: false,
         }
     }
 
@@ -60,6 +64,53 @@ impl<IO> Connection<IO> {
     /// Return the wrapped stream.
     pub fn io_mut(&mut self) -> &mut IO {
         &mut self.io
+    }
+
+    /// Return whether the logical close already ran.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.closed
+    }
+
+    /// Logically close the connection without closing the wrapped stream.
+    ///
+    /// The call is idempotent. It marks every non-completed pending request
+    /// cancelled `"disconnected"`, closes the input session and leaves every
+    /// entry in place. It returns one compact diagnostics line per newly
+    /// interrupted request. It never calls `close(2)` on the wrapped stream.
+    pub fn close(&mut self, pending: &mut Pending) -> Vec<String> {
+        self.close_with(pending, None)
+    }
+
+    /// Logically close the connection; the alias of [`Connection::close`].
+    pub fn logical_close(&mut self, pending: &mut Pending) -> Vec<String> {
+        self.close(pending)
+    }
+
+    /// Logically close the connection, stamping stop times from `clock`.
+    ///
+    /// The call is idempotent and returns one compact diagnostics line per
+    /// newly interrupted request. It never calls `close(2)` on the wrapped
+    /// stream.
+    pub fn close_with_clock(&mut self, pending: &mut Pending, clock: &dyn Clock) -> Vec<String> {
+        self.close_with(pending, Some(clock))
+    }
+
+    /// Shared logical close with an optional stop-stamp clock.
+    fn close_with(&mut self, pending: &mut Pending, clock: Option<&dyn Clock>) -> Vec<String> {
+        if self.closed {
+            return Vec::new();
+        }
+        self.closed = true;
+        let interruptions = match clock {
+            Some(clock) => pending.disconnect_with_clock(clock),
+            None => pending.cancel_all_entries(),
+        };
+        let _ = pending.close_input_session();
+        interruptions
+            .iter()
+            .map(super::pending::Interruption::line)
+            .collect()
     }
 }
 

@@ -111,34 +111,44 @@ fn make_attachment(
 }
 
 /// Decode strict standard base64, matching `Foundation.Data(base64Encoded:options: 0)`.
+///
+/// Padding (`=`) is accepted only in the final quartet.
 pub(crate) fn decode_base64(text: &str) -> Option<Vec<u8>> {
     let bytes = text.as_bytes();
     if bytes.len() % 4 != 0 {
         return None;
     }
-    let mut decoded = Vec::with_capacity(bytes.len() / 4 * 3);
-    for chunk in bytes.chunks_exact(4) {
-        // `chunks_exact(4)` yields four-byte slices.
-        let (first, second, third, fourth) = (chunk[0], chunk[1], chunk[2], chunk[3]);
-        let a = base64_sextet(first)?;
-        let b = base64_sextet(second)?;
-        match (third, fourth) {
-            (b'=', b'=') => decoded.push((a << 2) | (b >> 4)),
-            (c, b'=') => {
-                let c = base64_sextet(c)?;
-                decoded.push((a << 2) | (b >> 4));
-                decoded.push(((b & 0x0f) << 4) | (c >> 2));
-            }
-            (third, fourth) => {
-                let c = base64_sextet(third)?;
-                let d = base64_sextet(fourth)?;
-                decoded.push((a << 2) | (b >> 4));
-                decoded.push(((b & 0x0f) << 4) | (c >> 2));
-                decoded.push(((c & 0x03) << 6) | d);
-            }
-        }
+    let chunk_count = bytes.len() / 4;
+    let mut decoded = Vec::with_capacity(chunk_count * 3);
+    for (index, chunk) in bytes.chunks_exact(4).enumerate() {
+        let is_final = index + 1 == chunk_count;
+        decode_chunk(chunk, is_final, &mut decoded)?;
     }
     Some(decoded)
+}
+
+fn decode_chunk(chunk: &[u8], is_final: bool, decoded: &mut Vec<u8>) -> Option<()> {
+    let [first, second, third, fourth] = chunk else {
+        return None;
+    };
+    let a = base64_sextet(*first)?;
+    let b = base64_sextet(*second)?;
+    match (*third, *fourth) {
+        (b'=', b'=') if is_final => decoded.push((a << 2) | (b >> 4)),
+        (c, b'=') if is_final => {
+            let c = base64_sextet(c)?;
+            decoded.push((a << 2) | (b >> 4));
+            decoded.push(((b & 0x0f) << 4) | (c >> 2));
+        }
+        (third, fourth) => {
+            let c = base64_sextet(third)?;
+            let d = base64_sextet(fourth)?;
+            decoded.push((a << 2) | (b >> 4));
+            decoded.push(((b & 0x0f) << 4) | (c >> 2));
+            decoded.push(((c & 0x03) << 6) | d);
+        }
+    }
+    Some(())
 }
 
 fn base64_sextet(byte: u8) -> Option<u8> {

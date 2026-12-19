@@ -48,6 +48,7 @@ use cu_core::tools::registry::{self, ToolTag};
 use cu_core::tools::system_state::{
     Registry as SystemStateRegistry, SubscriptionOwner, get_reply, unsubscribe_reply,
 };
+use cu_core::uds::menu::SharedMenuOwners;
 use cu_macos::codesign::PeerTier;
 use serde_json::{Map, Value, json};
 
@@ -351,8 +352,12 @@ pub struct EngineState {
     pub preview: cu_service::admin::PreviewStore,
     /// The shared pending-write table and burst cache across connections.
     pub input: SharedInputState,
+    /// The shared menu-owner registry for the runtime server.
+    pub menu_owners: SharedMenuOwners,
     /// The evaluated authorization tier of the connection peer.
     pub peer_tier: PeerTier,
+    /// The shared watchdog status provider, when the server wired one.
+    pub watchdog: Option<cu_service::watchdog::SharedWatchdogStatus>,
 }
 
 impl EngineState {
@@ -386,14 +391,33 @@ impl EngineState {
             system_state,
             preview,
             input,
+            menu_owners: SharedMenuOwners::new(),
             peer_tier: PeerTier::Tool,
+            watchdog: None,
         }
+    }
+
+    /// Share the server's menu-owner registry with this connection state.
+    #[must_use]
+    pub fn with_menu_owners(mut self, menu_owners: SharedMenuOwners) -> Self {
+        self.menu_owners = menu_owners;
+        self
     }
 
     /// Set the evaluated peer tier for this connection.
     #[must_use]
     pub fn with_peer_tier(mut self, peer_tier: PeerTier) -> Self {
         self.peer_tier = peer_tier;
+        self
+    }
+
+    /// Attach the shared watchdog status provider.
+    #[must_use]
+    pub fn with_watchdog(
+        mut self,
+        watchdog: Option<cu_service::watchdog::SharedWatchdogStatus>,
+    ) -> Self {
+        self.watchdog = watchdog;
         self
     }
 }

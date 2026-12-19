@@ -173,6 +173,20 @@ fn test_plan_capture_ignoring_shadows_sets_display_flag() {
 }
 
 #[test]
+fn test_plan_capture_ignoring_shadows_missing_window_returns_panel_proxy_message() {
+    let content = sample_content();
+    let mut req = request(CaptureMode::WindowByIdIgnoringShadows);
+    req.window_id = Some(404);
+
+    assert_eq!(
+        plan_capture(&req, &content),
+        Err(CaptureError::Message(
+            "panel proxy window 404 not found".to_owned()
+        ))
+    );
+}
+
+#[test]
 fn test_plan_capture_display_uses_full_display_excluding_filter() {
     let content = sample_content();
     let req = request(CaptureMode::Display);
@@ -275,6 +289,38 @@ fn test_plan_capture_subregion_off_display_returns_geometry_message() {
     let message = error.to_string();
     assert!(message.starts_with("region "));
     assert!(message.ends_with(" intersects no display"));
+}
+
+#[test]
+fn test_plan_capture_subregion_sub_one_point_width_returns_intersects_no_display() {
+    // capture() calls plan_capture(...)? before content.capture_image(...); the
+    // `?` short-circuits here, so a sub-1x1 request never reaches capture_image.
+    let content = sample_content();
+    let mut req = request(CaptureMode::Subregion);
+    req.subregion = Some(rect(10.0, 10.0, 0.5, 5.0));
+
+    assert_eq!(
+        plan_capture(&req, &content),
+        Err(CaptureError::Message(
+            "region {{10, 10}, {0.5, 5}} intersects no display".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn test_plan_capture_subregion_sub_one_point_height_returns_intersects_no_display() {
+    // capture() calls plan_capture(...)? before content.capture_image(...); the
+    // `?` short-circuits here, so a sub-1x1 request never reaches capture_image.
+    let content = sample_content();
+    let mut req = request(CaptureMode::Subregion);
+    req.subregion = Some(rect(10.0, 10.0, 5.0, 0.5));
+
+    assert_eq!(
+        plan_capture(&req, &content),
+        Err(CaptureError::Message(
+            "region {{10, 10}, {5, 0.5}} intersects no display".to_owned()
+        ))
+    );
 }
 
 #[test]

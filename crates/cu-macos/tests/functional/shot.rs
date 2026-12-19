@@ -13,7 +13,9 @@ use cu_macos::capture::encode::{
 use cu_macos::capture::geometry::{
     CROP_MISS_MESSAGE, crop_miss_error, crop_window_image, display_local_rect, intersect_display,
 };
-use cu_macos::capture::mode::{mode_order, select_app_target, select_display, select_window_by_id};
+use cu_macos::capture::mode::{
+    mode_order, select_app_target, select_display, select_panel_proxy_window, select_window_by_id,
+};
 use cu_macos::capture::query::{
     ShareableContent, ShareableContentCache, ShareableDisplay, ShareableWindow,
     fetch_shareable_content,
@@ -134,8 +136,10 @@ fn shot04_geometry_and_crop_errors() {
         intersect_display(rect(-100.0, 0.5, 50.0, 50.0), display).expect_err("empty intersection");
     assert!(matches!(off_display, CaptureError::Message(_)));
     let message = off_display.to_string();
-    assert!(message.starts_with("region "));
-    assert!(message.ends_with(" intersects no display"));
+    assert_eq!(
+        message,
+        "region {{-100, 0.5}, {50, 50}} intersects no display"
+    );
     assert!(intersect_display(rect(10.0, 10.0, 0.5, 5.0), display).is_err());
     assert_eq!(
         display_local_rect(rect(10.0, 20.0, 100.0, 50.0), rect(5.0, 5.0, 1440.0, 900.0)),
@@ -162,6 +166,13 @@ fn shot04_geometry_and_crop_errors() {
     assert_eq!(
         select_window_by_id(&windows, 99),
         Err(CaptureError::Message("window 99 not found".to_owned()))
+    );
+    assert_eq!(select_panel_proxy_window(&windows, 8), Ok(1));
+    assert_eq!(
+        select_panel_proxy_window(&windows, 404),
+        Err(CaptureError::Message(
+            "panel proxy window 404 not found".to_owned()
+        ))
     );
     assert_eq!(select_app_target(&windows, 42), Ok(1));
     assert_eq!(
@@ -280,6 +291,42 @@ fn shot07_jpeg_detail() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(
         next_quality(JPEG_RETRY_FLOOR, JPEG_SIZE_BUDGET_BYTES + 1),
         None
+    );
+    let imageio_calls = observed["encode"]["imageio_calls"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("imageio_calls"))?;
+    let imageio_calls: Vec<&str> = imageio_calls
+        .iter()
+        .map(|value| {
+            value
+                .as_str()
+                .ok_or_else(|| io::Error::other("imageio call"))
+        })
+        .collect::<Result<_, _>>()?;
+    assert_eq!(
+        imageio_calls,
+        vec![
+            "CGImageDestinationCreateWithData(data, type, count: 1, options: nil) with type = UTType.jpeg.identifier (\"public.jpeg\")",
+            "CGImageDestinationAddImage(dest, image, options: {kCGImageDestinationLossyCompressionQuality: quality}) — dictionary literal has one key from the imported _kCGImageDestinationLossyCompressionQuality symbol",
+            "CGImageDestinationFinalize(dest)",
+        ]
+    );
+    let imports = observed["encode"]["imports"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("imports"))?;
+    let imports: Vec<&str> = imports
+        .iter()
+        .map(|value| value.as_str().ok_or_else(|| io::Error::other("import")))
+        .collect::<Result<_, _>>()?;
+    assert_eq!(
+        imports,
+        vec![
+            "_CGImageDestinationCreateWithData",
+            "_CGImageDestinationAddImage",
+            "_CGImageDestinationFinalize",
+            "_kCGImageDestinationLossyCompressionQuality",
+            "UniformTypeIdentifiers.UTType.jpeg",
+        ]
     );
     Ok(())
 }

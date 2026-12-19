@@ -16,10 +16,10 @@ const fn default_ok() -> bool {
 }
 
 /// The top-level image payload key.
-const IMAGE_B64: &str = "image_b64";
+const IMAGE_B64: &str = WireKeys::IMAGE_B64;
 
 /// The per-window screenshot array key.
-const SCREENSHOTS: &str = "screenshots";
+const SCREENSHOTS: &str = WireKeys::SCREENSHOTS;
 
 /// The 0.7.10 error code for an over-limit response.
 const ERROR_CODE_TOO_LARGE: &str = "response_too_large";
@@ -127,7 +127,7 @@ impl ResultEnvelope {
         envelope.error_code = promoted(&value, WireKeys::ERROR_CODE);
         let mut value = value;
         if let Value::Object(map) = &mut value {
-            if let Some(Value::Array(items)) = map.remove("attachments") {
+            if let Some(Value::Array(items)) = map.remove(WireKeys::ATTACHMENTS) {
                 if let Ok(parsed) = serde_json::from_value::<Vec<Attachment>>(Value::Array(items)) {
                     envelope.attachments.extend(parsed);
                 }

@@ -129,10 +129,13 @@ fn capture() -> Result<Value, Box<dyn std::error::Error>> {
     Ok(serde_json::from_str(&text)?)
 }
 
-/// Build the expected capability map from the artifact and the capture.
+/// Build the expected capability map from the artifact.
+///
+/// The target default policy sets `requires_approval_token` to true
+/// (D-25/RD-25); the source capture recorded false.
 fn expected_capabilities(
     wire: &serde_json::Map<String, Value>,
-    observed: &serde_json::Map<String, Value>,
+    requires_approval_token: bool,
 ) -> Result<serde_json::Map<String, Value>, Box<dyn std::error::Error>> {
     let mut expected = serde_json::Map::new();
     for (key, value) in wire {
@@ -144,11 +147,10 @@ fn expected_capabilities(
             .ok_or_else(|| io::Error::other(format!("wireCapabilities.{key} is not a boolean")))?;
         expected.insert(key.clone(), Value::Bool(boolean));
     }
-    let approval = observed
-        .get("requires_approval_token")
-        .and_then(Value::as_bool)
-        .ok_or_else(|| io::Error::other("the capture has no requires_approval_token"))?;
-    expected.insert("requires_approval_token".to_owned(), Value::Bool(approval));
+    expected.insert(
+        "requires_approval_token".to_owned(),
+        Value::Bool(requires_approval_token),
+    );
     Ok(expected)
 }
 
@@ -165,7 +167,7 @@ fn ws01_hello_invoke_list_apps() -> Result<(), Box<dyn std::error::Error>> {
     let observed = capture["reply"]["capabilities"]
         .as_object()
         .ok_or_else(|| io::Error::other("reply.capabilities"))?;
-    let expected = expected_capabilities(wire, observed)?;
+    let expected = expected_capabilities(wire, true)?;
     let expected_keys: BTreeSet<String> = expected.keys().cloned().collect();
     let mut stream = UnixStream::connect(service.socket())?;
     let hello_request = json!({
@@ -222,11 +224,18 @@ fn ws01_hello_invoke_list_apps() -> Result<(), Box<dyn std::error::Error>> {
         .cloned()
         .collect();
     assert_eq!(capability_keys, expected_keys);
+    assert_eq!(observed["requires_approval_token"], json!(false));
     assert_eq!(hello["capabilities"], Value::Object(expected));
     assert_eq!(
         hello["capabilities"]["requires_approval_token"],
+        json!(true)
+    );
+    assert_eq!(hello["capabilities"]["moves_real_pointer"], json!(false));
+    assert_eq!(
+        hello["capabilities"]["supports_audio_recording"],
         json!(false)
     );
+    assert_eq!(hello["capabilities"]["supports_app_policy"], json!(false));
     assert_eq!(reply["id"], json!("ws01-invoke"));
     assert_eq!(reply["request_id"], json!("ws01-request"));
     assert_eq!(reply["session_id"], json!(session_id));

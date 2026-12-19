@@ -1032,3 +1032,37 @@ fn test_response_prepare_empty_limit_still_closes_when_fallback_exceeds() {
     // Assert
     assert_eq!(outcome, PrepareOutcome::Close);
 }
+
+#[test]
+fn test_response_unknown_fields_decode_and_are_not_emitted_on_write()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let body = br#"{
+        "id": 1,
+        "attachments": [{
+            "id": "att-1",
+            "screenshot_id": "shot-1",
+            "mime_type": "image/png",
+            "byte_length": 3,
+            "data_base64": "AAAA",
+            "sha256": "00",
+            "future_attachment_field": true
+        }],
+        "future_envelope_field": true
+    }"#;
+
+    // Act
+    let envelope = ResultEnvelope::from_body(body)?;
+    let encoded = envelope.to_body()?;
+    let parsed: Value = serde_json::from_slice(&encoded)?;
+
+    // Assert
+    assert_eq!(envelope.attachments.len(), 1);
+    assert_eq!(parsed.get("future_envelope_field"), None);
+    assert_eq!(
+        parsed["attachments"][0].get("future_attachment_field"),
+        None
+    );
+    assert_eq!(parsed["id"], json!(1));
+    Ok(())
+}

@@ -8,17 +8,30 @@
 //! three gates share the oracle's single refusal
 //! (`fixtures/kimicu-0.7.10/uds/hello-token-compare.json`).
 
-use std::collections::HashSet;
-use std::fmt;
+use std::time::Duration;
 
+use cu_core::clock::Clock;
 use cu_core::tools::system_state::SubscriptionOwner;
+use cu_core::uds::approval::{self, ApprovalPolicy, ApprovalSecret};
+use cu_core::uds::cancel::{CancelOutcome, cancel as cancel_request};
+use cu_core::uds::deadline::{Deadline, DeadlineOutcome};
+use cu_core::uds::dispatch::{
+    ERROR_DUPLICATE, ERROR_HANDSHAKE, EnvelopeError, ParsedEnvelope, optional_uuid, parse_envelope,
+};
 use cu_core::uds::frame::MAX_BODY;
 use cu_core::uds::handshake::secure_eq;
-use cu_core::uds::json::WireKeys;
+use cu_core::uds::invoke::{InvokeRequest, Session as CoreSession};
+use cu_core::uds::json::RpcId;
+use cu_core::uds::menu::{
+    CONTEXT_MENU_OWNER_KEY, CREATE, ERROR_OWNER_UNAVAILABLE, MenuToken, SharedMenuOwners,
+    finish_cell as finish_cell_request,
+};
 use cu_core::uds::response::{PrepareOutcome, ResultEnvelope, prepare};
 use cu_macos::codesign::PeerTier;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+
+pub use cu_core::uds::dispatch::ProtocolError;
 
 use crate::handlers::{EngineState, HandlerPlatform};
 use crate::server::ServerInfo;
@@ -38,44 +51,18 @@ pub const CLIENT_NAME_UNKNOWN: &str = "unknown";
 /// with the `debug-tap` feature exposes all 21.
 pub const METHODS: &[&str] = cu_core::tools::registry::active_methods();
 
-/// The message that a pre-authentication non-hello request receives.
-const ERROR_HELLO_REQUIRED: &str = "hello required";
-
-/// The message that an unknown message type receives.
-const ERROR_ADMISSION: &str = "hello, matching session_id, and supported method required";
-
-/// The message that any protocol, version or token refusal receives.
-const ERROR_HANDSHAKE: &str = "invalid runtime protocol, version, or token";
-
-/// The message that a duplicate request id receives.
-const ERROR_DUPLICATE: &str = "request_id is already in flight";
-
-/// The message that an empty request id receives.
-const ERROR_REQUEST_ID: &str = "request_id must be a non-empty string";
-
-/// The message that a session mismatch receives.
-const ERROR_SESSION: &str = "session_id does not match";
-
-/// The message that an unknown method receives.
-const ERROR_METHOD: &str = "unsupported method";
-
-/// The message that an absent or non-positive deadline receives.
-const ERROR_DEADLINE: &str = "deadline_ms must be a positive integer";
-
-/// The message that non-object arguments receive.
-const ERROR_ARGUMENTS: &str = "arguments must be an object";
-
 /// The message that a missing or unsupported `admin_version` receives.
 const ERROR_ADMIN_VERSION: &str = "admin_version must be 1";
-
-/// The message that a non-string `args.session_id` receives.
-const ERROR_ADMIN_ARGS_SESSION_ID: &str = "args.session_id must be a string";
 
 /// The message that a tool-tier peer receives for any admin request.
 const ERROR_ADMIN_TIER: &str = "admin requests require an admin-tier peer";
 
 /// The message that a reply which cannot be encoded receives.
 const ERROR_ENCODE: &str = "response could not be encoded";
+
+/// The message that an owner or finished-cell connection receives for any
+/// non-hello message.
+const ERROR_OWNER_AND_FINISHED: &str = "owner and finished-cell connections cannot invoke tools";
 
 /// The prefix of the refusal for a known tool without a handler.
 const ERROR_UNIMPLEMENTED: &str = "tool not implemented in Anton-CU RE1: ";
@@ -128,8 +115,11 @@ pub struct Capabilities {
 }
 
 /// Return the 14 capabilities that the handshake advertises.
+///
+/// `requires_approval_token` follows the runtime policy; the three
+/// always-false keys stay fixed.
 #[must_use]
-pub const fn capabilities() -> Capabilities {
+pub const fn capabilities(requires_approval_token: bool) -> Capabilities {
     Capabilities {
         state_diff: true,
         attachments: true,
@@ -138,7 +128,7 @@ pub const fn capabilities() -> Capabilities {
         snapshot_binding: true,
         foreground_fallback_supported: true,
         supports_cancellation: true,
-        requires_approval_token: false,
+        requires_approval_token,
         supports_audio_recording: false,
         supports_window_objects: true,
         supports_app_policy: false,
@@ -152,24 +142,26 @@ pub const fn capabilities() -> Capabilities {
 pub struct Session {
     token: [u8; 36],
     info: ServerInfo,
-    authenticated: bool,
-    session_id: String,
     observation_context: String,
     client_name: String,
-    in_flight: HashSet<String>,
+    core: CoreSession,
+    approval_policy: ApprovalPolicy,
+    approval_secret: Option<ApprovalSecret>,
 }
 
 impl std::fmt::Debug for Session {
-    /// Redact the token: a diagnostic must never print the credential.
+    /// Redact the token and the approval secret: a diagnostic must never print
+    /// a credential.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("token", &"<redacted>")
             .field("info", &self.info)
-            .field("authenticated", &self.authenticated)
-            .field("session_id", &self.session_id)
+            .field("authenticated", &self.is_authenticated())
+            .field("session_id", &self.session_id())
             .field("observation_context", &self.observation_context)
             .field("client_name", &self.client_name)
-            .field("in_flight", &self.in_flight)
+            .field("pending", self.core.pending())
+            .field("approval_secret", &"<redacted>")
             .finish()
     }
 }
@@ -182,24 +174,45 @@ impl Session {
             token: *token,
             // The session owns its server info after the shared reference ends.
             info: info.clone(),
-            authenticated: false,
-            session_id: String::new(),
             observation_context: String::new(),
             client_name: CLIENT_NAME_UNKNOWN.to_owned(),
-            in_flight: HashSet::new(),
+            core: CoreSession::new(),
+            approval_policy: ApprovalPolicy::default(),
+            approval_secret: None,
         }
+    }
+
+    /// Attach the distinct approval secret to the session.
+    #[must_use]
+    pub fn with_approval_secret(mut self, secret: ApprovalSecret) -> Self {
+        self.approval_secret = Some(secret);
+        self
+    }
+
+    /// Set the runtime approval policy.
+    #[cfg(test)]
+    #[must_use]
+    pub fn with_approval_policy(mut self, policy: ApprovalPolicy) -> Self {
+        self.approval_policy = policy;
+        self
+    }
+
+    /// Return whether non-exempt tools need the approval token.
+    #[must_use]
+    pub fn requires_approval_token(&self) -> bool {
+        self.approval_policy.requires_approval_token()
     }
 
     /// Return whether the handshake admitted the session.
     #[must_use]
     pub fn is_authenticated(&self) -> bool {
-        self.authenticated
+        self.core.is_authenticated()
     }
 
     /// Return the session id that the handshake minted.
     #[must_use]
     pub fn session_id(&self) -> &str {
-        &self.session_id
+        self.core.session_id()
     }
 
     /// Return the observation context of the session.
@@ -213,19 +226,45 @@ impl Session {
     pub fn subscription_owner(&self) -> SubscriptionOwner {
         SubscriptionOwner {
             observation_context: self.observation_context.clone(),
-            connection_id: self.session_id.clone(),
+            connection_id: self.core.session_id().to_owned(),
         }
     }
 
     /// Reserve a request id, or return false when it is already in flight.
     pub fn reserve(&mut self, request_id: &str) -> bool {
-        self.in_flight.insert(request_id.to_owned())
+        self.core.reserve(request_id)
     }
 
     /// Release a request id from the in-flight set.
     pub fn release(&mut self, request_id: &str) {
-        self.in_flight.remove(request_id);
+        self.core.release(request_id);
     }
+
+    /// Return the pending-request registry mutably.
+    pub(crate) fn pending_mut(&mut self) -> &mut cu_core::uds::pending::Pending {
+        self.core.pending_mut()
+    }
+
+    /// Release the connection's owned menu token on logical close.
+    pub(crate) fn release_menu_owner(&mut self, owners: &mut cu_core::uds::menu::MenuOwners) {
+        owners.release_owned(&mut self.core);
+    }
+}
+
+/// A clock that always reads the zero epoch.
+struct EpochClock;
+
+impl Clock for EpochClock {
+    fn now(&self) -> Duration {
+        Duration::ZERO
+    }
+}
+
+static EPOCH_CLOCK: EpochClock = EpochClock;
+
+/// Borrow the platform clock, or the zero epoch when the platform exposes none.
+pub(crate) fn platform_clock<P: HandlerPlatform>(apps: &P) -> &dyn Clock {
+    apps.clock().unwrap_or(&EPOCH_CLOCK)
 }
 
 /// The action that the connection loop takes after one message.
@@ -235,6 +274,8 @@ pub struct Outcome {
     pub reply: Option<Vec<u8>>,
     /// Whether the connection closes after the message.
     pub close: bool,
+    /// The interruption lines to write to stderr before the reply.
+    pub diagnostics: Vec<String>,
 }
 
 impl Outcome {
@@ -244,6 +285,7 @@ impl Outcome {
         Self {
             reply: Some(body),
             close: false,
+            diagnostics: Vec::new(),
         }
     }
 
@@ -253,6 +295,7 @@ impl Outcome {
         Self {
             reply: Some(body),
             close: true,
+            diagnostics: Vec::new(),
         }
     }
 
@@ -262,65 +305,17 @@ impl Outcome {
         Self {
             reply: None,
             close: true,
-        }
-    }
-}
-
-/// A typed refusal with its version-1 error code.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProtocolError {
-    code: &'static str,
-    message: String,
-}
-
-impl ProtocolError {
-    /// Build an `unauthorized` refusal.
-    #[must_use]
-    pub fn unauthorized(message: impl Into<String>) -> Self {
-        Self {
-            code: "unauthorized",
-            message: message.into(),
+            diagnostics: Vec::new(),
         }
     }
 
-    /// Build an `invalid_request` refusal.
+    /// Attach interruption diagnostics lines to this outcome.
     #[must_use]
-    pub fn invalid_request(message: impl Into<String>) -> Self {
-        Self {
-            code: "invalid_request",
-            message: message.into(),
-        }
-    }
-
-    /// Build a `duplicate_request` refusal.
-    #[must_use]
-    pub fn duplicate_request(message: impl Into<String>) -> Self {
-        Self {
-            code: "duplicate_request",
-            message: message.into(),
-        }
-    }
-
-    /// Return the version-1 error code.
-    #[must_use]
-    pub fn code(&self) -> &'static str {
-        self.code
-    }
-
-    /// Return the human-readable message.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
+    pub fn with_diagnostics(mut self, diagnostics: Vec<String>) -> Self {
+        self.diagnostics = diagnostics;
+        self
     }
 }
-
-impl fmt::Display for ProtocolError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}: {}", self.code(), self.message())
-    }
-}
-
-impl std::error::Error for ProtocolError {}
 
 /// Dispatch one frame body from one connection with connection state.
 #[must_use]
@@ -330,52 +325,49 @@ pub fn handle_with_state<P: HandlerPlatform>(
     apps: &P,
     state: &mut EngineState,
 ) -> Outcome {
-    let Ok(value) = serde_json::from_slice::<Value>(body) else {
-        return Outcome::close();
-    };
-    let Some(object) = value.as_object() else {
-        return Outcome::close();
-    };
-    let Some(kind) = object.get(WireKeys::TYPE).and_then(Value::as_str) else {
-        return Outcome::close();
-    };
-    let id = rpc_id(object);
-    match kind {
-        "hello" => hello(session, object, &id),
-        "invoke" => {
-            if !session.authenticated {
-                return refusal(
-                    &id,
-                    &ProtocolError::unauthorized(ERROR_HELLO_REQUIRED),
-                    true,
-                );
-            }
-            invoke(session, object, &id, apps, state)
-        }
-        "admin" => {
-            if !session.authenticated {
-                return refusal(
-                    &id,
-                    &ProtocolError::unauthorized(ERROR_HELLO_REQUIRED),
-                    true,
-                );
-            }
-            admin_message(session, object, &id, state)
-        }
-        "cancel" | "finish_cell" => {
-            if !session.authenticated {
-                return refusal(
-                    &id,
-                    &ProtocolError::unauthorized(ERROR_HELLO_REQUIRED),
-                    true,
-                );
-            }
+    match parse_envelope(body, session.is_authenticated()) {
+        Ok(envelope) => route(session, envelope, apps, state),
+        Err(error) => envelope_failure(&error),
+    }
+}
+
+/// Route one parsed envelope to its message handler.
+fn route<P: HandlerPlatform>(
+    session: &mut Session,
+    envelope: ParsedEnvelope,
+    apps: &P,
+    state: &mut EngineState,
+) -> Outcome {
+    let ParsedEnvelope { kind, id, object } = envelope;
+    if kind != "hello" && session.core.owner_blocked_from_invoke() {
+        let error = ProtocolError::invalid_request(ERROR_OWNER_AND_FINISHED);
+        return refusal(&id, &error, false);
+    }
+    match kind.as_str() {
+        "hello" => hello(session, &object, &id, &state.menu_owners),
+        "invoke" => invoke(session, &object, &id, apps, state),
+        "cancel" => cancel_message(session, &object, &id, apps),
+        "finish_cell" => finish_cell_message(session, &object, &id, &state.menu_owners),
+        "admin" => admin_message(session, &object, &id, apps, state),
+        _ => {
             let error = ProtocolError::invalid_request(format!(
                 "message type not implemented in Anton-CU RE1: {kind}"
             ));
             refusal(&id, &error, false)
         }
-        _ => refusal(&id, &ProtocolError::invalid_request(ERROR_ADMISSION), true),
+    }
+}
+
+/// Encode one envelope refusal, or close with no reply.
+fn envelope_failure(error: &EnvelopeError) -> Outcome {
+    match error {
+        EnvelopeError::CloseNoReply => Outcome::close(),
+        EnvelopeError::Unauthorized { id, message } => {
+            refusal(id, &ProtocolError::unauthorized(*message), true)
+        }
+        EnvelopeError::InvalidRequest { id, message } => {
+            refusal(id, &ProtocolError::invalid_request(*message), true)
+        }
     }
 }
 
@@ -389,54 +381,58 @@ fn check_admin_version(object: &Map<String, Value>) -> Result<(), ProtocolError>
     }
 }
 
-/// Read `args.session_id` only; the top-level field authenticates the connection.
-fn admin_args_session_id(object: &Map<String, Value>) -> Result<Option<&str>, ProtocolError> {
-    let Some(args) = object.get("args").and_then(Value::as_object) else {
-        return Ok(None);
-    };
-    match args.get("session_id") {
-        None => Ok(None),
-        Some(Value::String(text)) => Ok(Some(text)),
-        Some(_) => Err(ProtocolError::invalid_request(ERROR_ADMIN_ARGS_SESSION_ID)),
-    }
-}
-
-/// Handle the minimal `type:"admin"` / `preview.get` lane (RE3 RT34).
-fn admin_message(
+/// Handle one `type:"admin"` message behind the envelope and tier gates.
+fn admin_message<P: HandlerPlatform>(
     session: &Session,
     object: &Map<String, Value>,
     id: &cu_core::uds::json::RpcId,
+    apps: &P,
     state: &EngineState,
 ) -> Outcome {
     if let Err(error) = check_admin_version(object) {
         return refusal(id, &error, false);
     }
-    if let Err(error) = check_session_id(session, object) {
+    if let Err(error) = cu_core::uds::invoke::check_session_id(session.session_id(), object) {
         return refusal(id, &error, false);
     }
     if state.peer_tier != PeerTier::Admin {
         return refusal(id, &ProtocolError::unauthorized(ERROR_ADMIN_TIER), false);
     }
-    let op = object.get("op").and_then(Value::as_str).unwrap_or_default();
-    let value = if op == cu_service::admin::PREVIEW_GET {
-        let session_id = match admin_args_session_id(object) {
-            Ok(session_id) => session_id,
-            Err(error) => return refusal(id, &error, false),
-        };
-        state
-            .preview
-            .preview_get_value(session_id, &|| state.peer_tier == PeerTier::Admin)
-    } else {
-        json!({
-            "ok": false,
-            "error": "unsupported admin op",
-            "error_code": "invalid_request",
-        })
+    let op_name = object.get("op").and_then(Value::as_str).unwrap_or_default();
+    let context = cu_service::admin::AdminContext {
+        runtime_version: session.info.runtime_version,
+        permissions: apps.permissions(),
+        preview: &state.preview,
+        watchdog_status: state
+            .watchdog
+            .as_ref()
+            .map(cu_service::watchdog::SharedWatchdogStatus::get),
+    };
+    let value = match cu_service::admin::route_op(op_name, object, &context) {
+        Ok(value) => value,
+        Err(error) => return refusal(id, &error, false),
     };
     let envelope = ResultEnvelope::from_value(id.clone(), value);
     match prepare(&envelope, MAX_BODY) {
         PrepareOutcome::Body { body, .. } => Outcome::reply(body),
         PrepareOutcome::Close => Outcome::close(),
+    }
+}
+
+/// Handle one `cancel` message after authentication.
+fn cancel_message<P: HandlerPlatform>(
+    session: &mut Session,
+    object: &Map<String, Value>,
+    id: &RpcId,
+    apps: &P,
+) -> Outcome {
+    let clock = platform_clock(apps);
+    match cancel_request(&mut session.core, id, object, clock) {
+        CancelOutcome::Cancelled {
+            reply,
+            interruption,
+        } => Outcome::reply(reply).with_diagnostics(vec![interruption]),
+        CancelOutcome::NotFound(error) => refusal(id, &error, false),
     }
 }
 
@@ -454,12 +450,13 @@ fn hello(
     session: &mut Session,
     object: &Map<String, Value>,
     id: &cu_core::uds::json::RpcId,
+    owners: &SharedMenuOwners,
 ) -> Outcome {
     if session.is_authenticated() {
         let error = ProtocolError::invalid_request("hello is accepted only once");
         return refusal(id, &error, true);
     }
-    match authenticate(session, object) {
+    match authenticate(session, object, owners) {
         Ok(()) => match hello_reply(session, id) {
             Ok(body) => Outcome::reply(body),
             Err(error) => refusal(id, &error, true),
@@ -468,20 +465,77 @@ fn hello(
     }
 }
 
-/// Run the four `hello` gates in the pinned order.
-fn authenticate(session: &mut Session, object: &Map<String, Value>) -> Result<(), ProtocolError> {
+/// The menu-owner binding that a `hello` established.
+enum HelloMenuOwner {
+    /// The request carried no owner field.
+    None,
+    /// The request minted a fresh token.
+    Owned(String),
+    /// The request adopted an existing token.
+    Borrowed(String),
+}
+
+/// Run the hello gates in the pinned order.
+fn authenticate(
+    session: &mut Session,
+    object: &Map<String, Value>,
+    owners: &SharedMenuOwners,
+) -> Result<(), ProtocolError> {
     check_protocol(object)?;
     check_version(object)?;
     check_token(session, object)?;
     let observation_context =
         optional_uuid(object, "observation_context")?.unwrap_or_else(cu_core::uds::new_uuid);
-    optional_uuid(object, "recording_task_id")?;
-    session.authenticated = true;
-    session.session_id = cu_core::uds::new_uuid();
+    let recording_task_id = optional_uuid(object, "recording_task_id")?;
+    let menu_owner = resolve_hello_menu_owner(
+        owners,
+        object,
+        &observation_context,
+        recording_task_id.as_deref(),
+    )?;
+    session.core.authenticate(cu_core::uds::new_uuid());
+    session.core.set_recording_task_id(recording_task_id);
     session.observation_context = observation_context;
     session.client_name =
         normalized_client_field(object.get("client_name").and_then(Value::as_str));
+    match menu_owner {
+        HelloMenuOwner::None => {}
+        HelloMenuOwner::Owned(token) => session.core.set_owned_menu_owner(token),
+        HelloMenuOwner::Borrowed(token) => session.core.set_borrowed_menu_owner(token),
+    }
     Ok(())
+}
+
+/// Mint or adopt the hello `context_menu_owner`, or refuse the handshake.
+fn resolve_hello_menu_owner(
+    owners: &SharedMenuOwners,
+    object: &Map<String, Value>,
+    observation_context: &str,
+    recording_task_id: Option<&str>,
+) -> Result<HelloMenuOwner, ProtocolError> {
+    let Some(value) = object.get(CONTEXT_MENU_OWNER_KEY) else {
+        return Ok(HelloMenuOwner::None);
+    };
+    let Some(text) = value.as_str() else {
+        return Err(menu_owner_unavailable());
+    };
+    if text == CREATE {
+        let token = owners.register(observation_context, recording_task_id);
+        return Ok(HelloMenuOwner::Owned(token.as_str().to_owned()));
+    }
+    let Some(token) = MenuToken::parse(text) else {
+        return Err(menu_owner_unavailable());
+    };
+    if owners.resolve(&token, observation_context, recording_task_id) {
+        Ok(HelloMenuOwner::Borrowed(token.as_str().to_owned()))
+    } else {
+        Err(menu_owner_unavailable())
+    }
+}
+
+/// Build the exact invalid menu-owner refusal.
+fn menu_owner_unavailable() -> ProtocolError {
+    ProtocolError::invalid_menu_owner(ERROR_OWNER_UNAVAILABLE)
 }
 
 /// Trim a client field and substitute `"unknown"` when it is absent or empty.
@@ -536,17 +590,6 @@ fn check_token(session: &Session, object: &Map<String, Value>) -> Result<(), Pro
     }
 }
 
-/// Read an optional UUID field.
-fn optional_uuid(object: &Map<String, Value>, key: &str) -> Result<Option<String>, ProtocolError> {
-    match object.get(key) {
-        None => Ok(None),
-        Some(Value::String(text)) if cu_core::uds::is_uuid(text) => Ok(Some(text.clone())),
-        Some(_) => Err(ProtocolError::invalid_request(format!(
-            "{key} must be a UUID"
-        ))),
-    }
-}
-
 /// The `hello` reply fields, in the frozen wire order.
 #[derive(Debug, Serialize)]
 struct HelloReply<'a> {
@@ -560,6 +603,8 @@ struct HelloReply<'a> {
     methods: &'a [&'static str],
     capabilities: &'a Capabilities,
     #[serde(skip_serializing_if = "Option::is_none")]
+    context_menu_owner: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     service_identity: Option<&'a str>,
 }
 
@@ -572,33 +617,50 @@ fn hello_reply(
     session: &Session,
     id: &cu_core::uds::json::RpcId,
 ) -> Result<Vec<u8>, ProtocolError> {
-    let capabilities = capabilities();
+    let capabilities = capabilities(session.requires_approval_token());
     let reply = HelloReply {
         id,
         ok: true,
         protocol: PROTOCOL,
         version: VERSION,
         runtime_version: session.info.runtime_version,
-        session_id: &session.session_id,
+        session_id: session.core.session_id(),
         observation_context: session.observation_context(),
         methods: METHODS,
         capabilities: &capabilities,
+        context_menu_owner: session.core.owned_menu_owner(),
         service_identity: session.info.service_identity.as_deref(),
     };
     encode(&reply)
 }
 
+/// The two-key `finish_cell` reply.
+#[derive(Debug, Serialize)]
+struct FinishCellReply<'a> {
+    id: &'a cu_core::uds::json::RpcId,
+    ok: bool,
+}
+
+/// Handle one `finish_cell` message after authentication.
+fn finish_cell_message(
+    session: &mut Session,
+    object: &Map<String, Value>,
+    id: &cu_core::uds::json::RpcId,
+    owners: &SharedMenuOwners,
+) -> Outcome {
+    let owners_guard = owners.lock();
+    match finish_cell_request(&owners_guard, &mut session.core, object) {
+        Ok(ok) => match encode(&FinishCellReply { id, ok }) {
+            Ok(body) => Outcome::reply(body),
+            Err(error) => refusal(id, &error, false),
+        },
+        Err(error) => refusal(id, &error, false),
+    }
+}
+
 /// Encode one reply value, or return the typed encode refusal.
 fn encode(value: &impl Serialize) -> Result<Vec<u8>, ProtocolError> {
     serde_json::to_vec(value).map_err(|_| ProtocolError::invalid_request(ERROR_ENCODE))
-}
-
-/// One admitted invoke request.
-#[derive(Debug)]
-struct InvokeRequest {
-    request_id: String,
-    method: String,
-    arguments: Map<String, Value>,
 }
 
 /// Handle one `invoke` message after authentication.
@@ -621,7 +683,22 @@ fn invoke<P: HandlerPlatform>(
             Err(error) => refusal(id, &error, false),
         };
     }
-    match admit(session, object) {
+    let requires_approval_token = session.requires_approval_token();
+    let approval_secret = session
+        .approval_secret
+        .as_ref()
+        .map(ApprovalSecret::as_bytes);
+    let secret_bytes: &[u8] = approval_secret.map_or(&[], |bytes| bytes.as_slice());
+    let admitted =
+        cu_core::uds::invoke::admit_with(&mut session.core, object, |method, provided| {
+            approval::check(
+                method,
+                requires_approval_token,
+                provided.map(str::as_bytes),
+                secret_bytes,
+            )
+        });
+    match admitted {
         Err(error) => refusal(id, &error, false),
         Ok(request) => dispatch(session, id, &request, apps, state),
     }
@@ -638,90 +715,12 @@ fn admit_pseudo_tool(
     session: &mut Session,
     object: &Map<String, Value>,
 ) -> Result<String, ProtocolError> {
-    let request_id = read_request_id(object)?;
-    check_session_id(session, object)?;
+    let request_id = cu_core::uds::invoke::read_request_id(object)?;
+    cu_core::uds::invoke::check_session_id(session.session_id(), object)?;
     if !session.reserve(&request_id) {
         return Err(ProtocolError::duplicate_request(ERROR_DUPLICATE));
     }
     Ok(request_id)
-}
-
-/// Read and require a non-empty string `request_id`.
-fn read_request_id(object: &Map<String, Value>) -> Result<String, ProtocolError> {
-    object
-        .get("request_id")
-        .and_then(Value::as_str)
-        .filter(|request_id| !request_id.is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| ProtocolError::invalid_request(ERROR_REQUEST_ID))
-}
-
-/// Require a `session_id` that matches the authenticated session.
-fn check_session_id(session: &Session, object: &Map<String, Value>) -> Result<(), ProtocolError> {
-    let session_id = object
-        .get("session_id")
-        .and_then(Value::as_str)
-        .ok_or_else(|| ProtocolError::invalid_request(ERROR_SESSION))?;
-    if session_id != session.session_id {
-        return Err(ProtocolError::invalid_request(ERROR_SESSION));
-    }
-    Ok(())
-}
-
-/// Run the `invoke` admission gates in the pinned order.
-fn admit(
-    session: &mut Session,
-    object: &Map<String, Value>,
-) -> Result<InvokeRequest, ProtocolError> {
-    let request_id = read_request_id(object)?;
-    check_session_id(session, object)?;
-    let method = object
-        .get("method")
-        .and_then(Value::as_str)
-        .ok_or_else(|| ProtocolError::invalid_request(ERROR_METHOD))?;
-    if !METHODS.contains(&method) {
-        return Err(ProtocolError::invalid_request(ERROR_METHOD));
-    }
-    if !session.reserve(&request_id) {
-        return Err(ProtocolError::duplicate_request(ERROR_DUPLICATE));
-    }
-    if let Err(error) = check_deadline(object) {
-        session.release(&request_id);
-        return Err(error);
-    }
-    match arguments(object) {
-        Ok(arguments) => Ok(InvokeRequest {
-            request_id,
-            method: method.to_owned(),
-            arguments,
-        }),
-        Err(error) => {
-            session.release(&request_id);
-            Err(error)
-        }
-    }
-}
-
-/// Require a positive integer `deadline_ms`.
-fn check_deadline(object: &Map<String, Value>) -> Result<(), ProtocolError> {
-    let positive = object
-        .get("deadline_ms")
-        .and_then(Value::as_i64)
-        .is_some_and(|deadline| deadline > 0);
-    if positive {
-        Ok(())
-    } else {
-        Err(ProtocolError::invalid_request(ERROR_DEADLINE))
-    }
-}
-
-/// Read the `arguments` object, defaulting to an empty object.
-fn arguments(object: &Map<String, Value>) -> Result<Map<String, Value>, ProtocolError> {
-    match object.get("arguments") {
-        None => Ok(Map::new()),
-        Some(Value::Object(arguments)) => Ok(arguments.clone()),
-        Some(_) => Err(ProtocolError::invalid_request(ERROR_ARGUMENTS)),
-    }
 }
 
 /// Dispatch one admitted request to its handler.
@@ -732,6 +731,8 @@ fn dispatch<P: HandlerPlatform>(
     apps: &P,
     state: &mut EngineState,
 ) -> Outcome {
+    let clock = platform_clock(apps);
+    let deadline = Deadline::start(clock.now(), request.deadline_ms);
     let owner = if matches!(
         request.method.as_str(),
         "subscribe_system_state" | "get_system_state" | "unsubscribe_system_state"
@@ -755,8 +756,22 @@ fn dispatch<P: HandlerPlatform>(
             return refusal(id, &error, false);
         }
     };
+    let session_id = session.session_id().to_owned();
+    if let DeadlineOutcome::Expired {
+        reply,
+        interruption,
+    } = cu_core::uds::deadline::complete(
+        session.pending_mut(),
+        id,
+        request,
+        &session_id,
+        &deadline,
+        clock,
+    ) {
+        return Outcome::reply(reply).with_diagnostics(vec![interruption]);
+    }
     session.release(&request.request_id);
-    result_outcome(id, request, session.session_id(), value)
+    result_outcome(id, request, &session_id, value)
 }
 
 /// Encode the tool result in the result envelope.
@@ -783,19 +798,10 @@ fn error_body(
     let value = json!({
         "id": id,
         "ok": false,
-        "error_code": error.code,
-        "error": error.message,
+        "error_code": error.code(),
+        "error": error.message(),
     });
     encode(&value)
-}
-
-/// Read the request id, preserving its JSON type, or default to null.
-fn rpc_id(object: &Map<String, Value>) -> cu_core::uds::json::RpcId {
-    match object.get(WireKeys::ID) {
-        Some(Value::Number(number)) => cu_core::uds::json::RpcId::Number(number.clone()),
-        Some(Value::String(text)) => cu_core::uds::json::RpcId::String(text.clone()),
-        _ => cu_core::uds::json::RpcId::Null,
-    }
 }
 
 #[cfg(test)]
