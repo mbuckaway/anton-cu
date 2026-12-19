@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use cu_core::clock::Clock;
 use cu_core::tools::system_state::SubscriptionOwner;
+use cu_core::uds::approval::{self, ApprovalPolicy, ApprovalSecret};
 use cu_core::uds::cancel::{CancelOutcome, cancel as cancel_request};
 use cu_core::uds::deadline::{Deadline, DeadlineOutcome};
 use cu_core::uds::dispatch::{
@@ -117,8 +118,11 @@ pub struct Capabilities {
 }
 
 /// Return the 14 capabilities that the handshake advertises.
+///
+/// `requires_approval_token` follows the runtime policy; the three
+/// always-false keys stay fixed.
 #[must_use]
-pub const fn capabilities() -> Capabilities {
+pub const fn capabilities(requires_approval_token: bool) -> Capabilities {
     Capabilities {
         state_diff: true,
         attachments: true,
@@ -127,7 +131,7 @@ pub const fn capabilities() -> Capabilities {
         snapshot_binding: true,
         foreground_fallback_supported: true,
         supports_cancellation: true,
-        requires_approval_token: false,
+        requires_approval_token,
         supports_audio_recording: false,
         supports_window_objects: true,
         supports_app_policy: false,
@@ -144,10 +148,13 @@ pub struct Session {
     observation_context: String,
     client_name: String,
     core: CoreSession,
+    approval_policy: ApprovalPolicy,
+    approval_secret: Option<ApprovalSecret>,
 }
 
 impl std::fmt::Debug for Session {
-    /// Redact the token: a diagnostic must never print the credential.
+    /// Redact the token and the approval secret: a diagnostic must never print
+    /// a credential.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("token", &"<redacted>")
@@ -157,6 +164,7 @@ impl std::fmt::Debug for Session {
             .field("observation_context", &self.observation_context)
             .field("client_name", &self.client_name)
             .field("pending", self.core.pending())
+            .field("approval_secret", &"<redacted>")
             .finish()
     }
 }
@@ -172,7 +180,30 @@ impl Session {
             observation_context: String::new(),
             client_name: CLIENT_NAME_UNKNOWN.to_owned(),
             core: CoreSession::new(),
+            approval_policy: ApprovalPolicy::default(),
+            approval_secret: None,
         }
+    }
+
+    /// Attach the distinct approval secret to the session.
+    #[must_use]
+    pub fn with_approval_secret(mut self, secret: ApprovalSecret) -> Self {
+        self.approval_secret = Some(secret);
+        self
+    }
+
+    /// Set the runtime approval policy.
+    #[cfg(test)]
+    #[must_use]
+    pub fn with_approval_policy(mut self, policy: ApprovalPolicy) -> Self {
+        self.approval_policy = policy;
+        self
+    }
+
+    /// Return whether non-exempt tools need the approval token.
+    #[must_use]
+    pub fn requires_approval_token(&self) -> bool {
+        self.approval_policy.requires_approval_token()
     }
 
     /// Return whether the handshake admitted the session.
@@ -602,7 +633,7 @@ fn hello_reply(
     session: &Session,
     id: &cu_core::uds::json::RpcId,
 ) -> Result<Vec<u8>, ProtocolError> {
-    let capabilities = capabilities();
+    let capabilities = capabilities(session.requires_approval_token());
     let reply = HelloReply {
         id,
         ok: true,
@@ -668,7 +699,22 @@ fn invoke<P: HandlerPlatform>(
             Err(error) => refusal(id, &error, false),
         };
     }
-    match cu_core::uds::invoke::admit(&mut session.core, object) {
+    let requires_approval_token = session.requires_approval_token();
+    let approval_secret = session
+        .approval_secret
+        .as_ref()
+        .map(ApprovalSecret::as_bytes);
+    let secret_bytes: &[u8] = approval_secret.map_or(&[], |bytes| bytes.as_slice());
+    let admitted =
+        cu_core::uds::invoke::admit_with(&mut session.core, object, |method, provided| {
+            approval::check(
+                method,
+                requires_approval_token,
+                provided.map(str::as_bytes),
+                secret_bytes,
+            )
+        });
+    match admitted {
         Err(error) => refusal(id, &error, false),
         Ok(request) => dispatch(session, id, &request, apps, state),
     }

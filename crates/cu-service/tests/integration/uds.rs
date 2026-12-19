@@ -72,6 +72,12 @@ impl Service {
         )?)
     }
 
+    fn approval(&self) -> Result<String, Box<dyn std::error::Error>> {
+        Ok(std::fs::read_to_string(
+            self.root.path().join("runtime.approval"),
+        )?)
+    }
+
     fn connect(&self) -> Result<UnixStream, Box<dyn std::error::Error>> {
         Ok(UnixStream::connect(self.socket())?)
     }
@@ -202,6 +208,7 @@ fn uds14_cancel() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange: a real service connection for the miss path.
     let service = Service::start()?;
     let token = service.token()?;
+    let approval = service.approval()?;
     let mut stream = service.connect()?;
     let hello = send_message(&mut stream, &hello_request(&token))?;
     let session_id = hello["session_id"]
@@ -237,6 +244,7 @@ fn uds14_cancel() -> Result<(), Box<dyn std::error::Error>> {
             "request_id": "req-after-cancel",
             "session_id": session_id,
             "method": "subscribe_system_state",
+            "approval_token": approval,
             "arguments": {},
             "deadline_ms": 5000,
         }),
@@ -507,13 +515,14 @@ fn menu_hello(id: &str, token: &str, owner: &str) -> Value {
     })
 }
 
-fn invoke_cell(session_id: &str, id: &str, request_id: &str) -> Value {
+fn invoke_cell(session_id: &str, approval: &str, id: &str, request_id: &str) -> Value {
     json!({
         "type": "invoke",
         "id": id,
         "request_id": request_id,
         "session_id": session_id,
         "method": "subscribe_system_state",
+        "approval_token": approval,
         "arguments": {},
         "deadline_ms": 5000,
     })
@@ -559,6 +568,7 @@ fn uds13_finish_cell() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange: a real service, a plain connection and an owner connection.
     let service = Service::start()?;
     let token = service.token()?;
+    let approval = service.approval()?;
     let mut plain = service.connect()?;
     let plain_hello = send_message(&mut plain, &hello_request(&token))?;
     let plain_session = plain_hello["session_id"]
@@ -579,7 +589,7 @@ fn uds13_finish_cell() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let plain_follow_up = send_message(
         &mut plain,
-        &invoke_cell(&plain_session, "follow", "req-plain"),
+        &invoke_cell(&plain_session, &approval, "follow", "req-plain"),
     )?;
 
     // Act: a live owner handoff honours preserve_context_menu and blocks later invokes.
@@ -595,7 +605,12 @@ fn uds13_finish_cell() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let after_finish = send_message(
         &mut preserved_stream,
-        &invoke_cell(&preserved_session, "after-finish", "req-after-finish"),
+        &invoke_cell(
+            &preserved_session,
+            &approval,
+            "after-finish",
+            "req-after-finish",
+        ),
     )?;
     let (mut cleared_stream, _cleared_session) =
         adopt_session(&service, &token, "menu-clear", &owner_token)?;

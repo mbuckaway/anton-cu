@@ -13,6 +13,7 @@ use cu_core::platform::{
     ProcessAndWindows, SupplementalWindow,
 };
 use cu_core::tools::registry::methods;
+use cu_core::uds::approval::{ApprovalPolicy, ApprovalSecret};
 use cu_core::uds::menu::{ERROR_FINISH_CELL, ERROR_OWNER_UNAVAILABLE, SharedMenuOwners};
 use cu_macos::codesign::PeerTier;
 use serde_json::{Map, Value, json};
@@ -22,6 +23,7 @@ use crate::handlers::{EngineState, HandlerPlatform};
 use crate::server::ServerInfo;
 
 const TOKEN_TEXT: &str = "01234567-89ab-cdef-0123-456789abcdef";
+const APPROVAL_TEXT: &str = "fedcba98-7654-3210-fedc-ba9876543210";
 const OBSERVATION_TEXT: &str = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1";
 const SERVICE_IDENTITY_TEXT: &str =
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -35,8 +37,12 @@ fn token() -> [u8; 36] {
     TOKEN_TEXT.as_bytes().try_into().unwrap_or([0_u8; 36])
 }
 
+fn approval_secret() -> ApprovalSecret {
+    ApprovalSecret::from_bytes(*b"fedcba98-7654-3210-fedc-ba9876543210")
+}
+
 fn session() -> Session {
-    Session::new(&token(), &ServerInfo::default())
+    Session::new(&token(), &ServerInfo::default()).with_approval_secret(approval_secret())
 }
 
 fn server_info_with_identity(identity: Option<&str>) -> ServerInfo {
@@ -91,7 +97,7 @@ fn method_values(names: &[&str]) -> Vec<Value> {
 /// capture supplies that one boolean.
 fn expected_capabilities(
     wire: &Map<String, Value>,
-    observed: &Map<String, Value>,
+    requires_approval_token: bool,
 ) -> Result<Map<String, Value>, Box<dyn std::error::Error>> {
     let mut expected = Map::new();
     for (key, value) in wire {
@@ -103,11 +109,10 @@ fn expected_capabilities(
             .ok_or_else(|| io::Error::other(format!("wireCapabilities.{key} is not a boolean")))?;
         expected.insert(key.clone(), Value::Bool(boolean));
     }
-    let approval = observed
-        .get(APPROVAL_KEY)
-        .and_then(Value::as_bool)
-        .ok_or_else(|| io::Error::other("the capture has no requires_approval_token"))?;
-    expected.insert(APPROVAL_KEY.to_owned(), Value::Bool(approval));
+    expected.insert(
+        APPROVAL_KEY.to_owned(),
+        Value::Bool(requires_approval_token),
+    );
     Ok(expected)
 }
 
@@ -157,8 +162,7 @@ fn body_of(value: &Value) -> Vec<u8> {
     serde_json::to_vec(value).unwrap_or_default()
 }
 
-fn authenticated() -> Result<Session, Box<dyn std::error::Error>> {
-    let mut session = session();
+fn authenticate(mut session: Session) -> Result<Session, Box<dyn std::error::Error>> {
     let outcome = handle(
         &mut session,
         &hello_body(json!({})),
@@ -169,6 +173,10 @@ fn authenticated() -> Result<Session, Box<dyn std::error::Error>> {
     Ok(session)
 }
 
+fn authenticated() -> Result<Session, Box<dyn std::error::Error>> {
+    authenticate(session())
+}
+
 fn invoke_value(session: &Session, extra: Value) -> Value {
     merged(
         json!({
@@ -177,6 +185,7 @@ fn invoke_value(session: &Session, extra: Value) -> Value {
             "request_id": "req-1",
             "session_id": session.session_id(),
             "method": "list_apps",
+            "approval_token": APPROVAL_TEXT,
             "arguments": {},
             "deadline_ms": 1000,
         }),
@@ -311,15 +320,119 @@ fn test_dispatch_capabilities_match_artifact_keys_and_values()
         .ok_or_else(|| io::Error::other("reply.capabilities"))?;
     let wire_keys: BTreeSet<&str> = wire.keys().map(String::as_str).collect();
     let observed_keys: BTreeSet<&str> = observed.keys().map(String::as_str).collect();
-    let expected = expected_capabilities(wire, observed)?;
+    let expected = expected_capabilities(wire, true)?;
 
     // Act
-    let value = serde_json::to_value(capabilities())?;
+    let value = serde_json::to_value(capabilities(true))?;
 
     // Assert
     assert_eq!(observed_keys, wire_keys);
+    assert_eq!(observed[APPROVAL_KEY], json!(false));
     assert_eq!(value, Value::Object(expected));
     Ok(())
+}
+
+#[test]
+fn test_dispatch_capabilities_requires_approval_token_follows_policy() {
+    // Act
+    let enabled = capabilities(true);
+    let disabled = capabilities(false);
+
+    // Assert
+    assert!(enabled.requires_approval_token);
+    assert!(!disabled.requires_approval_token);
+}
+
+#[test]
+fn test_dispatch_capabilities_fix_the_three_always_false_keys() {
+    // Act
+    let enabled = capabilities(true);
+    let disabled = capabilities(false);
+
+    // Assert
+    assert!(!enabled.moves_real_pointer);
+    assert!(!enabled.supports_audio_recording);
+    assert!(!enabled.supports_app_policy);
+    assert!(!disabled.moves_real_pointer);
+    assert!(!disabled.supports_audio_recording);
+    assert!(!disabled.supports_app_policy);
+}
+
+#[test]
+fn test_dispatch_hello_reply_requires_approval_token_defaults_true()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(
+        reply["capabilities"]["requires_approval_token"],
+        json!(true)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_reply_requires_approval_token_follows_disabled_policy()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session().with_approval_policy(ApprovalPolicy::new(false));
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(
+        reply["capabilities"]["requires_approval_token"],
+        json!(false)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_reply_never_contains_the_approval_secret()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = session();
+
+    // Act
+    let outcome = handle(
+        &mut session,
+        &hello_body(json!({})),
+        &MockProcessAndWindows::new(),
+    );
+    let body = outcome
+        .reply
+        .ok_or_else(|| io::Error::other("hello has no reply"))?;
+    let text = String::from_utf8(body)?;
+
+    // Assert
+    assert!(!text.contains(APPROVAL_TEXT));
+    assert!(text.contains("\"requires_approval_token\":true"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_session_debug_redacts_the_approval_secret() {
+    // Act
+    let text = format!("{:?}", session());
+
+    // Assert
+    assert!(text.contains("<redacted>"));
+    assert!(!text.contains(APPROVAL_TEXT));
 }
 
 #[test]
@@ -2738,5 +2851,214 @@ fn test_dispatch_finished_cell_connection_invoke_returns_blocked_refusal()
     // Assert
     assert_eq!(reply["error_code"], json!("invalid_request"));
     assert_eq!(reply["error"], json!(MENU_INVOKE_BLOCKED));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_list_apps_requires_no_approval_token()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![entry()]));
+    let body = body_of(&without(
+        invoke_value(&session, json!({})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &apps);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(
+        reply["value"]["apps"][0]["bundle_id"],
+        json!("com.example.ada")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_get_app_state_requires_no_approval_token()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&without(
+        invoke_value(&session, json!({"method": "get_app_state"})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_ne!(reply["error_code"], json!("approval_required"));
+    assert!(reply.get("value").is_some());
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_get_window_state_without_token_returns_approval_required()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&without(
+        invoke_value(&session, json!({"method": "get_window_state"})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    assert_eq!(
+        reply["error"],
+        json!("approval_token is invalid or missing")
+    );
+    assert_eq!(reply["error"].as_str().map(str::len), Some(36));
+    assert!(
+        !outcome.close,
+        "an approval refusal keeps the connection open"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_list_windows_without_token_returns_approval_required()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&without(
+        invoke_value(&session, json!({"method": "list_windows"})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    assert_eq!(
+        reply["error"],
+        json!("approval_token is invalid or missing")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_get_window_state_with_wrong_token_returns_approval_required()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({
+            "method": "get_window_state",
+            "approval_token": "00000000-0000-4000-8000-000000000000",
+        }),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_runtime_token_is_not_the_approval_secret()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({
+            "method": "get_window_state",
+            "approval_token": TOKEN_TEXT,
+        }),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_wrong_length_approval_token_is_not_echoed()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({
+            "method": "get_window_state",
+            "approval_token": "short-token",
+        }),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+    let text = reply.to_string();
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("approval_required"));
+    assert!(!text.contains("short-token"));
+    assert!(!text.contains(APPROVAL_TEXT));
+    assert!(!text.contains(TOKEN_TEXT));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_get_window_state_with_approval_secret_is_admitted()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(
+        &session,
+        json!({"method": "get_window_state"}),
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_ne!(reply["error_code"], json!("approval_required"));
+    assert!(reply.get("value").is_some());
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_with_policy_disabled_allows_get_window_state_without_token()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticate(session().with_approval_policy(ApprovalPolicy::new(false)))?;
+    let body = body_of(&without(
+        invoke_value(&session, json!({"method": "get_window_state"})),
+        "approval_token",
+    ));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_ne!(reply["error_code"], json!("approval_required"));
+    assert!(reply.get("value").is_some());
     Ok(())
 }

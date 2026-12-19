@@ -20,6 +20,7 @@ use cu_core::platform::{
 };
 use cu_core::test_platform::TestPlatform;
 use cu_core::tools::system_state::SubscriptionOwner;
+use cu_core::uds::approval::ApprovalSecret;
 use cu_core::uds::conn::{Connection, SendError};
 use cu_core::uds::frame::FrameCodec;
 use cu_core::uds::menu::SharedMenuOwners;
@@ -32,15 +33,19 @@ use cu_service::admin::PreviewStore;
 use crate::handlers::{EngineState, HandlerPlatform, SharedInputState, SharedSystemStateRegistry};
 
 use super::{
-    ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind,
-    ensure_token, run, run_connections, run_connections_with_gate, serve, serve_with_registry,
-    serve_with_state,
+    ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo,
+    TEST_APPROVAL_TEXT, bind, ensure_approval, ensure_token, run, run_connections,
+    run_connections_with_gate, serve, serve_with_registry, serve_with_state,
 };
 
 /// Return the permission bits of `path`.
 fn mode_of(path: &std::path::Path) -> Result<u32, Box<dyn std::error::Error>> {
     let metadata = std::fs::metadata(path)?;
     Ok(metadata.permissions().mode() & 0o777)
+}
+
+fn test_approval() -> Result<ApprovalSecret, Box<dyn std::error::Error>> {
+    Ok(ApprovalSecret::parse(TEST_APPROVAL_TEXT.as_bytes())?)
 }
 
 #[test]
@@ -128,6 +133,99 @@ fn test_server_ensure_token_refuses_wrong_mode() -> Result<(), Box<dyn std::erro
     assert_eq!(
         result,
         Err(ServerError::Paths(PathsError::TokenMode { mode }))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_creates_0600_secret() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+
+    // Act
+    let secret = ensure_approval(&paths)?;
+    let mode = mode_of(&paths.runtime_approval())?;
+
+    // Assert
+    assert_eq!(secret.as_bytes().len(), 36);
+    assert_eq!(mode, 0o600);
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_reuses_existing_secret() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let first = ensure_approval(&paths)?;
+
+    // Act
+    let second = ensure_approval(&paths)?;
+
+    // Assert
+    assert_eq!(first.as_bytes(), second.as_bytes());
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_refuses_wrong_mode() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    ensure_approval(&paths)?;
+    let mode = 0o644;
+    std::fs::set_permissions(
+        paths.runtime_approval(),
+        std::fs::Permissions::from_mode(mode),
+    )?;
+
+    // Act
+    let result = ensure_approval(&paths);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ServerError::Paths(PathsError::ApprovalMode { mode }))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_is_distinct_from_the_token() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+
+    // Act
+    let token = ensure_token(&paths)?;
+    let approval = ensure_approval(&paths)?;
+
+    // Assert
+    assert_ne!(approval.as_bytes(), token.as_bytes());
+    assert_eq!(mode_of(&paths.runtime_approval())?, 0o600);
+    Ok(())
+}
+
+#[test]
+fn test_server_ensure_approval_returns_paths_error_when_the_root_is_a_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let base = tempfile::TempDir::new()?;
+    let file = base.path().join("state");
+    std::fs::write(&file, b"not a directory")?;
+    let paths = InstallPaths::new(&file);
+
+    // Act
+    let result = ensure_approval(&paths);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ServerError::Paths(PathsError::Io(
+            io::ErrorKind::AlreadyExists
+        )))
     );
     Ok(())
 }
@@ -550,6 +648,12 @@ fn test_server_run_connections_serves_an_active_client_while_another_is_idle()
     assert_eq!(reply["ok"], json!(true));
     assert_eq!(reply["id"], json!(1));
     assert!(out.bytes.starts_with(START_LINE.as_bytes()));
+    let token = std::fs::read_to_string(paths.runtime_token())?;
+    let approval = std::fs::read_to_string(paths.runtime_approval())?;
+    assert_eq!(mode_of(&paths.runtime_approval())?, 0o600);
+    assert_eq!(approval.len(), 36);
+    assert!(cu_core::uds::is_uuid(&approval));
+    assert_ne!(approval, token);
     Ok(())
 }
 
@@ -762,6 +866,7 @@ fn hello_and_subscribe(
             "request_id": "req-sub",
             "session_id": session_id,
             "method": "subscribe_system_state",
+            "approval_token": TEST_APPROVAL_TEXT,
             "arguments": {},
             "deadline_ms": 1000,
         }),
@@ -909,6 +1014,7 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
     let info = ServerInfo::default();
     let apps = TestPlatform::new();
     let preview = PreviewStore::shared();
+    let approval = test_approval()?;
     let (mut client_a, server_a) = UnixStream::pair()?;
     let (mut client_b, server_b) = UnixStream::pair()?;
     let frame = vec![0xFF, 0xD8, 0x42];
@@ -916,6 +1022,7 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
     // Act
     let reply = std::thread::scope(|scope| -> Result<Value, Box<dyn std::error::Error>> {
         let token_ref = &token;
+        let approval_ref = &approval;
         let info_ref = &info;
         let apps_ref = &apps;
         let preview_a = preview.clone();
@@ -937,7 +1044,15 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
             let mut out = Vec::new();
             let mut state = EngineState::with_shared(SharedSystemStateRegistry::new(), preview_b);
             state.peer_tier = PeerTier::Admin;
-            let result = serve_with_state(server_b, token_ref, apps_ref, info_ref, &mut out, state);
+            let result = serve_with_state(
+                server_b,
+                token_ref,
+                approval_ref,
+                apps_ref,
+                info_ref,
+                &mut out,
+                state,
+            );
             (result, out)
         });
         send_json(
@@ -1199,6 +1314,7 @@ fn test_server_preview_frame_never_reaches_stderr() -> Result<(), Box<dyn std::e
     let info = ServerInfo::default();
     let apps = TestPlatform::new();
     let preview = PreviewStore::shared();
+    let approval = test_approval()?;
     let frame = vec![0xFF, 0xD8, 0x42, 0x19];
     preview.start_session("preview-session");
     assert!(preview.put_frame("preview-session", frame.clone()));
@@ -1210,12 +1326,20 @@ fn test_server_preview_frame_never_reaches_stderr() -> Result<(), Box<dyn std::e
     let (reply, out) = std::thread::scope(
         |scope| -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
             let token_ref = &token;
+            let approval_ref = &approval;
             let info_ref = &info;
             let apps_ref = &apps;
             let handle = scope.spawn(move || {
                 let mut out = Vec::new();
-                let result =
-                    serve_with_state(server, token_ref, apps_ref, info_ref, &mut out, state);
+                let result = serve_with_state(
+                    server,
+                    token_ref,
+                    approval_ref,
+                    apps_ref,
+                    info_ref,
+                    &mut out,
+                    state,
+                );
                 (result, out)
             });
             send_json(
@@ -1378,17 +1502,26 @@ fn test_server_serve_with_state_writes_the_expiry_interruption_line()
         .returning(|_| Ok(vec![AppEntry::new("Ada", "com.example.ada", 42)]));
     let (mut client, server) = UnixStream::pair()?;
     let state = EngineState::default();
+    let approval = test_approval()?;
 
     // Act
     let (reply, out) = std::thread::scope(
         |scope| -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
             let token_ref = &token;
+            let approval_ref = &approval;
             let info_ref = &info;
             let platform_ref = &platform;
             let handle = scope.spawn(move || {
                 let mut out = Vec::new();
-                let result =
-                    serve_with_state(server, token_ref, platform_ref, info_ref, &mut out, state);
+                let result = serve_with_state(
+                    server,
+                    token_ref,
+                    approval_ref,
+                    platform_ref,
+                    info_ref,
+                    &mut out,
+                    state,
+                );
                 (result, out)
             });
             send_json(
@@ -1473,11 +1606,13 @@ fn test_server_serve_with_state_releases_the_owned_menu_token_on_close()
     client.write_all(&FrameCodec::encode(serde_json::to_vec(&hello)?.as_slice())?)?;
     client.shutdown(Shutdown::Write)?;
     let mut out: Vec<u8> = Vec::new();
+    let approval = test_approval()?;
 
     // Act
     let result = serve_with_state(
         server,
         &token,
+        &approval,
         &MockProcessAndWindows::new(),
         &ServerInfo::default(),
         &mut out,

@@ -12,6 +12,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+use crate::uds::approval::{ApprovalSecret, ApprovalSecretError};
 use crate::uds::token::{Token, TokenError};
 
 /// The environment variable that overrides the state root for tests and development.
@@ -31,6 +32,9 @@ const SOCKET_NAME: &str = "runtime.sock";
 
 /// The runtime token file name.
 const TOKEN_NAME: &str = "runtime.token";
+
+/// The distinct approval secret file name, mirroring `approvalTokenPath`.
+const APPROVAL_NAME: &str = "runtime.approval";
 
 /// The single-instance lock file name.
 const LOCK_NAME: &str = "runtime.sock.lock";
@@ -91,6 +95,12 @@ impl InstallPaths {
         self.root.join(TOKEN_NAME)
     }
 
+    /// Return the distinct approval secret path.
+    #[must_use]
+    pub fn runtime_approval(&self) -> PathBuf {
+        self.root.join(APPROVAL_NAME)
+    }
+
     /// Return the single-instance lock path.
     #[must_use]
     pub fn runtime_lock(&self) -> PathBuf {
@@ -117,17 +127,33 @@ impl InstallPaths {
     ///
     /// Return `PathsError::Io` when the root or the file cannot be written.
     pub fn write_token(&self, token: &Token) -> Result<(), PathsError> {
-        self.ensure_root()?;
         let path = self.runtime_token();
+        self.write_runtime_file(&path, token.as_bytes())
+    }
+
+    /// Create or replace the approval secret file with mode 0600.
+    ///
+    /// The secret bytes are written verbatim and never logged.
+    ///
+    /// # Errors
+    ///
+    /// Return `PathsError::Io` when the root or the file cannot be written.
+    pub fn write_approval(&self, secret: &ApprovalSecret) -> Result<(), PathsError> {
+        let path = self.runtime_approval();
+        self.write_runtime_file(&path, secret.as_bytes())
+    }
+
+    /// Write one 0600 runtime file below the state root.
+    fn write_runtime_file(&self, path: &Path, bytes: &[u8]) -> Result<(), PathsError> {
+        self.ensure_root()?;
         let mut file = fs::OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(FILE_MODE)
-            .open(&path)
+            .open(path)
             .map_err(PathsError::from_io)?;
-        file.write_all(token.as_bytes())
-            .map_err(PathsError::from_io)?;
+        file.write_all(bytes).map_err(PathsError::from_io)?;
         file.set_permissions(fs::Permissions::from_mode(FILE_MODE))
             .map_err(PathsError::from_io)
     }
@@ -176,6 +202,28 @@ impl InstallPaths {
         let bytes = fs::read(&path).map_err(PathsError::from_io)?;
         Token::parse(&bytes).map_err(PathsError::Token)
     }
+
+    /// Read the approval secret, refusing trailing data and a mode other than 0600.
+    ///
+    /// # Errors
+    ///
+    /// Return `PathsError::MissingRoot` when the state root is absent,
+    /// `PathsError::ApprovalMode` when the file mode is not 0600,
+    /// `PathsError::Approval` for a malformed secret, and `PathsError::Io` when
+    /// the file cannot be read.
+    pub fn read_approval(&self) -> Result<ApprovalSecret, PathsError> {
+        if !self.root.is_dir() {
+            return Err(PathsError::MissingRoot);
+        }
+        let path = self.runtime_approval();
+        let metadata = fs::metadata(&path).map_err(PathsError::from_io)?;
+        let mode = metadata.permissions().mode() & MODE_MASK;
+        if mode != FILE_MODE {
+            return Err(PathsError::ApprovalMode { mode });
+        }
+        let bytes = fs::read(&path).map_err(PathsError::from_io)?;
+        ApprovalSecret::parse(&bytes).map_err(PathsError::Approval)
+    }
 }
 
 impl Paths for InstallPaths {
@@ -206,6 +254,10 @@ pub enum PathsError {
     TokenMode { mode: u32 },
     /// The token file did not hold a 36-byte UUID.
     Token(TokenError),
+    /// The approval file mode was not 0600.
+    ApprovalMode { mode: u32 },
+    /// The approval file did not hold a 36-byte UUID.
+    Approval(ApprovalSecretError),
 }
 
 impl PathsError {
@@ -224,6 +276,12 @@ impl fmt::Display for PathsError {
                 write!(formatter, "the token file mode is {mode:o}, not 600")
             }
             Self::Token(error) => write!(formatter, "the token file is invalid: {error}"),
+            Self::ApprovalMode { mode } => {
+                write!(formatter, "the approval file mode is {mode:o}, not 600")
+            }
+            Self::Approval(error) => {
+                write!(formatter, "the approval file is invalid: {error}")
+            }
         }
     }
 }

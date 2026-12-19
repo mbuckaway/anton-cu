@@ -9,9 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{DATA_DIR_ENV, FILE_MODE, InstallPaths, PathsError, ROOT_MODE};
+use crate::uds::approval::{APPROVAL_SECRET_LEN, ApprovalSecret, ApprovalSecretError};
 use crate::uds::token::{TOKEN_LEN, Token, TokenError};
 
 const TOKEN_TEXT: &str = "01234567-89ab-cdef-0123-456789abcdef";
+const APPROVAL_TEXT: &str = "fedcba98-7654-3210-fedc-ba9876543210";
 
 fn temp_root(label: &str) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -24,6 +26,10 @@ fn temp_root(label: &str) -> PathBuf {
 
 fn token() -> Result<Token, Box<dyn std::error::Error>> {
     Ok(Token::parse(TOKEN_TEXT.as_bytes())?)
+}
+
+fn approval() -> Result<ApprovalSecret, Box<dyn std::error::Error>> {
+    Ok(ApprovalSecret::parse(APPROVAL_TEXT.as_bytes())?)
 }
 
 #[test]
@@ -39,6 +45,7 @@ fn uds32_state_paths_anton_cu() {
     assert_eq!(paths.state_root(), root);
     assert_eq!(paths.runtime_socket(), root.join("runtime.sock"));
     assert_eq!(paths.runtime_token(), root.join("runtime.token"));
+    assert_eq!(paths.runtime_approval(), root.join("runtime.approval"));
     assert_eq!(paths.runtime_lock(), root.join("runtime.sock.lock"));
 }
 
@@ -322,5 +329,187 @@ fn test_paths_ensure_lock_returns_io_error_when_the_lock_path_is_a_directory()
         Err(PathsError::Io(std::io::ErrorKind::IsADirectory))
     );
     fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_write_approval_creates_0600() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("approval-write");
+    let paths = InstallPaths::new(&root);
+
+    // Act
+    paths.write_approval(&approval()?)?;
+
+    // Assert
+    let mode = fs::metadata(paths.runtime_approval())?.permissions().mode() & 0o777;
+    assert_eq!(mode, FILE_MODE);
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_read_approval_returns_written_secret() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("approval-read");
+    let paths = InstallPaths::new(&root);
+    paths.write_approval(&approval()?)?;
+
+    // Act
+    let read = paths.read_approval()?;
+
+    // Assert
+    assert_eq!(read.as_bytes().as_slice(), APPROVAL_TEXT.as_bytes());
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_write_approval_is_distinct_from_the_token() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = temp_root("approval-distinct");
+    let paths = InstallPaths::new(&root);
+    paths.write_token(&token()?)?;
+    paths.write_approval(&approval()?)?;
+
+    // Act
+    let token = paths.read_token()?;
+    let approval = paths.read_approval()?;
+
+    // Assert
+    assert_ne!(paths.runtime_approval(), paths.runtime_token());
+    assert_ne!(approval.as_bytes(), token.as_bytes());
+    assert_ne!(approval.as_bytes().as_slice(), TOKEN_TEXT.as_bytes());
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_read_approval_refuses_wrong_mode() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("approval-mode");
+    let paths = InstallPaths::new(&root);
+    paths.write_approval(&approval()?)?;
+    fs::set_permissions(paths.runtime_approval(), fs::Permissions::from_mode(0o644))?;
+
+    // Act
+    let result = paths.read_approval();
+
+    // Assert
+    assert_eq!(result, Err(PathsError::ApprovalMode { mode: 0o644 }));
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_read_approval_missing_root_returns_typed_error() {
+    // Arrange
+    let paths = InstallPaths::new(temp_root("approval-missing-root"));
+
+    // Act
+    let result = paths.read_approval();
+
+    // Assert
+    assert_eq!(result, Err(PathsError::MissingRoot));
+}
+
+#[test]
+fn test_paths_read_approval_missing_file_returns_typed_io_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("approval-missing-file");
+    let paths = InstallPaths::new(&root);
+    paths.ensure_root()?;
+
+    // Act
+    let result = paths.read_approval();
+
+    // Assert
+    assert_eq!(result, Err(PathsError::Io(std::io::ErrorKind::NotFound)));
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_read_approval_refuses_trailing_data() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("approval-trailing");
+    let paths = InstallPaths::new(&root);
+    paths.write_approval(&approval()?)?;
+    let mut file = fs::OpenOptions::new()
+        .append(true)
+        .open(paths.runtime_approval())?;
+    file.write_all(b"x")?;
+
+    // Act
+    let result = paths.read_approval();
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(PathsError::Approval(ApprovalSecretError::TrailingData {
+            found: APPROVAL_SECRET_LEN + 1
+        }))
+    );
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_read_approval_refuses_malformed_secret() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("approval-malformed");
+    let paths = InstallPaths::new(&root);
+    paths.ensure_root()?;
+    fs::write(paths.runtime_approval(), [b'z'; APPROVAL_SECRET_LEN])?;
+    fs::set_permissions(
+        paths.runtime_approval(),
+        fs::Permissions::from_mode(FILE_MODE),
+    )?;
+
+    // Act
+    let result = paths.read_approval();
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(PathsError::Approval(ApprovalSecretError::NotUuid))
+    );
+    fs::remove_dir_all(paths.state_root())?;
+    Ok(())
+}
+
+#[test]
+fn test_paths_approval_error_display_returns_its_messages() {
+    // Arrange
+    let mode = PathsError::ApprovalMode { mode: 0o644 };
+    let secret = PathsError::Approval(ApprovalSecretError::NotUuid);
+
+    // Act
+    let mode_message = mode.to_string();
+    let secret_message = secret.to_string();
+
+    // Assert
+    assert_eq!(mode_message, "the approval file mode is 644, not 600");
+    assert_eq!(
+        secret_message,
+        "the approval file is invalid: the approval secret is not a UUID in 8-4-4-4-12 form"
+    );
+}
+
+#[test]
+fn test_paths_approval_diagnostics_never_contain_the_secret()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let secret = approval()?;
+
+    // Act
+    let secret_debug = format!("{secret:?}");
+    let error_debug = format!("{:?}", PathsError::Approval(ApprovalSecretError::NotUuid));
+
+    // Assert
+    assert!(!secret_debug.contains(APPROVAL_TEXT));
+    assert!(!error_debug.contains(APPROVAL_TEXT));
     Ok(())
 }

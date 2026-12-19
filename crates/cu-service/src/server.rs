@@ -18,6 +18,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::thread;
 
 use cu_core::paths::{InstallPaths, PathsError};
+use cu_core::uds::approval::ApprovalSecret;
 use cu_core::uds::conn::{Connection, SEND_RETRY_DELAY, STALL_LINE, SendError, write_frame_with};
 use cu_core::uds::menu::SharedMenuOwners;
 use cu_core::uds::token::{Token, TokenError};
@@ -33,6 +34,16 @@ pub const START_LINE: &str = "anton-cu runtime: listening on UDS\n";
 
 /// The mode of the runtime socket: only the user may read or write it.
 pub const SOCKET_MODE: u32 = 0o600;
+
+/// The test approval secret that the test-only serve helpers attach.
+#[cfg(test)]
+const TEST_APPROVAL_TEXT: &str = "fedcba98-7654-3210-fedc-ba9876543210";
+
+/// Build the test-only approval secret for the test serve helpers.
+#[cfg(test)]
+fn test_approval_secret() -> ApprovalSecret {
+    ApprovalSecret::from_bytes(*b"fedcba98-7654-3210-fedc-ba9876543210")
+}
 
 /// The version and identity that the runtime reports in the handshake.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +113,7 @@ fn run_connections_with_gate(
     gate: &impl Fn(&UnixStream) -> PeerVerdict,
 ) -> Result<(), ServerError> {
     let token = ensure_token(paths)?;
+    let approval = ensure_approval(paths)?;
     let listener = bind(paths)?;
     out.write_all(START_LINE.as_bytes())
         .map_err(ServerError::from_io)?;
@@ -109,6 +121,7 @@ fn run_connections_with_gate(
     let out = Mutex::new(out);
     let out_ref = &out;
     let token_ref = &token;
+    let approval_ref = &approval;
     let info_ref = info;
     let system_state = SharedSystemStateRegistry::new();
     let preview = PreviewStore::shared();
@@ -140,6 +153,7 @@ fn run_connections_with_gate(
                 serve_with_registry_input(
                     stream,
                     token_ref,
+                    approval_ref,
                     apps,
                     info_ref,
                     &mut writer,
@@ -229,6 +243,28 @@ pub(crate) fn ensure_token(paths: &InstallPaths) -> Result<Token, ServerError> {
     }
 }
 
+/// Read the approval secret or create a distinct one on a first run.
+///
+/// A first run has no state root, so `read_approval` returns `MissingRoot`;
+/// a later run whose approval file was removed returns `Io(NotFound)`. Both
+/// create the 0700 root and the 0600 approval secret.
+///
+/// # Errors
+///
+/// Return [`ServerError`] when the approval secret cannot be read, created or
+/// written.
+pub(crate) fn ensure_approval(paths: &InstallPaths) -> Result<ApprovalSecret, ServerError> {
+    match paths.read_approval() {
+        Ok(secret) => Ok(secret),
+        Err(PathsError::Io(io::ErrorKind::NotFound) | PathsError::MissingRoot) => {
+            let secret = ApprovalSecret::new();
+            paths.write_approval(&secret)?;
+            Ok(secret)
+        }
+        Err(error) => Err(ServerError::Paths(error)),
+    }
+}
+
 /// Serve one accepted connection until it closes or a send stalls.
 ///
 /// # Errors
@@ -268,9 +304,11 @@ fn serve_with_registry(
     system_state: SharedSystemStateRegistry,
     preview: PreviewStore,
 ) -> Result<(), ServerError> {
+    let approval = test_approval_secret();
     serve_with_registry_input(
         stream,
         token,
+        &approval,
         apps,
         info,
         out,
@@ -300,6 +338,7 @@ struct ConnectionShared {
 fn serve_with_registry_input(
     stream: UnixStream,
     token: &Token,
+    approval: &ApprovalSecret,
     apps: &impl HandlerPlatform,
     info: &ServerInfo,
     out: &mut impl Write,
@@ -308,6 +347,7 @@ fn serve_with_registry_input(
     serve_with_state(
         stream,
         token,
+        approval,
         apps,
         info,
         out,
@@ -325,6 +365,7 @@ fn serve_with_registry_input(
 fn serve_with_state(
     stream: UnixStream,
     token: &Token,
+    approval: &ApprovalSecret,
     apps: &impl HandlerPlatform,
     info: &ServerInfo,
     out: &mut impl Write,
@@ -333,7 +374,8 @@ fn serve_with_state(
     let writer_stream = stream.try_clone().map_err(ServerError::from_io)?;
     let send_lock = ConnectionSendLock::new(writer_stream);
     let mut connection = Connection::new(stream);
-    let mut session = dispatch::Session::new(token.as_bytes(), info);
+    let mut session =
+        dispatch::Session::new(token.as_bytes(), info).with_approval_secret(approval.clone());
     let result = serve_frames(
         &mut connection,
         &mut session,

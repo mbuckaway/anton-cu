@@ -4,6 +4,7 @@
 
 use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
@@ -145,6 +146,7 @@ fn hello(
 fn invoke(
     stream: &mut UnixStream,
     session_id: &str,
+    approval: &str,
     id: &str,
     request_id: &str,
     method: &str,
@@ -158,6 +160,7 @@ fn invoke(
             "request_id": request_id,
             "session_id": session_id,
             "method": method,
+            "approval_token": approval,
             "arguments": arguments,
             "deadline_ms": 5000,
         }),
@@ -202,12 +205,14 @@ fn uds34_subscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let frontmost_keys = fixture_names(&subscribe_fixture, "frontmost_keys")?;
     let focus_keys = fixture_names(&subscribe_fixture, "focus_keys")?;
     let service = Service::start()?;
+    let approval = service.approval()?;
     let (mut stream, session_id, _context) = hello(&service, None)?;
 
     // Act
     let first = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "sub-1",
         "req-sub-1",
         "subscribe_system_state",
@@ -216,6 +221,7 @@ fn uds34_subscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let repeat = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "sub-2",
         "req-sub-2",
         "subscribe_system_state",
@@ -224,6 +230,7 @@ fn uds34_subscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let invalid = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "sub-3",
         "req-sub-3",
         "subscribe_system_state",
@@ -232,6 +239,7 @@ fn uds34_subscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let missing_target = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "sub-4",
         "req-sub-4",
         "subscribe_system_state",
@@ -305,10 +313,12 @@ fn uds35_get_system_state() -> Result<(), Box<dyn std::error::Error>> {
         json!("subscription_id")
     );
     let service = Service::start()?;
+    let approval = service.approval()?;
     let (mut stream, session_id, context) = hello(&service, None)?;
     let subscribed = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "get-sub",
         "req-get-sub",
         "subscribe_system_state",
@@ -324,6 +334,7 @@ fn uds35_get_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let latest = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "get-1",
         "req-get-1",
         "get_system_state",
@@ -332,6 +343,7 @@ fn uds35_get_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let foreign_connection = invoke(
         &mut other_stream,
         &other_session,
+        &approval,
         "get-2",
         "req-get-2",
         "get_system_state",
@@ -340,6 +352,7 @@ fn uds35_get_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let unknown_uuid = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "get-3",
         "req-get-3",
         "get_system_state",
@@ -348,6 +361,7 @@ fn uds35_get_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let missing_arg = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "get-4",
         "req-get-4",
         "get_system_state",
@@ -356,6 +370,7 @@ fn uds35_get_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let still_owned = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "get-5",
         "req-get-5",
         "get_system_state",
@@ -422,10 +437,12 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     assert!(teardown.contains("removeLocked"));
     assert!(teardown.contains("invalidate"));
     let service = Service::start()?;
+    let approval = service.approval()?;
     let (mut stream, session_id, context) = hello(&service, None)?;
     let subscribed = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "unsub-sub",
         "req-unsub-sub",
         "subscribe_system_state",
@@ -441,6 +458,7 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let stop = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "unsub-1",
         "req-unsub-1",
         "unsubscribe_system_state",
@@ -449,6 +467,7 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let get_after = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "unsub-2",
         "req-unsub-2",
         "get_system_state",
@@ -457,6 +476,7 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let foreign = invoke(
         &mut other_stream,
         &other_session,
+        &approval,
         "unsub-3",
         "req-unsub-3",
         "unsubscribe_system_state",
@@ -465,6 +485,7 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let missing = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "unsub-4",
         "req-unsub-4",
         "unsubscribe_system_state",
@@ -474,6 +495,7 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let second_sub = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "unsub-sub-2",
         "req-unsub-sub-2",
         "subscribe_system_state",
@@ -486,6 +508,7 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let foreign_stop = invoke(
         &mut other_stream,
         &other_session,
+        &approval,
         "unsub-5",
         "req-unsub-5",
         "unsubscribe_system_state",
@@ -494,6 +517,7 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let still_owned = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "unsub-6",
         "req-unsub-6",
         "get_system_state",
@@ -502,6 +526,7 @@ fn uds36_unsubscribe_system_state() -> Result<(), Box<dyn std::error::Error>> {
     let owned_stop = invoke(
         &mut stream,
         &session_id,
+        &approval,
         "unsub-7",
         "req-unsub-7",
         "unsubscribe_system_state",
@@ -791,7 +816,7 @@ fn hello_without_id(token: &str) -> Value {
     })
 }
 
-fn invoke_message(session_id: &str, extra: Value) -> Value {
+fn invoke_message(session_id: &str, approval: &str, extra: Value) -> Value {
     merged(
         json!({
             "type": "invoke",
@@ -799,6 +824,7 @@ fn invoke_message(session_id: &str, extra: Value) -> Value {
             "request_id": "req-gate",
             "session_id": session_id,
             "method": "subscribe_system_state",
+            "approval_token": approval,
             "arguments": {},
             "deadline_ms": 5000,
         }),
@@ -831,6 +857,7 @@ fn uds08_envelope_and_message_types() -> Result<(), Box<dyn std::error::Error>> 
     assert_eq!(cu_core::uds::dispatch::ADMIN_MESSAGE_TYPE, "admin");
     let service = Service::start()?;
     let token = service.token()?;
+    let approval = service.approval()?;
 
     // Act: parse failures, non-objects, empty objects and a non-string type close with no reply.
     let malformed_closed = raw_close(&service, b"not json")?;
@@ -859,13 +886,13 @@ fn uds08_envelope_and_message_types() -> Result<(), Box<dyn std::error::Error>> 
     let cancel_reply = send_message(&mut cancel_stream, &json!({"type": "cancel", "id": 5}))?;
     let cancel_follow_up = send_message(
         &mut cancel_stream,
-        &invoke_message(&cancel_session, json!({})),
+        &invoke_message(&cancel_session, &approval, json!({})),
     )?;
     let (mut finish_stream, finish_session) = authenticated_stream(&service, "hello-finish")?;
     let finish_reply = send_message(&mut finish_stream, &json!({"type": "finish_cell", "id": 6}))?;
     let finish_follow_up = send_message(
         &mut finish_stream,
-        &invoke_message(&finish_session, json!({})),
+        &invoke_message(&finish_session, &approval, json!({})),
     )?;
 
     // Act: admin is accepted additively and reaches the admin boundary.
@@ -873,7 +900,7 @@ fn uds08_envelope_and_message_types() -> Result<(), Box<dyn std::error::Error>> 
     let admin_reply = send_message(&mut admin_stream, &json!({"type": "admin", "id": 7}))?;
     let admin_follow_up = send_message(
         &mut admin_stream,
-        &invoke_message(&admin_session, json!({})),
+        &invoke_message(&admin_session, &approval, json!({})),
     )?;
 
     // Act: a hello without an id gets JSON null echoed.
@@ -1032,6 +1059,7 @@ fn uds08_envelope_and_message_types() -> Result<(), Box<dyn std::error::Error>> 
 fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange: a real authenticated connection.
     let service = Service::start()?;
+    let approval = service.approval()?;
     let (mut stream, session_id, _context) = hello(&service, None)?;
     assert_eq!(cu_core::uds::invoke::method_tag("list_apps"), 0);
     assert_eq!(
@@ -1045,6 +1073,7 @@ fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
         &mut stream,
         &invoke_message(
             &session_id,
+            &approval,
             json!({
                 "request_id": "",
                 "session_id": "other",
@@ -1058,6 +1087,7 @@ fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
         &mut stream,
         &invoke_message(
             &session_id,
+            &approval,
             json!({
                 "session_id": "other",
                 "method": "bogus",
@@ -1070,28 +1100,36 @@ fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
         &mut stream,
         &invoke_message(
             &session_id,
+            &approval,
             json!({"method": "bogus", "deadline_ms": 0, "arguments": []}),
         ),
     )?;
     let bad_deadline = send_message(
         &mut stream,
-        &invoke_message(&session_id, json!({"deadline_ms": 0, "arguments": []})),
+        &invoke_message(
+            &session_id,
+            &approval,
+            json!({"deadline_ms": 0, "arguments": []}),
+        ),
     )?;
     let bad_arguments = send_message(
         &mut stream,
-        &invoke_message(&session_id, json!({"arguments": []})),
+        &invoke_message(&session_id, &approval, json!({"arguments": []})),
     )?;
     let absent_arguments = send_message(
         &mut stream,
-        &without(invoke_message(&session_id, json!({})), "arguments"),
+        &without(
+            invoke_message(&session_id, &approval, json!({})),
+            "arguments",
+        ),
     )?;
     let first_request = send_message(
         &mut stream,
-        &invoke_message(&session_id, json!({"request_id": "req-reuse"})),
+        &invoke_message(&session_id, &approval, json!({"request_id": "req-reuse"})),
     )?;
     let reused_request = send_message(
         &mut stream,
-        &invoke_message(&session_id, json!({"request_id": "req-reuse"})),
+        &invoke_message(&session_id, &approval, json!({"request_id": "req-reuse"})),
     )?;
 
     // Act: the direct gate pins duplicate, approval, deadline and arguments order.
@@ -1102,6 +1140,7 @@ fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
         &mut duplicate_core,
         &object_of(invoke_message(
             &session_id,
+            &approval,
             json!({
                 "request_id": "req-dup",
                 "deadline_ms": 0,
@@ -1120,6 +1159,7 @@ fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
         &mut approval_core,
         &object_of(invoke_message(
             &session_id,
+            &approval,
             json!({
                 "request_id": "req-approval",
                 "deadline_ms": 0,
@@ -1135,6 +1175,7 @@ fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
         &mut approval_duplicate_core,
         &object_of(invoke_message(
             &session_id,
+            &approval,
             json!({
                 "request_id": "req-dup-approval",
                 "deadline_ms": 0,
@@ -1150,6 +1191,7 @@ fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
         &without_object(
             invoke_message(
                 "session-admitted",
+                &approval,
                 json!({"request_id": "req-admitted", "deadline_ms": 250}),
             ),
             "arguments",
@@ -1229,22 +1271,27 @@ fn uds15_invoke_gate_order() -> Result<(), Box<dyn std::error::Error>> {
 fn uds19_pending_and_logical_close() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange: a real service connection and the direct pending registry.
     let service = Service::start()?;
+    let approval = service.approval()?;
     let (mut stream, session_id, _context) = hello(&service, None)?;
 
     // Act: completed requests leave the request id reusable; a logical close keeps serving.
     let first_reply = send_message(
         &mut stream,
-        &invoke_message(&session_id, json!({"request_id": "req-uds19"})),
+        &invoke_message(&session_id, &approval, json!({"request_id": "req-uds19"})),
     )?;
     let second_reply = send_message(
         &mut stream,
-        &invoke_message(&session_id, json!({"request_id": "req-uds19"})),
+        &invoke_message(&session_id, &approval, json!({"request_id": "req-uds19"})),
     )?;
     drop(stream);
     let (mut after_close, after_session, _context) = hello(&service, None)?;
     let after_reply = send_message(
         &mut after_close,
-        &invoke_message(&after_session, json!({"request_id": "req-after-close"})),
+        &invoke_message(
+            &after_session,
+            &approval,
+            json!({"request_id": "req-after-close"}),
+        ),
     )?;
 
     // Act: logical close is idempotent and never closes the stream.
@@ -1268,6 +1315,7 @@ fn uds19_pending_and_logical_close() -> Result<(), Box<dyn std::error::Error>> {
         &mut core,
         &object_of(invoke_message(
             "session-uds19",
+            &approval,
             json!({"request_id": "req-inflight"}),
         )),
     );
@@ -1411,13 +1459,18 @@ fn uds16_deadline_gate_and_default() -> Result<(), Box<dyn std::error::Error>> {
 
     // Arrange: a real service connection.
     let service = Service::start()?;
+    let approval = service.approval()?;
     let (mut stream, session_id, _context) = hello(&service, None)?;
 
     // Act: absent and non-positive deadlines are refused; a positive one dispatches.
     let absent = send_message(
         &mut stream,
         &without(
-            invoke_message(&session_id, json!({"request_id": "req-deadline-absent"})),
+            invoke_message(
+                &session_id,
+                &approval,
+                json!({"request_id": "req-deadline-absent"}),
+            ),
             "deadline_ms",
         ),
     )?;
@@ -1425,6 +1478,7 @@ fn uds16_deadline_gate_and_default() -> Result<(), Box<dyn std::error::Error>> {
         &mut stream,
         &invoke_message(
             &session_id,
+            &approval,
             json!({"request_id": "req-deadline-zero", "deadline_ms": 0}),
         ),
     )?;
@@ -1432,6 +1486,7 @@ fn uds16_deadline_gate_and_default() -> Result<(), Box<dyn std::error::Error>> {
         &mut stream,
         &invoke_message(
             &session_id,
+            &approval,
             json!({"request_id": "req-deadline-negative", "deadline_ms": -1}),
         ),
     )?;
@@ -1439,6 +1494,7 @@ fn uds16_deadline_gate_and_default() -> Result<(), Box<dyn std::error::Error>> {
         &mut stream,
         &invoke_message(
             &session_id,
+            &approval,
             json!({"request_id": "req-deadline-min", "deadline_ms": i64::MIN}),
         ),
     )?;
@@ -1446,6 +1502,7 @@ fn uds16_deadline_gate_and_default() -> Result<(), Box<dyn std::error::Error>> {
         &mut stream,
         &invoke_message(
             &session_id,
+            &approval,
             json!({"request_id": "req-deadline-float", "deadline_ms": 1.5}),
         ),
     )?;
@@ -1453,6 +1510,7 @@ fn uds16_deadline_gate_and_default() -> Result<(), Box<dyn std::error::Error>> {
         &mut stream,
         &invoke_message(
             &session_id,
+            &approval,
             json!({"request_id": "req-deadline-string", "deadline_ms": "1000"}),
         ),
     )?;
@@ -1460,6 +1518,7 @@ fn uds16_deadline_gate_and_default() -> Result<(), Box<dyn std::error::Error>> {
         &mut stream,
         &invoke_message(
             &session_id,
+            &approval,
             json!({"request_id": "req-deadline-positive", "deadline_ms": 5000}),
         ),
     )?;
@@ -1701,6 +1760,7 @@ fn uds28_menu_owner_token() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange: one real service and the two owner connections.
     let service = Service::start()?;
     let token = service.token()?;
+    let approval = service.approval()?;
     let mut owner = service.connect()?;
     let mut owner_b = service.connect()?;
 
@@ -1740,11 +1800,19 @@ fn uds28_menu_owner_token() -> Result<(), Box<dyn std::error::Error>> {
         .to_owned();
     let adopt_invoke = send_message(
         &mut adopter,
-        &invoke_message(&adopt_session, json!({"request_id": "req-adopted"})),
+        &invoke_message(
+            &adopt_session,
+            &approval,
+            json!({"request_id": "req-adopted"}),
+        ),
     )?;
     let owner_invoke = send_message(
         &mut owner,
-        &invoke_message(&owner_session, json!({"request_id": "req-owner"})),
+        &invoke_message(
+            &owner_session,
+            &approval,
+            json!({"request_id": "req-owner"}),
+        ),
     )?;
 
     // Act: every mismatched or invalid owner is refused and closes.
@@ -1838,5 +1906,203 @@ fn uds28_menu_owner_token() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(after_close.0["error_code"], json!("invalid_menu_owner"));
     assert!(after_close.1);
     assert_eq!(adopt_b["ok"], json!(true));
+    Ok(())
+}
+
+const APPROVAL_ERROR: &str = "approval_token is invalid or missing";
+
+fn approval_fixture() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = format!(
+        "{}/../../fixtures/kimicu-0.7.10/uds/approval-policy.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn approval_invoke(
+    session_id: &str,
+    request_id: &str,
+    method: &str,
+    approval_token: Option<&str>,
+) -> Value {
+    let request = json!({
+        "type": "invoke",
+        "id": request_id,
+        "request_id": request_id,
+        "session_id": session_id,
+        "method": method,
+        "arguments": {},
+        "deadline_ms": 5000,
+    });
+    match approval_token {
+        Some(token) => merged(request, json!({"approval_token": token})),
+        None => request,
+    }
+}
+
+fn send_read_raw(
+    stream: &mut UnixStream,
+    value: &Value,
+) -> Result<(Vec<u8>, Value), Box<dyn std::error::Error>> {
+    send_value(stream, value)?;
+    let body = cu_core::uds::frame::FrameCodec::read_frame(stream)?;
+    let parsed: Value = serde_json::from_slice(&body)?;
+    Ok((body, parsed))
+}
+
+#[test]
+fn uds25_approval_policy() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the U-09 fixture pins the source policy and the exempt set.
+    let policy = approval_fixture()?;
+    let exempt_items = policy["observed"]["approval_exempt_tools"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("approval_exempt_tools"))?;
+    let exempt: Vec<&str> = exempt_items.iter().filter_map(Value::as_str).collect();
+    let source_flag = policy["observed"]["requires_approval_token"]
+        .as_bool()
+        .ok_or_else(|| io::Error::other("source requires_approval_token"))?;
+    let source_without = policy["observed"]["invoke_without_token"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("invoke_without_token"))?;
+    let exemption = policy["static"]["get_window_state_exemption"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("get_window_state_exemption"))?;
+    assert!(!source_flag);
+    assert_eq!(source_without, "admitted");
+    assert_eq!(exempt, cu_core::uds::approval::EXEMPT_TOOLS.to_vec());
+    assert!(exemption.contains("unrecovered"));
+    let service = Service::start()?;
+    let runtime_token = service.token()?;
+    let approval_secret = service.approval()?;
+    let approval_mode = std::fs::metadata(service.approval_path())?
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(approval_mode, 0o600);
+    assert_eq!(approval_secret.len(), 36);
+    assert!(cu_core::uds::is_uuid(&approval_secret));
+    assert_ne!(approval_secret, runtime_token);
+    let mut stream = service.connect()?;
+
+    // Act: the hello reply advertises the on-by-default policy and leaks no secret.
+    send_value(&mut stream, &hello_request("hello-uds25", &runtime_token))?;
+    let hello_body = cu_core::uds::frame::FrameCodec::read_frame(&mut stream)?;
+    let hello: Value = serde_json::from_slice(&hello_body)?;
+    let session_id = hello["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("hello has no session_id"))?;
+    assert_eq!(
+        hello["capabilities"]["requires_approval_token"],
+        json!(true)
+    );
+    assert!(!String::from_utf8_lossy(&hello_body).contains(approval_secret.as_str()));
+
+    let (_list_apps_body, list_apps) = send_read_raw(
+        &mut stream,
+        &approval_invoke(session_id, "req-approval-list-apps", "list_apps", None),
+    )?;
+    let (_app_state_body, app_state) = send_read_raw(
+        &mut stream,
+        &approval_invoke(
+            session_id,
+            "req-approval-get-app-state",
+            "get_app_state",
+            None,
+        ),
+    )?;
+    let (window_body, window) = send_read_raw(
+        &mut stream,
+        &approval_invoke(
+            session_id,
+            "req-approval-get-window-state",
+            "get_window_state",
+            None,
+        ),
+    )?;
+    let (_windows_body, windows) = send_read_raw(
+        &mut stream,
+        &approval_invoke(
+            session_id,
+            "req-approval-list-windows",
+            "list_windows",
+            None,
+        ),
+    )?;
+    let (_wrong_body, wrong) = send_read_raw(
+        &mut stream,
+        &approval_invoke(
+            session_id,
+            "req-approval-wrong",
+            "get_window_state",
+            Some("00000000-0000-4000-8000-000000000000"),
+        ),
+    )?;
+    let (_runtime_body, runtime_as_approval) = send_read_raw(
+        &mut stream,
+        &approval_invoke(
+            session_id,
+            "req-approval-runtime-token",
+            "get_window_state",
+            Some(runtime_token.as_str()),
+        ),
+    )?;
+    let (short_body, short) = send_read_raw(
+        &mut stream,
+        &approval_invoke(
+            session_id,
+            "req-approval-short",
+            "get_window_state",
+            Some("short-token"),
+        ),
+    )?;
+    let (admitted_body, admitted) = send_read_raw(
+        &mut stream,
+        &approval_invoke(
+            session_id,
+            "req-approval-admitted",
+            "get_window_state",
+            Some(approval_secret.as_str()),
+        ),
+    )?;
+    let (_admitted_windows_body, admitted_windows) = send_read_raw(
+        &mut stream,
+        &approval_invoke(
+            session_id,
+            "req-approval-admitted-list-windows",
+            "list_windows",
+            Some(approval_secret.as_str()),
+        ),
+    )?;
+
+    // Assert: the exempt tools admit without a token.
+    assert_eq!(list_apps["ok"], json!(true));
+    assert_eq!(list_apps.get("error_code"), None);
+    assert_ne!(app_state["error_code"], json!("approval_required"));
+    assert!(app_state.get("value").is_some());
+
+    // Assert: every non-exempt tool requires the distinct approval secret.
+    assert_eq!(window["error_code"], json!("approval_required"));
+    assert_eq!(window["error"], json!(APPROVAL_ERROR));
+    assert_eq!(window["error"].as_str().map(str::len), Some(36));
+    assert!(!String::from_utf8_lossy(&window_body).contains(approval_secret.as_str()));
+    assert_eq!(windows["error_code"], json!("approval_required"));
+    assert_eq!(windows["error"], json!(APPROVAL_ERROR));
+    assert_eq!(wrong["error_code"], json!("approval_required"));
+    assert_eq!(
+        runtime_as_approval["error_code"],
+        json!("approval_required")
+    );
+    assert_eq!(short["error_code"], json!("approval_required"));
+    assert_eq!(short["error"], json!(APPROVAL_ERROR));
+    assert!(!String::from_utf8_lossy(&short_body).contains("short-token"));
+    assert!(!String::from_utf8_lossy(&short_body).contains(approval_secret.as_str()));
+
+    // Assert: the approval secret admits the non-exempt tools and is never echoed.
+    assert_ne!(admitted["error_code"], json!("approval_required"));
+    assert!(admitted.get("value").is_some());
+    assert!(!String::from_utf8_lossy(&admitted_body).contains(approval_secret.as_str()));
+    assert_ne!(admitted_windows["error_code"], json!("approval_required"));
+    assert!(admitted_windows.get("value").is_some());
     Ok(())
 }
