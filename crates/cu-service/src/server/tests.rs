@@ -29,13 +29,16 @@ use cu_macos::codesign::{PeerRejection, PeerTier, PeerVerdict};
 use serde_json::{Value, json};
 
 use cu_service::admin::PreviewStore;
+use cu_service::watchdog::{
+    RebindReason, SharedWatchdogStatus, TickOutcome, Watchdog, WatchdogStatus, socket_identity,
+};
 
 use crate::handlers::{EngineState, HandlerPlatform, SharedInputState, SharedSystemStateRegistry};
 
 use super::{
     ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo,
     TEST_APPROVAL_TEXT, bind, ensure_approval, ensure_token, run, run_connections,
-    run_connections_with_gate, serve, serve_with_registry, serve_with_state,
+    run_connections_with_gate, serve, serve_with_registry, serve_with_state, sync_watchdog,
 };
 
 /// Return the permission bits of `path`.
@@ -1629,5 +1632,230 @@ fn test_server_serve_with_state_releases_the_owned_menu_token_on_close()
         menu_owners.is_empty(),
         "logical close removed the owned token"
     );
+    Ok(())
+}
+
+fn watchdog_clock_sequence(values: Vec<u64>) -> MockClock {
+    let calls = values.len();
+    let ticks: Arc<Mutex<VecDeque<Duration>>> = Arc::new(Mutex::new(
+        values.into_iter().map(Duration::from_millis).collect(),
+    ));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(calls).returning(move || {
+        let mut guard = match ticks.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.pop_front().unwrap_or(Duration::MAX)
+    });
+    clock
+}
+
+#[test]
+fn test_server_sync_watchdog_not_due_keeps_listening() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let mut listener = bind(&paths)?;
+    let socket_path = paths.runtime_socket();
+    let mut identity = socket_identity(&socket_path)?;
+    let clock = watchdog_clock_sequence(vec![0, 1_000]);
+    let mut watchdog = Watchdog::new(&clock);
+    let shared = SharedWatchdogStatus::new(watchdog.arm());
+
+    // Act
+    let outcome = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Assert
+    assert_eq!(outcome, TickOutcome::Idle);
+    assert_eq!(watchdog.status(), WatchdogStatus::Listening);
+    assert_eq!(shared.get(), WatchdogStatus::Listening);
+    Ok(())
+}
+
+#[test]
+fn test_server_sync_watchdog_path_missing_schedules_rebind_and_updates_shared()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let mut listener = bind(&paths)?;
+    let socket_path = paths.runtime_socket();
+    let mut identity = socket_identity(&socket_path)?;
+    std::fs::remove_file(&socket_path)?;
+    let clock = watchdog_clock_sequence(vec![0, 15_000]);
+    let mut watchdog = Watchdog::new(&clock);
+    let shared = SharedWatchdogStatus::new(watchdog.arm());
+
+    // Act
+    let outcome = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Assert
+    assert_eq!(
+        outcome,
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(500),
+        }
+    );
+    assert_eq!(watchdog.status(), WatchdogStatus::Rebinding);
+    assert_eq!(
+        watchdog.last_reason(),
+        Some(RebindReason::PathMissingOrReplaced)
+    );
+    assert_eq!(shared.get(), WatchdogStatus::Rebinding);
+    Ok(())
+}
+
+#[test]
+fn test_server_sync_watchdog_rebinds_after_backoff_and_restores_listening()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let mut listener = bind(&paths)?;
+    let socket_path = paths.runtime_socket();
+    let mut identity = socket_identity(&socket_path)?;
+    std::fs::remove_file(&socket_path)?;
+    let clock = watchdog_clock_sequence(vec![0, 15_000, 15_500]);
+    let mut watchdog = Watchdog::new(&clock);
+    let shared = SharedWatchdogStatus::new(watchdog.arm());
+    let first = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Act
+    let second = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+    let rebound_identity = socket_identity(&socket_path)?;
+    let connected = UnixStream::connect(&socket_path).map(|_| ());
+
+    // Assert
+    assert_eq!(
+        first,
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(500),
+        }
+    );
+    assert_eq!(second, TickOutcome::Listening);
+    assert_eq!(watchdog.status(), WatchdogStatus::Listening);
+    assert_eq!(watchdog.retry(), 0);
+    assert_eq!(watchdog.last_reason(), None);
+    assert_eq!(shared.get(), WatchdogStatus::Listening);
+    assert_eq!(identity, rebound_identity);
+    assert!(socket_path.exists(), "the rebound socket path exists");
+    assert!(matches!(connected, Ok(())));
+    Ok(())
+}
+
+#[test]
+fn test_server_sync_watchdog_rebind_failure_keeps_rebinding_with_next_backoff()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let mut listener = bind(&paths)?;
+    let socket_path = paths.runtime_socket();
+    let mut identity = socket_identity(&socket_path)?;
+    std::fs::remove_file(&socket_path)?;
+    std::fs::create_dir(&socket_path)?;
+    let clock = watchdog_clock_sequence(vec![0, 15_000, 15_500]);
+    let mut watchdog = Watchdog::new(&clock);
+    let shared = SharedWatchdogStatus::new(watchdog.arm());
+    let first = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Act
+    let second = sync_watchdog(&mut watchdog, &mut listener, &paths, &mut identity, &shared);
+
+    // Assert
+    assert_eq!(
+        first,
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(500),
+        }
+    );
+    assert_eq!(
+        second,
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(1_000),
+        }
+    );
+    assert_eq!(watchdog.retry(), 2);
+    assert_eq!(watchdog.status(), WatchdogStatus::Rebinding);
+    assert_eq!(shared.get(), WatchdogStatus::Rebinding);
+    Ok(())
+}
+
+fn admin_status_reply_for_connections() -> Result<Value, Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+    std::thread::scope(|scope| -> Result<Value, Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let handle = scope.spawn(move || {
+            let gate = move |_stream: &UnixStream| PeerVerdict::Accepted(PeerTier::Admin);
+            run_connections_with_gate(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                1,
+                &gate,
+            )
+        });
+        receiver.recv()?;
+        let token = std::fs::read_to_string(paths.runtime_token())?;
+        let mut client = UnixStream::connect(&socket)?;
+        send_json(
+            &mut client,
+            &json!({
+                "type": "hello",
+                "id": 1,
+                "protocol": crate::dispatch::PROTOCOL,
+                "versions": [1],
+                "token": token,
+            }),
+        )?;
+        let hello = read_json(&mut client)?;
+        let session_id = hello["session_id"]
+            .as_str()
+            .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+            .to_owned();
+        send_json(
+            &mut client,
+            &json!({
+                "type": "admin",
+                "id": 2,
+                "admin_version": 1,
+                "op": "status.get",
+                "session_id": session_id,
+                "args": {},
+            }),
+        )?;
+        let reply = read_json(&mut client)?;
+        client.shutdown(Shutdown::Both)?;
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        Ok(reply)
+    })
+}
+
+#[test]
+fn test_server_run_connections_status_get_reports_watchdog_listening()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Act
+    let reply = admin_status_reply_for_connections()?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["status"], json!("listening"));
     Ok(())
 }

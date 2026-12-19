@@ -11,9 +11,13 @@
 //! and replies six keys with the 79-byte text; reply and deadline cannot both
 //! fire.
 
+use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::net::UnixStream;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cu_core::attachment::encode_base64;
@@ -32,7 +36,14 @@ use cu_core::uds::json::RpcId;
 use cu_core::uds::response::{PrepareOutcome, ResultEnvelope, prepare};
 use cu_service::admin::{
     ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, ERROR_UNSUPPORTED_OP, FROZEN_ADMIN_OPS,
-    LATER_ADMIN_OPS, PreviewStore, REASON_NOT_IMPLEMENTED, SubsystemState, route_op,
+    LATER_ADMIN_OPS, PreviewStore, REASON_NOT_IMPLEMENTED, RuntimeStatus, SubsystemState, route_op,
+    status_get,
+};
+use cu_service::watchdog::{
+    ListenerHealth, REBIND_BASE_DELAY, REBIND_MAX_DELAY, REBIND_REASON_LISTEN_FD_INVALID,
+    REBIND_REASON_PATH_MISSING_OR_REPLACED, RebindReason, SharedWatchdogStatus, SocketIdentity,
+    TickOutcome, WATCHDOG_INTERVAL, Watchdog, WatchdogStatus, probe_listener, probe_with,
+    rebind_delay, socket_identity,
 };
 use serde_json::{Map, Number, Value, json};
 
@@ -851,6 +862,7 @@ fn assert_admin_op_table_routes(
         runtime_version: ADMIN_TEST_RUNTIME,
         permissions: Some(platform),
         preview,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
     let empty = Map::new();
 
@@ -948,5 +960,522 @@ fn uds33_admin_messages() -> Result<(), Box<dyn std::error::Error>> {
     // Act and assert: status.get, preview.get, the unlanded ops and the unknown op.
     let status = assert_admin_op_table_routes(&platform, &preview)?;
     assert_admin_envelope_over_socket(&status)?;
+    Ok(())
+}
+
+const NSXPC_FORBIDDEN_TOKENS: &[&str] = &[
+    "NSXPC",
+    "xpc_connection",
+    "xpc_main",
+    "xpc_service",
+    "bootstrap_register",
+    "bootstrap_check_in",
+    "bootstrap_look_up",
+    "ai.kimi.cu.service",
+    "mod xpc",
+];
+
+const TELEMETRY_FORBIDDEN_TOKENS: &[&str] = &[
+    "cu_service_start",
+    "cu_service_alive",
+    "cu_tool_call",
+    "mod telemetry",
+];
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
+}
+
+fn collect_production_sources(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            if entry.file_name() != "tests" {
+                collect_production_sources(&path, out)?;
+            }
+        } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs")
+            && path.file_name().and_then(|name| name.to_str()) != Some("tests.rs")
+        {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn production_sources() -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
+    let crates = repo_root().join("crates");
+    let mut sources = Vec::new();
+    for entry in std::fs::read_dir(crates)? {
+        let entry = entry?;
+        let src = entry.path().join("src");
+        if src.is_dir() {
+            collect_production_sources(&src, &mut sources)?;
+        }
+    }
+    sources.sort();
+    Ok(sources)
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
+}
+
+fn assert_tokens_absent_from_sources(tokens: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+    for path in production_sources()? {
+        let text = std::fs::read_to_string(&path)?;
+        for token in tokens {
+            assert!(
+                !text.contains(token),
+                "{} contains forbidden token {token}",
+                path.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+fn assert_tokens_absent_from_binary(tokens: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+    let binary = std::fs::read(env!("CARGO_BIN_EXE_anton-cu"))?;
+    for token in tokens {
+        assert!(
+            !contains_bytes(&binary, token.as_bytes()),
+            "the built binary contains forbidden token {token}"
+        );
+    }
+    Ok(())
+}
+
+fn assert_source_paths_avoid_component(name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    for path in production_sources()? {
+        for component in path.components() {
+            if let Component::Normal(part) = component {
+                let part = part.to_string_lossy();
+                assert!(
+                    !part.eq_ignore_ascii_case(name),
+                    "{} has forbidden path component {name}",
+                    path.display()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn assert_manifests_avoid(needle: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let root = repo_root();
+    let mut manifests = vec![root.join("Cargo.toml")];
+    for entry in std::fs::read_dir(root.join("crates"))? {
+        let manifest = entry?.path().join("Cargo.toml");
+        if manifest.is_file() {
+            manifests.push(manifest);
+        }
+    }
+    let needle = needle.to_ascii_lowercase();
+    for manifest in manifests {
+        let text = std::fs::read_to_string(&manifest)?.to_ascii_lowercase();
+        assert!(
+            !text.contains(&needle),
+            "{} mentions forbidden token {needle}",
+            manifest.display()
+        );
+    }
+    Ok(())
+}
+
+fn assert_core_and_service_forbid_unsafe() -> Result<(), Box<dyn std::error::Error>> {
+    let root = repo_root();
+    let roots = [
+        root.join("crates/cu-core/src/lib.rs"),
+        root.join("crates/cu-service/src/lib.rs"),
+        root.join("crates/cu-service/src/main.rs"),
+    ];
+    for path in roots {
+        let text = std::fs::read_to_string(&path)?;
+        assert!(
+            text.contains("#![forbid(unsafe_code)]"),
+            "{} must forbid unsafe code",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn uds30_no_mach_service() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the first-party production source tree and the built binary.
+    let sources = production_sources()?;
+
+    // Act and assert: no XPC module, NSXPC registration or Mach service symbol.
+    assert!(!sources.is_empty(), "production sources were discovered");
+    assert_source_paths_avoid_component("xpc")?;
+    assert_tokens_absent_from_sources(NSXPC_FORBIDDEN_TOKENS)?;
+    assert_tokens_absent_from_binary(NSXPC_FORBIDDEN_TOKENS)?;
+    assert_manifests_avoid("xpc")?;
+    assert_core_and_service_forbid_unsafe()?;
+    Ok(())
+}
+
+#[test]
+fn uds31_no_service_telemetry_egress() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the first-party production source tree.
+    let sources = production_sources()?;
+
+    // Act and assert: no telemetry module, hook or event name is present.
+    assert!(!sources.is_empty(), "production sources were discovered");
+    assert_source_paths_avoid_component("telemetry")?;
+    assert_tokens_absent_from_sources(TELEMETRY_FORBIDDEN_TOKENS)?;
+    assert_tokens_absent_from_binary(TELEMETRY_FORBIDDEN_TOKENS)?;
+    assert_manifests_avoid("telemetry")?;
+    Ok(())
+}
+
+const TOKEN_PROVENANCE_FIXTURE: &str = "fixtures/kimicu-0.7.10/uds/runtime-token-provenance.json";
+const VERBATIM_TOKEN_TEXT: &str = "01234567-89ab-cdef-0123-456789abcdef";
+
+fn token_provenance_fixture() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = repo_root().join(TOKEN_PROVENANCE_FIXTURE);
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn write_verbatim_token(
+    paths: &cu_core::paths::InstallPaths,
+) -> Result<(), Box<dyn std::error::Error>> {
+    paths.ensure_root()?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(paths.runtime_token())?;
+    file.write_all(VERBATIM_TOKEN_TEXT.as_bytes())?;
+    file.flush()?;
+    Ok(())
+}
+
+fn assert_fixture_token_provenance(
+    fixture: &Value,
+    paths: &cu_core::paths::InstallPaths,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let observed = &fixture["observed"];
+    let length = usize::try_from(
+        observed["length"]
+            .as_u64()
+            .ok_or_else(|| io::Error::other("observed.length"))?,
+    )?;
+    let raw = std::fs::read(paths.runtime_token())?;
+    let mode = std::fs::metadata(paths.runtime_token())?
+        .permissions()
+        .mode()
+        & 0o777;
+    let loaded = cu_core::uds::token::load(&paths.runtime_token())?;
+    let read = paths.read_token()?;
+    assert_eq!(
+        observed["token_file"],
+        json!("~/Library/Application Support/KimiCU/runtime.token")
+    );
+    assert_eq!(observed["length"], json!(36));
+    assert_eq!(observed["shape"], json!("UUID (8-4-4-4-12)"));
+    assert_eq!(observed["mode"], json!("0o600"));
+    assert_eq!(
+        fixture["result"],
+        json!(
+            "hello succeeded when the client sent the file contents verbatim as the `token` field; no derivation was needed."
+        )
+    );
+    assert_eq!(
+        fixture["asserts"],
+        json!("token file contents used verbatim authenticate a same-user client")
+    );
+    assert_eq!(raw.len(), length);
+    assert_eq!(length, 36);
+    assert_eq!(mode, 0o600);
+    assert_eq!(raw, VERBATIM_TOKEN_TEXT.as_bytes());
+    assert_eq!(loaded.as_bytes().as_slice(), raw.as_slice());
+    assert_eq!(read.as_bytes().as_slice(), raw.as_slice());
+    assert_eq!(loaded, read);
+    Ok(())
+}
+
+fn stream_closed(stream: &mut UnixStream) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut byte = [0_u8; 1];
+    Ok(stream.read(&mut byte)? == 0)
+}
+
+fn assert_service_verbatim_token(service: &Service) -> Result<(), Box<dyn std::error::Error>> {
+    let token_path = service.root.path().join("runtime.token");
+    let raw = std::fs::read(&token_path)?;
+    let mode = std::fs::metadata(&token_path)?.permissions().mode() & 0o777;
+    let verbatim = service.token()?;
+    let mut accepted = service.connect()?;
+    let hello = send_message(&mut accepted, &hello_request(&verbatim))?;
+    let derived: String = verbatim.chars().rev().collect();
+    let mut refused = service.connect()?;
+    let refusal = send_message(&mut refused, &hello_request(&derived))?;
+    let closed = stream_closed(&mut refused)?;
+    assert_eq!(raw.len(), 36);
+    assert_eq!(mode, 0o600);
+    assert_eq!(raw, verbatim.as_bytes());
+    assert_ne!(derived, verbatim);
+    assert_eq!(hello["ok"], json!(true));
+    assert_eq!(hello["protocol"], json!(PROTOCOL));
+    assert_eq!(refusal["ok"], json!(false));
+    assert_eq!(refusal["error_code"], json!("unauthorized"));
+    assert_eq!(
+        refusal["error"],
+        json!("invalid runtime protocol, version, or token")
+    );
+    assert!(
+        closed,
+        "a derived token is refused and closes the connection"
+    );
+    Ok(())
+}
+
+#[test]
+fn uds11_token_provenance() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the U-04 fixture, a 0600 token file and a real same-user service.
+    let fixture = token_provenance_fixture()?;
+    let directory = tempfile::TempDir::new()?;
+    let paths = cu_core::paths::InstallPaths::new(directory.path());
+    write_verbatim_token(&paths)?;
+    let service = Service::start()?;
+
+    // Act
+    assert_fixture_token_provenance(&fixture, &paths)?;
+    assert_service_verbatim_token(&service)?;
+
+    // Assert
+    assert_eq!(fixture["observed"]["length"], json!(36));
+    Ok(())
+}
+
+fn watch_clock_sequence(values: Vec<u64>) -> MockClock {
+    let calls = values.len();
+    let ticks: Arc<Mutex<VecDeque<Duration>>> = Arc::new(Mutex::new(
+        values.into_iter().map(Duration::from_millis).collect(),
+    ));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(calls).returning(move || {
+        let mut guard = match ticks.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.pop_front().unwrap_or(Duration::MAX)
+    });
+    clock
+}
+
+fn assert_watchdog_constants() {
+    assert_eq!(WATCHDOG_INTERVAL, Duration::from_secs(15));
+    assert_eq!(WATCHDOG_INTERVAL.as_millis(), 15_000);
+    assert_eq!(REBIND_BASE_DELAY, Duration::from_millis(500));
+    assert_eq!(REBIND_MAX_DELAY, Duration::from_secs(30));
+    assert_eq!(REBIND_REASON_LISTEN_FD_INVALID, "listen-fd-invalid");
+    assert_eq!(
+        REBIND_REASON_PATH_MISSING_OR_REPLACED,
+        "path-missing-or-replaced"
+    );
+    assert_eq!(WatchdogStatus::Stopped.as_str(), "stopped");
+    assert_eq!(WatchdogStatus::Rebinding.as_str(), "rebinding");
+    assert_eq!(WatchdogStatus::Listening.as_str(), "listening");
+    assert_eq!(RebindReason::ListenFdInvalid.as_str(), "listen-fd-invalid");
+    assert_eq!(
+        RebindReason::PathMissingOrReplaced.as_str(),
+        "path-missing-or-replaced"
+    );
+}
+
+fn assert_watchdog_backoff() {
+    let table = [
+        (0_u32, Duration::from_millis(500)),
+        (1, Duration::from_secs(1)),
+        (2, Duration::from_secs(2)),
+        (5, Duration::from_secs(16)),
+        (6, Duration::from_secs(30)),
+        (7, Duration::from_secs(30)),
+        (64, Duration::from_secs(30)),
+        (u32::MAX, Duration::from_secs(30)),
+    ];
+    for (retry, expected) in table {
+        assert_eq!(rebind_delay(retry), expected, "retry {retry}");
+    }
+}
+
+fn assert_watchdog_real_probe(socket: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let listener = UnixListener::bind(socket)?;
+    let metadata = std::fs::metadata(socket)?;
+    let identity = socket_identity(socket)?;
+    let invalid = probe_with(|| false, socket, identity);
+    let healthy = probe_listener(&listener, socket, identity);
+    let missing_path = socket.with_file_name("missing.sock");
+    let missing_probe = probe_with(|| true, &missing_path, identity);
+    std::fs::remove_file(socket)?;
+    let missing = probe_listener(&listener, socket, identity);
+    let replacement = UnixListener::bind(socket)?;
+    let replacement_identity = socket_identity(socket)?;
+    let replaced_identity = SocketIdentity {
+        dev: replacement_identity.dev,
+        ino: replacement_identity.ino.wrapping_add(1),
+    };
+    let replaced = probe_listener(&listener, socket, replaced_identity);
+    let rebound = probe_listener(&replacement, socket, replacement_identity);
+    assert_eq!(
+        identity,
+        SocketIdentity {
+            dev: metadata.dev(),
+            ino: metadata.ino(),
+        }
+    );
+    assert_eq!(invalid, ListenerHealth::ListenFdInvalid);
+    assert_eq!(healthy, ListenerHealth::Healthy);
+    assert_eq!(missing_probe, ListenerHealth::PathMissingOrReplaced);
+    assert_eq!(missing, ListenerHealth::PathMissingOrReplaced);
+    assert_eq!(replaced, ListenerHealth::PathMissingOrReplaced);
+    assert_eq!(rebound, ListenerHealth::Healthy);
+    Ok(())
+}
+
+fn assert_watchdog_lifecycle() {
+    let clock = watch_clock_sequence(vec![0, 14_999, 15_000, 30_000, 30_500, 31_500, 46_500]);
+    let mut watchdog = Watchdog::new(&clock);
+    assert_eq!(watchdog.status(), WatchdogStatus::Stopped);
+    assert_eq!(watchdog.arm(), WatchdogStatus::Listening);
+    assert_eq!(watchdog.next_deadline(), Duration::from_millis(15_000));
+    assert_eq!(watchdog.tick(|| ListenerHealth::Healthy), TickOutcome::Idle);
+    assert_eq!(watchdog.status(), WatchdogStatus::Listening);
+    assert_eq!(
+        watchdog.tick(|| ListenerHealth::Healthy),
+        TickOutcome::Listening
+    );
+    assert_eq!(watchdog.next_deadline(), Duration::from_millis(30_000));
+    assert_eq!(
+        watchdog.tick(|| ListenerHealth::PathMissingOrReplaced),
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(500),
+        }
+    );
+    assert_eq!(watchdog.status(), WatchdogStatus::Rebinding);
+    assert_eq!(
+        watchdog.last_reason(),
+        Some(RebindReason::PathMissingOrReplaced)
+    );
+    assert_eq!(watchdog.retry(), 1);
+    assert_eq!(watchdog.next_deadline(), Duration::from_millis(30_500));
+    assert_eq!(
+        watchdog.tick(|| ListenerHealth::PathMissingOrReplaced),
+        TickOutcome::Rebind {
+            reason: RebindReason::PathMissingOrReplaced,
+            delay: Duration::from_millis(1_000),
+        }
+    );
+    assert_eq!(watchdog.retry(), 2);
+    assert_eq!(watchdog.next_deadline(), Duration::from_millis(31_500));
+    assert_eq!(
+        watchdog.tick(|| ListenerHealth::Healthy),
+        TickOutcome::Listening
+    );
+    assert_eq!(watchdog.status(), WatchdogStatus::Listening);
+    assert_eq!(watchdog.retry(), 0);
+    assert_eq!(watchdog.last_reason(), None);
+    assert_eq!(watchdog.next_deadline(), Duration::from_millis(46_500));
+    assert_eq!(
+        watchdog.tick(|| ListenerHealth::ListenFdInvalid),
+        TickOutcome::Rebind {
+            reason: RebindReason::ListenFdInvalid,
+            delay: Duration::from_millis(500),
+        }
+    );
+    assert_eq!(watchdog.status(), WatchdogStatus::Rebinding);
+    assert_eq!(watchdog.last_reason(), Some(RebindReason::ListenFdInvalid));
+    assert_eq!(watchdog.stop(), WatchdogStatus::Stopped);
+}
+
+fn assert_watchdog_invalid_fd_reason() {
+    let clock = watch_clock_sequence(vec![0, 15_000]);
+    let mut watchdog = Watchdog::new(&clock);
+    assert_eq!(watchdog.arm(), WatchdogStatus::Listening);
+    assert_eq!(
+        watchdog.tick(|| ListenerHealth::ListenFdInvalid),
+        TickOutcome::Rebind {
+            reason: RebindReason::ListenFdInvalid,
+            delay: Duration::from_millis(500),
+        }
+    );
+    assert_eq!(watchdog.last_reason(), Some(RebindReason::ListenFdInvalid));
+    assert_eq!(watchdog.status(), WatchdogStatus::Rebinding);
+}
+
+fn assert_watchdog_stopped_lifecycle() {
+    let clock = watch_clock_sequence(vec![0]);
+    let mut watchdog = Watchdog::new(&clock);
+    assert_eq!(watchdog.status(), WatchdogStatus::Stopped);
+    assert_eq!(watchdog.tick(|| ListenerHealth::Healthy), TickOutcome::Idle);
+    assert_eq!(watchdog.arm(), WatchdogStatus::Listening);
+    assert_eq!(watchdog.stop(), WatchdogStatus::Stopped);
+    assert_eq!(watchdog.tick(|| ListenerHealth::Healthy), TickOutcome::Idle);
+    assert_eq!(watchdog.status(), WatchdogStatus::Stopped);
+}
+
+fn assert_status_handler_vocabulary() {
+    let store = PreviewStore::new();
+    let cases = [
+        (Some(WatchdogStatus::Listening), "listening"),
+        (Some(WatchdogStatus::Rebinding), "rebinding"),
+        (Some(WatchdogStatus::Stopped), "stopped"),
+        (None, "disabled"),
+    ];
+    for (watchdog_status, expected) in cases {
+        let context = AdminContext {
+            runtime_version: "uds27-runtime",
+            permissions: None,
+            preview: &store,
+            watchdog_status,
+        };
+        assert_eq!(status_get(&context)["status"], json!(expected));
+    }
+    assert_eq!(RuntimeStatus::Listening.as_str(), "listening");
+    assert_eq!(RuntimeStatus::Stopped.as_str(), "stopped");
+    assert_eq!(RuntimeStatus::Rebinding.as_str(), "rebinding");
+    assert_eq!(RuntimeStatus::Disabled.as_str(), "disabled");
+    assert_eq!(
+        RuntimeStatus::from_watchdog(Some(WatchdogStatus::Listening)),
+        RuntimeStatus::Listening
+    );
+    assert_eq!(
+        RuntimeStatus::from_watchdog(Some(WatchdogStatus::Stopped)),
+        RuntimeStatus::Stopped
+    );
+    assert_eq!(
+        RuntimeStatus::from_watchdog(Some(WatchdogStatus::Rebinding)),
+        RuntimeStatus::Rebinding
+    );
+    assert_eq!(RuntimeStatus::from_watchdog(None), RuntimeStatus::Disabled);
+    let shared = SharedWatchdogStatus::new(WatchdogStatus::Rebinding);
+    assert_eq!(shared.get(), WatchdogStatus::Rebinding);
+}
+
+#[test]
+fn uds27_watchdog_rebind_status() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a real socket path and the injected monotonic clock.
+    let directory = tempfile::TempDir::new()?;
+    let socket = directory.path().join("runtime.sock");
+
+    // Act
+    assert_watchdog_constants();
+    assert_watchdog_backoff();
+    assert_watchdog_real_probe(&socket)?;
+    assert_watchdog_lifecycle();
+    assert_watchdog_invalid_fd_reason();
+    assert_watchdog_stopped_lifecycle();
+    assert_status_handler_vocabulary();
+
+    // Assert
+    assert_eq!(WATCHDOG_INTERVAL, Duration::from_secs(15));
     Ok(())
 }

@@ -356,6 +356,8 @@ pub struct EngineState {
     pub menu_owners: SharedMenuOwners,
     /// The evaluated authorization tier of the connection peer.
     pub peer_tier: PeerTier,
+    /// The shared watchdog status provider, when the server wired one.
+    pub watchdog: Option<cu_service::watchdog::SharedWatchdogStatus>,
 }
 
 impl EngineState {
@@ -391,6 +393,7 @@ impl EngineState {
             input,
             menu_owners: SharedMenuOwners::new(),
             peer_tier: PeerTier::Tool,
+            watchdog: None,
         }
     }
 
@@ -405,6 +408,16 @@ impl EngineState {
     #[must_use]
     pub fn with_peer_tier(mut self, peer_tier: PeerTier) -> Self {
         self.peer_tier = peer_tier;
+        self
+    }
+
+    /// Attach the shared watchdog status provider.
+    #[must_use]
+    pub fn with_watchdog(
+        mut self,
+        watchdog: Option<cu_service::watchdog::SharedWatchdogStatus>,
+    ) -> Self {
+        self.watchdog = watchdog;
         self
     }
 }

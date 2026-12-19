@@ -13,7 +13,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use crate::uds::approval::{ApprovalSecret, ApprovalSecretError};
-use crate::uds::token::{Token, TokenError};
+use crate::uds::token::{Token, TokenError, TokenFileError};
 
 /// The environment variable that overrides the state root for tests and development.
 pub const DATA_DIR_ENV: &str = "ANTON_CU_DATA_DIR";
@@ -199,8 +199,7 @@ impl InstallPaths {
         if mode != FILE_MODE {
             return Err(PathsError::TokenMode { mode });
         }
-        let bytes = fs::read(&path).map_err(PathsError::from_io)?;
-        Token::parse(&bytes).map_err(PathsError::Token)
+        crate::uds::token::load(&path).map_err(PathsError::from_token_file)
     }
 
     /// Read the approval secret, refusing trailing data and a mode other than 0600.
@@ -264,6 +263,14 @@ impl PathsError {
     /// Map an I/O failure to its error kind.
     fn from_io(error: io::Error) -> Self {
         Self::Io(error.kind())
+    }
+
+    /// Map a token-file load failure to the state-path error.
+    fn from_token_file(error: TokenFileError) -> Self {
+        match error {
+            TokenFileError::Io(kind) => Self::Io(kind),
+            TokenFileError::Token(error) => Self::Token(error),
+        }
     }
 }
 

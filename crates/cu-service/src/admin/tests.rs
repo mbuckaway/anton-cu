@@ -10,6 +10,8 @@ use cu_core::platform::{MockPermissions, PermissionStatus};
 use cu_core::uds::dispatch::ProtocolError;
 use serde_json::{Map, Value, json};
 
+use crate::watchdog::WatchdogStatus;
+
 use super::{
     ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, ERROR_ARGS_SESSION_ID, ERROR_UNSUPPORTED_OP,
     FROZEN_ADMIN_OPS, LATER_ADMIN_OPS, PreviewError, PreviewReply, PreviewState, PreviewStore,
@@ -414,6 +416,7 @@ fn status_with_permissions(accessibility: bool, screen_recording: bool) -> Value
         runtime_version: "0.1.0",
         permissions: Some(&permissions),
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
     status_get(&context)
 }
@@ -435,6 +438,7 @@ fn assert_preview_invalid_session_id(session_id: Value) {
         runtime_version: "0.1.0",
         permissions: None,
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": session_id}));
@@ -544,6 +548,7 @@ fn test_admin_route_op_unknown_op_returns_invalid_request() {
         runtime_version: "0.1.0",
         permissions: None,
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
     let empty = Map::new();
     assert_eq!(
@@ -568,6 +573,7 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
         runtime_version: "0.1.0",
         permissions: Some(&permissions),
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
 
     let value = status_get(&context);
@@ -650,6 +656,7 @@ fn test_admin_status_get_without_permission_seam_reports_unavailable() {
         runtime_version: "0.1.0",
         permissions: None,
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
 
     let value = status_get(&context);
@@ -679,6 +686,7 @@ fn test_admin_route_op_re5_unlanded_ops_return_typed_unavailable() {
         runtime_version: "0.1.0",
         permissions: None,
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
     let unlanded = [
         "permissions.ensure",
@@ -702,6 +710,7 @@ fn test_admin_route_op_later_owned_ops_return_typed_unavailable() {
         runtime_version: "0.1.0",
         permissions: None,
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
 
     assert_ops_unlanded(&context, LATER_ADMIN_OPS);
@@ -714,6 +723,7 @@ fn test_admin_route_op_preview_get_without_args_returns_waiting() {
         runtime_version: "0.1.0",
         permissions: None,
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
     let empty = Map::new();
 
@@ -730,6 +740,7 @@ fn test_admin_route_op_preview_get_non_object_args_ignores_session_id() {
         runtime_version: "0.1.0",
         permissions: None,
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!("not-an-object"));
@@ -749,6 +760,7 @@ fn test_admin_route_op_preview_get_explicit_live_returns_frame() {
         runtime_version: "0.1.0",
         permissions: None,
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": "s1"}));
@@ -770,6 +782,7 @@ fn test_admin_route_op_preview_get_explicit_absent_returns_unavailable() {
         runtime_version: "0.1.0",
         permissions: None,
         preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": "missing"}));
@@ -788,4 +801,53 @@ fn test_admin_route_op_preview_get_numeric_session_id_returns_invalid_request() 
 #[test]
 fn test_admin_route_op_preview_get_null_session_id_returns_invalid_request() {
     assert_preview_invalid_session_id(Value::Null);
+}
+
+#[test]
+fn test_admin_runtime_status_covers_every_variant() {
+    assert_eq!(RuntimeStatus::Listening.as_str(), "listening");
+    assert_eq!(RuntimeStatus::Stopped.as_str(), "stopped");
+    assert_eq!(RuntimeStatus::Rebinding.as_str(), "rebinding");
+    assert_eq!(RuntimeStatus::Disabled.as_str(), "disabled");
+    assert_eq!(
+        RuntimeStatus::from_watchdog(Some(WatchdogStatus::Listening)),
+        RuntimeStatus::Listening
+    );
+    assert_eq!(
+        RuntimeStatus::from_watchdog(Some(WatchdogStatus::Stopped)),
+        RuntimeStatus::Stopped
+    );
+    assert_eq!(
+        RuntimeStatus::from_watchdog(Some(WatchdogStatus::Rebinding)),
+        RuntimeStatus::Rebinding
+    );
+    assert_eq!(RuntimeStatus::from_watchdog(None), RuntimeStatus::Disabled);
+}
+
+fn status_for_watchdog(watchdog_status: Option<WatchdogStatus>) -> Value {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        preview: &store,
+        watchdog_status,
+    };
+    status_get(&context)["status"].clone()
+}
+
+#[test]
+fn test_admin_status_get_reports_each_watchdog_status() {
+    assert_eq!(
+        status_for_watchdog(Some(WatchdogStatus::Listening)),
+        json!("listening")
+    );
+    assert_eq!(
+        status_for_watchdog(Some(WatchdogStatus::Stopped)),
+        json!("stopped")
+    );
+    assert_eq!(
+        status_for_watchdog(Some(WatchdogStatus::Rebinding)),
+        json!("rebinding")
+    );
+    assert_eq!(status_for_watchdog(None), json!("disabled"));
 }

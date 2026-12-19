@@ -3112,7 +3112,7 @@ fn test_dispatch_authenticated_admin_status_get_reports_platform_permissions()
         reply["value"]["runtime_version"],
         json!(env!("CARGO_PKG_VERSION"))
     );
-    assert_eq!(reply["value"]["status"], json!("listening"));
+    assert_eq!(reply["value"]["status"], json!("disabled"));
     assert_eq!(
         reply["value"]["permissions"],
         json!({
@@ -3291,5 +3291,30 @@ fn test_dispatch_authenticated_admin_tool_tier_refuses_later_owned_op()
         reply["error"],
         json!("admin requests require an admin-tier peer")
     );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_admin_status_get_reports_shared_watchdog_status()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let shared = cu_service::watchdog::SharedWatchdogStatus::new(
+        cu_service::watchdog::WatchdogStatus::Rebinding,
+    );
+    let mut state = EngineState {
+        peer_tier: PeerTier::Admin,
+        ..Default::default()
+    }
+    .with_watchdog(Some(shared));
+    let body = admin_request_body(&session, 28, "status.get", json!({}));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &TestPlatform::new(), &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["status"], json!("rebinding"));
     Ok(())
 }

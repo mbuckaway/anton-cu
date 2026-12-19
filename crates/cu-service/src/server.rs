@@ -16,6 +16,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
+use std::time::Duration;
 
 use cu_core::paths::{InstallPaths, PathsError};
 use cu_core::uds::approval::ApprovalSecret;
@@ -25,6 +26,10 @@ use cu_core::uds::token::{Token, TokenError};
 use cu_macos::codesign::{self, PeerTier, PeerVerdict};
 
 use cu_service::admin::PreviewStore;
+use cu_service::watchdog::{
+    ListenerHealth, SharedWatchdogStatus, SocketIdentity, TickOutcome, Watchdog, WatchdogStatus,
+    probe_listener, socket_identity,
+};
 
 use crate::dispatch;
 use crate::handlers::{EngineState, HandlerPlatform, SharedInputState, SharedSystemStateRegistry};
@@ -34,6 +39,9 @@ pub const START_LINE: &str = "anton-cu runtime: listening on UDS\n";
 
 /// The mode of the runtime socket: only the user may read or write it.
 pub const SOCKET_MODE: u32 = 0o600;
+
+/// The accept poll interval while the listener waits for a connection.
+const ACCEPT_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 /// The test approval secret that the test-only serve helpers attach.
 #[cfg(test)]
@@ -114,7 +122,10 @@ fn run_connections_with_gate(
 ) -> Result<(), ServerError> {
     let token = ensure_token(paths)?;
     let approval = ensure_approval(paths)?;
-    let listener = bind(paths)?;
+    let (mut listener, mut identity) = bind_with_identity(paths)?;
+    let clock = dispatch::platform_clock(apps);
+    let mut watchdog = Watchdog::new(clock);
+    let watchdog_status = SharedWatchdogStatus::new(watchdog.arm());
     out.write_all(START_LINE.as_bytes())
         .map_err(ServerError::from_io)?;
     out.flush().map_err(ServerError::from_io)?;
@@ -129,44 +140,65 @@ fn run_connections_with_gate(
     let menu_owners = SharedMenuOwners::new();
     thread::scope(|scope| -> Result<(), ServerError> {
         let mut handles = Vec::new();
-        for _ in 0..limit {
-            let (stream, _address) = listener.accept().map_err(ServerError::from_io)?;
-            let peer_tier = match gate(&stream) {
-                PeerVerdict::Accepted(tier) => tier,
-                PeerVerdict::Rejected(rejection) => {
-                    let line = rejection.log_line();
-                    let mut writer = lock_recovering(out_ref);
-                    writer
-                        .write_all(line.as_bytes())
+        let mut seen = 0_usize;
+        while seen < limit {
+            match listener.accept() {
+                Ok((stream, _address)) => {
+                    seen = seen.saturating_add(1);
+                    stream
+                        .set_nonblocking(false)
                         .map_err(ServerError::from_io)?;
-                    writer.flush().map_err(ServerError::from_io)?;
-                    drop(stream);
-                    continue;
+                    let peer_tier = match gate(&stream) {
+                        PeerVerdict::Accepted(tier) => tier,
+                        PeerVerdict::Rejected(rejection) => {
+                            let line = rejection.log_line();
+                            let mut writer = lock_recovering(out_ref);
+                            writer
+                                .write_all(line.as_bytes())
+                                .map_err(ServerError::from_io)?;
+                            writer.flush().map_err(ServerError::from_io)?;
+                            drop(stream);
+                            continue;
+                        }
+                    };
+                    let system_state = system_state.clone();
+                    let preview = preview.clone();
+                    let input = input.clone();
+                    let menu_owners = menu_owners.clone();
+                    let watchdog_status = watchdog_status.clone();
+                    handles.push(scope.spawn(move || {
+                        let mut writer = LockedWriter { out: out_ref };
+                        serve_with_registry_input(
+                            stream,
+                            token_ref,
+                            approval_ref,
+                            apps,
+                            info_ref,
+                            &mut writer,
+                            ConnectionShared {
+                                system_state,
+                                preview,
+                                input,
+                                menu_owners,
+                                peer_tier,
+                                watchdog: Some(watchdog_status),
+                            },
+                        )
+                    }));
+                    handles.retain(|handle| !handle.is_finished());
                 }
-            };
-            let system_state = system_state.clone();
-            let preview = preview.clone();
-            let input = input.clone();
-            let menu_owners = menu_owners.clone();
-            handles.push(scope.spawn(move || {
-                let mut writer = LockedWriter { out: out_ref };
-                serve_with_registry_input(
-                    stream,
-                    token_ref,
-                    approval_ref,
-                    apps,
-                    info_ref,
-                    &mut writer,
-                    ConnectionShared {
-                        system_state,
-                        preview,
-                        input,
-                        menu_owners,
-                        peer_tier,
-                    },
-                )
-            }));
-            handles.retain(|handle| !handle.is_finished());
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    let _ = sync_watchdog(
+                        &mut watchdog,
+                        &mut listener,
+                        paths,
+                        &mut identity,
+                        &watchdog_status,
+                    );
+                    thread::sleep(ACCEPT_POLL_INTERVAL);
+                }
+                Err(error) => return Err(ServerError::from_io(error)),
+            }
         }
         for handle in handles {
             handle
@@ -219,7 +251,62 @@ fn bind(paths: &InstallPaths) -> Result<UnixListener, ServerError> {
     let listener = UnixListener::bind(&path).map_err(ServerError::from_io)?;
     fs::set_permissions(&path, fs::Permissions::from_mode(SOCKET_MODE))
         .map_err(ServerError::from_io)?;
+    listener
+        .set_nonblocking(true)
+        .map_err(ServerError::from_io)?;
     Ok(listener)
+}
+
+/// Bind the socket and return the listener with its path device/inode identity.
+///
+/// # Errors
+///
+/// Return [`ServerError`] when binding or the path metadata fails.
+fn bind_with_identity(paths: &InstallPaths) -> Result<(UnixListener, SocketIdentity), ServerError> {
+    let listener = bind(paths)?;
+    let identity = socket_identity(&paths.runtime_socket()).map_err(ServerError::from_io)?;
+    Ok((listener, identity))
+}
+
+/// Run one watchdog step for the accept loop and publish the live status.
+///
+/// A healthy listener is probed for descriptor validity and path identity. A
+/// `rebinding` watchdog attempts a fresh bind. The shared status is updated
+/// after every tick.
+fn sync_watchdog(
+    watchdog: &mut Watchdog<'_>,
+    listener: &mut UnixListener,
+    paths: &InstallPaths,
+    identity: &mut SocketIdentity,
+    shared: &SharedWatchdogStatus,
+) -> TickOutcome {
+    let rebinding = watchdog.status() == WatchdogStatus::Rebinding;
+    let socket_path = paths.runtime_socket();
+    let outcome = watchdog.tick(|| {
+        if rebinding {
+            rebind_listener(listener, paths, identity)
+        } else {
+            probe_listener(listener, &socket_path, *identity)
+        }
+    });
+    shared.set(watchdog.status());
+    outcome
+}
+
+/// Attempt a rebind and return the resulting listener health.
+fn rebind_listener(
+    listener: &mut UnixListener,
+    paths: &InstallPaths,
+    identity: &mut SocketIdentity,
+) -> ListenerHealth {
+    match bind_with_identity(paths) {
+        Ok((replacement, new_identity)) => {
+            *identity = new_identity;
+            *listener = replacement;
+            ListenerHealth::Healthy
+        }
+        Err(_) => ListenerHealth::PathMissingOrReplaced,
+    }
 }
 
 /// Read the runtime token or create the root and token on a first run.
@@ -318,6 +405,7 @@ fn serve_with_registry(
             input: SharedInputState::new(),
             menu_owners: SharedMenuOwners::new(),
             peer_tier: PeerTier::Tool,
+            watchdog: None,
         },
     )
 }
@@ -328,6 +416,7 @@ struct ConnectionShared {
     input: SharedInputState,
     menu_owners: SharedMenuOwners,
     peer_tier: PeerTier,
+    watchdog: Option<SharedWatchdogStatus>,
 }
 
 /// Serve one connection with a shared input runtime too.
@@ -353,7 +442,8 @@ fn serve_with_registry_input(
         out,
         EngineState::with_shared_input(shared.system_state, shared.preview, shared.input)
             .with_menu_owners(shared.menu_owners)
-            .with_peer_tier(shared.peer_tier),
+            .with_peer_tier(shared.peer_tier)
+            .with_watchdog(shared.watchdog),
     )
 }
 

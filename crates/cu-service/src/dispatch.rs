@@ -403,6 +403,10 @@ fn admin_message<P: HandlerPlatform>(
         runtime_version: session.info.runtime_version,
         permissions: apps.permissions(),
         preview: &state.preview,
+        watchdog_status: state
+            .watchdog
+            .as_ref()
+            .map(cu_service::watchdog::SharedWatchdogStatus::get),
     };
     let value = match cu_service::admin::route_op(op_name, object, &context) {
         Ok(value) => value,

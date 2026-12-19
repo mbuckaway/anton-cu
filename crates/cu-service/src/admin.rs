@@ -11,6 +11,8 @@ use cu_core::platform::Permissions;
 use cu_core::uds::dispatch::ProtocolError;
 use serde_json::{Map, Value, json};
 
+use crate::watchdog::WatchdogStatus;
+
 /// The only admin tier type supported in RE3 (`type:"admin"`).
 pub const ADMIN_TYPE: &str = "admin";
 
@@ -170,14 +172,34 @@ impl AdminOp {
 pub enum RuntimeStatus {
     /// The UDS listener is serving connections.
     Listening,
+    /// The watchdog is stopped.
+    Stopped,
+    /// The listener is unhealthy and a rebind is scheduled.
+    Rebinding,
+    /// No watchdog provider is wired.
+    Disabled,
 }
 
 impl RuntimeStatus {
+    /// Map an optional watchdog status to the handler status vocabulary.
+    #[must_use]
+    pub const fn from_watchdog(status: Option<WatchdogStatus>) -> Self {
+        match status {
+            Some(WatchdogStatus::Listening) => Self::Listening,
+            Some(WatchdogStatus::Stopped) => Self::Stopped,
+            Some(WatchdogStatus::Rebinding) => Self::Rebinding,
+            None => Self::Disabled,
+        }
+    }
+
     /// Return the wire status string.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Listening => "listening",
+            Self::Stopped => "stopped",
+            Self::Rebinding => "rebinding",
+            Self::Disabled => "disabled",
         }
     }
 }
@@ -216,6 +238,8 @@ pub struct AdminContext<'a> {
     pub permissions: Option<&'a dyn Permissions>,
     /// The shared memory-only preview frame store.
     pub preview: &'a PreviewStore,
+    /// The live watchdog status, or `None` when no watchdog is wired.
+    pub watchdog_status: Option<WatchdogStatus>,
 }
 
 /// Route one admin op name after the dispatcher's envelope and tier gates.
@@ -276,15 +300,16 @@ pub fn dispatch_op(
 
 /// Return the `status.get` value with real seams and honest typed states.
 ///
-/// Runtime version and permissions come from the existing seams. Desktop
-/// access, detected agents, recording, and update belong to RE6, RE7, RE8,
-/// and RE9 and report an honest typed state until those subsystems land.
+/// Runtime version, permissions and the watchdog status come from the
+/// existing seams. Desktop access, detected agents, recording, and update
+/// belong to RE6, RE7, RE8, and RE9 and report an honest typed state until
+/// those subsystems land.
 #[must_use]
 pub fn status_get(context: &AdminContext<'_>) -> Value {
     json!({
         "ok": true,
         "runtime_version": context.runtime_version,
-        "status": RuntimeStatus::Listening.as_str(),
+        "status": RuntimeStatus::from_watchdog(context.watchdog_status).as_str(),
         "permissions": permissions_value(context.permissions),
         "desktop_access": {"state": SubsystemState::Unknown.as_str()},
         "agents": {"state": SubsystemState::Unknown.as_str()},

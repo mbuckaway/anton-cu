@@ -3,6 +3,8 @@
 //! The 36-byte UUID runtime token.
 
 use std::fmt;
+use std::io;
+use std::path::Path;
 
 /// The number of bytes in a runtime token: a UUID in 8-4-4-4-12 text form.
 pub const TOKEN_LEN: usize = 36;
@@ -103,6 +105,40 @@ impl fmt::Display for TokenError {
 }
 
 impl std::error::Error for TokenError {}
+
+/// Load the token verbatim from a file.
+///
+/// The returned token holds the file bytes unchanged. The loader applies no
+/// trim, case change or derivation.
+///
+/// # Errors
+///
+/// Return [`TokenFileError::Io`] when the file cannot be read and
+/// [`TokenFileError::Token`] when the bytes are not a 36-byte UUID.
+pub fn load(path: &Path) -> Result<Token, TokenFileError> {
+    let bytes = std::fs::read(path).map_err(|error| TokenFileError::Io(error.kind()))?;
+    Token::parse(&bytes).map_err(TokenFileError::Token)
+}
+
+/// A typed token-file load failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenFileError {
+    /// The file could not be read.
+    Io(io::ErrorKind),
+    /// The file bytes were not a 36-byte UUID.
+    Token(TokenError),
+}
+
+impl fmt::Display for TokenFileError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(kind) => write!(formatter, "the token file could not be read: {kind:?}"),
+            Self::Token(error) => write!(formatter, "the token file is invalid: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for TokenFileError {}
 
 #[cfg(test)]
 mod tests;

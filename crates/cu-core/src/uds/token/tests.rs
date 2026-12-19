@@ -2,7 +2,11 @@
 
 //! Unit tests for the 36-byte runtime token.
 
-use super::{TOKEN_LEN, Token, TokenError};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use super::{TOKEN_LEN, Token, TokenError, TokenFileError, load};
 
 const TOKEN_TEXT: &str = "01234567-89ab-cdef-0123-456789abcdef";
 
@@ -157,4 +161,123 @@ fn test_token_default_returns_a_parsable_uuid() -> Result<(), Box<dyn std::error
     // Assert
     assert_eq!(Token::parse(token.as_bytes())?, token);
     Ok(())
+}
+
+fn temp_token_path(label: &str) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!(
+        "anton-cu-token-{label}-{}-{serial}",
+        std::process::id()
+    ))
+}
+
+#[test]
+fn test_token_load_returns_file_bytes_verbatim() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let path = temp_token_path("verbatim");
+    let bytes = b"01234567-89AB-cdef-0123-456789ABCDEF";
+    fs::write(&path, bytes)?;
+
+    // Act
+    let token = load(&path)?;
+
+    // Assert
+    assert_eq!(token.as_bytes().as_slice(), bytes);
+    assert_eq!(token, Token::parse(bytes)?);
+    fs::remove_file(&path)?;
+    Ok(())
+}
+
+#[test]
+fn test_token_load_missing_file_returns_io_not_found() {
+    // Arrange
+    let path = temp_token_path("missing");
+
+    // Act
+    let result = load(&path);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(TokenFileError::Io(std::io::ErrorKind::NotFound))
+    );
+}
+
+#[test]
+fn test_token_load_short_bytes_returns_the_token_error() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let path = temp_token_path("short");
+    fs::write(&path, b"not-a-uuid")?;
+
+    // Act
+    let result = load(&path);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(TokenFileError::Token(TokenError::Short { found: 10 }))
+    );
+    fs::remove_file(&path)?;
+    Ok(())
+}
+
+#[test]
+fn test_token_load_trailing_data_returns_the_token_error() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let path = temp_token_path("trailing");
+    let mut bytes = TOKEN_TEXT.as_bytes().to_vec();
+    bytes.push(b'x');
+    fs::write(&path, &bytes)?;
+
+    // Act
+    let result = load(&path);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(TokenFileError::Token(TokenError::TrailingData {
+            found: TOKEN_LEN + 1
+        }))
+    );
+    fs::remove_file(&path)?;
+    Ok(())
+}
+
+#[test]
+fn test_token_load_non_uuid_bytes_returns_the_token_error() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let path = temp_token_path("not-uuid");
+    fs::write(&path, b"01234567-89ab-cdef-0123-456789abcdeg")?;
+
+    // Act
+    let result = load(&path);
+
+    // Assert
+    assert_eq!(result, Err(TokenFileError::Token(TokenError::NotUuid)));
+    fs::remove_file(&path)?;
+    Ok(())
+}
+
+#[test]
+fn test_token_file_error_display_returns_each_message() {
+    // Arrange
+    let io = TokenFileError::Io(std::io::ErrorKind::PermissionDenied);
+    let token = TokenFileError::Token(TokenError::NotUuid);
+
+    // Act
+    let io_message = io.to_string();
+    let token_message = token.to_string();
+
+    // Assert
+    assert_eq!(
+        io_message,
+        "the token file could not be read: PermissionDenied"
+    );
+    assert_eq!(
+        token_message,
+        "the token file is invalid: the token is not a UUID in 8-4-4-4-12 form"
+    );
 }
