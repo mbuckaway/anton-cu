@@ -666,3 +666,56 @@ fn test_pending_interrupt_with_clock_reads_the_clock_for_a_live_entry() {
     );
     assert!(pending.had_interruption());
 }
+
+#[test]
+fn test_pending_has_in_flight_is_false_when_empty() {
+    // Arrange
+    let pending = Pending::new();
+
+    // Act
+    let in_flight = pending.has_in_flight();
+
+    // Assert
+    assert!(!in_flight);
+}
+
+#[test]
+fn test_pending_has_in_flight_is_false_for_completed_entries() {
+    // Arrange
+    let mut pending = Pending::new();
+    pending.register("req-1");
+    let _completed = pending.complete("req-1");
+
+    // Act
+    let in_flight = pending.has_in_flight();
+
+    // Assert
+    assert!(!in_flight);
+}
+
+#[test]
+fn test_pending_has_in_flight_is_false_for_cancelled_entries() {
+    // Arrange
+    let mut pending = Pending::new();
+    pending.register("req-1");
+    let _interrupted = pending.interrupt("req-1", REASON_CANCELLED, Duration::ZERO);
+
+    // Act
+    let in_flight = pending.has_in_flight();
+
+    // Assert
+    assert!(!in_flight);
+}
+
+#[test]
+fn test_pending_has_in_flight_is_true_for_a_live_entry() {
+    // Arrange
+    let mut pending = Pending::new();
+    pending.register("req-1");
+
+    // Act
+    let in_flight = pending.has_in_flight();
+
+    // Assert
+    assert!(in_flight);
+}

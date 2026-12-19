@@ -11,7 +11,7 @@
 //! and replies six keys with the 79-byte text; reply and deadline cannot both
 //! fire.
 
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -486,5 +486,175 @@ fn uds17_deadline_expiry_once() -> Result<(), Box<dyn std::error::Error>> {
             .and_then(|entry| entry.stopped_ns()),
         None
     );
+    Ok(())
+}
+
+const MENU_OBSERVATION: &str = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1";
+const MENU_RECORDING: &str = "0F0E0D0C-0B0A-4908-8706-050403020100";
+const FINISH_CELL_ERROR: &str = "finish_cell requires a live menu owner and no in-flight requests";
+const FINISHED_REFUSAL: &str = "owner and finished-cell connections cannot invoke tools";
+
+fn menu_hello(id: &str, token: &str, owner: &str) -> Value {
+    json!({
+        "type": "hello",
+        "id": id,
+        "protocol": PROTOCOL,
+        "versions": [1],
+        "token": token,
+        "observation_context": MENU_OBSERVATION,
+        "recording_task_id": MENU_RECORDING,
+        "context_menu_owner": owner,
+    })
+}
+
+fn invoke_cell(session_id: &str, id: &str, request_id: &str) -> Value {
+    json!({
+        "type": "invoke",
+        "id": id,
+        "request_id": request_id,
+        "session_id": session_id,
+        "method": "subscribe_system_state",
+        "arguments": {},
+        "deadline_ms": 5000,
+    })
+}
+
+fn adopt_session(
+    service: &Service,
+    token: &str,
+    id: &str,
+    owner_token: &str,
+) -> Result<(UnixStream, String), Box<dyn std::error::Error>> {
+    let mut stream = service.connect()?;
+    let reply = send_message(&mut stream, &menu_hello(id, token, owner_token))?;
+    let session_id = reply["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("adopted hello has no session_id"))?
+        .to_owned();
+    Ok((stream, session_id))
+}
+
+fn wait_for_server_close(stream: &mut UnixStream) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut byte = [0_u8; 1];
+    Ok(stream.read(&mut byte)? == 0)
+}
+
+fn finish_refusal(reply: &Value, id: Value) {
+    assert_eq!(keys_of(reply), vec!["error", "error_code", "id", "ok"]);
+    assert_eq!(reply["id"], id);
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(FINISH_CELL_ERROR));
+    assert_eq!(FINISH_CELL_ERROR.len(), 64);
+}
+
+fn finish_reply_ok(reply: &Value, id: Value, expected: bool) {
+    assert_eq!(keys_of(reply), vec!["id", "ok"]);
+    assert_eq!(reply["id"], id);
+    assert_eq!(reply["ok"], json!(expected));
+}
+
+#[test]
+fn uds13_finish_cell() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a real service, a plain connection and an owner connection.
+    let service = Service::start()?;
+    let token = service.token()?;
+    let mut plain = service.connect()?;
+    let plain_hello = send_message(&mut plain, &hello_request(&token))?;
+    let plain_session = plain_hello["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("hello has no session_id"))?
+        .to_owned();
+    let mut owner = service.connect()?;
+    let owner_hello = send_message(&mut owner, &menu_hello("menu-owner", &token, "create"))?;
+    let owner_token = owner_hello["context_menu_owner"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("owner hello has no token"))?
+        .to_owned();
+
+    // Act: finish_cell without a live owner refuses and keeps the connection open.
+    let no_owner = send_message(
+        &mut plain,
+        &json!({"type": "finish_cell", "id": "finish-none"}),
+    )?;
+    let plain_follow_up = send_message(
+        &mut plain,
+        &invoke_cell(&plain_session, "follow", "req-plain"),
+    )?;
+
+    // Act: a live owner handoff honours preserve_context_menu and blocks later invokes.
+    let (mut preserved_stream, preserved_session) =
+        adopt_session(&service, &token, "menu-preserve", &owner_token)?;
+    let preserved = send_message(
+        &mut preserved_stream,
+        &json!({
+            "type": "finish_cell",
+            "id": 13,
+            "preserve_context_menu": true,
+        }),
+    )?;
+    let after_finish = send_message(
+        &mut preserved_stream,
+        &invoke_cell(&preserved_session, "after-finish", "req-after-finish"),
+    )?;
+    let (mut cleared_stream, _cleared_session) =
+        adopt_session(&service, &token, "menu-clear", &owner_token)?;
+    let cleared = send_message(
+        &mut cleared_stream,
+        &json!({
+            "type": "finish_cell",
+            "id": "finish-false",
+            "preserve_context_menu": false,
+        }),
+    )?;
+    let (mut default_stream, _default_session) =
+        adopt_session(&service, &token, "menu-default", &owner_token)?;
+    let defaulted = send_message(
+        &mut default_stream,
+        &json!({"type": "finish_cell", "id": "finish-absent"}),
+    )?;
+
+    // Act: a non-boolean flag refuses, and a removed owner refuses the handoff.
+    let (mut removed_stream, _removed_session) =
+        adopt_session(&service, &token, "menu-removed", &owner_token)?;
+    let bad_flag = send_message(
+        &mut removed_stream,
+        &json!({
+            "type": "finish_cell",
+            "id": "finish-bad-flag",
+            "preserve_context_menu": "yes",
+        }),
+    )?;
+    send_value(&mut owner, &json!({}))?;
+    let owner_closed = wait_for_server_close(&mut owner)?;
+    let removed_owner = send_message(
+        &mut removed_stream,
+        &json!({"type": "finish_cell", "id": "finish-removed"}),
+    )?;
+
+    // Assert: refusals carry the exact 64-byte message and the connection stays open.
+    finish_refusal(&no_owner, json!("finish-none"));
+    assert_eq!(plain_follow_up["ok"], json!(true));
+
+    // Assert: preserve_context_menu is honoured in the two-key reply.
+    finish_reply_ok(&preserved, json!(13), true);
+    finish_reply_ok(&cleared, json!("finish-false"), false);
+    finish_reply_ok(&defaulted, json!("finish-absent"), false);
+
+    // Assert: a finished cell refuses later invokes.
+    assert_eq!(
+        keys_of(&after_finish),
+        vec!["error", "error_code", "id", "ok"]
+    );
+    assert_eq!(after_finish["id"], json!("after-finish"));
+    assert_eq!(after_finish["ok"], json!(false));
+    assert_eq!(after_finish["error_code"], json!("invalid_request"));
+    assert_eq!(after_finish["error"], json!(FINISHED_REFUSAL));
+    assert_eq!(FINISHED_REFUSAL.len(), 55);
+
+    // Assert: the bad flag and the removed owner both refuse with the 64-byte text.
+    finish_refusal(&bad_flag, json!("finish-bad-flag"));
+    assert!(owner_closed);
+    finish_refusal(&removed_owner, json!("finish-removed"));
     Ok(())
 }

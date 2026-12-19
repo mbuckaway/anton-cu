@@ -22,6 +22,11 @@ pub struct Session {
     authenticated: bool,
     session_id: String,
     pending: Pending,
+    recording_task_id: Option<String>,
+    owned_menu_owner: Option<String>,
+    borrowed_menu_owner: Option<String>,
+    cell_finished: bool,
+    preserve_context_menu: bool,
 }
 
 impl Session {
@@ -72,6 +77,68 @@ impl Session {
     /// Mark a reserved request id completed.
     pub fn release(&mut self, request_id: &str) {
         let _ = self.pending.complete(request_id);
+    }
+
+    /// Record the session's recording task id.
+    pub fn set_recording_task_id(&mut self, recording_task_id: Option<String>) {
+        self.recording_task_id = recording_task_id;
+    }
+
+    /// Return the session's recording task id.
+    #[must_use]
+    pub fn recording_task_id(&self) -> Option<&str> {
+        self.recording_task_id.as_deref()
+    }
+
+    /// Record the menu-owner token that this connection minted.
+    pub fn set_owned_menu_owner(&mut self, token: String) {
+        self.owned_menu_owner = Some(token);
+    }
+
+    /// Record the menu-owner token that this connection adopted.
+    pub fn set_borrowed_menu_owner(&mut self, token: String) {
+        self.borrowed_menu_owner = Some(token);
+    }
+
+    /// Return the owned menu-owner token.
+    #[must_use]
+    pub fn owned_menu_owner(&self) -> Option<&str> {
+        self.owned_menu_owner.as_deref()
+    }
+
+    /// Return the adopted menu-owner token.
+    #[must_use]
+    pub fn borrowed_menu_owner(&self) -> Option<&str> {
+        self.borrowed_menu_owner.as_deref()
+    }
+
+    /// Remove and return the owned menu-owner token.
+    pub fn take_owned_menu_owner(&mut self) -> Option<String> {
+        self.owned_menu_owner.take()
+    }
+
+    /// Return whether the connection finished its menu cell.
+    #[must_use]
+    pub fn cell_finished(&self) -> bool {
+        self.cell_finished
+    }
+
+    /// Mark the menu cell finished and record whether it preserved the menu.
+    pub fn mark_cell_finished(&mut self, preserve_context_menu: bool) {
+        self.cell_finished = true;
+        self.preserve_context_menu = preserve_context_menu;
+    }
+
+    /// Return whether the finished cell preserved the context menu.
+    #[must_use]
+    pub fn preserve_context_menu(&self) -> bool {
+        self.preserve_context_menu
+    }
+
+    /// Return whether an owner or finished-cell connection cannot invoke tools.
+    #[must_use]
+    pub fn owner_blocked_from_invoke(&self) -> bool {
+        self.owned_menu_owner.is_some() || self.cell_finished
     }
 }
 

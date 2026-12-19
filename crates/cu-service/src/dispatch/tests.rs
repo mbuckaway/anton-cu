@@ -13,6 +13,7 @@ use cu_core::platform::{
     ProcessAndWindows, SupplementalWindow,
 };
 use cu_core::tools::registry::methods;
+use cu_core::uds::menu::{ERROR_FINISH_CELL, ERROR_OWNER_UNAVAILABLE, SharedMenuOwners};
 use cu_macos::codesign::PeerTier;
 use serde_json::{Map, Value, json};
 
@@ -2356,5 +2357,386 @@ fn test_dispatch_invoke_deadline_expiry_replies_deadline_exceeded_once()
             .input_session()
             .is_request_cancelled("req-1")
     );
+    Ok(())
+}
+
+const MENU_OBSERVATION: &str = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1";
+const MENU_OTHER_OBSERVATION: &str = "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE";
+const MENU_RECORDING: &str = "0F0E0D0C-0B0A-4908-8706-050403020100";
+const MENU_OTHER_RECORDING: &str = "11111111-2222-4333-8444-555555555555";
+const MENU_UNKNOWN_TOKEN: &str =
+    "01234567-89AB-4CDE-8F01-23456789ABCD01234567-89AB-4CDE-8F01-23456789ABCD";
+const MENU_INVOKE_BLOCKED: &str = "owner and finished-cell connections cannot invoke tools";
+
+fn hello_with_owners(
+    session: &mut Session,
+    menus: &SharedMenuOwners,
+    extra: Value,
+) -> Result<(Value, bool), Box<dyn std::error::Error>> {
+    let mut state = EngineState::default().with_menu_owners(menus.clone());
+    let outcome = handle_with_state(
+        session,
+        &hello_body(extra),
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    Ok((parse(&outcome)?, outcome.close))
+}
+
+fn handle_with_owners(
+    session: &mut Session,
+    menus: &SharedMenuOwners,
+    value: &Value,
+) -> Result<Outcome, Box<dyn std::error::Error>> {
+    let mut state = EngineState::default().with_menu_owners(menus.clone());
+    let outcome = handle_with_state(
+        session,
+        &body_of(value),
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    Ok(outcome)
+}
+
+fn owner_hello_extra(observation: &str, recording: &str, owner: &str) -> Value {
+    json!({
+        "observation_context": observation,
+        "recording_task_id": recording,
+        "context_menu_owner": owner,
+    })
+}
+
+fn create_owner(menus: &SharedMenuOwners) -> Result<(Session, String), Box<dyn std::error::Error>> {
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, "create");
+    let (reply, closed) = hello_with_owners(&mut session, menus, extra)?;
+    assert!(!closed, "create keeps the connection open");
+    assert_eq!(reply["ok"], json!(true));
+    let token = reply
+        .get("context_menu_owner")
+        .and_then(Value::as_str)
+        .ok_or_else(|| io::Error::other("hello has no context_menu_owner"))?
+        .to_owned();
+    Ok((session, token))
+}
+
+fn adopt_owner(
+    menus: &SharedMenuOwners,
+    token: &str,
+) -> Result<Session, Box<dyn std::error::Error>> {
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, token);
+    let (reply, closed) = hello_with_owners(&mut session, menus, extra)?;
+    assert!(!closed, "adoption keeps the connection open");
+    assert_eq!(reply["ok"], json!(true));
+    Ok(session)
+}
+
+#[test]
+fn test_dispatch_hello_create_mints_a_72_char_menu_owner_token()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, "create");
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+    let token = reply
+        .get("context_menu_owner")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+
+    // Assert
+    assert!(!closed);
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(token.len(), 72);
+    assert_eq!(menus.len(), 1);
+    assert_eq!(session.core.owned_menu_owner(), Some(token));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_adopts_existing_owner_with_matching_task()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, &token);
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert!(!closed);
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply.get("context_menu_owner"), None);
+    assert_eq!(session.core.borrowed_menu_owner(), Some(token.as_str()));
+    assert_eq!(menus.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_unknown_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, MENU_UNKNOWN_TOKEN);
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert_eq!(reply["error"], json!(ERROR_OWNER_UNAVAILABLE));
+    assert!(closed);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_malformed_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_RECORDING, "not-a-token");
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert_eq!(reply["error"], json!(ERROR_OWNER_UNAVAILABLE));
+    assert!(closed);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_non_string_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let mut session = session();
+    let extra = merged(
+        hello_value(json!({})),
+        json!({
+            "observation_context": MENU_OBSERVATION,
+            "recording_task_id": MENU_RECORDING,
+            "context_menu_owner": 7,
+        }),
+    );
+
+    // Act
+    let mut state = EngineState::default().with_menu_owners(menus);
+    let outcome = handle_with_state(
+        &mut session,
+        &body_of(&extra),
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert!(outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_wrong_context_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OTHER_OBSERVATION, MENU_RECORDING, &token);
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert!(closed);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_hello_wrong_recording_menu_owner_returns_invalid_menu_owner_and_closes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut session = session();
+    let extra = owner_hello_extra(MENU_OBSERVATION, MENU_OTHER_RECORDING, &token);
+
+    // Act
+    let (reply, closed) = hello_with_owners(&mut session, &menus, extra)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_menu_owner"));
+    assert!(closed);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_owner_connection_invoke_returns_blocked_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (mut owner, _token) = create_owner(&menus)?;
+    let body = body_of(&invoke_value(&owner, json!({})));
+
+    // Act
+    let outcome = handle(&mut owner, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(MENU_INVOKE_BLOCKED));
+    assert_eq!(MENU_INVOKE_BLOCKED.len(), 55);
+    assert!(!outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_owner_connection_finish_cell_returns_blocked_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (mut owner, _token) = create_owner(&menus)?;
+
+    // Act
+    let outcome = handle_with_owners(&mut owner, &menus, &json!({"type": "finish_cell", "id": 3}))?;
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(MENU_INVOKE_BLOCKED));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_borrowed_owner_connection_invoke_is_admitted()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut borrower = adopt_owner(&menus, &token)?;
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![entry()]));
+    let body = body_of(&invoke_value(&borrower, json!({})));
+
+    // Act
+    let outcome = handle(&mut borrower, &body, &apps);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_finish_cell_without_owner_returns_the_exact_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&json!({"type": "finish_cell", "id": 6}));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(6));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(ERROR_FINISH_CELL));
+    assert_eq!(ERROR_FINISH_CELL.len(), 64);
+    assert!(!outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_finish_cell_replies_id_and_ok_true_when_preserved()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut borrower = adopt_owner(&menus, &token)?;
+
+    // Act
+    let outcome = handle_with_owners(
+        &mut borrower,
+        &menus,
+        &json!({
+            "type": "finish_cell",
+            "id": 13,
+            "preserve_context_menu": true,
+        }),
+    )?;
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!(13));
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply.as_object().map(Map::len), Some(2));
+    assert!(borrower.core.cell_finished());
+    assert!(borrower.core.preserve_context_menu());
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_finish_cell_replies_ok_false_when_cleared()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut borrower = adopt_owner(&menus, &token)?;
+
+    // Act
+    let outcome = handle_with_owners(
+        &mut borrower,
+        &menus,
+        &json!({
+            "type": "finish_cell",
+            "id": "finish-clear",
+            "preserve_context_menu": false,
+        }),
+    )?;
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["id"], json!("finish-clear"));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply.as_object().map(Map::len), Some(2));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_finished_cell_connection_invoke_returns_blocked_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let menus = SharedMenuOwners::new();
+    let (_owner, token) = create_owner(&menus)?;
+    let mut borrower = adopt_owner(&menus, &token)?;
+    let _finished = handle_with_owners(
+        &mut borrower,
+        &menus,
+        &json!({"type": "finish_cell", "id": 1, "preserve_context_menu": true}),
+    )?;
+    let body = body_of(&invoke_value(&borrower, json!({})));
+
+    // Act
+    let outcome = handle(&mut borrower, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!(MENU_INVOKE_BLOCKED));
     Ok(())
 }

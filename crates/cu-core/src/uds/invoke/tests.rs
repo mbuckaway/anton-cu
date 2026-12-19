@@ -721,3 +721,118 @@ fn test_invoke_admit_arguments_error_leaves_no_pending_entry() {
     assert_eq!(result, Err(ProtocolError::invalid_request(ERROR_ARGUMENTS)));
     assert_eq!(session.pending().len(), 0);
 }
+
+#[test]
+fn test_invoke_session_recording_task_id_round_trips() {
+    // Arrange
+    let mut session = Session::new();
+
+    // Act
+    session.set_recording_task_id(Some("task-1".to_owned()));
+
+    // Assert
+    assert_eq!(session.recording_task_id(), Some("task-1"));
+}
+
+#[test]
+fn test_invoke_session_take_owned_menu_owner_moves_the_token_out() {
+    // Arrange
+    let mut session = Session::new();
+    session.set_owned_menu_owner("token-1".to_owned());
+
+    // Act
+    let taken = session.take_owned_menu_owner();
+
+    // Assert
+    assert_eq!(taken.as_deref(), Some("token-1"));
+    assert_eq!(session.owned_menu_owner(), None);
+}
+
+#[test]
+fn test_invoke_session_borrowed_menu_owner_round_trips() {
+    // Arrange
+    let mut session = Session::new();
+
+    // Act
+    session.set_borrowed_menu_owner("token-2".to_owned());
+
+    // Assert
+    assert_eq!(session.borrowed_menu_owner(), Some("token-2"));
+}
+
+#[test]
+fn test_invoke_session_owned_menu_owner_blocks_invoke() {
+    // Arrange
+    let mut session = Session::new();
+    session.set_owned_menu_owner("token-1".to_owned());
+
+    // Act
+    let blocked = session.owner_blocked_from_invoke();
+
+    // Assert
+    assert!(blocked);
+}
+
+#[test]
+fn test_invoke_session_borrowed_menu_owner_allows_invoke() {
+    // Arrange
+    let mut session = Session::new();
+    session.set_borrowed_menu_owner("token-2".to_owned());
+
+    // Act
+    let blocked = session.owner_blocked_from_invoke();
+
+    // Assert
+    assert!(!blocked);
+}
+
+#[test]
+fn test_invoke_session_finished_cell_blocks_invoke() {
+    // Arrange
+    let mut session = Session::new();
+    session.mark_cell_finished(true);
+
+    // Act
+    let blocked = session.owner_blocked_from_invoke();
+
+    // Assert
+    assert!(blocked);
+}
+
+#[test]
+fn test_invoke_session_fresh_session_allows_invoke() {
+    // Arrange
+    let session = Session::new();
+
+    // Act
+    let blocked = session.owner_blocked_from_invoke();
+
+    // Assert
+    assert!(!blocked);
+}
+
+#[test]
+fn test_invoke_session_mark_cell_finished_records_preserve() {
+    // Arrange
+    let mut session = Session::new();
+
+    // Act
+    session.mark_cell_finished(true);
+
+    // Assert
+    assert!(session.cell_finished());
+    assert!(session.preserve_context_menu());
+}
+
+#[test]
+fn test_invoke_session_mark_cell_finished_records_cleared_menu() {
+    // Arrange
+    let mut session = Session::new();
+
+    // Act
+    session.mark_cell_finished(false);
+
+    // Assert
+    assert!(session.cell_finished());
+    assert!(!session.preserve_context_menu());
+}

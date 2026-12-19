@@ -221,6 +221,16 @@ impl Pending {
         self.had_interruption
     }
 
+    /// Return whether any entry is still in flight.
+    ///
+    /// Completed and cancelled entries are not in flight.
+    #[must_use]
+    pub fn has_in_flight(&self) -> bool {
+        self.entries
+            .values()
+            .any(|entry| !entry.completed && entry.cancelled_reason.is_none())
+    }
+
     /// Return the connection's input session.
     #[must_use]
     pub fn input_session(&self) -> &InputSession {

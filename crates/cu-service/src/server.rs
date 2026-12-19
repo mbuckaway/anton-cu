@@ -19,6 +19,7 @@ use std::thread;
 
 use cu_core::paths::{InstallPaths, PathsError};
 use cu_core::uds::conn::{Connection, SEND_RETRY_DELAY, STALL_LINE, SendError, write_frame_with};
+use cu_core::uds::menu::SharedMenuOwners;
 use cu_core::uds::token::{Token, TokenError};
 use cu_macos::codesign::{self, PeerTier, PeerVerdict};
 
@@ -112,6 +113,7 @@ fn run_connections_with_gate(
     let system_state = SharedSystemStateRegistry::new();
     let preview = PreviewStore::shared();
     let input = SharedInputState::new();
+    let menu_owners = SharedMenuOwners::new();
     thread::scope(|scope| -> Result<(), ServerError> {
         let mut handles = Vec::new();
         for _ in 0..limit {
@@ -132,6 +134,7 @@ fn run_connections_with_gate(
             let system_state = system_state.clone();
             let preview = preview.clone();
             let input = input.clone();
+            let menu_owners = menu_owners.clone();
             handles.push(scope.spawn(move || {
                 let mut writer = LockedWriter { out: out_ref };
                 serve_with_registry_input(
@@ -144,6 +147,7 @@ fn run_connections_with_gate(
                         system_state,
                         preview,
                         input,
+                        menu_owners,
                         peer_tier,
                     },
                 )
@@ -274,6 +278,7 @@ fn serve_with_registry(
             system_state,
             preview,
             input: SharedInputState::new(),
+            menu_owners: SharedMenuOwners::new(),
             peer_tier: PeerTier::Tool,
         },
     )
@@ -283,6 +288,7 @@ struct ConnectionShared {
     system_state: SharedSystemStateRegistry,
     preview: PreviewStore,
     input: SharedInputState,
+    menu_owners: SharedMenuOwners,
     peer_tier: PeerTier,
 }
 
@@ -306,6 +312,7 @@ fn serve_with_registry_input(
         info,
         out,
         EngineState::with_shared_input(shared.system_state, shared.preview, shared.input)
+            .with_menu_owners(shared.menu_owners)
             .with_peer_tier(shared.peer_tier),
     )
 }
@@ -338,6 +345,10 @@ fn serve_with_state(
     let owner = session.subscription_owner();
     drop(state.system_state.lock().release_owner(&owner));
     let clock = dispatch::platform_clock(apps);
+    {
+        let mut owners = state.menu_owners.lock();
+        session.release_menu_owner(&mut owners);
+    }
     let lines = connection.close_with_clock(session.pending_mut(), clock);
     for line in lines {
         out.write_all(line.as_bytes())

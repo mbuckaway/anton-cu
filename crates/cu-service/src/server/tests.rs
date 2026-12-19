@@ -22,13 +22,14 @@ use cu_core::test_platform::TestPlatform;
 use cu_core::tools::system_state::SubscriptionOwner;
 use cu_core::uds::conn::{Connection, SendError};
 use cu_core::uds::frame::FrameCodec;
+use cu_core::uds::menu::SharedMenuOwners;
 use cu_core::uds::token::{Token, TokenError};
 use cu_macos::codesign::{PeerRejection, PeerTier, PeerVerdict};
 use serde_json::{Value, json};
 
 use cu_service::admin::PreviewStore;
 
-use crate::handlers::{EngineState, HandlerPlatform, SharedSystemStateRegistry};
+use crate::handlers::{EngineState, HandlerPlatform, SharedInputState, SharedSystemStateRegistry};
 
 use super::{
     ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo, bind,
@@ -1443,5 +1444,55 @@ fn test_server_serve_with_state_writes_the_expiry_interruption_line()
     assert_eq!(line["request_id"], json!("req-expire"));
     assert_eq!(line["method"], json!("list_apps"));
     assert_eq!(line["error_code"], json!("deadline_exceeded"));
+    Ok(())
+}
+
+#[test]
+fn test_server_serve_with_state_releases_the_owned_menu_token_on_close()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let menu_owners = SharedMenuOwners::new();
+    let state = EngineState::with_shared_input(
+        SharedSystemStateRegistry::new(),
+        PreviewStore::new(),
+        SharedInputState::new(),
+    )
+    .with_menu_owners(menu_owners.clone());
+    let (mut client, server) = UnixStream::pair()?;
+    let hello = json!({
+        "type": "hello",
+        "id": 1,
+        "protocol": "ANTON-CU-UDS-1",
+        "versions": [1],
+        "token": TOKEN_TEXT,
+        "observation_context": "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1",
+        "recording_task_id": "0F0E0D0C-0B0A-4908-8706-050403020100",
+        "context_menu_owner": "create",
+    });
+    client.write_all(&FrameCodec::encode(serde_json::to_vec(&hello)?.as_slice())?)?;
+    client.shutdown(Shutdown::Write)?;
+    let mut out: Vec<u8> = Vec::new();
+
+    // Act
+    let result = serve_with_state(
+        server,
+        &token,
+        &MockProcessAndWindows::new(),
+        &ServerInfo::default(),
+        &mut out,
+        state,
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    let reply = Connection::new(client).read_frame()?;
+    let value: Value = serde_json::from_slice(&reply)?;
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["context_menu_owner"].as_str().map(str::len), Some(72));
+    assert!(
+        menu_owners.is_empty(),
+        "logical close removed the owned token"
+    );
     Ok(())
 }

@@ -14,6 +14,7 @@ pub mod frame;
 pub mod handshake;
 pub mod invoke;
 pub mod json;
+pub mod menu;
 pub mod pending;
 pub mod response;
 pub mod token;

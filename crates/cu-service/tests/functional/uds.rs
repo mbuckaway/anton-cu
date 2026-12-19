@@ -965,7 +965,7 @@ fn uds08_envelope_and_message_types() -> Result<(), Box<dyn std::error::Error>> 
     assert_eq!(finish_reply["error_code"], json!("invalid_request"));
     assert_eq!(
         finish_reply["error"],
-        json!("message type not implemented in Anton-CU RE1: finish_cell")
+        json!("finish_cell requires a live menu owner and no in-flight requests")
     );
     assert_eq!(finish_follow_up["ok"], json!(true));
     assert_eq!(admin_reply["error_code"], json!("invalid_request"));
@@ -1653,5 +1653,190 @@ fn uds18_interruption_json_line() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(all_lines[3].matches('\n').count(), 1);
     assert_eq!(ERROR_DEADLINE_EXCEEDED_LEN, 79);
     assert_eq!(ERROR_DEADLINE_EXCEEDED.len(), 79);
+    Ok(())
+}
+
+const MENU_OBSERVATION: &str = "8421F7FB-16EA-4E68-81F9-ED13EFBE45A1";
+const MENU_OTHER_OBSERVATION: &str = "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE";
+const MENU_RECORDING: &str = "0F0E0D0C-0B0A-4908-8706-050403020100";
+const MENU_OTHER_RECORDING: &str = "11111111-2222-4333-8444-555555555555";
+const MENU_UNKNOWN_TOKEN: &str =
+    "01234567-89AB-4CDE-8F01-23456789ABCD01234567-89AB-4CDE-8F01-23456789ABCD";
+const MENU_OWNER_ERROR: &str =
+    "context menu owner is unavailable or belongs to another observation context";
+const MENU_INVOKE_BLOCKED: &str = "owner and finished-cell connections cannot invoke tools";
+
+fn menu_hello(id: &str, token: &str, recording: &str, owner: &str) -> Value {
+    merged(
+        hello_request(id, token),
+        json!({
+            "observation_context": MENU_OBSERVATION,
+            "recording_task_id": recording,
+            "context_menu_owner": owner,
+        }),
+    )
+}
+
+fn assert_menu_token_shape(token: &str) {
+    assert_eq!(token.len(), 72);
+    assert!(
+        token
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'A'..=b'F').contains(&byte) || byte == b'-')
+    );
+    assert_eq!(
+        token.chars().filter(|character| *character == '-').count(),
+        8
+    );
+    let first = token.get(..36).unwrap_or_default();
+    let second = token.get(36..).unwrap_or_default();
+    assert_eq!(first.len(), 36);
+    assert_eq!(second.len(), 36);
+    assert!(cu_core::uds::is_uuid(first), "the first UUID parses");
+    assert!(cu_core::uds::is_uuid(second), "the second UUID parses");
+}
+
+#[test]
+fn uds28_menu_owner_token() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: one real service and the two owner connections.
+    let service = Service::start()?;
+    let token = service.token()?;
+    let mut owner = service.connect()?;
+    let mut owner_b = service.connect()?;
+
+    // Act: create mints a 72-character token on each owner connection.
+    let create = send_message(
+        &mut owner,
+        &menu_hello("menu-create", &token, MENU_RECORDING, "create"),
+    )?;
+    let owner_token = create
+        .get("context_menu_owner")
+        .and_then(Value::as_str)
+        .ok_or_else(|| io::Error::other("hello has no context_menu_owner"))?
+        .to_owned();
+    let owner_session = create["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("hello has no session_id"))?
+        .to_owned();
+    let create_b = send_message(
+        &mut owner_b,
+        &menu_hello("menu-create-b", &token, MENU_RECORDING, "create"),
+    )?;
+    let owner_b_token = create_b
+        .get("context_menu_owner")
+        .and_then(Value::as_str)
+        .ok_or_else(|| io::Error::other("second hello has no context_menu_owner"))?
+        .to_owned();
+
+    // Act: a matching session adopts the existing token and may invoke.
+    let mut adopter = service.connect()?;
+    let adopt = send_message(
+        &mut adopter,
+        &menu_hello("menu-adopt", &token, MENU_RECORDING, &owner_token),
+    )?;
+    let adopt_session = adopt["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("adopted hello has no session_id"))?
+        .to_owned();
+    let adopt_invoke = send_message(
+        &mut adopter,
+        &invoke_message(&adopt_session, json!({"request_id": "req-adopted"})),
+    )?;
+    let owner_invoke = send_message(
+        &mut owner,
+        &invoke_message(&owner_session, json!({"request_id": "req-owner"})),
+    )?;
+
+    // Act: every mismatched or invalid owner is refused and closes.
+    let wrong_recording = wire_failure(
+        &service,
+        &menu_hello(
+            "menu-bad-recording",
+            &token,
+            MENU_OTHER_RECORDING,
+            &owner_token,
+        ),
+    )?;
+    let wrong_context = wire_failure(
+        &service,
+        &merged(
+            hello_request("menu-bad-context", &token),
+            json!({
+                "observation_context": MENU_OTHER_OBSERVATION,
+                "recording_task_id": MENU_RECORDING,
+                "context_menu_owner": owner_token,
+            }),
+        ),
+    )?;
+    let unknown = wire_failure(
+        &service,
+        &menu_hello("menu-unknown", &token, MENU_RECORDING, MENU_UNKNOWN_TOKEN),
+    )?;
+    let malformed = wire_failure(
+        &service,
+        &menu_hello("menu-malformed", &token, MENU_RECORDING, "not-a-token"),
+    )?;
+    let non_string = wire_failure(
+        &service,
+        &merged(
+            hello_request("menu-non-string", &token),
+            json!({
+                "observation_context": MENU_OBSERVATION,
+                "recording_task_id": MENU_RECORDING,
+                "context_menu_owner": 7,
+            }),
+        ),
+    )?;
+
+    // Act: closing the owner removes only its owned token.
+    send_value(&mut owner, &json!({}))?;
+    let owner_closed = is_closed(&mut owner);
+    let after_close = wire_failure(
+        &service,
+        &menu_hello("menu-after-close", &token, MENU_RECORDING, &owner_token),
+    )?;
+    let mut adopter_b = service.connect()?;
+    let adopt_b = send_message(
+        &mut adopter_b,
+        &menu_hello("menu-adopt-b", &token, MENU_RECORDING, &owner_b_token),
+    )?;
+
+    // Assert: the two tokens are uppercase pairs of UUIDs and the create reply echoes one.
+    assert_eq!(create["ok"], json!(true));
+    assert_eq!(create_b["ok"], json!(true));
+    assert_menu_token_shape(&owner_token);
+    assert_menu_token_shape(&owner_b_token);
+
+    // Assert: adoption succeeds with the matching recording task and omits the token echo.
+    assert_eq!(adopt["ok"], json!(true));
+    assert_eq!(adopt.get("context_menu_owner"), None);
+    assert_eq!(adopt_invoke["ok"], json!(true));
+    assert_eq!(adopt_b["ok"], json!(true));
+
+    // Assert: an owner connection cannot invoke tools.
+    assert_eq!(owner_invoke["ok"], json!(false));
+    assert_eq!(owner_invoke["error_code"], json!("invalid_request"));
+    assert_eq!(owner_invoke["error"], json!(MENU_INVOKE_BLOCKED));
+    assert_eq!(MENU_INVOKE_BLOCKED.len(), 55);
+
+    // Assert: each invalid owner is invalid_menu_owner and closes the connection.
+    assert_eq!(wrong_recording.0["error_code"], json!("invalid_menu_owner"));
+    assert_eq!(wrong_recording.0["error"], json!(MENU_OWNER_ERROR));
+    assert_eq!(MENU_OWNER_ERROR.len(), 75);
+    assert!(wrong_recording.1);
+    assert_eq!(wrong_context.0["error_code"], json!("invalid_menu_owner"));
+    assert!(wrong_context.1);
+    assert_eq!(unknown.0["error_code"], json!("invalid_menu_owner"));
+    assert!(unknown.1);
+    assert_eq!(malformed.0["error_code"], json!("invalid_menu_owner"));
+    assert!(malformed.1);
+    assert_eq!(non_string.0["error_code"], json!("invalid_menu_owner"));
+    assert!(non_string.1);
+
+    // Assert: closing the owner removes its token and leaves the other owner live.
+    assert!(owner_closed);
+    assert_eq!(after_close.0["error_code"], json!("invalid_menu_owner"));
+    assert!(after_close.1);
+    assert_eq!(adopt_b["ok"], json!(true));
     Ok(())
 }

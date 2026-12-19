@@ -21,6 +21,10 @@ use cu_core::uds::frame::MAX_BODY;
 use cu_core::uds::handshake::secure_eq;
 use cu_core::uds::invoke::{InvokeRequest, Session as CoreSession};
 use cu_core::uds::json::RpcId;
+use cu_core::uds::menu::{
+    CONTEXT_MENU_OWNER_KEY, CREATE, ERROR_OWNER_UNAVAILABLE, MenuToken, SharedMenuOwners,
+    finish_cell as finish_cell_request,
+};
 use cu_core::uds::response::{PrepareOutcome, ResultEnvelope, prepare};
 use cu_macos::codesign::PeerTier;
 use serde::Serialize;
@@ -57,6 +61,10 @@ const ERROR_ADMIN_TIER: &str = "admin requests require an admin-tier peer";
 
 /// The message that a reply which cannot be encoded receives.
 const ERROR_ENCODE: &str = "response could not be encoded";
+
+/// The message that an owner or finished-cell connection receives for any
+/// non-hello message.
+const ERROR_OWNER_AND_FINISHED: &str = "owner and finished-cell connections cannot invoke tools";
 
 /// The prefix of the refusal for a known tool without a handler.
 const ERROR_UNIMPLEMENTED: &str = "tool not implemented in Anton-CU RE1: ";
@@ -208,6 +216,11 @@ impl Session {
     pub(crate) fn pending_mut(&mut self) -> &mut cu_core::uds::pending::Pending {
         self.core.pending_mut()
     }
+
+    /// Release the connection's owned menu token on logical close.
+    pub(crate) fn release_menu_owner(&mut self, owners: &mut cu_core::uds::menu::MenuOwners) {
+        owners.release_owned(&mut self.core);
+    }
 }
 
 /// A clock that always reads the zero epoch.
@@ -298,10 +311,15 @@ fn route<P: HandlerPlatform>(
     state: &mut EngineState,
 ) -> Outcome {
     let ParsedEnvelope { kind, id, object } = envelope;
+    if kind != "hello" && session.core.owner_blocked_from_invoke() {
+        let error = ProtocolError::invalid_request(ERROR_OWNER_AND_FINISHED);
+        return refusal(&id, &error, false);
+    }
     match kind.as_str() {
-        "hello" => hello(session, &object, &id),
+        "hello" => hello(session, &object, &id, &state.menu_owners),
         "invoke" => invoke(session, &object, &id, apps, state),
         "cancel" => cancel_message(session, &object, &id, apps),
+        "finish_cell" => finish_cell_message(session, &object, &id, &state.menu_owners),
         "admin" => admin_message(session, &object, &id, state),
         _ => {
             let error = ProtocolError::invalid_request(format!(
@@ -417,12 +435,13 @@ fn hello(
     session: &mut Session,
     object: &Map<String, Value>,
     id: &cu_core::uds::json::RpcId,
+    owners: &SharedMenuOwners,
 ) -> Outcome {
     if session.is_authenticated() {
         let error = ProtocolError::invalid_request("hello is accepted only once");
         return refusal(id, &error, true);
     }
-    match authenticate(session, object) {
+    match authenticate(session, object, owners) {
         Ok(()) => match hello_reply(session, id) {
             Ok(body) => Outcome::reply(body),
             Err(error) => refusal(id, &error, true),
@@ -431,19 +450,77 @@ fn hello(
     }
 }
 
-/// Run the four `hello` gates in the pinned order.
-fn authenticate(session: &mut Session, object: &Map<String, Value>) -> Result<(), ProtocolError> {
+/// The menu-owner binding that a `hello` established.
+enum HelloMenuOwner {
+    /// The request carried no owner field.
+    None,
+    /// The request minted a fresh token.
+    Owned(String),
+    /// The request adopted an existing token.
+    Borrowed(String),
+}
+
+/// Run the hello gates in the pinned order.
+fn authenticate(
+    session: &mut Session,
+    object: &Map<String, Value>,
+    owners: &SharedMenuOwners,
+) -> Result<(), ProtocolError> {
     check_protocol(object)?;
     check_version(object)?;
     check_token(session, object)?;
     let observation_context =
         optional_uuid(object, "observation_context")?.unwrap_or_else(cu_core::uds::new_uuid);
-    optional_uuid(object, "recording_task_id")?;
+    let recording_task_id = optional_uuid(object, "recording_task_id")?;
+    let menu_owner = resolve_hello_menu_owner(
+        owners,
+        object,
+        &observation_context,
+        recording_task_id.as_deref(),
+    )?;
     session.core.authenticate(cu_core::uds::new_uuid());
+    session.core.set_recording_task_id(recording_task_id);
     session.observation_context = observation_context;
     session.client_name =
         normalized_client_field(object.get("client_name").and_then(Value::as_str));
+    match menu_owner {
+        HelloMenuOwner::None => {}
+        HelloMenuOwner::Owned(token) => session.core.set_owned_menu_owner(token),
+        HelloMenuOwner::Borrowed(token) => session.core.set_borrowed_menu_owner(token),
+    }
     Ok(())
+}
+
+/// Mint or adopt the hello `context_menu_owner`, or refuse the handshake.
+fn resolve_hello_menu_owner(
+    owners: &SharedMenuOwners,
+    object: &Map<String, Value>,
+    observation_context: &str,
+    recording_task_id: Option<&str>,
+) -> Result<HelloMenuOwner, ProtocolError> {
+    let Some(value) = object.get(CONTEXT_MENU_OWNER_KEY) else {
+        return Ok(HelloMenuOwner::None);
+    };
+    let Some(text) = value.as_str() else {
+        return Err(menu_owner_unavailable());
+    };
+    if text == CREATE {
+        let token = owners.register(observation_context, recording_task_id);
+        return Ok(HelloMenuOwner::Owned(token.as_str().to_owned()));
+    }
+    let Some(token) = MenuToken::parse(text) else {
+        return Err(menu_owner_unavailable());
+    };
+    if owners.resolve(&token, observation_context, recording_task_id) {
+        Ok(HelloMenuOwner::Borrowed(token.as_str().to_owned()))
+    } else {
+        Err(menu_owner_unavailable())
+    }
+}
+
+/// Build the exact invalid menu-owner refusal.
+fn menu_owner_unavailable() -> ProtocolError {
+    ProtocolError::invalid_menu_owner(ERROR_OWNER_UNAVAILABLE)
 }
 
 /// Trim a client field and substitute `"unknown"` when it is absent or empty.
@@ -511,6 +588,8 @@ struct HelloReply<'a> {
     methods: &'a [&'static str],
     capabilities: &'a Capabilities,
     #[serde(skip_serializing_if = "Option::is_none")]
+    context_menu_owner: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     service_identity: Option<&'a str>,
 }
 
@@ -534,9 +613,34 @@ fn hello_reply(
         observation_context: session.observation_context(),
         methods: METHODS,
         capabilities: &capabilities,
+        context_menu_owner: session.core.owned_menu_owner(),
         service_identity: session.info.service_identity.as_deref(),
     };
     encode(&reply)
+}
+
+/// The two-key `finish_cell` reply.
+#[derive(Debug, Serialize)]
+struct FinishCellReply<'a> {
+    id: &'a cu_core::uds::json::RpcId,
+    ok: bool,
+}
+
+/// Handle one `finish_cell` message after authentication.
+fn finish_cell_message(
+    session: &mut Session,
+    object: &Map<String, Value>,
+    id: &cu_core::uds::json::RpcId,
+    owners: &SharedMenuOwners,
+) -> Outcome {
+    let owners_guard = owners.lock();
+    match finish_cell_request(&owners_guard, &mut session.core, object) {
+        Ok(ok) => match encode(&FinishCellReply { id, ok }) {
+            Ok(body) => Outcome::reply(body),
+            Err(error) => refusal(id, &error, false),
+        },
+        Err(error) => refusal(id, &error, false),
+    }
 }
 
 /// Encode one reply value, or return the typed encode refusal.
