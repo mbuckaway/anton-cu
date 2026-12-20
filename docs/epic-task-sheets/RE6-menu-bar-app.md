@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE6` — Menu-bar app and onboarding | 6 | `M6` | L (19 tasks, `RT59`–`RT68`, `RT107`–`RT115`) | `tech-lead-ui` (epic owner); writers `tdd-swift-writer` (the Swift shell writer) and `tdd-rust-writer` (the agent MCP configuration adapters) | IN PROGRESS — all 19 tasks landed on `topic/re6-menu-bar-app`; PR pending | `topic/re6-menu-bar-app` | `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phase 6, §4 RE6 (`RT59`–`RT68`, `RT107`–`RT115`), §5.1–§5.2, §5.6–§5.7, §6, §7.3–§7.4; `docs/PARITY.md` §9 + Gate summary + Divergences + Unverified register; `docs/ARCHITECTURE.md` RD-1, RD-3, RD-4A, RD-10, RD-11, RD-15, RD-16, RD-20, RD-21, RD-22, §4.3, §6 Flow 5–6; `docs/DESIGN.md` Q7, Q11, Q12, Q15, §3.4, §4.2, §6.4–§6.6, §8.1–§8.3; `docs/UI-CONTRACT.md`; `mockups/README.md`; `docs/CI-AND-RELEASE.md` §3.1, §4.1–§4.5, §11 (O-5, O-10, O-12); `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5, §13; `docs/runbooks/permissions-and-tcc.md` (§1a, §4 G-11), `docs/runbooks/safari-automation.md`; `docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md` |
+| `RE6` — Menu-bar app and onboarding | 6 | `M6` | L (19 tasks, `RT59`–`RT68`, `RT107`–`RT115`) | `tech-lead-ui` (epic owner); writers `tdd-swift-writer` (the Swift shell writer) and `tdd-rust-writer` (the agent MCP configuration adapters) | DONE — merged via PR #25 (squash 9649e73; branch deleted) | `main` (branch deleted) | `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phase 6, §4 RE6 (`RT59`–`RT68`, `RT107`–`RT115`), §5.1–§5.2, §5.6–§5.7, §6, §7.3–§7.4; `docs/PARITY.md` §9 + Gate summary + Divergences + Unverified register; `docs/ARCHITECTURE.md` RD-1, RD-3, RD-4A, RD-10, RD-11, RD-15, RD-16, RD-20, RD-21, RD-22, §4.3, §6 Flow 5–6; `docs/DESIGN.md` Q7, Q11, Q12, Q15, §3.4, §4.2, §6.4–§6.6, §8.1–§8.3; `docs/UI-CONTRACT.md`; `mockups/README.md`; `docs/CI-AND-RELEASE.md` §3.1, §4.1–§4.5, §11 (O-5, O-10, O-12); `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5, §13; `docs/runbooks/permissions-and-tcc.md` (§1a, §4 G-11), `docs/runbooks/safari-automation.md`; `docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md` |
 
 ---
 
@@ -1136,6 +1136,8 @@ copy, signing and CI wiring. Gate step 9 runs both SwiftPM test invocations — 
 ShellKit package (route snapshot suite) — in the live gate.
 
 **Superseded 2026-12-20: the ~3,000-line budget is a design goal, not a gate — the CI/local-gate assert and `LineBudgetTests` were removed.**
+
+**Status (2026-12-20): DONE — merged via PR #25 (squash `9649e73`; branch deleted).** All 19 tasks landed; verification at merge: 3,445 Rust tests, coverage 92.65% lines / 91.70% branches, 45 fixtures; Swift 7 app / 161 ShellKit / 18 snapshot tests; production Swift 3,003 lines (design goal, RD-3/RD-26/O-10).
 
 ## 12 Open questions & risks
 

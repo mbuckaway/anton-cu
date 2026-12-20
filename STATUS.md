@@ -52,37 +52,38 @@ match + 25 fixed + 26 unverified over 177 rows. The next epic is RE5 after merge
 documentation roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission
 decisions (`RD-21`, `RD-22`).
 
-## Current status (2026-12-19)
+## Current status (2026-12-20)
 
 - **RE5 — Control surfaces is DONE**: merged to `main` via PR #24 (squash `30b2c6d`; branch
   `topic/re5-control-surfaces` deleted).
-- **RE6 — Menu-bar app and onboarding is IN PROGRESS** on `topic/re6-menu-bar-app`: all 19 tasks
-  (`RT59`–`RT68`, `RT107`–`RT115`) landed; PR pending. Rust RT107–RT115 (agentconfig + Claude, Codex,
-  Gemini and Kimi adapters + journal, `mcp.safari.get`/`set`/`check`/`enable`, `safari_automation`
-  probe, `webdriver` write/restart, `anton-cu mcp` CLI wiring): 3402 tests, 92.39% lines / 91.72%
-  branches, 45 fixtures. Swift RT59–RT68 plus the O-14 RE6 half (`apps/AntonCU/project.yml`,
-  `apps/AntonCU/Packages/ShellKit/`, `Sources/AntonCU/Resources/Localizable.xcstrings`): nine routes /
-  120 ids, snapshot suite, LocalisationTests L0/L1/L2; production Swift sources within the ~3,000-line
-  design goal (RD-3/RD-26/O-10; tracked in review, not a gate; tests excluded). `xcodegen generate` was not run locally
-  (XcodeGen 2.49.1 not installed; validated by AppShellTests facts + review); RE9 owns the archive,
-  `dist/` copy, signing and CI wiring, and `swift test --package-path apps/AntonCU/Packages/ShellKit`
-  is the required epic/local test run until then.
+- **RE6 — Menu-bar app and onboarding is DONE** (merged to `main` via PR #25, squash `9649e73`;
+  branch `topic/re6-menu-bar-app` deleted): all 19 tasks (`RT59`–`RT68`, `RT107`–`RT115`) landed
+  plus the O-14 RE6 layout (`apps/AntonCU/project.yml`, `apps/AntonCU/Packages/ShellKit/`,
+  `Sources/AntonCU/Resources/Localizable.xcstrings`), audit remediation and review closure —
+  3,445 Rust tests, coverage 92.65% lines / 91.70% branches, 45 fixtures; Swift 7 app / 161
+  ShellKit / 18 snapshot tests; production Swift 3,003 lines (within the ~3,000-line design goal,
+  RD-3/RD-26/O-10; tracked in review, not a gate; tests excluded). `xcodegen generate` was not run
+  locally (XcodeGen 2.49.1 not installed; validated by AppShellTests facts + review); RE9 owns the
+  archive, `dist/` copy, signing and CI wiring. Next: RE7 — Lifecycle & install.
 - **Swift line budget is a design goal (2026-12-20)**: the ~3,000-line budget (RD-3/RD-26/O-10) over
   production Swift sources only (`apps/AntonCU/Sources` + `apps/AntonCU/Packages/ShellKit/Sources`;
   tests excluded) is tracked in review and is not asserted by tests, CI or the local gate. The
   CI/local-gate assert and `LineBudgetTests` were removed.
 
 ## Delivery
-- Branch: `main` (RE5 — Control surfaces merged via PR #24, squash `30b2c6d`, branch
+- Branch: `main` (RE6 — Menu-bar app and onboarding merged via PR #25, squash `9649e73`, branch
+  `topic/re6-menu-bar-app` deleted; RE5 — Control surfaces merged via PR #24, squash `30b2c6d`, branch
   `topic/re5-control-surfaces` deleted; RE4 — Input plane merged via PR #21, branch
   `topic/re4-input-plane` deleted; RE3 — Screenshots and attachments merged via PR #18, squash
   `1be4b58`, branch `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash; RE1/RE2
   remediation merged via PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1 merged via
   PR #14).
-- Current work: **RE6 — Menu-bar app and onboarding** — IN PROGRESS on `topic/re6-menu-bar-app`
-  (all 19 tasks landed; PR pending). Prior: RE5 DONE (merged via PR #24, squash `30b2c6d`; branch
-  deleted); RE4 DONE (merged via PR #21; branch deleted); RE3 DONE (merged via PR #18, squash
-  `1be4b58`; golden-host real-SCK conformance green 2026-12-17).
+- Current work: **RE6 — Menu-bar app and onboarding** — DONE (merged to `main` via PR #25, squash
+  `9649e73`; branch `topic/re6-menu-bar-app` deleted; all 19 tasks landed; 3,445 Rust tests,
+  92.65%/91.70%, 45 fixtures; Swift 7 app / 161 ShellKit / 18 snapshot tests; production Swift
+  3,003 lines, design goal). Next: **RE7 — Lifecycle & install**. Prior: RE5 DONE (merged via PR #24,
+  squash `30b2c6d`; branch deleted); RE4 DONE (merged via PR #21; branch deleted); RE3 DONE (merged
+  via PR #18, squash `1be4b58`; golden-host real-SCK conformance green 2026-12-17).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -359,7 +360,11 @@ decisions (`RD-21`, `RD-22`).
       `U-35`) remain `unverified` with `BLOCKING:` (no live TCC grant / Computer-app access; no
       fixture invented); `U-15`, `U-36` and `U-50` closed.
 - [x] RE5 — Control surfaces: DONE — merged via PR #24 (squash `30b2c6d`; branch deleted).
-- [ ] RE6 — Menu-bar app and onboarding: IN PROGRESS on `topic/re6-menu-bar-app` (all 19 tasks landed; PR pending).
+- [x] RE6 — Menu-bar app and onboarding: DONE — merged to `main` via PR #25 (squash `9649e73`;
+      branch `topic/re6-menu-bar-app` deleted; all 19 tasks landed; 3,445 Rust tests,
+      92.65%/91.70%, 45 fixtures; Swift 7 app / 161 ShellKit / 18 snapshot tests; production Swift
+      3,003 lines, design goal).
+- [ ] RE7 — Lifecycle & install: next epic (not started).
 
 ## Key facts (historical 0.7.6)
 

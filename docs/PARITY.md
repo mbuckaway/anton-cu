@@ -20,10 +20,11 @@ tests (23 `in::` + 3 `res::`) are present (§Gate summary: 131 `match` · 28 `fi
 18 `unverified`; the 18 unverified rows remain in the later matrices). RE5 — Control surfaces is
 DONE and merged to `main` via PR #24 (squash `30b2c6d`; branch `topic/re5-control-surfaces` deleted):
 RT48–RT58 landed, `U-04`/`U-05`/`U-06`/`U-09`/`U-11` are closed, and `uds16`/`uds25` are `fixed` under
-`D-24`/`D-25` (RD-24/RD-25). RE6 — Menu-bar app is IN PROGRESS on `topic/re6-menu-bar-app` (all 19
-tasks landed; PR pending): the Swift shell lives in `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/`,
-`ui11` is promoted with `U-46` closed, and the three input production-seam residues `U-51`/`U-52`/`U-53`
-(`in12`/`in13`/`in17`) are active `unverified` rows. The target symbols and tests
+`D-24`/`D-25` (RD-24/RD-25). RE6 — Menu-bar app is DONE (merged to `main` via PR #25, squash
+`9649e73`; branch `topic/re6-menu-bar-app` deleted; all 19 tasks landed; 45 fixtures): the Swift shell
+lives in `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/`, `ui11` is promoted to `match` with `U-46`
+closed, and the three input production-seam residues `U-51`/`U-52`/`U-53` (`in12`/`in13`/`in17`) remain
+active `unverified` rows. The target symbols and tests
 named below remain the obligations a port unit must satisfy before it flips.
 **Revision:** pinned to repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` (2026-12-11).
 
@@ -539,8 +540,9 @@ have captured fixtures and gate tests landed 2026-12-18; `in10` and `in16` remai
 because their macOS production seams still return `PlatformError::Unavailable`; all 45 fixtures
 verify; no `BLOCKING:` remains on RE4. The RE5 implementation is DONE and merged to `main` via
 PR #24 (squash `30b2c6d`; branch `topic/re5-control-surfaces` deleted): `RT48`–`RT58` landed and
-`U-04`/`U-05`/`U-06`/`U-09`/`U-11` are closed. RE6 — Menu-bar app is IN PROGRESS on
-`topic/re6-menu-bar-app` (all 19 tasks landed; PR pending). 2026-12-19 RE6 update: `ui11` is
+`U-04`/`U-05`/`U-06`/`U-09`/`U-11` are closed. RE6 — Menu-bar app is DONE (merged to `main` via
+PR #25, squash `9649e73`; branch `topic/re6-menu-bar-app` deleted; all 19 tasks landed; 45 fixtures;
+`ui11` match via `U-46`; `U-51`/`U-52`/`U-53` residual). 2026-12-19 RE6 update: `ui11` is
 promoted to `match` via committed fixture `ui/panel-navigation.json` (`U-46` closed), while
 `in12`/`in13`/`in17` are downgraded to residual `unverified` (`U-51`/`U-52`/`U-53`) because their
 production macOS seams remain stubbed or return `PlatformError::Unavailable`; all 45 fixtures
