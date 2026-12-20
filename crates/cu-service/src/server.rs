@@ -99,25 +99,43 @@ struct Lifecycle<'a> {
 ///
 /// Return [`ServerError`] when another instance holds the lock or when the
 /// state root, the token or the socket fails.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the binary calls run_with_hook; run keeps the no-hook default for tests"
+    )
+)]
 pub fn run(
     paths: &InstallPaths,
     apps: &(impl HandlerPlatform + Sync),
     info: &ServerInfo,
     out: &mut (impl Write + Send),
 ) -> Result<(), ServerError> {
-    let stop = cu_macos::signals::install_shutdown_handlers();
     let mut hook = NoRecordingHook;
-    run_connections(
-        paths,
-        apps,
-        info,
-        out,
-        usize::MAX,
-        Lifecycle {
-            stop,
-            hook: &mut hook,
-        },
-    )
+    run_with_hook(paths, apps, info, out, &mut hook)
+}
+
+/// Bind the runtime socket, write the start line and serve connections with an injected hook.
+///
+/// Each accepted connection runs on its own thread. SIGTERM and SIGINT request
+/// a clean shutdown through the installed shutdown flag. The hook receives the
+/// startup event after the start line and the shutdown event before the socket
+/// is removed.
+///
+/// # Errors
+///
+/// Return [`ServerError`] when another instance holds the lock or when the
+/// state root, the token or the socket fails.
+pub fn run_with_hook(
+    paths: &InstallPaths,
+    apps: &(impl HandlerPlatform + Sync),
+    info: &ServerInfo,
+    out: &mut (impl Write + Send),
+    hook: &mut dyn LifecycleHook,
+) -> Result<(), ServerError> {
+    let stop = cu_macos::signals::install_shutdown_handlers();
+    run_connections(paths, apps, info, out, usize::MAX, Lifecycle { stop, hook })
 }
 
 /// Bind, announce and serve at most `limit` connections on separate threads.

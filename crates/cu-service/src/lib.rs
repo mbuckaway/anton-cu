@@ -8,6 +8,7 @@
 #![deny(clippy::disallowed_types)]
 
 pub mod admin;
+pub mod bootstrap;
 pub mod lifecycle;
 pub mod mcp;
 pub mod watchdog;
