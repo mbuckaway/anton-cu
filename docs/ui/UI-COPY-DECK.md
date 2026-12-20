@@ -621,7 +621,7 @@ Product names are never localised and never replaced with a different product na
 4. Run `bash scripts/check-docs.sh` for links and naming.
 5. Adding copy is additive. Changing a rendered English value is a copy change, not a contract
    change; changing a key, a control id or a state name is a contract break and needs a version note
-   (contract §7).
+   (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (311 keys at this revision).
 
 **Change process.** Change the spec first if the control list changes, then this deck, then regenerate
 the registry. Where a mockup string asserts a capability the app does not have — the browser-bridge

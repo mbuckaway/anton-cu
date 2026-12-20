@@ -45,6 +45,9 @@ objc2-core-graphics = { version = "=0.3.2", default-features = false, features =
 uuid = "=1.24.0"
 # Test-only isolated directories.
 tempfile = "=3.27.0"
+# RT109: format-preserving TOML for ~/.codex/config.toml. 0.25.22 is the newest
+# release with rust-version 1.85 (workspace MSRV); already in the local cache.
+toml_edit = "=0.25.22+spec-1.1.0"
 # RE4 RT35: runtime dlopen/dlsym of SkyLight and the pid_t C ABI type. Already
 # locked transitively (Cargo.lock libc 0.2.191); no new version.
 libc = "=0.2.191"

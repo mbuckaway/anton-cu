@@ -1,0 +1,15 @@
+anton-cu.agent-connections.agent-connections|group
+anton-cu.agent-connections.agents-none|status
+anton-cu.agent-connections.agent-claude|row
+anton-cu.agent-connections.agent-codex|row
+anton-cu.agent-connections.agent-gemini|row
+anton-cu.agent-connections.agent-kimi|row
+anton-cu.agent-connections.agent-other|row
+anton-cu.agent-connections.toggle-agent-claude|button
+anton-cu.agent-connections.toggle-agent-codex|button
+anton-cu.agent-connections.toggle-agent-gemini|button
+anton-cu.agent-connections.toggle-agent-kimi|button
+anton-cu.agent-connections.rescan-agents|button
+anton-cu.agent-connections.copy-mcp-command|button
+anton-cu.agent-connections.copy-mcp-json|button
+anton-cu.agent-connections.check-updates|button

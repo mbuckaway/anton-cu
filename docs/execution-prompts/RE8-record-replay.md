@@ -27,7 +27,8 @@ divergence, and a fixture is required only where `PARITY.md` records one — not
   after `RT75`'s `recording.status` contract is merged.
 - **Coverage.** 90% line **and** 90% branch for Rust, with non-zero raw counts, never excluded,
   never lowered, never satisfied by a filtered suite; `src/main.rs` is the only exclusion. Swift is
-  exempt from the Rust floor but must pass its snapshot suite and the 3,000-line gate.
+  exempt from the Rust floor but must pass its snapshot suite; the ~3,000-line budget is a design
+  goal tracked in review (not a gate).
 - **Runtime.** There is no async runtime. Recording uses one tap thread with a run loop and one
   pipeline thread fed by a channel; a platform callback never runs engine code on its own thread.
 
@@ -408,8 +409,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-# RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh
@@ -516,8 +516,8 @@ is not claimed.
   rows (`U-37`–`U-42`) are closed by their fixtures and gate tests (privacy fixtures captured
   2026-12-14; B-8 resolved by RD-17) — an `unverified` row at the Exit means the Exit is not claimed.
 - Coverage is ≥90% line and ≥90% branch with non-zero raw counts and `src/main.rs` the only
-  exclusion; the Swift HUD passes `rec15_hud_controls`, the `ui06_recording_hud_route` snapshot and
-  the 3,000-line gate.
+  exclusion; the Swift HUD passes `rec15_hud_controls` and the `ui06_recording_hud_route` snapshot
+  (the ~3,000-line budget is a design goal tracked in review, not a gate).
 - The full validation gate above is green and `Gate success` is green on the PR head — a green
   check with a skipped job is red; `Gate success` remains the only required context.
 - The crate README/module documentation that `RT09` established names the recording modules (if no

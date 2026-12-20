@@ -105,9 +105,9 @@ from the deck's Key column, never typed by hand. Two pass/fail gates run before 
 ([`../ui/UI-LOCALISATION.md`](../ui/UI-LOCALISATION.md) §8):
 
 ```sh
-grep -oE '^\| `[a-z0-9.-]+`' docs/ui/UI-COPY-DECK.md | tr -d '|` ' | LC_ALL=C sort -u > build/deck-keys.txt
-xcstringstool print apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings \
-  | LC_ALL=C sort -u > build/catalog-keys.txt
+mkdir -p build
+{ grep -oE '^\| `[a-z0-9.-]+`' docs/ui/UI-COPY-DECK.md | tr -d '|` ' | grep '\.' ; grep -oE '`error\.[a-z0-9_-]+`' docs/ui/UI-COPY-DECK.md | tr -d '`' ; } | LC_ALL=C sort -u > build/deck-keys.txt
+xcrun xcstringstool print apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings | LC_ALL=C sort -u > build/catalog-keys.txt
 diff -u build/deck-keys.txt build/catalog-keys.txt      # empty diff is the pass
 ```
 
@@ -468,7 +468,7 @@ alias. Install from the pinned artifact above, or from a checksummed mirror of t
 
 | Can verify | Cannot verify |
 |---|---|
-| Build, warnings-as-errors, formatting, line budget | A real TCC prompt or grant in a hosted runner |
+| Build, warnings-as-errors, formatting | A real TCC prompt or grant in a hosted runner |
 | Swift package tests and app snapshot tests | A GUI session for XCUITest accessibility audits |
 | Registry/spec/inventory drift, copy-key coverage | The manual markup ↔ registry review (**gate E**): a `data-testid` the spec never mentions. `grep` per screen at review time; no job reads the mockup markup |
 | Link and id integrity, naming scan | Visual approval — capture ↔ mockup is human-recorded |

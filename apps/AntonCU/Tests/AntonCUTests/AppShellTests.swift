@@ -1,0 +1,106 @@
+//
+// Copyright (c) 2026. All rights reserved.
+//
+import Foundation
+import Testing
+
+private enum Repo {
+    static func root(file: String = #filePath) -> URL {
+        var url = URL(fileURLWithPath: file).deletingLastPathComponent()
+        while url.path != "/" {
+            let marker = url.appendingPathComponent("docs/ui-control-registry.json")
+            if FileManager.default.fileExists(atPath: marker.path) {
+                return url
+            }
+            url.deleteLastPathComponent()
+        }
+        return url
+    }
+
+    static func text(_ relativePath: String, file: String = #filePath) throws -> String {
+        try String(contentsOf: root(file: file).appendingPathComponent(relativePath), encoding: .utf8)
+    }
+}
+
+struct AppShellTests {
+    @Test("app entry uses MenuBarExtra with the window style and accessory policy")
+    func appEntryShape() throws {
+        let source = try Repo.text("apps/AntonCU/Sources/AntonCU/App.swift")
+
+        #expect(source.contains("@main"))
+        #expect(source.contains("MenuBarExtra"))
+        #expect(source.contains(".menuBarExtraStyle(.window)"))
+        #expect(source.contains("setActivationPolicy(.accessory)"))
+        #expect(!source.contains("NSMenu"))
+    }
+
+    @Test("strings catalog key set equals the copy deck key set")
+    func catalogMatchesDeck() throws {
+        let deck = try Repo.text("docs/ui/UI-COPY-DECK.md")
+        var deckKeys = Set<String>()
+        for line in deck.split(separator: "\n") where line.hasPrefix("| `") {
+            var scalars = line.dropFirst(2)
+            guard scalars.first == "`" else { continue }
+            scalars = scalars.dropFirst()
+            let key = scalars.prefix { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
+            if !key.isEmpty, scalars.dropFirst(key.count).hasPrefix("`"), key.contains(".") {
+                deckKeys.insert(String(key))
+            }
+        }
+        let pieces = deck.components(separatedBy: "`")
+        for index in stride(from: 1, to: pieces.count, by: 2) {
+            let token = pieces[index]
+            guard token.hasPrefix("error.") else { continue }
+            let suffix = token.dropFirst("error.".count)
+            let allowed = suffix.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." || $0 == "-" }
+            if !suffix.isEmpty, allowed {
+                deckKeys.insert(token)
+            }
+        }
+        let catalogData = try Repo.root().appendingPathComponent(
+            "apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings"
+        ).pipe { try Data(contentsOf: $0) }
+        let object = try JSONSerialization.jsonObject(with: catalogData) as? [String: Any]
+        let strings = object?["strings"] as? [String: Any]
+        let catalogKeys = Set(strings?.keys.map { $0 } ?? [])
+
+        #expect(deckKeys == catalogKeys)
+        #expect(catalogKeys.count == 311)
+        #expect(object?["sourceLanguage"] as? String == "en")
+    }
+
+    @Test("XcodeGen manifest declares the O-14 layout facts")
+    func projectManifestFacts() throws {
+        let manifest = try Repo.text("apps/AntonCU/project.yml")
+
+        #expect(manifest.contains("path: Packages/ShellKit"))
+        #expect(manifest.contains("buildPhase:"))
+        #expect(manifest.contains("destination: wrapper"))
+        #expect(manifest.contains("subpath: Contents/Library/LaunchAgents"))
+        #expect(manifest.contains("LaunchAgents/"))
+        #expect(manifest.contains("MARKETING_VERSION"))
+        #expect(manifest.contains("CURRENT_PROJECT_VERSION"))
+        #expect(manifest.contains("ENABLE_USER_SCRIPT_SANDBOXING: NO"))
+        #expect(manifest.contains("basedOnDependencyAnalysis: false"))
+        #expect(manifest.contains("cd \"$SRCROOT/../..\""))
+        #expect(manifest.contains("cargo build --release --locked --target aarch64-apple-darwin --workspace"))
+        #expect(!manifest.contains("CODE_SIGNING_ALLOWED"))
+        #expect(manifest.contains("CFBundleDevelopmentRegion: en"))
+        #expect(!manifest.contains("CFBundleLocalizations"))
+        #expect(manifest.contains("LSUIElement: true"))
+        let testsTarget = manifest.components(separatedBy: "AntonCUTests:").last ?? ""
+        #expect(testsTarget.contains("- target: AntonCU"))
+        #expect(testsTarget.contains("- package: ShellKit"))
+        let scheme = manifest.components(separatedBy: "scheme:").last?
+            .components(separatedBy: "AntonCUTests:").first ?? ""
+        #expect(scheme.contains("testTargets:"))
+        #expect(scheme.contains("- AntonCUTests"))
+        #expect(scheme.contains("- package: ShellKit/ShellKitTests"))
+    }
+}
+
+private extension URL {
+    func pipe<T>(_ body: (URL) throws -> T) rethrows -> T {
+        try body(self)
+    }
+}

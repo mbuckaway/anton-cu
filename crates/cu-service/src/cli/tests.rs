@@ -5,8 +5,14 @@
 use std::cell::Cell;
 use std::io;
 
+use cu_service::mcp::client::ClientError;
+
 use super::{RunError, Verb, VerbError, parse, run, version_banner, version_requested};
 use crate::server::ServerError;
+
+fn unused_mcp() -> Result<(), RunError> {
+    Ok(())
+}
 
 #[test]
 fn test_parse_service_returns_service() {
@@ -94,10 +100,14 @@ fn test_run_service_invokes_the_server() {
     let calls = Cell::new(0_usize);
 
     // Act
-    let result = run(["service".to_owned()], || {
-        calls.set(calls.get().saturating_add(1));
-        Ok(())
-    });
+    let result = run(
+        ["service".to_owned()],
+        || {
+            calls.set(calls.get().saturating_add(1));
+            Ok(())
+        },
+        unused_mcp,
+    );
 
     // Assert
     assert_eq!(result, Ok(()));
@@ -110,9 +120,11 @@ fn test_run_service_returns_server_error() {
     let expected = RunError::Server(ServerError::Io(io::ErrorKind::PermissionDenied));
 
     // Act
-    let result = run(["service".to_owned()], || {
-        Err(ServerError::Io(io::ErrorKind::PermissionDenied))
-    });
+    let result = run(
+        ["service".to_owned()],
+        || Err(ServerError::Io(io::ErrorKind::PermissionDenied)),
+        unused_mcp,
+    );
 
     // Assert
     assert_eq!(result, Err(expected));
@@ -121,24 +133,48 @@ fn test_run_service_returns_server_error() {
 #[test]
 fn test_run_missing_returns_verb_error() {
     // Act
-    let result = run(std::iter::empty::<String>(), || Ok(()));
+    let result = run(std::iter::empty::<String>(), || Ok(()), unused_mcp);
 
     // Assert
     assert_eq!(result, Err(RunError::Verb(VerbError::Missing)));
 }
 
 #[test]
-fn test_run_mcp_returns_unimplemented() {
-    assert_eq!(
-        run(["mcp".to_owned()], || Ok(())),
-        Err(RunError::Verb(VerbError::Unimplemented(Verb::Mcp)))
+fn test_run_mcp_invokes_handler() {
+    // Arrange
+    let calls = Cell::new(0_usize);
+
+    // Act
+    let result = run(
+        ["mcp".to_owned()],
+        || Ok(()),
+        || {
+            calls.set(calls.get().saturating_add(1));
+            Ok(())
+        },
     );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn test_run_mcp_propagates_handler_error() {
+    // Arrange
+    let expected = RunError::McpExit(1);
+
+    // Act
+    let result = run(["mcp".to_owned()], || Ok(()), || Err(RunError::McpExit(1)));
+
+    // Assert
+    assert_eq!(result, Err(expected));
 }
 
 #[test]
 fn test_run_update_returns_unimplemented() {
     assert_eq!(
-        run(["update".to_owned()], || Ok(())),
+        run(["update".to_owned()], || Ok(()), unused_mcp),
         Err(RunError::Verb(VerbError::Unimplemented(Verb::Update)))
     );
 }
@@ -152,6 +188,15 @@ fn test_run_error_display_returns_each_message() {
     assert_eq!(
         RunError::Server(ServerError::Io(io::ErrorKind::PermissionDenied)).to_string(),
         "a server socket operation failed: PermissionDenied"
+    );
+    let client = ClientError::unavailable("no token");
+    assert_eq!(
+        RunError::McpClient(client).to_string(),
+        "mcp client failed: unavailable: no token"
+    );
+    assert_eq!(
+        RunError::McpExit(3).to_string(),
+        "mcp front-end exited with status 3"
     );
 }
 

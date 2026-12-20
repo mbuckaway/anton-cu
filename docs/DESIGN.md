@@ -421,7 +421,7 @@ Approval policy: `requires_approval_token` defaults to true (a deliberate tighte
 
 | Op | Args | Result |
 |---|---|---|
-| `status.get` | — | Runtime version, status, permissions, desktop access, detected agents, recording state, update state |
+| `status.get` | `refresh_agents?` (bool) | Runtime version, status, permissions, desktop access, detected agents, recording state, update state. Without `refresh_agents:true` the cached per-host agent detection report is used; `true` forces fresh detection; a non-bool is `invalid_request` |
 | `settings.get` | — | Launch-at-login, menu-bar icon, UI preferences and recording limit |
 | `settings.set` | Partial settings object (`launch_at_login?`, `menu_bar_icon?`) | Persisted value or typed write error; the shell never writes `settings.json` directly |
 | `permissions.ensure` | `needs_ax`, `needs_screen`, `needs_fda?`, `timeout_ms?` | Current permission values; `needs_fda` probes `~/Library/WebDriver` with `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` and reports `granted`/`denied`/`absent` (RD-16) |
@@ -432,14 +432,14 @@ Approval policy: `requires_approval_token` defaults to true (a deliberate tighte
 | `recording.discard` | `session_id`, `confirm:true` | Directory removed |
 | `recording.status` | — | Live session or idle |
 | `preview.get` | `session_id?` | Latest bounded preview frame for the live session, or unavailable; memory only |
-| `mcp.safari.get` | — | Detected agents and, per agent, the `safari-mcp` ownership state (`absent`, `equivalent`, `conflict`) and whether the entry is Anton-CU's |
+| `mcp.safari.get` | `refresh?` (bool) | Detected agents and, per agent, the `safari-mcp` ownership state (`absent`, `equivalent`, `conflict`) and whether the entry is Anton-CU's. Without `refresh:true` the cached per-host agent detection report is used; `true` forces fresh detection; a non-bool is `invalid_request` |
 | `mcp.safari.set` | `enabled`, `agents?` | Journal id plus a per-agent result (`written`, `already_equivalent`, `removed`, `skipped_absent`) or a typed `conflict`/refusal with a diff; never overwrites a user entry (RD-15) |
 | `mcp.safari.check` | — | Safari automation state for the Dashboard status line: `disabled`, `enabled` or `unknown`, from a user-initiated `POST /session` probe; never `--enable`, never a private API (§6.4A) |
 | `mcp.safari.enable` | `enabled` | Journal id plus `written`, `already_equivalent`, `denied` (no Full Disk Access → `webdriver_plist_denied`), `absent` (no `~/Library/WebDriver`) or `removed`; a successful write is followed by `safari_restart_required` when Safari is running (RD-16) |
 | `update.check` | — | Checking result; no data sent |
 | `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written |
 
-Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table landed in RE5 `RT53`: `status.get` reports runtime version, watchdog status and permissions from the existing platform seams, while desktop access, detected agents, recording and update return honest typed `unknown`/`idle`/`unavailable` states until RE6/RE7/RE8/RE9 land those subsystems; `preview.get` semantics stay RT34.
+Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table landed in RE5 `RT53`: `status.get` reports runtime version, watchdog status and permissions from the existing platform seams, while desktop access, detected agents, recording and update return honest typed `unknown`/`idle`/`unavailable` states until RE6/RE7/RE8/RE9 land those subsystems; `preview.get` semantics stay RT34. Agent detection is cached per host home, so repeated `status.get` and `mcp.safari.get` calls do not respawn `claude mcp get` / `kimi --version`; `mcp.safari.set` refreshes detection and invalidates the cache after applying (and mutation invalidates it), while `mcp.safari.enable` and `mcp.safari.check` do not touch agent detection. `refresh_agents` and `refresh` are additive optional args: `admin_version` stays 1, and a non-bool value is `invalid_request`.
 
 ### 6.4A Agent MCP configuration writer (RD-15; Q12)
 
@@ -677,7 +677,7 @@ The port does not retry a tool on the caller's behalf. An agent retries only aft
 ### 8.2 Coverage, TDD and parity
 
 - TDD for `cu-core` and `cu-service`: red, green, refactor, validate. A handler lands with its success case and at least one refusal case.
-- Coverage floor is 90 line and 90 branch for `cu-core`, `cu-service` and `cu-macos`, with a non-zero test count and no exclusions. The Swift shell is exempt from the Rust floor but must pass the route snapshot suite and the line-count gate.
+- Coverage floor is 90 line and 90 branch for `cu-core`, `cu-service` and `cu-macos`, with a non-zero test count and no exclusions. The Swift shell is exempt from the Rust floor but must pass the route snapshot suite; the ~3,000-line Swift budget is a design goal tracked in review (not a gate).
 - Parity rows use the fixed schema `area | module | contract | source_oracle | target_impl | target_tests | tier | status | rationale`; `source_oracle` is `<binary>:<symbol>@<address>` plus the committed artifact line.
 - There is no oracle. Fixtures are authored from the committed UDS protocol, tool-schema and dispatch artifacts listed under "Evidence provenance" in `docs/source-inventory.md`, and from the inventory itself; a self-asserting round-trip test is not acceptable evidence.
 - Status vocabulary: `match`, `fixed`, `mismatch`, `unverified`. `fixed` requires an RD and a rationale; `mismatch` and `unverified` block the seam.

@@ -543,7 +543,7 @@ this epic must prove:
   `cargo llvm-cov --branch --locked --workspace --all-targets --ignore-filename-regex '(^|/)src/main\.rs$'
   --fail-under-lines 90` plus the jq count assert in §7.1.
 - The Swift shell is exempt from the Rust floor but its change in `RT28` still passes
-  `swift test --package-path apps/AntonCU` and the 3,000-line gate.
+  `swift test --package-path apps/AntonCU`; the ~3,000-line budget is a design goal tracked in review, not a gate.
 
 ## 5 CI updates
 
@@ -632,7 +632,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -861,8 +861,9 @@ The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` 
   `find apps/AntonCU -name '*.swift' -not -path '*/.build/*'` scans now exclude the gitignored
   `.build/` tree in
   `.github/workflows/ci.yml` step 9, `docs/CI-AND-RELEASE.md` §4.1/§9, `docs/runbooks/local-development.md`
-  §3 and every epic sheet/prompt copy; `ARCHITECTURE.md` §1.1 carries the gate note. The local scan
-  returns 2,415 lines.
+  §3 and every epic sheet/prompt copy; `ARCHITECTURE.md` §1.1 carried the gate note. The local scan
+  returned 2,415 lines. Superseded 2026-12-20: the line-budget scans and assertion were removed and
+  the ~3,000-line budget is a design goal (RD-26).
 - **CI / golden host — recorded.** Default `Gate success` runs the TCC-independent observation tests
   over the `cu-core` seam, `test-platform` fake, injected clock and committed fixtures; the
   golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() ==

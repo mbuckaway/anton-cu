@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE5` — Control surfaces | 5 | `M5` | L (11 tasks, ~one writer-day each) | `tech-lead-core` (UDS) with `tech-lead-security` (peer/approval) | DONE — RT48–RT58 landed; RT51/RT53 fully landed (PR pending) | `topic/re5-control-surfaces` | `PROJECTPLAN.md` §2.1 (`RE5` row), §2.2, §3 (Phase 5), §4 (`RE5`, RT48–RT58), §5.1–§5.7, §7.3, §7.4; `ARCHITECTURE.md` §1.1, §3, §4.1–§4.2, §4.4, §5.1, §6 (Flows 1–2), §7.1–§7.3, §9.2; `DESIGN.md` §3.1–§3.5, §5.1–§5.4, §6.1–§6.4, §6.6–§6.7, §7.1–§7.3, §8.2; `PARITY.md` Oracle pin, RFR register, §1–§2, §Divergences (`D-01`–`D-08`, `D-13`, `D-14`, `D-24`, `D-25`; `D-07` no MCP telemetry, `D-08` MCP over UDS, `D-24` strict invoke deadline, `D-25` on-by-default approval), §Unverified register, §Blocking, §Gate summary; `docs/source-inventory.md` §Control plane and §Menu-owner tokens (lines 499–512); `docs/ui/UI-BEHAVIOUR.md` §2.2; `CI-AND-RELEASE.md` §1, §2.2–§2.3, §3.1, §4.1–§4.3, §5.2, §9; `docs/runbooks/protocol-compatibility.md` |
+| `RE5` — Control surfaces | 5 | `M5` | L (11 tasks, ~one writer-day each) | `tech-lead-core` (UDS) with `tech-lead-security` (peer/approval) | DONE — RT48–RT58 landed; RT51/RT53 fully landed; merged via PR #24 (squash `30b2c6d`; branch deleted) | `topic/re5-control-surfaces` | `PROJECTPLAN.md` §2.1 (`RE5` row), §2.2, §3 (Phase 5), §4 (`RE5`, RT48–RT58), §5.1–§5.7, §7.3, §7.4; `ARCHITECTURE.md` §1.1, §3, §4.1–§4.2, §4.4, §5.1, §6 (Flows 1–2), §7.1–§7.3, §9.2; `DESIGN.md` §3.1–§3.5, §5.1–§5.4, §6.1–§6.4, §6.6–§6.7, §7.1–§7.3, §8.2; `PARITY.md` Oracle pin, RFR register, §1–§2, §Divergences (`D-01`–`D-08`, `D-13`, `D-14`, `D-24`, `D-25`; `D-07` no MCP telemetry, `D-08` MCP over UDS, `D-24` strict invoke deadline, `D-25` on-by-default approval), §Unverified register, §Blocking, §Gate summary; `docs/source-inventory.md` §Control plane and §Menu-owner tokens (lines 499–512); `docs/ui/UI-BEHAVIOUR.md` §2.2; `CI-AND-RELEASE.md` §1, §2.2–§2.3, §3.1, §4.1–§4.3, §5.2, §9; `docs/runbooks/protocol-compatibility.md` |
 
 ---
 
@@ -343,7 +343,7 @@ This epic adds **no workflow and no job**. Every test lands in the existing gate
 |---|---|---|
 | `.github/workflows/ci.yml` — job `test` (`Tests and coverage`) | Gains every `udsNN_*` and `mcpNN_*` test in the default `cargo nextest run --locked` (step 4) and its coverage (step 5) | `Gate success` (via the `gate` aggregator) |
 | `.github/workflows/ci.yml` — job `lint` (`Lint and static checks`) | Gains clippy/rustdoc over the new `cu-macos::codesign` FFI and the new `cu-service::mcp`/`admin` code (steps 2–3) | `Gate success` |
-| `.github/workflows/ci.yml` — job `swift` (`Swift shell`) | Unchanged; step 9 is the Swift build/test/format/lint and the 3,000-line budget only. App assembly and signing, including the unsigned-override assert RT51 cross-checks, run only in release.yml build-sign (RE9) | `Gate success` |
+| `.github/workflows/ci.yml` — job `swift` (`Swift shell`) | Unchanged; step 9 is the Swift build/test/format/lint only (the ~3,000-line Swift budget is a design goal tracked in review, not a gate). App assembly and signing, including the unsigned-override assert RT51 cross-checks, run only in release.yml build-sign (RE9) | `Gate success` |
 | `.github/workflows/ci.yml` — job `gate` (`Gate success`) | Unchanged `if: always()` aggregator; no `needs:` change | `Gate success` (the only required context) |
 | `.github/workflows/release.yml` | Unchanged; this epic cuts no tag and publishes no asset | none (`Release success` is terminal, not required) |
 
@@ -413,7 +413,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -496,7 +496,7 @@ Phase 5 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
 7. Every owned parity row reads `match` or `fixed`; no owned row is `mismatch` or `unverified`; `U-04`, `U-05`, `U-06`, `U-09` and `U-11` are closed (`U-01`/`U-03` retired by their capture tests, `U-02` retired by RT11A, `U-08` retired by the PR #23 remediation, `U-07`/`U-10` by `D-13`/RD-2 and RD-5A; `uds05`/`uds06`/`uds10` are `match` and `uds23` is `fixed`), or the phase is blocked by the named `BLOCKING:` and the branch is green at the last completed task.
 8. No `todo!()`, no `TODO`, no `#[ignore]`, no skipped gate step, and no telemetry/TCP/Mach surface exists in the diff.
 
-**Status 2026-12-19:** DONE — RT48–RT58 landed on `topic/re5-control-surfaces` (PR pending); RT51 (`uds21`–`uds24` green, `uds23` `fixed`, `U-08` retired) and RT53's admin-tier gate landed in PR #23, and the remaining `uds` suite, the 11-op admin table, the MCP front-end/tracker/conformance suite and the `U-04`/`U-05`/`U-06`/`U-09`/`U-11` closures landed in RE5. The 2026-12-11 plan-stage state above and the 2026-12-18 status are historical.
+**Status 2026-12-19:** DONE — RT48–RT58 landed on `topic/re5-control-surfaces`; merged via PR #24 (squash `30b2c6d`; branch deleted). RT51 (`uds21`–`uds24` green, `uds23` `fixed`, `U-08` retired) and RT53's admin-tier gate landed in PR #23, and the remaining `uds` suite, the 11-op admin table, the MCP front-end/tracker/conformance suite and the `U-04`/`U-05`/`U-06`/`U-09`/`U-11` closures landed in RE5. The 2026-12-11 plan-stage state above and the 2026-12-18 status are historical.
 
 ---
 

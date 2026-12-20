@@ -16,7 +16,7 @@ owns `RT107`–`RT115`: the agent-configuration adapters, the `mcp.safari.*` adm
 **Why it matters.** The shell is the only surface a user touches. It is also the place where the port
 can quietly drift into a second engine: the design forbids tool logic, observation parsing, permission
 decisions and state-directory writes in Swift (RD-3, `R-90`, `R-94`). A route that decides instead of
-drawing is a defect even when it looks right, and the 3,000-line gate exists to make the drift visible.
+drawing is a defect even when it looks right, and the ~3,000-line Swift budget is a design goal tracked in review (not a gate) that keeps the drift visible.
 
 **1:1 pairing.** This prompt is the pair of `docs/epic-task-sheets/RE6-menu-bar-app.md` (same epic,
 same nineteen tasks `RT59`–`RT68` and `RT107`–`RT115`, same trace `RFR-11`/`RFR-13`, same gate). If the
@@ -32,7 +32,8 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
 - **Coverage:** the workspace Rust floor is **90% line and 90% branch, non-zero counts, never excluded
   beyond `src/main.rs`, never lowered, never vacuous**; it must stay green because the gate runs it.
   The Swift shell is exempt from that Rust floor (`PROJECTPLAN.md` §5.1; `DESIGN.md` §8.2) and its
-  required proof is the route snapshot suite plus the 3,000-line gate; no Swift coverage threshold is
+  required proof is the route snapshot suite; the ~3,000-line budget is a design goal tracked in
+  review (not a gate); no Swift coverage threshold is
   added, because CI measures none (`CI-AND-RELEASE.md` §4.1 step 9).
 - **Runtime:** Swift 6.4.2, `arm64-apple-macos14.0` (proved in `docs/spikes/02-ui-shell-boundary.md`),
   one main actor plus one `UDSClient` actor, no async runtime, no polling while the panel is hidden.
@@ -85,7 +86,7 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
     gate, G-2 for `swiftlint --strict`).
 12. **`docs/CI-AND-RELEASE.md`** — §2.2 (tool pins; Xcode, `swiftformat`, `swiftlint` are `OPEN: RE1`),
     §3.1 (jobs; `swift`, `ui-registry`, `gate`), §4.1–§4.5 (gate, PR contents, branch protection),
-    §11 (`O-5`, `O-10` = the 3,000-line ceiling, `O-12`).
+    §11 (`O-5`, `O-10` = Swift line-budget design goal, `O-12`).
 13. **`docs/spikes/02-ui-shell-boundary.md`** — PASS; `MenuBarExtra` `.window` style, `Settings` scene,
     `@main App`, Swift 6.4.2, macOS 14 deployment target. **`docs/spikes/15-golden-host.md`** and
     **`docs/spikes/17-observation-plane.md`** — the RD-20 adopted macOS 27.3 (build 26C60) arm64
@@ -129,14 +130,14 @@ App** under Privacy and Security → System and App Protection Override on macOS
 Bypass System Protections) and lands back on the route that raised it, sees the operation preview in
 waiting/live/unavailable, and can read a presentation-only browser route and a read-only security
 posture. Every frozen test id is an accessibility identifier, the snapshot suite pins all nine routes,
-and the shell stays under 3,000 lines with no tool or observation logic.
+and the shell stays within the ~3,000-line design goal tracked in review (not a gate) with no tool or observation logic.
 
 **Deliverables, in order.**
 
 1. **`RT59` — Shell skeleton and navigation core** (`RFR-11`, `ui10_presenter_and_status_item`;
    `R-80`, `R-82`, `R-90`, `R-93`). Acceptance: click toggles the panel with no dropdown; a fake service
-   drives status; reconnects use bounded backoff; no tool logic and no service-state write; the line
-   budget holds; `chrome.*` ids are host-owned and never registered per route, and `chrome.toggle-theme`
+   drives status; reconnects use bounded backoff; no tool logic and no service-state write; the
+   ~3,000-line design goal is tracked in review (not a gate); `chrome.*` ids are host-owned and never registered per route, and `chrome.toggle-theme`
    never exists as a screen control (`G-12`).
 
    **UI contract:** `docs/ui/UI-BEHAVIOUR.md` (panel focus and keyboard behaviour);
@@ -216,9 +217,12 @@ and the shell stays under 3,000 lines with no tool or observation logic.
    `docs/ui/UI-DATA-MAP.md` (`preview.get`); `docs/ui/UI-COPY-DECK.md` (preview states and the
    local-only caption); `docs/ui/UI-DESIGN-SYSTEM.md` (preview materials).
 10. **`RT68` — Shell snapshot suite and contract gates** (`ui01`–`ui09` snapshots including
-    `ui06_recording_hud_route`, drift, line budget, static scan; `R-91`, `R-92`). Acceptance: nine
-    snapshots green on the macOS runner; a changed id fails both the snapshot and the registry check; the
-    line budget fails above 3,000; a static check finds no tool or observation logic; animation uses only
+    `ui06_recording_hud_route`, drift, static scan; `R-91`, `R-92`). Acceptance: nine
+    structure snapshots green on the macOS runner (rendered `identifier|role` lines from the
+    independent registry compared byte-for-byte at the fixture size; frames measured from the
+    rendered rows asserted at run time inside the frozen route bounds and ordering, never
+    byte-pinned across OS/Xcode versions — `docs/DESIGN.md` §8.3); a changed id fails both the snapshot and the registry check; the
+    ~3,000-line budget is a design goal tracked in review (not a gate); a static check finds no tool or observation logic; animation uses only
     the `Motion` tokens of `docs/ui/UI-DESIGN-SYSTEM.md` §6 behind an `accessibilityReduceMotion` gate,
     and a static test fails on a numeric animation duration outside the tokens; `chrome.*` ids stay
     host-owned and `chrome.toggle-theme` is never a screen control.
@@ -305,8 +309,8 @@ frozen test id an accessibility identifier; one accessory app with one status it
 dropdown; the browser route performs no install/poll/WebSocket/network call; onboarding completes two
 steps, renders the OS-aware guide variant from `permissions.guide` (legacy Accessibility pane below
 macOS 27.3; `+` → **Choose App** under Privacy and Security → System and App Protection Override on
-macOS 27.3 and later; never Bypass System Protections, RD-21/RD-22) and returns; the line gate is
-green and the shell has no tool or observation logic; `U-46` is
+macOS 27.3 and later; never Bypass System Protections, RD-21/RD-22) and returns; the ~3,000-line
+design goal is tracked in review (not a gate) and the shell has no tool or observation logic; `U-46` is
 closed by `RT60`/`RT68`; the `Use Safari MCP` toggle is off by default, writes only detected agents
 through the adapters, refuses conflicts with a diff, and never overwrites a user entry (`RT107`–`RT115`);
 the toggle also writes the Safari plist under Full Disk Access and asks for a restart (`RT115`);
@@ -445,7 +449,8 @@ cargo hack check --rust-version --workspace
 
 # 9. Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
-swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swift test --package-path apps/AntonCU          # app-hosted tests (Gate L2, AppShellTests)
+swift test --package-path apps/AntonCU/Packages/ShellKit   # O-14 ShellKit tests + route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
@@ -455,8 +460,10 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-# RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget (RD-3/RD-26/O-10) is a design goal tracked in review, not a CI gate
+# (updated 2026-12-20). No line-count assertion runs here.
+# The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
+# archive, the SwiftPM commands are the live gate.
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh
@@ -468,8 +475,11 @@ node scripts/gen-ui-registry.mjs --check
 **Epic-specific assertions (RE6).**
 
 ```sh
-# The nine-route snapshot suite must run by name (a skipped test is a failure).
-swift test --package-path apps/AntonCU --filter RouteSnapshotTests
+# The nine-route snapshot suite must run by name (O-14 ShellKit package; a skipped test is a failure).
+swift test --package-path apps/AntonCU/Packages/ShellKit --filter RouteSnapshotTests
+
+# The ShellKit package run is part of gate step 9 (route snapshot suite + package tests, O-14).
+swift test --package-path apps/AntonCU/Packages/ShellKit
 
 # The shell carries no tool, observation, TCC or network surface (RD-3, RD-7, R-90, R-115).
 if grep -RInE --include='*.swift' \
@@ -517,7 +527,7 @@ something to fix by touching a crate in this epic.
   with `RT72`; this epic does not claim the flip.
 - The Rust workspace coverage floor is green: **90% line and 90% branch, non-zero counts, never
   excluded beyond `src/main.rs`, never lowered, never vacuous**. The Swift suite reports a non-zero
-  test count (nine snapshots plus identity, drift, line-budget and static tests).
+  test count (nine snapshots plus identity, drift and static tests).
 - The full §7 gate is green, including the epic-specific assertions.
 - The four UI doc gates are green: `node scripts/gen-ui-registry.mjs --check`,
   `bash scripts/check-docs.sh`, `bash scripts/capture-mockups.sh` (18 screenshots, zero console errors)

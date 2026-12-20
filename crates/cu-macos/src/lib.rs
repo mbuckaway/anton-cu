@@ -11,6 +11,7 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 #![deny(clippy::multiple_unsafe_ops_per_block)]
 
+pub mod agentconfig;
 pub mod apps;
 pub mod ax;
 pub mod capture;
@@ -18,4 +19,6 @@ pub mod codesign;
 pub mod ctxmenu;
 pub(crate) mod ffi;
 pub mod input;
+pub mod safari_automation;
 pub mod skylight;
+pub mod webdriver;

@@ -1,0 +1,7 @@
+anton-cu.operation-preview.preview-window|group
+anton-cu.operation-preview.preview-close|button
+anton-cu.operation-preview.preview-state-waiting|status
+anton-cu.operation-preview.preview-state-live|status
+anton-cu.operation-preview.preview-state-unavailable|status
+anton-cu.operation-preview.preview-retry-paused|button
+anton-cu.operation-preview.preview-paused|group

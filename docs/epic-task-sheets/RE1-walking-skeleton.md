@@ -476,7 +476,7 @@ config commit comes first: the traits cannot compile before the workspace exists
 
 **Build.** Write `.github/workflows/ci.yml` with the ordered gate (fmt → clippy `-D warnings` → rustdoc →
 nextest + count assert → 90/90 llvm-cov + count assert → `cargo deny` → `cargo machete` → MSRV → Swift
-build/test/format/lint/line budget → docs integrity → UI registry drift) and an `if: always()`
+build/test/format/lint → docs integrity → UI registry drift) and an `if: always()`
 `Gate success` aggregator. Jobs and names exactly as `CI-AND-RELEASE.md` §3.1: `lint`, `test`,
 `core-linux`, `swift`, `docs`, `ui-registry`, `gate`; `tcc-integration` is **not** added in RE1 (its
 filter is fixed at RE4, `CI-AND-RELEASE.md` §2.1 `O-13`). Add `.config/nextest.toml` with the profile
@@ -665,18 +665,18 @@ The shell talks `hello` + `invoke list_apps` only.
 3. Implement the status card: `connecting` / `connected · runtime <version> · N apps` / typed error; an
    unreachable service renders the typed error, never a spinner forever. No tool logic, no snapshot
    parsing, no permission decision, no persistence beyond view state (`RD-3`).
-4. Keep the package arm64-only with an explicit `arm64-apple-macos14.0` deployment target; total Swift
-   lines ≤ 3,000 (`O-10`).
+4. Keep the package arm64-only with an explicit `arm64-apple-macos14.0` deployment target; the ~3,000-line
+   Swift budget is a design goal tracked in review, not a gate (`O-10`).
 5. Validate: `swift build -c release --package-path apps/AntonCU --arch arm64`, `swift test`,
-   `swiftformat --lint apps/AntonCU`, `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU`, the `NWListener`
-   scan and the line budget.
+   `swiftformat --lint apps/AntonCU`, `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU` and the `NWListener`
+   scan.
 
 **Acceptance.**
 
 1. The Swift smoke test drives a fake UDS server.
 2. The shell performs no tool logic and no persistence.
 3. An unreachable service renders a typed error, not a spinner forever.
-4. The line budget holds.
+4. The ~3,000-line Swift budget is a design goal tracked in review (not a gate).
 
 **RFR-trace.** `RFR-11` (presentation shell; the `R-91` line-budget row belongs to `RT10`, the route rows
 to RE6).
@@ -842,7 +842,7 @@ row's declared fidelity class: `bytes` for framing and exact strings, `semantic`
 floor is 90% line **and** 90% branch, never lowered, never averaged, never excluded beyond
 `--ignore-filename-regex '(^|/)src/main\.rs$'`. Coverage is reported from `target/coverage-summary.json`
 in the PR body with the four numbers (line %, line count, branch %, branch count). The Swift shell is
-exempt from the Rust floor but must pass `swift test` and the 3,000-line gate (`R-91`).
+exempt from the Rust floor but must pass `swift test`; the ~3,000-line Swift budget is a design goal tracked in review, not a gate (`R-91`).
 
 ## 5 CI updates
 
@@ -853,7 +853,7 @@ exempt from the Rust floor but must pass `swift test` and the 3,000-line gate (`
 | `lint` | `Lint and static checks` | — | `macos-15` | gate steps 1, 2, 3, 6, 7, 8 |
 | `test` | `Tests and coverage` | — | `macos-15` | gate steps 4, 5 (includes `ws01` — TCC-independent) |
 | `core-linux` | `Core on Linux arm64` | — | `ubuntu-24.04-arm` | `cargo clippy -p cu-core`, `cargo nextest list -p cu-core` + count assert, `cargo nextest run -p cu-core` |
-| `swift` | `Swift shell` | — | `macos-15` | build, `swift test`, format, lint, `NWListener` scan, non-empty assert, line budget |
+| `swift` | `Swift shell` | — | `macos-15` | build, `swift test`, format, lint, `NWListener` scan, non-empty assert |
 | `docs` | `Docs gate` | — | `ubuntu-24.04-arm` | `bash scripts/check-docs.sh` only |
 | `ui-registry` | `UI registry` | — | `ubuntu-24.04-arm` | `node scripts/gen-ui-registry.mjs --check` |
 | `gate` | `Gate success` | `lint, test, core-linux, swift, docs, ui-registry` | `ubuntu-24.04-arm` | the `if: always()` aggregator, verbatim from `CI-AND-RELEASE.md` §3.1 |
@@ -984,7 +984,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -1173,7 +1173,7 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
       exclusion is `src/main.rs`.
 - [x] No tool other than `list_apps` is registered; `hello.methods` advertises the frozen 21 names and
       the dispatcher refuses the other 20 with a typed error.
-- [x] The Swift shell builds, passes its smoke test, and stays inside the 3,000-line budget.
+- [x] The Swift shell builds, passes its smoke test, and stays within the ~3,000-line design goal (not a gate).
 - [x] The 13 rows in §3's trace table have their gate tests green; the eleven RE1-owned rows read
       `match`/`fixed`, `uds26`/`uds32` are gated here and flip in RE7, and `uds05`/`uds10` are `match`
       with their capture tests (U-01/U-03 retired). The six `RT16A` rows (`uds34`–`uds36`,
@@ -1215,9 +1215,8 @@ any changed contract in the same PR. An `OPEN` is never closed by silence.
    (nextest 0.9.152, llvm-cov 0.9.2, deny 0.22.0, machete 0.10.1, hack 0.6.46) or newer exact releases —
    evidence: docs/spikes/01-toolchain.md; CI-AND-RELEASE.md §2.2/O-2, O-3 (a floating install is not a
    pin).` Owner `tech-lead-core` (`RT10`); fallback: the observed versions, pinned exactly.
-3. `OPEN: O-10 — the exact Swift line budget — options: 3,000 lines (current gate step 9; RD-3 says
-   "about 3,000") or an owner-named alternative — evidence: CI-AND-RELEASE.md §2.2, O-10; gate step 9
-   already enforces 3000.` Owner `tech-lead-core` (`RT15`); fallback: 3,000 lines. `O-4`, `O-5`
+3. `OPEN: O-10 — the Swift line budget — resolved 2026-12-20: the ~3,000-line target (RD-3 says
+   "about 3,000") is a design goal tracked in review, not a gate (CI-AND-RELEASE.md §11, O-10).` Owner `tech-lead-core` (`RT15`); design goal: 3,000 lines. `O-4`, `O-5`
    (Swift/Node) and `O-7` are closed (`CI-AND-RELEASE.md` §2.2, §4.5, §11).
 4. `OPEN: O-6 — the MSRV — options: 1.85 (the edition-2024 floor) or a later stable the dependency set
    requires — evidence: CI-AND-RELEASE.md §2.2/O-6; local-development.md §1; `cargo hack check
@@ -1307,4 +1306,4 @@ any changed contract in the same PR. An `OPEN` is never closed by silence.
 | `PR-13` — the gate goes green with nothing run | `if: always()` aggregator that fails on `skipped`; nextest and coverage count asserts; no trigger `paths:`; no `continue-on-error`; the `ws01` test must appear in `cargo nextest list` | A heavy job is skipped but `Gate success` is green, or a zero-test run passes |
 | `PR-1` — a row stays `unverified` at the exit | The epic names its 13 gated rows, including `uds05`/`uds10` (`match` from their capture tests), in the PR body with their fixtures and gate tests | A row is `unverified` without a named fixture and gate test |
 | `PR-15` — sizing optimism | Every task is one writer, at most five acceptance criteria, one trace pointer; a discovered second boundary is a letter-suffixed task in the plan, not a widened bullet | A task lists more than one boundary or more than five criteria |
-| `PR-6` — the Swift shell grows into tool logic | `RD-3` review; the `NWListener`/`NWConnection` scan; the 3,000-line gate; the shell has no route stack and no `status.get` in RE1 | The line gate fails, or Swift parses a snapshot or decides a permission |
+| `PR-6` — the Swift shell grows into tool logic | `RD-3` review; the `NWListener`/`NWConnection` scan; the ~3,000-line design goal tracked in review (not a gate); the shell has no route stack and no `status.get` in RE1 | Review flags the shell over the design goal, or Swift parses a snapshot or decides a permission |

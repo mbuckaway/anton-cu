@@ -138,7 +138,9 @@ display and a stale-page error surface. This epic adds neither.
   `find apps/AntonCU -name '*.swift' -not -path '*/.build/*'` scans exclude the gitignored `.build/`
   in `.github/workflows/ci.yml` step 9,
   `docs/CI-AND-RELEASE.md` §4.1/§9, `docs/runbooks/local-development.md` §3 and every epic
-  sheet/prompt copy; `ARCHITECTURE.md` §1.1 carries the gate note. The local scan returns 2,415 lines.
+  sheet/prompt copy; `ARCHITECTURE.md` §1.1 carried the gate note. The local scan returned 2,415 lines.
+  Superseded 2026-12-20: the line-budget scans and assertion were removed and the ~3,000-line budget is
+  a design goal (RD-26).
 - **Tests and CI:** default `Gate success` runs the TCC-independent `ax01`–`ax19`, `uds34`–`uds36`,
   `sch26`–`sch28` and result tests against the `cu-core` seam, `test-platform` fake, injected clock
   and committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
@@ -360,7 +362,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh

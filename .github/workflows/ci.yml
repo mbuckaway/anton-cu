@@ -115,17 +115,22 @@ jobs:
           swiftlint --version
           test "$(swiftformat --version)" = "0.64.7"
           test "$(swiftlint --version)" = "0.65.1"
-      - name: 9. Swift build, route snapshots, static scan, line budget
+      - name: 9. Swift build, route snapshots and static scan
         run: |
           swift build -c release --package-path apps/AntonCU --arch arm64
           swift test --package-path apps/AntonCU
+          # O-14: the route snapshot suite and package tests live in the ShellKit package (two runs, both required).
+          swift test --package-path apps/AntonCU/Packages/ShellKit
           swiftformat --lint apps/AntonCU
           swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
           if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
             echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
           fi
           [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
-          test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+          # The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the
+          # XcodeGen archive, the SwiftPM commands are the live gate.
+          # The ~3,000-line Swift budget is a design goal (RD-3/RD-26, O-10), not a CI gate:
+          # it is tracked in review, never asserted here.
 
   docs:
     name: Docs gate

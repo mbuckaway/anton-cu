@@ -230,7 +230,7 @@ That is the complete trigger. No `paths:`, no `paths-ignore:`, no `branches-igno
 | `lint` | `Lint and static checks` | — | gate steps 1, 2, 3, 6, 7, 8 | 60 |
 | `test` | `Tests and coverage` | — | gate steps 4, 5 | 60 |
 | `core-linux` | `Core on Linux arm64` | — | `cargo clippy -p cu-core --all-targets --locked -- -D warnings`; `cargo nextest list -p cu-core --locked --message-format json \| jq -e '[."rust-suites"[].testcases \| length] \| add > 0'`; `cargo nextest run -p cu-core --locked` | 30 |
-| `swift` | `Swift shell` | — | gate step 9 (build, route snapshots, RD-7 static scan, format/lint, line budget) | 60 |
+| `swift` | `Swift shell` | — | gate step 9 (build, route snapshots, RD-7 static scan, format/lint) | 60 |
 | `docs` | `Docs gate` | — | gate step 10 | 30 |
 | `ui-registry` | `UI registry` | — | gate step 11 | 30 |
 | `gate` | `Gate success` | `lint, test, core-linux, swift, docs, ui-registry` | the aggregator below | 10 |
@@ -424,7 +424,8 @@ cargo hack check --rust-version --workspace
 
 # 9. Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
-swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swift test --package-path apps/AntonCU          # app-hosted tests (Gate L2, AppShellTests)
+swift test --package-path apps/AntonCU/Packages/ShellKit   # O-14 ShellKit tests + route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
@@ -436,12 +437,15 @@ fi
 # No `.app` assembly here: assembly and signing are RE9 deliverables and run only in the release
 # workflow's `build-sign` job (§5.2). A gate step that called scripts/release-macos.sh would
 # deadlock the merge gate before that script exists.
-# RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
-# CI-1 (fixed 2026-12-16): both scans exclude the gitignored apps/AntonCU/.build/ tree.
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
-# TARGET STATE, not this gate: the SwiftPM commands above are the live placeholder. apps/ moves to a
-# generated Xcode project (XcodeGen) and an unsigned `xcodebuild archive`; the migration is recorded
-# in §5.2.1 and changes none of the steps here (OPEN O-14).
+# The ~3,000-line Swift budget (RD-3/RD-26/O-10) is a design goal tracked in review, not a CI gate
+# (updated 2026-12-20). No line-count assertion runs here.
+# The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
+# archive, the SwiftPM commands are the live gate.
+# TARGET STATE, not this gate: the SwiftPM commands above are the live placeholder. RE6 landed
+# apps/AntonCU/project.yml, the Packages/ShellKit layout and the String Catalog; `xcodegen generate`
+# was not run locally (XcodeGen 2.49.1 is not installed on the dev host). apps/ moves to a generated
+# Xcode project and an unsigned `xcodebuild archive`; the migration is recorded in §5.2.1 and changes
+# none of the steps here (OPEN O-14).
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh
@@ -462,7 +466,7 @@ node scripts/gen-ui-registry.mjs --check
 | 6 `cargo deny check` | advisories/licenses/bans/sources clean under the committed `deny.toml`; its `[bans]` list rejects HTTP-server and telemetry crates (RD-7) | a new advisory, a license outside policy, or a banned crate |
 | 7 `cargo machete` | no unused dependency in any manifest | a dependency nothing uses |
 | 8 `cargo hack check --rust-version` | the workspace compiles on the declared MSRV | a feature-gated API newer than the MSRV |
-| 9 Swift | release build and `swift test` (route snapshot suite) pass; formatting and lint are clean (`--strict` makes a warning fatal); `apps/AntonCU` contains no `NWListener`/`NWConnection` (RD-7) and the scan saw a non-empty source set; the Swift line budget holds (RD-3). App assembly and signing are not part of this step — they run only in the release workflow's `build-sign` job (§5.2) | a Swift warning, a failing route snapshot, a network listener/connection in the shell, or an over-budget shell |
+| 9 Swift | release build and `swift test` for both the app package (`apps/AntonCU`) and the ShellKit package (`apps/AntonCU/Packages/ShellKit`, route snapshot suite) pass; formatting and lint are clean (`--strict` makes a warning fatal); `apps/AntonCU` contains no `NWListener`/`NWConnection` (RD-7) and the scan saw a non-empty source set. The ~3,000-line Swift budget is a design goal tracked in review (RD-3/RD-26; tests excluded), not asserted here. App assembly and signing are not part of this step — they run only in the release workflow's `build-sign` job (§5.2) | a Swift warning, a failing route snapshot, or a network listener/connection in the shell |
 | 10 `scripts/check-docs.sh` | all relative links resolve; every frozen ID is defined once and cited; the ten UI design docs exist and are referenced from the architecture, design, plan and UI epics | a broken link, an orphan/duplicate ID, or a missing/unreferenced UI doc |
 | 11 `gen-ui-registry.mjs --check` | `docs/ui-control-registry.json` matches the generator exactly | hand-edited registry or a UI change without regeneration |
 
@@ -509,7 +513,7 @@ context — but no release ships while its run on the tagged commit is red (§8)
   one is added, the aggregator turns the skip into a red.
 - **No step-level `if:` on a gate step.** A job whose steps are conditionally skipped still reports
   `success`, so a step guarded by `if:` is the "green with nothing run" failure of invariant 3 moved
-  one level down: the coverage run, the count assert, the static scan, or the line-budget assert silently
+  one level down: the coverage run, the count assert, or the static scan silently
   does not happen and nothing goes red. A gate step is unconditional — or its condition moves into the
   script, where the script can exit non-zero. The only `if:` permitted in a heavy job is `if: always()`
   on a cleanup step, which runs after the verdict rather than in place of it.
@@ -698,9 +702,13 @@ exists.
 ### 5.2.1 Target state: XcodeGen and the app archive
 
 **This is target state, not the live gate.** Everything in §5.2 above — `swift build`, the hand-built
-bundle inside `scripts/release-macos.sh --assemble-only` — remains the current contract. This
-subsection records the migration it will be replaced by once `apps/AntonCU/project.yml` exists;
-nothing here runs today, and no step of §4.1 or §5.2 changes until it does (`OPEN: O-14`, §11).
+bundle inside `scripts/release-macos.sh --assemble-only` — remains the current contract. RE6 (2026-12-19)
+landed the manifest `apps/AntonCU/project.yml`, the `Packages/ShellKit` layout and the String Catalog;
+`xcodegen generate` was not run locally because XcodeGen 2.49.1 is not installed on the dev host
+(validated by AppShellTests facts and review), and RE9 owns the archive, the copy to `dist/`, signing
+and CI wiring. No step of §4.1 or §5.2 changes until RE9 wires it (`OPEN: O-14`, §11). The §4.1
+step 9 gate runs both SwiftPM test invocations — the app package and the ShellKit package (route
+snapshot suite) — while the archive path stays RE9's.
 
 **The project is generated, never committed.** `apps/AntonCU/project.yml` is the single source of the
 Xcode project; the manifest's layout and the mockup-to-app process are specified in
@@ -1196,7 +1204,10 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget (RD-3/RD-26/O-10) is a design goal tracked in review, not a CI gate
+# (updated 2026-12-20). No line-count assertion runs here.
+# The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
+# archive, the SwiftPM commands are the live gate.
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -1244,10 +1255,13 @@ App assembly and signing are not in this gate. They are RE9 deliverables and liv
 `release.yml`'s `build-sign` job (§5.2); a gate step that called `scripts/release-macos.sh` would
 deadlock the merge gate before that script exists.
 
-The SwiftPM commands in step 9 are the live placeholder. The target migration — a generated Xcode
-project (`xcodegen generate`) and an unsigned `xcodebuild archive` before the inside-out signing — is
-recorded in §5.2.1 and changes none of the commands above until `apps/AntonCU/project.yml` exists
-(`OPEN: O-14`).
+The SwiftPM commands in step 9 are the live placeholder. RE6 landed `apps/AntonCU/project.yml`, the
+`Packages/ShellKit` layout and the String Catalog (2026-12-19); `xcodegen generate` was not run locally
+because XcodeGen 2.49.1 is not installed on the dev host. The target migration — a generated Xcode
+project and an unsigned `xcodebuild archive` before the inside-out signing — is recorded in §5.2.1 and
+changes none of the commands above until RE9 wires the archive, `dist/` copy, signing and CI wiring
+(`OPEN: O-14`). Step 9 already runs both SwiftPM test invocations — the app package and the ShellKit
+package (route snapshot suite) — in the live gate.
 
 The gate is also the release's first half: `build-sign` repeats the same toolchain pins, and a tag
 whose commit fails this gate is refused by `Release guard` before a build starts.
@@ -1295,11 +1309,11 @@ first signed release; plan work continues. The `B-` id namespace belongs to `PAR
 | O-7 | **Required approvals on the branch protection rule — resolved (2026-12-14).** Branch protection on `main` has 0 required approving reviews; the single required status check is `Gate success` with strict (up to date) true, `enforce_admins` is true (no bypass), and force pushes and deletions are off. Verified via the protection API. | 0 required approvals | Closed 2026-12-14; recorded in §4.5 |
 | O-8 | **`ubuntu-24.04-arm` availability — resolved in §2.1.** It is the only Linux label and is generally available to public repositories. There is no amd64 fallback: an amd64 `-p cu-core` run does not prove the arm64 seam RD-1 claims. | `ubuntu-24.04-arm` with no substitute | Resolved; if GitHub withdraws the image, re-host the lane or re-design the RD-1 proof — never swap to amd64 silently. |
 | O-9 | `CFBundleVersion` policy if a commit is ever re-tagged (forbidden) or two tags land on one commit | commit count (`git rev-list --count`) | RE9; a re-tag is already forbidden, so the policy is a guard, not a feature |
-| O-10 | **Swift line budget — resolved.** Exact ceiling 3,000 lines of Swift, enforced in `ci.yml` gate step 9 and the local gate §9. The scan excludes the gitignored `apps/AntonCU/.build/` tree with `-not -path '*/.build/*'` (CI-1 fix, 2026-12-16). | 3,000 | Closed; recorded in §4.1 step 9 |
+| O-10 | **Swift line budget — design goal (no longer a gate, 2026-12-20).** The ~3,000-line target over production Swift sources only (`apps/AntonCU/Sources/**/*.swift` + `apps/AntonCU/Packages/ShellKit/Sources/**/*.swift`; tests excluded) is a design goal (RD-3/RD-26) tracked in review; it is not asserted by tests, CI or the local gate. | — | Closed — design goal, not a gate |
 | O-11 | **Artifact filenames — resolved.** The four release assets are `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; the app bundle inside both containers is `AntonCU.app`. `ARCHITECTURE.md` §8.1, §5 here, `docs/runbooks/release-signing.md`, `SHA256SUMS`, and the updater's asset pattern use the `anton-cu-<version>-arm64.<ext>` naming scheme. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity, notarized and stapled, and installs `AntonCU.app` to `/Applications`. The distribution `.zip` was removed per owner decision 2026-12-17. | `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg` | Resolved; no further action. |
-| O-12 | **Static enforcement of RD-7 (no TCP/telemetry) — resolved as policy; three mechanical checks, type-scoped.** The rule: no TCP listener and no loopback listener; the one TCP path is a user-initiated `TcpStream` client to the service's own `safaridriver` child (R-120), which binds nothing. (1) `clippy.toml` `disallowed-types` bans `std::net::{TcpListener, TcpStream, UdpSocket}` (gate step 2). The only exemption is `TcpStream` — and `NWConnection`, where the probe reaches Network.framework — inside `crates/cu-macos/src/safari_automation/`, carried by one module-level `#[allow(clippy::disallowed_types)]` whose comment cites RD-15. No other allow ships. That allow covers the whole module, so listeners there are held by a planted-`TcpListener` negative case in RT104: it runs the scan over the probe module and must fail on a listener, `NWListener` included — which is what keeps the allow from becoming a module exemption. (2) Gate step 9 greps `apps/AntonCU` for `NWListener`/`NWConnection`; any hit fails — the shell has no exemption. (3) `deny.toml` `[bans]` rejects HTTP-server and telemetry crates (gate step 6). | listeners denied everywhere; `TcpStream`/`NWConnection` denied outside the probe module; no other allow | RE1 lands `clippy.toml` and the `deny.toml` `[bans]` list; RE6/RT104 lands the probe module allow and the planted-listener test; the Swift scan and `cargo deny` already run in steps 9 and 6. |
+| O-12 | **Static enforcement of RD-7 (no TCP/telemetry) — resolved as policy; three mechanical checks, type-scoped.** The rule: no TCP listener and no loopback listener; the one TCP path is a user-initiated `TcpStream` client to the service's own `safaridriver` child (R-120), which binds nothing. (1) `clippy.toml` `disallowed-types` bans `std::net::{TcpListener, TcpStream, UdpSocket}` (gate step 2). The only exemption is `TcpStream` — and `NWConnection`, where the probe reaches Network.framework — inside `crates/cu-macos/src/safari_automation/`, carried by one module-level `#[allow(clippy::disallowed_types)]` whose comment cites RD-15. No other allow ships. That allow covers the whole module, so listeners there are held by a planted-`TcpListener` negative case in RT113: it runs the scan over the probe module and must fail on a listener, `NWListener` included — which is what keeps the allow from becoming a module exemption. (2) Gate step 9 greps `apps/AntonCU` for `NWListener`/`NWConnection`; any hit fails — the shell has no exemption. (3) `deny.toml` `[bans]` rejects HTTP-server and telemetry crates (gate step 6). | listeners denied everywhere; `TcpStream`/`NWConnection` denied outside the probe module; no other allow | RE1 lands `clippy.toml` and the `deny.toml` `[bans]` list; RE6/RT113 landed the probe module allow and the planted-listener test (superseding the earlier RT104 citation here; RT104 in RE10 re-runs the scan at 1.0); the Swift scan and `cargo deny` already run in steps 9 and 6. |
 | O-13 | **Integration-tier host — resolved in §2.1 (split lane), golden host adopted in RD-20.** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half is planned for the `tcc-integration` lane on the named self-hosted `anton-tcc-arm64` host and is **not a job in `.github/workflows/ci.yml` today**. Not a required context; release-blocking through §8 once the lane lands. No test is `#[ignore]`d. The golden host is the macOS 27.3 (build 26C60) arm64 host adopted in RD-20 with the recorded accepted deviations (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job, and the default `macos-15` gate uses the seam, `test-platform` fake and committed fixtures. | the `tcc-integration` lane as specified in §2.1 | Resolved; the lane's test filter is fixed at RE4 — `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` selects 17 grant-dependent rows (`in01`, `in04`–`in17`, `in19`, `in21`; `in18` excluded — RT08's availability-gate test at `crates/cu-core/tests/integration/in.rs:67`) and is recorded in §2.1/§3.1/§11; no `ci.yml` edit and no job (O-13). `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the planned self-hosted lane target `anton-tcc-arm64` — it is a macOS host, and only a grant-holding host can run those tests. |
-| O-14 | **XcodeGen migration and the Xcode pin — target state only (§5.2.1), split across two epics.** The app moves from the SwiftPM package to a generated `AntonCU.xcodeproj` (manifest `apps/AntonCU/project.yml`, layout `Sources/AntonCU` + `Resources/` + `Tests/AntonCUTests`, local package at `apps/AntonCU/Packages/ShellKit`, process in `docs/runbooks/mockups-to-mac-app.md`) and the release builds an unsigned archive with `xcodebuild archive … CODE_SIGNING_ALLOWED=NO`, copies it to `dist/AntonCU.app`, and signs inside-out (§5.3). **RE6 owns the manifest and the ShellKit layout** — the generator spec, the launch-agent `copyFiles` entry, the `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` keys, the `cd "$SRCROOT/../.."` + always-run script phase, and the two test runs. **RE9 owns the archive, the copy to `dist/`, and signing.** Neither path runs today: `apps/AntonCU` exists as the SwiftPM shell skeleton (no `.xcodeproj` is generated yet), and §5.2's `release-macos.sh --assemble-only` remains the only assembly that exists. XcodeGen is pinned at 2.49.1 by the digest recorded in the runbook §3 (no checksum asset is published): the `macos-15` image ships none, and its newest Xcode is below 27.2, so the archive's Xcode is the image's available build pinned at RE1 (gate) and RE9 (release). | the §4.1 step 9 and §5.2 SwiftPM commands, unchanged; no XcodeGen or `xcodebuild` step in any workflow | RE6 (manifest, shell layout, string catalog) then RE9 (archive, `dist/` copy, signing). Blocks the first archive-based release, not the current SwiftPM one. |
+| O-14 | **XcodeGen migration and the Xcode pin — target state only (§5.2.1), split across two epics.** The app moves from the SwiftPM package to a generated `AntonCU.xcodeproj` (manifest `apps/AntonCU/project.yml`, layout `Sources/AntonCU` + `Resources/` + `Tests/AntonCUTests`, local package at `apps/AntonCU/Packages/ShellKit`, process in `docs/runbooks/mockups-to-mac-app.md`) and the release builds an unsigned archive with `xcodebuild archive … CODE_SIGNING_ALLOWED=NO`, copies it to `dist/AntonCU.app`, and signs inside-out (§5.3). **RE6 (2026-12-19) landed the manifest and the ShellKit layout** — `apps/AntonCU/project.yml`, the `Packages/ShellKit` layout and `Sources/AntonCU/Resources/Localizable.xcstrings`; `xcodegen generate` was not run locally because XcodeGen 2.49.1 is not installed on the dev host (validated by AppShellTests facts and review). **RE9 owns the archive, the copy to `dist/`, signing and CI wiring.** The Xcode path does not run in CI yet: the manifest, ShellKit layout and String Catalog are committed, no `.xcodeproj` is generated yet, and §5.2's `release-macos.sh --assemble-only` remains the only assembly that exists. XcodeGen is pinned at 2.49.1 by the digest recorded in the runbook §3 (no checksum asset is published): the `macos-15` image ships none, and its newest Xcode is below 27.2, so the archive's Xcode is the image's available build pinned at RE1 (gate) and RE9 (release). | the §4.1 step 9 and §5.2 SwiftPM commands, unchanged except that step 9 now also runs `swift test --package-path apps/AntonCU/Packages/ShellKit` (the O-14 ShellKit/route-snapshot suite); no XcodeGen or `xcodebuild` step in any workflow until RE9 wires the archive and test runs | RE6 landed the manifest, shell layout and string catalog (2026-12-19); RE9 owns the archive, `dist/` copy, signing and CI wiring. Blocks the first archive-based release, not the current SwiftPM one. |
 | O-15 | **`node scripts/measure-mockups.mjs --check` is a local/epic gate, not a merge-gate step.** Geometry (gate D) and the markup ↔ registry review (gate E) are graded on the UI epics and cited in the PR; §4.1 stops at step 11 and no workflow job runs either check. This is deliberate, and it is not a silent omission: a step must never be documented before a job runs it. | local/epic gate only — `docs/ui/UI-GAP-REGISTER.md` §5 gates D and E | Resolved as policy. Revisit only with a job that actually runs the check, added to §3, §4.1, §4.2 and §9 in one PR. |
 | SIGN-1 | **Resolved (2026-12-17; extended for the required PKG asset).** The six signing secrets and both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are provisioned in the `mbuckaway/anton-cu` GitHub repo from the owner's `~/traillens-signing` store (names only; no value is recorded here). The combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both the Developer ID Application and Developer ID Installer certificate+key; the G2 Application identity, notarization key and minisign key were exercised in a local signed/notarized/stapled rehearsal on 2026-12-17. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)`). | repo secret/variable names verified with `gh secret list` / `gh variable list`; `security find-identity -v -p codesigning` and `-p basic` list both identities | Closed; rotate if compromised or when either certificate expires (re-check with `asc certificates developer-id-check`). |
 

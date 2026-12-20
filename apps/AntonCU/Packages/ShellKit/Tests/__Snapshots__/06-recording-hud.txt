@@ -1,0 +1,5 @@
+anton-cu.recording-hud.recording-hud|group
+anton-cu.recording-hud.hud-grip|button
+anton-cu.recording-hud.recording-timer|status
+anton-cu.recording-hud.stop-recording|button
+anton-cu.recording-hud.discard-recording|button

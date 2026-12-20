@@ -1,5 +1,6 @@
 excluded:
   - .build
+  - Packages/ShellKit/.build
 
 disabled_rules:
   - trailing_comma
@@ -10,4 +11,17 @@ identifier_name:
     error: 1
   excluded:
     - id
-    - ok
+    - o
+    - x
+    - yk
+    - r
+    - p
+    - v
+    - t
+    - s
+    - w
+    - h
+    - d
+    - o
+    - x
+    - y

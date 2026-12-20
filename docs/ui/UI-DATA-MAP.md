@@ -56,14 +56,14 @@ this document's contribution: where the shell calls it, and from which control.
 
 | Op | Args | Result | Screen(s) | Controls |
 |---|---|---|---|---|
-| `status.get` | — | Runtime version, status, permissions, desktop access, detected agents, recording state, update state | 01, 02, 05, 08, 09 | `panel-dashboard.toggle-computer-apps`, `panel-dashboard.agent-claude`, `panel-dashboard.agent-codex`, `panel-dashboard.agent-gemini`, `panel-dashboard.agent-kimi`, `panel-dashboard.grant-permissions`, `computer-apps.permission-*`, `agent-connections.agents-detected`, `agent-connections.agents-none`, `agent-connections.agent-*`, `settings-updates.provenance-row`, `security-local-only.permission-*` |
+| `status.get` | `refresh_agents?`: bool (true forces fresh agent detection; otherwise the cached per-host report is used) | Runtime version, status, permissions, desktop access, detected agents, recording state, update state | 01, 02, 05, 08, 09 | `panel-dashboard.toggle-computer-apps`, `panel-dashboard.agent-claude`, `panel-dashboard.agent-codex`, `panel-dashboard.agent-gemini`, `panel-dashboard.agent-kimi`, `panel-dashboard.grant-permissions`, `computer-apps.permission-*`, `agent-connections.agents-detected`, `agent-connections.agents-none`, `agent-connections.agent-*`, `settings-updates.provenance-row`, `security-local-only.permission-*` |
 | `settings.get` | — | Launch-at-login, menu-bar icon, UI preferences, recording limit | 08 | `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon` |
 | `settings.set` | Partial object (`launch_at_login?`, `menu_bar_icon?`) | Persisted value, or a typed write error | 08 | `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon` |
 | `permissions.ensure` | `needs_ax`, `needs_screen`, `needs_fda?`, `timeout_ms?` | Current permission values; the service runs the 0.5 s / 240 s waiter and returns on timeout rather than erroring | 02, 03 | `permissions-onboarding.permissions-turned-on`, `permissions-onboarding.permissions-finish`, `computer-apps.open-accessibility-settings` (re-probe on return) |
 | `permissions.guide` | `kind` | Guide shown with the additive result fields `variant` (`legacy_accessibility` or `system_app_protection_override`) and `pane` (a pane token: `accessibility`, `system_app_protection_override`, or `privacy_and_security_root`; never a raw URL) selected by the service from the OS, plus current values; below macOS 27.3 `variant` `legacy_accessibility` and `pane` `accessibility`; on macOS 27.3 and later `variant` `system_app_protection_override` with `pane` `system_app_protection_override`, or `privacy_and_security_root` as the fallback while the override deep link is unverified (`Q15`, RE7 `RT71`). No new admin op and `admin_version` stays 1 | 03, 02 | `permissions-onboarding.onboarding-guide`, `permissions-onboarding.settings-accessibility-toggle`, `computer-apps.open-accessibility-settings` (macOS 27.3 and later pane resolution) |
 | `desktop_access.set` | `enabled` | Persisted value, or a typed write error | 01, 02 | `panel-dashboard.toggle-computer-apps`, `computer-apps.toggle-desktop-access` |
 | `preview.get` | `session_id?` | Latest bounded preview frame for the live session, or unavailable; memory only | 07 | `operation-preview.preview-state-live`, `operation-preview.preview-state-waiting`, `operation-preview.preview-state-unavailable`, `operation-preview.preview-retry`, `operation-preview.preview-retry-paused` |
-| `mcp.safari.get` | — | Detected agents and, per agent, `safari-mcp` ownership (`absent` / `equivalent` / `conflict`) and whether the entry is Anton-CU's | 01 | `panel-dashboard.toggle-safari-mcp`, `panel-dashboard.safari-mcp-status` |
+| `mcp.safari.get` | `refresh?`: bool (true forces fresh agent detection; otherwise the cached per-host report is used) | Detected agents and, per agent, `safari-mcp` ownership (`absent` / `equivalent` / `conflict`) and whether the entry is Anton-CU's | 01 | `panel-dashboard.toggle-safari-mcp`, `panel-dashboard.safari-mcp-status` |
 | `mcp.safari.set` | `enabled`, `agents?` | Journal id plus per-agent `written` / `already_equivalent` / `removed` / `skipped_absent`, or a typed conflict with a diff and a refusal | 01 | `panel-dashboard.toggle-safari-mcp`, `panel-dashboard.safari-mcp-status` |
 | `mcp.safari.check` | — | `disabled` / `enabled` / `unknown` from a user-initiated `POST /session` probe; never `--enable`, never a private API | 01 | `panel-dashboard.safari-automation-status`, `panel-dashboard.check-safari-automation` |
 | `mcp.safari.enable` | `enabled` | Journal id plus `written` / `already_equivalent` / `denied` / `absent` / `removed`; a successful write while Safari runs is followed by `safari_restart_required` | 01 | `panel-dashboard.toggle-safari-mcp`, `panel-dashboard.restart-safari-dialog`, `panel-dashboard.dismiss-restart-safari`, `panel-dashboard.check-safari-restart`, `panel-dashboard.open-safari` |
@@ -73,6 +73,12 @@ this document's contribution: where the shell calls it, and from which control.
 | `recording.status` | — | Live session or idle; the session start time is what the HUD timer counts from | 06 | `recording-hud.recording-hud`, `recording-hud.recording-timer` |
 | `update.check` | — | Checking result; no data sent | 01, 02, 04, 05, 08 | `panel-dashboard.check-updates`, `computer-apps.check-updates`, `browser-bridge.check-updates`, `agent-connections.check-updates`, `settings-updates.settings-check-updates`, `settings-updates.update-state` |
 | `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written | 08 | `settings-updates.settings-check-updates` in its Download update state — the same control, not a second one (see §2.1) |
+
+Agent detection is cached per host home: repeated `status.get` and `mcp.safari.get` calls reuse the
+cached detection report and do not respawn host CLIs (`claude mcp get`, `kimi --version`).
+`mcp.safari.set` refreshes detection and invalidates the cache after applying; `mcp.safari.enable` and
+`mcp.safari.check` do not touch agent detection. `refresh_agents` / `refresh` are additive optional
+booleans (`admin_version` stays 1); a non-boolean value is `invalid_request`.
 
 ### 2.1 The shell's action vocabulary is not the op set
 
@@ -113,9 +119,10 @@ first press; the second is the same id in its `available` state, so no `apply-up
 `download-update` id exists or may be invented. A condition that blocks apply (a live recording, an
 in-progress operation) is refused with copy, never by disabling a phantom control.
 
-`rescan-agents` has no dedicated op. It re-issues `status.get` and re-renders the detected list. If
-the service ever caches detection across calls, a rescan op is needed; until then the shell adds no
-wire vocabulary (see §6.2).
+`rescan-agents` has no dedicated op. It re-issues `status.get` with `{"refresh_agents": true}` to force
+fresh agent detection and re-renders the detected list. Ordinary `status.get` reads (on panel open and
+after an action) omit the argument and use the service's cached per-host report, so they never poll
+or respawn host CLIs; the shell adds no wire vocabulary (see §6.2).
 
 ## 3. Per-screen data
 
@@ -166,7 +173,7 @@ no probe in Swift (`../epic-task-sheets/RE6-menu-bar-app.md` RT63).
 | Item | Binding |
 |---|---|
 | Reads | `status.get.agents` → `agent-connections.agents-detected` / `agent-connections.agents-none`, the rows `agent-connections.agent-claude`, `agent-connections.agent-codex`, `agent-connections.agent-gemini`, `agent-connections.agent-kimi`, `agent-connections.agent-other`, and each row's enabled/installed flags. |
-| Writes | `agent-connections.rescan-agents` → re-issue `status.get` (no dedicated op, §2.1). The four copy buttons `toggle-agent-*` → `copy:*` only: clipboard and reveal. `agent-connections.copy-mcp-command` and `agent-connections.copy-mcp-json` → clipboard. `agent-connections.check-updates` → `update.check`. |
+| Writes | `agent-connections.rescan-agents` → re-issue `status.get` with `{"refresh_agents": true}` to force fresh detection (no dedicated op, §2.1). The four copy buttons `toggle-agent-*` → `copy:*` only: clipboard and reveal. `agent-connections.copy-mcp-command` and `agent-connections.copy-mcp-json` → clipboard. `agent-connections.check-updates` → `update.check`. |
 | Shell state | Which agent's setup block is revealed; per-button copy state (`idle` / `copied` / `error`). |
 | Persistence | None. This route never writes a third-party config; the only writer is `panel-dashboard.toggle-safari-mcp` through `mcp.safari.set` (RD-15, Q12). |
 
@@ -316,10 +323,11 @@ to the deck and do not change `docs/ui-control-registry.json`.
    inside `panel-dashboard.safari-mcp-status`, the row that already carries each agent's
    `absent` / `equivalent` / `conflict` state (§6, above). No diff pane, sheet or button id is added;
    that row is the user's next view.
-3. **`rescan-agents` has no dedicated op.** It re-issues `status.get` and re-renders the detected
-   list; if the service ever caches detection across calls, an op is needed. Recorded as open, not
-   worked around in Swift. (`update.prepare` was the other half of this item; it is resolved by the
-   multi-state `settings-updates.settings-check-updates` control in §2.1.)
+3. **`rescan-agents` has no dedicated op.** It re-issues `status.get` with `{"refresh_agents": true}`
+   to force fresh detection and re-renders the detected list; ordinary `status.get` reads use the
+   service's cached per-host report and never poll. Recorded as open, not worked around in Swift.
+   (`update.prepare` was the other half of this item; it is resolved by the multi-state
+   `settings-updates.settings-check-updates` control in §2.1.)
 4. **`recording.start` has no control and must not get one.** It is listed here because it is the one
    op whose UI absence is deliberate: the HUD appears as a consequence of a consented start, so an
    implementer looking for the "start button" has to find this note before inventing one.
@@ -339,9 +347,9 @@ Items 1–3 are `tech-lead-ui` decisions, alongside `RE6-O4` and `RE6-O6` in
 | No unsafe idioms | No force unwrap (`!`), `try!`, `as!`, `fatalError`, or `preconditionFailure` on a user-reachable path. Errors are typed values. |
 | No platform capability in the shell | No `AXUIElement`, `AXIsProcessTrusted`, `CGEventPost`, `CGDirectDisplay`, `SCStream`, `NSXPCConnection`, `URLSession`, `NWListener`, `NWConnection`. `RT68` and gate step 9 grep for these; a hit fails CI. |
 | No third-party dependency | No Swift package is added for networking, snapshots or a webview. |
-| 3,000-line budget | `find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + \| wc -l` ≤ 3000 (RD-3, O-10), asserted by `RT68`. A feature that would blow the budget is a service capability, not a shell shortcut. |
+| 3,000-line budget (design goal) | Production Swift sources (`apps/AntonCU/Sources` + `Packages/ShellKit/Sources`; tests excluded) target about 3,000 lines — a design goal recorded in RD-3/RD-26/O-10, tracked in review, not asserted by tests or CI. A feature that would blow the budget is a service capability, not a shell shortcut. |
 | One identifier helper | `anton-cu.<screen>.<testid>` is spelled in exactly one place (`Route.swift`), so a control id can never drift from `docs/ui-control-registry.json`. |
-| Snapshot, not pixel | Route snapshots compare `identifier\|role\|frame` lines at the fixture size; no pixel goldens, no snapshot library (`../DESIGN.md` §8.3). |
+| Snapshot, not pixel | Route snapshots pin the rendered `identifier\|role` structure at the fixture size (roles from the independent registry) and assert the measured layout bounds/ordering at run time; frame points are host-specific and never byte-pinned across OS/Xcode versions. No pixel goldens, no snapshot library (`../DESIGN.md` §8.3). |
 
 Every value on every screen comes from an admin op or from the table in §4. If a designer asks for a
 value that is neither, the answer is a service op, not a Swift computation.

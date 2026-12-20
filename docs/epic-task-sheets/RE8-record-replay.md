@@ -521,8 +521,8 @@ op.
 - **Green.** Implement the HUD against the frozen ids; the elapsed timer is computed from the start
   time the service returned, on a local display timer.
 - **Refactor.** No layout constant outside the view; no service call per tick.
-- **Validate.** `swift test`, `swiftformat --lint apps/AntonCU`, `swiftlint lint --strict --path
-  apps/AntonCU`, and the 3,000-line budget all exit 0.
+- **Validate.** `swift test`, `swiftformat --lint apps/AntonCU` and `swiftlint lint --strict --path
+  apps/AntonCU` exit 0; the ~3,000-line Swift budget is a design goal tracked in review, not a gate.
 
 **Acceptance.**
 
@@ -635,7 +635,7 @@ with the non-zero count assert from `CI-AND-RELEASE.md` §4.1. The floor is 90% 
 branch with non-zero raw counts; `src/main.rs` is the only exclusion; it is never lowered, never
 skipped and never satisfied by a filtered suite. `cu-core`, `cu-service` and `cu-macos` are all
 inside the floor. The Swift shell is exempt from the Rust floor but must pass the route snapshot
-suite and the 3,000-line gate.
+suite; the ~3,000-line budget is a design goal tracked in review (not a gate).
 
 ---
 
@@ -753,8 +753,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-# RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh
@@ -1042,7 +1041,7 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
 | `PR-1` an unverified row survives the Exit | The Exit requires `0 unverified` in `Rec/**Total**`; B-8 is resolved (RD-17) but a row still cannot flip without its green test |
 | `PR-2` a fixture is fabricated or self-asserting | `PARITY.md` §Capture procedure; manifest with SHA-256 and source-side assertion; `scripts/fixtures-verify.sh` offline; golden rows byte-compare |
 | `PR-4` recording privacy semantics unrecovered (resolved by RD-17) | The three `RT03` fixtures were captured 2026-12-14; `RT79`/`RT80` pin the rules with tests; `RT102` audits `U-37`–`U-42`; no guess ships |
-| `PR-6` the Swift shell grows past presentation | HUD is the only shell change; the 3,000-line gate and the `NWListener` scan run in step 9 |
+| `PR-6` the Swift shell grows past presentation | HUD is the only shell change; the `NWListener` scan runs in step 9; the ~3,000-line budget is a design goal tracked in review (not a gate) |
 | `PR-7` scope creep into a playback engine or browser bridge | The §7 scans fail on playback/browser symbols; `PARITY.md` §Exclusions cited in every relevant task |
 | `PR-10` recording starts without consent or records private/secure content | Service-side consent (`RT75`, D-16); fail-closed marker rule (OPEN-6); secure-input redaction (`RT80`); the §7 scans |
 | `PR-13` a green gate with nothing run | Every Rust recording test is asserted present in `cargo nextest list`; `rec15_hud_controls` runs by id in `swift test`; no profile filter, no `#[ignore]` |

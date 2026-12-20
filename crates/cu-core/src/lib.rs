@@ -13,6 +13,7 @@
 #![deny(clippy::disallowed_types)]
 
 pub mod admission;
+pub mod agentconfig;
 pub mod attachment;
 pub mod clock;
 pub mod config;

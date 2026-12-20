@@ -29,8 +29,8 @@ the per-task detail. If you change one side, change both in the same PR.
   Do not hand-write a language outside its writer.
 - **Coverage.** 90% line **and** 90% branch for Rust (branch on the pinned dated nightly), with
   non-zero raw counts; never excluded beyond `src/main.rs`, never lowered, never averaged, never
-  satisfied by a filtered or empty suite. Swift has no Rust floor but must pass `swift test` and the
-  3,000-line gate.
+  satisfied by a filtered or empty suite. Swift has no Rust floor but must pass `swift test`; the
+  ~3,000-line budget is a design goal tracked in review, not a gate.
 - **Oracle.** Port behaviour, not vibes. The oracle is the pinned binary
   `/Applications/KimiCU.app/Contents/MacOS/kimi-cu` (KimiCU 0.7.10, Mach-O arm64, sha256
   `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`), re-pinned 2026-12-13 by
@@ -301,9 +301,9 @@ builds.
     `status.get`, no tool logic, no snapshot parsing, no persistence beyond view state.
     *Acceptance:* the `swift test` smoke test drives a test-owned AF_UNIX listener; the shell performs
     no tool logic and no persistence; an unreachable service renders a typed error, never an endless
-    spinner; the line budget holds.
-    *Writer:* `tdd-swift-writer`. `OPEN: O-10`: the exact budget is 3,000 lines (RD-3 "about 3,000");
-    keep total `.swift` lines ≤ 3000.
+    spinner; the ~3,000-line design goal is tracked in review (not a gate).
+    *Writer:* `tdd-swift-writer`. `O-10` is closed (2026-12-20): the ~3,000-line budget is a design
+    goal tracked in review, not a gate; it covers production Swift sources only (RD-3/RD-26).
     *UI contract:* control ids, roles and states → `docs/ui/UI-INVENTORY.md`; panel and status-card
     geometry → `docs/ui/UI-GEOMETRY.md`; presentation-only posture → `docs/ui/README.md`.
 15. **`RT10` — merge gate** (`RFR-1`; `R-91`, `R-115`). `.github/workflows/ci.yml` with `lint`, `test`,
@@ -323,7 +323,7 @@ builds.
     value, changed together in `ci.yml`, §2.2/`O-1`, the runbook, the sheet §7.1 and this prompt's gate
     block), `O-2`/`O-3` (exact gate-tool versions and full-SHA action pins; the observed
     versions are nextest 0.9.152, llvm-cov 0.9.2, deny 0.22.0, machete 0.10.1, hack 0.6.46),
-    `O-10` (exact Swift line budget), and `RE1-GATE-SCRIPT` (the local gate is the documented §9 block;
+    `O-10` (resolved: ~3,000-line Swift budget design goal, not a gate), and `RE1-GATE-SCRIPT` (the local gate is the documented §9 block;
     no new wrapper script). `O-4`/`O-5` (Xcode/Node image defaults; checksummed SwiftLint 0.65.1 and
     SwiftFormat 0.64.7) and `O-7` (0 required approvals, verified 2026-12-14) are closed in
     `CI-AND-RELEASE.md` §2.2, §4.5 and §11. `RE1-ASM` is settled, not open: app assembly/signing runs
@@ -544,7 +544,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
@@ -592,7 +592,7 @@ which needs a TCC grant. It is not `#[ignore]`d and not filtered out of the defa
   `src/main.rs`; no test is ignored, filtered, feature-gated off or excluded.
 - The gate is green: `Gate success` is the only required check, green on the PR head and on `main` after
   merge, every heavy job ran, and a skipped job would have been red.
-- `apps/AntonCU` builds, `swift test` passes, the 3,000-line budget holds, and the shell contains no
+- `apps/AntonCU` builds, `swift test` passes, the ~3,000-line design goal is tracked in review (not a gate), and the shell contains no
   tool logic, no `status.get`, no snapshot parsing and no persistence.
 - `hello.methods` advertises exactly the frozen 21 names; only `list_apps` is registered; the other 20
   are refused with a typed error and no panic.

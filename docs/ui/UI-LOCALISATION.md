@@ -222,11 +222,10 @@ apps/AntonCU/
   target, so neither has a `Bundle.module` accessor; code and tests resolve the app bundle instead —
   `Bundle.main` in the hosted test, `Bundle(for:)` if the suite ever moves out of the host. §8's
   runtime gate is written that way.
-- **No catalog exists yet.** `apps/AntonCU` and `ShellKit` are still plan; the catalog and its first
-  keys land with the RE6 shell tasks that render the nine routes
-  ([`../epic-task-sheets/RE6-menu-bar-app.md`](../epic-task-sheets/RE6-menu-bar-app.md)); the `en`
-  localization ships with it. The first PR that renders a route adds its keys to the catalog; it
-  does not add a temporary `.strings`.
+- **The catalog is in the app.** `apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings` and
+  the `Packages/ShellKit` layout landed with RE6 (2026-12-19), and the `en` localization ships with
+  it ([`../epic-task-sheets/RE6-menu-bar-app.md`](../epic-task-sheets/RE6-menu-bar-app.md)). A route's
+  copy is added to the catalog; it never adds a temporary `.strings`.
 
 ## 7. Language scope, picker and adding a language
 
@@ -264,15 +263,15 @@ localization (`en`) hides the picker, and two (`en` plus a test code such as `fr
 French resources are needed for the test. A later approved language adds its catalog table and
 `<locale>.lproj` and updates the release-scope assertion while keeping the picker tests.
 
-**Gate L1 — static: the catalog's keys equal the deck's keys.** `xcstringstool print` emits the
-catalog's keys, one per line. Diff that against the deck's Key column, both `LC_ALL=C sort -u`; an
-empty diff is the pass, and every output line is a key to add or delete:
+**Gate L1 — static: the catalog's keys equal the deck's keys.** `xcrun xcstringstool print` emits the
+catalog's keys, one per line. The extraction covers every deck key table (its keys contain a dot) plus
+the §6 `error.*` keys and excludes the §6 wire-code column. Diff the two key lists, both `LC_ALL=C sort -u`;
+an empty diff is the pass, and every output line is a key to add or delete:
 
 ```sh
 mkdir -p build
-grep -oE '^\| `[a-z0-9.-]+`' docs/ui/UI-COPY-DECK.md | tr -d '|` ' | LC_ALL=C sort -u > build/deck-keys.txt
-xcstringstool print apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings \
-  | LC_ALL=C sort -u > build/catalog-keys.txt
+{ grep -oE '^\| `[a-z0-9.-]+`' docs/ui/UI-COPY-DECK.md | tr -d '|` ' | grep '\.' ; grep -oE '`error\.[a-z0-9_-]+`' docs/ui/UI-COPY-DECK.md | tr -d '`' ; } | LC_ALL=C sort -u > build/deck-keys.txt
+xcrun xcstringstool print apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings | LC_ALL=C sort -u > build/catalog-keys.txt
 diff -u build/deck-keys.txt build/catalog-keys.txt
 ```
 

@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "routes": [
+    {"slug": "01-panel-dashboard", "surface": "panel", "width": 420, "height": 736, "scroll": true, "hidden_px": 84},
+    {"slug": "02-computer-apps", "surface": "panel", "width": 560, "height": 714, "scroll": false, "hidden_px": 0},
+    {"slug": "03-permissions-onboarding", "surface": "floating", "width": 430, "height": 367},
+    {"slug": "04-browser-bridge", "surface": "panel", "width": 560, "height": 736, "scroll": true, "hidden_px": 25},
+    {"slug": "05-agent-connections", "surface": "panel", "width": 560, "height": 736, "scroll": true, "hidden_px": 243},
+    {"slug": "06-recording-hud", "surface": "hud", "width": 319, "height": 42},
+    {"slug": "07-operation-preview", "surface": "preview", "width": 320, "height": 278},
+    {"slug": "08-settings-updates", "surface": "panel", "width": 560, "height": 714, "scroll": false, "hidden_px": 0},
+    {"slug": "09-security-local-only", "surface": "panel", "width": 560, "height": 736, "scroll": true, "hidden_px": 4}
+  ]
+}

@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::io::{self, Write};
 
 use super::{StartupError, home_from, start};
-use crate::cli::{RunError, VerbError};
+use crate::cli::RunError;
 
 #[test]
 fn test_main_home_from_a_path_returns_it() {
@@ -198,20 +198,26 @@ fn test_main_start_verb_failure_is_wrapped_as_run() {
         vec!["mcp".to_owned()],
         Some("/Users/ada".to_owned()),
         &mut stdout,
-        |_, _| {
-            Err(RunError::Verb(VerbError::Unimplemented(
-                super::cli::Verb::Mcp,
-            )))
-        },
+        |_, _| Err(RunError::McpExit(2)),
     );
 
     // Assert
-    assert_eq!(
-        result,
-        Err(StartupError::Run(RunError::Verb(VerbError::Unimplemented(
-            super::cli::Verb::Mcp
-        ))))
-    );
+    assert_eq!(result, Err(StartupError::Run(RunError::McpExit(2))));
+}
+
+#[test]
+fn test_main_run_mcp_without_token_reports_client_error() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange: an explicit temp home and an injected lookup that ignores ambient ANTON_CU_DATA_DIR.
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().to_string_lossy().into_owned();
+
+    // Act
+    let result = super::run_mcp_with_env(&home, |_| None);
+
+    // Assert
+    assert!(matches!(result, Err(RunError::McpClient(_))));
+    Ok(())
 }
 
 struct FailingWriter;

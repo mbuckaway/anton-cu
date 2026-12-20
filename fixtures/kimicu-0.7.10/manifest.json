@@ -362,6 +362,14 @@
       "capture": "0.7.10 paste.md literals (docs/re/notes/paste.md:57-60,84,102,112,144,152,203-218,233-246) with binary string offsets re-checked",
       "asserts": "six paste refusals verbatim: format rejection pattern, no window for pid, cross-window text focus, unbound preparation target, live focus unavailable after activation, snapshot mismatch after renderer preparation",
       "row": "in13"
+    },
+    {
+      "path": "ui/panel-navigation.json",
+      "sha256": "96ce1c203368270d1e5d342b29d4a2afad3d260cdc26b8a38e2944a2cf3631ef",
+      "kind": "mockup",
+      "capture": "docs/ui/ui-measurements.json with the UI-GEOMETRY.md §2-§3 frozen route heights and floating-surface sizes",
+      "asserts": "nine route slugs in frozen order with width, height, scroll policy and hidden-pixel count; case names and heights from the measured mockups (U-46)",
+      "row": "ui11"
     }
   ]
 }

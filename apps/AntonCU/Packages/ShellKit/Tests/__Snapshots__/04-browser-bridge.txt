@@ -1,0 +1,14 @@
+anton-cu.browser-bridge.browser-bridge|group
+anton-cu.browser-bridge.bridge-state-not-installed|status
+anton-cu.browser-bridge.bridge-state-verifying|status
+anton-cu.browser-bridge.bridge-state-connected|status
+anton-cu.browser-bridge.bridge-state-failed|status
+anton-cu.browser-bridge.choose-chrome|button
+anton-cu.browser-bridge.choose-edge|button
+anton-cu.browser-bridge.install-extension|button
+anton-cu.browser-bridge.safari-support|status
+anton-cu.browser-bridge.safari-setup-steps|list
+anton-cu.browser-bridge.copy-safari-setup|button
+anton-cu.browser-bridge.local-service-address|status
+anton-cu.browser-bridge.security-line|status
+anton-cu.browser-bridge.check-updates|button

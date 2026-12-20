@@ -15,7 +15,7 @@
 
 - **Method:** strict TDD, tests first. Every code task is Red → Green → Refactor → validate; the named failing test is committed before the implementation.
 - **Writer:** `tdd-rust-writer` for every Rust task; `tdd-swift-writer` for Swift; `shell-code-writer` for shell; `config-writer` for `.toml`/`.yml`/`.json`; `docs-writer` for documents. PR fixes by `pr-fix-rust-writer` / `pr-fix-swift-writer`.
-- **Coverage:** 90% line **and** 90% branch for the Rust workspace, with non-zero raw counts, never excluded beyond `src/main.rs`, never lowered, never satisfied by a filtered or feature-off suite. The Swift shell carries no percentage floor: the route snapshot suite and the 3,000-line gate are its measures, and the Rust floor does not apply to it (`docs/PROJECTPLAN.md` §5.1).
+- **Coverage:** 90% line **and** 90% branch for the Rust workspace, with non-zero raw counts, never excluded beyond `src/main.rs`, never lowered, never satisfied by a filtered or feature-off suite. The Swift shell carries no percentage floor: the route snapshot suite is its measure, the ~3,000-line budget is a design goal tracked in review (not a gate), and the Rust floor does not apply to it (`docs/PROJECTPLAN.md` §5.1).
 - **Oracle:** the pinned KimiCU 0.7.10 binary (SHA-256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`) and the four committed artifacts under `artifacts/`. Never `main`, a branch, a date, or "latest".
 - **Fixtures:** captured from the pin, committed under `fixtures/kimicu-0.7.10/<area>/`, hashed in `fixtures/kimicu-0.7.10/manifest.json`, compared with snapshots or exact asserts.
 - **Toolchain:** Rust stable `1.100.0`, edition 2024, MSRV = `[workspace.package] rust-version` (edition-2024 floor 1.85); branch coverage on the pinned dated nightly `nightly-2026-12-01` with `llvm-tools-preview`; Swift/Xcode per `docs/CI-AND-RELEASE.md` §2.2. A floating channel is not a pin.
@@ -566,7 +566,7 @@ only the happy path:
 
 **Coverage.** Measured only by `docs/CI-AND-RELEASE.md` §4.1 step 5: 90% line and 90% branch with
 non-zero raw counts, the only exclusion `src/main.rs`, on the pinned dated nightly. The swift suite is
-measured by its route snapshots and the 3,000-line gate. A filtered, feature-off, ignored or
+measured by its route snapshots; the ~3,000-line budget is a design goal tracked in review (not a gate). A filtered, feature-off, ignored or
 `continue-on-error` run is not coverage.
 
 **Audit independence.** An audit is a re-run from a clean checkout with no local profile selection
@@ -582,7 +582,7 @@ list it ran; the report is written from that run, not from memory.
 | `.github/workflows/ci.yml` | `lint` | resolves the `cargo-deny` / `cargo-machete` / `cargo-hack` pins (`O-1`…`O-6`) already named in `docs/CI-AND-RELEASE.md` §2.2; no new step that duplicates an existing one | inside `Gate success` |
 | `.github/workflows/ci.yml` | `test` | keeps the nextest count assert and the 90/90 coverage floor; no filter, no exclusion change | inside `Gate success` |
 | `.github/workflows/ci.yml` | `docs` | runs `bash scripts/fixtures-verify.sh` (RT07 acceptance) alongside `bash scripts/check-docs.sh` | inside `Gate success` |
-| `.github/workflows/ci.yml` | `swift` | step 9 is the Swift build/test/format/lint and the 3,000-line budget; the unsigned-override `strings`/`nm` assert runs in release.yml build-sign (RE9), not here; no job added | inside `Gate success` |
+| `.github/workflows/ci.yml` | `swift` | step 9 is the Swift build/test/format/lint only (the ~3,000-line budget is a design goal tracked in review, not a CI gate); the unsigned-override `strings`/`nm` assert runs in release.yml build-sign (RE9), not here; no job added | inside `Gate success` |
 | `.github/workflows/ci.yml` | `ui-registry` | unchanged; RT103 reads it | inside `Gate success` |
 | `.github/workflows/release.yml` | all | no change; RT105 exercises it and its `round-trip` proof | not a required context |
 | `.github/workflows/ci.yml` | `tcc-integration` | unchanged: not a required context, release-blocking through the checklist | none |
@@ -679,7 +679,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh

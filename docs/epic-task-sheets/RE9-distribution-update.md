@@ -150,7 +150,7 @@ check.
   named green test and fixture. `up08` (`RT69`) and `up09` (`RT71`) stay with RE7 and are cited, not
   re-owned.
 - Any code outside the update path: RE7/RE8 modules are consumed through their published seams, not
-  rewritten. The shell stays presentation-only (`RD-3`; 3,000-line gate).
+  rewritten. The shell stays presentation-only (`RD-3`; ~3,000-line design goal tracked in review, not a gate).
 - Any new RD or D-entry. A target divergence discovered here is an `OPEN:`/`BLOCKING:`, never a
   self-issued decision record.
 
@@ -439,7 +439,7 @@ exactly `RFR-12`.
   - **Green:** both green; the fence is consulted before any bundle write.
   - **Refactor:** one state enum on each side, mapped explicitly at the wire boundary; no duplicated
     strings.
-  - **Validate:** §7 gate A; the Swift line-count gate and route snapshot suite stay green.
+  - **Validate:** §7 gate A; the Swift route snapshot suite stays green (the ~3,000-line budget is a design goal tracked in review, not a gate).
 - **Acceptance.**
   - `up07_update_fenced_by_activity` and `up10_update_ui_states` are red first and green.
   - A live recording blocks apply and the UI says so.
@@ -561,8 +561,8 @@ manifest.json`.
 `--fail-under-lines 90` and the jq non-zero-count assert; the only
 exclusion is `src/main.rs`; the raw `lines.count` and `branches.count` are pasted in the PR body.
 The floor is never lowered, never skipped, never satisfied by a filtered suite. Swift is exempt
-from the Rust floor but must pass the route snapshot suite, `swiftlint --strict`, and the 3,000-line
-gate; Swift line coverage is reported too, not waived silently.
+from the Rust floor but must pass the route snapshot suite and `swiftlint --strict`; the ~3,000-line
+budget is a design goal tracked in review (not a gate); Swift line coverage is reported too, not waived silently.
 
 ---
 
@@ -583,8 +583,8 @@ gate; Swift line coverage is reported too, not waived silently.
 `Release success` is the terminal aggregator; it is **never** added to branch protection.
 `Gate success` remains the only required check (`CI-AND-RELEASE.md` §3.2, §4.5).
 
-**Changed: nothing in `ci.yml`.** Gate step 9 is the Swift build/test/format/lint and the 3,000-line
-budget only. App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not
+**Changed: nothing in `ci.yml`.** Gate step 9 is the Swift build/test/format/lint only; the ~3,000-line
+budget is a design goal tracked in review, not a CI gate. App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not
 call release-macos.sh. `RT87` makes the assembler real for `build-sign`, so a release run exercises the
 bundle layout and the unsigned-override assert there. No new job, no new required context, no gate
 reordering (`CI-AND-RELEASE.md` §4.1, §4.4).
@@ -698,7 +698,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -882,7 +882,8 @@ Phase 9 Exit, restated as checkable conditions:
       fixture is required only where `PARITY.md` records one (`up04`); `up08`/`up09` are closed by
       RE7 (`RT69`/`RT71`); no RE9 row is `unverified` or `mismatch`.
 - [ ] **Gate:** §7 A and B green on the merged commit; coverage ≥90% line and ≥90% branch with
-      non-zero counts and only `src/main.rs` excluded; Swift route suite, lint and line budget green;
+      non-zero counts and only `src/main.rs` excluded; Swift route suite and lint green (the ~3,000-line
+      budget is a design goal tracked in review, not a gate);
       the green `Gate success` run URL and raw counts are recorded in the PR body.
 - [ ] **Docs:** the four runbooks and the release checklist describe the shipped flow; every pin in
       them is machine-backed; `scripts/check-docs.sh` is green.
