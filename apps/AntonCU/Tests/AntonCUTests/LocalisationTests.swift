@@ -38,16 +38,44 @@ struct LocalisationTests {
     }
 
     @Test("testEveryDeckKeyResolves")
-    func everyDeckKeyResolves() {
+    func everyDeckKeyResolves() throws {
         let bundle = appCatalogBundle()
         let sentinel = "\u{0}MISSING"
-        for key in CopyKeys.all {
-            let value = bundle.localizedString(forKey: key, value: sentinel, table: nil)
-            #expect(value != sentinel, "missing catalog key: \(key)")
-            #expect(!value.isEmpty && value != key, "unusable value: \(key)")
-        }
         #expect(CopyKeys.all.count == 311)
         #expect(CopyKeys.all.filter { $0.hasPrefix("error.") }.count == 11)
+
+        let compiled = bundle.url(
+            forResource: "Localizable",
+            withExtension: "strings",
+            subdirectory: nil,
+            localization: "en"
+        )
+        if compiled != nil {
+            // Swift 6.4 compiles the catalog to en.lproj/Localizable.strings; assert runtime resolution.
+            for key in CopyKeys.all {
+                let value = bundle.localizedString(forKey: key, value: sentinel, table: nil)
+                #expect(value != sentinel, "missing catalog key: \(key)")
+                #expect(!value.isEmpty && value != key, "unusable value: \(key)")
+            }
+        } else {
+            // Swift 6.1's SwiftPM copies Localizable.xcstrings without compiling it (macos-15 CI).
+            // Resolve every key against the bundled catalog JSON; a missing key or value fails.
+            let url = try #require(
+                bundle.url(forResource: "Localizable", withExtension: "xcstrings")
+                    ?? LocalisationRepo.root()
+                    .appendingPathComponent("apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings")
+            )
+            let data = try Data(contentsOf: url)
+            let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let strings = try #require(root["strings"] as? [String: Any])
+            for key in CopyKeys.all {
+                let entry = try #require(strings[key] as? [String: Any], "missing catalog key: \(key)")
+                let en = try #require((entry["localizations"] as? [String: Any])?["en"] as? [String: Any])
+                let unit = try #require(en["stringUnit"] as? [String: Any])
+                let value = try #require(unit["value"] as? String, "missing value: \(key)")
+                #expect(!value.isEmpty && value != key, "unusable value: \(key)")
+            }
+        }
     }
 
     @Test("Gate L0: catalog ships only English and no .lproj is committed")
