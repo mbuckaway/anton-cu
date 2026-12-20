@@ -2,8 +2,11 @@
 
 //! Unit tests for the preview frame store states, the admin op table and `status.get`.
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cu_core::agentconfig::{
     AdapterError, AdapterKind, AgentDetection, AgentId, ApplyResult, Conflict, DetectionReport,
@@ -20,13 +23,13 @@ use serde_json::{Map, Value, json};
 use crate::watchdog::WatchdogStatus;
 
 use super::{
-    ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, ERROR_ARGS_AGENTS, ERROR_ARGS_ENABLED,
-    ERROR_ARGS_SESSION_ID, ERROR_SAFARI_RESTART_REQUIRED, ERROR_UNSUPPORTED_OP,
-    ERROR_WEBDRIVER_PLIST_DENIED, FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE, LATER_ADMIN_OPS,
-    MockSafariAdmin, PreviewError, PreviewReply, PreviewState, PreviewStore,
-    REASON_NOT_IMPLEMENTED, REASON_SAFARI_UNAVAILABLE, RESTART_DIALOG_BUTTONS,
-    RESTART_DIALOG_TITLE, RuntimeStatus, SAFARI_PANE_REMOTE_AUTOMATION, SAFARI_PANE_WEB_DEVELOPER,
-    SubsystemState, route_op, safari_status_line, status_get,
+    ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, DetectionCache, ERROR_ARGS_AGENTS,
+    ERROR_ARGS_ENABLED, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS, ERROR_ARGS_SESSION_ID,
+    ERROR_SAFARI_RESTART_REQUIRED, ERROR_UNSUPPORTED_OP, ERROR_WEBDRIVER_PLIST_DENIED,
+    FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE, LATER_ADMIN_OPS, MockSafariAdmin, PreviewError,
+    PreviewReply, PreviewState, PreviewStore, REASON_NOT_IMPLEMENTED, REASON_SAFARI_UNAVAILABLE,
+    RESTART_DIALOG_BUTTONS, RESTART_DIALOG_TITLE, RuntimeStatus, SAFARI_PANE_REMOTE_AUTOMATION,
+    SAFARI_PANE_WEB_DEVELOPER, SubsystemState, route_op, safari_status_line, status_get,
 };
 
 fn allowed() -> bool {
@@ -430,7 +433,7 @@ fn status_with_permissions(accessibility: bool, screen_recording: bool) -> Value
         watchdog_status: Some(WatchdogStatus::Listening),
         safari: None,
     };
-    status_get(&context)
+    status_get(&context, &Map::new()).expect("status get")
 }
 
 fn assert_frozen_ops_parse_and_round_trip() {
@@ -591,7 +594,7 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
         safari: None,
     };
 
-    let value = status_get(&context);
+    let value = status_get(&context, &Map::new()).expect("status get");
 
     assert_eq!(
         value,
@@ -675,7 +678,7 @@ fn test_admin_status_get_without_permission_seam_reports_unavailable() {
         safari: None,
     };
 
-    let value = status_get(&context);
+    let value = status_get(&context, &Map::new()).expect("status get");
 
     assert_eq!(value["ok"], json!(true));
     assert_eq!(value["runtime_version"], json!("0.1.0"));
@@ -865,7 +868,7 @@ fn status_for_watchdog(watchdog_status: Option<WatchdogStatus>) -> Value {
         watchdog_status,
         safari: None,
     };
-    status_get(&context)["status"].clone()
+    status_get(&context, &Map::new()).expect("status get")["status"].clone()
 }
 
 #[test]
@@ -971,7 +974,7 @@ fn mcp_safari_set_writes_detected_agents_only() {
     };
     let mut safari = MockSafariAdmin::new();
     safari
-        .expect_detect()
+        .expect_refresh_detection()
         .times(1)
         .returning(move || report.clone());
     safari
@@ -1013,7 +1016,7 @@ fn mcp_safari_set_refuses_conflict_with_diff() {
     };
     let mut safari = MockSafariAdmin::new();
     safari
-        .expect_detect()
+        .expect_refresh_detection()
         .times(1)
         .returning(move || report.clone());
     safari
@@ -1055,7 +1058,7 @@ fn mcp_safari_set_agents_filter_skips_absent_and_reports_refusals() {
     };
     let mut safari = MockSafariAdmin::new();
     safari
-        .expect_detect()
+        .expect_refresh_detection()
         .times(1)
         .returning(move || report.clone());
     safari
@@ -1097,7 +1100,7 @@ fn mcp_safari_set_reports_other_adapter_refusal() {
     };
     let mut safari = MockSafariAdmin::new();
     safari
-        .expect_detect()
+        .expect_refresh_detection()
         .times(1)
         .returning(move || report.clone());
     safari
@@ -1352,7 +1355,7 @@ fn mcp_safari_set_accepts_null_agents_filter() {
     };
     let mut safari = MockSafariAdmin::new();
     safari
-        .expect_detect()
+        .expect_refresh_detection()
         .times(1)
         .returning(move || report.clone());
     safari
@@ -1386,7 +1389,7 @@ fn status_get_agents_from_detection_without_probe() {
     let context = safari_context(&store, &safari);
 
     // Act
-    let value = status_get(&context);
+    let value = status_get(&context, &Map::new()).expect("status get");
 
     // Assert
     assert_eq!(value["agents"]["state"], json!("available"));
@@ -1560,4 +1563,242 @@ fn mcp_safari_enable_absent_returns_typed_refusal() {
         value["recovery"]["path"],
         json!("~/Library/WebDriver/com.apple.Safari.plist")
     );
+}
+
+#[test]
+fn detection_cache_hits_refreshes_and_invalidates() {
+    let cache = DetectionCache::new();
+    let key = PathBuf::from("/tmp/anton-cu-cache-home");
+    let calls = Cell::new(0_u32);
+    let report = DetectionReport {
+        agents: vec![detection(AgentId::Codex, Ownership::Absent, None)],
+    };
+    let first = cache.detect(&key, || {
+        calls.set(calls.get().saturating_add(1));
+        report.clone()
+    });
+    let second = cache.detect(&key, || {
+        calls.set(calls.get().saturating_add(1));
+        DetectionReport::default()
+    });
+    assert_eq!(calls.get(), 1);
+    assert_eq!(first, second);
+    let refreshed = cache.refresh(&key, || {
+        calls.set(calls.get().saturating_add(1));
+        DetectionReport::default()
+    });
+    assert_eq!(calls.get(), 2);
+    assert_eq!(refreshed, DetectionReport::default());
+    cache.invalidate(&key);
+    let recomputed = cache.detect(&key, || {
+        calls.set(calls.get().saturating_add(1));
+        DetectionReport::default()
+    });
+    assert_eq!(calls.get(), 3);
+    assert_eq!(recomputed, DetectionReport::default());
+}
+
+#[test]
+fn detection_cache_separates_homes() {
+    let cache = DetectionCache::new();
+    let home_a = PathBuf::from("/tmp/anton-cu-home-a");
+    let home_b = PathBuf::from("/tmp/anton-cu-home-b");
+    let calls = Cell::new(0_u32);
+    let report_a = DetectionReport {
+        agents: vec![detection(AgentId::Codex, Ownership::Absent, None)],
+    };
+    let report_b = DetectionReport {
+        agents: vec![detection(AgentId::Gemini, Ownership::Absent, None)],
+    };
+    let first = cache.detect(&home_a, || {
+        calls.set(calls.get().saturating_add(1));
+        report_a.clone()
+    });
+    let second = cache.detect(&home_b, || {
+        calls.set(calls.get().saturating_add(1));
+        report_b.clone()
+    });
+    let third = cache.detect(&home_a, || {
+        calls.set(calls.get().saturating_add(1));
+        DetectionReport::default()
+    });
+    assert_eq!(calls.get(), 2);
+    assert_eq!(first, report_a);
+    assert_eq!(second, report_b);
+    assert_eq!(third, report_a);
+}
+
+fn concurrent_cache_detects(
+    cache: &DetectionCache,
+    key: &Path,
+    calls: &AtomicUsize,
+) -> Vec<DetectionReport> {
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for _ in 0..4 {
+            handles.push(scope.spawn(|| {
+                cache.detect(key, || {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    DetectionReport::default()
+                })
+            }));
+        }
+        handles
+            .into_iter()
+            .filter_map(|handle| handle.join().ok())
+            .collect()
+    })
+}
+
+#[test]
+fn detection_cache_concurrent_detect_computes_once() {
+    let cache = DetectionCache::new();
+    let key = PathBuf::from("/tmp/anton-cu-concurrent-home");
+    let calls = AtomicUsize::new(0);
+    let reports = concurrent_cache_detects(&cache, &key, &calls);
+    assert_eq!(reports.len(), 4);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(reports.iter().filter(|report| report.is_empty()).count(), 4);
+}
+
+#[test]
+fn status_get_refresh_agents_true_uses_refresh_detection() {
+    let store = PreviewStore::new();
+    let report = DetectionReport {
+        agents: vec![detection(AgentId::Codex, Ownership::Equivalent, None)],
+    };
+    let mut safari = MockSafariAdmin::new();
+    safari
+        .expect_refresh_detection()
+        .times(1)
+        .returning(move || report.clone());
+    let context = safari_context(&store, &safari);
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!({"refresh_agents": true}));
+
+    let value = route_value("status.get", &object, &context);
+
+    assert_eq!(value["agents"]["state"], json!("available"));
+    assert_eq!(value["agents"]["detected"][0]["agent"], json!("codex"));
+}
+
+#[test]
+fn status_get_refresh_agents_false_uses_cached_detection() {
+    let store = PreviewStore::new();
+    let report = DetectionReport {
+        agents: vec![detection(AgentId::Codex, Ownership::Equivalent, None)],
+    };
+    let mut safari = MockSafariAdmin::new();
+    safari
+        .expect_detect()
+        .times(1)
+        .returning(move || report.clone());
+    let context = safari_context(&store, &safari);
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!({"refresh_agents": false}));
+
+    let value = route_value("status.get", &object, &context);
+
+    assert_eq!(value["agents"]["state"], json!("available"));
+}
+
+#[test]
+fn status_get_refresh_agents_non_bool_is_invalid_request() {
+    let store = PreviewStore::new();
+    let safari = MockSafariAdmin::new();
+    let context = safari_context(&store, &safari);
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!({"refresh_agents": "yes"}));
+
+    let result = route_op("status.get", &object, &context);
+
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_REFRESH_AGENTS))
+    );
+}
+
+#[test]
+fn mcp_safari_get_refresh_true_uses_refresh_detection() {
+    let store = PreviewStore::new();
+    let report = DetectionReport {
+        agents: vec![detection(AgentId::Codex, Ownership::Equivalent, None)],
+    };
+    let mut safari = MockSafariAdmin::new();
+    safari
+        .expect_refresh_detection()
+        .times(1)
+        .returning(move || report.clone());
+    let context = safari_context(&store, &safari);
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!({"refresh": true}));
+
+    let value = route_value("mcp.safari.get", &object, &context);
+
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["agents"][0]["agent"], json!("codex"));
+}
+
+#[test]
+fn mcp_safari_get_refresh_non_bool_is_invalid_request() {
+    let store = PreviewStore::new();
+    let safari = MockSafariAdmin::new();
+    let context = safari_context(&store, &safari);
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!({"refresh": 1}));
+
+    let result = route_op("mcp.safari.get", &object, &context);
+
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_REFRESH))
+    );
+}
+
+#[test]
+fn system_safari_admin_cache_respects_refresh_and_invalidation()
+-> Result<(), Box<dyn std::error::Error>> {
+    use super::{SafariAdmin as _, SystemSafariAdmin};
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::MetadataExt;
+
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    let state_root = temp.path().join("AntonCU");
+    std::fs::create_dir_all(&home)?;
+    let uid = std::fs::metadata(&home)?.uid();
+    let host = cu_macos::agentconfig::AgentHost::synthetic(
+        &home,
+        &state_root,
+        BTreeMap::from([("PATH".to_owned(), String::new())]),
+        uid,
+        Arc::new(cu_macos::agentconfig::detect::SystemRunner::default()),
+    );
+    let admin = SystemSafariAdmin::synthetic(host, home.clone(), state_root, 78);
+    let cached_empty = admin.detect();
+    std::fs::create_dir_all(home.join(".codex"))?;
+    std::fs::write(
+        home.join(".codex/config.toml"),
+        "[mcp_servers.safari-mcp]\ncommand = \"/usr/bin/safaridriver\"\nargs = [\"--mcp\"]\n",
+    )?;
+    let still_cached = admin.detect();
+    let refreshed = admin.refresh_detection();
+    let disabled = admin.apply_agent(AgentId::Codex, false)?;
+    let after_disable = admin.detect();
+    assert!(cached_empty.is_empty());
+    assert!(still_cached.is_empty());
+    assert_eq!(
+        refreshed.get(AgentId::Codex).map(|entry| entry.ownership),
+        Some(Ownership::Equivalent)
+    );
+    assert_eq!(
+        refreshed.get(AgentId::Codex).map(|entry| entry.enabled),
+        Some(true)
+    );
+    assert_eq!(disabled.outcome, Outcome::Removed);
+    assert_eq!(
+        after_disable.get(AgentId::Codex).map(|entry| entry.enabled),
+        Some(false)
+    );
+    Ok(())
 }

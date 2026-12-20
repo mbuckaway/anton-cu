@@ -1,5 +1,5 @@
-anton-cu.recording-hud.recording-hud|group|0,0,319,8
-anton-cu.recording-hud.hud-grip|button|0,8,319,8
-anton-cu.recording-hud.recording-timer|status|0,16,319,8
-anton-cu.recording-hud.stop-recording|button|0,24,319,8
-anton-cu.recording-hud.discard-recording|button|0,32,319,8
+anton-cu.recording-hud.recording-hud|group|12,12,295,16
+anton-cu.recording-hud.hud-grip|button|12,18,295,24
+anton-cu.recording-hud.recording-timer|status|12,26,295,16
+anton-cu.recording-hud.stop-recording|button|12,18,295,24
+anton-cu.recording-hud.discard-recording|button|12,18,295,24

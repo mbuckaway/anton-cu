@@ -1444,7 +1444,10 @@ fn assert_status_handler_vocabulary() {
             watchdog_status,
             safari: None,
         };
-        assert_eq!(status_get(&context)["status"], json!(expected));
+        assert_eq!(
+            status_get(&context, &Map::new()).expect("status get")["status"],
+            json!(expected)
+        );
     }
     assert_eq!(RuntimeStatus::Listening.as_str(), "listening");
     assert_eq!(RuntimeStatus::Stopped.as_str(), "stopped");

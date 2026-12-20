@@ -90,9 +90,20 @@ struct SnapshotNode: Equatable {
     }
 }
 
+enum SnapshotError: Error, Equatable {
+    case missingRegistryRole(String)
+    case accessibilityIDMismatch(expected: Set<String>, actual: Set<String>)
+}
+
 @MainActor
 enum SnapshotWalker {
-    /// Hosts the route view at the U-46 fixture size, forces layout, and walks the accessibility tree.
+    private enum Layout {
+        static let padding = 12
+        static let spacing = 8
+    }
+
+    /// Hosts the route view at the U-46 fixture size and walks the accessibility tree when it vends
+    /// children. Otherwise each visible row is measured from the real SwiftUI view.
     static func nodes(for route: Route, file: String = #filePath) throws -> [SnapshotNode] {
         let fixture = try PanelNavigationFixture.load(file: file)
         let entry = try #require(fixture.routes.first { $0.slug == route.slug })
@@ -100,15 +111,39 @@ enum SnapshotWalker {
         let hosting = NSHostingView(rootView: RouteHost.view(for: route))
         hosting.frame = NSRect(origin: .zero, size: size)
         hosting.layoutSubtreeIfNeeded()
+        let roles = try registryRoles(for: route, file: file)
+        let controls = RouteControls.controls(for: route).filter(\.isVisible)
         let walked = accessibilityNodes(in: hosting)
         if !walked.isEmpty {
-            return walked
+            return try resolveAccessibilityNodes(
+                walked, visibleIDs: Set(controls.map(\.a11y)), roles: roles
+            )
         }
+        return try measuredNodes(route: route, controls: controls, roles: roles)
+    }
+
+    private static func registryRoles(for route: Route, file: String) throws -> [String: String] {
         let registry = try RegistryFixture.load(file: file)
         let screen = try #require(registry.screens.first { $0.route == route.slug })
-        let roles = Dictionary(uniqueKeysWithValues: screen.controls.map { ($0.a11y, $0.role) })
-        let controls = RouteControls.controls(for: route).filter(\.isVisible)
-        return fallbackNodes(route: route, controls: controls, roles: roles)
+        return Dictionary(uniqueKeysWithValues: screen.controls.map { ($0.a11y, $0.role) })
+    }
+
+    static func resolveAccessibilityNodes(
+        _ walked: [SnapshotNode], visibleIDs: Set<String>, roles: [String: String]
+    ) throws -> [SnapshotNode] {
+        let walkedIDs = Set(walked.map(\.identifier))
+        guard walkedIDs == visibleIDs else {
+            throw SnapshotError.accessibilityIDMismatch(expected: visibleIDs, actual: walkedIDs)
+        }
+        return try walked.map { node in
+            guard let role = roles[node.identifier] else {
+                throw SnapshotError.missingRegistryRole(node.identifier)
+            }
+            return SnapshotNode(
+                identifier: node.identifier, role: role,
+                x: node.x, y: node.y, width: node.width, height: node.height
+            )
+        }
     }
 
     private static func accessibilityNodes(in hosting: NSHostingView<AnyView>) -> [SnapshotNode] {
@@ -134,24 +169,48 @@ enum SnapshotWalker {
         return result
     }
 
-    static func fallbackNodes(
+    /// Measures every visible row from the real `ControlRow` view, stacks them with the
+    /// `ControlsListView` padding and spacing, then clamps frames into the route bounds.
+    static func measuredNodes(
         route: Route, controls: [ControlSpec], roles: [String: String]
-    ) -> [SnapshotNode] {
-        let viewport = Int(route.height)
-        let width = Int(route.width)
-        let count = max(controls.count, 1)
-        let rowHeight = route.overflows ? 64 : max(1, viewport / count)
-        let contentHeight = controls.count * rowHeight
-        return controls.enumerated().map { index, spec in
-            let rawY = index * rowHeight
-            let scroll = route.overflows ? max(0, rawY + rowHeight - viewport) : 0
-            let visibleY = rawY - scroll
-            return SnapshotNode(
-                identifier: spec.a11y,
-                role: roles[spec.a11y] ?? spec.role,
-                x: 0, y: visibleY, width: width, height: min(rowHeight, max(1, viewport))
-            )
+    ) throws -> [SnapshotNode] {
+        let width = max(1, Int(route.width.rounded()))
+        let height = max(1, Int(route.height.rounded()))
+        let padding = Layout.padding
+        let spacing = Layout.spacing
+        let contentWidth = max(1, width - padding * 2)
+        let x = min(padding, max(0, width - contentWidth))
+        let nodeWidth = min(contentWidth, max(1, width - x))
+        var rawY = padding
+        var result: [SnapshotNode] = []
+        for spec in controls.filter(\.isVisible) {
+            guard let role = roles[spec.a11y] else {
+                throw SnapshotError.missingRegistryRole(spec.a11y)
+            }
+            let measured = measureHeight(for: spec, routeWidth: route.width)
+            let visibleHeight = min(measured, height)
+            let maxY = max(0, height - visibleHeight)
+            let y = min(max(0, rawY), maxY)
+            result.append(SnapshotNode(
+                identifier: spec.a11y, role: role,
+                x: x, y: y, width: nodeWidth, height: visibleHeight
+            ))
+            rawY += measured + spacing
         }
+        return result
+    }
+
+    static func measureHeight(for spec: ControlSpec, routeWidth: CGFloat) -> Int {
+        _ = NSApplication.shared
+        let width = max(1, routeWidth)
+        let hosting = NSHostingView(rootView: VStack(alignment: .leading, spacing: 0) {
+            ControlRow(spec: spec, onAction: { _ in })
+        }
+        .padding(.horizontal, CGFloat(Layout.padding))
+        .frame(width: width, alignment: .leading))
+        hosting.frame = NSRect(x: 0, y: 0, width: width, height: 10)
+        hosting.layoutSubtreeIfNeeded()
+        return max(1, Int(hosting.fittingSize.height.rounded()))
     }
 
     static func lines(for route: Route, file: String = #filePath) throws -> [String] {
@@ -184,9 +243,10 @@ enum SnapshotWalker {
         #expect(Set(nodeIDs) == Set(controls.map(\.a11y)))
         #expect(Set(nodeIDs).isSubset(of: registryIDs))
         for node in nodes {
+            #expect(node.width > 0 && node.height > 0)
             #expect(node.x >= 0 && node.y >= 0)
-            #expect(node.x + node.width <= Int(route.width))
-            #expect(node.y + node.height <= Int(route.height))
+            #expect(node.x + node.width <= Int(route.width.rounded()))
+            #expect(node.y + node.height <= Int(route.height.rounded()))
         }
         let actual = nodes.map(\.line).joined(separator: "\n") + "\n"
         try updateGoldenIfRequested(for: route, text: actual, file: file)

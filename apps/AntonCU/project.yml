@@ -57,7 +57,9 @@ targets:
             "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/"
         basedOnDependencyAnalysis: false
     scheme:
-      testTargets: [AntonCUTests]
+      testTargets:
+        - AntonCUTests
+        - package: ShellKit/ShellKitTests
   AntonCUTests:
     type: bundle.unit-test
     platform: macOS

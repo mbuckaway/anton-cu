@@ -116,29 +116,23 @@ impl WebdriverPaths {
 }
 
 /// The Full Disk Access directory probe callback.
-pub type ProbeFn = dyn Fn(&Path) -> AccessProbe + Send + Sync;
+type ProbeFn = dyn Fn(&Path) -> AccessProbe + Send + Sync;
 
 /// The read-back callback; unit tests inject a mismatch.
-pub type ReadBackFn = dyn Fn(&Path) -> std::io::Result<Vec<u8>> + Send + Sync;
+type ReadBackFn = dyn Fn(&Path) -> std::io::Result<Vec<u8>> + Send + Sync;
 
-/// The injected I/O context for one write request.
+/// The I/O context for one write request.
 pub struct WebdriverContext {
-    /// The paths the write touches.
-    pub paths: WebdriverPaths,
-    /// The journal timestamp in Unix seconds.
-    pub timestamp: u64,
-    /// Whether Safari is currently running.
-    pub safari_running: bool,
-    /// The expected user id for the WebDriver directory and plist trust checks.
-    pub uid: u32,
-    /// The Full Disk Access directory probe.
-    pub probe: Box<ProbeFn>,
-    /// The read-back reader; unit tests inject a mismatch.
-    pub read_back: Box<ReadBackFn>,
+    paths: WebdriverPaths,
+    timestamp: u64,
+    safari_running: bool,
+    uid: u32,
+    probe: Box<ProbeFn>,
+    read_back: Box<ReadBackFn>,
 }
 
 impl WebdriverContext {
-    /// Build the production context.
+    /// Build the production context with the real probe and read-back.
     #[must_use]
     pub fn system(home: &Path, state_root: &Path, timestamp: u64, safari_running: bool) -> Self {
         Self {
@@ -149,6 +143,34 @@ impl WebdriverContext {
             probe: Box::new(system_probe),
             read_back: Box::new(|path| std::fs::read(path)),
         }
+    }
+
+    /// Build a test context with injected probe and read-back closures.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_io(
+        paths: WebdriverPaths,
+        timestamp: u64,
+        safari_running: bool,
+        uid: u32,
+        probe: impl Fn(&Path) -> AccessProbe + Send + Sync + 'static,
+        read_back: impl Fn(&Path) -> std::io::Result<Vec<u8>> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            paths,
+            timestamp,
+            safari_running,
+            uid,
+            probe: Box::new(probe),
+            read_back: Box::new(read_back),
+        }
+    }
+
+    /// Return the plist path for test assertions.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn plist_path(&self) -> &Path {
+        &self.paths.plist
     }
 }
 

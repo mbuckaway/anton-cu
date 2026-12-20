@@ -61,9 +61,13 @@ final class AgentConnectionsModel {
     }
 
     func refresh() async {
+        await loadAgents(args: nil)
+    }
+
+    private func loadAgents(args: [String: JSONValue]?) async {
         guard isVisible else { return }
         do {
-            let reply = try await client.admin(op: "status.get", args: nil)
+            let reply = try await client.admin(op: "status.get", args: args)
             agents = reply.value.map { StatusSnapshot(json: $0).agents ?? [] } ?? []
             statusError = nil
         } catch {
@@ -75,7 +79,7 @@ final class AgentConnectionsModel {
     func handle(_ testID: String) async {
         switch testID {
         case "rescan-agents":
-            await refresh()
+            await loadAgents(args: ["refresh_agents": .bool(true)])
         case "copy-mcp-command":
             performCopy(testID, mcpCommand)
         case "copy-mcp-json":

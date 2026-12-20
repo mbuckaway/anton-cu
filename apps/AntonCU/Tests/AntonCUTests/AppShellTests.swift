@@ -91,6 +91,11 @@ struct AppShellTests {
         let testsTarget = manifest.components(separatedBy: "AntonCUTests:").last ?? ""
         #expect(testsTarget.contains("- target: AntonCU"))
         #expect(testsTarget.contains("- package: ShellKit"))
+        let scheme = manifest.components(separatedBy: "scheme:").last?
+            .components(separatedBy: "AntonCUTests:").first ?? ""
+        #expect(scheme.contains("testTargets:"))
+        #expect(scheme.contains("- AntonCUTests"))
+        #expect(scheme.contains("- package: ShellKit/ShellKitTests"))
     }
 }
 

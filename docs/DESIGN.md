@@ -421,7 +421,7 @@ Approval policy: `requires_approval_token` defaults to true (a deliberate tighte
 
 | Op | Args | Result |
 |---|---|---|
-| `status.get` | — | Runtime version, status, permissions, desktop access, detected agents, recording state, update state |
+| `status.get` | `refresh_agents?` (bool) | Runtime version, status, permissions, desktop access, detected agents, recording state, update state. Without `refresh_agents:true` the cached per-host agent detection report is used; `true` forces fresh detection; a non-bool is `invalid_request` |
 | `settings.get` | — | Launch-at-login, menu-bar icon, UI preferences and recording limit |
 | `settings.set` | Partial settings object (`launch_at_login?`, `menu_bar_icon?`) | Persisted value or typed write error; the shell never writes `settings.json` directly |
 | `permissions.ensure` | `needs_ax`, `needs_screen`, `needs_fda?`, `timeout_ms?` | Current permission values; `needs_fda` probes `~/Library/WebDriver` with `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` and reports `granted`/`denied`/`absent` (RD-16) |
@@ -432,14 +432,14 @@ Approval policy: `requires_approval_token` defaults to true (a deliberate tighte
 | `recording.discard` | `session_id`, `confirm:true` | Directory removed |
 | `recording.status` | — | Live session or idle |
 | `preview.get` | `session_id?` | Latest bounded preview frame for the live session, or unavailable; memory only |
-| `mcp.safari.get` | — | Detected agents and, per agent, the `safari-mcp` ownership state (`absent`, `equivalent`, `conflict`) and whether the entry is Anton-CU's |
+| `mcp.safari.get` | `refresh?` (bool) | Detected agents and, per agent, the `safari-mcp` ownership state (`absent`, `equivalent`, `conflict`) and whether the entry is Anton-CU's. Without `refresh:true` the cached per-host agent detection report is used; `true` forces fresh detection; a non-bool is `invalid_request` |
 | `mcp.safari.set` | `enabled`, `agents?` | Journal id plus a per-agent result (`written`, `already_equivalent`, `removed`, `skipped_absent`) or a typed `conflict`/refusal with a diff; never overwrites a user entry (RD-15) |
 | `mcp.safari.check` | — | Safari automation state for the Dashboard status line: `disabled`, `enabled` or `unknown`, from a user-initiated `POST /session` probe; never `--enable`, never a private API (§6.4A) |
 | `mcp.safari.enable` | `enabled` | Journal id plus `written`, `already_equivalent`, `denied` (no Full Disk Access → `webdriver_plist_denied`), `absent` (no `~/Library/WebDriver`) or `removed`; a successful write is followed by `safari_restart_required` when Safari is running (RD-16) |
 | `update.check` | — | Checking result; no data sent |
 | `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written |
 
-Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table landed in RE5 `RT53`: `status.get` reports runtime version, watchdog status and permissions from the existing platform seams, while desktop access, detected agents, recording and update return honest typed `unknown`/`idle`/`unavailable` states until RE6/RE7/RE8/RE9 land those subsystems; `preview.get` semantics stay RT34.
+Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table landed in RE5 `RT53`: `status.get` reports runtime version, watchdog status and permissions from the existing platform seams, while desktop access, detected agents, recording and update return honest typed `unknown`/`idle`/`unavailable` states until RE6/RE7/RE8/RE9 land those subsystems; `preview.get` semantics stay RT34. Agent detection is cached per host home, so repeated `status.get` and `mcp.safari.get` calls do not respawn `claude mcp get` / `kimi --version`; `mcp.safari.set` refreshes detection and invalidates the cache after applying (and mutation invalidates it), while `mcp.safari.enable` and `mcp.safari.check` do not touch agent detection. `refresh_agents` and `refresh` are additive optional args: `admin_version` stays 1, and a non-bool value is `invalid_request`.
 
 ### 6.4A Agent MCP configuration writer (RD-15; Q12)
 

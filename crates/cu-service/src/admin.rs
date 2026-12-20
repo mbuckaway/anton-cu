@@ -4,8 +4,8 @@
 //! (RE3 RT34, RE5 RT53).
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use cu_core::agentconfig::{
     AdapterError, AgentDetection, AgentId, ApplyResult, DetectionReport, Outcome, Ownership,
@@ -32,6 +32,12 @@ pub const ERROR_ARGS_ENABLED: &str = "args.enabled must be a boolean";
 /// The error text for a malformed `args.agents` filter.
 pub const ERROR_ARGS_AGENTS: &str = "args.agents must be an array of agent ids";
 
+/// The error text for a non-boolean `args.refresh_agents`.
+pub const ERROR_ARGS_REFRESH_AGENTS: &str = "args.refresh_agents must be a boolean";
+
+/// The error text for a non-boolean `args.refresh`.
+pub const ERROR_ARGS_REFRESH: &str = "args.refresh must be a boolean";
+
 /// The error code when a peer calls a Safari op without the seam wired.
 pub const REASON_SAFARI_UNAVAILABLE: &str = "safari_unavailable";
 
@@ -51,11 +57,72 @@ pub const RESTART_DIALOG_BUTTONS: [&str; 3] = ["Later", "Check Again", "Open Saf
 pub const FULL_DISK_ACCESS_PANE: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
 
+/// The thread-safe per-host detection cache.
+pub(crate) struct DetectionCache {
+    entries: Mutex<HashMap<PathBuf, DetectionReport>>,
+}
+
+impl DetectionCache {
+    /// Create an empty cache.
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<PathBuf, DetectionReport>> {
+        self.entries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Return the cached report for `key`, computing and storing it on a miss.
+    pub(crate) fn detect(
+        &self,
+        key: &Path,
+        compute: impl FnOnce() -> DetectionReport,
+    ) -> DetectionReport {
+        let mut entries = self.lock();
+        if let Some(report) = entries.get(key) {
+            return report.clone();
+        }
+        let report = compute();
+        entries.insert(key.to_path_buf(), report.clone());
+        report
+    }
+
+    /// Recompute the report for `key` and replace the cached entry.
+    pub(crate) fn refresh(
+        &self,
+        key: &Path,
+        compute: impl FnOnce() -> DetectionReport,
+    ) -> DetectionReport {
+        let mut entries = self.lock();
+        let report = compute();
+        entries.insert(key.to_path_buf(), report.clone());
+        report
+    }
+
+    /// Remove the cached entry for `key`.
+    pub(crate) fn invalidate(&self, key: &Path) {
+        let mut entries = self.lock();
+        entries.remove(key);
+    }
+}
+
+fn detection_cache() -> &'static DetectionCache {
+    static CACHE: OnceLock<DetectionCache> = OnceLock::new();
+    CACHE.get_or_init(DetectionCache::new)
+}
+
 /// The Safari admin I/O boundary; unit tests replace it with a mock.
 #[cfg_attr(test, mockall::automock)]
 pub trait SafariAdmin {
-    /// Detect every present agent and classify each existing entry.
+    /// Return the cached detection report for the host, computing it on a miss.
     fn detect(&self) -> DetectionReport;
+
+    /// Recompute and store a fresh detection report for the host.
+    fn refresh_detection(&self) -> DetectionReport;
 
     /// Apply the enable or disable operation to one detected agent.
     ///
@@ -124,11 +191,21 @@ fn current_timestamp() -> u64 {
 
 impl SafariAdmin for SystemSafariAdmin {
     fn detect(&self) -> DetectionReport {
-        cu_macos::agentconfig::detect_and_resolve(&self.host)
+        detection_cache().detect(&self.home, || {
+            cu_macos::agentconfig::detect_and_resolve(&self.host)
+        })
+    }
+
+    fn refresh_detection(&self) -> DetectionReport {
+        detection_cache().refresh(&self.home, || {
+            cu_macos::agentconfig::detect_and_resolve(&self.host)
+        })
     }
 
     fn apply_agent(&self, agent: AgentId, enabled: bool) -> Result<ApplyResult, AdapterError> {
-        cu_macos::agentconfig::apply_agent(agent, &self.host, enabled, self.timestamp)
+        let result = cu_macos::agentconfig::apply_agent(agent, &self.host, enabled, self.timestamp);
+        detection_cache().invalidate(&self.home);
+        result
     }
 
     fn probe(&self) -> ProbeState {
@@ -413,9 +490,9 @@ pub fn dispatch_op(
     context: &AdminContext<'_>,
 ) -> Result<Value, ProtocolError> {
     match op {
-        AdminOp::StatusGet => Ok(status_get(context)),
+        AdminOp::StatusGet => status_get(context, object),
         AdminOp::PreviewGet => preview_get(object, context.preview),
-        AdminOp::McpSafariGet => Ok(mcp_safari_get(context)),
+        AdminOp::McpSafariGet => mcp_safari_get(object, context),
         AdminOp::McpSafariSet => mcp_safari_set(object, context),
         AdminOp::McpSafariCheck => Ok(mcp_safari_check(context)),
         AdminOp::McpSafariEnable => mcp_safari_enable(object, context),
@@ -438,25 +515,38 @@ pub fn dispatch_op(
 /// Runtime version, permissions, the watchdog status and the detected agents
 /// come from the existing seams. Desktop access, recording, and update belong
 /// to RE7, RE8, and RE9 and report an honest typed state until those
-/// subsystems land.
-#[must_use]
-pub fn status_get(context: &AdminContext<'_>) -> Value {
-    json!({
+/// subsystems land. `args.refresh_agents: true` recomputes the agent report;
+/// absent or false uses the per-host cached detection.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `args.refresh_agents` is present and not a
+/// boolean.
+pub fn status_get(
+    context: &AdminContext<'_>,
+    object: &Map<String, Value>,
+) -> Result<Value, ProtocolError> {
+    let refresh = admin_args_bool(object, "refresh_agents", ERROR_ARGS_REFRESH_AGENTS)?;
+    Ok(json!({
         "ok": true,
         "runtime_version": context.runtime_version,
         "status": RuntimeStatus::from_watchdog(context.watchdog_status).as_str(),
         "permissions": permissions_value(context.permissions),
         "desktop_access": {"state": SubsystemState::Unknown.as_str()},
-        "agents": agents_value(context),
+        "agents": agents_value(context, refresh),
         "recording": {"state": SubsystemState::Idle.as_str()},
         "update": {"state": SubsystemState::Unknown.as_str()},
-    })
+    }))
 }
 
-fn agents_value(context: &AdminContext<'_>) -> Value {
+fn agents_value(context: &AdminContext<'_>, refresh: bool) -> Value {
     match context.safari {
         Some(safari) => {
-            let report = safari.detect();
+            let report = if refresh {
+                safari.refresh_detection()
+            } else {
+                safari.detect()
+            };
             let detected: Vec<Value> = report.agents.iter().map(agent_summary_json).collect();
             json!({
                 "state": SubsystemState::Available.as_str(),
@@ -516,11 +606,19 @@ fn safari_unavailable_value(op: &str) -> Value {
     })
 }
 
-fn mcp_safari_get(context: &AdminContext<'_>) -> Value {
+fn mcp_safari_get(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
     let Some(safari) = context.safari else {
-        return safari_unavailable_value("mcp.safari.get");
+        return Ok(safari_unavailable_value("mcp.safari.get"));
     };
-    let report = safari.detect();
+    let refresh = admin_args_bool(object, "refresh", ERROR_ARGS_REFRESH)?;
+    let report = if refresh {
+        safari.refresh_detection()
+    } else {
+        safari.detect()
+    };
     let agents: Vec<Value> = report.agents.iter().map(agent_detail_json).collect();
     let configured: Vec<&str> = report
         .agents
@@ -529,7 +627,7 @@ fn mcp_safari_get(context: &AdminContext<'_>) -> Value {
         .map(|entry| entry.agent.display_name())
         .collect();
     let status = safari_status_line(&configured);
-    json!({
+    Ok(json!({
         "ok": true,
         "enabled": !configured.is_empty(),
         "agents": agents,
@@ -538,11 +636,23 @@ fn mcp_safari_get(context: &AdminContext<'_>) -> Value {
             "web_developer_features": SAFARI_PANE_WEB_DEVELOPER,
             "remote_automation": SAFARI_PANE_REMOTE_AUTOMATION,
         },
-    })
+    }))
 }
 
 fn admin_args_object(object: &Map<String, Value>) -> Option<&Map<String, Value>> {
     object.get("args").and_then(Value::as_object)
+}
+
+fn admin_args_bool(
+    object: &Map<String, Value>,
+    key: &str,
+    error: &'static str,
+) -> Result<bool, ProtocolError> {
+    match admin_args_object(object).and_then(|args| args.get(key)) {
+        None => Ok(false),
+        Some(Value::Bool(value)) => Ok(*value),
+        Some(_) => Err(ProtocolError::invalid_request(error)),
+    }
 }
 
 fn admin_args_enabled(object: &Map<String, Value>) -> Result<bool, ProtocolError> {
@@ -610,9 +720,9 @@ fn mcp_safari_set(
     };
     let enabled = admin_args_enabled(object)?;
     let filter = admin_args_agents(object)?;
-    // One detection pass serves this whole request; there is no cross-request
-    // cache, and each adapter apply still re-checks ownership before writing.
-    let report = safari.detect();
+    // Mutations take a fresh detection view; each apply invalidates the host
+    // cache so the next cached read sees the new configuration.
+    let report = safari.refresh_detection();
     let mut results = Vec::new();
     let mut journal_id: Option<String> = None;
     match filter {

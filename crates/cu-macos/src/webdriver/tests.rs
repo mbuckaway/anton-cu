@@ -28,14 +28,14 @@ fn context(
     probe: impl Fn(&std::path::Path) -> super::AccessProbe + Send + Sync + 'static,
     read_back: impl Fn(&std::path::Path) -> std::io::Result<Vec<u8>> + Send + Sync + 'static,
 ) -> WebdriverContext {
-    WebdriverContext {
+    WebdriverContext::with_io(
         paths,
-        timestamp: 900,
+        900,
         safari_running,
-        uid: crate::ffi::current_uid(),
-        probe: Box::new(probe),
-        read_back: Box::new(read_back),
-    }
+        crate::ffi::current_uid(),
+        probe,
+        read_back,
+    )
 }
 
 fn opened(_path: &std::path::Path) -> super::AccessProbe {
@@ -69,7 +69,7 @@ fn write_refuses_without_full_disk_access() -> Result<(), Box<dyn std::error::Er
         outcome.recovery.as_deref(),
         Some(ERROR_WEBDRIVER_PLIST_DENIED)
     );
-    assert!(!ctx.paths.plist.exists());
+    assert!(!ctx.plist_path().exists());
     let journal_path = journal::journal_path(&state_root);
     let text = std::fs::read_to_string(&journal_path)?;
     let decoded = decode_journal(text.as_bytes())?;
@@ -557,8 +557,14 @@ fn write_refuses_foreign_owner_webdriver_paths() -> Result<(), Box<dyn std::erro
     let original = crate::ffi::plist_set_bool(None, WEBDRIVER_PLIST_KEY, false).ok_or("plist")?;
     std::fs::write(&plist, &original)?;
     let state_root = temp.path().join("AntonCU");
-    let mut ctx = context(paths(&home, &state_root), false, opened, real_read);
-    ctx.uid = crate::ffi::current_uid().wrapping_add(1);
+    let ctx = WebdriverContext::with_io(
+        paths(&home, &state_root),
+        900,
+        false,
+        crate::ffi::current_uid().wrapping_add(1),
+        opened,
+        real_read,
+    );
     let outcome = write_and_restart_state(&ctx, true);
     assert_eq!(outcome.state, WriteState::Refused);
     assert_eq!(std::fs::read(&plist)?, original);
