@@ -105,9 +105,9 @@ from the deck's Key column, never typed by hand. Two pass/fail gates run before 
 ([`../ui/UI-LOCALISATION.md`](../ui/UI-LOCALISATION.md) §8):
 
 ```sh
-grep -oE '^\| `[a-z0-9.-]+`' docs/ui/UI-COPY-DECK.md | tr -d '|` ' | LC_ALL=C sort -u > build/deck-keys.txt
-xcstringstool print apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings \
-  | LC_ALL=C sort -u > build/catalog-keys.txt
+mkdir -p build
+{ grep -oE '^\| `[a-z0-9.-]+`' docs/ui/UI-COPY-DECK.md | tr -d '|` ' | grep '\.' ; grep -oE '`error\.[a-z0-9_-]+`' docs/ui/UI-COPY-DECK.md | tr -d '`' ; } | LC_ALL=C sort -u > build/deck-keys.txt
+xcrun xcstringstool print apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings | LC_ALL=C sort -u > build/catalog-keys.txt
 diff -u build/deck-keys.txt build/catalog-keys.txt      # empty diff is the pass
 ```
 

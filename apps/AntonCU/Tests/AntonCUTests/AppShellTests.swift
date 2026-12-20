@@ -43,8 +43,18 @@ struct AppShellTests {
             guard scalars.first == "`" else { continue }
             scalars = scalars.dropFirst()
             let key = scalars.prefix { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
-            if !key.isEmpty, scalars.dropFirst(key.count).hasPrefix("`") {
+            if !key.isEmpty, scalars.dropFirst(key.count).hasPrefix("`"), key.contains(".") {
                 deckKeys.insert(String(key))
+            }
+        }
+        let pieces = deck.components(separatedBy: "`")
+        for index in stride(from: 1, to: pieces.count, by: 2) {
+            let token = pieces[index]
+            guard token.hasPrefix("error.") else { continue }
+            let suffix = token.dropFirst("error.".count)
+            let allowed = suffix.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." || $0 == "-" }
+            if !suffix.isEmpty, allowed {
+                deckKeys.insert(token)
             }
         }
         let catalogData = try Repo.root().appendingPathComponent(
@@ -55,7 +65,7 @@ struct AppShellTests {
         let catalogKeys = Set(strings?.keys.map { $0 } ?? [])
 
         #expect(deckKeys == catalogKeys)
-        #expect(catalogKeys.count > 0)
+        #expect(catalogKeys.count == 311)
         #expect(object?["sourceLanguage"] as? String == "en")
     }
 

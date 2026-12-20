@@ -84,7 +84,9 @@ public enum CopyKeys {
     security.section.permissions security.section.bridge security.badge.yes
     security.permission.accessibility.subtitle security.permission.screen-recording.subtitle
     security.permission.input-monitoring.subtitle security.permission.full-disk-access.subtitle
-    security.bridge.not-built unauthorized disconnected cancelled conflict agents.count apps.count
+    security.bridge.not-built agents.count apps.count error.approval_required error.cancelled error.conflict
+    error.deadline_exceeded error.desktop_access_denied error.disconnected error.invalid_request
+    error.safari_restart_required error.unauthorized error.unexpected error.webdriver_plist_denied
     """
 
     public static let all: [String] = packed.split(whereSeparator: \.isWhitespace).map(String.init)

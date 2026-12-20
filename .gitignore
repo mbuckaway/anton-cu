@@ -25,3 +25,6 @@ DerivedData/
 # macOS / editor noise
 .DS_Store
 *.log
+
+# Local gate scratch output (Gate L1 key files)
+build/

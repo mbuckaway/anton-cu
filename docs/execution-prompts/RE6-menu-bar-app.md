@@ -455,8 +455,11 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-# RD-3 line budget: about 3,000 lines of Swift, enforced (exact ceiling: O-10)
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# RD-3/RD-26/O-10 line budget: production Swift sources only (apps/AntonCU/Sources +
+# apps/AntonCU/Packages/ShellKit/Sources; tests excluded; user-approved 2026-12-19)
+test "$(find apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# `swift test --package-path apps/AntonCU/Packages/ShellKit` is a required epic/local gate until RE9
+# wires the O-14 XcodeGen archive and test runs into CI.
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh
@@ -470,6 +473,10 @@ node scripts/gen-ui-registry.mjs --check
 ```sh
 # The nine-route snapshot suite must run by name (a skipped test is a failure).
 swift test --package-path apps/AntonCU --filter RouteSnapshotTests
+
+# The package test run is a required epic/local gate until RE9 wires the O-14 XcodeGen
+# archive and test runs into CI.
+swift test --package-path apps/AntonCU/Packages/ShellKit
 
 # The shell carries no tool, observation, TCC or network surface (RD-3, RD-7, R-90, R-115).
 if grep -RInE --include='*.swift' \

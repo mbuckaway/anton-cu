@@ -2,7 +2,7 @@
 
 **Status:** PASS — B-8 resolved (RD-17). The disposition encoding, the 13-rule English-script redactor table (one CJK source rule excluded) and
 the secure-input no-text rule were recovered from the pinned 0.7.10 binary on 2026-12-14 and are
-committed in `fixtures/kimicu-0.7.10/recording/`; the target implements the recovered rules.
+committed in `fixtures/kimicu-0.7.10/recording/`; the target implements the recovered rules in RE8 `RT79`/`RT80` (not implemented at this revision).
 **Probe:** `RT03`; the recovered rules are pinned by RE8 `RT79`/`RT80`, audited by RE10 `RT102`,
 and the rows `rec07`/`rec09`/`rec10`.
 **Evidence kind:** static re-disassembly of the pinned 0.7.10 binary

@@ -767,16 +767,6 @@
         }
       }
     },
-    "cancelled": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The request was cancelled. Look at the current screen before you send another one."
-          }
-        }
-      }
-    },
     "common.footer.version": {
       "localizations": {
         "en": {
@@ -1077,7 +1067,27 @@
         }
       }
     },
-    "conflict": {
+    "error.approval_required": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This request needs your approval before it can run. Approve it, then try again."
+          }
+        }
+      }
+    },
+    "error.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request was cancelled. Look at the current screen before you send another one."
+          }
+        }
+      }
+    },
+    "error.conflict": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1087,12 +1097,82 @@
         }
       }
     },
-    "disconnected": {
+    "error.deadline_exceeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request ran out of time and stopped. If input already started, look at the screen before you retry."
+          }
+        }
+      }
+    },
+    "error.desktop_access_denied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desktop access is off, so the request was refused. Turn on Desktop access in Computer apps, then try again."
+          }
+        }
+      }
+    },
+    "error.disconnected": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The connection to the local service closed. Nothing else was sent. Reopen the panel, then try again."
+          }
+        }
+      }
+    },
+    "error.invalid_request": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request was not valid, so nothing ran. Check it and send it again."
+          }
+        }
+      }
+    },
+    "error.safari_restart_required": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Safari setting is saved, but Safari has not read it yet. Quit Safari (⌘Q), open it again, then check the status."
+          }
+        }
+      }
+    },
+    "error.unauthorized": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anton-CU could not authenticate this request. Reopen the panel, then try again."
+          }
+        }
+      }
+    },
+    "error.unexpected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong, so the request did not run. Check the current state and try again."
+          }
+        }
+      }
+    },
+    "error.webdriver_plist_denied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anton-CU does not have Full Disk Access, so it did not change the Safari setting. Add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, then relaunch the app and try again."
           }
         }
       }
@@ -3053,16 +3133,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verifying download"
-          }
-        }
-      }
-    },
-    "unauthorized": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anton-CU could not authenticate this request. Reopen the panel, then try again."
           }
         }
       }

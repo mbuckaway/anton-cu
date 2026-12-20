@@ -9,8 +9,8 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 2 | [RE2-observation-plane.md](RE2-observation-plane.md) | RE2 Observation plane | 2 | M2 | DONE — PR #15 | `topic/re2-observation-plane` (branch deleted) |
 | 3 | [RE3-screenshots.md](RE3-screenshots.md) | RE3 Screenshots | 3 | M3 | DONE — PR #18 (squash, 1be4b58) | `main` (branch deleted) |
 | 4 | [RE4-input-plane.md](RE4-input-plane.md) | RE4 Input plane | 4 | M4 | DONE — PR #21 | `main` (branch deleted) |
-| 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | DONE — PR #24 | `topic/re5-control-surfaces` |
-| 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | Not started | `topic/re6-menu-bar-app` |
+| 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
+| 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | IN PROGRESS — all 19 tasks landed; PR pending | `topic/re6-menu-bar-app` |
 | 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | Not started | `topic/re7-lifecycle-install` |
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | Not started | `topic/re8-record-replay` |
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | Not started | `topic/re9-distribution-update` |
@@ -41,8 +41,8 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE2 | DONE — PR #15 | `topic/re2-observation-plane` (branch deleted) |
 | RE3 | DONE — PR #18 (squash, 1be4b58) | `main` (branch deleted) |
 | RE4 | DONE — PR #21 | `main` (branch deleted) |
-| RE5 | DONE — PR #24 | `topic/re5-control-surfaces` |
-| RE6 | Not started | — |
+| RE5 | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
+| RE6 | IN PROGRESS — all 19 tasks landed; PR pending | `topic/re6-menu-bar-app` |
 | RE7 | Not started | — |
 | RE8 | Not started | — |
 | RE9 | Not started | — |
@@ -54,9 +54,31 @@ lands the RE1–RE4 audit remediation (RT51 peer gate landed, binding enforcemen
 fixture/doc corrections); RE1–RE4 remain DONE. RE5 is DONE on `topic/re5-control-surfaces`
 (RT48–RT58 landed; RT51 and RT53 fully landed; PR pending).
 
-## Supersession note
+Status 2026-12-19: RE5 merged to `main` via [PR #24](https://github.com/mbuckaway/anton-cu/pull/24)
+(squash `30b2c6d`; branch deleted). RE6 is IN PROGRESS on `topic/re6-menu-bar-app` (all 19 tasks
+landed; PR pending). Audit remediation folded into RE6: RT112, `anton-cu mcp` wiring,
+`in12`/`in13`/`in17` downgraded to unverified with `U-51`/`U-52`/`U-53`,
+`list_apps`/`get_window_state`/`capture` limitations, and the localisation Gate L1 deck-key
+extraction fix plus `error.*` keys.
+
+## Supersession notes
 
 `RD-20` adopts the macOS 27.3 (build 26C60) arm64 golden host with macOS 14 as the deployment floor
 and supersedes the macOS 14 golden-host recipe wording in the completed RE1 and RE2 historical sheets
 (`RE1-walking-skeleton.md`, `RE2-observation-plane.md`) and their paired execution prompts. Their
 history is not rewritten and both statuses remain **DONE**.
+
+Dated supersession notes (2026-12-19), without rewriting the historical sheets:
+
+- **RE1 evidence-record numbering and `hello.methods` count.** The RE1 sheet/prompt cite evidence
+  records 10–17, but the records actually present are 10–16 and 18; `hello.methods` is 21 names at
+  this revision (20 default methods plus `debug_tap`, RD-19/D-22).
+- **RE3 "What remains for RE3: nothing" and gate 7.6.** The sheet's "nothing remains" statement
+  contradicts its own documented limitations; the historical gate-7.6 grep expecting 1 file to
+  mention `response_too_large` now counts 3 after the RE5 dispatch
+  (`crates/cu-core/src/uds/dispatch.rs`).
+- **RE6 sheet/prompt line-budget command.** Superseded by RD-26 (user-approved 2026-12-19): the
+  3,000-line ceiling counts production Swift sources only (`apps/AntonCU/Sources` +
+  `apps/AntonCU/Packages/ShellKit/Sources`; tests excluded).
+- **RE5 sheet/prompt "PR pending" state.** Historical: RE5 merged via PR #24 (squash `30b2c6d`;
+  branch deleted).

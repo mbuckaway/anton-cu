@@ -46,7 +46,8 @@ struct LocalisationTests {
             #expect(value != sentinel, "missing catalog key: \(key)")
             #expect(!value.isEmpty && value != key, "unusable value: \(key)")
         }
-        #expect(CopyKeys.all.count == 304)
+        #expect(CopyKeys.all.count == 311)
+        #expect(CopyKeys.all.filter { $0.hasPrefix("error.") }.count == 11)
     }
 
     @Test("Gate L0: catalog ships only English and no .lproj is committed")
@@ -100,7 +101,20 @@ struct LocalisationTests {
             rest = rest.dropFirst()
             let key = rest.prefix { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
             if !key.isEmpty, rest.dropFirst(key.count).hasPrefix("`") {
-                deckKeys.insert(String(key))
+                let token = String(key)
+                if token.contains(".") {
+                    deckKeys.insert(token)
+                }
+            }
+        }
+        let pieces = deck.components(separatedBy: "`")
+        for index in stride(from: 1, to: pieces.count, by: 2) {
+            let token = pieces[index]
+            guard token.hasPrefix("error.") else { continue }
+            let suffix = token.dropFirst("error.".count)
+            let allowed = suffix.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." || $0 == "-" }
+            if !suffix.isEmpty, allowed {
+                deckKeys.insert(token)
             }
         }
         let data = try LocalisationRepo.data("apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings")
@@ -110,6 +124,8 @@ struct LocalisationTests {
 
         #expect(deckKeys == catalogKeys)
         #expect(Set(CopyKeys.all) == catalogKeys)
-        #expect(catalogKeys.count == 304)
+        #expect(catalogKeys.count == 311)
+        #expect(deckKeys.filter { $0.hasPrefix("error.") }.count == 11)
+        #expect(!deckKeys.contains("unauthorized"))
     }
 }

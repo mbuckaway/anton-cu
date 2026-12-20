@@ -4,7 +4,7 @@
 
 # RE5 — Control surfaces (Phase 5, milestone `M5`)
 
-**Status.** DONE — RT48–RT58 landed; RT51 and RT53 fully landed (PR pending on `topic/re5-control-surfaces`).
+**Status.** DONE — RT48–RT58 landed; RT51 and RT53 fully landed; merged via PR #24 (squash `30b2c6d`; branch deleted).
 
 You are the executing agent for **RE5 — Control surfaces**, the epic that turns the walking skeleton and the three tool planes into a complete, authenticated control plane. You own `cu-core::uds` (the invoke gate, request lifecycle, menu owners, approval policy, wire-key/`RpcId` goldens, admission bounds), `cu-macos::codesign` (same-uid peer, 32-byte audit token, SecCode policy), and `cu-service::{admin, mcp}` (the admin message tier and the MCP stdio front-end). You do **not** own the tool handlers, observation, screenshots, input, recording, update, shell routes or packaging.
 

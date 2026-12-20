@@ -5,7 +5,7 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-17
+Updated: 2026-12-19
 
 ## Phase
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
@@ -52,13 +52,33 @@ match + 25 fixed + 26 unverified over 177 rows. The next epic is RE5 after merge
 documentation roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission
 decisions (`RD-21`, `RD-22`).
 
+## Current status (2026-12-19)
+
+- **RE5 — Control surfaces is DONE**: merged to `main` via PR #24 (squash `30b2c6d`; branch
+  `topic/re5-control-surfaces` deleted).
+- **RE6 — Menu-bar app and onboarding is IN PROGRESS** on `topic/re6-menu-bar-app`: all 19 tasks
+  (`RT59`–`RT68`, `RT107`–`RT115`) landed; PR pending. Rust RT107–RT115 (agentconfig + Claude, Codex,
+  Gemini and Kimi adapters + journal, `mcp.safari.get`/`set`/`check`/`enable`, `safari_automation`
+  probe, `webdriver` write/restart, `anton-cu mcp` CLI wiring): 3402 tests, 92.39% lines / 91.72%
+  branches, 45 fixtures. Swift RT59–RT68 plus the O-14 RE6 half (`apps/AntonCU/project.yml`,
+  `apps/AntonCU/Packages/ShellKit/`, `Sources/AntonCU/Resources/Localizable.xcstrings`): nine routes /
+  120 ids, snapshot suite, LocalisationTests L0/L1/L2; production Swift sources within the 3,000-line
+  ceiling (RD-26; tests excluded; user-approved 2026-12-19). `xcodegen generate` was not run locally
+  (XcodeGen 2.49.1 not installed; validated by AppShellTests facts + review); RE9 owns the archive,
+  `dist/` copy, signing and CI wiring, and `swift test --package-path apps/AntonCU/Packages/ShellKit`
+  is the required epic/local test run until then.
+
 ## Delivery
-- Branch: `main` (RE3 — Screenshots and attachments merged via PR #18, squash `1be4b58`, branch
-  `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash; RE1/RE2 remediation merged via
-  PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1 merged via PR #14).
-- Current work: **RE4 — Input plane** — implementation complete on `topic/re4-input-plane`; PR
-  pending merge (not DONE); next: RE5 — Control surfaces after merge. Prior: RE3 DONE (merged via
-  PR #18, squash `1be4b58`; golden-host real-SCK conformance green 2026-12-17).
+- Branch: `main` (RE5 — Control surfaces merged via PR #24, squash `30b2c6d`, branch
+  `topic/re5-control-surfaces` deleted; RE4 — Input plane merged via PR #21, branch
+  `topic/re4-input-plane` deleted; RE3 — Screenshots and attachments merged via PR #18, squash
+  `1be4b58`, branch `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash; RE1/RE2
+  remediation merged via PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1 merged via
+  PR #14).
+- Current work: **RE6 — Menu-bar app and onboarding** — IN PROGRESS on `topic/re6-menu-bar-app`
+  (all 19 tasks landed; PR pending). Prior: RE5 DONE (merged via PR #24, squash `30b2c6d`; branch
+  deleted); RE4 DONE (merged via PR #21; branch deleted); RE3 DONE (merged via PR #18, squash
+  `1be4b58`; golden-host real-SCK conformance green 2026-12-17).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -295,20 +315,25 @@ decisions (`RD-21`, `RD-22`).
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
       `ax/depth-bound.json` and `ax/snapshot-payload-layout.json`); B-10 resolved (doc set and fixture
       tree committed). No `BLOCKING:` remains in `PARITY.md`.
-- [ ] Parity: unverified rows remain per `docs/PARITY.md` §Unverified register (`U-11` pending RE5
+- [ ] Parity: unverified rows remain per `docs/PARITY.md` §Unverified register (`U-11` closed by RE5
       `RT55`; `U-39` → RE8 `RT79`, `U-41` → RE8 `RT80`, `U-42` → RE8 `RT80`; the RE4 runtime-fixture
-      rows `U-29`–`U-33`, `U-35` remain `unverified` with `BLOCKING:` until a live TCC grant /
-      Computer-app access captures the six golden-host fixtures; the rest per matrix).
+      rows `in04`/`in07`/`in14`/`in19` closed by their captured fixtures, while `in10`/`in16`
+      (`U-31`/`U-33`) remain `unverified` because their production macOS seams return
+      `PlatformError::Unavailable`; `in12`/`in13`/`in17` are downgraded `unverified` with
+      `U-51`/`U-52`/`U-53`; the rest per matrix).
 - [x] CI: O-1, O-2, O-3, O-6 and O-10 closed — the dated nightly `nightly-2026-12-01`, tool pins
       (`cargo-nextest@0.9.152`, `cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`, `cargo-machete@0.10.1`,
       `cargo-hack@0.6.46`), SHA-pinned actions (`checkout`, `install-action`), MSRV `1.85` and the
-      3,000-line Swift budget are in `ci.yml`/`Cargo.toml`/`rust-toolchain.toml`
-      (`docs/CI-AND-RELEASE.md` §2.2, §11).
-- [ ] CI: O-9 and O-14 (XcodeGen target state, RE6/RE9) remain open; `SIGN-1` is resolved (2026-12-17)
-      with the six signing secrets, both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`,
-      `DEVELOPER_ID_INSTALLER_IDENTITY`) and the combined `.p12`, and the `minisign` pin (O-5) is
-      closed. **PKG is now a required release asset per owner direction 2026-12-17**: the four assets
-      are `.dmg`, `.pkg`, `SHA256SUMS` (two lines) and `SHA256SUMS.minisig`.
+      3,000-line production Swift source ceiling (RD-26; tests excluded, user-approved 2026-12-19)
+      are in `ci.yml`/`Cargo.toml`/`rust-toolchain.toml` (`docs/CI-AND-RELEASE.md` §2.2, §11).
+- [ ] CI: O-9 and O-14 remain open (O-14 RE6 half landed: `apps/AntonCU/project.yml`,
+      `Packages/ShellKit`, `Localizable.xcstrings`; RE9 owns archive, `dist/` copy, signing and CI
+      wiring; `xcodegen generate` not run locally because XcodeGen 2.49.1 is not installed); `SIGN-1`
+      is resolved (2026-12-17) with the six signing secrets, both identity variables
+      (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) and the combined
+      `.p12`, and the `minisign` pin (O-5) is closed. **PKG is now a required release asset per owner
+      direction 2026-12-17**: the four assets are `.dmg`, `.pkg`, `SHA256SUMS` (two lines) and
+      `SHA256SUMS.minisig`.
 
 ## Next
 - [x] Close `RE1` — walking skeleton green end to end on `topic/re1-walking-skeleton`
@@ -325,7 +350,8 @@ decisions (`RD-21`, `RD-22`).
       runtime-fixture-gated rows (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`; `U-29`–`U-33`,
       `U-35`) remain `unverified` with `BLOCKING:` (no live TCC grant / Computer-app access; no
       fixture invented); `U-15`, `U-36` and `U-50` closed.
-- [ ] Next: RE5 — Control surfaces (after RE4 PR merge).
+- [x] RE5 — Control surfaces: DONE — merged via PR #24 (squash `30b2c6d`; branch deleted).
+- [ ] RE6 — Menu-bar app and onboarding: IN PROGRESS on `topic/re6-menu-bar-app` (all 19 tasks landed; PR pending).
 
 ## Key facts (historical 0.7.6)
 
