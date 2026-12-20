@@ -69,9 +69,18 @@ struct LocalisationTests {
             for key in CopyKeys.all {
                 let entry = try #require(strings[key] as? [String: Any], "missing catalog key: \(key)")
                 let en = try #require((entry["localizations"] as? [String: Any])?["en"] as? [String: Any])
-                let unit = try #require(en["stringUnit"] as? [String: Any])
-                let value = try #require(unit["value"] as? String, "missing value: \(key)")
-                #expect(!value.isEmpty && value != key, "unusable value: \(key)")
+                var values: [String] = []
+                if let unit = en["stringUnit"] as? [String: Any], let value = unit["value"] as? String {
+                    values.append(value)
+                }
+                let plural = (en["variations"] as? [String: Any])?["plural"] as? [String: Any] ?? [:]
+                for case let variant as [String: Any] in plural.values {
+                    if let unit = variant["stringUnit"] as? [String: Any], let value = unit["value"] as? String {
+                        values.append(value)
+                    }
+                }
+                let usable = values.filter { !$0.isEmpty && $0 != key }
+                #expect(!usable.isEmpty, "missing or unusable value: \(key)")
             }
         }
     }
