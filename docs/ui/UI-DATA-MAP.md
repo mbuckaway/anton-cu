@@ -349,7 +349,7 @@ Items 1–3 are `tech-lead-ui` decisions, alongside `RE6-O4` and `RE6-O6` in
 | No third-party dependency | No Swift package is added for networking, snapshots or a webview. |
 | 3,000-line budget (design goal) | Production Swift sources (`apps/AntonCU/Sources` + `Packages/ShellKit/Sources`; tests excluded) target about 3,000 lines — a design goal recorded in RD-3/RD-26/O-10, tracked in review, not asserted by tests or CI. A feature that would blow the budget is a service capability, not a shell shortcut. |
 | One identifier helper | `anton-cu.<screen>.<testid>` is spelled in exactly one place (`Route.swift`), so a control id can never drift from `docs/ui-control-registry.json`. |
-| Snapshot, not pixel | Route snapshots compare `identifier\|role\|frame` lines at the fixture size; no pixel goldens, no snapshot library (`../DESIGN.md` §8.3). |
+| Snapshot, not pixel | Route snapshots pin the rendered `identifier\|role` structure at the fixture size (roles from the independent registry) and assert the measured layout bounds/ordering at run time; frame points are host-specific and never byte-pinned across OS/Xcode versions. No pixel goldens, no snapshot library (`../DESIGN.md` §8.3). |
 
 Every value on every screen comes from an admin op or from the table in §4. If a designer asks for a
 value that is neither, the answer is a service op, not a Swift computation.

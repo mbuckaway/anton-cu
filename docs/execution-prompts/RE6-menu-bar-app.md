@@ -218,7 +218,10 @@ and the shell stays within the ~3,000-line design goal tracked in review (not a 
    local-only caption); `docs/ui/UI-DESIGN-SYSTEM.md` (preview materials).
 10. **`RT68` — Shell snapshot suite and contract gates** (`ui01`–`ui09` snapshots including
     `ui06_recording_hud_route`, drift, static scan; `R-91`, `R-92`). Acceptance: nine
-    snapshots green on the macOS runner; a changed id fails both the snapshot and the registry check; the
+    structure snapshots green on the macOS runner (rendered `identifier|role` lines from the
+    independent registry compared byte-for-byte at the fixture size; frames measured from the
+    rendered rows asserted at run time inside the frozen route bounds and ordering, never
+    byte-pinned across OS/Xcode versions — `docs/DESIGN.md` §8.3); a changed id fails both the snapshot and the registry check; the
     ~3,000-line budget is a design goal tracked in review (not a gate); a static check finds no tool or observation logic; animation uses only
     the `Motion` tokens of `docs/ui/UI-DESIGN-SYSTEM.md` §6 behind an `accessibilityReduceMotion` gate,
     and a static test fails on a numeric animation duration outside the tokens; `chrome.*` ids stay

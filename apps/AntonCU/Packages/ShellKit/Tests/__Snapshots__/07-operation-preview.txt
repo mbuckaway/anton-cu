@@ -1,7 +1,7 @@
-anton-cu.operation-preview.preview-window|group|12,12,296,16
-anton-cu.operation-preview.preview-close|button|12,36,296,24
-anton-cu.operation-preview.preview-state-waiting|status|12,68,296,16
-anton-cu.operation-preview.preview-state-live|status|12,92,296,16
-anton-cu.operation-preview.preview-state-unavailable|status|12,116,296,16
-anton-cu.operation-preview.preview-retry-paused|button|12,140,296,24
-anton-cu.operation-preview.preview-paused|group|12,172,296,16
+anton-cu.operation-preview.preview-window|group
+anton-cu.operation-preview.preview-close|button
+anton-cu.operation-preview.preview-state-waiting|status
+anton-cu.operation-preview.preview-state-live|status
+anton-cu.operation-preview.preview-state-unavailable|status
+anton-cu.operation-preview.preview-retry-paused|button
+anton-cu.operation-preview.preview-paused|group

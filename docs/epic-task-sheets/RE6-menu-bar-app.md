@@ -483,8 +483,11 @@ and the motion scan (no numeric animation duration outside the `Motion` tokens o
 `docs/ui/UI-DESIGN-SYSTEM.md` §6; every transition gated on `accessibilityReduceMotion`). Snapshot
 policy (§4): a deterministic, colour-free structural snapshot — render the
 route in an `NSHostingView` at the fixture width/height, force layout, walk the accessibility tree and
-compare `identifier|role|frame` lines byte-for-byte with
-`apps/AntonCU/Tests/__Snapshots__/<slug>.txt`. No pixels, no third-party library.
+compare the rendered `identifier|role` structure lines byte-for-byte with
+`apps/AntonCU/Packages/ShellKit/Tests/__Snapshots__/<slug>.txt` (roles from the independent
+registry), while frames measured from the rendered rows are asserted at run time inside the frozen
+route bounds and ordering (host-specific frame points are not byte-pinned across OS/Xcode versions;
+`docs/DESIGN.md` §8.3). No pixels, no third-party library.
 
 **Dev-steps.**
 
@@ -833,7 +836,7 @@ suite the binding is the function name plus the unfiltered ShellKit run.
 | Fixture | Source | Capture rule |
 |---|---|---|
 | `fixtures/kimicu-0.7.10/ui/panel-navigation.json` | `mockups/src/screens/control-spec.json`, `docs/ui/UI-GEOMETRY.md` (`docs/ui/ui-measurements.json`), `mockups/src/styles.css`, `mockups/screenshots/*.png`, `docs/source-inventory.md:494-497` | Measure the panel at the mockup's fixed canvas; record width/height per route and the nine case names; SHA-256 in `manifest.json`; `scripts/fixtures-verify.sh` offline |
-| `apps/AntonCU/Tests/__Snapshots__/<slug>.txt` | The reviewed route view | Committed only from a reviewed build; structure and bounds, never pixels (`docs/DESIGN.md` §8.3) |
+| `apps/AntonCU/Packages/ShellKit/Tests/__Snapshots__/<slug>.txt` | The reviewed route view | Committed only from a reviewed build; structure and bounds, never pixels (`docs/DESIGN.md` §8.3) |
 
 The a11y oracle is `docs/ui-control-registry.json` itself (generated from `control-spec.json`); it is read by
 the drift test, never copied into a second hand-maintained fixture.

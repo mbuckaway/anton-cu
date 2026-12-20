@@ -458,8 +458,11 @@ fidelity (test ids, titles, state names and copy). The browser route is presenta
 RE6-O2 (a) (2026-12-19): every Swift path below is mapped to the ShellKit package
 (`apps/AntonCU/Packages/ShellKit/Sources/ShellKit/`); route tests live in
 `apps/AntonCU/Packages/ShellKit/Tests/ShellKitTests/` with function names `ui01_panel_dashboard` …
-`ui13_permission_guidance` (route/snapshot suites, goldens in
-`apps/AntonCU/Packages/ShellKit/Tests/__Snapshots__/<slug>.txt`), plus
+`ui13_permission_guidance` (route/snapshot suites, structure-and-bounds goldens in
+`apps/AntonCU/Packages/ShellKit/Tests/__Snapshots__/<slug>.txt`: the rendered `identifier|role`
+structure lines from the independent registry are byte-pinned at the fixture size, while frames
+measured from the rendered rows are asserted at run time within the frozen route bounds and
+ordering, never byte-pinned across OS/Xcode versions — `docs/DESIGN.md` §8.3), plus
 `apps/AntonCU/Tests/AntonCUTests/LocalisationTests.swift`; run
 `swift test --package-path apps/AntonCU/Packages/ShellKit` (route/snapshot tests). Test names are
 unchanged; per-row notes record the RE6 task that mapped the path.
