@@ -60,11 +60,9 @@ struct LocalisationTests {
         } else {
             // Swift 6.1's SwiftPM copies Localizable.xcstrings without compiling it (macos-15 CI).
             // Resolve every key against the bundled catalog JSON; a missing key or value fails.
-            let url = try #require(
-                bundle.url(forResource: "Localizable", withExtension: "xcstrings")
-                    ?? LocalisationRepo.root()
-                    .appendingPathComponent("apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings")
-            )
+            let url = bundle.url(forResource: "Localizable", withExtension: "xcstrings")
+                ?? LocalisationRepo.root()
+                .appendingPathComponent("apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings")
             let data = try Data(contentsOf: url)
             let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
             let strings = try #require(root["strings"] as? [String: Any])
