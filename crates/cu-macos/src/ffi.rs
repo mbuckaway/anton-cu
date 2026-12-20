@@ -17,6 +17,7 @@
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::fmt;
+use std::io;
 use std::os::fd::RawFd;
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -4345,6 +4346,49 @@ pub(crate) fn sm_launch_agent_status(plist_name: &str) -> Option<isize> {
     let service = sm_agent_service(plist_name)?;
     // SAFETY: `service` is a live SMAppService instance and `status` returns its plain SMAppServiceStatus integer.
     Some(unsafe { msg_send![&*service, status] })
+}
+
+// --- Single-instance lock and shutdown signals (RE7 RT70) ----------------
+
+/// Try to take a non-blocking exclusive `flock` on `fd`.
+///
+/// Return `Ok(true)` when the lock was taken, `Ok(false)` when another open
+/// file description holds it, and the I/O error otherwise.
+pub(crate) fn flock_exclusive_nonblocking(fd: RawFd) -> io::Result<bool> {
+    // SAFETY: `fd` is an open file descriptor owned by the caller; `flock` takes no pointer and only changes the lock state of that descriptor.
+    let status = unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) };
+    if status == 0 {
+        return Ok(true);
+    }
+    let error = io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::EWOULDBLOCK) {
+        Ok(false)
+    } else {
+        Err(error)
+    }
+}
+
+/// Record a shutdown signal; the installed signal handler calls this function.
+pub(crate) extern "C" fn handle_shutdown_signal(_signal: libc::c_int) {
+    crate::signals::SHUTDOWN_REQUESTED.store(true, Ordering::SeqCst);
+}
+
+/// Install `handle_shutdown_signal` for SIGTERM and SIGINT.
+pub(crate) fn install_shutdown_signal_handlers() {
+    install_signal_handler(libc::SIGTERM);
+    install_signal_handler(libc::SIGINT);
+}
+
+/// Install the shutdown handler for one signal.
+fn install_signal_handler(signal: libc::c_int) {
+    // SAFETY: `libc::sigaction` is a plain C struct of integer fields, so an all-zero value is a valid initial value before its fields are set.
+    let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+    action.sa_sigaction = handle_shutdown_signal as *const () as usize;
+    action.sa_flags = 0;
+    // SAFETY: `action.sa_mask` is a valid writable `sigset_t`; `sigemptyset` initialises it and dereferences no other pointer.
+    unsafe { libc::sigemptyset(&mut action.sa_mask) };
+    // SAFETY: `signal` is SIGTERM or SIGINT, `action` is a fully initialised `sigaction` whose handler only stores into an `AtomicBool`, and `old` is null so no out pointer is written.
+    unsafe { libc::sigaction(signal, &action, ptr::null_mut()) };
 }
 
 #[cfg(test)]

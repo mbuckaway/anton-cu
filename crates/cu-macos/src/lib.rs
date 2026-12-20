@@ -20,6 +20,8 @@ pub mod ctxmenu;
 pub(crate) mod ffi;
 pub mod input;
 pub mod launchd;
+pub mod lock;
 pub mod safari_automation;
+pub mod signals;
 pub mod skylight;
 pub mod webdriver;

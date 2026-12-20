@@ -32,15 +32,15 @@ use super::{
     copy_on_screen_windows, create_application, create_application_with,
     create_scroll_event_with_env, current_uid, decode_cf_array, decode_cf_range, decode_cf_value,
     decode_elements_list, element_pid, element_window_id, elements_equal, encode_jpeg_rgba,
-    framework_string_key, get_pid_with, image_to_rgba, is_ax_value, is_tap_disabled_event_type,
-    nsstring_to_string, number_description, pasteboard_is_plain_text_only, peer_audit_token_raw,
-    peer_euid, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
-    read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
-    resolve_element_with, retain_cgimage, screen_recording_granted, scroll_event_fields,
-    scroll_event_integer_field, scroll_event_location, sec_code_identity, security_outcome,
-    send_completion, set_ax_value_with, set_messaging_timeout, set_messaging_timeout_with,
-    set_selected_text_range_with, signing_string, snapshot_paths_from_depths, walk_to_path_with,
-    window_id_with,
+    flock_exclusive_nonblocking, framework_string_key, get_pid_with, image_to_rgba, is_ax_value,
+    is_tap_disabled_event_type, nsstring_to_string, number_description,
+    pasteboard_is_plain_text_only, peer_audit_token_raw, peer_euid, prime_chromium_ax,
+    prime_chromium_ax_with, raw_cg_window, read_ax_string_with, read_bulk_attributes_raw,
+    read_cg_bounds, readback_capture, readback_with, recv_with_timeout, resolve_element_with,
+    retain_cgimage, screen_recording_granted, scroll_event_fields, scroll_event_integer_field,
+    scroll_event_location, sec_code_identity, security_outcome, send_completion, set_ax_value_with,
+    set_messaging_timeout, set_messaging_timeout_with, set_selected_text_range_with,
+    signing_string, snapshot_paths_from_depths, walk_to_path_with, window_id_with,
 };
 
 fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
@@ -3749,4 +3749,13 @@ fn test_ffi_tap_guard_drop_without_thread_still_marks_closed() {
 
     // Assert
     assert!(closed.closed.load(Ordering::SeqCst));
+}
+
+#[test]
+fn test_ffi_flock_exclusive_nonblocking_invalid_fd_returns_error() {
+    // Act
+    let result = flock_exclusive_nonblocking(-1);
+
+    // Assert
+    assert!(matches!(result, Err(error) if error.raw_os_error() == Some(libc::EBADF)));
 }

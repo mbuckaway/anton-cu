@@ -206,6 +206,21 @@ fn test_main_start_verb_failure_is_wrapped_as_run() {
 }
 
 #[test]
+fn test_main_startup_error_display_reports_already_running() {
+    // Arrange
+    let error = StartupError::Run(RunError::Server(crate::server::ServerError::AlreadyRunning));
+
+    // Act
+    let message = error.to_string();
+
+    // Assert
+    assert_eq!(
+        message,
+        "already running: the single-instance lock is held by another instance"
+    );
+}
+
+#[test]
 fn test_main_run_mcp_without_token_reports_client_error() -> Result<(), Box<dyn std::error::Error>>
 {
     // Arrange: an explicit temp home and an injected lookup that ignores ambient ANTON_CU_DATA_DIR.
