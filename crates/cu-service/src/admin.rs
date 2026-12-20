@@ -13,7 +13,10 @@ use cu_core::agentconfig::{
 use cu_core::attachment::encode_base64;
 use cu_core::platform::Permissions;
 use cu_core::uds::dispatch::ProtocolError;
-use cu_macos::permissions::{EnsureOutcome, EnsureRequest, GuideKind, PermissionRuntime};
+use cu_macos::permissions::{
+    EnsureOutcome, EnsureRequest, FullDiskAccessError, FullDiskAccessState, GuideKind,
+    PermissionRuntime,
+};
 use cu_macos::safari_automation::{ProbeState, ProbeTiming};
 use cu_macos::webdriver::{self, WebdriverContext, WriteOutcome, WriteState};
 use serde_json::{Map, Value, json};
@@ -75,6 +78,9 @@ pub const RESTART_DIALOG_BUTTONS: [&str; 3] = ["Later", "Check Again", "Open Saf
 /// The Full Disk Access pane URL returned with the denial record.
 pub const FULL_DISK_ACCESS_PANE: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
+
+/// The TCC service name for Full Disk Access.
+pub const TCC_SERVICE_ALL_FILES: &str = "SystemPolicyAllFiles";
 
 /// The thread-safe per-host detection cache.
 pub(crate) struct DetectionCache {
@@ -888,10 +894,26 @@ fn permissions_value(context: &AdminContext<'_>) -> Value {
 
 /// Return the current Full Disk Access wire token, or `unknown` when the probe fails.
 fn full_disk_access_token(runtime: &PermissionRuntime) -> &'static str {
-    match runtime.full_disk_access() {
+    full_disk_access_wire_token(runtime.full_disk_access())
+}
+
+/// Map one Full Disk Access probe result to its wire token.
+fn full_disk_access_wire_token(
+    result: Result<FullDiskAccessState, FullDiskAccessError>,
+) -> &'static str {
+    match result {
         Ok(state) => state.as_str(),
         Err(_) => SubsystemState::Unknown.as_str(),
     }
+}
+
+/// Build the Full Disk Access recovery record with no retry-after.
+fn fda_recovery_value() -> Value {
+    json!({
+        "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
+        "tcc_service": TCC_SERVICE_ALL_FILES,
+        "pane": FULL_DISK_ACCESS_PANE,
+    })
 }
 
 /// Parse the required `permissions.ensure` request fields.
@@ -979,10 +1001,14 @@ fn permissions_ensure(
         json!(INPUT_MONITORING_NOT_REQUIRED),
     );
     if request.needs_fda {
+        let fda = runtime.full_disk_access();
         result.insert(
             "full_disk_access".to_owned(),
-            json!(full_disk_access_token(runtime)),
+            json!(full_disk_access_wire_token(fda)),
         );
+        if fda == Ok(FullDiskAccessState::Denied) {
+            result.insert("recovery".to_owned(), fda_recovery_value());
+        }
     }
     Ok(Value::Object(result))
 }

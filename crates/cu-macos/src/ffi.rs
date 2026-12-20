@@ -4164,29 +4164,39 @@ pub(crate) enum DirectoryProbe {
     Failed,
 }
 
-/// Probe `path` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` and close it.
-pub(crate) fn probe_directory(path: &std::path::Path) -> DirectoryProbe {
+/// Open `path` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` and close it.
+///
+/// Return the raw `errno` when the open call fails.
+pub(crate) fn open_directory(path: &std::path::Path) -> Result<(), i32> {
     use std::os::unix::ffi::OsStrExt;
 
     let Ok(c_path) = CString::new(path.as_os_str().as_bytes()) else {
-        return DirectoryProbe::Failed;
+        return Err(libc::EINVAL);
     };
-    // SAFETY: c_path is a valid NUL-terminated path and the flags are plain integers; open reads the path only for the call.
+    // SAFETY: `c_path` is a live NUL-terminated path and the flags are plain integers; `open` reads the path only for the call.
     let fd = unsafe {
         libc::open(
             c_path.as_ptr(),
             libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
         )
     };
-    if fd >= 0 {
-        // SAFETY: fd is the descriptor just returned by open and close releases it exactly once.
-        unsafe { libc::close(fd) };
-        return DirectoryProbe::Opened;
+    if fd < 0 {
+        return Err(io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EIO));
     }
-    match std::io::Error::last_os_error().raw_os_error() {
-        Some(libc::ENOENT) => DirectoryProbe::Absent,
-        Some(libc::EPERM | libc::EACCES) => DirectoryProbe::Denied,
-        _ => DirectoryProbe::Failed,
+    // SAFETY: `fd` is the descriptor just returned by `open`, and `close` releases it exactly once.
+    unsafe { libc::close(fd) };
+    Ok(())
+}
+
+/// Probe `path` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` and close it.
+pub(crate) fn probe_directory(path: &std::path::Path) -> DirectoryProbe {
+    match open_directory(path) {
+        Ok(()) => DirectoryProbe::Opened,
+        Err(libc::ENOENT) => DirectoryProbe::Absent,
+        Err(libc::EPERM | libc::EACCES) => DirectoryProbe::Denied,
+        Err(_) => DirectoryProbe::Failed,
     }
 }
 

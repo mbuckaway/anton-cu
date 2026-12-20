@@ -171,10 +171,6 @@ impl FullDiskAccessState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FullDiskAccessError {
     /// The platform probe failed with the given errno.
-    ///
-    /// The `ffi::probe_directory` wrapper collapses every other errno into its
-    /// `Failed` outcome, so the RT71 mapping carries the placeholder errno `0`.
-    /// The RT116 probe reports the raw errno.
     Platform(i32),
 }
 
@@ -353,28 +349,38 @@ fn wait_satisfied(request: &EnsureRequest, values: PermissionValues) -> bool {
     accessibility_ok && screen_ok
 }
 
-/// Map one directory probe outcome to the Full Disk Access state.
+/// Probe `path` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)`.
 ///
-/// The `ffi::probe_directory` wrapper collapses every other errno into its
-/// `Failed` outcome, so the failure carries the placeholder errno `0`.
-pub(crate) fn map_directory_probe(
-    probe: crate::ffi::DirectoryProbe,
-) -> Result<FullDiskAccessState, FullDiskAccessError> {
-    match probe {
-        crate::ffi::DirectoryProbe::Opened => Ok(FullDiskAccessState::Granted),
-        crate::ffi::DirectoryProbe::Denied => Ok(FullDiskAccessState::Denied),
-        crate::ffi::DirectoryProbe::Absent => Ok(FullDiskAccessState::Absent),
-        crate::ffi::DirectoryProbe::Failed => Err(FullDiskAccessError::Platform(0)),
+/// `Ok(())` is [`FullDiskAccessState::Granted`], `EPERM` is
+/// [`FullDiskAccessState::Denied`] and `ENOENT` is [`FullDiskAccessState::Absent`].
+///
+/// # Errors
+///
+/// Return [`FullDiskAccessError::Platform`] for every errno other than `EPERM`
+/// and `ENOENT`.
+pub fn full_disk_access_probe(path: &Path) -> Result<FullDiskAccessState, FullDiskAccessError> {
+    match crate::ffi::open_directory(path) {
+        Ok(()) => Ok(FullDiskAccessState::Granted),
+        Err(errno) => map_fda_errno(errno),
     }
 }
 
-/// Probe `~/Library/WebDriver` with the system Full Disk Access probe.
+/// Map one raw open errno to the Full Disk Access state.
+pub(crate) fn map_fda_errno(errno: i32) -> Result<FullDiskAccessState, FullDiskAccessError> {
+    match errno {
+        libc::EPERM => Ok(FullDiskAccessState::Denied),
+        libc::ENOENT => Ok(FullDiskAccessState::Absent),
+        other => Err(FullDiskAccessError::Platform(other)),
+    }
+}
+
+/// Probe `~/Library/WebDriver` with the open-based Full Disk Access probe.
 fn system_full_disk_access() -> Result<FullDiskAccessState, FullDiskAccessError> {
     let Some(home) = cu_core::config::env_value("HOME").filter(|path| !path.is_empty()) else {
         return Err(FullDiskAccessError::Platform(0));
     };
     let directory = Path::new(&home).join("Library").join("WebDriver");
-    map_directory_probe(crate::ffi::probe_directory(&directory))
+    full_disk_access_probe(&directory)
 }
 
 /// Read the macOS version from `/usr/bin/sw_vers`.

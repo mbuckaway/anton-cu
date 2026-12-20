@@ -37,7 +37,8 @@ use super::{
     INPUT_MONITORING_NOT_REQUIRED, LATER_ADMIN_OPS, MockSafariAdmin, PreviewError, PreviewReply,
     PreviewState, PreviewStore, REASON_NOT_IMPLEMENTED, REASON_SAFARI_UNAVAILABLE,
     RESTART_DIALOG_BUTTONS, RESTART_DIALOG_TITLE, RuntimeStatus, SAFARI_PANE_REMOTE_AUTOMATION,
-    SAFARI_PANE_WEB_DEVELOPER, SubsystemState, route_op, safari_status_line, status_get,
+    SAFARI_PANE_WEB_DEVELOPER, SubsystemState, TCC_SERVICE_ALL_FILES, route_op, safari_status_line,
+    status_get,
 };
 
 fn allowed() -> bool {
@@ -2096,6 +2097,7 @@ fn test_admin_permissions_ensure_needs_fda_granted_adds_full_disk_access() {
             "full_disk_access": "granted",
         })
     );
+    assert_eq!(value.get("recovery"), None);
 }
 
 #[test]
@@ -2118,6 +2120,37 @@ fn test_admin_permissions_ensure_needs_fda_denied_adds_full_disk_access() {
 }
 
 #[test]
+fn test_admin_permissions_ensure_needs_fda_denied_includes_recovery_without_retry_after() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| true);
+    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Denied));
+
+    // Act
+    let value = ensure_value(
+        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
+        seams,
+    );
+
+    // Assert
+    assert_eq!(
+        value["recovery"],
+        json!({
+            "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
+            "tcc_service": TCC_SERVICE_ALL_FILES,
+            "pane": FULL_DISK_ACCESS_PANE,
+        })
+    );
+    assert_eq!(value["recovery"].get("retry_after"), None);
+}
+
+#[test]
+fn test_admin_tcc_service_all_files_matches_the_wire_name() {
+    assert_eq!(TCC_SERVICE_ALL_FILES, "SystemPolicyAllFiles");
+}
+
+#[test]
 fn test_admin_permissions_ensure_needs_fda_absent_adds_full_disk_access() {
     // Arrange
     let mut seams = default_permission_seams();
@@ -2134,6 +2167,7 @@ fn test_admin_permissions_ensure_needs_fda_absent_adds_full_disk_access() {
     // Assert
     assert_eq!(value["full_disk_access"], json!("absent"));
     assert_eq!(value["ok"], json!(true));
+    assert_eq!(value.get("recovery"), None);
 }
 
 #[test]

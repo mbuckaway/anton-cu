@@ -2,6 +2,7 @@
 
 //! Unit tests for the TCC permission runtime, waiter and OS-aware guide (RT71).
 
+use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,9 +12,8 @@ use cu_core::clock::MockClock;
 use super::{
     DEFAULT_TIMEOUT_MS, EnsureOutcome, EnsureRequest, FullDiskAccessError, FullDiskAccessState,
     GuideKind, GuidePane, GuideResult, GuideVariant, MAX_TIMEOUT_MS, POLL_INTERVAL,
-    PermissionRuntime, PermissionSeams, PermissionValues, map_directory_probe, parse_os_version,
+    PermissionRuntime, PermissionSeams, PermissionValues, map_fda_errno, parse_os_version,
 };
-use crate::ffi::DirectoryProbe;
 
 fn unused_clock() -> MockClock {
     let mut clock = MockClock::new();
@@ -702,35 +702,92 @@ fn test_permissions_full_disk_access_error_display_names_the_platform_code() {
 }
 
 #[test]
-fn test_permissions_map_directory_probe_opened_returns_granted() {
+fn full_disk_access_probe() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a real directory, a missing path and a mode-000 directory.
+    let temp = tempfile::tempdir()?;
+    let directory = temp.path().join("WebDriver");
+    std::fs::create_dir(&directory)?;
+
+    // Act: the probe opens the directory with open(O_RDONLY|O_DIRECTORY|O_CLOEXEC).
+    let granted = super::full_disk_access_probe(&directory);
+    let absent = super::full_disk_access_probe(&temp.path().join("missing"));
+
+    // Assert
+    assert_eq!(granted, Ok(FullDiskAccessState::Granted));
+    assert_eq!(absent, Ok(FullDiskAccessState::Absent));
+
+    // Arrange: mode 000 is visible to stat but the open call fails with the real errno.
+    let locked = temp.path().join("locked");
+    std::fs::create_dir(&locked)?;
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))?;
+
+    // Act
+    let denied = super::full_disk_access_probe(&locked);
+    let stat = std::fs::metadata(&locked);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))?;
+
+    // Assert: a stat-based probe would return Granted, so this proves the open-based probe.
+    assert_eq!(stat.map(|metadata| metadata.is_dir()).ok(), Some(true));
+    assert_eq!(denied, Err(FullDiskAccessError::Platform(libc::EACCES)));
+    Ok(())
+}
+
+#[test]
+fn test_permissions_map_fda_errno_eperm_returns_denied() {
+    assert_eq!(map_fda_errno(libc::EPERM), Ok(FullDiskAccessState::Denied));
+}
+
+#[test]
+fn test_permissions_map_fda_errno_enoent_returns_absent() {
+    assert_eq!(map_fda_errno(libc::ENOENT), Ok(FullDiskAccessState::Absent));
+}
+
+#[test]
+fn test_permissions_map_fda_errno_eacces_returns_platform_error() {
     assert_eq!(
-        map_directory_probe(DirectoryProbe::Opened),
-        Ok(FullDiskAccessState::Granted)
+        map_fda_errno(libc::EACCES),
+        Err(FullDiskAccessError::Platform(libc::EACCES))
     );
 }
 
 #[test]
-fn test_permissions_map_directory_probe_denied_returns_denied() {
-    assert_eq!(
-        map_directory_probe(DirectoryProbe::Denied),
-        Ok(FullDiskAccessState::Denied)
-    );
+fn test_permissions_map_fda_errno_arbitrary_returns_platform_error() {
+    assert_eq!(map_fda_errno(42), Err(FullDiskAccessError::Platform(42)));
 }
 
 #[test]
-fn test_permissions_map_directory_probe_absent_returns_absent() {
-    assert_eq!(
-        map_directory_probe(DirectoryProbe::Absent),
-        Ok(FullDiskAccessState::Absent)
-    );
+fn test_permissions_fda_sources_forbid_escalation_and_tcc_database_writes() {
+    // Arrange
+    let permissions = include_str!("../permissions.rs");
+    let admin = include_str!("../../../cu-service/src/admin.rs");
+    let sources = [permissions, admin];
+    let tokens = ["sudo", "tccutil", "TCC.db"];
+
+    // Act
+    let found: Vec<&str> = tokens
+        .iter()
+        .copied()
+        .filter(|token| sources.iter().any(|source| source.contains(token)))
+        .collect();
+
+    // Assert
+    assert_eq!(found, Vec::<&str>::new());
 }
 
 #[test]
-fn test_permissions_map_directory_probe_failed_returns_platform_zero() {
-    assert_eq!(
-        map_directory_probe(DirectoryProbe::Failed),
-        Err(FullDiskAccessError::Platform(0))
-    );
+fn test_permissions_fda_probe_uses_open_directory_without_stat() {
+    // Arrange
+    let permissions = include_str!("../permissions.rs");
+    let ffi = include_str!("../ffi.rs");
+
+    // Assert
+    assert!(permissions.contains("crate::ffi::open_directory"));
+    assert!(!permissions.contains("metadata"));
+    assert!(!permissions.contains("libc::stat"));
+    assert!(!permissions.contains("fileExists"));
+    assert!(ffi.contains("libc::O_RDONLY"));
+    assert!(ffi.contains("libc::O_DIRECTORY"));
+    assert!(ffi.contains("libc::O_CLOEXEC"));
 }
 
 #[test]
