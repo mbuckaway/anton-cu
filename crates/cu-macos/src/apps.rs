@@ -26,6 +26,7 @@ use objc2_foundation::{NSBundle, NSString};
 
 use crate::ax::live::LiveObservation;
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
+use crate::permissions::PermissionRuntime;
 
 /// Return the monotonic uptime since the process first read the clock.
 fn monotonic_now() -> Duration {
@@ -163,6 +164,7 @@ pub struct MacApps {
     home: PathBuf,
     ops: WorkspaceOps,
     probes: ProbeSeam,
+    permission_runtime: PermissionRuntime,
     observation: Arc<dyn ObservationProvider + Send + Sync>,
     launch_date: Arc<dyn LaunchDateSource>,
 }
@@ -195,6 +197,7 @@ impl MacApps {
             home: home.into(),
             ops,
             probes: ProbeSeam::system(),
+            permission_runtime: PermissionRuntime::system(),
             observation: Arc::new(LiveObservation::system(app_label)),
             launch_date: Arc::new(SystemLaunchDate),
         }
@@ -212,6 +215,12 @@ impl MacApps {
     #[must_use]
     pub fn home(&self) -> &Path {
         &self.home
+    }
+
+    /// Return the TCC permission runtime for this host.
+    #[must_use]
+    pub fn permission_runtime(&self) -> &PermissionRuntime {
+        &self.permission_runtime
     }
 
     /// Return the launch-date bits for `pid`, when measurable.

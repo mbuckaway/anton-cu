@@ -861,6 +861,7 @@ fn assert_admin_op_table_routes(
     let context = AdminContext {
         runtime_version: ADMIN_TEST_RUNTIME,
         permissions: Some(platform),
+        permission_runtime: None,
         preview,
         watchdog_status: Some(WatchdogStatus::Listening),
         safari: None,
@@ -878,6 +879,7 @@ fn assert_admin_op_table_routes(
                 "state": "available",
                 "accessibility": true,
                 "screen_recording": true,
+                "input_monitoring": "not_required",
             },
             "desktop_access": {"state": "unknown"},
             "agents": {"state": "unknown"},
@@ -1440,6 +1442,7 @@ fn assert_status_handler_vocabulary() {
         let context = AdminContext {
             runtime_version: "uds27-runtime",
             permissions: None,
+            permission_runtime: None,
             preview: &store,
             watchdog_status,
             safari: None,

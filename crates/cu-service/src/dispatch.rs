@@ -400,9 +400,11 @@ fn admin_message<P: HandlerPlatform>(
     }
     let op_name = object.get("op").and_then(Value::as_str).unwrap_or_default();
     let safari_admin = apps.safari_admin();
+    let permission_runtime = apps.permission_runtime();
     let context = cu_service::admin::AdminContext {
         runtime_version: session.info.runtime_version,
         permissions: apps.permissions(),
+        permission_runtime,
         preview: &state.preview,
         watchdog_status: state
             .watchdog

@@ -64,6 +64,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
         None
     }
 
+    /// Return the TCC permission runtime, when wired.
+    fn permission_runtime(&self) -> Option<&cu_macos::permissions::PermissionRuntime> {
+        None
+    }
+
     /// Return the monotonic clock, when wired.
     fn clock(&self) -> Option<&dyn Clock> {
         None
@@ -157,6 +162,10 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
 
     fn permissions(&self) -> Option<&dyn Permissions> {
         Some(self)
+    }
+
+    fn permission_runtime(&self) -> Option<&cu_macos::permissions::PermissionRuntime> {
+        Some(cu_macos::apps::MacApps::permission_runtime(self))
     }
 
     fn clock(&self) -> Option<&dyn Clock> {

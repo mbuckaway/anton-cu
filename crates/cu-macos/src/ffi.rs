@@ -515,6 +515,8 @@ pub(crate) fn read_cg_bounds(get: impl Fn(&str) -> Option<CgField>) -> Option<Wi
 // and pointer types only.
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> u8;
+    fn AXIsProcessTrustedWithOptions(options: *const c_void) -> u8;
+    static kAXTrustedCheckOptionPrompt: *const c_void;
     fn AXUIElementCreateApplication(pid: i32) -> *const c_void;
     fn AXUIElementSetMessagingTimeout(element: *const c_void, timeout_seconds: f32) -> i32;
     fn AXUIElementCopyAttributeValue(
@@ -584,6 +586,41 @@ pub(crate) fn accessibility_trusted() -> bool {
     // SAFETY: AXIsProcessTrusted takes no arguments, dereferences no pointer and never prompts.
     let trusted = unsafe { AXIsProcessTrusted() };
     trusted != 0
+}
+
+/// Build the option dictionary that keeps `AXIsProcessTrustedWithOptions` from prompting.
+fn no_prompt_options() -> Option<CFRetained<CFDictionary<CFString, CFBoolean>>> {
+    // SAFETY: kAXTrustedCheckOptionPrompt is an ApplicationServices CFStringRef constant valid for the process lifetime; reading the static pointer is valid.
+    let key_ptr = unsafe { kAXTrustedCheckOptionPrompt };
+    if key_ptr.is_null() {
+        return None;
+    }
+    // SAFETY: `key_ptr` is the non-null kAXTrustedCheckOptionPrompt CFString constant, valid for the process lifetime, and the cast matches the CFString layout.
+    let key: &CFString = unsafe { &*key_ptr.cast::<CFString>() };
+    let value: &CFBoolean = CFBoolean::new(false);
+    Some(CFDictionary::from_slices(&[key], &[value]))
+}
+
+/// Return the checker result for an options factory and an injected probe.
+fn trust_with_options<D>(
+    options: impl FnOnce() -> Option<D>,
+    check: impl FnOnce(&D) -> u8,
+) -> bool {
+    let Some(options) = options() else {
+        return false;
+    };
+    check(&options) != 0
+}
+
+/// Return the accessibility trust state with the prompt option off.
+#[must_use]
+pub(crate) fn accessibility_trusted_with_options_no_prompt() -> bool {
+    trust_with_options(no_prompt_options, |options| {
+        // SAFETY: `options` is the live CFDictionary built by `no_prompt_options`, mapping kAXTrustedCheckOptionPrompt to kCFBooleanFalse; AXIsProcessTrustedWithOptions reads that dictionary only for this call and returns a byte-sized Boolean.
+        unsafe {
+            AXIsProcessTrustedWithOptions(CFRetained::as_ptr(options).as_ptr().cast::<c_void>())
+        }
+    })
 }
 
 /// Return the screen-recording preflight state without prompting.
