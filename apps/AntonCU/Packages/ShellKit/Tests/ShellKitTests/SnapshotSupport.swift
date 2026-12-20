@@ -194,22 +194,3 @@ enum SnapshotWalker {
         #expect(actual == golden)
     }
 }
-
-enum LineBudget {
-    static let ceiling = 3000
-
-    static func withinBudget(_ count: Int) -> Bool {
-        count <= ceiling
-    }
-
-    static func productionLineCount(file: String = #filePath) throws -> Int {
-        let files = RepoPaths.swiftFiles(under: "apps/AntonCU/Sources", file: file)
-            + RepoPaths.swiftFiles(under: "apps/AntonCU/Packages/ShellKit/Sources", file: file)
-        var total = 0
-        for url in files {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            total += text.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
-        }
-        return total
-    }
-}

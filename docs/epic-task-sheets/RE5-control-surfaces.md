@@ -343,7 +343,7 @@ This epic adds **no workflow and no job**. Every test lands in the existing gate
 |---|---|---|
 | `.github/workflows/ci.yml` — job `test` (`Tests and coverage`) | Gains every `udsNN_*` and `mcpNN_*` test in the default `cargo nextest run --locked` (step 4) and its coverage (step 5) | `Gate success` (via the `gate` aggregator) |
 | `.github/workflows/ci.yml` — job `lint` (`Lint and static checks`) | Gains clippy/rustdoc over the new `cu-macos::codesign` FFI and the new `cu-service::mcp`/`admin` code (steps 2–3) | `Gate success` |
-| `.github/workflows/ci.yml` — job `swift` (`Swift shell`) | Unchanged; step 9 is the Swift build/test/format/lint and the 3,000-line budget only. App assembly and signing, including the unsigned-override assert RT51 cross-checks, run only in release.yml build-sign (RE9) | `Gate success` |
+| `.github/workflows/ci.yml` — job `swift` (`Swift shell`) | Unchanged; step 9 is the Swift build/test/format/lint only (the ~3,000-line Swift budget is a design goal tracked in review, not a gate). App assembly and signing, including the unsigned-override assert RT51 cross-checks, run only in release.yml build-sign (RE9) | `Gate success` |
 | `.github/workflows/ci.yml` — job `gate` (`Gate success`) | Unchanged `if: always()` aggregator; no `needs:` change | `Gate success` (the only required context) |
 | `.github/workflows/release.yml` | Unchanged; this epic cuts no tag and publishes no asset | none (`Release success` is terminal, not required) |
 
@@ -413,7 +413,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh

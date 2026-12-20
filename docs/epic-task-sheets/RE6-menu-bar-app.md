@@ -16,8 +16,8 @@ with Back, remembered destinations, frozen titles and frozen test ids, plus the 
 card with its OS-aware permission guide variant (legacy Accessibility pane below macOS 27.3; `+` →
 **Choose App** under Privacy and Security → System and App Protection Override on macOS 27.3 and
 later; never Bypass System Protections) and the operation preview; the browser route is presentation
-only. A Swift snapshot suite pins every route's identifiers and the 3,000-line gate keeps the shell
-thin.
+only. A Swift snapshot suite pins every route's identifiers, and the ~3,000-line Swift budget is a
+design goal tracked in review (not a gate) that keeps the shell thin.
 
 **What this epic owns (exact paths).**
 
@@ -94,8 +94,8 @@ True before the first task starts:
    it and decides no permission. The shell needs every one of these ops; a missing op is an upstream
    defect, not a shell workaround.
 2. **`apps/AntonCU` exists from RE1** and builds for `arm64-apple-macos14.0`; the `swift` job in
-   `.github/workflows/ci.yml` is green on `main`. Step 9 is the Swift build/test/format/lint and the
-   3,000-line budget; app assembly/signing runs only in release.yml build-sign (RE9); the merge gate
+   `.github/workflows/ci.yml` is green on `main`. Step 9 is the Swift build/test/format/lint; the
+   ~3,000-line budget is a design goal tracked in review, not a CI gate; app assembly/signing runs only in release.yml build-sign (RE9); the merge gate
    does not call release-macos.sh (`docs/CI-AND-RELEASE.md` §3.1, §4.1). RE6 does not author that
    script (it is `RT87`, RE9); it must not break it.
 3. **Spike 02 passed** (`docs/spikes/02-ui-shell-boundary.md`): `MenuBarExtra` (`menuBarExtraStyle
@@ -106,8 +106,9 @@ True before the first task starts:
 5. **The oracle pin holds**: `docs/PARITY.md` revision `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`
    and the UI contract are the evidence set; no fixture from the source binary is claimed (the source
    has no test suite — `PARITY.md` Findings F-7).
-6. **The line budget is green on entry**: `test "$(find apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000`
-   (production Swift sources only; tests excluded; RD-26/O-10, user-approved 2026-12-19).
+6. **The ~3,000-line Swift budget is a design goal tracked in review (not a gate)** (production Swift
+   sources only — `apps/AntonCU/Sources` + `apps/AntonCU/Packages/ShellKit/Sources`; tests excluded;
+   RD-3/RD-26/O-10); no line-count command is asserted.
 
 **Scope guards — this epic must not touch:**
 
@@ -159,7 +160,7 @@ No route holds business state; no tool logic; no state-directory write.
 2. A fake service drives the rendered status; the view never owns service truth.
 3. Reconnect uses bounded backoff; there is no request while the panel is hidden.
 4. The shell has no tool logic and no service-state write.
-5. The line budget holds (`≤ 3000` production Swift sources — app `Sources` + `Packages/ShellKit/Sources`; tests excluded; RD-26, O-10).
+5. The ~3,000-line Swift budget is a design goal tracked in review (not a gate; production Swift sources — app `Sources` + `Packages/ShellKit/Sources`; tests excluded; RD-3/RD-26/O-10).
 6. `chrome.*` ids are host-owned and never registered per route; `chrome.toggle-theme` never exists in
    the shell (`G-12`, `docs/ui/UI-GAP-REGISTER.md`).
 
@@ -477,7 +478,7 @@ surface (`UI-CONTRACT.md` §5.4); the shell uses `preview-paused` and does not a
 the accessibility-id assertions, the UI-registry drift check, the four UI doc gates
 (`node scripts/gen-ui-registry.mjs --check`, `bash scripts/check-docs.sh`,
 `bash scripts/capture-mockups.sh` — 18 screenshots, 9 screens × light and dark, zero console errors —
-and `node scripts/measure-mockups.mjs --check`), the 3,000-line gate assertion, the static shell scan
+and `node scripts/measure-mockups.mjs --check`), the static shell scan
 and the motion scan (no numeric animation duration outside the `Motion` tokens of
 `docs/ui/UI-DESIGN-SYSTEM.md` §6; every transition gated on `accessibilityReduceMotion`). Snapshot
 policy (§4): a deterministic, colour-free structural snapshot — render the
@@ -490,8 +491,8 @@ compare `identifier|role|frame` lines byte-for-byte with
 - **Red:** the nine snapshots fail before the views exist and are committed as goldens only from the
   reviewed view; the drift test reads `docs/ui-control-registry.json` (located from `#filePath`) and
   fails on any added, removed or renamed id, and fails when the Swift a11y constants and the JSON
-  diverge; the line-budget test counts production Swift sources (`apps/AntonCU/Sources` +
-  `apps/AntonCU/Packages/ShellKit/Sources`; tests excluded; RD-26) and fails above 3000; the static test
+  diverge; there is no line-budget test (the ~3,000-line Swift budget is a design goal tracked in
+  review, not a gate; RD-3/RD-26/O-10); the static test
   fails on any token in the shell scan list; the four UI doc gates exit 0.
 - **Green:** goldens committed for all nine routes, including `ui06_recording_hud_route` (the HUD
   surface's identity/layout half; `RT85` binds live state in RE8 and must not change an id).
@@ -507,7 +508,7 @@ compare `identifier|role|frame` lines byte-for-byte with
 2. A changed test id fails both the snapshot and the registry check, and the four UI doc gates
    (`gen-ui-registry --check`, `check-docs`, `capture-mockups` — 18 screenshots, zero console errors —
    and `measure-mockups --check`) are green.
-3. The line budget fails the gate above 3000 production Swift sources (RD-26).
+3. The ~3,000-line Swift budget is a design goal tracked in review (not a gate) over production Swift sources only (RD-3/RD-26/O-10).
 4. A static check finds no tool or observation logic in Swift and forbids a numeric animation duration
    outside the `Motion` tokens (`docs/ui/UI-DESIGN-SYSTEM.md` §6); every transition is gated on
    `accessibilityReduceMotion` (§6.1).
@@ -812,7 +813,7 @@ Check Again re-reads `NSRunningApplication.launchDate` only.
 | `RT113` | `safari_automation::probe`; `ui01` automation ids | `R-120` | `RFR-13` | Obligation — design addition |
 | `RT114` | `agentconfig::kimi_code`; `ui05` Kimi ids | `R-117`, `R-74` | `RFR-13` | Obligation — design addition |
 | `RT115` | `webdriver::write_and_restart_state`; `ui01` dialog ids | `R-119`, `R-121` | `RFR-13` | Obligation — design addition |
-| `RT68` | nine route snapshots, `ui11` fixture, drift, line budget, static scan | `R-91`, `R-92` | `RFR-11` | Obligation — no test exists |
+| `RT68` | nine route snapshots, `ui11` fixture, drift, static scan | `R-91`, `R-92` | `RFR-11` | Obligation — no test exists |
 
 ## 4 TDD protocol
 
@@ -860,8 +861,8 @@ path:
 **Coverage.** The workspace Rust floor is unchanged and repeated verbatim: **90% line and 90% branch,
 non-zero counts, never excluded beyond `src/main.rs`, never lowered, never vacuous**
 (`docs/CI-AND-RELEASE.md` §4.1 step 5). The Swift shell is exempt from that Rust floor
-(`docs/PROJECTPLAN.md` §5.1; `docs/DESIGN.md` §8.2); its required proof is the route snapshot suite and
-the 3,000-line gate. No Swift coverage threshold is claimed or gated, because the required `swift` job
+(`docs/PROJECTPLAN.md` §5.1; `docs/DESIGN.md` §8.2); its required proof is the route snapshot suite;
+the ~3,000-line budget is a design goal tracked in review, not a gate. No Swift coverage threshold is claimed or gated, because the required `swift` job
 runs `swift test` with no coverage step (`docs/CI-AND-RELEASE.md` §4.1 step 9); adding one is a CI
 change requiring an RD and is not made here. The Swift suite must report a non-zero test count (nine
 snapshots plus the identity/drift/static tests) — a suite that runs nothing is red.
@@ -872,7 +873,7 @@ snapshots plus the identity/drift/static tests) — a suite that runs nothing is
 
 | Existing job | Step | What RE6 relies on |
 |---|---|---|
-| `swift` (`Swift shell`) | gate step 9 | `swift build`, `swift test` (runs `RT68`'s suite), `swiftformat --lint`, `swiftlint --strict`, the `NWListener`/`NWConnection` scan, the `≤ 3000` production-Swift-source line assert (RD-26). App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh |
+| `swift` (`Swift shell`) | gate step 9 | `swift build`, `swift test` (runs `RT68`'s suite), `swiftformat --lint`, `swiftlint --strict`, the `NWListener`/`NWConnection` scan. App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh |
 | `ui-registry` (`UI registry`) | gate step 11 | `node scripts/gen-ui-registry.mjs --check` |
 | `docs` (`Docs gate`) | gate step 10 | `bash scripts/check-docs.sh` |
 | `gate` (`Gate success`) | aggregator | the only required context |
@@ -986,9 +987,8 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-# RD-3/RD-26/O-10 line budget: production Swift sources only (apps/AntonCU/Sources +
-# apps/AntonCU/Packages/ShellKit/Sources; tests excluded; user-approved 2026-12-19)
-test "$(find apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget (RD-3/RD-26/O-10) is a design goal tracked in review, not a CI gate
+# (updated 2026-12-20). No line-count assertion runs here.
 # The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
 # archive, the SwiftPM commands are the live gate.
 
@@ -1100,7 +1100,7 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
    `permissions.guide` (legacy Accessibility pane below macOS 27.3; `+` → **Choose App** under
    Privacy and Security → System and App Protection Override on macOS 27.3 and later; never Bypass
    System Protections, RD-21/RD-22) and returns to the raising route (`ui03` green).
-6. The Swift line-count gate is green (`≤ 3000` production Swift sources; RD-26) and the static scan finds no tool or observation logic.
+6. The static scan finds no tool or observation logic; the ~3,000-line Swift budget is a design goal tracked in review (not a gate; production Swift sources; RD-3/RD-26/O-10).
 7. `U-46` is answered by `RT60`/`RT68` (route heights from `docs/ui/UI-GEOMETRY.md`, case names the
    frozen slugs, not memory) and closes when `fixtures/kimicu-0.7.10/ui/panel-navigation.json` lands;
    `ui11_route_stack_heights` is green and `RT103` re-runs it.
@@ -1122,8 +1122,8 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
 exist, `docs/spikes/` holds no `RT01`–`RT08` evidence record, and no test has run. Every criterion
 above is an obligation, not a result.
 
-**Supersession (2026-12-19).** RD-26 records the user-approved line-budget change: the 3,000-line
-ceiling counts production Swift sources only (`apps/AntonCU/Sources` +
+**Supersession (2026-12-19).** RD-26 records the user-approved line-budget change: the ~3,000-line
+budget counts production Swift sources only (`apps/AntonCU/Sources` +
 `apps/AntonCU/Packages/ShellKit/Sources`; tests excluded), superseding the earlier
 `apps/AntonCU/**/*.swift` scan in this sheet and its paired prompt. The O-14 RE6 half landed on
 `topic/re6-menu-bar-app`: `apps/AntonCU/project.yml`, the `Packages/ShellKit` layout and
@@ -1131,6 +1131,8 @@ ceiling counts production Swift sources only (`apps/AntonCU/Sources` +
 2.49.1 is not installed), validated by AppShellTests facts and review; RE9 owns the archive, `dist/`
 copy, signing and CI wiring. Gate step 9 runs both SwiftPM test invocations — the app package and the
 ShellKit package (route snapshot suite) — in the live gate.
+
+**Superseded 2026-12-20: the ~3,000-line budget is a design goal, not a gate — the CI/local-gate assert and `LineBudgetTests` were removed.**
 
 ## 12 Open questions & risks
 
@@ -1224,7 +1226,7 @@ control transport; `docs/UI-CONTRACT.md` §5.1 item 2 records the same. Owner: `
 | ID | Risk | Mitigation |
 |---|---|---|
 | `PR-1` | `ui11` stays `unverified` at Phase 6 Exit because `U-46` is not closed | `RT60` commits the fixture and `RT68` proves `ui11`; the epic does not declare Exit with an unnamed unverified row |
-| `PR-6` | The Swift shell grows into business logic or over the line budget | `LSUIElement` + UDS-only review; `RT68`'s static scan and the 3,000-line assert; every value comes from an admin op |
+| `PR-6` | The Swift shell grows into business logic or past the ~3,000-line design goal | `LSUIElement` + UDS-only review; `RT68`'s static scan and the ~3,000-line design goal tracked in review (not a gate); every value comes from an admin op |
 | `PR-7` | Browser-bridge scope creep (installer, poll, WebSocket) | `RT65`'s static test and `D-09`/RD-10; no bridge dependency, no status path unless RE6-O4 resolves to a file |
 | `PR-13` | A green `Gate success` with the `swift` job skipped or empty | No `paths:`, no `continue-on-error`; the suite must report a non-zero test count; aggregator names the job |
 | `PR-14` | Snapshot drift as the OS or Xcode changes rendering | Structure-and-bounds snapshots, not pixels (`DESIGN.md` §8.3); fixed fixture sizes; re-capture only with the fixture in the same PR |

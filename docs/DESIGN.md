@@ -677,7 +677,7 @@ The port does not retry a tool on the caller's behalf. An agent retries only aft
 ### 8.2 Coverage, TDD and parity
 
 - TDD for `cu-core` and `cu-service`: red, green, refactor, validate. A handler lands with its success case and at least one refusal case.
-- Coverage floor is 90 line and 90 branch for `cu-core`, `cu-service` and `cu-macos`, with a non-zero test count and no exclusions. The Swift shell is exempt from the Rust floor but must pass the route snapshot suite and the line-count gate.
+- Coverage floor is 90 line and 90 branch for `cu-core`, `cu-service` and `cu-macos`, with a non-zero test count and no exclusions. The Swift shell is exempt from the Rust floor but must pass the route snapshot suite; the ~3,000-line Swift budget is a design goal tracked in review (not a gate).
 - Parity rows use the fixed schema `area | module | contract | source_oracle | target_impl | target_tests | tier | status | rationale`; `source_oracle` is `<binary>:<symbol>@<address>` plus the committed artifact line.
 - There is no oracle. Fixtures are authored from the committed UDS protocol, tool-schema and dispatch artifacts listed under "Evidence provenance" in `docs/source-inventory.md`, and from the inventory itself; a self-asserting round-trip test is not acceptable evidence.
 - Status vocabulary: `match`, `fixed`, `mismatch`, `unverified`. `fixed` requires an RD and a rationale; `mismatch` and `unverified` block the seam.

@@ -468,7 +468,7 @@ alias. Install from the pinned artifact above, or from a checksummed mirror of t
 
 | Can verify | Cannot verify |
 |---|---|
-| Build, warnings-as-errors, formatting, line budget | A real TCC prompt or grant in a hosted runner |
+| Build, warnings-as-errors, formatting | A real TCC prompt or grant in a hosted runner |
 | Swift package tests and app snapshot tests | A GUI session for XCUITest accessibility audits |
 | Registry/spec/inventory drift, copy-key coverage | The manual markup ↔ registry review (**gate E**): a `data-testid` the spec never mentions. `grep` per screen at review time; no job reads the mockup markup |
 | Link and id integrity, naming scan | Visual approval — capture ↔ mockup is human-recorded |

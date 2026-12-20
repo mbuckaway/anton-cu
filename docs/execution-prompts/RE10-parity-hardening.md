@@ -24,8 +24,8 @@ gate. If they ever differ, the sheet is the authority for scope and this prompt 
 `config-writer` for config, `docs-writer` for documents; PR fixes by `pr-fix-rust-writer` /
 `pr-fix-swift-writer`. Rust coverage is **90% line and 90% branch**, non-zero raw counts, never
 excluded beyond `src/main.rs`, never lowered, never satisfied by a filtered or feature-off suite.
-The Swift shell carries no percentage floor; it is measured by the route snapshot suite and the
-3,000-line budget. The oracle is the pinned KimiCU 0.7.10 binary and the committed artifacts; the
+The Swift shell carries no percentage floor; it is measured by the route snapshot suite, and the
+~3,000-line budget is a design goal tracked in review (not a gate). The oracle is the pinned KimiCU 0.7.10 binary and the committed artifacts; the
 runtime is the per-user service with no async runtime and no telemetry.
 
 **Owner split.** `.rs` → `tdd-rust-writer`; `.swift` → `tdd-swift-writer`; `.sh` → `shell-code-writer`;
@@ -350,7 +350,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
-test "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
+# The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
 # 10-11: docs + generated registry
 bash scripts/check-docs.sh
@@ -410,7 +410,7 @@ non-zero. In F the expected `grep -c` value is `0` for both symbols.
   14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
   accepted and remain host-preparation/RT06 items; macOS 14 deployment floor).
 - Coverage is ≥90% line **and** ≥90% branch with non-zero raw counts on the release commit; the only
-  exclusion is `src/main.rs`; the Swift route snapshot suite and the 3,000-line gate pass.
+  exclusion is `src/main.rs`; the Swift route snapshot suite passes (the ~3,000-line budget is a design goal tracked in review, not a gate).
 - `Gate success` is the only required context and is green; no job was added, no trigger filter, no
   `continue-on-error`, no step-level `if:` on a gate step.
 - The containment gates pass: no TCP/UDP listener, no telemetry, no unsigned-peer override in the

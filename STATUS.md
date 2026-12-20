@@ -5,7 +5,7 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-19
+Updated: 2026-12-20
 
 ## Phase
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
@@ -62,11 +62,15 @@ decisions (`RD-21`, `RD-22`).
   probe, `webdriver` write/restart, `anton-cu mcp` CLI wiring): 3402 tests, 92.39% lines / 91.72%
   branches, 45 fixtures. Swift RT59–RT68 plus the O-14 RE6 half (`apps/AntonCU/project.yml`,
   `apps/AntonCU/Packages/ShellKit/`, `Sources/AntonCU/Resources/Localizable.xcstrings`): nine routes /
-  120 ids, snapshot suite, LocalisationTests L0/L1/L2; production Swift sources within the 3,000-line
-  ceiling (RD-26; tests excluded; user-approved 2026-12-19). `xcodegen generate` was not run locally
+  120 ids, snapshot suite, LocalisationTests L0/L1/L2; production Swift sources within the ~3,000-line
+  design goal (RD-3/RD-26/O-10; tracked in review, not a gate; tests excluded). `xcodegen generate` was not run locally
   (XcodeGen 2.49.1 not installed; validated by AppShellTests facts + review); RE9 owns the archive,
   `dist/` copy, signing and CI wiring, and `swift test --package-path apps/AntonCU/Packages/ShellKit`
   is the required epic/local test run until then.
+- **Swift line budget is a design goal (2026-12-20)**: the ~3,000-line budget (RD-3/RD-26/O-10) over
+  production Swift sources only (`apps/AntonCU/Sources` + `apps/AntonCU/Packages/ShellKit/Sources`;
+  tests excluded) is tracked in review and is not asserted by tests, CI or the local gate. The
+  CI/local-gate assert and `LineBudgetTests` were removed.
 
 ## Delivery
 - Branch: `main` (RE5 — Control surfaces merged via PR #24, squash `30b2c6d`, branch
@@ -241,8 +245,10 @@ decisions (`RD-21`, `RD-22`).
       hydration landed; `uds06` is `match`, U-02 retired; parity counts before RE3 baseline: 120
       match / 25 fixed / 32 unverified; `docs/spikes/14-uds-probe.md` and `00-README.md` updated.
 - [x] **CI-1 Swift line-budget fix:** all scans exclude `*/.build/*` (CI step 9, §9 local gate,
-      runbook, every epic sheet/prompt, `UI-DATA-MAP.md`); local scan is 2,415 lines. A local-only
-      PARITY selector check is documented in `docs/CI-AND-RELEASE.md` §9 and runbook §3.
+      runbook, every epic sheet/prompt, `UI-DATA-MAP.md`); local scan is 2,415 lines. (Superseded
+      2026-12-20: the line-budget gate and `LineBudgetTests` were removed; the ~3,000-line budget is
+      a design goal tracked in review.) A local-only PARITY selector check is documented in
+      `docs/CI-AND-RELEASE.md` §9 and runbook §3.
 - [x] Phase 4 observation-plane PARITY rationale/evidence updated (page lease wiring,
       `ax_filter`/`view`, withheld warning, failure/image empty-value keys, `ax/scaling-4000.json`,
       `ax19` window sub-case, service-boundary test); 34 fixtures verified (31 at PR #17 merge; 3
@@ -321,11 +327,13 @@ decisions (`RD-21`, `RD-22`).
       (`U-31`/`U-33`) remain `unverified` because their production macOS seams return
       `PlatformError::Unavailable`; `in12`/`in13`/`in17` are downgraded `unverified` with
       `U-51`/`U-52`/`U-53`; the rest per matrix).
-- [x] CI: O-1, O-2, O-3, O-6 and O-10 closed — the dated nightly `nightly-2026-12-01`, tool pins
+- [x] CI: O-1, O-2, O-3 and O-6 closed — the dated nightly `nightly-2026-12-01`, tool pins
       (`cargo-nextest@0.9.152`, `cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`, `cargo-machete@0.10.1`,
-      `cargo-hack@0.6.46`), SHA-pinned actions (`checkout`, `install-action`), MSRV `1.85` and the
-      3,000-line production Swift source ceiling (RD-26; tests excluded, user-approved 2026-12-19)
+      `cargo-hack@0.6.46`), SHA-pinned actions (`checkout`, `install-action`) and MSRV `1.85`
       are in `ci.yml`/`Cargo.toml`/`rust-toolchain.toml` (`docs/CI-AND-RELEASE.md` §2.2, §11).
+      O-10 is closed 2026-12-20 as a design goal, not a gate: the ~3,000-line production Swift budget
+      (RD-3/RD-26; tests excluded) is tracked in review and is not asserted by tests, CI or the local
+      gate.
 - [ ] CI: O-9 and O-14 remain open (O-14 RE6 half landed: `apps/AntonCU/project.yml`,
       `Packages/ShellKit`, `Localizable.xcstrings`; RE9 owns archive, `dist/` copy, signing and CI
       wiring; `xcodegen generate` not run locally because XcodeGen 2.49.1 is not installed); `SIGN-1`

@@ -339,7 +339,7 @@ Items 1–3 are `tech-lead-ui` decisions, alongside `RE6-O4` and `RE6-O6` in
 | No unsafe idioms | No force unwrap (`!`), `try!`, `as!`, `fatalError`, or `preconditionFailure` on a user-reachable path. Errors are typed values. |
 | No platform capability in the shell | No `AXUIElement`, `AXIsProcessTrusted`, `CGEventPost`, `CGDirectDisplay`, `SCStream`, `NSXPCConnection`, `URLSession`, `NWListener`, `NWConnection`. `RT68` and gate step 9 grep for these; a hit fails CI. |
 | No third-party dependency | No Swift package is added for networking, snapshots or a webview. |
-| 3,000-line budget | `test "$(find apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources -name '*.swift' -exec cat {} + \| wc -l \| tr -d ' ')" -le 3000` — production Swift sources only (app `Sources` + `Packages/ShellKit/Sources`; tests excluded; RD-3/RD-26/O-10; user-approved 2026-12-19), asserted by RT68 `LineBudgetTests` and CI step 9. A feature that would blow the budget is a service capability, not a shell shortcut. |
+| 3,000-line budget (design goal) | Production Swift sources (`apps/AntonCU/Sources` + `Packages/ShellKit/Sources`; tests excluded) target about 3,000 lines — a design goal recorded in RD-3/RD-26/O-10, tracked in review, not asserted by tests or CI. A feature that would blow the budget is a service capability, not a shell shortcut. |
 | One identifier helper | `anton-cu.<screen>.<testid>` is spelled in exactly one place (`Route.swift`), so a control id can never drift from `docs/ui-control-registry.json`. |
 | Snapshot, not pixel | Route snapshots compare `identifier\|role\|frame` lines at the fixture size; no pixel goldens, no snapshot library (`../DESIGN.md` §8.3). |
 

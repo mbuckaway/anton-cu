@@ -77,8 +77,13 @@ Dated supersession notes (2026-12-19), without rewriting the historical sheets:
   contradicts its own documented limitations; the historical gate-7.6 grep expecting 1 file to
   mention `response_too_large` now counts 3 after the RE5 dispatch
   (`crates/cu-core/src/uds/dispatch.rs`).
-- **RE6 sheet/prompt line-budget command.** Superseded by RD-26 (user-approved 2026-12-19): the
-  3,000-line ceiling counts production Swift sources only (`apps/AntonCU/Sources` +
-  `apps/AntonCU/Packages/ShellKit/Sources`; tests excluded).
+- **RE6 sheet/prompt line-budget command.** Superseded 2026-12-20: the ~3,000-line budget is a design
+  goal, not a gate — the CI/local-gate assert and `LineBudgetTests` were removed. It still counts
+  production Swift sources only (`apps/AntonCU/Sources` + `apps/AntonCU/Packages/ShellKit/Sources`;
+  tests excluded; RD-3/RD-26/O-10).
+- **3,000-line budget removed from tests and CI across the docs (2026-12-20).** The ~3,000-line
+  Swift budget is a design goal tracked in review, not a hard gate, and is not asserted by tests, CI
+  or the local gate; active gate commands and merge-gate assertions were removed across the plan set,
+  task sheets, prompts and runbooks (design goal only).
 - **RE5 sheet/prompt "PR pending" state.** Historical: RE5 merged via PR #24 (squash `30b2c6d`;
   branch deleted).
