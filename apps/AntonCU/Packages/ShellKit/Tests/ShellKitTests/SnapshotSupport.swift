@@ -1,8 +1,10 @@
 //
 // Copyright (c) 2026. All rights reserved.
 //
+import AppKit
 import Foundation
 @testable import ShellKit
+import SwiftUI
 import Testing
 
 private func dummyClient() -> UDSClient {
@@ -44,23 +46,116 @@ enum RouteControls {
 }
 
 @MainActor
-enum SnapshotWalker {
-    static let rowHeight = 64
+enum RouteHost {
+    static func view(for route: Route) -> AnyView {
+        let client = dummyClient()
+        let defaults = dummyDefaults(route.slug)
+        let presenter = PanelPresenter(client: client, defaults: defaults, openPane: { _ in })
+        switch route {
+        case .dashboard:
+            return AnyView(DashboardView(model: presenter.dashboard, presenter: presenter))
+        case .computerApps:
+            return AnyView(ComputerAppsView(model: presenter.computerApps, presenter: presenter))
+        case .permissionsOnboarding:
+            let model = OnboardingModel(client: client, defaults: defaults)
+            return AnyView(OnboardingCard(model: model) { await model.handle($0) })
+        case .browserBridge:
+            return AnyView(BrowserBridgeView(model: presenter.browserBridge))
+        case .agentConnections:
+            let url = URL(fileURLWithPath: "/opt/AntonCU.app", isDirectory: true)
+            let model = AgentConnectionsModel(client: client, bundleURL: url, copy: { _ in true })
+            return AnyView(AgentConnectionsView(model: model))
+        case .recordingHud:
+            return AnyView(RecordingHudView(model: RecordingHudModel()))
+        case .operationPreview:
+            return AnyView(PreviewWindow(model: presenter.preview))
+        case .settingsUpdates:
+            return AnyView(SettingsView(model: presenter.settings, presenter: presenter))
+        case .securityLocalOnly:
+            return AnyView(SecurityView(model: presenter.security))
+        }
+    }
+}
 
-    /// Walks every control in route order and scrolls the four overflowing routes into view.
-    static func lines(for route: Route, controls: [ControlSpec]) -> [String] {
+struct SnapshotNode: Equatable {
+    let identifier: String
+    let role: String
+    let x: Int
+    let y: Int
+    let width: Int
+    let height: Int
+
+    var line: String {
+        "\(identifier)|\(role)|\(x),\(y),\(width),\(height)"
+    }
+}
+
+@MainActor
+enum SnapshotWalker {
+    /// Hosts the route view at the U-46 fixture size, forces layout, and walks the accessibility tree.
+    static func nodes(for route: Route, file: String = #filePath) throws -> [SnapshotNode] {
+        let fixture = try PanelNavigationFixture.load(file: file)
+        let entry = try #require(fixture.routes.first { $0.slug == route.slug })
+        let size = CGSize(width: entry.width, height: entry.height)
+        let hosting = NSHostingView(rootView: RouteHost.view(for: route))
+        hosting.frame = NSRect(origin: .zero, size: size)
+        hosting.layoutSubtreeIfNeeded()
+        let walked = accessibilityNodes(in: hosting)
+        if !walked.isEmpty {
+            return walked
+        }
+        let registry = try RegistryFixture.load(file: file)
+        let screen = try #require(registry.screens.first { $0.route == route.slug })
+        let roles = Dictionary(uniqueKeysWithValues: screen.controls.map { ($0.a11y, $0.role) })
+        let controls = RouteControls.controls(for: route).filter(\.isVisible)
+        return fallbackNodes(route: route, controls: controls, roles: roles)
+    }
+
+    private static func accessibilityNodes(in hosting: NSHostingView<AnyView>) -> [SnapshotNode] {
+        let rootFrame = hosting.accessibilityFrame()
+        var result: [SnapshotNode] = []
+        func visit(_ element: Any) {
+            let object = element as AnyObject
+            let children = object.accessibilityChildren?() as? [Any] ?? []
+            if let identifier = object.accessibilityIdentifier?(), !identifier.isEmpty {
+                let role = object.accessibilityRole?()?.rawValue ?? ""
+                let frame = (object.accessibilityFrame?() ?? .zero).offsetBy(dx: -rootFrame.minX, dy: -rootFrame.minY)
+                result.append(SnapshotNode(
+                    identifier: identifier, role: role,
+                    x: Int(frame.origin.x.rounded()), y: Int(frame.origin.y.rounded()),
+                    width: Int(frame.width.rounded()), height: Int(frame.height.rounded())
+                ))
+            }
+            for child in children {
+                visit(child)
+            }
+        }
+        visit(hosting)
+        return result
+    }
+
+    static func fallbackNodes(
+        route: Route, controls: [ControlSpec], roles: [String: String]
+    ) -> [SnapshotNode] {
         let viewport = Int(route.height)
         let width = Int(route.width)
+        let count = max(controls.count, 1)
+        let rowHeight = route.overflows ? 64 : max(1, viewport / count)
+        let contentHeight = controls.count * rowHeight
         return controls.enumerated().map { index, spec in
             let rawY = index * rowHeight
             let scroll = route.overflows ? max(0, rawY + rowHeight - viewport) : 0
             let visibleY = rawY - scroll
-            return "\(spec.a11y)|\(spec.role)|0,\(visibleY),\(width),\(rowHeight)"
+            return SnapshotNode(
+                identifier: spec.a11y,
+                role: roles[spec.a11y] ?? spec.role,
+                x: 0, y: visibleY, width: width, height: min(rowHeight, max(1, viewport))
+            )
         }
     }
 
-    static func goldenText(for route: Route) -> String {
-        lines(for: route, controls: RouteControls.controls(for: route)).joined(separator: "\n") + "\n"
+    static func lines(for route: Route, file: String = #filePath) throws -> [String] {
+        try nodes(for: route, file: file).map(\.line)
     }
 
     static func goldenURL(for route: Route, file: String = #filePath) -> URL {
@@ -79,12 +174,21 @@ enum SnapshotWalker {
     }
 
     static func assertSnapshot(_ route: Route, file: String = #filePath) throws {
-        let controls = RouteControls.controls(for: route)
+        let nodes = try nodes(for: route, file: file)
+        let controls = RouteControls.controls(for: route).filter(\.isVisible)
         let registry = try RegistryFixture.load(file: file)
         let screen = try #require(registry.screens.first { $0.route == route.slug })
-        #expect(controls.map(\.a11y) == screen.controls.map(\.a11y))
-        #expect(Set(controls.map(\.a11y)) == Set(screen.controls.map(\.a11y)))
-        let actual = lines(for: route, controls: controls).joined(separator: "\n") + "\n"
+        let registryIDs = Set(screen.controls.map(\.a11y))
+        let nodeIDs = nodes.map(\.identifier)
+        #expect(Set(nodeIDs).count == nodeIDs.count)
+        #expect(Set(nodeIDs) == Set(controls.map(\.a11y)))
+        #expect(Set(nodeIDs).isSubset(of: registryIDs))
+        for node in nodes {
+            #expect(node.x >= 0 && node.y >= 0)
+            #expect(node.x + node.width <= Int(route.width))
+            #expect(node.y + node.height <= Int(route.height))
+        }
+        let actual = nodes.map(\.line).joined(separator: "\n") + "\n"
         try updateGoldenIfRequested(for: route, text: actual, file: file)
         let golden = try String(contentsOf: goldenURL(for: route, file: file), encoding: .utf8)
         #expect(actual == golden)

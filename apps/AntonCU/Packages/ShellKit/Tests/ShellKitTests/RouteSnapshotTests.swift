@@ -52,25 +52,42 @@ struct RouteSnapshotTests {
         try SnapshotWalker.assertSnapshot(.securityLocalOnly)
     }
 
-    @Test("walks and scrolls the four overflowing routes into view")
-    func scrollingWalksOverflowingRoutes() {
+    @Test("walks and scrolls the four overflowing routes within the frozen fixture size")
+    func scrollingWalksOverflowingRoutes() throws {
         let overflowing = Route.allCases.filter(\.overflows)
         #expect(overflowing.map(\.slug) == [
             "01-panel-dashboard", "04-browser-bridge", "05-agent-connections", "09-security-local-only",
         ])
         for route in overflowing {
-            let lines = SnapshotWalker.lines(
-                for: route, controls: RouteControls.controls(for: route)
-            )
-            #expect(!lines.isEmpty)
-            for line in lines {
-                let parts = line.split(separator: "|")
-                #expect(parts.count == 3)
-                let rect = parts[2].split(separator: ",").compactMap { Int($0) }
-                #expect(rect.count == 4)
-                #expect(rect[1] >= 0)
-                #expect(rect[1] + rect[3] <= Int(route.height))
+            let nodes = try SnapshotWalker.nodes(for: route)
+            #expect(!nodes.isEmpty)
+            for node in nodes {
+                #expect(node.x >= 0 && node.y >= 0)
+                #expect(node.x + node.width <= Int(route.width))
+                #expect(node.y + node.height <= Int(route.height))
             }
         }
+    }
+
+    @Test("the walker fails when an identifier is removed or corrupted")
+    func negativeMissingIdentifier() throws {
+        let route = Route.dashboard
+        let controls = RouteControls.controls(for: route).filter(\.isVisible)
+        let registry = try RegistryFixture.load()
+        let screen = try #require(registry.screens.first { $0.route == route.slug })
+        let roles = Dictionary(uniqueKeysWithValues: screen.controls.map { ($0.a11y, $0.role) })
+        let golden = try String(contentsOf: SnapshotWalker.goldenURL(for: route), encoding: .utf8)
+        let corrupted = controls.map { control in
+            control.testID == "security-line"
+                ? ControlSpec(
+                    route: route, testID: "removed", role: control.role, kind: control.kind,
+                    copyKey: control.copyKey
+                )
+                : control
+        }
+        let lines = SnapshotWalker.fallbackNodes(route: route, controls: corrupted, roles: roles).map(\.line)
+        let text = lines.joined(separator: "\n") + "\n"
+        #expect(!lines.contains { $0.hasPrefix("anton-cu.panel-dashboard.security-line|") })
+        #expect(text != golden)
     }
 }

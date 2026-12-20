@@ -73,7 +73,15 @@ fn serve(home: &str, stderr: &mut (impl Write + Send)) -> Result<(), server::Ser
 
 /// Run the MCP stdio front-end over the runtime UDS client.
 fn run_mcp(home: &str) -> Result<(), cli::RunError> {
-    let paths = InstallPaths::resolve(cu_core::config::env_value, Path::new(home));
+    run_mcp_with_env(home, cu_core::config::env_value)
+}
+
+/// Run the MCP stdio front-end with an injected environment lookup.
+fn run_mcp_with_env(
+    home: &str,
+    lookup: impl FnOnce(&str) -> Option<String>,
+) -> Result<(), cli::RunError> {
+    let paths = InstallPaths::resolve(lookup, Path::new(home));
     let mut client =
         cu_service::mcp::client::UdsClient::connect(&paths).map_err(cli::RunError::McpClient)?;
     let stdin = std::io::stdin();

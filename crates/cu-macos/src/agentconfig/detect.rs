@@ -6,11 +6,13 @@
 //! prompts, never writes, and skips an absent host without creating a file.
 
 use std::collections::BTreeMap;
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use cu_core::agentconfig::{
     AdapterError, AgentDetection, AgentId, ApplyResult, DetectionReport, Ownership,
@@ -50,28 +52,117 @@ pub trait CommandRunner: Send + Sync {
     fn run(&self, spec: CommandSpec) -> Result<CommandOutput, AdapterError>;
 }
 
+/// The default wall-clock bound for one CLI invocation.
+pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The default maximum captured bytes per output stream.
+pub const OUTPUT_CAP: usize = 64 * 1024;
+
 /// The real command runner over `std::process::Command`.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct SystemRunner;
+#[derive(Debug, Clone, Copy)]
+pub struct SystemRunner {
+    timeout: Duration,
+    output_cap: usize,
+}
+
+impl Default for SystemRunner {
+    fn default() -> Self {
+        Self {
+            timeout: COMMAND_TIMEOUT,
+            output_cap: OUTPUT_CAP,
+        }
+    }
+}
+
+impl SystemRunner {
+    /// Build a runner with explicit timeout and per-stream output cap.
+    #[must_use]
+    pub fn with_limits(timeout: Duration, output_cap: usize) -> Self {
+        Self {
+            timeout,
+            output_cap,
+        }
+    }
+}
 
 impl CommandRunner for SystemRunner {
     fn run(&self, spec: CommandSpec) -> Result<CommandOutput, AdapterError> {
-        let output = Command::new(&spec.program)
+        let mut child = Command::new(&spec.program)
             .args(&spec.args)
-            .output()
-            .map_err(|error| {
-                if error.kind() == io::ErrorKind::NotFound {
-                    AdapterError::MissingCli
-                } else {
-                    AdapterError::Io(error.kind())
-                }
-            })?;
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| spawn_error(&error))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or(AdapterError::Io(io::ErrorKind::Other))?;
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or(AdapterError::Io(io::ErrorKind::Other))?;
+        let cap = self.output_cap;
+        let stdout_handle = thread::spawn(move || read_capped(stdout, cap));
+        let stderr_handle = thread::spawn(move || read_capped(stderr, cap));
+        let status_result = wait_with_timeout(&mut child, self.timeout);
+        let stdout_bytes = stdout_handle.join().unwrap_or_default();
+        let stderr_bytes = stderr_handle.join().unwrap_or_default();
+        let status = status_result?;
         Ok(CommandOutput {
-            success: output.status.success(),
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            success: status.success(),
+            stdout: String::from_utf8_lossy(&stdout_bytes).into_owned(),
+            stderr: String::from_utf8_lossy(&stderr_bytes).into_owned(),
         })
     }
+}
+
+fn spawn_error(error: &io::Error) -> AdapterError {
+    if error.kind() == io::ErrorKind::NotFound {
+        AdapterError::MissingCli
+    } else {
+        AdapterError::Io(error.kind())
+    }
+}
+
+fn wait_with_timeout(child: &mut Child, timeout: Duration) -> Result<ExitStatus, AdapterError> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(AdapterError::Io(io::ErrorKind::TimedOut));
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(error) => return Err(AdapterError::Io(error.kind())),
+        }
+    }
+}
+
+fn read_capped(mut reader: impl Read, cap: usize) -> Vec<u8> {
+    let mut captured = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(count) => {
+                let remaining = cap.saturating_sub(captured.len());
+                if remaining > 0 {
+                    let take = remaining.min(count);
+                    if let Some(part) = chunk.get(..take) {
+                        captured.extend_from_slice(part);
+                    }
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+    captured
 }
 
 /// The shared host value the four adapters read.
@@ -88,14 +179,20 @@ impl AgentHost {
     /// Build the host from the process environment and `home`.
     #[must_use]
     pub fn system(home: impl Into<PathBuf>) -> Self {
+        Self::with_lookup(home, cu_core::config::env_value)
+    }
+
+    /// Build the host from an injected environment lookup and `home`.
+    #[must_use]
+    pub fn with_lookup(home: impl Into<PathBuf>, lookup: impl Fn(&str) -> Option<String>) -> Self {
         let home = home.into();
         let mut env = BTreeMap::new();
         for key in ["PATH", "KIMI_CODE_HOME", "HOME"] {
-            if let Some(value) = cu_core::config::env_value(key) {
+            if let Some(value) = lookup(key) {
                 env.insert(key.to_owned(), value);
             }
         }
-        let state_root = cu_core::paths::InstallPaths::resolve(cu_core::config::env_value, &home)
+        let state_root = cu_core::paths::InstallPaths::resolve(|key| lookup(key), &home)
             .state_root()
             .to_path_buf();
         Self {
@@ -103,7 +200,7 @@ impl AgentHost {
             state_root,
             env,
             uid: crate::ffi::current_uid(),
-            runner: Arc::new(SystemRunner),
+            runner: Arc::new(SystemRunner::default()),
         }
     }
 
@@ -211,6 +308,8 @@ impl AgentHost {
 pub struct Resolution {
     /// The ownership classification.
     pub ownership: Ownership,
+    /// Whether an equivalent entry is active rather than soft-disabled.
+    pub enabled: bool,
     /// The conflict diff, when the ownership is a conflict.
     pub diff: Option<String>,
     /// The path the adapter manages.
@@ -218,11 +317,12 @@ pub struct Resolution {
 }
 
 impl Resolution {
-    /// Build a resolution.
+    /// Build a resolution; an equivalent entry is enabled by default.
     #[must_use]
     pub fn new(ownership: Ownership, diff: Option<String>, path: PathBuf) -> Self {
         Self {
             ownership,
+            enabled: ownership == Ownership::Equivalent,
             diff,
             path,
         }
@@ -370,6 +470,7 @@ pub fn detect_and_resolve(host: &AgentHost) -> DetectionReport {
                 adapter: agent.adapter(),
                 ownership: Ownership::Absent,
                 owned: false,
+                enabled: false,
                 diff: None,
                 copy_only: true,
                 error: Some(AdapterError::MissingCli.to_string()),
@@ -404,6 +505,7 @@ fn resolve_one(agent: AgentId, host: &AgentHost, host_path: PathBuf) -> AgentDet
             adapter: agent.adapter(),
             ownership: resolved.ownership,
             owned: resolved.ownership == Ownership::Equivalent,
+            enabled: resolved.enabled,
             diff: resolved.diff,
             copy_only: false,
             error: None,
@@ -414,6 +516,7 @@ fn resolve_one(agent: AgentId, host: &AgentHost, host_path: PathBuf) -> AgentDet
             adapter: agent.adapter(),
             ownership: Ownership::Absent,
             owned: false,
+            enabled: false,
             diff: None,
             copy_only: matches!(error, AdapterError::MissingCli),
             error: Some(error.to_string()),
@@ -438,10 +541,4 @@ pub fn apply_agent(
         AgentId::Gemini => gemini::apply(host, enabled, timestamp),
         AgentId::KimiCode => kimi_code::apply(host, enabled, timestamp),
     }
-}
-
-/// Return the detection report; re-exported for the admin layer.
-#[must_use]
-pub fn resolve_all(host: &AgentHost) -> DetectionReport {
-    detect_and_resolve(host)
 }

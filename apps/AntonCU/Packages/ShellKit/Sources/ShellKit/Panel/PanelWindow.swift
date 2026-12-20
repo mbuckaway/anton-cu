@@ -20,12 +20,13 @@ public enum PanelWindowStyle {
 public enum PanelGeometry {
     public static func frame(route: Route, statusItemTrailingEdge: CGFloat, visibleFrame: CGRect) -> CGRect {
         let width = route.width
-        let maxHeight = max(visibleFrame.height - PanelWindowStyle.shrinkBudget, 0)
-        let height = min(route.height, maxHeight)
-        let trailingX = min(statusItemTrailingEdge - width, visibleFrame.maxX - PanelWindowStyle.visibleFrameMargin)
-        let originX = max(visibleFrame.minX + PanelWindowStyle.visibleFrameMargin, trailingX)
-        let originY = visibleFrame.maxY - height
-        return CGRect(x: originX, y: originY, width: width, height: height)
+        let height = min(route.height, max(visibleFrame.height - PanelWindowStyle.shrinkBudget, 0))
+        let trailing = min(statusItemTrailingEdge - width, visibleFrame.maxX - PanelWindowStyle.visibleFrameMargin)
+        let origin = CGPoint(
+            x: max(visibleFrame.minX + PanelWindowStyle.visibleFrameMargin, trailing),
+            y: visibleFrame.maxY - height
+        )
+        return CGRect(origin: origin, size: CGSize(width: width, height: height))
     }
 }
 

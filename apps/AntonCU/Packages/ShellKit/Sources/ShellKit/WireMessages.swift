@@ -8,7 +8,7 @@ enum FrameCodec {
 
     static func frame(for body: Data) -> Data {
         var result = Data()
-        var length = UInt32(body.count).littleEndian
+        let length = UInt32(body.count).littleEndian
         withUnsafeBytes(of: length) { result.append(contentsOf: $0) }
         result.append(body)
         return result
@@ -38,8 +38,7 @@ struct FrameBuffer {
 }
 
 public enum WireID: Decodable, Equatable, Sendable {
-    case string(String)
-    case number(Int)
+    case string(String), number(Int)
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
@@ -53,19 +52,9 @@ public enum WireID: Decodable, Equatable, Sendable {
     }
 }
 
-struct HelloRequest: Encodable, Sendable {
-    let type = "hello"
-    let id: String
-    let protocolName: String
-    let versions: [Int]
-    let clientName: String
-    let token: String
-
-    enum CodingKeys: String, CodingKey {
-        case type, id, versions, token
-        case protocolName = "protocol"
-        case clientName = "client_name"
-    }
+struct ServiceStatus: Equatable, Sendable {
+    let runtimeVersion: String
+    let appCount: Int
 }
 
 struct HelloReply: Decodable, Sendable {
@@ -81,35 +70,9 @@ struct HelloReply: Decodable, Sendable {
     let errorCode: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, ok, version, error, capabilities
-        case protocolName = "protocol"
-        case runtimeVersion = "runtime_version"
-        case sessionID = "session_id"
-        case observationContext = "observation_context"
-        case errorCode = "error_code"
-    }
-}
-
-struct EmptyArguments: Encodable, Sendable {}
-struct ServiceStatus: Equatable, Sendable {
-    let runtimeVersion: String
-    let appCount: Int
-}
-
-struct InvokeRequest: Encodable, Sendable {
-    let type = "invoke"
-    let id: String
-    let requestID: String
-    let sessionID: String
-    let method: String
-    let arguments: EmptyArguments
-    let deadlineMS: Int
-
-    enum CodingKeys: String, CodingKey {
-        case type, id, method, arguments
-        case requestID = "request_id"
-        case sessionID = "session_id"
-        case deadlineMS = "deadline_ms"
+        case id, ok, version, error, capabilities, protocolName = "protocol"
+        case runtimeVersion = "runtime_version", sessionID = "session_id"
+        case observationContext = "observation_context", errorCode = "error_code"
     }
 }
 
@@ -123,10 +86,7 @@ struct InvokeReply: Decodable, Sendable {
     let errorCode: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, ok, value, error
-        case requestID = "request_id"
-        case sessionID = "session_id"
-        case errorCode = "error_code"
+        case id, ok, value, error, requestID = "request_id", sessionID = "session_id", errorCode = "error_code"
     }
 }
 
@@ -143,19 +103,12 @@ struct AppEntry: Decodable, Sendable, Equatable {
     let isRunning: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case name, pid
-        case bundleID = "bundle_id"
-        case isRunning = "is_running"
+        case name, pid, bundleID = "bundle_id", isRunning = "is_running"
     }
 }
 
 public enum JSONValue: Equatable, Sendable {
-    case null
-    case bool(Bool)
-    case number(Double)
-    case string(String)
-    case array([JSONValue])
-    case object([String: JSONValue])
+    case null, bool(Bool), number(Double), string(String), array([JSONValue]), object([String: JSONValue])
 
     public subscript(_ key: String) -> JSONValue? {
         guard case let .object(object) = self else { return nil }
@@ -227,9 +180,7 @@ struct AdminRequest: Encodable, Sendable {
     let args: [String: JSONValue]
 
     enum CodingKeys: String, CodingKey {
-        case type, op, id, args
-        case adminVersion = "admin_version"
-        case sessionID = "session_id"
+        case type, op, id, args, adminVersion = "admin_version", sessionID = "session_id"
     }
 }
 

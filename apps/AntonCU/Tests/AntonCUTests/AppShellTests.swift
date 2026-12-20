@@ -88,6 +88,9 @@ struct AppShellTests {
         #expect(manifest.contains("CFBundleDevelopmentRegion: en"))
         #expect(!manifest.contains("CFBundleLocalizations"))
         #expect(manifest.contains("LSUIElement: true"))
+        let testsTarget = manifest.components(separatedBy: "AntonCUTests:").last ?? ""
+        #expect(testsTarget.contains("- target: AntonCU"))
+        #expect(testsTarget.contains("- package: ShellKit"))
     }
 }
 

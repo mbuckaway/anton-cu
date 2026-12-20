@@ -11,6 +11,7 @@ struct ControlSpec: Equatable, Sendable, Identifiable {
     let copyKey: String
     var valueKey: String?
     var valueVariant: Int = 0
+    var valueText: String?
     var isEnabled: Bool = true
     var isVisible: Bool = true
     var isOn: Bool?
@@ -26,12 +27,17 @@ struct ControlSpec: Equatable, Sendable, Identifiable {
 
 func ctl(
     _ route: Route, _ id: String, _ role: String, _ kind: String, _ key: String,
-    v: String? = nil, tag: Int = 0, en: Bool = true, vis: Bool = true, on: Bool? = nil
+    v: String? = nil, tag: Int = 0, en: Bool = true, vis: Bool = true,
+    on: Bool? = nil, text: String? = nil
 ) -> ControlSpec {
     ControlSpec(
         route: route, testID: id, role: role, kind: kind, copyKey: key,
-        valueKey: v, valueVariant: tag, isEnabled: en, isVisible: vis, isOn: on
+        valueKey: v, valueVariant: tag, valueText: text, isEnabled: en, isVisible: vis, isOn: on
     )
+}
+
+func specs(_ packed: String, _ errors: [String] = []) -> [TextSpec] {
+    packed.split(whereSeparator: \.isWhitespace).map { TextSpec(String($0)) } + errors.map { TextSpec($0) }
 }
 
 struct TextSpec: Equatable, Sendable, Identifiable {
@@ -67,11 +73,10 @@ enum PermissionValue: String, Equatable, Sendable {
 
     var copyKey: String? {
         guard self != .unknown else { return nil }
-        let suffix: String
-        switch self {
-        case .needsAction: suffix = "needs-action"
-        case .notRequired: suffix = "not-required"
-        default: suffix = rawValue
+        let suffix = switch self {
+        case .needsAction: "needs-action"
+        case .notRequired: "not-required"
+        default: rawValue
         }
         return "state.permission.\(suffix)"
     }
@@ -103,11 +108,7 @@ enum DesktopAccessState: Equatable, Sendable {
         switch json {
         case let .bool(value)?: self = value ? .on : .off
         case let .object(object)?:
-            if let enabled = object["enabled"]?.bool {
-                self = enabled ? .on : .off
-            } else {
-                self = .unknown
-            }
+            self = object["enabled"]?.bool.map { $0 ? .on : .off } ?? .unknown
         default: self = .unknown
         }
     }
@@ -167,11 +168,14 @@ struct StatusSnapshot: Equatable, Sendable {
         guard let json, let detected = json["detected"]?.array,
               json["state"]?.string == "available" || detected.isEmpty else { return nil }
         return agentIDs.compactMap { id in
-            detected.first { ($0["id"]?.string ?? "").hasPrefix(id) }.map { entry in
+            detected.first { entry in
+                let raw = entry["agent"]?.string ?? entry["id"]?.string ?? ""
+                return raw == id || raw.hasPrefix(id)
+            }.map { entry in
                 AgentRowState(
                     id: id,
                     isEnabled: entry["enabled"]?.bool ?? false,
-                    isInstalled: entry["installed"]?.bool ?? false
+                    isInstalled: entry["installed"]?.bool ?? true
                 )
             }
         }

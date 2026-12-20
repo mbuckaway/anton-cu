@@ -9,7 +9,7 @@ enum GuideVariant: String, Equatable, Sendable {
     case systemAppProtectionOverride = "system_app_protection_override"
 }
 
-enum GuidePane: String, Equatable, Sendable {
+public enum GuidePane: String, Equatable, Sendable {
     case accessibility
     case systemAppProtectionOverride = "system_app_protection_override"
     case privacyAndSecurityRoot = "privacy_and_security_root"
@@ -22,9 +22,7 @@ enum GuideState: Equatable, Sendable {
 }
 
 enum OnboardingStep: String, Equatable, Sendable {
-    case idle
-    case checked
-    case applied
+    case idle, checked, applied
 }
 
 @MainActor
@@ -34,7 +32,6 @@ final class OnboardingModel {
 
     private let client: UDSClient
     let defaults: UserDefaults
-    private(set) var isCardOpen = false
     private(set) var step: OnboardingStep = .idle
     private(set) var guideState: GuideState = .loading
     private(set) var permissions = PermissionSnapshot()
@@ -63,17 +60,22 @@ final class OnboardingModel {
         return nil
     }
 
+    var guidePaneToken: String? {
+        guidePane?.rawValue
+    }
+
     var variantIndex: Int {
         guideVariant == .systemAppProtectionOverride ? 1 : 0
     }
 
     let guideCopyKey = "onboarding.guide"
-
     let guideHintKey = "onboarding.guide.hint"
-
     let guideDragKey = "onboarding.guide.drag"
-
     let settingsToggleKey = "onboarding.settings-toggle"
+
+    var hasMissingRequiredPermission: Bool {
+        permissions.accessibility == .missing || permissions.screenRecording == .missing
+    }
 
     var missingPermissionKeys: [String] {
         var keys: [String] = []
@@ -86,20 +88,20 @@ final class OnboardingModel {
         return keys
     }
 
+    var errorKeys: [String] {
+        lastError.map { [$0.copyKey] } ?? []
+    }
+
     func shouldAutoOpen(permissionMissing: Bool) -> Bool {
         !isCompleted && permissionMissing
     }
 
-    func openGuidePane() -> GuidePane? {
-        guidePane
-    }
-
-    func close() async {
-        await client.close()
+    func autoOpenIfNeeded() async -> Bool {
+        guard !isCompleted, await ensurePermissions() else { return false }
+        return shouldAutoOpen(permissionMissing: hasMissingRequiredPermission)
     }
 
     func panelDidOpen() async {
-        isCardOpen = true
         await loadGuide()
         _ = await ensurePermissions()
     }
@@ -159,7 +161,6 @@ final class OnboardingModel {
     }
 
     func dismiss() {
-        isCardOpen = false
         defaults.set(true, forKey: Self.completedKey)
     }
 
@@ -177,31 +178,34 @@ final class OnboardingModel {
     }
 
     var texts: [TextSpec] {
-        let v = variantIndex
-        return ["onboarding.subtitle", "onboarding.accessibility.subtitle",
-                "onboarding.screen-recording.subtitle", "onboarding.full-disk-access.subtitle",
-                "onboarding.step-1", "onboarding.step-2", "onboarding.result.checked",
-                "onboarding.result.applied"].map { TextSpec($0) }
-            + [TextSpec("onboarding.note.permissions", variant: v), TextSpec("onboarding.guide.hint", variant: v),
-               TextSpec("onboarding.guide.drag", variant: v), TextSpec("onboarding.guide", variant: v),
-               TextSpec("onboarding.settings-toggle", variant: v)]
+        let variant = variantIndex
+        let base = specs("""
+        onboarding.subtitle onboarding.accessibility.subtitle onboarding.screen-recording.subtitle
+        onboarding.full-disk-access.subtitle onboarding.step-1 onboarding.step-2 onboarding.result.checked
+        onboarding.result.applied
+        """)
+        let keys = ["onboarding.note.permissions", "onboarding.guide.hint", "onboarding.guide.drag",
+                    "onboarding.guide", "onboarding.settings-toggle"]
+        return base + keys.map { TextSpec($0, variant: variant) } + errorKeys.map { TextSpec($0) }
     }
 
     var controls: [ControlSpec] {
-        let r = Route.permissionsOnboarding
+        let route = Route.permissionsOnboarding
         return [
-            ctl(r, "onboarding-card", "group", "card", "onboarding.card", vis: isCardOpen),
-            ctl(r, "onboarding-guide", "group", "panel", "onboarding.guide", tag: variantIndex),
-            ctl(r, "close-onboarding", "button", "icon-button", "onboarding.close"),
-            ctl(r, "onboarding-permission-accessibility", "status", "status-row",
+            ctl(route, "onboarding-card", "group", "card", "onboarding.card"),
+            ctl(route, "onboarding-guide", "group", "panel", "onboarding.guide", tag: variantIndex,
+                text: guidePaneToken),
+            ctl(route, "close-onboarding", "button", "icon-button", "onboarding.close"),
+            ctl(route, "onboarding-permission-accessibility", "status", "status-row",
                 "onboarding.accessibility", v: permissions.accessibility.copyKey),
-            ctl(r, "onboarding-permission-screen-recording", "status", "status-row",
+            ctl(route, "onboarding-permission-screen-recording", "status", "status-row",
                 "onboarding.screen-recording", v: permissions.screenRecording.copyKey),
-            ctl(r, "onboarding-permission-full-disk-access", "status", "status-row",
+            ctl(route, "onboarding-permission-full-disk-access", "status", "status-row",
                 "onboarding.full-disk-access", v: permissions.fullDiskAccess.copyKey),
-            ctl(r, "settings-accessibility-toggle", "button", "row", "onboarding.settings-toggle", tag: variantIndex),
-            ctl(r, "permissions-turned-on", "button", "button", "onboarding.turned-on", en: step == .idle),
-            ctl(r, "permissions-finish", "button", "button", "onboarding.finish", en: step == .checked),
+            ctl(route, "settings-accessibility-toggle", "button", "row", "onboarding.settings-toggle",
+                tag: variantIndex),
+            ctl(route, "permissions-turned-on", "button", "button", "onboarding.turned-on", en: step == .idle),
+            ctl(route, "permissions-finish", "button", "button", "onboarding.finish", en: step == .checked),
         ]
     }
 }

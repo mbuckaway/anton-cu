@@ -24,8 +24,7 @@ public struct UDSClientConfiguration: Sendable {
     }
 
     func retryDelay(afterAttempt attempt: Int) -> Duration {
-        let exponent = min(max(attempt - 1, 0), 16)
-        return min(baseRetryDelay * (1 << exponent), maxRetryDelay)
+        min(baseRetryDelay * (1 << min(max(attempt - 1, 0), 16)), maxRetryDelay)
     }
 }
 
@@ -38,15 +37,9 @@ struct Connection {
 public actor UDSClient {
     static let protocolName = "ANTON-CU-UDS-1"
     static let protocolVersion = 1
-
     private static let receiveChunkBytes = 65536
     private static let listAppsMethod = "list_apps"
-    private static let requiredCapabilities = [
-        "observation_contexts",
-        "snapshot_binding",
-        "supports_cancellation",
-    ]
-
+    private static let requiredCapabilities = ["observation_contexts", "snapshot_binding", "supports_cancellation"]
     private let configuration: UDSClientConfiguration
     private var connection: Connection?
     private var frameBuffer = FrameBuffer()
@@ -67,38 +60,39 @@ public actor UDSClient {
         discardConnection()
     }
 
+    func hasOpenConnection() -> Bool {
+        connection != nil
+    }
+
     func acquire() async {
-        if !isServing {
+        guard isServing else {
             isServing = true
             return
         }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
-        }
+        await withCheckedContinuation { waiters.append($0) }
     }
 
     func release() {
-        guard !waiters.isEmpty else {
+        guard let next = waiters.first else {
             isServing = false
             return
         }
-        let next = waiters.removeFirst()
+        waiters.removeFirst()
         next.resume()
     }
 
     func loadStatus() async throws(UDSClientError) -> ServiceStatus {
         let connection = try await ensureConnection()
-        let request = InvokeRequest(
-            id: UUID().uuidString.lowercased(),
-            requestID: UUID().uuidString.lowercased(),
-            sessionID: connection.sessionID,
-            method: Self.listAppsMethod,
-            arguments: EmptyArguments(),
-            deadlineMS: max(configuration.deadlineMilliseconds, 1)
-        )
+        let requestID = UUID().uuidString.lowercased()
+        let request: [String: JSONValue] = [
+            "type": .string("invoke"), "id": .string(requestID),
+            "request_id": .string(UUID().uuidString.lowercased()),
+            "session_id": .string(connection.sessionID), "method": .string(Self.listAppsMethod),
+            "arguments": .object([:]), "deadline_ms": .number(Double(max(configuration.deadlineMilliseconds, 1))),
+        ]
         do {
             try write(request, to: connection.fileDescriptor)
-            let reply = try readInvokeReply(expectedID: request.id, from: connection.fileDescriptor)
+            let reply = try readInvokeReply(expectedID: requestID, from: connection.fileDescriptor)
             return try status(from: reply, runtimeVersion: connection.runtimeVersion)
         } catch {
             discardConnection()
@@ -113,22 +107,27 @@ public actor UDSClient {
         let token = try readToken()
         let fileDescriptor = try await connectWithRetry()
         do {
-            let hello = HelloRequest(
-                id: UUID().uuidString.lowercased(),
-                protocolName: Self.protocolName,
-                versions: [Self.protocolVersion],
-                clientName: configuration.clientName,
-                token: token
-            )
+            let requestID = UUID().uuidString.lowercased()
+            let hello: [String: JSONValue] = [
+                "type": .string("hello"), "id": .string(requestID), "protocol": .string(Self.protocolName),
+                "versions": .array([.number(Double(Self.protocolVersion))]),
+                "client_name": .string(configuration.clientName), "token": .string(token),
+            ]
             try write(hello, to: fileDescriptor)
-            let reply = try readHelloReply(expectedID: hello.id, from: fileDescriptor)
+            let body = try readFrame(from: fileDescriptor)
+            let reply = try decode(HelloReply.self, from: body)
+            guard reply.id == .string(requestID) else { throw UDSClientError.unexpectedReplyID }
             let verified = try verifiedConnection(from: reply, fileDescriptor: fileDescriptor)
             connection = verified
             return verified
-        } catch {
+        } catch let error as UDSClientError {
             _ = Darwin.close(fileDescriptor)
             frameBuffer.reset()
             throw error
+        } catch {
+            _ = Darwin.close(fileDescriptor)
+            frameBuffer.reset()
+            throw .malformedFrame
         }
     }
 
@@ -141,86 +140,54 @@ public actor UDSClient {
             do {
                 return try UnixSocket.connect(to: configuration.socketPath, timeout: configuration.receiveTimeout)
             } catch {
-                guard attempt < configuration.maxConnectAttempts else {
-                    throw map(error)
+                guard attempt < configuration.maxConnectAttempts else { throw map(error) }
+                do {
+                    try await Task.sleep(for: configuration.retryDelay(afterAttempt: attempt))
+                } catch {
+                    throw .cancelled
                 }
-                try await pause(for: configuration.retryDelay(afterAttempt: attempt))
                 attempt += 1
             }
         }
     }
 
-    private func pause(for duration: Duration) async throws(UDSClientError) {
-        do {
-            try await Task.sleep(for: duration)
-        } catch {
-            throw .cancelled
-        }
-    }
-
     private func readToken() throws(UDSClientError) -> String {
         guard let data = FileManager.default.contents(atPath: configuration.tokenPath),
-              let raw = String(data: data, encoding: .utf8)
-        else {
-            throw .tokenUnavailable
-        }
+              let raw = String(data: data, encoding: .utf8) else { throw .tokenUnavailable }
         let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !token.isEmpty else {
-            throw .tokenUnavailable
-        }
+        guard !token.isEmpty else { throw .tokenUnavailable }
         return token
     }
 
-    func readHelloReply(expectedID: String, from fileDescriptor: Int32) throws(UDSClientError) -> HelloReply {
-        let body = try readFrame(from: fileDescriptor)
-        let reply = try decode(HelloReply.self, from: body)
-        guard reply.id == .string(expectedID) else {
-            throw .unexpectedReplyID
-        }
-        return reply
-    }
-
     private func verifiedConnection(
-        from reply: HelloReply,
-        fileDescriptor: Int32
+        from reply: HelloReply, fileDescriptor: Int32
     ) throws(UDSClientError) -> Connection {
-        guard reply.ok == true else {
-            throw .handshakeRejected(code: reply.errorCode, message: reply.error)
-        }
+        guard reply.ok == true else { throw .handshakeRejected(code: reply.errorCode, message: reply.error) }
         guard reply.protocolName == Self.protocolName else {
             throw .protocolMismatch(expected: Self.protocolName, actual: reply.protocolName ?? "none")
         }
-        guard reply.version == Self.protocolVersion else {
-            throw .unsupportedVersion(found: reply.version)
-        }
+        guard reply.version == Self.protocolVersion else { throw .unsupportedVersion(found: reply.version) }
         guard let sessionID = reply.sessionID, !sessionID.isEmpty else {
             throw .handshakeRejected(code: nil, message: "The hello reply has no session id.")
         }
         guard let runtimeVersion = reply.runtimeVersion, !runtimeVersion.isEmpty else {
             throw .handshakeRejected(code: nil, message: "The hello reply has no runtime version.")
         }
-        try verifyObservationContext(reply.observationContext)
-        try verifyCapabilities(reply.capabilities)
-        return Connection(
-            fileDescriptor: fileDescriptor,
-            sessionID: sessionID,
-            runtimeVersion: runtimeVersion
-        )
+        if let context = reply.observationContext, UUID(uuidString: context) == nil {
+            throw .invalidObservationContext(value: context)
+        }
+        let negotiated = reply.capabilities ?? [:]
+        let missing = Self.requiredCapabilities.filter { negotiated[$0] != true }
+        guard missing.isEmpty else { throw .missingCapabilities(missing) }
+        return Connection(fileDescriptor: fileDescriptor, sessionID: sessionID, runtimeVersion: runtimeVersion)
     }
 
-    func readInvokeReply(
-        expectedID: String,
-        from fileDescriptor: Int32
-    ) throws(UDSClientError) -> InvokeReply {
+    func readInvokeReply(expectedID: String, from fileDescriptor: Int32) throws(UDSClientError) -> InvokeReply {
         while true {
             let body = try readFrame(from: fileDescriptor)
             let reply = try decode(InvokeReply.self, from: body)
-            guard let replyID = reply.id else {
-                continue
-            }
-            guard replyID == .string(expectedID) else {
-                throw .unexpectedReplyID
-            }
+            guard let replyID = reply.id else { continue }
+            guard replyID == .string(expectedID) else { throw .unexpectedReplyID }
             return reply
         }
     }
@@ -229,15 +196,9 @@ public actor UDSClient {
         if reply.ok == false {
             throw .requestRejected(code: reply.errorCode, message: reply.error ?? reply.value?.error)
         }
-        guard reply.ok == true else {
-            throw .malformedReply(message: "The invoke reply has no ok field.")
-        }
-        guard let value = reply.value else {
-            throw .malformedFrame
-        }
-        guard value.ok != false else {
-            throw .requestRejected(code: reply.errorCode, message: value.error)
-        }
+        guard reply.ok == true else { throw .malformedReply(message: "The invoke reply has no ok field.") }
+        guard let value = reply.value else { throw .malformedFrame }
+        guard value.ok != false else { throw .requestRejected(code: reply.errorCode, message: value.error) }
         return ServiceStatus(runtimeVersion: runtimeVersion, appCount: value.apps.count)
     }
 
@@ -257,7 +218,8 @@ public actor UDSClient {
     }
 
     func write<T: Encodable>(_ message: T, to fileDescriptor: Int32) throws(UDSClientError) {
-        let body = try encode(message)
+        let body: Data
+        do { body = try JSONEncoder().encode(message) } catch { throw .malformedFrame }
         do {
             try UnixSocket.write(FrameCodec.frame(for: body), to: fileDescriptor)
         } catch {
@@ -265,34 +227,17 @@ public actor UDSClient {
         }
     }
 
-    func encode<T: Encodable>(_ message: T) throws(UDSClientError) -> Data {
-        do {
-            return try JSONEncoder().encode(message)
-        } catch {
-            throw .malformedFrame
-        }
-    }
-
     func decode<T: Decodable>(_ type: T.Type, from body: Data) throws(UDSClientError) -> T {
-        do {
-            return try JSONDecoder().decode(type, from: body)
-        } catch {
-            throw .malformedFrame
-        }
+        do { return try JSONDecoder().decode(type, from: body) } catch { throw .malformedFrame }
     }
 
     func map(_ error: UnixSocketError) -> UDSClientError {
         switch error {
-        case .timedOut:
-            return .timedOut
-        case .connectionClosed:
-            return .connectionLost
-        case let .connectFailed(code):
-            return .serviceUnavailable(reason: ConnectFailure(code: code))
-        case .pathTooLong:
-            return .serviceUnavailable(reason: .system(code: ENAMETOOLONG))
-        case .createFailed, .sendFailed, .receiveFailed:
-            return .connectionLost
+        case .timedOut: .timedOut
+        case .connectionClosed: .connectionLost
+        case let .connectFailed(code): .serviceUnavailable(reason: ConnectFailure(code: code))
+        case .pathTooLong: .serviceUnavailable(reason: .system(code: ENAMETOOLONG))
+        case .createFailed, .sendFailed, .receiveFailed: .connectionLost
         }
     }
 
@@ -302,22 +247,5 @@ public actor UDSClient {
             self.connection = nil
         }
         frameBuffer.reset()
-    }
-}
-
-extension UDSClient {
-    private func verifyObservationContext(_ value: String?) throws(UDSClientError) {
-        guard let value else { return }
-        guard UUID(uuidString: value) != nil else {
-            throw .invalidObservationContext(value: value)
-        }
-    }
-
-    private func verifyCapabilities(_ capabilities: [String: Bool]?) throws(UDSClientError) {
-        let negotiated = capabilities ?? [:]
-        let missing = Self.requiredCapabilities.filter { negotiated[$0] != true }
-        guard missing.isEmpty else {
-            throw .missingCapabilities(missing)
-        }
     }
 }

@@ -902,6 +902,7 @@ fn detection(agent: AgentId, ownership: Ownership, diff: Option<&str>) -> AgentD
         adapter: agent.adapter(),
         ownership,
         owned: ownership == Ownership::Equivalent,
+        enabled: ownership == Ownership::Equivalent,
         diff: diff.map(str::to_owned),
         copy_only: false,
         error: None,
@@ -1176,7 +1177,7 @@ fn mcp_safari_enable_running_safari_gets_dialog_not_probe() {
 }
 
 #[test]
-fn mcp_safari_enable_never_quits_safari() {
+fn mcp_safari_enable_restart_dialog_and_forbidden_command_scan() {
     // Arrange
     let store = PreviewStore::new();
     let mut safari = MockSafariAdmin::new();
@@ -1199,20 +1200,29 @@ fn mcp_safari_enable_never_quits_safari() {
     let webdriver_source = include_str!("../../../cu-macos/src/webdriver.rs");
     let admin_source = include_str!("../admin.rs");
 
-    // Assert
-    assert!(value.get("quit").is_none());
+    // Assert: the response offers Open Safari and carries no quit action.
+    assert_eq!(value.get("quit"), None);
+    assert_eq!(
+        value["dialog"]["buttons"],
+        json!(RESTART_DIALOG_BUTTONS.to_vec())
+    );
     assert_eq!(
         value["dialog"]["buttons"][2],
         json!("Open Safari"),
-        "the user opens Safari; Anton-CU never quits it"
+        "the user opens Safari from the dialog"
     );
     assert!(!webdriver_source.contains("terminate"));
-    assert!(!webdriver_source.contains("safaridriver"));
     assert!(!admin_source.contains("terminate"));
+    assert!(!webdriver_source.contains(concat!("--", "enable")));
+    assert!(!admin_source.contains(concat!("--", "enable")));
+    assert!(!webdriver_source.contains(concat!("su", "do")));
+    assert!(!admin_source.contains(concat!("su", "do")));
+    assert!(!webdriver_source.contains(concat!("container", " preferences")));
+    assert!(!admin_source.contains(concat!("container", " preferences")));
 }
 
 #[test]
-fn mcp_safari_enable_maps_every_write_outcome() {
+fn mcp_safari_enable_maps_denied_and_refused_outcomes() {
     // Arrange
     let store = PreviewStore::new();
     let mut safari = MockSafariAdmin::new();
@@ -1415,7 +1425,7 @@ fn system_safari_admin_synthetic_covers_detect_apply_probe_and_write()
         &state_root,
         BTreeMap::from([("PATH".to_owned(), String::new())]),
         uid,
-        Arc::new(cu_macos::agentconfig::detect::SystemRunner),
+        Arc::new(cu_macos::agentconfig::detect::SystemRunner::default()),
     );
     let admin = SystemSafariAdmin::synthetic(host, home, state_root, 77);
     let report = admin.detect();
@@ -1430,17 +1440,124 @@ fn system_safari_admin_synthetic_covers_detect_apply_probe_and_write()
 }
 
 #[test]
-fn system_safari_admin_for_home_is_hermetic_on_a_temp_home()
+fn system_safari_admin_for_home_with_explicit_state_root_is_hermetic()
 -> Result<(), Box<dyn std::error::Error>> {
     use super::{SafariAdmin as _, SystemSafariAdmin};
+    use std::os::unix::fs::PermissionsExt;
 
     let temp = tempfile::tempdir()?;
     let home = temp.path().join("home");
+    let state_root = temp.path().join("AntonCU");
     std::fs::create_dir_all(&home)?;
-    let admin = SystemSafariAdmin::for_home(&home);
+    let root_string = state_root.display().to_string();
+    let admin = SystemSafariAdmin::for_home_with(&home, |key| {
+        (key == cu_core::paths::DATA_DIR_ENV).then(|| root_string.clone())
+    });
     let probe = admin.probe();
     let write = admin.write_webdriver(false);
     assert_eq!(probe, ProbeState::NotVerified);
     assert_eq!(write.state, WriteState::Absent);
+    let journal_path = cu_macos::agentconfig::journal::journal_path(&state_root);
+    assert_eq!(
+        std::fs::metadata(&journal_path)?.permissions().mode() & 0o777,
+        0o600
+    );
     Ok(())
+}
+
+#[test]
+fn mcp_safari_get_disabled_when_all_agents_conflict_or_absent() {
+    // Arrange
+    let store = PreviewStore::new();
+    let report = DetectionReport {
+        agents: vec![
+            detection(AgentId::Codex, Ownership::Conflict, Some("- old\n+ new")),
+            detection(AgentId::Gemini, Ownership::Absent, None),
+        ],
+    };
+    let mut safari = MockSafariAdmin::new();
+    safari
+        .expect_detect()
+        .times(1)
+        .returning(move || report.clone());
+    let context = safari_context(&store, &safari);
+
+    // Act
+    let value = route_value("mcp.safari.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["enabled"], json!(false));
+    let status = value["status"].as_str().expect("status string");
+    assert!(status.contains("Configured agents: none"));
+    assert!(status.contains(SAFARI_PANE_WEB_DEVELOPER));
+    assert!(status.contains(SAFARI_PANE_REMOTE_AUTOMATION));
+    assert_eq!(value["agents"][0]["ownership"], json!("conflict"));
+    assert_eq!(value["agents"][1]["ownership"], json!("absent"));
+}
+
+#[test]
+fn mcp_safari_get_soft_off_codex_reports_enabled_false() {
+    // Arrange
+    let store = PreviewStore::new();
+    let mut codex = detection(AgentId::Codex, Ownership::Equivalent, None);
+    codex.enabled = false;
+    let report = DetectionReport {
+        agents: vec![codex],
+    };
+    let mut safari = MockSafariAdmin::new();
+    safari
+        .expect_detect()
+        .times(1)
+        .returning(move || report.clone());
+    let context = safari_context(&store, &safari);
+
+    // Act
+    let value = route_value("mcp.safari.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(value["enabled"], json!(false));
+    assert_eq!(value["agents"][0]["ownership"], json!("equivalent"));
+    assert_eq!(value["agents"][0]["enabled"], json!(false));
+    assert!(
+        value["status"]
+            .as_str()
+            .is_some_and(|status| status.contains("Configured agents: none"))
+    );
+}
+
+#[test]
+fn mcp_safari_enable_absent_returns_typed_refusal() {
+    // Arrange
+    let store = PreviewStore::new();
+    let mut safari = MockSafariAdmin::new();
+    safari
+        .expect_write_webdriver()
+        .with(eq(true))
+        .times(1)
+        .return_const(WriteOutcome {
+            state: WriteState::Absent,
+            journal_id: Some("journal-absent".to_owned()),
+            restart_required: false,
+            recovery: None,
+        });
+    let context = safari_context(&store, &safari);
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!({"enabled": true}));
+
+    // Act
+    let value = route_value("mcp.safari.enable", &object, &context);
+
+    // Assert
+    assert_eq!(value["ok"], json!(false));
+    assert_eq!(value["state"], json!("absent"));
+    assert_eq!(value["reason"], json!("webdriver_plist_absent"));
+    assert_eq!(value["journal_id"], json!("journal-absent"));
+    let error = value["error"].as_str().expect("error string");
+    assert!(error.contains("~/Library/WebDriver"));
+    assert!(error.contains("does not exist yet; nothing was written"));
+    assert_eq!(
+        value["recovery"]["path"],
+        json!("~/Library/WebDriver/com.apple.Safari.plist")
+    );
 }

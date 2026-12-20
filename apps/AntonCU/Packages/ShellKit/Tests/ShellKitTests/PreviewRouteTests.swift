@@ -49,9 +49,11 @@ import Testing
         await model.retry()
         #expect(server.adminRequestCount(op: "preview.get") == 2)
         #expect(model.state == .live)
-        await model.close()
+        #expect(model.frameData == Data("hello".utf8))
+        model.panelDidHide()
         #expect(model.frameData == nil)
         #expect(model.pausedFrameData == nil)
+        #expect(model.state == .waiting)
         #expect(server.adminRequestCount(op: "preview.get") == 2)
     }
 
@@ -77,7 +79,6 @@ import Testing
         #expect(model.state == expected)
         #expect(model.controls.first { $0.testID == "preview-state-unavailable" }?.isOn == (expected == .unavailable))
         #expect(model.controls.first { $0.testID == "preview-retry" }?.isVisible == (expected == .unavailable))
-        await model.close()
     }
 
     @Test("retry issues exactly one preview.get and does not poll")
@@ -94,7 +95,6 @@ import Testing
         #expect(server.adminRequestCount(op: "preview.get") == 2)
         await Task.yield()
         #expect(server.adminRequestCount(op: "preview.get") == 2)
-        await model.close()
     }
 
     @Test("the paused surface keeps its own frame and never aliases the live preview")
@@ -117,7 +117,6 @@ import Testing
         #expect(model.pausedFrameData == Data("paused".utf8))
         #expect(model.state == .waiting)
         #expect(model.controls.first { $0.testID == "preview-paused" }?.isVisible == true)
-        await model.close()
     }
 
     @Test("the preview is a floating surface, not a panel route entry")

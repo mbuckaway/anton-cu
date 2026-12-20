@@ -52,7 +52,9 @@ extension UDSClient {
         }
         let valueFailure = reply.value?["ok"]?.bool == false
         if !ok || valueFailure {
-            if reply.value?["reason"]?.string == "not_implemented" {
+            let state = reply.value?["state"]?.string
+            let reason = reply.value?["reason"]?.string
+            if state == "unavailable" || reason == "not_implemented" || reason == "safari_unavailable" {
                 throw .unavailable(op: reply.value?["op"]?.string ?? op)
             }
             if let valueCode = reply.value?["error_code"]?.string {
@@ -65,22 +67,15 @@ extension UDSClient {
 
     private func mapAdmin(_ error: UDSClientError) -> AdminError {
         switch error {
-        case .cancelled:
-            return .cancelled
-        case .tokenUnavailable:
-            return .unauthorized
-        case let .handshakeRejected(code, _):
-            return AdminError(code: code ?? "unauthorized")
-        case let .requestRejected(code, _):
-            return AdminError(code: code)
-        case .serviceUnavailable, .connectionLost, .timedOut:
-            return .disconnected
-        case .unexpectedReplyID:
-            return .unexpected(code: "unexpected_reply_id")
-        case .malformedFrame, .malformedReply:
-            return .unexpected(code: "malformed_reply")
+        case .cancelled: .cancelled
+        case .tokenUnavailable: .unauthorized
+        case let .handshakeRejected(code, _): AdminError(code: code ?? "unauthorized")
+        case let .requestRejected(code, _): AdminError(code: code)
+        case .serviceUnavailable, .connectionLost, .timedOut: .disconnected
+        case .unexpectedReplyID: .unexpected(code: "unexpected_reply_id")
+        case .malformedFrame, .malformedReply: .unexpected(code: "malformed_reply")
         case .protocolMismatch, .unsupportedVersion, .invalidObservationContext, .missingCapabilities:
-            return .unexpected(code: "transport")
+            .unexpected(code: "transport")
         }
     }
 }

@@ -28,6 +28,10 @@ final class ComputerAppsModel {
     let warningKey = "computer-apps.warning.desktop-access"
     let securityLineKey = "computer-apps.security-line"
 
+    var errorKeys: [String] {
+        [statusError?.copyKey, writeError?.copyKey].compactMap { $0 }
+    }
+
     func panelDidOpen() async {
         isVisible = true
         await refreshStatus()
@@ -35,10 +39,6 @@ final class ComputerAppsModel {
 
     func panelDidHide() {
         isVisible = false
-    }
-
-    func close() async {
-        await client.close()
     }
 
     func refreshStatus() async {
@@ -63,6 +63,7 @@ final class ComputerAppsModel {
     }
 
     func toggleDesktopAccess() async {
+        guard isVisible else { return }
         let target = !(desktopAccess == .on)
         do {
             _ = try await client.admin(op: "desktop_access.set", args: ["enabled": .bool(target)])
@@ -74,47 +75,39 @@ final class ComputerAppsModel {
     }
 
     var texts: [TextSpec] {
-        [
-            TextSpec("computer-apps.subtitle"),
-            TextSpec("computer-apps.desktop-access.subtitle"),
-            TextSpec("computer-apps.warning.desktop-access"),
-            TextSpec("computer-apps.section.permissions"),
-            TextSpec("computer-apps.permission.accessibility.subtitle"),
-            TextSpec("computer-apps.permission.screen-recording.subtitle"),
-            TextSpec("computer-apps.permission.input-monitoring.subtitle"),
-            TextSpec("computer-apps.permission.full-disk-access.subtitle"),
-            TextSpec("computer-apps.note.full-disk-access"),
-            TextSpec("computer-apps.section.capabilities"),
-            TextSpec("computer-apps.capability.observation"),
-            TextSpec("computer-apps.capability.observation.subtitle"),
-            TextSpec("computer-apps.capability.input"),
-            TextSpec("computer-apps.capability.input.subtitle"),
-            TextSpec("computer-apps.capability.screenshots"),
-            TextSpec("computer-apps.capability.screenshots.subtitle"),
-            TextSpec("computer-apps.capability.recording"),
-            TextSpec("computer-apps.capability.recording.subtitle"),
-        ]
+        specs("""
+        computer-apps.subtitle computer-apps.desktop-access.subtitle computer-apps.warning.desktop-access
+        computer-apps.section.permissions computer-apps.permission.accessibility.subtitle
+        computer-apps.permission.screen-recording.subtitle computer-apps.permission.input-monitoring.subtitle
+        computer-apps.permission.full-disk-access.subtitle computer-apps.note.full-disk-access
+        computer-apps.section.capabilities computer-apps.capability.observation
+        computer-apps.capability.observation.subtitle computer-apps.capability.input
+        computer-apps.capability.input.subtitle computer-apps.capability.screenshots
+        computer-apps.capability.screenshots.subtitle computer-apps.capability.recording
+        computer-apps.capability.recording.subtitle
+        """, errorKeys)
     }
 
     var controls: [ControlSpec] {
-        let r = Route.computerApps
-        let p = permissions
+        let route = Route.computerApps
+        let perms = permissions
         return [
-            ctl(r, "computer-apps", "group", "panel", "computer-apps.title"),
-            ctl(r, "toggle-desktop-access", "switch", "switch", "computer-apps.desktop-access", on: desktopAccess.isOn),
-            ctl(r, "permission-accessibility", "status", "status-row",
-                "computer-apps.permission-accessibility", v: p.accessibility.copyKey),
-            ctl(r, "open-accessibility-settings", "button", "button", "computer-apps.open-accessibility"),
-            ctl(r, "permission-screen-recording", "status", "status-row",
-                "computer-apps.permission-screen-recording", v: p.screenRecording.copyKey),
-            ctl(r, "open-screen-recording-settings", "button", "button", "computer-apps.open-screen-recording"),
-            ctl(r, "permission-input-monitoring", "status", "status-row",
-                "computer-apps.permission-input-monitoring", v: p.inputMonitoring.copyKey),
-            ctl(r, "permission-full-disk-access", "status", "status-row",
-                "computer-apps.permission-full-disk-access", v: p.fullDiskAccess.copyKey),
-            ctl(r, "open-full-disk-access-settings", "button", "button", "computer-apps.open-full-disk-access"),
-            ctl(r, "security-line", "status", "text", "computer-apps.security-line"),
-            ctl(r, "check-updates", "button", "button", "computer-apps.check-updates"),
+            ctl(route, "computer-apps", "group", "panel", "computer-apps.title"),
+            ctl(route, "toggle-desktop-access", "switch", "switch", "computer-apps.desktop-access",
+                on: desktopAccess.isOn),
+            ctl(route, "permission-accessibility", "status", "status-row",
+                "computer-apps.permission-accessibility", v: perms.accessibility.copyKey),
+            ctl(route, "open-accessibility-settings", "button", "button", "computer-apps.open-accessibility"),
+            ctl(route, "permission-screen-recording", "status", "status-row",
+                "computer-apps.permission-screen-recording", v: perms.screenRecording.copyKey),
+            ctl(route, "open-screen-recording-settings", "button", "button", "computer-apps.open-screen-recording"),
+            ctl(route, "permission-input-monitoring", "status", "status-row",
+                "computer-apps.permission-input-monitoring", v: perms.inputMonitoring.copyKey),
+            ctl(route, "permission-full-disk-access", "status", "status-row",
+                "computer-apps.permission-full-disk-access", v: perms.fullDiskAccess.copyKey),
+            ctl(route, "open-full-disk-access-settings", "button", "button", "computer-apps.open-full-disk-access"),
+            ctl(route, "security-line", "status", "text", "computer-apps.security-line"),
+            ctl(route, "check-updates", "button", "button", "computer-apps.check-updates"),
         ]
     }
 }

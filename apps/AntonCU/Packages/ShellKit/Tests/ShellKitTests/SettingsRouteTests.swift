@@ -63,7 +63,6 @@ import Testing
         #expect(writes == 1)
         #expect(server.adminRequestCount(op: "update.check") == 0)
         #expect(server.adminRequestCount(op: "update.prepare") == 0)
-        await model.close()
     }
 
     @Test("renders the six update states from injected state", arguments: UpdateBadgeState.allCases)
@@ -100,7 +99,6 @@ import Testing
 
         #expect(model.menuBarIcon == .shield)
         #expect(model.unknownIconReported == true)
-        await model.close()
     }
 
     @Test("shows the language picker only with more than one localization and persists shell-locally")
@@ -153,7 +151,6 @@ import Testing
         await model.handle("settings-check-updates")
         #expect(server.adminRequestCount(op: "update.check") == 1)
         #expect(model.updateState == .available)
-        await model.close()
     }
 
     @Test("opens the security route from settings and returns with Back")

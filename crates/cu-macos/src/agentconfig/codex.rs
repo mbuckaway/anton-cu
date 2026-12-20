@@ -49,18 +49,13 @@ fn parse_document(bytes: &[u8]) -> Result<DocumentMut, AdapterError> {
         })
 }
 
-fn load(host: &AgentHost) -> Result<(Option<Vec<u8>>, DocumentMut), AdapterError> {
+fn load(host: &AgentHost) -> Result<DocumentMut, AdapterError> {
     check_trusted_dir(&host.codex_dir(), host.uid())?;
     let path = host.codex_config();
     check_trusted_file(&path, host.uid())?;
     match std::fs::read(&path) {
-        Ok(bytes) => {
-            let document = parse_document(&bytes)?;
-            Ok((Some(bytes), document))
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Ok((None, DocumentMut::new()))
-        }
+        Ok(bytes) => parse_document(&bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(DocumentMut::new()),
         Err(error) => Err(AdapterError::Io(error.kind())),
     }
 }
@@ -120,18 +115,25 @@ fn conflict_for(command: &str, args: &[String]) -> Conflict {
 ///
 /// Return a trust, parse or I/O refusal.
 pub fn resolve(host: &AgentHost) -> Result<Resolution, AdapterError> {
-    let (_, document) = load(host)?;
+    let document = load(host)?;
     let path = host.codex_config();
     match entry_in(&document)? {
         Existing::Absent => Ok(Resolution::new(Ownership::Absent, None, path)),
-        Existing::Present { command, args, .. } => {
+        Existing::Present {
+            command,
+            args,
+            enabled,
+            ..
+        } => {
             let ownership = classify_entry(true, &command, &args);
             let diff = if ownership == Ownership::Conflict {
                 Some(conflict_for(&command, &args).diff)
             } else {
                 None
             };
-            Ok(Resolution::new(ownership, diff, path))
+            let mut resolution = Resolution::new(ownership, diff, path);
+            resolution.enabled = ownership == Ownership::Equivalent && enabled != Some(false);
+            Ok(resolution)
         }
     }
 }
@@ -178,15 +180,21 @@ fn set_enabled(document: &mut DocumentMut, value: bool) -> Result<(), AdapterErr
 ///
 /// Return a trust, parse, conflict or I/O refusal.
 pub fn enable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterError> {
-    let (existing_bytes, mut document) = load(host)?;
+    let mut document = load(host)?;
     let path = host.codex_config();
     match entry_in(&document)? {
         Existing::Absent => {
             let servers = ensure_servers_table(&mut document)?;
             servers.insert("safari-mcp", Item::Table(new_entry_table()));
             let bytes = document.to_string().into_bytes();
-            let id =
-                journal::commit_write(AgentId::Codex, &path, &bytes, host.state_root(), timestamp)?;
+            let id = journal::commit_write(
+                AgentId::Codex,
+                &path,
+                &bytes,
+                host.state_root(),
+                timestamp,
+                Outcome::Written,
+            )?;
             Ok(ApplyResult {
                 agent: AgentId::Codex,
                 path,
@@ -214,6 +222,7 @@ pub fn enable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterEr
                     &bytes,
                     host.state_root(),
                     timestamp,
+                    Outcome::Written,
                 )?;
                 return Ok(ApplyResult {
                     agent: AgentId::Codex,
@@ -222,7 +231,6 @@ pub fn enable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterEr
                     journal_id: Some(id),
                 });
             }
-            let _ = existing_bytes;
             let id = journal::record_entry(
                 host.state_root(),
                 AgentId::Codex,
@@ -247,7 +255,7 @@ pub fn enable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterEr
 ///
 /// Return a trust, parse, conflict or I/O refusal.
 pub fn disable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterError> {
-    let (_, mut document) = load(host)?;
+    let mut document = load(host)?;
     let path = host.codex_config();
     match entry_in(&document)? {
         Existing::Absent => {
@@ -279,8 +287,14 @@ pub fn disable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterE
             }
             set_enabled(&mut document, false)?;
             let bytes = document.to_string().into_bytes();
-            let id =
-                journal::commit_write(AgentId::Codex, &path, &bytes, host.state_root(), timestamp)?;
+            let id = journal::commit_write(
+                AgentId::Codex,
+                &path,
+                &bytes,
+                host.state_root(),
+                timestamp,
+                Outcome::Removed,
+            )?;
             Ok(ApplyResult {
                 agent: AgentId::Codex,
                 path,
@@ -297,7 +311,7 @@ pub fn disable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterE
 ///
 /// Return a trust, parse, conflict or I/O refusal.
 pub fn remove_entry(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterError> {
-    let (_, mut document) = load(host)?;
+    let mut document = load(host)?;
     let path = host.codex_config();
     match entry_in(&document)? {
         Existing::Absent => {
@@ -330,8 +344,14 @@ pub fn remove_entry(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, Ada
             let servers = ensure_servers_table(&mut document)?;
             servers.remove("safari-mcp");
             let bytes = document.to_string().into_bytes();
-            let id =
-                journal::commit_write(AgentId::Codex, &path, &bytes, host.state_root(), timestamp)?;
+            let id = journal::commit_write(
+                AgentId::Codex,
+                &path,
+                &bytes,
+                host.state_root(),
+                timestamp,
+                Outcome::Removed,
+            )?;
             Ok(ApplyResult {
                 agent: AgentId::Codex,
                 path,

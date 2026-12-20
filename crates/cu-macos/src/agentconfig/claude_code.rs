@@ -289,49 +289,34 @@ pub fn disable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterE
         }
         Some((command, args)) => {
             let (ownership, diff) = classify(&command, &args);
-            match ownership {
-                Ownership::Equivalent => {
-                    let removed = host.runner().run(remove_spec(&program))?;
-                    if !removed.success {
-                        return Err(AdapterError::Refused {
-                            reason: format!("claude mcp remove failed: {}", removed.stderr.trim()),
-                        });
-                    }
-                    let id = journal::record_entry(
-                        host.state_root(),
-                        AgentId::ClaudeCode,
-                        &path,
-                        Outcome::Removed,
-                        "",
-                        timestamp,
-                    )?;
-                    Ok(ApplyResult {
-                        agent: AgentId::ClaudeCode,
-                        path,
-                        outcome: Outcome::Removed,
-                        journal_id: Some(id),
-                    })
-                }
-                Ownership::Conflict => {
-                    let diff = diff.unwrap_or_default();
-                    journal::record_conflict(
-                        host.state_root(),
-                        AgentId::ClaudeCode,
-                        &path,
-                        timestamp,
-                    )?;
-                    Err(AdapterError::Conflict(cu_core::agentconfig::Conflict::new(
-                        AgentId::ClaudeCode,
-                        diff,
-                    )))
-                }
-                Ownership::Absent => Ok(ApplyResult {
-                    agent: AgentId::ClaudeCode,
-                    path,
-                    outcome: Outcome::SkippedAbsent,
-                    journal_id: None,
-                }),
+            if ownership == Ownership::Conflict {
+                let diff = diff.unwrap_or_default();
+                journal::record_conflict(host.state_root(), AgentId::ClaudeCode, &path, timestamp)?;
+                return Err(AdapterError::Conflict(cu_core::agentconfig::Conflict::new(
+                    AgentId::ClaudeCode,
+                    diff,
+                )));
             }
+            let removed = host.runner().run(remove_spec(&program))?;
+            if !removed.success {
+                return Err(AdapterError::Refused {
+                    reason: format!("claude mcp remove failed: {}", removed.stderr.trim()),
+                });
+            }
+            let id = journal::record_entry(
+                host.state_root(),
+                AgentId::ClaudeCode,
+                &path,
+                Outcome::Removed,
+                "",
+                timestamp,
+            )?;
+            Ok(ApplyResult {
+                agent: AgentId::ClaudeCode,
+                path,
+                outcome: Outcome::Removed,
+                journal_id: Some(id),
+            })
         }
     }
 }

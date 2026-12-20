@@ -18,7 +18,7 @@ public struct PanelContentView: View {
             case .computerApps:
                 ComputerAppsView(model: presenter.computerApps, presenter: presenter)
             case .permissionsOnboarding:
-                OnboardingCard(model: presenter.onboarding)
+                OnboardingCard(model: presenter.onboarding) { await presenter.handleOnboardingAction($0) }
             case .agentConnections:
                 AgentConnectionsView(model: presenter.agentConnections)
             case .browserBridge:
@@ -33,8 +33,10 @@ public struct PanelContentView: View {
                 RecordingHudView(model: presenter.hud)
             }
             if presenter.isOnboardingVisible {
-                OnboardingCard(model: presenter.onboarding)
+                OnboardingCard(model: presenter.onboarding) { await presenter.handleOnboardingAction($0) }
             }
         }
+        .onAppear { presenter.panelDidAppear() }
+        .onDisappear { presenter.hide() }
     }
 }

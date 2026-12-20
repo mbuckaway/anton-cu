@@ -28,6 +28,12 @@ const NEW_DOCUMENT: &str = "{\n  \"mcpServers\": {\n    \"safari-mcp\": {\"comma
 const NEW_SERVERS_JSON: &str =
     "{\n    \"safari-mcp\": {\"command\":\"/usr/bin/safaridriver\",\"args\":[\"--mcp\"]}\n  }";
 
+/// The maximum accepted `settings.json` size.
+const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
+
+/// The maximum accepted JSONC nesting depth.
+const MAX_DEPTH: usize = 64;
+
 #[derive(Debug)]
 struct Member {
     key: String,
@@ -55,6 +61,7 @@ struct Parser<'a> {
     text: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -63,6 +70,7 @@ impl<'a> Parser<'a> {
             text,
             bytes: text.as_bytes(),
             pos: 0,
+            depth: 0,
         }
     }
 
@@ -152,7 +160,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_unicode_escape(&mut self) -> Result<char, String> {
+    fn parse_hex4(&mut self) -> Result<u32, String> {
         let digits = self
             .text
             .get(self.pos..self.pos.saturating_add(4))
@@ -163,7 +171,31 @@ impl<'a> Parser<'a> {
         let code =
             u32::from_str_radix(digits, 16).map_err(|_| "invalid unicode escape".to_owned())?;
         self.pos += 4;
-        char::from_u32(code).ok_or_else(|| "invalid unicode scalar".to_owned())
+        Ok(code)
+    }
+
+    fn parse_unicode_escape(&mut self) -> Result<char, String> {
+        let first = self.parse_hex4()?;
+        if (0xD800..=0xDBFF).contains(&first) {
+            let has_pair = self
+                .text
+                .get(self.pos..)
+                .is_some_and(|rest| rest.starts_with("\\u"));
+            if !has_pair {
+                return Err("unpaired high surrogate".to_owned());
+            }
+            self.pos += 2;
+            let second = self.parse_hex4()?;
+            if !(0xDC00..=0xDFFF).contains(&second) {
+                return Err("invalid low surrogate".to_owned());
+            }
+            let code = 0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00);
+            return char::from_u32(code).ok_or_else(|| "invalid unicode scalar".to_owned());
+        }
+        if (0xDC00..=0xDFFF).contains(&first) {
+            return Err("unpaired low surrogate".to_owned());
+        }
+        char::from_u32(first).ok_or_else(|| "invalid unicode scalar".to_owned())
     }
 
     fn parse_number(&mut self) -> Result<(), String> {
@@ -197,6 +229,16 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_value(&mut self) -> Result<Node, String> {
+        if self.depth >= MAX_DEPTH {
+            return Err("nesting too deep".to_owned());
+        }
+        self.depth += 1;
+        let result = self.parse_value_inner();
+        self.depth -= 1;
+        result
+    }
+
+    fn parse_value_inner(&mut self) -> Result<Node, String> {
         self.skip_trivia()?;
         match self.peek() {
             Some(b'{') => self.parse_object(),
@@ -435,16 +477,21 @@ fn load(host: &AgentHost) -> Result<Option<Loaded>, AdapterError> {
     check_trusted_dir(&host.gemini_dir(), host.uid())?;
     let path = host.gemini_settings();
     check_trusted_file(&path, host.uid())?;
-    match std::fs::read(&path) {
-        Ok(bytes) => {
-            let text = String::from_utf8(bytes)
-                .map_err(|_| parse_error("the settings are not valid UTF-8".to_owned()))?;
-            let root = parse_jsonc(&text).map_err(parse_error)?;
-            Ok(Some(Loaded { text, root }))
+    match std::fs::metadata(&path) {
+        Ok(meta) if meta.len() > MAX_SETTINGS_BYTES => {
+            return Err(parse_error(
+                "the settings file exceeds the 1 MiB cap".to_owned(),
+            ));
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(AdapterError::Io(error.kind())),
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(AdapterError::Io(error.kind())),
     }
+    let bytes = std::fs::read(&path).map_err(|error| AdapterError::Io(error.kind()))?;
+    let text = String::from_utf8(bytes)
+        .map_err(|_| parse_error("the settings are not valid UTF-8".to_owned()))?;
+    let root = parse_jsonc(&text).map_err(parse_error)?;
+    Ok(Some(Loaded { text, root }))
 }
 
 fn insert_into_object(
@@ -532,6 +579,7 @@ pub fn enable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterEr
             NEW_DOCUMENT.as_bytes(),
             host.state_root(),
             timestamp,
+            Outcome::Written,
         )?;
         return Ok(ApplyResult {
             agent: AgentId::Gemini,
@@ -558,11 +606,6 @@ pub fn enable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterEr
                 journal::record_conflict(host.state_root(), AgentId::Gemini, &path, timestamp)?;
                 return Err(AdapterError::Conflict(conflict));
             }
-            if ownership == Ownership::Absent {
-                return Err(AdapterError::Refused {
-                    reason: "inconsistent ownership".to_owned(),
-                });
-            }
             let id = journal::record_entry(
                 host.state_root(),
                 AgentId::Gemini,
@@ -585,6 +628,7 @@ pub fn enable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterEr
         new_text.as_bytes(),
         host.state_root(),
         timestamp,
+        Outcome::Written,
     )?;
     Ok(ApplyResult {
         agent: AgentId::Gemini,
@@ -646,11 +690,6 @@ pub fn disable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterE
                 journal::record_conflict(host.state_root(), AgentId::Gemini, &path, timestamp)?;
                 return Err(AdapterError::Conflict(conflict));
             }
-            if ownership == Ownership::Absent {
-                return Err(AdapterError::Refused {
-                    reason: "inconsistent ownership".to_owned(),
-                });
-            }
             let new_text = remove_member_text(&loaded.text, members, index);
             let id = journal::commit_write(
                 AgentId::Gemini,
@@ -658,6 +697,7 @@ pub fn disable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterE
                 new_text.as_bytes(),
                 host.state_root(),
                 timestamp,
+                Outcome::Removed,
             )?;
             Ok(ApplyResult {
                 agent: AgentId::Gemini,

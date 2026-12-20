@@ -19,5 +19,6 @@ struct ComputerAppsView: View {
         }
         .frame(width: Route.computerApps.width, height: Route.computerApps.height, alignment: .topLeading)
         .task { await model.panelDidOpen() }
+        .onDisappear { model.panelDidHide() }
     }
 }

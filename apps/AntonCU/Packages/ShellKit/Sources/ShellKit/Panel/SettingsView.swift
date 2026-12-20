@@ -4,9 +4,7 @@
 import SwiftUI
 
 enum MenuBarIcon: String, CaseIterable, Equatable, Sendable {
-    case aMark = "a-mark"
-    case shield
-    case grid
+    case aMark = "a-mark", shield, grid
 }
 
 enum UpdateBadgeState: String, CaseIterable, Equatable, Sendable {
@@ -30,16 +28,43 @@ enum UpdateBadgeState: String, CaseIterable, Equatable, Sendable {
     }
 }
 
+struct UpdatePayload: Equatable, Sendable {
+    let version: String
+    let assetURL: String
+    let sha256: String
+    let signatureURL: String
+
+    init?(json: JSONValue?) {
+        guard let version = json?["version"]?.string, let assetURL = json?["asset_url"]?.string,
+              let sha256 = json?["sha256"]?.string, let signatureURL = json?["signature_url"]?.string
+        else {
+            return nil
+        }
+        self.version = version
+        self.assetURL = assetURL
+        self.sha256 = sha256
+        self.signatureURL = signatureURL
+    }
+
+    var args: [String: JSONValue] {
+        ["version": .string(version), "asset_url": .string(assetURL),
+         "sha256": .string(sha256), "signature_url": .string(signatureURL)]
+    }
+}
+
 @MainActor
 @Observable
 final class SettingsModel {
     private let client: UDSClient
     let defaults: UserDefaults
     let availableLocalizations: [String]
+    private(set) var isVisible = false
+    private(set) var isUpdating = false
     private(set) var launchAtLogin = true
     private(set) var menuBarIcon: MenuBarIcon = .shield
     private(set) var unknownIconReported = false
     private(set) var updateState: UpdateBadgeState
+    private(set) var pendingUpdate: UpdatePayload?
     private(set) var selectedLanguage: String
     private(set) var runtimeVersion: String?
     private(set) var writeError: AdminError?
@@ -68,25 +93,23 @@ final class SettingsModel {
     }
 
     func panelDidOpen() async {
-        await loadSettings()
-        if let reply = try? await client.admin(op: "status.get", args: nil) {
-            runtimeVersion = reply.value?["runtime_version"]?.string
-        }
-    }
-
-    func close() async {
-        await client.close()
-    }
-
-    func loadSettings() async {
+        isVisible = true
         do {
             let reply = try await client.admin(op: "settings.get", args: nil)
             if let value = reply.value {
                 applySettings(value)
             }
+            writeError = nil
         } catch {
             writeError = error
         }
+        if let reply = try? await client.admin(op: "status.get", args: nil) {
+            runtimeVersion = reply.value?["runtime_version"]?.string
+        }
+    }
+
+    func panelDidHide() {
+        isVisible = false
     }
 
     private func applySettings(_ value: JSONValue) {
@@ -109,6 +132,7 @@ final class SettingsModel {
     }
 
     func handle(_ testID: String) async {
+        guard isVisible else { return }
         switch testID {
         case "toggle-launch-at-login":
             await writeSetting(["launch_at_login": .bool(!launchAtLogin)])
@@ -116,14 +140,24 @@ final class SettingsModel {
             let icons = MenuBarIcon.allCases
             let next = icons[((icons.firstIndex(of: menuBarIcon) ?? 1) + 1) % icons.count]
             await writeSetting(["menu_bar_icon": .string(next.rawValue)])
+        case "choose-language":
+            guard showsLanguagePicker,
+                  let index = availableLocalizations.firstIndex(of: selectedLanguage) else { return }
+            setLanguage(availableLocalizations[(index + 1) % availableLocalizations.count])
         case "settings-check-updates":
-            await performUpdate(op: updateState == .available ? "update.prepare" : "update.check")
+            guard !isUpdating else { return }
+            if let payload = pendingUpdate {
+                await performUpdate(op: "update.prepare", args: payload.args, start: .verifying)
+            } else {
+                await performUpdate(op: "update.check", args: nil, start: .checking)
+            }
         default:
             break
         }
     }
 
     private func writeSetting(_ args: [String: JSONValue]) async {
+        guard isVisible else { return }
         do {
             let reply = try await client.admin(op: "settings.set", args: args)
             guard let value = reply.value else {
@@ -137,13 +171,20 @@ final class SettingsModel {
         }
     }
 
-    private func performUpdate(op: String) async {
+    private func performUpdate(op: String, args: [String: JSONValue]?, start: UpdateBadgeState) async {
+        guard isVisible, !isUpdating else { return }
+        isUpdating = true
+        updateState = start
+        writeError = nil
+        defer { isUpdating = false }
         do {
-            let reply = try await client.admin(op: op, args: nil)
+            let reply = try await client.admin(op: op, args: args)
             if let raw = reply.value?["state"]?.string, let next = UpdateBadgeState(rawValue: raw) {
                 updateState = next
             }
-            writeError = nil
+            if let payload = UpdatePayload(json: reply.value) {
+                pendingUpdate = payload
+            }
         } catch {
             updateState = .failed
             writeError = error
@@ -151,34 +192,32 @@ final class SettingsModel {
     }
 
     var texts: [TextSpec] {
-        [
-            "settings.subtitle", "settings.proposal.tag", "settings.proposal.note", "settings.section.general",
-            "settings.launch-at-login.subtitle", "settings.menu-bar-icon.title", "settings.menu-bar-icon.subtitle",
-            "settings.menu-bar-icon.value", "settings.menu-bar-icon.a11y", "settings.language.title",
-            "settings.language.subtitle", "settings.language.value", "settings.language.a11y",
-            "settings.section.updates", "settings.updates.note", "settings.updates.row",
-            "settings.updates.verify-note", "settings.section.privacy", "settings.privacy.telemetry.subtitle",
-            "settings.privacy.cloud.subtitle", "settings.privacy.loopback.subtitle",
-            "settings.privacy.security.subtitle", "settings.privacy.security.a11y", "settings.section.about",
-            "settings.about.build",
-        ].map { TextSpec($0) }
+        specs("""
+        settings.subtitle settings.proposal.tag settings.proposal.note settings.section.general
+        settings.launch-at-login.subtitle settings.menu-bar-icon.title settings.menu-bar-icon.subtitle
+        settings.menu-bar-icon.value settings.menu-bar-icon.a11y settings.language.title settings.language.subtitle
+        settings.language.value settings.language.a11y settings.section.updates
+        settings.updates.note settings.updates.row settings.updates.verify-note settings.section.privacy
+        settings.privacy.telemetry.subtitle settings.privacy.cloud.subtitle settings.privacy.loopback.subtitle
+        settings.privacy.security.subtitle settings.privacy.security.a11y settings.section.about settings.about.build
+        """, writeError.map { [$0.copyKey] } ?? [])
     }
 
     var controls: [ControlSpec] {
-        let r = Route.settingsUpdates
+        let route = Route.settingsUpdates
         return [
-            ctl(r, "settings-updates", "group", "panel", "settings.title"),
-            ctl(r, "toggle-launch-at-login", "switch", "switch", "settings.launch-at-login", on: launchAtLogin),
-            ctl(r, "choose-menu-bar-icon", "button", "button", "settings.menu-bar-icon"),
-            ctl(r, "choose-language", "button", "button", "settings.language", vis: showsLanguagePicker),
-            ctl(r, "settings-check-updates", "button", "button", "settings.check-updates",
-                tag: updateState.labelVariant, en: updateState.isIdle),
-            ctl(r, "update-state", "status", "badge", "settings.update-state", v: updateState.copyKey),
-            ctl(r, "privacy-telemetry", "status", "status-row", "settings.privacy-telemetry"),
-            ctl(r, "privacy-cloud", "status", "status-row", "settings.privacy-cloud"),
-            ctl(r, "privacy-loopback", "status", "status-row", "settings.privacy-loopback"),
-            ctl(r, "provenance-row", "status", "status-row", "settings.provenance"),
-            ctl(r, "open-security", "link", "link", "settings.open-security"),
+            ctl(route, "settings-updates", "group", "panel", "settings.title"),
+            ctl(route, "toggle-launch-at-login", "switch", "switch", "settings.launch-at-login", on: launchAtLogin),
+            ctl(route, "choose-menu-bar-icon", "button", "button", "settings.menu-bar-icon"),
+            ctl(route, "choose-language", "button", "button", "settings.language", vis: showsLanguagePicker),
+            ctl(route, "settings-check-updates", "button", "button", "settings.check-updates",
+                tag: updateState.labelVariant, en: updateState.isIdle && !isUpdating),
+            ctl(route, "update-state", "status", "badge", "settings.update-state", v: updateState.copyKey),
+            ctl(route, "privacy-telemetry", "status", "status-row", "settings.privacy-telemetry"),
+            ctl(route, "privacy-cloud", "status", "status-row", "settings.privacy-cloud"),
+            ctl(route, "privacy-loopback", "status", "status-row", "settings.privacy-loopback"),
+            ctl(route, "provenance-row", "status", "status-row", "settings.provenance"),
+            ctl(route, "open-security", "link", "link", "settings.open-security"),
         ]
     }
 }
@@ -191,11 +230,12 @@ struct SettingsView: View {
         ControlsListView(controls: model.controls, texts: model.texts) { testID in
             if testID == "open-security" {
                 presenter.push(.securityLocalOnly)
-            } else if testID != "choose-language" {
+            } else {
                 await model.handle(testID)
             }
         }
         .frame(width: Route.settingsUpdates.width, height: Route.settingsUpdates.height, alignment: .topLeading)
         .task { await model.panelDidOpen() }
+        .onDisappear { model.panelDidHide() }
     }
 }

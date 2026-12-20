@@ -17,10 +17,6 @@ anton-cu.panel-dashboard.toggle-agent-gemini|button|0,672,420,64
 anton-cu.panel-dashboard.agent-kimi|row|0,672,420,64
 anton-cu.panel-dashboard.toggle-agent-kimi|button|0,672,420,64
 anton-cu.panel-dashboard.open-agent-connections|link|0,672,420,64
-anton-cu.panel-dashboard.restart-safari-dialog|dialog|0,672,420,64
-anton-cu.panel-dashboard.dismiss-restart-safari|button|0,672,420,64
-anton-cu.panel-dashboard.check-safari-restart|button|0,672,420,64
-anton-cu.panel-dashboard.open-safari|button|0,672,420,64
 anton-cu.panel-dashboard.grant-permissions|button|0,672,420,64
 anton-cu.panel-dashboard.open-settings|button|0,672,420,64
 anton-cu.panel-dashboard.check-updates|button|0,672,420,64

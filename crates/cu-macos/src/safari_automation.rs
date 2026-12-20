@@ -301,6 +301,7 @@ struct SystemProbeIo {
     reader: Option<JoinHandle<()>>,
     port: Option<u16>,
     request_timeout: Duration,
+    port_timeout: Duration,
 }
 
 impl SystemProbeIo {
@@ -313,6 +314,15 @@ impl SystemProbeIo {
     }
 
     fn with_program(plist_path: PathBuf, request_timeout: Duration, program: PathBuf) -> Self {
+        Self::with_config(plist_path, request_timeout, program, PORT_LINE_LIMIT)
+    }
+
+    fn with_config(
+        plist_path: PathBuf,
+        request_timeout: Duration,
+        program: PathBuf,
+        port_timeout: Duration,
+    ) -> Self {
         Self {
             plist_path,
             program,
@@ -320,6 +330,7 @@ impl SystemProbeIo {
             reader: None,
             port: None,
             request_timeout,
+            port_timeout,
         }
     }
 
@@ -345,7 +356,7 @@ impl SystemProbeIo {
                 }
             }
         });
-        match wait_for_port(&receiver, PORT_LINE_LIMIT) {
+        match wait_for_port(&receiver, self.port_timeout) {
             Some(port) => {
                 self.child = Some(child);
                 self.reader = Some(handle);

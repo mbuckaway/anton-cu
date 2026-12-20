@@ -50,7 +50,28 @@ import Testing
         #expect(bridgeNote.contains("No browser bridge"))
         let telemetry = try #require(try CatalogFixture.value(for: "security.telemetry"))
         #expect(telemetry == "No telemetry")
-        await model.close()
+    }
+
+    @Test("renders disconnected errors and issues no request while hidden")
+    func disconnectedAndHidden() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let offline = SecurityModel(client: environment.client(maxAttempts: 1))
+        await offline.panelDidOpen()
+        #expect(offline.statusError == .disconnected)
+        #expect(offline.texts.map(\.copyKey).contains("error.disconnected"))
+
+        var configuration = FakeRuntimeConfiguration()
+        configuration.adminReplies["status.get"] = [.ok(Self.statusJSON)]
+        let server = try FakeRuntimeServer(environment: environment, configuration: configuration)
+        server.start()
+        defer { server.stop() }
+        let model = SecurityModel(client: environment.client())
+        await model.panelDidOpen()
+        #expect(server.adminRequestCount(op: "status.get") == 1)
+        model.panelDidHide()
+        await model.refresh()
+        #expect(server.adminRequestCount(op: "status.get") == 1)
     }
 
     @Test("is reachable from open-security on settings and returns with Back")

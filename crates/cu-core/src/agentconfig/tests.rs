@@ -174,6 +174,7 @@ fn test_agentconfig_journal_entry_and_report_accessors() {
         adapter: AdapterKind::CodexToml,
         ownership: Ownership::Absent,
         owned: false,
+        enabled: false,
         diff: None,
         copy_only: false,
         error: None,

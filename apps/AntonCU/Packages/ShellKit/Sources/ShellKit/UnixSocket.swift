@@ -90,11 +90,6 @@ enum UnixSocket {
 }
 
 enum UnixSocketError: Error, Equatable {
-    case createFailed(Int32)
-    case pathTooLong
-    case connectFailed(Int32)
-    case sendFailed(Int32)
-    case receiveFailed(Int32)
-    case connectionClosed
-    case timedOut
+    case createFailed(Int32), pathTooLong, connectFailed(Int32)
+    case sendFailed(Int32), receiveFailed(Int32), connectionClosed, timedOut
 }

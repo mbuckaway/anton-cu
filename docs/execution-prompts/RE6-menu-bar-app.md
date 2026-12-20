@@ -445,7 +445,8 @@ cargo hack check --rust-version --workspace
 
 # 9. Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
-swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swift test --package-path apps/AntonCU          # app-hosted tests (Gate L2, AppShellTests)
+swift test --package-path apps/AntonCU/Packages/ShellKit   # O-14 ShellKit tests + route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
@@ -458,8 +459,8 @@ fi
 # RD-3/RD-26/O-10 line budget: production Swift sources only (apps/AntonCU/Sources +
 # apps/AntonCU/Packages/ShellKit/Sources; tests excluded; user-approved 2026-12-19)
 test "$(find apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
-# `swift test --package-path apps/AntonCU/Packages/ShellKit` is a required epic/local gate until RE9
-# wires the O-14 XcodeGen archive and test runs into CI.
+# The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
+# archive, the SwiftPM commands are the live gate.
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh
@@ -471,11 +472,10 @@ node scripts/gen-ui-registry.mjs --check
 **Epic-specific assertions (RE6).**
 
 ```sh
-# The nine-route snapshot suite must run by name (a skipped test is a failure).
-swift test --package-path apps/AntonCU --filter RouteSnapshotTests
+# The nine-route snapshot suite must run by name (O-14 ShellKit package; a skipped test is a failure).
+swift test --package-path apps/AntonCU/Packages/ShellKit --filter RouteSnapshotTests
 
-# The package test run is a required epic/local gate until RE9 wires the O-14 XcodeGen
-# archive and test runs into CI.
+# The ShellKit package run is part of gate step 9 (route snapshot suite + package tests, O-14).
 swift test --package-path apps/AntonCU/Packages/ShellKit
 
 # The shell carries no tool, observation, TCC or network surface (RD-3, RD-7, R-90, R-115).

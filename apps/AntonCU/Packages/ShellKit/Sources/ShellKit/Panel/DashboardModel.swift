@@ -8,6 +8,8 @@ import Observation
 @Observable
 final class DashboardModel {
     private let client: UDSClient
+    private let safariLaunchDate: () -> Date?
+    private let openSafari: () -> Void
     private(set) var isVisible = false
     private(set) var snapshot: StatusSnapshot?
     private(set) var statusError: AdminError?
@@ -16,9 +18,16 @@ final class DashboardModel {
     private(set) var safariAutomationKey = "state.safari-automation.not-verified"
     private(set) var isCheckingAutomation = false
     private(set) var restartPending = false
+    private(set) var safariLaunchBaseline: Date?
 
-    init(client: UDSClient) {
+    init(
+        client: UDSClient,
+        safariLaunchDate: @escaping () -> Date? = HostActions.safariLaunchDate,
+        openSafari: @escaping () -> Void = HostActions.openSafari
+    ) {
         self.client = client
+        self.safariLaunchDate = safariLaunchDate
+        self.openSafari = openSafari
     }
 
     var desktopAccess: DesktopAccessState {
@@ -39,9 +48,14 @@ final class DashboardModel {
         snapshot?.runtimeVersion
     }
 
+    var errorKeys: [String] {
+        [statusError?.copyKey, actionError?.copyKey].compactMap { $0 }
+    }
+
     func panelDidOpen() async {
         isVisible = true
         await refreshStatus()
+        guard isVisible else { return }
         await loadSafariMCP()
     }
 
@@ -49,14 +63,11 @@ final class DashboardModel {
         isVisible = false
     }
 
-    func close() async {
-        await client.close()
-    }
-
     func refreshStatus() async {
         guard isVisible else { return }
         do {
             let reply = try await client.admin(op: "status.get", args: nil)
+            guard isVisible else { return }
             guard let value = reply.value else {
                 statusError = .unexpected(code: "malformed_reply")
                 return
@@ -64,6 +75,7 @@ final class DashboardModel {
             snapshot = StatusSnapshot(json: value)
             statusError = nil
         } catch {
+            guard isVisible else { return }
             statusError = error
         }
     }
@@ -78,12 +90,32 @@ final class DashboardModel {
             await toggleSafariMCP()
         case "check-safari-automation":
             await checkSafariAutomation()
+        case "dismiss-restart-safari":
+            dismissRestart()
+        case "check-safari-restart":
+            checkSafariRestart()
+        case "open-safari":
+            openSafari()
         default:
             break
         }
     }
 
+    func dismissRestart() {
+        restartPending = false
+        safariLaunchBaseline = nil
+        actionError = nil
+    }
+
+    func checkSafariRestart() {
+        safariLaunchBaseline = safariLaunchDate()
+        restartPending = false
+        safariAutomationKey = "state.safari-automation.not-verified"
+        actionError = nil
+    }
+
     func toggleDesktopAccess() async {
+        guard isVisible else { return }
         let target = !(desktopAccess == .on)
         do {
             _ = try await client.admin(op: "desktop_access.set", args: ["enabled": .bool(target)])
@@ -95,6 +127,7 @@ final class DashboardModel {
     }
 
     func checkUpdates() async {
+        guard isVisible else { return }
         do {
             _ = try await client.admin(op: "update.check", args: nil)
             actionError = nil
@@ -105,6 +138,7 @@ final class DashboardModel {
     }
 
     func toggleSafariMCP() async {
+        guard isVisible else { return }
         let target = !safariMCPEnabled
         do {
             _ = try await client.admin(op: "mcp.safari.set", args: ["enabled": .bool(target)])
@@ -116,12 +150,14 @@ final class DashboardModel {
             if error == .safariRestartRequired {
                 safariMCPEnabled = target
                 restartPending = true
+                safariLaunchBaseline = safariLaunchDate()
             }
             actionError = error
         }
     }
 
     func checkSafariAutomation() async {
+        guard isVisible, !restartPending else { return }
         isCheckingAutomation = true
         safariAutomationKey = "state.safari-automation.checking"
         defer { isCheckingAutomation = false }
@@ -135,12 +171,15 @@ final class DashboardModel {
     }
 
     private func loadSafariMCP() async {
+        guard isVisible else { return }
         do {
             let reply = try await client.admin(op: "mcp.safari.get", args: nil)
+            guard isVisible else { return }
             if let enabled = reply.value?["enabled"]?.bool {
                 safariMCPEnabled = enabled
             }
         } catch {
+            guard isVisible else { return }
             safariMCPEnabled = false
         }
     }
@@ -155,41 +194,43 @@ final class DashboardModel {
     }
 
     var controls: [ControlSpec] {
-        let r = Route.dashboard
+        let route = Route.dashboard
         let active = agentRows
         func detail(_ id: String) -> String {
             active.first { $0.testID == id }?.detailKey ?? "state.agent.not-detected"
         }
         return [
-            ctl(r, "panel-dashboard", "group", "panel", "panel.dashboard"),
-            ctl(r, "security-line", "status", "text", "panel.security-line"),
-            ctl(r, "toggle-computer-apps", "switch", "switch", "panel.computer-apps", on: desktopAccess.isOn),
-            ctl(r, "open-computer-apps", "link", "link", "panel.open-computer-apps"),
-            ctl(r, "toggle-browser-connection", "status", "badge", "panel.browser-connection",
+            ctl(route, "panel-dashboard", "group", "panel", "panel.dashboard"),
+            ctl(route, "security-line", "status", "text", "panel.security-line"),
+            ctl(route, "toggle-computer-apps", "switch", "switch", "panel.computer-apps", on: desktopAccess.isOn),
+            ctl(route, "open-computer-apps", "link", "link", "panel.open-computer-apps"),
+            ctl(route, "toggle-browser-connection", "status", "badge", "panel.browser-connection",
                 v: "state.connection.not-set-up"),
-            ctl(r, "open-browser-bridge", "link", "link", "panel.open-browser-bridge"),
-            ctl(r, "toggle-safari-mcp", "switch", "switch", "panel.safari-mcp", en: !isCheckingAutomation,
+            ctl(route, "open-browser-bridge", "link", "link", "panel.open-browser-bridge"),
+            ctl(route, "toggle-safari-mcp", "switch", "switch", "panel.safari-mcp", en: !isCheckingAutomation,
                 on: safariMCPEnabled),
-            ctl(r, "safari-mcp-status", "status", "text", "panel.safari-mcp-status", tag: safariMCPEnabled ? 1 : 0),
-            ctl(r, "safari-automation-status", "status", "badge", "panel.safari-automation", v: safariAutomationKey),
-            ctl(r, "check-safari-automation", "button", "button", "panel.check-safari-automation",
-                en: !isCheckingAutomation),
-            ctl(r, "agent-claude", "row", "row", "panel.agent-claude", v: detail("agent-claude")),
-            ctl(r, "toggle-agent-claude", "button", "row", "panel.toggle-claude"),
-            ctl(r, "agent-codex", "row", "row", "panel.agent-codex", v: detail("agent-codex")),
-            ctl(r, "toggle-agent-codex", "button", "row", "panel.toggle-codex"),
-            ctl(r, "agent-gemini", "row", "row", "panel.agent-gemini", v: detail("agent-gemini")),
-            ctl(r, "toggle-agent-gemini", "button", "row", "panel.toggle-gemini"),
-            ctl(r, "agent-kimi", "row", "row", "panel.agent-kimi", v: detail("agent-kimi")),
-            ctl(r, "toggle-agent-kimi", "button", "row", "panel.toggle-kimi"),
-            ctl(r, "open-agent-connections", "link", "link", "panel.open-agent-connections"),
-            ctl(r, "restart-safari-dialog", "dialog", "dialog", "panel.restart-safari-dialog", vis: restartPending),
-            ctl(r, "dismiss-restart-safari", "button", "button", "panel.dismiss-restart-safari", vis: restartPending),
-            ctl(r, "check-safari-restart", "button", "button", "panel.check-safari-restart", vis: restartPending),
-            ctl(r, "open-safari", "button", "button", "panel.open-safari", vis: restartPending),
-            ctl(r, "grant-permissions", "button", "button", "panel.grant-permissions"),
-            ctl(r, "open-settings", "button", "icon-button", "panel.open-settings"),
-            ctl(r, "check-updates", "button", "button", "panel.check-updates"),
+            ctl(route, "safari-mcp-status", "status", "text", "panel.safari-mcp-status", tag: safariMCPEnabled ? 1 : 0),
+            ctl(route, "safari-automation-status", "status", "badge", "panel.safari-automation",
+                v: safariAutomationKey),
+            ctl(route, "check-safari-automation", "button", "button", "panel.check-safari-automation",
+                en: !isCheckingAutomation && !restartPending),
+            ctl(route, "agent-claude", "row", "row", "panel.agent-claude", v: detail("agent-claude")),
+            ctl(route, "toggle-agent-claude", "button", "row", "panel.toggle-claude"),
+            ctl(route, "agent-codex", "row", "row", "panel.agent-codex", v: detail("agent-codex")),
+            ctl(route, "toggle-agent-codex", "button", "row", "panel.toggle-codex"),
+            ctl(route, "agent-gemini", "row", "row", "panel.agent-gemini", v: detail("agent-gemini")),
+            ctl(route, "toggle-agent-gemini", "button", "row", "panel.toggle-gemini"),
+            ctl(route, "agent-kimi", "row", "row", "panel.agent-kimi", v: detail("agent-kimi")),
+            ctl(route, "toggle-agent-kimi", "button", "row", "panel.toggle-kimi"),
+            ctl(route, "open-agent-connections", "link", "link", "panel.open-agent-connections"),
+            ctl(route, "restart-safari-dialog", "dialog", "dialog", "panel.restart-safari-dialog", vis: restartPending),
+            ctl(route, "dismiss-restart-safari", "button", "button", "panel.dismiss-restart-safari",
+                vis: restartPending),
+            ctl(route, "check-safari-restart", "button", "button", "panel.check-safari-restart", vis: restartPending),
+            ctl(route, "open-safari", "button", "button", "panel.open-safari", vis: restartPending),
+            ctl(route, "grant-permissions", "button", "button", "panel.grant-permissions"),
+            ctl(route, "open-settings", "button", "icon-button", "panel.open-settings"),
+            ctl(route, "check-updates", "button", "button", "panel.check-updates"),
         ]
     }
 }

@@ -443,6 +443,8 @@ pub struct AgentDetection {
     pub ownership: Ownership,
     /// Whether the entry is Anton-CU's to remove.
     pub owned: bool,
+    /// Whether the existing entry is active (an equivalent soft-off entry is false).
+    pub enabled: bool,
     /// The conflict diff, when the ownership is a conflict.
     pub diff: Option<String>,
     /// Whether the agent is copy-only because its CLI is missing.

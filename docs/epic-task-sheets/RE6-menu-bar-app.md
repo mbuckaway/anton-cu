@@ -822,9 +822,10 @@ test is filtered out of the default `swift test` run, and a test guarded by `#if
 failure (`docs/PROJECTPLAN.md` §5.1; `docs/CI-AND-RELEASE.md` §4.3).
 
 **Test naming.** A parity row's `target_tests` name (`ui01_panel_dashboard`, …) is the exact Swift test
-function name; `swift test --package-path apps/AntonCU` runs the whole target unfiltered, so the name is
-discoverable in the gate output. The PARITY selector convention `-P <tier>: ui::<name>` is a Rust
-nextest filter; for the Swift suite the binding is the function name plus the unfiltered run.
+function name; `swift test --package-path apps/AntonCU/Packages/ShellKit` runs the ShellKit tests
+(the route snapshot suite included) unfiltered in gate step 9, so the name is discoverable in the gate
+output. The PARITY selector convention `-P <tier>: ui::<name>` is a Rust nextest filter; for the Swift
+suite the binding is the function name plus the unfiltered ShellKit run.
 
 **Fixture sourcing from the pinned oracle.**
 
@@ -974,7 +975,8 @@ cargo hack check --rust-version --workspace
 
 # 9. Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
-swift test --package-path apps/AntonCU          # route snapshot suite (DESIGN.md §8.2)
+swift test --package-path apps/AntonCU          # app-hosted tests (Gate L2, AppShellTests)
+swift test --package-path apps/AntonCU/Packages/ShellKit   # O-14 ShellKit tests + route snapshot suite (DESIGN.md §8.2)
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
@@ -987,8 +989,8 @@ fi
 # RD-3/RD-26/O-10 line budget: production Swift sources only (apps/AntonCU/Sources +
 # apps/AntonCU/Packages/ShellKit/Sources; tests excluded; user-approved 2026-12-19)
 test "$(find apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources -name '*.swift' -exec cat {} + | wc -l | tr -d ' ')" -le 3000
-# `swift test --package-path apps/AntonCU/Packages/ShellKit` is a required epic/local gate until RE9
-# wires the O-14 XcodeGen archive and test runs into CI.
+# The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
+# archive, the SwiftPM commands are the live gate.
 
 # 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
 bash scripts/check-docs.sh
@@ -1000,8 +1002,8 @@ node scripts/gen-ui-registry.mjs --check
 **Epic-specific assertions (RE6).**
 
 ```sh
-# The nine-route snapshot suite must run by name (a skipped test is a failure).
-swift test --package-path apps/AntonCU --filter RouteSnapshotTests
+# The nine-route snapshot suite must run by name (O-14 ShellKit package; a skipped test is a failure).
+swift test --package-path apps/AntonCU/Packages/ShellKit --filter RouteSnapshotTests
 
 # The shell carries no tool, observation, TCC or network surface (RD-3, RD-7, R-90, R-115).
 if grep -RInE --include='*.swift' \
@@ -1127,8 +1129,8 @@ ceiling counts production Swift sources only (`apps/AntonCU/Sources` +
 `topic/re6-menu-bar-app`: `apps/AntonCU/project.yml`, the `Packages/ShellKit` layout and
 `Sources/AntonCU/Resources/Localizable.xcstrings`; `xcodegen generate` was not run locally (XcodeGen
 2.49.1 is not installed), validated by AppShellTests facts and review; RE9 owns the archive, `dist/`
-copy, signing and CI wiring. `swift test --package-path apps/AntonCU/Packages/ShellKit` is the
-required epic/local test run until then.
+copy, signing and CI wiring. Gate step 9 runs both SwiftPM test invocations — the app package and the
+ShellKit package (route snapshot suite) — in the live gate.
 
 ## 12 Open questions & risks
 

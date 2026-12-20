@@ -62,4 +62,6 @@ targets:
     type: bundle.unit-test
     platform: macOS
     sources: [Tests/AntonCUTests]
-    dependencies: [{ target: AntonCU }]
+    dependencies:
+      - target: AntonCU
+      - package: ShellKit

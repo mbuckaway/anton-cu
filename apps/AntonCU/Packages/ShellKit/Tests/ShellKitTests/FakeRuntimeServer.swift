@@ -51,6 +51,7 @@ struct FakeRuntimeConfiguration: Sendable {
     var invokeDelayMicroseconds: UInt32 = 0
     var sendIDlessFrame = false
     var adminReplies: [String: [FakeAdminReply]] = [:]
+    var adminDelayMicroseconds: UInt32 = 0
 
     static func standard(appCount: Int) -> FakeRuntimeConfiguration {
         var configuration = FakeRuntimeConfiguration()
@@ -262,6 +263,9 @@ final class FakeRuntimeServer: @unchecked Sendable {
     }
 
     private func adminResponse(for message: [String: Any]) -> ServerResponse {
+        if configuration.adminDelayMicroseconds > 0 {
+            usleep(configuration.adminDelayMicroseconds)
+        }
         let op = message["op"] as? String ?? ""
         let reply = nextAdminReply(for: op)
         let envelope = FakeRuntimeReplies.adminEnvelope(id: message["id"] ?? "", reply: reply)

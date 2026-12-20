@@ -83,22 +83,19 @@ impl SystemSafariAdmin {
     /// Build the admin for an explicit home directory.
     #[must_use]
     pub fn for_home(home: &std::path::Path) -> Self {
-        let home = home.to_path_buf();
-        let host = cu_macos::agentconfig::AgentHost::system(&home);
+        Self::for_home_with(home, cu_core::config::env_value)
+    }
+
+    /// Build the admin for a home directory with an injected environment lookup.
+    fn for_home_with(home: &std::path::Path, lookup: impl Fn(&str) -> Option<String>) -> Self {
+        let host = cu_macos::agentconfig::AgentHost::with_lookup(home, lookup);
         let state_root = host.state_root().to_path_buf();
         Self {
             host,
-            home,
+            home: home.to_path_buf(),
             state_root,
             timestamp: current_timestamp(),
         }
-    }
-
-    /// Build the admin from `HOME` and the process environment.
-    #[must_use]
-    pub fn from_env() -> Option<Self> {
-        let home = cu_core::config::env_value("HOME").filter(|value| !value.is_empty())?;
-        Some(Self::for_home(std::path::Path::new(&home)))
     }
 
     /// Build the admin from explicit values for hermetic unit tests.
@@ -476,6 +473,7 @@ fn agent_summary_json(detection: &AgentDetection) -> Value {
         "display_name": detection.agent.display_name(),
         "ownership": detection.ownership.as_str(),
         "owned": detection.owned,
+        "enabled": detection.enabled,
         "copy_only": detection.copy_only,
     })
 }
@@ -488,6 +486,7 @@ fn agent_detail_json(detection: &AgentDetection) -> Value {
         "host_path": detection.host_path.display().to_string(),
         "ownership": detection.ownership.as_str(),
         "owned": detection.owned,
+        "enabled": detection.enabled,
         "copy_only": detection.copy_only,
         "diff": detection.diff,
         "error": detection.error,
@@ -526,7 +525,7 @@ fn mcp_safari_get(context: &AdminContext<'_>) -> Value {
     let configured: Vec<&str> = report
         .agents
         .iter()
-        .filter(|entry| entry.ownership == Ownership::Equivalent)
+        .filter(|entry| entry.ownership == Ownership::Equivalent && entry.enabled)
         .map(|entry| entry.agent.display_name())
         .collect();
     let status = safari_status_line(&configured);
@@ -611,6 +610,8 @@ fn mcp_safari_set(
     };
     let enabled = admin_args_enabled(object)?;
     let filter = admin_args_agents(object)?;
+    // One detection pass serves this whole request; there is no cross-request
+    // cache, and each adapter apply still re-checks ownership before writing.
     let report = safari.detect();
     let mut results = Vec::new();
     let mut journal_id: Option<String> = None;
@@ -687,6 +688,16 @@ fn enable_outcome_value(outcome: &WriteOutcome) -> Value {
             "recovery": {
                 "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
                 "pane": FULL_DISK_ACCESS_PANE,
+            },
+        }),
+        WriteState::Absent => json!({
+            "ok": false,
+            "reason": "webdriver_plist_absent",
+            "error": "~/Library/WebDriver or com.apple.Safari.plist does not exist yet; nothing was written",
+            "state": outcome.state.as_str(),
+            "journal_id": outcome.journal_id,
+            "recovery": {
+                "path": "~/Library/WebDriver/com.apple.Safari.plist",
             },
         }),
         WriteState::Refused | WriteState::RolledBack => json!({

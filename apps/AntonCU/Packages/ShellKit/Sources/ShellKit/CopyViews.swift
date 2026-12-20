@@ -27,34 +27,38 @@ struct ControlRow: View {
     let onAction: (String) async -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            switch spec.kind {
-            case "switch":
-                Toggle(isOn: Binding(
-                    get: { spec.isOn ?? false },
-                    set: { _ in Task { await onAction(spec.testID) } }
-                )) {
-                    CopyText(key: spec.copyKey)
+        content
+            .disabled(!spec.isEnabled)
+            .accessibilityIdentifier(spec.a11y)
+            .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if spec.role == "button" || spec.kind == "link" || spec.kind == "icon-button" {
+            Button {
+                Task { await onAction(spec.testID) }
+            } label: {
+                CopyText(key: spec.copyKey)
+            }
+        } else if spec.kind == "switch" {
+            Toggle(isOn: Binding(
+                get: { spec.isOn ?? false },
+                set: { _ in Task { await onAction(spec.testID) } }
+            )) {
+                CopyText(key: spec.copyKey)
+            }
+        } else {
+            HStack(spacing: 8) {
+                CopyText(key: spec.copyKey)
+                if let valueKey = spec.valueKey {
+                    VariantCopyText(key: valueKey, variant: spec.valueVariant)
                 }
-            case "button", "link", "icon-button":
-                Button {
-                    Task { await onAction(spec.testID) }
-                } label: {
-                    CopyText(key: spec.copyKey)
-                }
-                .disabled(!spec.isEnabled)
-            default:
-                VStack(alignment: .leading, spacing: 2) {
-                    CopyText(key: spec.copyKey)
-                    if let valueKey = spec.valueKey {
-                        VariantCopyText(key: valueKey, variant: spec.valueVariant)
-                    }
+                if let valueText = spec.valueText {
+                    Text(verbatim: valueText)
                 }
             }
         }
-        .opacity(spec.isVisible ? 1 : 0.5)
-        .accessibilityIdentifier(spec.a11y)
-        .accessibilityElement(children: .contain)
     }
 }
 
@@ -70,7 +74,7 @@ struct ControlsListView: View {
                     VariantCopyText(key: text.copyKey, variant: text.variant)
                         .font(.caption)
                 }
-                ForEach(controls) { control in
+                ForEach(controls.filter(\.isVisible)) { control in
                     ControlRow(spec: control, onAction: onAction)
                 }
             }

@@ -5,14 +5,11 @@ import SwiftUI
 
 struct OnboardingCard: View {
     let model: OnboardingModel
-    let onGuideOpen: (GuidePane) -> Void = { _ in }
+    let onAction: (String) async -> Void
 
     var body: some View {
         ControlsListView(controls: model.controls, texts: model.texts) { testID in
-            await model.handle(testID)
-            if testID == "settings-accessibility-toggle", let pane = model.openGuidePane() {
-                onGuideOpen(pane)
-            }
+            await onAction(testID)
         }
         .frame(width: Route.permissionsOnboarding.width, alignment: .topLeading)
         .task { await model.panelDidOpen() }

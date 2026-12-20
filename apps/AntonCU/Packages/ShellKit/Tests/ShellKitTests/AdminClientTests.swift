@@ -130,4 +130,26 @@ import Testing
         }
         await client.close()
     }
+
+    @Test("maps unavailable state and safari_unavailable reasons to typed unavailable", arguments: [
+        (#"{"ok":false,"op":"mcp.safari.get","state":"unavailable","reason":"not_implemented"}"#, "mcp.safari.get"),
+        (#"{"ok":false,"op":"mcp.safari.check","state":"unavailable","reason":"safari_unavailable"}"#,
+         "mcp.safari.check"),
+        (#"{"ok":false,"op":"settings.get","state":"unavailable"}"#, "settings.get"),
+    ])
+    func mapsUnavailableStates(valueJSON: String, op: String) async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        var configuration = FakeRuntimeConfiguration()
+        configuration.adminReplies[op] = [.value(ok: false, valueJSON: valueJSON, errorCode: nil, error: "stub")]
+        let server = try FakeRuntimeServer(environment: environment, configuration: configuration)
+        server.start()
+        defer { server.stop() }
+        let client = environment.client()
+
+        await #expect(throws: AdminError.unavailable(op: op)) {
+            try await client.admin(op: op, args: nil)
+        }
+        await client.close()
+    }
 }

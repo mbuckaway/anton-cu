@@ -32,6 +32,7 @@ fn context(
         paths,
         timestamp: 900,
         safari_running,
+        uid: crate::ffi::current_uid(),
         probe: Box::new(probe),
         read_back: Box::new(read_back),
     }
@@ -506,5 +507,143 @@ fn write_disable_restores_the_newest_backup() -> Result<(), Box<dyn std::error::
         crate::ffi::plist_bool(&restored, WEBDRIVER_PLIST_KEY),
         Some(false)
     );
+    Ok(())
+}
+
+#[test]
+fn write_refuses_symlinked_webdriver_directory() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    let real = home.join("Library/RealWebDriver");
+    std::fs::create_dir_all(&real)?;
+    let plist = real.join("com.apple.Safari.plist");
+    let original = crate::ffi::plist_set_bool(None, WEBDRIVER_PLIST_KEY, false).ok_or("plist")?;
+    std::fs::write(&plist, &original)?;
+    std::os::unix::fs::symlink(&real, home.join("Library/WebDriver"))?;
+    let state_root = temp.path().join("AntonCU");
+    let ctx = context(paths(&home, &state_root), false, opened, real_read);
+    let outcome = write_and_restart_state(&ctx, true);
+    assert_eq!(outcome.state, WriteState::Refused);
+    assert_eq!(std::fs::read(&plist)?, original);
+    Ok(())
+}
+
+#[test]
+fn write_refuses_world_writable_webdriver_directory() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    let dir = home.join("Library/WebDriver");
+    std::fs::create_dir_all(&dir)?;
+    let plist = dir.join("com.apple.Safari.plist");
+    let original = crate::ffi::plist_set_bool(None, WEBDRIVER_PLIST_KEY, false).ok_or("plist")?;
+    std::fs::write(&plist, &original)?;
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777))?;
+    let state_root = temp.path().join("AntonCU");
+    let ctx = context(paths(&home, &state_root), false, opened, real_read);
+    let outcome = write_and_restart_state(&ctx, true);
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))?;
+    assert_eq!(outcome.state, WriteState::Refused);
+    assert_eq!(std::fs::read(&plist)?, original);
+    Ok(())
+}
+
+#[test]
+fn write_refuses_foreign_owner_webdriver_paths() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    let dir = home.join("Library/WebDriver");
+    std::fs::create_dir_all(&dir)?;
+    let plist = dir.join("com.apple.Safari.plist");
+    let original = crate::ffi::plist_set_bool(None, WEBDRIVER_PLIST_KEY, false).ok_or("plist")?;
+    std::fs::write(&plist, &original)?;
+    let state_root = temp.path().join("AntonCU");
+    let mut ctx = context(paths(&home, &state_root), false, opened, real_read);
+    ctx.uid = crate::ffi::current_uid().wrapping_add(1);
+    let outcome = write_and_restart_state(&ctx, true);
+    assert_eq!(outcome.state, WriteState::Refused);
+    assert_eq!(std::fs::read(&plist)?, original);
+    Ok(())
+}
+
+#[test]
+fn write_refuses_symlinked_and_world_writable_plist() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    let dir = home.join("Library/WebDriver");
+    std::fs::create_dir_all(&dir)?;
+    let victim = temp.path().join("victim");
+    let original = crate::ffi::plist_set_bool(None, WEBDRIVER_PLIST_KEY, false).ok_or("plist")?;
+    std::fs::write(&victim, &original)?;
+    let plist = dir.join("com.apple.Safari.plist");
+    std::os::unix::fs::symlink(&victim, &plist)?;
+    let state_root = temp.path().join("AntonCU");
+    let ctx = context(paths(&home, &state_root), false, opened, real_read);
+    let symlinked = write_and_restart_state(&ctx, true);
+    std::fs::remove_file(&plist)?;
+    std::fs::write(&plist, &original)?;
+    std::fs::set_permissions(&plist, std::fs::Permissions::from_mode(0o666))?;
+    let writable = write_and_restart_state(&ctx, true);
+    std::fs::set_permissions(&plist, std::fs::Permissions::from_mode(0o600))?;
+    assert_eq!(symlinked.state, WriteState::Refused);
+    assert_eq!(writable.state, WriteState::Refused);
+    assert_eq!(std::fs::read(&victim)?, original);
+    assert_eq!(std::fs::read(&plist)?, original);
+    Ok(())
+}
+
+#[test]
+fn write_disable_refuses_when_user_changed_key_after_enable()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    std::fs::create_dir_all(&home)?;
+    let plist = home.join("Library/WebDriver/com.apple.Safari.plist");
+    let state_root = temp.path().join("AntonCU");
+    let ctx = context(paths(&home, &state_root), false, opened, real_read);
+    let written = write_and_restart_state(&ctx, true);
+    let user_bytes = crate::ffi::plist_set_bool(None, WEBDRIVER_PLIST_KEY, false).ok_or("plist")?;
+    std::fs::write(&plist, &user_bytes)?;
+    let disabled = write_and_restart_state(&ctx, false);
+    assert_eq!(written.state, WriteState::Written);
+    assert_eq!(disabled.state, WriteState::Refused);
+    assert_eq!(std::fs::read(&plist)?, user_bytes);
+    Ok(())
+}
+
+#[test]
+fn write_disable_refuses_when_user_edited_other_key_after_enable()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    std::fs::create_dir_all(&home)?;
+    let plist = home.join("Library/WebDriver/com.apple.Safari.plist");
+    let state_root = temp.path().join("AntonCU");
+    let ctx = context(paths(&home, &state_root), false, opened, real_read);
+    let written = write_and_restart_state(&ctx, true);
+    let ours = std::fs::read(&plist)?;
+    let edited = crate::ffi::plist_set_bool(Some(&ours), "UserEditedKey", true).ok_or("plist")?;
+    std::fs::write(&plist, &edited)?;
+    let disabled = write_and_restart_state(&ctx, false);
+    assert_eq!(written.state, WriteState::Written);
+    assert_eq!(disabled.state, WriteState::Refused);
+    assert_eq!(std::fs::read(&plist)?, edited);
+    Ok(())
+}
+
+#[test]
+fn write_disable_refuses_when_journal_is_malformed() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    std::fs::create_dir_all(&home)?;
+    let plist = home.join("Library/WebDriver/com.apple.Safari.plist");
+    let state_root = temp.path().join("AntonCU");
+    let ctx = context(paths(&home, &state_root), false, opened, real_read);
+    let written = write_and_restart_state(&ctx, true);
+    let ours = std::fs::read(&plist)?;
+    std::fs::write(journal::journal_path(&state_root), b"not json")?;
+    let disabled = write_and_restart_state(&ctx, false);
+    assert_eq!(written.state, WriteState::Written);
+    assert_eq!(disabled.state, WriteState::Refused);
+    assert_eq!(std::fs::read(&plist)?, ours);
     Ok(())
 }

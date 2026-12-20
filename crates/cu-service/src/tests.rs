@@ -208,12 +208,12 @@ fn test_main_start_verb_failure_is_wrapped_as_run() {
 #[test]
 fn test_main_run_mcp_without_token_reports_client_error() -> Result<(), Box<dyn std::error::Error>>
 {
-    // Arrange
+    // Arrange: an explicit temp home and an injected lookup that ignores ambient ANTON_CU_DATA_DIR.
     let temp = tempfile::tempdir()?;
     let home = temp.path().to_string_lossy().into_owned();
 
     // Act
-    let result = super::run_mcp(&home);
+    let result = super::run_mcp_with_env(&home, |_| None);
 
     // Assert
     assert!(matches!(result, Err(RunError::McpClient(_))));

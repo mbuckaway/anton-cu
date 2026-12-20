@@ -19,36 +19,23 @@ public enum Route: String, CaseIterable, Sendable, Equatable {
     case securityLocalOnly = "09-security-local-only"
 
     private struct Spec {
-        let title: String
-        let surface: RouteSurface
-        let width: CGFloat
-        let height: CGFloat
-        let hidden: Int
-        let overflows: Bool
+        let t: String, s: RouteSurface, w: CGFloat, h: CGFloat, d: Int, o: Bool
     }
 
     private static let specs: [Route: Spec] = [
-        .dashboard: Spec(title: "Menu-bar panel", surface: .panel, width: 420, height: 736, hidden: 84,
-                         overflows: true),
-        .computerApps: Spec(title: "Computer apps", surface: .panel, width: 560, height: 714, hidden: 0,
-                            overflows: false),
-        .permissionsOnboarding: Spec(title: "Permissions onboarding", surface: .floating, width: 430,
-                                     height: 367, hidden: 0, overflows: false),
-        .browserBridge: Spec(title: "Browser bridge", surface: .panel, width: 560, height: 736, hidden: 25,
-                             overflows: true),
-        .agentConnections: Spec(title: "Agent connections", surface: .panel, width: 560, height: 736,
-                                hidden: 243, overflows: true),
-        .recordingHud: Spec(title: "Recording HUD", surface: .hud, width: 319, height: 42, hidden: 0, overflows: false),
-        .operationPreview: Spec(title: "Operation preview", surface: .preview, width: 320, height: 278,
-                                hidden: 0, overflows: false),
-        .settingsUpdates: Spec(title: "Settings & updates", surface: .panel, width: 560, height: 714,
-                               hidden: 0, overflows: false),
-        .securityLocalOnly: Spec(title: "Security & privacy", surface: .panel, width: 560, height: 736,
-                                 hidden: 4, overflows: true),
+        .dashboard: Spec(t: "Menu-bar panel", s: .panel, w: 420, h: 736, d: 84, o: true),
+        .computerApps: Spec(t: "Computer apps", s: .panel, w: 560, h: 714, d: 0, o: false),
+        .permissionsOnboarding: Spec(t: "Permissions onboarding", s: .floating, w: 430, h: 367, d: 0, o: false),
+        .browserBridge: Spec(t: "Browser bridge", s: .panel, w: 560, h: 736, d: 25, o: true),
+        .agentConnections: Spec(t: "Agent connections", s: .panel, w: 560, h: 736, d: 243, o: true),
+        .recordingHud: Spec(t: "Recording HUD", s: .hud, w: 319, h: 42, d: 0, o: false),
+        .operationPreview: Spec(t: "Operation preview", s: .preview, w: 320, h: 278, d: 0, o: false),
+        .settingsUpdates: Spec(t: "Settings & updates", s: .panel, w: 560, h: 714, d: 0, o: false),
+        .securityLocalOnly: Spec(t: "Security & privacy", s: .panel, w: 560, h: 736, d: 4, o: true),
     ]
 
     private var spec: Spec {
-        Route.specs[self] ?? Spec(title: "", surface: .panel, width: 0, height: 0, hidden: 0, overflows: false)
+        Route.specs[self] ?? Spec(t: "", s: .panel, w: 0, h: 0, d: 0, o: false)
     }
 
     public var slug: String {
@@ -56,7 +43,7 @@ public enum Route: String, CaseIterable, Sendable, Equatable {
     }
 
     public var title: String {
-        spec.title
+        spec.t
     }
 
     public var screenToken: String {
@@ -64,23 +51,23 @@ public enum Route: String, CaseIterable, Sendable, Equatable {
     }
 
     public var surface: RouteSurface {
-        spec.surface
+        spec.s
     }
 
     public var width: CGFloat {
-        spec.width
+        spec.w
     }
 
     public var height: CGFloat {
-        spec.height
+        spec.h
     }
 
     public var overflows: Bool {
-        spec.overflows
+        spec.o
     }
 
     public var hiddenPixels: Int {
-        spec.hidden
+        spec.d
     }
 
     public var isPanelRoute: Bool {

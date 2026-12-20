@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use cu_core::agentconfig::{JournalEntry, Outcome, sha256_hex};
 
+use crate::agentconfig::detect::{check_trusted_dir, check_trusted_file};
 use crate::agentconfig::journal;
 
 /// The plist boolean key that enables Safari remote automation.
@@ -128,6 +129,8 @@ pub struct WebdriverContext {
     pub timestamp: u64,
     /// Whether Safari is currently running.
     pub safari_running: bool,
+    /// The expected user id for the WebDriver directory and plist trust checks.
+    pub uid: u32,
     /// The Full Disk Access directory probe.
     pub probe: Box<ProbeFn>,
     /// The read-back reader; unit tests inject a mismatch.
@@ -142,6 +145,7 @@ impl WebdriverContext {
             paths: WebdriverPaths::system(home, state_root),
             timestamp,
             safari_running,
+            uid: crate::ffi::current_uid(),
             probe: Box::new(system_probe),
             read_back: Box::new(|path| std::fs::read(path)),
         }
@@ -218,6 +222,11 @@ fn absent(context: &WebdriverContext) -> WriteOutcome {
 
 /// Write or remove the Safari automation plist value and report the restart state.
 pub fn write_and_restart_state(context: &WebdriverContext, enable: bool) -> WriteOutcome {
+    if check_trusted_dir(&context.paths.dir, context.uid).is_err()
+        || check_trusted_file(&context.paths.plist, context.uid).is_err()
+    {
+        return refused(context);
+    }
     match (context.probe)(&context.paths.dir) {
         AccessProbe::Denied => return denied(context),
         AccessProbe::Absent => return absent(context),
@@ -294,6 +303,9 @@ fn disable_plist(context: &WebdriverContext) -> WriteOutcome {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return absent(context),
         Err(_) => return refused(context),
     };
+    if !plist_matches_ours(context, &existing) {
+        return refused(context);
+    }
     let backup_dir = journal::backup_dir(&context.paths.state_root);
     let target = match newest_backup(&backup_dir) {
         Some(backup) => match std::fs::read(&backup) {
@@ -337,7 +349,7 @@ fn disable_plist(context: &WebdriverContext) -> WriteOutcome {
 
 fn newest_backup(directory: &Path) -> Option<PathBuf> {
     let entries = std::fs::read_dir(directory).ok()?;
-    let mut best: Option<(u64, PathBuf)> = None;
+    let mut best: Option<((u64, u64), PathBuf)> = None;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(stamp) = backup_stamp(&name) else {
@@ -354,10 +366,30 @@ fn newest_backup(directory: &Path) -> Option<PathBuf> {
     best.map(|(_, path)| path)
 }
 
-fn backup_stamp(name: &str) -> Option<u64> {
+fn backup_stamp(name: &str) -> Option<(u64, u64)> {
     let rest = name.strip_prefix(BACKUP_PREFIX)?;
     let digits = rest.strip_suffix(BACKUP_SUFFIX)?;
-    digits.parse::<u64>().ok()
+    let mut parts = digits.split('.');
+    let timestamp = parts.next()?.parse::<u64>().ok()?;
+    let sequence = match parts.next() {
+        Some(value) => value.parse::<u64>().ok()?,
+        None => 0,
+    };
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((timestamp, sequence))
+}
+
+fn plist_matches_ours(context: &WebdriverContext, existing: &[u8]) -> bool {
+    if crate::ffi::plist_bool(existing, WEBDRIVER_PLIST_KEY) != Some(true) {
+        return false;
+    }
+    match journal::last_written_hash(&context.paths.state_root, &context.paths.plist) {
+        Ok(Some(hash)) => hash == sha256_hex(existing),
+        Ok(None) => true,
+        Err(_) => false,
+    }
 }
 
 #[cfg(test)]

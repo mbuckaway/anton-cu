@@ -72,7 +72,6 @@ import Testing
         let setArgs = try #require(server.adminRequest(op: "desktop_access.set")?["args"] as? [String: Any])
         #expect(setArgs["enabled"] as? Bool == false)
         #expect(model.desktopAccess == .off)
-        await model.close()
     }
 
     @Test("requests status.get only while the panel is visible")
@@ -88,7 +87,6 @@ import Testing
         model.panelDidHide()
         await model.refreshStatus()
         #expect(server.adminRequestCount(op: "status.get") == 1)
-        await model.close()
     }
 
     @Test("renders a typed unavailable state when the service is disconnected")
@@ -103,7 +101,6 @@ import Testing
         #expect(model.statusError?.copyKey == "error.disconnected")
         #expect(model.controls.count == 26)
         #expect(model.agentRows.isEmpty)
-        await model.close()
     }
 
     @Test("shows the empty-agents copy when the service detects no agents")
@@ -125,6 +122,5 @@ import Testing
 
         #expect(model.agentRows.isEmpty)
         #expect(model.emptyAgentsKey == "panel.empty.agents")
-        await model.close()
     }
 }

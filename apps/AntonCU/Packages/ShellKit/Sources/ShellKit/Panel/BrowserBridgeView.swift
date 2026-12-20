@@ -45,12 +45,12 @@ final class BrowserBridgeModel {
     }
 
     var texts: [TextSpec] {
-        [
-            "browser-bridge.subtitle", "browser-bridge.segment.a11y", "browser-bridge.safari-support.subtitle",
-            "browser-bridge.safari-support.badge", "browser-bridge.safari-support.note",
-            "browser-bridge.safari-support.isolation", "browser-bridge.section.advanced",
-            "browser-bridge.address.help", "browser-bridge.security-line", "state.bridge.presentation",
-        ].map { TextSpec($0) }
+        specs("""
+        browser-bridge.subtitle browser-bridge.segment.a11y browser-bridge.safari-support.subtitle
+        browser-bridge.safari-support.badge browser-bridge.safari-support.note
+        browser-bridge.safari-support.isolation browser-bridge.section.advanced browser-bridge.address.help
+        browser-bridge.security-line state.bridge.presentation
+        """)
     }
 
     var controls: [ControlSpec] {

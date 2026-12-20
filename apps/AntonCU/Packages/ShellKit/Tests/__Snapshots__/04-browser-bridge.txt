@@ -9,11 +9,6 @@ anton-cu.browser-bridge.install-extension|button|0,448,560,64
 anton-cu.browser-bridge.safari-support|status|0,512,560,64
 anton-cu.browser-bridge.safari-setup-steps|list|0,576,560,64
 anton-cu.browser-bridge.copy-safari-setup|button|0,640,560,64
-anton-cu.browser-bridge.continue-verification|button|0,672,560,64
-anton-cu.browser-bridge.pin-extension|button|0,672,560,64
-anton-cu.browser-bridge.reinstall-extension|button|0,672,560,64
-anton-cu.browser-bridge.retry-connection|button|0,672,560,64
-anton-cu.browser-bridge.open-advanced-settings|button|0,672,560,64
 anton-cu.browser-bridge.local-service-address|status|0,672,560,64
 anton-cu.browser-bridge.security-line|status|0,672,560,64
 anton-cu.browser-bridge.check-updates|button|0,672,560,64

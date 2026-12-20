@@ -194,6 +194,7 @@ pub fn enable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterEr
             &bytes,
             host.state_root(),
             timestamp,
+            Outcome::Written,
         )?;
         return Ok(ApplyResult {
             agent: AgentId::KimiCode,
@@ -242,6 +243,7 @@ pub fn enable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterEr
                 &bytes,
                 host.state_root(),
                 timestamp,
+                Outcome::Written,
             )?;
             Ok(ApplyResult {
                 agent: AgentId::KimiCode,
@@ -284,6 +286,7 @@ pub fn disable(host: &AgentHost, timestamp: u64) -> Result<ApplyResult, AdapterE
                 &bytes,
                 host.state_root(),
                 timestamp,
+                Outcome::Removed,
             )?;
             Ok(ApplyResult {
                 agent: AgentId::KimiCode,

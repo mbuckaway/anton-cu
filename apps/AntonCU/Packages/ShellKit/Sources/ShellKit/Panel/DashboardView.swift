@@ -13,23 +13,16 @@ struct DashboardView: View {
         }
         .frame(width: Route.dashboard.width, height: Route.dashboard.height, alignment: .topLeading)
         .task { await model.panelDidOpen() }
+        .onDisappear { model.panelDidHide() }
     }
 
-    private var texts: [TextSpec] {
-        [
-            TextSpec("panel.subtitle"),
-            TextSpec("panel.row.computer-apps.subtitle"),
-            TextSpec("panel.row.browser-bridge.subtitle"),
-            TextSpec("panel.row.safari-mcp.subtitle"),
-            TextSpec("panel.safari-mcp.note"),
-            TextSpec("panel.safari-mcp-status.a11y"),
-            TextSpec("panel.section.automatic-connection"),
-            TextSpec("panel.note.send-setup"),
-            TextSpec("panel.section.permissions"),
-            TextSpec("panel.permissions.title"),
-            TextSpec("panel.permissions.note"),
-            TextSpec("panel.restart-safari-dialog.body"),
-        ]
+    var texts: [TextSpec] {
+        specs("""
+        panel.subtitle panel.row.computer-apps.subtitle panel.row.browser-bridge.subtitle
+        panel.row.safari-mcp.subtitle panel.safari-mcp.note panel.safari-mcp-status.a11y
+        panel.section.automatic-connection panel.note.send-setup panel.section.permissions
+        panel.permissions.title panel.permissions.note panel.restart-safari-dialog.body
+        """, model.errorKeys)
     }
 
     private func handle(_ testID: String) async {

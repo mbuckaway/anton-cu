@@ -56,7 +56,6 @@ import Testing
         #expect(model.desktopAccess == .on)
         let toggle = try #require(model.controls.first { $0.testID == "toggle-desktop-access" })
         #expect(toggle.isOn == true)
-        await model.close()
     }
 
     @Test("ui12_desktop_access_toggle")
@@ -79,7 +78,6 @@ import Testing
         #expect(server.adminRequestCount(op: "status.get") == 2)
         #expect(model.desktopAccess == .off)
         #expect(model.controls.first { $0.testID == "toggle-desktop-access" }?.isOn == false)
-        await model.close()
     }
 
     @Test("desktop_access.set write error is typed and the toggle reverts to service truth")
@@ -98,10 +96,11 @@ import Testing
 
         #expect(model.writeError == .invalidRequest)
         #expect(model.writeError?.copyKey == "error.invalid_request")
+        #expect(model.texts.map(\.copyKey).contains("error.invalid_request"))
+        #expect(try CatalogFixture.value(for: "error.invalid_request") != nil)
         #expect(model.desktopAccess == .on)
         #expect(model.controls.first { $0.testID == "toggle-desktop-access" }?.isOn == true)
         #expect(server.adminRequestCount(op: "status.get") == 1)
-        await model.close()
     }
 
     @Test("renders permission values from the service and never decides a permission")
@@ -121,7 +120,6 @@ import Testing
         #expect(model.desktopAccess == .off)
         let accessibility = try #require(model.controls.first { $0.testID == "permission-accessibility" })
         #expect(accessibility.valueKey == "state.permission.missing")
-        await model.close()
     }
 
     @Test("renders a typed unavailable state when disconnected")
@@ -134,6 +132,5 @@ import Testing
 
         #expect(model.statusError == .disconnected)
         #expect(model.controls.count == 11)
-        await model.close()
     }
 }

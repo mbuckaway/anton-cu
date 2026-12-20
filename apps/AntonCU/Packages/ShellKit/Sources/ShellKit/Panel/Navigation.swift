@@ -4,13 +4,10 @@
 import Foundation
 
 public struct PanelNavigation: Equatable, Sendable {
-    public private(set) var stack: [Route]
+    public private(set) var stack: [Route] = [.dashboard]
     public private(set) var rememberedDestination: Route?
 
-    public init() {
-        stack = [.dashboard]
-        rememberedDestination = nil
-    }
+    public init() {}
 
     public var current: Route {
         stack.last ?? .dashboard
@@ -42,10 +39,6 @@ public struct PanelNavigation: Equatable, Sendable {
 
     public mutating func remember(_ route: Route) {
         rememberedDestination = route
-    }
-
-    public mutating func clearRemembered() {
-        rememberedDestination = nil
     }
 
     @discardableResult

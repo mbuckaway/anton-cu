@@ -5,9 +5,7 @@ import AppKit
 import SwiftUI
 
 enum CopyOutcome: Equatable, Sendable {
-    case idle
-    case copied
-    case error
+    case idle, copied, error
 }
 
 enum PasteboardWriter {
@@ -24,8 +22,10 @@ final class AgentConnectionsModel {
     private let client: UDSClient
     private let bundleURL: URL
     private let copy: (String) -> Bool
+    private(set) var isVisible = false
     private(set) var agents: [AgentRowState] = []
     private(set) var copyStates: [String: CopyOutcome] = [:]
+    private(set) var statusError: AdminError?
 
     init(
         client: UDSClient,
@@ -46,20 +46,29 @@ final class AgentConnectionsModel {
     }
 
     let kimiConfigBlock = #"{"mcpServers":{"safari-mcp":{"command":"/usr/bin/safaridriver","args":["--mcp"]}}}"#
+
+    var errorKeys: [String] {
+        [statusError?.copyKey, copyStates.values.contains(.error) ? "agents.copy-error" : nil].compactMap { $0 }
+    }
+
     func panelDidOpen() async {
+        isVisible = true
         await refresh()
     }
 
-    func close() async {
-        await client.close()
+    func panelDidHide() {
+        isVisible = false
     }
 
     func refresh() async {
+        guard isVisible else { return }
         do {
             let reply = try await client.admin(op: "status.get", args: nil)
             agents = reply.value.map { StatusSnapshot(json: $0).agents ?? [] } ?? []
+            statusError = nil
         } catch {
             agents = []
+            statusError = error
         }
     }
 
@@ -85,10 +94,11 @@ final class AgentConnectionsModel {
     }
 
     var texts: [TextSpec] {
-        ["agents.subtitle", "agents.segment.a11y", "agents.section.detected", "agents.agent-other.subtitle",
-         "agents.note.restart", "agents.section.mcp-setup", "agents.mcp-setup.intro", "agents.mcp-setup.note",
-         "agents.section.kimi", "agents.kimi.body", "agents.kimi.note",
-         "panel.agent.detail.kimi-installed", "agents.copy-error"].map { TextSpec($0) }
+        specs("""
+        agents.subtitle agents.segment.a11y agents.section.detected agents.agent-other.subtitle
+        agents.note.restart agents.section.mcp-setup agents.mcp-setup.intro agents.mcp-setup.note
+        agents.section.kimi agents.kimi.body agents.kimi.note panel.agent.detail.kimi-installed
+        """, errorKeys)
     }
 
     private func detailKey(_ testID: String) -> String {
@@ -104,28 +114,29 @@ final class AgentConnectionsModel {
     }
 
     var controls: [ControlSpec] {
-        let r = Route.agentConnections
+        let route = Route.agentConnections
         return [
-            ctl(r, "agent-connections", "group", "panel", "agents.title"),
-            ctl(r, "agents-detected", "status", "group", "agents.detected", vis: !agents.isEmpty),
-            ctl(r, "agents-none", "status", "group", "agents.none", vis: agents.isEmpty),
-            ctl(r, "agent-claude", "row", "row", "agents.agent-claude", v: detailKey("agent-claude")),
-            ctl(r, "agent-codex", "row", "row", "agents.agent-codex", v: detailKey("agent-codex")),
-            ctl(r, "agent-gemini", "row", "row", "agents.agent-gemini", v: detailKey("agent-gemini")),
-            ctl(r, "agent-kimi", "row", "row", "agents.agent-kimi", v: detailKey("agent-kimi")),
-            ctl(r, "agent-other", "row", "row", "agents.agent-other", v: "state.agent.not-detected"),
-            ctl(r, "toggle-agent-claude", "button", "row", "agents.toggle-claude",
+            ctl(route, "agent-connections", "group", "panel", "agents.title"),
+            ctl(route, "agents-detected", "status", "group", "agents.detected", vis: !agents.isEmpty),
+            ctl(route, "agents-none", "status", "group", "agents.none", vis: agents.isEmpty),
+            ctl(route, "agent-claude", "row", "row", "agents.agent-claude", v: detailKey("agent-claude")),
+            ctl(route, "agent-codex", "row", "row", "agents.agent-codex", v: detailKey("agent-codex")),
+            ctl(route, "agent-gemini", "row", "row", "agents.agent-gemini", v: detailKey("agent-gemini")),
+            ctl(route, "agent-kimi", "row", "row", "agents.agent-kimi", v: detailKey("agent-kimi")),
+            ctl(route, "agent-other", "row", "row", "agents.agent-other", v: "state.agent.not-detected"),
+            ctl(route, "toggle-agent-claude", "button", "row", "agents.toggle-claude",
                 tag: stateVariant("toggle-agent-claude")),
-            ctl(r, "toggle-agent-codex", "button", "row", "agents.toggle-codex",
+            ctl(route, "toggle-agent-codex", "button", "row", "agents.toggle-codex",
                 tag: stateVariant("toggle-agent-codex")),
-            ctl(r, "toggle-agent-gemini", "button", "row", "agents.toggle-gemini",
+            ctl(route, "toggle-agent-gemini", "button", "row", "agents.toggle-gemini",
                 tag: stateVariant("toggle-agent-gemini")),
-            ctl(r, "toggle-agent-kimi", "button", "row", "agents.toggle-kimi", tag: stateVariant("toggle-agent-kimi")),
-            ctl(r, "rescan-agents", "button", "button", "agents.rescan", vis: agents.isEmpty),
-            ctl(r, "copy-mcp-command", "button", "button", "agents.copy-command",
+            ctl(route, "toggle-agent-kimi", "button", "row", "agents.toggle-kimi",
+                tag: stateVariant("toggle-agent-kimi")),
+            ctl(route, "rescan-agents", "button", "button", "agents.rescan", vis: agents.isEmpty),
+            ctl(route, "copy-mcp-command", "button", "button", "agents.copy-command",
                 tag: stateVariant("copy-mcp-command")),
-            ctl(r, "copy-mcp-json", "button", "button", "agents.copy-json", tag: stateVariant("copy-mcp-json")),
-            ctl(r, "check-updates", "button", "button", "agents.check-updates"),
+            ctl(route, "copy-mcp-json", "button", "button", "agents.copy-json", tag: stateVariant("copy-mcp-json")),
+            ctl(route, "check-updates", "button", "button", "agents.check-updates"),
         ]
     }
 }
@@ -139,5 +150,6 @@ struct AgentConnectionsView: View {
         }
         .frame(width: Route.agentConnections.width, height: Route.agentConnections.height, alignment: .topLeading)
         .task { await model.panelDidOpen() }
+        .onDisappear { model.panelDidHide() }
     }
 }

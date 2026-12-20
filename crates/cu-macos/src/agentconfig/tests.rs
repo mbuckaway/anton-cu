@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use cu_core::agentconfig::{
     AdapterError, AgentId, Conflict, Outcome, Ownership, SAFARIDRIVER_PATH,
@@ -367,7 +368,16 @@ fn detect_and_resolve_reports_untrusted_gemini_folder_as_error()
     let gemini = report
         .get(AgentId::Gemini)
         .ok_or("gemini host must be detected")?;
-    assert!(gemini.error.is_some());
+    assert_eq!(
+        gemini.error.as_deref(),
+        Some(
+            format!(
+                "the config folder is untrusted: {} is group or world writable",
+                dir.display()
+            )
+            .as_str()
+        )
+    );
     assert_eq!(gemini.ownership, Ownership::Absent);
     Ok(())
 }
@@ -741,7 +751,7 @@ fn gemini_emits_no_type_field() -> Result<(), Box<dyn std::error::Error>> {
             "args": ["--mcp"],
         })
     );
-    assert!(entry.get("type").is_none());
+    assert_eq!(entry.get("type"), None);
     Ok(())
 }
 
@@ -993,8 +1003,8 @@ fn kimi_preserves_sibling_servers() -> Result<(), Box<dyn std::error::Error>> {
         entry,
         &serde_json::json!({"command": "/usr/bin/safaridriver", "args": ["--mcp"]})
     );
-    assert!(entry.get("type").is_none());
-    assert!(entry.get("transport").is_none());
+    assert_eq!(entry.get("type"), None);
+    assert_eq!(entry.get("transport"), None);
     Ok(())
 }
 
@@ -1240,7 +1250,7 @@ fn apply_agent_dispatches_each_adapter_and_skips_absent() -> Result<(), Box<dyn 
 #[test]
 fn system_runner_reports_success_failure_and_missing() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
-    let runner = SystemRunner;
+    let runner = SystemRunner::default();
 
     // Act
     let ok = runner.run(CommandSpec {
@@ -2327,10 +2337,6 @@ fn detect_helpers_cover_json_cli_and_path_signals() -> Result<(), Box<dyn std::e
         crate::agentconfig::detect::agent_path(AgentId::Codex, &host),
         home.join(".codex/config.toml")
     );
-    assert_eq!(
-        crate::agentconfig::detect::resolve_all(&host),
-        detect_and_resolve(&host)
-    );
     Ok(())
 }
 
@@ -2414,7 +2420,7 @@ fn apply_agent_dispatches_codex_gemini_and_claude() -> Result<(), Box<dyn std::e
 #[test]
 fn system_runner_reports_non_not_found_spawn_error() -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
-    let runner = SystemRunner;
+    let runner = SystemRunner::default();
     let result = runner.run(CommandSpec {
         program: temp.path().to_path_buf(),
         args: Vec::new(),
@@ -2490,7 +2496,9 @@ fn journal_backup_and_write_helpers_cover_error_branches() -> Result<(), Box<dyn
     assert_eq!(backup, None);
     std::fs::write(&target, b"old")?;
     let backup = journal::backup_file(&target, &state_root, 1)?;
-    assert!(backup.is_some());
+    let backup_path = backup.ok_or("expected a backup path")?;
+    assert!(backup_path.starts_with(journal::backup_dir(&state_root)));
+    assert_eq!(std::fs::read(&backup_path)?, b"old");
     let result = write_verified_atomic(&target, b"new", 0o600, &state_root, 2, &|_| {
         Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
@@ -2501,5 +2509,432 @@ fn journal_backup_and_write_helpers_cover_error_branches() -> Result<(), Box<dyn
         result,
         Err(JournalError::Io(std::io::ErrorKind::PermissionDenied))
     );
+    assert_eq!(std::fs::read(&target)?, b"old");
+    Ok(())
+}
+
+fn write_script(path: &Path, body: &str) -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::write(path, body)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
+fn last_journal_outcome(state_root: &Path) -> Result<String, Box<dyn std::error::Error>> {
+    let text = std::fs::read_to_string(journal::journal_path(state_root))?;
+    let journal = cu_core::agentconfig::decode_journal(text.as_bytes())?;
+    journal
+        .entries
+        .last()
+        .map(|entry| entry.outcome.clone())
+        .ok_or_else(|| "journal has no entries".into())
+}
+
+#[test]
+fn system_runner_times_out_and_kills_hanging_fixture() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let script = temp.path().join("hang.sh");
+    write_script(&script, "#!/bin/sh\nexec sleep 30\n")?;
+    let runner = SystemRunner::with_limits(Duration::from_millis(40), 1024);
+    let result = runner.run(CommandSpec {
+        program: script,
+        args: Vec::new(),
+    });
+    assert_eq!(result, Err(AdapterError::Io(std::io::ErrorKind::TimedOut)));
+    Ok(())
+}
+
+#[test]
+fn system_runner_caps_captured_output() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let script = temp.path().join("output.sh");
+    write_script(
+        &script,
+        "#!/bin/sh\nprintf abcdefghij\nprintf klmnopqrst >&2\nexit 0\n",
+    )?;
+    let runner = SystemRunner::with_limits(Duration::from_secs(5), 4);
+    let output = runner.run(CommandSpec {
+        program: script,
+        args: Vec::new(),
+    })?;
+    assert!(output.success);
+    assert_eq!(output.stdout, "abcd");
+    assert_eq!(output.stderr, "klmn");
+    Ok(())
+}
+
+#[test]
+fn journal_readback_error_removes_fresh_target() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let state_root = state_root_for(temp.path());
+    let target = temp.path().join("fresh.bin");
+    let result = write_verified_atomic(&target, b"new", 0o600, &state_root, 3, &|_| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "no",
+        ))
+    });
+    assert_eq!(
+        result,
+        Err(JournalError::Io(std::io::ErrorKind::PermissionDenied))
+    );
+    assert!(!target.exists());
+    Ok(())
+}
+
+#[test]
+fn journal_backups_never_overwrite_same_timestamp_names() -> Result<(), Box<dyn std::error::Error>>
+{
+    let temp = tempfile::tempdir()?;
+    let state_root = state_root_for(temp.path());
+    let source = temp.path().join("config.json");
+    std::fs::write(&source, b"content")?;
+    let first = journal::backup_file(&source, &state_root, 5)?.ok_or("first backup")?;
+    let second = journal::backup_file(&source, &state_root, 5)?.ok_or("second backup")?;
+    assert_ne!(first, second);
+    assert_eq!(std::fs::read(&first)?, b"content");
+    assert_eq!(std::fs::read(&second)?, b"content");
+    Ok(())
+}
+
+fn parallel_backups(source: &Path, state_root: &Path) -> Result<Vec<PathBuf>, JournalError> {
+    let mut handles = Vec::new();
+    for _ in 0..4 {
+        let source = source.to_path_buf();
+        let state_root = state_root.to_path_buf();
+        handles.push(std::thread::spawn(move || {
+            journal::backup_file(&source, &state_root, 9)
+        }));
+    }
+    let mut paths = Vec::new();
+    for handle in handles {
+        let result = handle
+            .join()
+            .map_err(|_| JournalError::Io(std::io::ErrorKind::Other))?;
+        paths.push(result?.ok_or(JournalError::Io(std::io::ErrorKind::Other))?);
+    }
+    Ok(paths)
+}
+
+#[test]
+fn journal_concurrent_backups_get_unique_names() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let state_root = state_root_for(temp.path());
+    let source = temp.path().join("config.json");
+    std::fs::write(&source, b"content")?;
+    let paths = parallel_backups(&source, &state_root)?;
+    let unique: std::collections::BTreeSet<&PathBuf> = paths.iter().collect();
+    assert_eq!(paths.len(), 4);
+    assert_eq!(unique.len(), 4);
+    Ok(())
+}
+
+#[test]
+fn journal_backup_collision_retries_a_new_sequence() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let state_root = state_root_for(temp.path());
+    let source = temp.path().join("config.json");
+    std::fs::write(&source, b"content")?;
+    let directory = journal::backup_dir(&state_root);
+    std::fs::create_dir_all(&directory)?;
+    let preexisting = journal::backup_candidate(&directory, "config.json", 3, 42);
+    std::fs::write(&preexisting, b"pristine")?;
+    let chosen =
+        journal::backup_file_with_sequence(&source, &state_root, 3, 42)?.ok_or("chosen backup")?;
+    assert_ne!(chosen, preexisting);
+    assert_eq!(std::fs::read(&chosen)?, b"content");
+    assert_eq!(std::fs::read(&preexisting)?, b"pristine");
+    Ok(())
+}
+
+fn plant_backup_collisions(directory: &Path, start: u64) -> Result<(), Box<dyn std::error::Error>> {
+    for offset in 0..64 {
+        let candidate = journal::backup_candidate(directory, "config.json", 4, start + offset);
+        std::fs::write(candidate, b"taken")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn journal_backup_collision_exhaustion_returns_error() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let state_root = state_root_for(temp.path());
+    let source = temp.path().join("config.json");
+    std::fs::write(&source, b"content")?;
+    let directory = journal::backup_dir(&state_root);
+    std::fs::create_dir_all(&directory)?;
+    plant_backup_collisions(&directory, 1000)?;
+    let result = journal::backup_file_with_sequence(&source, &state_root, 4, 1000);
+    assert_eq!(
+        result,
+        Err(JournalError::Io(std::io::ErrorKind::AlreadyExists))
+    );
+    Ok(())
+}
+
+#[test]
+fn journal_symlinked_temp_is_refused_and_retried() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let target = temp.path().join("target.bin");
+    let victim = temp.path().join("victim.bin");
+    std::fs::write(&victim, b"victim")?;
+    let nonce = 777;
+    let candidate = journal::temp_candidate(&target, nonce)?;
+    std::os::unix::fs::symlink(&victim, &candidate)?;
+    journal::write_file_atomic_with_nonce(&target, b"new-bytes", 0o600, nonce)?;
+    assert_eq!(std::fs::read(&target)?, b"new-bytes");
+    assert_eq!(std::fs::read(&victim)?, b"victim");
+    Ok(())
+}
+
+fn plant_temp_collisions(target: &Path, start: u64) -> Result<(), Box<dyn std::error::Error>> {
+    for offset in 0..64 {
+        let candidate = journal::temp_candidate(target, start + offset)?;
+        std::fs::write(candidate, b"taken")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn journal_temp_collision_exhaustion_returns_error() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let target = temp.path().join("target.bin");
+    plant_temp_collisions(&target, 2000)?;
+    let result = journal::write_file_atomic_with_nonce(&target, b"data", 0o600, 2000);
+    assert_eq!(
+        result,
+        Err(JournalError::Io(std::io::ErrorKind::AlreadyExists))
+    );
+    assert!(!target.exists());
+    Ok(())
+}
+
+#[test]
+fn journal_rejects_untrusted_state_root_and_source() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let real_root = temp.path().join("real-root");
+    std::fs::create_dir_all(&real_root)?;
+    let linked_root = temp.path().join("linked-root");
+    std::os::unix::fs::symlink(&real_root, &linked_root)?;
+    let symlink_result = journal::record_entry(
+        &linked_root,
+        AgentId::Codex,
+        &temp.path().join("x"),
+        Outcome::Written,
+        "h",
+        1,
+    );
+    let writable_root = temp.path().join("writable-root");
+    std::fs::create_dir_all(&writable_root)?;
+    std::fs::set_permissions(&writable_root, std::fs::Permissions::from_mode(0o777))?;
+    let writable_result = journal::record_entry(
+        &writable_root,
+        AgentId::Codex,
+        &temp.path().join("x"),
+        Outcome::Written,
+        "h",
+        2,
+    );
+    let victim = temp.path().join("victim.json");
+    std::fs::write(&victim, b"content")?;
+    let source = temp.path().join("source.json");
+    std::os::unix::fs::symlink(&victim, &source)?;
+    let source_result = journal::backup_file(&source, &state_root_for(temp.path()), 3);
+    assert_eq!(symlink_result, Err(JournalError::Untrusted));
+    assert_eq!(writable_result, Err(JournalError::Untrusted));
+    assert_eq!(source_result, Err(JournalError::Untrusted));
+    Ok(())
+}
+
+#[test]
+fn journal_rejects_untrusted_parent_and_target() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let real_parent = temp.path().join("real-parent");
+    std::fs::create_dir_all(&real_parent)?;
+    let linked_parent = temp.path().join("linked-parent");
+    std::os::unix::fs::symlink(&real_parent, &linked_parent)?;
+    let parent_result =
+        journal::write_file_atomic_with_nonce(&linked_parent.join("file"), b"data", 0o600, 11);
+    let target = temp.path().join("target.bin");
+    std::fs::write(&target, b"old")?;
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o666))?;
+    let target_result = journal::write_file_atomic_with_nonce(&target, b"new", 0o600, 12);
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600))?;
+    assert_eq!(parent_result, Err(JournalError::Untrusted));
+    assert_eq!(target_result, Err(JournalError::Untrusted));
+    assert_eq!(std::fs::read(&target)?, b"old");
+    Ok(())
+}
+
+#[test]
+fn journal_untrusted_error_display_and_conversion() {
+    let error = JournalError::Untrusted;
+    assert_eq!(error.to_string(), "the journal or config path is untrusted");
+    let converted: AdapterError = error.into();
+    assert!(matches!(converted, AdapterError::Untrusted { .. }));
+}
+
+#[test]
+fn kimi_disable_journals_removed_outcome() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    let dir = home.join(".kimi-code");
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(
+        dir.join("mcp.json"),
+        "{\"mcpServers\":{\"safari-mcp\":{\"command\":\"/usr/bin/safaridriver\",\"args\":[\"--mcp\"]}}}",
+    )?;
+    let state_root = state_root_for(temp.path());
+    let host = host_in(&home, &state_root, &[("PATH", "")], empty_runner());
+    let apply = kimi_code::disable(&host, 450)?;
+    assert_eq!(apply.outcome, Outcome::Removed);
+    assert_eq!(last_journal_outcome(&state_root)?, "removed");
+    Ok(())
+}
+
+#[test]
+fn gemini_disable_journals_removed_outcome() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    std::fs::create_dir_all(home.join(".gemini"))?;
+    std::fs::write(
+        home.join(".gemini/settings.json"),
+        "{\"mcpServers\":{\"safari-mcp\":{\"command\":\"/usr/bin/safaridriver\",\"args\":[\"--mcp\"]}}}",
+    )?;
+    let state_root = state_root_for(temp.path());
+    let host = host_in(&home, &state_root, &[("PATH", "")], empty_runner());
+    let apply = gemini::disable(&host, 451)?;
+    assert_eq!(apply.outcome, Outcome::Removed);
+    assert_eq!(last_journal_outcome(&state_root)?, "removed");
+    Ok(())
+}
+
+#[test]
+fn codex_disable_journals_removed_outcome() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    std::fs::create_dir_all(home.join(".codex"))?;
+    std::fs::write(
+        home.join(".codex/config.toml"),
+        "[mcp_servers.safari-mcp]\ncommand = \"/usr/bin/safaridriver\"\nargs = [\"--mcp\"]\n",
+    )?;
+    let state_root = state_root_for(temp.path());
+    let host = host_in(&home, &state_root, &[("PATH", "")], empty_runner());
+    let apply = codex::disable(&host, 452)?;
+    assert_eq!(apply.outcome, Outcome::Removed);
+    assert_eq!(last_journal_outcome(&state_root)?, "removed");
+    Ok(())
+}
+
+#[test]
+fn codex_soft_off_resolution_reports_enabled_false() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    std::fs::create_dir_all(home.join(".codex"))?;
+    std::fs::write(
+        home.join(".codex/config.toml"),
+        "[mcp_servers.safari-mcp]\ncommand = \"/usr/bin/safaridriver\"\nargs = [\"--mcp\"]\nenabled = false\n",
+    )?;
+    let host = host_in(
+        &home,
+        &state_root_for(temp.path()),
+        &[("PATH", "")],
+        empty_runner(),
+    );
+    let resolution = codex::resolve(&host)?;
+    assert_eq!(resolution.ownership, Ownership::Equivalent);
+    assert!(!resolution.enabled);
+    Ok(())
+}
+
+#[test]
+fn gemini_parser_accepts_utf16_surrogate_pair() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    std::fs::create_dir_all(home.join(".gemini"))?;
+    let settings = home.join(".gemini/settings.json");
+    std::fs::write(
+        &settings,
+        r#"{"mcpServers":{"sibling":{"command":"\uD83D\uDE00"}}}"#,
+    )?;
+    let host = host_in(
+        &home,
+        &state_root_for(temp.path()),
+        &[("PATH", "")],
+        empty_runner(),
+    );
+    let apply = gemini::enable(&host, 320)?;
+    assert_eq!(apply.outcome, Outcome::Written);
+    let text = std::fs::read_to_string(&settings)?;
+    assert!(text.contains(r"\uD83D\uDE00"));
+    assert_eq!(gemini::resolve(&host)?.ownership, Ownership::Equivalent);
+    Ok(())
+}
+
+#[test]
+fn gemini_parser_rejects_unpaired_and_invalid_surrogates() -> Result<(), Box<dyn std::error::Error>>
+{
+    let low = gemini_unparsable_case(r#"{"a":"\uDC00"}"#)?;
+    let invalid_low = gemini_unparsable_case(r#"{"a":"\uD83D\u0041"}"#)?;
+    let high = gemini_unparsable_case(r#"{"a":"\uD83D"}"#)?;
+    assert!(matches!(low, AdapterError::Unparsable { .. }));
+    assert!(matches!(invalid_low, AdapterError::Unparsable { .. }));
+    assert!(matches!(high, AdapterError::Unparsable { .. }));
+    Ok(())
+}
+
+fn deeply_nested_settings(depth: usize) -> String {
+    let mut text = String::from("{\"a\":");
+    for _ in 0..depth {
+        text.push('[');
+    }
+    text.push('0');
+    for _ in 0..depth {
+        text.push(']');
+    }
+    text.push('}');
+    text
+}
+
+#[test]
+fn gemini_refuses_deeply_nested_settings() -> Result<(), Box<dyn std::error::Error>> {
+    let content = deeply_nested_settings(100);
+    let error = gemini_unparsable_case(&content)?;
+    assert!(matches!(error, AdapterError::Unparsable { .. }));
+    Ok(())
+}
+
+#[test]
+fn gemini_refuses_oversized_settings() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    std::fs::create_dir_all(home.join(".gemini"))?;
+    let settings = home.join(".gemini/settings.json");
+    let oversized = vec![b' '; 1024 * 1024 + 1];
+    std::fs::write(&settings, &oversized)?;
+    let host = host_in(
+        &home,
+        &state_root_for(temp.path()),
+        &[("PATH", "")],
+        empty_runner(),
+    );
+    let result = gemini::enable(&host, 321);
+    assert!(matches!(result, Err(AdapterError::Unparsable { .. })));
+    assert_eq!(std::fs::read(&settings)?, oversized);
+    Ok(())
+}
+
+#[test]
+fn agent_host_with_lookup_uses_injected_state_root() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    let state_root = temp.path().join("InjectedAntonCU");
+    std::fs::create_dir_all(&home)?;
+    let root_string = state_root.display().to_string();
+    let host = AgentHost::with_lookup(&home, |key| {
+        (key == cu_core::paths::DATA_DIR_ENV).then(|| root_string.clone())
+    });
+    assert_eq!(host.state_root(), state_root);
+    assert_eq!(host.env_value("PATH"), None);
+    assert_eq!(host.uid(), real_uid());
     Ok(())
 }

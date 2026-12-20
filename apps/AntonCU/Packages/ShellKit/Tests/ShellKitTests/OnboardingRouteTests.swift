@@ -78,7 +78,6 @@ import Testing
         #expect(model.step == .applied)
         #expect(model.isCompleted)
         #expect(model.missingPermissionKeys.isEmpty)
-        await model.close()
     }
 
     @Test("renders the OS-aware guide variant and pane returned by permissions.guide", arguments: [
@@ -101,12 +100,12 @@ import Testing
         #expect(model.guideVariant?.rawValue == variant)
         #expect(model.guidePane == expectedPane)
         #expect(model.variantIndex == index)
-        #expect(model.openGuidePane() == expectedPane)
+        #expect(model.guidePaneToken == pane)
+        #expect(model.controls.first { $0.testID == "onboarding-guide" }?.valueText == pane)
         #expect(model.guideCopyKey == "onboarding.guide")
         #expect(model.guideHintKey == "onboarding.guide.hint")
         #expect(model.guideDragKey == "onboarding.guide.drag")
         #expect(model.settingsToggleKey == "onboarding.settings-toggle")
-        await model.close()
     }
 
     @Test("finish with a missing permission names it, stays open and does not complete")
@@ -126,10 +125,8 @@ import Testing
         await model.handle("permissions-finish")
 
         #expect(model.step == .checked)
-        #expect(model.isCardOpen)
         #expect(model.missingPermissionKeys == ["onboarding.screen-recording"])
         #expect(!defaults.bool(forKey: OnboardingModel.completedKey))
-        await model.close()
     }
 
     @Test("close-onboarding dismisses without changing permissions and writes the flag")
@@ -148,11 +145,9 @@ import Testing
 
         await model.handle("close-onboarding")
 
-        #expect(!model.isCardOpen)
         #expect(model.permissions == before)
         #expect(model.step == .idle)
         #expect(defaults.bool(forKey: OnboardingModel.completedKey))
-        await model.close()
     }
 
     @Test("auto-opens once per install via onboarding.completed")
@@ -170,7 +165,6 @@ import Testing
         #expect(!first.shouldAutoOpen(permissionMissing: false))
         await first.panelDidOpen()
         await first.handle("close-onboarding")
-        await first.close()
 
         let second = OnboardingModel(client: environment.client(), defaults: defaults)
         #expect(!second.shouldAutoOpen(permissionMissing: true))
@@ -213,7 +207,6 @@ import Testing
         #expect(model.guideState == .unavailable(.unavailable(op: "permissions.guide")))
         #expect(model.guidePane == nil)
         #expect(model.controls.count == 9)
-        await model.close()
     }
 
     @Test("never uses a timer or sleep loop and never instructs the Bypass path")

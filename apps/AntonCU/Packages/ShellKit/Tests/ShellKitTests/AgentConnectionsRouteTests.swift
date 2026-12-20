@@ -78,16 +78,17 @@ import Testing
         #expect(model.texts.map(\.copyKey).contains("panel.agent.detail.kimi-installed"))
         #expect(try CatalogFixture.value(for: "agents.copy-error") != nil)
 
+        #expect(!model.texts.map(\.copyKey).contains("agents.copy-error"))
         await model.handle("copy-mcp-command")
         #expect(copied == model.mcpCommand)
         #expect(model.copyStates["copy-mcp-command"] == .copied)
+        #expect(!model.texts.map(\.copyKey).contains("agents.copy-error"))
         await model.handle("toggle-agent-claude")
         #expect(model.copyStates["toggle-agent-claude"] == .copied)
         let ops = Set(server.adminRequests(op: "status.get").count > 0 ? ["status.get"] : [])
         #expect(!ops.isEmpty)
         #expect(server.adminRequestCount(op: "mcp.safari.set") == 0)
         #expect(server.adminRequestCount(op: "desktop_access.set") == 0)
-        await model.close()
     }
 
     @Test("clipboard failure renders the error state with no partial success")
@@ -100,6 +101,7 @@ import Testing
         ) { _ in false }
         await model.panelDidOpen()
 
+        #expect(!model.texts.map(\.copyKey).contains("agents.copy-error"))
         await model.handle("copy-mcp-json")
 
         #expect(model.copyStates["copy-mcp-json"] == .error)
@@ -107,7 +109,6 @@ import Testing
         #expect(model.copyStates.values.contains(.error))
         #expect(model.texts.map(\.copyKey).contains("agents.copy-error"))
         #expect(model.controls.first { $0.testID == "copy-mcp-json" }?.valueVariant == 2)
-        await model.close()
     }
 
     @Test("renders Detected/None and reissues status.get on rescan")
@@ -134,7 +135,6 @@ import Testing
         #expect(model.controls.first { $0.testID == "rescan-agents" }?.isVisible == true)
         await model.handle("rescan-agents")
         #expect(server.adminRequestCount(op: "status.get") == 2)
-        await model.close()
     }
 
     @Test("keeps configuration writes out of the agent connections view")
