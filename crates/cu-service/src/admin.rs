@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
+use cu_core::access::{self, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile};
 use cu_core::agentconfig::{
     AdapterError, AgentDetection, AgentId, ApplyResult, DetectionReport, Outcome, Ownership,
 };
@@ -479,6 +480,8 @@ pub struct AdminContext<'a> {
     pub watchdog_status: Option<WatchdogStatus>,
     /// The Safari admin I/O seam, when wired.
     pub safari: Option<&'a dyn SafariAdmin>,
+    /// The state root that holds the desktop-access file, when wired.
+    pub state_root: Option<&'a Path>,
 }
 
 /// Route one admin op name after the dispatcher's envelope and tier gates.
@@ -522,13 +525,13 @@ pub fn dispatch_op(
         AdminOp::StatusGet => status_get(context, object),
         AdminOp::PermissionsEnsure => permissions_ensure(object, context),
         AdminOp::PermissionsGuide => permissions_guide(object, context),
+        AdminOp::DesktopAccessSet => desktop_access_set(object, context),
         AdminOp::PreviewGet => preview_get(object, context.preview),
         AdminOp::McpSafariGet => mcp_safari_get(object, context),
         AdminOp::McpSafariSet => mcp_safari_set(object, context),
         AdminOp::McpSafariCheck => Ok(mcp_safari_check(context)),
         AdminOp::McpSafariEnable => mcp_safari_enable(object, context),
-        AdminOp::DesktopAccessSet
-        | AdminOp::RecordingStart
+        AdminOp::RecordingStart
         | AdminOp::RecordingStop
         | AdminOp::RecordingDiscard
         | AdminOp::RecordingStatus
@@ -541,11 +544,11 @@ pub fn dispatch_op(
 
 /// Return the `status.get` value with real seams and honest typed states.
 ///
-/// Runtime version, permissions, the watchdog status and the detected agents
-/// come from the existing seams. Desktop access, recording, and update belong
-/// to RE7, RE8, and RE9 and report an honest typed state until those
-/// subsystems land. `args.refresh_agents: true` recomputes the agent report;
-/// absent or false uses the per-host cached detection.
+/// Runtime version, permissions, the watchdog status, desktop access and the
+/// detected agents come from the existing seams. Recording and update belong
+/// to RE8 and RE9 and report an honest typed state until those subsystems
+/// land. `args.refresh_agents: true` recomputes the agent report; absent or
+/// false uses the per-host cached detection.
 ///
 /// # Errors
 ///
@@ -561,11 +564,58 @@ pub fn status_get(
         "runtime_version": context.runtime_version,
         "status": RuntimeStatus::from_watchdog(context.watchdog_status).as_str(),
         "permissions": permissions_value(context),
-        "desktop_access": {"state": SubsystemState::Unknown.as_str()},
+        "desktop_access": desktop_access_value(context),
         "agents": agents_value(context, refresh),
         "recording": {"state": SubsystemState::Idle.as_str()},
         "update": {"state": SubsystemState::Unknown.as_str()},
     }))
+}
+
+/// Return the persisted desktop-access state, or `unknown` without a readable file.
+///
+/// An absent file yields the enabled default. A malformed or incompatible
+/// file is never rewritten and reports `unknown`.
+fn desktop_access_value(context: &AdminContext<'_>) -> Value {
+    let Some(root) = context.state_root else {
+        return json!({"state": SubsystemState::Unknown.as_str()});
+    };
+    match access::read_json_or_default::<DesktopAccessFile>(
+        &root.join(DESKTOP_ACCESS_FILE),
+        DESKTOP_ACCESS_VERSION,
+    ) {
+        Ok(file) => json!({
+            "state": SubsystemState::Available.as_str(),
+            "enabled": file.enabled,
+        }),
+        Err(_) => json!({"state": SubsystemState::Unknown.as_str()}),
+    }
+}
+
+/// Handle `desktop_access.set`: persist the toggle in the versioned envelope.
+///
+/// Without a wired state root the op keeps the honest `not_implemented`
+/// fallback.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `args.enabled` is missing or not a boolean,
+/// or when the state file cannot be written.
+fn desktop_access_set(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(root) = context.state_root else {
+        return Ok(not_implemented_value(AdminOp::DesktopAccessSet));
+    };
+    let enabled = admin_args_enabled(object)?;
+    let file = DesktopAccessFile {
+        version: DESKTOP_ACCESS_VERSION,
+        enabled,
+        updated_at: current_timestamp(),
+    };
+    access::atomic_write_json(&root.join(DESKTOP_ACCESS_FILE), &file)
+        .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
+    Ok(json!({"ok": true, "enabled": enabled}))
 }
 
 fn agents_value(context: &AdminContext<'_>, refresh: bool) -> Value {

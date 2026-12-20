@@ -144,6 +144,15 @@ impl ProtocolError {
         }
     }
 
+    /// Build a `desktop_access_denied` refusal.
+    #[must_use]
+    pub fn desktop_access_denied(message: impl Into<String>) -> Self {
+        Self {
+            code: "desktop_access_denied",
+            message: message.into(),
+        }
+    }
+
     /// Return the version-1 error code.
     #[must_use]
     pub fn code(&self) -> &'static str {

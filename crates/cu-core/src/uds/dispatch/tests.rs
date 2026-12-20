@@ -118,6 +118,23 @@ fn test_dispatch_cancelled_error_exposes_code_and_message() {
 }
 
 #[test]
+fn test_dispatch_desktop_access_denied_error_exposes_code_and_message() {
+    // Act
+    let error = ProtocolError::desktop_access_denied(
+        "desktop access is off; turn it on in Computer apps and try again",
+    );
+
+    // Assert
+    assert_eq!(
+        (error.code(), error.message()),
+        (
+            "desktop_access_denied",
+            "desktop access is off; turn it on in Computer apps and try again"
+        )
+    );
+}
+
+#[test]
 fn test_dispatch_protocol_error_display_uses_code_and_message() {
     // Act
     let error = ProtocolError::invalid_request("bad value");

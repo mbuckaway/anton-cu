@@ -24,6 +24,7 @@ pub mod type_text;
 mod support;
 pub use support::SharedInputState;
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
@@ -382,6 +383,8 @@ pub struct EngineState {
     pub peer_tier: PeerTier,
     /// The shared watchdog status provider, when the server wired one.
     pub watchdog: Option<cu_service::watchdog::SharedWatchdogStatus>,
+    /// The state root that holds `desktop-access.json`, when wired.
+    pub state_root: Option<PathBuf>,
 }
 
 impl EngineState {
@@ -418,6 +421,7 @@ impl EngineState {
             menu_owners: SharedMenuOwners::new(),
             peer_tier: PeerTier::Tool,
             watchdog: None,
+            state_root: None,
         }
     }
 
@@ -442,6 +446,13 @@ impl EngineState {
         watchdog: Option<cu_service::watchdog::SharedWatchdogStatus>,
     ) -> Self {
         self.watchdog = watchdog;
+        self
+    }
+
+    /// Set the state root that holds `desktop-access.json`.
+    #[must_use]
+    pub fn with_state_root(mut self, state_root: PathBuf) -> Self {
+        self.state_root = Some(state_root);
         self
     }
 }

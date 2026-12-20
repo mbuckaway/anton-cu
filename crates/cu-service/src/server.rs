@@ -14,6 +14,7 @@ use std::io::{self, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
@@ -179,6 +180,7 @@ fn run_connections_with_gate(
     let preview = PreviewStore::shared();
     let input = SharedInputState::new();
     let menu_owners = SharedMenuOwners::new();
+    let state_root = paths.state_root().to_path_buf();
     let outcome = thread::scope(|scope| -> Result<(), ServerError> {
         let mut listener = listener;
         let mut handles = Vec::new();
@@ -208,6 +210,7 @@ fn run_connections_with_gate(
                     let input = input.clone();
                     let menu_owners = menu_owners.clone();
                     let watchdog_status = watchdog_status.clone();
+                    let state_root = state_root.clone();
                     handles.push(scope.spawn(move || {
                         let mut writer = LockedWriter { out: out_ref };
                         serve_with_registry_input(
@@ -224,6 +227,7 @@ fn run_connections_with_gate(
                                 menu_owners,
                                 peer_tier,
                                 watchdog: Some(watchdog_status),
+                                state_root: Some(state_root),
                                 stop,
                             },
                         )
@@ -469,6 +473,7 @@ fn serve_with_registry(
             menu_owners: SharedMenuOwners::new(),
             peer_tier: PeerTier::Tool,
             watchdog: None,
+            state_root: None,
             stop: &TEST_STOP,
         },
     )
@@ -481,6 +486,7 @@ struct ConnectionShared<'a> {
     menu_owners: SharedMenuOwners,
     peer_tier: PeerTier,
     watchdog: Option<SharedWatchdogStatus>,
+    state_root: Option<PathBuf>,
     stop: &'a AtomicBool,
 }
 
@@ -514,8 +520,16 @@ fn serve_with_registry_input(
         menu_owners,
         peer_tier,
         watchdog,
+        state_root,
         stop,
     } = shared;
+    let mut state = EngineState::with_shared_input(system_state, preview, input)
+        .with_menu_owners(menu_owners)
+        .with_peer_tier(peer_tier)
+        .with_watchdog(watchdog);
+    if let Some(root) = state_root {
+        state = state.with_state_root(root);
+    }
     serve_with_state(
         stream,
         ConnectionInputs {
@@ -526,10 +540,7 @@ fn serve_with_registry_input(
         },
         apps,
         out,
-        EngineState::with_shared_input(system_state, preview, input)
-            .with_menu_owners(menu_owners)
-            .with_peer_tier(peer_tier)
-            .with_watchdog(watchdog),
+        state,
     )
 }
 

@@ -121,7 +121,7 @@ fn read_value(stream: &mut UnixStream) -> Result<Value, Box<dyn std::error::Erro
     Ok(serde_json::from_slice(&body)?)
 }
 
-fn send_message(
+pub(crate) fn send_message(
     stream: &mut UnixStream,
     value: &Value,
 ) -> Result<Value, Box<dyn std::error::Error>> {
@@ -129,7 +129,7 @@ fn send_message(
     read_value(stream)
 }
 
-fn hello_request(token: &str) -> Value {
+pub(crate) fn hello_request(token: &str) -> Value {
     json!({
         "type": "hello",
         "id": "hello-lifecycle",
@@ -864,6 +864,7 @@ fn assert_admin_op_table_routes(
         permission_runtime: None,
         preview,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let empty = Map::new();
@@ -1445,6 +1446,7 @@ fn assert_status_handler_vocabulary() {
             permission_runtime: None,
             preview: &store,
             watchdog_status,
+            state_root: None,
             safari: None,
         };
         assert_eq!(

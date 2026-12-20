@@ -4,11 +4,16 @@
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cu_core::access::{
+    AccessError, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile,
+};
 use cu_core::agentconfig::{
     AdapterError, AdapterKind, AgentDetection, AgentId, ApplyResult, Conflict, DetectionReport,
     Outcome, Ownership,
@@ -441,6 +446,7 @@ fn status_with_permissions(accessibility: bool, screen_recording: bool) -> Value
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     status_get(&context, &Map::new()).expect("status get")
@@ -465,6 +471,7 @@ fn assert_preview_invalid_session_id(session_id: Value) {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let mut object = Map::new();
@@ -577,6 +584,7 @@ fn test_admin_route_op_unknown_op_returns_invalid_request() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let empty = Map::new();
@@ -604,6 +612,7 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
 
@@ -700,6 +709,7 @@ fn test_admin_status_get_without_permission_seam_reports_unavailable() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
 
@@ -732,6 +742,7 @@ fn test_admin_route_op_re5_unlanded_ops_return_typed_unavailable() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let unlanded = [
@@ -758,6 +769,7 @@ fn test_admin_route_op_later_owned_ops_return_typed_unavailable() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let unlanded = ["settings.get", "settings.set"];
@@ -783,6 +795,7 @@ fn test_admin_route_op_preview_get_without_args_returns_waiting() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let empty = Map::new();
@@ -802,6 +815,7 @@ fn test_admin_route_op_preview_get_non_object_args_ignores_session_id() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let mut object = Map::new();
@@ -824,6 +838,7 @@ fn test_admin_route_op_preview_get_explicit_live_returns_frame() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let mut object = Map::new();
@@ -848,6 +863,7 @@ fn test_admin_route_op_preview_get_explicit_absent_returns_unavailable() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let mut object = Map::new();
@@ -898,6 +914,7 @@ fn status_for_watchdog(watchdog_status: Option<WatchdogStatus>) -> Value {
         permission_runtime: None,
         preview: &store,
         watchdog_status,
+        state_root: None,
         safari: None,
     };
     status_get(&context, &Map::new()).expect("status get")["status"].clone()
@@ -927,6 +944,7 @@ fn safari_context<'a>(store: &'a PreviewStore, safari: &'a MockSafariAdmin) -> A
         permission_runtime: None,
         preview: store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: Some(safari),
     }
 }
@@ -1887,6 +1905,7 @@ fn runtime_context<'a>(
         permission_runtime: Some(runtime),
         preview: store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     }
 }
@@ -2042,6 +2061,7 @@ fn test_admin_permissions_ensure_without_runtime_returns_not_implemented() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     assert_eq!(
@@ -2308,6 +2328,7 @@ fn test_admin_permissions_guide_without_runtime_returns_not_implemented() {
         permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     assert_eq!(
@@ -2483,6 +2504,7 @@ fn test_admin_status_get_prefers_permission_runtime_over_permissions_seam() {
         permission_runtime: Some(&runtime),
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
 
@@ -2500,4 +2522,310 @@ fn test_admin_status_get_prefers_permission_runtime_over_permissions_seam() {
             "full_disk_access": "granted",
         })
     );
+}
+
+fn desktop_access_context<'a>(store: &'a PreviewStore, root: &'a Path) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: Some(root),
+        safari: None,
+    }
+}
+
+fn desktop_access_path(root: &Path) -> PathBuf {
+    root.join(DESKTOP_ACCESS_FILE)
+}
+
+#[test]
+fn test_admin_desktop_access_set_writes_versioned_0600_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let value = route_value(
+        "desktop_access.set",
+        &args_object(json!({"enabled": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(value, json!({"ok": true, "enabled": false}));
+    let path = desktop_access_path(root.path());
+    let metadata = fs::metadata(&path)?;
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    let bytes = fs::read(&path)?;
+    let raw: Value = serde_json::from_slice(&bytes)?;
+    let keys: BTreeSet<&str> = raw
+        .as_object()
+        .map(|object| object.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(keys, BTreeSet::from(["enabled", "updated_at", "version"]));
+    assert_eq!(raw["version"], json!(DESKTOP_ACCESS_VERSION));
+    assert_eq!(raw["enabled"], json!(false));
+    assert!(matches!(
+        raw["updated_at"].as_u64(),
+        Some(updated_at) if updated_at > 0
+    ));
+    let envelope: DesktopAccessFile = serde_json::from_slice(&bytes)?;
+    assert_eq!(envelope.version, DESKTOP_ACCESS_VERSION);
+    assert!(!envelope.enabled);
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_then_status_get_reports_disabled()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": false})),
+        &context,
+    )?;
+
+    // Act
+    let value = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(
+        value["desktop_access"],
+        json!({"state": "available", "enabled": false})
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_enabled_true_reports_available_enabled()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let value = route_value(
+        "desktop_access.set",
+        &args_object(json!({"enabled": true})),
+        &context,
+    );
+    let status = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(value, json!({"ok": true, "enabled": true}));
+    assert_eq!(
+        status["desktop_access"],
+        json!({"state": "available", "enabled": true})
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_status_get_desktop_access_absent_file_reports_enabled_default()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let value = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(
+        value["desktop_access"],
+        json!({"state": "available", "enabled": true})
+    );
+    assert!(!desktop_access_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_status_get_desktop_access_malformed_file_reports_unknown_without_rewrite()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let path = desktop_access_path(root.path());
+    let malformed = b"{not json".to_vec();
+    fs::write(&path, &malformed)?;
+
+    // Act
+    let value = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(value["desktop_access"], json!({"state": "unknown"}));
+    assert_eq!(fs::read(&path)?, malformed);
+    Ok(())
+}
+
+#[test]
+fn test_admin_status_get_desktop_access_version_mismatch_reports_unknown()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let path = desktop_access_path(root.path());
+    fs::write(&path, br#"{"version":2,"enabled":false,"updated_at":5}"#)?;
+
+    // Act
+    let value = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(value["desktop_access"], json!({"state": "unknown"}));
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_version_mismatch_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let path = desktop_access_path(root.path());
+    let existing = br#"{"version":2,"enabled":false,"updated_at":5}"#.to_vec();
+    fs::write(&path, &existing)?;
+
+    // Act
+    let result = route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": true})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::VersionMismatch { found: 2 }.to_string()
+        ))
+    );
+    assert_eq!(fs::read(&path)?, existing);
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_malformed_file_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let path = desktop_access_path(root.path());
+    fs::write(&path, b"{not json")?;
+
+    // Act
+    let result = route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": true})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::Json.to_string()
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_missing_enabled_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let result = route_op("desktop_access.set", &args_object(json!({})), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_ENABLED))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_non_boolean_enabled_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": "true"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_ENABLED))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_non_object_args_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!("not-an-object"));
+
+    // Act
+    let result = route_op("desktop_access.set", &object, &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_ENABLED))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_without_state_root_returns_not_implemented() {
+    // Arrange
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+    };
+
+    // Act
+    let result = route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": true})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(result, Ok(unlanded_value("desktop_access.set")));
 }
