@@ -1,0 +1,11 @@
+anton-cu.settings-updates.settings-updates|group|0,0,560,64
+anton-cu.settings-updates.toggle-launch-at-login|switch|0,64,560,64
+anton-cu.settings-updates.choose-menu-bar-icon|button|0,128,560,64
+anton-cu.settings-updates.choose-language|button|0,192,560,64
+anton-cu.settings-updates.settings-check-updates|button|0,256,560,64
+anton-cu.settings-updates.update-state|status|0,320,560,64
+anton-cu.settings-updates.privacy-telemetry|status|0,384,560,64
+anton-cu.settings-updates.privacy-cloud|status|0,448,560,64
+anton-cu.settings-updates.privacy-loopback|status|0,512,560,64
+anton-cu.settings-updates.provenance-row|status|0,576,560,64
+anton-cu.settings-updates.open-security|link|0,640,560,64

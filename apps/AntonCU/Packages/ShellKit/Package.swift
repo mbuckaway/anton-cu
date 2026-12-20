@@ -1,7 +1,7 @@
-// swift-tools-version: 6.0
 //
 // Copyright (c) 2026. All rights reserved.
 //
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(

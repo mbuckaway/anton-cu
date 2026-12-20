@@ -5,7 +5,6 @@ import AppKit
 import CoreGraphics
 import SwiftUI
 
-/// The frozen non-activating panel style (UI-GEOMETRY.md §5, UI-BEHAVIOUR.md §2.2).
 public enum PanelWindowStyle {
     public static let styleMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
     public static let isFloatingPanel = true
@@ -18,7 +17,6 @@ public enum PanelWindowStyle {
     public static let shrinkBudget: CGFloat = 16
 }
 
-/// Panel geometry: top edge anchored at the visible frame's top, trailing edge on the status item.
 public enum PanelGeometry {
     public static func frame(route: Route, statusItemTrailingEdge: CGFloat, visibleFrame: CGRect) -> CGRect {
         let width = route.width
@@ -31,7 +29,6 @@ public enum PanelGeometry {
     }
 }
 
-/// The self-sizing, non-activating panel host.
 @MainActor
 public final class PanelWindow: NSPanel {
     override public var canBecomeKey: Bool {

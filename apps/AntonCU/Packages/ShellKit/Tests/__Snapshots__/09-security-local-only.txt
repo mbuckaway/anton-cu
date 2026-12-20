@@ -1,0 +1,13 @@
+anton-cu.security-local-only.security-local-only|group|0,0,560,64
+anton-cu.security-local-only.security-row-telemetry|status|0,64,560,64
+anton-cu.security-local-only.security-row-cloud|status|0,128,560,64
+anton-cu.security-local-only.security-row-loopback|status|0,192,560,64
+anton-cu.security-local-only.security-row-remote|status|0,256,560,64
+anton-cu.security-local-only.security-row-recording|status|0,320,560,64
+anton-cu.security-local-only.permission-accessibility|status|0,384,560,64
+anton-cu.security-local-only.permission-screen-recording|status|0,448,560,64
+anton-cu.security-local-only.permission-input-monitoring|status|0,512,560,64
+anton-cu.security-local-only.permission-full-disk-access|status|0,576,560,64
+anton-cu.security-local-only.bridge-loopback|status|0,640,560,64
+anton-cu.security-local-only.bridge-token|status|0,672,560,64
+anton-cu.security-local-only.bridge-cloud|status|0,672,560,64

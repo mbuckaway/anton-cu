@@ -1,0 +1,8 @@
+anton-cu.operation-preview.preview-window|group|0,0,320,64
+anton-cu.operation-preview.preview-close|button|0,64,320,64
+anton-cu.operation-preview.preview-state-waiting|status|0,128,320,64
+anton-cu.operation-preview.preview-state-live|status|0,192,320,64
+anton-cu.operation-preview.preview-state-unavailable|status|0,256,320,64
+anton-cu.operation-preview.preview-retry|button|0,320,320,64
+anton-cu.operation-preview.preview-retry-paused|button|0,384,320,64
+anton-cu.operation-preview.preview-paused|group|0,448,320,64

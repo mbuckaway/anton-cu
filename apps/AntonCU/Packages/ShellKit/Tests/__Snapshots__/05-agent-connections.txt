@@ -1,0 +1,16 @@
+anton-cu.agent-connections.agent-connections|group|0,0,560,64
+anton-cu.agent-connections.agents-detected|status|0,64,560,64
+anton-cu.agent-connections.agents-none|status|0,128,560,64
+anton-cu.agent-connections.agent-claude|row|0,192,560,64
+anton-cu.agent-connections.agent-codex|row|0,256,560,64
+anton-cu.agent-connections.agent-gemini|row|0,320,560,64
+anton-cu.agent-connections.agent-kimi|row|0,384,560,64
+anton-cu.agent-connections.agent-other|row|0,448,560,64
+anton-cu.agent-connections.toggle-agent-claude|button|0,512,560,64
+anton-cu.agent-connections.toggle-agent-codex|button|0,576,560,64
+anton-cu.agent-connections.toggle-agent-gemini|button|0,640,560,64
+anton-cu.agent-connections.toggle-agent-kimi|button|0,672,560,64
+anton-cu.agent-connections.rescan-agents|button|0,672,560,64
+anton-cu.agent-connections.copy-mcp-command|button|0,672,560,64
+anton-cu.agent-connections.copy-mcp-json|button|0,672,560,64
+anton-cu.agent-connections.check-updates|button|0,672,560,64

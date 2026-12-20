@@ -4,7 +4,6 @@
 import Foundation
 
 extension UDSClient {
-    /// Sends one admin op on the shared connection and maps its reply to a typed result or `AdminError`.
     func admin(op: String, args: [String: JSONValue]?) async throws(AdminError) -> AdminReply {
         await acquire()
         defer { release() }

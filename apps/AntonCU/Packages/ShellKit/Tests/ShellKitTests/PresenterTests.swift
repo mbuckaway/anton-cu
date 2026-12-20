@@ -1,9 +1,8 @@
 //
-import CoreGraphics
-import Foundation
-
 // Copyright (c) 2026. All rights reserved.
 //
+import CoreGraphics
+import Foundation
 @testable import ShellKit
 import Testing
 

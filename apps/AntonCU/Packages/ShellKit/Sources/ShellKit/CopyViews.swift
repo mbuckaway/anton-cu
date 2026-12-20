@@ -3,7 +3,6 @@
 //
 import SwiftUI
 
-/// A keyed catalog string; the key comes from the closed `CopyKeys` set.
 struct CopyText: View {
     let key: String
 
@@ -12,30 +11,14 @@ struct CopyText: View {
     }
 }
 
-/// A catalog entry whose deck value carries ` / `-separated variants (state or OS guide variants).
 struct VariantCopyText: View {
     let key: String
-    let variant: Int
+    var variant: Int = 0
 
     var body: some View {
         let raw = Bundle.main.localizedString(forKey: key, value: key, table: nil)
         let parts = raw.components(separatedBy: " / ")
-        let selected = parts.indices.contains(variant) ? parts[variant] : raw
-        return Text(verbatim: selected)
-    }
-}
-
-struct CopyValueText: View {
-    let valueKey: String?
-    let valueVariant: Int
-    let valueText: String?
-
-    var body: some View {
-        if let valueKey {
-            VariantCopyText(key: valueKey, variant: valueVariant)
-        } else if let valueText {
-            Text(verbatim: valueText)
-        }
+        return Text(verbatim: parts.indices.contains(variant) ? parts[variant] : raw)
     }
 }
 
@@ -63,7 +46,9 @@ struct ControlRow: View {
             default:
                 VStack(alignment: .leading, spacing: 2) {
                     CopyText(key: spec.copyKey)
-                    CopyValueText(valueKey: spec.valueKey, valueVariant: spec.valueVariant, valueText: spec.valueText)
+                    if let valueKey = spec.valueKey {
+                        VariantCopyText(key: valueKey, variant: spec.valueVariant)
+                    }
                 }
             }
         }

@@ -13,7 +13,7 @@ final class DashboardModel {
     private(set) var statusError: AdminError?
     private(set) var actionError: AdminError?
     private(set) var safariMCPEnabled = false
-    private(set) var safariAutomationKey = CopyKeys.stateSafariAutomationNotVerified
+    private(set) var safariAutomationKey = "state.safari-automation.not-verified"
     private(set) var isCheckingAutomation = false
     private(set) var restartPending = false
 
@@ -30,12 +30,10 @@ final class DashboardModel {
     }
 
     var emptyAgentsKey: String? {
-        snapshot?.agents?.isEmpty == true ? CopyKeys.panelEmptyAgents : nil
+        snapshot?.agents?.isEmpty == true ? "panel.empty.agents" : nil
     }
 
-    var securityLineKey: String {
-        CopyKeys.panelSecurityLine
-    }
+    let securityLineKey = "panel.security-line"
 
     var runtimeVersion: String? {
         snapshot?.runtimeVersion
@@ -125,13 +123,13 @@ final class DashboardModel {
 
     func checkSafariAutomation() async {
         isCheckingAutomation = true
-        safariAutomationKey = CopyKeys.stateSafariAutomationChecking
+        safariAutomationKey = "state.safari-automation.checking"
         defer { isCheckingAutomation = false }
         do {
             let reply = try await client.admin(op: "mcp.safari.check", args: nil)
             safariAutomationKey = Self.automationKey(reply.value?["state"]?.string)
         } catch {
-            safariAutomationKey = CopyKeys.stateSafariAutomationNotVerified
+            safariAutomationKey = "state.safari-automation.not-verified"
             actionError = error
         }
     }
@@ -149,80 +147,49 @@ final class DashboardModel {
 
     private static func automationKey(_ state: String?) -> String {
         switch state {
-        case "enabled": return CopyKeys.stateSafariAutomationEnabled
-        case "disabled": return CopyKeys.stateSafariAutomationDisabled
-        case "unknown": return CopyKeys.stateSafariAutomationUnknown
-        default: return CopyKeys.stateSafariAutomationNotVerified
+        case "enabled": return "state.safari-automation.enabled"
+        case "disabled": return "state.safari-automation.disabled"
+        case "unknown": return "state.safari-automation.unknown"
+        default: return "state.safari-automation.not-verified"
         }
     }
 
     var controls: [ControlSpec] {
-        let route = Route.dashboard
-        let activeAgents = agentRows
-        func agentRow(_ testID: String) -> AgentRowState? {
-            activeAgents.first { $0.testID == testID }
+        let r = Route.dashboard
+        let active = agentRows
+        func detail(_ id: String) -> String {
+            active.first { $0.testID == id }?.detailKey ?? "state.agent.not-detected"
         }
         return [
-            ControlSpec(
-                route: route, testID: "panel-dashboard", role: "group", kind: "panel",
-                copyKey: CopyKeys.panelDashboard
-            ),
-            ControlSpec(
-                route: route, testID: "security-line", role: "status", kind: "text",
-                copyKey: CopyKeys.panelSecurityLine
-            ),
-            ControlSpec(route: route, testID: "toggle-computer-apps", role: "switch", kind: "switch",
-                        copyKey: CopyKeys.panelComputerApps, isOn: desktopAccess.isOn),
-            ControlSpec(route: route, testID: "open-computer-apps", role: "link", kind: "link",
-                        copyKey: CopyKeys.panelOpenComputerApps),
-            ControlSpec(route: route, testID: "toggle-browser-connection", role: "status", kind: "badge",
-                        copyKey: CopyKeys.panelBrowserConnection, valueKey: CopyKeys.stateConnectionNotSetUp),
-            ControlSpec(route: route, testID: "open-browser-bridge", role: "link", kind: "link",
-                        copyKey: CopyKeys.panelOpenBrowserBridge),
-            ControlSpec(route: route, testID: "toggle-safari-mcp", role: "switch", kind: "switch",
-                        copyKey: CopyKeys.panelSafariMcp, isEnabled: !isCheckingAutomation, isOn: safariMCPEnabled),
-            ControlSpec(route: route, testID: "safari-mcp-status", role: "status", kind: "text",
-                        copyKey: CopyKeys.panelSafariMcpStatus, valueVariant: safariMCPEnabled ? 1 : 0),
-            ControlSpec(route: route, testID: "safari-automation-status", role: "status", kind: "badge",
-                        copyKey: CopyKeys.panelSafariAutomation, valueKey: safariAutomationKey),
-            ControlSpec(route: route, testID: "check-safari-automation", role: "button", kind: "button",
-                        copyKey: CopyKeys.panelCheckSafariAutomation, isEnabled: !isCheckingAutomation),
-            ControlSpec(route: route, testID: "agent-claude", role: "row", kind: "row",
-                        copyKey: CopyKeys.panelAgentClaude,
-                        valueKey: agentRow("agent-claude")?.detailKey ?? CopyKeys.stateAgentNotDetected),
-            ControlSpec(route: route, testID: "toggle-agent-claude", role: "button", kind: "row",
-                        copyKey: CopyKeys.panelToggleClaude),
-            ControlSpec(route: route, testID: "agent-codex", role: "row", kind: "row",
-                        copyKey: CopyKeys.panelAgentCodex,
-                        valueKey: agentRow("agent-codex")?.detailKey ?? CopyKeys.stateAgentNotDetected),
-            ControlSpec(route: route, testID: "toggle-agent-codex", role: "button", kind: "row",
-                        copyKey: CopyKeys.panelToggleCodex),
-            ControlSpec(route: route, testID: "agent-gemini", role: "row", kind: "row",
-                        copyKey: CopyKeys.panelAgentGemini,
-                        valueKey: agentRow("agent-gemini")?.detailKey ?? CopyKeys.stateAgentNotDetected),
-            ControlSpec(route: route, testID: "toggle-agent-gemini", role: "button", kind: "row",
-                        copyKey: CopyKeys.panelToggleGemini),
-            ControlSpec(route: route, testID: "agent-kimi", role: "row", kind: "row",
-                        copyKey: CopyKeys.panelAgentKimi,
-                        valueKey: agentRow("agent-kimi")?.detailKey ?? CopyKeys.stateAgentNotDetected),
-            ControlSpec(route: route, testID: "toggle-agent-kimi", role: "button", kind: "row",
-                        copyKey: CopyKeys.panelToggleKimi),
-            ControlSpec(route: route, testID: "open-agent-connections", role: "link", kind: "link",
-                        copyKey: CopyKeys.panelOpenAgentConnections),
-            ControlSpec(route: route, testID: "restart-safari-dialog", role: "dialog", kind: "dialog",
-                        copyKey: CopyKeys.panelRestartSafariDialog, isVisible: restartPending),
-            ControlSpec(route: route, testID: "dismiss-restart-safari", role: "button", kind: "button",
-                        copyKey: CopyKeys.panelDismissRestartSafari, isVisible: restartPending),
-            ControlSpec(route: route, testID: "check-safari-restart", role: "button", kind: "button",
-                        copyKey: CopyKeys.panelCheckSafariRestart, isVisible: restartPending),
-            ControlSpec(route: route, testID: "open-safari", role: "button", kind: "button",
-                        copyKey: CopyKeys.panelOpenSafari, isVisible: restartPending),
-            ControlSpec(route: route, testID: "grant-permissions", role: "button", kind: "button",
-                        copyKey: CopyKeys.panelGrantPermissions),
-            ControlSpec(route: route, testID: "open-settings", role: "button", kind: "icon-button",
-                        copyKey: CopyKeys.panelOpenSettings),
-            ControlSpec(route: route, testID: "check-updates", role: "button", kind: "button",
-                        copyKey: CopyKeys.panelCheckUpdates, isEnabled: !isCheckingAutomation),
+            ctl(r, "panel-dashboard", "group", "panel", "panel.dashboard"),
+            ctl(r, "security-line", "status", "text", "panel.security-line"),
+            ctl(r, "toggle-computer-apps", "switch", "switch", "panel.computer-apps", on: desktopAccess.isOn),
+            ctl(r, "open-computer-apps", "link", "link", "panel.open-computer-apps"),
+            ctl(r, "toggle-browser-connection", "status", "badge", "panel.browser-connection",
+                v: "state.connection.not-set-up"),
+            ctl(r, "open-browser-bridge", "link", "link", "panel.open-browser-bridge"),
+            ctl(r, "toggle-safari-mcp", "switch", "switch", "panel.safari-mcp", en: !isCheckingAutomation,
+                on: safariMCPEnabled),
+            ctl(r, "safari-mcp-status", "status", "text", "panel.safari-mcp-status", tag: safariMCPEnabled ? 1 : 0),
+            ctl(r, "safari-automation-status", "status", "badge", "panel.safari-automation", v: safariAutomationKey),
+            ctl(r, "check-safari-automation", "button", "button", "panel.check-safari-automation",
+                en: !isCheckingAutomation),
+            ctl(r, "agent-claude", "row", "row", "panel.agent-claude", v: detail("agent-claude")),
+            ctl(r, "toggle-agent-claude", "button", "row", "panel.toggle-claude"),
+            ctl(r, "agent-codex", "row", "row", "panel.agent-codex", v: detail("agent-codex")),
+            ctl(r, "toggle-agent-codex", "button", "row", "panel.toggle-codex"),
+            ctl(r, "agent-gemini", "row", "row", "panel.agent-gemini", v: detail("agent-gemini")),
+            ctl(r, "toggle-agent-gemini", "button", "row", "panel.toggle-gemini"),
+            ctl(r, "agent-kimi", "row", "row", "panel.agent-kimi", v: detail("agent-kimi")),
+            ctl(r, "toggle-agent-kimi", "button", "row", "panel.toggle-kimi"),
+            ctl(r, "open-agent-connections", "link", "link", "panel.open-agent-connections"),
+            ctl(r, "restart-safari-dialog", "dialog", "dialog", "panel.restart-safari-dialog", vis: restartPending),
+            ctl(r, "dismiss-restart-safari", "button", "button", "panel.dismiss-restart-safari", vis: restartPending),
+            ctl(r, "check-safari-restart", "button", "button", "panel.check-safari-restart", vis: restartPending),
+            ctl(r, "open-safari", "button", "button", "panel.open-safari", vis: restartPending),
+            ctl(r, "grant-permissions", "button", "button", "panel.grant-permissions"),
+            ctl(r, "open-settings", "button", "icon-button", "panel.open-settings"),
+            ctl(r, "check-updates", "button", "button", "panel.check-updates"),
         ]
     }
 }

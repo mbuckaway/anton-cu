@@ -1,8 +1,7 @@
 //
-import Foundation
-
 // Copyright (c) 2026. All rights reserved.
 //
+import Foundation
 @testable import ShellKit
 import Testing
 

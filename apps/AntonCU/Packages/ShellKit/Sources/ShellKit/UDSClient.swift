@@ -35,7 +35,6 @@ struct Connection {
     let runtimeVersion: String
 }
 
-/// Lazily connects, completes `hello`, then sends `invoke list_apps`.
 public actor UDSClient {
     static let protocolName = "ANTON-CU-UDS-1"
     static let protocolVersion = 1
@@ -307,7 +306,6 @@ public actor UDSClient {
 }
 
 extension UDSClient {
-    /// A supplied observation context must be a UUID; an absent one is allowed (runbook §1.2).
     private func verifyObservationContext(_ value: String?) throws(UDSClientError) {
         guard let value else { return }
         guard UUID(uuidString: value) != nil else {
@@ -315,7 +313,6 @@ extension UDSClient {
         }
     }
 
-    /// The negotiated map must carry the three capabilities the shell depends on (runbook §1.2).
     private func verifyCapabilities(_ capabilities: [String: Bool]?) throws(UDSClientError) {
         let negotiated = capabilities ?? [:]
         let missing = Self.requiredCapabilities.filter { negotiated[$0] != true }

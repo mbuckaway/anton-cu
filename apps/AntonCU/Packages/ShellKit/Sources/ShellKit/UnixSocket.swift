@@ -4,7 +4,6 @@
 import Darwin
 import Foundation
 
-/// POSIX AF_UNIX stream helpers. The shell never opens a listener.
 enum UnixSocket {
     static func connect(to path: String, timeout: TimeInterval) throws(UnixSocketError) -> Int32 {
         let fileDescriptor = socket(AF_UNIX, SOCK_STREAM, 0)

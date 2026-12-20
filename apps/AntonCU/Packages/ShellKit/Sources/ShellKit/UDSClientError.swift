@@ -3,7 +3,6 @@
 //
 import Darwin
 
-/// Every failure the shell can show on the status card is one of these cases.
 enum UDSClientError: Error, Equatable, Sendable {
     case tokenUnavailable
     case serviceUnavailable(reason: ConnectFailure)
@@ -54,7 +53,6 @@ enum UDSClientError: Error, Equatable, Sendable {
     }
 }
 
-/// The typed mapping of the closed admin `error_code` set (`UI-DATA-MAP.md` §6).
 enum AdminError: Error, Equatable, Sendable {
     case unauthorized
     case invalidRequest
@@ -83,20 +81,21 @@ enum AdminError: Error, Equatable, Sendable {
         }
     }
 
-    /// The frozen copy key for the error's user-facing sentence.
     var copyKey: String {
+        let code: String
         switch self {
-        case .unauthorized: return "error.unauthorized"
-        case .invalidRequest: return "error.invalid_request"
-        case .deadlineExceeded: return "error.deadline_exceeded"
-        case .disconnected: return "error.disconnected"
-        case .desktopAccessDenied: return "error.desktop_access_denied"
-        case .webdriverPlistDenied: return "error.webdriver_plist_denied"
-        case .safariRestartRequired: return "error.safari_restart_required"
-        case .approvalRequired: return "error.approval_required"
-        case .cancelled: return "error.cancelled"
-        case .unavailable, .unexpected: return "error.unexpected"
+        case .unauthorized: code = "unauthorized"
+        case .invalidRequest: code = "invalid_request"
+        case .deadlineExceeded: code = "deadline_exceeded"
+        case .disconnected: code = "disconnected"
+        case .desktopAccessDenied: code = "desktop_access_denied"
+        case .webdriverPlistDenied: code = "webdriver_plist_denied"
+        case .safariRestartRequired: code = "safari_restart_required"
+        case .approvalRequired: code = "approval_required"
+        case .cancelled: code = "cancelled"
+        case .unavailable, .unexpected: code = "unexpected"
         }
+        return "error.\(code)"
     }
 }
 

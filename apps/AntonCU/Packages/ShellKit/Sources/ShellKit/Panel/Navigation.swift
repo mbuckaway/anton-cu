@@ -3,7 +3,6 @@
 //
 import Foundation
 
-/// The panel route stack and the one remembered destination (not a history).
 public struct PanelNavigation: Equatable, Sendable {
     public private(set) var stack: [Route]
     public private(set) var rememberedDestination: Route?

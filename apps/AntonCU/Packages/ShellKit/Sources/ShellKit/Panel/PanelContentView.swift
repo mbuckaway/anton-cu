@@ -3,7 +3,6 @@
 //
 import SwiftUI
 
-/// The host content view; routes 04-09 land with their route tasks.
 public struct PanelContentView: View {
     let presenter: PanelPresenter
 
@@ -20,8 +19,18 @@ public struct PanelContentView: View {
                 ComputerAppsView(model: presenter.computerApps, presenter: presenter)
             case .permissionsOnboarding:
                 OnboardingCard(model: presenter.onboarding)
-            default:
-                EmptyView()
+            case .agentConnections:
+                AgentConnectionsView(model: presenter.agentConnections)
+            case .browserBridge:
+                BrowserBridgeView(model: presenter.browserBridge)
+            case .settingsUpdates:
+                SettingsView(model: presenter.settings, presenter: presenter)
+            case .securityLocalOnly:
+                SecurityView(model: presenter.security)
+            case .operationPreview:
+                PreviewWindow(model: presenter.preview)
+            case .recordingHud:
+                RecordingHudView(model: presenter.hud)
             }
             if presenter.isOnboardingVisible {
                 OnboardingCard(model: presenter.onboarding)

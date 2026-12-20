@@ -51,9 +51,14 @@ struct RegistryScreen: Decodable {
     let controls: [RegistryControl]
 }
 
+struct RegistryChrome: Decodable {
+    let id: String
+}
+
 struct RegistryFixture: Decodable {
     let version: Int
     let screens: [RegistryScreen]
+    let chrome: [RegistryChrome]
 
     static func load(file: String = #filePath) throws -> RegistryFixture {
         let path = "docs/ui-control-registry.json"

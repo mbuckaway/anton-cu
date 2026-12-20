@@ -1,9 +1,8 @@
 //
-import Darwin
-import Foundation
-
 // Copyright (c) 2026. All rights reserved.
 //
+import Darwin
+import Foundation
 @testable import ShellKit
 import Testing
 

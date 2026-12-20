@@ -4,7 +4,6 @@
 import Foundation
 import Observation
 
-/// Owns the single status item, the route stack, the panel and the onboarding return destination.
 @MainActor
 @Observable
 public final class PanelPresenter {
@@ -16,6 +15,12 @@ public final class PanelPresenter {
     let dashboard: DashboardModel
     let computerApps: ComputerAppsModel
     let onboarding: OnboardingModel
+    let agentConnections: AgentConnectionsModel
+    let browserBridge: BrowserBridgeModel
+    let settings: SettingsModel
+    let security: SecurityModel
+    let preview: PreviewModel
+    let hud: RecordingHudModel
 
     public init(client: UDSClient, defaults: UserDefaults = .standard) {
         self.client = client
@@ -23,6 +28,12 @@ public final class PanelPresenter {
         dashboard = DashboardModel(client: client)
         computerApps = ComputerAppsModel(client: client)
         onboarding = OnboardingModel(client: client, defaults: defaults)
+        agentConnections = AgentConnectionsModel(client: client)
+        browserBridge = BrowserBridgeModel(client: client)
+        settings = SettingsModel(client: client, defaults: defaults)
+        security = SecurityModel(client: client)
+        preview = PreviewModel(client: client)
+        hud = RecordingHudModel()
     }
 
     var statusItemCount: Int {

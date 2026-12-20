@@ -1,0 +1,9 @@
+anton-cu.permissions-onboarding.onboarding-card|group|0,0,430,64
+anton-cu.permissions-onboarding.onboarding-guide|group|0,64,430,64
+anton-cu.permissions-onboarding.close-onboarding|button|0,128,430,64
+anton-cu.permissions-onboarding.onboarding-permission-accessibility|status|0,192,430,64
+anton-cu.permissions-onboarding.onboarding-permission-screen-recording|status|0,256,430,64
+anton-cu.permissions-onboarding.onboarding-permission-full-disk-access|status|0,320,430,64
+anton-cu.permissions-onboarding.settings-accessibility-toggle|button|0,384,430,64
+anton-cu.permissions-onboarding.permissions-turned-on|button|0,448,430,64
+anton-cu.permissions-onboarding.permissions-finish|button|0,512,430,64

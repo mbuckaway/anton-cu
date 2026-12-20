@@ -4,7 +4,6 @@
 import ShellKit
 import SwiftUI
 
-/// The single menu-bar status item's label. There is no dropdown menu; the panel is the menu.
 struct StatusItemLabel: View {
     var body: some View {
         Image(systemName: "shield")

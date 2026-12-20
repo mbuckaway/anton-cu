@@ -67,37 +67,21 @@ final class OnboardingModel {
         guideVariant == .systemAppProtectionOverride ? 1 : 0
     }
 
-    var guideCopyKey: String {
-        CopyKeys.onboardingGuide
-    }
+    let guideCopyKey = "onboarding.guide"
 
-    var guideHintKey: String {
-        CopyKeys.onboardingGuideHint
-    }
+    let guideHintKey = "onboarding.guide.hint"
 
-    var guideDragKey: String {
-        CopyKeys.onboardingGuideDrag
-    }
+    let guideDragKey = "onboarding.guide.drag"
 
-    var settingsToggleKey: String {
-        CopyKeys.onboardingSettingsToggle
-    }
-
-    var noteKey: String {
-        CopyKeys.onboardingNotePermissions
-    }
-
-    var relaunchHintKey: String? {
-        permissions.screenRecording == .granted ? nil : CopyKeys.onboardingNotePermissions
-    }
+    let settingsToggleKey = "onboarding.settings-toggle"
 
     var missingPermissionKeys: [String] {
         var keys: [String] = []
         if permissions.accessibility != .granted {
-            keys.append(CopyKeys.onboardingAccessibility)
+            keys.append("onboarding.accessibility")
         }
         if permissions.screenRecording != .granted {
-            keys.append(CopyKeys.onboardingScreenRecording)
+            keys.append("onboarding.screen-recording")
         }
         return keys
     }
@@ -193,51 +177,31 @@ final class OnboardingModel {
     }
 
     var texts: [TextSpec] {
-        let variant = variantIndex
-        return [
-            TextSpec("onboarding.subtitle"),
-            TextSpec("onboarding.accessibility.subtitle"),
-            TextSpec("onboarding.screen-recording.subtitle"),
-            TextSpec("onboarding.full-disk-access.subtitle"),
-            TextSpec(CopyKeys.onboardingNotePermissions, variant: variant),
-            TextSpec("onboarding.step-1"),
-            TextSpec("onboarding.step-2"),
-            TextSpec(CopyKeys.onboardingResultChecked),
-            TextSpec(CopyKeys.onboardingResultApplied),
-            TextSpec(CopyKeys.onboardingGuideHint, variant: variant),
-            TextSpec(CopyKeys.onboardingGuideDrag, variant: variant),
-            TextSpec(CopyKeys.onboardingGuide, variant: variant),
-            TextSpec(CopyKeys.onboardingSettingsToggle, variant: variant),
-        ]
+        let v = variantIndex
+        return ["onboarding.subtitle", "onboarding.accessibility.subtitle",
+                "onboarding.screen-recording.subtitle", "onboarding.full-disk-access.subtitle",
+                "onboarding.step-1", "onboarding.step-2", "onboarding.result.checked",
+                "onboarding.result.applied"].map { TextSpec($0) }
+            + [TextSpec("onboarding.note.permissions", variant: v), TextSpec("onboarding.guide.hint", variant: v),
+               TextSpec("onboarding.guide.drag", variant: v), TextSpec("onboarding.guide", variant: v),
+               TextSpec("onboarding.settings-toggle", variant: v)]
     }
 
     var controls: [ControlSpec] {
-        let route = Route.permissionsOnboarding
+        let r = Route.permissionsOnboarding
         return [
-            ControlSpec(route: route, testID: "onboarding-card", role: "group", kind: "card",
-                        copyKey: CopyKeys.onboardingCard, isVisible: isCardOpen),
-            ControlSpec(route: route, testID: "onboarding-guide", role: "group", kind: "panel",
-                        copyKey: CopyKeys.onboardingGuide, valueVariant: variantIndex),
-            ControlSpec(route: route, testID: "close-onboarding", role: "button", kind: "icon-button",
-                        copyKey: CopyKeys.onboardingClose),
-            ControlSpec(
-                route: route, testID: "onboarding-permission-accessibility", role: "status", kind: "status-row",
-                copyKey: CopyKeys.onboardingAccessibility, valueKey: permissions.accessibility.copyKey
-            ),
-            ControlSpec(
-                route: route, testID: "onboarding-permission-screen-recording", role: "status", kind: "status-row",
-                copyKey: CopyKeys.onboardingScreenRecording, valueKey: permissions.screenRecording.copyKey
-            ),
-            ControlSpec(
-                route: route, testID: "onboarding-permission-full-disk-access", role: "status", kind: "status-row",
-                copyKey: CopyKeys.onboardingFullDiskAccess, valueKey: permissions.fullDiskAccess.copyKey
-            ),
-            ControlSpec(route: route, testID: "settings-accessibility-toggle", role: "button", kind: "row",
-                        copyKey: CopyKeys.onboardingSettingsToggle, valueVariant: variantIndex),
-            ControlSpec(route: route, testID: "permissions-turned-on", role: "button", kind: "button",
-                        copyKey: CopyKeys.onboardingTurnedOn, isEnabled: step == .idle),
-            ControlSpec(route: route, testID: "permissions-finish", role: "button", kind: "button",
-                        copyKey: CopyKeys.onboardingFinish, isEnabled: step == .checked),
+            ctl(r, "onboarding-card", "group", "card", "onboarding.card", vis: isCardOpen),
+            ctl(r, "onboarding-guide", "group", "panel", "onboarding.guide", tag: variantIndex),
+            ctl(r, "close-onboarding", "button", "icon-button", "onboarding.close"),
+            ctl(r, "onboarding-permission-accessibility", "status", "status-row",
+                "onboarding.accessibility", v: permissions.accessibility.copyKey),
+            ctl(r, "onboarding-permission-screen-recording", "status", "status-row",
+                "onboarding.screen-recording", v: permissions.screenRecording.copyKey),
+            ctl(r, "onboarding-permission-full-disk-access", "status", "status-row",
+                "onboarding.full-disk-access", v: permissions.fullDiskAccess.copyKey),
+            ctl(r, "settings-accessibility-toggle", "button", "row", "onboarding.settings-toggle", tag: variantIndex),
+            ctl(r, "permissions-turned-on", "button", "button", "onboarding.turned-on", en: step == .idle),
+            ctl(r, "permissions-finish", "button", "button", "onboarding.finish", en: step == .checked),
         ]
     }
 }

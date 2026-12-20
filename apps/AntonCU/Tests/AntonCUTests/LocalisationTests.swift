@@ -1,0 +1,115 @@
+//
+// Copyright (c) 2026. All rights reserved.
+//
+import AntonCU
+import Foundation
+import ShellKit
+import Testing
+
+private enum LocalisationRepo {
+    static func root(file: String = #filePath) -> URL {
+        var url = URL(fileURLWithPath: file).deletingLastPathComponent()
+        let marker = "docs/ui-control-registry.json"
+        while url.path != "/" {
+            if FileManager.default.fileExists(atPath: url.appendingPathComponent(marker).path) {
+                return url
+            }
+            url.deleteLastPathComponent()
+        }
+        return url
+    }
+
+    static func data(_ relativePath: String, file: String = #filePath) throws -> Data {
+        try Data(contentsOf: root(file: file).appendingPathComponent(relativePath))
+    }
+
+    static func text(_ relativePath: String, file: String = #filePath) throws -> String {
+        try String(contentsOf: root(file: file).appendingPathComponent(relativePath), encoding: .utf8)
+    }
+}
+
+struct LocalisationTests {
+    /// The app bundle when hosted through TEST_HOST, otherwise the app target's resource bundle.
+    private func appCatalogBundle() -> Bundle {
+        if Bundle.main.bundleIdentifier == "io.github.mbuckaway.anton-cu" {
+            return Bundle.main
+        }
+        return AntonCUResources.bundle
+    }
+
+    @Test("testEveryDeckKeyResolves")
+    func everyDeckKeyResolves() {
+        let bundle = appCatalogBundle()
+        let sentinel = "\u{0}MISSING"
+        for key in CopyKeys.all {
+            let value = bundle.localizedString(forKey: key, value: sentinel, table: nil)
+            #expect(value != sentinel, "missing catalog key: \(key)")
+            #expect(!value.isEmpty && value != key, "unusable value: \(key)")
+        }
+        #expect(CopyKeys.all.count == 304)
+    }
+
+    @Test("Gate L0: catalog ships only English and no .lproj is committed")
+    func gateL0ReleaseLocaleScope() throws {
+        let data = try LocalisationRepo.data("apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings")
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(root["sourceLanguage"] as? String == "en")
+        let strings = try #require(root["strings"] as? [String: Any])
+        var locales = Set<String>()
+        for case let entry as [String: Any] in strings.values {
+            if let localizations = entry["localizations"] as? [String: Any] {
+                locales.formUnion(localizations.keys)
+            }
+        }
+        #expect(locales == ["en"])
+
+        let repoRoot = LocalisationRepo.root()
+        let appRoot = repoRoot.appendingPathComponent("apps/AntonCU")
+        let enumerator = FileManager.default.enumerator(at: appRoot, includingPropertiesForKeys: nil)
+        var lprojFiles: [String] = []
+        while let url = enumerator?.nextObject() as? URL {
+            if url.path.contains("/.build/") {
+                continue
+            }
+            if url.pathExtension == "lproj" {
+                lprojFiles.append(url.path)
+            }
+        }
+        #expect(lprojFiles.isEmpty)
+        // The app-bundle-only-en.lproj and no-CFBundleLocalizations assert is carried to RE9's app assembly.
+        let manifest = try LocalisationRepo.text("apps/AntonCU/project.yml")
+        #expect(manifest.contains("CFBundleDevelopmentRegion: en"))
+        #expect(!manifest.contains("CFBundleLocalizations"))
+    }
+
+    @Test("Gate L0: the language picker is hidden with one localization and shown with two")
+    func gateL0PickerVisibility() {
+        #expect(LanguageSupport.availableLocalizations(["en", "Base"]) == ["en"])
+        #expect(LanguageSupport.showsLanguagePicker(["Base", "en", "en"]) == false)
+        #expect(LanguageSupport.showsLanguagePicker(["en", "fr"]) == true)
+        #expect(LanguageSupport.availableLocalizations(["fr", "Base", "en", "fr"]) == ["en", "fr"])
+    }
+
+    @Test("Gate L1: catalog keys match the copy deck key set")
+    func gateL1CatalogKeysMatchDeck() throws {
+        let deck = try LocalisationRepo.text("docs/ui/UI-COPY-DECK.md")
+        var deckKeys = Set<String>()
+        for line in deck.split(separator: "\n") where line.hasPrefix("| `") {
+            var rest = line.dropFirst(2)
+            guard rest.first == "`" else { continue }
+            rest = rest.dropFirst()
+            let key = rest.prefix { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
+            if !key.isEmpty, rest.dropFirst(key.count).hasPrefix("`") {
+                deckKeys.insert(String(key))
+            }
+        }
+        let data = try LocalisationRepo.data("apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings")
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try #require(root["strings"] as? [String: Any])
+        let catalogKeys = Set(strings.keys)
+
+        #expect(deckKeys == catalogKeys)
+        #expect(Set(CopyKeys.all) == catalogKeys)
+        #expect(catalogKeys.count == 304)
+    }
+}

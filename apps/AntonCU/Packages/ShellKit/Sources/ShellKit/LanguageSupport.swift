@@ -3,12 +3,12 @@
 //
 import Foundation
 
-enum LanguageSupport {
-    static func availableLocalizations(_ raw: [String]) -> [String] {
+public enum LanguageSupport {
+    public static func availableLocalizations(_ raw: [String]) -> [String] {
         Array(Set(raw.filter { $0 != "Base" })).sorted()
     }
 
-    static func showsLanguagePicker(_ raw: [String]) -> Bool {
+    public static func showsLanguagePicker(_ raw: [String]) -> Bool {
         availableLocalizations(raw).count > 1
     }
 }
