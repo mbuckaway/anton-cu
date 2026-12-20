@@ -107,6 +107,18 @@ impl InstallPaths {
         self.root.join(LOCK_NAME)
     }
 
+    /// Return the settings file path.
+    #[must_use]
+    pub fn settings(&self) -> PathBuf {
+        self.root.join(crate::access::SETTINGS_FILE)
+    }
+
+    /// Return the desktop-access file path.
+    #[must_use]
+    pub fn desktop_access(&self) -> PathBuf {
+        self.root.join(crate::access::DESKTOP_ACCESS_FILE)
+    }
+
     /// Create the state root with mode 0700.
     ///
     /// # Errors

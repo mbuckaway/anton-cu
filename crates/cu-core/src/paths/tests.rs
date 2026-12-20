@@ -513,3 +513,18 @@ fn test_paths_approval_diagnostics_never_contain_the_secret()
     assert!(!error_debug.contains(APPROVAL_TEXT));
     Ok(())
 }
+
+#[test]
+fn test_paths_settings_and_desktop_access_resolve_under_root() {
+    // Arrange
+    let root = Path::new("/Users/ada/Library/Application Support/AntonCU");
+    let paths = InstallPaths::new(root);
+
+    // Act
+    let settings = paths.settings();
+    let desktop_access = paths.desktop_access();
+
+    // Assert
+    assert_eq!(settings, root.join("settings.json"));
+    assert_eq!(desktop_access, root.join("desktop-access.json"));
+}
