@@ -30,7 +30,7 @@ use cu_core::platform::{PlatformError, WindowBounds};
 use cu_core::screenshot::CaptureError;
 use objc2::msg_send;
 use objc2::rc::{Allocated, Retained};
-use objc2::runtime::{AnyClass, AnyObject};
+use objc2::runtime::{AnyClass, AnyObject, NSObject};
 use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFData, CFDictionary, CFMutableData, CFMutableDictionary, CFNumber,
@@ -4280,6 +4280,71 @@ pub(crate) fn plist_remove_key(existing: &[u8], key: &str) -> Option<Vec<u8>> {
         );
     }
     serialize_property_list(&mutable)
+}
+
+// --- ServiceManagement launch agent (RE7 RT69) ----------------------------
+
+/// The raw outcome of one ServiceManagement launch agent call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SmAgentOutcome {
+    /// ServiceManagement accepted the call.
+    Success,
+    /// ServiceManagement returned an NSError with this code.
+    ErrorCode(isize),
+    /// The SMAppService class or service object is unavailable.
+    Unavailable,
+}
+
+#[link(name = "ServiceManagement", kind = "framework")]
+// SAFETY: The framework link loads the ServiceManagement ObjC class SMAppService resolved at runtime by name.
+unsafe extern "C" {}
+
+fn sm_agent_service(plist_name: &str) -> Option<Retained<AnyObject>> {
+    let class = AnyClass::get(c"SMAppService")?;
+    let plist = NSString::from_str(plist_name);
+    // SAFETY: `class` is the live SMAppService class and `plist` is a live NSString; agentServiceWithPlistName: returns a +0 autoreleased SMAppService instance or nil, which the Retained return retains.
+    unsafe { msg_send![class, agentServiceWithPlistName: &*plist] }
+}
+
+fn sm_error_code(error: &NSObject) -> isize {
+    // SAFETY: `error` is a live NSError object returned by SMAppService and `code` returns its plain NSInteger code.
+    unsafe { msg_send![error, code] }
+}
+
+fn sm_bool_outcome(outcome: Result<(), Retained<NSObject>>) -> SmAgentOutcome {
+    match outcome {
+        Ok(()) => SmAgentOutcome::Success,
+        Err(error) => SmAgentOutcome::ErrorCode(sm_error_code(&error)),
+    }
+}
+
+/// Register the bundled launch agent plist through `SMAppService`.
+pub(crate) fn sm_launch_agent_register(plist_name: &str) -> SmAgentOutcome {
+    let Some(service) = sm_agent_service(plist_name) else {
+        return SmAgentOutcome::Unavailable;
+    };
+    // SAFETY: `service` is a live SMAppService instance; the trailing `_` passes a stack NSError out pointer to registerAndReturnError: and turns a NO result into Err.
+    let outcome: Result<(), Retained<NSObject>> =
+        unsafe { msg_send![&*service, registerAndReturnError: _] };
+    sm_bool_outcome(outcome)
+}
+
+/// Unregister the bundled launch agent plist through `SMAppService`.
+pub(crate) fn sm_launch_agent_unregister(plist_name: &str) -> SmAgentOutcome {
+    let Some(service) = sm_agent_service(plist_name) else {
+        return SmAgentOutcome::Unavailable;
+    };
+    // SAFETY: `service` is a live SMAppService instance; the trailing `_` passes a stack NSError out pointer to unregisterAndReturnError: and turns a NO result into Err.
+    let outcome: Result<(), Retained<NSObject>> =
+        unsafe { msg_send![&*service, unregisterAndReturnError: _] };
+    sm_bool_outcome(outcome)
+}
+
+/// Return the raw `SMAppServiceStatus` value for the bundled launch agent plist.
+pub(crate) fn sm_launch_agent_status(plist_name: &str) -> Option<isize> {
+    let service = sm_agent_service(plist_name)?;
+    // SAFETY: `service` is a live SMAppService instance and `status` returns its plain SMAppServiceStatus integer.
+    Some(unsafe { msg_send![&*service, status] })
 }
 
 #[cfg(test)]

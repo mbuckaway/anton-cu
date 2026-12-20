@@ -5,4 +5,5 @@
 mod mcp;
 mod uds;
 mod uds26;
+mod up;
 mod ws01;

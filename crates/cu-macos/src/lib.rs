@@ -19,6 +19,7 @@ pub mod codesign;
 pub mod ctxmenu;
 pub(crate) mod ffi;
 pub mod input;
+pub mod launchd;
 pub mod safari_automation;
 pub mod skylight;
 pub mod webdriver;
