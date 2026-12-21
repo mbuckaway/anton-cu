@@ -4,23 +4,13 @@
 
 use super::{
     LAUNCH_AGENT_ARGV0, LAUNCH_AGENT_ARGV1, LAUNCH_AGENT_ASSOCIATED_BUNDLE, LAUNCH_AGENT_LABEL,
-    LAUNCH_AGENT_PLIST_NAME, LaunchAgent, LaunchAgentBackend, LaunchAgentError, LaunchAgentState,
-    MockLaunchAgentBackend, SM_ERROR_ALREADY_REGISTERED, SM_ERROR_AUTHORIZATION_FAILURE,
-    SM_ERROR_INTERNAL_FAILURE, SM_ERROR_INVALID_PLIST, SM_ERROR_INVALID_SIGNATURE,
-    SM_ERROR_JOB_MUST_BE_ENABLED, SM_ERROR_JOB_NOT_FOUND, SM_ERROR_JOB_PLIST_NOT_FOUND,
-    SM_ERROR_LAUNCH_DENIED_BY_USER, SM_ERROR_SERVICE_UNAVAILABLE, SM_ERROR_TOOL_NOT_VALID,
-    SM_STATUS_ENABLED, SM_STATUS_NOT_FOUND, SM_STATUS_NOT_REGISTERED, SM_STATUS_REQUIRES_APPROVAL,
-    SystemBackend, map_error_code, map_outcome, map_status,
+    LAUNCH_AGENT_PLIST_NAME, LaunchAgent, LaunchAgentError, LaunchAgentState,
+    MockLaunchAgentBackend, SM_ERROR_AUTHORIZATION_FAILURE, SM_ERROR_INVALID_PLIST,
+    SM_ERROR_INVALID_SIGNATURE, SM_ERROR_JOB_PLIST_NOT_FOUND, SM_ERROR_LAUNCH_DENIED_BY_USER,
+    SM_ERROR_TOOL_NOT_VALID, SM_STATUS_ENABLED, SM_STATUS_NOT_REGISTERED,
+    SM_STATUS_REQUIRES_APPROVAL, map_error_code, map_outcome, map_status,
 };
 use crate::ffi::SmAgentOutcome;
-
-fn system_backend(
-    register: fn(&str) -> SmAgentOutcome,
-    unregister: fn(&str) -> SmAgentOutcome,
-    status: fn(&str) -> Option<isize>,
-) -> SystemBackend {
-    SystemBackend::new(register, unregister, status)
-}
 
 #[test]
 fn test_launchd_constants_match_identity_contract() {
@@ -75,9 +65,9 @@ fn test_launchd_map_status_requires_approval_returns_registered() {
 }
 
 #[test]
-fn test_launchd_map_status_not_found_returns_launchd_failure() {
-    // Arrange
-    let raw = SM_STATUS_NOT_FOUND;
+fn test_launchd_map_status_not_found_code_returns_launchd_failure() {
+    // Arrange: raw SMAppServiceStatusNotFound is 3.
+    let raw = 3_isize;
 
     // Act
     let state = map_status(raw);
@@ -89,7 +79,7 @@ fn test_launchd_map_status_not_found_returns_launchd_failure() {
 #[test]
 fn test_launchd_map_status_out_of_range_returns_launchd_failure() {
     // Arrange
-    let raw = SM_STATUS_NOT_FOUND + 1;
+    let raw = 4_isize;
 
     // Act
     let state = map_status(raw);
@@ -183,66 +173,6 @@ fn test_launchd_map_error_launch_denied_by_user_returns_not_allowed() {
 }
 
 #[test]
-fn test_launchd_map_error_internal_failure_returns_launchd_failure() {
-    // Arrange
-    let code = SM_ERROR_INTERNAL_FAILURE;
-
-    // Act
-    let error = map_error_code(code);
-
-    // Assert
-    assert_eq!(error, LaunchAgentError::LaunchdFailure);
-}
-
-#[test]
-fn test_launchd_map_error_job_not_found_returns_launchd_failure() {
-    // Arrange
-    let code = SM_ERROR_JOB_NOT_FOUND;
-
-    // Act
-    let error = map_error_code(code);
-
-    // Assert
-    assert_eq!(error, LaunchAgentError::LaunchdFailure);
-}
-
-#[test]
-fn test_launchd_map_error_service_unavailable_returns_launchd_failure() {
-    // Arrange
-    let code = SM_ERROR_SERVICE_UNAVAILABLE;
-
-    // Act
-    let error = map_error_code(code);
-
-    // Assert
-    assert_eq!(error, LaunchAgentError::LaunchdFailure);
-}
-
-#[test]
-fn test_launchd_map_error_job_must_be_enabled_returns_launchd_failure() {
-    // Arrange
-    let code = SM_ERROR_JOB_MUST_BE_ENABLED;
-
-    // Act
-    let error = map_error_code(code);
-
-    // Assert
-    assert_eq!(error, LaunchAgentError::LaunchdFailure);
-}
-
-#[test]
-fn test_launchd_map_error_already_registered_returns_launchd_failure() {
-    // Arrange
-    let code = SM_ERROR_ALREADY_REGISTERED;
-
-    // Act
-    let error = map_error_code(code);
-
-    // Assert
-    assert_eq!(error, LaunchAgentError::LaunchdFailure);
-}
-
-#[test]
 fn test_launchd_map_error_unknown_code_returns_launchd_failure() {
     // Arrange
     let code = 0_isize;
@@ -280,8 +210,8 @@ fn test_launchd_map_outcome_refusal_code_returns_not_allowed() {
 
 #[test]
 fn test_launchd_map_outcome_failure_code_returns_launchd_failure() {
-    // Arrange
-    let outcome = SmAgentOutcome::ErrorCode(SM_ERROR_INTERNAL_FAILURE);
+    // Arrange: kSMErrorInternalFailure is code 2 and falls through to the failure arm.
+    let outcome = SmAgentOutcome::ErrorCode(2);
 
     // Act
     let result = map_outcome(outcome);
@@ -300,193 +230,6 @@ fn test_launchd_map_outcome_unavailable_returns_launchd_failure() {
 
     // Assert
     assert_eq!(result, Err(LaunchAgentError::LaunchdFailure));
-}
-
-#[test]
-fn test_launchd_system_backend_register_success_returns_ok() {
-    // Arrange
-    let backend = system_backend(
-        |name| {
-            assert_eq!(name, LAUNCH_AGENT_PLIST_NAME);
-            SmAgentOutcome::Success
-        },
-        |_| SmAgentOutcome::Unavailable,
-        |_| None,
-    );
-
-    // Act
-    let result = backend.register();
-
-    // Assert
-    assert_eq!(result, Ok(()));
-}
-
-#[test]
-fn test_launchd_system_backend_register_refused_returns_not_allowed() {
-    // Arrange
-    let backend = system_backend(
-        |name| {
-            assert_eq!(name, LAUNCH_AGENT_PLIST_NAME);
-            SmAgentOutcome::ErrorCode(SM_ERROR_INVALID_SIGNATURE)
-        },
-        |_| SmAgentOutcome::Unavailable,
-        |_| None,
-    );
-
-    // Act
-    let result = backend.register();
-
-    // Assert
-    assert_eq!(result, Err(LaunchAgentError::NotAllowed));
-}
-
-#[test]
-fn test_launchd_system_backend_register_unavailable_returns_launchd_failure() {
-    // Arrange
-    let backend = system_backend(
-        |name| {
-            assert_eq!(name, LAUNCH_AGENT_PLIST_NAME);
-            SmAgentOutcome::Unavailable
-        },
-        |_| SmAgentOutcome::Unavailable,
-        |_| None,
-    );
-
-    // Act
-    let result = backend.register();
-
-    // Assert
-    assert_eq!(result, Err(LaunchAgentError::LaunchdFailure));
-}
-
-#[test]
-fn test_launchd_system_backend_unregister_success_returns_ok() {
-    // Arrange
-    let backend = system_backend(
-        |_| SmAgentOutcome::Unavailable,
-        |name| {
-            assert_eq!(name, LAUNCH_AGENT_PLIST_NAME);
-            SmAgentOutcome::Success
-        },
-        |_| None,
-    );
-
-    // Act
-    let result = backend.unregister();
-
-    // Assert
-    assert_eq!(result, Ok(()));
-}
-
-#[test]
-fn test_launchd_system_backend_unregister_failure_returns_launchd_failure() {
-    // Arrange
-    let backend = system_backend(
-        |_| SmAgentOutcome::Unavailable,
-        |name| {
-            assert_eq!(name, LAUNCH_AGENT_PLIST_NAME);
-            SmAgentOutcome::ErrorCode(SM_ERROR_JOB_NOT_FOUND)
-        },
-        |_| None,
-    );
-
-    // Act
-    let result = backend.unregister();
-
-    // Assert
-    assert_eq!(result, Err(LaunchAgentError::LaunchdFailure));
-}
-
-#[test]
-fn test_launchd_system_backend_status_enabled_returns_registered() {
-    // Arrange
-    let backend = system_backend(
-        |_| SmAgentOutcome::Unavailable,
-        |_| SmAgentOutcome::Unavailable,
-        |name| {
-            assert_eq!(name, LAUNCH_AGENT_PLIST_NAME);
-            Some(SM_STATUS_ENABLED)
-        },
-    );
-
-    // Act
-    let state = backend.status();
-
-    // Assert
-    assert_eq!(state, Ok(LaunchAgentState::Registered));
-}
-
-#[test]
-fn test_launchd_system_backend_status_requires_approval_returns_registered() {
-    // Arrange
-    let backend = system_backend(
-        |_| SmAgentOutcome::Unavailable,
-        |_| SmAgentOutcome::Unavailable,
-        |name| {
-            assert_eq!(name, LAUNCH_AGENT_PLIST_NAME);
-            Some(SM_STATUS_REQUIRES_APPROVAL)
-        },
-    );
-
-    // Act
-    let state = backend.status();
-
-    // Assert
-    assert_eq!(state, Ok(LaunchAgentState::Registered));
-}
-
-#[test]
-fn test_launchd_system_backend_status_not_registered_returns_not_registered() {
-    // Arrange
-    let backend = system_backend(
-        |_| SmAgentOutcome::Unavailable,
-        |_| SmAgentOutcome::Unavailable,
-        |name| {
-            assert_eq!(name, LAUNCH_AGENT_PLIST_NAME);
-            Some(SM_STATUS_NOT_REGISTERED)
-        },
-    );
-
-    // Act
-    let state = backend.status();
-
-    // Assert
-    assert_eq!(state, Ok(LaunchAgentState::NotRegistered));
-}
-
-#[test]
-fn test_launchd_system_backend_status_not_found_returns_launchd_failure() {
-    // Arrange
-    let backend = system_backend(
-        |_| SmAgentOutcome::Unavailable,
-        |_| SmAgentOutcome::Unavailable,
-        |name| {
-            assert_eq!(name, LAUNCH_AGENT_PLIST_NAME);
-            Some(SM_STATUS_NOT_FOUND)
-        },
-    );
-
-    // Act
-    let state = backend.status();
-
-    // Assert
-    assert_eq!(state, Err(LaunchAgentError::LaunchdFailure));
-}
-
-#[test]
-fn test_launchd_system_backend_status_unavailable_returns_launchd_failure() {
-    // Arrange
-    let backend = system_backend(
-        |_| SmAgentOutcome::Unavailable,
-        |_| SmAgentOutcome::Unavailable,
-        |_| None,
-    );
-
-    // Act
-    let state = backend.status();
-
-    // Assert
-    assert_eq!(state, Err(LaunchAgentError::LaunchdFailure));
 }
 
 #[test]

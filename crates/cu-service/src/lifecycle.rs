@@ -7,7 +7,6 @@
 //! this seam; the default hook is a no-op.
 
 /// The lifecycle events the server raises around the accept loop.
-#[cfg_attr(test, mockall::automock)]
 pub trait LifecycleHook {
     /// Handle the startup event after the socket is bound and announced.
     fn on_startup(&mut self);
@@ -17,6 +16,7 @@ pub trait LifecycleHook {
 }
 
 /// The default no-op hook used until the recording pipeline lands.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct NoRecordingHook;
 
 impl LifecycleHook for NoRecordingHook {

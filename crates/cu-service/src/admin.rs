@@ -613,6 +613,8 @@ fn desktop_access_set(
         enabled,
         updated_at: current_timestamp(),
     };
+    // The frozen error catalogue has no storage error code, so a state-write
+    // failure reports invalid_request with the access error text.
     access::atomic_write_json(&root.join(DESKTOP_ACCESS_FILE), &file)
         .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
     Ok(json!({"ok": true, "enabled": enabled}))
@@ -931,11 +933,14 @@ fn permissions_value(context: &AdminContext<'_>) -> Value {
     match context.permissions {
         Some(permissions) => {
             let status = permissions.status();
+            // The bare seam has no Full Disk Access probe, so it reports the
+            // same `unknown` token as a failed probe to keep the four-field shape.
             json!({
                 "state": SubsystemState::Available.as_str(),
                 "accessibility": status.accessibility,
                 "screen_recording": status.screen_recording,
                 "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+                "full_disk_access": SubsystemState::Unknown.as_str(),
             })
         }
         None => json!({"state": SubsystemState::Unavailable.as_str()}),

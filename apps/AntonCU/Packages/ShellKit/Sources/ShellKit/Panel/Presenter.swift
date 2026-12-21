@@ -16,22 +16,22 @@ public enum HostActions {
     }
 
     public static func openPane(_ pane: GuidePane) {
-        guard let url = pane.systemSettingsURL else { return }
-        NSWorkspace.shared.open(url)
+        NSWorkspace.shared.open(pane.systemSettingsURL)
     }
 }
 
 extension GuidePane {
-    var systemSettingsURL: URL? {
+    var systemSettingsURL: URL {
+        // Every branch is a constant, percent-valid System Settings URL; force-unwrapping is safe.
         switch self {
         case .accessibility:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
         case .fullDiskAccess:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
         case .screenRecording:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
         case .systemAppProtectionOverride, .privacyAndSecurityRoot:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security")
+            URL(string: "x-apple.systempreferences:com.apple.preference.security")!
         }
     }
 }
@@ -170,9 +170,8 @@ public final class PanelPresenter {
     func handleComputerAppsAction(_ testID: String) async {
         switch testID {
         case "open-accessibility-settings":
-            if let pane = await computerApps.accessibilityGuidePane() {
-                openPane(pane)
-            }
+            let pane = await computerApps.accessibilityGuidePane() ?? .privacyAndSecurityRoot
+            openPane(pane)
         case "open-screen-recording-settings":
             openPane(.screenRecording)
         case "open-full-disk-access-settings":

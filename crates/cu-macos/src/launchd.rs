@@ -35,12 +35,6 @@ const SM_STATUS_ENABLED: isize = 1;
 /// The raw `SMAppServiceStatusRequiresApproval` value.
 const SM_STATUS_REQUIRES_APPROVAL: isize = 2;
 
-/// The raw `SMAppServiceStatusNotFound` value.
-const SM_STATUS_NOT_FOUND: isize = 3;
-
-/// The ServiceManagement error code `kSMErrorInternalFailure` (SMErrors.h).
-const SM_ERROR_INTERNAL_FAILURE: isize = 2;
-
 /// The ServiceManagement error code `kSMErrorInvalidSignature`.
 const SM_ERROR_INVALID_SIGNATURE: isize = 3;
 
@@ -50,26 +44,14 @@ const SM_ERROR_AUTHORIZATION_FAILURE: isize = 4;
 /// The ServiceManagement error code `kSMErrorToolNotValid`.
 const SM_ERROR_TOOL_NOT_VALID: isize = 5;
 
-/// The ServiceManagement error code `kSMErrorJobNotFound`.
-const SM_ERROR_JOB_NOT_FOUND: isize = 6;
-
-/// The ServiceManagement error code `kSMErrorServiceUnavailable`.
-const SM_ERROR_SERVICE_UNAVAILABLE: isize = 7;
-
 /// The ServiceManagement error code `kSMErrorJobPlistNotFound`.
 const SM_ERROR_JOB_PLIST_NOT_FOUND: isize = 8;
-
-/// The ServiceManagement error code `kSMErrorJobMustBeEnabled`.
-const SM_ERROR_JOB_MUST_BE_ENABLED: isize = 9;
 
 /// The ServiceManagement error code `kSMErrorInvalidPlist`.
 const SM_ERROR_INVALID_PLIST: isize = 10;
 
 /// The ServiceManagement error code `kSMErrorLaunchDeniedByUser`.
 const SM_ERROR_LAUNCH_DENIED_BY_USER: isize = 11;
-
-/// The ServiceManagement error code `kSMErrorAlreadyRegistered`.
-const SM_ERROR_ALREADY_REGISTERED: isize = 12;
 
 /// The registration state of the per-user launch agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,7 +131,7 @@ impl LaunchAgent {
     /// Return the launch agent backed by ServiceManagement.
     #[must_use]
     pub fn system() -> Self {
-        Self::with_backend(Box::new(SystemBackend::system()))
+        Self::with_backend(Box::new(SystemBackend))
     }
 
     /// Return the launch agent over an injected backend.
@@ -205,7 +187,6 @@ pub(crate) fn map_status(raw: isize) -> Result<LaunchAgentState, LaunchAgentErro
     match raw {
         SM_STATUS_NOT_REGISTERED => Ok(LaunchAgentState::NotRegistered),
         SM_STATUS_ENABLED | SM_STATUS_REQUIRES_APPROVAL => Ok(LaunchAgentState::Registered),
-        SM_STATUS_NOT_FOUND => Err(LaunchAgentError::LaunchdFailure),
         _ => Err(LaunchAgentError::LaunchdFailure),
     }
 }
@@ -225,11 +206,6 @@ pub(crate) fn map_error_code(code: isize) -> LaunchAgentError {
         | SM_ERROR_JOB_PLIST_NOT_FOUND
         | SM_ERROR_INVALID_PLIST
         | SM_ERROR_LAUNCH_DENIED_BY_USER => LaunchAgentError::NotAllowed,
-        SM_ERROR_INTERNAL_FAILURE
-        | SM_ERROR_JOB_NOT_FOUND
-        | SM_ERROR_SERVICE_UNAVAILABLE
-        | SM_ERROR_JOB_MUST_BE_ENABLED
-        | SM_ERROR_ALREADY_REGISTERED => LaunchAgentError::LaunchdFailure,
         _ => LaunchAgentError::LaunchdFailure,
     }
 }
@@ -249,52 +225,25 @@ pub(crate) fn map_outcome(outcome: SmAgentOutcome) -> Result<(), LaunchAgentErro
     }
 }
 
-/// The ServiceManagement register or unregister callback.
-type ServiceActionFn = fn(&str) -> SmAgentOutcome;
-
-/// The ServiceManagement status callback.
-type ServiceStatusFn = fn(&str) -> Option<isize>;
-
 /// The `SMAppService` backend over the FFI wrappers.
-struct SystemBackend {
-    register: ServiceActionFn,
-    unregister: ServiceActionFn,
-    status: ServiceStatusFn,
-}
-
-impl SystemBackend {
-    fn new(
-        register: ServiceActionFn,
-        unregister: ServiceActionFn,
-        status: ServiceStatusFn,
-    ) -> Self {
-        Self {
-            register,
-            unregister,
-            status,
-        }
-    }
-
-    fn system() -> Self {
-        Self::new(
-            crate::ffi::sm_launch_agent_register,
-            crate::ffi::sm_launch_agent_unregister,
-            crate::ffi::sm_launch_agent_status,
-        )
-    }
-}
+struct SystemBackend;
 
 impl LaunchAgentBackend for SystemBackend {
     fn register(&self) -> Result<(), LaunchAgentError> {
-        map_outcome((self.register)(LAUNCH_AGENT_PLIST_NAME))
+        map_outcome(crate::ffi::sm_launch_agent_register(
+            LAUNCH_AGENT_PLIST_NAME,
+        ))
     }
 
     fn unregister(&self) -> Result<(), LaunchAgentError> {
-        map_outcome((self.unregister)(LAUNCH_AGENT_PLIST_NAME))
+        map_outcome(crate::ffi::sm_launch_agent_unregister(
+            LAUNCH_AGENT_PLIST_NAME,
+        ))
     }
 
     fn status(&self) -> Result<LaunchAgentState, LaunchAgentError> {
-        let raw = (self.status)(LAUNCH_AGENT_PLIST_NAME).ok_or(LaunchAgentError::LaunchdFailure)?;
+        let raw = crate::ffi::sm_launch_agent_status(LAUNCH_AGENT_PLIST_NAME)
+            .ok_or(LaunchAgentError::LaunchdFailure)?;
         map_status(raw)
     }
 }

@@ -881,6 +881,7 @@ fn assert_admin_op_table_routes(
                 "accessibility": true,
                 "screen_recording": true,
                 "input_monitoring": "not_required",
+                "full_disk_access": "unknown",
             },
             "desktop_access": {"state": "unknown"},
             "agents": {"state": "unknown"},

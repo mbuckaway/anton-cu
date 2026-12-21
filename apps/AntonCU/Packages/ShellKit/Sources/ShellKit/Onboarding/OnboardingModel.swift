@@ -76,7 +76,7 @@ final class OnboardingModel {
     let settingsToggleKey = "onboarding.settings-toggle"
 
     var hasMissingRequiredPermission: Bool {
-        permissions.accessibility == .missing || permissions.screenRecording == .missing
+        permissions.accessibility != .granted || permissions.screenRecording != .granted
     }
 
     var missingPermissionKeys: [String] {
@@ -111,18 +111,14 @@ final class OnboardingModel {
     func loadGuide() async {
         do {
             let reply = try await client.admin(op: "permissions.guide", args: ["kind": .string("accessibility")])
-            guard let value = reply.value,
-                  let variantRaw = value["variant"]?.string,
-                  let variant = GuideVariant(rawValue: variantRaw),
-                  let paneRaw = value["pane"]?.string,
-                  let pane = GuidePane(rawValue: paneRaw)
-            else {
-                guideState = .unavailable(.unexpected(code: "invalid_guide"))
-                return
+            switch GuideReply.parse(reply.value) {
+            case let .success(guide):
+                permissions = PermissionSnapshot(json: reply.value)
+                guideState = .loaded(guide.variant, guide.pane)
+                lastError = nil
+            case let .failure(error):
+                guideState = .unavailable(error)
             }
-            permissions = PermissionSnapshot(json: value)
-            guideState = .loaded(variant, pane)
-            lastError = nil
         } catch {
             guideState = .unavailable(error)
             lastError = error

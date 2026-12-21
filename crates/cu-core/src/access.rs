@@ -13,6 +13,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::de::DeserializeOwned;
@@ -39,6 +40,15 @@ const LOCK_SUFFIX: &str = ".lock";
 /// The next unique temporary file nonce.
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(1);
 
+/// The number of temporary-file nonce attempts before giving up.
+const TEMP_CREATE_ATTEMPTS: usize = 8;
+
+/// A versioned state envelope that parses in one serde pass.
+pub trait Versioned: DeserializeOwned {
+    /// Return the envelope version.
+    fn version(&self) -> u32;
+}
+
 /// The versioned desktop-access envelope.
 ///
 /// `enabled` is the persisted target boolean and defaults to enabled on a
@@ -64,6 +74,12 @@ impl Default for DesktopAccessFile {
     }
 }
 
+impl Versioned for DesktopAccessFile {
+    fn version(&self) -> u32 {
+        self.version
+    }
+}
+
 /// The versioned settings envelope.
 ///
 /// The concrete settings keys land in a later task. This type holds the
@@ -80,6 +96,12 @@ impl Default for SettingsFile {
         Self {
             version: SETTINGS_VERSION,
         }
+    }
+}
+
+impl Versioned for SettingsFile {
+    fn version(&self) -> u32 {
+        self.version
     }
 }
 
@@ -127,17 +149,14 @@ impl std::error::Error for AccessError {}
 /// Return [`AccessError::Io`] when the read fails, [`AccessError::Json`] when
 /// the bytes are not a versioned JSON object of type `T`, and
 /// [`AccessError::VersionMismatch`] when `version` is not `supported`.
-pub fn read_json_versioned<T: DeserializeOwned>(
-    path: &Path,
-    supported: u32,
-) -> Result<T, AccessError> {
+pub fn read_json_versioned<T: Versioned>(path: &Path, supported: u32) -> Result<T, AccessError> {
     let bytes = fs::read(path).map_err(io_error)?;
-    let value: Value = serde_json::from_slice(&bytes).map_err(|_| AccessError::Json)?;
-    let found = version_of(&value)?;
+    let value: T = serde_json::from_slice(&bytes).map_err(|_| AccessError::Json)?;
+    let found = value.version();
     if found != supported {
         return Err(AccessError::VersionMismatch { found });
     }
-    serde_json::from_value(value).map_err(|_| AccessError::Json)
+    Ok(value)
 }
 
 /// Read a versioned JSON file, or return the default when the file is absent.
@@ -148,7 +167,7 @@ pub fn read_json_versioned<T: DeserializeOwned>(
 ///
 /// Return the [`read_json_versioned`] error for an existing file, and
 /// [`AccessError::Io`] for a read error other than `NotFound`.
-pub fn read_json_or_default<T: DeserializeOwned + Default>(
+pub fn read_json_or_default<T: Versioned + Default>(
     path: &Path,
     supported: u32,
 ) -> Result<T, AccessError> {
@@ -278,17 +297,30 @@ fn temp_candidate(path: &Path, nonce: u64) -> Result<PathBuf, AccessError> {
     )))
 }
 
-/// Create a new unique temporary file with mode 0600.
+/// Create a new unique temporary file with mode 0600, retrying a nonce collision.
 fn create_temp(path: &Path) -> Result<(PathBuf, File), AccessError> {
-    let nonce = NEXT_TEMP.fetch_add(1, Ordering::SeqCst);
-    let candidate = temp_candidate(path, nonce)?;
-    let file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(FILE_MODE)
-        .open(&candidate)
-        .map_err(io_error)?;
-    Ok((candidate, file))
+    create_temp_with(path, || NEXT_TEMP.fetch_add(1, Ordering::SeqCst))
+}
+
+/// Create a temporary file over up to [`TEMP_CREATE_ATTEMPTS`] nonces.
+fn create_temp_with(
+    path: &Path,
+    mut next_nonce: impl FnMut() -> u64,
+) -> Result<(PathBuf, File), AccessError> {
+    for _ in 0..TEMP_CREATE_ATTEMPTS {
+        let candidate = temp_candidate(path, next_nonce())?;
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(FILE_MODE)
+            .open(&candidate)
+        {
+            Ok(file) => return Ok((candidate, file)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(io_error(error)),
+        }
+    }
+    Err(AccessError::Io(io::ErrorKind::AlreadyExists))
 }
 
 /// Write the bytes to a temporary file, call the hook, then rename into place.
@@ -306,7 +338,17 @@ fn write_and_rename(
     before_rename(temp.path()).map_err(io_error)?;
     fs::rename(temp.path(), path).map_err(|error| AccessError::RenameFailed(error.kind()))?;
     temp.disarm();
+    sync_parent_dir(path);
     Ok(())
+}
+
+/// Best-effort fsync of the parent directory so the rename survives a crash.
+fn sync_parent_dir(path: &Path) {
+    if let Some(parent) = path.parent() {
+        if let Ok(directory) = File::open(parent) {
+            let _ = directory.sync_all();
+        }
+    }
 }
 
 /// Remove a temporary file on drop unless the rename succeeded.
@@ -346,21 +388,74 @@ struct WriteLock {
 }
 
 impl WriteLock {
-    /// Create the lock file; fail with `LockHeld` when it exists.
+    /// Create the lock file with the owner pid, reclaiming a stale lock once.
     fn acquire(target: &Path) -> Result<Self, AccessError> {
         let path = sibling_lock_path(target)?;
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(FILE_MODE)
-            .open(&path)
-        {
-            Ok(_) => Ok(Self { path }),
+        match try_create_lock(&path) {
+            Ok(()) => Ok(Self { path }),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                Err(AccessError::LockHeld)
+                if !stale_lock(&path) {
+                    return Err(AccessError::LockHeld);
+                }
+                let _ = fs::remove_file(&path);
+                match try_create_lock(&path) {
+                    Ok(()) => Ok(Self { path }),
+                    Err(retry) if retry.kind() == io::ErrorKind::AlreadyExists => {
+                        Err(AccessError::LockHeld)
+                    }
+                    Err(retry) => Err(AccessError::Io(retry.kind())),
+                }
             }
             Err(error) => Err(AccessError::Io(error.kind())),
         }
+    }
+}
+
+/// Create the lock file and record the owner pid.
+fn try_create_lock(path: &Path) -> io::Result<()> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(FILE_MODE)
+        .open(path)?;
+    let owner = std::process::id().to_string();
+    if let Err(error) = file.write_all(owner.as_bytes()) {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Return whether an existing lock file belongs to a dead process.
+fn stale_lock(path: &Path) -> bool {
+    let Ok(contents) = fs::read_to_string(path) else {
+        return false;
+    };
+    let Some(pid) = parse_pid(&contents) else {
+        return false;
+    };
+    !process_alive(pid)
+}
+
+/// Parse a positive decimal pid from the lock file contents.
+fn parse_pid(contents: &str) -> Option<u32> {
+    contents.trim().parse::<u32>().ok().filter(|pid| *pid > 0)
+}
+
+/// Return whether `pid` names a live process, without unsafe code.
+fn process_alive(pid: u32) -> bool {
+    let proc_root = Path::new("/proc");
+    if proc_root.is_dir() {
+        return proc_root.join(pid.to_string()).exists();
+    }
+    match Command::new("kill").arg("-0").arg(pid.to_string()).output() {
+        Ok(output) if output.status.success() => true,
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_lowercase();
+            stderr.contains("not permitted")
+        }
+        Err(_) => false,
     }
 }
 

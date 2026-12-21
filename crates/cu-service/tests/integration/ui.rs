@@ -44,6 +44,7 @@ fn runtime_seams(
         clock: Arc::new(unused_clock()),
         sleeper: Arc::new(|_| {}),
         os_version: Arc::new(move || os_version),
+        stop: Arc::new(|| false),
         override_pane_verified: false,
     }
 }

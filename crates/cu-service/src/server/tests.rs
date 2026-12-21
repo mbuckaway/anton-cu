@@ -251,6 +251,10 @@ fn test_server_error_display_returns_each_message() {
         ServerError::Io(io::ErrorKind::PermissionDenied).to_string(),
         "a server socket operation failed: PermissionDenied"
     );
+    assert_eq!(
+        ServerError::Signals(22).to_string(),
+        "installing the shutdown signal handler failed: errno 22"
+    );
 }
 
 /// The runtime token that the test hello frame presents.
@@ -1439,7 +1443,7 @@ fn test_server_run_connections_uses_the_codesign_gate() -> Result<(), Box<dyn st
         signal: Some(sender),
         bytes: Vec::new(),
     };
-    std::thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+    let read = std::thread::scope(|scope| -> Result<usize, Box<dyn std::error::Error>> {
         let out_ref = &mut out;
         let paths_ref = &paths;
         let handle = scope.spawn(move || {
@@ -1456,17 +1460,22 @@ fn test_server_run_connections_uses_the_codesign_gate() -> Result<(), Box<dyn st
             )
         });
         receiver.recv()?;
-        let client = UnixStream::connect(&socket)?;
-        drop(client);
+        let mut client = UnixStream::connect(&socket)?;
+        let mut buffer = [0_u8; 1];
+        let read = client.read(&mut buffer)?;
         let joined = handle
             .join()
             .map_err(|_| io::Error::other("the server thread panicked"))?;
         joined?;
-        Ok(())
+        Ok(read)
     })?;
 
-    // Assert
-    assert!(out.bytes.starts_with(START_LINE.as_bytes()));
+    // Assert: the unsigned test peer is rejected with the log line and no reply.
+    assert_eq!(read, 0);
+    assert_eq!(
+        out.bytes,
+        format!("{START_LINE}anton-cu runtime: rejected peer identity\n").into_bytes()
+    );
     Ok(())
 }
 

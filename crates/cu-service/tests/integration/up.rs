@@ -896,6 +896,7 @@ fn xml_escape(value: &str) -> String {
 
 /// Build the temporary LaunchAgent plist for the service binary and data root.
 fn launch_agent_plist(
+    label: &str,
     program: &str,
     data_dir: &Path,
 ) -> Result<String, Box<dyn std::error::Error>> {
@@ -935,7 +936,7 @@ fn launch_agent_plist(
 </dict>
 </plist>
 "#,
-        label = LAUNCH_AGENT_LABEL,
+        label = xml_escape(label),
         program = xml_escape(program),
         verb = LAUNCH_AGENT_ARGV1,
         data_dir = xml_escape(data_dir),
@@ -1038,24 +1039,23 @@ impl Drop for LaunchdGuard {
 
 #[test]
 fn launchd_sigkill_restart() -> Result<(), Box<dyn std::error::Error>> {
-    // Arrange: a temporary LaunchAgent plist and data root.
+    // Arrange: a temporary LaunchAgent plist with a per-run test label and data root.
     let root = tempfile::TempDir::new()?;
     let paths = InstallPaths::new(root.path());
     let socket = paths.runtime_socket();
     let uid = launchd_uid()?;
+    let label = format!("{LAUNCH_AGENT_LABEL}.test.{}", std::process::id());
     let _guard = LaunchdGuard {
         uid: uid.clone(),
-        label: LAUNCH_AGENT_LABEL.to_owned(),
+        label: label.clone(),
     };
-    let plist_path = root
-        .path()
-        .join("io.github.mbuckaway.anton-cu.service.plist");
+    let plist_path = root.path().join(format!("{label}.plist"));
     std::fs::write(
         &plist_path,
-        launch_agent_plist(env!("CARGO_BIN_EXE_anton-cu"), root.path())?,
+        launch_agent_plist(&label, env!("CARGO_BIN_EXE_anton-cu"), root.path())?,
     )?;
     let domain = format!("gui/{uid}");
-    let service_target = format!("{domain}/{LAUNCH_AGENT_LABEL}");
+    let service_target = format!("{domain}/{label}");
 
     // Act: load the job into the per-user GUI domain.
     launchd_bootstrap(&domain, &plist_path)?;

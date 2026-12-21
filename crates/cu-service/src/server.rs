@@ -134,7 +134,9 @@ pub fn run_with_hook(
     out: &mut (impl Write + Send),
     hook: &mut dyn LifecycleHook,
 ) -> Result<(), ServerError> {
-    let stop = cu_macos::signals::install_shutdown_handlers();
+    let signal = cu_macos::signals::install_shutdown_handlers()
+        .map_err(|error| ServerError::Signals(error.code()))?;
+    let stop = signal.flag();
     run_connections(paths, apps, info, out, usize::MAX, Lifecycle { stop, hook })
 }
 
@@ -701,6 +703,8 @@ pub enum ServerError {
     Io(io::ErrorKind),
     /// Another instance holds the single-instance lock.
     AlreadyRunning,
+    /// Installing the SIGTERM or SIGINT handler failed with the given errno.
+    Signals(i32),
 }
 
 impl ServerError {
@@ -730,6 +734,12 @@ impl fmt::Display for ServerError {
             Self::Io(kind) => write!(formatter, "a server socket operation failed: {kind:?}"),
             Self::AlreadyRunning => formatter
                 .write_str("already running: the single-instance lock is held by another instance"),
+            Self::Signals(code) => {
+                write!(
+                    formatter,
+                    "installing the shutdown signal handler failed: errno {code}"
+                )
+            }
         }
     }
 }

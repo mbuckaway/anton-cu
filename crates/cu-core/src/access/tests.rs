@@ -676,6 +676,130 @@ fn test_access_atomic_write_lock_held_returns_lock_held() -> Result<(), Box<dyn 
 }
 
 #[test]
+fn test_access_atomic_write_reclaims_stale_lock_with_dead_pid()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a lock left behind by a process that already exited.
+    let (root, paths) = prepared_root("stale-lock")?;
+    let path = paths.desktop_access();
+    let lock = lock_path(&path);
+    let mut child = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg("exit 0")
+        .spawn()?;
+    let dead_pid = child.id();
+    child.wait()?;
+    fs::write(&lock, dead_pid.to_string())?;
+
+    // Act
+    let result = atomic_write_json(&path, &DesktopAccessFile::default());
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert!(!lock.exists());
+    assert_eq!(
+        read_json_versioned::<DesktopAccessFile>(&path, DESKTOP_ACCESS_VERSION)?,
+        DesktopAccessFile::default()
+    );
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_atomic_write_lock_with_current_pid_returns_lock_held()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the lock records this live process.
+    let (root, paths) = prepared_root("live-lock")?;
+    let path = paths.desktop_access();
+    let lock = lock_path(&path);
+    let owner = std::process::id().to_string();
+    fs::write(&lock, &owner)?;
+
+    // Act
+    let result = atomic_write_json(&path, &DesktopAccessFile::default());
+
+    // Assert
+    assert_eq!(result, Err(AccessError::LockHeld));
+    assert_eq!(fs::read_to_string(&lock)?, owner);
+    assert!(!path.exists());
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_atomic_write_lock_with_zero_pid_returns_lock_held()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: pid zero names no process and must never be treated as stale.
+    let (root, paths) = prepared_root("zero-pid-lock")?;
+    let path = paths.desktop_access();
+    let lock = lock_path(&path);
+    fs::write(&lock, "0")?;
+
+    // Act
+    let result = atomic_write_json(&path, &DesktopAccessFile::default());
+
+    // Assert
+    assert_eq!(result, Err(AccessError::LockHeld));
+    assert_eq!(fs::read_to_string(&lock)?, "0");
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_create_temp_retries_nonce_on_already_exists()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the first candidate path already exists.
+    let root = temp_root("temp-nonce-retry");
+    fs::create_dir_all(&root)?;
+    let path = root.join(DESKTOP_ACCESS_FILE);
+    let taken = super::temp_candidate(&path, 7)?;
+    fs::write(&taken, b"taken")?;
+    let mut nonces = [7_u64, 8_u64].into_iter();
+
+    // Act
+    let (candidate, _file) = super::create_temp_with(&path, || nonces.next().unwrap_or(9))?;
+
+    // Assert
+    assert_eq!(candidate, super::temp_candidate(&path, 8)?);
+    assert!(candidate.exists());
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_create_temp_exhausted_nonce_collisions_returns_already_exists()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: every attempt hands out the same taken nonce.
+    let root = temp_root("temp-nonce-exhausted");
+    fs::create_dir_all(&root)?;
+    let path = root.join(DESKTOP_ACCESS_FILE);
+    let taken = super::temp_candidate(&path, 3)?;
+    fs::write(&taken, b"taken")?;
+
+    // Act
+    let result = super::create_temp_with(&path, || 3_u64);
+
+    // Assert
+    assert_eq!(
+        result.map(|(candidate, _file)| candidate),
+        Err(AccessError::Io(io::ErrorKind::AlreadyExists))
+    );
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_versioned_trait_reports_the_envelope_version() {
+    assert_eq!(
+        super::Versioned::version(&DesktopAccessFile::default()),
+        DESKTOP_ACCESS_VERSION
+    );
+    assert_eq!(
+        super::Versioned::version(&SettingsFile::default()),
+        SETTINGS_VERSION
+    );
+}
+
+#[test]
 fn test_access_atomic_write_releases_lock_on_success() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let (root, paths) = prepared_root("lock-release")?;

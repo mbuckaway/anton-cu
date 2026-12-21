@@ -629,6 +629,7 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
                 "accessibility": true,
                 "screen_recording": false,
                 "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+                "full_disk_access": "unknown",
             },
             "desktop_access": {"state": "unknown"},
             "agents": {"state": "unknown"},
@@ -648,6 +649,7 @@ fn test_admin_status_get_permissions_both_granted() {
             "accessibility": true,
             "screen_recording": true,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "unknown",
         })
     );
 }
@@ -662,6 +664,7 @@ fn test_admin_status_get_permissions_accessibility_only() {
             "accessibility": true,
             "screen_recording": false,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "unknown",
         })
     );
 }
@@ -676,6 +679,7 @@ fn test_admin_status_get_permissions_screen_recording_only() {
             "accessibility": false,
             "screen_recording": true,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "unknown",
         })
     );
 }
@@ -690,14 +694,15 @@ fn test_admin_status_get_permissions_both_denied() {
             "accessibility": false,
             "screen_recording": false,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "unknown",
         })
     );
 }
 
 #[test]
-fn test_admin_status_get_permissions_seam_omits_full_disk_access() {
+fn test_admin_status_get_permissions_seam_reports_full_disk_access_unknown() {
     let value = status_with_permissions(true, true);
-    assert_eq!(value["permissions"].get("full_disk_access"), None);
+    assert_eq!(value["permissions"]["full_disk_access"], json!("unknown"));
 }
 
 #[test]
@@ -1864,6 +1869,7 @@ fn default_permission_seams() -> PermissionSeams {
         clock: Arc::new(clock),
         sleeper: Arc::new(|_| {}),
         os_version: Arc::new(|| (27, 3)),
+        stop: Arc::new(|| false),
         override_pane_verified: false,
     }
 }

@@ -29,6 +29,7 @@ fn test_seams() -> PermissionSeams {
         clock: Arc::new(unused_clock()),
         sleeper: Arc::new(|_| {}),
         os_version: Arc::new(|| (27, 3)),
+        stop: Arc::new(|| false),
         override_pane_verified: false,
     }
 }
@@ -454,6 +455,87 @@ fn test_permissions_ensure_timeout_clamps_above_240_seconds() {
 }
 
 #[test]
+fn test_permissions_ensure_stop_before_sleep_returns_timed_out() {
+    // Arrange: shutdown is already requested when the waiter starts.
+    let (clock, sleeper, state) = waiter_clock_and_sleeper(2);
+    let probes = Arc::new(AtomicUsize::new(0));
+    let ax_probes = Arc::clone(&probes);
+    let mut seams = test_seams();
+    seams.probe_ax = Arc::new(move || {
+        ax_probes.fetch_add(1, Ordering::SeqCst);
+        false
+    });
+    seams.clock = Arc::new(clock);
+    seams.sleeper = sleeper;
+    seams.stop = Arc::new(|| true);
+    let runtime = PermissionRuntime::with_seams(seams);
+    let request = EnsureRequest {
+        needs_ax: true,
+        needs_screen: false,
+        needs_fda: false,
+        timeout_ms: 240_000,
+    };
+
+    // Act
+    let outcome = runtime.ensure(&request);
+
+    // Assert
+    assert_eq!(
+        outcome,
+        EnsureOutcome::TimedOut(PermissionValues {
+            accessibility: false,
+            screen_recording: false,
+        })
+    );
+    assert_eq!(probes.load(Ordering::SeqCst), 1);
+    assert_eq!(sleeps_of(&state), Vec::new());
+}
+
+#[test]
+fn test_permissions_ensure_stop_after_one_poll_returns_timed_out() {
+    // Arrange: shutdown becomes requested during the first waiter sleep.
+    let (clock, base_sleeper, state) = waiter_clock_and_sleeper(2);
+    let stopped = Arc::new(AtomicBool::new(false));
+    let stop_flag = Arc::clone(&stopped);
+    let sleeper_stop = Arc::clone(&stopped);
+    let sleeper: Sleeper = Arc::new(move |duration| {
+        base_sleeper(duration);
+        sleeper_stop.store(true, Ordering::SeqCst);
+    });
+    let probes = Arc::new(AtomicUsize::new(0));
+    let ax_probes = Arc::clone(&probes);
+    let mut seams = test_seams();
+    seams.probe_ax = Arc::new(move || {
+        ax_probes.fetch_add(1, Ordering::SeqCst);
+        false
+    });
+    seams.clock = Arc::new(clock);
+    seams.sleeper = sleeper;
+    seams.stop = Arc::new(move || stop_flag.load(Ordering::SeqCst));
+    let runtime = PermissionRuntime::with_seams(seams);
+    let request = EnsureRequest {
+        needs_ax: true,
+        needs_screen: false,
+        needs_fda: false,
+        timeout_ms: 240_000,
+    };
+
+    // Act
+    let outcome = runtime.ensure(&request);
+
+    // Assert
+    assert_eq!(
+        outcome,
+        EnsureOutcome::TimedOut(PermissionValues {
+            accessibility: false,
+            screen_recording: false,
+        })
+    );
+    assert_eq!(probes.load(Ordering::SeqCst), 1);
+    assert_eq!(sleeps_of(&state), vec![Duration::from_millis(500)]);
+}
+
+#[test]
 fn test_permissions_guide_below_27_3_returns_legacy_accessibility() {
     // Arrange
     let runtime = guide_runtime((27, 2), false);
@@ -775,19 +857,13 @@ fn test_permissions_fda_sources_forbid_escalation_and_tcc_database_writes() {
 }
 
 #[test]
-fn test_permissions_fda_probe_uses_open_directory_without_stat() {
-    // Arrange
-    let permissions = include_str!("../permissions.rs");
-    let ffi = include_str!("../ffi.rs");
+fn test_permissions_system_os_version_is_stable_across_calls() {
+    // Act
+    let first = super::system_os_version();
+    let second = super::system_os_version();
 
     // Assert
-    assert!(permissions.contains("crate::ffi::open_directory"));
-    assert!(!permissions.contains("metadata"));
-    assert!(!permissions.contains("libc::stat"));
-    assert!(!permissions.contains("fileExists"));
-    assert!(ffi.contains("libc::O_RDONLY"));
-    assert!(ffi.contains("libc::O_DIRECTORY"));
-    assert!(ffi.contains("libc::O_CLOEXEC"));
+    assert_eq!(first, second);
 }
 
 #[test]

@@ -12,7 +12,7 @@
 use std::fmt;
 use std::path::Path;
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use cu_core::clock::Clock;
@@ -204,6 +204,8 @@ pub struct PermissionSeams {
     pub sleeper: Arc<dyn Fn(Duration) + Send + Sync>,
     /// The host macOS version `(major, minor)`.
     pub os_version: Arc<dyn Fn() -> (u32, u32) + Send + Sync>,
+    /// Whether a shutdown is requested; the waiter stops early when it returns true.
+    pub stop: Arc<dyn Fn() -> bool + Send + Sync>,
     /// Whether the override-pane deep link is verified for this host (Q15).
     pub override_pane_verified: bool,
 }
@@ -256,6 +258,7 @@ impl PermissionRuntime {
             clock: Arc::new(crate::ctxmenu::SystemClock),
             sleeper: Arc::new(std::thread::sleep),
             os_version: Arc::new(system_os_version),
+            stop: Arc::new(crate::signals::shutdown_requested),
             override_pane_verified: false,
         })
     }
@@ -282,9 +285,11 @@ impl PermissionRuntime {
     /// `(!needs_ax || accessibility) && (!needs_screen || screen_recording)`.
     /// Full Disk Access is never a wait condition because it has no prompt.
     /// Every poll calls the probes again. The timeout is clamped to
-    /// [`MAX_TIMEOUT_MS`], and the waiter sleeps on the injected sleeper. On
-    /// timeout it returns [`EnsureOutcome::TimedOut`] with the current values,
-    /// never an error.
+    /// [`MAX_TIMEOUT_MS`], and the waiter sleeps on the injected sleeper. The
+    /// stop seam is checked before and after each sleep; when it returns true
+    /// the waiter returns [`EnsureOutcome::TimedOut`] early. On timeout it
+    /// returns [`EnsureOutcome::TimedOut`] with the current values, never an
+    /// error.
     #[must_use]
     pub fn ensure(&self, request: &EnsureRequest) -> EnsureOutcome {
         let mut values = self.probe();
@@ -295,11 +300,14 @@ impl PermissionRuntime {
         let start = self.seams.clock.now();
         loop {
             let elapsed = self.seams.clock.now().saturating_sub(start);
-            if elapsed >= timeout {
+            if elapsed >= timeout || (self.seams.stop)() {
                 return EnsureOutcome::TimedOut(values);
             }
             let remaining = timeout.saturating_sub(elapsed);
             (self.seams.sleeper)(POLL_INTERVAL.min(remaining));
+            if (self.seams.stop)() {
+                return EnsureOutcome::TimedOut(values);
+            }
             values = self.probe();
             if wait_satisfied(request, values) {
                 return EnsureOutcome::Satisfied(values);
@@ -383,8 +391,14 @@ fn system_full_disk_access() -> Result<FullDiskAccessState, FullDiskAccessError>
     full_disk_access_probe(&directory)
 }
 
-/// Read the macOS version from `/usr/bin/sw_vers`.
+/// Read the macOS version from `/usr/bin/sw_vers` once per process.
 fn system_os_version() -> (u32, u32) {
+    static VERSION: OnceLock<(u32, u32)> = OnceLock::new();
+    *VERSION.get_or_init(read_system_os_version)
+}
+
+/// Run `/usr/bin/sw_vers -productVersion` and parse the result.
+fn read_system_os_version() -> (u32, u32) {
     Command::new("/usr/bin/sw_vers")
         .arg("-productVersion")
         .output()

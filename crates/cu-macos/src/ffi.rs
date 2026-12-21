@@ -4420,21 +4420,81 @@ pub(crate) extern "C" fn handle_shutdown_signal(_signal: libc::c_int) {
     crate::signals::SHUTDOWN_REQUESTED.store(true, Ordering::SeqCst);
 }
 
-/// Install `handle_shutdown_signal` for SIGTERM and SIGINT.
-pub(crate) fn install_shutdown_signal_handlers() {
-    install_signal_handler(libc::SIGTERM);
-    install_signal_handler(libc::SIGINT);
+/// The previous SIGTERM and SIGINT dispositions, restored on drop.
+pub(crate) struct SavedSignalDispositions {
+    previous: Vec<(libc::c_int, libc::sigaction)>,
 }
 
-/// Install the shutdown handler for one signal.
-fn install_signal_handler(signal: libc::c_int) {
+impl Drop for SavedSignalDispositions {
+    fn drop(&mut self) {
+        for (signal, action) in &self.previous {
+            // SAFETY: `signal` is SIGTERM or SIGINT and `action` is the disposition that `sigaction` returned when our handler was installed, so restoring it writes no pointer and only resets that signal.
+            unsafe {
+                libc::sigaction(*signal, action, ptr::null_mut());
+            }
+        }
+    }
+}
+
+/// Install `handle_shutdown_signal` for SIGTERM and SIGINT.
+///
+/// Return a guard that restores the previous dispositions on drop.
+///
+/// # Errors
+///
+/// Return the `sigaction` errno when installing a handler fails.
+pub(crate) fn install_shutdown_signal_handlers() -> Result<SavedSignalDispositions, i32> {
+    let mut guard = SavedSignalDispositions {
+        previous: Vec::with_capacity(2),
+    };
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        let old = install_signal_handler(signal)?;
+        guard.previous.push((signal, old));
+    }
+    Ok(guard)
+}
+
+/// Install the shutdown handler for one signal and return the old disposition.
+fn install_signal_handler(signal: libc::c_int) -> Result<libc::sigaction, i32> {
     // SAFETY: `libc::sigaction` is a plain C struct of integer fields, so an all-zero value is a valid initial value before its fields are set.
     let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
     action.sa_sigaction = handle_shutdown_signal as *const () as usize;
     action.sa_flags = 0;
     // SAFETY: `action.sa_mask` is a valid writable `sigset_t`; `sigemptyset` initialises it and dereferences no other pointer.
     unsafe { libc::sigemptyset(&mut action.sa_mask) };
-    // SAFETY: `signal` is SIGTERM or SIGINT, `action` is a fully initialised `sigaction` whose handler only stores into an `AtomicBool`, and `old` is null so no out pointer is written.
+    // SAFETY: `libc::sigaction` is a plain C struct of integer fields, so an all-zero value is a valid initial value for the out-parameter.
+    let mut previous: libc::sigaction = unsafe { std::mem::zeroed() };
+    // SAFETY: `signal` is SIGTERM or SIGINT, `action` is a fully initialised `sigaction` whose handler only stores into an `AtomicBool`, and `previous` is a distinct writable out pointer.
+    let status = unsafe { libc::sigaction(signal, &action, &mut previous) };
+    if status == 0 {
+        Ok(previous)
+    } else {
+        Err(io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EINVAL))
+    }
+}
+
+/// Read the current disposition of `signal` for the signal tests.
+#[cfg(test)]
+pub(crate) fn test_signal_disposition(signal: libc::c_int) -> usize {
+    // SAFETY: `libc::sigaction` is a plain C struct of integer fields, so an all-zero value is a valid initial value for the out-parameter.
+    let mut current: libc::sigaction = unsafe { std::mem::zeroed() };
+    // SAFETY: `signal` is SIGTERM or SIGINT, the new action is null so nothing is installed, and `current` is a distinct writable out pointer.
+    let _status = unsafe { libc::sigaction(signal, ptr::null(), &mut current) };
+    current.sa_sigaction
+}
+
+/// Set the disposition of `signal` for the signal tests.
+#[cfg(test)]
+pub(crate) fn set_test_signal_disposition(signal: libc::c_int, handler: usize) {
+    // SAFETY: `libc::sigaction` is a plain C struct of integer fields, so an all-zero value is a valid initial value before its fields are set.
+    let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+    action.sa_sigaction = handler;
+    action.sa_flags = 0;
+    // SAFETY: `action.sa_mask` is a valid writable `sigset_t`; `sigemptyset` initialises it and dereferences no other pointer.
+    unsafe { libc::sigemptyset(&mut action.sa_mask) };
+    // SAFETY: `signal` is SIGTERM or SIGINT, `action` is a fully initialised `sigaction` with a caller-supplied handler value, and the old out pointer is null.
     unsafe { libc::sigaction(signal, &action, ptr::null_mut()) };
 }
 

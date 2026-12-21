@@ -89,6 +89,7 @@ fn test_permission_runtime() -> PermissionRuntime {
         clock: Arc::new(crate::ctxmenu::SystemClock),
         sleeper: Arc::new(|_| {}),
         os_version: Arc::new(|| (27, 3)),
+        stop: Arc::new(|| false),
         override_pane_verified: false,
     })
 }

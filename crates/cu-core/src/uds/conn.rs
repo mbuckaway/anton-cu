@@ -41,6 +41,7 @@ pub enum ReadEvent {
 pub struct Connection<IO> {
     io: IO,
     accumulator: Vec<u8>,
+    scratch: Vec<u8>,
     closed: bool,
 }
 
@@ -51,6 +52,7 @@ impl<IO> Connection<IO> {
         Self {
             io,
             accumulator: Vec::new(),
+            scratch: vec![0_u8; RECV_CHUNK],
             closed: false,
         }
     }
@@ -115,21 +117,27 @@ impl<IO> Connection<IO> {
 }
 
 impl<IO: Read> Connection<IO> {
-    /// Read one 64 KiB chunk and return a frame when the accumulator holds one.
+    /// Return a buffered frame, or read one 64 KiB chunk into the reusable
+    /// scratch buffer and return a frame when the accumulator holds one.
     ///
     /// A complete frame leaves the accumulator before the caller dispatches it.
+    /// A frame that is already complete in the accumulator is returned before
+    /// the socket is polled, so a pipelined frame is never stranded behind a
+    /// would-block read.
     ///
     /// # Errors
     ///
     /// Return `ConnError::Closed` at end of stream, `ConnError::Io` when the
     /// read fails, and `ConnError::Frame` for a malformed length prefix.
     pub fn read_available(&mut self) -> Result<ReadEvent, ConnError> {
-        let mut chunk = vec![0_u8; RECV_CHUNK];
-        match self.io.read(&mut chunk) {
+        if let ReadEvent::Frame(body) = self.take_frame()? {
+            return Ok(ReadEvent::Frame(body));
+        }
+        match self.io.read(&mut self.scratch) {
             Ok(0) => Err(ConnError::Closed),
             Ok(count) => {
-                chunk.truncate(count);
-                self.accumulator.extend_from_slice(&chunk);
+                let chunk = self.scratch.get(..count).unwrap_or_default();
+                self.accumulator.extend_from_slice(chunk);
                 self.take_frame()
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(ReadEvent::Pending),
