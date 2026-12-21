@@ -269,7 +269,7 @@ Hand back, in the PR body and to the caller:
 
 Paired with the sheet's §13 addendum; the sheet is the contract and carries the full resolutions.
 
-- **Status:** IN PROGRESS on `topic/re7-lifecycle-install`; RT69–RT74 and RT116 landed; PR pending.
+- **Status:** IN PROGRESS on `topic/re7-lifecycle-install`; RT69–RT74 and RT116 landed; PR #27.
 - **Entry blockers:** both resolved (see the Entry condition above). The host runs macOS 27.4 (26D5036g) arm64 (recorded drift).
 - **OPEN-1…OPEN-7 + Q15:** all resolved as recorded in sheet §13; Q15 verified on the host with the `privacy_and_security_root` fallback (no deep link found, no URL invented).
 - **Scope amendment (OPEN-5):** RE7 owns the RE6 shell defect fixes (`tdd-swift-writer`); the sheet §1/§8 owner split is amended accordingly.

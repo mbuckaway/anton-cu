@@ -11,7 +11,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 4 | [RE4-input-plane.md](RE4-input-plane.md) | RE4 Input plane | 4 | M4 | DONE — PR #21 | `main` (branch deleted) |
 | 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
 | 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
-| 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | IN PROGRESS (RT69–RT74, RT116) | `topic/re7-lifecycle-install` |
+| 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | IN PROGRESS (RT69–RT74, RT116) | `topic/re7-lifecycle-install` (PR #27) |
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | Not started | `topic/re8-record-replay` |
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | Not started | `topic/re9-distribution-update` |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | Not started | `topic/re10-parity-hardening` |
@@ -43,7 +43,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE4 | DONE — PR #21 | `main` (branch deleted) |
 | RE5 | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
 | RE6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
-| RE7 | IN PROGRESS — RT69–RT74, RT116 | `topic/re7-lifecycle-install` |
+| RE7 | IN PROGRESS — RT69–RT74, RT116 | `topic/re7-lifecycle-install` (PR #27) |
 | RE8 | Not started | — |
 | RE9 | Not started | — |
 | RE10 | Not started | — |
