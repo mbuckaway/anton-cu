@@ -697,6 +697,8 @@ fn test_dispatch_hello_accepts_a_supplied_recording_task_id()
     // Assert
     assert_eq!(reply["ok"], json!(true));
     assert!(session.is_authenticated(), "the session is authenticated");
+    assert_eq!(session.actions.task_id(), Some(OBSERVATION_TEXT));
+    assert_eq!(session.core.recording_task_id(), Some(OBSERVATION_TEXT));
     Ok(())
 }
 
@@ -3683,5 +3685,223 @@ fn test_dispatch_admin_desktop_access_set_persists_for_the_gate()
         status_reply["value"]["desktop_access"],
         json!({"state": "available", "enabled": false})
     );
+    Ok(())
+}
+
+const OTHER_TASK_TEXT: &str = "0F0E0D0C-0B0A-4908-8706-050403020100";
+
+fn list_apps_apps(times: usize) -> MockProcessAndWindows {
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(times)
+        .returning(|_| Ok(vec![entry()]));
+    apps
+}
+
+fn authenticated_with_recording_task(task_id: &str) -> Result<Session, Box<dyn std::error::Error>> {
+    let mut session = session();
+    let body = hello_body(json!({"recording_task_id": task_id}));
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+    assert_eq!(reply["ok"], json!(true));
+    Ok(session)
+}
+
+fn live_recording_state(
+    temp: &tempfile::TempDir,
+) -> Result<(EngineState, String), Box<dyn std::error::Error>> {
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_millis(100));
+    let coordinator = RecordingCoordinator::new(temp.path().join("recordings"), Arc::new(clock));
+    let started = coordinator.start(cu_core::record::ConsentDecision::Granted, false)?;
+    Ok((
+        EngineState::default().with_recording(Some(coordinator)),
+        started.session_id,
+    ))
+}
+
+fn journal_lines(root: &Path, session_id: &str) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    let path = root
+        .join("recordings")
+        .join(session_id)
+        .join("actions.jsonl");
+    let text = std::fs::read_to_string(path)?;
+    text.lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| -> Result<Value, Box<dyn std::error::Error>> {
+            Ok(serde_json::from_str(line)?)
+        })
+        .collect()
+}
+
+#[test]
+fn test_dispatch_invoke_records_attributed_action_and_repeat_returns_cache()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let (mut state, session_id) = live_recording_state(&temp)?;
+    let mut session = authenticated_with_recording_task(OBSERVATION_TEXT)?;
+    let apps = list_apps_apps(1);
+    let body = body_of(&invoke_value(&session, json!({})));
+
+    // Act
+    let first = handle_with_state(&mut session, &body, &apps, &mut state);
+    let first_reply = parse(&first)?;
+    let second = handle_with_state(&mut session, &body, &apps, &mut state);
+    let second_reply = parse(&second)?;
+    let lines = journal_lines(temp.path(), &session_id)?;
+
+    // Assert
+    assert_eq!(first_reply["ok"], json!(true));
+    assert_eq!(second_reply, first_reply);
+    assert_eq!(session.actions.task_id(), Some(OBSERVATION_TEXT));
+    let accepted: Vec<&Value> = lines
+        .iter()
+        .filter(|line| line["phase"] == json!("accepted"))
+        .collect();
+    assert_eq!(accepted.len(), 1);
+    assert_eq!(accepted[0]["action_id"], json!("req-1"));
+    assert_eq!(accepted[0]["task_id"], json!(OBSERVATION_TEXT));
+    let started: Vec<&Value> = lines
+        .iter()
+        .filter(|line| line["phase"] == json!("started"))
+        .collect();
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0]["task_id"], json!(OBSERVATION_TEXT));
+    let finished: Vec<&Value> = lines
+        .iter()
+        .filter(|line| line["phase"] == json!("finished"))
+        .collect();
+    assert_eq!(finished.len(), 1);
+    assert_eq!(finished[0]["task_id"], json!(OBSERVATION_TEXT));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_per_call_context_overrides_task_id()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let (mut state, session_id) = live_recording_state(&temp)?;
+    let mut session = authenticated_with_recording_task(OBSERVATION_TEXT)?;
+    let apps = list_apps_apps(1);
+    let body = body_of(&invoke_value(
+        &session,
+        json!({"context": {"recording_task_id": OTHER_TASK_TEXT}}),
+    ));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &apps, &mut state);
+    let reply = parse(&outcome)?;
+    let lines = journal_lines(temp.path(), &session_id)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    let accepted = lines
+        .iter()
+        .find(|line| line["phase"] == json!("accepted"))
+        .ok_or_else(|| io::Error::other("accepted row"))?;
+    assert_eq!(accepted["task_id"], json!(OTHER_TASK_TEXT));
+    assert_eq!(accepted["client_task_id"], json!(OBSERVATION_TEXT));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_bad_context_task_id_returns_invalid_request_and_releases()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let apps = list_apps_apps(1);
+    let bad = body_of(&invoke_value(
+        &session,
+        json!({"context": {"recording_task_id": "not-a-uuid"}}),
+    ));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &bad, &apps, &mut state);
+    let reply = parse(&outcome)?;
+    let retry = body_of(&invoke_value(&session, json!({})));
+    let retry_outcome = handle_with_state(&mut session, &retry, &apps, &mut state);
+    let retry_reply = parse(&retry_outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!("recording_task_id must be a UUID"));
+    assert_eq!(retry_reply["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_non_object_context_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let apps = list_apps_apps(0);
+    let body = body_of(&invoke_value(&session, json!({"context": 7})));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &apps, &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("invalid_request"));
+    assert_eq!(reply["error"], json!("context must be an object"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_without_task_id_does_not_cache_receipt()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let (mut state, session_id) = live_recording_state(&temp)?;
+    let mut session = authenticated()?;
+    let apps = list_apps_apps(2);
+    let body = body_of(&invoke_value(&session, json!({})));
+
+    // Act
+    let first = handle_with_state(&mut session, &body, &apps, &mut state);
+    let first_reply = parse(&first)?;
+    let second = handle_with_state(&mut session, &body, &apps, &mut state);
+    let second_reply = parse(&second)?;
+    let lines = journal_lines(temp.path(), &session_id)?;
+
+    // Assert
+    assert_eq!(first_reply["ok"], json!(true));
+    assert_eq!(second_reply["ok"], json!(true));
+    assert_eq!(session.actions.cached_receipt("req-1"), None);
+    let accepted: Vec<&Value> = lines
+        .iter()
+        .filter(|line| line["phase"] == json!("accepted"))
+        .collect();
+    assert_eq!(accepted.len(), 2);
+    assert_eq!(accepted[0].get("task_id"), None);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_journal_write_failure_does_not_block_tool_call()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let (mut state, session_id) = live_recording_state(&temp)?;
+    std::fs::remove_dir_all(temp.path().join("recordings").join(session_id))?;
+    let mut session = authenticated_with_recording_task(OBSERVATION_TEXT)?;
+    let apps = list_apps_apps(1);
+    let body = body_of(&invoke_value(&session, json!({})));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &apps, &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert!(reply.get("value").is_some());
     Ok(())
 }

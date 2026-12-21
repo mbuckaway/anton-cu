@@ -22,6 +22,8 @@ use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION, SettingsFile, read_json_o
 use cu_core::clock::Clock;
 use cu_core::error::RecordingError;
 use cu_core::record::ConsentDecision;
+use cu_core::record::attribution::RecordedActionClient;
+use cu_core::record::journal::{ActionJournal, ActionOutcome, DropReason, JournalCaps, Ticket};
 use cu_core::record::limit::{DEFAULT_RECORDING_LIMIT, RecordingTimeLimit};
 use cu_core::record::session::{
     CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, ProcessShutdown,
@@ -125,6 +127,7 @@ struct LiveSession {
     started_at: Duration,
     started_at_ms: u64,
     limit: RecordingTimeLimit,
+    journal: ActionJournal,
     _lock: SessionLock,
 }
 
@@ -140,6 +143,7 @@ pub struct RecordingCoordinator {
     root: PathBuf,
     settings_path: Option<PathBuf>,
     clock: Arc<dyn Clock + Send + Sync>,
+    journal_caps: JournalCaps,
 }
 
 impl fmt::Debug for RecordingCoordinator {
@@ -173,17 +177,31 @@ fn create_live_session(
     task_only: bool,
     clock: &dyn Clock,
     limit: RecordingTimeLimit,
+    journal_caps: JournalCaps,
 ) -> Result<LiveSession, RecordingError> {
     let directory = create_session_directory(root, session_id)?;
-    match populate_session(&directory, session_id, task_only, clock) {
-        Ok((lock, started_at)) => Ok(LiveSession {
+    let (lock, started_at) = match populate_session(&directory, session_id, task_only, clock) {
+        Ok(values) => values,
+        Err(error) => {
+            let _ = fs::remove_dir_all(&directory);
+            return Err(error);
+        }
+    };
+    let mut journal = ActionJournal::new(journal_caps);
+    let started = journal
+        .begin_session(session_id, &directory, None)
+        .and_then(|()| journal.drain().map(|_| ()));
+    match started {
+        Ok(()) => Ok(LiveSession {
             session_id: session_id.to_owned(),
             started_at,
             started_at_ms: duration_ms(started_at),
             limit,
+            journal,
             _lock: lock,
         }),
         Err(error) => {
+            drop(lock);
             let _ = fs::remove_dir_all(&directory);
             Err(error)
         }
@@ -194,6 +212,16 @@ impl RecordingCoordinator {
     /// Create a coordinator with an explicit recordings root and clock.
     #[must_use]
     pub fn new(root: impl Into<PathBuf>, clock: Arc<dyn Clock + Send + Sync>) -> Self {
+        Self::with_journal_caps(root, clock, JournalCaps::default())
+    }
+
+    /// Create a coordinator with explicit action journal caps.
+    #[must_use]
+    pub fn with_journal_caps(
+        root: impl Into<PathBuf>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        journal_caps: JournalCaps,
+    ) -> Self {
         let root = root.into();
         let settings_path = state_settings_path(&root);
         Self {
@@ -201,6 +229,7 @@ impl RecordingCoordinator {
             root,
             settings_path,
             clock,
+            journal_caps,
         }
     }
 
@@ -238,6 +267,7 @@ impl RecordingCoordinator {
             task_only,
             self.clock.as_ref(),
             limit,
+            self.journal_caps,
         )?;
         let reply = StartReply {
             session_id: live.session_id.clone(),
@@ -268,13 +298,16 @@ impl RecordingCoordinator {
         let ended_at_ms = clock_ms(self.clock.as_ref());
         let session_id = live.session_id.clone();
         let started_at_ms = live.started_at_ms;
+        let mut live = live;
         if let Err(error) =
             finalise_session(&self.root, &session_id, ended_at_ms, END_REASON_STOPPED)
         {
             state.live = Some(live);
             return Err(error);
         }
+        let journal_result = live.journal.end_session(&session_id, false);
         drop(live);
+        journal_result?;
         Ok(StopReply {
             session_id,
             started_at_ms,
@@ -298,15 +331,18 @@ impl RecordingCoordinator {
         }
         session_directory(&self.root, session_id)?;
         let mut state = self.lock();
-        match state.live.take() {
-            Some(live) if live.session_id == session_id => drop(live),
+        let mut live = match state.live.take() {
+            Some(live) if live.session_id == session_id => live,
             Some(live) => {
                 state.live = Some(live);
                 return Err(RecordingError::InvalidSession);
             }
             None => return Err(RecordingError::InvalidSession),
-        }
+        };
+        let journal_result = live.journal.end_session(session_id, true);
+        drop(live);
         drop(state);
+        journal_result?;
         discard_session(&self.root, session_id)?;
         Ok(DiscardReply {
             session_id: session_id.to_owned(),
@@ -331,15 +367,17 @@ impl RecordingCoordinator {
     /// Return `Ok(None)` when no session is live.
     fn finalise_live_as_interrupted(&self) -> Result<Option<StopReply>, RecordingError> {
         let mut state = self.lock();
-        let Some(live) = state.live.take() else {
+        let Some(mut live) = state.live.take() else {
             return Ok(None);
         };
         let ended_at_ms = clock_ms(self.clock.as_ref());
         let session_id = live.session_id.clone();
         let started_at_ms = live.started_at_ms;
         let result = finalise_session(&self.root, &session_id, ended_at_ms, END_REASON_INTERRUPTED);
+        let journal_result = live.journal.end_session(&session_id, false);
         drop(live);
         result?;
+        journal_result?;
         Ok(Some(StopReply {
             session_id,
             started_at_ms,
@@ -358,9 +396,92 @@ impl RecordingCoordinator {
         };
         let ended_at_ms = duration_ms(now);
         let session_id = live.session_id.clone();
-        let result = finalise_session(&self.root, &session_id, ended_at_ms, reason.as_str());
+        let finalised = finalise_session(&self.root, &session_id, ended_at_ms, reason.as_str());
+        let journal_ended = live.journal.end_session(&session_id, false);
         drop(live);
-        result.ok().map(|_| reason.as_str().to_owned())
+        if finalised.is_ok() && journal_ended.is_ok() {
+            Some(reason.as_str().to_owned())
+        } else {
+            None
+        }
+    }
+
+    /// Record the accepted phase of one tool call in the live journal.
+    ///
+    /// Return `Ok(None)` when no session is live or the pending action cap is
+    /// reached. A full queue drops the record with a counted reason without
+    /// blocking the tool call.
+    ///
+    /// # Errors
+    ///
+    /// Return [`RecordingError::WriteFailure`] when the journal row cannot be
+    /// encoded or written.
+    pub fn record_action_begin(
+        &self,
+        action_id: &str,
+        client: &RecordedActionClient,
+        tool: &str,
+        task_id: Option<&str>,
+    ) -> Result<Option<Ticket>, RecordingError> {
+        let mut state = self.lock();
+        let Some(live) = state.live.as_mut() else {
+            return Ok(None);
+        };
+        let ticket = live.journal.begin(action_id, client, tool, task_id)?;
+        live.journal.drain()?;
+        Ok(ticket)
+    }
+
+    /// Record the started phase of one pending tool call.
+    ///
+    /// When no session is live this is a no-op.
+    ///
+    /// # Errors
+    ///
+    /// Return [`RecordingError::InvalidSession`] when the ticket does not name
+    /// the live session and a pending action, and [`RecordingError::WriteFailure`]
+    /// when the journal row cannot be encoded or written.
+    pub fn record_action_started(&self, ticket: &Ticket) -> Result<(), RecordingError> {
+        let mut state = self.lock();
+        let Some(live) = state.live.as_mut() else {
+            return Ok(());
+        };
+        live.journal.started(ticket)?;
+        live.journal.drain()?;
+        Ok(())
+    }
+
+    /// Record the finished phase of one pending tool call.
+    ///
+    /// When no session is live this is a no-op.
+    ///
+    /// # Errors
+    ///
+    /// Return [`RecordingError::InvalidSession`] when the ticket does not name
+    /// the live session and a pending action, and [`RecordingError::WriteFailure`]
+    /// when the journal row cannot be encoded or written.
+    pub fn record_action_finish(
+        &self,
+        ticket: &Ticket,
+        outcome: ActionOutcome,
+    ) -> Result<(), RecordingError> {
+        let mut state = self.lock();
+        let Some(live) = state.live.as_mut() else {
+            return Ok(());
+        };
+        live.journal.finish(ticket, outcome)?;
+        live.journal.drain()?;
+        Ok(())
+    }
+
+    /// Return the live journal drop count for `reason`, or zero when idle.
+    #[must_use]
+    pub fn journal_dropped_count(&self, reason: DropReason) -> u64 {
+        let state = self.lock();
+        state
+            .live
+            .as_ref()
+            .map_or(0, |live| live.journal.dropped_count(reason))
     }
 
     /// Return the live-or-idle recording state.

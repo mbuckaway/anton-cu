@@ -14,7 +14,9 @@ use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION};
 use cu_core::clock::MockClock;
 use cu_core::error::RecordingError;
 use cu_core::paths::{FILE_MODE, ROOT_MODE};
+use cu_core::record::attribution::RecordedActionClient;
 use cu_core::record::event::RecordingEndReason;
+use cu_core::record::journal::{ActionOutcome, DropReason, FILENAME, JournalCaps};
 use cu_core::record::session::{
     CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, SESSION_LOCK_FILE,
     SESSION_META_FILE, SessionMeta,
@@ -891,5 +893,192 @@ fn test_recording_shutdown_cancels_limit_timer() -> Result<(), Box<dyn std::erro
     )?)?;
     assert_eq!(meta.ended_at_ms, Some(0));
     assert_eq!(meta.end_reason.as_deref(), Some(END_REASON_INTERRUPTED));
+    Ok(())
+}
+
+const JOURNAL_TASK: &str = "44444444-4444-4444-8444-444444444444";
+
+fn read_journal(directory: &Path) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    let text = fs::read_to_string(directory.join(FILENAME))?;
+    text.lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| -> Result<Value, Box<dyn std::error::Error>> {
+            Ok(serde_json::from_str(line)?)
+        })
+        .collect()
+}
+
+#[test]
+fn test_recording_start_creates_actions_journal_with_session_begin()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(1, 42));
+
+    // Act
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lines = read_journal(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["phase"], json!("session_begin"));
+    assert_eq!(lines[0]["session_id"], json!(started.session_id));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_record_action_after_stop_is_noop() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(2, 10));
+    let client = RecordedActionClient::new(Some(JOURNAL_TASK.to_owned()));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let ticket = coordinator
+        .record_action_begin("action-1", &client, "list_apps", None)?
+        .ok_or_else(|| std::io::Error::other("ticket"))?;
+    coordinator.stop(&started.session_id)?;
+
+    // Act
+    let after_stop_ticket =
+        coordinator.record_action_begin("action-2", &client, "list_apps", None)?;
+    let started_after_stop = coordinator.record_action_started(&ticket);
+    let finished_after_stop = coordinator.record_action_finish(&ticket, ActionOutcome::Ok);
+
+    // Assert
+    assert_eq!(after_stop_ticket, None);
+    assert_eq!(started_after_stop, Ok(()));
+    assert_eq!(finished_after_stop, Ok(()));
+    assert_eq!(
+        coordinator.journal_dropped_count(DropReason::PendingActions),
+        0
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_record_action_writes_phases_and_stop_writes_session_end()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(2, 30));
+    let client = RecordedActionClient::new(Some(JOURNAL_TASK.to_owned()));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    let ticket = coordinator
+        .record_action_begin("action-1", &client, "list_apps", None)?
+        .ok_or_else(|| std::io::Error::other("ticket"))?;
+    coordinator.record_action_started(&ticket)?;
+    coordinator.record_action_finish(&ticket, ActionOutcome::Ok)?;
+    coordinator.stop(&started.session_id)?;
+    let lines = read_journal(&root.join(&started.session_id))?;
+    let phases: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| line["phase"].as_str())
+        .collect();
+
+    // Assert
+    assert_eq!(
+        phases,
+        vec![
+            "session_begin",
+            "accepted",
+            "started",
+            "finished",
+            "session_end"
+        ]
+    );
+    assert_eq!(lines[1]["task_id"], json!(JOURNAL_TASK));
+    assert_eq!(lines[2]["task_id"], json!(JOURNAL_TASK));
+    assert_eq!(lines[3]["task_id"], json!(JOURNAL_TASK));
+    assert_eq!(lines[3]["outcome"], json!("ok"));
+    assert_eq!(lines[4]["discard"], json!(false));
+    assert_eq!(
+        coordinator.journal_dropped_count(DropReason::PendingActions),
+        0
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_record_action_pending_cap_drops_and_counts()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let caps = JournalCaps {
+        max_queued_items: 10,
+        max_queued_bytes: 1_000_000,
+        max_pending_actions: 1,
+    };
+    let coordinator =
+        RecordingCoordinator::with_journal_caps(root.clone(), Arc::new(mock_clock(2, 40)), caps);
+    let client = RecordedActionClient::new(Some(JOURNAL_TASK.to_owned()));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    let first = coordinator.record_action_begin("action-1", &client, "list_apps", None)?;
+    let second = coordinator.record_action_begin("action-2", &client, "list_apps", None)?;
+    let dropped = coordinator.journal_dropped_count(DropReason::PendingActions);
+    coordinator.stop(&started.session_id)?;
+
+    // Assert
+    assert_ne!(first, None);
+    assert_eq!(second, None);
+    assert_eq!(dropped, 1);
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_record_action_started_after_finish_returns_invalid_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(2, 50));
+    let client = RecordedActionClient::new(None);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let ticket = coordinator
+        .record_action_begin("action-1", &client, "list_apps", None)?
+        .ok_or_else(|| std::io::Error::other("ticket"))?;
+    coordinator.record_action_finish(&ticket, ActionOutcome::Ok)?;
+
+    // Act
+    let result = coordinator.record_action_started(&ticket);
+    coordinator.stop(&started.session_id)?;
+
+    // Assert
+    assert_eq!(result, Err(RecordingError::InvalidSession));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_discard_removes_actions_journal() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(1, 60));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    coordinator.discard(&started.session_id, true)?;
+
+    // Assert
+    assert!(!root.join(&started.session_id).join(FILENAME).exists());
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
     Ok(())
 }

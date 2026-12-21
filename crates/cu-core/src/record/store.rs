@@ -23,6 +23,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use super::RECORDINGS_DIR;
+use super::attribution::expected_session_matches;
 use super::event::{EventProjector, PersistedEvent, RecordedEvent};
 use super::session::{
     SESSION_LOCK_FILE, SESSION_META_FILE, SessionMeta, create_session_directory, session_directory,
@@ -354,11 +355,9 @@ impl RecordingService {
         event: RecordedEvent,
         expected_session_id: Option<&str>,
     ) -> Result<Option<u64>, RecordingError> {
-        if let Some(expected) = expected_session_id {
-            if expected != self.session_id {
-                self.suppressed_event_count = self.suppressed_event_count.saturating_add(1);
-                return Ok(None);
-            }
+        if !expected_session_matches(&self.session_id, expected_session_id) {
+            self.suppressed_event_count = self.suppressed_event_count.saturating_add(1);
+            return Ok(None);
         }
         self.events.append(event).map(Some)
     }

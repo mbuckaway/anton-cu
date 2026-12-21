@@ -3,10 +3,13 @@
 //! `rec11_session_lock_and_recovery`: the per-session lock, the session
 //! record, startup recovery, stop, discard and the one-shot shutdown cleanup
 //! (RE8 RT82).
+//! `rec14_time_limit_1800`: the 1800 s monotonic limit (RE8 RT83).
+//! `rec18_task_attribution`: `recording_task_id` binding, per-call context,
+//! cached repeat receipts and expected-session drop (RE8 RT84).
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -17,12 +20,15 @@ use std::time::Duration;
 use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION};
 use cu_core::clock::MockClock;
 use cu_core::error::RecordingError;
+use cu_core::record::attribution::RecordedActionClient;
 use cu_core::record::event::RecordingEndReason;
+use cu_core::record::journal::{ActionOutcome, FILENAME};
 use cu_core::record::session::{
     END_REASON_INTERRUPTED, END_REASON_STOPPED, SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock,
     SessionMeta,
 };
 use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
+use cu_core::uds::dispatch::optional_uuid;
 use cu_core::uds::frame::FrameCodec;
 use cu_service::lifecycle::LifecycleHook;
 use cu_service::recording::{RecordingCoordinator, RecordingHook, RecordingState};
@@ -466,5 +472,238 @@ fn rec14_time_limit_1800() -> Result<(), TestError> {
     assert_default_limit_expires_once()?;
     assert_user_stop_before_limit_wins()?;
     assert_shortened_setting_is_honoured()?;
+    Ok(())
+}
+
+const TASK_ID: &str = "55555555-5555-4555-8555-555555555555";
+const PER_CALL_TASK_ID: &str = "66666666-6666-4666-8666-666666666666";
+const SESSION_ID_A: &str = "77777777-7777-4777-8777-777777777777";
+const SESSION_ID_B: &str = "88888888-8888-4888-8888-888888888888";
+
+fn read_journal_lines(path: &Path) -> Result<Vec<Value>, TestError> {
+    let text = fs::read_to_string(path)?;
+    text.lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| -> Result<Value, TestError> { Ok(serde_json::from_str(line)?) })
+        .collect()
+}
+
+fn spawn_service(root: &Path) -> Result<ChildGuard, TestError> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+        .arg("service")
+        .env("ANTON_CU_DATA_DIR", root)
+        .env("ANTON_CU_ALLOW_UNSIGNED_PEERS", "1")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| std::io::Error::other("the child has no stderr"))?;
+    let mut reader = BufReader::new(stderr);
+    let mut line = String::new();
+    reader.read_line(&mut line)?;
+    if line != START_LINE {
+        return Err(std::io::Error::other(format!("unexpected start line: {line:?}")).into());
+    }
+    Ok(ChildGuard::new(child))
+}
+
+fn assert_hello_rejects_non_uuid_task_id_and_closes() -> Result<(), TestError> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path();
+    let service = spawn_service(root)?;
+    let token = fs::read_to_string(root.join("runtime.token"))?;
+    let mut invalid_stream = UnixStream::connect(root.join("runtime.sock"))?;
+    let invalid = json!({
+        "type": "hello",
+        "id": "rec18-bad",
+        "protocol": "ANTON-CU-UDS-1",
+        "versions": [1],
+        "token": token,
+        "recording_task_id": "not-a-uuid",
+    });
+
+    // Act
+    send_frame(&mut invalid_stream, &invalid)?;
+    let refusal = read_frame(&mut invalid_stream)?;
+    let mut byte = [0_u8; 1];
+    let closed = invalid_stream.read(&mut byte)?;
+
+    // Assert
+    assert_eq!(refusal["error_code"], json!("invalid_request"));
+    assert_eq!(refusal["error"], json!("recording_task_id must be a UUID"));
+    assert_eq!(closed, 0);
+
+    // Act: a valid UUID hello is accepted and binds the connection.
+    let mut valid_stream = UnixStream::connect(root.join("runtime.sock"))?;
+    let valid = json!({
+        "type": "hello",
+        "id": "rec18-ok",
+        "protocol": "ANTON-CU-UDS-1",
+        "versions": [1],
+        "token": token,
+        "recording_task_id": TASK_ID,
+    });
+    send_frame(&mut valid_stream, &valid)?;
+    let hello = read_frame(&mut valid_stream)?;
+
+    // Assert
+    assert_eq!(hello["ok"], json!(true));
+    assert_eq!(hello["id"], json!("rec18-ok"));
+    drop(service);
+    Ok(())
+}
+
+fn assert_hello_task_id_binds_connection_and_calls() -> Result<(), TestError> {
+    // Arrange: the same optional_uuid gate that dispatch runs at hello binds the client.
+    let hello = json!({
+        "type": "hello",
+        "id": "rec18-bind",
+        "protocol": "ANTON-CU-UDS-1",
+        "versions": [1],
+        "recording_task_id": TASK_ID,
+    });
+    let hello_object = hello
+        .as_object()
+        .ok_or_else(|| std::io::Error::other("hello must be an object"))?;
+    let bound_task_id = optional_uuid(hello_object, "recording_task_id")?;
+    let client = RecordedActionClient::new(bound_task_id);
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join(RECORDINGS_DIR);
+    let coordinator = coordinator(&root, mock_clock(2, 10));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let session_id = started.session_id.clone();
+
+    // Act
+    let ticket = coordinator
+        .record_action_begin("action-1", &client, "list_apps", None)?
+        .ok_or_else(|| std::io::Error::other("the action must be accepted"))?;
+    coordinator.record_action_started(&ticket)?;
+    coordinator.record_action_finish(&ticket, ActionOutcome::Ok)?;
+    coordinator.stop(&session_id)?;
+    let lines = read_journal_lines(&root.join(&session_id).join(FILENAME))?;
+
+    // Assert: every action row names the connection's task id.
+    assert_eq!(client.task_id(), Some(TASK_ID));
+    assert_eq!(lines.len(), 5);
+    assert_eq!(lines[1]["phase"], json!("accepted"));
+    assert_eq!(lines[1]["task_id"], json!(TASK_ID));
+    assert_eq!(lines[2]["task_id"], json!(TASK_ID));
+    assert_eq!(lines[3]["task_id"], json!(TASK_ID));
+    Ok(())
+}
+
+fn assert_per_call_context_attributes_tool_call() -> Result<(), TestError> {
+    // Arrange
+    let context = json!({"recording_task_id": PER_CALL_TASK_ID});
+    let context_object = context
+        .as_object()
+        .ok_or_else(|| std::io::Error::other("context must be an object"))?;
+    let per_call_task_id = optional_uuid(context_object, "recording_task_id")?;
+    let invalid_context = json!({"recording_task_id": "not-a-uuid"});
+    let invalid_object = invalid_context
+        .as_object()
+        .ok_or_else(|| std::io::Error::other("context must be an object"))?;
+    let invalid = optional_uuid(invalid_object, "recording_task_id")
+        .err()
+        .ok_or_else(|| std::io::Error::other("a non-UUID context must be refused"))?;
+    let client = RecordedActionClient::new(Some(TASK_ID.to_owned()));
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join(RECORDINGS_DIR);
+    let coordinator = coordinator(&root, mock_clock(2, 20));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let session_id = started.session_id.clone();
+
+    // Act
+    let ticket = coordinator
+        .record_action_begin(
+            "action-2",
+            &client,
+            "list_apps",
+            per_call_task_id.as_deref(),
+        )?
+        .ok_or_else(|| std::io::Error::other("the action must be accepted"))?;
+    coordinator.record_action_started(&ticket)?;
+    coordinator.record_action_finish(&ticket, ActionOutcome::Ok)?;
+    coordinator.stop(&session_id)?;
+    let lines = read_journal_lines(&root.join(&session_id).join(FILENAME))?;
+
+    // Assert: the per-call task wins and the connection task is still recorded.
+    assert_eq!(invalid.code(), "invalid_request");
+    assert_eq!(invalid.message(), "recording_task_id must be a UUID");
+    assert_eq!(per_call_task_id.as_deref(), Some(PER_CALL_TASK_ID));
+    assert_eq!(lines[1]["task_id"], json!(PER_CALL_TASK_ID));
+    assert_eq!(lines[1]["client_task_id"], json!(TASK_ID));
+    assert_eq!(lines[2]["task_id"], json!(PER_CALL_TASK_ID));
+    assert_eq!(lines[3]["task_id"], json!(PER_CALL_TASK_ID));
+    Ok(())
+}
+
+fn assert_repeat_request_returns_cached_receipt() -> Result<(), TestError> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join(RECORDINGS_DIR);
+    let coordinator = coordinator(&root, mock_clock(2, 30));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let session_id = started.session_id.clone();
+    let mut client = RecordedActionClient::new(Some(TASK_ID.to_owned()));
+    let reply = json!({"ok": true, "apps": []});
+
+    // Act: the first request records one action and caches the receipt.
+    let ticket = coordinator
+        .record_action_begin("req-repeat", &client, "list_apps", None)?
+        .ok_or_else(|| std::io::Error::other("the action must be accepted"))?;
+    coordinator.record_action_started(&ticket)?;
+    coordinator.record_action_finish(&ticket, ActionOutcome::Ok)?;
+    client.cache_receipt("req-repeat", Some(TASK_ID), reply.clone());
+    let journal_path = root.join(&session_id).join(FILENAME);
+    let before = read_journal_lines(&journal_path)?;
+    let cached = client
+        .cached_receipt("req-repeat")
+        .map(|receipt| receipt.value.clone());
+    let after = read_journal_lines(&journal_path)?;
+    coordinator.stop(&session_id)?;
+
+    // Assert: the cached receipt serves the repeat without a second journal row.
+    assert_eq!(cached, Some(reply));
+    assert_eq!(before.len(), 4);
+    assert_eq!(after.len(), 4);
+    let recorded: Vec<Value> = after
+        .iter()
+        .filter(|line| line["action_id"] == json!("req-repeat"))
+        .cloned()
+        .collect();
+    assert_eq!(recorded.len(), 3);
+    assert_eq!(client.cached_receipt("missing"), None);
+    Ok(())
+}
+
+fn assert_expected_session_mismatch_dropped() -> Result<(), TestError> {
+    // Arrange
+    let mut client = RecordedActionClient::new(Some(TASK_ID.to_owned()));
+
+    // Act
+    let mismatched = client.accept_expected_session(SESSION_ID_A, Some(SESSION_ID_B));
+    let matched = client.accept_expected_session(SESSION_ID_A, Some(SESSION_ID_A));
+    let unspecified = client.accept_expected_session(SESSION_ID_A, None);
+
+    // Assert
+    assert!(!mismatched);
+    assert_eq!(client.suppressed_event_count(), 1);
+    assert!(matched);
+    assert!(unspecified);
+    assert_eq!(client.suppressed_event_count(), 1);
+    Ok(())
+}
+
+#[test]
+fn rec18_task_attribution() -> Result<(), TestError> {
+    assert_hello_rejects_non_uuid_task_id_and_closes()?;
+    assert_hello_task_id_binds_connection_and_calls()?;
+    assert_per_call_context_attributes_tool_call()?;
+    assert_repeat_request_returns_cached_receipt()?;
+    assert_expected_session_mismatch_dropped()?;
     Ok(())
 }

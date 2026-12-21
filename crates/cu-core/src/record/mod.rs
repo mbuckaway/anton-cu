@@ -8,10 +8,12 @@
 //! normaliser, the filter, the redactor, the secure-input probe contract and
 //! the per-session recording storage.
 
+pub mod attribution;
 pub mod ax;
 pub mod consent;
 pub mod event;
 pub mod filter;
+pub mod journal;
 pub mod limit;
 pub mod normalise;
 pub mod redact;
@@ -21,7 +23,9 @@ pub mod source;
 pub mod store;
 pub mod tap;
 
+pub use attribution::RecordedActionClient;
 pub use consent::ConsentDecision;
+pub use journal::ActionJournal;
 pub use redact::Redactor;
 pub use secure_input::SecureInputProbe;
 pub use session::{SessionLock, SessionMeta};

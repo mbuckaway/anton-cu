@@ -11,6 +11,8 @@
 use std::time::Duration;
 
 use cu_core::clock::Clock;
+use cu_core::record::attribution::RecordedActionClient;
+use cu_core::record::journal::ActionOutcome;
 use cu_core::tools::system_state::SubscriptionOwner;
 use cu_core::uds::approval::{self, ApprovalPolicy, ApprovalSecret};
 use cu_core::uds::cancel::{CancelOutcome, cancel as cancel_request};
@@ -70,6 +72,12 @@ const ERROR_UNIMPLEMENTED: &str = "tool not implemented in Anton-CU RE1: ";
 /// The refusal message when desktop access is off for a desktop-driving tool.
 const ERROR_DESKTOP_ACCESS_OFF: &str =
     "desktop access is off; turn it on in Computer apps and try again";
+
+/// The optional per-call context object key on `invoke`.
+const CALL_CONTEXT_KEY: &str = "context";
+
+/// The refusal message when `context` is present and is not an object.
+const ERROR_CONTEXT_OBJECT: &str = "context must be an object";
 
 /// The 14 negotiated capability keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -149,6 +157,7 @@ pub struct Session {
     observation_context: String,
     client_name: String,
     core: CoreSession,
+    actions: RecordedActionClient,
     approval_policy: ApprovalPolicy,
     approval_secret: Option<ApprovalSecret>,
 }
@@ -164,6 +173,7 @@ impl std::fmt::Debug for Session {
             .field("session_id", &self.session_id())
             .field("observation_context", &self.observation_context)
             .field("client_name", &self.client_name)
+            .field("recording_task_id", &self.actions.task_id())
             .field("pending", self.core.pending())
             .field("approval_secret", &"<redacted>")
             .finish()
@@ -181,6 +191,7 @@ impl Session {
             observation_context: String::new(),
             client_name: CLIENT_NAME_UNKNOWN.to_owned(),
             core: CoreSession::new(),
+            actions: RecordedActionClient::new(None),
             approval_policy: ApprovalPolicy::default(),
             approval_secret: None,
         }
@@ -506,6 +517,7 @@ fn authenticate(
         recording_task_id.as_deref(),
     )?;
     session.core.authenticate(cu_core::uds::new_uuid());
+    session.actions.set_task_id(recording_task_id.clone());
     session.core.set_recording_task_id(recording_task_id);
     session.observation_context = observation_context;
     session.client_name =
@@ -710,9 +722,33 @@ fn invoke<P: HandlerPlatform>(
                 secret_bytes,
             )
         });
-    match admitted {
-        Err(error) => refusal(id, &error, false),
-        Ok(request) => dispatch(session, id, &request, apps, state),
+    let request = match admitted {
+        Err(error) => return refusal(id, &error, false),
+        Ok(request) => request,
+    };
+    let per_call_task_id = match per_call_task_id(object) {
+        Ok(task_id) => task_id,
+        Err(error) => {
+            session.release(&request.request_id);
+            return refusal(id, &error, false);
+        }
+    };
+    dispatch(
+        session,
+        id,
+        &request,
+        per_call_task_id.as_deref(),
+        apps,
+        state,
+    )
+}
+
+/// Read the optional per-call `context.recording_task_id` UUID.
+fn per_call_task_id(object: &Map<String, Value>) -> Result<Option<String>, ProtocolError> {
+    match object.get(CALL_CONTEXT_KEY) {
+        None => Ok(None),
+        Some(Value::Object(context)) => optional_uuid(context, "recording_task_id"),
+        Some(_) => Err(ProtocolError::invalid_request(ERROR_CONTEXT_OBJECT)),
     }
 }
 
@@ -740,12 +776,19 @@ fn dispatch<P: HandlerPlatform>(
     session: &mut Session,
     id: &cu_core::uds::json::RpcId,
     request: &InvokeRequest,
+    per_call_task_id: Option<&str>,
     apps: &P,
     state: &mut EngineState,
 ) -> Outcome {
     if let Some(error) = desktop_access_refusal(state, request) {
         session.release(&request.request_id);
         return refusal(id, &error, false);
+    }
+    let session_id = session.session_id().to_owned();
+    if let Some(receipt) = session.actions.cached_receipt(&request.request_id) {
+        let value = receipt.value.clone();
+        session.release(&request.request_id);
+        return result_outcome(id, request, &session_id, value);
     }
     let clock = platform_clock(apps);
     let deadline = Deadline::start(clock.now(), request.deadline_ms);
@@ -757,6 +800,10 @@ fn dispatch<P: HandlerPlatform>(
     } else {
         SubscriptionOwner::default()
     };
+    let task_id = per_call_task_id
+        .map(str::to_owned)
+        .or_else(|| session.actions.task_id().map(str::to_owned));
+    let action_ticket = begin_journal_action(state, session, request, task_id.as_deref());
     let value = match crate::handlers::dispatch_for_owner(
         &request.method,
         &request.arguments,
@@ -766,13 +813,13 @@ fn dispatch<P: HandlerPlatform>(
     ) {
         Some(value) => value,
         None => {
+            finish_journal_action(state, action_ticket.as_ref(), ActionOutcome::Error);
             session.release(&request.request_id);
             let error =
                 ProtocolError::invalid_request(format!("{ERROR_UNIMPLEMENTED}{}", request.method));
             return refusal(id, &error, false);
         }
     };
-    let session_id = session.session_id().to_owned();
     if let DeadlineOutcome::Expired {
         reply,
         interruption,
@@ -784,10 +831,59 @@ fn dispatch<P: HandlerPlatform>(
         &deadline,
         clock,
     ) {
+        finish_journal_action(state, action_ticket.as_ref(), ActionOutcome::Cancelled);
         return Outcome::reply(reply).with_diagnostics(vec![interruption]);
+    }
+    finish_journal_action(state, action_ticket.as_ref(), action_outcome(&value));
+    if let Some(task_id) = task_id.as_deref() {
+        session
+            .actions
+            .cache_receipt(&request.request_id, Some(task_id), value.clone());
     }
     session.release(&request.request_id);
     result_outcome(id, request, &session_id, value)
+}
+
+fn begin_journal_action(
+    state: &EngineState,
+    session: &Session,
+    request: &InvokeRequest,
+    task_id: Option<&str>,
+) -> Option<cu_core::record::journal::Ticket> {
+    let coordinator = state.recording.as_ref()?;
+    let ticket = coordinator
+        .record_action_begin(
+            &request.request_id,
+            &session.actions,
+            &request.method,
+            task_id,
+        )
+        .ok()?;
+    if let Some(started) = ticket.as_ref() {
+        let _ = coordinator.record_action_started(started);
+    }
+    ticket
+}
+
+fn finish_journal_action(
+    state: &EngineState,
+    ticket: Option<&cu_core::record::journal::Ticket>,
+    outcome: ActionOutcome,
+) {
+    let Some(ticket) = ticket else {
+        return;
+    };
+    let Some(coordinator) = state.recording.as_ref() else {
+        return;
+    };
+    let _ = coordinator.record_action_finish(ticket, outcome);
+}
+
+fn action_outcome(value: &Value) -> ActionOutcome {
+    match value.get("ok").and_then(Value::as_bool) {
+        Some(false) => ActionOutcome::Error,
+        _ => ActionOutcome::Ok,
+    }
 }
 
 /// Return the desktop-access refusal for a gated tool, or `None` when allowed.
