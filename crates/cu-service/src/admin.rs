@@ -1250,7 +1250,7 @@ fn recording_discard(
     };
     let session_id = admin_required_session_id(object)?;
     admin_required_confirm(object)?;
-    match coordinator.discard(session_id) {
+    match coordinator.discard(session_id, true) {
         Ok(reply) => Ok(json!({"ok": true, "session_id": reply.session_id})),
         Err(error) => Ok(recording_error_value(error)),
     }

@@ -2,7 +2,6 @@
 
 //! Unit tests for the recording storage (RT81).
 
-use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Write};
@@ -16,7 +15,9 @@ use super::{
 use crate::error::RecordingError;
 use crate::paths::{FILE_MODE, ROOT_MODE};
 use crate::record::event::{EventKind, EventProjector, EventSource, PersistedEvent, RecordedEvent};
-use crate::record::session::{SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock, SessionMeta};
+use crate::record::session::{
+    CONSENT_SOURCE_ADMIN, SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock, SessionMeta,
+};
 
 type TestError = Box<dyn std::error::Error>;
 
@@ -39,13 +40,7 @@ fn sample_event(timestamp_ms: i64, key: &str) -> RecordedEvent {
 }
 
 fn sample_meta(session_id: &str) -> SessionMeta {
-    SessionMeta {
-        id: session_id.to_owned(),
-        started_at_ms: 1_700_000_000_000,
-        suppressed_event_count: 0,
-        suppressed_event_counts: BTreeMap::new(),
-        task_only: false,
-    }
+    SessionMeta::started(session_id, 1_700_000_000_000, false, CONSENT_SOURCE_ADMIN)
 }
 
 fn file_mode(path: &Path) -> Result<u32, TestError> {

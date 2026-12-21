@@ -30,8 +30,7 @@ use super::session::{
 use crate::error::RecordingError;
 use crate::paths::{FILE_MODE, InstallPaths};
 
-/// The per-session event file name (D-10).
-pub const EVENTS_FILE: &str = "events.jsonl";
+pub use super::session::EVENTS_FILE;
 
 /// The task-scoped subdirectory used by [`SessionStore::scoped`].
 pub const TASK_SCOPE_DIR: &str = ".task-recordings";

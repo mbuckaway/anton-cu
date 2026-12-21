@@ -199,11 +199,13 @@ fn run_connections_with_gate(
     let info_ref = info;
     let system_state = SharedSystemStateRegistry::new();
     let preview = PreviewStore::shared();
-    let recording = apps.recording_clock().map(|clock| {
-        RecordingCoordinator::new(
-            paths.state_root().join(cu_core::record::RECORDINGS_DIR),
-            clock,
-        )
+    let recording = hook.recording_coordinator().or_else(|| {
+        apps.recording_clock().map(|clock| {
+            RecordingCoordinator::new(
+                paths.state_root().join(cu_core::record::RECORDINGS_DIR),
+                clock,
+            )
+        })
     });
     let input = SharedInputState::new();
     let menu_owners = SharedMenuOwners::new();

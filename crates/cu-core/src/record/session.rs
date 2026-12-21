@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! The per-session lock and session record for the recording plane (RT75).
+//! The per-session lock, session record and lifecycle for the recording plane
+//! (RT75, RT82).
 //!
-//! One directory per session holds `session.json` and the lock file. The
-//! directory mode is 0700 and each file mode is 0600.
+//! One directory per session holds `session.json`, `events.jsonl` and the
+//! lock file. The directory mode is 0700 and each file mode is 0600.
+//! [`SessionMeta`] is the persisted session record: an open session has no
+//! `ended_at_ms` and no `end_reason`, and a clean end carries both. Startup
+//! [`recover_interrupted_sessions`] marks every unfinished session with
+//! [`END_REASON_INTERRUPTED`], and [`finalise_session`] is the single finalise
+//! function shared by stop, limit expiry and shutdown. [`ProcessShutdown`]
+//! runs a cleanup callback at most once.
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -24,6 +31,18 @@ pub const SESSION_META_FILE: &str = "session.json";
 /// The session lock file name.
 pub const SESSION_LOCK_FILE: &str = "session.lock";
 
+/// The events file name recorded in [`SessionMeta::events_path`].
+pub const EVENTS_FILE: &str = "events.jsonl";
+
+/// The end reason written when a live session stops cleanly.
+pub const END_REASON_STOPPED: &str = "tool_stopped";
+
+/// The end reason written when recovery or shutdown marks a session interrupted.
+pub const END_REASON_INTERRUPTED: &str = "interrupted";
+
+/// The consent source recorded for an admin `recording.start` (OPEN-5).
+pub const CONSENT_SOURCE_ADMIN: &str = "admin";
+
 /// The persisted session record written to `session.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +51,15 @@ pub struct SessionMeta {
     pub id: String,
     /// The session start time in milliseconds from the injected clock.
     pub started_at_ms: u64,
+    /// The session end time in milliseconds, absent until the session ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+    /// The reason the session ended, absent until the session ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_reason: Option<String>,
+    /// The events file name stored in the session directory.
+    #[serde(default = "default_events_path")]
+    pub events_path: String,
     /// The total number of suppressed events, when known.
     #[serde(default)]
     pub suppressed_event_count: u64,
@@ -40,9 +68,53 @@ pub struct SessionMeta {
     pub suppressed_event_counts: BTreeMap<String, u64>,
     /// Whether the session is scoped to one task.
     pub task_only: bool,
+    /// The source that asserted consent for the session (OPEN-5).
+    #[serde(default = "default_consent_source")]
+    pub consent_source: String,
+}
+
+fn default_events_path() -> String {
+    EVENTS_FILE.to_owned()
+}
+
+fn default_consent_source() -> String {
+    CONSENT_SOURCE_ADMIN.to_owned()
 }
 
 impl SessionMeta {
+    /// Create an open session record with no end time or end reason.
+    #[must_use]
+    pub fn started(
+        id: impl Into<String>,
+        started_at_ms: u64,
+        task_only: bool,
+        consent_source: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            started_at_ms,
+            ended_at_ms: None,
+            end_reason: None,
+            events_path: default_events_path(),
+            suppressed_event_count: 0,
+            suppressed_event_counts: BTreeMap::new(),
+            task_only,
+            consent_source: consent_source.into(),
+        }
+    }
+
+    /// Set the end time and end reason on the session record.
+    pub fn finalise(&mut self, ended_at_ms: u64, end_reason: impl Into<String>) {
+        self.ended_at_ms = Some(ended_at_ms);
+        self.end_reason = Some(end_reason.into());
+    }
+
+    /// Return true when the record carries both an end time and an end reason.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.ended_at_ms.is_some() && self.end_reason.is_some()
+    }
+
     /// Increment the total and per-reason suppressed event counts.
     pub fn record_suppression(&mut self, reason: SuppressionReason) {
         self.suppressed_event_count = self.suppressed_event_count.saturating_add(1);
@@ -166,6 +238,136 @@ impl SessionLock {
 impl Drop for SessionLock {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
+    }
+}
+
+/// Load the session record at `path`, returning `None` when the file is absent.
+fn load_meta(path: &Path) -> Result<Option<SessionMeta>, RecordingError> {
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|_| RecordingError::WriteFailure),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(RecordingError::WriteFailure),
+    }
+}
+
+/// Finalise the stored session record for `session_id` under `root`.
+///
+/// This is the single finalise path shared by stop, limit expiry and shutdown.
+/// It sets `ended_at_ms` and `end_reason` and writes `session.json`.
+///
+/// # Errors
+///
+/// Return [`RecordingError::Traversal`] for a path-escaping id,
+/// [`RecordingError::InvalidSession`] when the session record does not exist,
+/// and [`RecordingError::WriteFailure`] when the record cannot be read,
+/// decoded or written.
+pub fn finalise_session(
+    root: &Path,
+    session_id: &str,
+    ended_at_ms: u64,
+    end_reason: &str,
+) -> Result<SessionMeta, RecordingError> {
+    let meta_path = session_directory(root, session_id)?.join(SESSION_META_FILE);
+    let Some(mut meta) = load_meta(&meta_path)? else {
+        return Err(RecordingError::InvalidSession);
+    };
+    meta.finalise(ended_at_ms, end_reason);
+    meta.write_to(&meta_path)?;
+    Ok(meta)
+}
+
+/// Remove the session directory for `session_id` under `root`.
+///
+/// An already-removed directory succeeds, so the discard is idempotent.
+///
+/// # Errors
+///
+/// Return [`RecordingError::Traversal`] for a path-escaping id and
+/// [`RecordingError::WriteFailure`] when the directory cannot be removed.
+pub fn discard_session(root: &Path, session_id: &str) -> Result<(), RecordingError> {
+    let directory = session_directory(root, session_id)?;
+    match fs::remove_dir_all(&directory) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(RecordingError::WriteFailure),
+    }
+}
+
+/// Mark every unfinished session in the `task_only` scope as interrupted.
+///
+/// A session is unfinished when it has neither a clean end nor the interrupted
+/// marker. Return the marked records sorted by session id. Skip directories
+/// without `session.json`.
+///
+/// # Errors
+///
+/// Return [`RecordingError::WriteFailure`] when the root cannot be read, a
+/// record cannot be decoded or a record cannot be written.
+pub fn recover_interrupted_sessions(
+    task_only: bool,
+    root: &Path,
+) -> Result<Vec<SessionMeta>, RecordingError> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err(RecordingError::WriteFailure),
+    };
+    let mut recovered = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|_| RecordingError::WriteFailure)?;
+        if !entry.path().is_dir() {
+            continue;
+        }
+        if entry.file_name().to_str().is_none() {
+            continue;
+        }
+        let meta_path = entry.path().join(SESSION_META_FILE);
+        let Some(mut meta) = load_meta(&meta_path)? else {
+            continue;
+        };
+        if meta.task_only != task_only
+            || meta.is_complete()
+            || meta.end_reason.as_deref() == Some(END_REASON_INTERRUPTED)
+        {
+            continue;
+        }
+        meta.end_reason = Some(END_REASON_INTERRUPTED.to_owned());
+        meta.write_to(&meta_path)?;
+        recovered.push(meta);
+    }
+    recovered.sort_by(|left, right| left.id.cmp(&right.id));
+    Ok(recovered)
+}
+
+/// Run a process-shutdown cleanup callback at most once.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessShutdown {
+    finished: bool,
+}
+
+impl ProcessShutdown {
+    /// Create a shutdown guard that has not run its cleanup.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { finished: false }
+    }
+
+    /// Run `cleanup` once and return true; later calls do nothing and return false.
+    pub fn finish(&mut self, cleanup: impl FnOnce()) -> bool {
+        if self.finished {
+            return false;
+        }
+        self.finished = true;
+        cleanup();
+        true
+    }
+
+    /// Return true when the cleanup already ran.
+    #[must_use]
+    pub const fn is_finished(&self) -> bool {
+        self.finished
     }
 }
 

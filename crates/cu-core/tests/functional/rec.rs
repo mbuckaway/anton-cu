@@ -7,7 +7,6 @@
 //! normaliser suppression rules, the keyboard reducer flush contract and the
 //! suppressed event counts carried into `session.json`.
 
-use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -21,7 +20,7 @@ use cu_core::record::normalise::{
     NormalizerDecision, NormalizerOptions, SuppressionReason,
 };
 use cu_core::record::secure_input::SECURE_INPUT_PID_KEY;
-use cu_core::record::session::{SESSION_META_FILE, SessionMeta};
+use cu_core::record::session::{CONSENT_SOURCE_ADMIN, SESSION_META_FILE, SessionMeta};
 use cu_core::record::store::{JSONLStore, RecordingService, SessionStore};
 use serde_json::{Map, Value, json};
 
@@ -417,13 +416,7 @@ fn assert_keyboard_flush_once(values: &Map<String, Value>) -> Result<(), TestErr
 fn assert_suppressed_counts_persist(options: NormalizerOptions) -> Result<(), TestError> {
     // Arrange
     let mut normalizer = EventNormalizer::new(options);
-    let mut meta = SessionMeta {
-        id: SESSION_ID.to_owned(),
-        started_at_ms: 1_700_000_000_000,
-        suppressed_event_count: 0,
-        suppressed_event_counts: BTreeMap::new(),
-        task_only: false,
-    };
+    let mut meta = SessionMeta::started(SESSION_ID, 1_700_000_000_000, false, CONSENT_SOURCE_ADMIN);
 
     // Act: one suppression of every reason in one session.
     apply_decision(&mut meta, normalizer.ingest(key_down(100_000, "x")));
@@ -670,13 +663,7 @@ fn stored_event(timestamp_ms: i64, key: &str) -> RecordedEvent {
 }
 
 fn session_meta(session_id: &str) -> SessionMeta {
-    SessionMeta {
-        id: session_id.to_owned(),
-        started_at_ms: 1_700_000_000_000,
-        suppressed_event_count: 0,
-        suppressed_event_counts: BTreeMap::new(),
-        task_only: false,
-    }
+    SessionMeta::started(session_id, 1_700_000_000_000, false, CONSENT_SOURCE_ADMIN)
 }
 
 fn jsonl_fixture(root: &Path) -> Result<(SessionStore, PathBuf), TestError> {

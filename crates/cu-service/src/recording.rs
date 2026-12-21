@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! The recording coordinator: service-side consent, one live session and
-//! the per-session lock (RE8 RT75).
+//! The recording coordinator: service-side consent, one live session, the
+//! per-session lock and the session lifecycle (RE8 RT75, RT82).
 //!
 //! Clones share one thread-safe coordinator, so a session started on one
 //! connection is visible to `recording.status` on every other connection.
+//! [`RecordingCoordinator::stop`] and shutdown both finalise `session.json`
+//! through the one `cu-core` finalise function, and [`RecordingHook`] recovers
+//! interrupted sessions on startup and finalises a live session once on
+//! shutdown.
 
-use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,9 +19,13 @@ use cu_core::clock::Clock;
 use cu_core::error::RecordingError;
 use cu_core::record::ConsentDecision;
 use cu_core::record::session::{
+    CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, ProcessShutdown,
     SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock, SessionMeta, create_session_directory,
+    discard_session, finalise_session, recover_interrupted_sessions as recover_sessions,
     session_directory,
 };
+
+use crate::lifecycle::LifecycleHook;
 
 /// Convert a clock reading to milliseconds, saturating at `u64::MAX`.
 fn clock_ms(clock: &dyn Clock) -> u64 {
@@ -123,13 +130,7 @@ fn populate_session(
         return Err(RecordingError::SessionBusy);
     };
     let started_at_ms = clock_ms(clock);
-    let meta = SessionMeta {
-        id: session_id.to_owned(),
-        started_at_ms,
-        suppressed_event_count: 0,
-        suppressed_event_counts: BTreeMap::new(),
-        task_only,
-    };
+    let meta = SessionMeta::started(session_id, started_at_ms, task_only, CONSENT_SOURCE_ADMIN);
     meta.write_to(&directory.join(SESSION_META_FILE))?;
     Ok((lock, started_at_ms))
 }
@@ -201,44 +202,56 @@ impl RecordingCoordinator {
         Ok(reply)
     }
 
-    /// Stop the live session and release its lock.
-    ///
-    /// # Errors
-    ///
-    /// Return [`RecordingError::Traversal`] for a path-escaping id and
-    /// [`RecordingError::InvalidSession`] when `session_id` is not the live
-    /// session.
-    pub fn stop(&self, session_id: &str) -> Result<StopReply, RecordingError> {
-        session_directory(&self.root, session_id)?;
-        let mut state = self.lock();
-        match state.live.take() {
-            Some(live) if live.session_id == session_id => {
-                let reply = StopReply {
-                    session_id: live.session_id.clone(),
-                    started_at_ms: live.started_at_ms,
-                    ended_at_ms: clock_ms(self.clock.as_ref()),
-                };
-                drop(live);
-                Ok(reply)
-            }
-            Some(live) => {
-                state.live = Some(live);
-                Err(RecordingError::InvalidSession)
-            }
-            None => Err(RecordingError::InvalidSession),
-        }
-    }
-
-    /// Discard the live session and remove its directory.
+    /// Stop the live session, finalise `session.json` and release its lock.
     ///
     /// # Errors
     ///
     /// Return [`RecordingError::Traversal`] for a path-escaping id,
     /// [`RecordingError::InvalidSession`] when `session_id` is not the live
-    /// session, and [`RecordingError::WriteFailure`] when the directory
-    /// cannot be removed.
-    pub fn discard(&self, session_id: &str) -> Result<DiscardReply, RecordingError> {
-        let directory = session_directory(&self.root, session_id)?;
+    /// session, and [`RecordingError::WriteFailure`] when the session record
+    /// cannot be finalised.
+    pub fn stop(&self, session_id: &str) -> Result<StopReply, RecordingError> {
+        session_directory(&self.root, session_id)?;
+        let mut state = self.lock();
+        let Some(live) = state.live.take() else {
+            return Err(RecordingError::InvalidSession);
+        };
+        if live.session_id != session_id {
+            state.live = Some(live);
+            return Err(RecordingError::InvalidSession);
+        }
+        let ended_at_ms = clock_ms(self.clock.as_ref());
+        let session_id = live.session_id.clone();
+        let started_at_ms = live.started_at_ms;
+        if let Err(error) =
+            finalise_session(&self.root, &session_id, ended_at_ms, END_REASON_STOPPED)
+        {
+            state.live = Some(live);
+            return Err(error);
+        }
+        drop(live);
+        Ok(StopReply {
+            session_id,
+            started_at_ms,
+            ended_at_ms,
+        })
+    }
+
+    /// Discard the live session after confirmation and remove its directory.
+    ///
+    /// The removal is idempotent for an already-removed directory.
+    ///
+    /// # Errors
+    ///
+    /// Return [`RecordingError::Traversal`] for a path-escaping id,
+    /// [`RecordingError::InvalidSession`] when `confirm` is false or
+    /// `session_id` is not the live session, and
+    /// [`RecordingError::WriteFailure`] when the directory cannot be removed.
+    pub fn discard(&self, session_id: &str, confirm: bool) -> Result<DiscardReply, RecordingError> {
+        if !confirm {
+            return Err(RecordingError::InvalidSession);
+        }
+        session_directory(&self.root, session_id)?;
         let mut state = self.lock();
         match state.live.take() {
             Some(live) if live.session_id == session_id => drop(live),
@@ -249,14 +262,44 @@ impl RecordingCoordinator {
             None => return Err(RecordingError::InvalidSession),
         }
         drop(state);
-        match fs::remove_dir_all(&directory) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err(RecordingError::WriteFailure),
-        }
+        discard_session(&self.root, session_id)?;
         Ok(DiscardReply {
             session_id: session_id.to_owned(),
         })
+    }
+
+    /// Mark unfinished sessions in the `task_only` scope as interrupted.
+    ///
+    /// # Errors
+    ///
+    /// Return [`RecordingError::WriteFailure`] when the recordings root cannot
+    /// be read or a session record cannot be read or written.
+    pub fn recover_interrupted_sessions(
+        &self,
+        task_only: bool,
+    ) -> Result<Vec<SessionMeta>, RecordingError> {
+        recover_sessions(task_only, &self.root)
+    }
+
+    /// Finalise the live session as interrupted and release its lock.
+    ///
+    /// Return `Ok(None)` when no session is live.
+    fn finalise_live_as_interrupted(&self) -> Result<Option<StopReply>, RecordingError> {
+        let mut state = self.lock();
+        let Some(live) = state.live.take() else {
+            return Ok(None);
+        };
+        let ended_at_ms = clock_ms(self.clock.as_ref());
+        let session_id = live.session_id.clone();
+        let started_at_ms = live.started_at_ms;
+        let result = finalise_session(&self.root, &session_id, ended_at_ms, END_REASON_INTERRUPTED);
+        drop(live);
+        result?;
+        Ok(Some(StopReply {
+            session_id,
+            started_at_ms,
+            ended_at_ms,
+        }))
     }
 
     /// Return the live-or-idle recording state.
@@ -277,6 +320,47 @@ impl RecordingCoordinator {
                 end_reason: None,
             },
         }
+    }
+}
+
+/// The lifecycle hook that recovers interrupted sessions and finalises a live
+/// session once on shutdown.
+pub struct RecordingHook {
+    coordinator: RecordingCoordinator,
+    shutdown: ProcessShutdown,
+}
+
+impl RecordingHook {
+    /// Build the hook over the shared recording `coordinator`.
+    #[must_use]
+    pub fn new(coordinator: RecordingCoordinator) -> Self {
+        Self {
+            coordinator,
+            shutdown: ProcessShutdown::new(),
+        }
+    }
+}
+
+impl LifecycleHook for RecordingHook {
+    fn on_startup(&mut self) {
+        // The lifecycle seam has no result channel; an unreadable record stays
+        // for the next startup to recover.
+        let _ = self.coordinator.recover_interrupted_sessions(false);
+        let _ = self.coordinator.recover_interrupted_sessions(true);
+    }
+
+    fn on_shutdown(&mut self) {
+        let Self {
+            coordinator,
+            shutdown,
+        } = self;
+        let _ = shutdown.finish(|| {
+            let _ = coordinator.finalise_live_as_interrupted();
+        });
+    }
+
+    fn recording_coordinator(&self) -> Option<RecordingCoordinator> {
+        Some(self.coordinator.clone())
     }
 }
 

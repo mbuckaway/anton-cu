@@ -12,14 +12,18 @@ use std::time::Duration;
 use cu_core::clock::MockClock;
 use cu_core::error::RecordingError;
 use cu_core::paths::{FILE_MODE, ROOT_MODE};
-use cu_core::record::session::{SESSION_LOCK_FILE, SESSION_META_FILE};
+use cu_core::record::session::{
+    CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, SESSION_LOCK_FILE,
+    SESSION_META_FILE, SessionMeta,
+};
 use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
 use serde_json::{Value, json};
 
 use super::{
-    DiscardReply, RecordingCoordinator, RecordingState, StartReply, StatusReply, StopReply,
-    clock_ms, populate_session,
+    DiscardReply, RecordingCoordinator, RecordingHook, RecordingState, StartReply, StatusReply,
+    StopReply, clock_ms, populate_session,
 };
+use crate::lifecycle::LifecycleHook;
 
 fn mock_clock(times: usize, millis: u64) -> MockClock {
     let mut clock = MockClock::new();
@@ -128,7 +132,11 @@ fn test_recording_start_granted_writes_meta_and_reports_recording()
         json!({
             "id": started.session_id,
             "started_at_ms": 1234,
+            "events_path": "events.jsonl",
+            "suppressed_event_count": 0,
+            "suppressed_event_counts": {},
             "task_only": false,
+            "consent_source": "admin",
         })
     );
     assert_eq!(
@@ -357,6 +365,12 @@ fn test_recording_stop_live_session_returns_summary_and_idle()
     let directory = root.join(&started.session_id);
     assert!(!directory.join(SESSION_LOCK_FILE).exists());
     assert!(directory.join(SESSION_META_FILE).exists());
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(directory.join(SESSION_META_FILE))?)?;
+    assert_eq!(meta.ended_at_ms, Some(200));
+    assert_eq!(meta.end_reason.as_deref(), Some(END_REASON_STOPPED));
+    assert_eq!(meta.events_path, "events.jsonl");
+    assert_eq!(meta.consent_source, "admin");
+    assert!(meta.is_complete());
     drop(coordinator);
     fs::remove_dir_all(&root)?;
     Ok(())
@@ -370,10 +384,34 @@ fn test_recording_discard_without_session_returns_invalid_session()
     let coordinator = coordinator(&root_path(&temp), mock_clock(0, 0));
 
     // Act
-    let result = coordinator.discard("missing");
+    let result = coordinator.discard("missing", true);
 
     // Assert
     assert_eq!(result, Err(RecordingError::InvalidSession));
+    Ok(())
+}
+
+#[test]
+fn test_recording_discard_without_confirmation_keeps_live_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(1, 250));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    let refused = coordinator.discard(&started.session_id, false);
+    let status = coordinator.status();
+    let kept = root.join(&started.session_id).exists();
+
+    // Assert
+    assert_eq!(refused, Err(RecordingError::InvalidSession));
+    assert_eq!(status.state, RecordingState::Recording);
+    assert_eq!(status.session_id, Some(started.session_id.clone()));
+    assert!(kept);
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
     Ok(())
 }
 
@@ -387,7 +425,7 @@ fn test_recording_discard_mismatched_session_keeps_live() -> Result<(), Box<dyn 
     let started = coordinator.start(ConsentDecision::Granted, false)?;
 
     // Act
-    let result = coordinator.discard("other-session");
+    let result = coordinator.discard("other-session", true);
     let status = coordinator.status();
 
     // Assert
@@ -405,7 +443,7 @@ fn test_recording_discard_traversal_returns_traversal() -> Result<(), Box<dyn st
     let coordinator = coordinator(&root_path(&temp), mock_clock(0, 0));
 
     // Act
-    let result = coordinator.discard("../escape");
+    let result = coordinator.discard("../escape", true);
 
     // Assert
     assert_eq!(result, Err(RecordingError::Traversal));
@@ -422,15 +460,15 @@ fn test_recording_discard_live_session_removes_directory() -> Result<(), Box<dyn
     let started = coordinator.start(ConsentDecision::Granted, false)?;
 
     // Act
-    let discarded = coordinator.discard(&started.session_id)?;
+    let discarded = coordinator.discard(&started.session_id, true);
     let status = coordinator.status();
 
     // Assert
     assert_eq!(
         discarded,
-        DiscardReply {
+        Ok(DiscardReply {
             session_id: started.session_id.clone(),
-        }
+        })
     );
     assert_eq!(status.state, RecordingState::Idle);
     assert!(!root.join(&started.session_id).exists());
@@ -449,16 +487,152 @@ fn test_recording_discard_missing_directory_returns_ok() -> Result<(), Box<dyn s
     fs::remove_dir_all(root.join(&started.session_id))?;
 
     // Act
-    let discarded = coordinator.discard(&started.session_id)?;
+    let discarded = coordinator.discard(&started.session_id, true);
 
     // Assert
     assert_eq!(
         discarded,
-        DiscardReply {
+        Ok(DiscardReply {
             session_id: started.session_id,
-        }
+        })
     );
     drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_stop_finalise_failure_keeps_live_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(2, 210));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    fs::remove_file(root.join(&started.session_id).join(SESSION_META_FILE))?;
+
+    // Act
+    let result = coordinator.stop(&started.session_id);
+    let status = coordinator.status();
+
+    // Assert
+    assert_eq!(result, Err(RecordingError::InvalidSession));
+    assert_eq!(status.state, RecordingState::Recording);
+    assert_eq!(status.session_id, Some(started.session_id.clone()));
+    assert!(
+        root.join(&started.session_id)
+            .join(SESSION_LOCK_FILE)
+            .exists()
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+fn seed_unfinished(root: &Path, session_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let directory = root.join(session_id);
+    fs::create_dir_all(&directory)?;
+    SessionMeta::started(session_id, 10, false, CONSENT_SOURCE_ADMIN)
+        .write_to(&directory.join(SESSION_META_FILE))?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_recover_interrupted_marks_unfinished() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    seed_unfinished(&root, "s1")?;
+    let coordinator = coordinator(&root, mock_clock(0, 0));
+
+    // Act
+    let recovered = coordinator.recover_interrupted_sessions(false)?;
+    let again = coordinator.recover_interrupted_sessions(false)?;
+
+    // Assert
+    assert_eq!(recovered.first().map(|meta| meta.id.as_str()), Some("s1"));
+    let stored: SessionMeta =
+        serde_json::from_slice(&fs::read(root.join("s1").join(SESSION_META_FILE))?)?;
+    assert_eq!(stored.end_reason.as_deref(), Some(END_REASON_INTERRUPTED));
+    assert_eq!(stored.ended_at_ms, None);
+    assert!(!stored.is_complete());
+    assert_eq!(again.len(), 0);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_hook_startup_recovers_and_shutdown_finalises_once()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    seed_unfinished(&root, "seeded")?;
+    let coordinator = coordinator(&root, mock_clock(2, 700));
+    let mut hook = RecordingHook::new(coordinator.clone());
+
+    // Act: startup recovery, then a live session and two shutdown deliveries.
+    hook.on_startup();
+    let shared = hook
+        .recording_coordinator()
+        .map(|shared| shared.status().state);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    hook.on_shutdown();
+    hook.on_shutdown();
+
+    // Assert: the seeded record is interrupted and the live session is finalised once.
+    let seeded: SessionMeta =
+        serde_json::from_slice(&fs::read(root.join("seeded").join(SESSION_META_FILE))?)?;
+    assert_eq!(seeded.end_reason.as_deref(), Some(END_REASON_INTERRUPTED));
+    assert_eq!(shared, Some(RecordingState::Idle));
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    let live: SessionMeta = serde_json::from_slice(&fs::read(
+        root.join(&started.session_id).join(SESSION_META_FILE),
+    )?)?;
+    assert_eq!(live.ended_at_ms, Some(700));
+    assert_eq!(live.end_reason.as_deref(), Some(END_REASON_INTERRUPTED));
+    assert!(live.is_complete());
+    Ok(())
+}
+
+#[test]
+fn test_recording_hook_shutdown_without_live_session_is_noop()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let coordinator = coordinator(&root_path(&temp), mock_clock(0, 0));
+    let mut hook = RecordingHook::new(coordinator.clone());
+
+    // Act
+    hook.on_shutdown();
+
+    // Assert
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    Ok(())
+}
+
+#[test]
+fn test_recording_hook_shutdown_finalise_failure_clears_live_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(2, 800));
+    let mut hook = RecordingHook::new(coordinator.clone());
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    fs::remove_file(root.join(&started.session_id).join(SESSION_META_FILE))?;
+
+    // Act
+    hook.on_shutdown();
+    hook.on_shutdown();
+
+    // Assert
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    assert!(
+        !root
+            .join(&started.session_id)
+            .join(SESSION_LOCK_FILE)
+            .exists()
+    );
     Ok(())
 }
 

@@ -12,6 +12,8 @@ use std::process::ExitCode;
 
 use cu_core::paths::InstallPaths;
 
+use crate::handlers::HandlerPlatform;
+
 mod cli;
 mod dispatch;
 mod handlers;
@@ -70,18 +72,30 @@ fn serve(home: &str, stderr: &mut (impl Write + Send)) -> Result<(), server::Ser
     let apps = cu_macos::apps::MacApps::new(home);
     let mut out = cu_service::bootstrap::SharedWriter::new(stderr);
     let executable = std::env::current_exe().unwrap_or_default();
-    let mut hook = cu_service::bootstrap::BootstrapHook::new(
+    let bootstrap = cu_service::bootstrap::BootstrapHook::new(
         paths.clone(),
         cu_macos::launchd::LaunchAgent::system(),
         out.clone(),
     )
     .with_executable(executable);
+    let recording = apps.recording_clock().map(|clock| {
+        cu_service::recording::RecordingCoordinator::new(
+            paths.state_root().join(cu_core::record::RECORDINGS_DIR),
+            clock,
+        )
+    });
+    let mut hooks = cu_service::lifecycle::LifecycleHooks::new().with(Box::new(bootstrap));
+    if let Some(coordinator) = recording {
+        hooks = hooks.with(Box::new(cu_service::recording::RecordingHook::new(
+            coordinator,
+        )));
+    }
     server::run_with_hook(
         &paths,
         &apps,
         &server::ServerInfo::default(),
         &mut out,
-        &mut hook,
+        &mut hooks,
     )
 }
 
