@@ -310,21 +310,28 @@ fn mode_of(path: &Path) -> Result<u32, Box<dyn std::error::Error>> {
     Ok(metadata.permissions().mode() & 0o777)
 }
 
-/// The bytes, mode and modification time of a sentinel file.
+/// The bytes, mode, modification time and access time of a sentinel file.
 #[derive(Debug, PartialEq, Eq)]
 struct SentinelSnapshot {
     bytes: Vec<u8>,
     mode: u32,
     modified: SystemTime,
+    accessed: SystemTime,
 }
 
-/// Capture the bytes, mode and modification time of `path`.
+/// Capture the bytes, mode, modification time and access time of `path`.
+///
+/// Atime is advisory: byte, mode and mtime remain the authoritative no-write
+/// check. The snapshot reads the bytes before its metadata, so the snapshot
+/// includes its own atime update.
 fn sentinel_snapshot(path: &Path) -> Result<SentinelSnapshot, Box<dyn std::error::Error>> {
+    let bytes = std::fs::read(path)?;
     let metadata = std::fs::metadata(path)?;
     Ok(SentinelSnapshot {
-        bytes: std::fs::read(path)?,
+        bytes,
         mode: metadata.permissions().mode() & 0o777,
         modified: metadata.modified()?,
+        accessed: metadata.accessed()?,
     })
 }
 
@@ -421,7 +428,9 @@ fn install_uninstall_bootstrap() -> Result<(), Box<dyn std::error::Error>> {
     assert_ne!(approval, token);
     assert_eq!(agent.status(), Ok(LaunchAgentState::Registered));
 
-    // Act: a second bootstrap with the agent already registered.
+    // Act: a second bootstrap with the agent already registered covers the
+    // idempotent re-bootstrap path. The process-level lock refusal is proven by
+    // `up::single_instance_lock`.
     let second = bootstrap(&paths, &agent);
 
     // Assert: it keeps the existing state and does not register the agent again.
@@ -618,6 +627,8 @@ fn install_uninstall_bootstrap_bundle_expectations() -> Result<(), Box<dyn std::
     assert!(release.contains("assert_arm64 \"$APP/Contents/MacOS/anton-cu\""));
     assert!(release.contains("assert_arm64 \"$APP/Contents/MacOS/AntonCU\""));
     assert!(release.contains("productbuild --component \"$APP\" /Applications"));
+    assert!(release.contains("--sign \"$DEVELOPER_ID_INSTALLER_IDENTITY\""));
+    assert!(release.contains("--timestamp \"$pkg\""));
     assert!(!release.contains("--scripts"));
 
     // Assert: no app extension, launch daemon or privileged helper appears in either input.
@@ -695,35 +706,39 @@ struct TreeEntrySnapshot {
     bytes: Vec<u8>,
     mode: u32,
     modified: SystemTime,
+    accessed: SystemTime,
 }
 
-/// Snapshot the names, bytes, modes and modification times under `root`.
+/// Snapshot the names, bytes, modes, modification times and access times under
+/// `root`.
+///
+/// Atime is advisory: byte, mode and mtime remain the authoritative no-write
+/// check. Each entry is read before its metadata, so the snapshot includes its
+/// own atime update.
 fn snapshot_tree(root: &Path) -> Result<Vec<TreeEntrySnapshot>, Box<dyn std::error::Error>> {
     let mut entries = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     while let Some(path) = pending.pop() {
-        let metadata = std::fs::metadata(&path)?;
         let relative = path.strip_prefix(root)?.to_path_buf();
-        let is_dir = metadata.is_dir();
-        let bytes = if is_dir {
-            Vec::new()
+        let (is_dir, bytes, children) = if std::fs::metadata(&path)?.is_dir() {
+            let mut children: Vec<PathBuf> = std::fs::read_dir(&path)?
+                .map(|entry| entry.map(|entry| entry.path()))
+                .collect::<Result<Vec<_>, _>>()?;
+            children.sort();
+            (true, Vec::new(), children)
         } else {
-            std::fs::read(&path)?
+            (false, std::fs::read(&path)?, Vec::new())
         };
+        let metadata = std::fs::metadata(&path)?;
         entries.push(TreeEntrySnapshot {
             relative,
             is_dir,
             bytes,
             mode: metadata.permissions().mode() & 0o777,
             modified: metadata.modified()?,
+            accessed: metadata.accessed()?,
         });
-        if is_dir {
-            let mut children: Vec<PathBuf> = std::fs::read_dir(&path)?
-                .map(|entry| entry.map(|entry| entry.path()))
-                .collect::<Result<Vec<_>, _>>()?;
-            children.sort();
-            pending.extend(children.into_iter().rev());
-        }
+        pending.extend(children.into_iter().rev());
     }
     entries.sort_by(|left, right| left.relative.cmp(&right.relative));
     Ok(entries)
@@ -840,7 +855,9 @@ fn state_mode_matrix() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn coexistence_original_app() -> Result<(), Box<dyn std::error::Error>> {
-    // Arrange: a temporary HOME with a fake KimiCU state tree.
+    // Arrange: a temporary HOME with a fake KimiCU state tree. The snapshot
+    // includes the advisory access time for a best-effort no-read check. Byte,
+    // mode and mtime remain the authoritative no-write check.
     let home = short_temp_home()?;
     let kimicu_root = write_fake_kimicu_tree(home.path())?;
     let before_tree = snapshot_tree(&kimicu_root)?;
