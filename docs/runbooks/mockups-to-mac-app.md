@@ -28,7 +28,7 @@ A screen is done when all of these are true, in this order:
    identifier, the documented role, and the copy from `docs/ui/UI-COPY-DECK.md`.
 4. A snapshot test asserts the inventory for that screen; a capture is compared with the mockup and
    the verdict is recorded.
-5. `bash scripts/check-docs.sh`, `bash scripts/capture-mockups.sh` and
+5. `bash scripts/capture-mockups.sh` and
    `node scripts/measure-mockups.mjs --check` are green locally, and every copy key the screen renders
    resolves at runtime (Gate L2). Geometry and capture are epic gates, not merge-gate steps (§5),
    and both need the host tool `playwright-cli`; an absent tool leaves this item

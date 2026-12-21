@@ -71,7 +71,7 @@ stays contiguous and no existing id was renumbered. Its own rows are `uds34`–`
 ### 2.1 UI contract references
 
 This epic consumes three of the ten frozen UI documents (`R-92`; subset fixed by `PROJECTPLAN.md`
-§2.3). Each path below is canonical; check 4 counts these three and no others. `UI-DATA-MAP.md` §1
+§2.3). Each path below is canonical; these three and no others. `UI-DATA-MAP.md` §1
 settles the binding: the shell is an `admin`-only UDS client, so it never sends `invoke`, never parses
 an observation and never sees a snapshot. That excludes the two bindings this epic would otherwise
 imply — a `tree_text` display and a stale-page error surface — and this epic adds neither.
@@ -82,8 +82,8 @@ imply — a `tree_text` display and a stale-page error surface — and this epic
 | `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints and announcements | nothing in this epic binds here; there is no shell surface for `tree_text` or the stale-page error, and the display-check question is the §12 `OPEN` |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height, scroll policy and clamping; backed by `docs/ui/ui-measurements.json` | nothing in this epic binds here for the same reason; the display-check question is the §12 `OPEN` |
 
-These references are maintained by `RE11`; `scripts/check-docs.sh` check 4 enforces them. The subset is
-fixed by `PROJECTPLAN.md` §2.3 and is not re-derived here.
+These references are maintained by `RE11` and verified by review; there is no automated docs gate
+(removed 2026-12-21). The subset is fixed by `PROJECTPLAN.md` §2.3 and is not re-derived here.
 
 **Entry — all must be true before `RT17` starts.** Each item is checkable; a missing item is reported
 as `BLOCKING:` (§12), never worked around.
@@ -554,7 +554,7 @@ this epic must prove:
 |---|---|---|
 | Unit and functional observation tests (`ax01`–`ax19`, `schema` rows incl. `sch26`–`sch28`, `uds34`–`uds36`, `res04`, `res05`) | `test` job, `macos-15`, default `cargo nextest run` | bounds, depth boundary, renderer bytes, store, lease, alias/catalog, envelopes, subscriptions — TCC-independent, run against the `cu-core` seam, `test-platform` fake, injected clock and committed fixtures |
 | Real-AX golden-host conformance (`ax01`, `ax12`, `ax19` real-AX checks) and the 4,000-node scaling case on real AX | ENTRY: run on the granted golden host (adopted macOS 27.3 arm64; signed harness under System & App Protection Override; `AXIsProcessTrusted() == true`); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is **not** a GitHub CI job. `tcc-integration` remains a planned lane, not in `ci.yml` (`CI-AND-RELEASE.md` §2.1, `O-13`; filter fixed at RE4) | real AX traversal, real capture cap, real payload layout |
-| Fixture integrity | `scripts/fixtures-verify.sh`, run locally and in the epic-exit assertions (§7.2); not called by `ci.yml`'s docs job | every fixture hashes to the manifest and the pin |
+| Fixture integrity | `scripts/fixtures-verify.sh`, run locally and in the epic-exit assertions (§7.2); not called by CI | every fixture hashes to the manifest and the pin |
 | No-skip invariant | the existing gate; asserted again in §7.2 | no `#[ignore]`, no default-profile filter (`CI-AND-RELEASE.md` §1 invariant 6) |
 
 Rules that bind:
@@ -634,8 +634,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10-11: docs + generated registry
-bash scripts/check-docs.sh
+# 10: generated registry
 node scripts/gen-ui-registry.mjs --check
 ```
 

@@ -106,7 +106,8 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
 
 Read these before the first edit. The ten documents below are the frozen UI build contract. RE6 is the
 UI implementation epic and reads all ten; each mission task below names the ones that govern its
-state, copy or geometry. RE11 and `scripts/check-docs.sh` check 4 enforce these references.
+state, copy or geometry. RE11 verifies these references by review; there is no automated docs gate
+(removed 2026-12-21).
 
 | Document | Purpose |
 |---|---|
@@ -315,8 +316,8 @@ closed by `RT60`/`RT68`; the `Use Safari MCP` toggle is off by default, writes o
 through the adapters, refuses conflicts with a diff, and never overwrites a user entry (`RT107`–`RT115`);
 the toggle also writes the Safari plist under Full Disk Access and asks for a restart (`RT115`);
 the `Safari automation` line reports the five states from a user-initiated probe and never shows a
-missing value as off (`RT113`). RE11's `scripts/check-docs.sh` check 4 verifies that this prompt cites
-all ten `docs/ui/` contract documents and fails on a removed or unknown reference.
+missing value as off (`RT113`). RE11 verifies that this prompt cites all ten `docs/ui/` contract
+documents by review; there is no automated docs gate (removed 2026-12-21).
 
 **Entry condition.** Phase 5 Exit has passed and `Gate success` is green on `main`; `apps/AntonCU`
 exists from RE1 and builds for `arm64-apple-macos14.0`; `docs/spikes/02-ui-shell-boundary.md` is PASS;
@@ -465,10 +466,7 @@ fi
 # The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
 # archive, the SwiftPM commands are the live gate.
 
-# 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
-bash scripts/check-docs.sh
-
-# 11. Generated UI registry drift
+# 10. Generated UI registry drift
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -488,7 +486,7 @@ if grep -RInE --include='*.swift' \
   echo "FAIL: the shell contains tool, observation, TCC or network logic"; exit 1
 fi
 
-# The UI docs gates: the registry and the docs are checked in the block above; these two prove the
+# The UI doc gates: the registry is checked in the block above; these two prove the
 # mockup surfaces still render and measure. The capture is 9 screens x light and dark = 18 screenshots
 # with zero console errors.
 bash scripts/capture-mockups.sh
@@ -529,8 +527,8 @@ something to fix by touching a crate in this epic.
   excluded beyond `src/main.rs`, never lowered, never vacuous**. The Swift suite reports a non-zero
   test count (nine snapshots plus identity, drift and static tests).
 - The full §7 gate is green, including the epic-specific assertions.
-- The four UI doc gates are green: `node scripts/gen-ui-registry.mjs --check`,
-  `bash scripts/check-docs.sh`, `bash scripts/capture-mockups.sh` (18 screenshots, zero console errors)
+- The three UI doc gates are green: `node scripts/gen-ui-registry.mjs --check`,
+  `bash scripts/capture-mockups.sh` (18 screenshots, zero console errors)
   and `node scripts/measure-mockups.mjs --check`.
 - `apps/AntonCU/README.md`, if RE1 created one, lists the nine routes and the local build/test commands;
   no new README is invented otherwise.

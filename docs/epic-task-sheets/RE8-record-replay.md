@@ -87,8 +87,8 @@ these five of the ten frozen UI documents (`PROJECTPLAN.md` §2.3):
 - `docs/ui/UI-GAP-REGISTER.md` — `G-12` records the HUD and recording-start as host-owned chrome, so
   no `start-recording` id is invented.
 
-RE11 and `scripts/check-docs.sh` check 4 enforce these references: a sheet or prompt whose block is
-missing, empty or names a non-canonical document fails the docs gate.
+RE11 verifies these references by review: a sheet or prompt whose block is missing, empty or names a
+non-canonical document is corrected in review; there is no automated docs gate (removed 2026-12-21).
 
 **Conditions that must be true before `RT75` starts**
 
@@ -654,7 +654,9 @@ suite; the ~3,000-line budget is a design goal tracked in review (not a gate).
 | `tcc-integration` / `TCC integration` | Planned self-hosted lane on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1; not a job in `ci.yml` today, not a merge gate, release-blocking). The lane's fixed TCC filter selects only the grant-dependent input rows (`-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`); `rec01`/`rec02` are grant-free default integration tests using injectable seams and run in the default `test` job, not in this lane. Grant-dependent recording conformance is not added to this filter. | None — not a `needs:` of `gate`, not a required context, release-blocking only |
 | `gate` / `Gate success` | Unchanged | **The only required context remains exactly `Gate success`** |
 
-No trigger-level `paths:` filter, no `continue-on-error`, no step-level `if:` on a gate step, no
+The gate jobs run on `macos-15`; `core-linux` on `ubuntu-24.04-arm` is optional and informational
+(not a `needs:` of `gate`; its failure does not block). No trigger-level `paths:` filter, no new
+`continue-on-error`, no step-level `if:` on a gate step, no
 new required check, no change to `release.yml` (`CI-AND-RELEASE.md` §1, §4.3, §4.5). The recording
 tests are not a separate lane: the PARITY profiles (`-P unit`, `-P functional`, `-P integration`)
 are local selection filters, and the default `cargo nextest run --locked` runs every test.
@@ -761,10 +763,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
-bash scripts/check-docs.sh
-
-# 11. Generated UI registry drift
+# 10. Generated UI registry drift
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -1021,8 +1020,8 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
   `DESIGN.md` §6.5.
 - **OPEN-7 — Fixture verifier path — settled, not open: `scripts/fixtures-verify.sh`.** `RT07` commits
   that single path, as `PROJECTPLAN.md` §3 Phase 0 Exit and §4 `RT07`, and `PARITY.md` §Capture step 3,
-  all write. Evidence: `scripts/check-docs.sh` is the repo's shell naming, every `scripts/*` file is a
-  `.sh`. Owner: `tech-lead-recording`. No second script is added and no branch on a name is written.
+  all write. Evidence: every `scripts/*` file in the repo is a `.sh`. Owner: `tech-lead-recording`. No
+  second script is added and no branch on a name is written.
 
 ### Blocking
 

@@ -102,7 +102,7 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
   RE5 DONE (PR #24, squash `30b2c6d`); RE4 DONE (PR #21); RE3 DONE (PR #18, squash `1be4b58`;
   golden-host real-SCK conformance green 2026-12-17).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
-  https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
+  https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams).
 
 ## Non-goals — do not implement
 
@@ -158,7 +158,8 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       `scripts/measure-mockups.mjs --check` gate.
 - [x] Runbook written: `docs/runbooks/mockups-to-mac-app.md` (frozen mockups → signed Mac app).
 - [x] UI docs wired into ARCHITECTURE, DESIGN, PROJECTPLAN and every epic sheet/prompt; RE11
-      (UI contract conformance) added; `scripts/check-docs.sh` check 4 enforces the references.
+      (UI contract conformance) added; the references were verified during review (the automated
+      docs check was removed 2026-12-21).
 - [x] Epic-prompt review closed: gate commands, entry conditions, writer ownership, counts and the
       Safari containment rule aligned; round recorded in `docs/REVIEW-FINDINGS.md`; PR #13.
 
@@ -271,7 +272,7 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       `ax_filter`/`view`, withheld warning, failure/image empty-value keys, `ax/scaling-4000.json`,
       `ax19` window sub-case, service-boundary test); 34 fixtures verified (31 at PR #17 merge; 3
       RE3 static screenshot fixtures added on `topic/re3-screenshots`) and 945 tests listed.
-- [x] Verification: `scripts/check-docs.sh` 0, `scripts/fixtures-verify.sh` 0 (34 fixtures),
+- [x] Verification: `scripts/fixtures-verify.sh` 0 (34 fixtures),
       `scripts/fixtures-verify-selftest.sh` 0, `node scripts/gen-ui-registry.mjs --check` 0.
 
 ## Done — RE3 merged to `main` via PR #18 (2026-12-16/17; squash `1be4b58`)

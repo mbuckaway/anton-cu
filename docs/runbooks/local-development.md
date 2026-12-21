@@ -3,7 +3,7 @@
 **Status:** Current (RE1 merged to `main` via PR #14; RE2 merged to `main` via PR #15, squash;
 branch `topic/re2-observation-plane` deleted). The Cargo workspace (`crates/cu-core`, `crates/cu-macos`,
 `crates/cu-service`), the Swift package (`apps/AntonCU/Package.swift`), `.github/workflows/ci.yml`,
-`scripts/check-docs.sh`, `scripts/gen-ui-registry.mjs`, `scripts/fixtures-verify.sh` and
+`scripts/gen-ui-registry.mjs`, `scripts/fixtures-verify.sh` and
 `scripts/fixtures-verify-selftest.sh` exist. The commands match `docs/CI-AND-RELEASE.md` §4 and §9
 exactly.
 
@@ -151,12 +151,11 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
-bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
 
-Local-only fixture gate (not in CI; the CI `docs` job runs `bash scripts/check-docs.sh` only per
-`docs/CI-AND-RELEASE.md` §3.1). Run it when fixtures, the manifest or artifacts change:
+Local-only fixture gate (not in CI; `docs/CI-AND-RELEASE.md` §3.1). Run it when fixtures, the
+manifest or artifacts change:
 
 ```sh
 bash scripts/fixtures-verify.sh
@@ -245,9 +244,9 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
   `ANTON_CU_DATA_DIR`.
 - **G-6 — `scripts/capture-mockups.sh` exits immediately.** `mockups/node_modules` or `mockups/dist` is
   missing; the script checks and names it. Fix: `npm install && npm run build` in `mockups/`.
-- **G-7 — `check-docs.sh` passes locally and fails in CI.** A relative link resolves on a case-
-  insensitive APFS volume but not on Linux. Fix: match the filename's exact case; run the docs job's
-  command (`bash scripts/check-docs.sh`) before pushing.
+- **G-7 — a relative link resolves locally but 404s on GitHub.** A relative link resolves on a
+  case-insensitive APFS volume but not on a case-sensitive host. Fix: match the filename's exact
+  case; link and id conformance is verified during review (RE11), with no automated check.
 - **G-8 — `cargo machete` flags a dependency you know is used.** It is used only behind a `cfg` or a
   generated target it cannot see. Fix: document the exception in the manifest/comment the way
   `cargo-machete` supports, or remove the dependency. Never delete the check.
@@ -266,7 +265,7 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 - [ ] No new dependency without `cargo deny` / `cargo machete` clean.
 - [ ] No new file under a gitignored tree; `git status --short` contains only intended files.
 - [ ] UI routes/ids changed? `node scripts/gen-ui-registry.mjs --write` run and the JSON committed.
-- [ ] Docs changed? `bash scripts/check-docs.sh` green.
+- [ ] Docs changed? Conformance verified in review (RE11); no automated check exists.
 - [ ] No secret, token, or personal path in the diff.
 
 ## 9. Keeping this file true

@@ -19,7 +19,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 | 8 | consent, sources, filter/redact, HUD, storage | RT75–RT86 |
 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 | 9 | signed/notarized release, update path | RT87–RT96 |
 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 | 10 | parity closure, hardening, 1.0 | RT97–RT106 |
-| [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 | 6–10 (continuous) | UI doc trace matrix, reference check, conformance audit | RT117–RT121 |
+| [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 | 6–10 (continuous) | UI doc trace matrix, conformance audit, index upkeep, 1.0 lock | RT117, RT119–RT121 |
 
 ## Sequencing
 

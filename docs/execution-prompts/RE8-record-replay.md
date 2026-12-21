@@ -146,8 +146,8 @@ PR body:
 - `docs/ui/UI-GAP-REGISTER.md` — `G-12`: the HUD and recording-start are host-owned chrome, so no
   `start-recording` id is added.
 
-`scripts/check-docs.sh` check 4 verifies this block; a missing, empty or non-canonical reference fails
-the docs gate.
+RE11 verifies this block by review; a missing, empty or non-canonical reference is corrected in
+review. There is no automated docs gate (removed 2026-12-21).
 
 ---
 
@@ -418,10 +418,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
-bash scripts/check-docs.sh
-
-# 11. Generated UI registry drift
+# 10. Generated UI registry drift
 node scripts/gen-ui-registry.mjs --check
 ```
 

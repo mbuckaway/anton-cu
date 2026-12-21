@@ -225,7 +225,7 @@ The shell renders from the UI build contract, one document per concern:
 | Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
 | Index and change process | [`docs/ui/README.md`](ui/README.md) |
 
-`docs/ui/README.md` lists the same set; the cross-doc conformance epic RE11 keeps the references current and `scripts/check-docs.sh` check 4 enforces them.
+`docs/ui/README.md` lists the same set; the cross-doc conformance epic RE11 keeps the references current and verifies them by review (no automated docs gate; the docs gate was removed 2026-12-21).
 
 Figure: `docs/diagrams/08-panel-routes.mmd`.
 

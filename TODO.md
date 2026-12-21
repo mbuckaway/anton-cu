@@ -23,7 +23,7 @@
   runner and no `tcc-integration` job in `ci.yml`; real-permission tests are release-blocking per
   `CI-AND-RELEASE.md` §8, not a merge gate. Next epic: RE9 — Distribution & update.
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
-  https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
+  https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams).
 
 ## Non-goals — do not implement
 
@@ -204,7 +204,8 @@
 - [x] Mockup geometry measured (`docs/ui/ui-measurements.json`, `scripts/measure-mockups.mjs`).
 - [x] Runbook written: `docs/runbooks/mockups-to-mac-app.md` (frozen mockups → signed Mac app).
 - [x] UI docs referenced from architecture, design, project plan and every epic sheet/prompt; RE11
-      conformance epic added (`RT117`–`RT121`); `scripts/check-docs.sh` check 4 enforces the wiring.
+      conformance epic added (`RT117`, `RT119`–`RT121`; `RT118` removed 2026-12-21); references are
+      verified by review (no automated docs check).
 - [x] Epic-prompt gap closure: gate commands, entry conditions, writer ownership, counts and the
       Safari containment rule aligned; PR #13.
 - [ ] Residual open UI items: see `docs/ui/UI-GAP-REGISTER.md` §4.

@@ -279,7 +279,7 @@ shape). They are recorded in the gap register.
 3. Run `node scripts/gen-ui-registry.mjs --write`; it regenerates `ui-control-registry.json` and
    `ui/UI-INVENTORY.md`.
 4. Update the affected `docs/ui/` documents: copy deck, data map, behaviour, geometry.
-5. Run `node scripts/gen-ui-registry.mjs --check`, `bash scripts/check-docs.sh`,
-   `bash scripts/capture-mockups.sh` and `node scripts/measure-mockups.mjs --check`.
+5. Run `node scripts/gen-ui-registry.mjs --check`, `bash scripts/capture-mockups.sh` and
+   `node scripts/measure-mockups.mjs --check`.
 6. Adding a control is additive. Renaming or removing one is a contract break: call it out in the
    PR, update the snapshot suite, and bump `version` in the JSON if the Swift shell must migrate.

@@ -623,7 +623,7 @@ code constants. The ten documents and their concern:
 | Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
 | Index and change process | [`docs/ui/README.md`](ui/README.md) |
 
-RE11 keeps the cross-doc references current; `scripts/check-docs.sh` check 4 enforces them.
+RE11 keeps the cross-doc references current and verifies them by review (no automated docs gate; the docs gate was removed 2026-12-21).
 
 ## 7. Error taxonomy and retry
 

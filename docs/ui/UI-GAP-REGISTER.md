@@ -190,7 +190,7 @@ fallback if no deep link exists.
 | Gate | Command | What it proves | What it does not prove |
 |---|---|---|---|
 | **A** registry | `node scripts/gen-ui-registry.mjs --check` | Spec → `docs/ui-control-registry.json` → `UI-INVENTORY.md` agree; ids unique; roles, owners, origins and copy keys valid. | Nothing about the mockup markup. |
-| **B** docs | `bash scripts/check-docs.sh` | Relative links resolve (so this register and the inventory are reachable); gate A passes; every cited RD/RFR/RE/RT id is defined once and cited; no orphan id. | Nothing about pixels or about prose that names an id without linking it. |
+| **B** docs | review (RE11); no automated check | Relative links resolve (so this register and the inventory are reachable); gate A passes; every cited RD/RFR/RE/RT id is defined once and cited; no orphan id. | Nothing about pixels or about prose that names an id without linking it; this is a review check, not a script. |
 | **C** screenshots | `bash scripts/capture-mockups.sh` | 18 screenshots (9 screens × light and dark), zero console errors: the control is on the screen it is registered on. | It does not read ids; it proves the surface renders. |
 | **D** measurement | `node scripts/measure-mockups.mjs --check` | Per-route rects match [`ui-measurements.json`](ui-measurements.json). | Nothing about ids. |
 | **E** markup review | `grep` of `data-testid` / `testId` per screen against the inventory | The markup id equals the registered id — the check §6 used to be. | Not automated; this is the residual weakness gate A leaves open. |

@@ -19,7 +19,7 @@ correction.
 client, and any third-party same-user agent that speaks the protocol directly.
 
 **Companions:** `DESIGN.md` §4.2 and §6 (the frozen data contract), `PARITY.md` (the wire matrix
-and the oracle pin), `docs/CI-AND-RELEASE.md` §4 step 11 (registry drift) and §4 step 4 (the suite that
+and the oracle pin), `docs/CI-AND-RELEASE.md` §4 step 10 (registry drift) and §4 step 4 (the suite that
 pins the fixtures), `docs/runbooks/local-development.md`.
 
 ---

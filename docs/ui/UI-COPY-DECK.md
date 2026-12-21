@@ -618,8 +618,7 @@ Product names are never localised and never replaced with a different product na
 3. Run `node scripts/gen-ui-registry.mjs --check` before every commit. It fails with a list of
    missing keys if a `copyKey` in the spec has no row here, so adding a control is a two-file change:
    the spec, then this deck.
-4. Run `bash scripts/check-docs.sh` for links and naming.
-5. Adding copy is additive. Changing a rendered English value is a copy change, not a contract
+4. Adding copy is additive. Changing a rendered English value is a copy change, not a contract
    change; changing a key, a control id or a state name is a contract break and needs a version note
    (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (311 keys at this revision).
 

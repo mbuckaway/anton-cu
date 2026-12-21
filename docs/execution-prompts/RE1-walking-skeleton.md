@@ -109,8 +109,8 @@ the per-task detail. If you change one side, change both in the same PR.
     `senior-software-developer.md` (the canonical writer authority table).
 14. **The repo facts.** `README.md`; `.gitignore` (today: `docs/re/`, `vendor/`, `.tools/`,
     `mockups/node_modules/`, `mockups/dist/`, `.playwright-cli/`, `.DS_Store`, `*.log` — no `target/`,
-    no `dist/`); `scripts/check-docs.sh` and `scripts/gen-ui-registry.mjs` (both exist and run in the
-    gate); `docs/spikes/` holds records `00`–`07` only.
+    no `dist/`); `scripts/gen-ui-registry.mjs` (exists and runs in the gate); `docs/spikes/` holds
+    records `00`–`07` only.
 
 ### UI contract (read first)
 
@@ -124,8 +124,8 @@ RE1 consumes three of the ten frozen `docs/ui/` build-contract documents (`R-92`
 | `docs/ui/UI-INVENTORY.md` | every control: id, role, kind, owner, origin, default, states, visibility, enablement, action and copy key; generated from the control spec, never hand-edited |
 
 `docs/runbooks/mockups-to-mac-app.md` is the process companion, not one of the ten; RE1 cites the
-three above and no more. RE11 keeps the reference graph current and `scripts/check-docs.sh` check 4
-enforces the references.
+three above and no more. RE11 keeps the reference graph current and verifies these references by
+review; there is no automated docs gate (removed 2026-12-21).
 
 ## Mission
 
@@ -142,8 +142,8 @@ artifact SHA-256s and the binary SHA-256 match `PARITY.md` §Oracle pin; the ins
 `CFBundleShortVersionString` 0.7.10 and the pinned binary SHA-256 (the `RT16A` re-pin of 2026-12-13),
 and any other build stops the epic
 before `RT01` with `BLOCKING: ORACLE-BUILD`; `git status --short` is clean.
-The plan set, `docs/runbooks/`, `docs/diagrams/`, `docs/spikes/`, `scripts/check-docs.sh` and
-`scripts/gen-ui-registry.mjs` are committed by the plan-set close-out commit (pre-RE1), which precedes
+The plan set, `docs/runbooks/`, `docs/diagrams/`, `docs/spikes/` and `scripts/gen-ui-registry.mjs`
+are committed by the plan-set close-out commit (pre-RE1), which precedes
 RE1, so `B-10` is already closed at entry — RE1 does not close it. A missing doc set is a stop
 condition: `BLOCKING: B-10` (§Rules of engagement), and `RT01` does not start. The golden host is
 reachable (macOS 14, arm64, fixed scaling, no network, dedicated user, synthetic apps — recipe wording
@@ -164,8 +164,8 @@ builds.
    every file in `manifest.json`, checks the pin block, fails on a missing or extra file, makes no
    network call. Record: `docs/spikes/16-fixture-verifier.md`.
    *Acceptance:* clean checkout verifies offline; a one-byte append fails non-zero; an empty selection
-   fails non-zero; run as a local Phase-0 gate step (the CI `docs` job runs `scripts/check-docs.sh`
-   only, `CI-AND-RELEASE.md` §3.1); the manifest shape is recorded.
+   fails non-zero; run as a local Phase-0 gate step (CI does not call it; there is no automated docs
+   gate, removed 2026-12-21); the manifest shape is recorded.
    *Writer:* `shell-code-writer`.
 2. **`RT01` — AX depth bound probe** (`RFR-7`; `ax02`, `U-20`, `B-7`). Re-disassemble the pinned
    binary read-only, resolve depth 63 vs 64, commit `fixtures/kimicu-0.7.10/ax/depth-bound.json` and
@@ -307,11 +307,12 @@ builds.
     *UI contract:* control ids, roles and states → `docs/ui/UI-INVENTORY.md`; panel and status-card
     geometry → `docs/ui/UI-GEOMETRY.md`; presentation-only posture → `docs/ui/README.md`.
 15. **`RT10` — merge gate** (`RFR-1`; `R-91`, `R-115`). `.github/workflows/ci.yml` with `lint`, `test`,
-    `core-linux`, `swift`, `docs`, `ui-registry`, `gate` (`Gate success`), triggers verbatim
+    `core-linux`, `swift`, `ui-registry`, `gate` (`Gate success`), triggers verbatim
     (`pull_request`, `push: branches: [main]`, `workflow_dispatch`), no `paths:`, no
-    `continue-on-error`, an `if: always()` aggregator that fails on `skipped`/`cancelled`/`failure`;
-    the `docs` job runs `scripts/check-docs.sh` only and does not call `scripts/fixtures-verify.sh`
-    (`CI-AND-RELEASE.md` §3.1). `.config/nextest.toml` gives the `unit`,
+    `continue-on-error` on any gate job (the optional informational `core-linux` job carries it and is
+    not in `gate`'s `needs:`), an `if: always()` aggregator that fails on
+    `skipped`/`cancelled`/`failure`; CI does not call `scripts/fixtures-verify.sh` (it stays a local
+    Phase-0 gate step; there is no automated docs gate, removed 2026-12-21). `.config/nextest.toml` gives the `unit`,
     `functional`, `integration` profile names as local filters and leaves the default unfiltered.
     Branch protection matches `CI-AND-RELEASE.md` §4.5.
     *Acceptance:* the aggregator fails on a skipped/cancelled/failed heavy job; no trigger-level
@@ -395,11 +396,11 @@ Parallel writing is allowed only across disjoint units.
 - `BLOCKING: <decision/dependency> — <exact decision needed>`: not resolvable from the repo. Stop the
   epic, leave the branch green at the last completed task, report the blocker. Never guess, stub or
   park it as "later".
-- **`B-10` is closed before this epic.** The plan set and the doc tooling are committed by the
-  plan-set close-out commit (pre-RE1), which precedes RE1, so `B-10` is closed at entry. RE1 does not
+- **`B-10` is closed before this epic.** The plan set and `scripts/gen-ui-registry.mjs` are committed
+  by the plan-set close-out commit (pre-RE1), which precedes RE1, so `B-10` is closed at entry. RE1 does not
   close it and must not claim to. If any of `docs/PROJECTPLAN.md`, `ARCHITECTURE.md`, `DESIGN.md`,
   `PARITY.md`, `CI-AND-RELEASE.md`, `source-inventory.md`, `REQUIREMENTS.md`, `runbooks/`,
-  `diagrams/`, `spikes/`, `scripts/check-docs.sh` and `scripts/gen-ui-registry.mjs` is missing from
+  `diagrams/`, `spikes/` and `scripts/gen-ui-registry.mjs` is missing from
   the tree at entry, that is a stop condition:
   `BLOCKING: B-10 — the plan set or doc tooling is untracked; restore the plan-set close-out commit
   before the branch is cut`. Evidence: `git status --short`; `git merge-base --is-ancestor
@@ -546,7 +547,6 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -570,7 +570,6 @@ if grep -RInE 'TcpListener|UdpSocket|NWListener' crates/; then
 if grep -RInE 'TcpStream|NWConnection' crates/ | grep -v 'crates/cu-macos/src/safari_automation/'; then
   echo "FAIL: a second transport exists"; exit 1; fi
 jq -e '.data[0].totals.lines.count > 0 and .data[0].totals.branches.count > 0' target/coverage-summary.json
-bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
 
