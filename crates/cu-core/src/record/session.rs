@@ -5,6 +5,7 @@
 //! One directory per session holds `session.json` and the lock file. The
 //! directory mode is 0700 and each file mode is 0600.
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -13,6 +14,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::normalise::SuppressionReason;
 use crate::error::RecordingError;
 use crate::paths::{FILE_MODE, ROOT_MODE};
 
@@ -30,11 +32,27 @@ pub struct SessionMeta {
     pub id: String,
     /// The session start time in milliseconds from the injected clock.
     pub started_at_ms: u64,
+    /// The total number of suppressed events, when known.
+    #[serde(default)]
+    pub suppressed_event_count: u64,
+    /// The suppressed event count per suppression reason, when known.
+    #[serde(default)]
+    pub suppressed_event_counts: BTreeMap<String, u64>,
     /// Whether the session is scoped to one task.
     pub task_only: bool,
 }
 
 impl SessionMeta {
+    /// Increment the total and per-reason suppressed event counts.
+    pub fn record_suppression(&mut self, reason: SuppressionReason) {
+        self.suppressed_event_count = self.suppressed_event_count.saturating_add(1);
+        let entry = self
+            .suppressed_event_counts
+            .entry(reason.as_str().to_owned())
+            .or_insert(0);
+        *entry = entry.saturating_add(1);
+    }
+
     /// Write this session record to `path` with mode 0600.
     ///
     /// # Errors

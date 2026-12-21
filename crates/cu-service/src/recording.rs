@@ -6,6 +6,7 @@
 //! Clones share one thread-safe coordinator, so a session started on one
 //! connection is visible to `recording.status` on every other connection.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -125,6 +126,8 @@ fn populate_session(
     let meta = SessionMeta {
         id: session_id.to_owned(),
         started_at_ms,
+        suppressed_event_count: 0,
+        suppressed_event_counts: BTreeMap::new(),
         task_only,
     };
     meta.write_to(&directory.join(SESSION_META_FILE))?;

@@ -11,6 +11,7 @@
 pub mod ax;
 pub mod consent;
 pub mod event;
+pub mod normalise;
 pub mod session;
 pub mod source;
 pub mod tap;

@@ -132,6 +132,14 @@
       "row": "rec07"
     },
     {
+      "path": "recording/normalizer-tuning.json",
+      "sha256": "836531ac9f29a47d9817e8cb30b5bf9544d3c9917a04ccb2fcf8eee14e8c7081",
+      "kind": "static",
+      "capture": "0.7.10 NormalizerOptions.init() 0x1001c43f8 and KeyboardReducer.Options.init() 0x1001cb4cc immediates with field offsets from the field getters",
+      "asserts": "seven NormalizerOptions values (repeated 300, dup click 400, dup input 750, multi-click 5000, ineffective radius 24.0, ineffective window 1500, dup navigation 1000) and textInputCoalesceMs 1200 recovered",
+      "row": "rec03"
+    },
+    {
       "path": "recording/redactor.json",
       "sha256": "a7925f8257f3826ed62f07f5ffd643050eaa533b48286b1b60d81b6b5d13ddf4",
       "kind": "static",

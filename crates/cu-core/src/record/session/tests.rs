@@ -2,6 +2,7 @@
 
 //! Unit tests for the per-session lock, session directory and session record.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
@@ -16,6 +17,7 @@ use super::{
 };
 use crate::error::RecordingError;
 use crate::paths::{FILE_MODE, ROOT_MODE};
+use crate::record::normalise::SuppressionReason;
 
 fn temp_root(label: &str) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -30,6 +32,8 @@ fn sample_meta() -> SessionMeta {
     SessionMeta {
         id: "s1".to_owned(),
         started_at_ms: 123,
+        suppressed_event_count: 0,
+        suppressed_event_counts: BTreeMap::new(),
         task_only: true,
     }
 }
@@ -188,9 +192,91 @@ fn test_session_meta_write_to_writes_json_0600() -> Result<(), Box<dyn std::erro
     let value: Value = serde_json::from_slice(&fs::read(&path)?)?;
     assert_eq!(
         value,
-        json!({"id": "s1", "started_at_ms": 123, "task_only": true})
+        json!({
+            "id": "s1",
+            "started_at_ms": 123,
+            "suppressed_event_count": 0,
+            "suppressed_event_counts": {},
+            "task_only": true,
+        })
     );
     assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, FILE_MODE);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_session_meta_deserializes_without_suppressed_counts()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let json = r#"{"id":"s1","started_at_ms":123,"task_only":true}"#;
+
+    // Act
+    let meta: SessionMeta = serde_json::from_str(json)?;
+
+    // Assert
+    assert_eq!(meta, sample_meta());
+    Ok(())
+}
+
+#[test]
+fn test_session_meta_record_suppression_increments_total_and_reason() {
+    // Arrange
+    let mut meta = sample_meta();
+
+    // Act
+    meta.record_suppression(SuppressionReason::RepeatedKey);
+    meta.record_suppression(SuppressionReason::RepeatedKey);
+    meta.record_suppression(SuppressionReason::DuplicateClick);
+
+    // Assert
+    assert_eq!(meta.suppressed_event_count, 3);
+    assert_eq!(meta.suppressed_event_counts.get("repeated_key"), Some(&2));
+    assert_eq!(
+        meta.suppressed_event_counts.get("duplicate_click"),
+        Some(&1)
+    );
+}
+
+#[test]
+fn test_session_meta_record_suppression_saturates_at_max() {
+    // Arrange
+    let mut meta = sample_meta();
+    meta.suppressed_event_count = u64::MAX;
+    meta.suppressed_event_counts
+        .insert("repeated_key".to_owned(), u64::MAX);
+
+    // Act
+    meta.record_suppression(SuppressionReason::RepeatedKey);
+
+    // Assert
+    assert_eq!(meta.suppressed_event_count, u64::MAX);
+    assert_eq!(
+        meta.suppressed_event_counts.get("repeated_key"),
+        Some(&u64::MAX)
+    );
+}
+
+#[test]
+fn test_session_meta_write_to_persists_suppressed_counts() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = temp_root("meta-counts");
+    fs::create_dir_all(&root)?;
+    let path = root.join(SESSION_META_FILE);
+    let mut meta = sample_meta();
+    meta.record_suppression(SuppressionReason::SelectionReemission);
+
+    // Act
+    meta.write_to(&path)?;
+    let value: Value = serde_json::from_slice(&fs::read(&path)?)?;
+
+    // Assert
+    assert_eq!(value["suppressed_event_count"], json!(1));
+    assert_eq!(
+        value["suppressed_event_counts"],
+        json!({"selection_reemission": 1})
+    );
     fs::remove_dir_all(&root)?;
     Ok(())
 }
