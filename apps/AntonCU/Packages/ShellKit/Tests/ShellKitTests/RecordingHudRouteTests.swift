@@ -7,9 +7,17 @@ import Testing
 
 @MainActor
 struct RecordingHudRouteTests {
+    private func dummyClient() -> UDSClient {
+        let configuration = UDSClientConfiguration(
+            socketPath: "/tmp/antoncu-hud-absent.sock",
+            tokenPath: "/tmp/antoncu-hud-absent.token"
+        )
+        return UDSClient(configuration: configuration)
+    }
+
     @Test("ui06_recording_hud_route")
     func ui06_recording_hud_route() throws {
-        let model = RecordingHudModel(mode: .recording)
+        let model = RecordingHudModel(client: dummyClient())
 
         let registry = try RegistryFixture.load()
         let screen = try #require(registry.screens.first { $0.route == "06-recording-hud" })
@@ -22,19 +30,21 @@ struct RecordingHudRouteTests {
         #expect(Route.recordingHud.isPanelRoute == false)
     }
 
-    @Test("renders the discard-confirm state without claiming live stop or discard behaviour")
-    func discardConfirmState() async throws {
-        let model = RecordingHudModel(mode: .discardConfirm)
+    @Test("opens the discard confirmation and returns without a wire call")
+    func discardConfirmState() async {
+        let model = RecordingHudModel(client: dummyClient())
 
+        await model.handle("discard-recording")
+        #expect(model.mode == .discardConfirm)
         #expect(model.controls.first { $0.testID == "cancel-discard" }?.isVisible == true)
         #expect(model.controls.first { $0.testID == "confirm-discard" }?.isVisible == true)
-        await model.handle("confirm-discard")
-        #expect(model.mode == .discardConfirm)
         #expect(model.controls.map(\.testID).contains("recording-timer"))
-        let path = "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/HUD/RecordingHudView.swift"
-        let source = try RepoPaths.text(at: path)
-        for token in ["Timer", "Task.sleep", "recording.status", "UDSClient", "client.admin"] {
-            #expect(!source.contains(token))
-        }
+
+        await model.handle("cancel-discard")
+        #expect(model.mode == .recording)
+        #expect(model.controls.first { $0.testID == "cancel-discard" }?.isVisible == false)
+        #expect(model.controls.first { $0.testID == "confirm-discard" }?.isVisible == false)
+        #expect(model.statusError == nil)
+        #expect(model.elapsedText == "00:00")
     }
 }

@@ -12,6 +12,7 @@ struct AntonCUApp: App {
     var body: some Scene {
         MenuBarExtra {
             PanelContentView(presenter: appDelegate.presenter)
+                .task { await appDelegate.presenter.hud.refreshStatus() }
         } label: {
             StatusItemLabel()
         }
@@ -22,6 +23,7 @@ struct AntonCUApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let presenter: PanelPresenter
+    private var hudWindow: RecordingHudWindow?
 
     override init() {
         presenter = PanelPresenter(client: UDSClient(configuration: .applicationDefault))
@@ -30,6 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
+        let window = RecordingHudWindow(model: presenter.hud)
+        hudWindow = window
+        window.updateVisibility(isLive: presenter.hud.isLive)
         Task { await presenter.start() }
+        Task { await presenter.hud.refreshStatus() }
     }
 }
