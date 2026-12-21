@@ -2,7 +2,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE7` — Lifecycle and install | 7 | `M7` | M | `tech-lead-platform` with `tech-lead-release` | IN PROGRESS — `topic/re7-lifecycle-install` (RT69–RT74, RT116 landed; PR #27; entry blockers resolved 2026-12-20 — see §13) | `topic/re7-lifecycle-install` | `PROJECTPLAN.md` §2.1, §2.2, §3 Phase 7, §4 RE7 (RT69–RT74, RT116), §5.1–§5.4, §6 (`PR-5`, `PR-8`, `PR-12`, `PR-14`, `PR-16`), §7.1–§7.3; `ARCHITECTURE.md` §1.1 (`RD-2A`, `RD-11`, `RD-14`, `RD-16`, `RD-20`, `RD-21`, `RD-22`), §3, §4.4, §5.3, §7, §8.2–§8.4, §9.4; `DESIGN.md` §2.3, §3.2, §3.4, §5.2, §5.4, §6.4, §6.6, §8, §9, §11 (`Q3`, `Q6`, `Q14`, `Q15`); `PARITY.md` oracle pin, RFR register, matrix 1 (`uds26`, `uds27`, `uds32`), matrix 9 (`ui12`, `ui13`, `ui14`), matrix 10 (`up08`, `up09`), divergences `D-03`, `D-04`, `D-06`, `D-11`, `D-21`; `CI-AND-RELEASE.md` §2.1–§2.3, §3.1, §4.1–§4.5, §5.2, §8, §9; `ANTON-CU-DESIGN-AND-FLOW.md` §3, §4.5, §11; `runbooks/permissions-and-tcc.md` §1a, §4 G-11; `spikes/15-golden-host.md`, `spikes/17-observation-plane.md` |
+| `RE7` — Lifecycle and install | 7 | `M7` | M | `tech-lead-platform` with `tech-lead-release` | DONE — merged via PR #27 (squash `3cb17a8`; branch `topic/re7-lifecycle-install` deleted; entries resolved 2026-12-20 — see §13) | `main` (branch deleted) | `PROJECTPLAN.md` §2.1, §2.2, §3 Phase 7, §4 RE7 (RT69–RT74, RT116), §5.1–§5.4, §6 (`PR-5`, `PR-8`, `PR-12`, `PR-14`, `PR-16`), §7.1–§7.3; `ARCHITECTURE.md` §1.1 (`RD-2A`, `RD-11`, `RD-14`, `RD-16`, `RD-20`, `RD-21`, `RD-22`), §3, §4.4, §5.3, §7, §8.2–§8.4, §9.4; `DESIGN.md` §2.3, §3.2, §3.4, §5.2, §5.4, §6.4, §6.6, §8, §9, §11 (`Q3`, `Q6`, `Q14`, `Q15`); `PARITY.md` oracle pin, RFR register, matrix 1 (`uds26`, `uds27`, `uds32`), matrix 9 (`ui12`, `ui13`, `ui14`), matrix 10 (`up08`, `up09`), divergences `D-03`, `D-04`, `D-06`, `D-11`, `D-21`; `CI-AND-RELEASE.md` §2.1–§2.3, §3.1, §4.1–§4.5, §5.2, §8, §9; `ANTON-CU-DESIGN-AND-FLOW.md` §3, §4.5, §11; `runbooks/permissions-and-tcc.md` §1a, §4 G-11; `spikes/15-golden-host.md`, `spikes/17-observation-plane.md` |
 
 **Paired prompt:** `docs/execution-prompts/RE7-lifecycle-install.md`. The pair is 1:1: same epic, same seven tasks, same trace IDs, same gate commands. If the two differ, the sheet is the contract and the difference is a defect to fix in one pass.
 
@@ -472,6 +472,8 @@ The Phase 7 Exit (`PROJECTPLAN.md` §3 Phase 7) restated as checkable conditions
 
 **Status at 2026-12-11.** Not started. Phase 7 Entry is not yet true: there is no Developer ID-signed `AntonCU.app` build (per RD-20 the G2 identity exists at `~/traillens-signing`, while the CI signing secrets/identity variable and notarization credentials are absent; `CI-AND-RELEASE.md` §2.3; `docs/spikes/00-README.md`), and the Phase 0 `RT01`–`RT08` evidence records and fixture manifest are absent (`PROJECTPLAN.md` §7.4). RT69–RT74 and RT116 remain obligations; no acceptance is claimed.
 
+**Status (2026-12-20): DONE — merged to `main` via PR #27 (squash `3cb17a8`; branch `topic/re7-lifecycle-install` deleted).** All seven tasks (`RT69`–`RT74`, `RT116`) landed plus the RE6 shell defect fixes. Verification at merge: 3,733 Rust tests, coverage 92.83% lines / 91.48% branches, 45 fixtures; Swift 7 app / 181 ShellKit tests; CI run on `371547f` green including `Gate success`. `OPEN-7` remains: the `anton-tcc-arm64` `tcc-integration` lane is planned/not present (real-permission tests are release-blocking per `CI-AND-RELEASE.md` §8, not a merge blocker); `up09_tcc_reidentity` runs in the default profile as a grant-free probe.
+
 ---
 
 ## 12 Open questions & risks
@@ -494,7 +496,7 @@ The Phase 7 Exit (`PROJECTPLAN.md` §3 Phase 7) restated as checkable conditions
 
 ### Addendum — 2026-12-20 (RE7 status and resolutions)
 
-- **Status:** Phases 0–8 landed on `topic/re7-lifecycle-install`; Phase 9 (RE6 shell fixes + docs) and Phase 10 (gate + PR) follow. `docs/epic-task-sheets/00-README.md` carries `IN PROGRESS`.
+- **Status:** DONE — merged to `main` via PR #27 (squash `3cb17a8`; branch `topic/re7-lifecycle-install` deleted). Verification at merge: 3,733 Rust tests, coverage 92.83% lines (23602/25426) / 91.48% branches (3233/3534), 45 fixtures; Swift 7 app / 181 ShellKit tests; CI run on `371547f` green including `Gate success`. `docs/epic-task-sheets/00-README.md` carries `DONE`.
 - **OPEN-1** resolved: the plist is `apps/AntonCU/Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` (already present; RT69 verifies, no duplicate).
 - **OPEN-2** resolved: `crates/cu-macos/src/launchd.rs` and `crates/cu-macos/src/permissions.rs` are the canonical modules; `PARITY.md` `up08`/`up09` `target_impl` cells reconciled.
 - **OPEN-3** resolved: `bootstrap::uninstall` (library op) proven by direct invocation in `up::install_uninstall_bootstrap`; no UI control and no new admin op.

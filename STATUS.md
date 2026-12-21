@@ -64,26 +64,41 @@ decisions (`RD-21`, `RD-22`).
   ShellKit / 18 snapshot tests; production Swift 3,003 lines (within the ~3,000-line design goal,
   RD-3/RD-26/O-10; tracked in review, not a gate; tests excluded). `xcodegen generate` was not run
   locally (XcodeGen 2.49.1 not installed; validated by AppShellTests facts + review); RE9 owns the
-  archive, `dist/` copy, signing and CI wiring. Next: RE7 — Lifecycle & install.
+  archive, `dist/` copy, signing and CI wiring. Next: RE8 — Record/replay.
+- **RE7 — Lifecycle & install is DONE** (merged to `main` via PR #27, squash `3cb17a8`; branch
+  `topic/re7-lifecycle-install` deleted): all seven tasks (`RT69`–`RT74`, `RT116`) landed — launch
+  agent, single-instance lock and signal shutdown, permission runtime with OS-aware guide, Full Disk
+  Access probe, desktop-access admission gate, first-launch bootstrap/uninstall, and the lifecycle
+  gate suite, plus the RE6 shell defect fixes. Verification at merge: 3,733 Rust tests, coverage
+  92.83% lines (23602/25426) / 91.48% branches (3233/3534), 45 fixtures; Swift 7 app / 181 ShellKit
+  tests; CI green on `371547f` including `Gate success`. Parity rows `uds26`/`uds27`/`uds32`/`ui12`/
+  `ui13`/`ui14`/`up08`/`up09` green. `OPEN-7` remains: the `tcc-integration` lane on
+  `anton-tcc-arm64` is planned/not present (real-permission tests are release-blocking per
+  `CI-AND-RELEASE.md` §8, not a merge blocker). Next: RE8 — Record/replay.
 - **Swift line budget is a design goal (2026-12-20)**: the ~3,000-line budget (RD-3/RD-26/O-10) over
   production Swift sources only (`apps/AntonCU/Sources` + `apps/AntonCU/Packages/ShellKit/Sources`;
   tests excluded) is tracked in review and is not asserted by tests, CI or the local gate. The
   CI/local-gate assert and `LineBudgetTests` were removed.
 
 ## Delivery
-- Branch: `main` (RE6 — Menu-bar app and onboarding merged via PR #25, squash `9649e73`, branch
+- Branch: `main` (RE7 — Lifecycle & install merged via PR #27, squash `3cb17a8`, branch
+  `topic/re7-lifecycle-install` deleted; RE6 — Menu-bar app and onboarding merged via PR #25, squash
+  `9649e73`, branch
   `topic/re6-menu-bar-app` deleted; RE5 — Control surfaces merged via PR #24, squash `30b2c6d`, branch
   `topic/re5-control-surfaces` deleted; RE4 — Input plane merged via PR #21, branch
   `topic/re4-input-plane` deleted; RE3 — Screenshots and attachments merged via PR #18, squash
   `1be4b58`, branch `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash; RE1/RE2
   remediation merged via PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1 merged via
   PR #14).
-- Current work: **RE6 — Menu-bar app and onboarding** — DONE (merged to `main` via PR #25, squash
-  `9649e73`; branch `topic/re6-menu-bar-app` deleted; all 19 tasks landed; 3,445 Rust tests,
-  92.65%/91.70%, 45 fixtures; Swift 7 app / 161 ShellKit / 18 snapshot tests; production Swift
-  3,003 lines, design goal). Next: **RE7 — Lifecycle & install**. Prior: RE5 DONE (merged via PR #24,
-  squash `30b2c6d`; branch deleted); RE4 DONE (merged via PR #21; branch deleted); RE3 DONE (merged
-  via PR #18, squash `1be4b58`; golden-host real-SCK conformance green 2026-12-17).
+- Current work: **RE7 — Lifecycle & install** — DONE (merged to `main` via PR #27, squash
+  `3cb17a8`; branch `topic/re7-lifecycle-install` deleted; all seven tasks `RT69`–`RT74`, `RT116`
+  landed; 3,733 Rust tests, 92.83%/91.48%, 45 fixtures; Swift 7 app / 181 ShellKit tests; CI green
+  on `371547f` including `Gate success`; parity rows `uds26`/`uds27`/`uds32`/`ui12`/`ui13`/`ui14`/
+  `up08`/`up09` green; `OPEN-7`: `anton-tcc-arm64` `tcc-integration` lane remains planned and
+  release-blocking per `CI-AND-RELEASE.md` §8). Next: **RE8 — Record/replay**. Prior: RE6 DONE
+  (merged via PR #25, squash `9649e73`; branch deleted); RE5 DONE (merged via PR #24, squash
+  `30b2c6d`; branch deleted); RE4 DONE (merged via PR #21; branch deleted); RE3 DONE (merged via
+  PR #18, squash `1be4b58`; golden-host real-SCK conformance green 2026-12-17).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
 
@@ -364,7 +379,11 @@ decisions (`RD-21`, `RD-22`).
       branch `topic/re6-menu-bar-app` deleted; all 19 tasks landed; 3,445 Rust tests,
       92.65%/91.70%, 45 fixtures; Swift 7 app / 161 ShellKit / 18 snapshot tests; production Swift
       3,003 lines, design goal).
-- [ ] RE7 — Lifecycle & install: next epic (not started).
+- [x] RE7 — Lifecycle & install: DONE — merged to `main` via PR #27 (squash `3cb17a8`; branch
+      `topic/re7-lifecycle-install` deleted; all seven tasks `RT69`–`RT74`, `RT116` landed; 3,733 Rust
+      tests, 92.83%/91.48%, 45 fixtures; Swift 7 app / 181 ShellKit tests; `OPEN-7`: `anton-tcc-arm64`
+      `tcc-integration` lane planned and release-blocking per `CI-AND-RELEASE.md` §8).
+- [ ] RE8 — Record/replay: next epic (not started).
 
 ## Key facts (historical 0.7.6)
 
