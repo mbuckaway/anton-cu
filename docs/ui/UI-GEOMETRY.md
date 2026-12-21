@@ -206,6 +206,9 @@ are portable ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
   limit and never polls per tick; it hides at finalisation.
 - **Controls:** Stop and Discard exist for the whole recording; the discard confirmation is a separate
   floating card, not part of the 319 × 42 pill (`06-recording-hud.tsx:72-105`).
+- **Discard card (mockup-sourced, design choice):** width 360, horizontally centred and positioned
+  above the pill at `bottom: 120` in the mockup (`06-recording-hud.tsx:72-105`); content-sized
+  height. Recorded from the mockup as the design choice for the separate confirmation card.
 
 ### 6.2 Operation preview (route 07)
 

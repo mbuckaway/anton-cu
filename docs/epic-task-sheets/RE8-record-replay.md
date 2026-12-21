@@ -7,7 +7,7 @@
 | Milestone | `M8` (Recording) |
 | Size | XL — 12 tasks (`RT75`–`RT86`) |
 | Owner role(s) | `tech-lead-recording`; `tech-lead-security` for the privacy rows |
-| Status | Not started |
+| Status | IN PROGRESS — all 12 tasks landed, PR pending |
 | Topic branch | `topic/re8-record-replay` |
 | Plan refs | `PROJECTPLAN.md` §2.1 (`RE8` register row), §2.2 (`RE8` deliverables), §3 Phase 8, §4 `RE8` (`RT75`–`RT86`), §5.1, §5.2, §5.3, §5.6, §5.7, §5.8, §7.1 (`M8`), §7.3 (B-8); `ARCHITECTURE.md` §1.1 (RD-3, RD-4A, RD-8, RD-11, RD-20, RD-21, RD-22), §4.2, §4.3, §5.3, §5.4, §6 Flow 4, §7.5, §7.6; `DESIGN.md` §3.1, §3.2, §3.4, §6.4, §6.5, §6.6, §8.1–§8.3, §11 (Q8, Q9, Q10); `PARITY.md` §RFR register (`RFR-4`, `RFR-10`), §8, §Divergences (D-10, D-16, D-17, D-18), §Exclusions, §Unverified register (`U-37`…`U-42`), §Blocking (B-8, B-10); `REQUIREMENTS.md` §7 (`R-60`…`R-69`) and `R-87`; `CI-AND-RELEASE.md` §2.1, §2.2, §3.1, §4.1–§4.5; `ANTON-CU-DESIGN-AND-FLOW.md` §9; `docs/source-inventory.md` §Record/replay (lines 520–595) |
 
@@ -40,10 +40,12 @@ machine.
 | Tests | `rec01`…`rec18` (PARITY §8) and `mcp05` (PARITY §2) | Ids are frozen; never renamed |
 
 **Path note.** Every `cu-core/src/record/...` path below is the `DESIGN.md` §3.2 layout. `PARITY.md`
-§8's `target_impl` column writes `cu-core/src/recording/...`, and `PARITY.md` §2/§8 place `mcp::*`
-in `cu-core` although the registers and `DESIGN.md` §3.2 place the MCP front-end in
-`cu-service::mcp`. This is OPEN-1 in §12. The resolution changes a directory segment, nothing else:
-module names, frozen test ids and row statuses do not change.
+§2 already uses `cu-service::mcp` for the MCP front-end, and `PARITY.md` §8 `Rec/hud` already uses
+the Swift path `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/HUD/RecordingHudView.swift`; only
+`PARITY.md` §8's `target_impl` column writes `cu-core/src/recording/...`. This is OPEN-1 in §12,
+resolved in RE8 as option (a): `cu-core/src/record/` plus `cu-service::mcp`, with the `PARITY.md` §8
+path-only rewrite to `cu-core/src/record/`. The resolution changes a directory segment, nothing
+else: module names, frozen test ids and row statuses do not change.
 
 **Non-goals (explicit).**
 
@@ -141,9 +143,10 @@ missing, empty or names a non-canonical document fails the docs gate.
 10. No `CODE_STRUCTURE.md` exists in this repo at this revision (verified). `DESIGN.md` §3.2 is the
     layout authority; do not create a competing structure document.
 11. App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
-    release-macos.sh, so RE8 has no assembly-step entry dependency. `RT87` creates the script in `RE9`,
-    and the release skeleton may run concurrently with `RE8` (`PROJECTPLAN.md` §7.2). Do not add a stub
-    script, because a stub would make the assembly assert vacuous.
+    release-macos.sh, so RE8 has no assembly-step entry dependency. `scripts/release-macos.sh`
+    already exists (commit `3ca70a0`); `RT87`/RE9 extends it rather than creating it, and the release
+    skeleton may run concurrently with `RE8` (`PROJECTPLAN.md` §7.2). Do not add a stub script — the
+    script already exists and must not be replaced by a stub.
 
 **Scope guards — this epic must not touch**
 
@@ -516,8 +519,8 @@ op.
   `ui06_recording_hud_route`: the pill appears for a live session and disappears on stop; Stop and
   Discard are available for the whole session; Discard opens the confirmation and `cancel-discard`
   returns; the timer is local and does not poll the service per tick; the panel never activates the
-  app. Run `swift test --package-path apps/AntonCU --filter rec15_hud_controls` and `--filter
-  ui06_recording_hud_route`; record both failures.
+  app. Run `swift test --package-path apps/AntonCU/Packages/ShellKit --filter rec15_hud_controls`
+  and `--filter ui06_recording_hud_route`; record both failures.
 - **Green.** Implement the HUD against the frozen ids; the elapsed timer is computed from the start
   time the service returned, on a local display timer.
 - **Refactor.** No layout constant outside the view; no service call per tick.
@@ -729,7 +732,7 @@ RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
     --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 # 6. Advisories, licenses, bans, sources (deny.toml [bans] rejects HTTP-server and telemetry crates — RD-7)
@@ -743,7 +746,9 @@ cargo hack check --rust-version --workspace
 
 # 9. Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
-swift test --package-path apps/AntonCU          # HUD `rec15_hud_controls` + route `ui06_recording_hud_route`
+swift test --package-path apps/AntonCU
+# O-14: the route snapshot suite and package tests live in the ShellKit package (two runs, both required).
+swift test --package-path apps/AntonCU/Packages/ShellKit
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
@@ -763,9 +768,7 @@ node scripts/gen-ui-registry.mjs --check
 ```
 
 **RE8-specific assertions.** Each is unconditional: it fails non-zero rather than skipping. The
-paths below follow OPEN-1's fallback (`cu-core/src/record/`); if OPEN-1 resolves to
-`cu-core/src/recording/`, change the path segments in this block in the same PR — the assertions
-themselves do not change.
+paths below use the RE8 OPEN-1 (a) layout (`cu-core/src/record/`); no alternative path is read.
 
 ```sh
 set -eu
@@ -792,10 +795,12 @@ fi
 cargo nextest run --locked -E 'test(rec)'
 cargo nextest run --locked -E 'test(mcp05_recording_tools_and_consent)'
 
-# The HUD is Swift, so `rec15_hud_controls` is not a nextest case. It runs by frozen id, and the
-# route snapshot test is named `ui06_recording_hud_route`.
-swift test --package-path apps/AntonCU --filter rec15_hud_controls
-swift test --package-path apps/AntonCU --filter ui06_recording_hud_route
+# The HUD is Swift, so `rec15_hud_controls` is not a nextest case. It runs by frozen id in the
+# ShellKit package, and the route snapshot test is named `ui06_recording_hud_route`.
+swift test --package-path apps/AntonCU/Packages/ShellKit --filter rec15_hud_controls
+swift test --package-path apps/AntonCU/Packages/ShellKit --filter ui06_recording_hud_route
+# O-14: the full ShellKit suite is the second required Swift run in ci.yml (both runs required).
+swift test --package-path apps/AntonCU/Packages/ShellKit
 
 # No browser capture source and no playback engine (RD-10; PARITY §Exclusions).
 # Symbol declarations only: a comment that names an excluded symbol is not a regression.
@@ -813,7 +818,7 @@ if grep -RInE --include='*.rs' --include='*.swift' 'replay_engine|replayEngine' 
 # inside `cu-macos::safari_automation`, which this scan excludes.
 for p in crates/cu-core/src/record crates/cu-service/src/recording.rs \
          crates/cu-service/src/mcp.rs crates/cu-service/src/mcp crates/cu-macos \
-         apps/AntonCU/src; do
+         apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources; do
   [ -e "$p" ] || continue
   if grep -RInE 'TcpListener|UdpSocket|NWListener|URLSession|NSURLSession' "$p"; then exit 1; fi
   if grep -RInE 'TcpStream|NWConnection' "$p" \
@@ -964,47 +969,46 @@ Each is a decision the source tree or the plan set does not settle. The executin
 option the source behaviour and repo constraints imply, records the choice and evidence in the PR
 body, and updates the changed contract in the same PR. An OPEN is never closed by silence.
 
-- **OPEN-1 — Recording module and file placement.** Options: (a) `cu-core/src/record/` and
-  `cu-service::mcp` per `DESIGN.md` §3.2 and the `RE5`/`RE8` registers, with `PARITY.md` §8/§2
-  `target_impl` cells updated path-only in the same PR; (b) `cu-core/src/recording/` and
-  `cu-core::mcp::*` per `PARITY.md`, with `DESIGN.md` §3.2 and the registers updated. Evidence:
-  `PROJECTPLAN.md` §2.1 names `cu-core::record` and `cu-service::mcp`; `DESIGN.md` §3.2 lays out
-  `record/` and `cu-service/src/mcp.rs`; `PARITY.md` §8 writes `cu-core/src/recording/*.rs` and
-  `PARITY.md` §2 writes `cu-core::mcp::*`. `PARITY.md` §8 also writes
-  `apps/AntonCU/src/recording/hud.rs`, but the shell is Swift (RD-3), so that file is `.swift`.
-  Owner: `tech-lead-recording`. Fallback: (a) — the registers and `DESIGN.md` are the plan of
-  record, and the frozen test ids and row statuses are unaffected by a directory segment.
-- **OPEN-2 — `cu-macos` placement for the event tap and AX observer.** Options: one
-  `crates/cu-macos/src/record.rs`, or `record_tap.rs` plus `ax_observer.rs`. Evidence: RD-1 forbids
-  macOS types in `cu-core`; `DESIGN.md` §3.2 lists no recording file under `cu-macos`;
+- **OPEN-1 — Recording module and file placement — recorded disposition: option (a).**
+  `cu-core/src/record/` and `cu-service::mcp`, with the `PARITY.md` §8 `target_impl`/module
+  path-only rewrite to `cu-core/src/record/`. Corrected premise: `PARITY.md` §2 already uses
+  `cu-service::mcp` for the MCP front-end and `PARITY.md` §8 `Rec/hud` already uses the Swift path
+  `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/HUD/RecordingHudView.swift`; only `PARITY.md`
+  §8 writes `cu-core/src/recording/*.rs`. Evidence: `PROJECTPLAN.md` §2.1 names `cu-core::record`
+  and `cu-service::mcp`; `DESIGN.md` §3.2 lays out `record/` and `cu-service/src/mcp/`. Owner:
+  `tech-lead-recording`. The resolution changes a directory segment, nothing else; frozen test ids
+  and row statuses are unaffected.
+- **OPEN-2 — `cu-macos` placement for the event tap and AX observer — recorded disposition: one
+  `crates/cu-macos/src/record.rs`.** The single file carries the event-tap FFI, the AX-observer
+  FFI and the secure-input probe, with the trait implementation documented in its module header;
+  recorded in `DESIGN.md` §3.2. Evidence: RD-1 forbids macOS types in `cu-core`;
   `ARCHITECTURE.md` §4.4 names the Observation trait but no recording trait. Owner:
-  `tech-lead-recording`. Fallback: one `cu-macos/src/record.rs` with both FFI surfaces and the
-  trait implementation documented in its module header; record the choice in `DESIGN.md` §3.2.
+  `tech-lead-recording`.
 - **OPEN-3 — How `rec15_hud_controls` is registered — settled, not open: option (a).** The Swift
-  HUD test carries the frozen id and runs in `swift test` with `--filter rec15_hud_controls`;
-  `ui06_recording_hud_route` is the route snapshot test and keeps the route ids; `PARITY.md` §8's
-  `target_tests` cell names the Swift invocation (updated in the same PR). Evidence:
-  `PROJECTPLAN.md` §4 `RT85` assigns `tdd-swift-writer`, `ARCHITECTURE.md` §4.3 makes the HUD a Swift
-  component, and the Rust nextest profiles cannot select a Swift test. Owner:
-  `tech-lead-recording`. The id is not renumbered.
-- **OPEN-4 — Settings key for the 1800 s limit.** Options: `recording_limit_s`, or
-  `recording_limit_seconds`. Evidence: `ARCHITECTURE.md` §5.3 says `settings.json` holds the
-  "recording limit"; `DESIGN.md` §6.5 defines `settings.json` with a version field and no key names;
-  no authority doc fixes the key. Owner: `tech-lead-recording`. Fallback: `recording_limit_s`,
-  recorded in `DESIGN.md` §6.5 in the same PR; the value stays a setting and the default stays
-  1800.
-- **OPEN-5 — `recording.status` reply and the session-record extension fields.** Options: a minimal
-  `{state: "recording" | "idle", session_id?, started_at_ms?, end_reason?}`, or a richer object that
-  also carries the consent source. Evidence: `ARCHITECTURE.md` §4.2 and `DESIGN.md` §6.4 describe
-  `recording.status` as "live session or idle" and `recording.start` as returning "session id and
-  start time"; `DESIGN.md` §6.5 adds `consent source` to the session record without a field name.
-  The HUD needs the start time to run a local timer. Owner: `tech-lead-recording`. Fallback: the
-  minimal object plus `consent_source` on `session.json` only, recorded in `DESIGN.md` §6.4/§6.5.
-- **OPEN-6 — The fail-closed rule when the private-window marker list is empty.** Options: suppress
-  and count the browser event, or refuse the recording start with a typed error. Evidence: R-64
-  says a missing marker list "cannot record private content silently"; `U-40` leaves the list
-  unrecovered. Owner: `tech-lead-security`. Fallback: suppress and count, because a start refusal
-  would make a non-browser recording impossible; record the choice in the PR body.
+  HUD test carries the frozen id and runs in `swift test --package-path apps/AntonCU/Packages/ShellKit`
+  with `--filter rec15_hud_controls`; `ui06_recording_hud_route` is the route snapshot test and
+  keeps the route ids; `PARITY.md` §8's `target_tests` cell names both ShellKit Swift invocations
+  (updated in the same PR). Evidence: `PROJECTPLAN.md` §4 `RT85` assigns `tdd-swift-writer`,
+  `ARCHITECTURE.md` §4.3 makes the HUD a Swift component, and the Rust nextest profiles cannot
+  select a Swift test. Owner: `tech-lead-recording`. The id is not renumbered.
+- **OPEN-4 — Settings key for the 1800 s limit — recorded disposition: `recording_limit_s`.**
+  Recorded in `DESIGN.md` §6.5 in the same PR; the value stays a setting and the default stays
+  1800. Evidence: `ARCHITECTURE.md` §5.3 says `settings.json` holds the "recording limit";
+  `DESIGN.md` §6.5 defines `settings.json` with a version field and no key names. Owner:
+  `tech-lead-recording`.
+- **OPEN-5 — `recording.status` reply and the session-record extension fields — recorded
+  disposition: the minimal reply plus `consent_source`.** `recording.status` returns
+  `{state: "recording" | "idle", session_id?, started_at_ms?, end_reason?}` and `consent_source`
+  is on `session.json` only, recorded in `DESIGN.md` §6.4/§6.5. Evidence: `ARCHITECTURE.md` §4.2
+  and `DESIGN.md` §6.4 describe `recording.status` as "live session or idle" and `recording.start`
+  as returning "session id and start time"; the HUD needs the start time to run a local timer.
+  Owner: `tech-lead-recording`.
+- **OPEN-6 — The fail-closed rule when the private-window marker list is empty — recorded
+  disposition: suppress and count (fail closed).** An empty/missing marker list suppresses and
+  counts the browser event, never records it; a start refusal would make a non-browser recording
+  impossible. Evidence: R-64 says a missing marker list "cannot record private content silently";
+  `U-40` leaves the list unrecovered. Owner: `tech-lead-security`; recorded in the PR body and
+  `DESIGN.md` §6.5.
 - **OPEN-7 — Fixture verifier path — settled, not open: `scripts/fixtures-verify.sh`.** `RT07` commits
   that single path, as `PROJECTPLAN.md` §3 Phase 0 Exit and §4 `RT07`, and `PARITY.md` §Capture step 3,
   all write. Evidence: `scripts/check-docs.sh` is the repo's shell naming, every `scripts/*` file is a

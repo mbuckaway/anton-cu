@@ -347,8 +347,9 @@ Presented inside the panel when `toggle-safari-mcp` turns on while Safari is run
 
 ### 5.2 Discard recording — `cancel-discard` / `confirm-discard`
 
-Presented inside the HUD when `discard-recording` activates
-(`mockups/src/screens/06-recording-hud.tsx:72-105`; the mockup opens it by default at line 6, a mockup
+Presented as a separate floating card above the pill when `discard-recording` activates — outside
+the 319 × 42 pill (`mockups/src/screens/06-recording-hud.tsx:72-105`; width 360, positioned above
+the pill per `docs/ui/UI-GEOMETRY.md` §6.1; the mockup opens it by default at line 6, a mockup
 convenience, not the product default).
 
 | Item | Behaviour |

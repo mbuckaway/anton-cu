@@ -167,7 +167,9 @@ crates/cu-core/src/
   menuowners.rs    opaque menu-owner tokens
   admission.rs     recursive gate, job queue, maintenance drain
   input/           channels, effect and verification types, editor-write ladder
-  record/          normaliser, filter, redactor, projector, JSONL types
+  record/          mod, consent, session, source, tap, ax, event, normalise, filter,
+                   redact, secure_input, store, limit, journal, attribution
+                   (the RE8 implemented recording modules)
   agentconfig/     agent paths, journal, ownership classification, adapters
   result.rs        ok, verified, effect, verification_required
   error.rs         transport, policy, tool and platform errors
@@ -185,6 +187,8 @@ crates/cu-macos/src/
                    copy), read (system reader, 0.2 s timeout), live (LiveObservation
                    over AxSeams/SystemAXReader), traverse (bounded tree walker),
                    chromium (classification, priming)
+  record.rs        event tap, AX observer and secure-input probe FFI (RE8; OPEN-2:
+                   one FFI file for event tap + AX observer + secure-input probe)
   (planned)        capture.rs, input.rs, skylight.rs, ctxmenu.rs, windows.rs (remaining
                    window helpers), permissions.rs (waiter/guide routing), webdriver.rs,
                    agentconfig.rs, launchd.rs, codesign.rs, paths.rs — added by their
@@ -413,6 +417,8 @@ Capability keys, all observed and all frozen (`docs/source-inventory.md:73`): `s
 | Result | `id`, `ok`, `request_id`, `session_id`, `value`, `attachments`; `error` and `error_code` only on failure |
 | Attachment | `id`, `screenshot_id`, optional `window_id`, `mime_type`, `byte_length`, `data_base64`, `sha256` (populated on every attachment; RD-12) |
 
+`invoke` also accepts the additive optional `context` object carrying `context.recording_task_id` (a UUID validated through the existing UUID check); no protocol version change.
+
 Approval policy: `requires_approval_token` defaults to true (a deliberate tightening over the source's false; D-25/RD-25); the token is compared in constant time against a distinct 0600 `~/Library/Application Support/AntonCU/runtime.approval` secret (source `approvalTokenPath`), never logged, echoed or fixtured. `list_apps` and `get_app_state` are exempt; all other tools, including `get_window_state`, require the token. Failure is `approval_required` (`docs/source-inventory.md:86`).
 
 ### 6.4 Admin messages
@@ -427,10 +433,10 @@ Approval policy: `requires_approval_token` defaults to true (a deliberate tighte
 | `permissions.ensure` | `needs_ax`, `needs_screen`, `needs_fda?`, `timeout_ms?` | Current permission values `{ok:true, accessibility:<bool>, screen_recording:<bool>, input_monitoring:"not_required", full_disk_access?}`; `needs_fda` probes `~/Library/WebDriver` with `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` and reports `granted`/`denied`/`absent` (RD-16); `EPERM`→`denied`, `ENOENT`→`absent`, any other errno is a typed platform error. A denied grant carries `recovery: {error_code:"webdriver_plist_denied", tcc_service:"SystemPolicyAllFiles", pane: FULL_DISK_ACCESS_PANE}` with no `retry_after`; `needs_ax`/`needs_screen` are the waiter conditions, never `needs_fda`; a timeout returns the current values with `ok:true` (never an error) |
 | `permissions.guide` | `kind` | Guide shown with the additive result fields `variant` and `pane` for the host OS, and current values. `variant` is one of `legacy_accessibility` or `system_app_protection_override`; `pane` is a pane token, one of `accessibility`, `system_app_protection_override`, or `privacy_and_security_root` (never a raw URL). Below macOS 27.3 `variant` is `legacy_accessibility` and `pane` is `accessibility` (Privacy & Security → Accessibility). On macOS 27.3 and later `variant` is `system_app_protection_override` and the guide targets Privacy & Security → System & App Protection Override, instructing `+` → **Choose App** for the signed Anton-CU app and never instructing, requesting, requiring or relying on **Bypass System Protections** (RD-21, RD-22); `Q15` was verified on the golden host in RE7 `RT71`: the macOS 27.4 system preference extension exposes only a UTType token (`com.apple.settings.PrivacySecurity.extension.privacy-autonomous-control`) and no verified `x-apple.systempreferences` query token for the override pane, so the service returns `pane` `privacy_and_security_root` (the Privacy & Security root fallback) and no URL is invented. The public trust probe does not report grant scope, so no scope-probe API is invented; scope visibility remains a recorded limitation. The result also carries `permissions` with the four fields. No new admin op is added and `admin_version` stays 1. |
 | `desktop_access.set` | `enabled` | Persisted value or typed write error |
-| `recording.start` | `consent:true`, `task_only?` | Session id and start time |
-| `recording.stop` | `session_id` | Finalised session summary |
-| `recording.discard` | `session_id`, `confirm:true` | Directory removed |
-| `recording.status` | — | Live session or idle |
+| `recording.start` | `consent:true`, `task_only?` | `{ok, session_id, started_at_ms}`; refusal codes `consent_required` / `session_busy` |
+| `recording.stop` | `session_id` | Finalised session summary; `invalid_session` when unknown |
+| `recording.discard` | `session_id`, `confirm:true` | Directory removed; refused without `confirm:true` |
+| `recording.status` | — | `{state: "recording" \| "idle", session_id?, started_at_ms?, end_reason?}` (OPEN-5 minimal reply) |
 | `preview.get` | `session_id?` | Latest bounded preview frame for the live session, or unavailable; memory only |
 | `mcp.safari.get` | `refresh?` (bool) | Detected agents and, per agent, the `safari-mcp` ownership state (`absent`, `equivalent`, `conflict`) and whether the entry is Anton-CU's. Without `refresh:true` the cached per-host agent detection report is used; `true` forces fresh detection; a non-bool is `invalid_request` |
 | `mcp.safari.set` | `enabled`, `agents?` | Journal id plus a per-agent result (`written`, `already_equivalent`, `removed`, `skipped_absent`) or a typed `conflict`/refusal with a diff; never overwrites a user entry (RD-15) |
@@ -439,7 +445,7 @@ Approval policy: `requires_approval_token` defaults to true (a deliberate tighte
 | `update.check` | — | Checking result; no data sent |
 | `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written |
 
-Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table landed in RE5 `RT53`: `status.get` reports runtime version, watchdog status and permissions from the existing platform seams, while desktop access, detected agents, recording and update return honest typed `unknown`/`idle`/`unavailable` states until RE6/RE7/RE8/RE9 land those subsystems; `preview.get` semantics stay RT34. Agent detection is cached per host home, so repeated `status.get` and `mcp.safari.get` calls do not respawn `claude mcp get` / `kimi --version`; `mcp.safari.set` refreshes detection and invalidates the cache after applying (and mutation invalidates it), while `mcp.safari.enable` and `mcp.safari.check` do not touch agent detection. `refresh_agents` and `refresh` are additive optional args: `admin_version` stays 1, and a non-bool value is `invalid_request`.
+Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table landed in RE5 `RT53`: `status.get` reports runtime version, watchdog status and permissions from the existing platform seams, RE6/RE7/RE8/RE9 replace the placeholder states as their subsystems land (recording is served by the RE8 coordinator, §6.4); `preview.get` semantics stay RT34. Agent detection is cached per host home, so repeated `status.get` and `mcp.safari.get` calls do not respawn `claude mcp get` / `kimi --version`; `mcp.safari.set` refreshes detection and invalidates the cache after applying (and mutation invalidates it), while `mcp.safari.enable` and `mcp.safari.check` do not touch agent detection. `refresh_agents` and `refresh` are additive optional args: `admin_version` stays 1, and a non-bool value is `invalid_request`.
 
 ### 6.4A Agent MCP configuration writer (RD-15; Q12)
 
@@ -572,12 +578,12 @@ API and no elevation. The probe is local, short-lived and sends nothing anywhere
 - Snapshot: UUID `snapshot_id`, pid, app, node count, truncation flag and reasons, nodes, windows, primary window id.
 - Page lease: pid, page id, filter, bundle, app selector, start time; valid while `0 <= now - start < 60 s`.
 - Burst context: pid, window, observation context, anchor, frame; TTL default 2000 ms, override with `ANTON_CU_BURST_CONTEXT_MS`.
-- Recording event: one JSON object per line, `schemaVersion: 2`, string timestamp, 25-field normalised record; `events.jsonl`, `session.json`, `actions.jsonl` (the action-journal filename is port-defined).
-- Session record: id, start and end, end reason, paths, suppressed counts, `task_only`, consent source.
-- Recording limit: 1800 s default enforced on the monotonic clock; expiry finalises the session with an end reason (Q9).
-- Secure input: events carry `secure_input`; payload text is redacted before write, the flag and structure remain (Q10).
+- Recording event: one JSON object per line, `schemaVersion: 2`, string timestamp, 25-field normalised record; `events.jsonl`, `session.json`, `actions.jsonl` — the port-defined action-journal filename (D-18) with caps on queued items, bytes and pending actions.
+- Session record: id, start and end, end reason, paths, suppressed counts, `task_only`, `consent_source` (OPEN-5).
+- Recording limit: `recording_limit_s` settings key, default 1800 s enforced on the monotonic clock; expiry finalises the session with an end reason (Q9, OPEN-4).
+- Secure input: events carry `secure_input` (snake_case per RD-5A; source Swift `secureInput`); payload text is redacted before write, the flag and structure remain (Q10).
 - Preview frames: the latest bounded screenshot per live session is held in memory only and served by `preview.get`; it is cleared when the session ends.
-- Settings: `settings.json` with a version field; desktop access: `desktop-access.json` with `{version, enabled, updated_at}`.
+- Settings: `settings.json` with a version field and the `recording_limit_s` key (default 1800); desktop access: `desktop-access.json` with `{version, enabled, updated_at}`.
 
 ### 6.6 Versioning and compatibility
 
@@ -636,7 +642,7 @@ RE11 keeps the cross-doc references current; `scripts/check-docs.sh` check 4 enf
 | Full Disk Access | `webdriver_plist_denied` with a recovery record naming `SystemPolicyAllFiles` and no retry-after | RD-16; R-77 | Guide only: open the pane, the user grants and relaunches the app; never retry in a loop and never escalate |
 | Safari restart | `safari_restart_required` | RD-16; R-121 | Retry after the user has quit and reopened Safari; `Check Again` re-reads the launch date, it does not probe |
 | Platform | AX error, capture error, missing SkyLight symbol | `docs/source-inventory.md:297,344,374` | No fallback; report typed failure |
-| Recording | Session busy, invalid session, write failure | `docs/source-inventory.md:591` | Stop the live session or fix storage |
+| Recording | `session_busy`, `invalid_session`, `consent_required`, `write_failure`, `limit_expired`, `journal_cap`, `traversal` | `docs/source-inventory.md:591` | Stop the live session, supply consent or fix storage/path |
 | Update | Checksum, signature, staging, apply failure | RD-9 | Abort; roll back; no unattended retry |
 
 ### 7.2 Typed outcomes

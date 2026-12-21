@@ -12,7 +12,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
 | 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
 | 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
-| 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | Not started | `topic/re8-record-replay` |
+| 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | IN PROGRESS — all 12 tasks landed, PR pending | `topic/re8-record-replay` |
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | Not started | `topic/re9-distribution-update` |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | Not started | `topic/re10-parity-hardening` |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | Not started | `topic/re11-ui-contract-conformance` |
@@ -44,7 +44,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE5 | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
 | RE6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
 | RE7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
-| RE8 | Not started | — |
+| RE8 | IN PROGRESS — all 12 tasks landed, PR pending | `topic/re8-record-replay` |
 | RE9 | Not started | — |
 | RE10 | Not started | — |
 | RE11 | Not started | — |
@@ -103,3 +103,17 @@ Dated supersession notes (2026-12-19), without rewriting the historical sheets:
   task sheets, prompts and runbooks (design goal only).
 - **RE5 sheet/prompt "PR pending" state.** Historical: RE5 merged via PR #24 (squash `30b2c6d`;
   branch deleted).
+
+Status 2026-12-21: RE8 — Record/replay is IN PROGRESS on `topic/re8-record-replay` (all 12 tasks
+`RT75`–`RT86` landed; PR pending). Landed: the RE8 recording modules (`cu-core::record`,
+`cu-service::recording`, `cu-macos::record`, the recording MCP tools, and the ShellKit HUD); six
+recording fixtures (U-37/U-38/U-40 captured 2026-12-21; U-39/U-41/U-42 captured 2026-12-14), 48
+fixtures total; parity rows flipped — `PARITY.md` §8 `Rec/**Total**` reads `14 match · 4 fixed ·
+0 mismatch · 0 unverified` (U-37…U-42 closed) and §2 `MCP/recording` stays `match`; gate tests
+`rec01`–`rec18` (Rust default nextest), `mcp05_recording_tools_and_consent`, and the ShellKit Swift
+tests `rec15_hud_controls` / `ui06_recording_hud_route`. OPEN dispositions: OPEN-1 (a)
+`cu-core/src/record/` + `cu-service::mcp`; OPEN-2 one `cu-macos/src/record.rs`; OPEN-3 settled;
+OPEN-4 `recording_limit_s`; OPEN-5 minimal `recording.status` + `consent_source`; OPEN-6
+suppress-and-count fail-closed; OPEN-7 settled. OPEN-7 is carried from RE7: no `anton-tcc-arm64`
+runner and no `tcc-integration` job in `ci.yml`; real-permission tests are release-blocking per
+`CI-AND-RELEASE.md` §8, not a merge gate. The next epic is RE9 — Distribution & update.

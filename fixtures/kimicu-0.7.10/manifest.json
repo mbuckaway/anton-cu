@@ -1,6 +1,8 @@
 {
   "pin": {
     "repo_commit": "bc3567cf1f4e6be44d87fa15e3e1638010de77b9",
+    "pin_commit": "f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca",
+    "pin_note": "repo_commit records the evidence commit; pin_commit is the oracle repo pin",
     "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
     "runtime_version": "0.7.10",
     "artifacts": {

@@ -31,11 +31,17 @@ the per-connection loop, the `hello`/`invoke` dispatch and the tool handlers.
   honest fields — runtime version, watchdog status and permissions from the existing platform
   seams, while desktop access, agents, recording and update report typed `unknown`/`idle`/
   `unavailable` until RE6/RE7/RE8/RE9 land their subsystems.
+- `recording`: the RE8 recording coordinator — `RecordingState`, `StartReply`/`StatusReply`,
+  consent-gated start, stop, discard and status over the single-session lock and session store,
+  the 1800 s setting-driven time limit, the action journal and task attribution, and the
+  `RecordingHook` that recovers interrupted sessions on startup and finalises a live session once
+  on shutdown.
 - `mcp`: the RE5 MCP stdio front-end modules — `server` (line-delimited JSON-RPC 2.0 stdio loop),
   `tools` (the 21-tool surface), `result` (tool-vs-transport error mapping), `observe` (the
   128-entry Surface-keyed `ObservationStateTracker`, RD-18), `recording` (the four recording tool
-  names and `elicitation/create` consent gate) and `client` (the `ANTON-CU-UDS-1` UDS client with
-  the front-end-only 180 s default deadline).
+  names and `elicitation/create` consent gate, mapped in RE8 RT86 to the admin `recording.*` ops)
+  and `client` (the `ANTON-CU-UDS-1` UDS client with the front-end-only 180 s default deadline and
+  the `call_admin` envelope builder).
 - `handlers`: the engine-edge tool handlers (`list_apps`, `list_windows`, `get_window`,
   `get_app_state`, `get_window_state`, `launch_app`, `activate_window`, `system_state`) and the
   `control_panel.*` pseudo-tool reply. Per-connection memory-only state (`EngineState`: snapshot

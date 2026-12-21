@@ -56,6 +56,15 @@
   `paste`, `drag`, `drag_paths`), the moved `input::drag_paths::Result` envelope, context-menu
   recovery and burst context. Platform delivery stays behind the traits and the `EventBoundary`
   seam; no platform type crosses this API.
+- `record`: the RE8 recording modules — `consent` (service-side consent decision, D-16), `session`
+  (session metadata, lock and interrupted-session recovery), `source`, `tap` (event-tap recorder
+  contract) and `ax` (AX observer, window watcher, tree diff, bounded selection/target reads),
+  `event` (25-field `RecordedEvent` and `schemaVersion: 2` persisted-row projector), `normalise`
+  (event normaliser and keyboard reducer), `filter` (record filter, disposition order and surface
+  classification), `redact` (ordered redactor rules), `secure_input` (secure-input probe and no-text
+  rule), `store` (per-session JSONL and metadata store), `limit` (1800 s monotonic time limit),
+  `journal` (`actions.jsonl` action journal and caps) and `attribution` (task id binding and scoped
+  receipts). The module carries no platform type; the macOS FFI lives in `cu-macos::record`.
 - `result`: `OkResult` (RE4 RT35A; the 18 coding keys captured in
   `fixtures/kimicu-0.7.10/result/okresult-fieldset.json`, nil optionals omitted) and shared
   result metadata carried by permission failures (`PermissionRecovery`).

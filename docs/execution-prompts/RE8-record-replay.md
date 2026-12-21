@@ -248,8 +248,9 @@ self-hosted `tcc-integration` lane on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2
 remains advisory. The pinned toolchain
 is installed; `RT07`'s fixture verifier passes offline; the source pin is unchanged. App
 assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
-release-macos.sh, so no entry condition depends on `RT87`. If `RT03`'s fixtures are absent or a
-sub-probe failed, stop with `BLOCKING: B-8 ...` before `RT79`. Never add a stub release script.
+release-macos.sh, so no entry condition depends on `RT87`. `scripts/release-macos.sh` already exists
+(commit `3ca70a0`); `RT87`/RE9 extends it rather than creating it. If `RT03`'s fixtures are absent or a
+sub-probe failed, stop with `BLOCKING: B-8 ...` before `RT79`. Do not add a stub release script.
 
 ---
 
@@ -284,11 +285,14 @@ Where Rust needs a different form (a `Result` instead of a throw, an `Option<Rec
 instead of a nil return), keep the name and the semantics and document the mapping in the module
 header.
 
-**`OPEN:` handling.** Seven opens are listed in the sheet §12 (OPEN-1…OPEN-7); OPEN-3 and OPEN-7 are
-already settled. For each of the five that remain: pick the option the source behaviour and repo
-constraints imply, record the choice and the evidence in the PR body, and update the changed
-contract (`DESIGN.md` §3.2/§6.4/§6.5, `PARITY.md` §8 `target_impl`/`target_tests`) in the same PR.
-An `OPEN:` is never closed by silence and never answered with a guess presented as parity.
+**`OPEN:` handling.** Seven opens are listed in the sheet §12 (OPEN-1…OPEN-7). RE8 records the
+dispositions chosen in this epic: OPEN-1 (a) `cu-core/src/record/` + `cu-service::mcp`; OPEN-2 one
+`cu-macos/src/record.rs`; OPEN-3 settled (`swift test`); OPEN-4 `recording_limit_s` (default 1800);
+OPEN-5 minimal `recording.status` reply + `consent_source`; OPEN-6 suppress-and-count fail-closed;
+OPEN-7 settled (`scripts/fixtures-verify.sh`). The executing agent records the evidence in the PR
+body and updates the changed contract (`DESIGN.md` §3.2/§6.4/§6.5, `PARITY.md` §8
+`target_impl`/`target_tests`) in the same PR. An `OPEN:` is never closed by silence and never
+answered with a guess presented as parity.
 
 **`BLOCKING:` handling.** If U-37, U-38, U-40, B-10 or the licence header blocks you, stop the
 epic, leave the branch green at the last completed task, and report the exact line from the sheet
@@ -385,7 +389,7 @@ RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
     --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 # 6. Advisories, licenses, bans, sources (deny.toml [bans] rejects HTTP-server and telemetry crates — RD-7)
@@ -399,7 +403,9 @@ cargo hack check --rust-version --workspace
 
 # 9. Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
-swift test --package-path apps/AntonCU          # HUD `rec15_hud_controls` + route `ui06_recording_hud_route`
+swift test --package-path apps/AntonCU
+# O-14: the route snapshot suite and package tests live in the ShellKit package (two runs, both required).
+swift test --package-path apps/AntonCU/Packages/ShellKit
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 # RD-7 static scan (O-12): the shell is a UDS client. A Network.framework listener or connection means
@@ -419,9 +425,7 @@ node scripts/gen-ui-registry.mjs --check
 ```
 
 **Epic-specific assertions.** Each is unconditional: it fails non-zero rather than skipping. The
-paths below follow OPEN-1's fallback (`cu-core/src/record/`); if OPEN-1 resolves to
-`cu-core/src/recording/`, change the path segments in this block in the same PR — the assertions
-themselves do not change.
+paths below use the RE8 OPEN-1 (a) layout (`cu-core/src/record/`); no alternative path is read.
 
 ```sh
 set -eu
@@ -448,10 +452,12 @@ fi
 cargo nextest run --locked -E 'test(rec)'
 cargo nextest run --locked -E 'test(mcp05_recording_tools_and_consent)'
 
-# The HUD is Swift, so `rec15_hud_controls` is not a nextest case. It runs by frozen id, and the
-# route snapshot test is named `ui06_recording_hud_route`.
-swift test --package-path apps/AntonCU --filter rec15_hud_controls
-swift test --package-path apps/AntonCU --filter ui06_recording_hud_route
+# The HUD is Swift, so `rec15_hud_controls` is not a nextest case. It runs by frozen id in the
+# ShellKit package, and the route snapshot test is named `ui06_recording_hud_route`.
+swift test --package-path apps/AntonCU/Packages/ShellKit --filter rec15_hud_controls
+swift test --package-path apps/AntonCU/Packages/ShellKit --filter ui06_recording_hud_route
+# O-14: the full ShellKit suite is the second required Swift run in ci.yml (both runs required).
+swift test --package-path apps/AntonCU/Packages/ShellKit
 
 # No browser capture source and no playback engine (RD-10; PARITY §Exclusions).
 # Symbol declarations only: a comment that names an excluded symbol is not a regression.
@@ -469,7 +475,7 @@ if grep -RInE --include='*.rs' --include='*.swift' 'replay_engine|replayEngine' 
 # inside `cu-macos::safari_automation`, which this scan excludes.
 for p in crates/cu-core/src/record crates/cu-service/src/recording.rs \
          crates/cu-service/src/mcp.rs crates/cu-service/src/mcp crates/cu-macos \
-         apps/AntonCU/src; do
+         apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources; do
   [ -e "$p" ] || continue
   if grep -RInE 'TcpListener|UdpSocket|NWListener|URLSession|NSURLSession' "$p"; then exit 1; fi
   if grep -RInE 'TcpStream|NWConnection' "$p" \

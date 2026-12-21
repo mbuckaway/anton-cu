@@ -353,7 +353,7 @@ Failure paths: expired page lease, stale window, stale screenshot, desktop acces
 
 ### Flow 4 — Recording
 
-1. The user starts recording from the shell with explicit consent; the shell sends the `recording.start` admin op (RD-8; Q8).
+1. Recording starts from a consented MCP request: an agent calls `event_stream_start` or `event_stream_start_task`, the MCP front-end prompts with `elicitation/create`, and only an accepted answer forwards `recording.start{consent:true}` to the service (RD-8; Q8). The shell has no start control (UI-GAP-REGISTER G-12) and only renders the HUD from `recording.status`.
 2. The service acquires the single-session lock, creates the session directory, arms the event tap and the AX observer, and replies with the session id and start time (`docs/source-inventory.md:570-584`).
 3. The shell shows the HUD with a local elapsed timer; the HUD is non-activating and draggable.
 4. Events are normalised, filtered and redacted; only record decisions reach `events.jsonl`; the action journal records agent tool calls (`docs/source-inventory.md:541-566`).

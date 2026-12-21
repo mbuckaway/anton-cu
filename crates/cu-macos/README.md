@@ -61,6 +61,10 @@ slice and exposes no macOS type across its public API beyond core traits and opa
 - `lock`: `SingleInstanceLock` over `flock(LOCK_EX|LOCK_NB)` on `runtime.sock.lock` (RT70).
 - `signals`: the async-signal-safe SIGTERM/SIGINT shutdown flag `sigaction` installs for the
   server's accept loop (RT70).
+- `record`: the RE8 recording FFI surface (OPEN-2: one file) — the event tap (`MacEventTapRecorder`)
+  and AX observer (`MacAXCaptureObserver`) implementations and the `SystemSecureInputProbe`
+  (`kCGSSessionSecureInputPID` owner lookup), with the named unsafe FFI in `ffi.rs` and the safe
+  decision logic over injected callbacks.
 - `ffi`: the single platform FFI module (RS-7). It holds the real ScreenCaptureKit Objective-C
   runtime wrappers, ImageIO/CoreGraphics bindings, the ServiceManagement `SMAppService` bindings,
   the `flock`/`sigaction`/`open` bindings and the CoreGraphics/SkyLight input bindings
