@@ -3880,3 +3880,42 @@ fn test_ffi_open_directory_interior_nul_path_returns_einval() {
     // Assert
     assert_eq!(result, Err(libc::EINVAL));
 }
+
+#[test]
+fn test_ffi_mouse_button_name_maps_buttons() {
+    // Arrange
+    let expected = (
+        Some("left".to_owned()),
+        Some("right".to_owned()),
+        Some("other".to_owned()),
+        None,
+    );
+
+    // Act
+    let names = (
+        super::mouse_button_name(0),
+        super::mouse_button_name(1),
+        super::mouse_button_name(2),
+        super::mouse_button_name(9),
+    );
+
+    // Assert
+    assert_eq!(names, expected);
+}
+
+#[test]
+fn test_ffi_decode_event_flags_maps_modifiers() {
+    // Arrange
+    let all_flags = super::CG_EVENT_FLAG_SHIFT
+        | super::CG_EVENT_FLAG_CONTROL
+        | super::CG_EVENT_FLAG_ALTERNATE
+        | super::CG_EVENT_FLAG_COMMAND;
+
+    // Act
+    let none = super::decode_event_flags(0);
+    let all = super::decode_event_flags(all_flags);
+
+    // Assert
+    assert_eq!(none, Vec::<String>::new());
+    assert_eq!(all, vec!["shift", "control", "option", "command"]);
+}

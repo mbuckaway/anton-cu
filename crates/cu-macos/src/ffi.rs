@@ -28,6 +28,8 @@ use std::time::{Duration, Instant};
 use block2::{Block, RcBlock};
 use cu_core::observation::snapshot::Bounds;
 use cu_core::platform::{PlatformError, WindowBounds};
+use cu_core::record::ax::AXNotification;
+use cu_core::record::tap::{SyntheticEvent, TapEventType};
 use cu_core::screenshot::CaptureError;
 use objc2::msg_send;
 use objc2::rc::{Allocated, Retained};
@@ -549,6 +551,26 @@ unsafe extern "C" {
     fn AXValueGetTypeID() -> usize;
     fn AXValueGetType(value: *const c_void) -> u32;
     fn AXValueGetValue(value: *const c_void, kind: u32, out: *mut c_void) -> u8;
+    fn AXObserverCreateWithInfoCallback(
+        pid: i32,
+        callback: Option<
+            unsafe extern "C" fn(
+                observer: *mut c_void,
+                element: *const c_void,
+                notification: *const c_void,
+                refcon: *mut c_void,
+                info: *const c_void,
+            ),
+        >,
+        out_observer: *mut *mut c_void,
+    ) -> i32;
+    fn AXObserverAddNotification(
+        observer: *const c_void,
+        element: *const c_void,
+        notification: *const c_void,
+        refcon: *mut c_void,
+    ) -> i32;
+    fn AXObserverGetRunLoopSource(observer: *const c_void) -> *const c_void;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -3266,6 +3288,14 @@ unsafe extern "C" {
         user_info: *mut c_void,
     ) -> *const c_void;
     fn CGEventTapEnable(tap: *const c_void, enable: u8);
+    fn CGEventGetFlags(event: *const c_void) -> u64;
+    fn CGEventGetTimestamp(event: *const c_void) -> u64;
+    fn CGEventKeyboardGetUnicodeString(
+        event: *const c_void,
+        max_length: usize,
+        actual_length: *mut usize,
+        unicode_string: *mut u16,
+    );
     fn CGEventSourceCreate(state_id: u32) -> *const c_void;
     fn CGEventSetType(event: *const c_void, event_type: u32);
     fn CGEventSourceFlagsState(state_id: u32) -> u64;
@@ -4149,6 +4179,455 @@ pub(crate) fn create_session_tap(
             thread: Some(thread),
         },
     })
+}
+
+// --- Recording capture sources (RT76) -------------------------------------
+
+/// The CoreGraphics event field for the mouse click state.
+const CG_EVENT_FIELD_CLICK_STATE: u32 = 1;
+
+/// The CoreGraphics event field for the mouse button number.
+const CG_EVENT_FIELD_BUTTON_NUMBER: u32 = 3;
+
+/// The CoreGraphics event field for the keyboard key code.
+const CG_EVENT_FIELD_KEYCODE: u32 = 9;
+
+/// The CoreGraphics event field for the first scroll-wheel delta axis.
+const CG_EVENT_FIELD_SCROLL_DELTA_AXIS_1: u32 = 11;
+
+/// The CoreGraphics event field for the source process id.
+const CG_EVENT_FIELD_SOURCE_PID: u32 = 41;
+
+/// The CoreGraphics shift flag.
+const CG_EVENT_FLAG_SHIFT: u64 = 0x0002_0000;
+
+/// The CoreGraphics control flag.
+const CG_EVENT_FLAG_CONTROL: u64 = 0x0004_0000;
+
+/// The CoreGraphics option flag.
+const CG_EVENT_FLAG_ALTERNATE: u64 = 0x0008_0000;
+
+/// The CoreGraphics command flag.
+const CG_EVENT_FLAG_COMMAND: u64 = 0x0010_0000;
+
+/// The CoreGraphics session tap location (`kCGSessionEventTap`).
+const RECORDING_TAP_LOCATION: u32 = 1;
+
+/// The CoreGraphics head-insert tap placement (`kCGHeadInsertEventTap`).
+const RECORDING_TAP_PLACEMENT: u32 = 0;
+
+/// The CoreGraphics listen-only tap option (`kCGEventTapOptionListenOnly`).
+const RECORDING_TAP_OPTION_LISTEN_ONLY: u32 = 1;
+
+type RecordingEventCallback = Arc<dyn Fn(TapEventType, SyntheticEvent) + Send + Sync>;
+type AxRawNotificationCallback = Arc<dyn Fn(AXNotification) + Send + Sync>;
+
+fn event_integer_field(event: *const c_void, field: u32) -> i64 {
+    // SAFETY: `event` is a live CGEventRef supplied by CoreGraphics; CGEventGetIntegerValueField reads one integer field without retaining it.
+    unsafe { CGEventGetIntegerValueField(event, field) }
+}
+
+fn event_unicode(event: *const c_void) -> Option<String> {
+    let mut buffer = [0_u16; 8];
+    let mut length = 0_usize;
+    // SAFETY: `event` is a live CGEventRef, `buffer` is a writable array of 8 UTF-16 code units and `length` is a writable out parameter.
+    unsafe {
+        CGEventKeyboardGetUnicodeString(event, buffer.len(), &mut length, buffer.as_mut_ptr());
+    }
+    if length == 0 {
+        return None;
+    }
+    let end = length.min(buffer.len());
+    String::from_utf16(buffer.get(..end)?).ok()
+}
+
+fn mouse_button_name(number: i64) -> Option<String> {
+    match number {
+        0 => Some("left".to_owned()),
+        1 => Some("right".to_owned()),
+        2 => Some("other".to_owned()),
+        _ => None,
+    }
+}
+
+fn decode_event_flags(flags: u64) -> Vec<String> {
+    let mut modifiers = Vec::new();
+    if flags & CG_EVENT_FLAG_SHIFT != 0 {
+        modifiers.push("shift".to_owned());
+    }
+    if flags & CG_EVENT_FLAG_CONTROL != 0 {
+        modifiers.push("control".to_owned());
+    }
+    if flags & CG_EVENT_FLAG_ALTERNATE != 0 {
+        modifiers.push("option".to_owned());
+    }
+    if flags & CG_EVENT_FLAG_COMMAND != 0 {
+        modifiers.push("command".to_owned());
+    }
+    modifiers
+}
+
+fn recording_tap_synthetic(event_type: u32, event: *const c_void) -> SyntheticEvent {
+    // SAFETY: `event` is a live CGEventRef supplied by CoreGraphics for the callback duration.
+    let location = unsafe { CGEventGetLocation(event) };
+    let keycode = event_integer_field(event, CG_EVENT_FIELD_KEYCODE);
+    let click_state = event_integer_field(event, CG_EVENT_FIELD_CLICK_STATE);
+    let button_number = event_integer_field(event, CG_EVENT_FIELD_BUTTON_NUMBER);
+    let source_pid = event_integer_field(event, CG_EVENT_FIELD_SOURCE_PID);
+    // SAFETY: `event` is a live CGEventRef supplied by CoreGraphics; CGEventGetFlags reads one flag word.
+    let flags = unsafe { CGEventGetFlags(event) };
+    // SAFETY: `event` is a live CGEventRef supplied by CoreGraphics; CGEventGetTimestamp reads the event timestamp.
+    let timestamp = unsafe { CGEventGetTimestamp(event) };
+    let is_key = event_type == TapEventType::KEY_DOWN.raw()
+        || event_type == TapEventType::KEY_UP.raw()
+        || event_type == TapEventType::FLAGS_CHANGED.raw();
+    let text = if is_key { event_unicode(event) } else { None };
+    let mut value = text.clone();
+    if event_type == TapEventType::SCROLL_WHEEL.raw() {
+        value = Some(event_integer_field(event, CG_EVENT_FIELD_SCROLL_DELTA_AXIS_1).to_string());
+    }
+    let modifiers = decode_event_flags(flags);
+    let keyboard_modifiers = (!modifiers.is_empty()).then_some(modifiers);
+    let key = if is_key {
+        text.or_else(|| Some(keycode.to_string()))
+    } else {
+        None
+    };
+    SyntheticEvent {
+        pid: i32::try_from(source_pid).unwrap_or(0),
+        window_id: None,
+        x: Some(location.x),
+        y: Some(location.y),
+        key,
+        value,
+        mouse_button: mouse_button_name(button_number),
+        click_count: (click_state > 0).then_some(click_state),
+        keyboard_modifiers,
+        timestamp_ms: i64::try_from(timestamp / 1_000_000).unwrap_or(i64::MAX),
+        noise: false,
+    }
+}
+
+struct RecordingTapSync {
+    closed: AtomicBool,
+    guard: Mutex<()>,
+}
+
+struct RecordingTapContext {
+    callback: RecordingEventCallback,
+    sync: Arc<RecordingTapSync>,
+}
+
+unsafe extern "C" fn recording_tap_callback(
+    _proxy: *mut c_void,
+    event_type: u32,
+    event: *const c_void,
+    user_info: *mut c_void,
+) -> *const c_void {
+    if event.is_null() || is_tap_disabled_event_type(event_type) || user_info.is_null() {
+        return event;
+    }
+    // SAFETY: CoreGraphics passes the same non-null user_info pointer supplied to CGEventTapCreate (the live Box<RecordingTapContext> owned by RecordingTap until the tap thread joins).
+    let context = unsafe { &*user_info.cast::<RecordingTapContext>() };
+    let Ok(_guard) = context.sync.guard.lock() else {
+        return event;
+    };
+    if context.sync.closed.load(Ordering::SeqCst) {
+        return event;
+    }
+    let synthetic = recording_tap_synthetic(event_type, event);
+    (context.callback)(TapEventType::from_raw(event_type), synthetic);
+    event
+}
+
+struct RecordingTapState {
+    context: Box<RecordingTapContext>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for RecordingTapState {
+    fn drop(&mut self) {
+        self.context.sync.closed.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let _guard = self.context.sync.guard.lock();
+    }
+}
+
+/// Own one live recording event tap and its callback context.
+pub(crate) struct RecordingTap {
+    _state: RecordingTapState,
+}
+
+// SAFETY: `RecordingTap` owns the callback context and the run-loop thread; teardown closes the guard, joins the thread and locks the callback guard before the context drops.
+unsafe impl Send for RecordingTap {}
+
+/// Create the global listen-only recording tap on a dedicated run-loop thread.
+pub(crate) fn create_recording_tap(
+    mask: u64,
+    callback: RecordingEventCallback,
+) -> Option<RecordingTap> {
+    let sync = Arc::new(RecordingTapSync {
+        closed: AtomicBool::new(false),
+        guard: Mutex::new(()),
+    });
+    let thread_sync = Arc::clone(&sync);
+    let mut context = Box::new(RecordingTapContext { callback, sync });
+    let context_addr = ptr::from_mut(&mut *context) as usize;
+    let (sender, receiver) = mpsc::sync_channel::<Option<()>>(1);
+    let thread = std::thread::Builder::new()
+        .name("anton-cu-record-tap".to_owned())
+        .spawn(move || {
+            let context_ptr = context_addr as *mut c_void;
+            let create_port = || {
+                // SAFETY: `context_ptr` points to the live Box<RecordingTapContext> that outlives this thread until join; CGEventTapCreate accepts the session location, head placement, listen-only option, mask, a valid callback and the opaque user info pointer, and returns a +1 CFMachPortRef or null. The callback returns the event unchanged (listen-only) and never posts.
+                let raw = unsafe {
+                    CGEventTapCreate(
+                        RECORDING_TAP_LOCATION,
+                        RECORDING_TAP_PLACEMENT,
+                        RECORDING_TAP_OPTION_LISTEN_ONLY,
+                        mask,
+                        Some(recording_tap_callback),
+                        context_ptr,
+                    )
+                };
+                NonNull::new(raw.cast_mut())
+            };
+            let current_run_loop = || {
+                // SAFETY: CFRunLoopGetCurrent returns the non-null run loop of the calling thread.
+                let raw = unsafe { CFRunLoopGetCurrent() };
+                NonNull::new(raw.cast_mut())
+            };
+            let create_source = |port: NonNull<c_void>| {
+                // SAFETY: `port` is the live CFMachPortRef created above; CFMachPortCreateRunLoopSource returns a +1 CFRunLoopSourceRef or null.
+                let raw = unsafe { CFMachPortCreateRunLoopSource(ptr::null(), port.as_ptr(), 0) };
+                NonNull::new(raw.cast_mut())
+            };
+            let add_source = |run_loop: NonNull<c_void>,
+                              source: NonNull<c_void>,
+                              _port: NonNull<c_void>| {
+                // SAFETY: `run_loop` is the current thread's run loop, `source` is a live CFRunLoopSourceRef and kCFRunLoopCommonModes is the process-lifetime mode string.
+                unsafe {
+                    CFRunLoopAddSource(run_loop.as_ptr(), source.as_ptr(), kCFRunLoopCommonModes);
+                }
+            };
+            let enable = |port: NonNull<c_void>| {
+                // SAFETY: `port` is the live CFMachPortRef created above; CGEventTapEnable enables its callback on the tap thread.
+                unsafe { CGEventTapEnable(port.as_ptr(), 1) };
+            };
+            let release_port = |port: NonNull<c_void>| {
+                // SAFETY: `port` owns one +1 reference from CGEventTapCreate; CFRelease balances it once on failure.
+                unsafe { CFRelease(port.as_ptr()) };
+            };
+            let Some(handles) = install_tap_with(
+                create_port,
+                current_run_loop,
+                create_source,
+                add_source,
+                enable,
+                release_port,
+            ) else {
+                let _ = sender.send(None);
+                return;
+            };
+            let _ = sender.send(Some(()));
+            while !thread_sync.closed.load(Ordering::SeqCst) {
+                // SAFETY: The source is attached to this thread's run loop and enabled; CFRunLoopRunInMode spins the default mode for a short bounded interval and returns, so teardown always unblocks the thread.
+                unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, 0) };
+            }
+            // SAFETY: The run loop exited after teardown stopped it, so this thread no longer receives callbacks; disabling the live port stops callbacks.
+            unsafe { CGEventTapEnable(handles.port.as_ptr(), 0) };
+            // SAFETY: `handles.port` is the live CFMachPortRef owned by this thread; invalidating it tears down the tap.
+            unsafe { CFMachPortInvalidate(handles.port.as_ptr()) };
+            // SAFETY: `handles.run_loop` is this thread's live run loop, `handles.source` its attached source and kCFRunLoopCommonModes the process-lifetime mode string.
+            unsafe {
+                CFRunLoopRemoveSource(
+                    handles.run_loop.as_ptr(),
+                    handles.source.as_ptr(),
+                    kCFRunLoopCommonModes,
+                )
+            };
+            // SAFETY: `handles.source` owns one +1 CFRunLoopSourceRef reference from CFMachPortCreateRunLoopSource; this balances it once.
+            unsafe { CFRelease(handles.source.as_ptr()) };
+            // SAFETY: `handles.port` owns one +1 CFMachPortRef reference from CGEventTapCreate; this balances it once.
+            unsafe { CFRelease(handles.port.as_ptr()) };
+        })
+        .ok()?;
+    if receiver.recv().ok().flatten().is_none() {
+        let _ = thread.join();
+        return None;
+    }
+    Some(RecordingTap {
+        _state: RecordingTapState {
+            context,
+            thread: Some(thread),
+        },
+    })
+}
+
+struct AxObserverSync {
+    closed: AtomicBool,
+    guard: Mutex<()>,
+}
+
+struct AxObserverContext {
+    callback: AxRawNotificationCallback,
+    sync: Arc<AxObserverSync>,
+}
+
+unsafe extern "C" fn recording_ax_observer_callback(
+    _observer: *mut c_void,
+    _element: *const c_void,
+    notification: *const c_void,
+    refcon: *mut c_void,
+    _info: *const c_void,
+) {
+    if notification.is_null() || refcon.is_null() {
+        return;
+    }
+    // SAFETY: ApplicationServices passes the same non-null refcon pointer supplied to AXObserverAddNotification (the live Box<AxObserverContext> owned by AxObserverGuard until the observer thread joins).
+    let context = unsafe { &*refcon.cast::<AxObserverContext>() };
+    let Ok(_guard) = context.sync.guard.lock() else {
+        return;
+    };
+    if context.sync.closed.load(Ordering::SeqCst) {
+        return;
+    }
+    // SAFETY: `notification` is a live CFStringRef supplied by ApplicationServices for the callback duration; borrowing it as CFString reads only its immutable contents.
+    let name = unsafe { &*notification.cast::<CFString>() }.to_string();
+    if let Some(kind) = AXNotification::from_name(&name) {
+        (context.callback)(kind);
+    }
+}
+
+/// Own one live accessibility observer and its run-loop thread.
+pub(crate) struct AxObserverGuard {
+    context: Box<AxObserverContext>,
+    refcon: *mut c_void,
+    observer: NonNull<c_void>,
+    app: AxElement,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+// SAFETY: `AxObserverGuard` owns the callback context, the AXObserverRef and the application element; teardown closes the guard, joins the thread and releases the observer before the context drops.
+unsafe impl Send for AxObserverGuard {}
+
+impl AxObserverGuard {
+    /// Register one accessibility notification on the observer's application element.
+    pub(crate) fn add_notification(&self, notification: AXNotification) -> bool {
+        let cf_name = CFString::from_str(notification.as_str());
+        // SAFETY: `self.observer` is the live AXObserverRef owned by this guard, `self.app` owns a valid AXUIElement, `cf_name` is a live CFString notification name and `self.refcon` points to the live Box<AxObserverContext> owned by this guard until join.
+        let status = unsafe {
+            AXObserverAddNotification(
+                self.observer.as_ptr(),
+                self.app.as_ptr(),
+                CFRetained::as_ptr(&cf_name).as_ptr().cast::<c_void>(),
+                self.refcon,
+            )
+        };
+        status == AX_SUCCESS
+    }
+}
+
+impl Drop for AxObserverGuard {
+    fn drop(&mut self) {
+        self.context.sync.closed.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        // SAFETY: `self.observer` owns one +1 AXObserverRef from AXObserverCreateWithInfoCallback and the callback thread has joined; this balances the retain once.
+        unsafe { CFRelease(self.observer.as_ptr()) };
+        let _guard = self.context.sync.guard.lock();
+    }
+}
+
+/// Create the accessibility observer for `pid` on a dedicated run-loop thread.
+pub(crate) fn create_ax_observer(
+    pid: i32,
+    callback: AxRawNotificationCallback,
+) -> Option<AxObserverGuard> {
+    let app = create_application(pid).ok()?;
+    let sync = Arc::new(AxObserverSync {
+        closed: AtomicBool::new(false),
+        guard: Mutex::new(()),
+    });
+    let thread_sync = Arc::clone(&sync);
+    let mut context = Box::new(AxObserverContext { callback, sync });
+    let refcon = ptr::from_mut(&mut *context).cast::<c_void>();
+    let mut raw: *mut c_void = ptr::null_mut();
+    // SAFETY: AXObserverCreateWithInfoCallback accepts a valid pid, a callback function pointer and a writable out pointer for one CFTypeRef; it reads and writes no other pointer.
+    let status = unsafe {
+        AXObserverCreateWithInfoCallback(pid, Some(recording_ax_observer_callback), &mut raw)
+    };
+    if status != AX_SUCCESS {
+        return None;
+    }
+    let observer = NonNull::new(raw)?;
+    let observer_usize = observer.as_ptr() as usize;
+    let (sender, receiver) = mpsc::sync_channel::<Option<()>>(1);
+    let thread = match std::thread::Builder::new()
+        .name("anton-cu-record-ax".to_owned())
+        .spawn(move || {
+            let observer_ptr = observer_usize as *const c_void;
+            // SAFETY: CFRunLoopGetCurrent returns the non-null run loop of the calling thread.
+            let run_loop_raw = unsafe { CFRunLoopGetCurrent() };
+            let Some(run_loop) = NonNull::new(run_loop_raw.cast_mut()) else {
+                let _ = sender.send(None);
+                return;
+            };
+            // SAFETY: `observer_ptr` is the live AXObserverRef owned by the guard until this thread joins; AXObserverGetRunLoopSource returns a +0 CFRunLoopSourceRef or null.
+            let source_raw = unsafe { AXObserverGetRunLoopSource(observer_ptr) };
+            let Some(source) = NonNull::new(source_raw.cast_mut()) else {
+                let _ = sender.send(None);
+                return;
+            };
+            // SAFETY: `run_loop` is this thread's run loop, `source` is the observer run-loop source and kCFRunLoopCommonModes is the process-lifetime mode string.
+            unsafe {
+                CFRunLoopAddSource(run_loop.as_ptr(), source.as_ptr(), kCFRunLoopCommonModes);
+            }
+            let _ = sender.send(Some(()));
+            while !thread_sync.closed.load(Ordering::SeqCst) {
+                // SAFETY: The observer source is attached to this thread's run loop; CFRunLoopRunInMode spins the default mode for a bounded interval and returns.
+                unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, 0) };
+            }
+            // SAFETY: `run_loop` and `source` remain live until teardown; this removes the observer source before the guard releases the observer.
+            unsafe {
+                CFRunLoopRemoveSource(run_loop.as_ptr(), source.as_ptr(), kCFRunLoopCommonModes);
+            }
+        }) {
+        Ok(thread) => thread,
+        Err(_) => {
+            // SAFETY: `observer` owns one +1 AXObserverRef from AXObserverCreateWithInfoCallback; this balances it once when the thread cannot start.
+            unsafe { CFRelease(observer.as_ptr()) };
+            return None;
+        }
+    };
+    if receiver.recv().ok().flatten().is_none() {
+        let _ = thread.join();
+        // SAFETY: `observer` owns one +1 AXObserverRef from AXObserverCreateWithInfoCallback; this balances it once when the run loop cannot start.
+        unsafe { CFRelease(observer.as_ptr()) };
+        return None;
+    }
+    Some(AxObserverGuard {
+        context,
+        refcon,
+        observer,
+        app,
+        thread: Some(thread),
+    })
+}
+
+/// Read the CoreGraphics window bounds for `window_id`.
+pub(crate) fn window_bounds(window_id: u32) -> Option<WindowBounds> {
+    let list = CGWindowListCopyWindowInfo(CGWindowListOption::OptionIncludingWindow, window_id)?;
+    let dictionary = typed_cf_array(&list)
+        .iter()
+        .next()?
+        .downcast::<CFDictionary>()
+        .ok()?;
+    let info = raw_cg_window(|key| cg_field(dictionary.as_opaque(), key));
+    info.bounds
 }
 
 /// The result of opening a directory as the Full Disk Access probe.

@@ -2,12 +2,18 @@
 
 //! The platform-independent recording core (RE8; `DESIGN.md` §3.2).
 //!
-//! This module holds the consent gate and the per-session lock and record.
-//! Later RE8 tasks add the capture, normaliser, filter, redactor and store
-//! modules beside them.
+//! This module holds the consent gate, the per-session lock and record, and
+//! the capture-source contracts (event-tap recorder, accessibility observer,
+//! tree differ, window watcher, selection reader and target resolver). Later
+//! RE8 tasks add the normaliser, filter, redactor and store modules beside
+//! them.
 
+pub mod ax;
 pub mod consent;
+pub mod event;
 pub mod session;
+pub mod source;
+pub mod tap;
 
 pub use consent::ConsentDecision;
 pub use session::{SessionLock, SessionMeta};
