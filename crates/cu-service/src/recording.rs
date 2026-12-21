@@ -741,10 +741,10 @@ fn stop_pipeline(state: &mut CoordinatorState, live: &mut LiveSession) {
     }
     let sink = live.sink.take();
     drop(sink);
-    if let Some(handle) = live.pipeline.take()
-        && handle.join().is_err()
-    {
-        state.pipeline_errors.fetch_add(1, Ordering::SeqCst);
+    if let Some(handle) = live.pipeline.take() {
+        if handle.join().is_err() {
+            state.pipeline_errors.fetch_add(1, Ordering::SeqCst);
+        }
     }
 }
 
