@@ -26,6 +26,10 @@ extension GuidePane {
         switch self {
         case .accessibility:
             URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        case .fullDiskAccess:
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+        case .screenRecording:
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
         case .systemAppProtectionOverride, .privacyAndSecurityRoot:
             URL(string: "x-apple.systempreferences:com.apple.preference.security")
         }
@@ -160,6 +164,21 @@ public final class PanelPresenter {
         }
         if testID == "close-onboarding" || (testID == "permissions-finish" && onboarding.step == .applied) {
             _ = dismissOnboarding()
+        }
+    }
+
+    func handleComputerAppsAction(_ testID: String) async {
+        switch testID {
+        case "open-accessibility-settings":
+            if let pane = await computerApps.accessibilityGuidePane() {
+                openPane(pane)
+            }
+        case "open-screen-recording-settings":
+            openPane(.screenRecording)
+        case "open-full-disk-access-settings":
+            openPane(.fullDiskAccess)
+        default:
+            break
         }
     }
 

@@ -59,7 +59,7 @@ enum PermissionValue: String, Equatable, Sendable {
 
     private static let names: [String: PermissionValue] = [
         "granted": .granted, "ok": .granted, "missing": .missing, "denied": .missing,
-        "needs_action": .needsAction, "needs-action": .needsAction,
+        "absent": .needsAction, "needs_action": .needsAction, "needs-action": .needsAction,
         "not_required": .notRequired, "not-required": .notRequired, "optional": .optional,
     ]
 

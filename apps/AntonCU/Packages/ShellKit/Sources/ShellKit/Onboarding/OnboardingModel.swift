@@ -13,6 +13,8 @@ public enum GuidePane: String, Equatable, Sendable {
     case accessibility
     case systemAppProtectionOverride = "system_app_protection_override"
     case privacyAndSecurityRoot = "privacy_and_security_root"
+    case fullDiskAccess = "full_disk_access"
+    case screenRecording = "screen_recording"
 }
 
 enum GuideState: Equatable, Sendable {

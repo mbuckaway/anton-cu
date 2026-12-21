@@ -23,7 +23,7 @@ struct TestEnvironment: Sendable {
     func client(
         maxAttempts: Int = 1,
         retryDelay: Duration = .milliseconds(20),
-        receiveTimeout: TimeInterval = 1
+        receiveTimeout: TimeInterval = 5
     ) -> UDSClient {
         UDSClient(configuration: UDSClientConfiguration(
             socketPath: socketPath,

@@ -80,7 +80,9 @@ with the recorded accepted deviations from the macOS 14 recipe: macOS 27.3 (26C6
 14, network on, and the daily-use user (`docs/spikes/15-golden-host.md`,
 `docs/spikes/17-observation-plane.md:94-98`). Fixed display scaling and synthetic-app provisioning
 were not accepted as deviations; they remain host-preparation/RT06 items
-(`docs/spikes/15-golden-host.md:5-8,49-57`). macOS 14 remains the deployment floor. The default
+(`docs/spikes/15-golden-host.md:5-8,49-57`). macOS 14 remains the deployment floor. Host OS drift
+(recorded 2026-12-18, confirmed 2026-12-20): the adopted golden host now runs macOS 27.4
+(26D5036g) arm64; the drift is recorded and does not change the lane model. The default
 `macos-15` gate uses the platform seam, the `test-platform` fake and committed fixtures. The
 golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`)
 is recorded in `docs/spikes/17-observation-plane.md`; real-AX conformance remains ENTRY for the

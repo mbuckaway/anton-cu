@@ -74,6 +74,23 @@ final class ComputerAppsModel {
         }
     }
 
+    func accessibilityGuidePane() async -> GuidePane? {
+        do {
+            let reply = try await client.admin(op: "permissions.guide", args: ["kind": .string("accessibility")])
+            guard let raw = reply.value?["pane"]?.string,
+                  let pane = GuidePane(rawValue: raw)
+            else {
+                statusError = .unexpected(code: "invalid_guide")
+                return nil
+            }
+            statusError = nil
+            return pane
+        } catch {
+            statusError = error
+            return nil
+        }
+    }
+
     var texts: [TextSpec] {
         specs("""
         computer-apps.subtitle computer-apps.desktop-access.subtitle computer-apps.warning.desktop-access
