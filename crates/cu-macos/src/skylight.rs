@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Mutex, MutexGuard};
 
+use cu_core::record::secure_input::SecureInputProbe;
+
 /// The runtime path of the SkyLight private framework.
 pub const SKYLIGHT_PATH: &str = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight";
 
@@ -209,6 +211,70 @@ impl Skylight {
 impl Default for Skylight {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Return the secure-input owner only when the SkyLight session key resolved.
+pub(crate) fn secure_input_owner_with(
+    symbol_resolved: bool,
+    read_session: impl FnOnce() -> Option<i32>,
+) -> Option<i32> {
+    if symbol_resolved {
+        read_session()
+    } else {
+        None
+    }
+}
+
+/// The macOS secure-input probe over `kCGSSessionSecureInputPID`.
+pub struct SystemSecureInputProbe {
+    owner: Box<dyn Fn() -> Option<i32> + Send + Sync>,
+}
+
+impl fmt::Debug for SystemSecureInputProbe {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SystemSecureInputProbe")
+            .finish_non_exhaustive()
+    }
+}
+
+impl SystemSecureInputProbe {
+    /// Build the probe over the runtime-loaded SkyLight bundle and GUI session.
+    #[must_use]
+    pub fn new() -> Self {
+        let skylight = Skylight::new();
+        let resolved = skylight.resolve(Symbol::SessionSecureInputPid).is_ok();
+        Self::with_reader(move || {
+            secure_input_owner_with(resolved, crate::ffi::session_secure_input_pid)
+        })
+    }
+
+    /// Build the probe over an injected session reader.
+    #[must_use]
+    pub(crate) fn with_reader<F>(reader: F) -> Self
+    where
+        F: Fn() -> Option<i32> + Send + Sync + 'static,
+    {
+        Self {
+            owner: Box::new(reader),
+        }
+    }
+}
+
+impl Default for SystemSecureInputProbe {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SecureInputProbe for SystemSecureInputProbe {
+    fn owner_pid(&self) -> Option<i32> {
+        (self.owner)()
+    }
+
+    fn is_secure_input_owner(&self, pid: i32) -> bool {
+        self.owner_pid() == Some(pid)
     }
 }
 

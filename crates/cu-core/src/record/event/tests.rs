@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::platform::WindowBounds;
 use crate::record::ConsentDecision;
+use crate::record::redact::Redactor;
 use crate::uds::is_uuid;
 
 use super::{
@@ -645,7 +646,7 @@ fn test_event_project_restore_keyboard_text_routes_value() -> Result<(), Box<dyn
     event.value = Some("hello".to_owned());
     event.key = Some("h".to_owned());
     event.keyboard_modifiers = Some(vec!["shift".to_owned()]);
-    event.secure_input = Some(true);
+    event.secure_input = Some(false);
 
     // Act
     let row = EventProjector::project(&event);
@@ -663,10 +664,234 @@ fn test_event_project_restore_keyboard_text_routes_value() -> Result<(), Box<dyn
             Some("hello"),
             Some("h"),
             Some(vec!["shift".to_owned()]),
-            Some(true),
+            Some(false),
         ))
     );
     assert_eq!(restored, event);
+    Ok(())
+}
+
+#[test]
+fn test_event_project_secure_text_input_omits_text() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut event = minimal_event(EventKind::KeyboardTextInput);
+    event.value = Some("hunter2".to_owned());
+    event.secure_input = Some(true);
+
+    // Act
+    let row = EventProjector::project(&event);
+    let restored = EventProjector::restore(&row)?;
+
+    // Assert
+    assert_eq!(
+        row.keyboard
+            .as_ref()
+            .map(|keyboard| (keyboard.text.as_deref(), keyboard.secure_input)),
+        Some((None, Some(true)))
+    );
+    assert_eq!(restored.value, None);
+    assert_eq!(restored.secure_input, Some(true));
+    Ok(())
+}
+
+#[test]
+fn test_event_project_redacts_keyboard_text_and_target_on_write()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut event = minimal_event(EventKind::KeyboardTextInput);
+    event.value = Some("password=hunter2".to_owned());
+    event.secure_input = Some(false);
+    event.target = Some(TargetIdentity {
+        title: Some("Bearer abcdefgh12345678".to_owned()),
+        placeholder: Some("api_key=secret".to_owned()),
+        web_area_url: Some("https://alice:pw@example.com/page?token=secret#frag".to_owned()),
+        ..TargetIdentity::default()
+    });
+
+    // Act
+    let row = EventProjector::project_with(&event, &Redactor::new());
+    let serialized = serde_json::to_string(&row)?;
+
+    // Assert
+    assert_eq!(
+        row.keyboard
+            .as_ref()
+            .and_then(|keyboard| keyboard.text.as_deref()),
+        Some("password=[REDACTED_SECRET]")
+    );
+    let target = row
+        .keyboard
+        .as_ref()
+        .and_then(|keyboard| keyboard.target.as_ref())
+        .ok_or("keyboard target missing")?;
+    assert_eq!(target.title.as_deref(), Some(" [REDACTED_BEARER_TOKEN]"));
+    assert_eq!(
+        target.placeholder.as_deref(),
+        Some("api_key=[REDACTED_SECRET]")
+    );
+    assert_eq!(
+        target.web_area_url.as_deref(),
+        Some("https://example.com/page")
+    );
+    assert!(!serialized.contains("hunter2"));
+    assert!(!serialized.contains("abcdefgh12345678"));
+    assert!(!serialized.contains("secret"));
+    Ok(())
+}
+
+#[test]
+fn test_event_project_redacts_window_ax_drag_and_selection_on_write()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut event = minimal_event(EventKind::SelectionChanged);
+    event.window = Some(EventWindow {
+        title: Some("token=title-secret".to_owned()),
+        url: Some("https://user:pass@example.com/path?token=query-secret#frag".to_owned()),
+    });
+    event.ax = Some(AXPayload {
+        mode: "full".to_owned(),
+        text: "Bearer abcdefgh12345678\nclean line".to_owned(),
+    });
+    event.value = Some("password=selection-secret".to_owned());
+    event.selected_items = Some(vec![
+        "token=item-secret".to_owned(),
+        "plain item".to_owned(),
+    ]);
+    event.drag_destination = Some(DragEndpoint {
+        target: Some(TargetIdentity {
+            title: Some("secret=target-secret".to_owned()),
+            ..TargetIdentity::default()
+        }),
+        app: None,
+        window: Some(EventWindow {
+            title: Some("pwd=window-secret".to_owned()),
+            url: Some("https://user:pass@example.com/drag?token=secret#frag".to_owned()),
+        }),
+    });
+
+    // Act
+    let row = EventProjector::project(&event);
+    let serialized = serde_json::to_string(&row)?;
+
+    // Assert
+    assert_eq!(
+        row.window
+            .as_ref()
+            .map(|window| (window.title.as_deref(), window.url.as_deref())),
+        Some((
+            Some("token=[REDACTED_SECRET]"),
+            Some("https://example.com/path"),
+        ))
+    );
+    assert_eq!(
+        row.ax.as_ref().map(|ax| ax.text.as_str()),
+        Some(" [REDACTED_BEARER_TOKEN]\nclean line")
+    );
+    assert_eq!(
+        row.selection
+            .as_ref()
+            .and_then(|selection| selection.selected_text.as_deref()),
+        Some("password=[REDACTED_SECRET]")
+    );
+    assert_eq!(
+        row.selection
+            .as_ref()
+            .and_then(|selection| selection.selected_items.clone()),
+        Some(vec![
+            "token=[REDACTED_SECRET]".to_owned(),
+            "plain item".to_owned(),
+        ])
+    );
+    let destination = row
+        .mouse
+        .as_ref()
+        .and_then(|mouse| mouse.destination.as_ref())
+        .ok_or("drag destination missing")?;
+    assert_eq!(
+        destination
+            .target
+            .as_ref()
+            .and_then(|target| target.title.as_deref()),
+        Some("secret=[REDACTED_SECRET]")
+    );
+    assert_eq!(
+        destination
+            .window
+            .as_ref()
+            .map(|window| (window.title.as_deref(), window.url.as_deref())),
+        Some((
+            Some("pwd=[REDACTED_SECRET]"),
+            Some("https://example.com/drag"),
+        ))
+    );
+    assert!(!serialized.contains("title-secret"));
+    assert!(!serialized.contains("query-secret"));
+    assert!(!serialized.contains("selection-secret"));
+    assert!(!serialized.contains("item-secret"));
+    assert!(!serialized.contains("target-secret"));
+    assert!(!serialized.contains("window-secret"));
+    assert!(!serialized.contains("abcdefgh12345678"));
+    Ok(())
+}
+
+#[test]
+fn test_event_project_redacts_diagnostic_message_on_write() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let mut event = minimal_event(EventKind::DebugError);
+    event.key = Some("E_BOOM".to_owned());
+    event.value = Some("Bearer abcdefgh12345678".to_owned());
+
+    // Act
+    let row = EventProjector::project(&event);
+
+    // Assert
+    assert_eq!(
+        row.diagnostic
+            .as_ref()
+            .and_then(|diagnostic| diagnostic.message.as_deref()),
+        Some(" [REDACTED_BEARER_TOKEN]")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_event_project_debug_error_with_code_only_omits_message()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut event = minimal_event(EventKind::DebugError);
+    event.key = Some("E_BOOM".to_owned());
+
+    // Act
+    let row = EventProjector::project(&event);
+
+    // Assert
+    assert_eq!(
+        row.diagnostic
+            .as_ref()
+            .map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_deref())),
+        Some(("E_BOOM", None))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_event_restore_does_not_redact_text_on_read() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut row = minimal_row(EventKind::KeyboardTextInput);
+    row.keyboard = Some(super::PersistedKeyboard {
+        text: Some("Bearer abcdefgh12345678".to_owned()),
+        key_equivalent: None,
+        modifiers: None,
+        secure_input: Some(false),
+        target: None,
+    });
+
+    // Act
+    let restored = EventProjector::restore(&row)?;
+
+    // Assert
+    assert_eq!(restored.value.as_deref(), Some("Bearer abcdefgh12345678"));
     Ok(())
 }
 

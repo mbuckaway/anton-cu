@@ -6,7 +6,8 @@
 //! the one-object-per-line persisted form with `schemaVersion: 2`, a string
 //! `timestamp` and nested mouse, keyboard, selection and diagnostic records.
 //! [`EventProjector`] maps between the two: `project` is the write path and
-//! redacts URLs; `restore` is the read path and returns stored values as-is.
+//! applies URL redaction, the redactor rules and the secure-input no-text
+//! rule; `restore` is the read path and returns stored values as-is.
 
 use std::fmt;
 use std::str::FromStr;
@@ -14,6 +15,9 @@ use std::str::FromStr;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::platform::WindowBounds;
+
+use super::redact::Redactor;
+use super::secure_input::secure_input_text_payload;
 
 /// The persisted row schema version.
 pub const EVENT_SCHEMA_VERSION: u32 = 2;
@@ -646,31 +650,77 @@ fn source_for_kind(kind: EventKind) -> EventSource {
     }
 }
 
-fn project_window(event: &RecordedEvent) -> Option<EventWindow> {
-    let url = event
-        .url
-        .as_deref()
-        .or_else(|| {
-            event
-                .window
-                .as_ref()
-                .and_then(|window| window.url.as_deref())
-        })
-        .map(EventProjector::redact_url);
-    match (event.window.as_ref(), url) {
-        (None, None) => None,
-        (Some(window), None) => Some(EventWindow {
-            title: window.title.clone(),
-            url: None,
-        }),
-        (window, Some(url)) => Some(EventWindow {
-            title: window.and_then(|value| value.title.clone()),
-            url: Some(url),
-        }),
+fn redact_url_with(redactor: &Redactor, url: &str) -> String {
+    redactor.redact(&EventProjector::redact_url(url))
+}
+
+fn redact_target(target: &TargetIdentity, redactor: &Redactor) -> TargetIdentity {
+    TargetIdentity {
+        title: redactor.redact_opt(target.title.clone()),
+        placeholder: redactor.redact_opt(target.placeholder.clone()),
+        web_area_url: target
+            .web_area_url
+            .as_deref()
+            .map(|url| redact_url_with(redactor, url)),
+        ..target.clone()
     }
 }
 
-fn project_mouse(event: &RecordedEvent) -> Option<PersistedMouse> {
+fn redact_opt_target(
+    target: Option<&TargetIdentity>,
+    redactor: &Redactor,
+) -> Option<TargetIdentity> {
+    target.map(|target| redact_target(target, redactor))
+}
+
+fn redact_event_window(window: &EventWindow, redactor: &Redactor) -> EventWindow {
+    EventWindow {
+        title: redactor.redact_opt(window.title.clone()),
+        url: window
+            .url
+            .as_deref()
+            .map(|url| redact_url_with(redactor, url)),
+    }
+}
+
+fn redact_endpoint(endpoint: &DragEndpoint, redactor: &Redactor) -> DragEndpoint {
+    DragEndpoint {
+        target: redact_opt_target(endpoint.target.as_ref(), redactor),
+        app: endpoint.app.clone(),
+        window: endpoint
+            .window
+            .as_ref()
+            .map(|window| redact_event_window(window, redactor)),
+    }
+}
+
+fn project_window(event: &RecordedEvent, redactor: &Redactor) -> Option<EventWindow> {
+    let source_url = event.url.as_deref().or_else(|| {
+        event
+            .window
+            .as_ref()
+            .and_then(|window| window.url.as_deref())
+    });
+    let url = source_url.map(|url| redact_url_with(redactor, url));
+    if event.window.is_none() && url.is_none() {
+        return None;
+    }
+    let title = event
+        .window
+        .as_ref()
+        .and_then(|window| window.title.as_deref())
+        .map(|title| redactor.redact(title));
+    Some(EventWindow { title, url })
+}
+
+fn project_ax(event: &RecordedEvent, redactor: &Redactor) -> Option<AXPayload> {
+    event.ax.as_ref().map(|ax| AXPayload {
+        mode: ax.mode.clone(),
+        text: redactor.redact_lines(&ax.text),
+    })
+}
+
+fn project_mouse(event: &RecordedEvent, redactor: &Redactor) -> Option<PersistedMouse> {
     let has_fields = event.mouse_button.is_some()
         || event.click_count.is_some()
         || event.mouse_modifiers.is_some()
@@ -681,17 +731,24 @@ fn project_mouse(event: &RecordedEvent) -> Option<PersistedMouse> {
         button: event.mouse_button.clone(),
         click_count: event.click_count,
         modifiers: event.mouse_modifiers.clone(),
-        target: event.target.clone(),
+        target: redact_opt_target(event.target.as_ref(), redactor),
         origin: None,
-        destination: event.drag_destination.clone(),
+        destination: event
+            .drag_destination
+            .as_ref()
+            .map(|destination| redact_endpoint(destination, redactor)),
         offset: event.pointer_offset.clone(),
     })
 }
 
-fn project_keyboard(event: &RecordedEvent) -> Option<PersistedKeyboard> {
+fn project_keyboard(event: &RecordedEvent, redactor: &Redactor) -> Option<PersistedKeyboard> {
     let text = match event.kind {
         EventKind::SelectionChanged | EventKind::DebugError => None,
-        _ => event.value.clone(),
+        _ => redactor.redact_opt(secure_input_text_payload(
+            event.kind,
+            event.secure_input,
+            event.value.clone(),
+        )),
     };
     let key_equivalent = match event.kind {
         EventKind::DebugError => None,
@@ -707,33 +764,39 @@ fn project_keyboard(event: &RecordedEvent) -> Option<PersistedKeyboard> {
         key_equivalent,
         modifiers: event.keyboard_modifiers.clone(),
         secure_input: event.secure_input,
-        target: event.target.clone(),
+        target: redact_opt_target(event.target.as_ref(), redactor),
     })
 }
 
-fn project_selection(event: &RecordedEvent) -> Option<PersistedSelection> {
+fn project_selection(event: &RecordedEvent, redactor: &Redactor) -> Option<PersistedSelection> {
     let selected_text = match event.kind {
-        EventKind::SelectionChanged => event.value.clone(),
+        EventKind::SelectionChanged => redactor.redact_opt(event.value.clone()),
         _ => None,
     };
+    let selected_items = event.selected_items.as_ref().map(|items| {
+        items
+            .iter()
+            .map(|item| redactor.redact(item))
+            .collect::<Vec<_>>()
+    });
     let has_fields = selected_text.is_some()
         || event.selected_range.is_some()
-        || event.selected_items.is_some()
+        || selected_items.is_some()
         || (event.kind == EventKind::SelectionChanged && event.target.is_some());
     has_fields.then(|| PersistedSelection {
         selected_text,
         selected_range: event.selected_range,
-        selected_items: event.selected_items.clone(),
-        target: event.target.clone(),
+        selected_items,
+        target: redact_opt_target(event.target.as_ref(), redactor),
     })
 }
 
-fn project_diagnostic(event: &RecordedEvent) -> Option<PersistedDiagnostic> {
+fn project_diagnostic(event: &RecordedEvent, redactor: &Redactor) -> Option<PersistedDiagnostic> {
     let present =
         event.kind == EventKind::DebugError && (event.key.is_some() || event.value.is_some());
     present.then(|| PersistedDiagnostic {
         code: event.key.clone().unwrap_or_default(),
-        message: event.value.clone(),
+        message: redactor.redact_opt(event.value.clone()),
     })
 }
 
@@ -744,21 +807,31 @@ pub struct EventProjector;
 impl EventProjector {
     /// Project one recorded event to its persisted JSONL row.
     ///
-    /// The write path redacts stored URL values.
+    /// The write path applies URL redaction, the redactor's ordered rules and
+    /// the secure-input no-text rule.
     #[must_use]
     pub fn project(event: &RecordedEvent) -> PersistedEvent {
+        Self::project_with(event, &Redactor::new())
+    }
+
+    /// Project one recorded event with a shared pipeline redactor.
+    ///
+    /// The write path applies URL redaction, the redactor's ordered rules and
+    /// the secure-input no-text rule.
+    #[must_use]
+    pub fn project_with(event: &RecordedEvent, redactor: &Redactor) -> PersistedEvent {
         PersistedEvent {
             schema_version: EVENT_SCHEMA_VERSION,
             id: event.id.clone(),
             timestamp: event.timestamp_ms.to_string(),
             kind: event.kind,
             app: event.app.clone(),
-            window: project_window(event),
-            ax: event.ax.clone(),
-            mouse: project_mouse(event),
-            keyboard: project_keyboard(event),
-            selection: project_selection(event),
-            diagnostic: project_diagnostic(event),
+            window: project_window(event, redactor),
+            ax: project_ax(event, redactor),
+            mouse: project_mouse(event, redactor),
+            keyboard: project_keyboard(event, redactor),
+            selection: project_selection(event, redactor),
+            diagnostic: project_diagnostic(event, redactor),
             noise: Some(event.noise),
             surface: event.surface,
             browser: event.browser.clone(),

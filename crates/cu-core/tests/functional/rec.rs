@@ -13,12 +13,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use cu_core::record::event::{
-    EventApp, EventKind, EventSource, EventWindow, RecordedEvent, TargetIdentity,
+    EventApp, EventKind, EventProjector, EventSource, EventWindow, PersistedEvent,
+    PersistedKeyboard, RecordedEvent, TargetIdentity,
 };
 use cu_core::record::normalise::{
     EventNormalizer, KeyboardReducer, KeyboardReducerOptions, KeyboardReducerOutput,
     NormalizerDecision, NormalizerOptions, SuppressionReason,
 };
+use cu_core::record::secure_input::SECURE_INPUT_PID_KEY;
 use cu_core::record::session::{SESSION_META_FILE, SessionMeta};
 use serde_json::{Map, Value, json};
 
@@ -521,5 +523,141 @@ fn rec03_normalizer_windows() -> Result<(), TestError> {
     assert_selection_reemissions(options)?;
     assert_keyboard_flush_once(&values)?;
     assert_suppressed_counts_persist(options)?;
+    Ok(())
+}
+
+fn secure_input_fixture() -> Result<Value, TestError> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/kimicu-0.7.10/recording/secure-input.json");
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn secure_event(timestamp_ms: i64, value: &str) -> RecordedEvent {
+    let mut event = base_event(EventKind::KeyboardTextInput, timestamp_ms);
+    event.value = Some(value.to_owned());
+    event.secure_input = Some(true);
+    event.key = Some("x".to_owned());
+    event.keyboard_modifiers = Some(vec!["shift".to_owned()]);
+    event
+}
+
+#[test]
+fn rec10_secure_input_payload() -> Result<(), TestError> {
+    // Arrange: the committed secure-input fixture pins the probe key and rule.
+    let fixture = secure_input_fixture()?;
+
+    // Act and Assert: the probe key and event field match the fixture.
+    assert_eq!(
+        fixture["observed"]["probe_key"],
+        json!(SECURE_INPUT_PID_KEY)
+    );
+    assert_eq!(
+        fixture["observed"]["event_field"],
+        json!("RecordedEvent.secureInput: Bool?")
+    );
+    assert!(
+        fixture["observed"]["privacy_rule"]
+            .as_str()
+            .is_some_and(|rule| rule.contains("carries no text value"))
+    );
+
+    // Arrange: a secure text-input event carrying plaintext.
+    let secret = "hunter2-secure-plaintext";
+    let event = secure_event(90_000, secret);
+
+    // Act: project the event to the persisted row and restore it.
+    let row = EventProjector::project(&event);
+    let serialized = serde_json::to_string(&row)?;
+    let restored = EventProjector::restore(&row)?;
+
+    // Assert: no plaintext is written and the flag and structure survive.
+    assert!(!serialized.contains(secret));
+    assert_eq!(row.kind, EventKind::KeyboardTextInput);
+    assert_eq!(row.id, event.id);
+    assert_eq!(row.timestamp, "90000");
+    assert_eq!(row.app, event.app);
+    let keyboard = row
+        .keyboard
+        .as_ref()
+        .ok_or_else(|| io::Error::other("missing persisted keyboard record"))?;
+    assert_eq!(keyboard.text, None);
+    assert_eq!(keyboard.secure_input, Some(true));
+    assert_eq!(keyboard.key_equivalent.as_deref(), Some("x"));
+    assert_eq!(keyboard.modifiers, Some(vec!["shift".to_owned()]));
+    assert_eq!(keyboard.target, event.target);
+    assert_eq!(restored.value, None);
+    assert_eq!(restored.secure_input, Some(true));
+    assert_eq!(restored.key.as_deref(), Some("x"));
+    assert_eq!(restored.id, event.id);
+
+    // Act: a non-secure text input is redacted on the write path.
+    let mut plain = base_event(EventKind::KeyboardTextInput, 91_000);
+    plain.secure_input = Some(false);
+    plain.value = Some("Bearer abcdefgh12345678 password=hunter2".to_owned());
+    let plain_row = EventProjector::project(&plain);
+    let plain_text = plain_row
+        .keyboard
+        .as_ref()
+        .and_then(|row| row.text.as_deref());
+
+    // Assert: the write path replaces the token and the secret key value.
+    assert_eq!(
+        plain_text,
+        Some(" [REDACTED_BEARER_TOKEN] password=[REDACTED_SECRET]")
+    );
+    let plain_json = serde_json::to_string(&plain_row)?;
+    assert!(!plain_json.contains("abcdefgh12345678"));
+    assert!(!plain_json.contains("hunter2"));
+
+    // Arrange: a persisted row that still holds sensitive text and a URL.
+    let sensitive_url = "https://user:pass@example.com/path?token=secret#frag";
+    let raw = PersistedEvent {
+        schema_version: 2,
+        id: "00000000-0000-4000-8000-000000000001".to_owned(),
+        timestamp: "92000".to_owned(),
+        kind: EventKind::KeyboardTextInput,
+        app: Some(app()),
+        window: Some(EventWindow {
+            title: Some("Main".to_owned()),
+            url: Some(sensitive_url.to_owned()),
+        }),
+        ax: None,
+        mouse: None,
+        keyboard: Some(PersistedKeyboard {
+            text: Some("Bearer abcdefgh12345678".to_owned()),
+            key_equivalent: None,
+            modifiers: None,
+            secure_input: Some(false),
+            target: Some(target()),
+        }),
+        selection: None,
+        diagnostic: None,
+        noise: Some(false),
+        surface: None,
+        browser: None,
+    };
+
+    // Act: restore the row on the read path.
+    let read = EventProjector::restore(&raw)?;
+
+    // Assert: the read path returns stored values as-is, never redacting.
+    assert_eq!(read.value.as_deref(), Some("Bearer abcdefgh12345678"));
+    assert_eq!(read.url.as_deref(), Some(sensitive_url));
+
+    // Act: project a navigation event with a sensitive URL.
+    let nav = navigation(93_000, sensitive_url);
+    let nav_row = EventProjector::project(&nav);
+    let nav_json = serde_json::to_string(&nav_row)?;
+
+    // Assert: the write path strips query, fragment and userinfo.
+    assert_eq!(
+        nav_row
+            .window
+            .as_ref()
+            .and_then(|window| window.url.as_deref()),
+        Some("https://example.com/path")
+    );
+    assert!(!nav_json.contains("secret"));
     Ok(())
 }

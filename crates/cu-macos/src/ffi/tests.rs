@@ -39,10 +39,11 @@ use super::{
     prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
     read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
     resolve_element_with, retain_cgimage, screen_recording_granted, scroll_event_fields,
-    scroll_event_integer_field, scroll_event_location, sec_code_identity, security_outcome,
-    send_completion, set_ax_value_with, set_messaging_timeout, set_messaging_timeout_with,
-    set_selected_text_range_with, signing_string, snapshot_paths_from_depths, trust_with_options,
-    walk_to_path_with, window_id_with,
+    scroll_event_integer_field, scroll_event_location, sec_code_identity,
+    secure_input_pid_from_dictionary, security_outcome, send_completion, set_ax_value_with,
+    set_messaging_timeout, set_messaging_timeout_with, set_selected_text_range_with,
+    signing_string, snapshot_paths_from_depths, trust_with_options, walk_to_path_with,
+    window_id_with,
 };
 
 fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
@@ -3918,4 +3919,68 @@ fn test_ffi_decode_event_flags_maps_modifiers() {
     // Assert
     assert_eq!(none, Vec::<String>::new());
     assert_eq!(all, vec!["shift", "control", "option", "command"]);
+}
+
+fn secure_input_dictionary(value: &CFType) -> CFRetained<CFDictionary<CFString, CFType>> {
+    let key = CFString::from_str("kCGSSessionSecureInputPID");
+    let key_ref: &CFString = &key;
+    CFDictionary::from_slices(&[key_ref], &[value])
+}
+
+#[test]
+fn test_ffi_secure_input_pid_from_dictionary_reads_number_key() {
+    // Arrange
+    let number = CFNumber::new_i64(4242);
+    let value: &CFType = &number;
+    let dictionary = secure_input_dictionary(value);
+
+    // Act
+    let owner = secure_input_pid_from_dictionary(dictionary.as_opaque());
+
+    // Assert
+    assert_eq!(owner, Some(4242));
+}
+
+#[test]
+fn test_ffi_secure_input_pid_from_dictionary_returns_none_when_missing() {
+    // Arrange
+    let other_key = CFString::from_str("other");
+    let other_key_ref: &CFString = &other_key;
+    let number = CFNumber::new_i64(4242);
+    let value: &CFType = &number;
+    let dictionary = CFDictionary::from_slices(&[other_key_ref], &[value]);
+
+    // Act
+    let owner = secure_input_pid_from_dictionary(dictionary.as_opaque());
+
+    // Assert
+    assert_eq!(owner, None);
+}
+
+#[test]
+fn test_ffi_secure_input_pid_from_dictionary_rejects_non_number() {
+    // Arrange
+    let text = CFString::from_str("4242");
+    let value: &CFType = &text;
+    let dictionary = secure_input_dictionary(value);
+
+    // Act
+    let owner = secure_input_pid_from_dictionary(dictionary.as_opaque());
+
+    // Assert
+    assert_eq!(owner, None);
+}
+
+#[test]
+fn test_ffi_secure_input_pid_from_dictionary_rejects_out_of_range_number() {
+    // Arrange
+    let number = CFNumber::new_i64(i64::from(i32::MAX) + 1);
+    let value: &CFType = &number;
+    let dictionary = secure_input_dictionary(value);
+
+    // Act
+    let owner = secure_input_pid_from_dictionary(dictionary.as_opaque());
+
+    // Assert
+    assert_eq!(owner, None);
 }

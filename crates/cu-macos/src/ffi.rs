@@ -1107,6 +1107,37 @@ fn cg_field(dictionary: &CFDictionary, key: &str) -> Option<CgField> {
     None
 }
 
+/// Read the secure-input owner pid from one GUI session dictionary.
+pub(crate) fn secure_input_pid_from_dictionary(dictionary: &CFDictionary) -> Option<i32> {
+    let typed = {
+        // SAFETY: the GUI session dictionary from CGSessionCopyCurrentDictionary is keyed by CFString with CFType values.
+        unsafe { dictionary.cast_unchecked::<CFString, CFType>() }
+    };
+    let key = CFString::from_str(cu_core::record::secure_input::SECURE_INPUT_PID_KEY);
+    let value = typed.get(&key)?;
+    let pid = value.downcast_ref::<CFNumber>()?.as_i64()?;
+    i32::try_from(pid).ok()
+}
+
+/// Read the current GUI session's secure-input owner pid.
+///
+/// Reads the `kCGSSessionSecureInputPID` entry of
+/// `CGSessionCopyCurrentDictionary()`.
+fn session_current_dictionary() -> Option<CFRetained<CFDictionary>> {
+    // SAFETY: CGSessionCopyCurrentDictionary takes no arguments and returns a +1 retained CFDictionary or NULL.
+    let raw = unsafe { CGSessionCopyCurrentDictionary() };
+    let pointer = NonNull::new(raw.cast_mut())?.cast::<CFDictionary>();
+    // SAFETY: `raw` is non-null and returned under the Create/Copy rule (+1 retain); CFRetained adopts that retain exactly once.
+    let dictionary = unsafe { CFRetained::from_raw(pointer) };
+    Some(dictionary)
+}
+
+#[must_use]
+pub(crate) fn session_secure_input_pid() -> Option<i32> {
+    let dictionary = session_current_dictionary()?;
+    secure_input_pid_from_dictionary(dictionary.as_opaque())
+}
+
 /// Copy the on-screen CGWindow list into raw field records.
 pub(crate) fn copy_on_screen_windows() -> Result<Vec<RawCgWindowInfo>, PlatformError> {
     let options =
@@ -3215,6 +3246,7 @@ unsafe extern "C" {}
 #[link(name = "CoreGraphics", kind = "framework")]
 // SAFETY: These declarations mirror the CoreGraphics C headers for display metrics, bitmap contexts and image buffers. Every pointer argument is a live CoreGraphics object or a validated buffer owned by the caller, and the signatures use C-compatible pointer, integer and CGFloat types only.
 unsafe extern "C" {
+    fn CGSessionCopyCurrentDictionary() -> *const c_void;
     fn CGDisplayPixelsWide(display: u32) -> usize;
     fn CGDisplayPixelsHigh(display: u32) -> usize;
     fn CGColorSpaceCreateDeviceRGB() -> *const c_void;
