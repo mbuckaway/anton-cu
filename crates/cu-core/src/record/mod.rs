@@ -5,8 +5,8 @@
 //! This module holds the consent gate, the per-session lock and record,
 //! the capture-source contracts (event-tap recorder, accessibility observer,
 //! tree differ, window watcher, selection reader and target resolver), the
-//! normaliser, the filter, the redactor and the secure-input probe contract.
-//! Later RE8 tasks add the store module beside them.
+//! normaliser, the filter, the redactor, the secure-input probe contract and
+//! the per-session recording storage.
 
 pub mod ax;
 pub mod consent;
@@ -17,6 +17,7 @@ pub mod redact;
 pub mod secure_input;
 pub mod session;
 pub mod source;
+pub mod store;
 pub mod tap;
 
 pub use consent::ConsentDecision;

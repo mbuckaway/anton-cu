@@ -8,7 +8,7 @@
 //! suppressed event counts carried into `session.json`.
 
 use std::collections::BTreeMap;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -22,6 +22,7 @@ use cu_core::record::normalise::{
 };
 use cu_core::record::secure_input::SECURE_INPUT_PID_KEY;
 use cu_core::record::session::{SESSION_META_FILE, SessionMeta};
+use cu_core::record::store::{JSONLStore, RecordingService, SessionStore};
 use serde_json::{Map, Value, json};
 
 const SESSION_ID: &str = "11111111-1111-4111-8111-111111111111";
@@ -659,5 +660,182 @@ fn rec10_secure_input_payload() -> Result<(), TestError> {
         Some("https://example.com/path")
     );
     assert!(!nav_json.contains("secret"));
+    Ok(())
+}
+
+fn stored_event(timestamp_ms: i64, key: &str) -> RecordedEvent {
+    let mut event = base_event(EventKind::KeyDown, timestamp_ms);
+    event.key = Some(key.to_owned());
+    event
+}
+
+fn session_meta(session_id: &str) -> SessionMeta {
+    SessionMeta {
+        id: session_id.to_owned(),
+        started_at_ms: 1_700_000_000_000,
+        suppressed_event_count: 0,
+        suppressed_event_counts: BTreeMap::new(),
+        task_only: false,
+    }
+}
+
+fn jsonl_fixture(root: &Path) -> Result<(SessionStore, PathBuf), TestError> {
+    let store = SessionStore::new(root);
+    store.write_meta(&session_meta(SESSION_ID))?;
+    let events_url = store.events_url(SESSION_ID)?;
+    Ok((store, events_url))
+}
+
+fn assert_append_offsets_round_trip() -> Result<(), TestError> {
+    // Arrange
+    let root = temp_dir("store-append")?;
+    let (_store, events_url) = jsonl_fixture(&root)?;
+    let jsonl = JSONLStore::new(&events_url);
+    let first = stored_event(10_000, "a");
+    let second = stored_event(10_001, "b");
+
+    // Act
+    let first_offset = jsonl.append(first.clone())?;
+    let first_row_len = std::fs::metadata(&events_url)?.len();
+    let second_offset = jsonl.append(second.clone())?;
+    let bytes = std::fs::read(&events_url)?;
+    let tail = bytes
+        .get(second_offset as usize..)
+        .ok_or_else(|| io::Error::other("the append offset is past the file end"))?;
+    let line = tail
+        .split(|byte| *byte == b'\n')
+        .next()
+        .ok_or_else(|| io::Error::other("the appended row has no line"))?;
+    let persisted: PersistedEvent = serde_json::from_slice(line)?;
+    let events = jsonl.read_all()?;
+
+    // Assert
+    assert_eq!(first_offset, 0);
+    assert_eq!(second_offset, first_row_len);
+    assert_eq!(persisted.schema_version, 2);
+    assert_eq!(persisted.id, second.id);
+    assert_eq!(persisted.timestamp, "10001");
+    assert_eq!(events.len(), 2);
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.id.clone())
+            .collect::<Vec<_>>(),
+        vec![first.id.clone(), second.id.clone()]
+    );
+    std::fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+fn assert_partial_tail_truncates() -> Result<(), TestError> {
+    // Arrange
+    let root = temp_dir("store-tail")?;
+    let (_store, events_url) = jsonl_fixture(&root)?;
+    let jsonl = JSONLStore::new(&events_url);
+    let first = stored_event(20_000, "a");
+    let second = stored_event(20_001, "b");
+    jsonl.append(first.clone())?;
+    jsonl.append(second.clone())?;
+    let complete_len = std::fs::metadata(&events_url)?.len();
+    let mut file = std::fs::OpenOptions::new().append(true).open(&events_url)?;
+    file.write_all(b"{\"schemaVersion\":2,")?;
+    drop(file);
+
+    // Act
+    let events = jsonl.read_all()?;
+
+    // Assert
+    assert_eq!(events.len(), 2);
+    assert_eq!(events.first().map(|event| event.id.clone()), Some(first.id));
+    assert_eq!(events.get(1).map(|event| event.id.clone()), Some(second.id));
+    assert_eq!(std::fs::metadata(&events_url)?.len(), complete_len);
+    std::fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+fn assert_replace_and_truncate() -> Result<(), TestError> {
+    // Arrange
+    let root = temp_dir("store-replace")?;
+    let (_store, events_url) = jsonl_fixture(&root)?;
+    let jsonl = JSONLStore::new(&events_url);
+    jsonl.append(stored_event(30_000, "old"))?;
+    let first = stored_event(30_001, "a");
+    let second = stored_event(30_002, "b");
+    let expected_second_offset =
+        serde_json::to_vec(&EventProjector::project(&first))?.len() as u64 + 1;
+
+    // Act
+    let offsets = jsonl.replace_all(&[first.clone(), second.clone()])?;
+    let after_replace = jsonl.read_all()?;
+    let drop_offset = offsets
+        .get(1)
+        .copied()
+        .ok_or_else(|| io::Error::other("replace_all returned too few offsets"))?;
+    jsonl.truncate(drop_offset)?;
+    let after_truncate = jsonl.read_all()?;
+    jsonl.truncate_to_zero()?;
+    let after_zero = jsonl.read_all()?;
+    let final_len = std::fs::metadata(&events_url)?.len();
+
+    // Assert
+    assert_eq!(offsets.len(), 2);
+    assert_eq!(offsets.first().copied(), Some(0));
+    assert_eq!(offsets.get(1).copied(), Some(expected_second_offset));
+    assert_eq!(after_replace.len(), 2);
+    assert_eq!(
+        after_replace.first().map(|event| event.id.clone()),
+        Some(first.id.clone())
+    );
+    assert_eq!(
+        after_replace.get(1).map(|event| event.id.clone()),
+        Some(second.id)
+    );
+    assert_eq!(after_truncate.len(), 1);
+    assert_eq!(
+        after_truncate.first().map(|event| event.id.clone()),
+        Some(first.id)
+    );
+    assert_eq!(after_zero.len(), 0);
+    assert_eq!(final_len, 0);
+    std::fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+fn assert_mismatched_session_dropped() -> Result<(), TestError> {
+    // Arrange
+    let root = temp_dir("store-mismatch")?;
+    let store = SessionStore::new(&root);
+    store.write_meta(&session_meta(SESSION_ID))?;
+    let events_url = store.events_url(SESSION_ID)?;
+    let jsonl = JSONLStore::new(&events_url);
+    let mut service = RecordingService::new(store, SESSION_ID)?;
+    let dropped = stored_event(40_000, "drop");
+    let kept = stored_event(40_001, "keep");
+
+    // Act
+    let dropped_offset = service.ingest(
+        dropped.clone(),
+        Some("22222222-2222-4222-8222-222222222222"),
+    )?;
+    let kept_offset = service.ingest(kept.clone(), Some(SESSION_ID))?;
+    let events = jsonl.read_all()?;
+
+    // Assert
+    assert_eq!(dropped_offset, None);
+    assert_eq!(service.suppressed_event_count(), 1);
+    assert_eq!(kept_offset, Some(0));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events.first().map(|event| event.id.clone()), Some(kept.id));
+    assert!(!events.iter().any(|event| event.id == dropped.id));
+    std::fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn rec12_jsonl_store() -> Result<(), TestError> {
+    assert_append_offsets_round_trip()?;
+    assert_partial_tail_truncates()?;
+    assert_replace_and_truncate()?;
+    assert_mismatched_session_dropped()?;
     Ok(())
 }
