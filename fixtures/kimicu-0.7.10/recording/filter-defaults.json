@@ -1,0 +1,75 @@
+{
+  "kind": "static",
+  "captured": "2026-12-21",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398); static array literals and string constants",
+  "observed": {
+    "functions": {
+      "privateWindowMarkers one-time init": "0x1001f1074",
+      "systemExcludedApplications one-time init": "0x1001eff14",
+      "externalBrowserBundleIDs one-time init": "0x1001c8658",
+      "kimiWorkBundleIDs one-time init": "0x1001c8544",
+      "kimiWorkBundleID getter": "0x1001c8528",
+      "recorderBundleID getter": "0x1001efff8"
+    },
+    "array_literals": {
+      "privateWindowMarkers": "0x1006f3b38 (8 entries)",
+      "systemExcludedApplications": "0x1006f3a58 (8 entries)",
+      "externalBrowserBundleIDs": "0x1006f3118 (24 entries)",
+      "kimiWorkBundleIDs": "0x1006f3088 (2 entries)"
+    },
+    "kimi_work_bundle_id": "com.moonshot.kimichat",
+    "recorder_bundle_id": "ai.kimi.record-replay",
+    "kimi_work_bundle_ids": [
+      "com.moonshot.kimichat",
+      "com.moonshot.kimichat.beta"
+    ],
+    "external_browser_bundle_ids": [
+      "com.google.Chrome",
+      "com.google.Chrome.beta",
+      "com.google.Chrome.dev",
+      "com.google.Chrome.canary",
+      "com.google.chrome.for.testing",
+      "org.chromium.Chromium",
+      "com.apple.Safari",
+      "com.apple.SafariTechnologyPreview",
+      "com.microsoft.edgemac",
+      "com.microsoft.edgemac.Beta",
+      "com.microsoft.edgemac.Dev",
+      "com.microsoft.edgemac.Canary",
+      "com.brave.Browser",
+      "com.brave.Browser.beta",
+      "com.brave.Browser.nightly",
+      "company.thebrowser.Browser",
+      "company.thebrowser.dia",
+      "org.mozilla.firefox",
+      "org.mozilla.firefoxdeveloperedition",
+      "org.mozilla.nightly",
+      "com.operasoftware.Opera",
+      "com.operasoftware.OperaGX",
+      "com.vivaldi.Vivaldi",
+      "com.duckduckgo.macos.browser"
+    ],
+    "system_excluded_applications": [
+      "com.apple.WindowManager",
+      "com.apple.controlcenter",
+      "com.apple.notificationcenterui",
+      "com.apple.LocalAuthentication.UIAgent",
+      "com.apple.SecurityAgent",
+      "com.apple.loginwindow",
+      "com.apple.accessibility.universalAccessAuthWarn",
+      "com.apple.UserNotificationCenter"
+    ],
+    "private_window_markers": [
+      "incognito",
+      "inprivate",
+      "private browsing",
+      "private window"
+    ],
+    "private_window_markers_excluded": {
+      "count": 4,
+      "reason": "four non-Latin (CJK) title markers in the 0.7.10 list are excluded from the target by the English-only product decision (same rule as the CJK redactor rule in RD-17); the target marker list holds the four English markers above"
+    }
+  },
+  "decision": "RD-17/D-16 target filter defaults: the four English private-window markers are the target list; the source's four non-Latin markers are excluded by the English-only decision and the target fails closed (suppresses and counts) when the marker list is empty or missing.",
+  "asserts": "static array literals at the recorded addresses yield 24 external browser bundle IDs, 2 kimi work bundle IDs, 8 system-excluded applications and 8 private-window markers (4 English recorded, 4 non-Latin excluded); kimiWorkBundleID com.moonshot.kimichat and recorderBundleID ai.kimi.record-replay recovered"
+}

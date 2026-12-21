@@ -116,6 +116,14 @@
       "row": "mcp04"
     },
     {
+      "path": "recording/filter-defaults.json",
+      "sha256": "ff06cedb11d50915f72def84787a69f204b6b52fda1f8883cc6ef8fda7d14492",
+      "kind": "static",
+      "capture": "0.7.10 static array literals (privateWindowMarkers 0x1006f3b38, systemExcludedApplications 0x1006f3a58, externalBrowserBundleIDs 0x1006f3118, kimiWorkBundleIDs 0x1006f3088) and string constants (kimiWorkBundleID 0x1001c8528, recorderBundleID 0x1001efff8)",
+      "asserts": "24 external browser bundle IDs, 2 kimi work bundle IDs, 8 system-excluded applications, 4 English private-window markers (4 non-Latin markers excluded by the English-only decision), kimiWorkBundleID com.moonshot.kimichat and recorderBundleID ai.kimi.record-replay recovered",
+      "row": "rec08"
+    },
+    {
       "path": "recording/event-kinds.json",
       "sha256": "1b4ae1eb71e25c3bf06259488845168b042fc74859554f9736c5117a9f84d9fe",
       "kind": "static",
