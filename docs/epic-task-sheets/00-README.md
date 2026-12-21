@@ -11,7 +11,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 4 | [RE4-input-plane.md](RE4-input-plane.md) | RE4 Input plane | 4 | M4 | DONE — PR #21 | `main` (branch deleted) |
 | 5 | [RE5-control-surfaces.md](RE5-control-surfaces.md) | RE5 Control surfaces | 5 | M5 | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
 | 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
-| 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | IN PROGRESS (RT69–RT74, RT116) | `topic/re7-lifecycle-install` (PR #27) |
+| 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | Not started | `topic/re8-record-replay` |
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | Not started | `topic/re9-distribution-update` |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | Not started | `topic/re10-parity-hardening` |
@@ -43,7 +43,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE4 | DONE — PR #21 | `main` (branch deleted) |
 | RE5 | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
 | RE6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
-| RE7 | IN PROGRESS — RT69–RT74, RT116 | `topic/re7-lifecycle-install` (PR #27) |
+| RE7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | RE8 | Not started | — |
 | RE9 | Not started | — |
 | RE10 | Not started | — |
@@ -68,6 +68,14 @@ Status 2026-12-20: RE6 — Menu-bar app and onboarding is DONE, merged to `main`
 branches, 45 fixtures; Swift 7 app / 161 ShellKit / 18 snapshot tests; production Swift 3,003
 lines, design goal). The remediation facts above remain as recorded; the next epic is RE7 —
 Lifecycle & install.
+
+Status 2026-12-20: RE7 — Lifecycle & install is DONE, merged to `main` via
+[PR #27](https://github.com/mbuckaway/anton-cu/pull/27) (squash `3cb17a8`; branch
+`topic/re7-lifecycle-install` deleted; all seven tasks `RT69`–`RT74`, `RT116` landed; 3,733 Rust
+tests, 92.83% lines / 91.48% branches, 45 fixtures; Swift 7 app / 181 ShellKit tests; parity rows
+`uds26`, `uds27`, `uds32`, `ui12`, `ui13`, `ui14`, `up08`, `up09` green; `OPEN-7` remains — the
+`anton-tcc-arm64` `tcc-integration` lane is planned/not present and is release-blocking per
+`CI-AND-RELEASE.md` §8, not a merge blocker). The next epic is RE8 — Record/replay.
 
 ## Supersession notes
 

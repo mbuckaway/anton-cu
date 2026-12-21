@@ -24,7 +24,12 @@ RT48–RT58 landed, `U-04`/`U-05`/`U-06`/`U-09`/`U-11` are closed, and `uds16`/`
 `9649e73`; branch `topic/re6-menu-bar-app` deleted; all 19 tasks landed; 45 fixtures): the Swift shell
 lives in `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/`, `ui11` is promoted to `match` with `U-46`
 closed, and the three input production-seam residues `U-51`/`U-52`/`U-53` (`in12`/`in13`/`in17`) remain
-active `unverified` rows. The target symbols and tests
+active `unverified` rows. RE7 — Lifecycle & install is DONE (merged to `main` via PR #27, squash
+`3cb17a8`; branch `topic/re7-lifecycle-install` deleted): `uds26` (`fixed`, D-03), `uds27` (`match`),
+`uds32` (`fixed`, D-06), `ui12` (`match`), `ui13` (`match`), `ui14` (`fixed`, D-21), `up08` (`fixed`,
+D-11) and `up09` (`match`) are green; `up09_tcc_reidentity` runs in the default integration profile as
+a grant-free LaunchServices/CDHash probe while the `anton-tcc-arm64` `tcc-integration` lane remains
+planned (`OPEN-7`). The target symbols and tests
 named below remain the obligations a port unit must satisfy before it flips.
 **Revision:** pinned to repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` (2026-12-11).
 
