@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
 //! The recording coordinator: service-side consent, one live session, the
-//! per-session lock and the session lifecycle (RE8 RT75, RT82).
+//! per-session lock, the session lifecycle and the time limit (RE8 RT75, RT82,
+//! RT83).
 //!
 //! Clones share one thread-safe coordinator, so a session started on one
 //! connection is visible to `recording.status` on every other connection.
-//! [`RecordingCoordinator::stop`] and shutdown both finalise `session.json`
-//! through the one `cu-core` finalise function, and [`RecordingHook`] recovers
-//! interrupted sessions on startup and finalises a live session once on
-//! shutdown.
+//! [`RecordingCoordinator::stop`], limit expiry and shutdown all finalise
+//! `session.json` through the one `cu-core` finalise function, and
+//! [`RecordingHook`] recovers interrupted sessions on startup and finalises a
+//! live session once on shutdown. The time limit reads `recording_limit_s`
+//! from `settings.json` at start and uses the injected monotonic clock.
 
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
+use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION, SettingsFile, read_json_or_default};
 use cu_core::clock::Clock;
 use cu_core::error::RecordingError;
 use cu_core::record::ConsentDecision;
+use cu_core::record::limit::{DEFAULT_RECORDING_LIMIT, RecordingTimeLimit};
 use cu_core::record::session::{
     CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, ProcessShutdown,
     SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock, SessionMeta, create_session_directory,
@@ -27,9 +32,32 @@ use cu_core::record::session::{
 
 use crate::lifecycle::LifecycleHook;
 
+/// Convert a monotonic duration to milliseconds, saturating at `u64::MAX`.
+fn duration_ms(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
 /// Convert a clock reading to milliseconds, saturating at `u64::MAX`.
 fn clock_ms(clock: &dyn Clock) -> u64 {
-    u64::try_from(clock.now().as_millis()).unwrap_or(u64::MAX)
+    duration_ms(clock.now())
+}
+
+/// Return the `settings.json` path beside the recordings root.
+fn state_settings_path(root: &Path) -> Option<PathBuf> {
+    root.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(|parent| parent.join(SETTINGS_FILE))
+}
+
+/// Read the recording limit from `settings.json`, defaulting to 1800 s.
+fn recording_limit(settings_path: Option<&Path>) -> Duration {
+    let Some(path) = settings_path else {
+        return DEFAULT_RECORDING_LIMIT;
+    };
+    match read_json_or_default::<SettingsFile>(path, SETTINGS_VERSION) {
+        Ok(settings) => settings.recording_limit(),
+        Err(_) => DEFAULT_RECORDING_LIMIT,
+    }
 }
 
 /// The recording state reported by `recording.status` and `status.get`.
@@ -94,7 +122,9 @@ pub struct DiscardReply {
 
 struct LiveSession {
     session_id: String,
+    started_at: Duration,
     started_at_ms: u64,
+    limit: RecordingTimeLimit,
     _lock: SessionLock,
 }
 
@@ -108,6 +138,7 @@ struct CoordinatorState {
 pub struct RecordingCoordinator {
     inner: Arc<Mutex<CoordinatorState>>,
     root: PathBuf,
+    settings_path: Option<PathBuf>,
     clock: Arc<dyn Clock + Send + Sync>,
 }
 
@@ -125,14 +156,15 @@ fn populate_session(
     session_id: &str,
     task_only: bool,
     clock: &dyn Clock,
-) -> Result<(SessionLock, u64), RecordingError> {
+) -> Result<(SessionLock, Duration), RecordingError> {
     let Some(lock) = SessionLock::try_acquire(&directory.join(SESSION_LOCK_FILE))? else {
         return Err(RecordingError::SessionBusy);
     };
-    let started_at_ms = clock_ms(clock);
+    let started_at = clock.now();
+    let started_at_ms = duration_ms(started_at);
     let meta = SessionMeta::started(session_id, started_at_ms, task_only, CONSENT_SOURCE_ADMIN);
     meta.write_to(&directory.join(SESSION_META_FILE))?;
-    Ok((lock, started_at_ms))
+    Ok((lock, started_at))
 }
 
 fn create_live_session(
@@ -140,12 +172,15 @@ fn create_live_session(
     session_id: &str,
     task_only: bool,
     clock: &dyn Clock,
+    limit: RecordingTimeLimit,
 ) -> Result<LiveSession, RecordingError> {
     let directory = create_session_directory(root, session_id)?;
     match populate_session(&directory, session_id, task_only, clock) {
-        Ok((lock, started_at_ms)) => Ok(LiveSession {
+        Ok((lock, started_at)) => Ok(LiveSession {
             session_id: session_id.to_owned(),
-            started_at_ms,
+            started_at,
+            started_at_ms: duration_ms(started_at),
+            limit,
             _lock: lock,
         }),
         Err(error) => {
@@ -159,9 +194,12 @@ impl RecordingCoordinator {
     /// Create a coordinator with an explicit recordings root and clock.
     #[must_use]
     pub fn new(root: impl Into<PathBuf>, clock: Arc<dyn Clock + Send + Sync>) -> Self {
+        let root = root.into();
+        let settings_path = state_settings_path(&root);
         Self {
             inner: Arc::new(Mutex::new(CoordinatorState::default())),
-            root: root.into(),
+            root,
+            settings_path,
             clock,
         }
     }
@@ -193,7 +231,14 @@ impl RecordingCoordinator {
             return Err(RecordingError::SessionBusy);
         }
         let session_id = cu_core::uds::new_uuid();
-        let live = create_live_session(&self.root, &session_id, task_only, self.clock.as_ref())?;
+        let limit = RecordingTimeLimit::new(recording_limit(self.settings_path.as_deref()));
+        let live = create_live_session(
+            &self.root,
+            &session_id,
+            task_only,
+            self.clock.as_ref(),
+            limit,
+        )?;
         let reply = StartReply {
             session_id: live.session_id.clone(),
             started_at_ms: live.started_at_ms,
@@ -302,10 +347,30 @@ impl RecordingCoordinator {
         }))
     }
 
+    /// Poll the live session limit and finalise it once when it expires.
+    fn expire_live_if_due(&self, state: &mut CoordinatorState) -> Option<String> {
+        let mut live = state.live.take()?;
+        let now = self.clock.now();
+        let started_at = live.started_at;
+        let Some(reason) = live.limit.check(started_at, now) else {
+            state.live = Some(live);
+            return None;
+        };
+        let ended_at_ms = duration_ms(now);
+        let session_id = live.session_id.clone();
+        let result = finalise_session(&self.root, &session_id, ended_at_ms, reason.as_str());
+        drop(live);
+        result.ok().map(|_| reason.as_str().to_owned())
+    }
+
     /// Return the live-or-idle recording state.
+    ///
+    /// This polls the live session time limit and finalises the session once
+    /// when the limit expires.
     #[must_use]
     pub fn status(&self) -> StatusReply {
-        let state = self.lock();
+        let mut state = self.lock();
+        let expired_end_reason = self.expire_live_if_due(&mut state);
         match state.live.as_ref() {
             Some(live) => StatusReply {
                 state: RecordingState::Recording,
@@ -317,7 +382,7 @@ impl RecordingCoordinator {
                 state: RecordingState::Idle,
                 session_id: None,
                 started_at_ms: None,
-                end_reason: None,
+                end_reason: expired_end_reason,
             },
         }
     }

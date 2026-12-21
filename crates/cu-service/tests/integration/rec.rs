@@ -11,10 +11,13 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION};
 use cu_core::clock::MockClock;
 use cu_core::error::RecordingError;
+use cu_core::record::event::RecordingEndReason;
 use cu_core::record::session::{
     END_REASON_INTERRUPTED, END_REASON_STOPPED, SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock,
     SessionMeta,
@@ -49,6 +52,154 @@ fn coordinator(root: &Path, clock: MockClock) -> RecordingCoordinator {
     RecordingCoordinator::new(root.to_path_buf(), Arc::new(clock))
 }
 
+/// The default recording limit in milliseconds (1800 s).
+const DEFAULT_LIMIT_MS: u64 = 1_800_000;
+
+/// A shortened recording limit in seconds for the settings-key case.
+const SHORT_LIMIT_S: u64 = 60;
+
+fn shared_clock(now_ms: &Arc<AtomicU64>, times: usize) -> MockClock {
+    let now = Arc::clone(now_ms);
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(times)
+        .returning(move || Duration::from_millis(now.load(Ordering::SeqCst)));
+    clock
+}
+
+fn assert_default_limit_expires_once() -> Result<(), TestError> {
+    // Arrange: a live session under a recordings root with no settings file.
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join(RECORDINGS_DIR);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 3));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act: poll just before the 1800 s default, then at the limit.
+    now_ms.store(DEFAULT_LIMIT_MS - 1, Ordering::SeqCst);
+    let before = coordinator.status();
+    now_ms.store(DEFAULT_LIMIT_MS, Ordering::SeqCst);
+    let expired = coordinator.status();
+
+    // Assert: the session stays live before the limit and finalises once at it.
+    assert_eq!(before.state, RecordingState::Recording);
+    assert_eq!(before.end_reason, None);
+    assert_eq!(expired.state, RecordingState::Idle);
+    assert_eq!(
+        expired.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    let meta = read_meta(&root, &started.session_id)?;
+    assert_eq!(meta.ended_at_ms, Some(DEFAULT_LIMIT_MS));
+    assert_eq!(
+        meta.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    assert!(meta.is_complete());
+    assert!(
+        !root
+            .join(&started.session_id)
+            .join(SESSION_LOCK_FILE)
+            .exists()
+    );
+
+    // Act: time moves past the limit, status is polled again, and stop is tried.
+    now_ms.store(DEFAULT_LIMIT_MS + 10_000, Ordering::SeqCst);
+    let after = coordinator.status();
+    let stopped = coordinator.stop(&started.session_id);
+
+    // Assert: expiry fires once and writes no second end reason.
+    assert_eq!(after.state, RecordingState::Idle);
+    assert_eq!(after.end_reason, None);
+    assert_eq!(stopped, Err(RecordingError::InvalidSession));
+    let later = read_meta(&root, &started.session_id)?;
+    assert_eq!(later.ended_at_ms, Some(DEFAULT_LIMIT_MS));
+    assert_eq!(
+        later.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    Ok(())
+}
+
+fn assert_user_stop_before_limit_wins() -> Result<(), TestError> {
+    // Arrange: a live session with the default 1800 s limit.
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join(RECORDINGS_DIR);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 3));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act: poll at 1000 s, then stop at 1500 s before the limit.
+    now_ms.store(1_000_000, Ordering::SeqCst);
+    let live = coordinator.status();
+    now_ms.store(1_500_000, Ordering::SeqCst);
+    let stopped = coordinator.stop(&started.session_id)?;
+
+    // Assert: the user stop writes the stopped end reason.
+    assert_eq!(live.state, RecordingState::Recording);
+    assert_eq!(stopped.ended_at_ms, 1_500_000);
+    let meta = read_meta(&root, &started.session_id)?;
+    assert_eq!(meta.ended_at_ms, Some(1_500_000));
+    assert_eq!(
+        meta.end_reason.as_deref(),
+        Some(RecordingEndReason::ToolStopped.as_str())
+    );
+
+    // Act: time passes the limit after the stop, then status is polled.
+    now_ms.store(DEFAULT_LIMIT_MS + 60_000, Ordering::SeqCst);
+    let after = coordinator.status();
+
+    // Assert: the stop wins and no second end reason is written.
+    assert_eq!(after.state, RecordingState::Idle);
+    assert_eq!(after.end_reason, None);
+    let later = read_meta(&root, &started.session_id)?;
+    assert_eq!(later.ended_at_ms, Some(1_500_000));
+    assert_eq!(
+        later.end_reason.as_deref(),
+        Some(RecordingEndReason::ToolStopped.as_str())
+    );
+    Ok(())
+}
+
+fn assert_shortened_setting_is_honoured() -> Result<(), TestError> {
+    // Arrange: settings.json beside the recordings root sets a 60 s limit.
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join(RECORDINGS_DIR);
+    let settings = temp.path().join(SETTINGS_FILE);
+    let bytes = serde_json::to_vec(&json!({
+        "version": SETTINGS_VERSION,
+        "recording_limit_s": SHORT_LIMIT_S,
+    }))?;
+    fs::write(&settings, bytes)?;
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 3));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act: poll just before 60 s, then at 60 s.
+    let short_ms = SHORT_LIMIT_S * 1_000;
+    now_ms.store(short_ms - 1, Ordering::SeqCst);
+    let before = coordinator.status();
+    now_ms.store(short_ms, Ordering::SeqCst);
+    let expired = coordinator.status();
+
+    // Assert: the shortened limit fires at 60 s, not the 1800 s default.
+    assert_eq!(before.state, RecordingState::Recording);
+    assert_eq!(expired.state, RecordingState::Idle);
+    assert_eq!(
+        expired.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    let meta = read_meta(&root, &started.session_id)?;
+    assert_eq!(meta.ended_at_ms, Some(short_ms));
+    assert_eq!(
+        meta.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    assert!(meta.is_complete());
+    Ok(())
+}
+
 fn unfinished_meta(session_id: &str) -> SessionMeta {
     SessionMeta {
         id: session_id.to_owned(),
@@ -72,7 +223,7 @@ fn assert_second_live_session_refused() -> Result<(), TestError> {
     // Arrange: one live session on a temporary recordings root.
     let temp = tempfile::TempDir::new()?;
     let root = temp.path().join(RECORDINGS_DIR);
-    let coordinator = coordinator(&root, mock_clock(1, 100));
+    let coordinator = coordinator(&root, mock_clock(2, 100));
     let first = coordinator.start(ConsentDecision::Granted, false)?;
     let lock_path = root.join(&first.session_id).join(SESSION_LOCK_FILE);
 
@@ -307,5 +458,13 @@ fn rec11_session_lock_and_recovery() -> Result<(), TestError> {
     assert_discard_requires_confirm_and_is_idempotent()?;
     assert_shutdown_finalises_live_session_once()?;
     assert_process_startup_recovers_interrupted()?;
+    Ok(())
+}
+
+#[test]
+fn rec14_time_limit_1800() -> Result<(), TestError> {
+    assert_default_limit_expires_once()?;
+    assert_user_stop_before_limit_wins()?;
+    assert_shortened_setting_is_honoured()?;
     Ok(())
 }

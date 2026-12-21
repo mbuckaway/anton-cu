@@ -2890,7 +2890,7 @@ fn test_admin_recording_start_consent_true_returns_session_and_status()
     let root = tempfile::TempDir::new()?;
     let recordings = root.path().join("recordings");
     let coordinator =
-        RecordingCoordinator::new(recordings.clone(), Arc::new(recording_clock(1, 5000)));
+        RecordingCoordinator::new(recordings.clone(), Arc::new(recording_clock(3, 5000)));
     let store = PreviewStore::new();
     let context = recording_context(&store, &coordinator);
 
@@ -3027,7 +3027,7 @@ fn test_admin_recording_start_busy_returns_session_busy() -> Result<(), Box<dyn 
     let root = tempfile::TempDir::new()?;
     let coordinator = RecordingCoordinator::new(
         root.path().join("recordings"),
-        Arc::new(recording_clock(1, 7000)),
+        Arc::new(recording_clock(2, 7000)),
     );
     let store = PreviewStore::new();
     let context = recording_context(&store, &coordinator);
@@ -3165,7 +3165,7 @@ fn test_admin_recording_discard_requires_session_id_and_confirm()
     let root = tempfile::TempDir::new()?;
     let coordinator = RecordingCoordinator::new(
         root.path().join("recordings"),
-        Arc::new(recording_clock(1, 9000)),
+        Arc::new(recording_clock(2, 9000)),
     );
     let store = PreviewStore::new();
     let context = recording_context(&store, &coordinator);

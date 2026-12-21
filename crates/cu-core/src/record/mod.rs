@@ -12,6 +12,7 @@ pub mod ax;
 pub mod consent;
 pub mod event;
 pub mod filter;
+pub mod limit;
 pub mod normalise;
 pub mod redact;
 pub mod secure_input;

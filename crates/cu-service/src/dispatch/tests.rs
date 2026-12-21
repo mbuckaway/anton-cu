@@ -2003,7 +2003,7 @@ fn test_dispatch_authenticated_admin_recording_start_uses_engine_coordinator()
     let mut clock = MockClock::new();
     clock
         .expect_now()
-        .times(1)
+        .times(3)
         .returning(|| Duration::from_millis(9000));
     let coordinator = RecordingCoordinator::new(root.path().join("recordings"), Arc::new(clock));
     let mut session = authenticated()?;

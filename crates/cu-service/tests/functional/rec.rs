@@ -58,7 +58,7 @@ fn assert_consented_start_lifecycle() -> Result<(), Box<dyn std::error::Error>> 
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = temp.path().join("recordings");
-    let clock = Arc::new(mock_clock(2, 1_700_000_000_000));
+    let clock = Arc::new(mock_clock(4, 1_700_000_000_000));
     let coordinator = RecordingCoordinator::new(root.clone(), clock);
     let preview = PreviewStore::new();
     let context = AdminContext {

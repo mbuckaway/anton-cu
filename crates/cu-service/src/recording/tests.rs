@@ -5,13 +5,16 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION};
 use cu_core::clock::MockClock;
 use cu_core::error::RecordingError;
 use cu_core::paths::{FILE_MODE, ROOT_MODE};
+use cu_core::record::event::RecordingEndReason;
 use cu_core::record::session::{
     CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, SESSION_LOCK_FILE,
     SESSION_META_FILE, SessionMeta,
@@ -21,7 +24,7 @@ use serde_json::{Value, json};
 
 use super::{
     DiscardReply, RecordingCoordinator, RecordingHook, RecordingState, StartReply, StatusReply,
-    StopReply, clock_ms, populate_session,
+    StopReply, clock_ms, populate_session, recording_limit, state_settings_path,
 };
 use crate::lifecycle::LifecycleHook;
 
@@ -44,6 +47,24 @@ fn coordinator(root: &Path, clock: MockClock) -> RecordingCoordinator {
 
 fn started_session(reply: &StartReply) -> String {
     reply.session_id.clone()
+}
+
+fn shared_clock(now_ms: &Arc<AtomicU64>, times: usize) -> MockClock {
+    let now = Arc::clone(now_ms);
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(times)
+        .returning(move || Duration::from_millis(now.load(Ordering::SeqCst)));
+    clock
+}
+
+fn write_settings(
+    temp: &tempfile::TempDir,
+    body: &Value,
+) -> Result<(), Box<dyn std::error::Error>> {
+    fs::write(temp.path().join(SETTINGS_FILE), serde_json::to_vec(body)?)?;
+    Ok(())
 }
 
 #[test]
@@ -105,7 +126,7 @@ fn test_recording_start_granted_writes_meta_and_reports_recording()
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = root_path(&temp);
-    let coordinator = coordinator(&root, mock_clock(1, 1234));
+    let coordinator = coordinator(&root, mock_clock(2, 1234));
 
     // Act
     let started = coordinator.start(ConsentDecision::Granted, false)?;
@@ -184,7 +205,7 @@ fn test_recording_start_while_live_returns_session_busy() -> Result<(), Box<dyn 
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = root_path(&temp);
-    let coordinator = coordinator(&root, mock_clock(1, 55));
+    let coordinator = coordinator(&root, mock_clock(2, 55));
     let first = coordinator.start(ConsentDecision::Granted, false)?;
 
     // Act
@@ -307,7 +328,7 @@ fn test_recording_stop_mismatched_session_keeps_live() -> Result<(), Box<dyn std
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = root_path(&temp);
-    let coordinator = coordinator(&root, mock_clock(1, 100));
+    let coordinator = coordinator(&root, mock_clock(2, 100));
     let started = coordinator.start(ConsentDecision::Granted, false)?;
 
     // Act
@@ -397,7 +418,7 @@ fn test_recording_discard_without_confirmation_keeps_live_session()
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = root_path(&temp);
-    let coordinator = coordinator(&root, mock_clock(1, 250));
+    let coordinator = coordinator(&root, mock_clock(2, 250));
     let started = coordinator.start(ConsentDecision::Granted, false)?;
 
     // Act
@@ -421,7 +442,7 @@ fn test_recording_discard_mismatched_session_keeps_live() -> Result<(), Box<dyn 
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = root_path(&temp);
-    let coordinator = coordinator(&root, mock_clock(1, 300));
+    let coordinator = coordinator(&root, mock_clock(2, 300));
     let started = coordinator.start(ConsentDecision::Granted, false)?;
 
     // Act
@@ -506,7 +527,7 @@ fn test_recording_stop_finalise_failure_keeps_live_session()
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = root_path(&temp);
-    let coordinator = coordinator(&root, mock_clock(2, 210));
+    let coordinator = coordinator(&root, mock_clock(3, 210));
     let started = coordinator.start(ConsentDecision::Granted, false)?;
     fs::remove_file(root.join(&started.session_id).join(SESSION_META_FILE))?;
 
@@ -651,5 +672,224 @@ fn test_recording_debug_names_coordinator_and_root() -> Result<(), Box<dyn std::
         text,
         format!("RecordingCoordinator {{ root: {:?}, .. }}", root)
     );
+    Ok(())
+}
+
+#[test]
+fn test_recording_state_settings_path_uses_recordings_parent() {
+    // Act
+    let path = state_settings_path(Path::new("/tmp/state/recordings"));
+    let bare = state_settings_path(Path::new("recordings"));
+
+    // Assert
+    assert_eq!(path, Some(PathBuf::from("/tmp/state/settings.json")));
+    assert_eq!(bare, None);
+}
+
+#[test]
+fn test_recording_limit_defaults_when_path_absent_or_file_missing()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let missing = temp.path().join(SETTINGS_FILE);
+
+    // Act
+    let no_path = recording_limit(None);
+    let absent = recording_limit(Some(&missing));
+
+    // Assert
+    assert_eq!(no_path, Duration::from_secs(1800));
+    assert_eq!(absent, Duration::from_secs(1800));
+    Ok(())
+}
+
+#[test]
+fn test_recording_limit_malformed_settings_falls_back_to_1800()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let path = temp.path().join(SETTINGS_FILE);
+    fs::write(&path, b"not json")?;
+
+    // Act
+    let limit = recording_limit(Some(&path));
+
+    // Assert
+    assert_eq!(limit, Duration::from_secs(1800));
+    Ok(())
+}
+
+#[test]
+fn test_recording_limit_reads_recording_limit_s() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let path = temp.path().join(SETTINGS_FILE);
+    write_settings(
+        &temp,
+        &json!({"version": SETTINGS_VERSION, "recording_limit_s": 60}),
+    )?;
+
+    // Act
+    let limit = recording_limit(Some(&path));
+
+    // Assert
+    assert_eq!(limit, Duration::from_secs(60));
+    Ok(())
+}
+
+#[test]
+fn test_recording_status_expires_at_default_limit_once() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 3));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    now_ms.store(1_799_999, Ordering::SeqCst);
+    let before = coordinator.status();
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let expired = coordinator.status();
+    now_ms.store(1_900_000, Ordering::SeqCst);
+    let after = coordinator.status();
+
+    // Assert
+    assert_eq!(before.state, RecordingState::Recording);
+    assert_eq!(expired.state, RecordingState::Idle);
+    assert_eq!(
+        expired.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    assert_eq!(after.state, RecordingState::Idle);
+    assert_eq!(after.end_reason, None);
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(
+        root.join(&started.session_id).join(SESSION_META_FILE),
+    )?)?;
+    assert_eq!(meta.ended_at_ms, Some(1_800_000));
+    assert_eq!(
+        meta.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    assert!(meta.is_complete());
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_status_honours_shortened_settings_limit() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    write_settings(
+        &temp,
+        &json!({"version": SETTINGS_VERSION, "recording_limit_s": 60}),
+    )?;
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 3));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    now_ms.store(59_999, Ordering::SeqCst);
+    let before = coordinator.status();
+    now_ms.store(60_000, Ordering::SeqCst);
+    let expired = coordinator.status();
+
+    // Assert
+    assert_eq!(before.state, RecordingState::Recording);
+    assert_eq!(expired.state, RecordingState::Idle);
+    assert_eq!(
+        expired.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(
+        root.join(&started.session_id).join(SESSION_META_FILE),
+    )?)?;
+    assert_eq!(meta.ended_at_ms, Some(60_000));
+    assert_eq!(
+        meta.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    assert!(meta.is_complete());
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_status_limit_finalise_failure_clears_live_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 2));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    fs::remove_file(root.join(&started.session_id).join(SESSION_META_FILE))?;
+
+    // Act
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let expired = coordinator.status();
+
+    // Assert
+    assert_eq!(expired.state, RecordingState::Idle);
+    assert_eq!(expired.end_reason, None);
+    assert!(
+        !root
+            .join(&started.session_id)
+            .join(SESSION_LOCK_FILE)
+            .exists()
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_discard_cancels_limit_timer() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 1));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    coordinator.discard(&started.session_id, true)?;
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let status = coordinator.status();
+
+    // Assert
+    assert_eq!(status.state, RecordingState::Idle);
+    assert_eq!(status.end_reason, None);
+    assert!(!root.join(&started.session_id).exists());
+    Ok(())
+}
+
+#[test]
+fn test_recording_shutdown_cancels_limit_timer() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 2));
+    let mut hook = RecordingHook::new(coordinator.clone());
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    hook.on_shutdown();
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let status = coordinator.status();
+
+    // Assert
+    assert_eq!(status.state, RecordingState::Idle);
+    assert_eq!(status.end_reason, None);
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(
+        root.join(&started.session_id).join(SESSION_META_FILE),
+    )?)?;
+    assert_eq!(meta.ended_at_ms, Some(0));
+    assert_eq!(meta.end_reason.as_deref(), Some(END_REASON_INTERRUPTED));
     Ok(())
 }
