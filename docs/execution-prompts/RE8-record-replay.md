@@ -243,7 +243,8 @@ task. The default `macos-15` gate uses the platform seam,
 identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in
 `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration`
 lane and is not a GitHub CI job;
-the recorder half of the integration tier is selected by the suite's TCC filter for the planned
+the recorder integration tests (`rec01`/`rec02`) are grant-free default-gate tests using injectable
+seams; the suite's TCC filter selects only the grant-dependent input rows for the planned
 self-hosted `tcc-integration` lane on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1); Input Monitoring
 remains advisory. The pinned toolchain
 is installed; `RT07`'s fixture verifier passes offline; the source pin is unchanged. App

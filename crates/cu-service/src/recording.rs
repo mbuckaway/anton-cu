@@ -12,10 +12,14 @@
 //! live session once on shutdown. The time limit reads `recording_limit_s`
 //! from `settings.json` at start and uses the injected monotonic clock.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION, SettingsFile, read_json_or_default};
@@ -23,14 +27,21 @@ use cu_core::clock::Clock;
 use cu_core::error::RecordingError;
 use cu_core::record::ConsentDecision;
 use cu_core::record::attribution::RecordedActionClient;
+use cu_core::record::event::{EventProjector, RecordedEvent};
+use cu_core::record::filter::RecordFilter;
 use cu_core::record::journal::{ActionJournal, ActionOutcome, DropReason, JournalCaps, Ticket};
 use cu_core::record::limit::{DEFAULT_RECORDING_LIMIT, RecordingTimeLimit};
+use cu_core::record::normalise::{EventNormalizer, NormalizerDecision, NormalizerOptions};
+use cu_core::record::redact::Redactor;
+use cu_core::record::secure_input::SecureInputProbe;
 use cu_core::record::session::{
-    CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, ProcessShutdown,
-    SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock, SessionMeta, create_session_directory,
-    discard_session, finalise_session, recover_interrupted_sessions as recover_sessions,
-    session_directory,
+    CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, EVENTS_FILE, ProcessShutdown,
+    SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock, SessionMeta, SuppressionCounts,
+    create_session_directory, discard_session, finalise_session_with_suppression,
+    recover_interrupted_sessions as recover_sessions, session_directory,
 };
+use cu_core::record::source::{EventSink, RecordingSource};
+use cu_core::record::store::JSONLStore;
 
 use crate::lifecycle::LifecycleHook;
 
@@ -122,6 +133,97 @@ pub struct DiscardReply {
     pub session_id: String,
 }
 
+/// The pipeline thread name.
+const PIPELINE_THREAD_NAME: &str = "anton-cu-record-pipeline";
+
+/// The fallback suppression reason for a disposition without a typed reason.
+const UNCATEGORISED_SUPPRESSION: &str = "suppressed";
+
+#[derive(Debug, Default)]
+struct PipelineStats {
+    total: u64,
+    by_reason: BTreeMap<String, u64>,
+}
+
+impl PipelineStats {
+    fn record(&mut self, reason: &str) {
+        self.total = self.total.saturating_add(1);
+        let entry = self.by_reason.entry(reason.to_owned()).or_insert(0);
+        *entry = entry.saturating_add(1);
+    }
+}
+
+fn lock_stats(stats: &Mutex<PipelineStats>) -> MutexGuard<'_, PipelineStats> {
+    stats
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn suppression_counts(stats: &Mutex<PipelineStats>) -> SuppressionCounts {
+    let stats = lock_stats(stats);
+    SuppressionCounts {
+        total: stats.total,
+        by_reason: stats.by_reason.clone(),
+    }
+}
+
+/// Optional capture pipeline dependencies for a [`RecordingCoordinator`].
+pub struct RecordingPipelineOptions {
+    source: Option<Box<dyn RecordingSource + Send>>,
+    redactor: Redactor,
+    secure_input_probe: Option<Arc<dyn SecureInputProbe>>,
+}
+
+impl fmt::Debug for RecordingPipelineOptions {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RecordingPipelineOptions")
+            .field("has_source", &self.source.is_some())
+            .field("redactor", &self.redactor)
+            .field("has_secure_input_probe", &self.secure_input_probe.is_some())
+            .finish()
+    }
+}
+
+impl Default for RecordingPipelineOptions {
+    fn default() -> Self {
+        Self {
+            source: None,
+            redactor: Redactor::new(),
+            secure_input_probe: None,
+        }
+    }
+}
+
+impl RecordingPipelineOptions {
+    /// Create options with no capture source, the default redactor and no probe.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Attach the capture source that the coordinator arms with the pipeline sink.
+    #[must_use]
+    pub fn with_source(mut self, source: Box<dyn RecordingSource + Send>) -> Self {
+        self.source = Some(source);
+        self
+    }
+
+    /// Use `redactor` for the write path.
+    #[must_use]
+    pub fn with_redactor(mut self, redactor: Redactor) -> Self {
+        self.redactor = redactor;
+        self
+    }
+
+    /// Attach the secure-input probe.
+    #[must_use]
+    pub fn with_secure_input_probe(mut self, probe: Arc<dyn SecureInputProbe>) -> Self {
+        self.secure_input_probe = Some(probe);
+        self
+    }
+}
+
 struct LiveSession {
     session_id: String,
     started_at: Duration,
@@ -129,11 +231,16 @@ struct LiveSession {
     limit: RecordingTimeLimit,
     journal: ActionJournal,
     _lock: SessionLock,
+    sink: Option<EventSink>,
+    pipeline: Option<JoinHandle<()>>,
+    stats: Arc<Mutex<PipelineStats>>,
 }
 
 #[derive(Default)]
 struct CoordinatorState {
     live: Option<LiveSession>,
+    source: Option<Box<dyn RecordingSource + Send>>,
+    pipeline_errors: Arc<AtomicU64>,
 }
 
 /// The thread-safe recording coordinator shared by every connection.
@@ -144,6 +251,8 @@ pub struct RecordingCoordinator {
     settings_path: Option<PathBuf>,
     clock: Arc<dyn Clock + Send + Sync>,
     journal_caps: JournalCaps,
+    redactor: Redactor,
+    secure_input_probe: Option<Arc<dyn SecureInputProbe>>,
 }
 
 impl fmt::Debug for RecordingCoordinator {
@@ -188,9 +297,11 @@ fn create_live_session(
         }
     };
     let mut journal = ActionJournal::new(journal_caps);
+    let events = JSONLStore::new(directory.join(EVENTS_FILE));
     let started = journal
         .begin_session(session_id, &directory, None)
-        .and_then(|()| journal.drain().map(|_| ()));
+        .and_then(|()| journal.drain().map(|_| ()))
+        .and_then(|()| events.truncate_to_zero());
     match started {
         Ok(()) => Ok(LiveSession {
             session_id: session_id.to_owned(),
@@ -199,6 +310,9 @@ fn create_live_session(
             limit,
             journal,
             _lock: lock,
+            sink: None,
+            pipeline: None,
+            stats: Arc::new(Mutex::new(PipelineStats::default())),
         }),
         Err(error) => {
             drop(lock);
@@ -222,14 +336,49 @@ impl RecordingCoordinator {
         clock: Arc<dyn Clock + Send + Sync>,
         journal_caps: JournalCaps,
     ) -> Self {
+        Self::with_options(
+            root,
+            clock,
+            journal_caps,
+            RecordingPipelineOptions::default(),
+        )
+    }
+
+    /// Create a coordinator with capture pipeline options.
+    #[must_use]
+    pub fn with_pipeline(
+        root: impl Into<PathBuf>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        options: RecordingPipelineOptions,
+    ) -> Self {
+        Self::with_options(root, clock, JournalCaps::default(), options)
+    }
+
+    fn with_options(
+        root: impl Into<PathBuf>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        journal_caps: JournalCaps,
+        options: RecordingPipelineOptions,
+    ) -> Self {
         let root = root.into();
         let settings_path = state_settings_path(&root);
+        let RecordingPipelineOptions {
+            source,
+            redactor,
+            secure_input_probe,
+        } = options;
+        let state = CoordinatorState {
+            source,
+            ..CoordinatorState::default()
+        };
         Self {
-            inner: Arc::new(Mutex::new(CoordinatorState::default())),
+            inner: Arc::new(Mutex::new(state)),
             root,
             settings_path,
             clock,
             journal_caps,
+            redactor,
+            secure_input_probe,
         }
     }
 
@@ -261,7 +410,7 @@ impl RecordingCoordinator {
         }
         let session_id = cu_core::uds::new_uuid();
         let limit = RecordingTimeLimit::new(recording_limit(self.settings_path.as_deref()));
-        let live = create_live_session(
+        let mut live = create_live_session(
             &self.root,
             &session_id,
             task_only,
@@ -269,6 +418,49 @@ impl RecordingCoordinator {
             limit,
             self.journal_caps,
         )?;
+        let directory = session_directory(&self.root, &session_id)?;
+        let (sink, receiver) = EventSink::channel();
+        let source_result = match state.source.as_mut() {
+            Some(source) => {
+                source.arm(sink.clone());
+                source.start()
+            }
+            None => Ok(()),
+        };
+        if source_result.is_err() {
+            drop(live);
+            let _ = fs::remove_dir_all(&directory);
+            return Err(RecordingError::WriteFailure);
+        }
+        let errors = Arc::new(AtomicU64::new(0));
+        let runtime = PipelineRuntime {
+            clock: Arc::clone(&self.clock),
+            redactor: self.redactor,
+            probe: self.secure_input_probe.clone(),
+            normalizer: EventNormalizer::new(NormalizerOptions::default()),
+            filter: RecordFilter::standard(),
+            store: JSONLStore::new(directory.join(EVENTS_FILE)),
+            stats: Arc::clone(&live.stats),
+        };
+        let pipeline_errors = Arc::clone(&errors);
+        let handle = match thread::Builder::new()
+            .name(PIPELINE_THREAD_NAME.to_owned())
+            .spawn(move || run_pipeline(runtime, receiver, &pipeline_errors))
+        {
+            Ok(handle) => handle,
+            Err(_) => {
+                if let Some(source) = state.source.as_mut() {
+                    source.stop();
+                }
+                drop(sink);
+                drop(live);
+                let _ = fs::remove_dir_all(&directory);
+                return Err(RecordingError::WriteFailure);
+            }
+        };
+        state.pipeline_errors = errors;
+        live.sink = Some(sink);
+        live.pipeline = Some(handle);
         let reply = StartReply {
             session_id: live.session_id.clone(),
             started_at_ms: live.started_at_ms,
@@ -295,13 +487,19 @@ impl RecordingCoordinator {
             state.live = Some(live);
             return Err(RecordingError::InvalidSession);
         }
-        let ended_at_ms = clock_ms(self.clock.as_ref());
         let session_id = live.session_id.clone();
         let started_at_ms = live.started_at_ms;
         let mut live = live;
-        if let Err(error) =
-            finalise_session(&self.root, &session_id, ended_at_ms, END_REASON_STOPPED)
-        {
+        stop_pipeline(&mut state, &mut live);
+        let ended_at_ms = clock_ms(self.clock.as_ref());
+        let counts = suppression_counts(&live.stats);
+        if let Err(error) = finalise_session_with_suppression(
+            &self.root,
+            &session_id,
+            ended_at_ms,
+            END_REASON_STOPPED,
+            &counts,
+        ) {
             state.live = Some(live);
             return Err(error);
         }
@@ -339,6 +537,7 @@ impl RecordingCoordinator {
             }
             None => return Err(RecordingError::InvalidSession),
         };
+        stop_pipeline(&mut state, &mut live);
         let journal_result = live.journal.end_session(session_id, true);
         drop(live);
         drop(state);
@@ -370,10 +569,18 @@ impl RecordingCoordinator {
         let Some(mut live) = state.live.take() else {
             return Ok(None);
         };
-        let ended_at_ms = clock_ms(self.clock.as_ref());
         let session_id = live.session_id.clone();
         let started_at_ms = live.started_at_ms;
-        let result = finalise_session(&self.root, &session_id, ended_at_ms, END_REASON_INTERRUPTED);
+        stop_pipeline(&mut state, &mut live);
+        let ended_at_ms = clock_ms(self.clock.as_ref());
+        let counts = suppression_counts(&live.stats);
+        let result = finalise_session_with_suppression(
+            &self.root,
+            &session_id,
+            ended_at_ms,
+            END_REASON_INTERRUPTED,
+            &counts,
+        );
         let journal_result = live.journal.end_session(&session_id, false);
         drop(live);
         result?;
@@ -396,14 +603,26 @@ impl RecordingCoordinator {
         };
         let ended_at_ms = duration_ms(now);
         let session_id = live.session_id.clone();
-        let finalised = finalise_session(&self.root, &session_id, ended_at_ms, reason.as_str());
-        let journal_ended = live.journal.end_session(&session_id, false);
-        drop(live);
-        if finalised.is_ok() && journal_ended.is_ok() {
-            Some(reason.as_str().to_owned())
-        } else {
-            None
+        stop_pipeline(state, &mut live);
+        if live.journal.end_session(&session_id, false).is_err() {
+            state.live = Some(live);
+            return None;
         }
+        let counts = suppression_counts(&live.stats);
+        if finalise_session_with_suppression(
+            &self.root,
+            &session_id,
+            ended_at_ms,
+            reason.as_str(),
+            &counts,
+        )
+        .is_err()
+        {
+            state.live = Some(live);
+            return None;
+        }
+        drop(live);
+        Some(reason.as_str().to_owned())
     }
 
     /// Record the accepted phase of one tool call in the live journal.
@@ -474,6 +693,13 @@ impl RecordingCoordinator {
         Ok(())
     }
 
+    /// Return the number of capture pipeline errors counted for the current or
+    /// last session.
+    #[must_use]
+    pub fn pipeline_error_count(&self) -> u64 {
+        self.lock().pipeline_errors.load(Ordering::SeqCst)
+    }
+
     /// Return the live journal drop count for `reason`, or zero when idle.
     #[must_use]
     pub fn journal_dropped_count(&self, reason: DropReason) -> u64 {
@@ -506,6 +732,84 @@ impl RecordingCoordinator {
                 end_reason: expired_end_reason,
             },
         }
+    }
+}
+
+fn stop_pipeline(state: &mut CoordinatorState, live: &mut LiveSession) {
+    if let Some(source) = state.source.as_mut() {
+        source.stop();
+    }
+    let sink = live.sink.take();
+    drop(sink);
+    if let Some(handle) = live.pipeline.take()
+        && handle.join().is_err()
+    {
+        state.pipeline_errors.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+struct PipelineRuntime {
+    clock: Arc<dyn Clock + Send + Sync>,
+    redactor: Redactor,
+    probe: Option<Arc<dyn SecureInputProbe>>,
+    normalizer: EventNormalizer,
+    filter: RecordFilter,
+    store: JSONLStore,
+    stats: Arc<Mutex<PipelineStats>>,
+}
+
+impl PipelineRuntime {
+    fn process(&mut self, mut event: RecordedEvent) -> Result<(), RecordingError> {
+        event.timestamp_ms = pipeline_timestamp_ms(self.clock.as_ref());
+        if let Some(probe) = self.probe.as_deref() {
+            apply_secure_input(&mut event, probe);
+        }
+        let event = match self.normalizer.ingest(event) {
+            NormalizerDecision::Record(recorded) => *recorded,
+            NormalizerDecision::Suppress { reason } => {
+                self.record_suppression(reason.as_str());
+                return Ok(());
+            }
+        };
+        let disposition = self.filter.disposition(&event);
+        if !disposition.is_recorded() {
+            let reason = disposition
+                .reason()
+                .map_or(UNCATEGORISED_SUPPRESSION, |reason| reason.as_str());
+            self.record_suppression(reason);
+            return Ok(());
+        }
+        let row = EventProjector::project_with(&event, &self.redactor);
+        self.store.append_row(&row).map(|_| ())
+    }
+
+    fn record_suppression(&self, reason: &str) {
+        lock_stats(&self.stats).record(reason);
+    }
+}
+
+fn run_pipeline(
+    mut runtime: PipelineRuntime,
+    receiver: Receiver<RecordedEvent>,
+    errors: &AtomicU64,
+) {
+    for event in receiver {
+        if runtime.process(event).is_err() {
+            errors.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
+fn pipeline_timestamp_ms(clock: &dyn Clock) -> i64 {
+    i64::try_from(clock.now().as_millis()).unwrap_or(i64::MAX)
+}
+
+fn apply_secure_input(event: &mut RecordedEvent, probe: &dyn SecureInputProbe) {
+    let Some(pid) = event.target.as_ref().and_then(|target| target.pid) else {
+        return;
+    };
+    if probe.owner_pid() == Some(pid) {
+        event.secure_input = Some(true);
     }
 }
 

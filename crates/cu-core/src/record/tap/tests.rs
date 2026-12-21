@@ -442,3 +442,30 @@ fn test_tap_handle_event_closed_sink_returns_false() {
     // Assert
     assert!(!handled);
 }
+
+#[test]
+fn test_tap_recorder_arm_replaces_sink_and_stop_releases_it()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (old_sink, old_receiver) = EventSink::channel();
+    let (new_sink, new_receiver) = EventSink::channel();
+    let mut recorder = EventTapRecorder::with_recorder_pid(old_sink, 4_242);
+    recorder.arm(new_sink);
+    let started = recorder.start();
+    let event = pointer_event();
+
+    // Act
+    let handled_after_arm = recorder.handle_event(TapEventType::LEFT_MOUSE_DOWN, &event);
+    let received = new_receiver.recv()?;
+    let old_empty = old_receiver.try_recv();
+    recorder.stop();
+    let handled_after_stop = recorder.handle_event(TapEventType::LEFT_MOUSE_DOWN, &event);
+
+    // Assert
+    assert_eq!(started, Ok(()));
+    assert!(handled_after_arm);
+    assert_eq!(received.kind, EventKind::MouseClick);
+    assert!(matches!(old_empty, Err(TryRecvError::Disconnected)));
+    assert!(!handled_after_stop);
+    Ok(())
+}

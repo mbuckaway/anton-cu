@@ -14,8 +14,9 @@ use serde_json::{Value, json};
 
 use super::{
     CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, EVENTS_FILE, ProcessShutdown,
-    SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock, SessionMeta, create_session_directory,
-    discard_session, finalise_session, recover_interrupted_sessions, session_directory,
+    SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock, SessionMeta, SuppressionCounts,
+    create_session_directory, discard_session, finalise_session, finalise_session_with_suppression,
+    meta_temp_path, recover_interrupted_sessions, session_directory,
 };
 use crate::error::RecordingError;
 use crate::paths::{FILE_MODE, ROOT_MODE};
@@ -782,4 +783,130 @@ fn test_session_process_shutdown_runs_cleanup_once() {
     assert_eq!((first, second), (true, false));
     assert_eq!(calls.get(), 1);
     assert!(shutdown.is_finished());
+}
+
+#[test]
+fn test_session_meta_write_to_replaces_existing_atomically_without_temp()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("meta-atomic-replace");
+    fs::create_dir_all(&root)?;
+    let path = root.join(SESSION_META_FILE);
+    sample_meta().write_to(&path)?;
+    let mut replacement = sample_meta();
+    replacement.started_at_ms = 999;
+
+    // Act
+    replacement.write_to(&path)?;
+    let stored: SessionMeta = serde_json::from_slice(&fs::read(&path)?)?;
+
+    // Assert
+    assert_eq!(stored, replacement);
+    assert!(!meta_temp_path(&path)?.exists());
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_session_meta_write_to_rename_failure_cleans_temp() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = temp_root("meta-atomic-rename-failure");
+    fs::create_dir_all(&root)?;
+    let path = root.join(SESSION_META_FILE);
+    fs::create_dir(&path)?;
+
+    // Act
+    let result = sample_meta().write_to(&path);
+
+    // Assert
+    assert_eq!(result, Err(RecordingError::WriteFailure));
+    assert!(!meta_temp_path(&path)?.exists());
+    assert!(path.is_dir());
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_session_finalise_session_leaves_no_temp_file() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("finalise-atomic");
+    let directory = seed_session(&root, "s1", &sample_meta())?;
+
+    // Act
+    let meta = finalise_session(&root, "s1", 999, END_REASON_STOPPED)?;
+    let stored: SessionMeta =
+        serde_json::from_slice(&fs::read(directory.join(SESSION_META_FILE))?)?;
+
+    // Assert
+    assert_eq!(stored, meta);
+    assert!(!meta_temp_path(&directory.join(SESSION_META_FILE))?.exists());
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_session_recover_interrupted_leaves_no_temp_file() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = temp_root("recover-atomic");
+    let mut meta = sample_meta();
+    meta.task_only = false;
+    let directory = seed_session(&root, "s1", &meta)?;
+
+    // Act
+    let recovered = recover_interrupted_sessions(false, &root)?;
+
+    // Assert
+    assert_eq!(recovered.len(), 1);
+    assert!(!meta_temp_path(&directory.join(SESSION_META_FILE))?.exists());
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_session_finalise_session_with_suppression_writes_counts()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("finalise-counts");
+    let directory = seed_session(&root, "s1", &sample_meta())?;
+    let counts = SuppressionCounts {
+        total: 3,
+        by_reason: BTreeMap::from([
+            ("repeated_key".to_owned(), 2),
+            ("application_excluded".to_owned(), 1),
+        ]),
+    };
+
+    // Act
+    let meta = finalise_session_with_suppression(&root, "s1", 999, END_REASON_STOPPED, &counts)?;
+    let stored: SessionMeta =
+        serde_json::from_slice(&fs::read(directory.join(SESSION_META_FILE))?)?;
+
+    // Assert
+    assert_eq!(meta.suppressed_event_count, 3);
+    assert_eq!(meta.suppressed_event_counts, counts.by_reason);
+    assert_eq!(stored, meta);
+    assert_eq!(stored.ended_at_ms, Some(999));
+    assert!(!meta_temp_path(&directory.join(SESSION_META_FILE))?.exists());
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_session_finalise_session_with_suppression_missing_meta_is_invalid_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = temp_root("finalise-counts-missing");
+    fs::create_dir_all(&root)?;
+    let counts = SuppressionCounts::default();
+
+    // Act
+    let result =
+        finalise_session_with_suppression(&root, "missing", 1, END_REASON_STOPPED, &counts);
+
+    // Assert
+    assert_eq!(result, Err(RecordingError::InvalidSession));
+    fs::remove_dir_all(&root)?;
+    Ok(())
 }

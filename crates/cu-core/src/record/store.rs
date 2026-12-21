@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use super::RECORDINGS_DIR;
 use super::attribution::expected_session_matches;
 use super::event::{EventProjector, PersistedEvent, RecordedEvent};
+use super::redact::Redactor;
 use super::session::{
     SESSION_LOCK_FILE, SESSION_META_FILE, SessionMeta, create_session_directory, session_directory,
 };
@@ -62,7 +63,32 @@ impl JSONLStore {
     /// Return [`RecordingError::WriteFailure`] when the row cannot be encoded
     /// or the file cannot be opened, positioned or written.
     pub fn append(&self, event: RecordedEvent) -> Result<u64, RecordingError> {
-        let bytes = encode_row(&event)?;
+        self.append_with_redactor(event, &Redactor::new())
+    }
+
+    /// Append one event row projected through `redactor`.
+    ///
+    /// # Errors
+    ///
+    /// Return [`RecordingError::WriteFailure`] when the row cannot be encoded
+    /// or the file cannot be opened, positioned or written.
+    pub fn append_with_redactor(
+        &self,
+        event: RecordedEvent,
+        redactor: &Redactor,
+    ) -> Result<u64, RecordingError> {
+        let row = EventProjector::project_with(&event, redactor);
+        self.append_row(&row)
+    }
+
+    /// Append one pre-projected row with mode 0600 and return its byte offset.
+    ///
+    /// # Errors
+    ///
+    /// Return [`RecordingError::WriteFailure`] when the row cannot be encoded
+    /// or the file cannot be opened, positioned or written.
+    pub fn append_row(&self, row: &PersistedEvent) -> Result<u64, RecordingError> {
+        let bytes = encode_persisted_row(row)?;
         let mut file = open_write_file(&self.url, false)?;
         let offset = file
             .seek(SeekFrom::End(0))
@@ -377,7 +403,11 @@ impl RecordingService {
 
 fn encode_row(event: &RecordedEvent) -> Result<Vec<u8>, RecordingError> {
     let row = EventProjector::project(event);
-    let mut bytes = serde_json::to_vec(&row).map_err(|_| RecordingError::WriteFailure)?;
+    encode_persisted_row(&row)
+}
+
+fn encode_persisted_row(row: &PersistedEvent) -> Result<Vec<u8>, RecordingError> {
+    let mut bytes = serde_json::to_vec(row).map_err(|_| RecordingError::WriteFailure)?;
     bytes.push(b'\n');
     Ok(bytes)
 }

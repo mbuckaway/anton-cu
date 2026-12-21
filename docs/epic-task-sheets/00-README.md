@@ -110,7 +110,8 @@ Status 2026-12-21: RE8 — Record/replay is IN PROGRESS on `topic/re8-record-rep
 recording fixtures (U-37/U-38/U-40 captured 2026-12-21; U-39/U-41/U-42 captured 2026-12-14), 48
 fixtures total; parity rows flipped — `PARITY.md` §8 `Rec/**Total**` reads `14 match · 4 fixed ·
 0 mismatch · 0 unverified` (U-37…U-42 closed) and §2 `MCP/recording` stays `match`; gate tests
-`rec01`–`rec18` (Rust default nextest), `mcp05_recording_tools_and_consent`, and the ShellKit Swift
+`rec01`–`rec14` and `rec16`–`rec18` (Rust default nextest; `rec01`/`rec02` are grant-free
+integration tests in the default count), `mcp05_recording_tools_and_consent`, and the ShellKit Swift
 tests `rec15_hud_controls` / `ui06_recording_hud_route`. OPEN dispositions: OPEN-1 (a)
 `cu-core/src/record/` + `cu-service::mcp`; OPEN-2 one `cu-macos/src/record.rs`; OPEN-3 settled;
 OPEN-4 `recording_limit_s`; OPEN-5 minimal `recording.status` + `consent_source`; OPEN-6

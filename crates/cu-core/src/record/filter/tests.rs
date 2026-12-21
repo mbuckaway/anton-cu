@@ -1019,3 +1019,58 @@ fn test_filter_fail_closed_marker_list_suppresses_missing_title() {
     // Assert
     assert_eq!(disposition, RecordDisposition::PRIVATE_BROWSING_EXCLUDED);
 }
+
+#[test]
+fn test_filter_excluded_domain_navigation_without_window_url_is_suppressed() {
+    // Arrange
+    let filter = default_filter();
+    let browser = app("com.apple.Safari", "Safari");
+    let mut event = event_with(EventKind::Navigation, Some(7), Some(browser), None);
+    event.url = Some("https://excluded.example/path".to_owned());
+
+    // Act
+    let disposition = filter.disposition(&event);
+
+    // Assert
+    assert_eq!(disposition, RecordDisposition::URL_EXCLUDED);
+}
+
+#[test]
+fn test_filter_blocked_domain_navigation_without_window_url_is_suppressed() {
+    // Arrange
+    let filter = default_filter();
+    let browser = app("com.apple.Safari", "Safari");
+    let mut event = event_with(
+        EventKind::Navigation,
+        Some(7),
+        Some(browser),
+        Some(window(Some("Normal"), None)),
+    );
+    event.url = Some("https://blocked.example/path".to_owned());
+
+    // Act
+    let disposition = filter.disposition(&event);
+
+    // Assert
+    assert_eq!(disposition, RecordDisposition::URL_POLICY_BLOCKED);
+}
+
+#[test]
+fn test_filter_event_url_takes_precedence_over_window_url() {
+    // Arrange
+    let filter = default_filter();
+    let browser = app("com.apple.Safari", "Safari");
+    let mut event = event_with(
+        EventKind::Navigation,
+        Some(7),
+        Some(browser),
+        Some(window(Some("Normal"), Some("https://example.org/"))),
+    );
+    event.url = Some("https://excluded.example/path".to_owned());
+
+    // Act
+    let disposition = filter.disposition(&event);
+
+    // Assert
+    assert_eq!(disposition, RecordDisposition::URL_EXCLUDED);
+}

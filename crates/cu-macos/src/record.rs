@@ -191,6 +191,11 @@ impl RecordingSource for MacEventTapRecorder {
         if let Some(handle) = self.handle.take() {
             (self.seams.stop_tap)(&handle);
         }
+        RecordingSource::stop(&mut self.recorder);
+    }
+
+    fn arm(&mut self, sink: EventSink) {
+        RecordingSource::arm(&mut self.recorder, sink);
     }
 }
 
@@ -587,6 +592,10 @@ impl RecordingSource for MacAXCaptureObserver {
     fn stop(&mut self) {
         self.uninstall_observer();
         RecordingSource::stop(&mut self.core);
+    }
+
+    fn arm(&mut self, sink: EventSink) {
+        RecordingSource::arm(&mut self.core, sink);
     }
 }
 

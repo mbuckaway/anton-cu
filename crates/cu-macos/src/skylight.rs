@@ -214,16 +214,26 @@ impl Default for Skylight {
     }
 }
 
-/// Return the secure-input owner only when the SkyLight session key resolved.
-pub(crate) fn secure_input_owner_with(
-    symbol_resolved: bool,
-    read_session: impl FnOnce() -> Option<i32>,
-) -> Option<i32> {
-    if symbol_resolved {
-        read_session()
-    } else {
-        None
+/// The literal dictionary key used when the SkyLight symbol lookup fails.
+pub(crate) const FALLBACK_SECURE_INPUT_PID_KEY: &str = "kCGSSessionSecureInputPID";
+
+/// Return the session dictionary key for the resolved SkyLight symbol state.
+pub(crate) fn secure_input_key(resolved_symbol: Option<usize>) -> &'static str {
+    match resolved_symbol {
+        Some(_) => cu_core::record::secure_input::SECURE_INPUT_PID_KEY,
+        None => FALLBACK_SECURE_INPUT_PID_KEY,
     }
+}
+
+/// Read the secure-input owner from the GUI session dictionary unconditionally.
+///
+/// The dictionary key is the literal fallback when the SkyLight symbol lookup
+/// fails, so a missing symbol never blocks the read.
+pub(crate) fn secure_input_owner_with(
+    resolved_symbol: Option<usize>,
+    read_session: impl FnOnce(&str) -> Option<i32>,
+) -> Option<i32> {
+    read_session(secure_input_key(resolved_symbol))
 }
 
 /// The macOS secure-input probe over `kCGSSessionSecureInputPID`.
@@ -244,9 +254,9 @@ impl SystemSecureInputProbe {
     #[must_use]
     pub fn new() -> Self {
         let skylight = Skylight::new();
-        let resolved = skylight.resolve(Symbol::SessionSecureInputPid).is_ok();
+        let resolved = skylight.resolve(Symbol::SessionSecureInputPid).ok();
         Self::with_reader(move || {
-            secure_input_owner_with(resolved, crate::ffi::session_secure_input_pid)
+            secure_input_owner_with(resolved, |_key| crate::ffi::session_secure_input_pid())
         })
     }
 

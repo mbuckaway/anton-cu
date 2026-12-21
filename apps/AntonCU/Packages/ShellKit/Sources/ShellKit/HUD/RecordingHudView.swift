@@ -3,6 +3,21 @@
 //
 import SwiftUI
 
+enum RecordingHudFocus {
+    static let discardRecording = "discard-recording"
+    static let cancelDiscard = "cancel-discard"
+    static let confirmDiscard = "confirm-discard"
+
+    static func target(previous: RecordingHudMode?, current: RecordingHudMode) -> String? {
+        switch current {
+        case .discardConfirm:
+            return cancelDiscard
+        case .recording:
+            return previous == .discardConfirm ? discardRecording : nil
+        }
+    }
+}
+
 public struct RecordingHudView: View {
     private enum Layout {
         static let pillWidth = Route.recordingHud.width
@@ -43,12 +58,10 @@ public struct RecordingHudView: View {
         }
         .fixedSize()
         .onAppear {
-            if model.mode == .discardConfirm {
-                focusedControl = "cancel-discard"
-            }
+            focusedControl = RecordingHudFocus.target(previous: nil, current: model.mode)
         }
-        .onChange(of: model.mode) { _, newMode in
-            focusedControl = newMode == .discardConfirm ? "cancel-discard" : nil
+        .onChange(of: model.mode) { oldMode, newMode in
+            focusedControl = RecordingHudFocus.target(previous: oldMode, current: newMode)
         }
     }
 
@@ -72,10 +85,12 @@ public struct RecordingHudView: View {
         .padding(.vertical, Layout.verticalPadding)
         .frame(width: Layout.pillWidth, height: Layout.pillHeight)
         .background(Color.black.opacity(0.85), in: Capsule())
-        .allowsHitTesting(model.mode != .discardConfirm)
+        .allowsHitTesting(model.pillState.isHitTestable)
+        .disabled(!model.pillState.isFocusable)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("recording.hud.a11y"))
         .accessibilityIdentifier(Route.recordingHud.identifier("recording-hud"))
+        .accessibilityHidden(model.pillState.isAccessibilityHidden)
     }
 
     private var grip: some View {
@@ -124,6 +139,7 @@ public struct RecordingHudView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focused($focusedControl, equals: "discard-recording")
         .accessibilityLabel(Text("recording.discard"))
         .accessibilityIdentifier(Route.recordingHud.identifier("discard-recording"))
     }
@@ -141,14 +157,14 @@ public struct RecordingHudView: View {
                 } label: {
                     Text("recording.cancel-discard")
                 }
-                .focused($focusedControl, equals: "cancel-discard")
+                .focused($focusedControl, equals: RecordingHudFocus.cancelDiscard)
                 .accessibilityIdentifier(Route.recordingHud.identifier("cancel-discard"))
                 Button(role: .destructive) {
                     Task { await model.handle("confirm-discard") }
                 } label: {
                     Text("recording.confirm-discard")
                 }
-                .focused($focusedControl, equals: "confirm-discard")
+                .focused($focusedControl, equals: RecordingHudFocus.confirmDiscard)
                 .accessibilityHint(Text("recording.discard-confirm.body"))
                 .accessibilityIdentifier(Route.recordingHud.identifier("confirm-discard"))
             }

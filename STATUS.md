@@ -66,8 +66,9 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
   the recording MCP tools and the ShellKit HUD. Six recording fixtures (three captured 2026-12-21;
   three captured 2026-12-14), 48 fixtures total; `PARITY.md` §8 `Rec/**Total**` reads
   `14 match · 4 fixed · 0 mismatch · 0 unverified` (`U-37`…`U-42` closed) and §2 `MCP/recording`
-  stays `match`; gate tests `rec03`–`rec14`/`rec16`–`rec18` Rust, `rec15_hud_controls` and
-  `ui06_recording_hud_route` Swift, and `mcp05_recording_tools_and_consent`. OPEN-7 is carried from
+  stays `match`; gate tests `rec01`–`rec14`/`rec16`–`rec18` Rust (`rec01`/`rec02` are grant-free
+  integration tests), `rec15_hud_controls` and `ui06_recording_hud_route` Swift, and
+  `mcp05_recording_tools_and_consent`. OPEN-7 is carried from
   RE7: no `anton-tcc-arm64` runner and no `tcc-integration` job in `ci.yml`; real-permission tests
   are release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate. Next: RE9 — Distribution &
   update after RE8 merges.
@@ -89,8 +90,9 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
 - Current work: **RE8 — Record/replay** — IN PROGRESS on `topic/re8-record-replay` (all 12 tasks
   `RT75`–`RT86` landed; PR #N pending; not DONE). 48 fixtures; `PARITY.md` §8 `Rec/**Total**` reads
   `14 match · 4 fixed · 0 mismatch · 0 unverified` (`U-37`…`U-42` closed); §2 `MCP/recording` stays
-  `match`; gate tests `rec03`–`rec14`/`rec16`–`rec18` Rust, `rec15_hud_controls` and
-  `ui06_recording_hud_route` Swift, and `mcp05_recording_tools_and_consent`. OPEN dispositions:
+  `match`; gate tests `rec01`–`rec14`/`rec16`–`rec18` Rust (`rec01`/`rec02` are grant-free
+  integration tests), `rec15_hud_controls` and `ui06_recording_hud_route` Swift, and
+  `mcp05_recording_tools_and_consent`. OPEN dispositions:
   OPEN-1 (a) `cu-core/src/record/` + `cu-service::mcp`; OPEN-2 one `cu-macos/src/record.rs`;
   OPEN-3 settled; OPEN-4 `recording_limit_s`; OPEN-5 minimal `recording.status` + `consent_source`;
   OPEN-6 suppress-and-count fail-closed; OPEN-7 settled. OPEN-7 is carried from RE7: no
@@ -342,8 +344,9 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       disposition-map,redactor,secure-input}.json`; three captured 2026-12-21, three captured
       2026-12-14); 48 fixtures total. `PARITY.md` §8 `Rec/**Total**` reads `14 match · 4 fixed ·
       0 mismatch · 0 unverified` (`U-37`…`U-42` closed) and §2 `MCP/recording` stays `match`.
-      Gate tests: `rec03`–`rec14`/`rec16`–`rec18` Rust, `rec15_hud_controls` and
-      `ui06_recording_hud_route` Swift, and `mcp05_recording_tools_and_consent`.
+      Gate tests: `rec01`–`rec14`/`rec16`–`rec18` Rust (`rec01`/`rec02` are grant-free integration
+      tests), `rec15_hud_controls` and `ui06_recording_hud_route` Swift, and
+      `mcp05_recording_tools_and_consent`.
 - [x] OPEN dispositions: OPEN-1 (a) `cu-core/src/record/` + `cu-service::mcp`; OPEN-2 one
       `cu-macos/src/record.rs`; OPEN-3 settled; OPEN-4 `recording_limit_s`; OPEN-5 minimal
       `recording.status` reply + `consent_source`; OPEN-6 suppress-and-count fail-closed; OPEN-7

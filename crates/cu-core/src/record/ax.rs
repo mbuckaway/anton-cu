@@ -744,7 +744,7 @@ pub struct AXNotificationEvent {
 /// Observe one application's accessibility notifications and push selection events.
 #[derive(Clone)]
 pub struct AXCaptureObserver {
-    sink: EventSink,
+    sink: Option<EventSink>,
     recorder_pid: i32,
     selection_reader: AXSelectionReader,
     active: Arc<AtomicBool>,
@@ -766,7 +766,7 @@ impl AXCaptureObserver {
     #[must_use]
     pub fn new(sink: EventSink, recorder_pid: i32, selection_reader: AXSelectionReader) -> Self {
         Self {
-            sink,
+            sink: Some(sink),
             recorder_pid,
             selection_reader,
             active: Arc::new(AtomicBool::new(false)),
@@ -818,7 +818,9 @@ impl AXCaptureObserver {
         let Some(recorded) = self.selection_reader.event(event.pid, event.timestamp_ms) else {
             return false;
         };
-        self.sink.send(recorded).is_ok()
+        self.sink
+            .as_ref()
+            .is_some_and(|sink| sink.send(recorded).is_ok())
     }
 }
 
@@ -830,6 +832,11 @@ impl RecordingSource for AXCaptureObserver {
 
     fn stop(&mut self) {
         self.active.store(false, Ordering::SeqCst);
+        self.sink = None;
+    }
+
+    fn arm(&mut self, sink: EventSink) {
+        self.sink = Some(sink);
     }
 }
 

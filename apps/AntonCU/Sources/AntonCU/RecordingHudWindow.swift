@@ -34,6 +34,25 @@ enum RecordingHudDirection: Equatable, Sendable {
     }
 }
 
+enum RecordingHudKeyCommand: Equatable, Sendable {
+    case cancelDiscard
+    case nudge(RecordingHudDirection, shift: Bool)
+
+    init?(keyCode: UInt16, shift: Bool, isDiscardConfirmOpen: Bool) {
+        if isDiscardConfirmOpen {
+            switch keyCode {
+            case 53, 36, 76:
+                self = .cancelDiscard
+                return
+            default:
+                break
+            }
+        }
+        guard let direction = RecordingHudDirection(keyCode: keyCode) else { return nil }
+        self = .nudge(direction, shift: shift)
+    }
+}
+
 enum RecordingHudGeometry {
     static func anchor(in visibleFrame: CGRect) -> CGRect {
         let size = CGSize(width: Route.recordingHud.width, height: Route.recordingHud.height)
@@ -155,17 +174,21 @@ final class RecordingHudWindow: NSPanel {
     }
 
     override func keyDown(with event: NSEvent) {
-        if model.isDiscardConfirmOpen, event.keyCode == 53 {
+        let command = RecordingHudKeyCommand(
+            keyCode: event.keyCode,
+            shift: event.modifierFlags.contains(.shift),
+            isDiscardConfirmOpen: model.isDiscardConfirmOpen
+        )
+        switch command {
+        case .cancelDiscard:
             Task { [weak self] in
                 await self?.model.handle("cancel-discard")
             }
-            return
-        }
-        guard let direction = RecordingHudDirection(keyCode: event.keyCode) else {
+        case let .nudge(direction, shift):
+            nudge(direction, shift: shift)
+        case nil:
             super.keyDown(with: event)
-            return
         }
-        nudge(direction, shift: event.modifierFlags.contains(.shift))
     }
 
     private func fitContent() {

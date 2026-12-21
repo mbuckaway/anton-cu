@@ -1180,3 +1180,39 @@ fn test_event_project_restore_keyboard_target_only_round_trips()
     assert_eq!(restored, event);
     Ok(())
 }
+
+fn assert_secure_keyboard_kind_drops_value_and_key(kind: EventKind) {
+    let mut event = minimal_event(kind);
+    event.value = Some("hunter2".to_owned());
+    event.key = Some("h".to_owned());
+    event.secure_input = Some(true);
+    let row = EventProjector::project(&event);
+    assert_eq!(
+        row.keyboard.as_ref().map(|keyboard| (
+            keyboard.text.as_deref(),
+            keyboard.key_equivalent.as_deref(),
+            keyboard.secure_input,
+        )),
+        Some((None, None, Some(true)))
+    );
+}
+
+#[test]
+fn test_event_project_secure_submit_drops_value_and_key() {
+    assert_secure_keyboard_kind_drops_value_and_key(EventKind::KeyboardSubmit);
+}
+
+#[test]
+fn test_event_project_secure_shortcut_drops_value_and_key() {
+    assert_secure_keyboard_kind_drops_value_and_key(EventKind::KeyboardShortcut);
+}
+
+#[test]
+fn test_event_project_secure_key_down_drops_value_and_key() {
+    assert_secure_keyboard_kind_drops_value_and_key(EventKind::KeyDown);
+}
+
+#[test]
+fn test_event_project_secure_key_up_drops_value_and_key() {
+    assert_secure_keyboard_kind_drops_value_and_key(EventKind::KeyUp);
+}

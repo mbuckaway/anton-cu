@@ -591,3 +591,81 @@ fn test_record_system_seams_non_ffi_paths() {
     assert_eq!((frame, at_point), (None, None));
     assert!(!added);
 }
+
+#[test]
+fn test_record_mac_event_tap_recorder_arm_replaces_sink() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let captured = Arc::new(Mutex::new(None));
+    let (old_sink, old_receiver) = EventSink::channel();
+    let (new_sink, new_receiver) = EventSink::channel();
+    let mut recorder = MacEventTapRecorder::with_seams(
+        old_sink,
+        4_242,
+        recording_tap_seams(Arc::clone(&calls), Arc::clone(&captured)),
+    );
+    recorder.arm(new_sink);
+    let started = recorder.start();
+    let callback = lock(&captured)
+        .clone()
+        .unwrap_or_else(|| Arc::new(|_event_type, _event| {}));
+
+    // Act
+    callback(
+        TapEventType::LEFT_MOUSE_DOWN,
+        SyntheticEvent {
+            pid: 100,
+            ..SyntheticEvent::default()
+        },
+    );
+    let received = new_receiver.try_recv();
+    let old_empty = old_receiver.try_recv();
+
+    // Assert
+    assert_eq!(started, Ok(()));
+    assert_eq!(
+        received.map(|event| (event.kind, event.source)),
+        Ok((EventKind::MouseClick, EventSource::EventTap))
+    );
+    assert!(matches!(old_empty, Err(TryRecvError::Disconnected)));
+    recorder.stop();
+    Ok(())
+}
+
+#[test]
+fn test_record_mac_ax_observer_arm_replaces_sink() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let counters = new_counters();
+    let captured = Arc::new(Mutex::new(None));
+    let mut seams = counting_seams(&counters, Arc::clone(&captured), true);
+    seams.read_selection = Arc::new(|_pid| SelectionSnapshot {
+        range: Some(TextRange {
+            location: 0,
+            length: 1,
+        }),
+        ..SelectionSnapshot::default()
+    });
+    let (old_sink, old_receiver) = EventSink::channel();
+    let (new_sink, new_receiver) = EventSink::channel();
+    let mut observer = MacAXCaptureObserver::with_seams(old_sink, 4_242, seams);
+    observer.arm(new_sink);
+    observer.observe(Some(42))?;
+
+    // Act
+    let started = observer.start();
+    let callback = callback_from(&captured);
+    callback(AXNotification::SelectedTextChanged, 4);
+    let received = new_receiver.try_recv();
+    let old_empty = old_receiver.try_recv();
+
+    // Assert
+    assert_eq!(started, Ok(()));
+    assert_eq!(
+        received.map(|event| (event.kind, event.source)),
+        Ok((EventKind::SelectionChanged, EventSource::Accessibility))
+    );
+    assert!(matches!(old_empty, Err(TryRecvError::Disconnected)));
+    observer.stop();
+    Ok(())
+}

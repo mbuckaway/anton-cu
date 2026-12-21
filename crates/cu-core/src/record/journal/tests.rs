@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::{
     ActionJournal, ActionOutcome, DEFAULT_MAX_PENDING_ACTIONS, DEFAULT_MAX_QUEUED_BYTES,
-    DEFAULT_MAX_QUEUED_ITEMS, DropReason, FILENAME, JournalCaps, Ticket,
+    DEFAULT_MAX_QUEUED_ITEMS, DropReason, FILENAME, JournalCaps, Ticket, journal_temp_path,
 };
 use crate::error::RecordingError;
 use crate::paths::FILE_MODE;
@@ -632,5 +632,41 @@ fn test_journal_end_session_drain_failure_returns_write_failure() -> Result<(), 
     // Assert
     assert_eq!(result, Err(RecordingError::WriteFailure));
     assert_eq!(journal.session_id(), Some(SESSION_ID));
+    Ok(())
+}
+
+#[test]
+fn test_journal_drain_failure_preserves_file_and_retry_writes_once() -> Result<(), TestError> {
+    // Arrange
+    let directory = create_directory("drain-no-duplicate")?;
+    let mut journal = ActionJournal::new(default_caps());
+    let client = RecordedActionClient::new(None);
+    journal.begin_session(SESSION_ID, &directory, None)?;
+    journal.drain()?;
+    let ticket = journal
+        .begin("action-1", &client, "list_apps", None)?
+        .ok_or_else(|| std::io::Error::other("ticket"))?;
+    journal.finish(&ticket, ActionOutcome::Ok)?;
+    let temp = journal_temp_path(&directory.join(FILENAME))?;
+    fs::create_dir_all(&temp)?;
+
+    // Act
+    let failed = journal.drain();
+    let lines_after_failure = read_lines(&directory)?;
+    fs::remove_dir_all(&temp)?;
+    let written = journal.drain()?;
+    let lines_after_retry = read_lines(&directory)?;
+
+    // Assert
+    assert_eq!(failed, Err(RecordingError::WriteFailure));
+    assert_eq!(lines_after_failure.len(), 1);
+    assert_eq!(lines_after_failure[0]["phase"], json!("session_begin"));
+    assert_eq!(written, 2);
+    let phases: Vec<&str> = lines_after_retry
+        .iter()
+        .filter_map(|line| line["phase"].as_str())
+        .collect();
+    assert_eq!(phases, vec!["session_begin", "accepted", "finished"]);
+    fs::remove_dir_all(&directory)?;
     Ok(())
 }

@@ -104,7 +104,7 @@ pub struct SyntheticEvent {
 /// Hold the event-tap recorder state shared by the core and platform layers.
 #[derive(Debug, Clone)]
 pub struct EventTapRecorder {
-    sink: EventSink,
+    sink: Option<EventSink>,
     recorder_pid: i32,
     active: bool,
 }
@@ -120,7 +120,7 @@ impl EventTapRecorder {
     #[must_use]
     pub const fn with_recorder_pid(sink: EventSink, recorder_pid: i32) -> Self {
         Self {
-            sink,
+            sink: Some(sink),
             recorder_pid,
             active: false,
         }
@@ -188,7 +188,9 @@ impl EventTapRecorder {
         let Some(recorded) = self.map(event_type, event) else {
             return false;
         };
-        self.sink.send(recorded).is_ok()
+        self.sink
+            .as_ref()
+            .is_some_and(|sink| sink.send(recorded).is_ok())
     }
 }
 
@@ -200,6 +202,11 @@ impl RecordingSource for EventTapRecorder {
 
     fn stop(&mut self) {
         self.active = false;
+        self.sink = None;
+    }
+
+    fn arm(&mut self, sink: EventSink) {
+        self.sink = Some(sink);
     }
 }
 

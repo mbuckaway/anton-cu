@@ -2,7 +2,7 @@
 
 //! Unit tests for the runtime-loaded SkyLight symbol bundle.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 use cu_core::record::secure_input::SecureInputProbe;
 
 use super::{
-    CAN_RELEASE_TEMPORARY_KEY_FOCUS_ADDRESS, IS_AVAILABLE_ADDRESS, RECOVERED_WRAPPER_NAMES,
-    SKYLIGHT_PATH, SYMBOL_CONTRACT_SIZE, Skylight, SkylightError, Symbol, SystemSecureInputProbe,
-    UNRESOLVED_SYMBOL_COUNT, secure_input_owner_with,
+    CAN_RELEASE_TEMPORARY_KEY_FOCUS_ADDRESS, FALLBACK_SECURE_INPUT_PID_KEY, IS_AVAILABLE_ADDRESS,
+    RECOVERED_WRAPPER_NAMES, SKYLIGHT_PATH, SYMBOL_CONTRACT_SIZE, Skylight, SkylightError, Symbol,
+    SystemSecureInputProbe, UNRESOLVED_SYMBOL_COUNT, secure_input_key, secure_input_owner_with,
 };
 
 #[test]
@@ -316,27 +316,54 @@ fn test_skylight_resolve_recovers_after_poisoned_cache_lock() {
 
 #[test]
 fn test_skylight_secure_input_owner_with_resolved_symbol_reads_session() {
-    // Act
-    let owner = secure_input_owner_with(true, || Some(4242));
-
-    // Assert
-    assert_eq!(owner, Some(4242));
-}
-
-#[test]
-fn test_skylight_secure_input_owner_with_unresolved_symbol_returns_none() {
     // Arrange
-    let called = Cell::new(false);
+    let key_seen = RefCell::new(String::new());
 
     // Act
-    let owner = secure_input_owner_with(false, || {
-        called.set(true);
+    let owner = secure_input_owner_with(Some(0x1234), |key| {
+        *key_seen.borrow_mut() = key.to_owned();
         Some(4242)
     });
 
     // Assert
-    assert_eq!(owner, None);
-    assert!(!called.get());
+    assert_eq!(owner, Some(4242));
+    assert_eq!(
+        key_seen.borrow().as_str(),
+        cu_core::record::secure_input::SECURE_INPUT_PID_KEY
+    );
+}
+
+#[test]
+fn test_skylight_secure_input_owner_with_unresolved_symbol_reads_with_fallback_key() {
+    // Arrange
+    let key_seen = RefCell::new(String::new());
+
+    // Act
+    let owner = secure_input_owner_with(None, |key| {
+        *key_seen.borrow_mut() = key.to_owned();
+        Some(4242)
+    });
+
+    // Assert
+    assert_eq!(owner, Some(4242));
+    assert_eq!(key_seen.borrow().as_str(), FALLBACK_SECURE_INPUT_PID_KEY);
+    assert_eq!(FALLBACK_SECURE_INPUT_PID_KEY, "kCGSSessionSecureInputPID");
+}
+
+#[test]
+fn test_skylight_secure_input_key_uses_core_key_or_literal_fallback() {
+    // Act
+    let resolved = secure_input_key(Some(0x1234));
+    let unresolved = secure_input_key(None);
+
+    // Assert
+    assert_eq!(
+        (resolved, unresolved),
+        (
+            cu_core::record::secure_input::SECURE_INPUT_PID_KEY,
+            FALLBACK_SECURE_INPUT_PID_KEY,
+        )
+    );
 }
 
 #[test]

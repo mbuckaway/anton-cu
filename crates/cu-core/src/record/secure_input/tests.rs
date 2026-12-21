@@ -11,7 +11,8 @@ use serde_json::Value;
 use crate::record::event::EventKind;
 
 use super::{
-    MockSecureInputProbe, SECURE_INPUT_PID_KEY, SecureInputProbe, secure_input_text_payload,
+    MockSecureInputProbe, SECURE_INPUT_PID_KEY, SecureInputProbe, secure_input_key_payload,
+    secure_input_text_payload,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -158,6 +159,90 @@ fn test_secure_input_text_payload_keeps_non_text_input_kinds() {
 
     // Act
     let payload = secure_input_text_payload(EventKind::SelectionChanged, Some(true), value);
+
+    // Assert
+    assert_eq!(payload, Some("selected".to_owned()));
+}
+
+#[test]
+fn test_secure_input_text_payload_drops_secure_submit() {
+    // Arrange
+    let value = Some("hunter2".to_owned());
+
+    // Act
+    let payload = secure_input_text_payload(EventKind::KeyboardSubmit, Some(true), value);
+
+    // Assert
+    assert_eq!(payload, None);
+}
+
+#[test]
+fn test_secure_input_text_payload_drops_secure_shortcut() {
+    // Arrange
+    let value = Some("hunter2".to_owned());
+
+    // Act
+    let payload = secure_input_text_payload(EventKind::KeyboardShortcut, Some(true), value);
+
+    // Assert
+    assert_eq!(payload, None);
+}
+
+#[test]
+fn test_secure_input_text_payload_drops_secure_key_down() {
+    // Arrange
+    let value = Some("hunter2".to_owned());
+
+    // Act
+    let payload = secure_input_text_payload(EventKind::KeyDown, Some(true), value);
+
+    // Assert
+    assert_eq!(payload, None);
+}
+
+#[test]
+fn test_secure_input_text_payload_drops_secure_key_up() {
+    // Arrange
+    let value = Some("hunter2".to_owned());
+
+    // Act
+    let payload = secure_input_text_payload(EventKind::KeyUp, Some(true), value);
+
+    // Assert
+    assert_eq!(payload, None);
+}
+
+#[test]
+fn test_secure_input_key_payload_drops_secure_shortcut_key() {
+    // Arrange
+    let key = Some("cmd+s".to_owned());
+
+    // Act
+    let payload = secure_input_key_payload(EventKind::KeyboardShortcut, Some(true), key);
+
+    // Assert
+    assert_eq!(payload, None);
+}
+
+#[test]
+fn test_secure_input_key_payload_keeps_non_secure_shortcut_key() {
+    // Arrange
+    let key = Some("cmd+s".to_owned());
+
+    // Act
+    let payload = secure_input_key_payload(EventKind::KeyboardShortcut, Some(false), key);
+
+    // Assert
+    assert_eq!(payload, Some("cmd+s".to_owned()));
+}
+
+#[test]
+fn test_secure_input_key_payload_keeps_non_keyboard_kind() {
+    // Arrange
+    let key = Some("selected".to_owned());
+
+    // Act
+    let payload = secure_input_key_payload(EventKind::SelectionChanged, Some(true), key);
 
     // Assert
     assert_eq!(payload, Some("selected".to_owned()));

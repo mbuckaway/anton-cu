@@ -24,6 +24,15 @@ private func hostedSize(of view: some View) -> CGSize {
     return hosting.fittingSize
 }
 
+@MainActor
+private func hudDummyClient() -> UDSClient {
+    let configuration = UDSClientConfiguration(
+        socketPath: "/tmp/antoncu-hud-absent.sock",
+        tokenPath: "/tmp/antoncu-hud-absent.token"
+    )
+    return UDSClient(configuration: configuration)
+}
+
 enum HUDFixture {
     static let liveJSON = """
     {"ok":true,"state":"recording",
@@ -241,5 +250,89 @@ enum HUDFixture {
         )
         #expect(!viewSource.contains("start-recording"))
         #expect(!modelSource.contains("start-recording"))
+    }
+
+    @Test(
+        "hides the pill from accessibility and makes it inert while confirming discard",
+        arguments: [
+            (RecordingHudMode.recording, false, true, true),
+            (RecordingHudMode.discardConfirm, true, false, false),
+        ]
+    )
+    func pillStatePerMode(
+        mode: RecordingHudMode, hidden: Bool, focusable: Bool, hitTestable: Bool
+    ) {
+        let state = RecordingHudPillState(mode: mode)
+        #expect(state.isAccessibilityHidden == hidden)
+        #expect(state.isFocusable == focusable)
+        #expect(state.isHitTestable == hitTestable)
+    }
+
+    @Test("the open discard confirmation hides the pill from accessibility")
+    func discardConfirmHidesPill() async {
+        let model = RecordingHudModel(client: hudDummyClient())
+        await model.handle("discard-recording")
+        let confirming = model.pillState
+        await model.handle("cancel-discard")
+        let recording = model.pillState
+        #expect(confirming == RecordingHudPillState(mode: .discardConfirm))
+        #expect(recording == RecordingHudPillState(mode: .recording))
+    }
+
+    @Test("binds pill accessibility, focus and hit testing to the model pill state")
+    func pillStateBindings() throws {
+        let viewSource = try RepoPaths.text(
+            at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/HUD/RecordingHudView.swift"
+        )
+        #expect(viewSource.contains(".accessibilityHidden(model.pillState.isAccessibilityHidden)"))
+        #expect(viewSource.contains(".disabled(!model.pillState.isFocusable)"))
+        #expect(viewSource.contains(".allowsHitTesting(model.pillState.isHitTestable)"))
+    }
+
+    @Test("the model exposes all seven frozen accessibility identifiers")
+    func modelExposesFrozenAccessibilityIdentifiers() {
+        let model = RecordingHudModel(client: hudDummyClient())
+        #expect(model.controls.map(\.a11y) == [
+            "anton-cu.recording-hud.recording-hud",
+            "anton-cu.recording-hud.hud-grip",
+            "anton-cu.recording-hud.recording-timer",
+            "anton-cu.recording-hud.stop-recording",
+            "anton-cu.recording-hud.discard-recording",
+            "anton-cu.recording-hud.cancel-discard",
+            "anton-cu.recording-hud.confirm-discard",
+        ])
+    }
+
+    @Test(
+        "maps mode transitions to the focused control",
+        arguments: [
+            (RecordingHudMode?.none, RecordingHudMode.recording, String?.none),
+            (RecordingHudMode?.none, RecordingHudMode.discardConfirm, "cancel-discard"),
+            (RecordingHudMode?.some(.recording), RecordingHudMode.discardConfirm, "cancel-discard"),
+            (RecordingHudMode?.some(.discardConfirm), RecordingHudMode.recording, "discard-recording"),
+            (RecordingHudMode?.some(.recording), RecordingHudMode.recording, nil),
+        ]
+    )
+    func focusTransitions(previous: RecordingHudMode?, current: RecordingHudMode, expected: String?) {
+        #expect(RecordingHudFocus.target(previous: previous, current: current) == expected)
+    }
+
+    @Test("cancelling discard restores focus to discard-recording")
+    func cancelDiscardRestoresFocus() async {
+        let model = RecordingHudModel(client: hudDummyClient())
+        await model.handle("discard-recording")
+        let presentedFocus = RecordingHudFocus.target(previous: .recording, current: model.mode)
+        await model.handle("cancel-discard")
+        let restoredFocus = RecordingHudFocus.target(previous: .discardConfirm, current: model.mode)
+        #expect(presentedFocus == "cancel-discard")
+        #expect(restoredFocus == "discard-recording")
+    }
+
+    @Test("binds discard-recording as a focus target")
+    func discardRecordingFocusBinding() throws {
+        let viewSource = try RepoPaths.text(
+            at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/HUD/RecordingHudView.swift"
+        )
+        #expect(viewSource.contains(".focused($focusedControl, equals: \"discard-recording\")"))
     }
 }

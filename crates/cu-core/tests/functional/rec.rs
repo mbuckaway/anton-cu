@@ -577,12 +577,12 @@ fn rec10_secure_input_payload() -> Result<(), TestError> {
         .ok_or_else(|| io::Error::other("missing persisted keyboard record"))?;
     assert_eq!(keyboard.text, None);
     assert_eq!(keyboard.secure_input, Some(true));
-    assert_eq!(keyboard.key_equivalent.as_deref(), Some("x"));
+    assert_eq!(keyboard.key_equivalent, None);
     assert_eq!(keyboard.modifiers, Some(vec!["shift".to_owned()]));
     assert_eq!(keyboard.target, event.target);
     assert_eq!(restored.value, None);
     assert_eq!(restored.secure_input, Some(true));
-    assert_eq!(restored.key.as_deref(), Some("x"));
+    assert_eq!(restored.key, None);
     assert_eq!(restored.id, event.id);
 
     // Act: a non-secure text input is redacted on the write path.

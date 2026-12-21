@@ -13,7 +13,8 @@
   recording tools. Six recording fixtures (`recording/{normalizer-tuning,event-kinds,filter-defaults,
   disposition-map,redactor,secure-input}.json`) are committed and verified; 48 fixtures total.
   Parity §8 `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified` (U-37…U-42
-  closed); §2 `MCP/recording` stays `match`. Gate tests: `rec01`–`rec18` (Rust default nextest),
+  closed); §2 `MCP/recording` stays `match`. Gate tests: `rec01`–`rec14` and `rec16`–`rec18`
+  (Rust default nextest; `rec01`/`rec02` are grant-free integration tests in the default count),
   `mcp05_recording_tools_and_consent`, and ShellKit Swift tests `rec15_hud_controls` and
   `ui06_recording_hud_route`. OPEN dispositions: OPEN-1 (a) `cu-core/src/record/` +
   `cu-service::mcp`; OPEN-2 one `cu-macos/src/record.rs`; OPEN-3 settled; OPEN-4

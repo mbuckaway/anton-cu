@@ -9,6 +9,19 @@ public enum RecordingHudMode: String, Equatable, Sendable {
     case discardConfirm = "discard-confirm"
 }
 
+struct RecordingHudPillState: Equatable, Sendable {
+    let isHitTestable: Bool
+    let isFocusable: Bool
+    let isAccessibilityHidden: Bool
+
+    init(mode: RecordingHudMode) {
+        let confirming = mode == .discardConfirm
+        isHitTestable = !confirming
+        isFocusable = !confirming
+        isAccessibilityHidden = confirming
+    }
+}
+
 struct RecordingStatus: Equatable, Sendable {
     let state: String
     let sessionID: String?
@@ -58,6 +71,10 @@ public final class RecordingHudModel {
 
     public var isDiscardConfirmOpen: Bool {
         mode == .discardConfirm
+    }
+
+    var pillState: RecordingHudPillState {
+        RecordingHudPillState(mode: mode)
     }
 
     public init(

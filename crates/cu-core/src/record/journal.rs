@@ -10,6 +10,7 @@
 //! instead of blocking the tool call. Swift throws map to [`RecordingError`].
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -357,14 +358,17 @@ impl ActionJournal {
         Ok(())
     }
 
-    /// Write every queued record to `actions.jsonl` and return the count.
+    /// Write every queued record to `actions.jsonl` atomically and return the
+    /// count.
     ///
-    /// Return zero when no session is active or the queue is empty.
+    /// Return zero when no session is active or the queue is empty. The
+    /// existing file is replaced through a temporary file and a rename, so a
+    /// failed drain leaves the file unchanged and the queue intact for retry.
     ///
     /// # Errors
     ///
-    /// Return [`RecordingError::WriteFailure`] when the file cannot be opened
-    /// or written. The queue stays intact on failure.
+    /// Return [`RecordingError::WriteFailure`] when the existing file cannot be
+    /// read, or the temporary file cannot be written or renamed.
     pub fn drain(&mut self) -> Result<usize, RecordingError> {
         if self.queued.is_empty() {
             return Ok(0);
@@ -372,18 +376,18 @@ impl ActionJournal {
         let Some(path) = self.active.as_ref().map(|session| session.path.clone()) else {
             return Ok(0);
         };
-        let mut file = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .mode(FILE_MODE)
-            .open(&path)
-            .map_err(|_| RecordingError::WriteFailure)?;
-        file.set_permissions(fs::Permissions::from_mode(FILE_MODE))
-            .map_err(|_| RecordingError::WriteFailure)?;
+        let existing = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(_) => return Err(RecordingError::WriteFailure),
+        };
+        let capacity = existing.len().saturating_add(self.queued_bytes);
+        let mut buffer = Vec::with_capacity(capacity);
+        buffer.extend_from_slice(&existing);
         for bytes in &self.queued {
-            file.write_all(bytes)
-                .map_err(|_| RecordingError::WriteFailure)?;
+            buffer.extend_from_slice(bytes);
         }
+        write_journal_atomic(&path, &buffer)?;
         let count = self.queued.len();
         self.queued.clear();
         self.queued_bytes = 0;
@@ -478,6 +482,43 @@ impl ActionJournal {
         self.queued_bytes = 0;
         self.pending.clear();
     }
+}
+
+fn journal_temp_path(path: &Path) -> Result<PathBuf, RecordingError> {
+    let Some(name) = path.file_name() else {
+        return Err(RecordingError::WriteFailure);
+    };
+    let mut temp_name = OsString::from(".");
+    temp_name.push(name);
+    temp_name.push(".tmp");
+    Ok(path.with_file_name(temp_name))
+}
+
+fn write_journal_atomic(path: &Path, bytes: &[u8]) -> Result<(), RecordingError> {
+    let temp = journal_temp_path(path)?;
+    if let Err(error) = write_journal_temp(&temp, bytes) {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
+    if fs::rename(&temp, path).is_err() {
+        let _ = fs::remove_file(&temp);
+        return Err(RecordingError::WriteFailure);
+    }
+    Ok(())
+}
+
+fn write_journal_temp(path: &Path, bytes: &[u8]) -> Result<(), RecordingError> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(FILE_MODE)
+        .open(path)
+        .map_err(|_| RecordingError::WriteFailure)?;
+    file.set_permissions(fs::Permissions::from_mode(FILE_MODE))
+        .map_err(|_| RecordingError::WriteFailure)?;
+    file.write_all(bytes)
+        .map_err(|_| RecordingError::WriteFailure)
 }
 
 fn create_journal_file(path: &Path) -> Result<(), RecordingError> {

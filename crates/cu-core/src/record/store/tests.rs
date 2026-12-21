@@ -15,6 +15,7 @@ use super::{
 use crate::error::RecordingError;
 use crate::paths::{FILE_MODE, ROOT_MODE};
 use crate::record::event::{EventKind, EventProjector, EventSource, PersistedEvent, RecordedEvent};
+use crate::record::redact::Redactor;
 use crate::record::session::{
     CONSENT_SOURCE_ADMIN, SESSION_LOCK_FILE, SESSION_META_FILE, SessionLock, SessionMeta,
 };
@@ -861,5 +862,49 @@ fn test_store_service_ingest_missing_directory_returns_write_failure() -> Result
 
     // Assert
     assert_eq!(result, Err(RecordingError::WriteFailure));
+    Ok(())
+}
+
+#[test]
+fn test_store_jsonl_append_with_redactor_redacts_keyboard_text() -> Result<(), TestError> {
+    // Arrange
+    let root = temp_root("append-redactor");
+    fs::create_dir_all(&root)?;
+    let store = JSONLStore::new(root.join(EVENTS_FILE));
+    let mut event = RecordedEvent::new(EventKind::KeyboardTextInput, EventSource::EventTap, 7);
+    event.value = Some("password=hunter2".to_owned());
+    event.secure_input = Some(false);
+
+    // Act
+    let offset = store.append_with_redactor(event, &Redactor::new())?;
+    let restored = store.read_all()?;
+
+    // Assert
+    assert_eq!(offset, 0);
+    assert_eq!(
+        restored.first().and_then(|event| event.value.as_deref()),
+        Some("password=[REDACTED_SECRET]")
+    );
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_store_jsonl_append_row_writes_projected_row() -> Result<(), TestError> {
+    // Arrange
+    let root = temp_root("append-row");
+    fs::create_dir_all(&root)?;
+    let store = JSONLStore::new(root.join(EVENTS_FILE));
+    let event = sample_event(12, "b");
+    let row = EventProjector::project(&event);
+
+    // Act
+    let offset = store.append_row(&row)?;
+    let restored = store.read_all()?;
+
+    // Assert
+    assert_eq!(offset, 0);
+    assert_eq!(restored, vec![event]);
+    fs::remove_dir_all(&root)?;
     Ok(())
 }

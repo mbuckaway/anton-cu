@@ -1211,6 +1211,8 @@ cargo hack check --rust-version --workspace
 # 9: Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
+# O-14: the route snapshot suite and package tests live in the ShellKit package (two runs, both required).
+swift test --package-path apps/AntonCU/Packages/ShellKit
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then

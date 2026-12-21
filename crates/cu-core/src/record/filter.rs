@@ -375,7 +375,8 @@ impl RecordFilter {
     /// Suppress `session.started` and `session.ended`. Otherwise check the
     /// browser evidence `incognito` signal when private browsing is excluded,
     /// then delegate to [`RecordFilter::disposition_pid_app_window`] with the
-    /// event target pid, app and window.
+    /// event target pid, app and window. Resolve the domain from `event.url`
+    /// before `window.url` so navigation events are filtered.
     #[must_use]
     pub fn disposition(&self, event: &RecordedEvent) -> RecordDisposition {
         if matches!(
@@ -388,7 +389,8 @@ impl RecordFilter {
             return RecordDisposition::PRIVATE_BROWSING_EXCLUDED;
         }
         let pid = event.target.as_ref().and_then(|target| target.pid);
-        self.disposition_pid_app_window(pid, event.app.as_ref(), event.window.as_ref())
+        let resolved_window = resolved_event_window(event);
+        self.disposition_pid_app_window(pid, event.app.as_ref(), resolved_window.as_ref())
     }
 
     /// Decide the disposition from a pid, application and window.
@@ -453,6 +455,19 @@ impl RecordFilter {
             return RecordDisposition::PRIVATE_BROWSING_EXCLUDED;
         }
         RecordDisposition::RECORD
+    }
+}
+
+fn resolved_event_window(event: &RecordedEvent) -> Option<EventWindow> {
+    match event.window.as_ref() {
+        Some(window) => Some(EventWindow {
+            title: window.title.clone(),
+            url: event.url.clone().or_else(|| window.url.clone()),
+        }),
+        None => event.url.clone().map(|url| EventWindow {
+            title: None,
+            url: Some(url),
+        }),
     }
 }
 

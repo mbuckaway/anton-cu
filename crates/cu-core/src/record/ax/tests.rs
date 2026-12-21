@@ -1311,3 +1311,42 @@ fn test_ax_capture_observer_closed_sink_returns_false() {
     // Assert
     assert!(!handled);
 }
+
+#[test]
+fn test_ax_capture_observer_arm_replaces_sink_and_stop_releases_it()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (mut observer, old_receiver) = observer_with(
+        SelectionSnapshot {
+            range: Some(TextRange {
+                location: 0,
+                length: 1,
+            }),
+            ..SelectionSnapshot::default()
+        },
+        4_242,
+    );
+    let (new_sink, new_receiver) = EventSink::channel();
+    observer.arm(new_sink);
+    let started = observer.start();
+    let notification = AXNotificationEvent {
+        pid: 42,
+        notification: AXNotification::SelectedTextChanged,
+        timestamp_ms: 3,
+    };
+
+    // Act
+    let handled_after_arm = observer.handle_notification(notification);
+    let received = new_receiver.recv()?;
+    let old_empty = old_receiver.try_recv();
+    observer.stop();
+    let handled_after_stop = observer.handle_notification(notification);
+
+    // Assert
+    assert_eq!(started, Ok(()));
+    assert!(handled_after_arm);
+    assert_eq!(received.kind, EventKind::SelectionChanged);
+    assert!(matches!(old_empty, Err(TryRecvError::Disconnected)));
+    assert!(!handled_after_stop);
+    Ok(())
+}

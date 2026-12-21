@@ -61,7 +61,8 @@ impl fmt::Display for SourceError {
 impl std::error::Error for SourceError {}
 
 /// A capture source that the recording coordinator starts and stops.
-pub trait RecordingSource {
+#[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
+pub trait RecordingSource: Send {
     /// Start capturing events.
     ///
     /// # Errors
@@ -70,8 +71,11 @@ pub trait RecordingSource {
     /// source.
     fn start(&mut self) -> Result<(), SourceError>;
 
-    /// Stop capturing events and release the platform resources.
+    /// Stop capturing events and release the platform resources and the sink.
     fn stop(&mut self);
+
+    /// Attach the pipeline sink before the source starts.
+    fn arm(&mut self, sink: EventSink);
 }
 
 #[cfg(test)]

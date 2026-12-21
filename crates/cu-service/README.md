@@ -5,10 +5,11 @@ the per-connection loop, the `hello`/`invoke` dispatch and the tool handlers.
 
 ## What lives here
 
-- `lib`: the library target exposing `pub mod admin`, `pub mod mcp` and `pub mod watchdog` so the
-  binary and the functional/integration selectors share them; the `anton-cu` binary is kept.
-- `main`: the `anton-cu` binary entry point (`service`, `mcp` and `update` verbs; `mcp` and
-  `update` currently return the typed "not implemented" refusal).
+- `lib`: the library target exposing `pub mod admin`, `pub mod bootstrap`, `pub mod lifecycle`,
+  `pub mod mcp`, `pub mod recording` and `pub mod watchdog` so the binary and the
+  functional/integration selectors share them; the `anton-cu` binary is kept.
+- `main`: the `anton-cu` binary entry point (`service`, `mcp` and `update` verbs; `service` and
+  `mcp` are wired, while `update` returns the typed "not implemented" refusal until RE9 lands it).
 - `cli`: command-verb parsing and dispatch.
 - `server`: binds `runtime.sock` (mode `0600`), writes the
   `anton-cu runtime: listening on UDS\n` start line, creates or reads the `0600` runtime token and
@@ -28,11 +29,12 @@ the per-connection loop, the `hello`/`invoke` dispatch and the tool handlers.
   `waiting` (no live session) or `unavailable` (absent/ended session or undecodable frame);
   `preview.get` never captures. RE5 RT53 adds the 11-op frozen admin table (`ADMIN_OPS`: the 11
   XPC-replacement ops of the 17-op frozen set), `AdminOp` parsing/routing, and `status.get` with
-  honest fields — runtime version, watchdog status and permissions from the existing platform
-  seams, while desktop access, agents, recording and update report typed `unknown`/`idle`/
-  `unavailable` until RE6/RE7/RE8/RE9 land their subsystems.
-- `recording`: the RE8 recording coordinator — `RecordingState`, `StartReply`/`StatusReply`,
-  consent-gated start, stop, discard and status over the single-session lock and session store,
+  honest fields — runtime version, watchdog status, permissions, desktop access, detected agents
+  and recording state from the existing platform and service seams, while update reports typed
+  `unknown` until RE9 lands its subsystem.
+- `recording` (`crates/cu-service/src/recording.rs`): the RE8 recording coordinator —
+  `RecordingState`, `StartReply`/`StatusReply`, consent-gated start, stop, discard and status over
+  the single-session lock and session store,
   the 1800 s setting-driven time limit, the action journal and task attribution, and the
   `RecordingHook` that recovers interrupted sessions on startup and finalises a live session once
   on shutdown.
@@ -72,8 +74,11 @@ cargo nextest run -p cu-service -P integration --locked
 ```
 
 Unit tests live beside their modules in `tests.rs` files (`admin`, `cli`, `server`, `watchdog`,
-`mcp/client`, `mcp/observe`, `mcp/recording`, `mcp/result`, `mcp/server`, `mcp/tools`, `dispatch`,
-`handlers`, `main`). Functional tests live under `tests/functional` (`uds.rs`, `uds09.rs`,
-`uds12.rs`, `mcp.rs` — the RE5 `uds::` and `mcp::` selectors over a real local socket) and
-integration tests under `tests/integration` (`ws01.rs`, `uds26.rs`, `uds.rs`, `mcp.rs`).
+`recording`, `mcp/client`, `mcp/observe`, `mcp/recording`, `mcp/result`, `mcp/server`, `mcp/tools`,
+`dispatch`, `handlers`, `main`). Functional tests live under `tests/functional` (`uds.rs`,
+`uds09.rs`, `uds12.rs`, `mcp.rs` — the RE5 `uds::` and `mcp::` selectors over a real local socket,
+including `mcp05_recording_tools_and_consent`; `rec.rs` holds `rec16_service_consent` and
+`rec17_action_journal_filename`) and integration tests under `tests/integration` (`ws01.rs`,
+`uds26.rs`, `uds.rs`, `mcp.rs`, and `rec.rs` with `rec11_session_lock_and_recovery`,
+`rec14_time_limit_1800` and `rec18_task_attribution`).
 `cu_service::admin::rt34_preview_frame_store` runs in the default profile.

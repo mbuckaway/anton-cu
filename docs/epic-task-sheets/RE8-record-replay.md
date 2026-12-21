@@ -121,9 +121,10 @@ missing, empty or names a non-canonical document fails the docs gate.
    through the platform seam, `test-platform` fake and committed fixtures; the golden-host
    ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is
    recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the
-   `tcc-integration` lane and is not a GitHub CI job, and the recorder half of the integration tier is
-   selected by the suite's TCC filter for the planned self-hosted `tcc-integration` lane on
-   `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1). Input Monitoring remains advisory.
+   `tcc-integration` lane and is not a GitHub CI job, and the recorder integration tests
+   (`rec01`/`rec02`) are grant-free default-gate tests using injectable seams; the suite's TCC
+   filter selects only the grant-dependent input rows for the planned self-hosted `tcc-integration`
+   lane on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1). Input Monitoring remains advisory.
 5. The pinned toolchain is installed: Rust `1.100.0`, edition 2024, the dated branch-coverage
    nightly, and the Xcode/Swift pins (`CI-AND-RELEASE.md` §2.2). `rust-toolchain.toml` exists.
 6. `RT07`'s fixture verifier exists and passes offline from a clean checkout.
@@ -650,7 +651,7 @@ suite; the ~3,000-line budget is a design goal tracked in review (not a gate).
 |---|---|---|
 | `test` / `Tests and coverage` | `rec01`–`rec14`, `rec16`–`rec18` and `mcp05` enter the default nextest run; `rec15_hud_controls` is Swift and does not enter it; nothing is registered under a profile filter | None — `Gate success` still requires `test` |
 | `swift` / `Swift shell` | `rec15_hud_controls` and the route snapshot `ui06_recording_hud_route` for `06-recording-hud` run in `swift test` | None — `Gate success` still requires `swift` |
-| `tcc-integration` / `TCC integration` | Planned self-hosted lane on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1; not a job in `ci.yml` today, not a merge gate, release-blocking). If `rec01`/`rec02` need an Accessibility grant, the suite's TCC filter selects them, and the signed build is launched via LaunchServices so it holds the grant; the selection is recorded in `CI-AND-RELEASE.md` §3 | None — not a `needs:` of `gate`, not a required context, release-blocking only |
+| `tcc-integration` / `TCC integration` | Planned self-hosted lane on `anton-tcc-arm64` (`CI-AND-RELEASE.md` §2.1; not a job in `ci.yml` today, not a merge gate, release-blocking). The lane's fixed TCC filter selects only the grant-dependent input rows (`-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`); `rec01`/`rec02` are grant-free default integration tests using injectable seams and run in the default `test` job, not in this lane. Grant-dependent recording conformance is not added to this filter. | None — not a `needs:` of `gate`, not a required context, release-blocking only |
 | `gate` / `Gate success` | Unchanged | **The only required context remains exactly `Gate success`** |
 
 No trigger-level `paths:` filter, no `continue-on-error`, no step-level `if:` on a gate step, no
@@ -960,8 +961,13 @@ Restated from `PROJECTPLAN.md` §3 Phase 8 Exit as checkable conditions.
 - [ ] `Gate success` is green on the epic branch; `B-10` remains closed from the plan close-out
       commit (Phase 8) that precedes RE1; no `BLOCKING:` remains.
 
-**Status at 2026-12-11: not started. Every condition above is unverified; nothing in this sheet is
-a claim that code exists.**
+**Status at 2026-12-21: IN PROGRESS — all 12 tasks (`RT75`–`RT86`) landed; PR pending merge.** The
+implementation conditions above are verified per the RE8 status note (`STATUS.md`): 48 fixtures
+verify, `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified`, the Rust gate tests
+`rec01`–`rec14` and `rec16`–`rec18` (including the grant-free integration tests `rec01`/`rec02`) and
+`mcp05_recording_tools_and_consent` are green in the default nextest run, and the ShellKit Swift
+tests `rec15_hud_controls` / `ui06_recording_hud_route` are green in `swift test`. The merge-gate
+conditions remain pending the PR.
 
 ---
 
@@ -1055,4 +1061,4 @@ body, and updates the changed contract in the same PR. An OPEN is never closed b
 | `PR-13` a green gate with nothing run | Every Rust recording test is asserted present in `cargo nextest list`; `rec15_hud_controls` runs by id in `swift test`; no profile filter, no `#[ignore]` |
 | `PR-14` golden-host drift | One adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14 deployment floor), hashed manifest, re-capture on OS change (`DESIGN.md` §8.3); the default `macos-15` gate uses the platform seam, `test-platform` fake and committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, while real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job |
 | `PR-15` sizing optimism | One writer, ≤5 acceptance criteria per task, one trace pointer; a new seam takes a letter suffix rather than a widened task |
-| The recorder loses the AX grant and `rec01`/`rec02` go red on a host rebuild | The suite's TCC filter selects them for the planned `tcc-integration` lane on `anton-tcc-arm64`; the grant follows the LaunchServices-launched signed bundle (`RD-20`, `RD-21`), and a lost grant is reported, never `#[ignore]`d |
+| The recorder loses the AX grant and `rec01`/`rec02` go red on a host rebuild | `rec01`/`rec02` inject the tap/AX seams and a mock clock, so they are grant-free default integration tests and do not depend on the host's TCC grant; real-AX conformance remains ENTRY on the planned `tcc-integration` lane on `anton-tcc-arm64`, and a lost grant is reported, never `#[ignore]`d |

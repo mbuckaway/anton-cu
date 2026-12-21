@@ -144,6 +144,77 @@ struct RecordingHudWindowTests {
         #expect(RecordingHudDirection(keyCode: 36) == nil)
     }
 
+    @Test(
+        "Escape and Return cancel the open discard confirmation",
+        arguments: [UInt16(53), UInt16(36), UInt16(76)]
+    )
+    func dialogKeysCancelDiscard(keyCode: UInt16) {
+        let command = RecordingHudKeyCommand(
+            keyCode: keyCode, shift: false, isDiscardConfirmOpen: true
+        )
+        #expect(command == .cancelDiscard)
+    }
+
+    @Test(
+        "Escape and Return do nothing outside the discard confirmation",
+        arguments: [UInt16(53), UInt16(36), UInt16(76)]
+    )
+    func dialogKeysIgnoredOutsideConfirmation(keyCode: UInt16) {
+        let command = RecordingHudKeyCommand(
+            keyCode: keyCode, shift: false, isDiscardConfirmOpen: false
+        )
+        #expect(command == nil)
+    }
+
+    @Test(
+        "maps arrow keys to nudges with a fine step while Shift is held",
+        arguments: [
+            (UInt16(123), false, RecordingHudKeyCommand.nudge(.left, shift: false)),
+            (UInt16(124), true, RecordingHudKeyCommand.nudge(.right, shift: true)),
+            (UInt16(125), false, RecordingHudKeyCommand.nudge(.down, shift: false)),
+            (UInt16(126), true, RecordingHudKeyCommand.nudge(.up, shift: true)),
+        ]
+    )
+    func arrowKeysMapToNudgeCommands(
+        keyCode: UInt16, shift: Bool, expected: RecordingHudKeyCommand
+    ) {
+        let command = RecordingHudKeyCommand(
+            keyCode: keyCode, shift: shift, isDiscardConfirmOpen: false
+        )
+        #expect(command == expected)
+    }
+
+    @Test(
+        "Escape and Return cancel the dialog when the HUD is key",
+        arguments: [UInt16(36), UInt16(76), UInt16(53)]
+    )
+    func keyDownCancelsDiscardConfirmation(keyCode: UInt16) async throws {
+        _ = NSApplication.shared
+        let client = UDSClient(configuration: .applicationDefault)
+        let model = RecordingHudModel(client: client, now: { 1_700_000_000_000 })
+        let window = RecordingHudWindow(model: model, visibleFrame: { visibleFrame })
+        defer { window.updateVisibility(isLive: false) }
+        await model.handle("discard-recording")
+        #expect(model.mode == .discardConfirm)
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "\r",
+            charactersIgnoringModifiers: "\r",
+            isARepeat: false,
+            keyCode: keyCode
+        ))
+
+        window.keyDown(with: event)
+        try await Task.sleep(for: .milliseconds(20))
+
+        #expect(model.mode == .recording)
+    }
+
     @Test("creates a key-capable non-main panel anchored above the bottom edge")
     func panelPropertiesAndAnchor() {
         _ = NSApplication.shared

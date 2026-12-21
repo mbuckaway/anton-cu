@@ -6,8 +6,8 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION};
@@ -15,18 +15,25 @@ use cu_core::clock::MockClock;
 use cu_core::error::RecordingError;
 use cu_core::paths::{FILE_MODE, ROOT_MODE};
 use cu_core::record::attribution::RecordedActionClient;
-use cu_core::record::event::RecordingEndReason;
-use cu_core::record::journal::{ActionOutcome, DropReason, FILENAME, JournalCaps};
-use cu_core::record::session::{
-    CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, SESSION_LOCK_FILE,
-    SESSION_META_FILE, SessionMeta,
+use cu_core::record::event::{
+    EventApp, EventKind, EventSource, RecordedEvent, RecordingEndReason, TargetIdentity,
 };
+use cu_core::record::journal::{ActionOutcome, DropReason, FILENAME, JournalCaps};
+use cu_core::record::redact::Redactor;
+use cu_core::record::secure_input::{MockSecureInputProbe, SecureInputProbe};
+use cu_core::record::session::{
+    CONSENT_SOURCE_ADMIN, END_REASON_INTERRUPTED, END_REASON_STOPPED, EVENTS_FILE,
+    SESSION_LOCK_FILE, SESSION_META_FILE, SessionMeta,
+};
+use cu_core::record::source::{EventSink, MockRecordingSource, SourceError};
+use cu_core::record::store::JSONLStore;
 use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
 use serde_json::{Value, json};
 
 use super::{
-    DiscardReply, RecordingCoordinator, RecordingHook, RecordingState, StartReply, StatusReply,
-    StopReply, clock_ms, populate_session, recording_limit, state_settings_path,
+    DiscardReply, RecordingCoordinator, RecordingHook, RecordingPipelineOptions, RecordingState,
+    StartReply, StatusReply, StopReply, clock_ms, populate_session, recording_limit,
+    state_settings_path,
 };
 use crate::lifecycle::LifecycleHook;
 
@@ -167,6 +174,15 @@ fn test_recording_start_granted_writes_meta_and_reports_recording()
         FILE_MODE
     );
     assert!(directory.join(SESSION_LOCK_FILE).exists());
+    assert!(directory.join(EVENTS_FILE).exists());
+    assert_eq!(
+        fs::metadata(directory.join(EVENTS_FILE))?
+            .permissions()
+            .mode()
+            & 0o777,
+        FILE_MODE
+    );
+    assert_eq!(fs::metadata(directory.join(EVENTS_FILE))?.len(), 0);
     assert_eq!(
         status,
         StatusReply {
@@ -821,29 +837,34 @@ fn test_recording_status_honours_shortened_settings_limit() -> Result<(), Box<dy
 }
 
 #[test]
-fn test_recording_status_limit_finalise_failure_clears_live_session()
+fn test_recording_status_limit_finalise_failure_keeps_live_session()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = root_path(&temp);
     let now_ms = Arc::new(AtomicU64::new(0));
-    let coordinator = coordinator(&root, shared_clock(&now_ms, 2));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 3));
     let started = coordinator.start(ConsentDecision::Granted, false)?;
-    fs::remove_file(root.join(&started.session_id).join(SESSION_META_FILE))?;
+    let directory = root.join(&started.session_id);
+    fs::remove_file(directory.join(SESSION_META_FILE))?;
 
     // Act
     now_ms.store(1_800_000, Ordering::SeqCst);
     let expired = coordinator.status();
+    let lock_kept = directory.join(SESSION_LOCK_FILE).exists();
+    SessionMeta::started(&started.session_id, 0, false, CONSENT_SOURCE_ADMIN)
+        .write_to(&directory.join(SESSION_META_FILE))?;
+    let stopped = coordinator.stop(&started.session_id)?;
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(directory.join(SESSION_META_FILE))?)?;
 
     // Assert
-    assert_eq!(expired.state, RecordingState::Idle);
+    assert_eq!(expired.state, RecordingState::Recording);
+    assert_eq!(expired.session_id, Some(started.session_id.clone()));
     assert_eq!(expired.end_reason, None);
-    assert!(
-        !root
-            .join(&started.session_id)
-            .join(SESSION_LOCK_FILE)
-            .exists()
-    );
+    assert!(lock_kept);
+    assert_eq!(stopped.session_id, started.session_id);
+    assert_eq!(meta.end_reason.as_deref(), Some(END_REASON_STOPPED));
+    assert!(!directory.join(SESSION_LOCK_FILE).exists());
     drop(coordinator);
     fs::remove_dir_all(&root)?;
     Ok(())
@@ -1081,4 +1102,533 @@ fn test_recording_discard_removes_actions_journal() -> Result<(), Box<dyn std::e
     drop(coordinator);
     fs::remove_dir_all(&root)?;
     Ok(())
+}
+
+fn source_with_sink_slot() -> (MockRecordingSource, Arc<Mutex<Option<EventSink>>>) {
+    let slot = Arc::new(Mutex::new(None));
+    let mut source = MockRecordingSource::new();
+    let arm_slot = Arc::clone(&slot);
+    source
+        .expect_arm()
+        .with(mockall::predicate::always())
+        .times(1)
+        .returning(move |sink| {
+            *arm_slot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
+        });
+    source.expect_start().times(1).returning(|| Ok(()));
+    let stop_slot = Arc::clone(&slot);
+    source.expect_stop().times(1).returning(move || {
+        let sink = stop_slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        drop(sink);
+    });
+    (source, slot)
+}
+
+fn take_sink(
+    slot: &Arc<Mutex<Option<EventSink>>>,
+) -> Result<EventSink, Box<dyn std::error::Error>> {
+    slot.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .ok_or_else(|| std::io::Error::other("the source was not armed with the sink").into())
+}
+
+fn pipeline_event(kind: EventKind, timestamp_ms: i64, bundle: &str) -> RecordedEvent {
+    let mut event = RecordedEvent::new(kind, EventSource::EventTap, timestamp_ms);
+    event.app = Some(EventApp {
+        bundle_identifier: Some(bundle.to_owned()),
+        name: None,
+    });
+    event.target = Some(TargetIdentity {
+        pid: Some(7),
+        ..TargetIdentity::default()
+    });
+    event
+}
+
+fn read_events(directory: &Path) -> Result<Vec<RecordedEvent>, Box<dyn std::error::Error>> {
+    Ok(JSONLStore::new(directory.join(EVENTS_FILE)).read_all()?)
+}
+
+#[test]
+fn test_recording_pipeline_event_sent_through_sink_lands_in_events_jsonl()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1234)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let event = pipeline_event(EventKind::MouseClick, 5, "com.example.app");
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    let stopped = coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(stopped.session_id, started.session_id);
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        (
+            events[0].kind,
+            events[0].timestamp_ms,
+            events[0]
+                .app
+                .as_ref()
+                .and_then(|app| app.bundle_identifier.as_deref()),
+        ),
+        (EventKind::MouseClick, 1234, Some("com.example.app"))
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_stamps_tap_and_ax_events_from_clock()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(4, 4321)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let tap_event = pipeline_event(EventKind::MouseClick, 5, "com.example.app");
+    let ax_event = pipeline_event(EventKind::SelectionChanged, 6, "com.example.app");
+
+    // Act
+    let first = sink.send(tap_event);
+    let second = sink.send(ax_event);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| (event.kind, event.source, event.timestamp_ms))
+            .collect::<Vec<_>>(),
+        vec![
+            (EventKind::MouseClick, EventSource::EventTap, 4321),
+            (
+                EventKind::SelectionChanged,
+                EventSource::Accessibility,
+                4321
+            ),
+        ]
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_filter_suppressed_event_is_not_written_and_counted()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(4, 777)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let excluded = pipeline_event(EventKind::MouseClick, 5, "com.apple.WindowManager");
+    let recorded = pipeline_event(EventKind::KeyboardTextInput, 6, "com.example.app");
+
+    // Act
+    let first = sink.send(excluded);
+    let second = sink.send(recorded);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(directory.join(SESSION_META_FILE))?)?;
+
+    // Assert
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::KeyboardTextInput);
+    assert_eq!(meta.suppressed_event_count, 1);
+    assert_eq!(
+        meta.suppressed_event_counts.get("application_excluded"),
+        Some(&1)
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_normalizer_suppression_is_counted()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(4, 888)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut first_key = pipeline_event(EventKind::KeyDown, 5, "com.example.app");
+    first_key.key = Some("a".to_owned());
+    let mut second_key = pipeline_event(EventKind::KeyDown, 6, "com.example.app");
+    second_key.key = Some("a".to_owned());
+
+    // Act
+    let first = sink.send(first_key);
+    let second = sink.send(second_key);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(directory.join(SESSION_META_FILE))?)?;
+
+    // Assert
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert_eq!(events.len(), 1);
+    assert_eq!(meta.suppressed_event_count, 1);
+    assert_eq!(meta.suppressed_event_counts.get("repeated_key"), Some(&1));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_secure_input_event_written_without_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let mut probe = MockSecureInputProbe::new();
+    probe.expect_owner_pid().times(1).return_const(Some(7));
+    let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
+    let options = RecordingPipelineOptions::new()
+        .with_source(Box::new(source))
+        .with_secure_input_probe(probe);
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut event = pipeline_event(EventKind::KeyboardTextInput, 5, "com.example.app");
+    event.value = Some("hunter2".to_owned());
+    event.key = Some("h".to_owned());
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let raw = fs::read_to_string(directory.join(EVENTS_FILE))?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].secure_input, Some(true));
+    assert_eq!(events[0].value, None);
+    assert_eq!(events[0].key, None);
+    assert!(!raw.contains("hunter2"));
+    assert!(raw.contains("\"secureInput\":true"));
+    assert!(!raw.contains("\"text\""));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_secure_probe_mismatch_preserves_keyboard_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let mut probe = MockSecureInputProbe::new();
+    probe.expect_owner_pid().times(1).return_const(Some(99));
+    let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
+    let options = RecordingPipelineOptions::new()
+        .with_source(Box::new(source))
+        .with_secure_input_probe(probe);
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut event = pipeline_event(EventKind::KeyboardTextInput, 5, "com.example.app");
+    event.value = Some("hello".to_owned());
+    event.key = Some("h".to_owned());
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].secure_input, None);
+    assert_eq!(events[0].value.as_deref(), Some("hello"));
+    assert_eq!(events[0].key.as_deref(), Some("h"));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_secure_probe_skips_event_without_target_pid()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let mut probe = MockSecureInputProbe::new();
+    probe.expect_owner_pid().times(0);
+    let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
+    let options = RecordingPipelineOptions::new()
+        .with_source(Box::new(source))
+        .with_secure_input_probe(probe);
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut event = pipeline_event(EventKind::MouseClick, 5, "com.example.app");
+    event.target = None;
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].secure_input, None);
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_redactor_redacts_text_on_write() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new()
+        .with_source(Box::new(source))
+        .with_redactor(Redactor::new());
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut event = pipeline_event(EventKind::KeyboardTextInput, 5, "com.example.app");
+    event.value = Some("password=hunter2".to_owned());
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        events[0].value.as_deref(),
+        Some("password=[REDACTED_SECRET]")
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_write_failure_keeps_running_and_counts()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(4, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let events_path = root.join(&started.session_id).join(EVENTS_FILE);
+    fs::remove_file(&events_path)?;
+    fs::create_dir(&events_path)?;
+    let sink = take_sink(&slot)?;
+    let first_event = pipeline_event(EventKind::MouseClick, 5, "com.example.app");
+    let mut second_event = pipeline_event(EventKind::KeyDown, 6, "com.example.app");
+    second_event.key = Some("a".to_owned());
+
+    // Act
+    let first = sink.send(first_event);
+    let second = sink.send(second_event);
+    drop(sink);
+    let stopped = coordinator.stop(&started.session_id)?;
+    let errors = coordinator.pipeline_error_count();
+
+    // Assert
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert_eq!(stopped.session_id, started.session_id);
+    assert_eq!(errors, 2);
+    assert!(events_path.is_dir());
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_source_start_failure_returns_write_failure()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let mut source = MockRecordingSource::new();
+    source
+        .expect_arm()
+        .with(mockall::predicate::always())
+        .times(1)
+        .returning(|_sink| {});
+    source
+        .expect_start()
+        .times(1)
+        .returning(|| Err(SourceError::Unavailable));
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(1, 0)), options);
+
+    // Act
+    let result = coordinator.start(ConsentDecision::Granted, false);
+    let status = coordinator.status();
+    let entries = fs::read_dir(&root)?.count();
+
+    // Assert
+    assert_eq!(result, Err(RecordingError::WriteFailure));
+    assert_eq!(status.state, RecordingState::Idle);
+    assert_eq!(entries, 0);
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_status_limit_journal_failure_keeps_live_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 2));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let directory = root.join(&started.session_id);
+    fs::create_dir(directory.join(".actions.jsonl.tmp"))?;
+
+    // Act
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let expired = coordinator.status();
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(directory.join(SESSION_META_FILE))?)?;
+
+    // Assert
+    assert_eq!(expired.state, RecordingState::Recording);
+    assert_eq!(expired.session_id, Some(started.session_id));
+    assert_eq!(expired.end_reason, None);
+    assert!(!meta.is_complete());
+    assert!(directory.join(SESSION_LOCK_FILE).exists());
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_thread_panic_is_counted_and_stop_finalises()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let mut probe = MockSecureInputProbe::new();
+    probe
+        .expect_owner_pid()
+        .times(1)
+        .returning(|| panic!("probe panic"));
+    let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
+    let options = RecordingPipelineOptions::new()
+        .with_source(Box::new(source))
+        .with_secure_input_probe(probe);
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let event = pipeline_event(EventKind::MouseClick, 5, "com.example.app");
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    let stopped = coordinator.stop(&started.session_id)?;
+    let errors = coordinator.pipeline_error_count();
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(
+        root.join(&started.session_id).join(SESSION_META_FILE),
+    )?)?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(stopped.session_id, started.session_id);
+    assert_eq!(errors, 1);
+    assert_eq!(meta.end_reason.as_deref(), Some(END_REASON_STOPPED));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_timestamp_saturates_i64() {
+    // Arrange
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .return_const(Duration::from_secs(u64::MAX));
+
+    // Act
+    let timestamp = super::pipeline_timestamp_ms(&clock);
+
+    // Assert
+    assert_eq!(timestamp, i64::MAX);
+}
+
+#[test]
+fn test_recording_pipeline_options_debug_reports_fields() {
+    // Arrange
+    let options = RecordingPipelineOptions::new();
+
+    // Act
+    let debug = format!("{options:?}");
+
+    // Assert
+    assert_eq!(
+        debug,
+        "RecordingPipelineOptions { has_source: false, redactor: Redactor, has_secure_input_probe: false }"
+    );
 }

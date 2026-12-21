@@ -13,10 +13,10 @@
 //! runs a cleanup callback at most once.
 
 use std::collections::BTreeMap;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -125,26 +125,62 @@ impl SessionMeta {
         *entry = entry.saturating_add(1);
     }
 
-    /// Write this session record to `path` with mode 0600.
+    /// Write this session record to `path` atomically with mode 0600.
+    ///
+    /// The record is written to a sibling temporary file and renamed over
+    /// `path`, so a crash mid-write cannot corrupt the stored record.
     ///
     /// # Errors
     ///
     /// Return [`RecordingError::WriteFailure`] when the record cannot be
-    /// encoded or the file cannot be written.
+    /// encoded, the temporary file cannot be written or the rename fails.
     pub fn write_to(&self, path: &Path) -> Result<(), RecordingError> {
         let bytes = serde_json::to_vec(self).map_err(|_| RecordingError::WriteFailure)?;
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(FILE_MODE)
-            .open(path)
-            .map_err(|_| RecordingError::WriteFailure)?;
-        file.write_all(&bytes)
-            .map_err(|_| RecordingError::WriteFailure)?;
-        file.set_permissions(fs::Permissions::from_mode(FILE_MODE))
-            .map_err(|_| RecordingError::WriteFailure)
+        let temp = meta_temp_path(path)?;
+        if let Err(error) = write_meta_temp(&temp, &bytes) {
+            let _ = fs::remove_file(&temp);
+            return Err(error);
+        }
+        if fs::rename(&temp, path).is_err() {
+            let _ = fs::remove_file(&temp);
+            return Err(RecordingError::WriteFailure);
+        }
+        Ok(())
     }
+}
+
+/// Hold the suppressed event totals recorded by the capture pipeline.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SuppressionCounts {
+    /// The total number of suppressed events.
+    pub total: u64,
+    /// The suppressed event count per suppression reason.
+    pub by_reason: BTreeMap<String, u64>,
+}
+
+/// Return the sibling temporary path used for an atomic session-record write.
+fn meta_temp_path(path: &Path) -> Result<PathBuf, RecordingError> {
+    let Some(name) = path.file_name() else {
+        return Err(RecordingError::WriteFailure);
+    };
+    let mut temp_name = OsString::from(".");
+    temp_name.push(name);
+    temp_name.push(".tmp");
+    Ok(path.with_file_name(temp_name))
+}
+
+fn write_meta_temp(path: &Path, bytes: &[u8]) -> Result<(), RecordingError> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(FILE_MODE)
+        .open(path)
+        .map_err(|_| RecordingError::WriteFailure)?;
+    file.set_permissions(fs::Permissions::from_mode(FILE_MODE))
+        .map_err(|_| RecordingError::WriteFailure)?;
+    file.write_all(bytes)
+        .map_err(|_| RecordingError::WriteFailure)
 }
 
 /// Return the directory for `session_id` under `root`.
@@ -177,16 +213,12 @@ pub fn session_directory(root: &Path, session_id: &str) -> Result<PathBuf, Recor
 pub fn create_session_directory(root: &Path, session_id: &str) -> Result<PathBuf, RecordingError> {
     let directory = session_directory(root, session_id)?;
     ensure_recording_root(root)?;
-    match fs::create_dir(&directory) {
+    match fs::DirBuilder::new().mode(ROOT_MODE).create(&directory) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             return Err(RecordingError::SessionBusy);
         }
         Err(_) => return Err(RecordingError::WriteFailure),
-    }
-    if fs::set_permissions(&directory, fs::Permissions::from_mode(ROOT_MODE)).is_err() {
-        let _ = fs::remove_dir_all(&directory);
-        return Err(RecordingError::WriteFailure);
     }
     Ok(directory)
 }
@@ -269,13 +301,48 @@ pub fn finalise_session(
     ended_at_ms: u64,
     end_reason: &str,
 ) -> Result<SessionMeta, RecordingError> {
-    let meta_path = session_directory(root, session_id)?.join(SESSION_META_FILE);
-    let Some(mut meta) = load_meta(&meta_path)? else {
-        return Err(RecordingError::InvalidSession);
-    };
+    let (meta_path, mut meta) = load_session_meta(root, session_id)?;
     meta.finalise(ended_at_ms, end_reason);
     meta.write_to(&meta_path)?;
     Ok(meta)
+}
+
+/// Finalise the stored session record and apply the pipeline suppression counts.
+///
+/// This is the single finalise path for a live coordinator session. It sets
+/// `ended_at_ms`, `end_reason` and the suppressed event counts, and writes
+/// `session.json` atomically.
+///
+/// # Errors
+///
+/// Return [`RecordingError::Traversal`] for a path-escaping id,
+/// [`RecordingError::InvalidSession`] when the session record does not exist,
+/// and [`RecordingError::WriteFailure`] when the record cannot be read,
+/// decoded or written.
+pub fn finalise_session_with_suppression(
+    root: &Path,
+    session_id: &str,
+    ended_at_ms: u64,
+    end_reason: &str,
+    counts: &SuppressionCounts,
+) -> Result<SessionMeta, RecordingError> {
+    let (meta_path, mut meta) = load_session_meta(root, session_id)?;
+    meta.suppressed_event_count = counts.total;
+    meta.suppressed_event_counts = counts.by_reason.clone();
+    meta.finalise(ended_at_ms, end_reason);
+    meta.write_to(&meta_path)?;
+    Ok(meta)
+}
+
+fn load_session_meta(
+    root: &Path,
+    session_id: &str,
+) -> Result<(PathBuf, SessionMeta), RecordingError> {
+    let meta_path = session_directory(root, session_id)?.join(SESSION_META_FILE);
+    let Some(meta) = load_meta(&meta_path)? else {
+        return Err(RecordingError::InvalidSession);
+    };
+    Ok((meta_path, meta))
 }
 
 /// Remove the session directory for `session_id` under `root`.

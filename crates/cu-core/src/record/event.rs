@@ -17,7 +17,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::platform::WindowBounds;
 
 use super::redact::Redactor;
-use super::secure_input::secure_input_text_payload;
+use super::secure_input::{secure_input_key_payload, secure_input_text_payload};
 
 /// The persisted row schema version.
 pub const EVENT_SCHEMA_VERSION: u32 = 2;
@@ -619,7 +619,7 @@ fn is_mouse_kind(kind: EventKind) -> bool {
     )
 }
 
-fn is_keyboard_kind(kind: EventKind) -> bool {
+pub(crate) fn is_keyboard_kind(kind: EventKind) -> bool {
     matches!(
         kind,
         EventKind::KeyDown
@@ -752,7 +752,7 @@ fn project_keyboard(event: &RecordedEvent, redactor: &Redactor) -> Option<Persis
     };
     let key_equivalent = match event.kind {
         EventKind::DebugError => None,
-        _ => event.key.clone(),
+        _ => secure_input_key_payload(event.kind, event.secure_input, event.key.clone()),
     };
     let has_fields = text.is_some()
         || key_equivalent.is_some()
