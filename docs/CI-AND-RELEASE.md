@@ -110,7 +110,10 @@ but no GitHub-hosted runner can hold a grant. The resolution is to **split the l
 the tests**:
 
 - TCC-*independent* integration tests stay in `test` on `macos-15` and are part of `Gate success` like
-  every other test.
+  every other test. `up09_tcc_reidentity` runs there as a TCC-independent probe: it launches an
+  ad-hoc-signed temporary probe bundle through LaunchServices, asserts no inherited grant and a
+  changed CDHash after re-signing, and never reads or prompts a real TCC grant. Grant-dependent
+  Accessibility/Screen Recording conformance remains in the planned `tcc-integration` lane.
 - TCC-*dependent* tests are planned for the `tcc-integration` lane on `anton-tcc-arm64`. The suite
   filter is fixed at RE4: `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` selects exactly the 17
   grant-dependent input rows (`in01`, `in04`–`in17`, `in19`, `in21`); `in18` is excluded because it
