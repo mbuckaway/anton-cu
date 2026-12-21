@@ -17,6 +17,9 @@ use cu_core::platform::{
 };
 
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
+use crate::permissions::{
+    FullDiskAccessState, PermissionRuntime, PermissionSeams, PermissionValues,
+};
 
 /// A per-test temporary home directory removed on drop.
 struct TempHome {
@@ -78,11 +81,25 @@ fn default_ops() -> WorkspaceOps {
     }
 }
 
+fn test_permission_runtime() -> PermissionRuntime {
+    PermissionRuntime::with_seams(PermissionSeams {
+        probe_ax: Arc::new(|| true),
+        probe_screen: Arc::new(|| false),
+        probe_fda: Arc::new(|| Ok(FullDiskAccessState::Absent)),
+        clock: Arc::new(crate::ctxmenu::SystemClock),
+        sleeper: Arc::new(|_| {}),
+        os_version: Arc::new(|| (27, 3)),
+        stop: Arc::new(|| false),
+        override_pane_verified: false,
+    })
+}
+
 fn test_mac_apps(ops: WorkspaceOps) -> MacApps {
     MacApps {
         home: PathBuf::from("/Users/ada"),
         ops,
         probes: ProbeSeam::new(|| false, || false),
+        permission_runtime: test_permission_runtime(),
         observation: Arc::new(MockObservationProvider::new()),
         launch_date: Arc::new(MockLaunchDateSource::new()),
     }
@@ -1387,6 +1404,7 @@ fn test_apps_mac_apps_launch_date_bits_delegates_to_the_launch_date_source() {
         home: PathBuf::from("/Users/ada"),
         ops: default_ops(),
         probes: ProbeSeam::new(|| false, || false),
+        permission_runtime: test_permission_runtime(),
         observation: Arc::new(MockObservationProvider::new()),
         launch_date: Arc::new(source),
     };
@@ -1486,5 +1504,35 @@ fn test_apps_sleep_uses_the_injected_sleep_seam() {
     assert_eq!(
         slept.lock().ok().map(|values| values.to_vec()),
         Some(vec![Duration::from_millis(7)])
+    );
+}
+
+#[test]
+fn test_apps_permission_runtime_exposes_the_injected_seams() {
+    // Arrange
+    let apps = test_mac_apps(default_ops());
+
+    // Act
+    let values = apps.permission_runtime().probe();
+
+    // Assert
+    assert_eq!(
+        values,
+        PermissionValues {
+            accessibility: true,
+            screen_recording: false,
+        }
+    );
+}
+
+#[test]
+fn test_apps_new_builds_a_permission_runtime() {
+    // Act
+    let apps = MacApps::new("/Users/ada");
+
+    // Assert
+    assert_eq!(
+        format!("{:?}", apps.permission_runtime()),
+        "PermissionRuntime { override_pane_verified: false, .. }"
     );
 }

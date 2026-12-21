@@ -1,9 +1,8 @@
 # cu-macos
 
 `cu-macos` implements the macOS platform side of the Anton-CU platform seam defined by
-[`cu-core`](../cu-core/README.md). It holds the AppKit-backed implementations for the current
-RE1–RE4 slice and exposes no macOS type across its public API beyond core traits and opaque
-handles.
+[`cu-core`](../cu-core/README.md). It holds the AppKit-backed implementations for the RE1–RE7
+slice and exposes no macOS type across its public API beyond core traits and opaque handles.
 
 ## What lives here
 
@@ -45,8 +44,26 @@ handles.
   the `canReleaseTemporaryKeyFocus` / `isAvailable` availability gate (`0x100438948` /
   `0x100438964`) and typed `missing_symbol` failure.
 - `ctxmenu`: the annotated-session listen-only context-menu tap.
+- `codesign`: the RT51 safe accept-time wrapper over `ffi.rs` — `getpeereid`/`getuid`, the 32-byte
+  `LOCAL_PEERTOKEN` audit token and the full-match `SecCode` policy
+  (`SecStaticCodeCheckValidity` + `kSecCSRequirementInformation`), gating the `PeerTier`
+  (`Admin`/`Tool`) the dispatcher enforces (uds21–uds24; the signed-peer positive proof remains
+  golden-host ENTRY).
+- `webdriver`: the Safari automation plist writer over the Full Disk Access open(2) gate
+  (`~/Library/WebDriver`), back up, atomic write, read-back and rollback (RT113/RT115).
+- `agentconfig`: agent detection and the user-scope adapters for Claude Code, Codex, Gemini and
+  Kimi Code, with the ownership journal (RT107–RT112/RT114).
+- `permissions`: the TCC `PermissionRuntime` (probe without prompting, the 0.5 s/240 s waiter,
+  OS-aware guide routing, the `AXIsProcessTrustedWithOptions` no-prompt probe) and the Full Disk
+  Access `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` probe with raw-errno mapping (RT71/RT116).
+- `launchd`: `LaunchAgent` register/unregister/status over `SMAppService.agent(plistName:)`, the
+  typed `LaunchAgentError`, and the plist identity constants (RT69).
+- `lock`: `SingleInstanceLock` over `flock(LOCK_EX|LOCK_NB)` on `runtime.sock.lock` (RT70).
+- `signals`: the async-signal-safe SIGTERM/SIGINT shutdown flag `sigaction` installs for the
+  server's accept loop (RT70).
 - `ffi`: the single platform FFI module (RS-7). It holds the real ScreenCaptureKit Objective-C
-  runtime wrappers, ImageIO/CoreGraphics bindings and the CoreGraphics/SkyLight input bindings
+  runtime wrappers, ImageIO/CoreGraphics bindings, the ServiceManagement `SMAppService` bindings,
+  the `flock`/`sigaction`/`open` bindings and the CoreGraphics/SkyLight input bindings
   behind safe helpers, with one unsafe block per foreign operation and a `// SAFETY:`
   justification; unit tests drive the decision logic through injected callbacks TCC-free.
 
@@ -74,7 +91,8 @@ cargo nextest run -p cu-macos -P integration --locked
 Unit tests live beside their modules in `tests.rs` files (`apps`, `ax/attrs`, `ax/read`,
 `ax/chromium`, `capture`, `capture::encode`, `capture::geometry`, `capture::mask`,
 `capture::mode`, `capture::pool`, `capture::query`, `capture::stream`, `capture::system`,
-`input`, `ffi`). Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and
+`input`, `codesign`, `webdriver`, `agentconfig`, `permissions`, `launchd`, `lock`, `signals`,
+`ffi`). Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and
 integration tests under `tests/integration` (`ax.rs`, `shot.rs`); the RE4 input-plane gate tests
 live in `cu-core` (`in::`/`res::`) and the `cu-macos::input` unit tests cover the delivery
 helpers. They run TCC-free against the `cu-core` platform seam, the `test-platform` fake and

@@ -14,18 +14,24 @@ use std::io::{self, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
 use cu_core::paths::{InstallPaths, PathsError};
 use cu_core::uds::approval::ApprovalSecret;
-use cu_core::uds::conn::{Connection, SEND_RETRY_DELAY, STALL_LINE, SendError, write_frame_with};
+use cu_core::uds::conn::{
+    Connection, ReadEvent, SEND_RETRY_DELAY, STALL_LINE, SendError, write_frame_with,
+};
 use cu_core::uds::menu::SharedMenuOwners;
 use cu_core::uds::token::{Token, TokenError};
 use cu_macos::codesign::{self, PeerTier, PeerVerdict};
+use cu_macos::lock::{LockError, SingleInstanceLock};
 
 use cu_service::admin::PreviewStore;
+use cu_service::lifecycle::{LifecycleHook, NoRecordingHook};
 use cu_service::watchdog::{
     ListenerHealth, SharedWatchdogStatus, SocketIdentity, TickOutcome, Watchdog, WatchdogStatus,
     probe_listener, socket_identity,
@@ -43,9 +49,16 @@ pub const SOCKET_MODE: u32 = 0o600;
 /// The accept poll interval while the listener waits for a connection.
 const ACCEPT_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
+/// The connection read timeout so an idle thread observes the stop flag.
+const CONNECTION_READ_TIMEOUT: Duration = Duration::from_millis(50);
+
 /// The test approval secret that the test-only serve helpers attach.
 #[cfg(test)]
 const TEST_APPROVAL_TEXT: &str = "fedcba98-7654-3210-fedc-ba9876543210";
+
+/// The test stop flag that never requests shutdown.
+#[cfg(test)]
+static TEST_STOP: AtomicBool = AtomicBool::new(false);
 
 /// Build the test-only approval secret for the test serve helpers.
 #[cfg(test)]
@@ -71,47 +84,91 @@ impl Default for ServerInfo {
     }
 }
 
+/// The stop flag and lifecycle hook for one server run.
+struct Lifecycle<'a> {
+    stop: &'a AtomicBool,
+    hook: &'a mut dyn LifecycleHook,
+}
+
 /// Bind the runtime socket, write the start line and serve connections.
 ///
-/// Each accepted connection runs on its own thread.
+/// Each accepted connection runs on its own thread. SIGTERM and SIGINT request
+/// a clean shutdown through the installed shutdown flag.
 ///
 /// # Errors
 ///
-/// Return [`ServerError`] when the state root, the token or the socket fails.
+/// Return [`ServerError`] when another instance holds the lock or when the
+/// state root, the token or the socket fails.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the binary calls run_with_hook; run keeps the no-hook default for tests"
+    )
+)]
 pub fn run(
     paths: &InstallPaths,
     apps: &(impl HandlerPlatform + Sync),
     info: &ServerInfo,
     out: &mut (impl Write + Send),
 ) -> Result<(), ServerError> {
-    run_connections(paths, apps, info, out, usize::MAX)
+    let mut hook = NoRecordingHook;
+    run_with_hook(paths, apps, info, out, &mut hook)
+}
+
+/// Bind the runtime socket, write the start line and serve connections with an injected hook.
+///
+/// Each accepted connection runs on its own thread. SIGTERM and SIGINT request
+/// a clean shutdown through the installed shutdown flag. The hook receives the
+/// startup event after the start line and the shutdown event before the socket
+/// is removed.
+///
+/// # Errors
+///
+/// Return [`ServerError`] when another instance holds the lock or when the
+/// state root, the token or the socket fails.
+pub fn run_with_hook(
+    paths: &InstallPaths,
+    apps: &(impl HandlerPlatform + Sync),
+    info: &ServerInfo,
+    out: &mut (impl Write + Send),
+    hook: &mut dyn LifecycleHook,
+) -> Result<(), ServerError> {
+    let signal = cu_macos::signals::install_shutdown_handlers()
+        .map_err(|error| ServerError::Signals(error.code()))?;
+    let stop = signal.flag();
+    run_connections(paths, apps, info, out, usize::MAX, Lifecycle { stop, hook })
 }
 
 /// Bind, announce and serve at most `limit` connections on separate threads.
 ///
-/// A `usize::MAX` limit serves until an accept fails. Finished handles leave
-/// the list each pass, so an unbounded server keeps no per-connection state.
+/// A `usize::MAX` limit serves until the stop flag is set or an accept fails.
+/// Finished handles leave the list each pass, so an unbounded server keeps no
+/// per-connection state.
 ///
 /// # Errors
 ///
-/// Return [`ServerError`] when the state root, the token or the socket fails.
+/// Return [`ServerError`] when another instance holds the lock or when the
+/// state root, the token or the socket fails.
 fn run_connections(
     paths: &InstallPaths,
     apps: &(impl HandlerPlatform + Sync),
     info: &ServerInfo,
     out: &mut (impl Write + Send),
     limit: usize,
+    lifecycle: Lifecycle<'_>,
 ) -> Result<(), ServerError> {
     let policy = codesign::from_env();
     let gate = |stream: &UnixStream| codesign::accepts(stream.as_raw_fd(), &policy);
-    run_connections_with_gate(paths, apps, info, out, limit, &gate)
+    run_connections_with_gate(paths, apps, info, out, limit, &gate, lifecycle)
 }
 
 /// Bind, announce and serve at most `limit` connections behind an injected gate.
 ///
 /// # Errors
 ///
-/// Return [`ServerError`] when the state root, the token or the socket fails.
+/// Return [`ServerError`] when another instance holds the lock or when the
+/// state root, the token or the socket fails.
 fn run_connections_with_gate(
     paths: &InstallPaths,
     apps: &(impl HandlerPlatform + Sync),
@@ -119,16 +176,21 @@ fn run_connections_with_gate(
     out: &mut (impl Write + Send),
     limit: usize,
     gate: &impl Fn(&UnixStream) -> PeerVerdict,
+    lifecycle: Lifecycle<'_>,
 ) -> Result<(), ServerError> {
+    let Lifecycle { stop, hook } = lifecycle;
+    paths.ensure_root()?;
+    let lock = acquire_instance_lock(paths)?;
     let token = ensure_token(paths)?;
     let approval = ensure_approval(paths)?;
-    let (mut listener, mut identity) = bind_with_identity(paths)?;
+    let (listener, mut identity) = bind_with_identity(paths)?;
     let clock = dispatch::platform_clock(apps);
     let mut watchdog = Watchdog::new(clock);
     let watchdog_status = SharedWatchdogStatus::new(watchdog.arm());
     out.write_all(START_LINE.as_bytes())
         .map_err(ServerError::from_io)?;
     out.flush().map_err(ServerError::from_io)?;
+    hook.on_startup();
     let out = Mutex::new(out);
     let out_ref = &out;
     let token_ref = &token;
@@ -138,10 +200,12 @@ fn run_connections_with_gate(
     let preview = PreviewStore::shared();
     let input = SharedInputState::new();
     let menu_owners = SharedMenuOwners::new();
-    thread::scope(|scope| -> Result<(), ServerError> {
+    let state_root = paths.state_root().to_path_buf();
+    let outcome = thread::scope(|scope| -> Result<(), ServerError> {
+        let mut listener = listener;
         let mut handles = Vec::new();
         let mut seen = 0_usize;
-        while seen < limit {
+        while seen < limit && !stop.load(Ordering::SeqCst) {
             match listener.accept() {
                 Ok((stream, _address)) => {
                     seen = seen.saturating_add(1);
@@ -166,6 +230,7 @@ fn run_connections_with_gate(
                     let input = input.clone();
                     let menu_owners = menu_owners.clone();
                     let watchdog_status = watchdog_status.clone();
+                    let state_root = state_root.clone();
                     handles.push(scope.spawn(move || {
                         let mut writer = LockedWriter { out: out_ref };
                         serve_with_registry_input(
@@ -182,6 +247,8 @@ fn run_connections_with_gate(
                                 menu_owners,
                                 peer_tier,
                                 watchdog: Some(watchdog_status),
+                                state_root: Some(state_root),
+                                stop,
                             },
                         )
                     }));
@@ -200,13 +267,20 @@ fn run_connections_with_gate(
                 Err(error) => return Err(ServerError::from_io(error)),
             }
         }
+        drop(listener);
         for handle in handles {
             handle
                 .join()
                 .map_err(|_| ServerError::Io(io::ErrorKind::Other))??;
         }
         Ok(())
-    })
+    });
+    hook.on_shutdown();
+    let removal = remove_runtime_socket(paths);
+    drop(lock);
+    outcome?;
+    removal?;
+    Ok(())
 }
 
 /// Serialise writes from the connection threads onto one output.
@@ -231,6 +305,23 @@ fn lock_recovering<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// Acquire the single-instance lock or map its failure to [`ServerError`].
+fn acquire_instance_lock(paths: &InstallPaths) -> Result<SingleInstanceLock, ServerError> {
+    SingleInstanceLock::acquire(&paths.runtime_lock()).map_err(|error| match error {
+        LockError::Held => ServerError::AlreadyRunning,
+        LockError::Io(kind) => ServerError::Io(kind),
+    })
+}
+
+/// Remove the runtime socket path, ignoring an absent path.
+fn remove_runtime_socket(paths: &InstallPaths) -> Result<(), ServerError> {
+    match fs::remove_file(paths.runtime_socket()) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(ServerError::from_io(error)),
+    }
+}
+
 /// Bind and chmod the runtime socket and create the lock file.
 ///
 /// # Errors
@@ -240,14 +331,10 @@ fn lock_recovering<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 fn bind(paths: &InstallPaths) -> Result<UnixListener, ServerError> {
     paths.ensure_root()?;
     // RT12/D-06: `runtime.sock.lock` exists from the first run. The advisory
-    // lock itself lands with the single-instance task.
+    // lock itself is held by `acquire_instance_lock` on this same path.
     paths.ensure_lock()?;
+    remove_runtime_socket(paths)?;
     let path = paths.runtime_socket();
-    match fs::remove_file(&path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(ServerError::from_io(error)),
-    }
     let listener = UnixListener::bind(&path).map_err(ServerError::from_io)?;
     fs::set_permissions(&path, fs::Permissions::from_mode(SOCKET_MODE))
         .map_err(ServerError::from_io)?;
@@ -406,17 +493,30 @@ fn serve_with_registry(
             menu_owners: SharedMenuOwners::new(),
             peer_tier: PeerTier::Tool,
             watchdog: None,
+            state_root: None,
+            stop: &TEST_STOP,
         },
     )
 }
 
-struct ConnectionShared {
+struct ConnectionShared<'a> {
     system_state: SharedSystemStateRegistry,
     preview: PreviewStore,
     input: SharedInputState,
     menu_owners: SharedMenuOwners,
     peer_tier: PeerTier,
     watchdog: Option<SharedWatchdogStatus>,
+    state_root: Option<PathBuf>,
+    stop: &'a AtomicBool,
+}
+
+/// The per-connection identity and stop inputs.
+#[derive(Clone, Copy)]
+struct ConnectionInputs<'a> {
+    token: &'a Token,
+    approval: &'a ApprovalSecret,
+    info: &'a ServerInfo,
+    stop: &'a AtomicBool,
 }
 
 /// Serve one connection with a shared input runtime too.
@@ -431,19 +531,36 @@ fn serve_with_registry_input(
     apps: &impl HandlerPlatform,
     info: &ServerInfo,
     out: &mut impl Write,
-    shared: ConnectionShared,
+    shared: ConnectionShared<'_>,
 ) -> Result<(), ServerError> {
+    let ConnectionShared {
+        system_state,
+        preview,
+        input,
+        menu_owners,
+        peer_tier,
+        watchdog,
+        state_root,
+        stop,
+    } = shared;
+    let mut state = EngineState::with_shared_input(system_state, preview, input)
+        .with_menu_owners(menu_owners)
+        .with_peer_tier(peer_tier)
+        .with_watchdog(watchdog);
+    if let Some(root) = state_root {
+        state = state.with_state_root(root);
+    }
     serve_with_state(
         stream,
-        token,
-        approval,
+        ConnectionInputs {
+            token,
+            approval,
+            info,
+            stop,
+        },
         apps,
-        info,
         out,
-        EngineState::with_shared_input(shared.system_state, shared.preview, shared.input)
-            .with_menu_owners(shared.menu_owners)
-            .with_peer_tier(shared.peer_tier)
-            .with_watchdog(shared.watchdog),
+        state,
     )
 }
 
@@ -454,13 +571,20 @@ fn serve_with_registry_input(
 /// Return [`ServerError::Io`] when a socket mode cannot be changed.
 fn serve_with_state(
     stream: UnixStream,
-    token: &Token,
-    approval: &ApprovalSecret,
+    inputs: ConnectionInputs<'_>,
     apps: &impl HandlerPlatform,
-    info: &ServerInfo,
     out: &mut impl Write,
     mut state: EngineState,
 ) -> Result<(), ServerError> {
+    let ConnectionInputs {
+        token,
+        approval,
+        info,
+        stop,
+    } = inputs;
+    // macOS rejects SO_RCVTIMEO with EINVAL once the peer has closed; the read
+    // then returns end-of-stream at once, so the timeout is best-effort.
+    let _ = stream.set_read_timeout(Some(CONNECTION_READ_TIMEOUT));
     let writer_stream = stream.try_clone().map_err(ServerError::from_io)?;
     let send_lock = ConnectionSendLock::new(writer_stream);
     let mut connection = Connection::new(stream);
@@ -473,6 +597,7 @@ fn serve_with_state(
         &mut state,
         &send_lock,
         out,
+        stop,
     );
     let owner = session.subscription_owner();
     drop(state.system_state.lock().release_owner(&owner));
@@ -497,10 +622,18 @@ fn serve_frames<P: HandlerPlatform>(
     state: &mut EngineState,
     send_lock: &ConnectionSendLock,
     out: &mut impl Write,
+    stop: &AtomicBool,
 ) -> Result<(), ServerError> {
     loop {
-        let Ok(body) = connection.read_frame() else {
-            return Ok(());
+        let body = match connection.read_available() {
+            Ok(ReadEvent::Frame(body)) => body,
+            Ok(ReadEvent::Pending) => {
+                if stop.load(Ordering::SeqCst) {
+                    return Ok(());
+                }
+                continue;
+            }
+            Err(_) => return Ok(()),
         };
         let outcome = dispatch::handle_with_state(session, &body, apps, state);
         for line in &outcome.diagnostics {
@@ -568,6 +701,10 @@ pub enum ServerError {
     Token(TokenError),
     /// A socket operation failed.
     Io(io::ErrorKind),
+    /// Another instance holds the single-instance lock.
+    AlreadyRunning,
+    /// Installing the SIGTERM or SIGINT handler failed with the given errno.
+    Signals(i32),
 }
 
 impl ServerError {
@@ -595,6 +732,14 @@ impl fmt::Display for ServerError {
             Self::Paths(error) => write!(formatter, "the service state failed: {error}"),
             Self::Token(error) => write!(formatter, "the runtime token is invalid: {error}"),
             Self::Io(kind) => write!(formatter, "a server socket operation failed: {kind:?}"),
+            Self::AlreadyRunning => formatter
+                .write_str("already running: the single-instance lock is held by another instance"),
+            Self::Signals(code) => {
+                write!(
+                    formatter,
+                    "installing the shutdown signal handler failed: errno {code}"
+                )
+            }
         }
     }
 }

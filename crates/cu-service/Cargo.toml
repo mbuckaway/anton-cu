@@ -7,6 +7,10 @@ license.workspace = true
 description.workspace = true
 publish.workspace = true
 
+[lib]
+# RS-21: the crate ships no doctests.
+doctest = false
+
 [[bin]]
 name = "anton-cu"
 path = "src/main.rs"

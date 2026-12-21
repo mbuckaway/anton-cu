@@ -3,6 +3,7 @@
 //! Unit tests for the safe FFI decision wrappers (TCC-free, injected callbacks).
 
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -23,24 +24,25 @@ use super::{
     AxElement, CgColorSpace, CgDataProvider, CgField, CgImage, CompletionObject, FfiError,
     RESOLVE_TIMEOUT_SECONDS, RangeWriteBackend, RawAxWindow, RawCgWindowInfo, ResolveBackend,
     SEC_CS_SIGNING_INFO_FLAGS, ScrollEventTarget, SecCodeFailure, accessibility_trusted,
-    acquire_monitor, acquire_monitor_with, activate_no_raise, activate_no_raise_with,
-    backing_scale_from_pixels, bounds_from_cg_rect, build_stream_configuration,
-    capture_error_from_nserror, capture_message, cg_field, cg_rect_from_bounds, cgimage_from_rgba,
-    checked_signing_information, copy_action_names_raw, copy_action_names_with,
-    copy_application_windows, copy_attribute_elements, copy_attribute_raw, copy_attribute_with,
-    copy_attributes_raw, copy_attributes_with, copy_children, copy_children_with,
-    copy_on_screen_windows, create_application, create_application_with,
+    accessibility_trusted_with_options_no_prompt, acquire_monitor, acquire_monitor_with,
+    activate_no_raise, activate_no_raise_with, backing_scale_from_pixels, bounds_from_cg_rect,
+    build_stream_configuration, capture_error_from_nserror, capture_message, cg_field,
+    cg_rect_from_bounds, cgimage_from_rgba, checked_signing_information, copy_action_names_raw,
+    copy_action_names_with, copy_application_windows, copy_attribute_elements, copy_attribute_raw,
+    copy_attribute_with, copy_attributes_raw, copy_attributes_with, copy_children,
+    copy_children_with, copy_on_screen_windows, create_application, create_application_with,
     create_scroll_event_with_env, current_uid, decode_cf_array, decode_cf_range, decode_cf_value,
     decode_elements_list, element_pid, element_window_id, elements_equal, encode_jpeg_rgba,
-    framework_string_key, get_pid_with, image_to_rgba, is_ax_value, is_tap_disabled_event_type,
-    nsstring_to_string, number_description, pasteboard_is_plain_text_only, peer_audit_token_raw,
-    peer_euid, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
+    flock_exclusive_nonblocking, framework_string_key, get_pid_with, image_to_rgba, is_ax_value,
+    is_tap_disabled_event_type, no_prompt_options, nsstring_to_string, number_description,
+    open_directory, pasteboard_is_plain_text_only, peer_audit_token_raw, peer_euid,
+    prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
     read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
     resolve_element_with, retain_cgimage, screen_recording_granted, scroll_event_fields,
     scroll_event_integer_field, scroll_event_location, sec_code_identity, security_outcome,
     send_completion, set_ax_value_with, set_messaging_timeout, set_messaging_timeout_with,
-    set_selected_text_range_with, signing_string, snapshot_paths_from_depths, walk_to_path_with,
-    window_id_with,
+    set_selected_text_range_with, signing_string, snapshot_paths_from_depths, trust_with_options,
+    walk_to_path_with, window_id_with,
 };
 
 fn attrs(entries: &[(&str, RawValue)]) -> AttributeMap {
@@ -3749,4 +3751,132 @@ fn test_ffi_tap_guard_drop_without_thread_still_marks_closed() {
 
     // Assert
     assert!(closed.closed.load(Ordering::SeqCst));
+}
+
+#[test]
+fn test_ffi_flock_exclusive_nonblocking_invalid_fd_returns_error() {
+    // Act
+    let result = flock_exclusive_nonblocking(-1);
+
+    // Assert
+    assert!(matches!(result, Err(error) if error.raw_os_error() == Some(libc::EBADF)));
+}
+
+#[test]
+fn test_ffi_no_prompt_options_builds_single_false_entry() {
+    // Act
+    let options = no_prompt_options().expect("the prompt option dictionary builds");
+
+    // Assert
+    let (_, values) = options.to_vecs();
+    assert_eq!(options.len(), 1);
+    assert_eq!(
+        values.first().map(|value| value.as_bool()),
+        Some(false),
+        "kAXTrustedCheckOptionPrompt must map to kCFBooleanFalse"
+    );
+}
+
+#[test]
+fn test_ffi_trust_without_options_returns_false() {
+    // Arrange
+    let called = std::cell::Cell::new(false);
+
+    // Act
+    let trusted = trust_with_options::<u8>(
+        || None,
+        |_| {
+            called.set(true);
+            1
+        },
+    );
+
+    // Assert
+    assert!(!trusted);
+    assert!(!called.get());
+}
+
+#[test]
+fn test_ffi_trust_with_nonzero_result_returns_true() {
+    // Act
+    let trusted = trust_with_options(|| Some(7_u8), |value| *value);
+
+    // Assert
+    assert!(trusted);
+}
+
+#[test]
+fn test_ffi_trust_with_zero_result_returns_false() {
+    // Act
+    let trusted = trust_with_options(|| Some(1_u8), |_| 0);
+
+    // Assert
+    assert!(!trusted);
+}
+
+#[test]
+fn test_ffi_accessibility_trust_without_prompt_matches_the_plain_probe() {
+    // Act
+    let with_options = accessibility_trusted_with_options_no_prompt();
+    let plain = accessibility_trusted();
+
+    // Assert
+    assert_eq!(with_options, plain);
+}
+
+#[test]
+fn test_ffi_open_directory_missing_path_returns_enoent() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::tempdir()?;
+    let missing = temp.path().join("absent");
+
+    // Act
+    let result = open_directory(&missing);
+
+    // Assert
+    assert_eq!(result, Err(libc::ENOENT));
+    Ok(())
+}
+
+#[test]
+fn test_ffi_open_directory_real_directory_returns_ok() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::tempdir()?;
+
+    // Act
+    let result = open_directory(temp.path());
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_ffi_open_directory_mode_zero_directory_returns_eacces()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::tempdir()?;
+    let locked = temp.path().join("locked");
+    std::fs::create_dir(&locked)?;
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))?;
+
+    // Act
+    let result = open_directory(&locked);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))?;
+
+    // Assert
+    assert_eq!(result, Err(libc::EACCES));
+    Ok(())
+}
+
+#[test]
+fn test_ffi_open_directory_interior_nul_path_returns_einval() {
+    // Arrange
+    let path = std::path::Path::new("bad\0path");
+
+    // Act
+    let result = open_directory(path);
+
+    // Assert
+    assert_eq!(result, Err(libc::EINVAL));
 }

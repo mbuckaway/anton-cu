@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -26,9 +27,11 @@ use cu_core::uds::frame::FrameCodec;
 use cu_core::uds::menu::SharedMenuOwners;
 use cu_core::uds::token::{Token, TokenError};
 use cu_macos::codesign::{PeerRejection, PeerTier, PeerVerdict};
+use cu_macos::lock::SingleInstanceLock;
 use serde_json::{Value, json};
 
 use cu_service::admin::PreviewStore;
+use cu_service::lifecycle::NoRecordingHook;
 use cu_service::watchdog::{
     RebindReason, SharedWatchdogStatus, TickOutcome, Watchdog, WatchdogStatus, socket_identity,
 };
@@ -36,8 +39,9 @@ use cu_service::watchdog::{
 use crate::handlers::{EngineState, HandlerPlatform, SharedInputState, SharedSystemStateRegistry};
 
 use super::{
-    ConnectionSendLock, LockedWriter, SOCKET_MODE, START_LINE, ServerError, ServerInfo,
-    TEST_APPROVAL_TEXT, bind, ensure_approval, ensure_token, run, run_connections,
+    ConnectionInputs, ConnectionSendLock, Lifecycle, LockedWriter, SOCKET_MODE, START_LINE,
+    ServerError, ServerInfo, TEST_APPROVAL_TEXT, TEST_STOP, acquire_instance_lock, bind,
+    ensure_approval, ensure_token, remove_runtime_socket, run, run_connections,
     run_connections_with_gate, serve, serve_with_registry, serve_with_state, sync_watchdog,
 };
 
@@ -246,6 +250,10 @@ fn test_server_error_display_returns_each_message() {
     assert_eq!(
         ServerError::Io(io::ErrorKind::PermissionDenied).to_string(),
         "a server socket operation failed: PermissionDenied"
+    );
+    assert_eq!(
+        ServerError::Signals(22).to_string(),
+        "installing the shutdown signal handler failed: errno 22"
     );
 }
 
@@ -529,6 +537,10 @@ fn test_server_run_connections_accepts_and_serves_one_client()
                 out_ref,
                 1,
                 &gate,
+                Lifecycle {
+                    stop: &TEST_STOP,
+                    hook: &mut NoRecordingHook,
+                },
             )
         });
         receiver.recv()?;
@@ -629,7 +641,18 @@ fn test_server_run_connections_serves_an_active_client_while_another_is_idle()
         let info_ref = &info;
         let handle = scope.spawn(move || {
             let gate = |_stream: &UnixStream| PeerVerdict::Accepted(PeerTier::Admin);
-            run_connections_with_gate(paths_ref, apps_ref, info_ref, out_ref, 2, &gate)
+            run_connections_with_gate(
+                paths_ref,
+                apps_ref,
+                info_ref,
+                out_ref,
+                2,
+                &gate,
+                Lifecycle {
+                    stop: &TEST_STOP,
+                    hook: &mut NoRecordingHook,
+                },
+            )
         });
         receiver.recv()?;
         let token = std::fs::read_to_string(paths.runtime_token())?;
@@ -1049,10 +1072,13 @@ fn test_server_preview_frame_is_shared_across_connections() -> Result<(), Box<dy
             state.peer_tier = PeerTier::Admin;
             let result = serve_with_state(
                 server_b,
-                token_ref,
-                approval_ref,
+                ConnectionInputs {
+                    token: token_ref,
+                    approval: approval_ref,
+                    info: info_ref,
+                    stop: &TEST_STOP,
+                },
                 apps_ref,
-                info_ref,
                 &mut out,
                 state,
             );
@@ -1151,6 +1177,10 @@ fn test_server_run_connections_rejects_peer_uid_with_log_and_no_reply()
                 out_ref,
                 1,
                 &gate,
+                Lifecycle {
+                    stop: &TEST_STOP,
+                    hook: &mut NoRecordingHook,
+                },
             )
         });
         receiver.recv()?;
@@ -1199,6 +1229,10 @@ fn test_server_run_connections_rejects_peer_identity_with_log_and_no_reply()
                 out_ref,
                 1,
                 &gate,
+                Lifecycle {
+                    stop: &TEST_STOP,
+                    hook: &mut NoRecordingHook,
+                },
             )
         });
         receiver.recv()?;
@@ -1242,6 +1276,10 @@ fn preview_reply_for_tier(tier: PeerTier) -> Result<Value, Box<dyn std::error::E
                 out_ref,
                 1,
                 &gate,
+                Lifecycle {
+                    stop: &TEST_STOP,
+                    hook: &mut NoRecordingHook,
+                },
             )
         });
         receiver.recv()?;
@@ -1336,10 +1374,13 @@ fn test_server_preview_frame_never_reaches_stderr() -> Result<(), Box<dyn std::e
                 let mut out = Vec::new();
                 let result = serve_with_state(
                     server,
-                    token_ref,
-                    approval_ref,
+                    ConnectionInputs {
+                        token: token_ref,
+                        approval: approval_ref,
+                        info: info_ref,
+                        stop: &TEST_STOP,
+                    },
                     apps_ref,
-                    info_ref,
                     &mut out,
                     state,
                 );
@@ -1402,7 +1443,7 @@ fn test_server_run_connections_uses_the_codesign_gate() -> Result<(), Box<dyn st
         signal: Some(sender),
         bytes: Vec::new(),
     };
-    std::thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+    let read = std::thread::scope(|scope| -> Result<usize, Box<dyn std::error::Error>> {
         let out_ref = &mut out;
         let paths_ref = &paths;
         let handle = scope.spawn(move || {
@@ -1412,20 +1453,29 @@ fn test_server_run_connections_uses_the_codesign_gate() -> Result<(), Box<dyn st
                 &ServerInfo::default(),
                 out_ref,
                 1,
+                Lifecycle {
+                    stop: &TEST_STOP,
+                    hook: &mut NoRecordingHook,
+                },
             )
         });
         receiver.recv()?;
-        let client = UnixStream::connect(&socket)?;
-        drop(client);
+        let mut client = UnixStream::connect(&socket)?;
+        let mut buffer = [0_u8; 1];
+        let read = client.read(&mut buffer)?;
         let joined = handle
             .join()
             .map_err(|_| io::Error::other("the server thread panicked"))?;
         joined?;
-        Ok(())
+        Ok(read)
     })?;
 
-    // Assert
-    assert!(out.bytes.starts_with(START_LINE.as_bytes()));
+    // Assert: the unsigned test peer is rejected with the log line and no reply.
+    assert_eq!(read, 0);
+    assert_eq!(
+        out.bytes,
+        format!("{START_LINE}anton-cu runtime: rejected peer identity\n").into_bytes()
+    );
     Ok(())
 }
 
@@ -1518,10 +1568,13 @@ fn test_server_serve_with_state_writes_the_expiry_interruption_line()
                 let mut out = Vec::new();
                 let result = serve_with_state(
                     server,
-                    token_ref,
-                    approval_ref,
+                    ConnectionInputs {
+                        token: token_ref,
+                        approval: approval_ref,
+                        info: info_ref,
+                        stop: &TEST_STOP,
+                    },
                     platform_ref,
-                    info_ref,
                     &mut out,
                     state,
                 );
@@ -1614,10 +1667,13 @@ fn test_server_serve_with_state_releases_the_owned_menu_token_on_close()
     // Act
     let result = serve_with_state(
         server,
-        &token,
-        &approval,
+        ConnectionInputs {
+            token: &token,
+            approval: &approval,
+            info: &ServerInfo::default(),
+            stop: &TEST_STOP,
+        },
         &MockProcessAndWindows::new(),
-        &ServerInfo::default(),
         &mut out,
         state,
     );
@@ -1807,6 +1863,10 @@ fn admin_status_reply_for_connections() -> Result<Value, Box<dyn std::error::Err
                 out_ref,
                 1,
                 &gate,
+                Lifecycle {
+                    stop: &TEST_STOP,
+                    hook: &mut NoRecordingHook,
+                },
             )
         });
         receiver.recv()?;
@@ -1857,5 +1917,350 @@ fn test_server_run_connections_status_get_reports_watchdog_listening()
     // Assert
     assert_eq!(reply["ok"], json!(true));
     assert_eq!(reply["value"]["status"], json!("listening"));
+    Ok(())
+}
+
+mod lifecycle_hook {
+    use cu_service::lifecycle::LifecycleHook;
+
+    mockall::mock! {
+        pub Hook {}
+        impl LifecycleHook for Hook {
+            fn on_startup(&mut self);
+            fn on_shutdown(&mut self);
+        }
+    }
+}
+
+use lifecycle_hook::MockHook;
+
+#[test]
+fn test_server_error_already_running_display() {
+    // Act
+    let message = ServerError::AlreadyRunning.to_string();
+
+    // Assert
+    assert_eq!(
+        message,
+        "already running: the single-instance lock is held by another instance"
+    );
+}
+
+#[test]
+fn test_server_acquire_instance_lock_maps_held_to_already_running()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    paths.ensure_root()?;
+    let _held = SingleInstanceLock::acquire(&paths.runtime_lock())?;
+
+    // Act
+    let result = acquire_instance_lock(&paths).err();
+
+    // Assert
+    assert_eq!(result, Some(ServerError::AlreadyRunning));
+    Ok(())
+}
+
+#[test]
+fn test_server_acquire_instance_lock_maps_io_kind() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    paths.ensure_root()?;
+    std::fs::create_dir(paths.runtime_lock())?;
+
+    // Act
+    let result = acquire_instance_lock(&paths).err();
+
+    // Assert
+    assert_eq!(result, Some(ServerError::Io(io::ErrorKind::IsADirectory)));
+    Ok(())
+}
+
+#[test]
+fn test_server_already_running_when_lock_is_held() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    paths.ensure_root()?;
+    let _held = SingleInstanceLock::acquire(&paths.runtime_lock())?;
+    let stop = AtomicBool::new(false);
+    let gate = |_stream: &UnixStream| PeerVerdict::Accepted(PeerTier::Admin);
+    let mut out: Vec<u8> = Vec::new();
+
+    // Act
+    let result = run_connections_with_gate(
+        &paths,
+        &MockProcessAndWindows::new(),
+        &ServerInfo::default(),
+        &mut out,
+        1,
+        &gate,
+        Lifecycle {
+            stop: &stop,
+            hook: &mut NoRecordingHook,
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(ServerError::AlreadyRunning));
+    assert_eq!(out, Vec::<u8>::new());
+    assert!(!paths.runtime_token().exists());
+    Ok(())
+}
+
+#[test]
+fn test_server_stop_flag_removes_socket_and_releases_lock() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let stop = AtomicBool::new(false);
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+
+    // Act
+    let socket_present = std::thread::scope(|scope| -> Result<bool, Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let stop_ref = &stop;
+        let handle = scope.spawn(move || {
+            let gate = |_stream: &UnixStream| PeerVerdict::Accepted(PeerTier::Admin);
+            run_connections_with_gate(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                usize::MAX,
+                &gate,
+                Lifecycle {
+                    stop: stop_ref,
+                    hook: &mut NoRecordingHook,
+                },
+            )
+        });
+        receiver.recv()?;
+        let socket_present = socket.exists();
+        stop.store(true, Ordering::SeqCst);
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        Ok(socket_present)
+    })?;
+
+    // Assert
+    assert!(socket_present, "the socket exists before stop");
+    assert!(!socket.exists(), "shutdown removes the socket path");
+    let reacquired = SingleInstanceLock::acquire(&paths.runtime_lock()).map(|_lock| ());
+    assert_eq!(reacquired, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_server_hook_receives_startup_then_shutdown() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let stop = AtomicBool::new(false);
+    let mut hook = MockHook::new();
+    let mut sequence = mockall::Sequence::new();
+    hook.expect_on_startup()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| ());
+    hook.expect_on_shutdown()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|| ());
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+
+    // Act
+    std::thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let stop_ref = &stop;
+        let hook_ref = &mut hook;
+        let handle = scope.spawn(move || {
+            let gate = |_stream: &UnixStream| PeerVerdict::Accepted(PeerTier::Admin);
+            run_connections_with_gate(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                usize::MAX,
+                &gate,
+                Lifecycle {
+                    stop: stop_ref,
+                    hook: hook_ref,
+                },
+            )
+        });
+        receiver.recv()?;
+        stop.store(true, Ordering::SeqCst);
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        Ok(())
+    })?;
+
+    // Assert
+    hook.checkpoint();
+    Ok(())
+}
+
+#[test]
+fn test_server_connection_thread_notices_stop_and_closes() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    let socket = paths.runtime_socket();
+    let stop = AtomicBool::new(false);
+    let (sender, receiver) = mpsc::channel();
+    let mut out = SignalWriter {
+        signal: Some(sender),
+        bytes: Vec::new(),
+    };
+
+    // Act
+    std::thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+        let out_ref = &mut out;
+        let paths_ref = &paths;
+        let stop_ref = &stop;
+        let handle = scope.spawn(move || {
+            let gate = |_stream: &UnixStream| PeerVerdict::Accepted(PeerTier::Admin);
+            run_connections_with_gate(
+                paths_ref,
+                &MockProcessAndWindows::new(),
+                &ServerInfo::default(),
+                out_ref,
+                usize::MAX,
+                &gate,
+                Lifecycle {
+                    stop: stop_ref,
+                    hook: &mut NoRecordingHook,
+                },
+            )
+        });
+        receiver.recv()?;
+        let token = std::fs::read_to_string(paths.runtime_token())?;
+        let mut client = UnixStream::connect(&socket)?;
+        send_json(
+            &mut client,
+            &json!({
+                "type": "hello",
+                "id": 1,
+                "protocol": crate::dispatch::PROTOCOL,
+                "versions": [1],
+                "token": token,
+            }),
+        )?;
+        let hello = read_json(&mut client)?;
+        assert_eq!(hello["ok"], json!(true));
+        stop.store(true, Ordering::SeqCst);
+        let joined = handle
+            .join()
+            .map_err(|_| io::Error::other("the server thread panicked"))?;
+        joined?;
+        let mut byte = [0_u8; 1];
+        let read = client.read(&mut byte)?;
+
+        // Assert
+        assert_eq!(read, 0, "stop closes the idle connection");
+        Ok(())
+    })?;
+    Ok(())
+}
+
+#[test]
+fn test_server_serve_with_state_stops_on_pending_when_stop_is_set()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let approval = test_approval()?;
+    let (client, server) = UnixStream::pair()?;
+    server.set_nonblocking(true)?;
+    let stop = AtomicBool::new(true);
+    let mut out: Vec<u8> = Vec::new();
+
+    // Act
+    let result = serve_with_state(
+        server,
+        ConnectionInputs {
+            token: &token,
+            approval: &approval,
+            info: &ServerInfo::default(),
+            stop: &stop,
+        },
+        &MockProcessAndWindows::new(),
+        &mut out,
+        EngineState::default(),
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(out, Vec::<u8>::new());
+    drop(client);
+    Ok(())
+}
+
+#[test]
+fn test_server_remove_runtime_socket_removes_the_socket_path()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    paths.ensure_root()?;
+    std::fs::write(paths.runtime_socket(), b"stale")?;
+
+    // Act
+    remove_runtime_socket(&paths)?;
+
+    // Assert
+    assert!(!paths.runtime_socket().exists());
+    Ok(())
+}
+
+#[test]
+fn test_server_remove_runtime_socket_ignores_a_missing_path()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+
+    // Act
+    let result = remove_runtime_socket(&paths);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_server_remove_runtime_socket_returns_io_error_for_other_failures()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let paths = InstallPaths::new(root.path());
+    paths.ensure_root()?;
+    std::fs::create_dir(paths.runtime_socket())?;
+
+    // Act
+    let result = remove_runtime_socket(&paths);
+
+    // Assert
+    assert!(matches!(result, Err(ServerError::Io(_))));
     Ok(())
 }

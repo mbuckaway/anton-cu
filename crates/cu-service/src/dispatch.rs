@@ -67,6 +67,10 @@ const ERROR_OWNER_AND_FINISHED: &str = "owner and finished-cell connections cann
 /// The prefix of the refusal for a known tool without a handler.
 const ERROR_UNIMPLEMENTED: &str = "tool not implemented in Anton-CU RE1: ";
 
+/// The refusal message when desktop access is off for a desktop-driving tool.
+const ERROR_DESKTOP_ACCESS_OFF: &str =
+    "desktop access is off; turn it on in Computer apps and try again";
+
 /// The 14 negotiated capability keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Capabilities {
@@ -400,9 +404,11 @@ fn admin_message<P: HandlerPlatform>(
     }
     let op_name = object.get("op").and_then(Value::as_str).unwrap_or_default();
     let safari_admin = apps.safari_admin();
+    let permission_runtime = apps.permission_runtime();
     let context = cu_service::admin::AdminContext {
         runtime_version: session.info.runtime_version,
         permissions: apps.permissions(),
+        permission_runtime,
         preview: &state.preview,
         watchdog_status: state
             .watchdog
@@ -411,6 +417,7 @@ fn admin_message<P: HandlerPlatform>(
         safari: safari_admin
             .as_ref()
             .map(|admin| admin.as_ref() as &dyn cu_service::admin::SafariAdmin),
+        state_root: state.state_root.as_deref(),
     };
     let value = match cu_service::admin::route_op(op_name, object, &context) {
         Ok(value) => value,
@@ -735,6 +742,10 @@ fn dispatch<P: HandlerPlatform>(
     apps: &P,
     state: &mut EngineState,
 ) -> Outcome {
+    if let Some(error) = desktop_access_refusal(state, request) {
+        session.release(&request.request_id);
+        return refusal(id, &error, false);
+    }
     let clock = platform_clock(apps);
     let deadline = Deadline::start(clock.now(), request.deadline_ms);
     let owner = if matches!(
@@ -776,6 +787,32 @@ fn dispatch<P: HandlerPlatform>(
     }
     session.release(&request.request_id);
     result_outcome(id, request, &session_id, value)
+}
+
+/// Return the desktop-access refusal for a gated tool, or `None` when allowed.
+///
+/// The gate reads the state file on each request. An absent file yields the
+/// enabled default, while a read or parse failure fails closed.
+fn desktop_access_refusal(state: &EngineState, request: &InvokeRequest) -> Option<ProtocolError> {
+    let root = state.state_root.as_deref()?;
+    if !cu_core::access::tool_requires_desktop_access(&request.method) {
+        return None;
+    }
+    let path = root.join(cu_core::access::DESKTOP_ACCESS_FILE);
+    let allowed = matches!(
+        cu_core::access::read_json_or_default::<cu_core::access::DesktopAccessFile>(
+            &path,
+            cu_core::access::DESKTOP_ACCESS_VERSION,
+        ),
+        Ok(file) if file.enabled
+    );
+    if allowed {
+        None
+    } else {
+        Some(ProtocolError::desktop_access_denied(
+            ERROR_DESKTOP_ACCESS_OFF,
+        ))
+    }
 }
 
 /// Encode the tool result in the result envelope.

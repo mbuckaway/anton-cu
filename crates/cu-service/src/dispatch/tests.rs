@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 use std::io;
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -3119,6 +3120,8 @@ fn test_dispatch_authenticated_admin_status_get_reports_platform_permissions()
             "state": "available",
             "accessibility": true,
             "screen_recording": true,
+            "input_monitoring": "not_required",
+            "full_disk_access": "unknown",
         })
     );
     assert_eq!(
@@ -3316,5 +3319,258 @@ fn test_dispatch_admin_status_get_reports_shared_watchdog_status()
     // Assert
     assert_eq!(reply["ok"], json!(true));
     assert_eq!(reply["value"]["status"], json!("rebinding"));
+    Ok(())
+}
+
+fn desktop_access_root_state(root: &Path) -> EngineState {
+    EngineState::default().with_state_root(root.to_path_buf())
+}
+
+fn write_desktop_access_file(root: &Path, enabled: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let path = root.join(cu_core::access::DESKTOP_ACCESS_FILE);
+    cu_core::access::atomic_write_json(
+        &path,
+        &cu_core::access::DesktopAccessFile {
+            version: cu_core::access::DESKTOP_ACCESS_VERSION,
+            enabled,
+            updated_at: 1,
+        },
+    )?;
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_desktop_access_gate_refuses_desktop_tool_when_disabled()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let mut session = authenticated()?;
+    let mut state = desktop_access_root_state(root.path());
+    write_desktop_access_file(root.path(), false)?;
+    let body = body_of(&invoke_value(&session, json!({"method": "click"})));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(
+        reply,
+        json!({
+            "id": 7,
+            "ok": false,
+            "error_code": "desktop_access_denied",
+            "error": "desktop access is off; turn it on in Computer apps and try again",
+        })
+    );
+    assert!(!outcome.close);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_desktop_access_gate_releases_request_id_on_denial()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let mut session = authenticated()?;
+    let mut state = desktop_access_root_state(root.path());
+    write_desktop_access_file(root.path(), false)?;
+    let body = body_of(&invoke_value(&session, json!({"method": "click"})));
+
+    // Act
+    let first = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let first_reply = parse(&first)?;
+    let second = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let second_reply = parse(&second)?;
+
+    // Assert
+    assert_eq!(first_reply["error_code"], json!("desktop_access_denied"));
+    assert_eq!(second_reply["error_code"], json!("desktop_access_denied"));
+    assert_eq!(second_reply["ok"], json!(false));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_desktop_access_gate_allows_observation_tool_when_disabled()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let mut session = authenticated()?;
+    let mut state = desktop_access_root_state(root.path());
+    write_desktop_access_file(root.path(), false)?;
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_list_apps()
+        .with(mockall::predicate::eq(false))
+        .times(1)
+        .returning(|_| Ok(vec![entry()]));
+    let body = body_of(&invoke_value(&session, json!({"method": "list_apps"})));
+
+    // Act
+    let outcome = handle_with_state(&mut session, &body, &apps, &mut state);
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply.get("error_code"), None);
+    assert_eq!(reply["value"]["apps"][0]["name"], json!("Ada"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_desktop_access_gate_allows_desktop_tool_when_enabled()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let mut session = authenticated()?;
+    let mut state = desktop_access_root_state(root.path());
+    write_desktop_access_file(root.path(), true)?;
+    let body = body_of(&invoke_value(&session, json!({"method": "click"})));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply.get("error_code"), None);
+    assert_eq!(reply["id"], json!(7));
+    assert!(matches!(reply.get("value"), Some(Value::Object(_))));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_desktop_access_gate_allows_desktop_tool_when_file_absent()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let mut session = authenticated()?;
+    let mut state = desktop_access_root_state(root.path());
+    let body = body_of(&invoke_value(&session, json!({"method": "click"})));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply.get("error_code"), None);
+    assert_eq!(reply["id"], json!(7));
+    assert!(matches!(reply.get("value"), Some(Value::Object(_))));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_desktop_access_gate_refuses_desktop_tool_on_malformed_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let mut session = authenticated()?;
+    let mut state = desktop_access_root_state(root.path());
+    std::fs::write(
+        root.path().join(cu_core::access::DESKTOP_ACCESS_FILE),
+        b"{not json",
+    )?;
+    let body = body_of(&invoke_value(&session, json!({"method": "click"})));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["error_code"], json!("desktop_access_denied"));
+    assert_eq!(reply["ok"], json!(false));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_desktop_access_gate_without_state_root_allows_desktop_tool()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let mut state = EngineState::default();
+    let body = body_of(&invoke_value(&session, json!({"method": "click"})));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply.get("error_code"), None);
+    assert_eq!(reply["id"], json!(7));
+    assert!(matches!(reply.get("value"), Some(Value::Object(_))));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_admin_desktop_access_set_persists_for_the_gate()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let mut session = authenticated()?;
+    let mut state = admin_state().with_state_root(root.path().to_path_buf());
+    let set_body = admin_request_body(
+        &session,
+        29,
+        "desktop_access.set",
+        json!({"args": {"enabled": false}}),
+    );
+
+    // Act
+    let set_outcome = handle_with_state(
+        &mut session,
+        &set_body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let set_reply = parse(&set_outcome)?;
+    let status_body = admin_request_body(&session, 30, "status.get", json!({}));
+    let status_outcome = handle_with_state(
+        &mut session,
+        &status_body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let status_reply = parse(&status_outcome)?;
+
+    // Assert
+    assert_eq!(set_reply["ok"], json!(true));
+    assert_eq!(set_reply["value"], json!({"ok": true, "enabled": false}));
+    assert_eq!(
+        status_reply["value"]["desktop_access"],
+        json!({"state": "available", "enabled": false})
+    );
     Ok(())
 }

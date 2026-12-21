@@ -80,7 +80,9 @@ with the recorded accepted deviations from the macOS 14 recipe: macOS 27.3 (26C6
 14, network on, and the daily-use user (`docs/spikes/15-golden-host.md`,
 `docs/spikes/17-observation-plane.md:94-98`). Fixed display scaling and synthetic-app provisioning
 were not accepted as deviations; they remain host-preparation/RT06 items
-(`docs/spikes/15-golden-host.md:5-8,49-57`). macOS 14 remains the deployment floor. The default
+(`docs/spikes/15-golden-host.md:5-8,49-57`). macOS 14 remains the deployment floor. Host OS drift
+(recorded 2026-12-18, confirmed 2026-12-20): the adopted golden host now runs macOS 27.4
+(26D5036g) arm64; the drift is recorded and does not change the lane model. The default
 `macos-15` gate uses the platform seam, the `test-platform` fake and committed fixtures. The
 golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`)
 is recorded in `docs/spikes/17-observation-plane.md`; real-AX conformance remains ENTRY for the
@@ -108,7 +110,10 @@ but no GitHub-hosted runner can hold a grant. The resolution is to **split the l
 the tests**:
 
 - TCC-*independent* integration tests stay in `test` on `macos-15` and are part of `Gate success` like
-  every other test.
+  every other test. `up09_tcc_reidentity` runs there as a TCC-independent probe: it launches an
+  ad-hoc-signed temporary probe bundle through LaunchServices, asserts no inherited grant and a
+  changed CDHash after re-signing, and never reads or prompts a real TCC grant. Grant-dependent
+  Accessibility/Screen Recording conformance remains in the planned `tcc-integration` lane.
 - TCC-*dependent* tests are planned for the `tcc-integration` lane on `anton-tcc-arm64`. The suite
   filter is fixed at RE4: `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` selects exactly the 17
   grant-dependent input rows (`in01`, `in04`–`in17`, `in19`, `in21`); `in18` is excluded because it

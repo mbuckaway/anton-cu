@@ -68,7 +68,21 @@ where
 fn serve(home: &str, stderr: &mut (impl Write + Send)) -> Result<(), server::ServerError> {
     let paths = InstallPaths::resolve(cu_core::config::env_value, Path::new(home));
     let apps = cu_macos::apps::MacApps::new(home);
-    server::run(&paths, &apps, &server::ServerInfo::default(), stderr)
+    let mut out = cu_service::bootstrap::SharedWriter::new(stderr);
+    let executable = std::env::current_exe().unwrap_or_default();
+    let mut hook = cu_service::bootstrap::BootstrapHook::new(
+        paths.clone(),
+        cu_macos::launchd::LaunchAgent::system(),
+        out.clone(),
+    )
+    .with_executable(executable);
+    server::run_with_hook(
+        &paths,
+        &apps,
+        &server::ServerInfo::default(),
+        &mut out,
+        &mut hook,
+    )
 }
 
 /// Run the MCP stdio front-end over the runtime UDS client.

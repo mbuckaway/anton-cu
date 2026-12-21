@@ -3,6 +3,7 @@
 //! Unit tests for the connection read accumulator and the send budget.
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::io::{self, Cursor, Write};
 use std::time::Duration;
 
@@ -300,6 +301,75 @@ fn test_conn_send_error_display_returns_each_message() {
         SendError::Frame(FrameError::EmptyBody).to_string(),
         "the connection could not encode the frame: the declared body length is zero"
     );
+}
+
+/// A reader that serves the queued chunks and then would block.
+struct ScriptedReader {
+    chunks: VecDeque<Vec<u8>>,
+}
+
+impl ScriptedReader {
+    fn new(chunks: Vec<Vec<u8>>) -> Self {
+        Self {
+            chunks: chunks.into(),
+        }
+    }
+}
+
+impl io::Read for ScriptedReader {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let Some(chunk) = self.chunks.pop_front() else {
+            return Err(io::Error::from(io::ErrorKind::WouldBlock));
+        };
+        let count = chunk.len().min(buffer.len());
+        let Some(head) = chunk.get(..count) else {
+            return Ok(0);
+        };
+        let Some(target) = buffer.get_mut(..count) else {
+            return Ok(0);
+        };
+        target.copy_from_slice(head);
+        Ok(count)
+    }
+}
+
+#[test]
+fn test_conn_read_available_returns_buffered_second_frame_before_would_block()
+-> Result<(), ConnError> {
+    // Arrange: two coalesced frames arrive in one read; the socket then blocks.
+    let first = FrameCodec::encode(b"one").map_err(ConnError::Frame)?;
+    let second = FrameCodec::encode(b"two").map_err(ConnError::Frame)?;
+    let mut coalesced = first;
+    coalesced.extend_from_slice(&second);
+    let mut connection = Connection::new(ScriptedReader::new(vec![coalesced]));
+
+    // Act
+    let body_one = connection.read_available()?;
+    let body_two = connection.read_available()?;
+    let after = connection.read_available()?;
+
+    // Assert: the buffered frame leaves before the socket is polled again.
+    assert_eq!(body_one, ReadEvent::Frame(b"one".to_vec()));
+    assert_eq!(body_two, ReadEvent::Frame(b"two".to_vec()));
+    assert_eq!(after, ReadEvent::Pending);
+    Ok(())
+}
+
+#[test]
+fn test_conn_read_available_reuses_scratch_across_reads() -> Result<(), ConnError> {
+    // Arrange: two separate reads on one connection.
+    let first = FrameCodec::encode(b"one").map_err(ConnError::Frame)?;
+    let second = FrameCodec::encode(b"two").map_err(ConnError::Frame)?;
+    let mut connection = Connection::new(ScriptedReader::new(vec![first, second]));
+
+    // Act
+    let body_one = connection.read_available()?;
+    let body_two = connection.read_available()?;
+
+    // Assert
+    assert_eq!(body_one, ReadEvent::Frame(b"one".to_vec()));
+    assert_eq!(body_two, ReadEvent::Frame(b"two".to_vec()));
+    Ok(())
 }
 
 /// A reader that fails every read with one error kind.

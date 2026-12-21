@@ -558,6 +558,31 @@ fn test_handlers_mac_platform_sleep_delegates_to_apps_seam() {
 }
 
 #[test]
+fn test_handlers_platform_default_permission_runtime_is_none() {
+    // Arrange
+    let platform = TestPlatform::new();
+
+    // Act
+    let runtime = HandlerPlatform::permission_runtime(&platform);
+
+    // Assert
+    assert_eq!(runtime.map(std::ptr::from_ref), None);
+}
+
+#[test]
+fn test_handlers_mac_platform_permission_runtime_returns_the_app_runtime() {
+    // Arrange
+    let apps = cu_macos::apps::MacApps::new(std::env::temp_dir());
+
+    // Act
+    let runtime = HandlerPlatform::permission_runtime(&apps).map(std::ptr::from_ref);
+    let expected = std::ptr::from_ref(apps.permission_runtime());
+
+    // Assert
+    assert_eq!(runtime, Some(expected));
+}
+
+#[test]
 fn test_handlers_dispatch_launch_app_missing_app_returns_requires_app() {
     // Arrange
     let arguments = Map::new();

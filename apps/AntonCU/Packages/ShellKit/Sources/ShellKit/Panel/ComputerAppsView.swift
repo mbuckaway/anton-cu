@@ -12,9 +12,7 @@ struct ComputerAppsView: View {
             if testID == "toggle-desktop-access" {
                 await model.toggleDesktopAccess()
             } else if testID.hasPrefix("open-") {
-                _ = presenter
-            } else {
-                await model.handle(testID)
+                await presenter.handleComputerAppsAction(testID)
             }
         }
         .frame(width: Route.computerApps.width, height: Route.computerApps.height, alignment: .topLeading)

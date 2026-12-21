@@ -190,6 +190,28 @@ import Testing
         #expect(presenter.currentRoute == .computerApps)
     }
 
+    @Test("rejects a guide reply whose variant or pane is invalid", arguments: [
+        #"{"ok":true,"variant":"bogus","pane":"accessibility"}"#,
+        #"{"ok":true,"pane":"accessibility"}"#,
+        #"{"ok":true,"variant":"legacy_accessibility","pane":"not_a_pane"}"#,
+    ])
+    func guideReplyRejectsInvalidVariantOrPane(reply: String) async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "permissions.guide": [.ok(reply)],
+            "permissions.ensure": [.ok(ensureJSON(accessibility: true, screen: false))],
+        ])
+        defer { server.stop() }
+        let model = OnboardingModel(client: environment.client(), defaults: makeDefaults())
+
+        await model.panelDidOpen()
+
+        #expect(model.guideState == .unavailable(.unexpected(code: "invalid_guide")))
+        #expect(model.guidePane == nil)
+        #expect(model.variantIndex == 0)
+    }
+
     @Test("renders an honest unavailable state when permissions.guide is not implemented")
     func guideUnavailable() async throws {
         let environment = try TestEnvironment()

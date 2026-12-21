@@ -7,12 +7,17 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
+use cu_core::access::{self, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile};
 use cu_core::agentconfig::{
     AdapterError, AgentDetection, AgentId, ApplyResult, DetectionReport, Outcome, Ownership,
 };
 use cu_core::attachment::encode_base64;
 use cu_core::platform::Permissions;
 use cu_core::uds::dispatch::ProtocolError;
+use cu_macos::permissions::{
+    EnsureOutcome, EnsureRequest, FullDiskAccessError, FullDiskAccessState, GuideKind,
+    PermissionRuntime,
+};
 use cu_macos::safari_automation::{ProbeState, ProbeTiming};
 use cu_macos::webdriver::{self, WebdriverContext, WriteOutcome, WriteState};
 use serde_json::{Map, Value, json};
@@ -38,6 +43,24 @@ pub const ERROR_ARGS_REFRESH_AGENTS: &str = "args.refresh_agents must be a boole
 /// The error text for a non-boolean `args.refresh`.
 pub const ERROR_ARGS_REFRESH: &str = "args.refresh must be a boolean";
 
+/// The error text for a missing or non-boolean `args.needs_ax`.
+pub const ERROR_ARGS_NEEDS_AX: &str = "args.needs_ax must be a boolean";
+
+/// The error text for a missing or non-boolean `args.needs_screen`.
+pub const ERROR_ARGS_NEEDS_SCREEN: &str = "args.needs_screen must be a boolean";
+
+/// The error text for a non-boolean `args.needs_fda`.
+pub const ERROR_ARGS_NEEDS_FDA: &str = "args.needs_fda must be a boolean";
+
+/// The error text for a non-positive or non-integer `args.timeout_ms`.
+pub const ERROR_ARGS_TIMEOUT_MS: &str = "args.timeout_ms must be a positive integer";
+
+/// The error text for a missing or unknown `args.kind` on `permissions.guide`.
+pub const ERROR_ARGS_GUIDE_KIND: &str = "args.kind must be \"accessibility\"";
+
+/// The advisory Input Monitoring wire value (`OPEN-6`).
+pub const INPUT_MONITORING_NOT_REQUIRED: &str = "not_required";
+
 /// The error code when a peer calls a Safari op without the seam wired.
 pub const REASON_SAFARI_UNAVAILABLE: &str = "safari_unavailable";
 
@@ -56,6 +79,9 @@ pub const RESTART_DIALOG_BUTTONS: [&str; 3] = ["Later", "Check Again", "Open Saf
 /// The Full Disk Access pane URL returned with the denial record.
 pub const FULL_DISK_ACCESS_PANE: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
+
+/// The TCC service name for Full Disk Access.
+pub const TCC_SERVICE_ALL_FILES: &str = "SystemPolicyAllFiles";
 
 /// The thread-safe per-host detection cache.
 pub(crate) struct DetectionCache {
@@ -446,12 +472,16 @@ pub struct AdminContext<'a> {
     pub runtime_version: &'a str,
     /// The permission probe seam, when wired.
     pub permissions: Option<&'a dyn Permissions>,
+    /// The TCC permission runtime, when wired.
+    pub permission_runtime: Option<&'a PermissionRuntime>,
     /// The shared memory-only preview frame store.
     pub preview: &'a PreviewStore,
     /// The live watchdog status, or `None` when no watchdog is wired.
     pub watchdog_status: Option<WatchdogStatus>,
     /// The Safari admin I/O seam, when wired.
     pub safari: Option<&'a dyn SafariAdmin>,
+    /// The state root that holds the desktop-access file, when wired.
+    pub state_root: Option<&'a Path>,
 }
 
 /// Route one admin op name after the dispatcher's envelope and tier gates.
@@ -463,7 +493,8 @@ pub struct AdminContext<'a> {
 /// # Errors
 ///
 /// Return `invalid_request` for an op outside the frozen 17, a non-string
-/// `args.session_id` on `preview.get`, or a non-boolean `args.enabled`.
+/// `args.session_id` on `preview.get`, malformed `permissions.ensure` or
+/// `permissions.guide` arguments, or a non-boolean `args.enabled`.
 pub fn route_op(
     op_name: &str,
     object: &Map<String, Value>,
@@ -483,7 +514,8 @@ pub fn route_op(
 /// # Errors
 ///
 /// Return `invalid_request` when `preview.get` receives a non-string
-/// `args.session_id` or `mcp.safari.*` receives malformed arguments.
+/// `args.session_id`, `permissions.*` receives malformed arguments, or
+/// `mcp.safari.*` receives malformed arguments.
 pub fn dispatch_op(
     op: AdminOp,
     object: &Map<String, Value>,
@@ -491,15 +523,15 @@ pub fn dispatch_op(
 ) -> Result<Value, ProtocolError> {
     match op {
         AdminOp::StatusGet => status_get(context, object),
+        AdminOp::PermissionsEnsure => permissions_ensure(object, context),
+        AdminOp::PermissionsGuide => permissions_guide(object, context),
+        AdminOp::DesktopAccessSet => desktop_access_set(object, context),
         AdminOp::PreviewGet => preview_get(object, context.preview),
         AdminOp::McpSafariGet => mcp_safari_get(object, context),
         AdminOp::McpSafariSet => mcp_safari_set(object, context),
         AdminOp::McpSafariCheck => Ok(mcp_safari_check(context)),
         AdminOp::McpSafariEnable => mcp_safari_enable(object, context),
-        AdminOp::PermissionsEnsure
-        | AdminOp::PermissionsGuide
-        | AdminOp::DesktopAccessSet
-        | AdminOp::RecordingStart
+        AdminOp::RecordingStart
         | AdminOp::RecordingStop
         | AdminOp::RecordingDiscard
         | AdminOp::RecordingStatus
@@ -512,11 +544,11 @@ pub fn dispatch_op(
 
 /// Return the `status.get` value with real seams and honest typed states.
 ///
-/// Runtime version, permissions, the watchdog status and the detected agents
-/// come from the existing seams. Desktop access, recording, and update belong
-/// to RE7, RE8, and RE9 and report an honest typed state until those
-/// subsystems land. `args.refresh_agents: true` recomputes the agent report;
-/// absent or false uses the per-host cached detection.
+/// Runtime version, permissions, the watchdog status, desktop access and the
+/// detected agents come from the existing seams. Recording and update belong
+/// to RE8 and RE9 and report an honest typed state until those subsystems
+/// land. `args.refresh_agents: true` recomputes the agent report; absent or
+/// false uses the per-host cached detection.
 ///
 /// # Errors
 ///
@@ -531,12 +563,61 @@ pub fn status_get(
         "ok": true,
         "runtime_version": context.runtime_version,
         "status": RuntimeStatus::from_watchdog(context.watchdog_status).as_str(),
-        "permissions": permissions_value(context.permissions),
-        "desktop_access": {"state": SubsystemState::Unknown.as_str()},
+        "permissions": permissions_value(context),
+        "desktop_access": desktop_access_value(context),
         "agents": agents_value(context, refresh),
         "recording": {"state": SubsystemState::Idle.as_str()},
         "update": {"state": SubsystemState::Unknown.as_str()},
     }))
+}
+
+/// Return the persisted desktop-access state, or `unknown` without a readable file.
+///
+/// An absent file yields the enabled default. A malformed or incompatible
+/// file is never rewritten and reports `unknown`.
+fn desktop_access_value(context: &AdminContext<'_>) -> Value {
+    let Some(root) = context.state_root else {
+        return json!({"state": SubsystemState::Unknown.as_str()});
+    };
+    match access::read_json_or_default::<DesktopAccessFile>(
+        &root.join(DESKTOP_ACCESS_FILE),
+        DESKTOP_ACCESS_VERSION,
+    ) {
+        Ok(file) => json!({
+            "state": SubsystemState::Available.as_str(),
+            "enabled": file.enabled,
+        }),
+        Err(_) => json!({"state": SubsystemState::Unknown.as_str()}),
+    }
+}
+
+/// Handle `desktop_access.set`: persist the toggle in the versioned envelope.
+///
+/// Without a wired state root the op keeps the honest `not_implemented`
+/// fallback.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `args.enabled` is missing or not a boolean,
+/// or when the state file cannot be written.
+fn desktop_access_set(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(root) = context.state_root else {
+        return Ok(not_implemented_value(AdminOp::DesktopAccessSet));
+    };
+    let enabled = admin_args_enabled(object)?;
+    let file = DesktopAccessFile {
+        version: DESKTOP_ACCESS_VERSION,
+        enabled,
+        updated_at: current_timestamp(),
+    };
+    // The frozen error catalogue has no storage error code, so a state-write
+    // failure reports invalid_request with the access error text.
+    access::atomic_write_json(&root.join(DESKTOP_ACCESS_FILE), &file)
+        .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
+    Ok(json!({"ok": true, "enabled": enabled}))
 }
 
 fn agents_value(context: &AdminContext<'_>, refresh: bool) -> Value {
@@ -837,19 +918,184 @@ fn enable_outcome_value(outcome: &WriteOutcome) -> Value {
     }
 }
 
-/// Return the permission fields from the platform seam, or the honest state.
-fn permissions_value(permissions: Option<&dyn Permissions>) -> Value {
-    match permissions {
+/// Return the permission fields from the runtime or platform seam, or the honest state.
+fn permissions_value(context: &AdminContext<'_>) -> Value {
+    if let Some(runtime) = context.permission_runtime {
+        let values = runtime.probe();
+        return json!({
+            "state": SubsystemState::Available.as_str(),
+            "accessibility": values.accessibility,
+            "screen_recording": values.screen_recording,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": full_disk_access_token(runtime),
+        });
+    }
+    match context.permissions {
         Some(permissions) => {
             let status = permissions.status();
+            // The bare seam has no Full Disk Access probe, so it reports the
+            // same `unknown` token as a failed probe to keep the four-field shape.
             json!({
                 "state": SubsystemState::Available.as_str(),
                 "accessibility": status.accessibility,
                 "screen_recording": status.screen_recording,
+                "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+                "full_disk_access": SubsystemState::Unknown.as_str(),
             })
         }
         None => json!({"state": SubsystemState::Unavailable.as_str()}),
     }
+}
+
+/// Return the current Full Disk Access wire token, or `unknown` when the probe fails.
+fn full_disk_access_token(runtime: &PermissionRuntime) -> &'static str {
+    full_disk_access_wire_token(runtime.full_disk_access())
+}
+
+/// Map one Full Disk Access probe result to its wire token.
+fn full_disk_access_wire_token(
+    result: Result<FullDiskAccessState, FullDiskAccessError>,
+) -> &'static str {
+    match result {
+        Ok(state) => state.as_str(),
+        Err(_) => SubsystemState::Unknown.as_str(),
+    }
+}
+
+/// Build the Full Disk Access recovery record with no retry-after.
+fn fda_recovery_value() -> Value {
+    json!({
+        "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
+        "tcc_service": TCC_SERVICE_ALL_FILES,
+        "pane": FULL_DISK_ACCESS_PANE,
+    })
+}
+
+/// Parse the required `permissions.ensure` request fields.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `needs_ax` or `needs_screen` is missing or not
+/// a boolean, when `needs_fda` is present and not a boolean, or when
+/// `timeout_ms` is present and not a positive integer.
+fn parse_ensure_request(object: &Map<String, Value>) -> Result<EnsureRequest, ProtocolError> {
+    Ok(EnsureRequest {
+        needs_ax: admin_required_bool(object, "needs_ax", ERROR_ARGS_NEEDS_AX)?,
+        needs_screen: admin_required_bool(object, "needs_screen", ERROR_ARGS_NEEDS_SCREEN)?,
+        needs_fda: admin_args_bool(object, "needs_fda", ERROR_ARGS_NEEDS_FDA)?,
+        timeout_ms: admin_args_timeout_ms(object)?,
+    })
+}
+
+fn admin_required_bool(
+    object: &Map<String, Value>,
+    key: &str,
+    error: &'static str,
+) -> Result<bool, ProtocolError> {
+    match admin_args_object(object).and_then(|args| args.get(key)) {
+        Some(Value::Bool(value)) => Ok(*value),
+        _ => Err(ProtocolError::invalid_request(error)),
+    }
+}
+
+fn admin_args_timeout_ms(object: &Map<String, Value>) -> Result<u64, ProtocolError> {
+    match admin_args_object(object).and_then(|args| args.get("timeout_ms")) {
+        None => Ok(cu_macos::permissions::DEFAULT_TIMEOUT_MS),
+        Some(Value::Number(number)) => match number.as_u64() {
+            Some(value) if value > 0 => Ok(value),
+            _ => Err(ProtocolError::invalid_request(ERROR_ARGS_TIMEOUT_MS)),
+        },
+        Some(_) => Err(ProtocolError::invalid_request(ERROR_ARGS_TIMEOUT_MS)),
+    }
+}
+
+fn admin_args_guide_kind(object: &Map<String, Value>) -> Result<GuideKind, ProtocolError> {
+    match admin_args_object(object).and_then(|args| args.get("kind")) {
+        Some(Value::String(name)) => GuideKind::parse(name)
+            .ok_or_else(|| ProtocolError::invalid_request(ERROR_ARGS_GUIDE_KIND)),
+        _ => Err(ProtocolError::invalid_request(ERROR_ARGS_GUIDE_KIND)),
+    }
+}
+
+/// Handle `permissions.ensure`: wait, then report the current values.
+///
+/// Without a wired runtime the op keeps the honest `not_implemented` fallback.
+/// A timeout still reports the current values with `ok: true`. `needs_fda`
+/// adds the `full_disk_access` field after the waiter completes because Full
+/// Disk Access never prompts and never blocks the waiter.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `needs_ax` or `needs_screen` is missing or not
+/// a boolean, when `needs_fda` is present and not a boolean, or when
+/// `timeout_ms` is present and not a positive integer.
+fn permissions_ensure(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(runtime) = context.permission_runtime else {
+        return Ok(not_implemented_value(AdminOp::PermissionsEnsure));
+    };
+    let request = parse_ensure_request(object)?;
+    let outcome = runtime.ensure(&request);
+    let values = match outcome {
+        EnsureOutcome::Satisfied(values) | EnsureOutcome::TimedOut(values) => values,
+    };
+    let mut result = Map::new();
+    result.insert("ok".to_owned(), Value::Bool(true));
+    result.insert(
+        "accessibility".to_owned(),
+        Value::Bool(values.accessibility),
+    );
+    result.insert(
+        "screen_recording".to_owned(),
+        Value::Bool(values.screen_recording),
+    );
+    result.insert(
+        "input_monitoring".to_owned(),
+        json!(INPUT_MONITORING_NOT_REQUIRED),
+    );
+    if request.needs_fda {
+        let fda = runtime.full_disk_access();
+        result.insert(
+            "full_disk_access".to_owned(),
+            json!(full_disk_access_wire_token(fda)),
+        );
+        if fda == Ok(FullDiskAccessState::Denied) {
+            result.insert("recovery".to_owned(), fda_recovery_value());
+        }
+    }
+    Ok(Value::Object(result))
+}
+
+/// Handle `permissions.guide`: return the OS-aware variant, pane and values.
+///
+/// Without a wired runtime the op keeps the honest `not_implemented` fallback.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `args.kind` is missing or not
+/// `"accessibility"`.
+fn permissions_guide(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(runtime) = context.permission_runtime else {
+        return Ok(not_implemented_value(AdminOp::PermissionsGuide));
+    };
+    let kind = admin_args_guide_kind(object)?;
+    let guide = runtime.guide(kind);
+    Ok(json!({
+        "ok": true,
+        "variant": guide.variant.as_str(),
+        "pane": guide.pane.as_str(),
+        "permissions": {
+            "accessibility": guide.values.accessibility,
+            "screen_recording": guide.values.screen_recording,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": full_disk_access_token(runtime),
+        },
+    }))
 }
 
 /// Route `preview.get` to the RT34 frame store with its `args.session_id` rule.

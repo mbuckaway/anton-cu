@@ -152,10 +152,12 @@ Recording adds the relaunch step. The guide variant changes the pane and copy on
 `ensure` semantics are unchanged.
 
 **Onboarding order** — Accessibility first (the core capability), then Screen Recording. Input
-Monitoring is offered only when the user enables a feature that needs it. Full Disk Access is neither
-first-run nor polled: it is asked for just in time, only when the user turns on Safari automation, and
-only through the guide (there is no prompt). Desktop access is explained in the Computer apps route,
-separately from TCC.
+Monitoring is offered only when the user enables a feature that needs it. Full Disk Access is never
+prompted and never a waiter condition: `permissions.ensure{needs_fda:true}` reports its current state
+(`granted`/`denied`/`absent`, probed with `open(2)` per §1), never blocks the onboarding waiter or
+auto-open, and the user is guided to the Full Disk Access pane just in time when Safari automation
+needs it (there is no prompt API). Desktop access is explained in the Computer apps route, separately
+from TCC.
 
 **Denials do not crash the app.** The panel reports exactly which permission is missing; operations
 that need it return the typed failure.
@@ -300,7 +302,7 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 - [ ] Screen Recording includes the relaunch step.
 - [ ] "Granted" is re-probed before it is displayed as granted.
 - [ ] Input Monitoring is offered only for a feature that needs it.
-- [ ] Full Disk Access is guide-only, asked for just in time, and never polled.
+- [ ] Full Disk Access is never prompted and never a waiter condition; `permissions.ensure{needs_fda:true}` reports its current state and the guide points at the pane just in time.
 
 **A release build**
 

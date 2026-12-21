@@ -4,17 +4,28 @@
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use cu_core::access::{
+    AccessError, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile,
+};
 use cu_core::agentconfig::{
     AdapterError, AdapterKind, AgentDetection, AgentId, ApplyResult, Conflict, DetectionReport,
     Outcome, Ownership,
 };
 use cu_core::attachment::encode_base64;
+use cu_core::clock::MockClock;
 use cu_core::platform::{MockPermissions, PermissionStatus};
 use cu_core::uds::dispatch::ProtocolError;
+use cu_macos::permissions::{
+    DEFAULT_TIMEOUT_MS, FullDiskAccessError, FullDiskAccessState, PermissionRuntime,
+    PermissionSeams,
+};
 use cu_macos::safari_automation::ProbeState;
 use cu_macos::webdriver::{WriteOutcome, WriteState};
 use mockall::predicate::eq;
@@ -24,12 +35,15 @@ use crate::watchdog::WatchdogStatus;
 
 use super::{
     ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, DetectionCache, ERROR_ARGS_AGENTS,
-    ERROR_ARGS_ENABLED, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS, ERROR_ARGS_SESSION_ID,
-    ERROR_SAFARI_RESTART_REQUIRED, ERROR_UNSUPPORTED_OP, ERROR_WEBDRIVER_PLIST_DENIED,
-    FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE, LATER_ADMIN_OPS, MockSafariAdmin, PreviewError,
-    PreviewReply, PreviewState, PreviewStore, REASON_NOT_IMPLEMENTED, REASON_SAFARI_UNAVAILABLE,
+    ERROR_ARGS_ENABLED, ERROR_ARGS_GUIDE_KIND, ERROR_ARGS_NEEDS_AX, ERROR_ARGS_NEEDS_FDA,
+    ERROR_ARGS_NEEDS_SCREEN, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS, ERROR_ARGS_SESSION_ID,
+    ERROR_ARGS_TIMEOUT_MS, ERROR_SAFARI_RESTART_REQUIRED, ERROR_UNSUPPORTED_OP,
+    ERROR_WEBDRIVER_PLIST_DENIED, FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE,
+    INPUT_MONITORING_NOT_REQUIRED, LATER_ADMIN_OPS, MockSafariAdmin, PreviewError, PreviewReply,
+    PreviewState, PreviewStore, REASON_NOT_IMPLEMENTED, REASON_SAFARI_UNAVAILABLE,
     RESTART_DIALOG_BUTTONS, RESTART_DIALOG_TITLE, RuntimeStatus, SAFARI_PANE_REMOTE_AUTOMATION,
-    SAFARI_PANE_WEB_DEVELOPER, SubsystemState, route_op, safari_status_line, status_get,
+    SAFARI_PANE_WEB_DEVELOPER, SubsystemState, TCC_SERVICE_ALL_FILES, route_op, safari_status_line,
+    status_get,
 };
 
 fn allowed() -> bool {
@@ -429,8 +443,10 @@ fn status_with_permissions(accessibility: bool, screen_recording: bool) -> Value
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: Some(&permissions),
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     status_get(&context, &Map::new()).expect("status get")
@@ -452,8 +468,10 @@ fn assert_preview_invalid_session_id(session_id: Value) {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let mut object = Map::new();
@@ -563,8 +581,10 @@ fn test_admin_route_op_unknown_op_returns_invalid_request() {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let empty = Map::new();
@@ -589,8 +609,10 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: Some(&permissions),
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
 
@@ -606,6 +628,8 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
                 "state": "available",
                 "accessibility": true,
                 "screen_recording": false,
+                "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+                "full_disk_access": "unknown",
             },
             "desktop_access": {"state": "unknown"},
             "agents": {"state": "unknown"},
@@ -624,6 +648,8 @@ fn test_admin_status_get_permissions_both_granted() {
             "state": "available",
             "accessibility": true,
             "screen_recording": true,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "unknown",
         })
     );
 }
@@ -637,6 +663,8 @@ fn test_admin_status_get_permissions_accessibility_only() {
             "state": "available",
             "accessibility": true,
             "screen_recording": false,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "unknown",
         })
     );
 }
@@ -650,6 +678,8 @@ fn test_admin_status_get_permissions_screen_recording_only() {
             "state": "available",
             "accessibility": false,
             "screen_recording": true,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "unknown",
         })
     );
 }
@@ -663,8 +693,16 @@ fn test_admin_status_get_permissions_both_denied() {
             "state": "available",
             "accessibility": false,
             "screen_recording": false,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "unknown",
         })
     );
+}
+
+#[test]
+fn test_admin_status_get_permissions_seam_reports_full_disk_access_unknown() {
+    let value = status_with_permissions(true, true);
+    assert_eq!(value["permissions"]["full_disk_access"], json!("unknown"));
 }
 
 #[test]
@@ -673,8 +711,10 @@ fn test_admin_status_get_without_permission_seam_reports_unavailable() {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
 
@@ -704,8 +744,10 @@ fn test_admin_route_op_re5_unlanded_ops_return_typed_unavailable() {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let unlanded = [
@@ -729,8 +771,10 @@ fn test_admin_route_op_later_owned_ops_return_typed_unavailable() {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let unlanded = ["settings.get", "settings.set"];
@@ -753,8 +797,10 @@ fn test_admin_route_op_preview_get_without_args_returns_waiting() {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let empty = Map::new();
@@ -771,8 +817,10 @@ fn test_admin_route_op_preview_get_non_object_args_ignores_session_id() {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let mut object = Map::new();
@@ -792,8 +840,10 @@ fn test_admin_route_op_preview_get_explicit_live_returns_frame() {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let mut object = Map::new();
@@ -815,8 +865,10 @@ fn test_admin_route_op_preview_get_explicit_absent_returns_unavailable() {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: None,
     };
     let mut object = Map::new();
@@ -864,8 +916,10 @@ fn status_for_watchdog(watchdog_status: Option<WatchdogStatus>) -> Value {
     let context = AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: &store,
         watchdog_status,
+        state_root: None,
         safari: None,
     };
     status_get(&context, &Map::new()).expect("status get")["status"].clone()
@@ -892,8 +946,10 @@ fn safari_context<'a>(store: &'a PreviewStore, safari: &'a MockSafariAdmin) -> A
     AdminContext {
         runtime_version: "0.1.0",
         permissions: None,
+        permission_runtime: None,
         preview: store,
         watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
         safari: Some(safari),
     }
 }
@@ -1801,4 +1857,981 @@ fn system_safari_admin_cache_respects_refresh_and_invalidation()
         Some(false)
     );
     Ok(())
+}
+
+fn default_permission_seams() -> PermissionSeams {
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0).returning(|| Duration::ZERO);
+    PermissionSeams {
+        probe_ax: Arc::new(|| false),
+        probe_screen: Arc::new(|| false),
+        probe_fda: Arc::new(|| Ok(FullDiskAccessState::Absent)),
+        clock: Arc::new(clock),
+        sleeper: Arc::new(|_| {}),
+        os_version: Arc::new(|| (27, 3)),
+        stop: Arc::new(|| false),
+        override_pane_verified: false,
+    }
+}
+
+type SharedDuration = Arc<Mutex<Duration>>;
+type RecordedSleeps = Arc<Mutex<Vec<Duration>>>;
+
+fn advancing_permission_seams(
+    now_calls: usize,
+) -> (PermissionSeams, SharedDuration, RecordedSleeps) {
+    let time = Arc::new(Mutex::new(Duration::ZERO));
+    let clock_time = Arc::clone(&time);
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(now_calls)
+        .returning(move || *clock_time.lock().expect("clock time lock"));
+    let sleeps: RecordedSleeps = Arc::new(Mutex::new(Vec::new()));
+    let sleeper_time = Arc::clone(&time);
+    let sleeper_sleeps = Arc::clone(&sleeps);
+    let sleeper: Arc<dyn Fn(Duration) + Send + Sync> = Arc::new(move |duration| {
+        sleeper_sleeps.lock().expect("sleep lock").push(duration);
+        let mut guard = sleeper_time.lock().expect("clock time lock");
+        *guard += duration;
+    });
+    let mut seams = default_permission_seams();
+    seams.clock = Arc::new(clock);
+    seams.sleeper = sleeper;
+    (seams, time, sleeps)
+}
+
+fn runtime_context<'a>(
+    runtime: &'a PermissionRuntime,
+    store: &'a PreviewStore,
+) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: Some(runtime),
+        preview: store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+    }
+}
+
+fn args_object(args: Value) -> Map<String, Value> {
+    let mut object = Map::new();
+    object.insert("args".to_owned(), args);
+    object
+}
+
+fn ensure_error(args: Value) -> Option<ProtocolError> {
+    let runtime = PermissionRuntime::with_seams(default_permission_seams());
+    let store = PreviewStore::new();
+    let context = runtime_context(&runtime, &store);
+    let object = args_object(args);
+    route_op("permissions.ensure", &object, &context).err()
+}
+
+fn ensure_value(args: Value, seams: PermissionSeams) -> Value {
+    let runtime = PermissionRuntime::with_seams(seams);
+    let store = PreviewStore::new();
+    let context = runtime_context(&runtime, &store);
+    let object = args_object(args);
+    route_op("permissions.ensure", &object, &context).expect("permissions.ensure routes")
+}
+
+fn guide_error(args: Value) -> Option<ProtocolError> {
+    let runtime = PermissionRuntime::with_seams(default_permission_seams());
+    let store = PreviewStore::new();
+    let context = runtime_context(&runtime, &store);
+    let object = args_object(args);
+    route_op("permissions.guide", &object, &context).err()
+}
+
+fn guide_value(args: Value, seams: PermissionSeams) -> Value {
+    let runtime = PermissionRuntime::with_seams(seams);
+    let store = PreviewStore::new();
+    let context = runtime_context(&runtime, &store);
+    let object = args_object(args);
+    route_op("permissions.guide", &object, &context).expect("permissions.guide routes")
+}
+
+fn status_with_permission_runtime(
+    accessibility: bool,
+    screen_recording: bool,
+    fda: Result<FullDiskAccessState, FullDiskAccessError>,
+) -> Value {
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(move || accessibility);
+    seams.probe_screen = Arc::new(move || screen_recording);
+    seams.probe_fda = Arc::new(move || fda);
+    let runtime = PermissionRuntime::with_seams(seams);
+    let store = PreviewStore::new();
+    let context = runtime_context(&runtime, &store);
+    status_get(&context, &Map::new()).expect("status get")
+}
+
+#[test]
+fn test_admin_permissions_ensure_missing_needs_ax_returns_invalid_request() {
+    assert_eq!(
+        ensure_error(json!({})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_NEEDS_AX))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_non_bool_needs_ax_returns_invalid_request() {
+    assert_eq!(
+        ensure_error(json!({"needs_ax": "yes", "needs_screen": true})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_NEEDS_AX))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_missing_needs_screen_returns_invalid_request() {
+    assert_eq!(
+        ensure_error(json!({"needs_ax": true})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_NEEDS_SCREEN))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_non_bool_needs_screen_returns_invalid_request() {
+    assert_eq!(
+        ensure_error(json!({"needs_ax": true, "needs_screen": 1})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_NEEDS_SCREEN))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_non_bool_needs_fda_returns_invalid_request() {
+    assert_eq!(
+        ensure_error(json!({"needs_ax": true, "needs_screen": true, "needs_fda": "true"})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_NEEDS_FDA))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_zero_timeout_returns_invalid_request() {
+    assert_eq!(
+        ensure_error(json!({"needs_ax": true, "needs_screen": true, "timeout_ms": 0})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_TIMEOUT_MS))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_negative_timeout_returns_invalid_request() {
+    assert_eq!(
+        ensure_error(json!({"needs_ax": true, "needs_screen": true, "timeout_ms": -1})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_TIMEOUT_MS))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_float_timeout_returns_invalid_request() {
+    assert_eq!(
+        ensure_error(json!({"needs_ax": true, "needs_screen": true, "timeout_ms": 1.5})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_TIMEOUT_MS))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_string_timeout_returns_invalid_request() {
+    assert_eq!(
+        ensure_error(json!({"needs_ax": true, "needs_screen": true, "timeout_ms": "500"})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_TIMEOUT_MS))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_missing_args_object_returns_invalid_request() {
+    // Arrange
+    let runtime = PermissionRuntime::with_seams(default_permission_seams());
+    let store = PreviewStore::new();
+    let context = runtime_context(&runtime, &store);
+
+    // Act
+    let result = route_op("permissions.ensure", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_NEEDS_AX))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_without_runtime_returns_not_implemented() {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+    };
+    assert_eq!(
+        route_op("permissions.ensure", &Map::new(), &context),
+        Ok(unlanded_value("permissions.ensure"))
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_satisfied_returns_current_values() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| false);
+
+    // Act
+    let value = ensure_value(json!({"needs_ax": true, "needs_screen": false}), seams);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "accessibility": true,
+            "screen_recording": false,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+        })
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_needs_fda_granted_adds_full_disk_access() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| true);
+    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Granted));
+
+    // Act
+    let value = ensure_value(
+        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
+        seams,
+    );
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "accessibility": true,
+            "screen_recording": true,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "granted",
+        })
+    );
+    assert_eq!(value.get("recovery"), None);
+}
+
+#[test]
+fn test_admin_permissions_ensure_needs_fda_denied_adds_full_disk_access() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| true);
+    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Denied));
+
+    // Act
+    let value = ensure_value(
+        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
+        seams,
+    );
+
+    // Assert
+    assert_eq!(value["full_disk_access"], json!("denied"));
+    assert_eq!(value["ok"], json!(true));
+}
+
+#[test]
+fn test_admin_permissions_ensure_needs_fda_denied_includes_recovery_without_retry_after() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| true);
+    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Denied));
+
+    // Act
+    let value = ensure_value(
+        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
+        seams,
+    );
+
+    // Assert
+    assert_eq!(
+        value["recovery"],
+        json!({
+            "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
+            "tcc_service": TCC_SERVICE_ALL_FILES,
+            "pane": FULL_DISK_ACCESS_PANE,
+        })
+    );
+    assert_eq!(value["recovery"].get("retry_after"), None);
+}
+
+#[test]
+fn test_admin_tcc_service_all_files_matches_the_wire_name() {
+    assert_eq!(TCC_SERVICE_ALL_FILES, "SystemPolicyAllFiles");
+}
+
+#[test]
+fn test_admin_permissions_ensure_needs_fda_absent_adds_full_disk_access() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| true);
+    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Absent));
+
+    // Act
+    let value = ensure_value(
+        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
+        seams,
+    );
+
+    // Assert
+    assert_eq!(value["full_disk_access"], json!("absent"));
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value.get("recovery"), None);
+}
+
+#[test]
+fn test_admin_permissions_ensure_needs_fda_probe_error_reports_unknown() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| true);
+    seams.probe_fda = Arc::new(|| Err(FullDiskAccessError::Platform(2)));
+
+    // Act
+    let value = ensure_value(
+        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
+        seams,
+    );
+
+    // Assert
+    assert_eq!(value["full_disk_access"], json!("unknown"));
+    assert_eq!(value["ok"], json!(true));
+}
+
+#[test]
+fn test_admin_permissions_ensure_timeout_returns_current_values_with_ok() {
+    // Arrange
+    let (mut seams, _time, sleeps) = advancing_permission_seams(3);
+    seams.probe_screen = Arc::new(|| true);
+    let runtime = PermissionRuntime::with_seams(seams);
+    let store = PreviewStore::new();
+    let context = runtime_context(&runtime, &store);
+    let object = args_object(json!({
+        "needs_ax": true,
+        "needs_screen": true,
+        "timeout_ms": 250,
+    }));
+
+    // Act
+    let value =
+        route_op("permissions.ensure", &object, &context).expect("permissions.ensure routes");
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "accessibility": false,
+            "screen_recording": true,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+        })
+    );
+    assert_eq!(
+        sleeps.lock().expect("sleep lock").as_slice().to_vec(),
+        vec![Duration::from_millis(250)]
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_omitted_timeout_waits_240_seconds() {
+    // Arrange
+    let (seams, _time, sleeps) = advancing_permission_seams(482);
+    let runtime = PermissionRuntime::with_seams(seams);
+    let store = PreviewStore::new();
+    let context = runtime_context(&runtime, &store);
+    let object = args_object(json!({"needs_ax": true, "needs_screen": true}));
+
+    // Act
+    let value =
+        route_op("permissions.ensure", &object, &context).expect("permissions.ensure routes");
+
+    // Assert
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["accessibility"], json!(false));
+    assert_eq!(value["screen_recording"], json!(false));
+    let recorded = sleeps.lock().expect("sleep lock");
+    assert_eq!(recorded.len(), 480);
+    assert_eq!(
+        recorded.iter().copied().sum::<Duration>(),
+        Duration::from_millis(DEFAULT_TIMEOUT_MS)
+    );
+}
+
+#[test]
+fn test_admin_permissions_ensure_large_timeout_clamps_to_240_seconds() {
+    // Arrange
+    let (seams, _time, sleeps) = advancing_permission_seams(482);
+    let runtime = PermissionRuntime::with_seams(seams);
+    let store = PreviewStore::new();
+    let context = runtime_context(&runtime, &store);
+    let object = args_object(json!({
+        "needs_ax": true,
+        "needs_screen": true,
+        "timeout_ms": 999_999,
+    }));
+
+    // Act
+    let value =
+        route_op("permissions.ensure", &object, &context).expect("permissions.ensure routes");
+
+    // Assert
+    assert_eq!(value["ok"], json!(true));
+    let recorded = sleeps.lock().expect("sleep lock");
+    assert_eq!(recorded.len(), 480);
+    assert_eq!(
+        recorded.iter().copied().sum::<Duration>(),
+        Duration::from_millis(DEFAULT_TIMEOUT_MS)
+    );
+}
+
+#[test]
+fn test_admin_permissions_guide_missing_kind_returns_invalid_request() {
+    assert_eq!(
+        guide_error(json!({})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_GUIDE_KIND))
+    );
+}
+
+#[test]
+fn test_admin_permissions_guide_non_string_kind_returns_invalid_request() {
+    assert_eq!(
+        guide_error(json!({"kind": 7})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_GUIDE_KIND))
+    );
+}
+
+#[test]
+fn test_admin_permissions_guide_unknown_kind_returns_invalid_request() {
+    assert_eq!(
+        guide_error(json!({"kind": "screen_recording"})),
+        Some(ProtocolError::invalid_request(ERROR_ARGS_GUIDE_KIND))
+    );
+}
+
+#[test]
+fn test_admin_permissions_guide_without_runtime_returns_not_implemented() {
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+    };
+    assert_eq!(
+        route_op("permissions.guide", &Map::new(), &context),
+        Ok(unlanded_value("permissions.guide"))
+    );
+}
+
+#[test]
+fn test_admin_permissions_guide_legacy_returns_variant_pane_and_permissions() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| false);
+    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Absent));
+    seams.os_version = Arc::new(|| (26, 0));
+
+    // Act
+    let value = guide_value(json!({"kind": "accessibility"}), seams);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "variant": "legacy_accessibility",
+            "pane": "accessibility",
+            "permissions": {
+                "accessibility": true,
+                "screen_recording": false,
+                "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+                "full_disk_access": "absent",
+            },
+        })
+    );
+}
+
+#[test]
+fn test_admin_permissions_guide_27_3_unverified_returns_root_fallback() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| true);
+    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Granted));
+    seams.os_version = Arc::new(|| (27, 3));
+
+    // Act
+    let value = guide_value(json!({"kind": "accessibility"}), seams);
+
+    // Assert
+    assert_eq!(value["variant"], json!("system_app_protection_override"));
+    assert_eq!(value["pane"], json!("privacy_and_security_root"));
+    assert_eq!(value["permissions"]["full_disk_access"], json!("granted"));
+    assert_eq!(value["permissions"]["accessibility"], json!(true));
+    assert_eq!(
+        value["permissions"]["input_monitoring"],
+        json!(INPUT_MONITORING_NOT_REQUIRED)
+    );
+}
+
+#[test]
+fn test_admin_permissions_guide_27_4_verified_returns_override_pane() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Denied));
+    seams.os_version = Arc::new(|| (27, 4));
+    seams.override_pane_verified = true;
+
+    // Act
+    let value = guide_value(json!({"kind": "accessibility"}), seams);
+
+    // Assert
+    assert_eq!(value["variant"], json!("system_app_protection_override"));
+    assert_eq!(value["pane"], json!("system_app_protection_override"));
+    assert_eq!(value["permissions"]["full_disk_access"], json!("denied"));
+}
+
+#[test]
+fn test_admin_permissions_guide_fda_probe_error_reports_unknown() {
+    // Arrange
+    let mut seams = default_permission_seams();
+    seams.probe_fda = Arc::new(|| Err(FullDiskAccessError::Platform(2)));
+
+    // Act
+    let value = guide_value(json!({"kind": "accessibility"}), seams);
+
+    // Assert
+    assert_eq!(value["permissions"]["full_disk_access"], json!("unknown"));
+}
+
+#[test]
+fn test_admin_permissions_guide_result_text_avoids_bypass_wording() {
+    // Arrange
+    let mut legacy_seams = default_permission_seams();
+    legacy_seams.os_version = Arc::new(|| (26, 0));
+    let mut modern_seams = default_permission_seams();
+    modern_seams.os_version = Arc::new(|| (27, 3));
+
+    // Act
+    let legacy = guide_value(json!({"kind": "accessibility"}), legacy_seams);
+    let modern = guide_value(json!({"kind": "accessibility"}), modern_seams);
+
+    // Assert
+    assert!(!legacy.to_string().contains("Bypass"));
+    assert!(!modern.to_string().contains("Bypass"));
+}
+
+#[test]
+fn test_admin_status_get_permission_runtime_reports_four_fields() {
+    // Act
+    let value = status_with_permission_runtime(true, false, Ok(FullDiskAccessState::Granted));
+
+    // Assert
+    assert_eq!(
+        value["permissions"],
+        json!({
+            "state": "available",
+            "accessibility": true,
+            "screen_recording": false,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "granted",
+        })
+    );
+}
+
+#[test]
+fn test_admin_status_get_permission_runtime_reports_fda_denied() {
+    // Act
+    let value = status_with_permission_runtime(true, true, Ok(FullDiskAccessState::Denied));
+
+    // Assert
+    assert_eq!(value["permissions"]["full_disk_access"], json!("denied"));
+}
+
+#[test]
+fn test_admin_status_get_permission_runtime_reports_fda_absent() {
+    // Act
+    let value = status_with_permission_runtime(false, false, Ok(FullDiskAccessState::Absent));
+
+    // Assert
+    assert_eq!(value["permissions"]["full_disk_access"], json!("absent"));
+}
+
+#[test]
+fn test_admin_status_get_permission_runtime_reports_fda_probe_error_unknown() {
+    // Act
+    let value = status_with_permission_runtime(false, false, Err(FullDiskAccessError::Platform(2)));
+
+    // Assert
+    assert_eq!(value["permissions"]["full_disk_access"], json!("unknown"));
+}
+
+#[test]
+fn test_admin_status_get_prefers_permission_runtime_over_permissions_seam() {
+    // Arrange
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(0)
+        .return_const(PermissionStatus {
+            accessibility: false,
+            screen_recording: false,
+        });
+    let mut seams = default_permission_seams();
+    seams.probe_ax = Arc::new(|| true);
+    seams.probe_screen = Arc::new(|| true);
+    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Granted));
+    let runtime = PermissionRuntime::with_seams(seams);
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: Some(&permissions),
+        permission_runtime: Some(&runtime),
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+    };
+
+    // Act
+    let value = status_get(&context, &Map::new()).expect("status get");
+
+    // Assert
+    assert_eq!(
+        value["permissions"],
+        json!({
+            "state": "available",
+            "accessibility": true,
+            "screen_recording": true,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+            "full_disk_access": "granted",
+        })
+    );
+}
+
+fn desktop_access_context<'a>(store: &'a PreviewStore, root: &'a Path) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: Some(root),
+        safari: None,
+    }
+}
+
+fn desktop_access_path(root: &Path) -> PathBuf {
+    root.join(DESKTOP_ACCESS_FILE)
+}
+
+#[test]
+fn test_admin_desktop_access_set_writes_versioned_0600_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let value = route_value(
+        "desktop_access.set",
+        &args_object(json!({"enabled": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(value, json!({"ok": true, "enabled": false}));
+    let path = desktop_access_path(root.path());
+    let metadata = fs::metadata(&path)?;
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    let bytes = fs::read(&path)?;
+    let raw: Value = serde_json::from_slice(&bytes)?;
+    let keys: BTreeSet<&str> = raw
+        .as_object()
+        .map(|object| object.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(keys, BTreeSet::from(["enabled", "updated_at", "version"]));
+    assert_eq!(raw["version"], json!(DESKTOP_ACCESS_VERSION));
+    assert_eq!(raw["enabled"], json!(false));
+    assert!(matches!(
+        raw["updated_at"].as_u64(),
+        Some(updated_at) if updated_at > 0
+    ));
+    let envelope: DesktopAccessFile = serde_json::from_slice(&bytes)?;
+    assert_eq!(envelope.version, DESKTOP_ACCESS_VERSION);
+    assert!(!envelope.enabled);
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_then_status_get_reports_disabled()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": false})),
+        &context,
+    )?;
+
+    // Act
+    let value = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(
+        value["desktop_access"],
+        json!({"state": "available", "enabled": false})
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_enabled_true_reports_available_enabled()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let value = route_value(
+        "desktop_access.set",
+        &args_object(json!({"enabled": true})),
+        &context,
+    );
+    let status = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(value, json!({"ok": true, "enabled": true}));
+    assert_eq!(
+        status["desktop_access"],
+        json!({"state": "available", "enabled": true})
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_status_get_desktop_access_absent_file_reports_enabled_default()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let value = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(
+        value["desktop_access"],
+        json!({"state": "available", "enabled": true})
+    );
+    assert!(!desktop_access_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_status_get_desktop_access_malformed_file_reports_unknown_without_rewrite()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let path = desktop_access_path(root.path());
+    let malformed = b"{not json".to_vec();
+    fs::write(&path, &malformed)?;
+
+    // Act
+    let value = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(value["desktop_access"], json!({"state": "unknown"}));
+    assert_eq!(fs::read(&path)?, malformed);
+    Ok(())
+}
+
+#[test]
+fn test_admin_status_get_desktop_access_version_mismatch_reports_unknown()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let path = desktop_access_path(root.path());
+    fs::write(&path, br#"{"version":2,"enabled":false,"updated_at":5}"#)?;
+
+    // Act
+    let value = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(value["desktop_access"], json!({"state": "unknown"}));
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_version_mismatch_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let path = desktop_access_path(root.path());
+    let existing = br#"{"version":2,"enabled":false,"updated_at":5}"#.to_vec();
+    fs::write(&path, &existing)?;
+
+    // Act
+    let result = route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": true})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::VersionMismatch { found: 2 }.to_string()
+        ))
+    );
+    assert_eq!(fs::read(&path)?, existing);
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_malformed_file_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let path = desktop_access_path(root.path());
+    fs::write(&path, b"{not json")?;
+
+    // Act
+    let result = route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": true})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::Json.to_string()
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_missing_enabled_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let result = route_op("desktop_access.set", &args_object(json!({})), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_ENABLED))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_non_boolean_enabled_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": "true"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_ENABLED))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_non_object_args_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = desktop_access_context(&store, root.path());
+    let mut object = Map::new();
+    object.insert("args".to_owned(), json!("not-an-object"));
+
+    // Act
+    let result = route_op("desktop_access.set", &object, &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_ENABLED))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_desktop_access_set_without_state_root_returns_not_implemented() {
+    // Arrange
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+    };
+
+    // Act
+    let result = route_op(
+        "desktop_access.set",
+        &args_object(json!({"enabled": true})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(result, Ok(unlanded_value("desktop_access.set")));
 }

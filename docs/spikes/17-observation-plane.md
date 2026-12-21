@@ -12,7 +12,7 @@ their fixtures record static evidence plus the unresolved fields.
 **Run:** 2026-12-14 on the golden host (macOS 27.3, build 26C60, arm64).
 **Evidence kind:** default-gate tests over the `cu-core` platform seam, the `test-platform` fake and
 the injected `MockClock` (TCC-independent); committed fixtures under `fixtures/kimicu-0.7.10/`
-verified by `scripts/fixtures-verify.sh` (44 fixtures); plus the golden-host signing/Accessibility
+verified by `scripts/fixtures-verify.sh` (45 fixtures); plus the golden-host signing/Accessibility
 entry record.
 
 ## Default-gate conformance (`ax01`–`ax19`)
@@ -46,7 +46,7 @@ the test uses the platform seam, fake provider or in-memory model with no fixtur
 `__cstring` pool and the recovered render rules with synthetic input/expected output (R-1 resolved);
 the renderer tests byte-compare those cases. The 2026-12-16 remediation records the negative-offset
 and negative-limit divergence in `ax/render-node-page.json` (`target_divergence`; D-23/RD-23) and
-adds the synthetic `ax/scaling-4000.json` fixture to `manifest.json` (44 fixtures total);
+adds the synthetic `ax/scaling-4000.json` fixture to `manifest.json` (45 fixtures total after RE6 added `ui/panel-navigation.json`);
 `ax28_scaling_4000_boundary_truncates_once_and_renders_reason` gates the 4,000-node boundary.
 `res::res03_list_envelopes` also landed in `crates/cu-core/src/tools/tests.rs` (row `res03` remains
 `match`).
@@ -130,7 +130,7 @@ guess is encoded.
 
 ```console
 $ bash scripts/fixtures-verify.sh
-fixtures-verify: OK (44 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3e1638010de77b9)
+fixtures-verify: OK (45 fixtures, runtime 0.7.10, pin bc3567cf1f4e6be44d87fa15e3e1638010de77b9)
 
 $ cargo nextest run --locked
 # default profile, no filter: every selector above runs in the same default gate

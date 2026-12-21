@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::disallowed_types)]
 
+pub mod access;
 pub mod admission;
 pub mod agentconfig;
 pub mod attachment;

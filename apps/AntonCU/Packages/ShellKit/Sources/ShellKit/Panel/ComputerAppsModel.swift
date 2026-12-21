@@ -12,6 +12,7 @@ final class ComputerAppsModel {
     private(set) var snapshot: StatusSnapshot?
     private(set) var statusError: AdminError?
     private(set) var writeError: AdminError?
+    private(set) var openError: AdminError?
 
     init(client: UDSClient) {
         self.client = client
@@ -29,7 +30,7 @@ final class ComputerAppsModel {
     let securityLineKey = "computer-apps.security-line"
 
     var errorKeys: [String] {
-        [statusError?.copyKey, writeError?.copyKey].compactMap { $0 }
+        [statusError?.copyKey, writeError?.copyKey, openError?.copyKey].compactMap { $0 }
     }
 
     func panelDidOpen() async {
@@ -56,12 +57,6 @@ final class ComputerAppsModel {
         }
     }
 
-    func handle(_ testID: String) async {
-        if testID == "toggle-desktop-access" {
-            await toggleDesktopAccess()
-        }
-    }
-
     func toggleDesktopAccess() async {
         guard isVisible else { return }
         let target = !(desktopAccess == .on)
@@ -71,6 +66,23 @@ final class ComputerAppsModel {
             await refreshStatus()
         } catch {
             writeError = error
+        }
+    }
+
+    func accessibilityGuidePane() async -> GuidePane? {
+        do {
+            let reply = try await client.admin(op: "permissions.guide", args: ["kind": .string("accessibility")])
+            switch GuideReply.parse(reply.value) {
+            case let .success(guide):
+                openError = nil
+                return guide.pane
+            case let .failure(error):
+                openError = error
+                return nil
+            }
+        } catch {
+            openError = error
+            return nil
         }
     }
 

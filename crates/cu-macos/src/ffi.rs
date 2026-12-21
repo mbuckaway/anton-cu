@@ -17,6 +17,7 @@
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::fmt;
+use std::io;
 use std::os::fd::RawFd;
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,7 +31,7 @@ use cu_core::platform::{PlatformError, WindowBounds};
 use cu_core::screenshot::CaptureError;
 use objc2::msg_send;
 use objc2::rc::{Allocated, Retained};
-use objc2::runtime::{AnyClass, AnyObject};
+use objc2::runtime::{AnyClass, AnyObject, NSObject};
 use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFData, CFDictionary, CFMutableData, CFMutableDictionary, CFNumber,
@@ -514,6 +515,8 @@ pub(crate) fn read_cg_bounds(get: impl Fn(&str) -> Option<CgField>) -> Option<Wi
 // and pointer types only.
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> u8;
+    fn AXIsProcessTrustedWithOptions(options: *const c_void) -> u8;
+    static kAXTrustedCheckOptionPrompt: *const c_void;
     fn AXUIElementCreateApplication(pid: i32) -> *const c_void;
     fn AXUIElementSetMessagingTimeout(element: *const c_void, timeout_seconds: f32) -> i32;
     fn AXUIElementCopyAttributeValue(
@@ -583,6 +586,41 @@ pub(crate) fn accessibility_trusted() -> bool {
     // SAFETY: AXIsProcessTrusted takes no arguments, dereferences no pointer and never prompts.
     let trusted = unsafe { AXIsProcessTrusted() };
     trusted != 0
+}
+
+/// Build the option dictionary that keeps `AXIsProcessTrustedWithOptions` from prompting.
+fn no_prompt_options() -> Option<CFRetained<CFDictionary<CFString, CFBoolean>>> {
+    // SAFETY: kAXTrustedCheckOptionPrompt is an ApplicationServices CFStringRef constant valid for the process lifetime; reading the static pointer is valid.
+    let key_ptr = unsafe { kAXTrustedCheckOptionPrompt };
+    if key_ptr.is_null() {
+        return None;
+    }
+    // SAFETY: `key_ptr` is the non-null kAXTrustedCheckOptionPrompt CFString constant, valid for the process lifetime, and the cast matches the CFString layout.
+    let key: &CFString = unsafe { &*key_ptr.cast::<CFString>() };
+    let value: &CFBoolean = CFBoolean::new(false);
+    Some(CFDictionary::from_slices(&[key], &[value]))
+}
+
+/// Return the checker result for an options factory and an injected probe.
+fn trust_with_options<D>(
+    options: impl FnOnce() -> Option<D>,
+    check: impl FnOnce(&D) -> u8,
+) -> bool {
+    let Some(options) = options() else {
+        return false;
+    };
+    check(&options) != 0
+}
+
+/// Return the accessibility trust state with the prompt option off.
+#[must_use]
+pub(crate) fn accessibility_trusted_with_options_no_prompt() -> bool {
+    trust_with_options(no_prompt_options, |options| {
+        // SAFETY: `options` is the live CFDictionary built by `no_prompt_options`, mapping kAXTrustedCheckOptionPrompt to kCFBooleanFalse; AXIsProcessTrustedWithOptions reads that dictionary only for this call and returns a byte-sized Boolean.
+        unsafe {
+            AXIsProcessTrustedWithOptions(CFRetained::as_ptr(options).as_ptr().cast::<c_void>())
+        }
+    })
 }
 
 /// Return the screen-recording preflight state without prompting.
@@ -4126,29 +4164,39 @@ pub(crate) enum DirectoryProbe {
     Failed,
 }
 
-/// Probe `path` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` and close it.
-pub(crate) fn probe_directory(path: &std::path::Path) -> DirectoryProbe {
+/// Open `path` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` and close it.
+///
+/// Return the raw `errno` when the open call fails.
+pub(crate) fn open_directory(path: &std::path::Path) -> Result<(), i32> {
     use std::os::unix::ffi::OsStrExt;
 
     let Ok(c_path) = CString::new(path.as_os_str().as_bytes()) else {
-        return DirectoryProbe::Failed;
+        return Err(libc::EINVAL);
     };
-    // SAFETY: c_path is a valid NUL-terminated path and the flags are plain integers; open reads the path only for the call.
+    // SAFETY: `c_path` is a live NUL-terminated path and the flags are plain integers; `open` reads the path only for the call.
     let fd = unsafe {
         libc::open(
             c_path.as_ptr(),
             libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
         )
     };
-    if fd >= 0 {
-        // SAFETY: fd is the descriptor just returned by open and close releases it exactly once.
-        unsafe { libc::close(fd) };
-        return DirectoryProbe::Opened;
+    if fd < 0 {
+        return Err(io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EIO));
     }
-    match std::io::Error::last_os_error().raw_os_error() {
-        Some(libc::ENOENT) => DirectoryProbe::Absent,
-        Some(libc::EPERM | libc::EACCES) => DirectoryProbe::Denied,
-        _ => DirectoryProbe::Failed,
+    // SAFETY: `fd` is the descriptor just returned by `open`, and `close` releases it exactly once.
+    unsafe { libc::close(fd) };
+    Ok(())
+}
+
+/// Probe `path` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` and close it.
+pub(crate) fn probe_directory(path: &std::path::Path) -> DirectoryProbe {
+    match open_directory(path) {
+        Ok(()) => DirectoryProbe::Opened,
+        Err(libc::ENOENT) => DirectoryProbe::Absent,
+        Err(libc::EPERM | libc::EACCES) => DirectoryProbe::Denied,
+        Err(_) => DirectoryProbe::Failed,
     }
 }
 
@@ -4280,6 +4328,174 @@ pub(crate) fn plist_remove_key(existing: &[u8], key: &str) -> Option<Vec<u8>> {
         );
     }
     serialize_property_list(&mutable)
+}
+
+// --- ServiceManagement launch agent (RE7 RT69) ----------------------------
+
+/// The raw outcome of one ServiceManagement launch agent call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SmAgentOutcome {
+    /// ServiceManagement accepted the call.
+    Success,
+    /// ServiceManagement returned an NSError with this code.
+    ErrorCode(isize),
+    /// The SMAppService class or service object is unavailable.
+    Unavailable,
+}
+
+#[link(name = "ServiceManagement", kind = "framework")]
+// SAFETY: The framework link loads the ServiceManagement ObjC class SMAppService resolved at runtime by name.
+unsafe extern "C" {}
+
+fn sm_agent_service(plist_name: &str) -> Option<Retained<AnyObject>> {
+    let class = AnyClass::get(c"SMAppService")?;
+    let plist = NSString::from_str(plist_name);
+    // SAFETY: `class` is the live SMAppService class and `plist` is a live NSString; agentServiceWithPlistName: returns a +0 autoreleased SMAppService instance or nil, which the Retained return retains.
+    unsafe { msg_send![class, agentServiceWithPlistName: &*plist] }
+}
+
+fn sm_error_code(error: &NSObject) -> isize {
+    // SAFETY: `error` is a live NSError object returned by SMAppService and `code` returns its plain NSInteger code.
+    unsafe { msg_send![error, code] }
+}
+
+fn sm_bool_outcome(outcome: Result<(), Retained<NSObject>>) -> SmAgentOutcome {
+    match outcome {
+        Ok(()) => SmAgentOutcome::Success,
+        Err(error) => SmAgentOutcome::ErrorCode(sm_error_code(&error)),
+    }
+}
+
+/// Register the bundled launch agent plist through `SMAppService`.
+pub(crate) fn sm_launch_agent_register(plist_name: &str) -> SmAgentOutcome {
+    let Some(service) = sm_agent_service(plist_name) else {
+        return SmAgentOutcome::Unavailable;
+    };
+    // SAFETY: `service` is a live SMAppService instance; the trailing `_` passes a stack NSError out pointer to registerAndReturnError: and turns a NO result into Err.
+    let outcome: Result<(), Retained<NSObject>> =
+        unsafe { msg_send![&*service, registerAndReturnError: _] };
+    sm_bool_outcome(outcome)
+}
+
+/// Unregister the bundled launch agent plist through `SMAppService`.
+pub(crate) fn sm_launch_agent_unregister(plist_name: &str) -> SmAgentOutcome {
+    let Some(service) = sm_agent_service(plist_name) else {
+        return SmAgentOutcome::Unavailable;
+    };
+    // SAFETY: `service` is a live SMAppService instance; the trailing `_` passes a stack NSError out pointer to unregisterAndReturnError: and turns a NO result into Err.
+    let outcome: Result<(), Retained<NSObject>> =
+        unsafe { msg_send![&*service, unregisterAndReturnError: _] };
+    sm_bool_outcome(outcome)
+}
+
+/// Return the raw `SMAppServiceStatus` value for the bundled launch agent plist.
+pub(crate) fn sm_launch_agent_status(plist_name: &str) -> Option<isize> {
+    let service = sm_agent_service(plist_name)?;
+    // SAFETY: `service` is a live SMAppService instance and `status` returns its plain SMAppServiceStatus integer.
+    Some(unsafe { msg_send![&*service, status] })
+}
+
+// --- Single-instance lock and shutdown signals (RE7 RT70) ----------------
+
+/// Try to take a non-blocking exclusive `flock` on `fd`.
+///
+/// Return `Ok(true)` when the lock was taken, `Ok(false)` when another open
+/// file description holds it, and the I/O error otherwise.
+pub(crate) fn flock_exclusive_nonblocking(fd: RawFd) -> io::Result<bool> {
+    // SAFETY: `fd` is an open file descriptor owned by the caller; `flock` takes no pointer and only changes the lock state of that descriptor.
+    let status = unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) };
+    if status == 0 {
+        return Ok(true);
+    }
+    let error = io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::EWOULDBLOCK) {
+        Ok(false)
+    } else {
+        Err(error)
+    }
+}
+
+/// Record a shutdown signal; the installed signal handler calls this function.
+pub(crate) extern "C" fn handle_shutdown_signal(_signal: libc::c_int) {
+    crate::signals::SHUTDOWN_REQUESTED.store(true, Ordering::SeqCst);
+}
+
+/// The previous SIGTERM and SIGINT dispositions, restored on drop.
+pub(crate) struct SavedSignalDispositions {
+    previous: Vec<(libc::c_int, libc::sigaction)>,
+}
+
+impl Drop for SavedSignalDispositions {
+    fn drop(&mut self) {
+        for (signal, action) in &self.previous {
+            // SAFETY: `signal` is SIGTERM or SIGINT and `action` is the disposition that `sigaction` returned when our handler was installed, so restoring it writes no pointer and only resets that signal.
+            unsafe {
+                libc::sigaction(*signal, action, ptr::null_mut());
+            }
+        }
+    }
+}
+
+/// Install `handle_shutdown_signal` for SIGTERM and SIGINT.
+///
+/// Return a guard that restores the previous dispositions on drop.
+///
+/// # Errors
+///
+/// Return the `sigaction` errno when installing a handler fails.
+pub(crate) fn install_shutdown_signal_handlers() -> Result<SavedSignalDispositions, i32> {
+    let mut guard = SavedSignalDispositions {
+        previous: Vec::with_capacity(2),
+    };
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        let old = install_signal_handler(signal)?;
+        guard.previous.push((signal, old));
+    }
+    Ok(guard)
+}
+
+/// Install the shutdown handler for one signal and return the old disposition.
+fn install_signal_handler(signal: libc::c_int) -> Result<libc::sigaction, i32> {
+    // SAFETY: `libc::sigaction` is a plain C struct of integer fields, so an all-zero value is a valid initial value before its fields are set.
+    let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+    action.sa_sigaction = handle_shutdown_signal as *const () as usize;
+    action.sa_flags = 0;
+    // SAFETY: `action.sa_mask` is a valid writable `sigset_t`; `sigemptyset` initialises it and dereferences no other pointer.
+    unsafe { libc::sigemptyset(&mut action.sa_mask) };
+    // SAFETY: `libc::sigaction` is a plain C struct of integer fields, so an all-zero value is a valid initial value for the out-parameter.
+    let mut previous: libc::sigaction = unsafe { std::mem::zeroed() };
+    // SAFETY: `signal` is SIGTERM or SIGINT, `action` is a fully initialised `sigaction` whose handler only stores into an `AtomicBool`, and `previous` is a distinct writable out pointer.
+    let status = unsafe { libc::sigaction(signal, &action, &mut previous) };
+    if status == 0 {
+        Ok(previous)
+    } else {
+        Err(io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EINVAL))
+    }
+}
+
+/// Read the current disposition of `signal` for the signal tests.
+#[cfg(test)]
+pub(crate) fn test_signal_disposition(signal: libc::c_int) -> usize {
+    // SAFETY: `libc::sigaction` is a plain C struct of integer fields, so an all-zero value is a valid initial value for the out-parameter.
+    let mut current: libc::sigaction = unsafe { std::mem::zeroed() };
+    // SAFETY: `signal` is SIGTERM or SIGINT, the new action is null so nothing is installed, and `current` is a distinct writable out pointer.
+    let _status = unsafe { libc::sigaction(signal, ptr::null(), &mut current) };
+    current.sa_sigaction
+}
+
+/// Set the disposition of `signal` for the signal tests.
+#[cfg(test)]
+pub(crate) fn set_test_signal_disposition(signal: libc::c_int, handler: usize) {
+    // SAFETY: `libc::sigaction` is a plain C struct of integer fields, so an all-zero value is a valid initial value before its fields are set.
+    let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+    action.sa_sigaction = handler;
+    action.sa_flags = 0;
+    // SAFETY: `action.sa_mask` is a valid writable `sigset_t`; `sigemptyset` initialises it and dereferences no other pointer.
+    unsafe { libc::sigemptyset(&mut action.sa_mask) };
+    // SAFETY: `signal` is SIGTERM or SIGINT, `action` is a fully initialised `sigaction` with a caller-supplied handler value, and the old out pointer is null.
+    unsafe { libc::sigaction(signal, &action, ptr::null_mut()) };
 }
 
 #[cfg(test)]
