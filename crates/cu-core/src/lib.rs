@@ -23,6 +23,7 @@ pub mod input;
 pub mod observation;
 pub mod paths;
 pub mod platform;
+pub mod record;
 pub mod result;
 pub mod screenshot;
 #[cfg(any(test, feature = "test-platform"))]

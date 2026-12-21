@@ -75,6 +75,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
         None
     }
 
+    /// Return an owned clock for the shared recording coordinator, when wired.
+    fn recording_clock(&self) -> Option<Arc<dyn Clock + Send + Sync>> {
+        None
+    }
+
     /// Read one environment variable through the shared configuration seam.
     fn env_value(&self, key: &str) -> Option<String> {
         cu_core::config::env_value(key)
@@ -173,6 +178,10 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         Some(self)
     }
 
+    fn recording_clock(&self) -> Option<Arc<dyn Clock + Send + Sync>> {
+        Some(Arc::new(self.clone()))
+    }
+
     fn safari_admin(
         &self,
     ) -> Option<std::sync::Arc<dyn cu_service::admin::SafariAdmin + Send + Sync>> {
@@ -266,6 +275,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
 
     fn clock(&self) -> Option<&dyn Clock> {
         Some(self)
+    }
+
+    fn recording_clock(&self) -> Option<Arc<dyn Clock + Send + Sync>> {
+        Some(Arc::new(*self))
     }
 
     fn capture(&self) -> Option<Box<dyn Capture>> {
@@ -385,6 +398,8 @@ pub struct EngineState {
     pub watchdog: Option<cu_service::watchdog::SharedWatchdogStatus>,
     /// The state root that holds `desktop-access.json`, when wired.
     pub state_root: Option<PathBuf>,
+    /// The shared recording coordinator, when the server wired one (RE8 RT75).
+    pub recording: Option<cu_service::recording::RecordingCoordinator>,
 }
 
 impl EngineState {
@@ -422,6 +437,7 @@ impl EngineState {
             peer_tier: PeerTier::Tool,
             watchdog: None,
             state_root: None,
+            recording: None,
         }
     }
 
@@ -453,6 +469,16 @@ impl EngineState {
     #[must_use]
     pub fn with_state_root(mut self, state_root: PathBuf) -> Self {
         self.state_root = Some(state_root);
+        self
+    }
+
+    /// Attach the shared recording coordinator.
+    #[must_use]
+    pub fn with_recording(
+        mut self,
+        recording: Option<cu_service::recording::RecordingCoordinator>,
+    ) -> Self {
+        self.recording = recording;
         self
     }
 }

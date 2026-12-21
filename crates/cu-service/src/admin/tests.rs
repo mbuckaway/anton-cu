@@ -20,6 +20,7 @@ use cu_core::agentconfig::{
 };
 use cu_core::attachment::encode_base64;
 use cu_core::clock::MockClock;
+use cu_core::error::RecordingError;
 use cu_core::platform::{MockPermissions, PermissionStatus};
 use cu_core::uds::dispatch::ProtocolError;
 use cu_macos::permissions::{
@@ -31,19 +32,21 @@ use cu_macos::webdriver::{WriteOutcome, WriteState};
 use mockall::predicate::eq;
 use serde_json::{Map, Value, json};
 
+use crate::recording::{RecordingCoordinator, RecordingState, StatusReply};
 use crate::watchdog::WatchdogStatus;
 
 use super::{
     ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, DetectionCache, ERROR_ARGS_AGENTS,
-    ERROR_ARGS_ENABLED, ERROR_ARGS_GUIDE_KIND, ERROR_ARGS_NEEDS_AX, ERROR_ARGS_NEEDS_FDA,
-    ERROR_ARGS_NEEDS_SCREEN, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS, ERROR_ARGS_SESSION_ID,
+    ERROR_ARGS_CONFIRM, ERROR_ARGS_ENABLED, ERROR_ARGS_GUIDE_KIND, ERROR_ARGS_NEEDS_AX,
+    ERROR_ARGS_NEEDS_FDA, ERROR_ARGS_NEEDS_SCREEN, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS,
+    ERROR_ARGS_SESSION_ID, ERROR_ARGS_SESSION_ID_REQUIRED, ERROR_ARGS_TASK_ONLY,
     ERROR_ARGS_TIMEOUT_MS, ERROR_SAFARI_RESTART_REQUIRED, ERROR_UNSUPPORTED_OP,
     ERROR_WEBDRIVER_PLIST_DENIED, FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE,
     INPUT_MONITORING_NOT_REQUIRED, LATER_ADMIN_OPS, MockSafariAdmin, PreviewError, PreviewReply,
     PreviewState, PreviewStore, REASON_NOT_IMPLEMENTED, REASON_SAFARI_UNAVAILABLE,
     RESTART_DIALOG_BUTTONS, RESTART_DIALOG_TITLE, RuntimeStatus, SAFARI_PANE_REMOTE_AUTOMATION,
-    SAFARI_PANE_WEB_DEVELOPER, SubsystemState, TCC_SERVICE_ALL_FILES, route_op, safari_status_line,
-    status_get,
+    SAFARI_PANE_WEB_DEVELOPER, SubsystemState, TCC_SERVICE_ALL_FILES, recording_status_map,
+    route_op, safari_status_line, status_get,
 };
 
 fn allowed() -> bool {
@@ -448,6 +451,7 @@ fn status_with_permissions(accessibility: bool, screen_recording: bool) -> Value
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     status_get(&context, &Map::new()).expect("status get")
 }
@@ -473,6 +477,7 @@ fn assert_preview_invalid_session_id(session_id: Value) {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": session_id}));
@@ -586,6 +591,7 @@ fn test_admin_route_op_unknown_op_returns_invalid_request() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     let empty = Map::new();
     assert_eq!(
@@ -614,6 +620,7 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
 
     let value = status_get(&context, &Map::new()).expect("status get");
@@ -716,6 +723,7 @@ fn test_admin_status_get_without_permission_seam_reports_unavailable() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
 
     let value = status_get(&context, &Map::new()).expect("status get");
@@ -749,6 +757,7 @@ fn test_admin_route_op_re5_unlanded_ops_return_typed_unavailable() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     let unlanded = [
         "permissions.ensure",
@@ -776,6 +785,7 @@ fn test_admin_route_op_later_owned_ops_return_typed_unavailable() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     let unlanded = ["settings.get", "settings.set"];
     assert_ops_unlanded(&context, &unlanded);
@@ -802,6 +812,7 @@ fn test_admin_route_op_preview_get_without_args_returns_waiting() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     let empty = Map::new();
 
@@ -822,6 +833,7 @@ fn test_admin_route_op_preview_get_non_object_args_ignores_session_id() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!("not-an-object"));
@@ -845,6 +857,7 @@ fn test_admin_route_op_preview_get_explicit_live_returns_frame() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": "s1"}));
@@ -870,6 +883,7 @@ fn test_admin_route_op_preview_get_explicit_absent_returns_unavailable() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": "missing"}));
@@ -921,6 +935,7 @@ fn status_for_watchdog(watchdog_status: Option<WatchdogStatus>) -> Value {
         watchdog_status,
         state_root: None,
         safari: None,
+        recording: None,
     };
     status_get(&context, &Map::new()).expect("status get")["status"].clone()
 }
@@ -951,6 +966,7 @@ fn safari_context<'a>(store: &'a PreviewStore, safari: &'a MockSafariAdmin) -> A
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: Some(safari),
+        recording: None,
     }
 }
 
@@ -1913,6 +1929,7 @@ fn runtime_context<'a>(
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     }
 }
 
@@ -2069,6 +2086,7 @@ fn test_admin_permissions_ensure_without_runtime_returns_not_implemented() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     assert_eq!(
         route_op("permissions.ensure", &Map::new(), &context),
@@ -2336,6 +2354,7 @@ fn test_admin_permissions_guide_without_runtime_returns_not_implemented() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     assert_eq!(
         route_op("permissions.guide", &Map::new(), &context),
@@ -2512,6 +2531,7 @@ fn test_admin_status_get_prefers_permission_runtime_over_permissions_seam() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
 
     // Act
@@ -2539,6 +2559,7 @@ fn desktop_access_context<'a>(store: &'a PreviewStore, root: &'a Path) -> AdminC
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: Some(root),
         safari: None,
+        recording: None,
     }
 }
 
@@ -2823,6 +2844,7 @@ fn test_admin_desktop_access_set_without_state_root_returns_not_implemented() {
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
 
     // Act
@@ -2834,4 +2856,455 @@ fn test_admin_desktop_access_set_without_state_root_returns_not_implemented() {
 
     // Assert
     assert_eq!(result, Ok(unlanded_value("desktop_access.set")));
+}
+
+fn recording_clock(times: usize, millis: u64) -> MockClock {
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(times)
+        .returning(move || Duration::from_millis(millis));
+    clock
+}
+
+fn recording_context<'a>(
+    store: &'a PreviewStore,
+    coordinator: &RecordingCoordinator,
+) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+        recording: Some(coordinator.clone()),
+    }
+}
+
+#[test]
+fn test_admin_recording_start_consent_true_returns_session_and_status()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let recordings = root.path().join("recordings");
+    let coordinator =
+        RecordingCoordinator::new(recordings.clone(), Arc::new(recording_clock(1, 5000)));
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+
+    // Act
+    let idle = route_op("recording.status", &args_object(json!({})), &context)?;
+    let started = route_op(
+        "recording.start",
+        &args_object(json!({"consent": true})),
+        &context,
+    )?;
+    let status = route_op("recording.status", &args_object(json!({})), &context)?;
+    let combined = status_get(&context, &Map::new())?;
+
+    // Assert
+    assert_eq!(idle, json!({"ok": true, "state": "idle"}));
+    assert_eq!(started["ok"], json!(true));
+    assert_eq!(started["started_at_ms"], json!(5000));
+    let session_id = started["session_id"]
+        .as_str()
+        .ok_or_else(|| std::io::Error::other("no session_id"))?
+        .to_owned();
+    let meta: Value = serde_json::from_slice(&fs::read(
+        recordings.join(&session_id).join("session.json"),
+    )?)?;
+    assert_eq!(meta["id"], json!(session_id));
+    assert_eq!(meta["started_at_ms"], json!(5000));
+    assert_eq!(meta["task_only"], json!(false));
+    assert_eq!(
+        status,
+        json!({
+            "ok": true,
+            "state": "recording",
+            "session_id": session_id.clone(),
+            "started_at_ms": 5000,
+        })
+    );
+    assert_eq!(
+        combined["recording"],
+        json!({
+            "state": "recording",
+            "session_id": session_id,
+            "started_at_ms": 5000,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_start_without_consent_returns_consent_required()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let recordings = root.path().join("recordings");
+    fs::create_dir_all(&recordings)?;
+    let coordinator =
+        RecordingCoordinator::new(recordings.clone(), Arc::new(recording_clock(0, 0)));
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+
+    // Act
+    let reply = route_op("recording.start", &args_object(json!({})), &context)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("consent_required"));
+    assert_eq!(
+        reply["error"],
+        json!(RecordingError::ConsentRequired.message())
+    );
+    assert_eq!(fs::read_dir(&recordings)?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_start_task_only_true_writes_meta() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let recordings = root.path().join("recordings");
+    let coordinator =
+        RecordingCoordinator::new(recordings.clone(), Arc::new(recording_clock(1, 6000)));
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+
+    // Act
+    let started = route_op(
+        "recording.start",
+        &args_object(json!({"consent": true, "task_only": true})),
+        &context,
+    )?;
+
+    // Assert
+    assert_eq!(started["ok"], json!(true));
+    let session_id = started["session_id"]
+        .as_str()
+        .ok_or_else(|| std::io::Error::other("no session_id"))?;
+    let meta: Value =
+        serde_json::from_slice(&fs::read(recordings.join(session_id).join("session.json"))?)?;
+    assert_eq!(meta["task_only"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_start_non_bool_task_only_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let coordinator = RecordingCoordinator::new(
+        root.path().join("recordings"),
+        Arc::new(recording_clock(0, 0)),
+    );
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+
+    // Act
+    let result = route_op(
+        "recording.start",
+        &args_object(json!({"consent": true, "task_only": "yes"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_TASK_ONLY))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_start_busy_returns_session_busy() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let coordinator = RecordingCoordinator::new(
+        root.path().join("recordings"),
+        Arc::new(recording_clock(1, 7000)),
+    );
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+    let started = route_op(
+        "recording.start",
+        &args_object(json!({"consent": true})),
+        &context,
+    )?;
+    let session_id = started["session_id"]
+        .as_str()
+        .ok_or_else(|| std::io::Error::other("no session_id"))?
+        .to_owned();
+
+    // Act
+    let busy = route_op(
+        "recording.start",
+        &args_object(json!({"consent": true})),
+        &context,
+    )?;
+    let status = route_op("recording.status", &args_object(json!({})), &context)?;
+
+    // Assert
+    assert_eq!(busy["ok"], json!(false));
+    assert_eq!(busy["error_code"], json!("session_busy"));
+    assert_eq!(status["state"], json!("recording"));
+    assert_eq!(status["session_id"], json!(session_id));
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_stop_requires_session_id() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let coordinator = RecordingCoordinator::new(
+        root.path().join("recordings"),
+        Arc::new(recording_clock(0, 0)),
+    );
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+
+    // Act
+    let missing = route_op("recording.stop", &args_object(json!({})), &context);
+    let wrong = route_op(
+        "recording.stop",
+        &args_object(json!({"session_id": 7})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        missing,
+        Err(ProtocolError::invalid_request(
+            ERROR_ARGS_SESSION_ID_REQUIRED
+        ))
+    );
+    assert_eq!(
+        wrong,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_SESSION_ID))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_stop_live_session_returns_summary() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let coordinator = RecordingCoordinator::new(
+        root.path().join("recordings"),
+        Arc::new(recording_clock(2, 8000)),
+    );
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+    let started = route_op(
+        "recording.start",
+        &args_object(json!({"consent": true})),
+        &context,
+    )?;
+    let session_id = started["session_id"]
+        .as_str()
+        .ok_or_else(|| std::io::Error::other("no session_id"))?
+        .to_owned();
+
+    // Act
+    let stopped = route_op(
+        "recording.stop",
+        &args_object(json!({"session_id": session_id.clone()})),
+        &context,
+    )?;
+    let status = route_op("recording.status", &args_object(json!({})), &context)?;
+
+    // Assert
+    assert_eq!(
+        stopped,
+        json!({
+            "ok": true,
+            "session_id": session_id,
+            "started_at_ms": 8000,
+            "ended_at_ms": 8000,
+        })
+    );
+    assert_eq!(status, json!({"ok": true, "state": "idle"}));
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_stop_unknown_session_returns_invalid_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let coordinator = RecordingCoordinator::new(
+        root.path().join("recordings"),
+        Arc::new(recording_clock(0, 0)),
+    );
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+
+    // Act
+    let reply = route_op(
+        "recording.stop",
+        &args_object(json!({"session_id": "missing"})),
+        &context,
+    )?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_session"));
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_discard_requires_session_id_and_confirm()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let coordinator = RecordingCoordinator::new(
+        root.path().join("recordings"),
+        Arc::new(recording_clock(1, 9000)),
+    );
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+    let started = route_op(
+        "recording.start",
+        &args_object(json!({"consent": true})),
+        &context,
+    )?;
+    let session_id = started["session_id"]
+        .as_str()
+        .ok_or_else(|| std::io::Error::other("no session_id"))?
+        .to_owned();
+
+    // Act
+    let missing = route_op(
+        "recording.discard",
+        &args_object(json!({"confirm": true})),
+        &context,
+    );
+    let unconfirmed = route_op(
+        "recording.discard",
+        &args_object(json!({"session_id": session_id.clone()})),
+        &context,
+    );
+    let denied = route_op(
+        "recording.discard",
+        &args_object(json!({"session_id": session_id, "confirm": false})),
+        &context,
+    );
+    let status = route_op("recording.status", &args_object(json!({})), &context)?;
+
+    // Assert
+    assert_eq!(
+        missing,
+        Err(ProtocolError::invalid_request(
+            ERROR_ARGS_SESSION_ID_REQUIRED
+        ))
+    );
+    assert_eq!(
+        unconfirmed,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_CONFIRM))
+    );
+    assert_eq!(
+        denied,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_CONFIRM))
+    );
+    assert_eq!(status["state"], json!("recording"));
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_discard_live_session_removes_directory()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let recordings = root.path().join("recordings");
+    let coordinator =
+        RecordingCoordinator::new(recordings.clone(), Arc::new(recording_clock(1, 9000)));
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+    let started = route_op(
+        "recording.start",
+        &args_object(json!({"consent": true})),
+        &context,
+    )?;
+    let session_id = started["session_id"]
+        .as_str()
+        .ok_or_else(|| std::io::Error::other("no session_id"))?
+        .to_owned();
+
+    // Act
+    let discarded = route_op(
+        "recording.discard",
+        &args_object(json!({"session_id": session_id.clone(), "confirm": true})),
+        &context,
+    )?;
+    let status = route_op("recording.status", &args_object(json!({})), &context)?;
+
+    // Assert
+    assert_eq!(discarded, json!({"ok": true, "session_id": session_id}));
+    assert_eq!(status, json!({"ok": true, "state": "idle"}));
+    assert!(!recordings.join(session_id).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_discard_unknown_session_returns_invalid_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let coordinator = RecordingCoordinator::new(
+        root.path().join("recordings"),
+        Arc::new(recording_clock(0, 0)),
+    );
+    let store = PreviewStore::new();
+    let context = recording_context(&store, &coordinator);
+
+    // Act
+    let reply = route_op(
+        "recording.discard",
+        &args_object(json!({"session_id": "missing", "confirm": true})),
+        &context,
+    )?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error_code"], json!("invalid_session"));
+    Ok(())
+}
+
+#[test]
+fn test_admin_recording_status_map_contains_state_and_optionals() {
+    // Arrange
+    let idle = StatusReply {
+        state: RecordingState::Idle,
+        session_id: None,
+        started_at_ms: None,
+        end_reason: None,
+    };
+    let ended = StatusReply {
+        state: RecordingState::Idle,
+        session_id: Some("s1".to_owned()),
+        started_at_ms: Some(42),
+        end_reason: Some("interrupted".to_owned()),
+    };
+
+    // Act
+    let idle_map = recording_status_map(&idle);
+    let ended_map = recording_status_map(&ended);
+
+    // Assert
+    assert_eq!(Value::Object(idle_map), json!({"state": "idle"}));
+    assert_eq!(
+        Value::Object(ended_map),
+        json!({
+            "state": "idle",
+            "session_id": "s1",
+            "started_at_ms": 42,
+            "end_reason": "interrupted",
+        })
+    );
 }

@@ -4,7 +4,7 @@
 
 use serde_json::json;
 
-use super::{ObservedErrorCode, PermissionRecovery, ToolFailure};
+use super::{ObservedErrorCode, PermissionRecovery, RecordingError, ToolFailure};
 
 #[test]
 fn test_error_bad_args_into_result_renders_exact_bad_args() -> Result<(), Box<dyn std::error::Error>>
@@ -145,4 +145,107 @@ fn test_error_reexports_permission_recovery_definition_site() {
     assert!(equal);
     assert_eq!(from_error.permission, "accessibility");
     assert_eq!(from_error.retry_after, "1");
+}
+
+#[test]
+fn test_error_recording_codes_render_exact_wire_literals() {
+    // Act
+    let codes = (
+        RecordingError::SessionBusy.as_str(),
+        RecordingError::InvalidSession.as_str(),
+        RecordingError::ConsentRequired.as_str(),
+        RecordingError::WriteFailure.as_str(),
+        RecordingError::LimitExpired.as_str(),
+        RecordingError::JournalCap.as_str(),
+        RecordingError::Traversal.as_str(),
+    );
+
+    // Assert
+    assert_eq!(
+        codes,
+        (
+            "session_busy",
+            "invalid_session",
+            "consent_required",
+            "write_failure",
+            "limit_expired",
+            "journal_cap",
+            "traversal",
+        )
+    );
+}
+
+#[test]
+fn test_error_recording_messages_render_each_variant() {
+    // Act
+    let messages = (
+        (
+            RecordingError::SessionBusy.message(),
+            RecordingError::SessionBusy.to_string(),
+        ),
+        (
+            RecordingError::InvalidSession.message(),
+            RecordingError::InvalidSession.to_string(),
+        ),
+        (
+            RecordingError::ConsentRequired.message(),
+            RecordingError::ConsentRequired.to_string(),
+        ),
+        (
+            RecordingError::WriteFailure.message(),
+            RecordingError::WriteFailure.to_string(),
+        ),
+        (
+            RecordingError::LimitExpired.message(),
+            RecordingError::LimitExpired.to_string(),
+        ),
+        (
+            RecordingError::JournalCap.message(),
+            RecordingError::JournalCap.to_string(),
+        ),
+        (
+            RecordingError::Traversal.message(),
+            RecordingError::Traversal.to_string(),
+        ),
+    );
+
+    // Assert
+    assert_eq!(
+        messages,
+        (
+            (
+                "another recording session is live",
+                "another recording session is live".to_owned(),
+            ),
+            (
+                "the recording session is not live",
+                "the recording session is not live".to_owned(),
+            ),
+            (
+                "recording.start requires consent: true",
+                "recording.start requires consent: true".to_owned(),
+            ),
+            (
+                "the recording files could not be written",
+                "the recording files could not be written".to_owned(),
+            ),
+            (
+                "the recording time limit expired",
+                "the recording time limit expired".to_owned(),
+            ),
+            (
+                "the action journal reached its cap",
+                "the action journal reached its cap".to_owned(),
+            ),
+            (
+                "the session id escapes the recordings root",
+                "the session id escapes the recordings root".to_owned(),
+            ),
+        )
+    );
+    let boxed: Box<dyn std::error::Error> = Box::new(RecordingError::Traversal);
+    assert_eq!(
+        boxed.to_string(),
+        "the session id escapes the recordings root"
+    );
 }

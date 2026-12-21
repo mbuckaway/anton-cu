@@ -106,6 +106,63 @@ impl fmt::Display for ToolFailure {
 
 impl std::error::Error for ToolFailure {}
 
+/// A typed recording failure (`DESIGN.md` §7.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordingError {
+    /// Another recording session is live.
+    SessionBusy,
+    /// The requested session id is not the live session.
+    InvalidSession,
+    /// The caller did not assert `consent: true` on `recording.start`.
+    ConsentRequired,
+    /// A recording file operation failed.
+    WriteFailure,
+    /// The recording time limit expired.
+    LimitExpired,
+    /// The action journal reached its cap.
+    JournalCap,
+    /// A session id tried to escape the recordings root.
+    Traversal,
+}
+
+impl RecordingError {
+    /// Return the exact wire error code.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SessionBusy => "session_busy",
+            Self::InvalidSession => "invalid_session",
+            Self::ConsentRequired => "consent_required",
+            Self::WriteFailure => "write_failure",
+            Self::LimitExpired => "limit_expired",
+            Self::JournalCap => "journal_cap",
+            Self::Traversal => "traversal",
+        }
+    }
+
+    /// Return the human-readable error message.
+    #[must_use]
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::SessionBusy => "another recording session is live",
+            Self::InvalidSession => "the recording session is not live",
+            Self::ConsentRequired => "recording.start requires consent: true",
+            Self::WriteFailure => "the recording files could not be written",
+            Self::LimitExpired => "the recording time limit expired",
+            Self::JournalCap => "the action journal reached its cap",
+            Self::Traversal => "the session id escapes the recordings root",
+        }
+    }
+}
+
+impl fmt::Display for RecordingError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.message())
+    }
+}
+
+impl std::error::Error for RecordingError {}
+
 fn failure_result(
     error: String,
     error_code: Option<String>,

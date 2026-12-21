@@ -11,4 +11,5 @@ pub mod admin;
 pub mod bootstrap;
 pub mod lifecycle;
 pub mod mcp;
+pub mod recording;
 pub mod watchdog;

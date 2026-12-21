@@ -23,6 +23,7 @@ use serde_json::{Map, Value, json};
 use super::{METHODS, Outcome, PROTOCOL, Session, capabilities, handle_with_state};
 use crate::handlers::{EngineState, HandlerPlatform};
 use crate::server::ServerInfo;
+use cu_service::recording::RecordingCoordinator;
 
 const TOKEN_TEXT: &str = "01234567-89ab-cdef-0123-456789abcdef";
 const APPROVAL_TEXT: &str = "fedcba98-7654-3210-fedc-ba9876543210";
@@ -1909,8 +1910,12 @@ fn test_dispatch_authenticated_admin_preview_get_and_refusal()
 fn test_dispatch_authenticated_admin_tool_tier_refuses_unknown_op()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
+    let root = tempfile::TempDir::new()?;
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0).returning(|| Duration::ZERO);
+    let coordinator = RecordingCoordinator::new(root.path().join("recordings"), Arc::new(clock));
     let mut session = authenticated()?;
-    let mut state = EngineState::default();
+    let mut state = EngineState::default().with_recording(Some(coordinator));
     let body = body_of(&json!({
         "type": "admin",
         "id": 18,
@@ -1918,6 +1923,25 @@ fn test_dispatch_authenticated_admin_tool_tier_refuses_unknown_op()
         "op": "bogus",
         "session_id": session.session_id(),
     }));
+    let start_body = admin_request_body(
+        &session,
+        31,
+        "recording.start",
+        json!({"args": {"consent": true}}),
+    );
+    let stop_body = admin_request_body(
+        &session,
+        32,
+        "recording.stop",
+        json!({"args": {"session_id": "s1"}}),
+    );
+    let discard_body = admin_request_body(
+        &session,
+        33,
+        "recording.discard",
+        json!({"args": {"session_id": "s1", "confirm": true}}),
+    );
+    let status_body = admin_request_body(&session, 34, "recording.status", json!({}));
 
     // Act
     let outcome = handle_with_state(
@@ -1927,6 +1951,34 @@ fn test_dispatch_authenticated_admin_tool_tier_refuses_unknown_op()
         &mut state,
     );
     let reply = parse(&outcome)?;
+    let start_outcome = handle_with_state(
+        &mut session,
+        &start_body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let start_reply = parse(&start_outcome)?;
+    let stop_outcome = handle_with_state(
+        &mut session,
+        &stop_body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let stop_reply = parse(&stop_outcome)?;
+    let discard_outcome = handle_with_state(
+        &mut session,
+        &discard_body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let discard_reply = parse(&discard_outcome)?;
+    let status_outcome = handle_with_state(
+        &mut session,
+        &status_body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let status_reply = parse(&status_outcome)?;
 
     // Assert
     assert_eq!(reply["ok"], json!(false));
@@ -1934,6 +1986,65 @@ fn test_dispatch_authenticated_admin_tool_tier_refuses_unknown_op()
     assert_eq!(
         reply["error"],
         json!("admin requests require an admin-tier peer")
+    );
+    assert_eq!(start_reply["error_code"], json!("unauthorized"));
+    assert_eq!(stop_reply["error_code"], json!("unauthorized"));
+    assert_eq!(discard_reply["error_code"], json!("unauthorized"));
+    assert_eq!(status_reply["error_code"], json!("unauthorized"));
+    assert!(!root.path().join("recordings").exists());
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_authenticated_admin_recording_start_uses_engine_coordinator()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_millis(9000));
+    let coordinator = RecordingCoordinator::new(root.path().join("recordings"), Arc::new(clock));
+    let mut session = authenticated()?;
+    let mut state = admin_state().with_recording(Some(coordinator.clone()));
+    let start_body = admin_request_body(
+        &session,
+        30,
+        "recording.start",
+        json!({"args": {"consent": true}}),
+    );
+    let status_body = admin_request_body(&session, 31, "recording.status", json!({}));
+
+    // Act
+    let outcome = handle_with_state(
+        &mut session,
+        &start_body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let reply = parse(&outcome)?;
+    let status_outcome = handle_with_state(
+        &mut session,
+        &status_body,
+        &MockProcessAndWindows::new(),
+        &mut state,
+    );
+    let status_reply = parse(&status_outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(true));
+    assert_eq!(reply["value"]["ok"], json!(true));
+    assert_eq!(reply["value"]["started_at_ms"], json!(9000));
+    let session_id = reply["value"]["session_id"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("no session_id"))?
+        .to_owned();
+    assert_eq!(status_reply["value"]["state"], json!("recording"));
+    assert_eq!(status_reply["value"]["session_id"], json!(session_id));
+    assert_eq!(
+        coordinator.status().session_id.as_deref(),
+        Some(session_id.as_str())
     );
     Ok(())
 }

@@ -418,6 +418,7 @@ fn admin_message<P: HandlerPlatform>(
             .as_ref()
             .map(|admin| admin.as_ref() as &dyn cu_service::admin::SafariAdmin),
         state_root: state.state_root.as_deref(),
+        recording: state.recording.clone(),
     };
     let value = match cu_service::admin::route_op(op_name, object, &context) {
         Ok(value) => value,
