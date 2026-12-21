@@ -149,24 +149,23 @@ impl EventTapRecorder {
         }
         match event_type {
             TapEventType::LEFT_MOUSE_DOWN => {
-                Some(mouse_event(EventKind::MouseDown, Some("left"), event))
+                Some(mouse_event(EventKind::MouseClick, Some("left"), event))
             }
             TapEventType::LEFT_MOUSE_UP => {
                 Some(mouse_event(EventKind::MouseUp, Some("left"), event))
             }
             TapEventType::RIGHT_MOUSE_DOWN => {
-                Some(mouse_event(EventKind::MouseDown, Some("right"), event))
+                Some(mouse_event(EventKind::MouseClick, Some("right"), event))
             }
             TapEventType::RIGHT_MOUSE_UP => {
                 Some(mouse_event(EventKind::MouseUp, Some("right"), event))
             }
             TapEventType::OTHER_MOUSE_DOWN => {
-                Some(mouse_event(EventKind::MouseDown, Some("other"), event))
+                Some(mouse_event(EventKind::MouseClick, Some("other"), event))
             }
             TapEventType::OTHER_MOUSE_UP => {
                 Some(mouse_event(EventKind::MouseUp, Some("other"), event))
             }
-            TapEventType::MOUSE_MOVED => Some(mouse_event(EventKind::MouseMove, None, event)),
             TapEventType::LEFT_MOUSE_DRAGGED => {
                 Some(mouse_event(EventKind::MouseDrag, Some("left"), event))
             }
@@ -176,10 +175,8 @@ impl EventTapRecorder {
             TapEventType::OTHER_MOUSE_DRAGGED => {
                 Some(mouse_event(EventKind::MouseDrag, Some("other"), event))
             }
-            TapEventType::SCROLL_WHEEL => Some(mouse_event(EventKind::Scroll, None, event)),
             TapEventType::KEY_DOWN => Some(key_event(EventKind::KeyDown, event)),
             TapEventType::KEY_UP => Some(key_event(EventKind::KeyUp, event)),
-            TapEventType::FLAGS_CHANGED => Some(key_event(EventKind::ModifierChange, event)),
             _ => None,
         }
     }
@@ -219,7 +216,7 @@ fn target_for(event: &SyntheticEvent) -> TargetIdentity {
 }
 
 fn mouse_event(kind: EventKind, button: Option<&str>, event: &SyntheticEvent) -> RecordedEvent {
-    let mut recorded = RecordedEvent::new(kind, EventSource::Mouse, event.timestamp_ms);
+    let mut recorded = RecordedEvent::new(kind, EventSource::EventTap, event.timestamp_ms);
     recorded.target = Some(target_for(event));
     recorded.x = event.x;
     recorded.y = event.y;
@@ -233,7 +230,7 @@ fn mouse_event(kind: EventKind, button: Option<&str>, event: &SyntheticEvent) ->
 }
 
 fn key_event(kind: EventKind, event: &SyntheticEvent) -> RecordedEvent {
-    let mut recorded = RecordedEvent::new(kind, EventSource::Keyboard, event.timestamp_ms);
+    let mut recorded = RecordedEvent::new(kind, EventSource::EventTap, event.timestamp_ms);
     recorded.target = Some(target_for(event));
     recorded.key = event.key.clone();
     recorded.value = event.value.clone();

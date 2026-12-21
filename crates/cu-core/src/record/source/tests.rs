@@ -9,7 +9,7 @@ use crate::record::event::{EventKind, EventSource, RecordedEvent};
 use crate::record::tap::{EventTapRecorder, SyntheticEvent, TapEventType};
 
 fn sample_event() -> RecordedEvent {
-    RecordedEvent::new(EventKind::KeyDown, EventSource::Keyboard, 9)
+    RecordedEvent::new(EventKind::KeyDown, EventSource::EventTap, 9)
 }
 
 #[test]

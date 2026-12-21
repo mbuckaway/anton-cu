@@ -221,7 +221,7 @@ pub trait Permissions {
 }
 
 /// A window frame in screen points.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WindowBounds {
     /// Horizontal origin.
     pub x: f64,

@@ -544,7 +544,7 @@ fn test_ax_selection_reader_event_bounds_items_and_range() {
 
     // Assert
     let mapped =
-        event.unwrap_or_else(|| RecordedEvent::new(EventKind::KeyDown, EventSource::Keyboard, 0));
+        event.unwrap_or_else(|| RecordedEvent::new(EventKind::KeyDown, EventSource::EventTap, 0));
     assert_eq!(
         (
             mapped.kind,
@@ -681,7 +681,7 @@ fn test_ax_selection_reader_items_event_bounds_items() {
 
     // Assert
     let mapped =
-        event.unwrap_or_else(|| RecordedEvent::new(EventKind::KeyDown, EventSource::Keyboard, 0));
+        event.unwrap_or_else(|| RecordedEvent::new(EventKind::KeyDown, EventSource::EventTap, 0));
     assert_eq!(
         (
             mapped.kind,

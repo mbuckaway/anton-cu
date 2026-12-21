@@ -39,7 +39,7 @@ fn key_event() -> SyntheticEvent {
 
 fn assert_mouse(mapped: Option<RecordedEvent>, kind: EventKind, button: Option<&str>) {
     let event =
-        mapped.unwrap_or_else(|| RecordedEvent::new(EventKind::KeyDown, EventSource::Keyboard, 0));
+        mapped.unwrap_or_else(|| RecordedEvent::new(EventKind::KeyDown, EventSource::EventTap, 0));
     assert_eq!(
         (
             event.kind,
@@ -54,7 +54,7 @@ fn assert_mouse(mapped: Option<RecordedEvent>, kind: EventKind, button: Option<&
         ),
         (
             kind,
-            EventSource::Mouse,
+            EventSource::EventTap,
             button,
             Some(12.5),
             Some(34.5),
@@ -170,7 +170,7 @@ fn test_tap_map_left_mouse_down() {
     let mapped = map_event(TapEventType::LEFT_MOUSE_DOWN, &event);
 
     // Assert
-    assert_mouse(mapped, EventKind::MouseDown, Some("left"));
+    assert_mouse(mapped, EventKind::MouseClick, Some("left"));
 }
 
 #[test]
@@ -194,7 +194,7 @@ fn test_tap_map_right_mouse_down() {
     let mapped = map_event(TapEventType::RIGHT_MOUSE_DOWN, &event);
 
     // Assert
-    assert_mouse(mapped, EventKind::MouseDown, Some("right"));
+    assert_mouse(mapped, EventKind::MouseClick, Some("right"));
 }
 
 #[test]
@@ -218,7 +218,7 @@ fn test_tap_map_other_mouse_down() {
     let mapped = map_event(TapEventType::OTHER_MOUSE_DOWN, &event);
 
     // Assert
-    assert_mouse(mapped, EventKind::MouseDown, Some("other"));
+    assert_mouse(mapped, EventKind::MouseClick, Some("other"));
 }
 
 #[test]
@@ -234,18 +234,15 @@ fn test_tap_map_other_mouse_up() {
 }
 
 #[test]
-fn test_tap_map_mouse_moved_uses_event_button() {
+fn test_tap_map_mouse_moved_none() {
     // Arrange
-    let event = SyntheticEvent {
-        mouse_button: Some("back".to_owned()),
-        ..pointer_event()
-    };
+    let event = pointer_event();
 
     // Act
     let mapped = map_event(TapEventType::MOUSE_MOVED, &event);
 
     // Assert
-    assert_mouse(mapped, EventKind::MouseMove, Some("back"));
+    assert_eq!(mapped, None);
 }
 
 #[test]
@@ -285,7 +282,7 @@ fn test_tap_map_other_mouse_dragged() {
 }
 
 #[test]
-fn test_tap_map_scroll_wheel() {
+fn test_tap_map_scroll_wheel_none() {
     // Arrange
     let event = SyntheticEvent {
         value: Some("3".to_owned()),
@@ -296,8 +293,7 @@ fn test_tap_map_scroll_wheel() {
     let mapped = map_event(TapEventType::SCROLL_WHEEL, &event);
 
     // Assert
-    assert_mouse(mapped.clone(), EventKind::Scroll, None);
-    assert_eq!(mapped.and_then(|event| event.value), Some("3".to_owned()));
+    assert_eq!(mapped, None);
 }
 
 #[test]
@@ -321,7 +317,7 @@ fn test_tap_map_key_down() {
         )),
         Some((
             EventKind::KeyDown,
-            EventSource::Keyboard,
+            EventSource::EventTap,
             Some("a".to_owned()),
             Some("A".to_owned()),
             Some(vec!["shift".to_owned()]),
@@ -342,12 +338,12 @@ fn test_tap_map_key_up() {
     // Assert
     assert_eq!(
         mapped.map(|event| (event.kind, event.source)),
-        Some((EventKind::KeyUp, EventSource::Keyboard))
+        Some((EventKind::KeyUp, EventSource::EventTap))
     );
 }
 
 #[test]
-fn test_tap_map_flags_changed() {
+fn test_tap_map_flags_changed_none() {
     // Arrange
     let event = key_event();
 
@@ -355,14 +351,7 @@ fn test_tap_map_flags_changed() {
     let mapped = map_event(TapEventType::FLAGS_CHANGED, &event);
 
     // Assert
-    assert_eq!(
-        mapped.map(|event| (event.kind, event.source, event.keyboard_modifiers,)),
-        Some((
-            EventKind::ModifierChange,
-            EventSource::Keyboard,
-            Some(vec!["shift".to_owned()]),
-        ))
-    );
+    assert_eq!(mapped, None);
 }
 
 #[test]
@@ -420,7 +409,7 @@ fn test_tap_handle_event_sends_mapped_event() -> Result<(), Box<dyn std::error::
 
     // Assert
     assert!(handled);
-    assert_eq!(received.kind, EventKind::MouseDown);
+    assert_eq!(received.kind, EventKind::MouseClick);
     Ok(())
 }
 

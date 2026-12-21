@@ -159,7 +159,7 @@ fn test_record_mac_event_tap_recorder_start_stop_and_callback()
     assert_eq!((first_start, second_start), (Ok(()), Ok(())));
     assert_eq!(
         (event.kind, event.source),
-        (EventKind::MouseDown, EventSource::Mouse)
+        (EventKind::MouseClick, EventSource::EventTap)
     );
     assert!(matches!(dropped, Err(TryRecvError::Empty)));
     assert_eq!(lock(&calls).clone(), vec!["create", "stop"]);

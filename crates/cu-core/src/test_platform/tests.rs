@@ -537,7 +537,7 @@ fn test_test_platform_recording_fake_pushes_and_drains() {
         drained
             .first()
             .map(|value| (value.kind, value.timestamp_ms)),
-        Some((crate::record::event::EventKind::MouseDown, 5))
+        Some((crate::record::event::EventKind::MouseClick, 5))
     );
     assert!(!dropped);
     assert_eq!(after.len(), 0);
@@ -549,7 +549,7 @@ fn test_test_platform_recording_fake_exposes_the_sink() {
     let fake = crate::test_platform::RecordingFake::new(7);
     let event = crate::record::event::RecordedEvent::new(
         crate::record::event::EventKind::KeyDown,
-        crate::record::event::EventSource::Keyboard,
+        crate::record::event::EventSource::EventTap,
         12,
     );
 

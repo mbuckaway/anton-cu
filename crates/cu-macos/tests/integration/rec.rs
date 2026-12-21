@@ -216,7 +216,7 @@ fn rec01_event_tap_recorder() -> Result<(), Box<dyn std::error::Error>> {
     // Assert: the mapped event carries the right kind, source and fields.
     assert_eq!(
         (mapped.kind, mapped.source),
-        (EventKind::MouseDown, EventSource::Mouse)
+        (EventKind::MouseClick, EventSource::EventTap)
     );
     assert_eq!(
         (mapped.x, mapped.y, mapped.click_count, mapped.timestamp_ms),
@@ -238,7 +238,7 @@ fn rec01_event_tap_recorder() -> Result<(), Box<dyn std::error::Error>> {
     // Assert: key kind/source, no event for the unrecorded type, self-pid dropped.
     assert_eq!(
         (keyed.kind, keyed.source, keyed.key.as_deref()),
-        (EventKind::KeyDown, EventSource::Keyboard, Some("a"))
+        (EventKind::KeyDown, EventSource::EventTap, Some("a"))
     );
     let self_event = SyntheticEvent {
         pid: 4_242,

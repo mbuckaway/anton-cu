@@ -1,0 +1,135 @@
+{
+  "kind": "static",
+  "captured": "2026-12-21",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398); rawValue getter switch tables and __cstring literals",
+  "observed": {
+    "functions": {
+      "EventKind.rawValue.getter": "0x1001b39a4",
+      "EventSource.rawValue.getter": "0x1001b4890",
+      "EventSurface.rawValue.getter": "0x1001c8770",
+      "RecordingEndReason.rawValue.getter": "0x100206028",
+      "SuppressionReason.rawValue.getter": "0x1001efc64",
+      "RecordingStatus.rawValue.getter": "0x1002071c0",
+      "ConsentDecision.rawValue.getter": "0x1001b1408",
+      "RecordedAction.Phase.rawValue.getter": "0x1001f4b34"
+    },
+    "method": "each getter's switch byte table (adrp 0x1005e5000 + per-table offset) selects a case block that builds the raw string from mov/movk immediates or a __cstring pointer; the recovered values are listed in case-tag order",
+    "enums": {
+      "EventKind": [
+        "mouse.click",
+        "mouse.context_menu",
+        "mouse.double_click",
+        "keyboard.text_input",
+        "keyboard.shortcut",
+        "keyboard.submit",
+        "mouse.drag",
+        "selection.changed",
+        "window.changed",
+        "session.started",
+        "session.ended",
+        "debug.error",
+        "browser.event",
+        "keyDown",
+        "keyUp",
+        "navigation",
+        "mouseUp"
+      ],
+      "EventSource": [
+        "accessibility",
+        "eventTap",
+        "application",
+        "browser",
+        "unknown"
+      ],
+      "EventSurface": [
+        "web-inapp",
+        "native",
+        "web-external"
+      ],
+      "RecordingEndReason": [
+        "tool_stopped",
+        "max_duration",
+        "service_terminated",
+        "recording_controls_cancelled",
+        "recording_controls_stopped"
+      ],
+      "SuppressionReason": [
+        "application_excluded",
+        "private_browsing_excluded",
+        "url_excluded",
+        "url_policy_blocked",
+        "browser_capture_private_page_excluded"
+      ],
+      "RecordingStatus": [
+        "idle",
+        "recording",
+        "paused",
+        "stopped"
+      ],
+      "ConsentDecision": [
+        "accept",
+        "decline"
+      ],
+      "RecordedAction.Phase": [
+        "accepted",
+        "started",
+        "finished",
+        "cutoff",
+        "gap"
+      ]
+    },
+    "RecordingOverlayPanel.Action": {
+      "has_raw_value": false,
+      "note": "plain Hashable/Equatable enum (no RawRepresentable conformance or rawValue getter in the 0.7.10 binary); case names are not recovered from raw strings"
+    },
+    "persisted_event": {
+      "fields": [
+        "schemaVersion",
+        "id",
+        "timestamp",
+        "kind",
+        "app",
+        "window",
+        "ax",
+        "mouse",
+        "keyboard",
+        "selection",
+        "diagnostic",
+        "noise",
+        "surface",
+        "browser"
+      ],
+      "schema_version": 2,
+      "nested": {
+        "PersistedMouse": [
+          "button",
+          "clickCount",
+          "modifiers",
+          "target",
+          "origin",
+          "destination",
+          "offset"
+        ],
+        "PersistedKeyboard": [
+          "text",
+          "keyEquivalent",
+          "modifiers",
+          "secureInput",
+          "target"
+        ],
+        "PersistedSelection": [
+          "selectedText",
+          "selectedRange",
+          "selectedItems",
+          "target"
+        ],
+        "PersistedDiagnostic": [
+          "code",
+          "message"
+        ]
+      }
+    }
+  },
+  "decision": "RD-17/RD-8 event schema: the recovered raw strings are the wire values of the recording JSONL; EventKind carries both the dotted canonical kinds and the four legacy raw values keyDown/keyUp/navigation/mouseUp.",
+  "asserts": "rawValue getter switch tables and __cstring literals in the pinned binary yield 17 EventKind values, 5 EventSource, 3 EventSurface, 5 RecordingEndReason, 5 SuppressionReason, 4 RecordingStatus, 2 ConsentDecision and 5 RecordedAction.Phase raw strings; PersistedEvent carries schemaVersion 2 with the listed field order"
+}
