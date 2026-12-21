@@ -128,6 +128,36 @@ fn expect_invoke(
         .return_const(Ok(json_bytes(&reply)));
 }
 
+fn admin_request_value(request_id: &str, op: &str, args: &Map<String, Value>) -> Value {
+    json!({
+        "type": "admin",
+        "admin_version": 1,
+        "id": request_id,
+        "op": op,
+        "session_id": SESSION_ID,
+        "args": Value::Object(args.clone()),
+    })
+}
+
+fn expect_admin(
+    mock: &mut MockFrameChannel,
+    sequence: &mut Sequence,
+    request_id: &str,
+    op: &str,
+    args: &Map<String, Value>,
+    reply: Value,
+) {
+    mock.expect_send_body()
+        .with(eq(json_bytes(&admin_request_value(request_id, op, args))))
+        .times(1)
+        .in_sequence(sequence)
+        .returning(|_| Ok(()));
+    mock.expect_receive_body()
+        .times(1)
+        .in_sequence(sequence)
+        .return_const(Ok(json_bytes(&reply)));
+}
+
 #[test]
 fn test_client_resolve_deadline_none_returns_180_seconds() {
     // Arrange
@@ -762,6 +792,298 @@ fn test_client_invoke_invalid_json_reply_returns_unavailable()
         result,
         Err(ClientError::unavailable(
             "the invoke reply is not valid JSON"
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_opens_one_session_and_sends_the_admin_envelope()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let args = arguments(&[("consent", json!(true))]);
+    let value = json!({"ok": true, "session_id": "rec-1", "started_at_ms": 42});
+    expect_admin(
+        &mut mock,
+        &mut sequence,
+        "mcp-1",
+        "recording.start",
+        &args,
+        envelope(value.clone()),
+    );
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let result = client.call_admin("recording.start", args);
+
+    // Assert
+    assert_eq!(result, Ok(value));
+    assert_eq!(client.session_id.as_deref(), Some(SESSION_ID));
+    assert_eq!(client.next_request, 1);
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_omits_the_approval_token_even_when_configured()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let args = arguments(&[("consent", json!(true))]);
+    let value = json!({"ok": true});
+    expect_admin(
+        &mut mock,
+        &mut sequence,
+        "mcp-1",
+        "recording.start",
+        &args,
+        envelope(value.clone()),
+    );
+    let mut client = UdsClient::from_parts(mock, token_bytes(), Some(APPROVAL_TEXT.to_owned()));
+
+    // Act
+    let result = client.call_admin("recording.start", args);
+
+    // Assert
+    assert_eq!(result, Ok(value));
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_reuses_the_session_and_increments_the_request_id()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let start_args = arguments(&[("consent", json!(true))]);
+    let stop_args = arguments(&[("session_id", json!("rec-1"))]);
+    let start_value = json!({"ok": true, "session_id": "rec-1"});
+    let stop_value = json!({"ok": true, "session_id": "rec-1", "ended_at_ms": 7});
+    expect_admin(
+        &mut mock,
+        &mut sequence,
+        "mcp-1",
+        "recording.start",
+        &start_args,
+        envelope(start_value.clone()),
+    );
+    expect_admin(
+        &mut mock,
+        &mut sequence,
+        "mcp-2",
+        "recording.stop",
+        &stop_args,
+        envelope(stop_value.clone()),
+    );
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let first = client.call_admin("recording.start", start_args);
+    let second = client.call_admin("recording.stop", stop_args);
+
+    // Assert
+    assert_eq!(first, Ok(start_value));
+    assert_eq!(second, Ok(stop_value));
+    assert_eq!(client.next_request, 2);
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_handshake_refusal_returns_a_service_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut mock = MockFrameChannel::new();
+    expect_send_body(&mut mock, json_bytes(&hello_request_value()));
+    let reply = json!({
+        "id": HELLO_REQUEST_ID,
+        "ok": false,
+        "error_code": "unauthorized",
+        "error": "runtime handshake refused",
+    });
+    mock.expect_receive_body()
+        .times(1)
+        .return_const(Ok(json_bytes(&reply)));
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let result = client.call_admin("recording.status", Map::new());
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ClientError::service(
+            "unauthorized",
+            "runtime handshake refused"
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_transport_refusal_returns_a_service_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let empty = Map::new();
+    let refusal = json!({
+        "id": "mcp-1",
+        "ok": false,
+        "error_code": "unauthorized",
+        "error": "admin requests require an admin-tier peer",
+    });
+    expect_admin(
+        &mut mock,
+        &mut sequence,
+        "mcp-1",
+        "recording.status",
+        &empty,
+        refusal,
+    );
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let result = client.call_admin("recording.status", empty);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ClientError::service(
+            "unauthorized",
+            "admin requests require an admin-tier peer"
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_reply_without_value_returns_invalid_response()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let empty = Map::new();
+    expect_admin(
+        &mut mock,
+        &mut sequence,
+        "mcp-1",
+        "recording.status",
+        &empty,
+        json!({"id": "mcp-1", "ok": true}),
+    );
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let result = client.call_admin("recording.status", empty);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ClientError::service(
+            "invalid_response",
+            "runtime reply contained no value"
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_send_error_propagates() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let empty = Map::new();
+    mock.expect_send_body()
+        .with(eq(json_bytes(&admin_request_value(
+            "mcp-1",
+            "recording.status",
+            &empty,
+        ))))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Err(ClientError::unavailable("admin send failed")));
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let result = client.call_admin("recording.status", empty);
+
+    // Assert
+    assert_eq!(result, Err(ClientError::unavailable("admin send failed")));
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_receive_error_propagates() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let empty = Map::new();
+    mock.expect_send_body()
+        .with(eq(json_bytes(&admin_request_value(
+            "mcp-1",
+            "recording.status",
+            &empty,
+        ))))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(()));
+    mock.expect_receive_body()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(Err(ClientError::unavailable("admin receive failed")));
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let result = client.call_admin("recording.status", empty);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ClientError::unavailable("admin receive failed"))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_invalid_json_reply_returns_unavailable()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let empty = Map::new();
+    mock.expect_send_body()
+        .with(eq(json_bytes(&admin_request_value(
+            "mcp-1",
+            "recording.status",
+            &empty,
+        ))))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(()));
+    mock.expect_receive_body()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_const(Ok(b"not json".to_vec()));
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let result = client.call_admin("recording.status", empty);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ClientError::unavailable(
+            "the admin reply is not valid JSON"
         ))
     );
     Ok(())

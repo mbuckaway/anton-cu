@@ -7,34 +7,85 @@
 //! forwards `event_stream_start` or `event_stream_start_task` over UDS, it
 //! writes an `elicitation/create` request and holds the start until the client
 //! answers. A denial, cancellation or unanswered request forwards nothing.
+//! The four tools forward to the `recording.*` admin ops over the one UDS
+//! session; the front-end never links the recording engine.
 
 use std::io::{BufRead, Write};
 
 use serde_json::{Map, Value, json};
 
-use super::client::{ToolCall, ToolClient};
+use super::client::ToolClient;
 use super::result::{self, RpcError, error_response, success_response};
 use super::server::{
     DIAGNOSTIC_PREFIX, EXIT_FAILURE, EXIT_OK, JSONRPC_VERSION, MCP_PROTOCOL_VERSION, SERVER_NAME,
     jsonrpc_line,
 };
 
+/// The recording tool that starts a session recording.
+pub const TOOL_EVENT_STREAM_START: &str = "event_stream_start";
+
+/// The recording tool that reports the live recording state.
+pub const TOOL_EVENT_STREAM_STATUS: &str = "event_stream_status";
+
+/// The recording tool that stops the live recording session.
+pub const TOOL_EVENT_STREAM_STOP: &str = "event_stream_stop";
+
+/// The recording tool that starts a task-scoped recording.
+pub const TOOL_EVENT_STREAM_START_TASK: &str = "event_stream_start_task";
+
 /// The four frozen recording tool names, in wire order.
 pub const TOOL_NAMES: [&str; 4] = [
-    "event_stream_start",
-    "event_stream_status",
-    "event_stream_stop",
-    "event_stream_start_task",
+    TOOL_EVENT_STREAM_START,
+    TOOL_EVENT_STREAM_STATUS,
+    TOOL_EVENT_STREAM_STOP,
+    TOOL_EVENT_STREAM_START_TASK,
+];
+
+/// The admin op that starts a recording session.
+const OP_RECORDING_START: &str = "recording.start";
+
+/// The admin op that reports the recording state.
+const OP_RECORDING_STATUS: &str = "recording.status";
+
+/// The admin op that stops the live recording session.
+const OP_RECORDING_STOP: &str = "recording.stop";
+
+/// One frozen recording tool and its admin-op mapping.
+struct ToolMapping {
+    /// The frozen tool name.
+    name: &'static str,
+    /// The admin op that the tool forwards to.
+    op: &'static str,
+    /// Whether the tool requires `elicitation/create` consent first.
+    consent: bool,
+}
+
+/// The single mapping table of the four frozen recording tools, in wire order.
+const TOOL_MAPPINGS: [ToolMapping; 4] = [
+    ToolMapping {
+        name: TOOL_EVENT_STREAM_START,
+        op: OP_RECORDING_START,
+        consent: true,
+    },
+    ToolMapping {
+        name: TOOL_EVENT_STREAM_STATUS,
+        op: OP_RECORDING_STATUS,
+        consent: false,
+    },
+    ToolMapping {
+        name: TOOL_EVENT_STREAM_STOP,
+        op: OP_RECORDING_STOP,
+        consent: false,
+    },
+    ToolMapping {
+        name: TOOL_EVENT_STREAM_START_TASK,
+        op: OP_RECORDING_START,
+        consent: true,
+    },
 ];
 
 /// The JSON-RPC method used to request recording consent.
 pub const ELICITATION_CREATE: &str = "elicitation/create";
-
-/// The recording tool that starts a session recording.
-pub const TOOL_EVENT_STREAM_START: &str = "event_stream_start";
-
-/// The recording tool that starts a task-scoped recording.
-pub const TOOL_EVENT_STREAM_START_TASK: &str = "event_stream_start_task";
 
 /// The tool error code returned when recording consent was not granted.
 pub const ERROR_CODE_CONSENT_DENIED: &str = "consent_denied";
@@ -48,10 +99,15 @@ pub fn recording_tool_names() -> &'static [&'static str] {
     &TOOL_NAMES
 }
 
+/// Return the mapping table entry for one recording tool name.
+fn mapping(tool: &str) -> Option<&'static ToolMapping> {
+    TOOL_MAPPINGS.iter().find(|entry| entry.name == tool)
+}
+
 /// Report whether `name` is a start tool that requires consent first.
 #[must_use]
 pub fn requires_consent(name: &str) -> bool {
-    matches!(name, "event_stream_start" | "event_stream_start_task")
+    mapping(name).is_some_and(|entry| entry.consent)
 }
 
 /// Return the tool failure object for a start without granted consent.
@@ -80,6 +136,7 @@ pub fn run<R: BufRead, W: Write, E: Write>(
         err,
         client,
         consent_seq: 0,
+        recording_session: None,
     };
     front_end.serve()
 }
@@ -101,13 +158,14 @@ impl From<RpcError> for DispatchError {
     }
 }
 
-/// One stdio front-end session with its consent counter.
+/// One stdio front-end session with its consent counter and live session id.
 struct FrontEnd<'a, R, W, E> {
     input: R,
     out: &'a mut W,
     err: &'a mut E,
     client: &'a mut dyn ToolClient,
     consent_seq: u32,
+    recording_session: Option<String>,
 }
 
 impl<R: BufRead, W: Write, E: Write> FrontEnd<'_, R, W, E> {
@@ -221,28 +279,60 @@ impl<R: BufRead, W: Write, E: Write> FrontEnd<'_, R, W, E> {
                 .into());
             }
         };
-        if !recording_tool_names().contains(&name.as_str()) {
+        let Some(entry) = mapping(&name) else {
             return Err(
                 RpcError::new(result::RPC_INVALID_PARAMS, format!("unknown tool: {name}")).into(),
             );
+        };
+        if !matches!(
+            object.get("arguments"),
+            None | Some(Value::Null) | Some(Value::Object(_))
+        ) {
+            return Ok(result::malformed_arguments());
         }
-        let arguments = match object.get("arguments") {
-            None | Some(Value::Null) => Map::new(),
-            Some(Value::Object(arguments)) => arguments.clone(),
-            Some(_) => return Ok(result::malformed_arguments()),
-        };
-        let deadline_ms = parse_deadline(object)?;
-        let call = ToolCall {
-            method: name,
-            arguments,
-            deadline_ms,
-        };
-        if requires_consent(&call.method) && !self.consent(&call.method)? {
+        validate_deadline(object)?;
+        if entry.consent && !self.consent(entry.name)? {
             return Ok(consent_denied_value());
         }
-        self.client
-            .call_tool(call)
-            .map_err(|error| RpcError::from_client(&error).into())
+        let args = self.admin_args(entry);
+        let value = self
+            .client
+            .call_admin(entry.op, args)
+            .map_err(|error| RpcError::from_client(&error))?;
+        if entry.op == OP_RECORDING_START {
+            self.remember_session(&value);
+        }
+        Ok(value)
+    }
+
+    /// Build the admin args for one recording tool.
+    fn admin_args(&self, entry: &ToolMapping) -> Map<String, Value> {
+        let mut args = Map::new();
+        if entry.consent {
+            args.insert("consent".to_owned(), Value::Bool(true));
+        }
+        if entry.name == TOOL_EVENT_STREAM_START_TASK {
+            args.insert("task_only".to_owned(), Value::Bool(true));
+        }
+        let stop_session = if entry.op == OP_RECORDING_STOP {
+            self.recording_session.as_deref()
+        } else {
+            None
+        };
+        if let Some(session_id) = stop_session {
+            args.insert(
+                "session_id".to_owned(),
+                Value::String(session_id.to_owned()),
+            );
+        }
+        args
+    }
+
+    /// Remember the session id from a start reply.
+    fn remember_session(&mut self, value: &Value) {
+        if let Some(session_id) = value.get("session_id").and_then(Value::as_str) {
+            self.recording_session = Some(session_id.to_owned());
+        }
     }
 
     /// Ask for recording consent and return whether the client accepted.
@@ -314,12 +404,15 @@ impl<R: BufRead, W: Write, E: Write> FrontEnd<'_, R, W, E> {
     }
 }
 
-/// Parse the optional integer `deadline_ms` of a `tools/call`.
-fn parse_deadline(object: &Map<String, Value>) -> Result<Option<i64>, RpcError> {
+/// Validate the optional integer `deadline_ms` of a `tools/call`.
+///
+/// The admin envelope carries no deadline, so the recording front-end accepts
+/// the field and does not forward it.
+fn validate_deadline(object: &Map<String, Value>) -> Result<(), RpcError> {
     match object.get("deadline_ms") {
-        None | Some(Value::Null) => Ok(None),
+        None | Some(Value::Null) => Ok(()),
         Some(Value::Number(number)) => match number.as_i64() {
-            Some(value) => Ok(Some(value)),
+            Some(_) => Ok(()),
             None => Err(RpcError::new(
                 result::RPC_INVALID_PARAMS,
                 "deadline_ms must be an integer",

@@ -9,10 +9,10 @@ use mockall::predicate::eq;
 use serde_json::{Map, Value, json};
 
 use super::{
-    ELICITATION_CREATE, ERROR_CODE_CONSENT_DENIED, ERROR_CONSENT_DENIED, TOOL_NAMES,
+    ELICITATION_CREATE, ERROR_CODE_CONSENT_DENIED, ERROR_CONSENT_DENIED, TOOL_MAPPINGS, TOOL_NAMES,
     consent_denied_value, recording_tool_names, requires_consent, run,
 };
-use crate::mcp::client::{ClientError, MockToolClient, ToolCall};
+use crate::mcp::client::{ClientError, MockToolClient};
 use crate::mcp::result::{ERROR_CODE_INVALID_ARGUMENTS, ERROR_MALFORMED_ARGUMENTS};
 use crate::mcp::server::{
     DIAGNOSTIC_PREFIX, EXIT_FAILURE, EXIT_OK, MCP_PROTOCOL_VERSION, SERVER_NAME,
@@ -56,24 +56,17 @@ fn first_line(out: &str) -> Result<Value, Box<dyn std::error::Error>> {
         .ok_or_else(|| io::Error::other("no output line").into())
 }
 
-fn expect_call(
+fn expect_admin(
     client: &mut MockToolClient,
-    expected: ToolCall,
+    op: &str,
+    arguments: &Map<String, Value>,
     result: Result<Value, ClientError>,
 ) {
     client
-        .expect_call_tool()
-        .with(eq(expected))
+        .expect_call_admin()
+        .with(eq(op.to_owned()), eq(arguments.clone()))
         .times(1)
-        .returning(move |_| result.clone());
-}
-
-fn tool_call(method: &str, arguments: Map<String, Value>, deadline_ms: Option<i64>) -> ToolCall {
-    ToolCall {
-        method: method.to_owned(),
-        arguments,
-        deadline_ms,
-    }
+        .returning(move |_, _| result.clone());
 }
 
 fn start_request(method: &str, arguments: Map<String, Value>) -> Value {
@@ -150,6 +143,18 @@ fn test_recording_tool_names_returns_the_four_frozen_names() {
 }
 
 #[test]
+fn test_recording_mapping_table_names_match_the_frozen_tool_names() {
+    // Arrange
+    let expected = TOOL_NAMES;
+
+    // Act
+    let names = TOOL_MAPPINGS.map(|entry| entry.name);
+
+    // Assert
+    assert_eq!(names, expected);
+}
+
+#[test]
 fn test_recording_requires_consent_start_returns_true() {
     // Arrange
     let name = "event_stream_start";
@@ -189,6 +194,18 @@ fn test_recording_requires_consent_status_returns_false() {
 fn test_recording_requires_consent_stop_returns_false() {
     // Arrange
     let name = "event_stream_stop";
+
+    // Act
+    let result = requires_consent(name);
+
+    // Assert
+    assert!(!result);
+}
+
+#[test]
+fn test_recording_requires_consent_unknown_tool_returns_false() {
+    // Arrange
+    let name = "bogus";
 
     // Act
     let result = requires_consent(name);
@@ -515,11 +532,7 @@ fn test_recording_run_status_forwards_without_consent() -> Result<(), Box<dyn st
     let mut client = MockToolClient::new();
     let empty = Map::new();
     let value = json!({"ok": true, "recording": false});
-    expect_call(
-        &mut client,
-        tool_call("event_stream_status", empty, None),
-        Ok(value.clone()),
-    );
+    expect_admin(&mut client, "recording.status", &empty, Ok(value.clone()));
     let input = format!("{}\n", start_request("event_stream_status", Map::new()));
 
     // Act
@@ -541,11 +554,7 @@ fn test_recording_run_stop_forwards_without_consent() -> Result<(), Box<dyn std:
     let mut client = MockToolClient::new();
     let empty = Map::new();
     let value = json!({"ok": true, "stopped": true});
-    expect_call(
-        &mut client,
-        tool_call("event_stream_stop", empty, None),
-        Ok(value.clone()),
-    );
+    expect_admin(&mut client, "recording.stop", &empty, Ok(value.clone()));
     let input = format!("{}\n", start_request("event_stream_stop", Map::new()));
 
     // Act
@@ -566,15 +575,17 @@ fn test_recording_run_start_asks_consent_then_forwards_on_accept()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut client = MockToolClient::new();
-    let args = arguments(&[("name", json!("demo"))]);
+    let tool_args = arguments(&[("name", json!("demo"))]);
+    let admin_args = arguments(&[("consent", json!(true))]);
     let value = json!({"ok": true, "started": true});
-    expect_call(
+    expect_admin(
         &mut client,
-        tool_call("event_stream_start", args.clone(), None),
+        "recording.start",
+        &admin_args,
         Ok(value.clone()),
     );
     let input = two_line_input(
-        &start_request("event_stream_start", args),
+        &start_request("event_stream_start", tool_args),
         &consent_reply("consent-1", "accept"),
     );
 
@@ -600,15 +611,17 @@ fn test_recording_run_two_starts_use_incrementing_consent_ids()
     // Arrange
     let mut client = MockToolClient::new();
     let start_value = json!({"ok": true, "started": true});
-    expect_call(
+    expect_admin(
         &mut client,
-        tool_call("event_stream_start", Map::new(), None),
+        "recording.start",
+        &arguments(&[("consent", json!(true))]),
         Ok(start_value.clone()),
     );
     let task_value = json!({"ok": true, "task_only": true});
-    expect_call(
+    expect_admin(
         &mut client,
-        tool_call("event_stream_start_task", Map::new(), None),
+        "recording.start",
+        &arguments(&[("consent", json!(true)), ("task_only", json!(true))]),
         Ok(task_value.clone()),
     );
     let input = format!(
@@ -632,6 +645,115 @@ fn test_recording_run_two_starts_use_incrementing_consent_ids()
             json!({"jsonrpc": "2.0", "id": "start", "result": start_value}),
             expected_elicitation_request("consent-2", "event_stream_start_task"),
             json!({"jsonrpc": "2.0", "id": "start", "result": task_value}),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_run_start_then_stop_forwards_the_remembered_session_id()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut client = MockToolClient::new();
+    let start_value = json!({"ok": true, "session_id": "rec-1", "started_at_ms": 10});
+    let stop_value = json!({"ok": true, "session_id": "rec-1", "ended_at_ms": 20});
+    expect_admin(
+        &mut client,
+        "recording.start",
+        &arguments(&[("consent", json!(true))]),
+        Ok(start_value.clone()),
+    );
+    expect_admin(
+        &mut client,
+        "recording.stop",
+        &arguments(&[("session_id", json!("rec-1"))]),
+        Ok(stop_value.clone()),
+    );
+    let stop_request = json!({
+        "jsonrpc": "2.0",
+        "id": "stop",
+        "method": "tools/call",
+        "params": {"name": "event_stream_stop", "arguments": {}},
+    });
+    let input = format!(
+        "{}\n{}\n{}\n",
+        start_request("event_stream_start", Map::new()),
+        consent_reply("consent-1", "accept"),
+        stop_request,
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    assert_eq!(
+        parse_lines(&out)?,
+        vec![
+            expected_elicitation_request("consent-1", "event_stream_start"),
+            json!({"jsonrpc": "2.0", "id": "start", "result": start_value}),
+            json!({"jsonrpc": "2.0", "id": "stop", "result": stop_value}),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_run_later_start_without_session_id_keeps_the_remembered_id()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut client = MockToolClient::new();
+    let start_value = json!({"ok": true, "session_id": "rec-1", "started_at_ms": 10});
+    let task_value = json!({"ok": true});
+    let stop_value = json!({"ok": true, "session_id": "rec-1", "ended_at_ms": 20});
+    expect_admin(
+        &mut client,
+        "recording.start",
+        &arguments(&[("consent", json!(true))]),
+        Ok(start_value.clone()),
+    );
+    expect_admin(
+        &mut client,
+        "recording.start",
+        &arguments(&[("consent", json!(true)), ("task_only", json!(true))]),
+        Ok(task_value.clone()),
+    );
+    expect_admin(
+        &mut client,
+        "recording.stop",
+        &arguments(&[("session_id", json!("rec-1"))]),
+        Ok(stop_value.clone()),
+    );
+    let stop_request = json!({
+        "jsonrpc": "2.0",
+        "id": "stop",
+        "method": "tools/call",
+        "params": {"name": "event_stream_stop", "arguments": {}},
+    });
+    let input = format!(
+        "{}\n{}\n{}\n{}\n{}\n",
+        start_request("event_stream_start", Map::new()),
+        consent_reply("consent-1", "accept"),
+        start_request("event_stream_start_task", Map::new()),
+        consent_reply("consent-2", "accept"),
+        stop_request,
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    assert_eq!(
+        parse_lines(&out)?,
+        vec![
+            expected_elicitation_request("consent-1", "event_stream_start"),
+            json!({"jsonrpc": "2.0", "id": "start", "result": start_value}),
+            expected_elicitation_request("consent-2", "event_stream_start_task"),
+            json!({"jsonrpc": "2.0", "id": "start", "result": task_value}),
+            json!({"jsonrpc": "2.0", "id": "stop", "result": stop_value}),
         ]
     );
     Ok(())
@@ -1000,9 +1122,10 @@ fn test_recording_run_tools_call_null_arguments_passes_an_empty_map()
     // Arrange
     let mut client = MockToolClient::new();
     let value = json!({"ok": true, "recording": false});
-    expect_call(
+    expect_admin(
         &mut client,
-        tool_call("event_stream_status", Map::new(), None),
+        "recording.status",
+        &Map::new(),
         Ok(value.clone()),
     );
     let input = format!(
@@ -1030,14 +1153,15 @@ fn test_recording_run_tools_call_null_arguments_passes_an_empty_map()
 }
 
 #[test]
-fn test_recording_run_tools_call_explicit_deadline_is_forwarded()
+fn test_recording_run_tools_call_explicit_deadline_is_not_forwarded()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut client = MockToolClient::new();
     let value = json!({"ok": true, "recording": false});
-    expect_call(
+    expect_admin(
         &mut client,
-        tool_call("event_stream_status", Map::new(), Some(2_500)),
+        "recording.status",
+        &Map::new(),
         Ok(value.clone()),
     );
     let input = format!(
@@ -1137,9 +1261,10 @@ fn test_recording_run_tools_call_transport_error_returns_json_rpc_error()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut client = MockToolClient::new();
-    expect_call(
+    expect_admin(
         &mut client,
-        tool_call("event_stream_status", Map::new(), None),
+        "recording.status",
+        &Map::new(),
         Err(ClientError::service(
             "invalid_request",
             "unsupported method",
