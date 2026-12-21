@@ -471,27 +471,31 @@ if grep -RInE --include='*.rs' --include='*.swift' 'replay_engine|replayEngine' 
 
 # No network API in the recording path, the platform layer or the recording MCP tools (RD-7, RD-8).
 # Containment is type-scoped (RD-7, RD-15): no TCP/UDP or Network.framework listener exists anywhere,
-# and `TcpStream`/`NWConnection` fail here too — the only permitted client is the user-initiated one
-# inside `cu-macos::safari_automation`, which this scan excludes.
+# and `TcpStream`/`NWConnection` fail here too — the only permitted network surface is the user-initiated
+# `safari_automation` probe module (and its planted-listener negative test, RT113), which this scan excludes.
 for p in crates/cu-core/src/record crates/cu-service/src/recording.rs \
          crates/cu-service/src/mcp.rs crates/cu-service/src/mcp crates/cu-macos \
          apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources; do
   [ -e "$p" ] || continue
-  if grep -RInE 'TcpListener|UdpSocket|NWListener|URLSession|NSURLSession' "$p"; then exit 1; fi
-  if grep -RInE 'TcpStream|NWConnection' "$p" \
-     | grep -vE '^crates/cu-macos/src/safari_automation/'; then exit 1; fi
+  if grep -RInE 'TcpListener|UdpSocket|NWListener|URLSession|NSURLSession|TcpStream|NWConnection' "$p" \
+     | grep -vE '^crates/cu-macos/src/safari_automation'; then exit 1; fi
 done
 
-# No code string carries a source identifier or the original recordings root (RD-11, D-10).
-if grep -RInE '"KIMICU_|"kimi-record-replay|"ai\.kimi\.cu' crates/ apps/; then exit 1; fi
+# No source code string carries a source identifier or the original recordings root (RD-11, D-10).
+# The scan covers production sources only; the existing XPC forbidden-token test constant in
+# crates/cu-service/tests is a negative assertion, not a shipped identifier.
+if grep -RInE '"KIMICU_|"kimi-record-replay|"ai\.kimi\.cu' \
+     crates/cu-core/src crates/cu-service/src crates/cu-macos/src \
+     apps/AntonCU/Sources apps/AntonCU/Packages/ShellKit/Sources; then exit 1; fi
 
 # No panic surface in the recording modules, the platform layer or the recording MCP tools
-# (comment lines excluded).
+# (comment lines and test files excluded: the no-panic rule binds library code).
 for p in crates/cu-core/src/record crates/cu-service/src/recording.rs \
-         crates/cu-service/src/mcp.rs crates/cu-service/src/mcp crates/cu-macos; do
+         crates/cu-service/src/mcp.rs crates/cu-service/src/mcp crates/cu-macos/src; do
   [ -e "$p" ] || continue
-  if grep -RInE '\.unwrap\(\)|\.expect\(' "$p" \
-     | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)'; then exit 1; fi
+  if grep -RInE --include='*.rs' '\.unwrap\(\)|\.expect\(' "$p" \
+     | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)' \
+     | grep -vE '(/tests\.rs|/tests/)'; then exit 1; fi
 done
 
 # The six recording fixtures exist and the manifest verifies offline.

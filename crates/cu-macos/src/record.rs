@@ -3,7 +3,7 @@
 //! The macOS recording capture sources (RT76).
 //!
 //! The module holds the global event-tap recorder and the accessibility
-//! capture observer. All foreign calls live in [`crate::ffi`]; this module
+//! capture observer. All foreign calls live in `crate::ffi`; this module
 //! holds the safe logic over injectable seams, so the default tests never
 //! need an event tap, an accessibility grant or a live run loop.
 //!
@@ -101,7 +101,7 @@ impl fmt::Debug for TapSeams {
 }
 
 impl TapSeams {
-    /// Build the real macOS seams over [`crate::ffi`].
+    /// Build the real macOS seams over `crate::ffi`.
     #[must_use]
     pub fn system() -> Self {
         let taps: Arc<Mutex<HashMap<u64, RecordingTap>>> = Arc::new(Mutex::new(HashMap::new()));
@@ -354,7 +354,7 @@ fn system_capture_lines(pid: i32, window_id: Option<u32>) -> Vec<(usize, String)
 }
 
 impl AxObserverSeams {
-    /// Build the real macOS seams over [`crate::ffi`].
+    /// Build the real macOS seams over `crate::ffi`.
     #[must_use]
     pub fn system() -> Self {
         let observers: Arc<Mutex<HashMap<u64, AxObserverGuard>>> =
