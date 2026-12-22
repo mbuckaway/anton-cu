@@ -12,7 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cu_core::access::{
-    AccessError, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile,
+    AccessError, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile, SETTINGS_FILE,
+    SETTINGS_VERSION, SettingsFile, atomic_write_json, read_json_versioned,
 };
 use cu_core::agentconfig::{
     AdapterError, AdapterKind, AgentDetection, AgentId, ApplyResult, Conflict, DetectionReport,
@@ -42,9 +43,10 @@ use crate::watchdog::WatchdogStatus;
 
 use super::{
     ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, DetectionCache, ERROR_ARGS_AGENTS,
-    ERROR_ARGS_CONFIRM, ERROR_ARGS_ENABLED, ERROR_ARGS_GUIDE_KIND, ERROR_ARGS_NEEDS_AX,
-    ERROR_ARGS_NEEDS_FDA, ERROR_ARGS_NEEDS_SCREEN, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS,
-    ERROR_ARGS_SESSION_ID, ERROR_ARGS_SESSION_ID_REQUIRED, ERROR_ARGS_TASK_ONLY,
+    ERROR_ARGS_CONFIRM, ERROR_ARGS_ENABLED, ERROR_ARGS_GUIDE_KIND, ERROR_ARGS_LAUNCH_AT_LOGIN,
+    ERROR_ARGS_MENU_BAR_ICON, ERROR_ARGS_NEEDS_AX, ERROR_ARGS_NEEDS_FDA, ERROR_ARGS_NEEDS_SCREEN,
+    ERROR_ARGS_OBJECT, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS, ERROR_ARGS_SESSION_ID,
+    ERROR_ARGS_SESSION_ID_REQUIRED, ERROR_ARGS_SETTINGS_EMPTY, ERROR_ARGS_TASK_ONLY,
     ERROR_ARGS_TIMEOUT_MS, ERROR_ARGS_UPDATE_ASSET_URL, ERROR_ARGS_UPDATE_SHA256,
     ERROR_ARGS_UPDATE_SIGNATURE_URL, ERROR_ARGS_UPDATE_VERSION, ERROR_SAFARI_RESTART_REQUIRED,
     ERROR_UNSUPPORTED_OP, ERROR_WEBDRIVER_PLIST_DENIED, FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE,
@@ -3656,5 +3658,699 @@ fn test_admin_update_prepare_signature_mismatch_writes_nothing()
     );
     assert!(!state_dir.exists());
     assert_eq!(fs::read_dir(root.path().join("tmp"))?.count(), 0);
+    Ok(())
+}
+
+fn settings_context<'a>(store: &'a PreviewStore, root: &'a Path) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: Some(root),
+        safari: None,
+        recording: None,
+        update: None,
+    }
+}
+
+fn settings_path(root: &Path) -> PathBuf {
+    root.join(SETTINGS_FILE)
+}
+
+fn settings_file_value(root: &Path) -> Result<SettingsFile, Box<dyn std::error::Error>> {
+    Ok(read_json_versioned(&settings_path(root), SETTINGS_VERSION)?)
+}
+
+#[test]
+fn test_admin_settings_get_absent_file_returns_defaults_without_writing()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let value = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "shield",
+            "recording_limit_s": 1800,
+        })
+    );
+    assert!(!settings_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_persisted_values() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    atomic_write_json(
+        &settings_path(root.path()),
+        &SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: Some(120),
+            launch_at_login: Some(false),
+            menu_bar_icon: Some("grid".to_owned()),
+        },
+    )?;
+
+    // Act
+    let value = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": false,
+            "menu_bar_icon": "grid",
+            "recording_limit_s": 120,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_legacy_file_uses_defaults() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    fs::write(settings_path(root.path()), br#"{"version":1}"#)?;
+
+    // Act
+    let value = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "shield",
+            "recording_limit_s": 1800,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_unknown_stored_icon_is_returned_verbatim()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    fs::write(
+        settings_path(root.path()),
+        br#"{"version":1,"menu_bar_icon":"sparkle"}"#,
+    )?;
+
+    // Act
+    let value = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(value["menu_bar_icon"], json!("sparkle"));
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "sparkle",
+            "recording_limit_s": 1800,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_malformed_file_returns_invalid_request_without_rewrite()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let path = settings_path(root.path());
+    let malformed = b"{not json".to_vec();
+    fs::write(&path, &malformed)?;
+
+    // Act
+    let result = route_op("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::Json.to_string()
+        ))
+    );
+    assert_eq!(fs::read(&path)?, malformed);
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_version_mismatch_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let path = settings_path(root.path());
+    fs::write(&path, br#"{"version":2}"#)?;
+
+    // Act
+    let result = route_op("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::VersionMismatch { found: 2 }.to_string()
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_without_state_root_returns_not_implemented() {
+    // Arrange
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+        recording: None,
+        update: None,
+    };
+
+    // Act
+    let result = route_op("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(result, Ok(unlanded_value("settings.get")));
+}
+
+#[test]
+fn test_admin_settings_set_without_state_root_returns_not_implemented() {
+    // Arrange
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+        recording: None,
+        update: None,
+    };
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(result, Ok(unlanded_value("settings.set")));
+}
+
+#[test]
+fn test_admin_settings_set_both_fields_writes_versioned_0600_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let value = route_value(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false, "menu_bar_icon": "grid"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": false,
+            "menu_bar_icon": "grid",
+            "recording_limit_s": 1800,
+        })
+    );
+    let path = settings_path(root.path());
+    let metadata = fs::metadata(&path)?;
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    let bytes = fs::read(&path)?;
+    let raw: Value = serde_json::from_slice(&bytes)?;
+    let keys: BTreeSet<&str> = raw
+        .as_object()
+        .map(|object| object.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(
+        keys,
+        BTreeSet::from(["launch_at_login", "menu_bar_icon", "version"])
+    );
+    assert_eq!(raw["version"], json!(SETTINGS_VERSION));
+    assert_eq!(raw["launch_at_login"], json!(false));
+    assert_eq!(raw["menu_bar_icon"], json!("grid"));
+    assert_eq!(
+        read_json_versioned::<SettingsFile>(&path, SETTINGS_VERSION)?,
+        SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: None,
+            launch_at_login: Some(false),
+            menu_bar_icon: Some("grid".to_owned()),
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_partial_merge_preserves_recording_limit_and_version()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    atomic_write_json(
+        &settings_path(root.path()),
+        &SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: Some(60),
+            launch_at_login: Some(true),
+            menu_bar_icon: None,
+        },
+    )?;
+
+    // Act
+    let value = route_value(
+        "settings.set",
+        &args_object(json!({"menu_bar_icon": "a-mark"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "a-mark",
+            "recording_limit_s": 60,
+        })
+    );
+    let raw: Value = serde_json::from_slice(&fs::read(settings_path(root.path()))?)?;
+    assert_eq!(
+        raw,
+        json!({
+            "version": 1,
+            "recording_limit_s": 60,
+            "launch_at_login": true,
+            "menu_bar_icon": "a-mark",
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_launch_only_preserves_icon() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    atomic_write_json(
+        &settings_path(root.path()),
+        &SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: None,
+            launch_at_login: None,
+            menu_bar_icon: Some("grid".to_owned()),
+        },
+    )?;
+
+    // Act
+    let value = route_value(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": false,
+            "menu_bar_icon": "grid",
+            "recording_limit_s": 1800,
+        })
+    );
+    assert_eq!(
+        settings_file_value(root.path())?,
+        SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: None,
+            launch_at_login: Some(false),
+            menu_bar_icon: Some("grid".to_owned()),
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_writes_launch_at_login_and_icon_round_trip()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let written = route_value(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false, "menu_bar_icon": "shield"})),
+        &context,
+    );
+    let read = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(read, written);
+    assert_eq!(
+        settings_file_value(root.path())?,
+        SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: None,
+            launch_at_login: Some(false),
+            menu_bar_icon: Some("shield".to_owned()),
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_invalid_launch_type_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": "false"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_LAUNCH_AT_LOGIN))
+    );
+    assert!(!settings_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_invalid_icon_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"menu_bar_icon": "sparkle"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_MENU_BAR_ICON))
+    );
+    assert!(!settings_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_non_string_icon_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"menu_bar_icon": 7})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_MENU_BAR_ICON))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_unknown_field_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"theme": "dark"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request("unknown arg: theme"))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_rejects_recording_limit_s_write()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"recording_limit_s": 60})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            "unknown arg: recording_limit_s"
+        ))
+    );
+    assert!(!settings_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_rejects_version_write() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"version": 1})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request("unknown arg: version"))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_empty_args_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op("settings.set", &args_object(json!({})), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_SETTINGS_EMPTY))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_missing_args_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op("settings.set", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_SETTINGS_EMPTY))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_non_object_args_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!("not-an-object")),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_OBJECT))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_malformed_existing_file_returns_invalid_request_and_keeps_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let path = settings_path(root.path());
+    let malformed = b"{not json".to_vec();
+    fs::write(&path, &malformed)?;
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::Json.to_string()
+        ))
+    );
+    assert_eq!(fs::read(&path)?, malformed);
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_version_mismatch_existing_file_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let path = settings_path(root.path());
+    let existing = br#"{"version":2}"#.to_vec();
+    fs::write(&path, &existing)?;
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::VersionMismatch { found: 2 }.to_string()
+        ))
+    );
+    assert_eq!(fs::read(&path)?, existing);
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_write_error_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let lock = root.path().join("settings.json.lock");
+    fs::write(&lock, std::process::id().to_string())?;
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::LockHeld.to_string()
+        ))
+    );
+    assert!(!settings_path(root.path()).exists());
     Ok(())
 }

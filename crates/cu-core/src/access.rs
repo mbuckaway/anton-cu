@@ -36,6 +36,15 @@ pub const DESKTOP_ACCESS_VERSION: u32 = 1;
 /// The supported settings envelope version.
 pub const SETTINGS_VERSION: u32 = 1;
 
+/// The default launch-at-login value when the key is absent.
+pub const DEFAULT_LAUNCH_AT_LOGIN: bool = true;
+
+/// The default menu-bar icon when the key is absent.
+pub const DEFAULT_MENU_BAR_ICON: &str = "shield";
+
+/// The allowed menu-bar icon names.
+pub const MENU_BAR_ICONS: [&str; 3] = ["a-mark", "shield", "grid"];
+
 /// The suffix of the exclusive lock file next to a state file.
 const LOCK_SUFFIX: &str = ".lock";
 
@@ -85,8 +94,9 @@ impl Versioned for DesktopAccessFile {
 /// The versioned settings envelope.
 ///
 /// `recording_limit_s` is the optional recording limit in seconds (OPEN-4).
-/// An absent key uses the 1800 s default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// An absent key uses the 1800 s default. `launch_at_login` defaults to true
+/// and `menu_bar_icon` defaults to `shield` when their keys are absent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsFile {
     /// The envelope version.
@@ -94,6 +104,12 @@ pub struct SettingsFile {
     /// The recording limit in seconds, absent when the default applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recording_limit_s: Option<u64>,
+    /// Whether the app starts at login, absent when the default applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_at_login: Option<bool>,
+    /// The menu-bar icon name, absent when the default applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu_bar_icon: Option<String>,
 }
 
 impl Default for SettingsFile {
@@ -101,6 +117,8 @@ impl Default for SettingsFile {
         Self {
             version: SETTINGS_VERSION,
             recording_limit_s: None,
+            launch_at_login: None,
+            menu_bar_icon: None,
         }
     }
 }
@@ -109,11 +127,38 @@ impl SettingsFile {
     /// Return the recording limit, defaulting to 1800 s when the key is absent.
     #[must_use]
     pub fn recording_limit(&self) -> Duration {
-        Duration::from_secs(
-            self.recording_limit_s
-                .unwrap_or(DEFAULT_RECORDING_LIMIT_SECS),
-        )
+        Duration::from_secs(self.effective_recording_limit_s())
     }
+
+    /// Return the effective recording limit in seconds.
+    #[must_use]
+    pub fn effective_recording_limit_s(&self) -> u64 {
+        self.recording_limit_s
+            .unwrap_or(DEFAULT_RECORDING_LIMIT_SECS)
+    }
+
+    /// Return the effective launch-at-login value, defaulting to true.
+    #[must_use]
+    pub fn effective_launch_at_login(&self) -> bool {
+        self.launch_at_login.unwrap_or(DEFAULT_LAUNCH_AT_LOGIN)
+    }
+
+    /// Return the effective menu-bar icon, defaulting to `shield`.
+    ///
+    /// A stored value outside the allow-list is returned verbatim so the
+    /// shell can report it; only an absent key uses the default.
+    #[must_use]
+    pub fn effective_menu_bar_icon(&self) -> &str {
+        self.menu_bar_icon
+            .as_deref()
+            .unwrap_or(DEFAULT_MENU_BAR_ICON)
+    }
+}
+
+/// Return whether `icon` is in the menu-bar icon allow-list.
+#[must_use]
+pub fn is_valid_menu_bar_icon(icon: &str) -> bool {
+    MENU_BAR_ICONS.contains(&icon)
 }
 
 impl Versioned for SettingsFile {

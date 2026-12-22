@@ -832,6 +832,8 @@ fn state_mode_matrix() -> Result<(), Box<dyn std::error::Error>> {
     let settings = SettingsFile {
         version: SETTINGS_VERSION,
         recording_limit_s: None,
+        launch_at_login: None,
+        menu_bar_icon: None,
     };
     atomic_write_json(&paths.desktop_access(), &desktop_access)?;
     atomic_write_json(&paths.settings(), &settings)?;

@@ -7,7 +7,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use cu_core::access::{self, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile};
+use cu_core::access::{
+    self, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile, SETTINGS_FILE,
+    SETTINGS_VERSION, SettingsFile,
+};
 use cu_core::agentconfig::{
     AdapterError, AgentDetection, AgentId, ApplyResult, DetectionReport, Outcome, Ownership,
 };
@@ -336,6 +339,19 @@ pub const ERROR_ARGS_TASK_ONLY: &str = "args.task_only must be a boolean";
 /// The error text for a `recording.discard` without `confirm: true`.
 pub const ERROR_ARGS_CONFIRM: &str = "args.confirm must be true";
 
+/// The error text for a non-boolean `args.launch_at_login`.
+pub const ERROR_ARGS_LAUNCH_AT_LOGIN: &str = "args.launch_at_login must be a boolean";
+
+/// The error text for a `args.menu_bar_icon` outside the allow-list.
+pub const ERROR_ARGS_MENU_BAR_ICON: &str = "args.menu_bar_icon must be one of a-mark, shield, grid";
+
+/// The error text for admin args that are present but not an object.
+pub const ERROR_ARGS_OBJECT: &str = "args must be an object";
+
+/// The error text for a `settings.set` without a recognized field.
+pub const ERROR_ARGS_SETTINGS_EMPTY: &str =
+    "args must include at least one of launch_at_login or menu_bar_icon";
+
 /// The wire reason for a frozen op whose handler has not landed.
 pub const REASON_NOT_IMPLEMENTED: &str = "not_implemented";
 
@@ -523,8 +539,9 @@ pub struct AdminContext<'a> {
 /// # Errors
 ///
 /// Return `invalid_request` for an op outside the frozen 17, a non-string
-/// `args.session_id` on `preview.get`, malformed `permissions.ensure` or
-/// `permissions.guide` arguments, or a non-boolean `args.enabled`.
+/// `args.session_id` on `preview.get`, malformed `permissions.ensure`,
+/// `permissions.guide`, `settings.set` or `recording.*` arguments, a
+/// non-boolean `args.enabled`, or an unreadable existing settings file.
 pub fn route_op(
     op_name: &str,
     object: &Map<String, Value>,
@@ -545,8 +562,9 @@ pub fn route_op(
 ///
 /// Return `invalid_request` when `preview.get` receives a non-string
 /// `args.session_id`, `permissions.*` receives malformed arguments,
-/// `recording.*` receives malformed arguments, or `mcp.safari.*` receives
-/// malformed arguments.
+/// `recording.*` receives malformed arguments, `settings.*` receives
+/// malformed arguments or an unreadable settings file, or `mcp.safari.*`
+/// receives malformed arguments.
 pub fn dispatch_op(
     op: AdminOp,
     object: &Map<String, Value>,
@@ -568,7 +586,8 @@ pub fn dispatch_op(
         AdminOp::RecordingStatus => recording_status_reply(context),
         AdminOp::UpdateCheck => update_check(context),
         AdminOp::UpdatePrepare => update_prepare(object, context),
-        AdminOp::SettingsGet | AdminOp::SettingsSet => Ok(not_implemented_value(op)),
+        AdminOp::SettingsGet => settings_get(context),
+        AdminOp::SettingsSet => settings_set(object, context),
     }
 }
 
@@ -649,6 +668,121 @@ fn desktop_access_set(
     access::atomic_write_json(&root.join(DESKTOP_ACCESS_FILE), &file)
         .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
     Ok(json!({"ok": true, "enabled": enabled}))
+}
+
+/// The recognized fields of a `settings.set` partial update.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct SettingsPatch {
+    launch_at_login: Option<bool>,
+    menu_bar_icon: Option<String>,
+}
+
+/// Build the persisted settings reply with effective default values.
+fn settings_value(file: &SettingsFile) -> Value {
+    json!({
+        "ok": true,
+        "launch_at_login": file.effective_launch_at_login(),
+        "menu_bar_icon": file.effective_menu_bar_icon(),
+        "recording_limit_s": file.effective_recording_limit_s(),
+    })
+}
+
+/// Handle `settings.get`: return the effective settings values.
+///
+/// Without a wired state root the op keeps the honest `not_implemented`
+/// fallback. An absent or legacy file yields the defaults without writing the
+/// file. A malformed or version-mismatched file is never rewritten and
+/// reports a typed `invalid_request`.
+///
+/// # Errors
+///
+/// Return `invalid_request` when the existing state file cannot be read or is
+/// not a supported versioned settings envelope.
+fn settings_get(context: &AdminContext<'_>) -> Result<Value, ProtocolError> {
+    let Some(root) = context.state_root else {
+        return Ok(not_implemented_value(AdminOp::SettingsGet));
+    };
+    let path = root.join(SETTINGS_FILE);
+    let file = access::read_json_or_default::<SettingsFile>(&path, SETTINGS_VERSION)
+        .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
+    Ok(settings_value(&file))
+}
+
+/// Parse and validate the `settings.set` partial update.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `args` is not an object, contains an unknown
+/// key (including `recording_limit_s` or `version`), has a non-boolean
+/// `launch_at_login`, has a `menu_bar_icon` outside the allow-list, or names
+/// no recognized field.
+fn parse_settings_patch(object: &Map<String, Value>) -> Result<SettingsPatch, ProtocolError> {
+    let args = match object.get("args") {
+        None => return Err(ProtocolError::invalid_request(ERROR_ARGS_SETTINGS_EMPTY)),
+        Some(Value::Object(args)) => args,
+        Some(_) => return Err(ProtocolError::invalid_request(ERROR_ARGS_OBJECT)),
+    };
+    let mut patch = SettingsPatch::default();
+    for (key, value) in args {
+        match key.as_str() {
+            "launch_at_login" => {
+                let Some(flag) = value.as_bool() else {
+                    return Err(ProtocolError::invalid_request(ERROR_ARGS_LAUNCH_AT_LOGIN));
+                };
+                patch.launch_at_login = Some(flag);
+            }
+            "menu_bar_icon" => {
+                let Some(icon) = value.as_str() else {
+                    return Err(ProtocolError::invalid_request(ERROR_ARGS_MENU_BAR_ICON));
+                };
+                if !access::is_valid_menu_bar_icon(icon) {
+                    return Err(ProtocolError::invalid_request(ERROR_ARGS_MENU_BAR_ICON));
+                }
+                patch.menu_bar_icon = Some(icon.to_owned());
+            }
+            other => {
+                return Err(ProtocolError::invalid_request(format!(
+                    "unknown arg: {other}"
+                )));
+            }
+        }
+    }
+    if patch.launch_at_login.is_none() && patch.menu_bar_icon.is_none() {
+        return Err(ProtocolError::invalid_request(ERROR_ARGS_SETTINGS_EMPTY));
+    }
+    Ok(patch)
+}
+
+/// Handle `settings.set`: merge a partial update into `settings.json`.
+///
+/// Without a wired state root the op keeps the honest `not_implemented`
+/// fallback. The existing `recording_limit_s` and `version` are preserved and
+/// are never writable through this op.
+///
+/// # Errors
+///
+/// Return `invalid_request` when the arguments are malformed or when the
+/// existing state file cannot be read or written.
+fn settings_set(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(root) = context.state_root else {
+        return Ok(not_implemented_value(AdminOp::SettingsSet));
+    };
+    let patch = parse_settings_patch(object)?;
+    let path = root.join(SETTINGS_FILE);
+    let mut file = access::read_json_or_default::<SettingsFile>(&path, SETTINGS_VERSION)
+        .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
+    if let Some(launch_at_login) = patch.launch_at_login {
+        file.launch_at_login = Some(launch_at_login);
+    }
+    if let Some(menu_bar_icon) = patch.menu_bar_icon {
+        file.menu_bar_icon = Some(menu_bar_icon);
+    }
+    access::atomic_write_json(&path, &file)
+        .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
+    Ok(settings_value(&file))
 }
 
 fn agents_value(context: &AdminContext<'_>, refresh: bool) -> Value {
