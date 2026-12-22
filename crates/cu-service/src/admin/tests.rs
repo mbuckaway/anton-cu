@@ -2944,8 +2944,8 @@ fn test_admin_recording_start_consent_true_returns_session_and_status()
         recordings.join(&session_id).join("session.json"),
     )?)?;
     assert_eq!(meta["id"], json!(session_id));
-    assert_eq!(meta["started_at_ms"], json!(5000));
-    assert_eq!(meta["task_only"], json!(false));
+    assert_eq!(meta["startedAtMs"], json!(5000));
+    assert_eq!(meta["taskOnly"], json!(false));
     assert_eq!(
         status,
         json!({
@@ -3017,7 +3017,7 @@ fn test_admin_recording_start_task_only_true_writes_meta() -> Result<(), Box<dyn
         .ok_or_else(|| std::io::Error::other("no session_id"))?;
     let meta: Value =
         serde_json::from_slice(&fs::read(recordings.join(session_id).join("session.json"))?)?;
-    assert_eq!(meta["task_only"], json!(true));
+    assert_eq!(meta["taskOnly"], json!(true));
     Ok(())
 }
 

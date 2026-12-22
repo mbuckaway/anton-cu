@@ -201,12 +201,12 @@ fn test_session_meta_write_to_writes_json_0600() -> Result<(), Box<dyn std::erro
         value,
         json!({
             "id": "s1",
-            "started_at_ms": 123,
-            "events_path": "events.jsonl",
-            "suppressed_event_count": 0,
-            "suppressed_event_counts": {},
-            "task_only": true,
-            "consent_source": "admin",
+            "startedAtMs": 123,
+            "eventsPath": "events.jsonl",
+            "suppressedEventCount": 0,
+            "suppressedEventCounts": {},
+            "taskOnly": true,
+            "consentSource": "admin",
         })
     );
     assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, FILE_MODE);
@@ -218,7 +218,7 @@ fn test_session_meta_write_to_writes_json_0600() -> Result<(), Box<dyn std::erro
 fn test_session_meta_deserializes_without_suppressed_counts()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
-    let json = r#"{"id":"s1","started_at_ms":123,"task_only":true}"#;
+    let json = r#"{"id":"s1","startedAtMs":123,"taskOnly":true}"#;
 
     // Act
     let meta: SessionMeta = serde_json::from_str(json)?;
@@ -281,9 +281,9 @@ fn test_session_meta_write_to_persists_suppressed_counts() -> Result<(), Box<dyn
     let value: Value = serde_json::from_slice(&fs::read(&path)?)?;
 
     // Assert
-    assert_eq!(value["suppressed_event_count"], json!(1));
+    assert_eq!(value["suppressedEventCount"], json!(1));
     assert_eq!(
-        value["suppressed_event_counts"],
+        value["suppressedEventCounts"],
         json!({"selection_reemission": 1})
     );
     fs::remove_dir_all(&root)?;
@@ -450,8 +450,8 @@ fn test_session_meta_write_to_serialises_end_fields_when_finalised()
     let value: Value = serde_json::from_slice(&fs::read(&path)?)?;
 
     // Assert
-    assert_eq!(value["ended_at_ms"], json!(456));
-    assert_eq!(value["end_reason"], json!(END_REASON_STOPPED));
+    assert_eq!(value["endedAtMs"], json!(456));
+    assert_eq!(value["endReason"], json!(END_REASON_STOPPED));
     fs::remove_dir_all(&root)?;
     Ok(())
 }

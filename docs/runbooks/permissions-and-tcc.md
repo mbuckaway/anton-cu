@@ -1,23 +1,61 @@
 # Permissions and TCC — Anton-CU
 
-**Status:** Target (RE6/RE7). The permission flow, onboarding card, and launch agent do not exist yet;
-this runbook is the contract they implement. Apple's TCC behaviour described here is stable platform
-behaviour, not a project fact. §1a records the macOS 27.3 app-control grant split (Privacy & Security
-→ System & App Protection Override), the RD-21/RD-22 grant-path decisions and the fine-grained
-permission review resolved by those decisions (implementation tracked in RE6 `RT63` and RE7 `RT71`).
+**Status:** Current. The permission runtime (`crates/cu-macos/src/permissions.rs`), the Full Disk
+Access probe and Safari automation write (`crates/cu-macos/src/webdriver.rs`), the admin ops
+(`permissions.ensure`, `permissions.guide`, `status.get`, `mcp.safari.*`), the onboarding card and
+panel guides (`apps/AntonCU/Packages/ShellKit`), and the bundled per-user launch agent
+(`apps/AntonCU/Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`,
+`crates/cu-macos/src/launchd.rs`, `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/AgentRegistrar.swift`)
+are landed (RE6/RE7 merged to `main`). §1a records the macOS 27.3 app-control grant split (Privacy &
+Security → System & App Protection Override), the RD-21/RD-22 grant-path decisions and the resolved
+fine-grained permission review. §1b records `OPEN-7`: the planned self-hosted `tcc-integration` lane
+on `anton-tcc-arm64` is release-blocking and not a merge gate. Apple's TCC behaviour described here
+is stable platform behaviour, not a project fact.
 
 **Decides:** `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 (permissions and desktop access), RD-6
 (background input; no global event post), RD-7 (local only), RD-11 (bundle identifier, launch-agent
-label). Signing and notarization are `docs/runbooks/release-signing.md`; the app's signature is what
-TCC keys a grant to.
+label), RD-16 (Full Disk Access and the Safari automation write), RD-21/RD-22 (macOS 27.3 app-control
+grant path and per-app scoping). Signing and notarization are `docs/runbooks/release-signing.md`; the
+app's signature is what TCC keys a grant to.
 
-**Applies to:** `AntonCU.app` (the `LSUIElement` shell, the only process that requests permissions),
-the per-user service (`anton-cu service`), onboarding, the control panel, and local development.
+**Applies to:** `AntonCU.app` (the `LSUIElement` shell, which renders the onboarding card and opens
+the guide pane), the per-user service (`anton-cu service`, launched from the bundle by the launch
+agent, which probes TCC state and performs the Safari automation write), onboarding, the control
+panel, local development, and the `tcc-integration` lane definition.
 
 **Companions:** `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.4–§4.5 and §13,
-`docs/runbooks/release-signing.md` (entitlements, hardened runtime),
+`docs/runbooks/release-signing.md` (entitlements, hardened runtime, bundle contract),
 `docs/runbooks/local-development.md` (dev builds and the state dir),
-`docs/runbooks/protocol-compatibility.md` (peer identity is not TCC).
+`docs/runbooks/protocol-compatibility.md` (peer identity is not TCC),
+`docs/runbooks/safari-automation.md` (the Safari automation recipe),
+`docs/CI-AND-RELEASE.md` §2.1 / §3.1 / §8 (the `tcc-integration` lane and `OPEN-7`),
+`docs/DESIGN.md` §6.4 and Q15, `crates/cu-macos/src/launchd.rs`,
+`apps/AntonCU/Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`.
+
+**Machine-backed pins:** bundle id `io.github.mbuckaway.anton-cu`; launch-agent label
+`io.github.mbuckaway.anton-cu.service`; bundled plist
+`AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` (source
+`apps/AntonCU/Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`, copied by
+`apps/AntonCU/project.yml` `copyFiles`/`wrapper`/`Contents/Library/LaunchAgents`);
+`BundleProgram = Contents/MacOS/anton-cu`; `ProgramArguments = [anton-cu, service]` (two entries);
+`RunAtLoad = true`; `KeepAlive = {SuccessfulExit: false}`; `ProcessType = Interactive`;
+`AssociatedBundleIdentifiers = [io.github.mbuckaway.anton-cu]`; no `MachServices`; constants
+`LAUNCH_AGENT_LABEL`, `LAUNCH_AGENT_ARGV0`, `LAUNCH_AGENT_ARGV1`,
+`LAUNCH_AGENT_BUNDLE_PROGRAM`, `LAUNCH_AGENT_PLIST_NAME` in `crates/cu-macos/src/launchd.rs`; release
+asserts in `scripts/release-macos.sh` `verify_app`; `SMAppService.agent(plistName:)` in
+`crates/cu-macos/src/launchd.rs` and `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/AgentRegistrar.swift`.
+TCC probes: `accessibility_trusted_with_options_no_prompt` (`AXIsProcessTrustedWithOptions` with
+`kAXTrustedCheckOptionPrompt: false`) and `screen_recording_granted`
+(`CGPreflightScreenCaptureAccess`) in `crates/cu-macos/src/ffi.rs` / `permissions.rs`;
+`full_disk_access_probe` (`open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` on `~/Library/WebDriver`, `EPERM` →
+`denied`, `ENOENT` → `absent`) in `crates/cu-macos/src/permissions.rs`; poll interval 0.5 s, maximum
+timeout 240 s (`POLL_INTERVAL`, `MAX_TIMEOUT_MS`); wire tokens `granted`/`denied`/`absent` and
+`input_monitoring: "not_required"` (`crates/cu-service/src/admin.rs`). The `tcc-integration` lane
+target runner is `anton-tcc-arm64` and its fixed filter is
+`-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent `in::` rows; excludes
+`up09_tcc_reidentity`, owned by `OPEN-7`/RE7). Reset commands: `tccutil reset <Service>
+io.github.mbuckaway.anton-cu`; verify a build with `codesign -dvvv dist/AntonCU.app` and
+`codesign -d --entitlements :- dist/AntonCU.app`.
 
 ---
 
@@ -25,25 +63,31 @@ the per-user service (`anton-cu service`), onboarding, the control panel, and lo
 
 1. **TCC is the boundary; the app never bypasses it.** No editing `TCC.db`, no disabling SIP, no
    `sudo` trick, no private API, no "grant on behalf of". A denied permission is a refused operation.
-2. **The app requests; the service does not prompt.** TCC prompts appear in the user's GUI session. A
-   launchd-spawned background service cannot show one. The `LSUIElement` app is the requesting
-   process; the service consumes the resulting grant.
+2. **The app guides; the service probes, and no TCC prompt API is called.** The probes are
+   non-prompting: Accessibility uses `AXIsProcessTrustedWithOptions` with `kAXTrustedCheckOptionPrompt:
+   false`, and Screen Recording uses `CGPreflightScreenCaptureAccess()`. The shell renders the
+   service-returned guide and opens the System Settings pane; the user grants the permission there.
+   The launchd-spawned service has no UI session and never calls a prompt API.
 2a. **Full Disk Access cannot be prompted at all.** There is no request API for
-   `kTCCServiceSystemPolicyAllFiles`: the app only opens
-   `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`, the user adds the app and
-   authenticates, and the grant must be held by the process that performs the write (RD-16). Full Disk
-   Access is asked for just-in-time, only when the user turns on Safari automation, and a missing grant
-   is a typed refusal, never a silent failure.
-3. **No permission is requested without a user action.** Requests happen in onboarding, from a
-   "Grant permissions" row, or from a feature the user just invoked. Never at launch, never in a loop,
-   never on a timer.
-4. **Probe without prompting; guide when denied.** `probe/ensure` checks silently and polls (~0.5 s,
-   ~240 s timeout) and returns the current values — a timeout is not an error. `guide` opens the
-   System Settings pane and shows the onboarding card.
+   `kTCCServiceSystemPolicyAllFiles`. The service probes `~/Library/WebDriver` with
+   `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)`, the app/panel opens
+   `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`, the user adds the
+   signed app in System Settings, and the grant must be held by the process that performs the write
+   (the service, RD-16). Full Disk Access is guided just-in-time, only when the user turns on Safari
+   automation, and a missing grant is a typed refusal (`webdriver_plist_denied`), never a silent
+   failure.
+3. **No permission is requested without a user action.** The service only probes silently; the guide
+   pane is opened from onboarding, from a "Grant permissions" row, or from a feature the user just
+   invoked. Never at launch, never in a loop, never on a timer.
+4. **Probe without prompting; guide when denied.** `permissions.ensure` (and `status.get`) checks
+   silently and polls (0.5 s, 240 s timeout) and returns the current values — a timeout is not an
+   error. `permissions.guide` returns the OS-aware pane token; the shell opens the System Settings
+   pane and shows the onboarding card.
 5. **Accessibility, Screen Recording, and Input Monitoring are TCC grants, not entitlements.** The
    release entitlements file is empty. No `com.apple.security.*` entitlement grants any of them.
-6. **Input Monitoring is advisory, not core.** It is needed only by a feature that listens to global
-   input. The core tool path uses Accessibility + Screen Recording and posts input to a target pid.
+6. **Input Monitoring is advisory, not core, and is not implemented as a probe.** The service reports
+   the advisory wire value `input_monitoring: "not_required"` (`OPEN-6`); the core tool path uses
+   Accessibility + Screen Recording and posts input to a target pid.
 7. **Desktop access is an app setting, not a TCC permission.** It is a separate toggle in
    `desktop-access.json`; tools that drive the desktop are refused with `desktop_access_denied` when it
    is off. Turning it off lets an in-progress operation finish safely.
@@ -51,8 +95,9 @@ the per-user service (`anton-cu service`), onboarding, the control panel, and lo
    "granted" for the process lifetime. A revoked grant yields a typed failure, never a silent no-op.
 9. **Screen Recording may require a relaunch.** The UI says so. The app does not pretend a grant took
    effect before the relaunch.
-10. **The service runs as the user, with no privileged helper.** The launch agent is per-user
-    (`~/Library/LaunchAgents/`), the socket and token are `0600`, and `sudo` is never part of install,
+10. **The service runs as the user, with no privileged helper.** The launch agent is per-user and
+    registered from the bundled `Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`
+    via `SMAppService`, the socket and token are `0600`, and `sudo` is never part of install,
     update, or operation.
 11. **The release carries no debug entitlement.** No `get-task-allow`; hardened runtime on; the app is
     signed and notarized with Developer ID Application.
@@ -72,19 +117,26 @@ the per-user service (`anton-cu service`), onboarding, the control panel, and lo
 
 ## 1. The permissions
 
-| Permission | TCC service | Check (no prompt) | Request (prompts) | System Settings pane | Reset | Denied behaviour |
-|---|---|---|---|---|---|---|
-| Accessibility | `Accessibility` | `AXIsProcessTrusted()` | `AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt: true] as CFDictionary)` | below macOS 27.3: `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`; macOS 27.3+: Privacy & Security → System & App Protection Override (`+` → **Choose App**, RD-21; §1a) | `tccutil reset Accessibility io.github.mbuckaway.anton-cu` | no AX tree, no element actions; input cannot be targeted; typed failure |
-| Screen Recording | `ScreenCapture` | `CGPreflightScreenCaptureAccess()` | `CGRequestScreenCaptureAccess()` | `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture` | `tccutil reset ScreenCapture io.github.mbuckaway.anton-cu` | screenshots fail immediately; no prompt on the capture path; relaunch after grant |
-| Input Monitoring | `ListenEvent` | `IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)` | `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)` | `x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent` | `tccutil reset ListenEvent io.github.mbuckaway.anton-cu` | global listeners unavailable; core tool path unaffected |
-| Full Disk Access | `SystemPolicyAllFiles` | `open("~/Library/WebDriver", O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` — `EPERM` is denied, `ENOENT` is "not created yet"; `stat`/`fileExists` is never the probe | **none** — no request API; open `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` and the user adds the app | `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` | `tccutil reset SystemPolicyAllFiles io.github.mbuckaway.anton-cu` | the Safari plist write is refused with `webdriver_plist_denied`; agent config still proceeds; nothing is written |
-| Desktop access (app) | none | read `desktop-access.json` | the toggle | the app's Computer apps route | delete/reset the setting | `desktop_access_denied`; in-progress operation finishes |
+No code path calls a TCC prompt API. Every probe is silent; the user grants in System Settings via the
+guide pane the shell opens.
 
-- `AXIsProcessTrusted()` and the two `CG*ScreenCaptureAccess` functions cache within the process in
-  ways that are not part of the API contract. Re-probe at operation boundaries; never trust a value
-  read minutes ago.
-- `AXIsProcessTrustedWithOptions(prompt: true)` shows the system prompt **once per call**. Calling it
-  repeatedly is user-hostile and is a review failure.
+| Permission | TCC service | Check (no prompt) | Request | System Settings pane | Reset | Denied behaviour |
+|---|---|---|---|---|---|---|
+| Accessibility | `Accessibility` | `AXIsProcessTrustedWithOptions` with `kAXTrustedCheckOptionPrompt: false` (`crates/cu-macos/src/ffi.rs::accessibility_trusted_with_options_no_prompt`, used by `PermissionRuntime::probe`) | none — the user enables it via the guide | below macOS 27.3: `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`; macOS 27.3+: Privacy & Security → System & App Protection Override (`+` → **Choose App**, RD-21; §1a); the service returns pane `privacy_and_security_root` on the Q15 fallback | `tccutil reset Accessibility io.github.mbuckaway.anton-cu` | no AX tree, no element actions; input cannot be targeted; typed failure |
+| Screen Recording | `ScreenCapture` | `CGPreflightScreenCaptureAccess()` (`ffi::screen_recording_granted`) | none — no `CGRequestScreenCaptureAccess` call exists in the code; the user enables it via the guide | `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture` (`GuidePane.screenRecording`) | `tccutil reset ScreenCapture io.github.mbuckaway.anton-cu` | screenshots fail immediately; no prompt on the capture path; relaunch after grant |
+| Input Monitoring | `ListenEvent` | none implemented; the service reports the advisory wire value `input_monitoring: "not_required"` (`INPUT_MONITORING_NOT_REQUIRED`, `crates/cu-service/src/admin.rs`; `OPEN-6`) | none | the legacy URL is `x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent`, but no Input Monitoring guide is wired (`GuidePane` has accessibility, screen recording, full disk access and the root fallback only) | `tccutil reset ListenEvent io.github.mbuckaway.anton-cu` | global listeners unavailable; core tool path unaffected; advisory only |
+| Full Disk Access | `SystemPolicyAllFiles` | `open("~/Library/WebDriver", O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` — `EPERM` is `denied`, `ENOENT` is `absent`, any other errno is a typed platform error; `stat`/`fileExists` is never the probe (`permissions.rs::full_disk_access_probe`) | **none** — no request API; the panel opens `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` (`HostActions.openPane(.fullDiskAccess)`) and the user adds the signed app; the grant must be held by the process that performs the write (the service, RD-16) | `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` | `tccutil reset SystemPolicyAllFiles io.github.mbuckaway.anton-cu` | `permissions.ensure{needs_fda:true}` reports `denied` with `recovery: {error_code:"webdriver_plist_denied", tcc_service:"SystemPolicyAllFiles", pane:...}`; `mcp.safari.enable` refuses with `webdriver_plist_denied`; agent config still proceeds; nothing is written |
+| Desktop access (app) | none | read `desktop-access.json` (`{version, enabled, updated_at}`, version 1; absent → enabled true) | `desktop_access.set` (`args.enabled` bool) | the app's Computer apps route toggle | delete/reset the setting | `desktop_access_denied`; in-progress operation finishes |
+
+- `PermissionRuntime::system()` wires the real macOS probes; the Accessibility probe always passes
+  `kAXTrustedCheckOptionPrompt: false`, and the Screen Recording probe is the preflight call only.
+  The probes cache within the process in ways that are not part of the API contract: re-probe at
+  operation boundaries; never trust a value read minutes ago.
+- `permissions.ensure` requires `needs_ax` and `needs_screen` booleans, optional `needs_fda` boolean
+  and optional `timeout_ms`; the waiter polls every 0.5 s, clamps `timeout_ms` to 240 s
+  (`DEFAULT_TIMEOUT_MS` = 240000), and returns the current values with `ok:true` on timeout — never
+  an error. `needs_fda` adds `full_disk_access` after the waiter completes and is never a wait
+  condition.
 - Screen Recording: after the user grants it, the running process keeps its old (denied) state until a
   relaunch. The onboarding card says "granted — relaunch to finish" and offers the relaunch.
 - ScreenCaptureKit can return empty or failed frames when the permission is absent. Preflight and
@@ -98,20 +150,24 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
 (desktop automation) grants are enabled. App-control grants live under **Privacy & Security → System
 & App Protection Override**.
 
-- **Grant path (RD-21).** Below macOS 27.3 the guide opens the legacy Accessibility pane. On macOS
-  27.3 and later the guide opens Privacy & Security → System & App Protection Override and instructs
-  `+` → **Choose App** for the signed Anton-CU app. The service produces the guide variant and the
-  shell renders it; `probe` and `ensure` keep their no-prompt and timeout semantics (§2). The
-  override pane deep link is not proven, so it is recorded as `DESIGN.md` Q15 and verified on the
-  golden host in RE7 `RT71`, with a Privacy & Security root fallback if no deep link exists. The
-  public trust probe does not report whether a grant came from Choose App or the broad override, so
-  no scope-probe API is invented.
+- **Grant path (RD-21).** Below macOS 27.3 the guide returns variant `legacy_accessibility` and pane
+  `accessibility` (`Privacy_Accessibility`). On macOS 27.3 and later `PermissionRuntime::guide`
+  returns variant `system_app_protection_override`; `Q15` was verified on the golden host (macOS 27.4,
+  26D5036g) and found no verified `x-apple.systempreferences` query token for the override pane, so
+  `PermissionRuntime::system()` keeps `override_pane_verified: false` and returns pane
+  `privacy_and_security_root` (the Privacy & Security root fallback). The shell renders the variant
+  and opens the pane token (`GuidePane.systemSettingsURL`: `privacy_and_security_root` and
+  `system_app_protection_override` both open `x-apple.systempreferences:com.apple.preference.security`),
+  instructing `+` → **Choose App** for the signed Anton-CU app. If a verified deep link is ever
+  recorded, `override_pane_verified: true` returns pane `system_app_protection_override`; no URL is
+  invented. The public trust probe does not report whether a grant came from Choose App or the broad
+  override, so no scope-probe API is invented.
 - **Fine-grained posture (RD-22).** The supported grant path on macOS 27.3 and later is per-app
   Choose App scoping for the signed Anton-CU app. The pane also offers a broad machine-wide override
-  (the bypass option for System Protections); it is a platform fact and is **forbidden as a product
-  path**: never instruct, request, require or rely on it. The development host's broad override
-  grant is a recorded test-host fact only (`docs/spikes/17-observation-plane.md` §Golden-host /
-  real-AX ENTRY record), never a product path.
+  (**Bypass System Protections**); it is a platform fact and is **forbidden as a product path**:
+  never instruct, request, require or rely on it. The development host's broad override grant is a
+  recorded test-host fact only (`docs/spikes/17-observation-plane.md` §Golden-host / real-AX ENTRY
+  record), never a product path.
 - **TCC keys to the signed code identity.** The grant follows the bundle id plus the designated
   requirement/signing identity, not a path or process name. A rebuilt ad-hoc binary is a new identity
   and needs a fresh grant (§4 G-1, G-9).
@@ -127,37 +183,74 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   edit `TCC.db` (user or system), never disable SIP, and never use `sudo`.
 - **Review resolved.** The user-requested fine-grained permission review is resolved by RD-21 and
   RD-22: the onboarding/guide flow uses the OS-aware variant and per-app Choose App scoping, never
-  the broad override. Implementation is tracked in RE6 `RT63` (onboarding copy and guide variant) and
-  RE7 `RT71` (service guide routing, golden-host pane verification and `Q15` fallback). The frozen
-  UI gap register records the follow-up (`docs/ui/UI-GAP-REGISTER.md` §4).
+  the broad override. Implementation landed in RE6 `RT63` (onboarding copy and guide rendering) and
+  RE7 `RT71` (service guide routing and `Q15` golden-host verification with the root fallback). The
+  frozen UI gap register records the follow-up (`docs/ui/UI-GAP-REGISTER.md` §4).
 
-## 2. The permission flow (what the app implements)
+### 1b. The `tcc-integration` lane and `OPEN-7` (CD-2)
 
-**`probe`** — read all required values with the no-prompt APIs; return a typed state per permission
-(`granted`, `denied`, `not_determined`, `restricted`) plus the desktop-access toggle. No dialog, no
-side effect.
+- **Lane definition.** `tcc-integration` is the planned self-hosted lane on the runner target
+  `anton-tcc-arm64` (`docs/CI-AND-RELEASE.md` §2.1, §3.1). No `anton-tcc-arm64` runner is registered
+  and no `tcc-integration` job exists in `.github/workflows/ci.yml` — `OPEN-7` is recorded. The lane
+  is **release-blocking** (`CI-AND-RELEASE.md` §8) and **not a merge gate**: it is not a required PR
+  context and is never a `needs:` input to `Gate success`.
+- **Fixed filter.** The lane selector is
+  `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`, selecting exactly 17 grant-dependent input rows
+  (`in01`, `in04`–`in17`, `in19`, `in21`). `in18` is excluded: it is RT08's availability-gate test at
+  `crates/cu-core/tests/integration/in.rs:67`. On the lane, run:
+  `cargo nextest run --locked -P integration -E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`.
+- **CD-2 — the lane filter excludes `up09_tcc_reidentity`.** `up09_tcc_reidentity`
+  (`crates/cu-service/tests/integration/up.rs`) is owned by `OPEN-7`/RE7, is not one of the 17 `in::`
+  rows, and is not selected by the lane filter. It runs in the default integration profile on
+  `macos-15` as a grant-free LaunchServices/CDHash probe
+  (`cargo nextest run --locked -P integration -E 'test(up09_tcc_reidentity)'`); its real-TCC
+  re-prompt half is the `OPEN-7` host requirement. Never `#[ignore]` it, never filter it out of the
+  default run, and never mark the lane green without a run.
+- **Failure handling.** A red or absent `tcc-integration` run on the tagged commit is release-blocking
+  (`CI-AND-RELEASE.md` §7, §8). Restore the grants and re-run on `anton-tcc-arm64`, or record `OPEN-7`
+  with the exact host requirement; a `Gate success` URL is not evidence for the lane.
 
-**`ensure`** — probe; if everything required is granted, complete immediately; otherwise start a
-waiter that polls (~0.5 s) until granted or ~240 s elapse. On timeout, return the current values — it is
-**not** an error, and it does not escalate to a prompt.
+## 2. The permission flow (what the code implements)
 
-**`guide`** — the service returns the OS-aware guide variant and the shell renders it (below macOS
-27.3 the legacy Accessibility pane; on macOS 27.3 and later Privacy & Security → System & App
-Protection Override with `+` → **Choose App**, RD-21), opens the service-returned pane
-(`open "x-apple.systempreferences:…"` or the Privacy & Security root fallback), shows the floating
-onboarding card docked beside Settings, and polls. The card explains the benefit, offers a draggable
-app icon for the TCC list below macOS 27.3 (on macOS 27.3+ it instead points to `+` → **Choose App**
-for the signed app; §1a), and advances through "I've turned it on" → "Finish & apply". Screen
-Recording adds the relaunch step. The guide variant changes the pane and copy only; `probe` and
-`ensure` semantics are unchanged.
+There is no separate `probe` admin op; every probe runs inside `status.get`, `permissions.ensure`, or
+`permissions.guide`.
 
-**Onboarding order** — Accessibility first (the core capability), then Screen Recording. Input
-Monitoring is offered only when the user enables a feature that needs it. Full Disk Access is never
-prompted and never a waiter condition: `permissions.ensure{needs_fda:true}` reports its current state
-(`granted`/`denied`/`absent`, probed with `open(2)` per §1), never blocks the onboarding waiter or
-auto-open, and the user is guided to the Full Disk Access pane just in time when Safari automation
-needs it (there is no prompt API). Desktop access is explained in the Computer apps route, separately
-from TCC.
+- **`status.get`** — probes Accessibility and Screen Recording silently and reports the four-field
+  `permissions` object `{state, accessibility, screen_recording, input_monitoring,
+  full_disk_access}` (`input_monitoring: "not_required"`; Full Disk Access via the open probe;
+  without a runtime it reports `{"state":"unavailable"}`). No dialog, no side effect.
+- **`permissions.ensure`** — probes first; if the requested `needs_ax` / `needs_screen` values are
+  granted it completes immediately; otherwise it waits in 0.5 s polls up to `timeout_ms` (default and
+  clamp 240000 ms) and returns the current values with `ok:true`. On timeout it returns the current
+  values — **not** an error — and never escalates to a prompt. `needs_fda` is optional and is never a
+  waiter condition: after the waiter completes it adds `full_disk_access` (`granted`/`denied`/
+  `absent`), and on `denied` adds `recovery: {error_code:"webdriver_plist_denied",
+  tcc_service:"SystemPolicyAllFiles", pane:"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"}`
+  with no retry-after.
+- **`permissions.guide`** — requires `args.kind: "accessibility"` and returns `{ok:true, variant,
+  pane, permissions}`. Below macOS 27.3 the service returns `variant:"legacy_accessibility"` and
+  `pane:"accessibility"`. On macOS 27.3 and later it returns
+  `variant:"system_app_protection_override"` and `pane:"privacy_and_security_root"` on the Q15
+  fallback (`override_pane_verified` is false); if a verified deep link is recorded,
+  `override_pane_verified: true` returns `pane:"system_app_protection_override"`. The shell renders
+  the variant and opens the pane token (`GuidePane.systemSettingsURL`: `accessibility` →
+  `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`;
+  `privacy_and_security_root` and `system_app_protection_override` →
+  `x-apple.systempreferences:com.apple.preference.security`), shows the floating onboarding card,
+  and polls via `permissions.ensure`. The card explains the benefit, offers a draggable app icon for
+  the TCC list below macOS 27.3 (on macOS 27.3+ it points to `+` → **Choose App** for the signed
+  app; §1a), and advances through "I've turned it on" → "Finish & apply". Screen Recording adds the
+  relaunch step. The guide variant changes pane and copy only; `ensure` semantics are unchanged.
+- **Onboarding and panel actions.** `OnboardingModel.loadGuide()` calls `permissions.guide`;
+  `OnboardingModel.ensurePermissions()` calls `permissions.ensure{needs_ax:true, needs_screen:true,
+  needs_fda:true}`. The Computer apps route opens the Screen Recording and Full Disk Access panes
+  directly (`HostActions.openPane(.screenRecording)` / `.fullDiskAccess`) and asks
+  `permissions.guide` for the OS-aware Accessibility pane.
+- **Onboarding order** — Accessibility first (the core capability), then Screen Recording. Input
+  Monitoring is advisory only (`not_required`); Full Disk Access is never prompted and never a waiter
+  condition, and the user is guided to the Full Disk Access pane just in time when Safari automation
+  needs it (there is no prompt API). Desktop access is explained in the Computer apps route,
+  separately from TCC.
 
 **Denials do not crash the app.** The panel reports exactly which permission is missing; operations
 that need it return the typed failure.
@@ -172,13 +265,14 @@ codesign -d --entitlements :- dist/AntonCU.app     # must be an empty <dict/>
 # Open the pane the onboarding card opens (OS-aware variant, §1a).
 # Below macOS 27.3, Accessibility opens the legacy pane:
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-# On macOS 27.3+, the guide opens Privacy & Security → System & App Protection Override
-# (RD-21; its deep link is unproven, DESIGN.md Q15), falling back to the Privacy & Security root:
+# On macOS 27.3+, Q15 was verified with the Privacy & Security root fallback (no deep link found);
+# the guide returns pane "privacy_and_security_root" and opens the root:
 open "x-apple.systempreferences:com.apple.preference.security"
 # then navigate to the pane and use + → Choose App for the signed Anton-CU app.
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+# Input Monitoring is advisory only (no guide is wired); its legacy pane URL is:
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
 
 # Reset only this app's grant for one service (development only).
 tccutil reset Accessibility   io.github.mbuckaway.anton-cu
@@ -195,6 +289,13 @@ Never edit `~/Library/Application Support/com.apple.TCC/TCC.db` or
 `/Library/Application Support/com.apple.TCC/TCC.db`; both are SIP-protected and editing them is both
 fragile and a security-boundary violation.
 
+The Full Disk Access grant must be held by the process that performs the Safari plist write — the
+service (`mcp.safari.enable`, RD-16). TCC keys the grant to the signed code identity; confirm what
+is being granted with `codesign -dvvv` on `dist/AntonCU.app` (or the installed
+`/Applications/AntonCU.app`) and add that app under System Settings → Privacy & Security → Full Disk
+Access. A denied probe reports `webdriver_plist_denied` with the pane URL; the user grants and
+re-runs the action; there is no retry loop and no escalation.
+
 ## 4. Gotchas
 
 - **G-1 — the permission is on in Settings, but the app says denied.** A rebuilt ad-hoc bundle is a new
@@ -203,12 +304,15 @@ fragile and a security-boundary violation.
   the single most common false alarm.
 - **G-2 — Screen Recording was granted and capture still fails.** The process predates the grant. Fix:
   relaunch the app. The onboarding card must say so; do not retry the capture in a loop.
-- **G-3 — no prompt appears from the service.** The launchd-spawned service has no UI session and
-  cannot present a TCC prompt. Fix: request from the app, and have the app hand the result to the
-  service through the state/permission surface — never call the request API from the service.
-- **G-4 — the prompt appears twice, or on every launch.** `AXIsProcessTrustedWithOptions(prompt:
-  true)` was called outside a user action. Fix: only `guide` (or an explicit "Grant") prompts; launch
-  probes silently.
+- **G-3 — no prompt ever appears when a permission is missing.** By design: the code calls no TCC
+  prompt API. `permissions.ensure` polls silently and `permissions.guide` returns the pane the shell
+  opens in System Settings. Fix: use the guide (onboarding or the "Grant permissions" row), grant the
+  permission manually, and re-run `permissions.ensure`; never add a request API call to the service.
+- **G-4 — the guide pane opens without a user action, or the onboarding card reappears every launch.**
+  `HostActions.openPane` must be called only from an explicit guide/panel action; `autoOpenIfNeeded`
+  may show the onboarding card only while `onboarding.completed` is unset and a required permission
+  is missing. Fix: do not call `openPane` at launch; complete onboarding once the grants are on; never
+  call a prompt API from a timer or launch path.
 - **G-5 — the Computer apps toggle is off, and the app blames TCC.** Desktop access is a separate app
   setting, not a TCC grant. Fix: read `desktop-access.json` and return `desktop_access_denied`; the
   panel points at the toggle, not at System Settings.
@@ -234,16 +338,54 @@ fragile and a security-boundary violation.
   launched via LaunchServices (a direct shell child is attributed to its responsible
   terminal/parent process), and re-probe `AXIsProcessTrusted()`. Never instruct or rely on the broad
   machine-wide override; it is a test-host fact only. See §1a.
+- **G-12 — the launch agent is not found, or the service starts with the wrong argv.** The app
+  registers the **bundled** plist at
+  `<AntonCU.app>/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`, not a copy
+  under `~/Library/LaunchAgents/`. Fix: confirm the plist is inside the bundle, has
+  `BundleProgram = Contents/MacOS/anton-cu`, `ProgramArguments = [anton-cu, service]` (exactly two
+  entries) and no `MachServices`; run `scripts/release-macos.sh --verify-app <app>`.
+- **G-13 — the `tcc-integration` lane never runs `up09_tcc_reidentity`.** Expected (CD-2): the fixed
+  `in::` filter selects only the 17 grant-dependent input rows; `up09_tcc_reidentity` is owned by
+  `OPEN-7`/RE7 and runs in the default integration profile on `macos-15` as a grant-free probe. Fix:
+  run `cargo nextest run --locked -P integration -E 'test(up09_tcc_reidentity)'` for the probe and
+  record the real-TCC half as `OPEN-7` with the host requirement (§1b).
 
 ## 5. The launch agent (the service's lifecycle)
 
-- Path: `~/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` (per-user, created on first
-  run). `ProgramArguments = [<bundle>/Contents/MacOS/anton-cu, service]`.
-- `SMAppService` is the modern registration path; `launchctl bootstrap` is the documented fallback.
-- Commands for development:
+- **Bundled path:** `AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`.
+  The in-repo source is
+  `apps/AntonCU/Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`; `apps/AntonCU/project.yml`
+  copies it with `copyFiles` (`destination: wrapper`, `subpath: Contents/Library/LaunchAgents`) and
+  excludes it from the generic `Resources` copy so the plist exists once. It is a bundle resource
+  covered by the bundle signature, not a separately signed Mach-O.
+- **BundleProgram contract:** `BundleProgram = Contents/MacOS/anton-cu` (the service executable
+  resolved relative to the app bundle) and `ProgramArguments = [anton-cu, service]` (exactly two
+  entries; argv0/argv1). The frozen constants are in `crates/cu-macos/src/launchd.rs`
+  (`LAUNCH_AGENT_LABEL`, `LAUNCH_AGENT_ARGV0`, `LAUNCH_AGENT_ARGV1`,
+  `LAUNCH_AGENT_BUNDLE_PROGRAM`, `LAUNCH_AGENT_PLIST_NAME`); `scripts/release-macos.sh` `verify_app`
+  asserts the plist and values. The plist also carries `Label = io.github.mbuckaway.anton-cu.service`,
+  `RunAtLoad = true`, `KeepAlive = {SuccessfulExit: false}`, `ProcessType = Interactive`,
+  `AssociatedBundleIdentifiers = [io.github.mbuckaway.anton-cu]`, and **no `MachServices`** (RD-2,
+  D-04).
+- **Registration:** the app calls `AgentLaunchRegistrar.registerOnLaunch()` at first launch
+  (`apps/AntonCU/Sources/AntonCU/App.swift`); when status is `.notRegistered`,
+  `ServiceManagementAgentRegistrar` calls `SMAppService.agent(plistName:
+  "io.github.mbuckaway.anton-cu.service.plist").register()`. The service's own bootstrap hook
+  (`crates/cu-service/src/bootstrap.rs`) also registers via `cu_macos::launchd::LaunchAgent`
+  (`SMAppService`). `launchctl bootstrap` is the documented fallback and the update helper's
+  stop/start path. `SMAppService` registers the per-user agent from the bundled plist; there is no
+  hand-written `~/Library/LaunchAgents/...` copy.
+- **Development commands** (use the bundled plist of the build under test, e.g.
+  `/Applications/AntonCU.app` or `dist/AntonCU.app`; the label is
+  `io.github.mbuckaway.anton-cu.service`):
 
 ```sh
-launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist"
+APP="/Applications/AntonCU.app"     # or "$PWD/dist/AntonCU.app"
+PLIST="$APP/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist"
+plutil -lint "$PLIST"
+/usr/libexec/PlistBuddy -c 'Print :BundleProgram' "$PLIST"       # Contents/MacOS/anton-cu
+/usr/libexec/PlistBuddy -c 'Print :ProgramArguments' "$PLIST"    # anton-cu, service
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
 launchctl print    "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 launchctl kickstart -k "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
@@ -253,6 +395,11 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
   the user. If a step needs `sudo`, the design is wrong.
 - A crashed or replaced daemon rebinds the socket (the watchdog probes and rebinds); the app reports
   the connection state rather than silently reconnecting forever.
+- The update helper (`crates/cu-service/src/update.rs`) stops the agent with `launchctl bootout
+  gui/<uid>/<label>`, swaps the bundle with `ditto`, restarts with `launchctl bootstrap gui/<uid>
+  <app>/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` (falling back to
+  `launchctl kickstart -k` when already loaded), and waits for `runtime.sock`, the expected
+  `--version`, and `launchctl print` on the same label.
 
 ## 6. Shipping a build that keeps its grants
 
@@ -275,20 +422,22 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 | Treating Full Disk Access like a promptable permission | there is no request API; the app guides only |
 | The broad machine-wide override (the override pane's bypass option) | forbidden as a product path (RD-22); Choose App per-app scoping is the supported grant path |
 | `get-task-allow` in a release | allows debugger attach; never in a notarized build |
-| Requesting a permission at launch, on a timer, or in a loop | user-hostile, and a review failure |
-| Calling the TCC request APIs from the launchd service | it has no UI session and cannot prompt |
+| Calling any TCC prompt/request API from the service or shell | the code is guide-only and probe-only; `AXIsProcessTrustedWithOptions` is called only with prompt false, and there is no `CGRequestScreenCaptureAccess` call |
+| Opening a settings pane at launch, on a timer, or in a loop | the pane opens only from a user action; launch probes silently |
 | Treating `ensure` timeout as an error | the design returns current values; the user decides |
 | Assuming a grant is permanent | it is revocable at any time (re-consent, revocation, a new signature) |
 | Caching "granted" for the process lifetime | Screen Recording in particular needs a relaunch/reprobe |
 | `tccutil reset All` without a bundle id | resets every app's grants on the machine |
 | Prompting behind the user's back on the capture path | `docs/ANTON-CU-DESIGN-AND-FLOW.md` §13; a screenshot without permission fails immediately |
+| Expecting a hand-written plist in `~/Library/LaunchAgents/` | the agent is registered from the bundled `Contents/Library/LaunchAgents/...plist` via `SMAppService`; `BundleProgram` is bundle-relative |
+| Treating `tcc-integration` as a merge gate, or expecting it to select `up09_tcc_reidentity` | `OPEN-7`: the lane is release-blocking only; CD-2: the fixed `in::` filter excludes `up09_tcc_reidentity` (owned by `OPEN-7`/RE7) |
 
 ## 8. Per-unit checklist
 
 **A new feature that touches the desktop**
 
 - [ ] It names which permission it needs (AX / Screen Recording / Input Monitoring / Full Disk Access / desktop-access).
-- [ ] It probes at the operation boundary, not from a cached boolean.
+- [ ] It probes at the operation boundary, not from a cached boolean; it never calls a TCC prompt API.
 - [ ] A denied permission returns a typed failure; the panel can name it.
 - [ ] Full Disk Access is probed with `open(2)`, not `stat`, and a denial is not reported as "off".
 - [ ] The desktop-access toggle is checked separately and returns `desktop_access_denied`.
@@ -296,12 +445,13 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 
 **Onboarding / panel changes**
 
-- [ ] `probe` never prompts; `guide` opens the OS-aware exact pane (legacy Accessibility pane below
-      macOS 27.3; Privacy & Security → System & App Protection Override or the root fallback on
-      macOS 27.3+, per §1a) and shows the card.
+- [ ] Every probe is no-prompt (`AXIsProcessTrustedWithOptions` prompt false; `CGPreflightScreenCaptureAccess`);
+      `permissions.guide` returns the OS-aware pane token (legacy Accessibility pane below macOS 27.3;
+      `privacy_and_security_root` fallback on macOS 27.3+, per §1a) and the shell opens it only from a
+      user action.
 - [ ] Screen Recording includes the relaunch step.
 - [ ] "Granted" is re-probed before it is displayed as granted.
-- [ ] Input Monitoring is offered only for a feature that needs it.
+- [ ] Input Monitoring is reported as advisory `not_required`; no probe or guide is invented.
 - [ ] Full Disk Access is never prompted and never a waiter condition; `permissions.ensure{needs_fda:true}` reports its current state and the guide points at the pane just in time.
 
 **A release build**
@@ -310,6 +460,13 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 - [ ] `codesign -dvvv` shows `flags=0x10000(runtime)` and the Developer ID authority.
 - [ ] `spctl --assess --type execute` accepts the app.
 - [ ] The bundle id is unchanged; the signature is stable across the previous release.
+- [ ] The bundled plist is at `Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`
+      with `BundleProgram = Contents/MacOS/anton-cu`, `ProgramArguments = [anton-cu, service]`, and no
+      `MachServices`; `scripts/release-macos.sh --verify-app` is green.
+- [ ] The `tcc-integration` lane on `anton-tcc-arm64` is green on the tagged commit or `OPEN-7` is
+      recorded with the exact host requirement; it is release-blocking and not a merge gate (CD-2:
+      `up09_tcc_reidentity` is not in the `in::` filter; run its grant-free default-profile probe
+      separately).
 
 ## 9. Keeping this file true
 
@@ -317,10 +474,11 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 |---|---|
 | A TCC service, API, pane URL, or reset command | §1, §3, §4 in one PR |
 | A permission with no prompt API (Full Disk Access) | Rule 2a, §1, §2, §3, §7, §8 and `R-77`; `docs/ARCHITECTURE.md` RD-16 |
-| The permission flow (`probe`/`ensure`/`guide` semantics) | §2 and `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 |
+| The permission flow (`permissions.ensure`/`permissions.guide`/`status.get` semantics or the probe APIs) | §1, §2, `crates/cu-macos/src/permissions.rs`, `crates/cu-macos/src/ffi.rs`, and `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 |
 | The desktop-access toggle or its file | Rules 7, §4 G-5, and `DESIGN.md` §3.1 |
-| The launch-agent registration path or label | §5 and `DESIGN.md` §3.1–§3.2 |
+| The launch-agent path, `BundleProgram`/`ProgramArguments` contract, or registration | header machine-backed pins, §5, `apps/AntonCU/project.yml`, `crates/cu-macos/src/launchd.rs`, and `release-signing.md` §2.2 |
+| The `tcc-integration` lane, its filter, `OPEN-7`, or CD-2 | header machine-backed pins, §1b, §7, §8, and `CI-AND-RELEASE.md` §2.1 / §3.1 / §8 |
 | An entitlement decision | Rules 5 and 11, §6, and `release-signing.md` (the entitlements file) |
 | The bundle identifier | §6 and `DESIGN.md` §3.1 |
 | macOS behaviour (a new re-consent rule, a changed API) | §1, §4, and the minimum-OS statement in `CI-AND-RELEASE.md` §5.2 |
-| macOS 27.3 app-control grant flow, the guide pane variant, or the fine-grained permission review | §1a, §2, §4 G-11, §7, and `docs/ui/UI-GAP-REGISTER.md` §4; RD-21/RD-22; implementation RE6 `RT63` and RE7 `RT71` (`DESIGN.md` Q15) |
+| macOS 27.3 app-control grant flow, the guide pane variant, or the fine-grained permission review | §1a, §2, §4 G-11, §7, and `docs/ui/UI-GAP-REGISTER.md` §4; RD-21/RD-22; Q15 resolved with `privacy_and_security_root` |

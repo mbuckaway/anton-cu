@@ -37,6 +37,9 @@ brew trust mbuckaway/anton-cu
 brew install --cask anton-cu
 ```
 
+Homebrew 5+ requires the tap to be trusted; the shorthand
+`brew install --cask mbuckaway/anton-cu/anton-cu` auto-taps the repository.
+
 Each release updates the cask through a `chore(release): update the Homebrew cask` PR, so the
 tap always tracks the latest published `.pkg`.
 
@@ -52,8 +55,8 @@ Download `anton-cu-<version>-arm64.dmg` (or `.pkg`) from the
 installing:
 
 ```bash
+minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub
 shasum -a 256 -c SHA256SUMS --ignore-missing
-minisign -Vm SHA256SUMS -p packaging/minisign.pub
 ```
 
 The DMG contains the signed and notarised `AntonCU.app` (drag it to Applications); the `.pkg`

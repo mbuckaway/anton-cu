@@ -43,6 +43,8 @@ use cu_core::observation::snapshot::store::ObservedSnapshotStore;
 use cu_core::platform::{
     Capture, EventBoundary, ObservationProvider, Permissions, ProcessAndWindows,
 };
+use cu_core::record::secure_input::SecureInputProbe;
+use cu_core::record::source::RecordingSource;
 use cu_core::tools::activate_window::WindowBindings;
 use cu_core::tools::control_panel;
 use cu_core::tools::registry::{self, ToolTag};
@@ -78,6 +80,34 @@ pub trait HandlerPlatform: ProcessAndWindows {
     /// Return an owned clock for the shared recording coordinator, when wired.
     fn recording_clock(&self) -> Option<Arc<dyn Clock + Send + Sync>> {
         None
+    }
+
+    /// Return the live recording capture source, when wired.
+    fn recording_source(&self) -> Option<Box<dyn RecordingSource + Send>> {
+        None
+    }
+
+    /// Return the secure-input probe, when wired.
+    fn secure_input_probe(&self) -> Option<Arc<dyn SecureInputProbe>> {
+        None
+    }
+
+    /// Build the shared recording coordinator over the wired platform seams.
+    fn recording_coordinator(
+        &self,
+        root: PathBuf,
+    ) -> Option<cu_service::recording::RecordingCoordinator> {
+        let clock = self.recording_clock()?;
+        let mut options = cu_service::recording::RecordingPipelineOptions::new();
+        if let Some(source) = self.recording_source() {
+            options = options.with_source(source);
+        }
+        if let Some(probe) = self.secure_input_probe() {
+            options = options.with_secure_input_probe(probe);
+        }
+        Some(cu_service::recording::RecordingCoordinator::with_pipeline(
+            root, clock, options,
+        ))
     }
 
     /// Read one environment variable through the shared configuration seam.
@@ -180,6 +210,18 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
 
     fn recording_clock(&self) -> Option<Arc<dyn Clock + Send + Sync>> {
         Some(Arc::new(self.clone()))
+    }
+
+    fn recording_source(&self) -> Option<Box<dyn RecordingSource + Send>> {
+        Some(Box::new(
+            cu_macos::record::MacCaptureSource::with_observed_pid(
+                ProcessAndWindows::frontmost_pid(self),
+            ),
+        ))
+    }
+
+    fn secure_input_probe(&self) -> Option<Arc<dyn SecureInputProbe>> {
+        Some(Arc::new(cu_macos::skylight::SystemSecureInputProbe::new()))
     }
 
     fn safari_admin(

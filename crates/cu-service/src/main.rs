@@ -87,12 +87,8 @@ fn serve(home: &str, stderr: &mut (impl Write + Send)) -> Result<(), server::Ser
         out.clone(),
     )
     .with_executable(executable);
-    let recording = apps.recording_clock().map(|clock| {
-        cu_service::recording::RecordingCoordinator::new(
-            paths.state_root().join(cu_core::record::RECORDINGS_DIR),
-            clock,
-        )
-    });
+    let recording =
+        apps.recording_coordinator(paths.state_root().join(cu_core::record::RECORDINGS_DIR));
     let mut hooks = cu_service::lifecycle::LifecycleHooks::new().with(Box::new(bootstrap));
     if let Some(coordinator) = recording {
         hooks = hooks.with(Box::new(cu_service::recording::RecordingHook::new(

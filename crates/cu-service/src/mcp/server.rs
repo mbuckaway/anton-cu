@@ -11,6 +11,7 @@ use std::io::{BufRead, Write};
 use serde_json::{Map, Value, json};
 
 use super::client::{ToolCall, ToolClient};
+use super::recording::{self, CallError, RecordingState};
 use super::result::{self, RpcError, error_response, success_response};
 use super::tools;
 
@@ -43,6 +44,7 @@ pub fn run<R: BufRead, W: Write, E: Write>(
     err: &mut E,
     client: &mut dyn ToolClient,
 ) -> u8 {
+    let mut state = RecordingState::default();
     let mut line = String::new();
     loop {
         line.clear();
@@ -55,7 +57,13 @@ pub fn run<R: BufRead, W: Write, E: Write>(
             }
         }
         let trimmed = line.trim_end_matches(['\n', '\r']);
-        let Some(response) = handle_line(trimmed, client, err) else {
+        let response = match handle_line(
+            trimmed, &mut input, &mut *out, &mut *err, client, &mut state,
+        ) {
+            Ok(response) => response,
+            Err(Fatal) => return EXIT_FAILURE,
+        };
+        let Some(response) = response else {
             continue;
         };
         if write_response(out, err, &response).is_err() {
@@ -63,6 +71,9 @@ pub fn run<R: BufRead, W: Write, E: Write>(
         }
     }
 }
+
+/// The fatal stdio failure that ends the loop with [`EXIT_FAILURE`].
+struct Fatal;
 
 /// Encode one response value as a compact JSON line with a trailing newline.
 ///
@@ -103,23 +114,30 @@ fn diagnostic(err: &mut impl Write, message: &str) {
 }
 
 /// Parse and handle one request line, returning its response when one is due.
-fn handle_line(line: &str, client: &mut dyn ToolClient, err: &mut impl Write) -> Option<Value> {
+fn handle_line<R: BufRead, W: Write, E: Write>(
+    line: &str,
+    input: &mut R,
+    out: &mut W,
+    err: &mut E,
+    client: &mut dyn ToolClient,
+    state: &mut RecordingState,
+) -> Result<Option<Value>, Fatal> {
     let parsed = match serde_json::from_str::<Value>(line) {
         Ok(value) => value,
         Err(_) => {
             diagnostic(err, "parse error");
-            return Some(error_response(
+            return Ok(Some(error_response(
                 &Value::Null,
                 &RpcError::new(result::RPC_PARSE_ERROR, "Parse error"),
-            ));
+            )));
         }
     };
     let Some(object) = parsed.as_object() else {
         diagnostic(err, "invalid request");
-        return Some(error_response(
+        return Ok(Some(error_response(
             &Value::Null,
             &RpcError::new(result::RPC_INVALID_REQUEST, "Invalid Request"),
-        ));
+        )));
     };
     let id = object.get("id").cloned();
     let method = match object.get("method").and_then(Value::as_str) {
@@ -131,43 +149,62 @@ fn handle_line(line: &str, client: &mut dyn ToolClient, err: &mut impl Write) ->
         }
         _ => {
             diagnostic(err, "invalid request");
-            return Some(error_response(
+            return Ok(Some(error_response(
                 &id.unwrap_or(Value::Null),
                 &RpcError::new(result::RPC_INVALID_REQUEST, "Invalid Request"),
-            ));
+            )));
         }
     };
-    let id = id?;
+    let Some(id) = id else {
+        return Ok(None);
+    };
     let params = object.get("params").cloned().unwrap_or(Value::Null);
-    match dispatch(method, params, client) {
-        Ok(value) => Some(success_response(&id, value)),
-        Err(error) => {
+    match dispatch(method, params, input, out, err, client, state) {
+        Ok(value) => Ok(Some(success_response(&id, value))),
+        Err(CallError::Rpc(error)) => {
             diagnostic(err, &format!("error {}: {}", error.code(), error.message()));
-            Some(error_response(&id, &error))
+            Ok(Some(error_response(&id, &error)))
         }
+        Err(CallError::Fatal) => Err(Fatal),
     }
 }
 
 /// Dispatch one valid JSON-RPC method.
-fn dispatch(method: &str, params: Value, client: &mut dyn ToolClient) -> Result<Value, RpcError> {
+fn dispatch<R: BufRead, W: Write, E: Write>(
+    method: &str,
+    params: Value,
+    input: &mut R,
+    out: &mut W,
+    err: &mut E,
+    client: &mut dyn ToolClient,
+    state: &mut RecordingState,
+) -> Result<Value, CallError> {
     match method {
         "initialize" => Ok(initialize_result()),
         "notifications/initialized" => Ok(json!({})),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({"tools": tools::catalogue()})),
-        "tools/call" => call_tool(params, client),
+        "tools/list" => Ok(json!({"tools": tools_list()})),
+        "tools/call" => call_tool(params, input, out, err, client, state),
         _ => Err(RpcError::new(
             result::RPC_METHOD_NOT_FOUND,
             format!("Method not found: {method}"),
-        )),
+        )
+        .into()),
     }
+}
+
+/// Return every active tool and the four recording tools.
+fn tools_list() -> Vec<Value> {
+    let mut entries = tools::catalogue();
+    entries.extend(recording::tool_entries());
+    entries
 }
 
 /// Build the `initialize` result.
 fn initialize_result() -> Value {
     json!({
         "protocolVersion": MCP_PROTOCOL_VERSION,
-        "capabilities": {"tools": {}},
+        "capabilities": {"tools": {}, "elicitation": {}},
         "serverInfo": {
             "name": SERVER_NAME,
             "version": env!("CARGO_PKG_VERSION"),
@@ -175,13 +212,21 @@ fn initialize_result() -> Value {
     })
 }
 
-/// Validate `tools/call` params and route the call to the UDS client.
-fn call_tool(params: Value, client: &mut dyn ToolClient) -> Result<Value, RpcError> {
+/// Validate `tools/call` params and route the call to the client.
+fn call_tool<R: BufRead, W: Write, E: Write>(
+    params: Value,
+    input: &mut R,
+    out: &mut W,
+    err: &mut E,
+    client: &mut dyn ToolClient,
+    state: &mut RecordingState,
+) -> Result<Value, CallError> {
     let Some(object) = params.as_object() else {
         return Err(RpcError::new(
             result::RPC_INVALID_PARAMS,
             "tools/call params must be an object",
-        ));
+        )
+        .into());
     };
     let name = match object.get("name").and_then(Value::as_str) {
         Some(name) => name.to_owned(),
@@ -189,38 +234,24 @@ fn call_tool(params: Value, client: &mut dyn ToolClient) -> Result<Value, RpcErr
             return Err(RpcError::new(
                 result::RPC_INVALID_PARAMS,
                 "tools/call requires a string name",
-            ));
+            )
+            .into());
         }
     };
+    if recording::is_recording_tool(&name) {
+        return recording::call_recording_tool(state, input, out, err, client, &name, object);
+    }
     if !tools::is_tool(&name) {
-        return Err(RpcError::new(
-            result::RPC_INVALID_PARAMS,
-            format!("unknown tool: {name}"),
-        ));
+        return Err(
+            RpcError::new(result::RPC_INVALID_PARAMS, format!("unknown tool: {name}")).into(),
+        );
     }
     let arguments = match object.get("arguments") {
         None | Some(Value::Null) => Map::new(),
         Some(Value::Object(arguments)) => arguments.clone(),
         Some(_) => return Ok(result::malformed_arguments()),
     };
-    let deadline_ms = match object.get("deadline_ms") {
-        None | Some(Value::Null) => None,
-        Some(Value::Number(number)) => match number.as_i64() {
-            Some(value) => Some(value),
-            None => {
-                return Err(RpcError::new(
-                    result::RPC_INVALID_PARAMS,
-                    "deadline_ms must be an integer",
-                ));
-            }
-        },
-        Some(_) => {
-            return Err(RpcError::new(
-                result::RPC_INVALID_PARAMS,
-                "deadline_ms must be an integer",
-            ));
-        }
-    };
+    let deadline_ms = parse_deadline(object)?;
     let call = ToolCall {
         method: name,
         arguments,
@@ -228,7 +259,21 @@ fn call_tool(params: Value, client: &mut dyn ToolClient) -> Result<Value, RpcErr
     };
     client
         .call_tool(call)
-        .map_err(|error| RpcError::from_client(&error))
+        .map_err(|error| RpcError::from_client(&error).into())
+}
+
+/// Parse the optional integer `deadline_ms` of a `tools/call`.
+fn parse_deadline(object: &Map<String, Value>) -> Result<Option<i64>, RpcError> {
+    match object.get("deadline_ms") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(number)) => number.as_i64().map(Some).ok_or_else(|| {
+            RpcError::new(result::RPC_INVALID_PARAMS, "deadline_ms must be an integer")
+        }),
+        Some(_) => Err(RpcError::new(
+            result::RPC_INVALID_PARAMS,
+            "deadline_ms must be an integer",
+        )),
+    }
 }
 
 #[cfg(test)]

@@ -599,5 +599,78 @@ impl RecordingSource for MacAXCaptureObserver {
     }
 }
 
+/// The composite live capture source: the global event tap and the
+/// accessibility observer share one sink.
+pub struct MacCaptureSource {
+    tap: MacEventTapRecorder,
+    ax: MacAXCaptureObserver,
+}
+
+impl fmt::Debug for MacCaptureSource {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("MacCaptureSource")
+            .field("tap", &self.tap)
+            .field("ax", &self.ax)
+            .finish()
+    }
+}
+
+impl MacCaptureSource {
+    /// Build the composite source over the live macOS seams.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::with_observed_pid(None)
+    }
+
+    /// Build the composite source and observe the accessibility notifications
+    /// of `pid` when one is supplied.
+    #[must_use]
+    pub fn with_observed_pid(pid: Option<i32>) -> Self {
+        let (sink, _receiver) = EventSink::channel();
+        let mut ax = MacAXCaptureObserver::new(sink.clone());
+        if let Some(pid) = pid {
+            let _ = ax.observe(Some(pid));
+        }
+        Self {
+            tap: MacEventTapRecorder::new(sink),
+            ax,
+        }
+    }
+
+    /// Build a composite source over injected parts.
+    #[must_use]
+    pub const fn from_parts(tap: MacEventTapRecorder, ax: MacAXCaptureObserver) -> Self {
+        Self { tap, ax }
+    }
+}
+
+impl Default for MacCaptureSource {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RecordingSource for MacCaptureSource {
+    fn start(&mut self) -> Result<(), SourceError> {
+        self.tap.start()?;
+        if let Err(error) = self.ax.start() {
+            self.tap.stop();
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        self.ax.stop();
+        self.tap.stop();
+    }
+
+    fn arm(&mut self, sink: EventSink) {
+        self.tap.arm(sink.clone());
+        self.ax.arm(sink);
+    }
+}
+
 #[cfg(test)]
 mod tests;

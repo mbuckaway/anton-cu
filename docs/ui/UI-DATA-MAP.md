@@ -57,8 +57,8 @@ this document's contribution: where the shell calls it, and from which control.
 | Op | Args | Result | Screen(s) | Controls |
 |---|---|---|---|---|
 | `status.get` | `refresh_agents?`: bool (true forces fresh agent detection; otherwise the cached per-host report is used) | Runtime version, status, permissions, desktop access, detected agents, recording state, update state | 01, 02, 05, 08, 09 | `panel-dashboard.toggle-computer-apps`, `panel-dashboard.agent-claude`, `panel-dashboard.agent-codex`, `panel-dashboard.agent-gemini`, `panel-dashboard.agent-kimi`, `panel-dashboard.grant-permissions`, `computer-apps.permission-*`, `agent-connections.agents-detected`, `agent-connections.agents-none`, `agent-connections.agent-*`, `settings-updates.provenance-row`, `security-local-only.permission-*` |
-| `settings.get` | — | Launch-at-login, menu-bar icon, UI preferences, recording limit | 08 | `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon` |
-| `settings.set` | Partial object (`launch_at_login?`, `menu_bar_icon?`) | Persisted value, or a typed write error | 08 | `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon` |
+| `settings.get` | — | Effective `{ok:true, launch_at_login, menu_bar_icon, recording_limit_s}` with defaults `true`/`shield`/`1800` when keys or the file are absent; an absent file returns defaults without writing, and a malformed or version-mismatched file is `invalid_request` without rewriting | 08 | `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon` |
+| `settings.set` | Partial object (`launch_at_login?` bool, `menu_bar_icon?` one of `a-mark`/`shield`/`grid`; at least one key) | Merged effective value in the same `{ok, launch_at_login, menu_bar_icon, recording_limit_s}` shape; preserves `version` and stored `recording_limit_s`; unknown keys (including `recording_limit_s`/`version`) or a malformed file are `invalid_request` | 08 | `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon` |
 | `permissions.ensure` | `needs_ax`, `needs_screen`, `needs_fda?`, `timeout_ms?` | Current permission values; the service runs the 0.5 s / 240 s waiter and returns on timeout rather than erroring | 02, 03 | `permissions-onboarding.permissions-turned-on`, `permissions-onboarding.permissions-finish`, `computer-apps.open-accessibility-settings` (re-probe on return) |
 | `permissions.guide` | `kind` | Guide shown with the additive result fields `variant` (`legacy_accessibility` or `system_app_protection_override`) and `pane` (a pane token: `accessibility`, `system_app_protection_override`, or `privacy_and_security_root`; never a raw URL) selected by the service from the OS, plus current values; below macOS 27.3 `variant` `legacy_accessibility` and `pane` `accessibility`; on macOS 27.3 and later `variant` `system_app_protection_override` with `pane` `system_app_protection_override`, or `privacy_and_security_root` as the fallback while the override deep link is unverified (`Q15`, RE7 `RT71`). No new admin op and `admin_version` stays 1 | 03, 02 | `permissions-onboarding.onboarding-guide`, `permissions-onboarding.settings-accessibility-toggle`, `computer-apps.open-accessibility-settings` (macOS 27.3 and later pane resolution) |
 | `desktop_access.set` | `enabled` | Persisted value, or a typed write error | 01, 02 | `panel-dashboard.toggle-computer-apps`, `computer-apps.toggle-desktop-access` |
@@ -71,8 +71,8 @@ this document's contribution: where the shell calls it, and from which control.
 | `recording.stop` | `session_id` | Finalised session summary | 06 | `recording-hud.stop-recording` |
 | `recording.discard` | `session_id`, `confirm:true` | Directory removed | 06 | `recording-hud.confirm-discard` |
 | `recording.status` | — | Live session or idle; the session start time is what the HUD timer counts from | 06 | `recording-hud.recording-hud`, `recording-hud.recording-timer` |
-| `update.check` | — | Checking result; no data sent | 01, 02, 04, 05, 08 | `panel-dashboard.check-updates`, `computer-apps.check-updates`, `browser-bridge.check-updates`, `agent-connections.check-updates`, `settings-updates.settings-check-updates`, `settings-updates.update-state` |
-| `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | Staged or refused; journal written | 08 | `settings-updates.settings-check-updates` in its Download update state — the same control, not a second one (see §2.1) |
+| `update.check` | — | `{ok:true,"state":"available",version,asset_url,sha256,signature_url}` or `{ok:true,"state":"up-to-date"}`; only `User-Agent: anton-cu/<version>` is sent; a failure returns `{ok:false,"state":"failed",error_code,error}` and persists `update-state.json` | 01, 02, 04, 05, 08 | `panel-dashboard.check-updates`, `computer-apps.check-updates`, `browser-bridge.check-updates`, `agent-connections.check-updates`, `settings-updates.settings-check-updates`, `settings-updates.update-state` |
+| `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` | `{ok:true,"state":"available","staged":true}` after signature/checksum verification, staging and journal write, or a refused typed failure | 08 | `settings-updates.settings-check-updates` on its second press (`Download update`), the same control, not a second one (see §2.1) |
 
 Agent detection is cached per host home: repeated `status.get` and `mcp.safari.get` calls reuse the
 cached detection report and do not respawn host CLIs (`claude mcp get`, `kimi --version`).
@@ -101,23 +101,35 @@ Read it as follows, or an engineer will send an op that does not exist.
 start button. Do not add a `start-recording` id.
 
 `settings-updates.settings-check-updates` is the **single multi-state update action** — one control,
-not a check button with a missing apply sibling. It walks Check for updates → Download update → Apply
-update:
+not a check button with a missing apply sibling. It has three presses walking Check for updates →
+Download update → Apply update:
 
-1. `idle` / `up-to-date` — the press sends `update.check`. The reply moves the control to
-   `available`, or leaves it `up-to-date` / `failed`.
-2. `available` — the label becomes **Download update**; the press sends `update.prepare` with
-   `version`, `asset_url`, `sha256` and `signature_url`. That press is the download/apply step: the
-   service stages the asset and verifies the hash and the signature, and the update coordinator then
-   applies the staged build (stop, backup and recovery journal, restart, roll back on failure —
-   `../UI-CONTRACT.md` §5.5 item 4).
-3. `verifying` / `applying` — progress of that same press, rendered by
-   `settings-updates.update-state`; `failed` returns the control to `available` with the error copy.
+1. `idle` / `up-to-date` (first press) — the press sends `update.check` (state `checking`). An
+   `available` reply caches the payload `{version, asset_url, sha256, signature_url}` and moves the
+   control to its **Download update** label; `up-to-date` clears any pending update; a `failed`
+   reply renders `failed` with the error copy.
+2. `available`, not yet staged (second press) — the press sends `update.prepare` with the cached
+   `version`, `asset_url`, `sha256` and `signature_url` (state `verifying`). The service
+   re-verifies the signature and digest, downloads, stages under `$TMPDIR/kimi-cu-upgrade-<UUID>`,
+   verifies the app and writes the recovery journal. A reply of
+   `{"ok":true,"state":"available","staged":true}` sets the shell's `staged` flag and moves the
+   label to **Apply update**; a failure renders `failed`, retains the cached payload, and the next
+   press retries `update.prepare` without re-running `update.check`.
+3. `staged` (third press) — the press spawns the short-lived `anton-cu update` helper through the
+   shell's `UpdateHelperRunner` (no wire op) and renders `applying`. The helper prints one JSON
+   line (`{"ok":true}` or `{"ok":false,"error_code":"..."}`). On `ok` the shell refreshes
+   `status.get`, clears the pending/staged update and renders `up-to-date`. The helper's
+   `update_blocked_recording` / `update_blocked_operation` codes render the existing
+   `state.update.blocked-recording` / `state.update.blocked-operation` copy on `update-state`
+   while keeping the staged payload and the enabled **Apply update** label; other helper failures
+   render `failed` with `error.unexpected`.
 
 There is no separate apply control. The registry row's `action` is `update.check` because that is the
-first press; the second is the same id in its `available` state, so no `apply-update` /
-`download-update` id exists or may be invented. A condition that blocks apply (a live recording, an
-in-progress operation) is refused with copy, never by disabling a phantom control.
+first press; the second and third presses are the same id in its `available` and `staged` phases, so
+no `apply-update` / `download-update` id exists or may be invented. A condition that blocks apply (a
+live recording, an in-progress operation) is refused by the helper with copy, never by disabling a
+phantom control. The `update-state` badge announces its state changes using the existing
+`state.update.*` copy (`UI-COPY-DECK.md` §4.2; `UI-BEHAVIOUR.md` §6.3).
 
 `rescan-agents` has no dedicated op. It re-issues `status.get` with `{"refresh_agents": true}` to force
 fresh agent detection and re-renders the detected list. Ordinary `status.get` reads (on panel open and
@@ -199,10 +211,10 @@ no probe in Swift (`../epic-task-sheets/RE6-menu-bar-app.md` RT63).
 
 | Item | Binding |
 |---|---|
-| Reads | `settings.get` → `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon`; `status.get` → `settings-updates.provenance-row` (version, `runtime_version`) and the permission context; `update.check` / `update.prepare` results → `settings-updates.update-state` (`checking` / `available` / `verifying` / `applying` / `failed` / `up-to-date`). `settings-updates.choose-language` reads the shell's own available localizations (`Bundle.main.localizations` minus `Base`, unique) and stored language preference, not the service. |
-| Writes | `settings-updates.toggle-launch-at-login` → `settings.set{launch_at_login}`. `settings-updates.choose-menu-bar-icon` → `settings.set{menu_bar_icon}`. `settings-updates.choose-language` → `host:set-language` (shell `UserDefaults` only, never the service). `settings-updates.settings-check-updates` is one multi-state control (§2.1): `update.check` while `idle` / `up-to-date`, then `update.prepare` on the Download update press once the reply is `available`; the apply step is that same press, and there is no second control. `settings-updates.open-security` → `nav:security`. The three privacy rows are static copy. |
-| Shell state | `menu_bar_icon` allow-list (`a-mark` / `shield` / `grid`); an unknown value from the service falls back to the default and is reported, never coerced silently. The available localizations and the selected language. Which state the multi-state update control is showing (`check` / `download`) and the `update-state` badge value. |
-| Persistence | Language preference is shell-local in `UserDefaults` key `language` (BCP-47 string), written by `choose-language` via `host:set-language`; it never crosses the socket. `settings.json` is service-owned; the shell reads it through `settings.get` and writes it only through `settings.set`. |
+| Reads | `settings.get` → `settings-updates.toggle-launch-at-login`, `settings-updates.choose-menu-bar-icon` (effective `launch_at_login` / `menu_bar_icon`); `status.get` → `settings-updates.provenance-row` (version, `runtime_version`) and the permission context; `update.check` → `settings-updates.update-state` (`checking`, then `available` or `up-to-date`) and the cached update payload; `update.prepare` → `settings-updates.update-state` (`verifying`, then `available` with `staged:true`); the `anton-cu update` helper's one-line JSON → `settings-updates.update-state` (`applying`, then `up-to-date`, `failed`, or the blocked `state.update.blocked-recording` / `state.update.blocked-operation` value). `settings-updates.choose-language` reads the shell's own available localizations (`Bundle.main.localizations` minus `Base`, unique) and stored language preference, not the service. |
+| Writes | `settings-updates.toggle-launch-at-login` → `settings.set{launch_at_login}`. `settings-updates.choose-menu-bar-icon` → `settings.set{menu_bar_icon}`. `settings-updates.choose-language` → `host:set-language` (shell `UserDefaults` only, never the service). `settings-updates.settings-check-updates` is one three-press control (§2.1): press 1 sends `update.check` while `idle` / `up-to-date`; press 2 sends `update.prepare` with the cached payload once the reply is `available` and not staged; press 3 spawns the short-lived `anton-cu update` helper (`UpdateHelperRunner`, no wire op) once `staged` is true. There is no second control. `settings-updates.open-security` → `nav:security`. The three privacy rows are static copy. |
+| Shell state | `menu_bar_icon` allow-list (`a-mark` / `shield` / `grid`); an unknown value from the service falls back to the default and is reported, never coerced silently. The available localizations and the selected language. The update presentation state: cached `pendingUpdate` payload, the `staged` flag, the three-press label variant (`check` / `download` / `apply`), the `update-state` badge value and any blocked copy key (`state.update.blocked-recording` / `state.update.blocked-operation`), the per-request busy flag, and `writeError`. |
+| Persistence | Language preference is shell-local in `UserDefaults` key `language` (BCP-47 string), written by `choose-language` via `host:set-language`; it never crosses the socket. `settings.json` is service-owned; the shell reads it through `settings.get` and writes it only through `settings.set`. The update presentation state is memory-only: a successful apply clears the cached payload and `staged`, and a new `update.check` replaces them. |
 
 ### 3.9 `09-security-local-only` — Security & privacy (13 controls)
 
@@ -227,7 +239,7 @@ Nine things belong to the shell. Everything else on every screen is a service va
 | `onboarding.completed` | `UserDefaults` — `onboarding.completed` (Bool) | `permissions-onboarding.permissions-finish` reaching `applied`, or `permissions-onboarding.close-onboarding` dismissing the card | — | Gap `G-13`; it gates the once-per-install auto-open and never suppresses a missing-permission row elsewhere |
 | Language preference | `UserDefaults` — `language` (BCP-47 String) | `settings-updates.choose-language` via `host:set-language` | User selecting English | Shell-local only and never sent to the service; the picker is hidden unless more than one localization is available |
 | Restart-pending note | Shell memory + `launchDate` baseline | A `mcp.safari.enable` reply carrying `safari_restart_required` | `host:relaunch-check` seeing a newer launch date, or relaunch | Survives a panel reopen, not an app relaunch; Check Again re-reads the launch date and never probes |
-| Update presentation | Shell memory | `update.check` / `update.prepare` replies | `update.prepare` terminal state | Live recording or an in-progress operation blocks apply; the shell says so instead of forcing it |
+| Update presentation | Shell memory | `update.check` reply (cached payload + `available`/`up-to-date`), `update.prepare` reply (additive `staged:true`), and the `anton-cu update` helper's one-line JSON (`ok`/`error_code`) | A successful apply, or a new `update.check` that returns `up-to-date` / a new payload | The one `settings-check-updates` control walks three presses (check → download/prepare → apply); a live recording or in-flight operation blocks apply via `update_blocked_recording` / `update_blocked_operation` and the shell shows the blocked copy while keeping the staged update |
 
 Rules for persistence:
 
@@ -258,7 +270,7 @@ The rules below are the whole behaviour.
 | Preview refresh is 1 Hz while visible | `preview.get` once per second while `07` is on screen; this is the freshness rule for `preview.get`, so it lives here, and [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) owns the surface's focus and visibility behaviour. It stops on close, on hide, and while `unavailable` is showing; `preview-retry` is the only way back. |
 | Permission waiter is rendered | The service's 0.5 s / 240 s poll returns current values on timeout. The card shows them; it does not run its own timer or decide a grant. |
 | Safari probe is user-initiated | `mcp.safari.check` runs only from `panel-dashboard.check-safari-automation`, never on open, never after a write while the restart dialog is pending. |
-| Update checks are user-initiated | `update.check` runs only from a `check-updates` control, and `update.prepare` only from the second press of `settings-updates.settings-check-updates` (§2.1). There is no startup check and no background poll (`R-01`, `R-105`, RD-7). |
+| Update checks are user-initiated | `update.check` runs only from a `check-updates` control, `update.prepare` only from the second press of `settings-updates.settings-check-updates` (§2.1), and the `anton-cu update` helper only from its third press. There is no startup check and no background poll (`R-01`, `R-105`, RD-7). |
 | One request in flight per control | A control disables itself until its reply or its typed failure arrives; the second click is not queued. |
 
 ## 6. Error codes → user-facing behaviour
@@ -277,6 +289,8 @@ to a typed Swift `enum …: Error`, never string-matches prose, and renders copy
 | `safari_restart_required` | Yes — `mcp.safari.enable` succeeded while Safari is running | Keep the toggle at its new value (the write did land), open the blocking dialog, set the restart-pending note, and refuse to probe until Safari restarts | `error.safari_restart_required` (the dialog body already has `panel.restart-safari-dialog` and its three buttons) | `panel-dashboard.restart-safari-dialog` |
 | `approval_required` | No — tool tier only | Defensive mapping: revert and show the policy message; render exactly like `desktop_access_denied` for the user, distinct in the log | `error.approval_required` | Same as above |
 | `cancelled` | Yes — a `cancel` or a service-side teardown of the request | Return the control to idle with no error chrome; a cancellation the user caused is not a failure | `error.cancelled` | The acting control |
+| `update_signature_mismatch`, `update_checksum_mismatch`, `update_download_failed`, `update_staging_failed`, `update_apply_failed`, `update_schema_unreadable`, `update_not_prepared` | Yes — a `state:"failed"` reply from `update.check` / `update.prepare`, or the `anton-cu update` helper's one-line JSON | Render `failed` and keep the previous version; a failed prepare retains the cached payload so the next press retries `update.prepare` without re-checking; never retry automatically | `error.unexpected` | `settings-updates.update-state`, `settings-updates.settings-check-updates` |
+| `update_blocked_recording` / `update_blocked_operation` | Yes — the `anton-cu update` helper's one-line JSON | Keep the staged update and the enabled `Apply update` label, change nothing on disk, and show the blocked sentence on the badge | `state.update.blocked-recording` / `state.update.blocked-operation` (not `error.<code>`) | `settings-updates.update-state` |
 | Any other code | — | Never print the raw code. Show the generic failure with the same revert behaviour, and log the code without user content | `error.unexpected` | The acting control |
 
 `mcp.safari.set` conflicts are **not** a transport error: `conflict` is a per-agent ownership state
@@ -308,7 +322,10 @@ its §6 — an implementer never invents an error key mid-task.
 | `error.unexpected` | Acting control | The only place a code may be ellipsised into copy |
 
 The registry's copy-key coverage check walks control `copyKey` values only, so these keys are additive
-to the deck and do not change `docs/ui-control-registry.json`.
+to the deck and do not change `docs/ui-control-registry.json`. The documented update error codes map
+to `error.unexpected` except `update_blocked_recording` / `update_blocked_operation`, which map to the
+existing `state.update.blocked-recording` / `state.update.blocked-operation` copy in
+[`UI-COPY-DECK.md`](UI-COPY-DECK.md) §4.2; no `error.update_*` key exists.
 
 ### 6.2 Residual control gaps this map exposes
 

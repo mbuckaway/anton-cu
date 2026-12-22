@@ -99,14 +99,21 @@ fn expected_tool_names() -> Result<Vec<String>, Box<dyn std::error::Error>> {
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| io::Error::other("methodsInEnumOrder item"))?;
     let keep_debug_tap = cu_core::tools::debug_tap::available();
-    Ok(names
+    let mut names: Vec<String> = names
         .into_iter()
         .filter(|name| keep_debug_tap || name != DEBUG_TAP)
-        .collect())
+        .collect();
+    names.extend(
+        recording::recording_tool_names()
+            .iter()
+            .map(|name| (*name).to_owned()),
+    );
+    Ok(names)
 }
 
 fn expected_tool_count() -> usize {
     20 + usize::from(cu_core::tools::debug_tap::available())
+        + recording::recording_tool_names().len()
 }
 
 fn tool_schemas_artifact() -> Result<Value, Box<dyn std::error::Error>> {
@@ -141,6 +148,10 @@ fn assert_tool_catalogue(tools: &[Value]) -> Result<(), Box<dyn std::error::Erro
         let name = tool["name"]
             .as_str()
             .ok_or_else(|| io::Error::other("tools/list item has no name"))?;
+        if recording::recording_tool_names().contains(&name) {
+            assert_eq!(tool["inputSchema"], json!({"type": "object"}));
+            continue;
+        }
         let artifact_entry = schemas
             .iter()
             .find(|item| item["name"].as_str() == Some(name))
@@ -339,7 +350,10 @@ fn mcp01_line_delimited_jsonrpc() -> Result<(), Box<dyn std::error::Error>> {
         first["result"]["protocolVersion"],
         json!(MCP_PROTOCOL_VERSION)
     );
-    assert_eq!(first["result"]["capabilities"], json!({"tools": {}}));
+    assert_eq!(
+        first["result"]["capabilities"],
+        json!({"tools": {}, "elicitation": {}})
+    );
     assert_eq!(first["result"]["serverInfo"]["name"], json!("anton-cu"));
     assert_eq!(
         first["result"]["serverInfo"]["version"],
@@ -614,22 +628,6 @@ fn mcp04_observation_state_bound() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn run_recording_front_end(
-    input: &str,
-    paths: &InstallPaths,
-) -> Result<(u8, String, String), Box<dyn std::error::Error>> {
-    let mut client = UdsClient::connect(paths)?;
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let code = recording::run(
-        io::Cursor::new(input.as_bytes()),
-        &mut out,
-        &mut err,
-        &mut client,
-    );
-    Ok((code, String::from_utf8(out)?, String::from_utf8(err)?))
-}
-
 fn join_lines(lines: &[Value]) -> String {
     let mut text = String::new();
     for line in lines {
@@ -748,7 +746,7 @@ fn mcp05_recording_tools_and_consent() -> Result<(), Box<dyn std::error::Error>>
         json!({"jsonrpc": "2.0", "id": "init", "method": "initialize", "params": {}}),
         json!({"jsonrpc": "2.0", "id": "list", "method": "tools/list"}),
     ]);
-    let (list_code, list_out, list_err) = run_recording_front_end(&list_input, &list_paths)?;
+    let (list_code, list_out, list_err) = run_front_end(&list_input, &list_paths)?;
     let list_lines = parse_lines(&list_out)?;
 
     // Assert: the front-end exposes the four frozen names and elicitation/create.
@@ -759,15 +757,24 @@ fn mcp05_recording_tools_and_consent() -> Result<(), Box<dyn std::error::Error>>
     assert_eq!(list_lines.len(), 2);
     let init = value_at(&list_lines, 0);
     assert_eq!(init["id"], json!("init"));
-    assert_eq!(init["result"]["capabilities"]["elicitation"], json!({}));
+    assert_eq!(
+        init["result"]["capabilities"],
+        json!({"tools": {}, "elicitation": {}})
+    );
     let list = value_at(&list_lines, 1);
     assert_eq!(list["id"], json!("list"));
     let listed = list["result"]["tools"]
         .as_array()
         .cloned()
         .unwrap_or_default();
+    assert_eq!(listed.len(), expected_tool_count());
+    let listed_tail: Vec<Value> = listed
+        .iter()
+        .skip(listed.len().saturating_sub(4))
+        .cloned()
+        .collect();
     assert_eq!(
-        listed,
+        listed_tail,
         vec![
             json!({"name": "event_stream_start", "inputSchema": {"type": "object"}}),
             json!({"name": "event_stream_status", "inputSchema": {"type": "object"}}),
@@ -794,8 +801,7 @@ fn mcp05_recording_tools_and_consent() -> Result<(), Box<dyn std::error::Error>>
     ]);
 
     // Act: two consented starts, then status and stop without consent.
-    let (accept_code, accept_out, accept_err) =
-        run_recording_front_end(&accept_input, &accept_paths)?;
+    let (accept_code, accept_out, accept_err) = run_front_end(&accept_input, &accept_paths)?;
     let received = service.join()?;
     let accept_lines = parse_lines(&accept_out)?;
 
@@ -915,10 +921,9 @@ fn mcp05_recording_tools_and_consent() -> Result<(), Box<dyn std::error::Error>>
 
     // Act: decline each start and close stdin before the consent answer.
     let (decline_code, decline_out, decline_err) =
-        run_recording_front_end(&decline_start_input, &deny_paths)?;
-    let (task_code, task_out, task_err) =
-        run_recording_front_end(&decline_task_input, &deny_paths)?;
-    let (eof_code, eof_out, eof_err) = run_recording_front_end(&unanswered_input, &deny_paths)?;
+        run_front_end(&decline_start_input, &deny_paths)?;
+    let (task_code, task_out, task_err) = run_front_end(&decline_task_input, &deny_paths)?;
+    let (eof_code, eof_out, eof_err) = run_front_end(&unanswered_input, &deny_paths)?;
 
     // Assert: every denied start asks consent and forwards nothing.
     assert_eq!(decline_code, 0);

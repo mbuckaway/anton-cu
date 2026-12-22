@@ -19,6 +19,11 @@ use cu_core::platform::{
     AppEntry, AppId, AppLabel, MockProcessAndWindows, PlatformError, PlatformWindow,
     ProcessAndWindows, SupplementalWindow,
 };
+use cu_core::record::RECORDINGS_DIR;
+use cu_core::record::event::{EventApp, EventKind, EventSource, RecordedEvent, TargetIdentity};
+use cu_core::record::secure_input::{MockSecureInputProbe, SecureInputProbe};
+use cu_core::record::source::{EventSink, MockRecordingSource, RecordingSource};
+use cu_core::record::store::JSONLStore;
 use cu_core::test_platform::TestPlatform;
 use cu_core::tools::system_state::SubscriptionOwner;
 use cu_core::uds::approval::ApprovalSecret;
@@ -2262,5 +2267,232 @@ fn test_server_remove_runtime_socket_returns_io_error_for_other_failures()
 
     // Assert
     assert!(matches!(result, Err(ServerError::Io(_))));
+    Ok(())
+}
+
+struct RecordingPlatform {
+    clock: Arc<dyn Clock + Send + Sync>,
+    sink_slot: Arc<Mutex<Option<EventSink>>>,
+    probe: Option<Arc<dyn SecureInputProbe>>,
+}
+
+impl ProcessAndWindows for RecordingPlatform {
+    fn running_apps(&self) -> Result<Vec<AppId>, PlatformError> {
+        Ok(Vec::new())
+    }
+
+    fn list_apps(&self, _running_only: bool) -> Result<Vec<AppEntry>, PlatformError> {
+        Ok(Vec::new())
+    }
+
+    fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError> {
+        Ok(Vec::new())
+    }
+
+    fn supplemental_windows(
+        &self,
+        _pid: i32,
+        _timeout_seconds: f32,
+    ) -> Result<Vec<SupplementalWindow>, PlatformError> {
+        Ok(Vec::new())
+    }
+
+    fn app_label(&self, _pid: i32) -> Option<AppLabel> {
+        None
+    }
+
+    fn launch_app(&self, _app: &str, _timeout: Duration) -> Result<Option<i32>, PlatformError> {
+        Ok(None)
+    }
+
+    fn frontmost_pid(&self) -> Option<i32> {
+        Some(7)
+    }
+
+    fn activate_application(
+        &self,
+        _pid: i32,
+        _window_id: Option<u32>,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+}
+
+impl HandlerPlatform for RecordingPlatform {
+    fn recording_clock(&self) -> Option<Arc<dyn Clock + Send + Sync>> {
+        Some(Arc::clone(&self.clock))
+    }
+
+    fn recording_source(&self) -> Option<Box<dyn RecordingSource + Send>> {
+        let slot = Arc::clone(&self.sink_slot);
+        let stop_slot = Arc::clone(&self.sink_slot);
+        let mut source = MockRecordingSource::new();
+        source
+            .expect_arm()
+            .with(mockall::predicate::always())
+            .times(1)
+            .returning(move |sink| {
+                *slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
+            });
+        source.expect_start().times(1).returning(|| Ok(()));
+        source.expect_stop().times(1).returning(move || {
+            let _ = stop_slot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
+        });
+        Some(Box::new(source))
+    }
+
+    fn secure_input_probe(&self) -> Option<Arc<dyn SecureInputProbe>> {
+        self.probe.clone()
+    }
+}
+
+#[test]
+fn test_server_recording_coordinator_wires_live_source_and_secure_probe()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a platform that supplies a live source and a secure-input probe.
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("state");
+    let paths = InstallPaths::new(&root);
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(3)
+        .returning(|| Duration::from_millis(1000));
+    let mut probe = MockSecureInputProbe::new();
+    probe.expect_owner_pid().times(1).return_const(Some(7));
+    let sink_slot = Arc::new(Mutex::new(None));
+    let platform = RecordingPlatform {
+        clock: Arc::new(clock),
+        sink_slot: Arc::clone(&sink_slot),
+        probe: Some(Arc::new(probe)),
+    };
+    let coordinator = platform
+        .recording_coordinator(paths.state_root().join(RECORDINGS_DIR))
+        .ok_or_else(|| io::Error::other("recording coordinator missing"))?;
+    let token = Token::parse(TOKEN_TEXT.as_bytes())?;
+    let approval = test_approval()?;
+    let mut state = EngineState::default().with_recording(Some(coordinator));
+    state.peer_tier = PeerTier::Admin;
+    let (mut client, server) = UnixStream::pair()?;
+
+    // Act: a service-level recording.start writes events from the live source.
+    let (session_id, stop_reply) = std::thread::scope(
+        |scope| -> Result<(String, Value), Box<dyn std::error::Error>> {
+            let token_ref = &token;
+            let approval_ref = &approval;
+            let platform_ref = &platform;
+            let handle = scope.spawn(move || {
+                let mut out = Vec::new();
+                let result = serve_with_state(
+                    server,
+                    ConnectionInputs {
+                        token: token_ref,
+                        approval: approval_ref,
+                        info: &ServerInfo::default(),
+                        stop: &TEST_STOP,
+                    },
+                    platform_ref,
+                    &mut out,
+                    state,
+                );
+                (result, out)
+            });
+            send_json(
+                &mut client,
+                &json!({
+                    "type": "hello",
+                    "id": 1,
+                    "protocol": crate::dispatch::PROTOCOL,
+                    "versions": [1],
+                    "token": TOKEN_TEXT,
+                }),
+            )?;
+            let hello = read_json(&mut client)?;
+            let service_session = hello["session_id"]
+                .as_str()
+                .ok_or_else(|| io::Error::other("the hello reply has no session_id"))?
+                .to_owned();
+            send_json(
+                &mut client,
+                &json!({
+                    "type": "admin",
+                    "id": 2,
+                    "admin_version": 1,
+                    "op": "recording.start",
+                    "session_id": service_session,
+                    "args": {"consent": true},
+                }),
+            )?;
+            let started = read_json(&mut client)?;
+            let recording_session = started["value"]["session_id"]
+                .as_str()
+                .ok_or_else(|| io::Error::other("the start reply has no session_id"))?
+                .to_owned();
+            let sink = sink_slot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take()
+                .ok_or_else(|| io::Error::other("the source was not armed"))?;
+            let mut event =
+                RecordedEvent::new(EventKind::KeyboardTextInput, EventSource::EventTap, 5);
+            event.target = Some(TargetIdentity {
+                pid: Some(7),
+                ..TargetIdentity::default()
+            });
+            event.app = Some(EventApp {
+                bundle_identifier: Some("com.example.app".to_owned()),
+                name: None,
+            });
+            event.value = Some("hunter2".to_owned());
+            event.key = Some("h".to_owned());
+            sink.send(event)
+                .map_err(|_| io::Error::other("sink closed"))?;
+            drop(sink);
+            send_json(
+                &mut client,
+                &json!({
+                    "type": "admin",
+                    "id": 3,
+                    "admin_version": 1,
+                    "op": "recording.stop",
+                    "session_id": service_session,
+                    "args": {"session_id": recording_session},
+                }),
+            )?;
+            let stop_reply = read_json(&mut client)?;
+            client.shutdown(Shutdown::Both)?;
+            let (result, _out) = handle
+                .join()
+                .map_err(|_| io::Error::other("the connection thread panicked"))?;
+            result?;
+            Ok((recording_session, stop_reply))
+        },
+    )?;
+
+    // Assert: the live event is stored with secureInput and no text.
+    let events_url = paths
+        .state_root()
+        .join(RECORDINGS_DIR)
+        .join(&session_id)
+        .join("events.jsonl");
+    let events = JSONLStore::new(&events_url).read_all()?;
+    assert_eq!(stop_reply["value"]["ok"], json!(true));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::KeyboardTextInput);
+    assert_eq!(events[0].secure_input, Some(true));
+    assert_eq!(events[0].value, None);
+    assert_eq!(events[0].key, None);
+    assert_eq!(
+        events[0]
+            .app
+            .as_ref()
+            .and_then(|app| app.bundle_identifier.as_deref()),
+        Some("com.example.app")
+    );
     Ok(())
 }

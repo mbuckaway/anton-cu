@@ -242,7 +242,7 @@ jobs:
           spctl --assess --type install -vv "dist/anton-cu-$VERSION-arm64.pkg"
           xcrun stapler validate "dist/anton-cu-$VERSION-arm64.pkg"
           (cd dist && shasum -a 256 -c SHA256SUMS)
-          minisign -Vm dist/SHA256SUMS -p packaging/minisign.pub
+          minisign -Vm dist/SHA256SUMS -x dist/SHA256SUMS.minisig -p packaging/minisign.pub
           for needle in ANTON_CU_ALLOW_UNSIGNED_PEERS dev-allow-unsigned; do
             test "$(strings -a "dist/AntonCU.app/Contents/MacOS/anton-cu" | grep -c -F "$needle" || true)" = "0"
             test "$(nm -a "dist/AntonCU.app/Contents/MacOS/anton-cu" | grep -c -F "$needle" || true)" = "0"
@@ -448,7 +448,7 @@ jobs:
 
           # Signature first, then digests. Never trust the order.
           # -p is the public-key FILE; -P takes the bare base64 key string, not the file with its comment line.
-          minisign -Vm SHA256SUMS -p "$GITHUB_WORKSPACE/packaging/minisign.pub"
+          minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$GITHUB_WORKSPACE/packaging/minisign.pub"
           shasum -a 256 -c SHA256SUMS
 
           # DMG leg
@@ -496,11 +496,11 @@ jobs:
               echo "FAIL: shasum accepted a tampered artifact"; exit 1; fi
           done
 
-          # Negative 2: a modified checksum file must fail the signature. Copy the matching
-          # signature file so minisign reads it and rejects the modified checksum.
+          # Negative 2: a modified checksum file must fail the signature. Point -x at the
+          # real signature explicitly so the check cannot pass vacuously via a missing sidecar.
           cp SHA256SUMS "$RT/tampered-SHA256SUMS"; printf '\n' >> "$RT/tampered-SHA256SUMS"
-          cp SHA256SUMS.minisig "$RT/tampered-SHA256SUMS.minisig"
           if minisign -Vm "$RT/tampered-SHA256SUMS" \
+               -x SHA256SUMS.minisig \
                -p "$GITHUB_WORKSPACE/packaging/minisign.pub"; then
             echo "FAIL: minisign accepted a modified SHA256SUMS"; exit 1; fi
 

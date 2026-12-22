@@ -154,3 +154,88 @@ fn up04_update_state_schemas() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(journal_value["phase"], json!("beforeSwap"));
     Ok(())
 }
+
+#[test]
+fn up10_update_ui_states() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the shell update path, the service replies and the copy catalog.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let shell = root.join("apps/AntonCU/Packages/ShellKit/Sources/ShellKit");
+    let settings = fs::read_to_string(shell.join("Panel/SettingsView.swift"))?;
+    let dashboard = fs::read_to_string(shell.join("Panel/DashboardModel.swift"))?;
+    let dashboard_view = fs::read_to_string(shell.join("Panel/DashboardView.swift"))?;
+    let helper = fs::read_to_string(shell.join("UpdateHelperRunner.swift"))?;
+    let admin = fs::read_to_string(root.join("crates/cu-service/src/admin.rs"))?;
+    let catalog_text = fs::read_to_string(
+        root.join("apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings"),
+    )?;
+    let catalog: Value = serde_json::from_str(&catalog_text)?;
+
+    // Assert: all six frozen update states render from the service vocabulary.
+    for state in [
+        "checking",
+        "available",
+        "verifying",
+        "applying",
+        "failed",
+        "up-to-date",
+    ] {
+        let key = format!("state.update.{state}");
+        assert!(
+            catalog["strings"].get(&key).is_some(),
+            "missing catalog key {key}"
+        );
+        assert!(
+            settings.contains(&format!("\"{state}\"")),
+            "SettingsView does not map update state {state}"
+        );
+    }
+    assert!(settings.contains("state.update.\\(rawValue)"));
+    for wire in [
+        "\"state\": \"available\"",
+        "\"state\": \"up-to-date\"",
+        "\"state\": \"failed\"",
+    ] {
+        assert!(
+            admin.contains(wire),
+            "service update contract is missing {wire}"
+        );
+    }
+
+    // Assert: blocked helper outcomes render their frozen sentences.
+    for (code, key) in [
+        ("update_blocked_recording", "state.update.blocked-recording"),
+        ("update_blocked_operation", "state.update.blocked-operation"),
+    ] {
+        assert!(
+            catalog["strings"].get(key).is_some(),
+            "missing catalog key {key}"
+        );
+        assert!(
+            settings.contains(&format!("\"{code}\"")),
+            "SettingsView does not handle {code}"
+        );
+        assert!(
+            settings.contains(&format!("setBlockedUpdate(\"{key}\")")),
+            "SettingsView does not render {key}"
+        );
+    }
+    assert!(dashboard.contains("updateStateKey"));
+    assert!(dashboard.contains("updateState.copyKey"));
+    assert!(dashboard_view.contains("model.updateStateKey"));
+
+    // Assert: the shell update path has no background timer or poll.
+    for (name, source) in [
+        ("SettingsView.swift", &settings),
+        ("DashboardModel.swift", &dashboard),
+        ("DashboardView.swift", &dashboard_view),
+        ("UpdateHelperRunner.swift", &helper),
+    ] {
+        for token in ["Timer", "DispatchSourceTimer", "while true", "repeat {"] {
+            assert!(
+                !source.contains(token),
+                "{name} contains timer or poll token {token}"
+            );
+        }
+    }
+    Ok(())
+}

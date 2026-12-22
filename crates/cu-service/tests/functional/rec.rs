@@ -98,8 +98,8 @@ fn assert_consented_start_lifecycle() -> Result<(), Box<dyn std::error::Error>> 
     let meta_bytes = fs::read(root.join(&session_id).join("session.json"))?;
     let meta: Value = serde_json::from_slice(&meta_bytes)?;
     assert_eq!(meta["id"], json!(session_id));
-    assert_eq!(meta["started_at_ms"], json!(1_700_000_000_000_u64));
-    assert_eq!(meta["task_only"], json!(false));
+    assert_eq!(meta["startedAtMs"], json!(1_700_000_000_000_u64));
+    assert_eq!(meta["taskOnly"], json!(false));
 
     // Act: recording status after start.
     let recording = route_ok("recording.status", json!({}), &context)?;
@@ -174,7 +174,7 @@ fn assert_task_only_recorded() -> Result<(), Box<dyn std::error::Error>> {
     let session_id = started_session_id(&started)?;
     let meta_bytes = fs::read(root.join(session_id).join("session.json"))?;
     let meta: Value = serde_json::from_slice(&meta_bytes)?;
-    assert_eq!(meta["task_only"], json!(true));
+    assert_eq!(meta["taskOnly"], json!(true));
     Ok(())
 }
 

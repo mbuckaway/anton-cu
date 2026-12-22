@@ -669,3 +669,96 @@ fn test_record_mac_ax_observer_arm_replaces_sink() -> Result<(), Box<dyn std::er
     observer.stop();
     Ok(())
 }
+
+#[test]
+fn test_record_mac_capture_source_forwards_both_sources_and_stop()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let tap_captured = Arc::new(Mutex::new(None));
+    let counters = new_counters();
+    let ax_captured = Arc::new(Mutex::new(None));
+    let mut seams = counting_seams(&counters, Arc::clone(&ax_captured), true);
+    seams.read_selection = Arc::new(|_pid| SelectionSnapshot {
+        range: Some(TextRange {
+            location: 0,
+            length: 1,
+        }),
+        ..SelectionSnapshot::default()
+    });
+    let (placeholder_sink, _placeholder_receiver) = EventSink::channel();
+    let tap = MacEventTapRecorder::with_seams(
+        placeholder_sink.clone(),
+        4_242,
+        recording_tap_seams(Arc::clone(&calls), Arc::clone(&tap_captured)),
+    );
+    let ax = MacAXCaptureObserver::with_seams(placeholder_sink, 4_242, seams);
+    let mut source = super::MacCaptureSource::from_parts(tap, ax);
+    let (sink, receiver) = EventSink::channel();
+    source.arm(sink);
+
+    // Act
+    source.ax.observe(Some(42))?;
+    let started = source.start();
+    let tap_callback = lock(&tap_captured)
+        .clone()
+        .unwrap_or_else(|| Arc::new(|_event_type, _event| {}));
+    tap_callback(
+        TapEventType::LEFT_MOUSE_DOWN,
+        SyntheticEvent {
+            pid: 100,
+            timestamp_ms: 5,
+            ..SyntheticEvent::default()
+        },
+    );
+    let first = receiver.try_recv()?;
+    let ax_callback = callback_from(&ax_captured);
+    ax_callback(AXNotification::SelectedTextChanged, 6);
+    let second = receiver.try_recv()?;
+    source.stop();
+
+    // Assert
+    assert_eq!(started, Ok(()));
+    assert_eq!(
+        (first.kind, first.source),
+        (EventKind::MouseClick, EventSource::EventTap)
+    );
+    assert_eq!(
+        (second.kind, second.source),
+        (EventKind::SelectionChanged, EventSource::Accessibility)
+    );
+    assert_eq!(lock(&calls).clone(), vec!["create", "stop"]);
+    assert_eq!(counters.stopped.load(Ordering::SeqCst), 1);
+    Ok(())
+}
+
+#[test]
+fn test_record_mac_capture_source_stops_tap_when_observer_fails()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let tap_captured = Arc::new(Mutex::new(None));
+    let counters = new_counters();
+    let ax_captured = Arc::new(Mutex::new(None));
+    let mut seams = counting_seams(&counters, Arc::clone(&ax_captured), false);
+    seams.create_observer = Arc::new(|_pid, _callback| None);
+    let (placeholder_sink, _placeholder_receiver) = EventSink::channel();
+    let tap = MacEventTapRecorder::with_seams(
+        placeholder_sink.clone(),
+        4_242,
+        recording_tap_seams(Arc::clone(&calls), Arc::clone(&tap_captured)),
+    );
+    let ax = MacAXCaptureObserver::with_seams(placeholder_sink, 4_242, seams);
+    let mut source = super::MacCaptureSource::from_parts(tap, ax);
+    let (sink, _receiver) = EventSink::channel();
+    source.arm(sink);
+    source.ax.observe(Some(42))?;
+
+    // Act
+    let result = source.start();
+
+    // Assert
+    assert_eq!(result, Err(SourceError::Unavailable));
+    assert_eq!(lock(&calls).clone(), vec!["create", "stop"]);
+    Ok(())
+}

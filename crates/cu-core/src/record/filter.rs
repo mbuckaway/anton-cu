@@ -74,8 +74,8 @@ const KIMI_WORK_BUNDLE_IDS: &[&str] = &["com.moonshot.kimichat", "com.moonshot.k
 /// The singular Kimi Work bundle ID recovered from U-40.
 const KIMI_WORK_BUNDLE_ID: &str = "com.moonshot.kimichat";
 
-/// The recorder bundle identifier recovered from U-40.
-const RECORDER_BUNDLE_ID: &str = "ai.kimi.record-replay";
+/// The target recorder bundle identifier (RD-11, D-11).
+const RECORDER_BUNDLE_ID: &str = "io.github.mbuckaway.anton-cu";
 
 /// The eight system-excluded application bundle IDs recovered from U-40.
 const SYSTEM_EXCLUDED_APPLICATIONS: &[&str] = &[

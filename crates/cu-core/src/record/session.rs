@@ -45,7 +45,7 @@ pub const CONSENT_SOURCE_ADMIN: &str = "admin";
 
 /// The persisted session record written to `session.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionMeta {
     /// The session id.
     pub id: String,

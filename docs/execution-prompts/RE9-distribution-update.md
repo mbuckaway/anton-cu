@@ -5,15 +5,27 @@
 # RE9 — Distribution and update (Phase 9)
 
 
-> **Status (2026-12-17):** RT87–RT92 are implemented on `topic/release-signing-ci`; the
-> GitHub signing secrets/identity variables are provisioned and a local signed/notarized rehearsal
-> passed. The release ships four assets: `anton-cu-<version>-arm64.dmg`,
+> **Status (2026-12-22): IN PROGRESS — not merged.** RE9 is on `topic/re9-distribution-update`;
+> RT87–RT96 and appended RT122–RT133 are implemented in code, PR pending. RT124 rehearsal evidence
+> (`workflow_dispatch`, `publish:false`) is pending post-push/CI; no rehearsal run id exists yet and
+> the tag-driven CI path has not been exercised. RT87–RT92 and RT122/RT123 are implemented, with the
+> GitHub signing secrets/identity variables provisioned and a local signed/notarized rehearsal
+> passed 2026-12-17. The release ships four assets: `anton-cu-<version>-arm64.dmg`,
 > `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`.
-> **PKG is now a required release asset per owner direction 2026-12-17**, signed with the
-> Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`, public; the combined `.p12`
-> secret already carries both Developer ID Application and Developer ID Installer certificate+key),
-> notarized and stapled, installing `AntonCU.app` to `/Applications`; no distribution `.zip` is
-> shipped. RT93–RT96 remain Not started.
+> **PKG is a required release asset per owner direction 2026-12-17**, signed with the Developer ID
+> Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`, public; the combined `.p12` secret already
+> carries both Developer ID Application and Developer ID Installer certificate+key), notarized and
+> stapled, installing `AntonCU.app` to `/Applications`; no distribution `.zip` is shipped. RT93–RT96
+> and RT126–RT133 are implemented. RT131 recovered
+> `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
+> `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48`; RT132/RT133
+> add the Homebrew cask install channel and README `## Install` section (`R-108A`, owner direction
+> 2026-12-22). RT128 (Rec/MCP audit fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`)
+> is implemented and green (4,540 Rust tests, 0 skipped; 92.14% lines / 90.73% branches; 49
+> fixtures), so `Rec/**`/`MCP/recording` stay `match`; `U-54` is closed by `up10_update_ui_states` (present and green in
+> `cu-service::functional`). `OPEN-7` `tcc-integration` lane is release-blocking, not a
+> merge gate. Distribution is GitHub-only; there is no docs gate (`ci.yml` has no docs job;
+> `ui-registry`/`gate` run on `macos-15`; `core-linux` is optional/informational).
 
 You are the executing engineer for **RE9**, the epic that makes Anton-CU installable and updatable:
 one signed, notarized, stapled release published to GitHub Releases, exactly four verified assets
@@ -30,8 +42,24 @@ is that one user-initiated download). A release is green only when `Round-trip v
 the published assets; a green `Publish release` proves only that four names were uploaded.
 
 **This prompt is paired 1:1 with `docs/epic-task-sheets/RE9-distribution-update.md`.** Same epic,
-same `RT87`–`RT96`, same `RFR-12`, same gate. If the two disagree, stop and report the difference —
-do not pick one silently.
+same `RT87`–`RT96` + `RT122`–`RT133`, same `RFR-12`, same gate. If the two disagree, stop and report
+the difference — do not pick one silently.
+
+**Change-control addendum (2026-12-22; append-only — no renumbering).** Twelve tasks (`RT122`–`RT133`)
+were appended to RE9 to fold the RE6/RE7/RE8 audit findings and the 2026-12-22 owner direction:
+`settings.*` ownership (RT126), the recording-lease seam and additive
+`ANTON_CU_RECORDING_MAINTENANCE_FD` (RT128/RT129), route-08 three-press alignment with the additive
+`update.prepare` `staged:true` field and first-run registration (RT130), the update state-schema
+fixture and `U-48` closure (RT131), the Homebrew cask install channel and README `## Install`
+section under `R-108A` (RT132/RT133; owner direction 2026-12-22), the artifacts
+`scripts/release-negative.sh`, `Casks/anton-cu.rb`,
+`fixtures/kimicu-0.7.10/update/state-schemas.json`,
+`fixtures/kimicu-0.7.10/recording/golden-row.jsonl`, the restored ShellKit `swift test` gate step,
+and the `deny.toml`/`clippy.toml` header comments (RD-7/RD-9 exemptions), plus the GitHub-only
+release path (GitHub Actions, `gh`, GitHub Releases, Homebrew cask; no alternate forge or `tea`
+path). `up10_update_ui_states` is present and green in `cu-service::functional` and closed `U-54`;
+do not claim Rec/MCP parity green until RT128's named tests are verified green. RT124 rehearsal
+evidence is pending post-push/CI (no run id recorded yet); RE9 is not merged.
 
 **Shared mandates, restated here so you need no other briefing.**
 
@@ -42,8 +70,12 @@ do not pick one silently.
   (`docs/`). The plan assigns `config-writer` to `RT87`–`RT91`: keep that assignment. PR fixes go to
   the matching `pr-fix-<lang>-writer`.
 - **Coverage:** 90% line **and** 90% branch for Rust, measured on the pinned dated nightly with
-  `--fail-under-lines 90` and a non-zero-count assert. Swift: route
-  snapshot suite, `swiftlint --strict`; the ~3,000-line budget is a design goal tracked in review, not a gate. The only permitted exclusion is
+  `--fail-under-lines 90` and the canonical jq assert
+  `(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and
+  (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)`. Swift: route
+  snapshot suite (both `swift test --package-path apps/AntonCU` and
+  `swift test --package-path apps/AntonCU/Packages/ShellKit`), `swiftlint --strict`; the
+  ~3,000-line budget is a design goal tracked in review, not a gate. The only permitted exclusion is
   `src/main.rs`. Never lowered, never skipped, never vacuous, never satisfied by a filtered suite.
 - **Oracle:** the pinned source — KimiCU 0.7.10, binary SHA-256
   `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, repo commit
@@ -65,7 +97,10 @@ do not pick one silently.
 - **Deferral:** not allowed. An unresolved item is `OPEN: <question> — <options> — <evidence>` or
   `BLOCKING: <decision/dependency> — <exact decision needed>`, never a deferred item.
 - **Change control:** a scope change updates `docs/PROJECTPLAN.md` and the design decision list in
-  the same PR. No ID is renumbered; an addition appends (`RT96A`, next free trace id).
+  the same PR. No ID is renumbered; an addition appends the next free `RT` id (`RT122`–`RT133` are
+  appended in this PR; the next free id is `RT134`), with no letter suffix. Distribution is
+  GitHub-only (GitHub Actions, `gh`, GitHub Releases, Homebrew cask); there is no alternate forge or
+  `tea` path and no docs gate (`ci.yml` has no docs job).
 
 ## Read first (in order)
 
@@ -74,13 +109,13 @@ report, not a gap you fill.
 
 1. `README.md` and `STATUS.md` (repo state and vocabulary).
 2. `docs/PROJECTPLAN.md` — §2.1 (register), §2.2 (deliverables/depends-on), §3 Phase 9, §4 RE9
-   (`RT87`–`RT96`), §5.1–§5.6, §5.9 (rehearsal and rollback), §6 (`PR-5`, `PR-11`, `PR-13`), §7.1
-   (`M9`), §7.2, §7.3, §7.4.
+   (`RT87`–`RT96`, `RT122`–`RT133`), §5.1–§5.6, §5.9 (rehearsal and rollback), §6 (`PR-5`,
+   `PR-11`, `PR-13`), §7.1 (`M9`), §7.2, §7.3, §7.4.
 3. `docs/REQUIREMENTS.md` — `R-06`, `R-100`, `R-102`, `R-103`, `R-104`, `R-105`, `R-106`, `R-107`,
-   `R-108`.
+   `R-108`, `R-108A`.
 4. `docs/ARCHITECTURE.md` — §1.1 (`RD-7`, `RD-9`, `RD-11`, `RD-12` and `RD-20` for context), §4.2
-   (admin ops incl. `update.check`, `update.prepare`), §7.2, §7.3, §7.5 (operator gate), §7.6, §7.8,
-   §8.1–§8.5, §9.3.
+   (admin ops incl. `update.check`, `update.prepare`, `settings.get`, `settings.set`), §7.2, §7.3,
+   §7.5 (operator gate), §7.6, §7.8, §8.1–§8.5, §9.3.
 5. `docs/DESIGN.md` — §2.1–§2.3 (seam flip; updater rewritten), §3.1–§3.2 (`cu-service/src/
    update.rs`, `main.rs` verbs `service | mcp | update`), §6.4 (admin ops), §6.6 (versioning),
    §7.1 (update error class), §8.1–§8.3 (golden-host facts and fixture limits), §9.3 (rollback),
@@ -88,17 +123,20 @@ report, not a gap you fill.
    and resolved in RE7 `RT71`).
 6. `docs/PARITY.md` — §Oracle pin, §RFR register (`RFR-12`), §10 rows `up01`–`up10` and their
    `target_impl` paths, §Gate summary, §Divergences (`D-11`, `D-12`, `D-15`), §Exclusions (unsigned
-   setup path, vendor manifest/background upgrade), §Unverified register (`U-48`), F-7 (no source
-   test suite).
+   setup path, vendor manifest/background upgrade), §Unverified register (`U-48` closed by RT131;
+   `U-54` closed by `up10_update_ui_states`), F-7 (no source test suite), and the Rec/MCP rows stay
+   RE8-owned (RT128's named tests verified green).
 7. `docs/CI-AND-RELEASE.md` — §1 invariants, §2.1 runners (`macos-15` for the gate jobs, the
    optional non-blocking `core-linux` on `ubuntu-24.04-arm`, the adopted
    golden host and the planned self-hosted `tcc-integration` lane on `anton-tcc-arm64`), §2.2 pins
-   (`O-5`), §2.3 credentials (six secrets, two identity variables; the combined `.p12` carries both
-   Developer ID certificates),
+   (`minisign` 2.0.1, XcodeGen 2.49.1; `O-5`/`O-14` closed), §2.3 credentials (six secrets, two
+   identity variables; the combined `.p12` carries both Developer ID certificates),
    §3.2 release workflow jobs, §3.3 rehearsal path, §4.1 ordered gate, §4.3 trustworthiness,
    §4.4 PR requirements, §4.5 branch protection, §5.1–§5.10 (guard, build, sign, notarize, DMG,
-   required PKG, checksums/signature over both, publish, round-trip DMG + PKG legs, "signed"
-   checks, script interface), §6, §7, §8 release checklist, §10 rollback, §11 open items.
+   required PKG, checksums/signature over both, publish, cask update §5.7.1, round-trip DMG + PKG
+   legs, "signed" checks, script interface), §6, §7, §8 release checklist, §10 rollback, §11 open
+   items. There is no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`;
+   `core-linux` optional).
 8. `docs/runbooks/release-signing.md` — all of it: §1 one-time credentials, §2 CI path (keychain,
    notarization key, minisign key, cleanup), §3 manual fallback, §4 publish commands, §5 round-trip
    proof, §6 verify before installing, §7 key rotation, §8 banned commands, §9 gotchas, §10
@@ -120,9 +158,11 @@ report, not a gap you fill.
     test suite, spec, fixture or `REQUIREMENTS.md`. Do not hunt for a test path and do not invent
     one; the oracle is the pinned binary plus the committed artifacts, and every fixture must carry
     a source-side observation.
-13. **Fixtures:** `fixtures/kimicu-0.7.10/update/state-schemas.json` and
-    `fixtures/kimicu-0.7.10/manifest.json` (produced by `RT04`). If the fixture is absent, the
-    `U-48` `BLOCKING:` below applies at `RT93`; do not fabricate a schema.
+13. **Fixtures:** `fixtures/kimicu-0.7.10/update/state-schemas.json` (RT131 schema recovery,
+    SHA-256 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and
+    `fixtures/kimicu-0.7.10/manifest.json` (produced by `RT04`/`RT131`). The fixture is present,
+    hashed, and `U-48` is closed; every fixture is verified by `scripts/fixtures-verify.sh` (49
+    fixtures). Never fabricate a schema.
 14. **Standards and rules:** `${HOME}/.agents/standards/CODINGSTANDARDS-RUST.md`,
     `CODINGSTANDARDS-SWIFT.md`, `CODINGSTANDARDS-SHELL.md`, `CODINGSTANDARDS-SIMPLELANG.md`,
     `CODINGSTANDARDS-COPYRIGHT.md`; `${HOME}/.agents/rules/coding-guidelines.md`;
@@ -147,8 +187,10 @@ update surface, and `RE11` keeps the reference current by review; there is no au
 
 ## Mission
 
-Deliver ten tasks in order, on `topic/re9-distribution-update`, with the proof each names. Every
-entry cites `RFR-12`; no task changes another epic's scope.
+Deliver the 22 tasks in order — `RT87`–`RT96` plus the appended `RT122`–`RT133` change-control
+addendum — on `topic/re9-distribution-update`, with the proof each names. Every entry cites
+`RFR-12`; no task changes another epic's scope (the addendum folds RE6/RE7/RE8 audit findings and
+the 2026-12-22 owner direction into RE9 without renumbering).
 
 1. **`RT87` — Release assembly [INFRA].** `scripts/release-macos.sh` with `--assemble-only --version
    <v>` builds arm64 Rust + Swift binaries and assembles `dist/AntonCU.app` with the exact `Info.plist`
@@ -217,6 +259,80 @@ entry cites `RFR-12`; no task changes another epic's scope.
     Acceptance: those five sections and pins present; fallback same-script + approval; checklist
     step-for-step.
 
+**Change-control addendum — appended tasks `RT122`–`RT133` (2026-12-22; no renumbering).** These 12
+tasks are appended to RE9; they fold the RE6/RE7/RE8 audit findings, the 2026-12-22 owner direction
+(Homebrew cask install channel + README `## Install` + `R-108A`) and the GitHub-only release path.
+They are implemented in code on `topic/re9-distribution-update`; RT124 evidence is pending
+post-push/CI; PR pending; not merged.
+
+11. **`RT122` — Release workflow hardening [INFRA].** Pin XcodeGen 2.49.1 and minisign 2.0.1
+    (checksum-verified, PATH verified), `--assemble-only --version 0.0.0` smoke before keychain
+    import, `CFBundleVersion == bundle_version`, Developer ID Installer PKG asserts, PKG payload and
+    `io.github.mbuckaway.anton-cu` PackageInfo identifier checks, DMG+PKG byte-append negatives,
+    non-vacuous minisign negative with explicit `-x SHA256SUMS.minisig`, unsigned-nested negative and
+    `scripts/release-negative.sh`. Acceptance: `build-sign` asserts and harness pass; only
+    `release.yml` mints/publishes; `Release success` remains terminal, non-required.
+12. **`RT123` — Release script hardening and negative harness [INFRA].** `scripts/release-macos.sh`
+    uses the XcodeGen 2.49.1 archive path (`xcodegen generate` + unsigned `xcodebuild archive` +
+    `ditto`), adds `--verify-app`, keeps `--assemble-only --version 0.0.0` as a smoke (binary
+    `--version` compares to the workspace version, not the 0.0.0 plist), resolves `--bundle-version`
+    / `BUNDLE_VERSION` / git count, asserts `BundleProgram = Contents/MacOS/anton-cu` and
+    `ProgramArguments = [anton-cu, service]`, builds the PKG with `productbuild --identifier
+    io.github.mbuckaway.anton-cu --version "$VERSION"` and asserts the PackageInfo identifier; add
+    `scripts/release-negative.sh` cases (a)–(e). Acceptance: `--verify-app` rejects each mutation;
+    harness exits 0 (case (d) explicit skip only without signed bundle/identity).
+13. **`RT124` — Release rehearsal evidence [TEST].** After push/CI, run `workflow_dispatch`
+    (`publish:false`) or a tagged run post-merge and record the run id, five job results and
+    verification lines; a local run never substitutes. Acceptance: green `Release success` with
+    intentional skips; run id recorded. **Status 2026-12-22:** pending post-push/CI; no run id exists.
+14. **`RT125` — Verification and parity audit [TEST].** Verify named tests' actual status
+    (`up01`–`up10`; `up08`/`up09` RE7-owned), `up10_update_ui_states` is present and green and
+    closed `U-54` in `PARITY.md`, do not re-own Rec/MCP rows; RT128's named tests are verified
+    green; record target contracts as proposed D-entry notes; confirm 49 fixtures and `U-48`
+    closed via RT131. Acceptance: truthful verification record; no absent-green claim.
+15. **`RT126` — `settings.get`/`settings.set` ownership [PORT].** Effective settings reply without
+    writing an absent file; partial merge of `launch_at_login`/`menu_bar_icon` preserving
+    `recording_limit_s`/`version`, 0600 atomic write, typed `invalid_request`; no-state-root stays
+    `not_implemented`; shell `settings.set` is the only write path. Acceptance: unit/integration tests
+    green; invalid input refused typed.
+16. **`RT127` — Launch-agent bundle path and second-instance refusal [PORT].** `BundleProgram =
+    Contents/MacOS/anton-cu` with `ProgramArguments = [anton-cu, service]`; second service instance
+    refused non-zero with "already running" while the first stays up. Acceptance: launchd/plist and
+    second-instance tests green.
+17. **`RT128` — Rec/MCP audit-finding fold [TEST].** Add
+    `fixtures/kimicu-0.7.10/recording/golden-row.jsonl` (SHA-256
+    `65f1566d9ecb223ea6969ea843e982f764f73ea9d98e6c561ed2c80222cc554a`), mouse x/y + drag origin,
+    recorder bundle id, camelCase session metadata, keyboard coalescing/composite capture/limit timer,
+    MCP recording front-end split and stale-identifier scan. **Do not claim Rec/MCP parity green
+    until RT128's named tests are verified green.** Acceptance: named Rec/MCP tests verified green
+    before any parity claim; fixture hashed and byte-compared by `rec04`.
+18. **`RT129` — Activity fence and recording lease seam [PORT].** `cu-core::update::fence` leases
+    (`recording.lease`/`maintenance.lease`, 0700/0600, `{pid, startedAt, uid}`, stale reclaim),
+    `cu-macos::lease` fd/path identity via the FFI module, recording coordinator acquire/release,
+    helper apply fencing with additive `ANTON_CU_RECORDING_MAINTENANCE_FD` validation; refusal
+    `update_blocked_recording` / `update_blocked_operation`. Acceptance:
+    `up07_update_fenced_by_activity` green; typed refusals; invalid descriptor fails typed.
+19. **`RT130` — Route-08 three-press alignment and first-run registration [PORT].** Single
+    `settings-check-updates` control: check → prepare (cached payload, additive `staged:true` enables
+    Apply) → spawn `anton-cu update` helper; six frozen `update-state` states and blocked copy with
+    a11y label/announcements; SMAppService first-run registration; no background poll. Acceptance:
+    ShellKit flow/failure/helper-runner/registrar and route snapshot tests green.
+20. **`RT131` — Update state-schema fixture and `U-48` closure [TEST].** Recover
+    `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
+    `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`), hash it in `manifest.json`,
+    update spike 13, implement `cu-core::update::state`, pin `up04_update_state_schemas`.
+    Acceptance: 49 fixtures verify; `up04` green; `U-48` closed.
+21. **`RT132` — Homebrew cask install channel [INFRA].** Add `Casks/anton-cu.rb` (tap
+    `mbuckaway/anton-cu`, GitHub Releases `.pkg` URL, arm64/Sonoma, `pkgutil` uninstall
+    `io.github.mbuckaway.anton-cu`) and the publish cask-update step (verified `SHA256SUMS` →
+    rewrite `version`/`sha256`, `brew style`, offline `brew audit --cask` from a temporary trusted
+    tap, `chore/cask-<version>` PR). Acceptance: cask matches `R-108A`; publish validates and opens
+    the PR; release remains exactly four assets.
+22. **`RT133` — README install channel [DOC].** Add `README.md` `## Install` section: Homebrew cask
+    tap/trust/install/upgrade/uninstall plus direct DMG/PKG verification and four-asset naming;
+    no alternate forge or `tea` instructions. Acceptance: README matches cask, `CI-AND-RELEASE.md`
+    §5.7.1 and `R-108A`.
+
 **Epic exit** (`docs/PROJECTPLAN.md` §3 Phase 9 Exit, restated): guard proves the commit is
 releasable; round-trip verifies minisign before digests, exercises both the DMG leg and the PKG leg
 (`pkgutil --check-signature` showing Developer ID Installer, `spctl --assess --type install`,
@@ -229,17 +345,24 @@ arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use u
 scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items;
 macOS 14 deployment floor) and a forced failure restores the
 bundle; a live recording or in-flight operation blocks apply and the UI says so with no background
-poll; `U-48` is closed with
-pinned update-state and journal schemas; `up01`–`up07` and `up10` read `match`/`fixed`, with `up08`/
-`up09` left to RE7.
+poll; `U-48` is closed by RT131 with the pinned
+`fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
+`0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `up01`–`up07` read
+`match`/`fixed`, `up08`/`up09` stay with RE7, and `up10_update_ui_states` is present and green and closed `U-54`
+(`up10` is `match`); RT128's named tests are verified green; the Homebrew cask install channel and README `## Install`
+cover `R-108A`; RT124's rehearsal evidence is pending post-push/CI (no run id recorded yet) and RE9
+is not merged.
 
 **Entry condition.** Phase 7 and Phase 8 Exit pass; the `RT04` fixture is committed and hashed with
-`scripts/fixtures-verify.sh` green; the workspace and `Gate success` exist; the six signing secrets
-and both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`)
-are provisioned — the combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both Developer
-ID Application and Developer ID Installer certificate+key (else the `SIGN-1` `BLOCKING:` stops RT88
-while RT91's guard rehearsal and RT96's runbooks still complete against a `workflow_dispatch`
-rehearsal). **PKG is now a required release asset per owner direction 2026-12-17**, signed with the
+`scripts/fixtures-verify.sh` green (RT131 recovered the update schemas into
+`fixtures/kimicu-0.7.10/update/state-schemas.json`, SHA-256
+`0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`; `U-48` is closed); the
+workspace and `Gate success` exist; the six signing secrets and both identity variables
+(`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are provisioned — the
+combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both Developer ID Application and
+Developer ID Installer certificate+key (`SIGN-1` resolved 2026-12-17). RT124's `workflow_dispatch`
+rehearsal evidence is pending post-push/CI at this snapshot (no run id recorded yet); RE9 is not
+merged. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the
 Developer ID Installer identity, notarized and stapled, installing `AntonCU.app` to `/Applications`.
 Host facts follow `RD-20`: the adopted golden host is macOS 27.3 (build 26C60) arm64 with the recorded
 accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use
@@ -258,48 +381,63 @@ lane and is not a GitHub CI job; `tcc-integration` is a planned self-hosted lane
 provision the CI secrets or notarization credentials; `SIGN-1` is resolved 2026-12-17 for the six CI
 secrets and both identity variables, with the combined `.p12` carrying both Developer ID
 certificates (`docs/spikes/07-signing-notarization.md`).
-The `minisign` pin (`O-5`) is an entry `OPEN:` decision, not a precondition: choose the exact version
-with a checksummed download, record it in `docs/CI-AND-RELEASE.md` §2.2 and
-`docs/runbooks/release-signing.md` §1 in this PR, and never leave the tool floating. Verify each
-condition before starting and record the result in the PR body.
+The `minisign` pin (`O-5`) is resolved: CLI 2.0.1 (`minisign-2.0.1-macos.zip` sha256
+`ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`), checksum-verified; the XcodeGen
+2.49.1 pin (`xcodegen.zip` sha256
+`85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b`) is closed (`O-14`). The `RT04`
+update fixture is committed and hashed (RT131,
+`fixtures/kimicu-0.7.10/update/state-schemas.json`, SHA-256
+`0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-48` is closed. Distribution
+is GitHub-only (GitHub Actions, `gh`, GitHub Releases, Homebrew cask); there is no alternate forge
+or `tea` path and no docs gate (`ci.yml` has no docs job). Verify each condition before starting and
+record the result in the PR body; **RE9 is IN PROGRESS and not merged at this snapshot — RT124
+rehearsal evidence is pending post-push/CI.**
 
 ## Rules of engagement
 
-1. **Plan mode first.** Produce a plan containing: the ten tasks in dependency order with the writer
-   and the files each touches; the exact test list (`up01`–`up10` with tier and selector); the
-   release-path rehearsal plan (`workflow_dispatch`, `publish:false`); every `OPEN:` from the sheet
-   §12 with your chosen option and evidence; every `BLOCKING:` you hit and where you stop. Do not
-   write code before the plan is agreed.
+1. **Plan mode first.** Produce a plan containing: the 22 tasks (`RT87`–`RT96` and appended
+   `RT122`–`RT133`) in dependency order with the writer and the files each touches; the exact test
+   list (`up01`–`up10` with tier and selector; `up10_update_ui_states` present and green, closing `U-54`);
+   the release-path rehearsal plan (`workflow_dispatch`, `publish:false`, RT124); every `OPEN:` from
+   the sheet §12 with your chosen option and evidence; every `BLOCKING:` you hit and where you stop.
+   Do not write code before the plan is agreed.
 2. **One branch, one PR.** `topic/re9-distribution-update` from an up-to-date `main`. One PR for the
    epic; squash-merge; delete the branch; never push to `main`.
 3. **Per-task discipline and owner split.** Start each task by naming its `Agent:` (see the sheet
    §8), its trace (`RFR-12`) and its proof. `Owner split: .rs → tdd-rust-writer; .swift →
    tdd-swift-writer; .sh and workflow command bodies → shell-code-writer; .yml/.toml/packaging
    config → config-writer; docs/ → docs-writer.` One writer per compile unit at a time:
-   `scripts/release-macos.sh` is serial (RT87 → RT88 → RT89 → RT90);
-   `.github/workflows/release.yml` is serial (RT91 before RT92); `crates/` is serial (RT93 before
-   RT94, then RT95's `fence.rs` half in the same unit before the `apps/AntonCU` route consumes it).
-   `apps/AntonCU` and `docs/` are disjoint units and may proceed once the contract or job set they
-   consume is frozen. Two writers never hold the same file.
+   `scripts/release-macos.sh` and `scripts/release-negative.sh` are serial (RT87 → RT88 → RT89 →
+   RT90 → RT123); `.github/workflows/release.yml` is serial (RT91 → RT92 → RT122/RT132); `crates/` is
+   serial (RT93 → RT94 → RT95's `fence.rs` half/RT129, then RT126, RT127, RT128, RT131 in the same
+   unit before the `apps/AntonCU` route consumes it). `apps/AntonCU` and `docs/` are disjoint units
+   and may proceed once the contract or job set they consume is frozen. Two writers never hold the
+   same file.
 4. **`OPEN:` handling.** For each `OPEN:` in the sheet §12, pick the option the source behaviour and
    repo constraints imply, record the choice and its evidence in the PR body, and update any
    changed contract (`docs/CI-AND-RELEASE.md`, `docs/runbooks/release-signing.md`, the script
    interface) in the same PR. An OPEN is never closed by silence.
-5. **`BLOCKING:` handling.** If you hit `SIGN-1` or a missing `U-48` fixture, stop, leave the
-   branch green at the last completed task, and report `BLOCKING: <id> — <exact decision needed>`.
-   Never guess a schema, never substitute a self-signed identity, never ship unsigned.
+5. **`BLOCKING:` handling.** If you hit a blocking item, stop, leave the branch green at the last
+   completed task, and report `BLOCKING: <id> — <exact decision needed>`. Never guess a schema, never
+   substitute a self-signed identity, never ship unsigned. (`SIGN-1` and the `U-48` fixture are
+   resolved: the RT131 fixture is committed with SHA-256
+   `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`; `OPEN-7` is a recorded
+   release-blocking lane, not a merge blocker.)
 6. **Do not invent APIs, names or paths.** Mirror the source names and semantics: state files
    `update-state.json`, `auto-upgrade-status.json`, `pending-upgrade.txt`,
-   `manual-upgrade-v2.lock`; staging under the `up03` prefix (see the staging-prefix question in the
-   sheet §12); `ditto`/`rm` for staging;
+   `manual-upgrade-v2.lock`; staging under the `up03` prefix (`kimi-cu-upgrade-<UUID>`, see the
+   staging-prefix question in the sheet §12); `ditto`/`rm` for staging;
    `launchctl bootstrap` fallback. The only renames are the recorded ones (`RD-11`, `D-11`, `D-12`,
-   `D-15`) — no wire or storage name is renamed by convenience.
+   `D-15`) — no wire or storage name is renamed by convenience. The additive
+   `ANTON_CU_RECORDING_MAINTENANCE_FD` and `update.prepare` `staged:true` are additive contracts,
+   not renames.
 7. **Secrets.** Never echo, log or persist one. `base64 -D` to a `0600` file decoded first; no
    `set -x`; delete in the same job's `if: always()` cleanup. The only documented argv exposure is
    the `security` passphrases in `release-signing.md` §2.
 8. **Evidence, not assertion.** A green `Publish release` is not proof; `Round-trip verify` is. A
    local `cargo run` is not a release rehearsal. Record run ids and verification lines in the
-   release issue.
+   release issue; RT124 is pending post-push/CI at this snapshot, so do not claim a rehearsal run id
+   exists.
 
 ## Development standards
 
@@ -318,14 +456,17 @@ condition before starting and record the result in the PR body.
   third-party updater framework; telemetry/analytics crates; HTTP-server crates; anything that binds
   a listener (`RD-7`, `deny.toml` `[bans]`). `cargo deny check` and `cargo machete` stay green.
 - **Clocks and crypto.** Use the injected monotonic clock trait (`cu-core::clock`) for any elapsed
-  time. SHA-256 and minisign verification use one pinned implementation (the
-  verification-dependencies question in the sheet §12) — no hand-rolled hash or signature check;
-  the public key ships in the app, the secret exists only as a CI secret.
-- **TDD placement and naming.** Tests are named exactly `up01_no_background_poll` …
-  `up10_update_ui_states` and are reachable by the `PARITY.md` selectors
-  (`-P integration: up::…`, `-P functional: up::…`, `-P unit: up::…`). The default
-  `cargo nextest run --locked` runs everything; no `#[ignore]`, no default-profile filter, no
-  `--no-tests=pass`.
+  time. SHA-256 and minisign verification use one pinned implementation: `minisign-verify`
+  (`=0.3.2`) and `sha2` in `cu-core::update::verify`; `ureq` (`=2.12.1`, `native-tls`) is the only
+  HTTP client and lives only in `cu-service::update`. No hand-rolled hash or signature check; the
+  public key ships in the app (`packaging/minisign.pub`), the secret exists only as a CI secret;
+  the release pipeline separately pins the `minisign` CLI 2.0.1.
+- **TDD placement and naming.** Tests are named `up01_no_background_poll` … `up10_update_ui_states`
+  and are reachable by the `PARITY.md` selectors (`-P integration: up::…`, `-P functional: up::…`,
+  `-P unit: up::…`). The named `up10_update_ui_states` test is present in `cu-service::functional` and green
+  (`U-54` closed); the Swift shell carries the six states and three-press flow under its own suite
+  names. The default `cargo nextest run --locked` runs everything; no
+  `#[ignore]`, no default-profile filter, no `--no-tests=pass`.
 - **Security.** No `KIMI_CU_*` env key accepted; no unsigned-setup path; the release binary contains
   neither `ANTON_CU_ALLOW_UNSIGNED_PEERS` nor `dev-allow-unsigned`; no TCP/UDP listener, no Mach
   service, no second protocol.
@@ -356,7 +497,7 @@ RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
     --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 cargo deny check
@@ -365,6 +506,7 @@ cargo hack check --rust-version --workspace
 
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
+swift test --package-path apps/AntonCU/Packages/ShellKit
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
@@ -373,25 +515,43 @@ fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
+# There is no docs gate: ci.yml has no docs job; ui-registry and gate run on macos-15; core-linux is optional.
 
 node scripts/gen-ui-registry.mjs --check
 ```
 
-**B. RE9 assembler checks.** `bash -n` is a local gate step run by the executor once `RT87` lands the
-script; it is not a CI §4.1 step. The assembly and output asserts run in `build-sign`. App
-assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
-release-macos.sh. The assembler is invoked there as `scripts/release-macos.sh` with
-`--assemble-only --version 0.0.0`; these asserts then run against its output.
+**B. RE9 assembler checks.** `bash -n` is a local gate step run by the executor; it is not a CI §4.1
+step. The assembly and output asserts run in `build-sign`. App assembly/signing runs only in
+release.yml build-sign (RE9); the merge gate does not call release-macos.sh. The assembler is invoked
+there as `scripts/release-macos.sh --assemble-only --version 0.0.0` (the `--version 0.0.0` smoke:
+`--version <v>` maps to `CFBundleShortVersionString`, `--bundle-version <n>` / `BUNDLE_VERSION` (else
+`git rev-list --count HEAD`) maps to `CFBundleVersion`, and the binary `--version` assert compares
+against the workspace `[workspace.package] version`, so the smoke passes while the release guard
+enforces plist version == workspace version). `--assemble-only` uses the XcodeGen 2.49.1 archive path
+(`xcodegen generate --spec apps/AntonCU/project.yml` + unsigned `xcodebuild archive` + `ditto` to
+`dist/AntonCU.app`). `--verify-app <path>` runs the same structural asserts against an existing
+bundle. The bundled launch-agent plist must carry `BundleProgram = Contents/MacOS/anton-cu` and
+`ProgramArguments = [anton-cu, service]`; the PKG is built with `productbuild --component
+dist/AntonCU.app /Applications --identifier io.github.mbuckaway.anton-cu --version "$VERSION" --sign
+"$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp` and its `PackageInfo` identifier is asserted.
+`scripts/release-negative.sh [--app <path>] [--signed]` is the negative harness (cases a–e; case (d)
+skips explicitly only when the baseline is unsigned and no identity is set/passed); these asserts run
+in `build-sign` and locally.
 
 ```sh
 set -euo pipefail
 
 bash -n scripts/release-macos.sh
+bash -n scripts/release-negative.sh
 bash -n packaging/check-signing.sh
+scripts/release-macos.sh --assemble-only --version 0.0.0
+scripts/release-negative.sh
 test -f dist/AntonCU.app/Contents/MacOS/anton-cu
 lipo -archs dist/AntonCU.app/Contents/MacOS/anton-cu | grep -qx arm64
 lipo -archs dist/AntonCU.app/Contents/MacOS/AntonCU | grep -qx arm64
 test -f dist/AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist
+[ "$(/usr/libexec/PlistBuddy -c 'Print :BundleProgram' \
+  dist/AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist)" = "Contents/MacOS/anton-cu" ]
 ! strings -a dist/AntonCU.app/Contents/MacOS/anton-cu | grep -q 'ANTON_CU_ALLOW_UNSIGNED_PEERS'
 ! strings -a dist/AntonCU.app/Contents/MacOS/anton-cu | grep -q 'dev-allow-unsigned'
 ```
@@ -401,7 +561,7 @@ test -f dist/AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton
 
 ```sh
 packaging/check-signing.sh
-scripts/release-macos.sh --sign --version "$VERSION"
+scripts/release-macos.sh --sign --version "$VERSION" --bundle-version "${BUNDLE_VERSION:-$VERSION}"
 codesign --verify --deep --strict --verbose=2 dist/AntonCU.app
 codesign -dvvv dist/AntonCU.app 2>&1 | grep -q 'flags=0x10000(runtime)'
 codesign -dvvv dist/AntonCU.app 2>&1 | grep -q 'Authority=Developer ID Application:'
@@ -423,7 +583,7 @@ codesign --verify --deep --strict --verbose=2 "$PKG_APP"
 [ "$("$PKG_APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
 rm -rf "$PKG_CHECK"
 (cd dist && shasum -a 256 -c SHA256SUMS)
-minisign -Vm dist/SHA256SUMS -p packaging/minisign.pub
+minisign -Vm dist/SHA256SUMS -x dist/SHA256SUMS.minisig -p packaging/minisign.pub
 
 gh release view "$TAG" --json assets --jq -r '.assets[].name' | sort > "$RUNNER_TEMP/assets.txt"
 printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg" SHA256SUMS SHA256SUMS.minisig \
@@ -438,50 +598,73 @@ for a in "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg"; do
   ! (cd "$RT/neg" && shasum -a 256 -c "$RT/one.sha256")
 done
 cp "$RT/SHA256SUMS" "$RT/tampered-SHA256SUMS"; printf '\n' >> "$RT/tampered-SHA256SUMS"
-! minisign -Vm "$RT/tampered-SHA256SUMS" -p packaging/minisign.pub
+MINISIGN_PUB="$PWD/packaging/minisign.pub"
+# Explicit -x SHA256SUMS.minisig: the default sidecar lookup next to tampered-SHA256SUMS is absent
+# or misplaced and would make this negative pass vacuously.
+( cd "$RT" && ! minisign -Vm tampered-SHA256SUMS -x SHA256SUMS.minisig -p "$MINISIGN_PUB" )
 ```
 
 A `workflow_dispatch` rehearsal (`publish:false`) must be green before a tag is cut; a tagged run is
-green only when `Release success` is green. If credentials are absent, run A and B only and record
-the `SIGN-1` `BLOCKING:`; `RT91` and `RT96` can still complete against a recorded
-`workflow_dispatch` rehearsal and the docs, so stop after them rather than before them.
+green only when `Release success` is green. `SIGN-1` is resolved (2026-12-17) and the credentials
+are provisioned; RT124's rehearsal evidence is pending post-push/CI at this snapshot — no run id is
+recorded yet and no local run substitutes. Distribution is GitHub-only; there is no docs gate
+(`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational).
 
 ## Definition of done
 
-- All ten tasks (`RT87`–`RT96`) are complete, each with the test or recorded assert its acceptance
-  names.
+- All 22 tasks (`RT87`–`RT96` and appended `RT122`–`RT133`) are complete, each with the test or
+  recorded assert its acceptance names. **Status 2026-12-22:** implemented in code; RT124 rehearsal
+  evidence pending post-push/CI (no run id recorded); PR pending; **RE9 not merged**.
 - Every parity row RE9 owns reads `match` or `fixed`, each citing its green test; a fixture is
-  required only where `PARITY.md` records one: `up04` (`fixtures/kimicu-0.7.10/update/state-schemas.json`).
-  `up01`–`up03`, `up05`–`up07` and `up10` are proven by their named test; `up08`/`up09` remain green
-  under RE7 and are not re-owned.
+  required only where `PARITY.md` records one: `up04`
+  (`fixtures/kimicu-0.7.10/update/state-schemas.json`, SHA-256
+  `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`, `U-48` closed by RT131).
+  `up01`–`up07` are proven by their named tests; `up08`/`up09` remain RE7-owned and are not
+  re-owned. **`U-54`:** `up10_update_ui_states` is present and green in `cu-service::functional` and
+  closed `U-54` (`up10` is `match`); RT128's named Rec/MCP tests are verified green.
 - Coverage is ≥90% line and ≥90% branch with non-zero `lines.count` and `branches.count`, only
-  `src/main.rs` excluded; the Swift route suite and lint are green (the ~3,000-line budget is a design goal tracked in review, not a gate).
+  `src/main.rs` excluded (the canonical jq asserts both percents and both counts); the Swift route
+  suite (both `swift test --package-path apps/AntonCU` and
+  `swift test --package-path apps/AntonCU/Packages/ShellKit`) and lint are green (the ~3,000-line
+  budget is a design goal tracked in review, not a gate).
 - The gate (A + B) is green on the merged commit, and the release path (C) is green on the tag or a
-  recorded rehearsal run.
+  recorded rehearsal run (RT124); no local run substitutes for the rehearsal.
 - Exactly four assets are published (`.dmg`, required `.pkg`, `SHA256SUMS` with two lines,
   `SHA256SUMS.minisig`) and the asset-set diff is clean; the round-trip job is green on a fresh
-  runner with both the DMG and PKG legs verified and both negatives failing closed.
-- The crate/service README-level docs and the four runbooks describe what shipped; the release
-  checklist matches the workflow one-for-one; there is no automated docs gate (removed 2026-12-21),
-  so the docs are verified by review.
+  runner with both the DMG and PKG legs verified and both negatives failing closed (the minisign
+  negative uses explicit `-x SHA256SUMS.minisig`); the Homebrew cask install channel (`Casks/anton-cu.rb`,
+  README `## Install`, `R-108A`) is updated from verified `SHA256SUMS`.
+- The crate/service README-level docs (including `README.md` `## Install`) and the four runbooks
+  describe what shipped; the release checklist matches the workflow one-for-one; there is no
+  automated docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux`
+  optional/informational), so the docs are verified by review. Distribution is GitHub-only; no
+  alternate forge or `tea` instructions.
 - No `BLOCKING:` remains, no `todo!()` markers, no placeholder text, no deferral wording, no
-  `#[ignore]`d test, no skipped gate step.
+  `#[ignore]`d test, no skipped gate step. `OPEN-7` (`tcc-integration` lane) is recorded as
+  release-blocking, not a merge gate.
 
 ## Finish
 
 Hand back, in this order:
 
-1. The branch name, the PR link, and the green `Gate success` run URL on the PR head.
-2. The pinned toolchain date (`nightly-2026-12-01`) and the resolved `minisign` pin.
+1. The branch name, the PR link, and the green `Gate success` run URL on the PR head (or state that
+   the PR is pending and not merged at this snapshot).
+2. The pinned toolchain date (`nightly-2026-12-01`) and the resolved tool pins (`minisign` 2.0.1,
+   XcodeGen 2.49.1).
 3. The stable seams downstream epics can rely on: `scripts/release-macos.sh` (`--assemble-only`,
-   `--sign`), `packaging/check-signing.sh`, the identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`,
-   `DEVELOPER_ID_INSTALLER_IDENTITY`; the combined `.p12` secret carries both certificates), the four
-   release asset names (`.dmg`, `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), the update admin ops
-   `update.check`/`update.prepare`, and the six update state strings.
+   `--verify-app`, `--sign`, `--bundle-version`), `scripts/release-negative.sh`,
+   `packaging/check-signing.sh`, `Casks/anton-cu.rb` and `README.md` `## Install`, the identity
+   variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`; the combined
+   `.p12` secret carries both certificates), the four release asset names (`.dmg`, `.pkg`,
+   `SHA256SUMS`, `SHA256SUMS.minisig`), the update admin ops
+   `update.check`/`update.prepare` (additive `staged:true`), `settings.get`/`settings.set`, the
+   additive `ANTON_CU_RECORDING_MAINTENANCE_FD`, and the six update state strings.
 4. Coverage evidence: the raw `lines.count` and `branches.count` with their percentages from
    `target/coverage-summary.json`, and the gate result they support.
 5. Parity evidence: each owned row with its green test name and, only where `PARITY.md` records a
-   fixture, its fixture path + SHA-256; the round-trip run id and the verification lines.
+   fixture, its fixture path + SHA-256; the RT124 rehearsal/round-trip run id and the verification
+   lines (or pending status); `U-48` closed via RT131; `U-54` closed by `up10_update_ui_states`; RT128's
+   named Rec/MCP tests verified green.
 6. Every `OPEN:` decision with the evidence, and every contract file you updated in the same PR.
 
 If you stopped on a blocker: the exact `BLOCKING: <id> — <decision needed>`, the last green commit,

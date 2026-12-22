@@ -226,12 +226,15 @@ local and memory-only. It refreshes at 1 Hz while visible and stops on hide (`R-
 2. General: `toggle-launch-at-login` controls starting at sign-in and `choose-menu-bar-icon` selects
    the status-item icon; both read and persist through the service `settings.get` / `settings.set`
    admin ops (RD-4A), never a direct shell state write.
-3. Updates are always user-initiated: `settings-check-updates` starts the check;
-   `update-state` reports checking / available / verifying / applying / failed / up to date.
-   Download and verification check `SHA256SUMS` and the release signature; a mismatch aborts.
+3. Updates are always user-initiated and three-press: `settings-check-updates` starts the check
+   (`update.check`); `update-state` reports checking / available / verifying / applying / failed /
+   up to date. Pressing Download (`update.prepare`) verifies `SHA256SUMS` and the release signature
+   and stages the verified payload (`staged: true`); a mismatch aborts before any write. Pressing
+   Apply runs the local `anton-cu update` helper.
 4. Apply stops the service, keeps a backup and recovery journal, restarts the launch agent, and
-   rolls back on failure. A recording or an in-progress operation blocks apply until it finishes.
-   The app never polls in the background and never performs an unattended upgrade.
+   rolls back on failure. A recording or an in-progress operation blocks apply until it finishes,
+   keeping the staged update. The app never polls in the background and never performs an
+   unattended upgrade.
 5. Privacy rows (`privacy-telemetry`, `privacy-cloud`, `privacy-loopback`), `provenance-row` and
    `open-security` are read-only or navigation; none mutates service state.
 6. `choose-language` is visible only when the app bundle offers more than one localization

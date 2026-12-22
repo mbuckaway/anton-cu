@@ -2227,3 +2227,24 @@ fn test_handlers_dispatch_launch_app_without_clock_returns_unavailable() {
         }))
     );
 }
+
+#[test]
+fn test_handlers_mac_apps_wires_recording_source_and_secure_probe()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let apps = cu_macos::apps::MacApps::new(std::env::temp_dir());
+    let root = std::env::temp_dir().join("anton-cu-handler-recordings");
+
+    // Act
+    let mut source = HandlerPlatform::recording_source(&apps)
+        .ok_or_else(|| std::io::Error::other("recording source missing"))?;
+    let _probe = HandlerPlatform::secure_input_probe(&apps)
+        .ok_or_else(|| std::io::Error::other("secure-input probe missing"))?;
+    let coordinator = HandlerPlatform::recording_coordinator(&apps, root)
+        .ok_or_else(|| std::io::Error::other("recording coordinator missing"))?;
+    source.stop();
+
+    // Assert
+    assert!(format!("{coordinator:?}").starts_with("RecordingCoordinator {"));
+    Ok(())
+}

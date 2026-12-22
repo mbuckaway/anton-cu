@@ -299,7 +299,7 @@ targets:
       # The excludes entry above matters — without it XcodeGen copies the plist into
       # Contents/Resources/ as well as Contents/Library/LaunchAgents/, and the two copies
       # drift silently the next time one path is edited.
-      - path: Resources/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist
+      - path: Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist
         buildPhase:
           copyFiles:
             destination: wrapper            # the .app itself; subpath is .app-relative

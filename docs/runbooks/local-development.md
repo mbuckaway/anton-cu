@@ -1,11 +1,14 @@
 # Local development — Anton-CU
 
-**Status:** Current (RE1 merged to `main` via PR #14; RE2 merged to `main` via PR #15, squash;
-branch `topic/re2-observation-plane` deleted). The Cargo workspace (`crates/cu-core`, `crates/cu-macos`,
-`crates/cu-service`), the Swift package (`apps/AntonCU/Package.swift`), `.github/workflows/ci.yml`,
-`scripts/gen-ui-registry.mjs`, `scripts/fixtures-verify.sh` and
-`scripts/fixtures-verify-selftest.sh` exist. The commands match `docs/CI-AND-RELEASE.md` §4 and §9
-exactly.
+**Status:** Current. The Cargo workspace (`crates/cu-core`, `crates/cu-macos`, `crates/cu-service`),
+the SwiftUI shell (`apps/AntonCU`, generated from `apps/AntonCU/project.yml`; the generated
+`AntonCU.xcodeproj` is never committed; local package `apps/AntonCU/Packages/ShellKit`),
+`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/release-macos.sh`,
+`scripts/release-negative.sh`, `packaging/check-signing.sh`, `scripts/gen-ui-registry.mjs`,
+`scripts/fixtures-verify.sh` and `scripts/fixtures-verify-selftest.sh` exist. RE1–RE8 are merged to
+`main`; RE9 distribution/update is on `topic/re9-distribution-update`. The gate commands below match
+`docs/CI-AND-RELEASE.md` §4 and §9 and `.github/workflows/ci.yml` exactly. There is no docs gate
+(removed 2026-12-21; docs conformance is verified in review, RE11).
 
 **Decides:** RD-1 (crate graph: `crates/cu-core`, `crates/cu-macos`, `crates/cu-service`,
 `apps/AntonCU`), RD-2 (one UDS control plane), RD-11 (identifiers, `ANTON_CU_` env prefix). Test design
@@ -16,7 +19,23 @@ supported development target for this product; the binaries, the app, and the ga
 
 **Companions:** `docs/CI-AND-RELEASE.md` (gate policy, release pipeline),
 `docs/runbooks/protocol-compatibility.md`, `docs/runbooks/permissions-and-tcc.md`,
-`docs/runbooks/release-signing.md`, `.agents/rules/coding-guidelines.md` (test categories, TDD, 90/90).
+`docs/runbooks/release-signing.md`, `${HOME}/.agents/rules/coding-guidelines.md` (test categories,
+TDD, 90/90), `${HOME}/.agents/rules/asc.md`, `${HOME}/.agents/runbooks/apple-code-signing.md`,
+`${HOME}/.agents/runbooks/brew-cask-apt-repo.md`.
+
+**Machine-backed pins:** Rust stable `1.100.0` / edition 2024 (`rust-toolchain.toml`, root
+`Cargo.toml`); coverage nightly `nightly-2026-12-01` with `llvm-tools-preview`
+(`.github/workflows/ci.yml` `test` job; `RUSTUP_TOOLCHAIN` in the local gate); MSRV `1.85` (root
+`Cargo.toml`); `cargo-nextest@0.9.152`, `cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`,
+`cargo-machete@0.10.1`, `cargo-hack@0.6.46` (`.github/workflows/ci.yml` `taiki-e/install-action`
+pin); Xcode 16.4 / Apple Swift 6.1.2, SwiftFormat `0.64.7`, SwiftLint `0.65.1` (`.github/workflows/ci.yml`);
+XcodeGen `2.49.1` archive `xcodegen.zip` sha256
+`85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b` (`.github/workflows/release.yml`,
+`scripts/release-macos.sh`); `minisign` `2.0.1` sha256
+`ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6` (`.github/workflows/release.yml`);
+Homebrew tools `gh`, `minisign`, `jq` (`brew install gh minisign jq`) and `asc` (`brew install asc` per
+`${HOME}/.agents/rules/asc.md`); Node is the `macos-15` `ui-registry` runner default (`node -v`
+printed in CI; previous verification v22.23.5). The table in §1 is the local checklist.
 
 ---
 
@@ -57,38 +76,89 @@ supported development target for this product; the binaries, the app, and the ga
 ## 1. First setup
 
 ```sh
-# 1. Toolchains. Stable is pinned by rust-toolchain.toml (1.100.0).
+# 0. Homebrew tools. `asc` is Rork's App Store Connect CLI; the workspace rule is
+#    ${HOME}/.agents/rules/asc.md (installed via `brew install asc`).
+brew install gh minisign jq
+brew install asc
+gh --version
+minisign -v            # must report 2.0.1 (the pin in .github/workflows/release.yml)
+jq --version
+asc --version
+
+# 1. Toolchains. Stable is pinned by rust-toolchain.toml (1.100.0, edition 2024).
 rustup toolchain install 1.100.0
 rustup target add aarch64-apple-darwin --toolchain 1.100.0
 
 # 2. The dated nightly, for branch coverage only (exact date per CI-AND-RELEASE.md §2.2).
 rustup toolchain install nightly-2026-12-01 --profile minimal --component llvm-tools-preview
 
-# 3. Gate tools (exact versions are pinned in the repo; install the pinned ones, never `latest`).
-cargo install --locked cargo-nextest cargo-llvm-cov cargo-deny cargo-machete cargo-hack
+# 3. Gate tools (exact versions pinned in .github/workflows/ci.yml; never `latest`).
+cargo install --locked \
+  cargo-nextest@0.9.152 cargo-llvm-cov@0.9.2 cargo-deny@0.22.0 \
+  cargo-machete@0.10.1 cargo-hack@0.6.46
 
-# 4. Apple tooling: full Xcode (swift build, swiftformat, swiftlint, codesign, notarytool).
-xcodebuild -version
-swift --version
-swiftformat --version
-swiftlint version
+# 4. Apple tooling: full Xcode 16.4 (swift build, swiftformat, swiftlint, codesign,
+#    notarytool, productbuild) and the pinned SwiftFormat/SwiftLint.
+xcodebuild -version   # Xcode 16.4
+swift --version       # Apple Swift 6.1.2
+swiftformat --version # 0.64.7
+swiftlint version     # 0.65.1
 
-# 5. Mockup toolchain (Node), only if you touch mockups/ or the UI registry.
+# 5. XcodeGen 2.49.1, pinned by checksum (the same archive CI installs). Unpack anywhere;
+#    put the bin directory on PATH and never copy the binary out of the tree.
+XCODEGEN_VERSION=2.49.1
+XCODEGEN_SHA256=85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+curl -fsSL -o /tmp/xcodegen.zip \
+  "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+echo "${XCODEGEN_SHA256}  /tmp/xcodegen.zip" | shasum -a 256 -c -
+unzip -q /tmp/xcodegen.zip -d "$HOME/.local/xcodegen-${XCODEGEN_VERSION}"
+export PATH="$HOME/.local/xcodegen-${XCODEGEN_VERSION}/xcodegen/bin:$PATH"
+xcodegen --version    # Version: 2.49.1
+
+# 6. Mockup toolchain (Node), only if you touch mockups/ or the UI registry.
 node --version
 ```
 
-Machine-readable backing — the pins this file assumes (change them here and in
-`CI-AND-RELEASE.md` §2.2 in the same PR):
+The Homebrew cask is the released install path and the way to test the shipped package flow locally:
+
+```sh
+# Tap + trust + install the cask (or one command: brew install --cask mbuckaway/anton-cu/anton-cu).
+brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu
+brew trust mbuckaway/anton-cu
+brew install --cask anton-cu
+
+brew upgrade --cask anton-cu       # install the next release
+brew uninstall --cask anton-cu     # remove the app and its pkg receipt io.github.mbuckaway.anton-cu
+
+# Validate a cask edit offline (the same gates as the release workflow's publish job).
+brew style Casks/anton-cu.rb
+```
+
+The cask installs the signed, notarized `anton-cu-<version>-arm64.pkg` into `/Applications` (arm64,
+macOS 14+); `version` and `sha256` in `Casks/anton-cu.rb` are written by the release workflow, so a
+local change to the cask is a release-workflow concern. On first launch the app registers the
+per-user launch agent; grant Accessibility and Screen Recording manually in System Settings (the
+app guides and never prompts via a TCC API; no `sudo`). For the local development build, keep
+`dist/AntonCU.app` and the throwaway state dir below; do not mix a cask-installed
+`/Applications/AntonCU.app` with a test that assumes `dist/`.
+
+### Machine-backed pins
+
+These are the pins this file assumes (change them here and in `CI-AND-RELEASE.md` §2.2 in the same
+PR):
 
 | Tool | Pin | Where |
 |---|---|---|
 | Rust stable | `1.100.0`, edition 2024 | `rust-toolchain.toml`, `[workspace.package] edition` |
-| Rust nightly | `nightly-2026-12-01` (exact), with `llvm-tools-preview` | `RUSTUP_TOOLCHAIN="nightly-2026-12-01"` hardcoded in the `ci.yml` coverage step; local gate |
+| Rust nightly | `nightly-2026-12-01` (exact), with `llvm-tools-preview` | `RUSTUP_TOOLCHAIN="nightly-2026-12-01"` hardcoded in the `.github/workflows/ci.yml` coverage step; local gate |
 | MSRV | `1.85` (`[workspace.package] rust-version`, edition-2024 floor) | root `Cargo.toml` |
-| `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny`, `cargo-machete`, `cargo-hack` | exact versions pinned in `ci.yml` (0.9.152, 0.9.2, 0.22.0, 0.10.1, 0.6.46) | CI workflow |
-| Xcode / Swift | exact Xcode on `macos-15` | CI workflow (`DEVELOPER_DIR`) |
-| `swiftformat`, `swiftlint` | exact versions | CI workflow |
-| Node | exact version | CI workflow |
+| `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny`, `cargo-machete`, `cargo-hack` | `0.9.152`, `0.9.2`, `0.22.0`, `0.10.1`, `0.6.46` | `.github/workflows/ci.yml` (`taiki-e/install-action`) |
+| Xcode / Swift | Xcode 16.4, Apple Swift 6.1.2 on `macos-15` (image `20261207.0585`) | `.github/workflows/ci.yml` `swift` job; `CI-AND-RELEASE.md` §2.2 |
+| `swiftformat`, `swiftlint` | `SwiftFormat 0.64.7`, `SwiftLint 0.65.1` (checksum-verified installs in CI) | `.github/workflows/ci.yml` `swift` job |
+| XcodeGen | `2.49.1`; `xcodegen.zip` sha256 `85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b` | `.github/workflows/release.yml`; `scripts/release-macos.sh`; `packaging/check-signing.sh` |
+| `minisign` | `2.0.1`; `minisign-2.0.1-macos.zip` sha256 `ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6` | `.github/workflows/release.yml`; `docs/runbooks/release-signing.md` |
+| Homebrew tools | `gh`, `minisign`, `jq` (`brew install gh minisign jq`); `asc` (`brew install asc`, `${HOME}/.agents/rules/asc.md`) | this file §1 |
+| Node | `macos-15` `ui-registry` runner default; `node -v` printed in CI (previous verification v22.23.5) | `.github/workflows/ci.yml` |
 
 ## 2. Build and run
 
@@ -104,12 +174,22 @@ ANTON_CU_DATA_DIR="$(mktemp -d)" ./target/aarch64-apple-darwin/debug/anton-cu se
 
 # The SwiftUI shell (presents Rust-owned state; holds no tool logic).
 swift build -c release --package-path apps/AntonCU --arch arm64
+
+# The XcodeGen project (never commit the generated AntonCU.xcodeproj; XcodeGen 2.49.1 is pinned above).
+xcodegen generate --spec apps/AntonCU/project.yml
+xcodebuild test -project apps/AntonCU/AntonCU.xcodeproj -scheme AntonCU \
+  -destination 'platform=macOS,arch=arm64'
+
+# Assemble the same bundle layout the release ships (requires XcodeGen 2.49.1; no signing/secrets).
+scripts/release-macos.sh --assemble-only --version 0.0.0
+scripts/release-macos.sh --verify-app dist/AntonCU.app
+scripts/release-negative.sh
 ```
 
 - The state directory is `~/Library/Application Support/AntonCU/` (`runtime.sock`, `runtime.token`,
-  `settings.json`, `desktop-access.json`, `recordings/`), created user-only. `ANTON_CU_DATA_DIR`
-  relocates the whole tree for development and tests; it is an explicit override, never a silent
-  fallback.
+  `runtime.approval`, `settings.json`, `desktop-access.json`, `recordings/`), created user-only with
+  `0700` root and `0600` runtime files. `ANTON_CU_DATA_DIR` relocates the whole tree for development
+  and tests; it is an explicit override, never a silent fallback.
 - The app is an `LSUIElement` accessory: no Dock icon, no window at launch, one menu-bar item. Clicking
   it opens the control panel; there is no dropdown menu.
 - The MCP front-end is a separate invocation of the same binary and talks JSON-RPC over stdio; the
@@ -226,6 +306,10 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 | Writing to the real state dir from tests | tests use `ANTON_CU_DATA_DIR`; a test that touches real state is a bug |
 | A TCP listener, a LAN bind, or a cloud call "for testing" | RD-7 and design §0; the product is loopback-only |
 | Bash 4 syntax (`declare -A`, `mapfile`) in `scripts/` | macOS `/bin/bash` is 3.2 |
+| `brew install xcodegen` or an unpinned XcodeGen archive | the pin is 2.49.1 by digest (`85a9fc...`); a floating formula generates the project with a tool nobody chose |
+| Adding a docs gate or `scripts/check-docs.sh` | the docs gate was removed 2026-12-21 (owner decision); docs conformance is verified in review (RE11) |
+| Committing `apps/AntonCU/AntonCU.xcodeproj` or `build/AntonCU.xcarchive` | the project is generated from `apps/AntonCU/project.yml`; the archive is a build intermediate (`*.xcodeproj` is gitignored) |
+| Installing a third-party tap cask without `brew trust` | Homebrew refuses untrusted taps; tap + trust is the supported flow (`release-signing.md` §4.1) |
 
 ## 7. Gotchas
 
@@ -256,6 +340,22 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 - **G-10 — the unsigned assembled app is not runnable by double-click.** An ad-hoc assembly has no
   notarization; Gatekeeper blocks it. This is expected. Fix: run the embedded binary from the terminal
   (`dist/AntonCU.app/Contents/MacOS/anton-cu --version`), or use a signed build for a UI test.
+- **G-11 — `xcodegen: command not found` or a version other than 2.49.1.** The release script and
+  `packaging/check-signing.sh` require the pinned archive on `PATH`. Fix: install the 2.49.1 archive
+  with the checksum check in §1 and put its `xcodegen/bin` directory on `PATH`; `xcodegen --version`
+  must print `Version: 2.49.1`.
+- **G-12 — Homebrew refuses the cask or the audit fails.** A third-party tap is untrusted until
+  `brew trust mbuckaway/anton-cu` (or `brew install --cask mbuckaway/anton-cu/anton-cu` auto-trusts the
+  fully qualified form). Fix: tap + trust, then validate with `brew style Casks/anton-cu.rb` and the
+  offline temporary-tap `brew audit` sequence in `release-signing.md` §4.1; the cask's `version` and
+  `sha256` are placeholders until `Publish release` rewrites them.
+- **G-13 — `scripts/release-negative.sh` skips case (d).** The baseline is unsigned and
+  `DEVELOPER_ID_APPLICATION_IDENTITY` is empty; sign the bundle or pass `--signed` with an identity.
+  Never treat that skip as a pass for a release: `build-sign` runs the harness on a signed bundle and
+  also runs the unsigned-nested negative directly.
+- **G-14 — `minisign -v` reports a version other than 2.0.1, or key generation writes `.minisig2`.**
+  The workflow pins 2.0.1; minisign 2.x needs `-E` for Ed25519 (see `release-signing.md` §1.4) or it
+  writes `.minisig2`, which the release workflow does not sign or publish.
 
 ## 8. Per-change checklist
 
@@ -266,7 +366,11 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 - [ ] No new file under a gitignored tree; `git status --short` contains only intended files.
 - [ ] UI routes/ids changed? `node scripts/gen-ui-registry.mjs --write` run and the JSON committed.
 - [ ] Docs changed? Conformance verified in review (RE11); no automated check exists.
+- [ ] Script/workflow/cask changed? Commands match `scripts/release-macos.sh`,
+  `scripts/release-negative.sh`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, and
+  `Casks/anton-cu.rb`; cask changes pass `brew style` and the offline audit.
 - [ ] No secret, token, or personal path in the diff.
+- [ ] No Chinese text, AI attribution, or non-GitHub forge instructions in docs or release material.
 
 ## 9. Keeping this file true
 
@@ -278,3 +382,6 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 | The mockup commands or the registry generator | §4 and `UI-CONTRACT.md` |
 | A new build output directory | §5 and `.gitignore` |
 | The Swift app's package layout | §2, §3, and `CI-AND-RELEASE.md` §4.1 step 9 |
+| The Homebrew tools, XcodeGen pin, or `minisign` pin | §1 and `CI-AND-RELEASE.md` §2.2 / `.github/workflows/release.yml` |
+| The Homebrew cask install/audit flow | §1 and `release-signing.md` §4.1; `Casks/anton-cu.rb` |
+| The generated Xcode project or archive path | §1, §2, and `CI-AND-RELEASE.md` §5.2.1 |
