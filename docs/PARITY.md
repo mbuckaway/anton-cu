@@ -29,7 +29,11 @@ active `unverified` rows. RE7 — Lifecycle & install is DONE (merged to `main` 
 `uds32` (`fixed`, D-06), `ui12` (`match`), `ui13` (`match`), `ui14` (`fixed`, D-21), `up08` (`fixed`,
 D-11) and `up09` (`match`) are green; `up09_tcc_reidentity` runs in the default integration profile as
 a grant-free LaunchServices/CDHash probe while the `anton-tcc-arm64` `tcc-integration` lane remains
-planned (`OPEN-7`). The target symbols and tests
+planned (`OPEN-7`). RE8 — Record/replay is DONE (merged to `main` via PR #29, squash `b6ffa50`;
+branch `topic/re8-record-replay` deleted): six recording fixtures verify (48 total), `Rec/**Total**`
+reads 14 `match` · 4 `fixed` · 0 `mismatch` · 0 `unverified` with `U-37`–`U-42` closed,
+`MCP/recording` stays `match`, and the §Gate summary totals are 137 `match` · 28 `fixed` ·
+0 `mismatch` · 12 `unverified`. The target symbols and tests
 named below remain the obligations a port unit must satisfy before it flips.
 **Revision:** pinned to repo commit `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` (2026-12-11).
 

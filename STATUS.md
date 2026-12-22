@@ -38,7 +38,7 @@ checks including `Gate success`; no RE3 work remains. **RE4 — Input plane is D
 `RT47A` landed). The 2026-12-15 documentation roll-in records the adopted golden host (`RD-20`)
 and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
 
-## Current status (2026-12-20)
+## Current status (2026-12-22)
 
 - **RE5 — Control surfaces is DONE**: merged to `main` via PR #24 (squash `30b2c6d`; branch
   `topic/re5-control-surfaces` deleted).
@@ -61,43 +61,44 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
   `ui13`/`ui14`/`up08`/`up09` green. `OPEN-7` remains: the `tcc-integration` lane on
   `anton-tcc-arm64` is planned/not present (real-permission tests are release-blocking per
   `CI-AND-RELEASE.md` §8, not a merge blocker). Next: RE8 — Record/replay.
-- **RE8 — Record/replay is IN PROGRESS on `topic/re8-record-replay` (all 12 tasks `RT75`–`RT86`
-  landed; PR #N pending)**: the `cu-core::record` modules, `cu-service::recording`, `cu-macos::record`,
-  the recording MCP tools and the ShellKit HUD. Six recording fixtures (three captured 2026-12-21;
-  three captured 2026-12-14), 48 fixtures total; `PARITY.md` §8 `Rec/**Total**` reads
+- **RE8 — Record/replay is DONE** (merged to `main` via PR #29, squash `b6ffa50`; branch
+  `topic/re8-record-replay` deleted): all 12 tasks (`RT75`–`RT86`) landed — the `cu-core::record`
+  modules, `cu-service::recording`, `cu-macos::record`, the recording MCP tools and the ShellKit HUD.
+  Verification at merge: 4,276 Rust tests, coverage 92.24% lines (27555/29873) / 91.12% branches
+  (3918/4300), 48 fixtures; Swift 200 ShellKit / 22 app tests; CI run `50906671106` green on
+  `8c1d323` including `Gate success`. `PARITY.md` §8 `Rec/**Total**` reads
   `14 match · 4 fixed · 0 mismatch · 0 unverified` (`U-37`…`U-42` closed) and §2 `MCP/recording`
   stays `match`; gate tests `rec01`–`rec14`/`rec16`–`rec18` Rust (`rec01`/`rec02` are grant-free
   integration tests), `rec15_hud_controls` and `ui06_recording_hud_route` Swift, and
-  `mcp05_recording_tools_and_consent`. OPEN-7 is carried from
-  RE7: no `anton-tcc-arm64` runner and no `tcc-integration` job in `ci.yml`; real-permission tests
-  are release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate. Next: RE9 — Distribution &
-  update after RE8 merges.
+  `mcp05_recording_tools_and_consent`. The same PR removed the CI docs gate and
+  `scripts/check-docs.sh`, moved `ui-registry` and `gate` to `macos-15`, and made `core-linux`
+  optional/informational. OPEN-7 is carried from RE7: no `anton-tcc-arm64` runner and no
+  `tcc-integration` job in `ci.yml`; real-permission tests are release-blocking per
+  `CI-AND-RELEASE.md` §8, not a merge gate. Next: RE9 — Distribution & update.
 - **Swift line budget is a design goal (2026-12-20)**: the ~3,000-line budget (RD-3/RD-26/O-10) over
   production Swift sources only (`apps/AntonCU/Sources` + `apps/AntonCU/Packages/ShellKit/Sources`;
   tests excluded) is tracked in review and is not asserted by tests, CI or the local gate. The
   CI/local-gate assert and `LineBudgetTests` were removed.
 
 ## Delivery
-- Branch: `main` (RE7 — Lifecycle & install merged via PR #27, squash `3cb17a8`, branch
-  `topic/re7-lifecycle-install` deleted; RE6 — Menu-bar app and onboarding merged via PR #25, squash
+- Branch: `main` (RE8 — Record/replay merged via PR #29, squash `b6ffa50`, branch
+  `topic/re8-record-replay` deleted; RE7 — Lifecycle & install merged via PR #27, squash `3cb17a8`,
+  branch `topic/re7-lifecycle-install` deleted; RE6 — Menu-bar app and onboarding merged via PR #25, squash
   `9649e73`, branch `topic/re6-menu-bar-app` deleted; RE5 — Control surfaces merged via PR #24,
   squash `30b2c6d`, branch `topic/re5-control-surfaces` deleted; RE4 — Input plane merged via
   PR #21, branch `topic/re4-input-plane` deleted; RE3 — Screenshots and attachments merged via
   PR #18, squash `1be4b58`, branch `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash;
   RE1/RE2 remediation merged via PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1
-  merged via PR #14). Working branch: `topic/re8-record-replay` — RE8 implementation complete;
-  PR #N pending.
-- Current work: **RE8 — Record/replay** — IN PROGRESS on `topic/re8-record-replay` (all 12 tasks
-  `RT75`–`RT86` landed; PR #N pending; not DONE). 48 fixtures; `PARITY.md` §8 `Rec/**Total**` reads
+  merged via PR #14). Working branch: `main`.
+- Current work: **RE8 — Record/replay is DONE** (merged to `main` via PR #29, squash `b6ffa50`;
+  branch `topic/re8-record-replay` deleted; all 12 tasks `RT75`–`RT86` landed; 4,276 Rust tests,
+  92.24% lines / 91.12% branches, 48 fixtures; Swift 200 ShellKit / 22 app tests; CI run
+  `50906671106` green including `Gate success`; `PARITY.md` §8 `Rec/**Total**` reads
   `14 match · 4 fixed · 0 mismatch · 0 unverified` (`U-37`…`U-42` closed); §2 `MCP/recording` stays
-  `match`; gate tests `rec01`–`rec14`/`rec16`–`rec18` Rust (`rec01`/`rec02` are grant-free
-  integration tests), `rec15_hud_controls` and `ui06_recording_hud_route` Swift, and
-  `mcp05_recording_tools_and_consent`. OPEN dispositions:
-  OPEN-1 (a) `cu-core/src/record/` + `cu-service::mcp`; OPEN-2 one `cu-macos/src/record.rs`;
-  OPEN-3 settled; OPEN-4 `recording_limit_s`; OPEN-5 minimal `recording.status` + `consent_source`;
-  OPEN-6 suppress-and-count fail-closed; OPEN-7 settled. OPEN-7 is carried from RE7: no
-  `anton-tcc-arm64` runner and no `tcc-integration` job in `ci.yml`; real-permission tests are
-  release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate. Next: **RE9 — Distribution &
+  `match`; the same PR removed the CI docs gate and `scripts/check-docs.sh`, moved `ui-registry` /
+  `gate` to `macos-15`, and made `core-linux` optional; OPEN-7 is carried from RE7: no
+  `anton-tcc-arm64` runner and no `tcc-integration` job in `ci.yml`, real-permission tests are
+  release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate). Next: **RE9 — Distribution &
   update**. Prior: RE7 DONE (PR #27, squash `3cb17a8`); RE6 DONE (PR #25, squash `9649e73`);
   RE5 DONE (PR #24, squash `30b2c6d`); RE4 DONE (PR #21); RE3 DONE (PR #18, squash `1be4b58`;
   golden-host real-SCK conformance green 2026-12-17).
@@ -337,7 +338,7 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       (`U-31`/`U-33`) remain `unverified`.
 - [x] RE4 merged to `main` via PR #21; branch `topic/re4-input-plane` deleted.
 
-## Done — RE8 record/replay implementation (`topic/re8-record-replay`, PR #N pending)
+## Done — RE8 record/replay implementation (`topic/re8-record-replay`, PR #29 squash `b6ffa50`)
 - [x] 12 tasks (`RT75`–`RT86`) landed: `cu-core::record` modules (consent, session, source, tap, ax,
       event, normalise, filter, redact, secure_input, store, limit, journal, attribution),
       `cu-service::recording`, `cu-macos::record`, the recording MCP tools, and the ShellKit HUD.
@@ -354,7 +355,11 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       settled. OPEN-7 is carried from RE7: no `anton-tcc-arm64` runner and no `tcc-integration` job
       in `ci.yml`; real-permission tests are release-blocking per `CI-AND-RELEASE.md` §8, not a
       merge gate.
-- [ ] RE8 PR #N pending merge (not DONE); next epic is RE9 after merge.
+- [x] Verification at merge: 4,276 Rust tests passed, 0 skipped; coverage 92.24% lines
+      (27555/29873) / 91.12% branches (3918/4300), only `src/main.rs` excluded; 48 fixtures; Swift
+      200 ShellKit / 22 app tests; CI run `50906671106` green on `8c1d323` including `Gate success`.
+- [x] RE8 merged to `main` via PR #29 (squash `b6ffa50`; branch `topic/re8-record-replay` deleted).
+      Next: RE9 — Distribution & update.
 
 ## Open items
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
@@ -402,8 +407,12 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       `topic/re7-lifecycle-install` deleted; all seven tasks `RT69`–`RT74`, `RT116` landed; 3,733 Rust
       tests, 92.83%/91.48%, 45 fixtures; Swift 7 app / 181 ShellKit tests; `OPEN-7`: `anton-tcc-arm64`
       `tcc-integration` lane planned and release-blocking per `CI-AND-RELEASE.md` §8).
-- [ ] RE8 — Record/replay: IN PROGRESS on `topic/re8-record-replay` (all 12 tasks `RT75`–`RT86`
-      landed; PR #N pending; not DONE).
+- [x] RE8 — Record/replay: DONE — merged to `main` via PR #29 (squash `b6ffa50`; branch deleted;
+      all 12 tasks `RT75`–`RT86` landed; 4,276 Rust tests, 92.24%/91.12%, 48 fixtures; Swift 200
+      ShellKit / 22 app tests; `OPEN-7`: `anton-tcc-arm64` `tcc-integration` lane planned and
+      release-blocking per `CI-AND-RELEASE.md` §8; the same PR removed the docs gate and
+      `scripts/check-docs.sh`, moved `ui-registry`/`gate` to `macos-15`, made `core-linux`
+      optional).
 - [ ] RE9 — Distribution & update: next epic (not started).
 
 ## Key facts (historical 0.7.6)
