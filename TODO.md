@@ -9,9 +9,8 @@
   `topic/re9-distribution-update` (RE9 in progress, not merged).
 - Current work: **RE9 — Distribution & update is IN PROGRESS (2026-12-22)** on
   `topic/re9-distribution-update`: **RT87–RT96 and appended RT122–RT133 are implemented in code;
-  PR pending; RE9 is not merged.** RT124 release-rehearsal evidence (`workflow_dispatch`,
-  `publish:false`) is pending post-push/CI — no rehearsal run id is recorded yet and the tag-driven
-  CI path has not been exercised. Landed in code: release assembly/signing/notarization
+  PR pending; RE9 is not merged.** RT124 release-rehearsal evidence is recorded: `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) on `topic/re9-distribution-update` (guard and build-sign green — signed/notarized/stapled DMG+PKG built and verified, negative harness passed; publish and round-trip skipped; `Release success` green). The tag-driven CI path has not been exercised
+  (no tag cut yet). Landed in code: release assembly/signing/notarization
   (`scripts/release-macos.sh`, `--assemble-only`, `--verify-app`, `--sign`, `--bundle-version`,
   XcodeGen 2.49.1 archive path), release workflow hardening and `scripts/release-negative.sh`,
   update engine/helper/fence/UI (`cu-core::update`, `cu-service::update`, `anton-cu update`),
@@ -52,8 +51,7 @@
       `update.prepare` (additive `staged:true`), route-08 three-press alignment and first-run
       registration, the recording/maintenance activity lease with additive
       `ANTON_CU_RECORDING_MAINTENANCE_FD`, `Casks/anton-cu.rb`, and README `## Install` (`R-108A`).
-- [ ] RT124 release-rehearsal evidence (`workflow_dispatch`, `publish:false`) pending post-push/CI;
-      no rehearsal run id recorded yet; tag-driven CI path not yet exercised.
+- [x] RT124 release-rehearsal evidence recorded: run 51185494085 (`workflow_dispatch`, `publish:false`, `topic/re9-distribution-update`) — guard and build-sign green, publish/round-trip skipped, `Release success` green; tag-driven CI path not yet exercised (no tag cut).
 - [x] RT131 closed `U-48` via `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
       `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `up04` is `match`.
 - [x] `U-54` is closed by `up10_update_ui_states` (present and green in `cu-service::functional`);
@@ -236,8 +234,7 @@
       release asset per owner direction 2026-12-17**: the four assets are `.dmg`, `.pkg`,
       `SHA256SUMS` (two lines) and `SHA256SUMS.minisig`. `OPEN-7` (`anton-tcc-arm64`
       `tcc-integration` lane) remains release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate.
-- [ ] RE9: RT124 release-rehearsal evidence (`workflow_dispatch`, `publish:false`) pending
-      post-push/CI — no run id recorded yet; PR pending; not merged. RT131 closed `U-48` via
+- [x] RE9: RT124 release-rehearsal evidence recorded: run 51185494085 green; PR #31 pending; not merged. RT131 closed `U-48` via
       `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
       `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-54` is closed by
       `up10_update_ui_states` (present and green in `cu-service::functional`); RT128's named Rec/MCP parity tests are green (4,622 Rust tests, 92.20%

@@ -12,8 +12,7 @@ Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with
 shell (`apps/AntonCU`). Architecture recovery and function-level decompilation are complete; the
 0.7.10 recording-privacy, observation-state and `debug_tap` evidence was captured on 2026-12-14 and
 feeds that build. **RE9 — Distribution & update is IN PROGRESS** on `topic/re9-distribution-update`
-(RT87–RT96 and RT122–RT133 implemented in code; RT124 rehearsal evidence pending post-push/CI; PR
-pending; not merged). RE1 and RE2 are merged on `main`; RE2 — Observation plane is **DONE** (merged via
+(RT87–RT96 and RT122–RT133 implemented in code; RT124 rehearsal recorded: run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) green; PR #31 pending; not merged). RE1 and RE2 are merged on `main`; RE2 — Observation plane is **DONE** (merged via
 PR #15, squash; branch `topic/re2-observation-plane` deleted; all 13 tasks landed). **RE1/RE2 audit
 remediation is DONE** (merged via PR #17, squash; branch `topic/re1-re2-remediation` deleted): the
 2026-12-16 supermoon audit (39 items) remediation phases 1–4 are on `main` — 945 tests in the
@@ -65,8 +64,8 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
   `CI-AND-RELEASE.md` §8, not a merge blocker). Next: RE8 — Record/replay.
 - **RE9 — Distribution & update is IN PROGRESS (2026-12-22)** on `topic/re9-distribution-update`:
   **RT87–RT96 and appended RT122–RT133 are implemented in code; PR pending; RE9 is not merged.**
-  RT124 release-rehearsal evidence (`workflow_dispatch`, `publish:false`) is pending post-push/CI —
-  no rehearsal run id is recorded yet and the tag-driven CI path has not been exercised. Landed in
+  RT124 release-rehearsal evidence is recorded: `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) on `topic/re9-distribution-update` (guard and build-sign green — signed/notarized/stapled DMG+PKG built and verified, negative harness passed; publish and round-trip skipped; `Release success` green). The tag-driven CI path has not been exercised
+  (no tag cut yet). Landed in
   code: release assembly/signing/notarization (`scripts/release-macos.sh`, `--assemble-only`,
   `--verify-app`, `--sign`, `--bundle-version`, XcodeGen 2.49.1 archive path), release workflow
   hardening and `scripts/release-negative.sh`, update engine/helper/fence/UI (`cu-core::update`,
@@ -119,9 +118,8 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
   merged**).
 - Current work: **RE9 — Distribution & update is IN PROGRESS (2026-12-22)** on
   `topic/re9-distribution-update` — **RT87–RT96 and appended RT122–RT133 implemented in code; PR
-  pending; not merged.** RT124 release-rehearsal evidence (`workflow_dispatch`, `publish:false`) is
-  pending post-push/CI; no rehearsal run id is recorded yet and the tag-driven CI path has not been
-  exercised. RT131 closed `U-48` via
+  pending; not merged.** RT124 release-rehearsal evidence is recorded: `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) on `topic/re9-distribution-update` (guard and build-sign green — signed/notarized/stapled DMG+PKG built and verified, negative harness passed; publish and round-trip skipped; `Release success` green). The tag-driven CI path has not been
+  exercised (no tag cut yet). RT131 closed `U-48` via
   `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
   `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-54` is closed by `up10_update_ui_states` (present and green); RT128 (Rec/MCP audit
   fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is implemented and green
@@ -424,7 +422,7 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       `SHA256SUMS` (two lines) and `SHA256SUMS.minisig`.
 - [ ] `OPEN-7`: the `anton-tcc-arm64` `tcc-integration` lane is planned/not present and
       release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate. RE9 is GitHub-only; RT124
-      rehearsal evidence is pending post-push/CI (no run id yet); `U-54` is closed by
+      rehearsal evidence is recorded with run 51185494085 (green); `U-54` is closed by
       `up10_update_ui_states`; RT128's named Rec/MCP parity tests are verified green.
 
 ## Next
@@ -454,7 +452,7 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       `scripts/check-docs.sh`, moved `ui-registry`/`gate` to `macos-15`, made `core-linux`
       optional).
 - [ ] RE9 — Distribution & update: IN PROGRESS on `topic/re9-distribution-update` (RT87–RT96 and
-      appended RT122–RT133 implemented in code; RT124 rehearsal evidence pending post-push/CI; PR
+      appended RT122–RT133 implemented in code; RT124 rehearsal run 51185494085 recorded green; PR #31
       pending; not merged). RT131 closed `U-48` via
       `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
       `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-54` is closed by

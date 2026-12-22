@@ -7,8 +7,9 @@
 
 > **Status (2026-12-22): IN PROGRESS — not merged.** RE9 is on `topic/re9-distribution-update`;
 > RT87–RT96 and appended RT122–RT133 are implemented in code, PR pending. RT124 rehearsal evidence
-> (`workflow_dispatch`, `publish:false`) is pending post-push/CI; no rehearsal run id exists yet and
-> the tag-driven CI path has not been exercised. RT87–RT92 and RT122/RT123 are implemented, with the
+> is recorded: `workflow_dispatch` `publish:false` run 51185494085 (green — guard/build-sign green,
+> publish/round-trip skipped, `Release success` green); the tag-driven CI path has not been exercised
+> (no tag cut). RT87–RT92 and RT122/RT123 are implemented, with the
 > GitHub signing secrets/identity variables provisioned and a local signed/notarized rehearsal
 > passed 2026-12-17. The release ships four assets: `anton-cu-<version>-arm64.dmg`,
 > `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`.
@@ -59,7 +60,7 @@ and the `deny.toml`/`clippy.toml` header comments (RD-7/RD-9 exemptions), plus t
 release path (GitHub Actions, `gh`, GitHub Releases, Homebrew cask; no alternate forge or `tea`
 path). `up10_update_ui_states` is present and green in `cu-service::functional` and closed `U-54`;
 do not claim Rec/MCP parity green until RT128's named tests are verified green. RT124 rehearsal
-evidence is pending post-push/CI (no run id recorded yet); RE9 is not merged.
+evidence is recorded (run 51185494085 green); RE9 is not merged.
 
 **Shared mandates, restated here so you need no other briefing.**
 
@@ -267,7 +268,7 @@ the 2026-12-22 owner direction into RE9 without renumbering).
 **Change-control addendum — appended tasks `RT122`–`RT133` (2026-12-22; no renumbering).** These 12
 tasks are appended to RE9; they fold the RE6/RE7/RE8 audit findings, the 2026-12-22 owner direction
 (Homebrew cask install channel + README `## Install` + `R-108A`) and the GitHub-only release path.
-They are implemented in code on `topic/re9-distribution-update`; RT124 evidence is pending
+They are implemented in code on `topic/re9-distribution-update`; RT124 evidence is recorded (run 51185494085 green);
 post-push/CI; PR pending; not merged.
 
 11. **`RT122` — Release workflow hardening [INFRA].** Pin XcodeGen 2.49.1 and minisign 2.0.1
@@ -290,9 +291,9 @@ post-push/CI; PR pending; not merged.
     (with `Gate success` green on the branch head), dispatch `workflow_dispatch` (`version` = the
     workspace version, `publish:false`) on that branch/ref — the guard accepts a `publish:false`
     rehearsal on the dispatched ref and never publishes — or run a tagged run post-merge; record
-    the run id (post-push; no run id is claimed before dispatch), five job results and verification
+    the run id (recorded 2026-12-22: run 51185494085, green), five job results and verification
     lines; a local run never substitutes. Acceptance: green `Release success` with intentional
-    skips; run id recorded. **Status 2026-12-22:** pending post-push/CI; no run id exists.
+    skips; run id recorded. **Status 2026-12-22:** recorded — run 51185494085 green (guard/build-sign green; publish/round-trip skipped; `Release success` green).
 14. **`RT125` — Verification and parity audit [TEST].** Verify named tests' actual status
     (`up01`–`up10`; `up08`/`up09` RE7-owned), `up10_update_ui_states` is present and green and
     closed `U-54` in `PARITY.md`, do not re-own Rec/MCP rows; RT128's named tests are verified
@@ -359,7 +360,7 @@ poll; `U-48` is closed by RT131 with the pinned
 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `up01`–`up07` read
 `match`/`fixed`, `up08`/`up09` stay with RE7, and `up10_update_ui_states` is present and green and closed `U-54`
 (`up10` is `match`); RT128's named tests are verified green; the Homebrew cask install channel and README `## Install`
-cover `R-108A`; RT124's rehearsal evidence is pending post-push/CI (no run id recorded yet) and RE9
+cover `R-108A`; RT124's rehearsal evidence is recorded (run 51185494085 green) and RE9
 is not merged.
 
 **Entry condition.** Phase 7 and Phase 8 Exit pass; the `RT04` fixture is committed and hashed with
@@ -370,7 +371,7 @@ workspace and `Gate success` exist; the six signing secrets and both identity va
 (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are provisioned — the
 combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both Developer ID Application and
 Developer ID Installer certificate+key (`SIGN-1` resolved 2026-12-17). RT124's `workflow_dispatch`
-rehearsal evidence is pending post-push/CI at this snapshot (no run id recorded yet); RE9 is not
+rehearsal evidence is recorded (run 51185494085 green); RE9 is not
 merged. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the
 Developer ID Installer identity, notarized and stapled, installing `AntonCU.app` to `/Applications`.
 Host facts follow `RD-20`: the adopted golden host is macOS 27.3 (build 26C60) arm64 with the recorded
@@ -400,7 +401,7 @@ update fixture is committed and hashed (RT131,
 is GitHub-only (GitHub Actions, `gh`, GitHub Releases, Homebrew cask); there is no alternate forge
 or `tea` path and no docs gate (`ci.yml` has no docs job). Verify each condition before starting and
 record the result in the PR body; **RE9 is IN PROGRESS and not merged at this snapshot — RT124
-rehearsal evidence is pending post-push/CI.**
+rehearsal evidence is recorded in the sheet as run 51185494085 (green).**
 
 ## Rules of engagement
 
@@ -445,7 +446,7 @@ rehearsal evidence is pending post-push/CI.**
    the `security` passphrases in `release-signing.md` §2.
 8. **Evidence, not assertion.** A green `Publish release` is not proof; `Round-trip verify` is. A
    local `cargo run` is not a release rehearsal. Record run ids and verification lines in the
-   release issue; RT124 is pending post-push/CI at this snapshot, so do not claim a rehearsal run id
+   release issue; RT124 rehearsal run 51185494085 is recorded green
    exists.
 
 ## Development standards
@@ -617,7 +618,7 @@ A `workflow_dispatch` rehearsal (`publish:false`) dispatched on the branch/ref w
 is green must be green before a tag is cut (the guard accepts the dispatched ref without a tag,
 ancestry, or release-immutability check and skips `publish`/`round-trip`); a tagged run is green
 only when `Release success` is green. `SIGN-1` is resolved (2026-12-17) and the credentials
-are provisioned; RT124's rehearsal evidence is pending post-push/CI at this snapshot — no run id is
+are provisioned; RT124's rehearsal evidence is recorded (run 51185494085 green)
 recorded yet and no local run substitutes. Distribution is GitHub-only; there is no docs gate
 (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational).
 
@@ -625,7 +626,7 @@ recorded yet and no local run substitutes. Distribution is GitHub-only; there is
 
 - All 22 tasks (`RT87`–`RT96` and appended `RT122`–`RT133`) are complete, each with the test or
   recorded assert its acceptance names. **Status 2026-12-22:** implemented in code; RT124 rehearsal
-  evidence pending post-push/CI (no run id recorded); PR pending; **RE9 not merged**.
+  evidence recorded (run 51185494085 green); PR #31 pending; **RE9 not merged**.
 - Every parity row RE9 owns reads `match` or `fixed`, each citing its green test; a fixture is
   required only where `PARITY.md` records one: `up04`
   (`fixtures/kimicu-0.7.10/update/state-schemas.json`, SHA-256

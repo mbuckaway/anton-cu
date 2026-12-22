@@ -13,7 +13,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
 | 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
-| 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | IN PROGRESS — RT87–RT96 + RT122–RT133 implemented in code; RT124 rehearsal evidence pending post-push/CI; PR pending; not merged | `topic/re9-distribution-update` |
+| 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | IN PROGRESS — RT87–RT96 + RT122–RT133 implemented in code; RT124 rehearsal recorded (run 51185494085 green); PR pending; not merged | `topic/re9-distribution-update` |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | Not started | `topic/re10-parity-hardening` |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | Not started | `topic/re11-ui-contract-conformance` |
 
@@ -43,7 +43,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
 | RE7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | RE8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
-| RE9 | IN PROGRESS — RT87–RT96 + RT122–RT133 implemented in code; RT124 rehearsal evidence pending post-push/CI; PR pending; not merged | `topic/re9-distribution-update` |
+| RE9 | IN PROGRESS — RT87–RT96 + RT122–RT133 implemented in code; RT124 rehearsal recorded (run 51185494085 green); PR pending; not merged | `topic/re9-distribution-update` |
 | RE10 | Not started | — |
 | RE11 | Not started | — |
 
@@ -129,11 +129,10 @@ optional).
 
 Status 2026-12-22: **RE9 — Distribution & update is IN PROGRESS on `topic/re9-distribution-update`
 (not DONE; PR pending; not merged).** RT87–RT96 and appended RT122–RT133 are implemented in code.
-RT124 release-rehearsal evidence (`workflow_dispatch`, `publish:false`) is pending post-push/CI —
-no rehearsal run id is recorded yet and the tag-driven CI path has not been exercised. The new
+RT124 release-rehearsal evidence is recorded (`workflow_dispatch`, `publish:false` run 51185494085, green); the tag-driven CI path has not been exercised (no tag cut). The new
 release guard makes the branch dispatchable with `publish:false` (it skips only the `origin/main`
 ancestor check for that rehearsal, while tag/version, `Gate success` on the dispatched commit and
-tag immutability still apply); the rehearsal still has to be run and its run id recorded after push. RT131
+tag immutability still apply); the rehearsal was run on the branch (run 51185494085, green). RT131
 recovered `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48` (`up04` is
 `match`). RT132/RT133 add the Homebrew cask install channel (`Casks/anton-cu.rb`) and README
