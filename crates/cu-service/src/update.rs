@@ -33,6 +33,10 @@ use cu_core::update::check::{
     version_is_newer,
 };
 use cu_core::update::env::{UPDATE_STATE_DIR_ENV, UpdateEnv, update_env};
+use cu_core::update::fence::{
+    INHERITED_MAINTENANCE_ENV, LEASE_DIR, LeaseError, LeasePlatform, MAINTENANCE_LEASE_FILE,
+    RecordingActivityLease,
+};
 use cu_core::update::state::{self, AutoUpgradeStatus, FileIdentity};
 use serde_json::{Value, json};
 
@@ -391,28 +395,100 @@ pub fn write_update_result(
     writeln!(out, "{}", update_result_json(result))
 }
 
+/// Validate an inherited maintenance lease descriptor against `state_dir`.
+///
+/// # Errors
+///
+/// Return [`UpdateError::ApplyFailed`] when `fd` is negative, the lease file
+/// is absent, its device, inode or owner uid does not match, or the file
+/// cannot be inspected.
+pub fn validate_inherited_maintenance(
+    fd: i32,
+    state_dir: &Path,
+    expected_uid: u32,
+) -> Result<(), UpdateError> {
+    if fd < 0 {
+        return Err(UpdateError::ApplyFailed);
+    }
+    let lease_path = state_dir.join(LEASE_DIR).join(MAINTENANCE_LEASE_FILE);
+    let matches = cu_macos::lease::fd_matches_path_with_owner(fd, &lease_path, expected_uid)
+        .map_err(|_| UpdateError::ApplyFailed)?;
+    if matches {
+        Ok(())
+    } else {
+        Err(UpdateError::ApplyFailed)
+    }
+}
+
+fn lease_error_to_update(error: LeaseError) -> UpdateError {
+    match error {
+        LeaseError::BlockedByRecording | LeaseError::RecordingActive => {
+            UpdateError::BlockedRecording
+        }
+        LeaseError::BlockedByOperation | LeaseError::MaintenanceActive => {
+            UpdateError::BlockedOperation
+        }
+        LeaseError::InvalidDescriptor | LeaseError::Io => UpdateError::ApplyFailed,
+    }
+}
+
+fn parse_inherited_maintenance_fd(raw: &str) -> Result<i32, UpdateError> {
+    let value = raw
+        .trim()
+        .parse::<u32>()
+        .map_err(|_| UpdateError::ApplyFailed)?;
+    i32::try_from(value).map_err(|_| UpdateError::ApplyFailed)
+}
+
 /// Apply the prepared update in `state_dir` with `platform`.
 ///
 /// The helper reads the recovery journal, refuses an unreadable stored update
-/// schema before any platform call, then runs the apply state machine once.
-/// On success it records a succeeded status; on apply failure it records the
-/// typed error code. A missing journal returns
-/// [`UpdateError::NotPrepared`] without a state write.
+/// schema before any platform call, acquires the maintenance lease, then runs
+/// the apply state machine once. A valid inherited maintenance descriptor
+/// holds the lease without a second acquisition. On success it records a
+/// succeeded status; on apply failure it records the typed error code. A
+/// missing journal returns [`UpdateError::NotPrepared`] without a state write.
 ///
 /// # Errors
 ///
 /// Return [`UpdateError::NotPrepared`] when no journal exists,
 /// [`UpdateError::SchemaUnreadable`] when the journal or stored update state
-/// cannot be decoded, [`UpdateError::ApplyFailed`] when the candidate version
-/// or the apply state machine fails, and any status-write error.
+/// cannot be decoded, [`UpdateError::BlockedRecording`] when a live recording
+/// lease blocks the update, [`UpdateError::BlockedOperation`] when another
+/// maintenance lease is active, [`UpdateError::ApplyFailed`] when the
+/// candidate version, the inherited descriptor or the apply state machine
+/// fails, and any status-write error.
 pub fn run_update_with_platform(
     platform: &dyn UpdatePlatform,
     state_dir: &Path,
+) -> Result<UpdateOutcome, UpdateError> {
+    run_update_guarded(platform, state_dir, &MacLeasePlatform::new(), None)
+}
+
+fn run_update_guarded(
+    platform: &dyn UpdatePlatform,
+    state_dir: &Path,
+    lease_platform: &dyn LeasePlatform,
+    inherited_env: Option<String>,
 ) -> Result<UpdateOutcome, UpdateError> {
     let Some(journal) = state::read_recovery_journal(state_dir)? else {
         return Err(UpdateError::NotPrepared);
     };
     let _stored_state = state::read_update_state(state_dir)?;
+    let _lease = match inherited_env {
+        Some(raw) => {
+            let fd = parse_inherited_maintenance_fd(&raw)?;
+            validate_inherited_maintenance(fd, state_dir, lease_platform.current_uid())?;
+            None
+        }
+        None => {
+            RecordingActivityLease::require_maintenance(state_dir, lease_platform)
+                .map_err(lease_error_to_update)?;
+            let lease = RecordingActivityLease::acquire_maintenance(state_dir, lease_platform)
+                .map_err(lease_error_to_update)?;
+            Some(lease)
+        }
+    };
     let candidate = PathBuf::from(&journal.candidate.open_runtime_directory);
     let version = match bundle_version(&candidate) {
         Ok(version) => version,
@@ -458,7 +534,13 @@ fn run_update_with(
     home: &Path,
 ) -> Result<UpdateOutcome, UpdateError> {
     let state_dir = update_state_dir(lookup, home);
-    run_update_with_platform(platform, &state_dir)
+    let inherited_env = lookup(INHERITED_MAINTENANCE_ENV);
+    run_update_guarded(
+        platform,
+        &state_dir,
+        &MacLeasePlatform::new(),
+        inherited_env,
+    )
 }
 
 fn bundle_version(app: &Path) -> Result<String, UpdateError> {
@@ -500,6 +582,43 @@ pub fn find_app_in_mount(mount: &Path) -> Result<PathBuf, UpdateError> {
         Ok(candidate)
     } else {
         Err(UpdateError::StagingFailed)
+    }
+}
+
+/// The production activity-lease platform (RT129).
+///
+/// `process_alive` runs `/bin/ps -p <pid> -o pid=` as a bounded child and
+/// compares the returned pid. `current_uid` reads the process uid through the
+/// macOS lease seam.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MacLeasePlatform;
+
+impl MacLeasePlatform {
+    /// Build the production lease platform.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl LeasePlatform for MacLeasePlatform {
+    fn process_alive(&self, pid: u32, _started_at: f64) -> bool {
+        let pid_text = pid.to_string();
+        let Ok(output) = Command::new("/bin/ps")
+            .args(["-p", pid_text.as_str(), "-o", "pid="])
+            .output()
+        else {
+            return false;
+        };
+        output.status.success() && String::from_utf8_lossy(&output.stdout).trim() == pid_text
+    }
+
+    fn current_pid(&self) -> u32 {
+        std::process::id()
+    }
+
+    fn current_uid(&self) -> u32 {
+        cu_macos::lease::current_uid()
     }
 }
 

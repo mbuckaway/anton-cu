@@ -15,6 +15,7 @@ use serde_json::json;
 
 use super::UpdateError;
 use super::apply::UpdatePlatform;
+use super::fence::LeasePlatform;
 use super::state::FileIdentity;
 
 /// One recorded apply event.
@@ -198,6 +199,47 @@ impl UpdatePlatform for FakeUpdatePlatform {
             fs::remove_file(journal_path).map_err(|_| UpdateError::ApplyFailed)?;
         }
         Ok(())
+    }
+}
+
+/// A deterministic lease platform double with an explicit live pid set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FakeLeasePlatform {
+    current_pid: u32,
+    current_uid: u32,
+    alive: Vec<u32>,
+}
+
+impl FakeLeasePlatform {
+    /// Build a double with `current_pid` and `current_uid` and no live pids.
+    #[must_use]
+    pub fn new(current_pid: u32, current_uid: u32) -> Self {
+        Self {
+            current_pid,
+            current_uid,
+            alive: Vec::new(),
+        }
+    }
+
+    /// Mark `pid` as alive for `process_alive`.
+    #[must_use]
+    pub fn with_alive(mut self, pid: u32) -> Self {
+        self.alive.push(pid);
+        self
+    }
+}
+
+impl LeasePlatform for FakeLeasePlatform {
+    fn process_alive(&self, pid: u32, _started_at: f64) -> bool {
+        self.alive.contains(&pid)
+    }
+
+    fn current_pid(&self) -> u32 {
+        self.current_pid
+    }
+
+    fn current_uid(&self) -> u32 {
+        self.current_uid
     }
 }
 

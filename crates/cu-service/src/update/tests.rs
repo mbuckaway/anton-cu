@@ -4,8 +4,9 @@
 //! and the macOS platform implementation (RT93).
 
 use std::ffi::OsString;
-use std::fs;
+use std::fs::{self, File};
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -18,7 +19,11 @@ use cu_core::update::UpdateError;
 use cu_core::update::apply::{STAGING_PREFIX, UpdatePlatform, backup_path_for};
 use cu_core::update::check::{DOWNLOADS_BASE_URL, RELEASES_LATEST_URL, asset_url, signature_url};
 use cu_core::update::env::{UPDATE_STATE_DIR_ENV, UpdateEnv};
-use cu_core::update::fake::{FakeUpdatePlatform, UpdateEvent};
+use cu_core::update::fake::{FakeLeasePlatform, FakeUpdatePlatform, UpdateEvent};
+use cu_core::update::fence::{
+    INHERITED_MAINTENANCE_ENV, LEASE_DIR, LeaseError, LeasePlatform, MAINTENANCE_LEASE_FILE,
+    RecordingActivityLease,
+};
 use cu_core::update::state::{
     AUTO_UPGRADE_STATUS_FILE, AutoUpgradeStatus, FileIdentity, RecoveryPhase, UPDATE_RECOVERY_FILE,
     UPDATE_STATE_FILE, UpdateRecoveryJournal, UpdateState, ensure_state_dir,
@@ -29,10 +34,11 @@ use serde_json::json;
 
 use super::{
     CheckOutcome, CommandOutput, CommandRequest, EMBEDDED_PUBLIC_KEY, GitHubReleases,
-    MacUpdatePlatform, MockCommandRunner, PrepareRequest, UpdateManager, UpdateOutcome,
-    UpdateService, app_bundle_from_exe, bundle_version, ensure_parent, find_app_in_mount,
-    parse_latest_version, plist_string_value, remove_path, request_headers, run_update_with,
-    run_update_with_platform, update_result_json, update_state_dir, user_agent,
+    MacLeasePlatform, MacUpdatePlatform, MockCommandRunner, PrepareRequest, UpdateManager,
+    UpdateOutcome, UpdateService, app_bundle_from_exe, bundle_version, ensure_parent,
+    find_app_in_mount, lease_error_to_update, parse_latest_version, plist_string_value,
+    remove_path, request_headers, run_update_guarded, run_update_with, run_update_with_platform,
+    update_result_json, update_state_dir, user_agent, validate_inherited_maintenance,
     write_update_result,
 };
 
@@ -922,6 +928,273 @@ fn test_update_helper_entry_uses_state_dir_override() -> Result<(), Box<dyn std:
         prepared.platform.events().last(),
         Some(&UpdateEvent::Cleanup)
     );
+    Ok(())
+}
+
+fn maintenance_lease_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(LEASE_DIR).join(MAINTENANCE_LEASE_FILE)
+}
+
+fn assert_lease_error_mappings() {
+    let cases = [
+        (
+            LeaseError::BlockedByRecording,
+            UpdateError::BlockedRecording,
+        ),
+        (LeaseError::RecordingActive, UpdateError::BlockedRecording),
+        (
+            LeaseError::BlockedByOperation,
+            UpdateError::BlockedOperation,
+        ),
+        (LeaseError::MaintenanceActive, UpdateError::BlockedOperation),
+        (LeaseError::InvalidDescriptor, UpdateError::ApplyFailed),
+        (LeaseError::Io, UpdateError::ApplyFailed),
+    ];
+    for (lease_error, expected) in cases {
+        assert_eq!(lease_error_to_update(lease_error), expected);
+    }
+}
+
+#[test]
+fn test_update_lease_error_maps_to_update_error() {
+    assert_lease_error_mappings();
+}
+
+#[test]
+fn test_update_mac_lease_platform_reports_process_identity() {
+    let platform = MacLeasePlatform::new();
+    let current_pid = std::process::id();
+    let current_uid = cu_macos::lease::current_uid();
+    assert_eq!(platform.current_pid(), current_pid);
+    assert_eq!(platform.current_uid(), current_uid);
+    assert!(platform.process_alive(current_pid, 1.0));
+    assert!(!platform.process_alive(u32::MAX, 1.0));
+}
+
+#[test]
+fn test_update_validate_inherited_maintenance_accepts_matching_lease_fd()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = FakeLeasePlatform::new(std::process::id(), uid);
+    let lease = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
+    let path = maintenance_lease_path(root.path());
+    let file = File::open(&path)?;
+    let result = validate_inherited_maintenance(file.as_raw_fd(), root.path(), uid);
+    assert_eq!(result, Ok(()));
+    lease.release();
+    Ok(())
+}
+
+#[test]
+fn test_update_validate_inherited_maintenance_rejects_other_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = FakeLeasePlatform::new(std::process::id(), uid);
+    let lease = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
+    let other = root.path().join("other.lease");
+    fs::write(&other, b"other")?;
+    let file = File::open(&other)?;
+    let result = validate_inherited_maintenance(file.as_raw_fd(), root.path(), uid);
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    lease.release();
+    Ok(())
+}
+
+#[test]
+fn test_update_validate_inherited_maintenance_rejects_wrong_uid()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = FakeLeasePlatform::new(std::process::id(), uid);
+    let lease = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
+    let file = File::open(maintenance_lease_path(root.path()))?;
+    let result = validate_inherited_maintenance(file.as_raw_fd(), root.path(), uid.wrapping_add(1));
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    lease.release();
+    Ok(())
+}
+
+#[test]
+fn test_update_validate_inherited_maintenance_rejects_missing_lease()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let other = root.path().join("other.lease");
+    fs::write(&other, b"other")?;
+    let file = File::open(&other)?;
+    let result = validate_inherited_maintenance(
+        file.as_raw_fd(),
+        root.path(),
+        cu_macos::lease::current_uid(),
+    );
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_validate_inherited_maintenance_rejects_negative_fd()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let result = validate_inherited_maintenance(-1, root.path(), cu_macos::lease::current_uid());
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_inherited_fd_valid_skips_second_lease_and_applies()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let pid = std::process::id();
+    let lease_platform = FakeLeasePlatform::new(pid, uid).with_alive(pid);
+    let maintenance =
+        RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &lease_platform)?;
+    let lease_path = maintenance_lease_path(&prepared.state_dir);
+    let file = File::open(&lease_path)?;
+    let state_override = prepared.state_dir.to_string_lossy().into_owned();
+    let fd_text = file.as_raw_fd().to_string();
+    let lookup = move |key: &str| match key {
+        UPDATE_STATE_DIR_ENV => Some(state_override.clone()),
+        INHERITED_MAINTENANCE_ENV => Some(fd_text.clone()),
+        _ => None,
+    };
+    let result = run_update_with(&prepared.platform, &lookup, root.path());
+    assert_eq!(
+        result,
+        Ok(UpdateOutcome {
+            version: "0.2.0".to_owned()
+        })
+    );
+    assert_eq!(
+        prepared.platform.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Cleanup,
+        ]
+    );
+    assert!(lease_path.is_file());
+    drop(file);
+    maintenance.release();
+    assert!(!lease_path.exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_inherited_fd_invalid_text_refuses_without_apply()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    let state_override = prepared.state_dir.to_string_lossy().into_owned();
+    let lookup = move |key: &str| match key {
+        UPDATE_STATE_DIR_ENV => Some(state_override.clone()),
+        INHERITED_MAINTENANCE_ENV => Some("not-a-number".to_owned()),
+        _ => None,
+    };
+    let result = run_update_with(&prepared.platform, &lookup, root.path());
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    assert!(!maintenance_lease_path(&prepared.state_dir).exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_inherited_fd_overflow_refuses_without_apply()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    let state_override = prepared.state_dir.to_string_lossy().into_owned();
+    let lookup = move |key: &str| match key {
+        UPDATE_STATE_DIR_ENV => Some(state_override.clone()),
+        INHERITED_MAINTENANCE_ENV => Some(u32::MAX.to_string()),
+        _ => None,
+    };
+    let result = run_update_with(&prepared.platform, &lookup, root.path());
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_inherited_fd_mismatch_refuses_without_apply()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let lease_platform = FakeLeasePlatform::new(std::process::id(), uid);
+    let maintenance =
+        RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &lease_platform)?;
+    let other = root.path().join("other.lease");
+    fs::write(&other, b"other")?;
+    let file = File::open(&other)?;
+    let state_override = prepared.state_dir.to_string_lossy().into_owned();
+    let fd_text = file.as_raw_fd().to_string();
+    let lookup = move |key: &str| match key {
+        UPDATE_STATE_DIR_ENV => Some(state_override.clone()),
+        INHERITED_MAINTENANCE_ENV => Some(fd_text.clone()),
+        _ => None,
+    };
+    let result = run_update_with(&prepared.platform, &lookup, root.path());
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    assert!(maintenance_lease_path(&prepared.state_dir).is_file());
+    drop(file);
+    maintenance.release();
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_blocked_by_recording_returns_blocked_recording_without_changes()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    let owner = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let recording = RecordingActivityLease::acquire_recording(&prepared.state_dir, &owner)?;
+    let observer = FakeLeasePlatform::new(200, 501).with_alive(100);
+    let result = run_update_guarded(&prepared.platform, &prepared.state_dir, &observer, None);
+    assert_eq!(result, Err(UpdateError::BlockedRecording));
+    assert_eq!(
+        update_result_json(&result),
+        "{\"ok\":false,\"error_code\":\"update_blocked_recording\"}"
+    );
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    recording.release();
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_blocked_by_operation_returns_blocked_operation_without_changes()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    let owner = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let maintenance = RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &owner)?;
+    let observer = FakeLeasePlatform::new(200, 501).with_alive(100);
+    let result = run_update_guarded(&prepared.platform, &prepared.state_dir, &observer, None);
+    assert_eq!(result, Err(UpdateError::BlockedOperation));
+    assert_eq!(
+        update_result_json(&result),
+        "{\"ok\":false,\"error_code\":\"update_blocked_operation\"}"
+    );
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    assert!(maintenance_lease_path(&prepared.state_dir).is_file());
+    maintenance.release();
     Ok(())
 }
 

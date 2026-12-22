@@ -29,7 +29,11 @@ use super::check::{
 use super::env::{
     NO_UPDATE_CHECK_ENV, UPDATE_MANIFEST_ENV, UPDATE_STATE_DIR_ENV, UpdateEnv, update_env,
 };
-use super::fake::{FakeUpdatePlatform, UpdateEvent};
+use super::fake::{FakeLeasePlatform, FakeUpdatePlatform, UpdateEvent};
+use super::fence::{
+    LEASE_DIR, LEASE_FILE_MODE, LeaseError, MAINTENANCE_LEASE_FILE, RECORDING_LEASE_FILE,
+    RecordingActivityLease,
+};
 use super::state::{
     AUTO_UPGRADE_STATUS_FILE, AutoUpgradeStatus, FileIdentity, RecoveryPhase, UPDATE_RECOVERY_FILE,
     UPDATE_STATE_FILE, UpdateRecoveryJournal, UpdateState, ensure_state_dir,
@@ -1120,6 +1124,372 @@ fn test_apply_journal_reports_updated_phases_on_failure() -> Result<(), Box<dyn 
     assert_eq!(journal.phase, RecoveryPhase::RollbackPending);
     assert!(journal.original.is_some());
     Ok(())
+}
+
+fn lease_dir_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(LEASE_DIR)
+}
+
+fn lease_file_path(state_dir: &Path, file_name: &str) -> PathBuf {
+    lease_dir_path(state_dir).join(file_name)
+}
+
+fn read_lease_value(path: &Path) -> Result<Value, Box<dyn std::error::Error>> {
+    Ok(serde_json::from_slice(&fs::read(path)?)?)
+}
+
+fn write_lease_value(path: &Path, value: &Value) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, serde_json::to_vec(value)?)?;
+    Ok(())
+}
+
+fn assert_lease_error_matrix() {
+    let cases = [
+        (
+            LeaseError::RecordingActive,
+            "update_apply_failed",
+            "a recording lease is already active",
+        ),
+        (
+            LeaseError::MaintenanceActive,
+            "update_apply_failed",
+            "a maintenance lease is already active",
+        ),
+        (
+            LeaseError::BlockedByRecording,
+            "update_blocked_recording",
+            "a recording is live; the update is blocked",
+        ),
+        (
+            LeaseError::BlockedByOperation,
+            "update_blocked_operation",
+            "another maintenance operation is active",
+        ),
+        (
+            LeaseError::InvalidDescriptor,
+            "update_apply_failed",
+            "the inherited maintenance descriptor is invalid",
+        ),
+        (
+            LeaseError::Io,
+            "update_apply_failed",
+            "the activity lease operation failed",
+        ),
+    ];
+    for (error, code, message) in cases {
+        assert_eq!(error.error_code(), code);
+        assert_eq!(error.message(), message);
+        assert_eq!(error.to_string(), message);
+    }
+}
+
+#[test]
+fn test_fence_acquire_recording_writes_private_owner_file() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let directory = lease_dir_path(root.path());
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    assert_eq!(mode_of(&directory)?, 0o700);
+    assert_eq!(mode_of(&path)?, LEASE_FILE_MODE);
+    let owner = read_lease_value(&path)?;
+    assert_eq!(keys_of(&owner), vec!["pid", "startedAt", "uid"]);
+    assert_eq!(owner["pid"], json!(100));
+    assert_eq!(owner["uid"], json!(501));
+    let started_at = owner["startedAt"]
+        .as_f64()
+        .ok_or_else(|| std::io::Error::other("startedAt is not a number"))?;
+    assert!(started_at > 0.0);
+    assert!(!lease_file_path(root.path(), MAINTENANCE_LEASE_FILE).exists());
+    lease.release();
+    assert!(!path.exists());
+    assert!(directory.is_dir());
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_recording_live_owner_returns_recording_active()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let second = RecordingActivityLease::acquire_recording(root.path(), &platform);
+    assert_eq!(second.map(|_| ()), Err(LeaseError::RecordingActive));
+    assert!(lease_file_path(root.path(), RECORDING_LEASE_FILE).is_file());
+    lease.release();
+    assert!(!lease_file_path(root.path(), RECORDING_LEASE_FILE).exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_recording_reclaims_stale_owner() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    write_lease_value(&path, &json!({"pid": 100, "startedAt": 1.0}))?;
+    let platform = FakeLeasePlatform::new(200, 501);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let owner = read_lease_value(&path)?;
+    assert_eq!(owner["pid"], json!(200));
+    assert_eq!(owner["uid"], json!(501));
+    lease.release();
+    assert!(!path.exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_recording_while_maintenance_live_returns_maintenance_active()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let maintenance_platform = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let maintenance =
+        RecordingActivityLease::acquire_maintenance(root.path(), &maintenance_platform)?;
+    let platform = FakeLeasePlatform::new(200, 501).with_alive(100);
+    let result = RecordingActivityLease::acquire_recording(root.path(), &platform);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::MaintenanceActive));
+    assert!(!lease_file_path(root.path(), RECORDING_LEASE_FILE).exists());
+    maintenance.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_recording_reclaims_stale_maintenance()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let maintenance_path = lease_file_path(root.path(), MAINTENANCE_LEASE_FILE);
+    write_lease_value(&maintenance_path, &json!({"pid": 100, "startedAt": 1.0}))?;
+    let platform = FakeLeasePlatform::new(200, 501);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    assert!(!maintenance_path.exists());
+    assert!(lease_file_path(root.path(), RECORDING_LEASE_FILE).is_file());
+    lease.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_maintenance_live_recording_returns_blocked_by_recording()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let recording_platform = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let recording = RecordingActivityLease::acquire_recording(root.path(), &recording_platform)?;
+    let platform = FakeLeasePlatform::new(200, 501).with_alive(100);
+    let result = RecordingActivityLease::acquire_maintenance(root.path(), &platform);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::BlockedByRecording));
+    assert!(!lease_file_path(root.path(), MAINTENANCE_LEASE_FILE).exists());
+    recording.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_maintenance_second_live_returns_blocked_by_operation()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let first_platform = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let first = RecordingActivityLease::acquire_maintenance(root.path(), &first_platform)?;
+    let second_platform = FakeLeasePlatform::new(200, 501).with_alive(100);
+    let second = RecordingActivityLease::acquire_maintenance(root.path(), &second_platform);
+    assert_eq!(second.map(|_| ()), Err(LeaseError::BlockedByOperation));
+    let owner = read_lease_value(&lease_file_path(root.path(), MAINTENANCE_LEASE_FILE))?;
+    assert_eq!(owner["pid"], json!(100));
+    first.release();
+    assert!(!lease_file_path(root.path(), MAINTENANCE_LEASE_FILE).exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_maintenance_reclaims_stale_recording()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let recording_path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    write_lease_value(&recording_path, &json!({"pid": 100, "startedAt": 1.0}))?;
+    let platform = FakeLeasePlatform::new(200, 501);
+    let lease = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
+    assert!(!recording_path.exists());
+    assert!(lease_file_path(root.path(), MAINTENANCE_LEASE_FILE).is_file());
+    lease.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_maintenance_reclaims_stale_maintenance()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let maintenance_path = lease_file_path(root.path(), MAINTENANCE_LEASE_FILE);
+    write_lease_value(&maintenance_path, &json!({"pid": 100, "startedAt": 1.0}))?;
+    let platform = FakeLeasePlatform::new(200, 501);
+    let lease = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
+    let owner = read_lease_value(&maintenance_path)?;
+    assert_eq!(owner["pid"], json!(200));
+    lease.release();
+    assert!(!maintenance_path.exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_recording_lease_dir_file_returns_io() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    fs::write(lease_dir_path(root.path()), b"not a directory")?;
+    let platform = FakeLeasePlatform::new(100, 501);
+    let result = RecordingActivityLease::acquire_recording(root.path(), &platform);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::Io));
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_maintenance_lease_dir_file_returns_io()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    fs::write(lease_dir_path(root.path()), b"not a directory")?;
+    let platform = FakeLeasePlatform::new(100, 501);
+    let result = RecordingActivityLease::acquire_maintenance(root.path(), &platform);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::Io));
+    Ok(())
+}
+
+#[test]
+fn test_fence_lease_file_directory_returns_io() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    fs::create_dir_all(&path)?;
+    let platform = FakeLeasePlatform::new(200, 501);
+    let result = RecordingActivityLease::acquire_recording(root.path(), &platform);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::Io));
+    Ok(())
+}
+
+#[test]
+fn test_fence_corrupt_lease_file_returns_io() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    write_lease_value(&path, &json!({"pid": 100}))?;
+    fs::write(&path, b"{bad")?;
+    let platform = FakeLeasePlatform::new(200, 501);
+    let result = RecordingActivityLease::acquire_recording(root.path(), &platform);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::Io));
+    Ok(())
+}
+
+#[test]
+fn test_fence_require_maintenance_clear_returns_ok() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501);
+    let result = RecordingActivityLease::require_maintenance(root.path(), &platform);
+    assert_eq!(result, Ok(()));
+    assert!(!lease_dir_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_require_maintenance_live_recording_returns_blocked_by_recording()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let recording = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let result = RecordingActivityLease::require_maintenance(root.path(), &platform);
+    assert_eq!(result, Err(LeaseError::BlockedByRecording));
+    recording.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_require_maintenance_other_maintenance_returns_blocked_by_operation()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let owner_platform = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let maintenance = RecordingActivityLease::acquire_maintenance(root.path(), &owner_platform)?;
+    let observer = FakeLeasePlatform::new(200, 501).with_alive(100);
+    let result = RecordingActivityLease::require_maintenance(root.path(), &observer);
+    assert_eq!(result, Err(LeaseError::BlockedByOperation));
+    maintenance.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_require_maintenance_own_maintenance_returns_ok()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let maintenance = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
+    let result = RecordingActivityLease::require_maintenance(root.path(), &platform);
+    assert_eq!(result, Ok(()));
+    maintenance.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_require_maintenance_reclaims_stale_leases_returns_ok()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let recording_path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    let maintenance_path = lease_file_path(root.path(), MAINTENANCE_LEASE_FILE);
+    write_lease_value(&recording_path, &json!({"pid": 100, "startedAt": 1.0}))?;
+    write_lease_value(&maintenance_path, &json!({"pid": 101, "startedAt": 1.0}))?;
+    let platform = FakeLeasePlatform::new(200, 501);
+    let result = RecordingActivityLease::require_maintenance(root.path(), &platform);
+    assert_eq!(result, Ok(()));
+    assert!(!recording_path.exists());
+    assert!(!maintenance_path.exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_release_removes_only_owned_lease_file() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    write_lease_value(&path, &json!({"pid": 300, "startedAt": 9.0, "uid": 501}))?;
+    lease.release();
+    let owner = read_lease_value(&path)?;
+    assert_eq!(owner["pid"], json!(300));
+    Ok(())
+}
+
+#[test]
+fn test_fence_release_missing_file_is_ok() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    fs::remove_file(&path)?;
+    lease.release();
+    assert!(!path.exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_release_keeps_corrupt_replaced_file() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    fs::write(&path, b"{bad")?;
+    lease.release();
+    assert_eq!(fs::read(&path)?, b"{bad");
+    Ok(())
+}
+
+#[test]
+fn test_fence_drop_releases_owned_lease_file() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    assert!(path.is_file());
+    drop(lease);
+    assert!(!path.exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_error_codes_and_messages_cover_every_variant() {
+    assert_lease_error_matrix();
+    let boxed: Box<dyn std::error::Error> = Box::new(LeaseError::Io);
+    assert_eq!(boxed.to_string(), "the activity lease operation failed");
 }
 
 mod up {

@@ -7,7 +7,9 @@
 //! `ProcessType = Interactive`, `AssociatedBundleIdentifiers` and the absence
 //! of `MachServices`. The launch agent seam tests assert the typed error paths.
 
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -23,11 +25,17 @@ use cu_core::access::{
 use cu_core::clock::MockClock;
 use cu_core::paths::{FILE_MODE, InstallPaths, ROOT_MODE};
 use cu_core::update::UpdateError;
-use cu_core::update::apply::apply_prepared_update;
+use cu_core::update::apply::{apply_prepared_update, backup_path_for};
 use cu_core::update::check::{asset_url, signature_url};
 use cu_core::update::env::UpdateEnv;
-use cu_core::update::fake::{FakeUpdatePlatform, UpdateEvent};
-use cu_core::update::state::{RecoveryPhase, UPDATE_RECOVERY_FILE, read_recovery_journal};
+use cu_core::update::fake::{FakeLeasePlatform, FakeUpdatePlatform, UpdateEvent};
+use cu_core::update::fence::{
+    LEASE_DIR, LeaseError, MAINTENANCE_LEASE_FILE, RECORDING_LEASE_FILE, RecordingActivityLease,
+};
+use cu_core::update::state::{
+    AutoUpgradeStatus, FileIdentity, RecoveryPhase, UPDATE_RECOVERY_FILE, UpdateRecoveryJournal,
+    ensure_state_dir, read_auto_upgrade_status, read_recovery_journal, write_recovery_journal,
+};
 use cu_macos::launchd::{
     LAUNCH_AGENT_ARGV0, LAUNCH_AGENT_ARGV1, LAUNCH_AGENT_ASSOCIATED_BUNDLE, LAUNCH_AGENT_LABEL,
     LaunchAgent, LaunchAgentError, LaunchAgentState,
@@ -36,7 +44,10 @@ use cu_service::admin::{AdminContext, PreviewStore, route_op};
 use cu_service::bootstrap::{
     BootstrapError, BootstrapReport, UninstallReport, bootstrap, uninstall,
 };
-use cu_service::update::UpdateManager;
+use cu_service::update::{
+    UpdateManager, UpdateOutcome, run_update_with_platform, update_result_json,
+    validate_inherited_maintenance,
+};
 use serde_json::{Map, Value, json};
 
 /// The OPEN-1 in-repo launch-agent plist path relative to the repository root.
@@ -1875,6 +1886,262 @@ fn assert_update_forced_failure_rolls_back() -> Result<(), Box<dyn std::error::E
 fn up03_stage_backup_rollback() -> Result<(), Box<dyn std::error::Error>> {
     assert_update_stage_and_apply_success()?;
     assert_update_forced_failure_rolls_back()
+}
+
+struct FencedPrepared {
+    platform: FakeUpdatePlatform,
+    state_dir: PathBuf,
+    destination: PathBuf,
+    journal_path: PathBuf,
+}
+
+fn fenced_app_plist(version: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n<key>CFBundleIdentifier</key>\n<string>io.github.mbuckaway.anton-cu</string>\n<key>CFBundleShortVersionString</key>\n<string>{version}</string>\n</dict>\n</plist>\n"
+    )
+}
+
+fn fenced_prepared(root: &Path) -> Result<FencedPrepared, Box<dyn std::error::Error>> {
+    let state_dir = root.join("state");
+    let destination = root.join("Applications/AntonCU.app");
+    let staging = root.join("staging/AntonCU.app");
+    let backup = backup_path_for(&destination)?;
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::write(
+        destination.join("Contents/Info.plist"),
+        fenced_app_plist("0.1.0"),
+    )?;
+    fs::create_dir_all(staging.join("Contents"))?;
+    fs::write(
+        staging.join("Contents/Info.plist"),
+        fenced_app_plist("0.2.0"),
+    )?;
+    ensure_state_dir(&state_dir)?;
+    let journal = UpdateRecoveryJournal {
+        owner_pid: 4242,
+        owner_started_at: 1_700_000_000.0,
+        backup: backup.to_string_lossy().into_owned(),
+        destination: destination.to_string_lossy().into_owned(),
+        previous_app: Some(destination.to_string_lossy().into_owned()),
+        original: None,
+        candidate: FileIdentity {
+            device: json!(1),
+            inode: json!(2),
+            birth_seconds: json!(1_700_000_000.0),
+            open_runtime_directory: staging.to_string_lossy().into_owned(),
+        },
+        phase: RecoveryPhase::BeforeSwap,
+    };
+    write_recovery_journal(&state_dir, &journal)?;
+    let journal_path = state_dir.join(UPDATE_RECOVERY_FILE);
+    let parent = destination
+        .parent()
+        .map_or_else(|| destination.clone(), Path::to_path_buf);
+    let platform = FakeUpdatePlatform::new(parent).with_journal_path(&journal_path);
+    Ok(FencedPrepared {
+        platform,
+        state_dir,
+        destination,
+        journal_path,
+    })
+}
+
+fn fence_lease_path(state_dir: &Path, file_name: &str) -> PathBuf {
+    state_dir.join(LEASE_DIR).join(file_name)
+}
+
+fn fence_platform(pid: u32, uid: u32) -> FakeLeasePlatform {
+    FakeLeasePlatform::new(pid, uid).with_alive(pid)
+}
+
+fn assert_fence_live_recording_blocks_then_release_allows_apply()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = fence_platform(std::process::id(), uid);
+    let recording = RecordingActivityLease::acquire_recording(&prepared.state_dir, &platform)?;
+    let lease_path = fence_lease_path(&prepared.state_dir, RECORDING_LEASE_FILE);
+    assert!(lease_path.is_file());
+    let blocked = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+    assert_eq!(blocked, Err(UpdateError::BlockedRecording));
+    assert_eq!(
+        update_result_json(&blocked),
+        "{\"ok\":false,\"error_code\":\"update_blocked_recording\"}"
+    );
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.1.0")
+    );
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    recording.release();
+    assert!(!lease_path.exists());
+    let applied = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+    assert_eq!(
+        applied,
+        Ok(UpdateOutcome {
+            version: "0.2.0".to_owned()
+        })
+    );
+    assert_eq!(
+        prepared.platform.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Cleanup,
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.2.0")
+    );
+    assert!(!prepared.journal_path.exists());
+    assert!(!fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE).exists());
+    assert_eq!(
+        read_auto_upgrade_status(&prepared.state_dir)?,
+        Some(AutoUpgradeStatus::succeeded("0.2.0"))
+    );
+    let completed = RecordingActivityLease::require_maintenance(&prepared.state_dir, &platform);
+    assert_eq!(completed, Ok(()));
+    Ok(())
+}
+
+fn assert_fence_second_maintenance_blocks_apply() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = fence_platform(std::process::id(), uid);
+    let maintenance = RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &platform)?;
+    let second = RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &platform);
+    assert_eq!(second.map(|_| ()), Err(LeaseError::BlockedByOperation));
+    let blocked = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+    assert_eq!(blocked, Err(UpdateError::BlockedOperation));
+    assert_eq!(
+        update_result_json(&blocked),
+        "{\"ok\":false,\"error_code\":\"update_blocked_operation\"}"
+    );
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.1.0")
+    );
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    let lease_path = fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE);
+    assert!(lease_path.is_file());
+    maintenance.release();
+    assert!(!lease_path.exists());
+    Ok(())
+}
+
+fn assert_fence_direct_helper_invocation_blocked() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let home = tempfile::TempDir::new()?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = fence_platform(std::process::id(), uid);
+    let recording = RecordingActivityLease::acquire_recording(&prepared.state_dir, &platform)?;
+    let output = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+        .arg("update")
+        .env("ANTON_CU_UPDATE_STATE_DIR", &prepared.state_dir)
+        .env("HOME", home.path())
+        .env_remove("ANTON_CU_RECORDING_MAINTENANCE_FD")
+        .output()?;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        "{\"ok\":false,\"error_code\":\"update_blocked_recording\"}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.1.0")
+    );
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    recording.release();
+    Ok(())
+}
+
+fn assert_fence_fd_validation() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = fence_platform(std::process::id(), uid);
+    let maintenance = RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &platform)?;
+    let lease_path = fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE);
+    let lease_file = File::open(&lease_path)?;
+    assert_eq!(
+        validate_inherited_maintenance(lease_file.as_raw_fd(), &prepared.state_dir, uid),
+        Ok(())
+    );
+    assert_eq!(
+        validate_inherited_maintenance(
+            lease_file.as_raw_fd(),
+            &prepared.state_dir,
+            uid.wrapping_add(1)
+        ),
+        Err(UpdateError::ApplyFailed)
+    );
+    let other = root.path().join("other.lease");
+    fs::write(&other, b"other")?;
+    let other_file = File::open(&other)?;
+    assert_eq!(
+        validate_inherited_maintenance(other_file.as_raw_fd(), &prepared.state_dir, uid),
+        Err(UpdateError::ApplyFailed)
+    );
+    assert_eq!(
+        validate_inherited_maintenance(-1, &prepared.state_dir, uid),
+        Err(UpdateError::ApplyFailed)
+    );
+    let missing_state = root.path().join("missing-state");
+    assert_eq!(
+        validate_inherited_maintenance(lease_file.as_raw_fd(), &missing_state, uid),
+        Err(UpdateError::ApplyFailed)
+    );
+    drop(lease_file);
+    maintenance.release();
+    assert!(!lease_path.exists());
+    Ok(())
+}
+
+fn assert_fence_bad_inherited_env_refused() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let home = tempfile::TempDir::new()?;
+    let output = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+        .arg("update")
+        .env("ANTON_CU_UPDATE_STATE_DIR", &prepared.state_dir)
+        .env("HOME", home.path())
+        .env("ANTON_CU_RECORDING_MAINTENANCE_FD", "not-a-number")
+        .output()?;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        "{\"ok\":false,\"error_code\":\"update_apply_failed\"}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.1.0")
+    );
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    Ok(())
+}
+
+#[test]
+fn up07_update_fenced_by_activity() -> Result<(), Box<dyn std::error::Error>> {
+    assert_fence_live_recording_blocks_then_release_allows_apply()?;
+    assert_fence_second_maintenance_blocks_apply()?;
+    assert_fence_direct_helper_invocation_blocked()?;
+    assert_fence_fd_validation()?;
+    assert_fence_bad_inherited_env_refused()?;
+    Ok(())
 }
 
 #[test]

@@ -78,9 +78,59 @@ import Testing
         let button = model.controls.first { $0.testID == "settings-check-updates" }
 
         #expect(badge?.valueKey == state.copyKey)
+        #expect(badge?.a11yLabelKey == "settings.update-state.a11y")
+        #expect(badge?.copyKey == "settings.update-state")
+        #expect(badge?.a11y == "anton-cu.settings-updates.update-state")
         #expect(button?.isEnabled == state.isIdle)
-        let value = try CatalogFixture.value(for: state.copyKey)
-        #expect(value != nil)
+        #expect(button?.valueVariant == state.labelVariant)
+        let value = try #require(try CatalogFixture.value(for: state.copyKey))
+        #expect(!value.isEmpty)
+    }
+
+    @Test("update-state badge carries the Update status accessibility label and state value")
+    func updateBadgeA11yLabel() throws {
+        let configuration = UDSClientConfiguration(socketPath: "/tmp/absent.sock", tokenPath: "/tmp/absent.token")
+        let model = SettingsModel(
+            client: UDSClient(configuration: configuration),
+            defaults: makeDefaults(),
+            availableLocalizations: ["en"],
+            updateState: .available
+        )
+        let badge = try #require(model.controls.first { $0.testID == "update-state" })
+        let label = try #require(try CatalogFixture.value(for: "settings.update-state.a11y"))
+
+        #expect(badge.a11yLabelKey == "settings.update-state.a11y")
+        #expect(label == "Update status")
+        #expect(badge.valueKey == "state.update.available")
+        #expect(badge.a11y == "anton-cu.settings-updates.update-state")
+        #expect(model.controls.count == 11)
+    }
+
+    @Test("the three-press button label variant follows the staged update")
+    func stagedLabelVariant() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "settings.get": [.ok(settingsJSON)],
+            "status.get": [.ok(statusJSON)],
+            "update.check": [.ok("""
+            {"ok":true,"state":"available","version":"1.2.3",
+             "asset_url":"https://example.invalid/AntonCU.dmg","sha256":"abc123",
+             "signature_url":"https://example.invalid/AntonCU.sig"}
+            """)],
+            "update.prepare": [.ok(#"{"ok":true,"state":"available","staged":true}"#)],
+        ])
+        defer { server.stop() }
+        let model = SettingsModel(
+            client: environment.client(), defaults: makeDefaults(), availableLocalizations: ["en"]
+        )
+        await model.panelDidOpen()
+
+        await model.handle("settings-check-updates")
+        #expect(model.controls.first { $0.testID == "settings-check-updates" }?.valueVariant == 1)
+        await model.handle("settings-check-updates")
+        #expect(model.controls.first { $0.testID == "settings-check-updates" }?.valueVariant == 2)
+        #expect(model.staged == true)
     }
 
     @Test("validates the menu-bar icon against the allow-list and reports an unknown value")

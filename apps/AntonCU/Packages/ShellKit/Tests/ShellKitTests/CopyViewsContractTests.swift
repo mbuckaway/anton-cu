@@ -35,6 +35,7 @@ struct CopyViewsContractTests {
         let source = try RepoPaths.text(at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/CopyViews.swift")
         #expect(source.contains(#"spec.role == "button""#))
         #expect(source.contains(".disabled(!spec.isEnabled)"))
+        #expect(source.contains("VariantCopyText(key: spec.copyKey, variant: spec.valueVariant)"))
 
         let configuration = UDSClientConfiguration(socketPath: "/tmp/absent.sock", tokenPath: "/tmp/absent.token")
         let client = UDSClient(configuration: configuration)

@@ -4,6 +4,12 @@
 import Foundation
 import Observation
 
+private extension StatusSnapshot {
+    var updateBadgeState: UpdateBadgeState? {
+        UpdateBadgeState(serviceState: updateState)
+    }
+}
+
 @MainActor
 @Observable
 final class DashboardModel {
@@ -19,6 +25,9 @@ final class DashboardModel {
     private(set) var isCheckingAutomation = false
     private(set) var restartPending = false
     private(set) var safariLaunchBaseline: Date?
+    private(set) var updateState: UpdateBadgeState = .upToDate
+
+    static let footerVersionKey = "common.footer.version"
 
     init(
         client: UDSClient,
@@ -48,6 +57,20 @@ final class DashboardModel {
         snapshot?.runtimeVersion
     }
 
+    var updateStateKey: String {
+        updateState.copyKey
+    }
+
+    var footerKeys: [String] {
+        [Self.footerVersionKey, updateStateKey]
+    }
+
+    var footerVersion: String {
+        let template = LocalizedCopy.rawValue(for: Self.footerVersionKey)
+        guard let version = snapshot?.runtimeVersion, !version.isEmpty else { return template }
+        return template.replacingOccurrences(of: "%@", with: version)
+    }
+
     var errorKeys: [String] {
         [statusError?.copyKey, actionError?.copyKey].compactMap { $0 }
     }
@@ -72,7 +95,11 @@ final class DashboardModel {
                 statusError = .unexpected(code: "malformed_reply")
                 return
             }
-            snapshot = StatusSnapshot(json: value)
+            let next = StatusSnapshot(json: value)
+            snapshot = next
+            if let state = next.updateBadgeState {
+                updateState = state
+            }
             statusError = nil
         } catch {
             guard isVisible else { return }
@@ -129,10 +156,14 @@ final class DashboardModel {
     func checkUpdates() async {
         guard isVisible else { return }
         do {
-            _ = try await client.admin(op: "update.check", args: nil)
+            let reply = try await client.admin(op: "update.check", args: nil)
+            if let state = UpdateBadgeState(serviceState: reply.value?["state"]?.string) {
+                updateState = state
+            }
             actionError = nil
             await refreshStatus()
         } catch {
+            updateState = .failed
             actionError = error
         }
     }
@@ -230,7 +261,8 @@ final class DashboardModel {
             ctl(route, "open-safari", "button", "button", "panel.open-safari", vis: restartPending),
             ctl(route, "grant-permissions", "button", "button", "panel.grant-permissions"),
             ctl(route, "open-settings", "button", "icon-button", "panel.open-settings"),
-            ctl(route, "check-updates", "button", "button", "panel.check-updates"),
+            ctl(route, "check-updates", "button", "button", "panel.check-updates",
+                v: updateStateKey),
         ]
     }
 }

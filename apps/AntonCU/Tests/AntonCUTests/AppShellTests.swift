@@ -69,6 +69,14 @@ struct AppShellTests {
         #expect(object?["sourceLanguage"] as? String == "en")
     }
 
+    @Test("app launch registers the bundled launch agent through the ShellKit registrar")
+    func firstLaunchRegistersAgent() throws {
+        let source = try Repo.text("apps/AntonCU/Sources/AntonCU/App.swift")
+
+        #expect(source.contains("AgentLaunchRegistrar"))
+        #expect(source.contains("registerOnLaunch()"))
+    }
+
     @Test("XcodeGen manifest declares the O-14 layout facts")
     func projectManifestFacts() throws {
         let manifest = try Repo.text("apps/AntonCU/project.yml")

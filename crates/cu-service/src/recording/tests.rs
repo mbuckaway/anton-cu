@@ -28,12 +28,16 @@ use cu_core::record::session::{
 use cu_core::record::source::{EventSink, MockRecordingSource, SourceError};
 use cu_core::record::store::JSONLStore;
 use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
+use cu_core::update::fake::FakeLeasePlatform;
+use cu_core::update::fence::{
+    LEASE_DIR, LeaseError, MAINTENANCE_LEASE_FILE, RECORDING_LEASE_FILE, RecordingActivityLease,
+};
 use serde_json::{Value, json};
 
 use super::{
     DiscardReply, RecordingCoordinator, RecordingHook, RecordingPipelineOptions, RecordingState,
-    StartReply, StatusReply, StopReply, clock_ms, populate_session, recording_limit,
-    state_settings_path,
+    StartReply, StatusReply, StopReply, clock_ms, populate_session, recording_lease_error,
+    recording_limit, state_settings_path,
 };
 use crate::lifecycle::LifecycleHook;
 
@@ -56,6 +60,18 @@ fn coordinator(root: &Path, clock: MockClock) -> RecordingCoordinator {
 
 fn started_session(reply: &StartReply) -> String {
     reply.session_id.clone()
+}
+
+fn recording_lease_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(LEASE_DIR).join(RECORDING_LEASE_FILE)
+}
+
+fn maintenance_lease_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(LEASE_DIR).join(MAINTENANCE_LEASE_FILE)
+}
+
+fn lease_platform(pid: u32) -> FakeLeasePlatform {
+    FakeLeasePlatform::new(pid, cu_macos::lease::current_uid()).with_alive(pid)
 }
 
 fn shared_clock(now_ms: &Arc<AtomicU64>, times: usize) -> MockClock {
@@ -256,6 +272,199 @@ fn test_recording_start_root_is_file_returns_write_failure()
     assert_eq!(coordinator.status().state, RecordingState::Idle);
     fs::remove_file(&root)?;
     Ok(())
+}
+
+#[test]
+fn test_recording_start_creates_recording_lease_and_stop_releases()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(2, 1234));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_dir = temp.path().join(LEASE_DIR);
+    let lease_path = recording_lease_path(temp.path());
+    assert_eq!(
+        fs::metadata(&lease_dir)?.permissions().mode() & 0o777,
+        ROOT_MODE
+    );
+    assert_eq!(
+        fs::metadata(&lease_path)?.permissions().mode() & 0o777,
+        FILE_MODE
+    );
+    let owner: Value = serde_json::from_slice(&fs::read(&lease_path)?)?;
+    assert_eq!(owner["pid"], json!(std::process::id()));
+    assert_eq!(owner["uid"], json!(cu_macos::lease::current_uid()));
+    assert!(owner["startedAt"].as_f64().is_some());
+    coordinator.stop(&started.session_id)?;
+    assert!(!lease_path.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_discard_releases_recording_lease() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(1, 400));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_path = recording_lease_path(temp.path());
+    assert!(lease_path.is_file());
+    coordinator.discard(&started.session_id, true)?;
+    assert!(!lease_path.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_limit_expiry_releases_recording_lease() -> Result<(), Box<dyn std::error::Error>>
+{
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 2));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_path = recording_lease_path(temp.path());
+    assert!(lease_path.is_file());
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let status = coordinator.status();
+    assert_eq!(status.state, RecordingState::Idle);
+    assert_eq!(status.session_id, None);
+    assert!(!lease_path.exists());
+    assert_eq!(
+        coordinator.stop(&started.session_id),
+        Err(RecordingError::InvalidSession)
+    );
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_shutdown_releases_recording_lease() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(2, 700));
+    let mut hook = RecordingHook::new(coordinator.clone());
+    let _started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_path = recording_lease_path(temp.path());
+    assert!(lease_path.is_file());
+    hook.on_shutdown();
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    assert!(!lease_path.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_start_source_failure_releases_recording_lease()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let mut source = MockRecordingSource::new();
+    source
+        .expect_arm()
+        .with(mockall::predicate::always())
+        .times(1)
+        .returning(|_sink| {});
+    source
+        .expect_start()
+        .times(1)
+        .returning(|| Err(SourceError::Unavailable));
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(1, 0)), options);
+    let result = coordinator.start(ConsentDecision::Granted, false);
+    assert_eq!(result, Err(RecordingError::WriteFailure));
+    assert!(!recording_lease_path(temp.path()).exists());
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_start_with_live_maintenance_lease_returns_session_busy()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let pid = std::process::id();
+    let platform = lease_platform(pid);
+    let maintenance = RecordingActivityLease::acquire_maintenance(temp.path(), &platform)?;
+    let coordinator = coordinator(&root, mock_clock(0, 0));
+    let result = coordinator.start(ConsentDecision::Granted, false);
+    assert_eq!(result, Err(RecordingError::SessionBusy));
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    assert!(!root.exists());
+    assert!(maintenance_lease_path(temp.path()).is_file());
+    maintenance.release();
+    assert!(!maintenance_lease_path(temp.path()).exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_start_with_live_recording_lease_returns_session_busy()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let platform = lease_platform(std::process::id());
+    let recording = RecordingActivityLease::acquire_recording(temp.path(), &platform)?;
+    let coordinator = coordinator(&root, mock_clock(0, 0));
+    let result = coordinator.start(ConsentDecision::Granted, false);
+    assert_eq!(result, Err(RecordingError::SessionBusy));
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    assert!(!root.exists());
+    recording.release();
+    assert!(!recording_lease_path(temp.path()).exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_start_with_blocked_lease_dir_returns_write_failure()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    fs::write(temp.path().join(LEASE_DIR), b"not a directory")?;
+    let coordinator = coordinator(&root, mock_clock(0, 0));
+    let result = coordinator.start(ConsentDecision::Granted, false);
+    assert_eq!(result, Err(RecordingError::WriteFailure));
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    assert!(!root.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_lease_state_dir_uses_root_when_not_named_recordings()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("sessions");
+    let coordinator = coordinator(&root, mock_clock(2, 100));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_path = recording_lease_path(&root);
+    assert!(lease_path.is_file());
+    coordinator.stop(&started.session_id)?;
+    assert!(!lease_path.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+fn assert_recording_lease_error_matrix() {
+    let cases = [
+        (LeaseError::RecordingActive, RecordingError::SessionBusy),
+        (LeaseError::MaintenanceActive, RecordingError::SessionBusy),
+        (LeaseError::BlockedByRecording, RecordingError::SessionBusy),
+        (LeaseError::BlockedByOperation, RecordingError::SessionBusy),
+        (LeaseError::InvalidDescriptor, RecordingError::WriteFailure),
+        (LeaseError::Io, RecordingError::WriteFailure),
+    ];
+    for (lease_error, expected) in cases {
+        assert_eq!(recording_lease_error(lease_error), expected);
+    }
+}
+
+#[test]
+fn test_recording_lease_error_maps_to_recording_error() {
+    assert_recording_lease_error_matrix();
 }
 
 #[test]

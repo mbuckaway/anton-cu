@@ -20,6 +20,7 @@ pub mod ctxmenu;
 pub(crate) mod ffi;
 pub mod input;
 pub mod launchd;
+pub mod lease;
 pub mod lock;
 pub mod permissions;
 pub mod record;

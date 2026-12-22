@@ -3501,6 +3501,69 @@ pub(crate) fn current_uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
+/// The device, inode and owner uid of one open file or filesystem path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FileStatIdentity {
+    pub(crate) device: i64,
+    pub(crate) inode: u64,
+    pub(crate) uid: u32,
+}
+
+fn stat_to_identity(metadata: &libc::stat) -> FileStatIdentity {
+    FileStatIdentity {
+        device: i64::from(metadata.st_dev),
+        inode: metadata.st_ino,
+        uid: metadata.st_uid,
+    }
+}
+
+/// Return the identity of the open file descriptor `fd` with `fstat`.
+///
+/// # Errors
+///
+/// Return the raw OS error number when `fd` is invalid or `fstat` fails.
+pub(crate) fn file_identity_for_fd(fd: RawFd) -> Result<FileStatIdentity, i32> {
+    if fd < 0 {
+        return Err(libc::EBADF);
+    }
+    let mut metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: `fd` is a plain descriptor value and `metadata` is a valid writable `stat` buffer; `fstat` writes initialized fields on success and does not read the buffer.
+    let status = unsafe { libc::fstat(fd, metadata.as_mut_ptr()) };
+    if status != 0 {
+        return Err(io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EIO));
+    }
+    // SAFETY: `fstat` returned 0, which guarantees the kernel initialized every field of `metadata`, so assuming it initialized is valid.
+    let metadata = unsafe { metadata.assume_init() };
+    Ok(stat_to_identity(&metadata))
+}
+
+/// Return the identity of the file at `path` with `stat`.
+///
+/// # Errors
+///
+/// Return the raw OS error number when `path` is invalid, absent or `stat`
+/// fails.
+pub(crate) fn file_identity_for_path(path: &std::path::Path) -> Result<FileStatIdentity, i32> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(c_path) = CString::new(path.as_os_str().as_bytes()) else {
+        return Err(libc::EINVAL);
+    };
+    let mut metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: `c_path` is a live NUL-terminated path buffer and `metadata` is a writable `stat` out pointer; `stat` reads the path string and writes the struct only on success.
+    let status = unsafe { libc::stat(c_path.as_ptr(), metadata.as_mut_ptr()) };
+    if status != 0 {
+        return Err(io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EIO));
+    }
+    // SAFETY: `stat` returned 0, which guarantees the kernel initialized every field of `metadata`, so assuming it initialized is valid.
+    let metadata = unsafe { metadata.assume_init() };
+    Ok(stat_to_identity(&metadata))
+}
+
 /// Read the 32-byte `LOCAL_PEERTOKEN` without validating its length.
 pub(crate) fn peer_audit_token_raw(fd: RawFd) -> (i32, u32, [u8; AUDIT_TOKEN_LEN]) {
     let mut token = [0_u8; AUDIT_TOKEN_LEN];

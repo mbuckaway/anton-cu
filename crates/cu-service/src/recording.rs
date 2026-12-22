@@ -25,7 +25,6 @@ use std::time::Duration;
 use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION, SettingsFile, read_json_or_default};
 use cu_core::clock::Clock;
 use cu_core::error::RecordingError;
-use cu_core::record::ConsentDecision;
 use cu_core::record::attribution::RecordedActionClient;
 use cu_core::record::event::{EventProjector, RecordedEvent};
 use cu_core::record::filter::RecordFilter;
@@ -42,8 +41,11 @@ use cu_core::record::session::{
 };
 use cu_core::record::source::{EventSink, RecordingSource};
 use cu_core::record::store::JSONLStore;
+use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
+use cu_core::update::fence::{LeaseError, RecordingActivityLease};
 
 use crate::lifecycle::LifecycleHook;
+use crate::update::MacLeasePlatform;
 
 /// Convert a monotonic duration to milliseconds, saturating at `u64::MAX`.
 fn duration_ms(duration: Duration) -> u64 {
@@ -60,6 +62,31 @@ fn state_settings_path(root: &Path) -> Option<PathBuf> {
     root.parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .map(|parent| parent.join(SETTINGS_FILE))
+}
+
+/// Derive the lease state directory from the recordings root.
+///
+/// Use the parent directory when the root's file name is `recordings`; else
+/// use the recordings root itself.
+fn lease_state_dir(root: &Path) -> PathBuf {
+    if root.file_name().is_some_and(|name| name == RECORDINGS_DIR) {
+        root.parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map_or_else(|| root.to_path_buf(), Path::to_path_buf)
+    } else {
+        root.to_path_buf()
+    }
+}
+
+/// Map a lease acquisition failure to the closest typed recording failure.
+fn recording_lease_error(error: LeaseError) -> RecordingError {
+    match error {
+        LeaseError::RecordingActive
+        | LeaseError::MaintenanceActive
+        | LeaseError::BlockedByRecording
+        | LeaseError::BlockedByOperation => RecordingError::SessionBusy,
+        LeaseError::InvalidDescriptor | LeaseError::Io => RecordingError::WriteFailure,
+    }
 }
 
 /// Read the recording limit from `settings.json`, defaulting to 1800 s.
@@ -231,6 +258,7 @@ struct LiveSession {
     limit: RecordingTimeLimit,
     journal: ActionJournal,
     _lock: SessionLock,
+    _lease: RecordingActivityLease,
     sink: Option<EventSink>,
     pipeline: Option<JoinHandle<()>>,
     stats: Arc<Mutex<PipelineStats>>,
@@ -288,6 +316,9 @@ fn create_live_session(
     limit: RecordingTimeLimit,
     journal_caps: JournalCaps,
 ) -> Result<LiveSession, RecordingError> {
+    let lease =
+        RecordingActivityLease::acquire_recording(&lease_state_dir(root), &MacLeasePlatform::new())
+            .map_err(recording_lease_error)?;
     let directory = create_session_directory(root, session_id)?;
     let (lock, started_at) = match populate_session(&directory, session_id, task_only, clock) {
         Ok(values) => values,
@@ -310,6 +341,7 @@ fn create_live_session(
             limit,
             journal,
             _lock: lock,
+            _lease: lease,
             sink: None,
             pipeline: None,
             stats: Arc::new(Mutex::new(PipelineStats::default())),
@@ -393,9 +425,9 @@ impl RecordingCoordinator {
     /// # Errors
     ///
     /// Return [`RecordingError::ConsentRequired`] when consent is refused,
-    /// [`RecordingError::SessionBusy`] when a session is live, and
-    /// [`RecordingError::WriteFailure`] when the session files cannot be
-    /// created.
+    /// [`RecordingError::SessionBusy`] when a session is live or a live
+    /// activity lease blocks the start, and [`RecordingError::WriteFailure`]
+    /// when the session or lease files cannot be created.
     pub fn start(
         &self,
         consent: ConsentDecision,

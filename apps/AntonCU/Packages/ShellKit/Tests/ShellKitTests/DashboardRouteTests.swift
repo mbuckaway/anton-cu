@@ -103,6 +103,122 @@ import Testing
         #expect(model.agentRows.isEmpty)
     }
 
+    private func statusJSON(updateState: String) -> String {
+        """
+        {"ok":true,"runtime_version":"0.7.10","status":"listening",
+         "permissions":{"state":"available","accessibility":true,"screen_recording":false,
+           "input_monitoring":"not_required","full_disk_access":"needs_action"},
+         "desktop_access":{"state":"available","enabled":true},
+         "agents":{"state":"available","detected":[
+           {"id":"claude","enabled":true,"installed":true},
+           {"id":"codex","enabled":true,"installed":true},
+           {"id":"gemini","enabled":true,"installed":true},
+           {"id":"kimi","enabled":true,"installed":true}]},
+         "recording":{"state":"idle"},"update":{"state":"\(updateState)"}}
+        """
+    }
+
+    @Test(
+        "binds the status update state to the dashboard control and footer",
+        arguments: [
+            ("up-to-date", "state.update.up-to-date"),
+            ("available", "state.update.available"),
+            ("checking", "state.update.checking"),
+            ("verifying", "state.update.verifying"),
+            ("applying", "state.update.applying"),
+            ("failed", "state.update.failed"),
+            ("idle", "state.update.up-to-date"),
+            ("unknown", "state.update.up-to-date"),
+        ]
+    )
+    func dashboardUpdateStateBinding(serviceState: String, expectedKey: String) async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "status.get": [.ok(statusJSON(updateState: serviceState))],
+        ])
+        defer { server.stop() }
+        let model = DashboardModel(client: environment.client())
+
+        await model.panelDidOpen()
+
+        let control = try #require(model.controls.first { $0.testID == "check-updates" })
+        #expect(control.valueKey == expectedKey)
+        #expect(control.copyKey == "panel.check-updates")
+        #expect(control.isEnabled == true)
+        #expect(model.updateStateKey == expectedKey)
+        #expect(model.footerKeys == ["common.footer.version", expectedKey])
+        #expect(model.controls.count == 26)
+        let copy = try #require(try CatalogFixture.value(for: expectedKey))
+        #expect(!copy.isEmpty)
+    }
+
+    @Test("checkUpdates consumes the update.check reply and refreshes status")
+    func checkUpdatesConsumesReply() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "status.get": [.ok(statusJSON(updateState: "idle")), .ok(statusJSON(updateState: "idle"))],
+            "update.check": [.ok(#"{"ok":true,"state":"available"}"#)],
+        ])
+        defer { server.stop() }
+        let model = DashboardModel(client: environment.client())
+        await model.panelDidOpen()
+        #expect(server.adminRequestCount(op: "status.get") == 1)
+        #expect(model.updateStateKey == "state.update.up-to-date")
+
+        await model.handle("check-updates")
+
+        #expect(server.adminRequestCount(op: "update.check") == 1)
+        #expect(server.adminRequestCount(op: "status.get") == 2)
+        #expect(model.actionError == nil)
+        #expect(model.updateStateKey == "state.update.available")
+        #expect(model.footerKeys.last == "state.update.available")
+        #expect(model.controls.first { $0.testID == "check-updates" }?.valueKey == "state.update.available")
+    }
+
+    @Test("checkUpdates maps a refused check to failed with an error copy")
+    func checkUpdatesFailure() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "status.get": [.ok(statusJSON(updateState: "idle"))],
+            "update.check": [.error("invalid_request")],
+        ])
+        defer { server.stop() }
+        let model = DashboardModel(client: environment.client())
+        await model.panelDidOpen()
+
+        await model.handle("check-updates")
+
+        #expect(model.actionError == .invalidRequest)
+        #expect(model.updateStateKey == "state.update.failed")
+        #expect(model.errorKeys.contains("error.invalid_request"))
+        #expect(server.adminRequestCount(op: "status.get") == 1)
+    }
+
+    @Test("renders the version and update-state footer without adding a control")
+    func dashboardFooter() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "status.get": [.ok(statusJSON(updateState: "up-to-date"))],
+        ])
+        defer { server.stop() }
+        let model = DashboardModel(client: environment.client())
+        await model.panelDidOpen()
+
+        #expect(model.footerKeys == ["common.footer.version", "state.update.up-to-date"])
+        #expect(model.runtimeVersion == "0.7.10")
+        #expect(model.controls.map(\.copyKey).contains("panel.check-updates"))
+        #expect(model.controls.count == 26)
+        let viewSource = try RepoPaths.text(
+            at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Panel/DashboardView.swift"
+        )
+        #expect(viewSource.contains("model.updateStateKey"))
+        #expect(viewSource.contains("common.footer.version"))
+    }
+
     @Test("shows the empty-agents copy when the service detects no agents")
     func noAgentsCopy() async throws {
         let environment = try TestEnvironment()

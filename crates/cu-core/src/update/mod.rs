@@ -15,6 +15,7 @@ pub mod check;
 pub mod env;
 #[cfg(any(test, feature = "test-platform"))]
 pub mod fake;
+pub mod fence;
 pub mod state;
 pub mod verify;
 
