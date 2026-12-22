@@ -21,6 +21,48 @@ targeting **macOS, Windows, and Linux**:
 The rewrite ships **no telemetry**. There is nothing to opt out of because nothing is ever
 sent.
 
+## Install (macOS)
+
+Requires **macOS 14 (Sonoma) or newer** on **Apple Silicon (arm64)**. Releases ship a signed
+and notarised `.pkg` plus a `.dmg` wrapper; there is no distribution `.zip`.
+
+### Homebrew (recommended)
+
+This repository is also a Homebrew tap and carries the cask at
+[`Casks/anton-cu.rb`](Casks/anton-cu.rb):
+
+```bash
+brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu
+brew trust mbuckaway/anton-cu
+brew install --cask anton-cu
+```
+
+Each release updates the cask through a `chore(release): update the Homebrew cask` PR, so the
+tap always tracks the latest published `.pkg`.
+
+```bash
+brew upgrade --cask anton-cu      # upgrade to the latest release
+brew uninstall --cask anton-cu    # remove the app and its pkg receipt
+```
+
+### Direct download
+
+Download `anton-cu-<version>-arm64.dmg` (or `.pkg`) from the
+[GitHub Releases](https://github.com/mbuckaway/anton-cu/releases) page, then verify it before
+installing:
+
+```bash
+shasum -a 256 -c SHA256SUMS --ignore-missing
+minisign -Vm SHA256SUMS -p packaging/minisign.pub
+```
+
+The DMG contains the signed and notarised `AntonCU.app` (drag it to Applications); the `.pkg`
+is the signed installer package for direct `installer` installs.
+
+On first run the app registers its LaunchAgent. Grant **Accessibility** and **Screen
+Recording** in System Settings → Privacy & Security when prompted; the grants are per-user
+and need no `sudo`.
+
 ## Why: the privacy finding
 
 Reverse engineering the original KimiCU 0.7.6 binary showed that it transmits user data. On
