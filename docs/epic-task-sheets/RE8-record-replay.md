@@ -7,8 +7,8 @@
 | Milestone | `M8` (Recording) |
 | Size | XL — 12 tasks (`RT75`–`RT86`) |
 | Owner role(s) | `tech-lead-recording`; `tech-lead-security` for the privacy rows |
-| Status | IN PROGRESS — all 12 tasks landed, PR pending |
-| Topic branch | `topic/re8-record-replay` |
+| Status | DONE — merged via PR #29 (squash b6ffa50; branch deleted) |
+| Topic branch | `main` (branch deleted) |
 | Plan refs | `PROJECTPLAN.md` §2.1 (`RE8` register row), §2.2 (`RE8` deliverables), §3 Phase 8, §4 `RE8` (`RT75`–`RT86`), §5.1, §5.2, §5.3, §5.6, §5.7, §5.8, §7.1 (`M8`), §7.3 (B-8); `ARCHITECTURE.md` §1.1 (RD-3, RD-4A, RD-8, RD-11, RD-20, RD-21, RD-22), §4.2, §4.3, §5.3, §5.4, §6 Flow 4, §7.5, §7.6; `DESIGN.md` §3.1, §3.2, §3.4, §6.4, §6.5, §6.6, §8.1–§8.3, §11 (Q8, Q9, Q10); `PARITY.md` §RFR register (`RFR-4`, `RFR-10`), §8, §Divergences (D-10, D-16, D-17, D-18), §Exclusions, §Unverified register (`U-37`…`U-42`), §Blocking (B-8, B-10); `REQUIREMENTS.md` §7 (`R-60`…`R-69`) and `R-87`; `CI-AND-RELEASE.md` §2.1, §2.2, §3.1, §4.1–§4.5; `ANTON-CU-DESIGN-AND-FLOW.md` §9; `docs/source-inventory.md` §Record/replay (lines 520–595) |
 
 **Companion prompt:** `docs/execution-prompts/RE8-record-replay.md`. The pair is 1:1: same tasks,
@@ -939,34 +939,34 @@ application and no original recording is imported (RD-8, RD-11; `REQUIREMENTS.md
 
 Restated from `PROJECTPLAN.md` §3 Phase 8 Exit as checkable conditions.
 
-- [ ] `rec01`–`rec14` and `rec16`–`rec18` are green in the default nextest run and each is present
+- [x] `rec01`–`rec14` and `rec16`–`rec18` are green in the default nextest run and each is present
       in `cargo nextest list --locked` (the §7 loop); `rec15_hud_controls` and
       `ui06_recording_hud_route` are green in `swift test`.
-- [ ] `mcp05_recording_tools_and_consent` is green; the four tool names are exact.
-- [ ] `U-37`–`U-42` are closed by the `RT77`–`RT80` fixtures and gate tests (privacy fixtures captured
+- [x] `mcp05_recording_tools_and_consent` is green; the four tool names are exact.
+- [x] `U-37`–`U-42` are closed by the `RT77`–`RT80` fixtures and gate tests (privacy fixtures captured
       2026-12-14; B-8 resolved by RD-17); a missing fixture blocks the phase with a `BLOCKING:` line
       naming the dependent rows.
-- [ ] Consent refusal from a tool-tier peer is green (the `RT75` refusal case).
-- [ ] The privacy fixtures prove the disposition order, private-browsing markers, redactor rules
+- [x] Consent refusal from a tool-tier peer is green (the `RT75` refusal case).
+- [x] The privacy fixtures prove the disposition order, private-browsing markers, redactor rules
       and secure-input payload handling before any recording row flips.
-- [ ] The 1800 s limit fires once on an injected monotonic clock and finalises with an end reason.
-- [ ] A second start is refused; an interrupted session is marked interrupted at next start, never
+- [x] The 1800 s limit fires once on an injected monotonic clock and finalises with an end reason.
+- [x] A second start is refused; an interrupted session is marked interrupted at next start, never
       complete.
-- [ ] The HUD is floating, non-activating, and always offers Stop and Discard with confirmation.
-- [ ] No upload, telemetry or network call exists anywhere in the recording path (the §7 scans).
-- [ ] `PARITY.md` §8 `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified`, and §2
+- [x] The HUD is floating, non-activating, and always offers Stop and Discard with confirmation.
+- [x] No upload, telemetry or network call exists anywhere in the recording path (the §7 scans).
+- [x] `PARITY.md` §8 `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified`, and §2
       `MCP/recording` remains `match`.
-- [ ] Coverage is ≥90% line and ≥90% branch with non-zero counts, `src/main.rs` the only exclusion.
-- [ ] `Gate success` is green on the epic branch; `B-10` remains closed from the plan close-out
+- [x] Coverage is ≥90% line and ≥90% branch with non-zero counts, `src/main.rs` the only exclusion.
+- [x] `Gate success` is green on the epic branch; `B-10` remains closed from the plan close-out
       commit (Phase 8) that precedes RE1; no `BLOCKING:` remains.
 
-**Status at 2026-12-21: IN PROGRESS — all 12 tasks (`RT75`–`RT86`) landed; PR pending merge.** The
-implementation conditions above are verified per the RE8 status note (`STATUS.md`): 48 fixtures
-verify, `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified`, the Rust gate tests
-`rec01`–`rec14` and `rec16`–`rec18` (including the grant-free integration tests `rec01`/`rec02`) and
-`mcp05_recording_tools_and_consent` are green in the default nextest run, and the ShellKit Swift
-tests `rec15_hud_controls` / `ui06_recording_hud_route` are green in `swift test`. The merge-gate
-conditions remain pending the PR.
+**Status (2026-12-22): DONE — merged to `main` via PR #29 (squash `b6ffa50`; branch `topic/re8-record-replay` deleted).** All 12 tasks (`RT75`–`RT86`) landed. Verification at merge: 4,276
+Rust tests passed, 0 skipped; coverage 92.24% lines (27555/29873) / 91.12% branches (3918/4300), only
+`src/main.rs` excluded; 48 fixtures; Swift 200 ShellKit / 22 app tests; CI run `50906671106` green
+on `8c1d323` including `Gate success`. `PARITY.md` §8 `Rec/**Total**` reads `14 match · 4 fixed ·
+0 mismatch · 0 unverified` (`U-37`–`U-42` closed), and §2 `MCP/recording` stays `match`. `OPEN-7`
+is carried from RE7: the `anton-tcc-arm64` `tcc-integration` lane is planned/not present, with
+real-permission tests release-blocking per `CI-AND-RELEASE.md` §8, not a merge blocker.
 
 ---
 

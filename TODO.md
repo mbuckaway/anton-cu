@@ -1,27 +1,32 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `main` (RE7 — Lifecycle & install merged via PR #27, squash `3cb17a8`; RE6 merged via
-  PR #25, squash `9649e73`; RE5 merged via PR #24, squash `30b2c6d`; RE4 merged via PR #21; RE3
-  merged via PR #18, squash `1be4b58`; RE2 merged via PR #15; RE1/RE2 remediation merged via PR #17;
-  RE1 merged via PR #14; branches deleted). Working branch: `topic/re8-record-replay` — RE8
-  implementation complete; PR pending merge.
-- Current work: **RE8 — Record/replay is IN PROGRESS on `topic/re8-record-replay`; PR pending merge
-  (not DONE).** All 12 tasks (`RT75`–`RT86`) landed: recording consent and admin lifecycle, capture
-  sources, event and persisted row, normaliser, filter, redaction and secure input, JSONL store,
-  session lifecycle, 1800 s limit, action journal and attribution, the ShellKit HUD, and the MCP
-  recording tools. Six recording fixtures (`recording/{normalizer-tuning,event-kinds,filter-defaults,
-  disposition-map,redactor,secure-input}.json`) are committed and verified; 48 fixtures total.
-  Parity §8 `Rec/**Total**` reads `14 match · 4 fixed · 0 mismatch · 0 unverified` (U-37…U-42
-  closed); §2 `MCP/recording` stays `match`. Gate tests: `rec01`–`rec14` and `rec16`–`rec18`
-  (Rust default nextest; `rec01`/`rec02` are grant-free integration tests in the default count),
-  `mcp05_recording_tools_and_consent`, and ShellKit Swift tests `rec15_hud_controls` and
-  `ui06_recording_hud_route`. OPEN dispositions: OPEN-1 (a) `cu-core/src/record/` +
+- Branch: `main` (RE8 — Record/replay merged via PR #29, squash `b6ffa50`, branch
+  `topic/re8-record-replay` deleted; RE7 — Lifecycle & install merged via PR #27, squash `3cb17a8`;
+  RE6 merged via PR #25, squash `9649e73`; RE5 merged via PR #24, squash `30b2c6d`; RE4 merged via
+  PR #21; RE3 merged via PR #18, squash `1be4b58`; RE2 merged via PR #15; RE1/RE2 remediation
+  merged via PR #17; RE1 merged via PR #14; branches deleted). Working branch: `main`.
+- Current work: **RE8 — Record/replay is DONE** (merged to `main` via PR #29, squash `b6ffa50`;
+  branch `topic/re8-record-replay` deleted). All 12 tasks (`RT75`–`RT86`) landed: recording consent
+  and admin lifecycle, capture sources, event and persisted row, normaliser, filter, redaction and
+  secure input, JSONL store, session lifecycle, 1800 s limit, action journal and attribution, the
+  ShellKit HUD, and the MCP recording tools. Verification at merge: 4,276 Rust tests, coverage
+  92.24% lines / 91.12% branches, 48 fixtures; Swift 200 ShellKit / 22 app tests; CI run
+  `50906671106` green including `Gate success`. Six recording fixtures
+  (`recording/{normalizer-tuning,event-kinds,filter-defaults,disposition-map,redactor,secure-input}.json`)
+  are committed and verified; 48 fixtures total. Parity §8 `Rec/**Total**` reads `14 match · 4 fixed
+  · 0 mismatch · 0 unverified` (U-37…U-42 closed); §2 `MCP/recording` stays `match`; overall gate
+  summary is 137 match · 28 fixed · 0 mismatch · 12 unverified. Gate tests: `rec01`–`rec14` and
+  `rec16`–`rec18` (Rust default nextest; `rec01`/`rec02` are grant-free integration tests in the
+  default count), `mcp05_recording_tools_and_consent`, and ShellKit Swift tests `rec15_hud_controls`
+  and `ui06_recording_hud_route`. OPEN dispositions: OPEN-1 (a) `cu-core/src/record/` +
   `cu-service::mcp`; OPEN-2 one `cu-macos/src/record.rs`; OPEN-3 settled; OPEN-4
   `recording_limit_s`; OPEN-5 minimal `recording.status` reply + `consent_source`; OPEN-6
-  suppress-and-count fail-closed; OPEN-7 settled. OPEN-7 is carried from RE7: no `anton-tcc-arm64`
-  runner and no `tcc-integration` job in `ci.yml`; real-permission tests are release-blocking per
-  `CI-AND-RELEASE.md` §8, not a merge gate. Next epic: RE9 — Distribution & update.
+  suppress-and-count fail-closed; OPEN-7 settled. The same PR removed the CI docs gate and
+  `scripts/check-docs.sh`, moved `ui-registry` / `gate` to `macos-15`, and made `core-linux`
+  optional. OPEN-7 is carried from RE7: no `anton-tcc-arm64` runner and no `tcc-integration` job in
+  `ci.yml`; real-permission tests are release-blocking per `CI-AND-RELEASE.md` §8, not a merge
+  gate. Next epic: RE9 — Distribution & update.
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams).
 
