@@ -54,6 +54,9 @@ if [ -z "${MINISIGN_SECRET_KEY_PATH:-}" ] || [ ! -r "$MINISIGN_SECRET_KEY_PATH" 
 fi
 
 # Required tools.
+if ! command -v xcodegen >/dev/null 2>&1; then
+  missing_item "xcodegen not found on PATH (pinned XcodeGen 2.49.1)"
+fi
 if ! command -v minisign >/dev/null 2>&1; then
   missing_item "minisign not found on PATH"
 fi

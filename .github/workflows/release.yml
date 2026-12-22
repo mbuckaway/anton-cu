@@ -154,6 +154,24 @@ jobs:
         run: |
           set -euo pipefail
           minisign -v
+      - name: Install XcodeGen 2.49.1 (checksum-verified)
+        run: |
+          set -euo pipefail
+          XCODEGEN_VERSION=2.49.1
+          XCODEGEN_URL="https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          XCODEGEN_SHA256="85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b"
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_URL"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Verify xcodegen on PATH
+        run: |
+          set -euo pipefail
+          xcodegen --version
+      - name: Smoke assemble the app without signing
+        run: |
+          set -euo pipefail
+          scripts/release-macos.sh --assemble-only --version 0.0.0
       - name: Import the Developer ID certificate into an ephemeral keychain
         env:
           DEVELOPER_ID_APPLICATION_P12: ${{ secrets.DEVELOPER_ID_APPLICATION_P12 }}
@@ -208,15 +226,19 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${{ needs.guard.outputs.version }}"
+          BUNDLE_VERSION="${{ needs.guard.outputs.bundle_version }}"
           codesign --verify --deep --strict --verbose=2 "dist/AntonCU.app"
           codesign -dvvv "dist/AntonCU.app" 2>&1 | grep -q 'flags=0x10000(runtime)'
           codesign -dvvv "dist/AntonCU.app" 2>&1 | grep -q 'Authority=Developer ID Application:'
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "dist/AntonCU.app/Contents/Info.plist")" = "$VERSION" ]
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "dist/AntonCU.app/Contents/Info.plist")" = "$BUNDLE_VERSION" ]
           spctl --assess --type execute --verbose=4 "dist/AntonCU.app"
           xcrun stapler validate "dist/AntonCU.app"
           hdiutil verify "dist/anton-cu-$VERSION-arm64.dmg"
           xcrun stapler validate "dist/anton-cu-$VERSION-arm64.dmg"
           spctl --assess --type open --context context:primary-signature -vv "dist/anton-cu-$VERSION-arm64.dmg"
           pkgutil --check-signature "dist/anton-cu-$VERSION-arm64.pkg"
+          pkgutil --check-signature "dist/anton-cu-$VERSION-arm64.pkg" | grep -q 'Developer ID Installer:'
           spctl --assess --type install -vv "dist/anton-cu-$VERSION-arm64.pkg"
           xcrun stapler validate "dist/anton-cu-$VERSION-arm64.pkg"
           (cd dist && shasum -a 256 -c SHA256SUMS)
@@ -225,6 +247,38 @@ jobs:
             test "$(strings -a "dist/AntonCU.app/Contents/MacOS/anton-cu" | grep -c -F "$needle" || true)" = "0"
             test "$(nm -a "dist/AntonCU.app/Contents/MacOS/anton-cu" | grep -c -F "$needle" || true)" = "0"
           done
+
+          # PKG payload: expand into a new directory and verify the bundled app.
+          PKG_CHECK="$(mktemp -d)"
+          pkgutil --expand-full "dist/anton-cu-$VERSION-arm64.pkg" "$PKG_CHECK/pkg"
+          PKG_APP="$(find "$PKG_CHECK/pkg" -type d -name AntonCU.app -print -quit)"
+          test -n "$PKG_APP"
+          codesign --verify --deep --strict --verbose=2 "$PKG_APP"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PKG_APP/Contents/Info.plist")" = "$VERSION" ]
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PKG_APP/Contents/Info.plist")" = "$BUNDLE_VERSION" ]
+          [ "$("$PKG_APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+          # The product identifier is io.github.mbuckaway.anton-cu. The inner component PackageInfo
+          # carries it, or Distribution when the component keeps its own identifier.
+          PKG_INFO="$(find "$PKG_CHECK/pkg" -type f -name PackageInfo -print -quit)"
+          test -n "$PKG_INFO"
+          if ! grep -q 'identifier="io.github.mbuckaway.anton-cu"' "$PKG_INFO" \
+            && ! grep -qF 'io.github.mbuckaway.anton-cu' "$PKG_CHECK/pkg/Distribution"; then
+            echo "FAIL: PKG identifier is not io.github.mbuckaway.anton-cu"; exit 1
+          fi
+      - name: Negative unsigned nested Mach-O fails codesign
+        run: |
+          set -euo pipefail
+          NEG_DIR="$(mktemp -d)"
+          ditto "dist/AntonCU.app" "$NEG_DIR/AntonCU.app"
+          cp "target/aarch64-apple-darwin/release/anton-cu" \
+            "$NEG_DIR/AntonCU.app/Contents/MacOS/anton-cu"
+          if codesign --verify --deep --strict "$NEG_DIR/AntonCU.app"; then
+            echo "FAIL: codesign accepted an unsigned nested Mach-O"; exit 1
+          fi
+      - name: Run the release negative harness
+        run: |
+          set -euo pipefail
+          scripts/release-negative.sh
       - name: Package dist/ for the publish job
         run: |
           set -euo pipefail
@@ -241,8 +295,8 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/anton-cu.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/app.p12" "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/minisign.key" \
-            "$RUNNER_TEMP/minisign.zip" "$RUNNER_TEMP/release-dist.tar.gz"
-          rm -rf "$RUNNER_TEMP/minisign"
+            "$RUNNER_TEMP/minisign.zip" "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/release-dist.tar.gz"
+          rm -rf "$RUNNER_TEMP/minisign" "$RUNNER_TEMP/xcodegen"
 
   publish:
     name: Publish release
@@ -321,6 +375,7 @@ jobs:
           set -euo pipefail
           TAG="${{ needs.guard.outputs.tag }}"
           VERSION="${{ needs.guard.outputs.version }}"
+          BUNDLE_VERSION="${{ needs.guard.outputs.bundle_version }}"
           RT="$RUNNER_TEMP/round-trip"; mkdir -p "$RT/mnt"; cd "$RT"
           gh release download "$TAG" --dir "$RT"
 
@@ -338,6 +393,8 @@ jobs:
           codesign -dvvv "$APP" 2>&1 | grep -q 'Authority=Developer ID Application:'
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" \
             = "$VERSION" ]
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")" \
+            = "$BUNDLE_VERSION" ]
           spctl --assess --type execute --verbose=4 "$APP"
           xcrun stapler validate "$APP"
           [ "$("$APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
@@ -350,24 +407,32 @@ jobs:
 
           # PKG leg
           pkgutil --check-signature "anton-cu-$VERSION-arm64.pkg"
+          pkgutil --check-signature "anton-cu-$VERSION-arm64.pkg" | grep -q 'Developer ID Installer:'
           xcrun stapler validate "anton-cu-$VERSION-arm64.pkg"
           spctl --assess --type install -vv "anton-cu-$VERSION-arm64.pkg"
           pkgutil --expand-full "anton-cu-$VERSION-arm64.pkg" "$RT/pkg"
           APP_IN_PKG="$(find "$RT/pkg" -type d -name AntonCU.app -print -quit)"
           test -n "$APP_IN_PKG"
           codesign --verify --deep --strict "$APP_IN_PKG"
+          codesign -dvvv "$APP_IN_PKG" 2>&1 | grep -q 'flags=0x10000(runtime)'
+          codesign -dvvv "$APP_IN_PKG" 2>&1 | grep -q 'Authority=Developer ID Application:'
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_IN_PKG/Contents/Info.plist")" = "$VERSION" ]
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_IN_PKG/Contents/Info.plist")" = "$BUNDLE_VERSION" ]
           [ "$("$APP_IN_PKG/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
 
-          # Negative 1: a digest check must reject a byte-appended artifact.
-          mkdir "$RT/neg"; cp "anton-cu-$VERSION-arm64.dmg" "$RT/neg/"
-          printf 'x' >> "$RT/neg/anton-cu-$VERSION-arm64.dmg"
-          grep -F " anton-cu-$VERSION-arm64.dmg" SHA256SUMS > "$RT/dmg.sha256"
-          if (cd "$RT/neg" && shasum -a 256 -c "$RT/dmg.sha256"); then
-            echo "FAIL: shasum accepted a tampered artifact"; exit 1; fi
+          # Negative 1: a digest check must reject a byte-appended artifact (DMG and PKG).
+          for a in "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg"; do
+            rm -rf "$RT/neg"; mkdir "$RT/neg"; cp "$a" "$RT/neg/"
+            printf 'x' >> "$RT/neg/$a"
+            grep -F " $a" SHA256SUMS > "$RT/one.sha256"
+            if (cd "$RT/neg" && shasum -a 256 -c "$RT/one.sha256"); then
+              echo "FAIL: shasum accepted a tampered artifact"; exit 1; fi
+          done
 
-          # Negative 2: a modified checksum file must fail the signature.
+          # Negative 2: a modified checksum file must fail the signature. Copy the matching
+          # signature file so minisign reads it and rejects the modified checksum.
           cp SHA256SUMS "$RT/tampered-SHA256SUMS"; printf '\n' >> "$RT/tampered-SHA256SUMS"
+          cp SHA256SUMS.minisig "$RT/tampered-SHA256SUMS.minisig"
           if minisign -Vm "$RT/tampered-SHA256SUMS" \
                -p "$GITHUB_WORKSPACE/packaging/minisign.pub"; then
             echo "FAIL: minisign accepted a modified SHA256SUMS"; exit 1; fi

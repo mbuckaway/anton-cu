@@ -327,10 +327,10 @@
     },
     {
       "path": "update/state-schemas.json",
-      "sha256": "9407fc945961b088c0aec839177a4efb94298251c36cc41d022ae733f23afac5",
+      "sha256": "0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b",
       "kind": "runtime",
-      "capture": "stat the update state files under the app state root",
-      "asserts": "no state file exists on this host; recovery journal recorded unobserved/unrecovered with file null and schema null (U-48)",
+      "capture": "stat the update state files under the app state root; static schema extraction from the installed 0.7.10 binary (r2ghidra on UpdateCheck.State, AutoUpdater.Outcome/HelperIdentity, UpdateJournal.State/LegacyState/Identity/Phase)",
+      "asserts": "runtime: no state file exists on this host; static: update-state.json {latestVersion, checkedAt, sourceID?}, auto-upgrade-status.json {succeeded|failed: {_0: String}}, update-recovery.json {ownerPID, ownerStartedAt, backup, destination, previousApp?, original?, candidate, phase} with phases beforeSwap/newServicePending/rollbackPending/committed, legacy {ownerPID, ownerStartedAt, backup, destination, phase, targetVersion}, HelperIdentity {pid, ownerStartedAt}; U-48 closed",
       "row": "up04"
     },
     {
