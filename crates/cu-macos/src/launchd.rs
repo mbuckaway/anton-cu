@@ -24,7 +24,13 @@ pub const LAUNCH_AGENT_ARGV1: &str = "service";
 pub const LAUNCH_AGENT_ASSOCIATED_BUNDLE: &str = "io.github.mbuckaway.anton-cu";
 
 /// The bundled `Contents/Library/LaunchAgents` plist file name.
-const LAUNCH_AGENT_PLIST_NAME: &str = "io.github.mbuckaway.anton-cu.service.plist";
+pub const LAUNCH_AGENT_PLIST_NAME: &str = "io.github.mbuckaway.anton-cu.service.plist";
+
+/// The `SMAppService` bundle-relative program path in the bundled plist.
+///
+/// `BundleProgram` names the service executable relative to the application
+/// bundle, and `ProgramArguments` remains `[anton-cu, service]`.
+pub const LAUNCH_AGENT_BUNDLE_PROGRAM: &str = "Contents/MacOS/anton-cu";
 
 /// The raw `SMAppServiceStatusNotRegistered` value (SMAppService.h).
 const SM_STATUS_NOT_REGISTERED: isize = 0;

@@ -37,13 +37,16 @@ use cu_core::update::state::{
     ensure_state_dir, read_auto_upgrade_status, read_recovery_journal, write_recovery_journal,
 };
 use cu_macos::launchd::{
-    LAUNCH_AGENT_ARGV0, LAUNCH_AGENT_ARGV1, LAUNCH_AGENT_ASSOCIATED_BUNDLE, LAUNCH_AGENT_LABEL,
-    LaunchAgent, LaunchAgentError, LaunchAgentState,
+    LAUNCH_AGENT_ARGV0, LAUNCH_AGENT_ARGV1, LAUNCH_AGENT_ASSOCIATED_BUNDLE,
+    LAUNCH_AGENT_BUNDLE_PROGRAM, LAUNCH_AGENT_LABEL, LAUNCH_AGENT_PLIST_NAME, LaunchAgent,
+    LaunchAgentError, LaunchAgentState,
 };
 use cu_service::admin::{AdminContext, PreviewStore, route_op};
 use cu_service::bootstrap::{
-    BootstrapError, BootstrapReport, UninstallReport, bootstrap, uninstall,
+    BootstrapError, BootstrapHook, BootstrapReport, UninstallReport, bootstrap, is_bundled_app,
+    uninstall,
 };
+use cu_service::lifecycle::LifecycleHook;
 use cu_service::update::{
     UpdateManager, UpdateOutcome, run_update_with_platform, update_result_json,
     validate_inherited_maintenance,
@@ -131,6 +134,158 @@ fn up08_launch_agent_identity() -> Result<(), Box<dyn std::error::Error>> {
         !plist.contains("MachServices"),
         "MachServices must not appear in the plist"
     );
+    Ok(())
+}
+
+#[test]
+fn launchd_bundle_program() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: read the in-repo plist and build both exact key/value fragments.
+    let plist = read_launch_agent_plist()?;
+    let compact = compact_xml(&plist);
+    let argv = format!(
+        "<key>ProgramArguments</key><array><string>{LAUNCH_AGENT_ARGV0}</string><string>{LAUNCH_AGENT_ARGV1}</string></array>"
+    );
+    let bundle_program =
+        format!("<key>BundleProgram</key><string>{LAUNCH_AGENT_BUNDLE_PROGRAM}</string>");
+
+    // Act and assert: the plist carries the frozen argv and the bundle-relative program.
+    assert_eq!(
+        LAUNCH_AGENT_PLIST_NAME,
+        "io.github.mbuckaway.anton-cu.service.plist"
+    );
+    assert_eq!(LAUNCH_AGENT_BUNDLE_PROGRAM, "Contents/MacOS/anton-cu");
+    assert!(
+        compact.contains(&argv),
+        "ProgramArguments key/value pair is missing"
+    );
+    assert!(
+        compact.contains(&bundle_program),
+        "BundleProgram key/value pair is missing"
+    );
+    Ok(())
+}
+
+/// Create a fake bundled executable under `home` and return its path.
+fn bundled_executable_under(home: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let macos = home
+        .join("Applications")
+        .join("AntonCU.app")
+        .join("Contents")
+        .join("MacOS");
+    std::fs::create_dir_all(&macos)?;
+    let executable = macos.join("anton-cu");
+    std::fs::write(&executable, b"placeholder")?;
+    Ok(executable)
+}
+
+/// Assert that the bundled-path hook creates the state and registers the agent.
+fn assert_bundle_hook_registers_agent() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a temporary HOME with a fake app bundle and a mock launch agent.
+    let home = tempfile::TempDir::new()?;
+    let paths = InstallPaths::resolve(|_| None, home.path());
+    let executable = bundled_executable_under(home.path())?;
+    let mut backend = MockLaunchAgentBackend::new();
+    backend
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    backend
+        .expect_register()
+        .with()
+        .times(1)
+        .returning(|| Ok(()));
+    let agent = LaunchAgent::with_backend(Box::new(backend));
+    let mut out = Vec::new();
+
+    // Act: run the startup hook from the bundled executable path.
+    {
+        let mut hook =
+            BootstrapHook::new(paths.clone(), agent, &mut out).with_executable(executable.clone());
+        hook.on_startup();
+    }
+
+    // Assert: the hook created the state root, token and approval and registered the agent.
+    assert!(is_bundled_app(&executable));
+    assert_eq!(out, Vec::<u8>::new());
+    assert_eq!(mode_of(paths.state_root())?, ROOT_MODE);
+    let token = std::fs::read(paths.runtime_token())?;
+    assert_eq!(mode_of(&paths.runtime_token())?, FILE_MODE);
+    assert_eq!(token.len(), 36);
+    assert!(cu_core::uds::is_uuid(&String::from_utf8(token)?));
+    let approval = std::fs::read(paths.runtime_approval())?;
+    assert_eq!(mode_of(&paths.runtime_approval())?, FILE_MODE);
+    assert_eq!(approval.len(), 36);
+    assert!(cu_core::uds::is_uuid(&String::from_utf8(approval)?));
+    Ok(())
+}
+
+/// Assert that a non-bundled executable path returns early without registering.
+fn assert_unbundled_hook_skips_registration() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a temporary HOME and a development binary path.
+    let home = tempfile::TempDir::new()?;
+    let paths = InstallPaths::resolve(|_| None, home.path());
+    let executable = PathBuf::from("target/debug/anton-cu");
+    let mut backend = MockLaunchAgentBackend::new();
+    backend
+        .expect_status()
+        .with()
+        .times(0)
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    backend
+        .expect_register()
+        .with()
+        .times(0)
+        .returning(|| Ok(()));
+    let agent = LaunchAgent::with_backend(Box::new(backend));
+    let mut out = Vec::new();
+
+    // Act: run the startup hook from the non-bundled path.
+    {
+        let mut hook =
+            BootstrapHook::new(paths.clone(), agent, &mut out).with_executable(executable.clone());
+        hook.on_startup();
+    }
+
+    // Assert: the hook skipped bootstrap and registration.
+    assert!(!is_bundled_app(&executable));
+    assert_eq!(out, Vec::<u8>::new());
+    assert!(!paths.state_root().exists());
+    Ok(())
+}
+
+/// Assert that the built binary runs `--version` from an app-shaped temp prefix.
+fn assert_bundle_version_runs_from_temp_prefix() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: copy the built binary into a temporary app-shaped prefix.
+    let prefix = tempfile::TempDir::new()?;
+    let macos = prefix
+        .path()
+        .join("AntonCU.app")
+        .join("Contents")
+        .join("MacOS");
+    std::fs::create_dir_all(&macos)?;
+    let executable = macos.join("anton-cu");
+    std::fs::copy(env!("CARGO_BIN_EXE_anton-cu"), &executable)?;
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755))?;
+
+    // Act: run the copied binary with the version flag.
+    let output = Command::new(&executable).arg("--version").output()?;
+
+    // Assert: the copied binary runs and prints the package version.
+    assert!(is_bundled_app(&executable));
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        format!("{}\n", env!("CARGO_PKG_VERSION"))
+    );
+    Ok(())
+}
+
+#[test]
+fn bundle_execution() -> Result<(), Box<dyn std::error::Error>> {
+    assert_bundle_hook_registers_agent()?;
+    assert_unbundled_hook_skips_registration()?;
+    assert_bundle_version_runs_from_temp_prefix()?;
     Ok(())
 }
 
@@ -325,6 +480,71 @@ fn single_instance_lock() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Assert that a second service on `root` is refused while the first stays alive.
+fn assert_second_instance_refused(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: one service on the state root.
+    let socket = root.join("runtime.sock");
+    let mut first = ChildGuard::new(spawn_service(root)?);
+    wait_for_socket(&socket)?;
+
+    // Act: a second instance on the same data directory is refused.
+    let mut second = spawn_service(root)?;
+    let second_status = wait_for_exit(&mut second)?;
+    let second_stderr = read_stderr_line(second.stderr.take())?;
+
+    // Assert: the refusal is non-zero, clear and leaves the first running.
+    assert_eq!(second_status.code(), Some(1));
+    assert!(
+        second_stderr.contains("already running"),
+        "the refusal names the running instance: {second_stderr:?}"
+    );
+    assert_eq!(
+        first.child_mut().try_wait()?.map(|status| status.code()),
+        None
+    );
+    assert!(socket.exists(), "the first service keeps its socket");
+
+    // Act: terminate the first service gracefully.
+    let first_status = terminate(first.child_mut())?;
+
+    // Assert: the signal exits cleanly and removes the socket.
+    assert_eq!(first_status.code(), Some(0));
+    assert!(!socket.exists(), "shutdown removes the socket path");
+    Ok(())
+}
+
+#[test]
+fn second_instance_refusal() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a temporary HOME whose bootstrap creates the state root.
+    let home = short_temp_home()?;
+    let paths = InstallPaths::resolve(|_| None, home.path());
+    let mut backend = MockLaunchAgentBackend::new();
+    backend
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    backend
+        .expect_register()
+        .with()
+        .times(1)
+        .returning(|| Ok(()));
+    let agent = LaunchAgent::with_backend(Box::new(backend));
+    let report = bootstrap(&paths, &agent)?;
+
+    // Act and assert: the bootstrapped state root refuses a second service.
+    assert_eq!(
+        report,
+        BootstrapReport {
+            created_root: true,
+            created_token: true,
+            created_approval: true,
+            registered_agent: true,
+        }
+    );
+    assert_second_instance_refused(paths.state_root())
+}
+
 /// Return the permission bits of `path`.
 fn mode_of(path: &Path) -> Result<u32, Box<dyn std::error::Error>> {
     let metadata = std::fs::metadata(path)?;
@@ -396,8 +616,8 @@ fn write_recording_sentinel(root: &Path) -> Result<PathBuf, Box<dyn std::error::
 
 #[test]
 fn install_uninstall_bootstrap() -> Result<(), Box<dyn std::error::Error>> {
-    // Arrange: a temporary HOME with a fake KimiCU sentinel and no Anton-CU state.
-    let home = tempfile::TempDir::new()?;
+    // Arrange: a short temporary HOME with a fake KimiCU sentinel and no Anton-CU state.
+    let home = short_temp_home()?;
     let paths = InstallPaths::resolve(|_| None, home.path());
     let root = paths.state_root().to_path_buf();
     let kimicu_sentinel = write_kimicu_sentinel(home.path())?;
@@ -466,6 +686,9 @@ fn install_uninstall_bootstrap() -> Result<(), Box<dyn std::error::Error>> {
     );
     assert_eq!(std::fs::read(paths.runtime_token())?, token);
     assert_eq!(std::fs::read(paths.runtime_approval())?, approval);
+
+    // Act and assert: a second service on the bootstrapped state root is refused.
+    assert_second_instance_refused(&root)?;
 
     // Arrange: a recording sentinel the uninstall must keep.
     let recording = write_recording_sentinel(&root)?;
