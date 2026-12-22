@@ -140,14 +140,15 @@ contract.
 
 A `completeness-critic` audited all 51 Markdown files, both scripts, and the rendered diagrams. It
 found 21 gaps (1 P0, 6 P1, 14 P2). All P0/P1 and the material P2s were dispositioned in a
-single-writer fix pass; the doc gate now proves them.
+single-writer fix pass; the docs-integrity check that has since been removed (2026-12-21) verified
+them.
 
 - **P0 — B-10 closure ambiguity** — RE1/RE8/RE10 disagreed on who closes B-10 (doc set untracked at
   the pin). Canonical: B-10 is closed by the plan's close-out commit (Phase 8), which precedes RE1;
   no epic closes it.
-- **P1 — doc-gate blind spot** — `scripts/check-docs.sh` now scans `docs/**/*.md` + `README.md` +
-  `mockups/README.md` (recursive), asserts non-empty input, and checks duplicate definitions and
-  orphans for RD/RFR/RE/RT ids.
+- **P1 — docs-integrity blind spot** — the docs-integrity check (since removed 2026-12-21) scanned
+  `docs/**/*.md` + `README.md` + `mockups/README.md` (recursive), asserted non-empty input, and
+  checked duplicate definitions and orphans for RD/RFR/RE/RT ids.
 - **P1 — CI gate bootstrap deadlock** — the merge gate no longer calls `scripts/release-macos.sh`
   (a RE9 deliverable); assembly/signing live only in `release.yml` `build-sign`.
 - **P1 — residual `Browser connection`** — removed from the two diagrams (`.mmd` + regenerated
@@ -159,38 +160,40 @@ single-writer fix pass; the doc gate now proves them.
   `G-`/`OPEN-` namespace scoping, stale spike note, mockup subtitle over-claim, RE6 §-references** —
   all corrected; the canonical fixture-verifier name is `scripts/fixtures-verify.sh`.
 
-The doc gate passes: `bash scripts/check-docs.sh` → links OK (51 files, 81 links), UI registry OK,
-ids OK (145 ids defined once and cited); `node scripts/gen-ui-registry.mjs --check` → 0.
+The docs-integrity check passed (the check was removed 2026-12-21): links OK (51 files, 81 links),
+UI registry OK, ids OK (145 ids defined once and cited); `node scripts/gen-ui-registry.mjs --check` → 0.
 
 ## Confidence
 
 **95%.** Two review rounds dispositioned every P0/P1 and the material P2s; the parity arithmetic
 (108 match / 21 fixed / 42 unverified, 171 rows) is re-parsed and consistent; crate names, route
-title, artifact names, and the ID register are clean; the doc gate proves links, registry drift, and
-ID integrity. Residual risk is the five evidence-gated blockers (B-1, B-5, B-7, B-8, B-10-pre-commit)
-and the owner-supplied signing credentials (`SIGN-1`), none of which invalidates the plan.
+title, artifact names, and the ID register are clean; the docs-integrity check (since removed
+2026-12-21) proved links, registry drift, and ID integrity. Residual risk is the five evidence-gated
+blockers (B-1, B-5, B-7, B-8, B-10-pre-commit) and the owner-supplied signing credentials (`SIGN-1`),
+none of which invalidates the plan.
 
 ## Round — UI doc wiring conformance (2026-12-13)
 
 Ran the plan-create finder/refuter/completeness review over the UI-doc wiring change (ARCHITECTURE,
-DESIGN, PROJECTPLAN, REQUIREMENTS R-92, all 11 epic sheets/prompts, the RE11 pair, `check-docs.sh`
-check 4). Four finders returned findings; every P0/P1 was resolved inline.
+DESIGN, PROJECTPLAN, REQUIREMENTS R-92, all 11 epic sheets/prompts, the RE11 pair, and the
+UI-reference check (then check 4; the docs-integrity script was removed 2026-12-21)). Four finders
+returned findings; every P0/P1 was resolved inline.
 
 ### Edited inline
 
-- **Check numbering.** The UI-reference check is `check-docs.sh` **check 4** (id definition = 5,
-  orphan = 6); all 77 doc references were corrected from "check 6" to "check 4", and RE11's id-check
-  lines were corrected to 5/6.
+- **Check numbering.** The UI-reference check was **check 4** of the docs-integrity script (since
+  removed 2026-12-21; id definition = 5, orphan = 6); all 77 doc references were corrected from
+  "check 6" to "check 4", and RE11's id-check lines were corrected to 5/6.
 - **Stale RE11 starting state.** The RE11 sheet/prompt claimed "five checks, no epic blocks, no
-  index rows"; corrected to the current state (check 4 exists, blocks and index rows are present),
-  and RE11 stays Not started for the recurring audit/lock tasks only.
+  index rows"; corrected to the then-current state (the UI-reference check existed, blocks and index
+  rows were present), and RE11 stays Not started for the recurring audit/lock tasks only.
 - **§2.3 subset vs epic blocks.** The "Referenced from" column was corrected to match the actual
   per-epic blocks (README RE1/RE6/RE11; GEOMETRY excludes RE4/RE5; DATA-MAP/BEHAVIOUR include RE10;
   GAP includes RE6; COPY-DECK RE6–RE11).
-- **Weak check.** `check-docs.sh` check 4 now asserts: exactly ten canonical files; each referenced
-  from ARCHITECTURE/DESIGN/PROJECTPLAN/RE6/RE11/README; every epic sheet and prompt carries a
-  `docs/ui/` block; and no epic names a non-canonical UI doc. Negative and empty fixtures pass/fail
-  accordingly.
+- **Weak check.** The UI-reference check (since removed 2026-12-21) then asserted: exactly ten
+  canonical files; each referenced from ARCHITECTURE/DESIGN/PROJECTPLAN/RE6/RE11/README; every epic
+  sheet and prompt carries a `docs/ui/` block; and no epic names a non-canonical UI doc. Negative and
+  empty fixtures pass/fail accordingly.
 - **Naming blind spot.** The naming scan now includes `STATUS.md` and `TODO.md`.
 - **Copy/naming.** RE6 "Kimi row" → "Kimi Code row"; RE11 prompt runtime wording aligned to RD-7
   (no telemetry, no TCP listener, one user-initiated release download); prompt UI-contract heading
@@ -198,23 +201,25 @@ check 4). Four finders returned findings; every P0/P1 was resolved inline.
 
 ### Refuted
 
-- "The UI-reference check is check 6" — it is check 4 in the script.
+- "The UI-reference check is check 6" — it was check 4 in the script (since removed 2026-12-21).
 - "No epic sheet/prompt outside RE11 carries a UI-reference block" — all 11 do.
 - "Neither index carries the RE11 row" — both do.
 - "check 6 enforces each epic's block with only canonical names" — the original check only grepped
-  the whole file; the strengthened check 4 now enforces block presence and canonical names.
+  the whole file; the strengthened UI-reference check then enforced block presence and canonical
+  names.
 
 ### Over-engineering check
 
-None. The check is inline in `check-docs.sh` (no separate script); the per-epic `### 2.1` block is
-required by the self-contained epic-prompt contract. RE11 is cross-cutting, not a fabricated phase.
+None. The check was inline in the docs-integrity script (no separate script; removed 2026-12-21);
+the per-epic `### 2.1` block is required by the self-contained epic-prompt contract. RE11 is
+cross-cutting, not a fabricated phase.
 
 ### Confidence
 
 **95%.** Counts (121 tasks / 11 epics / 11 phases), the ten-doc set (R-92), RT117–RT121, and the
-reference gate are verified by `check-docs.sh` and the finder swarm. Residual risk is confined to
-the eight recorded UI residuals in `docs/ui/UI-GAP-REGISTER.md` §4, none of which this change
-introduces.
+reference gate were verified by the docs-integrity check (since removed 2026-12-21) and the finder
+swarm. Residual risk is confined to the eight recorded UI residuals in
+`docs/ui/UI-GAP-REGISTER.md` §4, none of which this change introduces.
 
 ## Round — epic-prompt gap closure (2026-12-13)
 
@@ -233,16 +238,17 @@ thirteen refuters and a confidence audit reviewed this fix plan. The plan was ap
   build gate: KimiCU 0.7.6 and `47eef14…` or `BLOCKING: ORACLE-BUILD`. The current host runs 0.7.10,
   recorded as an open entry condition, not a pass.
 - **RE1 placement.** `ws01` runs in CI's `test` job on `macos-15`; the PARITY-row misname and the
-  "Phase 8" close-out phrase were corrected; `fixtures-verify.sh` is no longer in the `docs` job.
+  "Phase 8" close-out phrase were corrected; `fixtures-verify.sh` was moved out of the CI
+  documentation job (that job was later removed 2026-12-21).
 - **RE4 entry.** Removed `cu-core/src/input/` from the precondition, since RT35 creates it.
 - **RE6 ownership.** The prompt now splits `tdd-swift-writer` (RT59–RT68 and the Swift halves of
   RT111/RT113/RT115) from `tdd-rust-writer` (RT107–RT115). The sheet scope guard allows the named
   Rust modules only. The writer table includes RT115.
 - **RE10 counts.** The audit covers `R-01`…`R-121` and 109 active rows. RD-16 exists, so the next
   free RD is the one after it. Assertion F uses `dist/AntonCU.app` with `set -e` and a `test -f`.
-- **RE11.** Check 4 is described as the existing UI-reference check everywhere; RT118 characterizes
-  and maintains it; the two fixtures append a bogus document and strip one epic's block, asserting
-  the check-4 diagnostic; RT121 records the lock-before-tag rule.
+- **RE11.** The UI-reference check was described as the existing check everywhere; RT118
+  characterizes and maintains it; the two fixtures append a bogus document and strip one epic's
+  block, asserting the UI-reference-check diagnostic; RT121 records the lock-before-tag rule.
 - **RE7.** DoD covers RT116; the plist asserts add `ProcessType` and `AssociatedBundleIdentifiers`;
   the TCC fallback is recorded.
 - **RE8.** `rec15_hud_controls` moves to `swift test`, `ui06_recording_hud_route` is named, and
@@ -280,9 +286,9 @@ script, phase or task was added.
 
 ### Verification
 
-`bash scripts/check-docs.sh` → 0 (65 files, 270 links, 10 UI docs, 164 ids); `node
-scripts/gen-ui-registry.mjs --check` → 0; `cd mockups && npm run typecheck && npm run build` → 0;
-the malformed-jq grep finds nothing; 121 unique `RT` ids and 11 register rows hold.
+The docs-integrity check (removed 2026-12-21) → 0 (65 files, 270 links, 10 UI docs, 164 ids);
+`node scripts/gen-ui-registry.mjs --check` → 0; `cd mockups && npm run typecheck && npm run build`
+→ 0; the malformed-jq grep finds nothing; 121 unique `RT` ids and 11 register rows hold.
 
 ### Confidence
 
@@ -352,10 +358,10 @@ keeps the 120 control ids and the task count at 123. One edit to `UI-GEOMETRY.md
 
 ### Verification
 
-`bash scripts/check-docs.sh` → 0 (74 files, 276 links, 9 screens / 120 controls, 172 ids defined once
-and cited). `node scripts/gen-ui-registry.mjs --check` → 0. `bash scripts/fixtures-verify.sh` → 0
-(30 fixtures). `git diff --check` → 0. All changed files are Markdown. No code, workflow, mockup,
-fixture or registry file changed.
+The docs-integrity check (removed 2026-12-21) → 0 (74 files, 276 links, 9 screens / 120 controls,
+172 ids defined once and cited). `node scripts/gen-ui-registry.mjs --check` → 0.
+`bash scripts/fixtures-verify.sh` → 0 (30 fixtures). `git diff --check` → 0. All changed files are
+Markdown. No code, workflow, mockup, fixture or registry file changed.
 
 ### Confidence
 
@@ -405,8 +411,9 @@ static screenshot fixtures added on `topic/re3-screenshots`).
 
 ### Verification
 
-- `bash scripts/check-docs.sh` → 0 (`links OK (74 files, 276 relative links)`, UI registry OK,
-  naming OK, UI doc references OK (10 docs), `ids OK (174 cited ids defined once and cited)`).
+- The docs-integrity check (removed 2026-12-21) → 0 (`links OK (74 files, 276 relative links)`, UI
+  registry OK, naming OK, UI doc references OK (10 docs), `ids OK (174 cited ids defined once and
+  cited)`).
 - `bash scripts/fixtures-verify.sh` → 0 (`fixtures-verify: OK (31 fixtures, runtime 0.7.10, pin
   bc3567cf1f4e6be44d87fa15e3e1638010de77b9)`).
 - `bash scripts/fixtures-verify-selftest.sh` → 0 (`OK (tampered and empty cases rejected)`).
@@ -503,16 +510,17 @@ recovery, burst context, `OkResult` (RT35A), and the minimal `activate_window::R
   `BLOCKING:` entries, the `in19` path cells are corrected, §4 totals read 4 match/1 fixed/3
   unverified, §7 17 match/1 fixed/6 unverified, and the Gate summary 126 match/25 fixed/26
   unverified over 177 rows; `U-36` and `U-50` were closed statically by RT47. `docs/PROJECTPLAN.md`
-  adds `RT35A`/`RT47A` (RE4 count 13 → 15), `scripts/check-docs.sh` `ALLOWED_IDS` gains them,
-  `docs/CI-AND-RELEASE.md` records the fixed `tcc-integration` selector
-  `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent rows; `in18` excluded) with no
-  `ci.yml` edit or job (O-13), and the RE4 sheet/prompt corrections are applied.
+  adds `RT35A`/`RT47A` (RE4 count 13 → 15), the legacy docs-integrity script's `ALLOWED_IDS` gained
+  them (script removed 2026-12-21), `docs/CI-AND-RELEASE.md` records the fixed `tcc-integration`
+  selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent rows; `in18` excluded) with
+  no `ci.yml` edit or job (O-13), and the RE4 sheet/prompt corrections are applied.
 - **Verification (measured 2026-12-17 on the branch, HEAD after the review fix batch B):**
   `cargo nextest run --locked` → **1871 passed, 0 skipped** in the default nextest profile; 17
   present `in::` rows in the epic's selector (23 owned, 6 fixture-gated absent); 3 `res::` tests
   present (`res01`, `res02`, `res06`); `bash scripts/fixtures-verify.sh` → OK (37 fixtures);
   coverage from `target/coverage-summary.json` **92.78% lines (12876/13878) / 90.88% branches
-  (1685/1854)**; `bash scripts/check-docs.sh` → 0; `node scripts/gen-ui-registry.mjs --check` → 0.
+  (1685/1854)**; the docs-integrity check (removed 2026-12-21) → 0;
+  `node scripts/gen-ui-registry.mjs --check` → 0.
 - **Honest limitation — 6 un-captured runtime fixtures:** `U-29` (`in04`), `U-30` (`in07`), `U-31`
   (`in10`), `U-32` (`in14`), `U-33` (`in16`) and `U-35` (`in19`) were not captured because this host
   has no live TCC grant and KimiCU's Computer-app access is off; the 6 selectors are absent and
@@ -558,7 +566,7 @@ Honest open/follow-up findings (recorded, not hidden):
 - **Documented exclusion:** mac closure-seam `mockall` exclusions (the macOS closure seams are not
   mockall-auto-mocked) are documented in the crate.
 - **Gate record on HEAD after fix batch B:** local fmt, clippy, doc, nextest (1871 passed, 0
-  skipped), coverage (92.78%/90.88%), MSRV, hack, fmt, `check-docs`, `gen-ui-registry --check`,
+  skipped), coverage (92.78%/90.88%), MSRV, hack, fmt, `gen-ui-registry --check`,
   `fixtures-verify` and Swift build+test all pass. SwiftFormat and SwiftLint are not installed
   locally; CI runs them.
 
@@ -574,7 +582,7 @@ missed + 7 deltas; RE3: 10 missed + 5 deltas; RE4: 15 missed + 2 deltas). The re
 (17638/19273) and 92.13% branches (2633/2858) on `nightly-2026-12-01` with the only exclusion
 `src/main.rs`; local canonical gate all exit 0 (`fmt`, `clippy -D warnings`, `doc -D warnings`,
 `nextest`, coverage jq, `cargo deny`, `cargo machete`, `cargo hack --rust-version`, Swift
-build/test/format/lint line budget, `check-docs`, `gen-ui-registry --check`, `fixtures-verify`,
+build/test/format/lint line budget, `gen-ui-registry --check`, `fixtures-verify`,
 `cargo nextest run --locked uds::`, release build free of the unsigned override strings, no
 library `.expect`); CI run `50438886783` on PR #23 is green including `Gate success`. RE1–RE4
 remain DONE, and RE5 stays Not started until PR #23 merges (RT51 peer gate and the RT53

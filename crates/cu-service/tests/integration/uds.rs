@@ -866,6 +866,7 @@ fn assert_admin_op_table_routes(
         watchdog_status: Some(WatchdogStatus::Listening),
         state_root: None,
         safari: None,
+        recording: None,
     };
     let empty = Map::new();
 
@@ -1449,6 +1450,7 @@ fn assert_status_handler_vocabulary() {
             watchdog_status,
             state_root: None,
             safari: None,
+            recording: None,
         };
         assert_eq!(
             status_get(&context, &Map::new()).expect("status get")["status"],

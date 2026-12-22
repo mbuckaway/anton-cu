@@ -32,7 +32,7 @@ enum RouteControls {
             let url = URL(fileURLWithPath: "/opt/AntonCU.app", isDirectory: true)
             return AgentConnectionsModel(client: dummyClient(), bundleURL: url, copy: { _ in true }).controls
         case .recordingHud:
-            return RecordingHudModel().controls
+            return RecordingHudModel(client: dummyClient()).controls
         case .operationPreview:
             return PreviewModel(client: dummyClient()).controls
         case .settingsUpdates:
@@ -66,7 +66,7 @@ enum RouteHost {
             let model = AgentConnectionsModel(client: client, bundleURL: url, copy: { _ in true })
             return AnyView(AgentConnectionsView(model: model))
         case .recordingHud:
-            return AnyView(RecordingHudView(model: RecordingHudModel()))
+            return AnyView(RecordingHudView(model: RecordingHudModel(client: client)))
         case .operationPreview:
             return AnyView(PreviewWindow(model: presenter.preview))
         case .settingsUpdates:

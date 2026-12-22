@@ -1,7 +1,7 @@
 # cu-macos
 
 `cu-macos` implements the macOS platform side of the Anton-CU platform seam defined by
-[`cu-core`](../cu-core/README.md). It holds the AppKit-backed implementations for the RE1–RE7
+[`cu-core`](../cu-core/README.md). It holds the AppKit-backed implementations for the RE1–RE8
 slice and exposes no macOS type across its public API beyond core traits and opaque handles.
 
 ## What lives here
@@ -61,6 +61,10 @@ slice and exposes no macOS type across its public API beyond core traits and opa
 - `lock`: `SingleInstanceLock` over `flock(LOCK_EX|LOCK_NB)` on `runtime.sock.lock` (RT70).
 - `signals`: the async-signal-safe SIGTERM/SIGINT shutdown flag `sigaction` installs for the
   server's accept loop (RT70).
+- `record`: the RE8 recording FFI surface (OPEN-2: one file) — the event tap (`MacEventTapRecorder`)
+  and AX observer (`MacAXCaptureObserver`) implementations and the `SystemSecureInputProbe`
+  (`kCGSSessionSecureInputPID` owner lookup), with the named unsafe FFI in `ffi.rs` and the safe
+  decision logic over injected callbacks.
 - `ffi`: the single platform FFI module (RS-7). It holds the real ScreenCaptureKit Objective-C
   runtime wrappers, ImageIO/CoreGraphics bindings, the ServiceManagement `SMAppService` bindings,
   the `flock`/`sigaction`/`open` bindings and the CoreGraphics/SkyLight input bindings
@@ -92,14 +96,17 @@ Unit tests live beside their modules in `tests.rs` files (`apps`, `ax/attrs`, `a
 `ax/chromium`, `capture`, `capture::encode`, `capture::geometry`, `capture::mask`,
 `capture::mode`, `capture::pool`, `capture::query`, `capture::stream`, `capture::system`,
 `input`, `codesign`, `webdriver`, `agentconfig`, `permissions`, `launchd`, `lock`, `signals`,
-`ffi`). Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and
-integration tests under `tests/integration` (`ax.rs`, `shot.rs`); the RE4 input-plane gate tests
-live in `cu-core` (`in::`/`res::`) and the `cu-macos::input` unit tests cover the delivery
-helpers. They run TCC-free against the `cu-core` platform seam, the `test-platform` fake and
-injected clocks; fixture-backed tests read the committed captures under
+`record`, `ffi`). Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and
+integration tests under `tests/integration` (`ax.rs`, `rec.rs`, `shot.rs`); the RE8 record tests
+live in `tests/integration/rec.rs` (`rec01_event_tap_recorder`, `rec02_ax_observer_and_tree_diff`)
+and run grant-free in the default gate through the injected tap/AX seams and mock clock. The RE4
+input-plane gate tests live in `cu-core` (`in::`/`res::`) and the `cu-macos::input` unit tests cover
+the delivery helpers. They run TCC-free against the `cu-core` platform seam, the `test-platform`
+fake and injected clocks; fixture-backed tests read the committed captures under
 `fixtures/kimicu-0.7.10/ax/`, `fixtures/kimicu-0.7.10/screenshots/` (`shot01`–`shot13`,
-including the JPEG encode, pixel-payload and lease-pool fixtures) and `fixtures/kimicu-0.7.10/input/`
-(the RE4 input fixtures; the six runtime-gated ones were captured 2026-12-18). The default gate capture
+including the JPEG encode, pixel-payload and lease-pool fixtures), `fixtures/kimicu-0.7.10/input/`
+(the RE4 input fixtures; the six runtime-gated ones were captured 2026-12-18) and
+`fixtures/kimicu-0.7.10/recording/` (the six RE8 recording fixtures). The default gate capture
 tests exercise the compiled/linked SCK FFI and the ImageIO/CoreGraphics paths without TCC; real
 ScreenCaptureKit golden-host conformance was executed 2026-12-17 and is green (display, subregion
 and window cases; evidence in `docs/spikes/05-screencapturekit.md`). Auth-dialog masking remains

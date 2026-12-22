@@ -22,6 +22,7 @@ pub mod input;
 pub mod launchd;
 pub mod lock;
 pub mod permissions;
+pub mod record;
 pub mod safari_automation;
 pub mod signals;
 pub mod skylight;

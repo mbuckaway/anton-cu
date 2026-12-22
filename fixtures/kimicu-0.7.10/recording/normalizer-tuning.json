@@ -1,0 +1,40 @@
+{
+  "kind": "static",
+  "captured": "2026-12-21",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52…7398); NormalizerOptions.init() and KeyboardReducer.Options.init() immediates with field offsets from the field getters",
+  "observed": {
+    "functions": {
+      "NormalizerOptions.init()": "0x1001c43f8",
+      "KeyboardReducer.Options.init()": "0x1001cb4cc",
+      "repeatedKeyWindowMs.getter": "0x1001c4320",
+      "duplicateClickWindowMs.getter": "0x1001c42fc",
+      "duplicateInputWindowMs.getter": "0x1001c4344",
+      "duplicateNavigationWindowMs.getter": "0x1001c4368",
+      "multiClickChainWindowMs.getter": "0x1001c438c",
+      "ineffectiveClickWindowMs.getter": "0x1001c43b0",
+      "ineffectiveClickRadiusPx.getter": "0x1001c43d4"
+    },
+    "field_offsets": {
+      "duplicateClickWindowMs": "0x00",
+      "repeatedKeyWindowMs": "0x08",
+      "duplicateInputWindowMs": "0x10",
+      "duplicateNavigationWindowMs": "0x18",
+      "multiClickChainWindowMs": "0x20",
+      "ineffectiveClickWindowMs": "0x28",
+      "ineffectiveClickRadiusPx": "0x30"
+    },
+    "method": "NormalizerOptions.init() stores six Int64 immediates from 0x1005e6a90..0x1005e6abf and the Double 0x4038000000000000 (24.0) at offset 0x30; KeyboardReducer.Options.init() returns w0 = 0x4b0 (1200)",
+    "values": {
+      "repeated_key_window_ms": 300,
+      "duplicate_click_window_ms": 400,
+      "duplicate_input_window_ms": 750,
+      "multi_click_chain_window_ms": 5000,
+      "ineffective_click_radius_px": 24.0,
+      "ineffective_click_window_ms": 1500,
+      "duplicate_navigation_window_ms": 1000,
+      "text_input_coalesce_ms": 1200
+    }
+  },
+  "decision": "RD-17/RD-8 normaliser tuning: the recovered constants are the target defaults and the fixture is the U-37 value source; every window/radius/cap is read from NormalizerOptions and no tuning literal is duplicated in code.",
+  "asserts": "seven NormalizerOptions values and KeyboardReducer.Options.textInputCoalesceMs are the immediate defaults in their init() bodies; field offsets confirmed by the per-field getters"
+}

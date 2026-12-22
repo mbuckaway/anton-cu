@@ -15,12 +15,14 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::paths::FILE_MODE;
+use crate::record::limit::DEFAULT_RECORDING_LIMIT_SECS;
 
 /// The desktop-access file name under the state root.
 pub const DESKTOP_ACCESS_FILE: &str = "desktop-access.json";
@@ -82,20 +84,35 @@ impl Versioned for DesktopAccessFile {
 
 /// The versioned settings envelope.
 ///
-/// The concrete settings keys land in a later task. This type holds the
-/// envelope version only.
+/// `recording_limit_s` is the optional recording limit in seconds (OPEN-4).
+/// An absent key uses the 1800 s default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsFile {
     /// The envelope version.
     pub version: u32,
+    /// The recording limit in seconds, absent when the default applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recording_limit_s: Option<u64>,
 }
 
 impl Default for SettingsFile {
     fn default() -> Self {
         Self {
             version: SETTINGS_VERSION,
+            recording_limit_s: None,
         }
+    }
+}
+
+impl SettingsFile {
+    /// Return the recording limit, defaulting to 1800 s when the key is absent.
+    #[must_use]
+    pub fn recording_limit(&self) -> Duration {
+        Duration::from_secs(
+            self.recording_limit_s
+                .unwrap_or(DEFAULT_RECORDING_LIMIT_SECS),
+        )
     }
 }
 

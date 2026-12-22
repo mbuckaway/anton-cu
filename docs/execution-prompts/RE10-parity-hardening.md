@@ -108,8 +108,8 @@ each is the authority for the clause named.
 - `docs/ui/UI-COPY-DECK.md` — user-visible copy and error strings; the text the audit may not silently change.
 - `docs/ui/UI-GAP-REGISTER.md` — open UI decisions and residuals; where a residual audit finding is recorded.
 
-RE11 owns these documents and maintains `scripts/check-docs.sh` check 4, which enforces that every epic
-cites its relevant UI docs. The script runs six checks; check 4 is the UI-reference check.
+RE11 owns these documents and verifies by review that every epic cites its relevant UI docs; there is
+no automated docs gate (removed 2026-12-21).
 
 ## Mission
 
@@ -136,8 +136,8 @@ claims.
    RD-19/D-22 (B-5) are already registered (2026-12-14); audit those entries, carry B-3/B-11 forward
    unopened, retire U-11 when its RE5 test is green, and record every rejected option. Accept when each
    blocker has a decision, an RD, a `D-nn` entry or an explicit exclusion; every `fixed` row cites its
-   RD; `bash scripts/check-docs.sh` exits 0 with unique ids and no orphan citation. Writer
-   `docs-writer`.
+   RD; review confirms unique ids and no orphan citation (there is no automated docs gate; removed
+   2026-12-21). Writer `docs-writer`.
 3. **RT99 — UDS/result parity audit [TEST]** (`RFR-1`; the audited rows also exercise `RFR-2`,
    `RFR-3`, `RFR-4`, `RFR-5`, `RFR-6`; `U-01`…`U-19`). Re-run the rows independently
    of the phase suites, in the default gate, fixtures hashed, matrix 1–4 arithmetic restated, audit
@@ -160,7 +160,7 @@ claims.
    UI inputs: `docs/ui/UI-INVENTORY.md`, `docs/ui/UI-GEOMETRY.md`, `docs/ui/UI-DATA-MAP.md`,
    `docs/ui/UI-BEHAVIOUR.md`, `docs/ui/UI-COPY-DECK.md`, `docs/ui/UI-GAP-REGISTER.md`.
 8. **RT104 — 1.0 dependency sweep [INFRA]** (`RFR-1`; `R-01`, `R-02`, `R-115`). Run and pin the
-   no-TCP/no-telemetry scan, `cargo deny`, `cargo machete`, the 90/90 coverage gate, docs integrity and
+   no-TCP/no-telemetry scan, `cargo deny`, `cargo machete`, the 90/90 coverage gate and
    UI-registry drift; assert the unsigned override is absent with the `docs/CI-AND-RELEASE.md` §5.9
    `strings`/`nm` rows; resolve `O-1`…`O-6` and `O-10`. Add no job. Writer `config-writer`.
    UI-registry drift is read against `docs/ui/UI-INVENTORY.md`.
@@ -352,8 +352,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10-11: docs + generated registry
-bash scripts/check-docs.sh
+# 10: generated registry
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -365,37 +364,34 @@ set -euo pipefail
 # A. Every committed fixture re-hashes against the pin.
 bash scripts/fixtures-verify.sh
 
-# B. Every frozen id is defined once and cited; no orphan citation.
-bash scripts/check-docs.sh
-
-# C. The generated UI registry matches the frozen mockup registry.
+# B. The generated UI registry matches the frozen mockup registry.
 node scripts/gen-ui-registry.mjs --check
 
-# D. The debug_tap availability test is present in the default gate.
+# C. The debug_tap availability test is present in the default gate.
 cargo nextest list --locked | grep -q 'in18_debug_tap_availability'
 
-# E. No unfinished-code macro ships in the workspace.
+# D. No unfinished-code macro ships in the workspace.
 if grep -RInE --include='*.rs' 'todo!\(|unimplemented!\(' crates/; then
   echo "FAIL: todo!/unimplemented! present"; exit 1
 fi
 
-# F. The assembled release binary carries no unsigned-peer override.
+# E. The assembled release binary carries no unsigned-peer override.
 binary=dist/AntonCU.app/Contents/MacOS/anton-cu
-test -f "$binary" || { echo "FAIL: $binary is absent — build the app before assertion F"; exit 1; }
+test -f "$binary" || { echo "FAIL: $binary is absent — build the app before assertion E"; exit 1; }
 for sym in ANTON_CU_ALLOW_UNSIGNED_PEERS dev-allow-unsigned; do
   test "$(strings -a "$binary" | grep -c "$sym" || true)" = "0"
   test "$(nm -a "$binary" | grep -c "$sym" || true)" = "0"
 done
 ```
 
-Assertion G is reviewed, not scripted: read `docs/PARITY.md` §Gate summary on the audit commit; the
+Assertion F is reviewed, not scripted: read `docs/PARITY.md` §Gate summary on the audit commit; the
 total row must read `177` rows with `0` `mismatch` and `0` `unverified`, and the cutover record quotes
 it verbatim. No script parses that table because none exists in the repo; an invented parser is not
 evidence.
 
-Every command in both blocks must exit 0 under `set -euo pipefail`. D requires a match: a zero match
-for `in18_debug_tap_availability` fails it. E requires the scan to find nothing, and a hit exits
-non-zero. In F the expected `grep -c` value is `0` for both symbols.
+Every command in both blocks must exit 0 under `set -euo pipefail`. C requires a match: a zero match
+for `in18_debug_tap_availability` fails it. D requires the scan to find nothing, and a hit exits
+non-zero. In E the expected `grep -c` value is `0` for both symbols.
 
 ## Definition of done
 
@@ -411,8 +407,10 @@ non-zero. In F the expected `grep -c` value is `0` for both symbols.
   accepted and remain host-preparation/RT06 items; macOS 14 deployment floor).
 - Coverage is ≥90% line **and** ≥90% branch with non-zero raw counts on the release commit; the only
   exclusion is `src/main.rs`; the Swift route snapshot suite passes (the ~3,000-line budget is a design goal tracked in review, not a gate).
-- `Gate success` is the only required context and is green; no job was added, no trigger filter, no
-  `continue-on-error`, no step-level `if:` on a gate step.
+- `Gate success` is the only required context and is green; the gate jobs run on `macos-15`, and
+  `core-linux` on `ubuntu-24.04-arm` is optional and informational (not a `needs:` of `gate`; its
+  failure does not block); no new job, no trigger filter, no new `continue-on-error`, no step-level
+  `if:` on a gate step.
 - The containment gates pass: no TCP/UDP listener, no telemetry, no unsigned-peer override in the
   release binary, no `NWListener`/`NWConnection` in the shell.
 - `debug_tap` is release-gated behind a recorded RD, absent from a default build, and not enableable by

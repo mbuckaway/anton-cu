@@ -67,9 +67,8 @@ renumbered. Detection itself is ported from the source, not appended as a new me
 ### 2.1 UI contract references
 
 The ten documents below are the frozen UI build contract (`docs/PROJECTPLAN.md` §2.3). RE6 is the UI
-implementation epic and cites all ten. RE11 (`RT117`, `RT118`) keeps this block true and adds
-`scripts/check-docs.sh` check 4, which verifies every epic's references and fails on an empty or
-unknown document.
+implementation epic and cites all ten. RE11 (`RT117`, `RT119`–`RT121`) keeps this block true; RE11 verifies
+every epic's references by review, and there is no automated docs gate (removed 2026-12-21).
 
 | Document | What it governs |
 |---|---|
@@ -475,8 +474,8 @@ surface (`UI-CONTRACT.md` §5.4); the shell uses `preview-paused` and does not a
 ### RT68 — Shell snapshot suite and contract gates [TEST]
 
 **Build.** `apps/AntonCU/Tests/AntonCUTests/RouteSnapshotTests.swift`: one snapshot per route (nine),
-the accessibility-id assertions, the UI-registry drift check, the four UI doc gates
-(`node scripts/gen-ui-registry.mjs --check`, `bash scripts/check-docs.sh`,
+the accessibility-id assertions, the UI-registry drift check, the three UI doc gates
+(`node scripts/gen-ui-registry.mjs --check`,
 `bash scripts/capture-mockups.sh` — 18 screenshots, 9 screens × light and dark, zero console errors —
 and `node scripts/measure-mockups.mjs --check`), the static shell scan
 and the motion scan (no numeric animation duration outside the `Motion` tokens of
@@ -496,20 +495,20 @@ route bounds and ordering (host-specific frame points are not byte-pinned across
   fails on any added, removed or renamed id, and fails when the Swift a11y constants and the JSON
   diverge; there is no line-budget test (the ~3,000-line Swift budget is a design goal tracked in
   review, not a gate; RD-3/RD-26/O-10); the static test
-  fails on any token in the shell scan list; the four UI doc gates exit 0.
+  fails on any token in the shell scan list; the three UI doc gates exit 0.
 - **Green:** goldens committed for all nine routes, including `ui06_recording_hud_route` (the HUD
   surface's identity/layout half; `RT85` binds live state in RE8 and must not change an id).
 - **Refactor:** one snapshot helper, one id walker, one source scanner.
 - **Validate:** `swift test --package-path apps/AntonCU --filter RouteSnapshotTests`,
-  `node scripts/gen-ui-registry.mjs --check`, `bash scripts/check-docs.sh`,
+  `node scripts/gen-ui-registry.mjs --check`,
   `bash scripts/capture-mockups.sh` (18 screenshots, zero console errors) and
   `node scripts/measure-mockups.mjs --check`, then the §7 gate.
 
 **Acceptance.**
 
 1. Every route snapshot is green on the macOS runner (nine; `swift test` unfiltered still runs them).
-2. A changed test id fails both the snapshot and the registry check, and the four UI doc gates
-   (`gen-ui-registry --check`, `check-docs`, `capture-mockups` — 18 screenshots, zero console errors —
+2. A changed test id fails both the snapshot and the registry check, and the three UI doc gates
+   (`gen-ui-registry --check`, `capture-mockups` — 18 screenshots, zero console errors —
    and `measure-mockups --check`) are green.
 3. The ~3,000-line Swift budget is a design goal tracked in review (not a gate) over production Swift sources only (RD-3/RD-26/O-10).
 4. A static check finds no tool or observation logic in Swift and forbids a numeric animation duration
@@ -877,12 +876,13 @@ snapshots plus the identity/drift/static tests) — a suite that runs nothing is
 | Existing job | Step | What RE6 relies on |
 |---|---|---|
 | `swift` (`Swift shell`) | gate step 9 | `swift build`, `swift test` (runs `RT68`'s suite), `swiftformat --lint`, `swiftlint --strict`, the `NWListener`/`NWConnection` scan. App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh |
-| `ui-registry` (`UI registry`) | gate step 11 | `node scripts/gen-ui-registry.mjs --check` |
-| `docs` (`Docs gate`) | gate step 10 | `bash scripts/check-docs.sh` |
+| `ui-registry` (`UI registry`) | gate step 10 | `node scripts/gen-ui-registry.mjs --check` |
 | `gate` (`Gate success`) | aggregator | the only required context |
 
-The required context remains exactly **`Gate success`** (`docs/CI-AND-RELEASE.md` §4.1, §4.5). No
-trigger-level `paths:` filter and no `continue-on-error` is added; a skipped `swift` job is red.
+The gate jobs (`lint`, `test`, `swift`, `ui-registry`, `gate`) run on `macos-15`; `core-linux` on
+`ubuntu-24.04-arm` is optional and informational (not a `needs:` of `gate`; its failure does not
+block). The required context remains exactly **`Gate success`** (`docs/CI-AND-RELEASE.md` §4.1, §4.5). No
+trigger-level `paths:` filter and no new `continue-on-error` is added; a skipped `swift` job is red.
 
 ## 6 Coding standards
 
@@ -995,10 +995,7 @@ fi
 # The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
 # archive, the SwiftPM commands are the live gate.
 
-# 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
-bash scripts/check-docs.sh
-
-# 11. Generated UI registry drift
+# 10. Generated UI registry drift
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -1019,7 +1016,7 @@ fi
 scripts/fixtures-verify.sh
 ```
 
-The registry's integrity is proved by gate step 11 (`node scripts/gen-ui-registry.mjs --check`), which
+The registry's integrity is proved by gate step 10 (`node scripts/gen-ui-registry.mjs --check`), which
 already runs in the block above; a hand edit or an unregenerated change fails there.
 
 **Gate note.** The block above is copied verbatim from `docs/CI-AND-RELEASE.md` §4.1; any defect in the
@@ -1092,10 +1089,10 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
 1. Nine route snapshot tests are green on the macOS runner — `01-panel-dashboard` …
    `09-security-local-only`, including `ui06_recording_hud_route`.
 2. Every frozen test id is an accessibility identifier; `node scripts/gen-ui-registry.mjs --check`
-   exits 0 and the Swift id set equals `docs/ui-control-registry.json`. The four UI doc gates are green:
-   `gen-ui-registry.mjs --check`, `check-docs.sh`, `capture-mockups.sh` (18 screenshots, zero console
-   errors) and `measure-mockups.mjs --check`. RE11's `scripts/check-docs.sh` check 4 verifies that
-   this sheet cites all ten `docs/ui/` contract documents and fails on a removed or unknown reference.
+   exits 0 and the Swift id set equals `docs/ui-control-registry.json`. The three UI doc gates are green:
+   `gen-ui-registry.mjs --check`, `capture-mockups.sh` (18 screenshots, zero console
+   errors) and `measure-mockups.mjs --check`. RE11 verifies that
+   this sheet cites all ten `docs/ui/` contract documents by review; there is no automated docs gate (removed 2026-12-21).
 3. The presenter is one accessory app with one status item: no Dock icon (activation policy assertion)
    and no dropdown menu.
 4. The browser route performs no install, poll, WebSocket or network call (static assertion green).

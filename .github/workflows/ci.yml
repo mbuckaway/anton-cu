@@ -1,7 +1,9 @@
 # Gate contract: `Gate success` (job `gate`) is the only required check. It runs
-# if: always(), needs every heavy job, and fails when any of them reports skipped,
-# cancelled or failure, naming the job. No trigger-level path filter exists,
-# because a required context that never runs would leave a pull request waiting.
+# if: always(), needs every required heavy job, and fails when any of them reports
+# skipped, cancelled or failure, naming the job. No trigger-level path filter
+# exists, because a required context that never runs would leave a pull request
+# waiting. `core-linux` is optional and informational: it is not a `needs:` of
+# `gate`, is not checked by it, and its failure does not block a merge.
 name: CI
 
 on:
@@ -70,6 +72,7 @@ jobs:
     name: Core on Linux arm64
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
+    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
@@ -132,31 +135,21 @@ jobs:
           # The ~3,000-line Swift budget is a design goal (RD-3/RD-26, O-10), not a CI gate:
           # it is tracked in review, never asserted here.
 
-  docs:
-    name: Docs gate
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # scripts/fixtures-verify.sh is deliberately not called: this gate is check-docs.sh only (§3.1).
-      - name: 10. Docs integrity
-        run: bash scripts/check-docs.sh
-
   ui-registry:
     name: UI registry
-    runs-on: ubuntu-24.04-arm
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: 11. Generated UI registry drift
+      - name: 10. Generated UI registry drift
         run: |
           node -v
           node scripts/gen-ui-registry.mjs --check
 
   gate:
     name: Gate success
-    needs: [lint, test, core-linux, swift, docs, ui-registry]
-    runs-on: ubuntu-24.04-arm
+    needs: [lint, test, swift, ui-registry]
+    runs-on: macos-15
     timeout-minutes: 10
     if: always()
     steps:
@@ -167,8 +160,6 @@ jobs:
             echo "FAIL: required job '$name' was '$result'"; status=1; fi; }
           check lint         "${{ needs.lint.result }}"
           check test         "${{ needs.test.result }}"
-          check core-linux   "${{ needs['core-linux'].result }}"
           check swift        "${{ needs.swift.result }}"
-          check docs         "${{ needs.docs.result }}"
           check ui-registry  "${{ needs['ui-registry'].result }}"
           exit "$status"

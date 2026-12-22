@@ -181,7 +181,7 @@ no probe in Swift (`../epic-task-sheets/RE6-menu-bar-app.md` RT63).
 
 | Item | Binding |
 |---|---|
-| Reads | `recording.status` → `recording-hud.recording-hud` (present only while live) and the session start time. `recording-hud.recording-timer` is computed **locally** from that start time, once per second on the shell's clock; there is no per-tick `recording.status`. |
+| Reads | `recording.status` → `recording-hud.recording-hud` (present only while live) and the session start time. `recording.status` is read at launch, on panel open and after each HUD action that changes service state (`stop-recording` / `confirm-discard`) — never per tick or on a background poll (`RT85`, §5). A session started by a consented MCP request is first seen on the next `recording.status` read. `recording-hud.recording-timer` is computed **locally** from that start time, once per second on the shell's clock; there is no per-tick `recording.status`. |
 | Writes | `recording-hud.stop-recording` → `recording.stop{session_id}`. `recording-hud.confirm-discard` → `recording.discard{session_id, confirm:true}`. `recording-hud.discard-recording` opens the confirmation (shell only). `recording-hud.cancel-discard` closes it. `recording-hud.hud-grip` drags the window. Start is host-only (§2). |
 | Shell state | HUD position; discard-confirm open; the timer origin and its tick. |
 | Persistence | None. The HUD's dragged position is session-only view state ([`UI-GEOMETRY.md`](UI-GEOMETRY.md) §6.1). No frame, no screenshot, no path, no session content is stored by the shell. |
@@ -249,11 +249,12 @@ The rules below are the whole behaviour.
 | Rule | Detail |
 |---|---|
 | No callbacks, no subscriptions | The protocol has no push channel. A surface that needs new data asks again. A service-initiated panel open is **not** implemented in this epic (`RE6-O6` fallback (a)): the panel opens on the status item and on the shell's own actions. |
-| Lazy connect | One `actor UDSClient` connects on the first request from a visible surface: panel open, a HUD action, or the preview opening (`R-93`). No connection is held for a hidden panel. |
+| Lazy connect | One `actor UDSClient` connects on the first request: panel open, the one-shot launch or panel-open HUD `recording.status` read, a HUD action, or the preview opening (`R-93`). No connection is opened speculatively and no polling loop runs while a surface is hidden. |
 | `status.get` only while visible | On panel open and after each action that can change status. Never on a timer, never while the panel is hidden, never on app launch in the background. |
-| No poll while hidden | Closing the panel ends the read loop. Reconnection attempts stop with it. No idle keepalive, no heartbeat, no `status.get` "just in case". |
+| No poll while hidden | Closing the panel ends the read loop. Reconnection attempts stop with it. No idle keepalive, no heartbeat, no `status.get` "just in case". The only hidden-surface request is the one-shot HUD `recording.status` read at launch, never a periodic poll. |
 | Reconnect with bounded backoff | A dropped connection fails every outstanding request with `disconnected`, then retries with exponential backoff capped at a small ceiling, and only on behalf of a visible surface. An in-flight request is **not** resent automatically; the user's action is the retry (`../DESIGN.md` §7.2). |
-| HUD timer is local | One tick per second on the shell's clock, computed from the returned start time. `recording.status` is called on open and after each HUD action, not per tick (`RT85`). |
+| HUD discovery is request-driven | `recording.status` is read at launch, on panel open and after each HUD action (`stop-recording` / `confirm-discard`); never per tick, never on a background poll. A session started by a consented MCP request (host-only start, §2) is first seen on the next `recording.status` read because the protocol has no push channel (`RT85`). |
+| HUD timer is local | One tick per second on the shell's clock, computed from the returned start time. `recording.status` is never called per tick (`RT85`). |
 | Preview refresh is 1 Hz while visible | `preview.get` once per second while `07` is on screen; this is the freshness rule for `preview.get`, so it lives here, and [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) owns the surface's focus and visibility behaviour. It stops on close, on hide, and while `unavailable` is showing; `preview-retry` is the only way back. |
 | Permission waiter is rendered | The service's 0.5 s / 240 s poll returns current values on timeout. The card shows them; it does not run its own timer or decide a grant. |
 | Safari probe is user-initiated | `mcp.safari.check` runs only from `panel-dashboard.check-safari-automation`, never on open, never after a write while the restart dialog is pending. |

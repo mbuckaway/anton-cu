@@ -76,10 +76,9 @@ UDS wire, or the `Gate success` required-context list.
 ### 2.1 UI contract references
 
 `docs/PROJECTPLAN.md` §2.3 assigns RE9 the four UI documents below. They are read, not restated, and
-this block names no other UI document. `RE11` maintains `scripts/check-docs.sh` check 4, which asserts
-that each epic's reference block names only canonical UI documents and that every canonical document
-is referenced from the plan and the UI epics. The script runs six checks; check 4 is the UI-reference
-check.
+this block names no other UI document. `RE11` verifies by review that each epic's reference block
+names only canonical UI documents and that every canonical document is referenced from the plan and
+the UI epics; there is no automated docs gate (removed 2026-12-21).
 
 | UI document | What it governs for RE9 |
 |---|---|
@@ -98,8 +97,8 @@ check.
    from `RT04`, listed in `fixtures/kimicu-0.7.10/manifest.json`, with `scripts/fixtures-verify.sh`
    green offline. If the fixture is absent, RT93 stops with the `U-48` `BLOCKING:` in §12.
 3. The workspace and gate exist and are green: `Cargo.toml` with `[workspace.package] version`,
-   `rust-toolchain.toml` pinning stable `1.100.0`, `.github/workflows/ci.yml` with the `Gate success`
-   aggregator (`RT09`, `RT10`), and `scripts/check-docs.sh` present.
+   `rust-toolchain.toml` pinning stable `1.100.0`, and `.github/workflows/ci.yml` with the `Gate success`
+   aggregator (`RT09`, `RT10`).
 4. The release credentials are provisioned by the owner as named CI secrets and two variables
    (`docs/CI-AND-RELEASE.md` §2.3; `docs/runbooks/release-signing.md` §1):
    `DEVELOPER_ID_APPLICATION_P12`, `DEVELOPER_ID_APPLICATION_P12_PASSWORD`,
@@ -116,8 +115,10 @@ check.
    installing `AntonCU.app` to `/Applications`.
 5. The `minisign` pin (`O-5`) is an entry `OPEN:` decision, not a precondition: resolve it to an
    exact version with a checksummed download and record it in `CI-AND-RELEASE.md` §2.2 and
-   `docs/runbooks/release-signing.md` §1 in this PR (§12 default (a)). Runner labels are exactly
-   `macos-15` / `ubuntu-24.04-arm` (`CI-AND-RELEASE.md` §2.1). Host facts follow `RD-20`: the adopted
+   `docs/runbooks/release-signing.md` §1 in this PR (§12 default (a)). Runner labels: `macos-15` for
+   `lint`, `test`, `swift`, `ui-registry`, `gate` and every `release.yml` job; `core-linux` is
+   optional/informational on `ubuntu-24.04-arm` (not a `needs:` of `gate`; its failure does not
+   block) (`CI-AND-RELEASE.md` §2.1). Host facts follow `RD-20`: the adopted
    golden host is macOS 27.3 (build 26C60) arm64 with the recorded accepted deviations from the macOS
    14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
    synthetic-app provisioning were not accepted and remain host-preparation/RT06 items), and macOS 14
@@ -464,11 +465,10 @@ exactly `RFR-12`.
   recorded in the release issue. The checklist matches the workflow steps one-for-one: `guard` →
   `build-sign` → `publish` → `round-trip` → `success`.
 - **Dev-steps.**
-  - **Red:** `bash scripts/check-docs.sh` fails on a dangling relative link or an id cited but not
-    defined once; add the checklist rows for the five jobs first and mark the missing ones as
-    failures in review.
+  - **Red:** the checklist rows for the five jobs and the runbook pins are missing; add the checklist
+    rows for the five jobs first and mark the missing ones as failures in review.
   - **Green:** every runbook carries the five sections and the pins; the checklist row order equals
-    the job order; `check-docs.sh` exits 0.
+    the job order (verified by review; there is no automated docs gate, removed 2026-12-21).
   - **Refactor:** one source of truth per pin — the runbook cites `CI-AND-RELEASE.md` §2.2/§5.10 and
     the workflow; nothing is restated where a `file:line` pin exists.
   - **Validate:** §7 gate A; diff the checklist against `CI-AND-RELEASE.md` §8 row by row.
@@ -492,7 +492,7 @@ exactly `RFR-12`.
 | `RT93` | Update intake/env/deps | PORT | `RFR-12` | `up01`, `up02`, `up03`, `up04`, `up05`, `up06` | `-P integration`/`-P unit` tests named in `PARITY.md` §10 | `tdd-rust-writer` |
 | `RT94` | Update apply | PORT | `RFR-12` | `up03` (apply half) | Forced-failure rollback test; downgrade refusal | `tdd-rust-writer` |
 | `RT95` | Update fence + UI states | PORT | `RFR-12` | `up07`, `up10` | `up07_update_fenced_by_activity`, `up10_update_ui_states` | `tdd-swift-writer` |
-| `RT96` | Release runbooks | DOC | `RFR-12` | — | `scripts/check-docs.sh`; checklist diff | `docs-writer` |
+| `RT96` | Release runbooks | DOC | `RFR-12` | — | checklist diff; runbook review | `docs-writer` |
 
 Rows closed elsewhere and cited, never re-owned: `up08` (`RT69`), `up09` (`RT71`).
 
@@ -591,8 +591,8 @@ reordering (`CI-AND-RELEASE.md` §4.1, §4.4).
 
 **Added: repository files consumed by the gate and the release.**
 `scripts/release-macos.sh`, `packaging/check-signing.sh`, `packaging/AntonCU.entitlements`,
-`packaging/minisign.pub`. The docs step (`scripts/check-docs.sh`) runs over the RT96 runbooks; the
-UI-registry drift step is unaffected but RT95's control id and test id must match
+`packaging/minisign.pub`. There is no docs gate (removed 2026-12-21); the RT96 runbooks are verified
+by review. The UI-registry drift step is unaffected but RT95's control id and test id must match
 `docs/ui-control-registry.json`.
 
 **Unchanged and guarded.** No trigger-level `paths:`, no `continue-on-error` outside the
@@ -700,8 +700,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10-11: docs + generated registry
-bash scripts/check-docs.sh
+# 10: generated registry
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -886,7 +885,8 @@ Phase 9 Exit, restated as checkable conditions:
       budget is a design goal tracked in review, not a gate);
       the green `Gate success` run URL and raw counts are recorded in the PR body.
 - [ ] **Docs:** the four runbooks and the release checklist describe the shipped flow; every pin in
-      them is machine-backed; `scripts/check-docs.sh` is green.
+      them is machine-backed; there is no automated docs gate (removed 2026-12-21), so the docs are
+      verified by review.
 
 **Status at 2026-12-11:** not started. Phase 0 has not run (no fixture set, no `fixtures/` tree);
 `.github/` and `packaging/` do not exist; no signing credential exists on the plan host

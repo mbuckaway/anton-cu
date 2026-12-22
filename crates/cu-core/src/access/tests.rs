@@ -9,6 +9,7 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use serde::Serialize;
 
@@ -104,6 +105,7 @@ fn test_access_settings_default_has_version_one() {
     // Arrange
     let expected = SettingsFile {
         version: SETTINGS_VERSION,
+        recording_limit_s: None,
     };
 
     // Act
@@ -151,6 +153,7 @@ fn test_access_settings_round_trip_preserves_version() -> Result<(), Box<dyn std
     let path = paths.settings();
     let value = SettingsFile {
         version: SETTINGS_VERSION,
+        recording_limit_s: None,
     };
 
     // Act
@@ -161,6 +164,67 @@ fn test_access_settings_round_trip_preserves_version() -> Result<(), Box<dyn std
     // Assert
     assert_eq!(read, value);
     assert_eq!(raw, serde_json::json!({ "version": 1 }));
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_settings_default_recording_limit_is_1800() {
+    // Arrange
+    let settings = SettingsFile::default();
+
+    // Act
+    let limit = settings.recording_limit();
+
+    // Assert
+    assert_eq!(limit, Duration::from_secs(1800));
+}
+
+#[test]
+fn test_access_settings_recording_limit_round_trips() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (root, paths) = prepared_root("settings-recording-limit")?;
+    let path = paths.settings();
+    let value = SettingsFile {
+        version: SETTINGS_VERSION,
+        recording_limit_s: Some(60),
+    };
+
+    // Act
+    atomic_write_json(&path, &value)?;
+    let read = read_json_versioned::<SettingsFile>(&path, SETTINGS_VERSION)?;
+    let raw: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+    let limit = read.recording_limit();
+
+    // Assert
+    assert_eq!(read, value);
+    assert_eq!(
+        raw,
+        serde_json::json!({ "version": 1, "recording_limit_s": 60 })
+    );
+    assert_eq!(limit, Duration::from_secs(60));
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_settings_recording_limit_zero_is_kept() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (root, paths) = prepared_root("settings-recording-limit-zero")?;
+    let path = paths.settings();
+    let value = SettingsFile {
+        version: SETTINGS_VERSION,
+        recording_limit_s: Some(0),
+    };
+
+    // Act
+    atomic_write_json(&path, &value)?;
+    let read = read_json_versioned::<SettingsFile>(&path, SETTINGS_VERSION)?;
+    let limit = read.recording_limit();
+
+    // Assert
+    assert_eq!(read.recording_limit_s, Some(0));
+    assert_eq!(limit, Duration::ZERO);
     fs::remove_dir_all(&root)?;
     Ok(())
 }

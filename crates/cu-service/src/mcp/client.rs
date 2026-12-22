@@ -99,6 +99,14 @@ pub trait ToolClient {
     /// Return [`ClientError`] for a transport refusal or an unreachable
     /// service. A tool failure is an `Ok` value carrying `ok:false`.
     fn call_tool(&mut self, call: ToolCall) -> Result<Value, ClientError>;
+
+    /// Run one admin op and return the op's `value` JSON.
+    ///
+    /// # Errors
+    ///
+    /// Return [`ClientError`] for a transport refusal or an unreachable
+    /// service. An op failure is an `Ok` value carrying `ok:false`.
+    fn call_admin(&mut self, op: &str, args: Map<String, Value>) -> Result<Value, ClientError>;
 }
 
 /// One length-prefixed UDS message channel.
@@ -290,11 +298,37 @@ impl<C: FrameChannel> UdsClient<C> {
         let reply = parse_json(&reply_bytes, "invoke reply")?;
         result::map_envelope(reply)
     }
+
+    /// Send one `admin` op over the session and map the reply.
+    fn admin_raw(&mut self, op: &str, args: Map<String, Value>) -> Result<Value, ClientError> {
+        let session_id = self.ensure_session()?;
+        self.next_request = self.next_request.saturating_add(1);
+        let request_id = format!("mcp-{}", self.next_request);
+        let mut object = Map::new();
+        object.insert("type".to_owned(), json!("admin"));
+        object.insert("id".to_owned(), json!(&request_id));
+        object.insert(
+            "admin_version".to_owned(),
+            json!(crate::admin::ADMIN_VERSION),
+        );
+        object.insert("op".to_owned(), json!(op));
+        object.insert("session_id".to_owned(), json!(&session_id));
+        object.insert("args".to_owned(), Value::Object(args));
+        let body = encode_json(&Value::Object(object), "admin request")?;
+        self.channel.send_body(body)?;
+        let reply_bytes = self.channel.receive_body()?;
+        let reply = parse_json(&reply_bytes, "admin reply")?;
+        result::map_envelope(reply)
+    }
 }
 
 impl<C: FrameChannel> ToolClient for UdsClient<C> {
     fn call_tool(&mut self, call: ToolCall) -> Result<Value, ClientError> {
         self.invoke_raw(&call.method, call.arguments, call.deadline_ms)
+    }
+
+    fn call_admin(&mut self, op: &str, args: Map<String, Value>) -> Result<Value, ClientError> {
+        self.admin_raw(op, args)
     }
 }
 

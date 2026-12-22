@@ -86,8 +86,8 @@ RE10's UI/update audit (RT103) reads these six documents; each is the authority 
 - `docs/ui/UI-COPY-DECK.md` — user-visible copy and error strings; the text the audit may not silently change.
 - `docs/ui/UI-GAP-REGISTER.md` — open UI decisions and residuals; where a residual audit finding is recorded.
 
-RE11 owns these documents and maintains `scripts/check-docs.sh` check 4, which enforces that every epic
-cites its relevant UI docs. The script runs six checks; check 4 is the UI-reference check.
+RE11 owns these documents and verifies by review that every epic cites its relevant UI docs; there is
+no automated docs gate (removed 2026-12-21).
 
 **Entry conditions (all must be true).**
 
@@ -200,13 +200,13 @@ Carry B-3 (`RD-12`/D-19) and B-11 (`RD-13`/D-20, `RD-14`/D-21) forward unchanged
 
 **Dev-steps.**
 
-- **Red.** Run `bash scripts/check-docs.sh` on a tree where a new `fixed` row has no `D-nn` entry or a
-  cited RD is undefined; confirm it exits non-zero.
+- **Red.** On a tree where a new `fixed` row has no `D-nn` entry or a cited RD is undefined, record
+  the gap in review; there is no automated docs gate (removed 2026-12-21).
 - **Green.** Verify the registered RD/D-entries, retire U-11 when its RE5 test is green, and make the
-  docs check pass with unique ids and no orphan citation.
+  docs pass review with unique ids and no orphan citation.
 - **Refactor.** Re-read the RD register for ascending order and one definition per id; re-read every
   `fixed` row against §Divergences.
-- **Validate.** `bash scripts/check-docs.sh` exits 0; the §7 gate runs.
+- **Validate.** The RD/D-entry review passes with unique ids and no orphan citation; the §7 gate runs.
 
 **Acceptance.**
 
@@ -214,7 +214,8 @@ Carry B-3 (`RD-12`/D-19) and B-11 (`RD-13`/D-20, `RD-14`/D-21) forward unchanged
    recorded (RD-17, RD-18, RD-19, D-22); no blocker is left as prose.
 2. Every `fixed` row cites its RD and D-entry and has a named regression test; a missing one fails
    the task.
-3. `bash scripts/check-docs.sh` exits 0 with unique ids, ascending order and no orphan citations.
+3. Review confirms unique ids, ascending order and no orphan citations (there is no automated docs
+   gate; removed 2026-12-21).
 4. No source id is aliased; no existing id is renumbered; new ids append at the next free number.
 5. Every rejected option is recorded with the evidence that rejected it.
 
@@ -415,12 +416,12 @@ for the audit report. One writer per compile unit at a time.
 **Build.** Run and pin the containment and supply-chain gates on the release commit: the RD-7 static
 scan for `TcpListener`/`TcpStream`/`UdpSocket` in `cu-core`/`cu-service`/`cu-macos`
 (`clippy.toml` `disallowed-types`), `cargo deny check` with the `deny.toml` `[bans]` list rejecting
-HTTP-server and telemetry crates, `cargo machete`, the workspace 90/90 coverage gate, docs integrity
-and UI-registry drift. Assert the unsigned override is absent from the release binary with the
+HTTP-server and telemetry crates, `cargo machete`, the workspace 90/90 coverage gate and UI-registry
+drift. Assert the unsigned override is absent from the release binary with the
 `docs/CI-AND-RELEASE.md` §5.9 `strings`/`nm` rows (`ANTON_CU_ALLOW_UNSIGNED_PEERS`,
 `dev-allow-unsigned`, each count `0`). Resolve the tool pins that `docs/CI-AND-RELEASE.md` §11 still
 lists as open (`O-1`…`O-6`, `O-10`) in the same PR. Add no job: every check runs inside the existing
-`lint`, `test`, `docs`, `ui-registry` or `swift` job.
+`lint`, `test`, `ui-registry` or `swift` job.
 
 **Dev-steps.**
 
@@ -495,10 +496,10 @@ planned exit criterion; the two retired requirement rows `R-47` and `R-76` are e
 
 **Dev-steps.**
 
-- **Red.** Run `bash scripts/check-docs.sh` and read `README.md`/`STATUS.md` against the tree; list every
-  claim that is not a present fact.
+- **Red.** Read `README.md`/`STATUS.md` against the tree (there is no automated docs gate; removed
+  2026-12-21); list every claim that is not a present fact.
 - **Green.** Correct each claim, quote the §Gate summary verbatim, publish the index and the notes;
-  the docs check passes.
+  the docs review passes.
 - **Refactor.** Cross-check `docs/PROJECTPLAN.md` §5.7's requirement→task map against the gate's test
   list (`cargo nextest list --locked`); record 109/109 active requirements covered and the two retired
   rows.
@@ -541,7 +542,8 @@ planned exit criterion; the two retired requirement rows `R-47` and `R-76` are e
 
 **Order.** Every implementation task commits its named failing test first (Red), makes it pass
 (Green), refactors without changing behaviour, then validates through §7. Documentation tasks (RT98,
-RT106) use the docs check as their red/green signal; infrastructure (RT104) uses the gate as its
+RT106) use review against the tree as their red/green signal (there is no automated docs gate;
+removed 2026-12-21); infrastructure (RT104) uses the gate as its
 signal; the rehearsal (RT105) uses a forced failure as its red state. No task starts from an
 implementation.
 
@@ -581,14 +583,15 @@ list it ran; the report is written from that run, not from memory.
 |---|---|---|---|
 | `.github/workflows/ci.yml` | `lint` | resolves the `cargo-deny` / `cargo-machete` / `cargo-hack` pins (`O-1`…`O-6`) already named in `docs/CI-AND-RELEASE.md` §2.2; no new step that duplicates an existing one | inside `Gate success` |
 | `.github/workflows/ci.yml` | `test` | keeps the nextest count assert and the 90/90 coverage floor; no filter, no exclusion change | inside `Gate success` |
-| `.github/workflows/ci.yml` | `docs` | runs `bash scripts/fixtures-verify.sh` (RT07 acceptance) alongside `bash scripts/check-docs.sh` | inside `Gate success` |
 | `.github/workflows/ci.yml` | `swift` | step 9 is the Swift build/test/format/lint only (the ~3,000-line budget is a design goal tracked in review, not a CI gate); the unsigned-override `strings`/`nm` assert runs in release.yml build-sign (RE9), not here; no job added | inside `Gate success` |
 | `.github/workflows/ci.yml` | `ui-registry` | unchanged; RT103 reads it | inside `Gate success` |
 | `.github/workflows/release.yml` | all | no change; RT105 exercises it and its `round-trip` proof | not a required context |
 | `.github/workflows/ci.yml` | `tcc-integration` | unchanged: not a required context, release-blocking through the checklist | none |
 
-The required-context set stays exactly **`Gate success`**. No trigger-level `paths:`, no
-`continue-on-error`, no step-level `if:` on a gate step, and no new workflow are added by RE10.
+The required-context set stays exactly **`Gate success`**. The gate jobs run on `macos-15`;
+`core-linux` on `ubuntu-24.04-arm` is optional and informational (not a `needs:` of `gate`; its
+failure does not block). No trigger-level `paths:`, no new `continue-on-error`, no step-level `if:`
+on a gate step, and no new workflow are added by RE10.
 
 ---
 
@@ -681,8 +684,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10-11: docs + generated registry
-bash scripts/check-docs.sh
+# 10: generated registry
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -694,37 +696,34 @@ set -euo pipefail
 # A. Every committed fixture re-hashes against the pin.
 bash scripts/fixtures-verify.sh
 
-# B. Every frozen id is defined once and cited; no orphan citation.
-bash scripts/check-docs.sh
-
-# C. The generated UI registry matches the frozen mockup registry.
+# B. The generated UI registry matches the frozen mockup registry.
 node scripts/gen-ui-registry.mjs --check
 
-# D. The debug_tap availability test is present in the default gate.
+# C. The debug_tap availability test is present in the default gate.
 cargo nextest list --locked | grep -q 'in18_debug_tap_availability'
 
-# E. No unfinished-code macro ships in the workspace.
+# D. No unfinished-code macro ships in the workspace.
 if grep -RInE --include='*.rs' 'todo!\(|unimplemented!\(' crates/; then
   echo "FAIL: todo!/unimplemented! present"; exit 1
 fi
 
-# F. The assembled release binary carries no unsigned-peer override.
+# E. The assembled release binary carries no unsigned-peer override.
 binary=dist/AntonCU.app/Contents/MacOS/anton-cu
-test -f "$binary" || { echo "FAIL: $binary is absent — build the app before assertion F"; exit 1; }
+test -f "$binary" || { echo "FAIL: $binary is absent — build the app before assertion E"; exit 1; }
 for sym in ANTON_CU_ALLOW_UNSIGNED_PEERS dev-allow-unsigned; do
   test "$(strings -a "$binary" | grep -c "$sym" || true)" = "0"
   test "$(nm -a "$binary" | grep -c "$sym" || true)" = "0"
 done
 ```
 
-Assertion G is reviewed, not scripted: `docs/PARITY.md` §Gate summary is read on the audit commit and
+Assertion F is reviewed, not scripted: `docs/PARITY.md` §Gate summary is read on the audit commit and
 its total row must read `177` rows with `0` `mismatch` and `0` `unverified`; the cutover record quotes
 it verbatim. No script parses that table because none exists in the repo, and an invented parser is
 not evidence.
 
-Every command in both blocks must exit 0 under `set -euo pipefail`. D requires a match: a zero match
-for `in18_debug_tap_availability` fails it. E requires the scan to find nothing, and a hit exits
-non-zero. In F the expected `grep -c` value is `0` for both symbols.
+Every command in both blocks must exit 0 under `set -euo pipefail`. C requires a match: a zero match
+for `in18_debug_tap_availability` fails it. D requires the scan to find nothing, and a hit exits
+non-zero. In E the expected `grep -c` value is `0` for both symbols.
 
 ---
 

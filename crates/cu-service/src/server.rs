@@ -32,6 +32,7 @@ use cu_macos::lock::{LockError, SingleInstanceLock};
 
 use cu_service::admin::PreviewStore;
 use cu_service::lifecycle::{LifecycleHook, NoRecordingHook};
+use cu_service::recording::RecordingCoordinator;
 use cu_service::watchdog::{
     ListenerHealth, SharedWatchdogStatus, SocketIdentity, TickOutcome, Watchdog, WatchdogStatus,
     probe_listener, socket_identity,
@@ -198,6 +199,14 @@ fn run_connections_with_gate(
     let info_ref = info;
     let system_state = SharedSystemStateRegistry::new();
     let preview = PreviewStore::shared();
+    let recording = hook.recording_coordinator().or_else(|| {
+        apps.recording_clock().map(|clock| {
+            RecordingCoordinator::new(
+                paths.state_root().join(cu_core::record::RECORDINGS_DIR),
+                clock,
+            )
+        })
+    });
     let input = SharedInputState::new();
     let menu_owners = SharedMenuOwners::new();
     let state_root = paths.state_root().to_path_buf();
@@ -227,6 +236,7 @@ fn run_connections_with_gate(
                     };
                     let system_state = system_state.clone();
                     let preview = preview.clone();
+                    let recording = recording.clone();
                     let input = input.clone();
                     let menu_owners = menu_owners.clone();
                     let watchdog_status = watchdog_status.clone();
@@ -243,6 +253,7 @@ fn run_connections_with_gate(
                             ConnectionShared {
                                 system_state,
                                 preview,
+                                recording,
                                 input,
                                 menu_owners,
                                 peer_tier,
@@ -489,6 +500,7 @@ fn serve_with_registry(
         ConnectionShared {
             system_state,
             preview,
+            recording: None,
             input: SharedInputState::new(),
             menu_owners: SharedMenuOwners::new(),
             peer_tier: PeerTier::Tool,
@@ -502,6 +514,7 @@ fn serve_with_registry(
 struct ConnectionShared<'a> {
     system_state: SharedSystemStateRegistry,
     preview: PreviewStore,
+    recording: Option<RecordingCoordinator>,
     input: SharedInputState,
     menu_owners: SharedMenuOwners,
     peer_tier: PeerTier,
@@ -536,6 +549,7 @@ fn serve_with_registry_input(
     let ConnectionShared {
         system_state,
         preview,
+        recording,
         input,
         menu_owners,
         peer_tier,
@@ -546,7 +560,8 @@ fn serve_with_registry_input(
     let mut state = EngineState::with_shared_input(system_state, preview, input)
         .with_menu_owners(menu_owners)
         .with_peer_tier(peer_tier)
-        .with_watchdog(watchdog);
+        .with_watchdog(watchdog)
+        .with_recording(recording);
     if let Some(root) = state_root {
         state = state.with_state_root(root);
     }

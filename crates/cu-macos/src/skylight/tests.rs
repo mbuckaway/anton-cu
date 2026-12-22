@@ -2,13 +2,17 @@
 
 //! Unit tests for the runtime-loaded SkyLight symbol bundle.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use cu_core::record::secure_input::SecureInputProbe;
+
 use super::{
-    CAN_RELEASE_TEMPORARY_KEY_FOCUS_ADDRESS, IS_AVAILABLE_ADDRESS, RECOVERED_WRAPPER_NAMES,
-    SKYLIGHT_PATH, SYMBOL_CONTRACT_SIZE, Skylight, SkylightError, Symbol, UNRESOLVED_SYMBOL_COUNT,
+    CAN_RELEASE_TEMPORARY_KEY_FOCUS_ADDRESS, FALLBACK_SECURE_INPUT_PID_KEY, IS_AVAILABLE_ADDRESS,
+    RECOVERED_WRAPPER_NAMES, SKYLIGHT_PATH, SYMBOL_CONTRACT_SIZE, Skylight, SkylightError, Symbol,
+    SystemSecureInputProbe, UNRESOLVED_SYMBOL_COUNT, secure_input_key, secure_input_owner_with,
 };
 
 #[test]
@@ -308,4 +312,125 @@ fn test_skylight_resolve_recovers_after_poisoned_cache_lock() {
     // Assert
     assert_eq!((first, second), (Ok(0x1234), Ok(0x1234)));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn test_skylight_secure_input_owner_with_resolved_symbol_reads_session() {
+    // Arrange
+    let key_seen = RefCell::new(String::new());
+
+    // Act
+    let owner = secure_input_owner_with(Some(0x1234), |key| {
+        *key_seen.borrow_mut() = key.to_owned();
+        Some(4242)
+    });
+
+    // Assert
+    assert_eq!(owner, Some(4242));
+    assert_eq!(
+        key_seen.borrow().as_str(),
+        cu_core::record::secure_input::SECURE_INPUT_PID_KEY
+    );
+}
+
+#[test]
+fn test_skylight_secure_input_owner_with_unresolved_symbol_reads_with_fallback_key() {
+    // Arrange
+    let key_seen = RefCell::new(String::new());
+
+    // Act
+    let owner = secure_input_owner_with(None, |key| {
+        *key_seen.borrow_mut() = key.to_owned();
+        Some(4242)
+    });
+
+    // Assert
+    assert_eq!(owner, Some(4242));
+    assert_eq!(key_seen.borrow().as_str(), FALLBACK_SECURE_INPUT_PID_KEY);
+    assert_eq!(FALLBACK_SECURE_INPUT_PID_KEY, "kCGSSessionSecureInputPID");
+}
+
+#[test]
+fn test_skylight_secure_input_key_uses_core_key_or_literal_fallback() {
+    // Act
+    let resolved = secure_input_key(Some(0x1234));
+    let unresolved = secure_input_key(None);
+
+    // Assert
+    assert_eq!(
+        (resolved, unresolved),
+        (
+            cu_core::record::secure_input::SECURE_INPUT_PID_KEY,
+            FALLBACK_SECURE_INPUT_PID_KEY,
+        )
+    );
+}
+
+#[test]
+fn test_skylight_system_secure_input_probe_returns_owner_pid() {
+    // Arrange
+    let probe = SystemSecureInputProbe::with_reader(|| Some(4242));
+
+    // Act
+    let owner = probe.owner_pid();
+
+    // Assert
+    assert_eq!(owner, Some(4242));
+}
+
+#[test]
+fn test_skylight_system_secure_input_probe_without_owner_returns_none() {
+    // Arrange
+    let probe = SystemSecureInputProbe::with_reader(|| None);
+
+    // Act
+    let owner = probe.owner_pid();
+
+    // Assert
+    assert_eq!(owner, None);
+}
+
+#[test]
+fn test_skylight_system_secure_input_probe_matches_owner_pid() {
+    // Arrange
+    let probe = SystemSecureInputProbe::with_reader(|| Some(4242));
+
+    // Act
+    let owned = probe.is_secure_input_owner(4242);
+
+    // Assert
+    assert!(owned);
+}
+
+#[test]
+fn test_skylight_system_secure_input_probe_rejects_other_pid() {
+    // Arrange
+    let probe = SystemSecureInputProbe::with_reader(|| Some(4242));
+
+    // Act
+    let owned = probe.is_secure_input_owner(7);
+
+    // Assert
+    assert!(!owned);
+}
+
+#[test]
+fn test_skylight_system_secure_input_probe_debug_is_non_exhaustive() {
+    // Arrange
+    let probe = SystemSecureInputProbe::with_reader(|| None);
+
+    // Act
+    let debug = format!("{probe:?}");
+
+    // Assert
+    assert_eq!(debug, "SystemSecureInputProbe { .. }");
+}
+
+#[test]
+fn test_skylight_system_secure_input_probe_default_constructs() {
+    // Act
+    let probe = SystemSecureInputProbe::default();
+
+    // Assert
+    assert_eq!(format!("{probe:?}"), "SystemSecureInputProbe { .. }");
 }

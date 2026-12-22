@@ -1,6 +1,8 @@
 {
   "pin": {
     "repo_commit": "bc3567cf1f4e6be44d87fa15e3e1638010de77b9",
+    "pin_commit": "f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca",
+    "pin_note": "repo_commit records the evidence commit; pin_commit is the oracle repo pin",
     "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
     "runtime_version": "0.7.10",
     "artifacts": {
@@ -116,12 +118,36 @@
       "row": "mcp04"
     },
     {
+      "path": "recording/filter-defaults.json",
+      "sha256": "ff06cedb11d50915f72def84787a69f204b6b52fda1f8883cc6ef8fda7d14492",
+      "kind": "static",
+      "capture": "0.7.10 static array literals (privateWindowMarkers 0x1006f3b38, systemExcludedApplications 0x1006f3a58, externalBrowserBundleIDs 0x1006f3118, kimiWorkBundleIDs 0x1006f3088) and string constants (kimiWorkBundleID 0x1001c8528, recorderBundleID 0x1001efff8)",
+      "asserts": "24 external browser bundle IDs, 2 kimi work bundle IDs, 8 system-excluded applications, 4 English private-window markers (4 non-Latin markers excluded by the English-only decision), kimiWorkBundleID com.moonshot.kimichat and recorderBundleID ai.kimi.record-replay recovered",
+      "row": "rec08"
+    },
+    {
+      "path": "recording/event-kinds.json",
+      "sha256": "1b4ae1eb71e25c3bf06259488845168b042fc74859554f9736c5117a9f84d9fe",
+      "kind": "static",
+      "capture": "0.7.10 rawValue getter switch tables and __cstring literals (EventKind 0x1001b39a4, EventSource 0x1001b4890, EventSurface 0x1001c8770, RecordingEndReason 0x100206028, SuppressionReason 0x1001efc64, RecordingStatus 0x1002071c0, ConsentDecision 0x1001b1408, RecordedAction.Phase 0x1001f4b34)",
+      "asserts": "raw strings for EventKind (17), EventSource (5), EventSurface (3), RecordingEndReason (5), SuppressionReason (5), RecordingStatus (4), ConsentDecision (2), RecordedAction.Phase (5) and PersistedEvent schemaVersion 2 field order recovered",
+      "row": "rec05"
+    },
+    {
       "path": "recording/disposition-map.json",
       "sha256": "3016de35862cc2938f9e3bb2d328b65680b8c7242171632a9e6a66d24fbcedfd",
       "kind": "static",
       "capture": "0.7.10 disassembly of RecordFilter.disposition and RecordDisposition.reason",
       "asserts": "five disposition constants and the class/payload bit layout recovered; case-level mapping in RD-17",
       "row": "rec07"
+    },
+    {
+      "path": "recording/normalizer-tuning.json",
+      "sha256": "836531ac9f29a47d9817e8cb30b5bf9544d3c9917a04ccb2fcf8eee14e8c7081",
+      "kind": "static",
+      "capture": "0.7.10 NormalizerOptions.init() 0x1001c43f8 and KeyboardReducer.Options.init() 0x1001cb4cc immediates with field offsets from the field getters",
+      "asserts": "seven NormalizerOptions values (repeated 300, dup click 400, dup input 750, multi-click 5000, ineffective radius 24.0, ineffective window 1500, dup navigation 1000) and textInputCoalesceMs 1200 recovered",
+      "row": "rec03"
     },
     {
       "path": "recording/redactor.json",

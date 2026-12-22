@@ -4,6 +4,7 @@
 
 mod ax;
 mod r#in;
+mod rec;
 mod res;
 mod schema;
 mod uds;

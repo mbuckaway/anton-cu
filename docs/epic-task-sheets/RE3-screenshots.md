@@ -69,9 +69,8 @@ It cites three canonical UI documents (`docs/PROJECTPLAN.md` §2.3):
 - `docs/ui/UI-GEOMETRY.md` — measured panel/HUD/preview/card geometry, per-route height, scroll policy
   and display clamping; the preview 320 × 278 / 280 × 210 surfaces and their 16 : 10 canvas.
 
-RE11 owns these documents, and `scripts/check-docs.sh` check 4 — one of the script's six checks —
-enforces that every epic sheet and prompt cites its relevant UI docs. This block changes no task, id
-or acceptance: RE3 still owns RT29–RT34.
+RE11 owns these documents and verifies these references by review; there is no automated docs gate
+(removed 2026-12-21). This block changes no task, id or acceptance: RE3 still owns RT29–RT34.
 
 **Conditions true before RT29 starts.**
 
@@ -564,10 +563,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10. Docs integrity (relative links resolve; every frozen ID defined once and cited)
-bash scripts/check-docs.sh
-
-# 11. Generated UI registry drift
+# 10. Generated UI registry drift
 node scripts/gen-ui-registry.mjs --check
 ```
 

@@ -33,6 +33,8 @@ use serde_json::{Value, json};
 
 const TOKEN: &str = "01234567-89ab-cdef-0123-456789abcdef";
 const FAKE_SESSION_ID: &str = "11111111-1111-4111-8111-111111111111";
+const RECORDING_SESSION_ID: &str = "22222222-2222-4222-8222-222222222222";
+const RECORDING_TASK_SESSION_ID: &str = "33333333-3333-4333-8333-333333333333";
 const DEBUG_TAP: &str = "debug_tap";
 
 type ReplyFn = fn(&Value) -> Value;
@@ -250,6 +252,7 @@ fn fake_response(request: &Value, reply: ReplyFn) -> Result<Value, String> {
             }
         }
         Some("invoke") => Ok(reply(request)),
+        Some("admin") => Ok(reply(request)),
         _ => Err(format!("unexpected message: {request}")),
     }
 }
@@ -636,27 +639,42 @@ fn join_lines(lines: &[Value]) -> String {
     text
 }
 
-fn recording_value(method: &str) -> Value {
-    match method {
-        "event_stream_start" => {
-            json!({"ok": true, "method": "event_stream_start", "recording": true})
+fn recording_value(request: &Value) -> Value {
+    let args = request.get("args").cloned().unwrap_or_else(|| json!({}));
+    match request.get("op").and_then(Value::as_str) {
+        Some("recording.start") => {
+            if args.get("task_only").and_then(Value::as_bool) == Some(true) {
+                json!({
+                    "ok": true,
+                    "session_id": RECORDING_TASK_SESSION_ID,
+                    "started_at_ms": 1_001,
+                })
+            } else {
+                json!({
+                    "ok": true,
+                    "session_id": RECORDING_SESSION_ID,
+                    "started_at_ms": 1_000,
+                })
+            }
         }
-        "event_stream_start_task" => {
-            json!({"ok": true, "method": "event_stream_start_task", "recording": true})
-        }
-        "event_stream_status" => {
-            json!({"ok": true, "method": "event_stream_status", "recording": false})
-        }
-        "event_stream_stop" => {
-            json!({"ok": true, "method": "event_stream_stop", "recording": false})
-        }
-        _ => json!({"ok": false, "error": "unexpected recording method"}),
+        Some("recording.status") => json!({
+            "ok": true,
+            "state": "recording",
+            "session_id": RECORDING_TASK_SESSION_ID,
+            "started_at_ms": 1_001,
+        }),
+        Some("recording.stop") => json!({
+            "ok": true,
+            "session_id": args.get("session_id").cloned().unwrap_or(Value::Null),
+            "started_at_ms": 1_001,
+            "ended_at_ms": 2_000,
+        }),
+        _ => json!({"ok": false, "error": "unexpected recording op"}),
     }
 }
 
 fn recording_reply(request: &Value) -> Value {
-    let method = request["method"].as_str().unwrap_or("");
-    tool_envelope(request, recording_value(method))
+    tool_envelope(request, recording_value(request))
 }
 
 fn recording_start_request(id: &str, name: &str, arguments: Value) -> Value {
@@ -758,7 +776,7 @@ fn mcp05_recording_tools_and_consent() -> Result<(), Box<dyn std::error::Error>>
         ]
     );
 
-    // Arrange: a fake UDS service that records every invoke it receives.
+    // Arrange: a fake UDS service that records every admin op it receives.
     let accept_root = tempfile::TempDir::new()?;
     let accept_paths = token_paths(accept_root.path())?;
     let service = FakeService::start(accept_root.path().join("runtime.sock"), recording_reply)?;
@@ -791,45 +809,90 @@ fn mcp05_recording_tools_and_consent() -> Result<(), Box<dyn std::error::Error>>
             json!({
                 "jsonrpc": "2.0",
                 "id": "start",
-                "result": recording_value("event_stream_start"),
+                "result": {
+                    "ok": true,
+                    "session_id": RECORDING_SESSION_ID,
+                    "started_at_ms": 1_000,
+                },
             }),
             expected_elicitation_request("consent-2", "event_stream_start_task"),
             json!({
                 "jsonrpc": "2.0",
                 "id": "task",
-                "result": recording_value("event_stream_start_task"),
+                "result": {
+                    "ok": true,
+                    "session_id": RECORDING_TASK_SESSION_ID,
+                    "started_at_ms": 1_001,
+                },
             }),
             json!({
                 "jsonrpc": "2.0",
                 "id": "status",
-                "result": recording_value("event_stream_status"),
+                "result": {
+                    "ok": true,
+                    "state": "recording",
+                    "session_id": RECORDING_TASK_SESSION_ID,
+                    "started_at_ms": 1_001,
+                },
             }),
             json!({
                 "jsonrpc": "2.0",
                 "id": "stop",
-                "result": recording_value("event_stream_stop"),
+                "result": {
+                    "ok": true,
+                    "session_id": RECORDING_TASK_SESSION_ID,
+                    "started_at_ms": 1_001,
+                    "ended_at_ms": 2_000,
+                },
             }),
         ]
     );
+    assert_eq!(received.len(), 5);
+    assert_eq!(value_at(&received, 0)["type"], json!("hello"));
     assert_eq!(
-        invoked_methods(&received),
-        vec![
-            "event_stream_start".to_owned(),
-            "event_stream_start_task".to_owned(),
-            "event_stream_status".to_owned(),
-            "event_stream_stop".to_owned(),
-        ]
+        value_at(&received, 1),
+        json!({
+            "type": "admin",
+            "admin_version": 1,
+            "id": "mcp-1",
+            "session_id": FAKE_SESSION_ID,
+            "op": "recording.start",
+            "args": {"consent": true},
+        })
     );
-    let first_invoke = value_at(&received, 1);
-    assert_eq!(first_invoke["type"], json!("invoke"));
-    assert_eq!(first_invoke["method"], json!("event_stream_start"));
-    assert_eq!(first_invoke["arguments"], json!({"name": "demo"}));
-    assert_eq!(first_invoke["session_id"], json!(FAKE_SESSION_ID));
-    assert_eq!(first_invoke["deadline_ms"], json!(180_000));
-    let task_invoke = value_at(&received, 2);
-    assert_eq!(task_invoke["type"], json!("invoke"));
-    assert_eq!(task_invoke["method"], json!("event_stream_start_task"));
-    assert_eq!(task_invoke["arguments"], json!({"name": "demo-task"}));
+    assert_eq!(
+        value_at(&received, 2),
+        json!({
+            "type": "admin",
+            "admin_version": 1,
+            "id": "mcp-2",
+            "session_id": FAKE_SESSION_ID,
+            "op": "recording.start",
+            "args": {"consent": true, "task_only": true},
+        })
+    );
+    assert_eq!(
+        value_at(&received, 3),
+        json!({
+            "type": "admin",
+            "admin_version": 1,
+            "id": "mcp-3",
+            "session_id": FAKE_SESSION_ID,
+            "op": "recording.status",
+            "args": {},
+        })
+    );
+    assert_eq!(
+        value_at(&received, 4),
+        json!({
+            "type": "admin",
+            "admin_version": 1,
+            "id": "mcp-4",
+            "session_id": FAKE_SESSION_ID,
+            "op": "recording.stop",
+            "args": {"session_id": RECORDING_TASK_SESSION_ID},
+        })
+    );
 
     // Arrange: a nonblocking listener proves denial opens no UDS connection.
     let deny_root = tempfile::TempDir::new()?;

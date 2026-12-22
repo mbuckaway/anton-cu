@@ -60,8 +60,8 @@ PR body.
   pointer/drag rules; §4 forbids a global chord or event tap, and §7 limits drag to the HUD grip and
   the preview title bar and gives the shell no right-click menu.
 
-RE11 owns these blocks and `scripts/check-docs.sh` check 4 already enforces them (`RT117` writes the
-blocks; `RT118` maintains and characterizes the check). Do not add, rename or remove a UI document;
+RE11 owns these blocks and verifies them by review; there is no automated docs gate (removed
+2026-12-21) (`RT117` writes the blocks). Do not add, rename or remove a UI document;
 the subset and change process are `docs/PROJECTPLAN.md` §2.3.
 
 1. `${HOME}/.agents/rules/global-hard-rules.md` — no hallucination, never defer work, no AI
@@ -510,7 +510,6 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
 

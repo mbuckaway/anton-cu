@@ -5,7 +5,7 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-20
+Updated: 2026-12-21
 
 ## Phase
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
@@ -33,24 +33,10 @@ runtime `flags=0x10000(runtime)`, Team XYXZZT45G4, LaunchServices): preflight ok
 `docs/spikes/05-screencapturekit.md`. Auth-dialog masking remains proven by the TCC-free
 seam/fixture test `shot06` (no live auth dialog used); the `tcc-integration` GitHub job remains
 planned/not present (`O-13`). PR #18 merged to `main` via squash `1be4b58` with CI green on all 8
-checks including `Gate success`; no RE3 work remains. **RE4 — Input plane is IN PROGRESS —
-implementation complete on `topic/re4-input-plane`; PR pending merge (not DONE).** All 15 tasks
-(`RT35`–`RT47` + `RT35A` + `RT47A`) landed on the branch: the pid-scoped input substrate
-(`CGEventPostToPid` only, SkyLight bundle, signed keyboard), shared preflight, pending-editor-write
-ladder, `ToolFailure`, the ten input tools and handlers, context-menu recovery, burst context,
-`OkResult` (RT35A), and the minimal `activate_window::Result.effect` slot (RT47A). Verification on
-the branch: 1871 tests passed, 0 skipped in the default nextest profile; coverage 92.78% lines
-(12876/13878) / 90.88% branches (1685/1854); 37 fixtures verified; 17 present `in::` + 3 `res::` (`res01`, `res02`,
-`res06`) = 20 of 26 owned gate tests present; 3 epic fixtures authored
-(`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`); 6
-runtime-fixture-gated selectors (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`) are absent and
-their parity rows stay `unverified` with `BLOCKING:` (`U-29`/`U-30`/`U-31`/`U-32`/`U-33`/`U-35` —
-the runtime golden-host fixtures require a live TCC grant / Computer-app access; not captured; no
-fixture invented); `U-15`, `U-36` and `U-50` are closed. PARITY §7 reads 17 match + 1 fixed + 6
-unverified over 24 rows, §4 reads 4 match + 1 fixed + 3 unverified, and the Gate summary reads 126
-match + 25 fixed + 26 unverified over 177 rows. The next epic is RE5 after merge. The 2026-12-15
-documentation roll-in records the adopted golden host (`RD-20`) and the macOS 27.3 permission
-decisions (`RD-21`, `RD-22`).
+checks including `Gate success`; no RE3 work remains. **RE4 — Input plane is DONE** (merged to
+`main` via PR #21; branch `topic/re4-input-plane` deleted; all 15 tasks `RT35`–`RT47` + `RT35A` +
+`RT47A` landed). The 2026-12-15 documentation roll-in records the adopted golden host (`RD-20`)
+and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
 
 ## Current status (2026-12-20)
 
@@ -75,6 +61,17 @@ decisions (`RD-21`, `RD-22`).
   `ui13`/`ui14`/`up08`/`up09` green. `OPEN-7` remains: the `tcc-integration` lane on
   `anton-tcc-arm64` is planned/not present (real-permission tests are release-blocking per
   `CI-AND-RELEASE.md` §8, not a merge blocker). Next: RE8 — Record/replay.
+- **RE8 — Record/replay is IN PROGRESS on `topic/re8-record-replay` (all 12 tasks `RT75`–`RT86`
+  landed; PR #N pending)**: the `cu-core::record` modules, `cu-service::recording`, `cu-macos::record`,
+  the recording MCP tools and the ShellKit HUD. Six recording fixtures (three captured 2026-12-21;
+  three captured 2026-12-14), 48 fixtures total; `PARITY.md` §8 `Rec/**Total**` reads
+  `14 match · 4 fixed · 0 mismatch · 0 unverified` (`U-37`…`U-42` closed) and §2 `MCP/recording`
+  stays `match`; gate tests `rec01`–`rec14`/`rec16`–`rec18` Rust (`rec01`/`rec02` are grant-free
+  integration tests), `rec15_hud_controls` and `ui06_recording_hud_route` Swift, and
+  `mcp05_recording_tools_and_consent`. OPEN-7 is carried from
+  RE7: no `anton-tcc-arm64` runner and no `tcc-integration` job in `ci.yml`; real-permission tests
+  are release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate. Next: RE9 — Distribution &
+  update after RE8 merges.
 - **Swift line budget is a design goal (2026-12-20)**: the ~3,000-line budget (RD-3/RD-26/O-10) over
   production Swift sources only (`apps/AntonCU/Sources` + `apps/AntonCU/Packages/ShellKit/Sources`;
   tests excluded) is tracked in review and is not asserted by tests, CI or the local gate. The
@@ -83,24 +80,29 @@ decisions (`RD-21`, `RD-22`).
 ## Delivery
 - Branch: `main` (RE7 — Lifecycle & install merged via PR #27, squash `3cb17a8`, branch
   `topic/re7-lifecycle-install` deleted; RE6 — Menu-bar app and onboarding merged via PR #25, squash
-  `9649e73`, branch
-  `topic/re6-menu-bar-app` deleted; RE5 — Control surfaces merged via PR #24, squash `30b2c6d`, branch
-  `topic/re5-control-surfaces` deleted; RE4 — Input plane merged via PR #21, branch
-  `topic/re4-input-plane` deleted; RE3 — Screenshots and attachments merged via PR #18, squash
-  `1be4b58`, branch `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash; RE1/RE2
-  remediation merged via PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1 merged via
-  PR #14).
-- Current work: **RE7 — Lifecycle & install** — DONE (merged to `main` via PR #27, squash
-  `3cb17a8`; branch `topic/re7-lifecycle-install` deleted; all seven tasks `RT69`–`RT74`, `RT116`
-  landed; 3,733 Rust tests, 92.83%/91.48%, 45 fixtures; Swift 7 app / 181 ShellKit tests; CI green
-  on `371547f` including `Gate success`; parity rows `uds26`/`uds27`/`uds32`/`ui12`/`ui13`/`ui14`/
-  `up08`/`up09` green; `OPEN-7`: `anton-tcc-arm64` `tcc-integration` lane remains planned and
-  release-blocking per `CI-AND-RELEASE.md` §8). Next: **RE8 — Record/replay**. Prior: RE6 DONE
-  (merged via PR #25, squash `9649e73`; branch deleted); RE5 DONE (merged via PR #24, squash
-  `30b2c6d`; branch deleted); RE4 DONE (merged via PR #21; branch deleted); RE3 DONE (merged via
-  PR #18, squash `1be4b58`; golden-host real-SCK conformance green 2026-12-17).
+  `9649e73`, branch `topic/re6-menu-bar-app` deleted; RE5 — Control surfaces merged via PR #24,
+  squash `30b2c6d`, branch `topic/re5-control-surfaces` deleted; RE4 — Input plane merged via
+  PR #21, branch `topic/re4-input-plane` deleted; RE3 — Screenshots and attachments merged via
+  PR #18, squash `1be4b58`, branch `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash;
+  RE1/RE2 remediation merged via PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1
+  merged via PR #14). Working branch: `topic/re8-record-replay` — RE8 implementation complete;
+  PR #N pending.
+- Current work: **RE8 — Record/replay** — IN PROGRESS on `topic/re8-record-replay` (all 12 tasks
+  `RT75`–`RT86` landed; PR #N pending; not DONE). 48 fixtures; `PARITY.md` §8 `Rec/**Total**` reads
+  `14 match · 4 fixed · 0 mismatch · 0 unverified` (`U-37`…`U-42` closed); §2 `MCP/recording` stays
+  `match`; gate tests `rec01`–`rec14`/`rec16`–`rec18` Rust (`rec01`/`rec02` are grant-free
+  integration tests), `rec15_hud_controls` and `ui06_recording_hud_route` Swift, and
+  `mcp05_recording_tools_and_consent`. OPEN dispositions:
+  OPEN-1 (a) `cu-core/src/record/` + `cu-service::mcp`; OPEN-2 one `cu-macos/src/record.rs`;
+  OPEN-3 settled; OPEN-4 `recording_limit_s`; OPEN-5 minimal `recording.status` + `consent_source`;
+  OPEN-6 suppress-and-count fail-closed; OPEN-7 settled. OPEN-7 is carried from RE7: no
+  `anton-tcc-arm64` runner and no `tcc-integration` job in `ci.yml`; real-permission tests are
+  release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate. Next: **RE9 — Distribution &
+  update**. Prior: RE7 DONE (PR #27, squash `3cb17a8`); RE6 DONE (PR #25, squash `9649e73`);
+  RE5 DONE (PR #24, squash `30b2c6d`); RE4 DONE (PR #21); RE3 DONE (PR #18, squash `1be4b58`;
+  golden-host real-SCK conformance green 2026-12-17).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
-  https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams, docs gate).
+  https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams).
 
 ## Non-goals — do not implement
 
@@ -156,7 +158,8 @@ decisions (`RD-21`, `RD-22`).
       `scripts/measure-mockups.mjs --check` gate.
 - [x] Runbook written: `docs/runbooks/mockups-to-mac-app.md` (frozen mockups → signed Mac app).
 - [x] UI docs wired into ARCHITECTURE, DESIGN, PROJECTPLAN and every epic sheet/prompt; RE11
-      (UI contract conformance) added; `scripts/check-docs.sh` check 4 enforces the references.
+      (UI contract conformance) added; the references were verified during review (the automated
+      docs check was removed 2026-12-21).
 - [x] Epic-prompt review closed: gate commands, entry conditions, writer ownership, counts and the
       Safari containment rule aligned; round recorded in `docs/REVIEW-FINDINGS.md`; PR #13.
 
@@ -269,7 +272,7 @@ decisions (`RD-21`, `RD-22`).
       `ax_filter`/`view`, withheld warning, failure/image empty-value keys, `ax/scaling-4000.json`,
       `ax19` window sub-case, service-boundary test); 34 fixtures verified (31 at PR #17 merge; 3
       RE3 static screenshot fixtures added on `topic/re3-screenshots`) and 945 tests listed.
-- [x] Verification: `scripts/check-docs.sh` 0, `scripts/fixtures-verify.sh` 0 (34 fixtures),
+- [x] Verification: `scripts/fixtures-verify.sh` 0 (34 fixtures),
       `scripts/fixtures-verify-selftest.sh` 0, `node scripts/gen-ui-registry.mjs --check` 0.
 
 ## Done — RE3 merged to `main` via PR #18 (2026-12-16/17; squash `1be4b58`)
@@ -313,7 +316,7 @@ decisions (`RD-21`, `RD-22`).
       `Gate success`; branch `topic/re3-screenshots` deleted locally and on the remote; see
       `docs/epic-task-sheets/RE3-screenshots.md`).
 
-## Done — RE4 input plane implementation (`topic/re4-input-plane`, PR pending merge)
+## Done — RE4 input plane (merged via PR #21)
 - [x] 15 tasks (`RT35`–`RT47` + `RT35A` + `RT47A`) landed on `topic/re4-input-plane`: pid-scoped
       `CGEventPostToPid` delivery, SkyLight `dlopen`/`dlsym` bundle and signed keyboard (RT35);
       `OkResult` + `res01`/`res02` (RT35A); preflight, `ToolFailure`, pending-writes ladder and
@@ -321,28 +324,48 @@ decisions (`RD-21`, `RD-22`).
       `perform_secondary_action`, `paste`, `drag`, `drag_paths`, context-menu recovery, burst
       context and the ten service handlers (RT37–RT47); minimal `activate_window::Result.effect`
       slot and `PARITY.md` path-cell correction (RT47A).
-- [x] Verification on the branch: 1871 tests passed, 0 skipped in the default nextest profile;
-      coverage 92.78% lines (12876/13878) / 90.88% branches (1685/1854); 37 fixtures verified; 17 present `in::` +
+- [x] Verification at merge: 1871 tests passed, 0 skipped in the default nextest profile;
+      coverage 92.78% lines (12876/13878) / 90.88% branches (1685/1854); 17 present `in::` +
       3 `res::` (`res01`, `res02`, `res06`) gate tests = 20 of 26 owned; 3 epic fixtures authored
       (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`). PARITY
       §4 4 match/1 fixed/3 unverified; §7 17 match/1 fixed/6 unverified; Gate summary 126 match/25
       fixed/26 unverified over 177 rows. `U-15`/`U-36`/`U-50` closed.
 - [x] Honest limitation: the 6 runtime-fixture-gated rows `in04`/`in07`/`in10`/`in14`/`in16`/`in19`
-      (`U-29`/`U-30`/`U-31`/`U-32`/`U-33`/`U-35`) stay `unverified` with `BLOCKING:` — the fixtures
-      require a live TCC grant / Computer-app access on the golden host; not captured; no fixture
-      invented. The `in19` effect bytes were not observed on the wire; `in19` stays unverified.
-- [ ] RE4 PR pending merge (not DONE); next epic is RE5 after merge.
+      (`U-29`/`U-30`/`U-31`/`U-32`/`U-33`/`U-35`) were `unverified` with `BLOCKING:` at merge — the
+      fixtures require a live TCC grant / Computer-app access on the golden host; no fixture was
+      invented. The later runtime captures closed `in04`/`in07`/`in14`/`in19`; `in10`/`in16`
+      (`U-31`/`U-33`) remain `unverified`.
+- [x] RE4 merged to `main` via PR #21; branch `topic/re4-input-plane` deleted.
+
+## Done — RE8 record/replay implementation (`topic/re8-record-replay`, PR #N pending)
+- [x] 12 tasks (`RT75`–`RT86`) landed: `cu-core::record` modules (consent, session, source, tap, ax,
+      event, normalise, filter, redact, secure_input, store, limit, journal, attribution),
+      `cu-service::recording`, `cu-macos::record`, the recording MCP tools, and the ShellKit HUD.
+- [x] Six recording fixtures (`recording/{normalizer-tuning,event-kinds,filter-defaults,
+      disposition-map,redactor,secure-input}.json`; three captured 2026-12-21, three captured
+      2026-12-14); 48 fixtures total. `PARITY.md` §8 `Rec/**Total**` reads `14 match · 4 fixed ·
+      0 mismatch · 0 unverified` (`U-37`…`U-42` closed) and §2 `MCP/recording` stays `match`.
+      Gate tests: `rec01`–`rec14`/`rec16`–`rec18` Rust (`rec01`/`rec02` are grant-free integration
+      tests), `rec15_hud_controls` and `ui06_recording_hud_route` Swift, and
+      `mcp05_recording_tools_and_consent`.
+- [x] OPEN dispositions: OPEN-1 (a) `cu-core/src/record/` + `cu-service::mcp`; OPEN-2 one
+      `cu-macos/src/record.rs`; OPEN-3 settled; OPEN-4 `recording_limit_s`; OPEN-5 minimal
+      `recording.status` reply + `consent_source`; OPEN-6 suppress-and-count fail-closed; OPEN-7
+      settled. OPEN-7 is carried from RE7: no `anton-tcc-arm64` runner and no `tcc-integration` job
+      in `ci.yml`; real-permission tests are release-blocking per `CI-AND-RELEASE.md` §8, not a
+      merge gate.
+- [ ] RE8 PR #N pending merge (not DONE); next epic is RE9 after merge.
 
 ## Open items
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
       `ax/depth-bound.json` and `ax/snapshot-payload-layout.json`); B-10 resolved (doc set and fixture
       tree committed). No `BLOCKING:` remains in `PARITY.md`.
-- [ ] Parity: unverified rows remain per `docs/PARITY.md` §Unverified register (`U-11` closed by RE5
-      `RT55`; `U-39` → RE8 `RT79`, `U-41` → RE8 `RT80`, `U-42` → RE8 `RT80`; the RE4 runtime-fixture
-      rows `in04`/`in07`/`in14`/`in19` closed by their captured fixtures, while `in10`/`in16`
-      (`U-31`/`U-33`) remain `unverified` because their production macOS seams return
-      `PlatformError::Unavailable`; `in12`/`in13`/`in17` are downgraded `unverified` with
-      `U-51`/`U-52`/`U-53`; the rest per matrix).
+- [ ] Parity: unverified rows remain per `docs/PARITY.md` §Unverified register (`U-37`…`U-42`
+      closed by RE8; `U-11` closed by RE5 `RT55`; the RE4 runtime-fixture rows `in04`/`in07`/`in14`/
+      `in19` closed by their captured fixtures, while `in10`/`in16` (`U-31`/`U-33`) remain
+      `unverified` because their production macOS seams return `PlatformError::Unavailable`;
+      `in12`/`in13`/`in17` are downgraded `unverified` with `U-51`/`U-52`/`U-53`; the rest per
+      matrix).
 - [x] CI: O-1, O-2, O-3 and O-6 closed — the dated nightly `nightly-2026-12-01`, tool pins
       (`cargo-nextest@0.9.152`, `cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`, `cargo-machete@0.10.1`,
       `cargo-hack@0.6.46`), SHA-pinned actions (`checkout`, `install-action`) and MSRV `1.85`
@@ -367,13 +390,9 @@ decisions (`RD-21`, `RD-22`).
 - [x] RE3 — Screenshots and attachments: DONE — merged to `main` via PR #18 (squash, `1be4b58`);
       branch `topic/re3-screenshots` deleted (1082 tests, 92.73%/92.12%, 34 fixtures;
       golden-host real-SCK conformance green 2026-12-17).
-- [x] RE4 — Input plane: implementation complete on `topic/re4-input-plane` (15 tasks: `RT35`–`RT47`
-      + `RT35A` + `RT47A`); PR pending merge (not DONE). Verification on the branch: 1871 tests
-      passed, 0 skipped, 92.78%/90.88% coverage (12876/13878 lines, 1685/1854 branches), 37 fixtures verified,
-      17 present `in::` + 3 `res::` gate tests, 3 epic fixtures authored. Honest limitation: 6
-      runtime-fixture-gated rows (`in04`, `in07`, `in10`, `in14`, `in16`, `in19`; `U-29`–`U-33`,
-      `U-35`) remain `unverified` with `BLOCKING:` (no live TCC grant / Computer-app access; no
-      fixture invented); `U-15`, `U-36` and `U-50` closed.
+- [x] RE4 — Input plane: DONE — merged to `main` via PR #21; branch `topic/re4-input-plane`
+      deleted (15 tasks `RT35`–`RT47` + `RT35A` + `RT47A`; 1871 tests at merge, 92.78%/90.88%
+      coverage; 3 epic fixtures authored).
 - [x] RE5 — Control surfaces: DONE — merged via PR #24 (squash `30b2c6d`; branch deleted).
 - [x] RE6 — Menu-bar app and onboarding: DONE — merged to `main` via PR #25 (squash `9649e73`;
       branch `topic/re6-menu-bar-app` deleted; all 19 tasks landed; 3,445 Rust tests,
@@ -383,7 +402,9 @@ decisions (`RD-21`, `RD-22`).
       `topic/re7-lifecycle-install` deleted; all seven tasks `RT69`–`RT74`, `RT116` landed; 3,733 Rust
       tests, 92.83%/91.48%, 45 fixtures; Swift 7 app / 181 ShellKit tests; `OPEN-7`: `anton-tcc-arm64`
       `tcc-integration` lane planned and release-blocking per `CI-AND-RELEASE.md` §8).
-- [ ] RE8 — Record/replay: next epic (not started).
+- [ ] RE8 — Record/replay: IN PROGRESS on `topic/re8-record-replay` (all 12 tasks `RT75`–`RT86`
+      landed; PR #N pending; not DONE).
+- [ ] RE9 — Distribution & update: next epic (not started).
 
 ## Key facts (historical 0.7.6)
 

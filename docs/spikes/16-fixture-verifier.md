@@ -94,10 +94,9 @@ JSON file fails at the manifest/tree diff step (code path read, not separately r
   Phase-0 Exit; `docs/PARITY.md` §Capture). Every probe's acceptance runs it; do not add a second
   name or skip it. `scripts/fixtures-verify-selftest.sh` is the re-runnable negative-case check.
 - It is the local Phase-0/gate step, recorded in `docs/CI-AND-RELEASE.md` §9 and
-  `docs/runbooks/local-development.md` §3. CI's `docs` job runs `scripts/check-docs.sh` only
-  (`docs/CI-AND-RELEASE.md` §3.1), so it is not wired into CI; that is outside this task's
-  acceptance. No blocking item: a hash failure means the tree and manifest disagree, and both are
-  updated in the same change.
+  `docs/runbooks/local-development.md` §3. It is not wired into CI (`docs/CI-AND-RELEASE.md` §3.1);
+  that is outside this task's acceptance. No blocking item: a hash failure means the tree and
+  manifest disagree, and both are updated in the same change.
 
 ## Dependents
 

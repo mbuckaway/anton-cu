@@ -506,3 +506,58 @@ fn test_test_platform_context_menu_recovery_methods_return_ok() {
         (Ok(()), Ok(()), Ok(()), Ok(()))
     );
 }
+
+#[test]
+fn test_test_platform_recording_fake_pushes_and_drains() {
+    // Arrange
+    let fake = crate::test_platform::RecordingFake::new(4_242);
+    let event = crate::record::tap::SyntheticEvent {
+        pid: 100,
+        timestamp_ms: 5,
+        ..crate::record::tap::SyntheticEvent::default()
+    };
+
+    // Act
+    let accepted = fake.push_tap_event(crate::record::tap::TapEventType::LEFT_MOUSE_DOWN, &event);
+    let drained = fake.drain();
+    let self_event = crate::record::tap::SyntheticEvent {
+        pid: 4_242,
+        ..event.clone()
+    };
+    let dropped = fake.push_tap_event(
+        crate::record::tap::TapEventType::LEFT_MOUSE_DOWN,
+        &self_event,
+    );
+    let after = fake.drain();
+
+    // Assert
+    assert!(accepted);
+    assert_eq!(fake.recorder_pid(), 4_242);
+    assert_eq!(
+        drained
+            .first()
+            .map(|value| (value.kind, value.timestamp_ms)),
+        Some((crate::record::event::EventKind::MouseClick, 5))
+    );
+    assert!(!dropped);
+    assert_eq!(after.len(), 0);
+}
+
+#[test]
+fn test_test_platform_recording_fake_exposes_the_sink() {
+    // Arrange
+    let fake = crate::test_platform::RecordingFake::new(7);
+    let event = crate::record::event::RecordedEvent::new(
+        crate::record::event::EventKind::KeyDown,
+        crate::record::event::EventSource::EventTap,
+        12,
+    );
+
+    // Act
+    let sent = fake.sink().send(event.clone());
+    let drained = fake.drain();
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(drained, vec![event]);
+}

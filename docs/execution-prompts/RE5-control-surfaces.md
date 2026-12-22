@@ -53,7 +53,7 @@ You are the executing agent for **RE5 — Control surfaces**, the epic that turn
 
 ### UI contract (read first)
 
-These are the three canonical UI documents RE5 consumes — the `Referenced from` subset for this epic in `docs/PROJECTPLAN.md` §2.3. Read them beside the read-stack above before planning a task that produces or consumes shell state, a copy key or geometry. `RE11` keeps the cross-document references current, and the `scripts/check-docs.sh` check 4 it adds enforces them.
+These are the three canonical UI documents RE5 consumes — the `Referenced from` subset for this epic in `docs/PROJECTPLAN.md` §2.3. Read them beside the read-stack above before planning a task that produces or consumes shell state, a copy key or geometry. `RE11` keeps the cross-document references current and verifies them by review; there is no automated docs gate (removed 2026-12-21).
 
 | Document | What it governs |
 |---|---|
@@ -221,8 +221,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10-11: docs + generated registry
-bash scripts/check-docs.sh
+# 10: generated registry
 node scripts/gen-ui-registry.mjs --check
 ```
 

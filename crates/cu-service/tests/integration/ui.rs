@@ -58,6 +58,7 @@ fn context<'a>(runtime: &'a PermissionRuntime, store: &'a PreviewStore) -> Admin
         watchdog_status: None,
         state_root: None,
         safari: None,
+        recording: None,
     }
 }
 
@@ -365,6 +366,7 @@ fn state_root_context<'a>(root: &'a Path, store: &'a PreviewStore) -> AdminConte
         watchdog_status: None,
         state_root: Some(root),
         safari: None,
+        recording: None,
     }
 }
 

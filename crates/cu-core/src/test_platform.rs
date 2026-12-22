@@ -6,6 +6,7 @@
 //! feature. It returns fixed answers and touches no hardware.
 
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use crate::clock::Clock;
@@ -45,6 +46,9 @@ use crate::platform::{
     PermissionStatus, Permissions, PlatformError, PlatformWindow, ProcessAndWindows,
     SecurityAndInstallation, Snapshot, SupplementalWindow, WindowBounds,
 };
+use crate::record::event::RecordedEvent;
+use crate::record::source::EventSink;
+use crate::record::tap::{EventTapRecorder, SyntheticEvent, TapEventType};
 use crate::screenshot::{CaptureError, CaptureResult, ScreenshotRequest};
 use crate::tools::type_text::Args as TypeTextArgs;
 
@@ -205,6 +209,51 @@ impl SecurityAndInstallation for TestPlatform {
 impl Clock for TestPlatform {
     fn now(&self) -> Duration {
         Duration::from_millis(500)
+    }
+}
+
+/// A deterministic recording channel fake for tests.
+#[derive(Debug)]
+pub struct RecordingFake {
+    sink: EventSink,
+    receiver: Receiver<RecordedEvent>,
+    recorder_pid: i32,
+}
+
+impl RecordingFake {
+    /// Create a connected recording fake for `recorder_pid`.
+    #[must_use]
+    pub fn new(recorder_pid: i32) -> Self {
+        let (sink, receiver) = EventSink::channel();
+        Self {
+            sink,
+            receiver,
+            recorder_pid,
+        }
+    }
+
+    /// Return the sink that platform fakes push into.
+    #[must_use]
+    pub fn sink(&self) -> &EventSink {
+        &self.sink
+    }
+
+    /// Return the recorder process id embedded in the fake.
+    #[must_use]
+    pub const fn recorder_pid(&self) -> i32 {
+        self.recorder_pid
+    }
+
+    /// Push one synthetic tap event through the core recorder.
+    pub fn push_tap_event(&self, event_type: TapEventType, event: &SyntheticEvent) -> bool {
+        EventTapRecorder::with_recorder_pid(self.sink.clone(), self.recorder_pid)
+            .handle_event(event_type, event)
+    }
+
+    /// Drain every queued recorded event in order.
+    #[must_use]
+    pub fn drain(&self) -> Vec<RecordedEvent> {
+        self.receiver.try_iter().collect()
     }
 }
 

@@ -53,7 +53,7 @@ public final class PanelPresenter {
     let settings: SettingsModel
     let security: SecurityModel
     let preview: PreviewModel
-    let hud: RecordingHudModel
+    public let hud: RecordingHudModel
 
     public init(
         client: UDSClient,
@@ -71,7 +71,7 @@ public final class PanelPresenter {
         settings = SettingsModel(client: client, defaults: defaults)
         security = SecurityModel(client: client)
         preview = PreviewModel(client: client)
-        hud = RecordingHudModel()
+        hud = RecordingHudModel(client: client)
     }
 
     var statusItemCount: Int {

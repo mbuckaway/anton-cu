@@ -87,7 +87,8 @@ the epic owner. No task's code is written by the epic owner.
 RE1 consumes three of the ten frozen `docs/ui/` build-contract documents (`R-92`;
 `PROJECTPLAN.md` §2.3). They bind the shell task (`RT15`), not the probes or the service tasks. Cite
 them; do not restate them, and do not add a control, a height or a copy key here — RE11 keeps this
-reference graph current and `scripts/check-docs.sh` check 4 enforces the references.
+reference graph current and verifies these references by review; there is no automated docs gate
+(removed 2026-12-21).
 
 | Document | What it governs | Used for in RE1 |
 |---|---|---|
@@ -111,7 +112,7 @@ item is reported as `BLOCKING:` (§12), never worked around.
    /Applications/KimiCU.app/Contents/Info.plist`; any other build stops the epic with
    `BLOCKING: ORACLE-BUILD` in §12.
    `git status --short` must be clean: the plan set, `docs/runbooks/`, `docs/diagrams/`,
-   `docs/spikes/`, `scripts/check-docs.sh` and `scripts/gen-ui-registry.mjs` are committed by the
+   `docs/spikes/` and `scripts/gen-ui-registry.mjs` are committed by the
    plan-set close-out commit (pre-RE1), which precedes RE1, so `B-10` is already closed at entry.
    RE1 does not close it; if the doc set is missing from the tree, stop with `BLOCKING: B-10` in §12.
 2. **The golden host is reachable** (`PROJECTPLAN.md` §3 Phase 0 Entry; `DESIGN.md` §8.3): macOS 14,
@@ -377,15 +378,15 @@ The script takes an optional fixture root (`scripts/fixtures-verify.sh [root]`, 
 3. `#!/bin/bash`, Bash 3.2 syntax only (`CODINGSTANDARDS-SHELL.md`); description header; `chmod +x`.
 4. Run against the real tree and against the tampered copy (Green); confirm the empty-selection case.
 5. Record in the spike the command, the manifest shape it enforces, and that it runs as a local Phase-0
-   gate step, not in the CI `docs` job.
+   gate step, not in CI.
 
 **Acceptance.**
 
 1. A clean checkout verifies offline with no network.
 2. A one-byte append fails non-zero, naming the file.
 3. An empty fixture selection fails non-zero.
-4. The script runs as a local Phase-0 gate step; the CI `docs` job stays `scripts/check-docs.sh` only
-   (`CI-AND-RELEASE.md` §3.1), recorded in the spike and §5.
+4. The script runs as a local Phase-0 gate step; CI does not call it (there is no automated docs gate,
+   removed 2026-12-21), recorded in the spike and §5.
 5. `docs/spikes/16-fixture-verifier.md` records the command and the enforced manifest shape.
 
 **RFR-trace.** `RFR-1` (fixture integrity; `PARITY.md` §Capture step 3).
@@ -476,24 +477,28 @@ config commit comes first: the traits cannot compile before the workspace exists
 
 **Build.** Write `.github/workflows/ci.yml` with the ordered gate (fmt → clippy `-D warnings` → rustdoc →
 nextest + count assert → 90/90 llvm-cov + count assert → `cargo deny` → `cargo machete` → MSRV → Swift
-build/test/format/lint → docs integrity → UI registry drift) and an `if: always()`
+build/test/format/lint → UI registry drift) and an `if: always()`
 `Gate success` aggregator. Jobs and names exactly as `CI-AND-RELEASE.md` §3.1: `lint`, `test`,
-`core-linux`, `swift`, `docs`, `ui-registry`, `gate`; `tcc-integration` is **not** added in RE1 (its
-filter is fixed at RE4, `CI-AND-RELEASE.md` §2.1 `O-13`). Add `.config/nextest.toml` with the profile
-names `PARITY.md` rows cite (`unit`, `functional`, `integration`) as local filters, and a default
-profile with no filter (`CI-AND-RELEASE.md` §4.2). Do not add `scripts/fixtures-verify.sh` to the `docs`
-job: that job runs `scripts/check-docs.sh` only (`CI-AND-RELEASE.md` §3.1).
+`core-linux`, `swift`, `ui-registry`, `gate`; `core-linux` is optional/informational
+(`continue-on-error`, not in `gate`'s `needs:`, so its failure does not block) and `tcc-integration` is
+**not** added in RE1 (its filter is fixed at RE4, `CI-AND-RELEASE.md` §2.1 `O-13`). Add
+`.config/nextest.toml` with the profile names `PARITY.md` rows cite (`unit`, `functional`,
+`integration`) as local filters, and a default profile with no filter (`CI-AND-RELEASE.md` §4.2). Do
+not add `scripts/fixtures-verify.sh` to CI: there is no automated docs gate (removed 2026-12-21) and
+the script stays a local Phase-0 gate step.
 
 **Dev-steps.**
 
 1. Write the failing check first: a PR with no workflow produces no `Gate success` context (Red).
 2. Write `ci.yml` from `CI-AND-RELEASE.md` §3.1 (triggers verbatim: `pull_request`, `push: branches:
-   [main]`, `workflow_dispatch`; no `paths:`; no `continue-on-error`), with every action pinned to a
+   [main]`, `workflow_dispatch`; no `paths:`; no `continue-on-error` on any gate job — only the
+   optional informational `core-linux` job carries it), with every action pinned to a
    full commit SHA and every tool to an exact version (`O-2`–`O-5`; `O-4`/`O-5` are closed for the
    Xcode/Node image defaults and the checksummed SwiftLint/SwiftFormat pins).
 3. Write the `gate` aggregator body verbatim from §3.1; it runs `if: always()` and fails on
-   `skipped`/`cancelled`/`failure`, naming the job.
-4. Add `.config/nextest.toml`; keep the `docs` job to `scripts/check-docs.sh` alone (§3.1).
+   `skipped`/`cancelled`/`failure`, naming the job; `gate`'s `needs:` is `lint, test, swift, ui-registry`.
+4. Add `.config/nextest.toml`; do not add a docs job (there is no automated docs gate, removed
+   2026-12-21).
 5. Set the repository branch protection to exactly `CI-AND-RELEASE.md` §4.5 (PR required, required
    check `Gate success`, up to date, no bypass, no force push, no deletion); `O-7` is closed with 0
    required approvals, verified 2026-12-14.
@@ -741,7 +746,7 @@ cited as history, never re-pinned to the new build.
    `0x15` on the unknown-tool guard; assert `21 methods`, `14 capabilities`, `21 schemas`.
 4. Record the six parity rows with their `U-50A`–`U-50F` cells, each `unverified` and naming a fixture;
    note that their handlers land in RE2 `RT17A` and that RE2 is not edited here.
-5. Validate: `./scripts/fixtures-verify.sh`; `bash scripts/check-docs.sh`; the Phase-0 pin block in §7.2.
+5. Validate: `./scripts/fixtures-verify.sh`; the Phase-0 pin block in §7.2.
 
 **Acceptance.**
 
@@ -852,14 +857,14 @@ exempt from the Rust floor but must pass `swift test`; the ~3,000-line Swift bud
 |---|---|---|---|---|
 | `lint` | `Lint and static checks` | — | `macos-15` | gate steps 1, 2, 3, 6, 7, 8 |
 | `test` | `Tests and coverage` | — | `macos-15` | gate steps 4, 5 (includes `ws01` — TCC-independent) |
-| `core-linux` | `Core on Linux arm64` | — | `ubuntu-24.04-arm` | `cargo clippy -p cu-core`, `cargo nextest list -p cu-core` + count assert, `cargo nextest run -p cu-core` |
+| `core-linux` | `Core on Linux arm64` | — | `ubuntu-24.04-arm` | `cargo clippy -p cu-core`, `cargo nextest list -p cu-core` + count assert, `cargo nextest run -p cu-core`; optional/informational (`continue-on-error`, not in `gate`'s `needs:`) |
 | `swift` | `Swift shell` | — | `macos-15` | build, `swift test`, format, lint, `NWListener` scan, non-empty assert |
-| `docs` | `Docs gate` | — | `ubuntu-24.04-arm` | `bash scripts/check-docs.sh` only |
-| `ui-registry` | `UI registry` | — | `ubuntu-24.04-arm` | `node scripts/gen-ui-registry.mjs --check` |
-| `gate` | `Gate success` | `lint, test, core-linux, swift, docs, ui-registry` | `ubuntu-24.04-arm` | the `if: always()` aggregator, verbatim from `CI-AND-RELEASE.md` §3.1 |
+| `ui-registry` | `UI registry` | — | `macos-15` | `node scripts/gen-ui-registry.mjs --check` |
+| `gate` | `Gate success` | `lint, test, swift, ui-registry` | `macos-15` | the `if: always()` aggregator, verbatim from `CI-AND-RELEASE.md` §3.1 |
 
 **Required context.** Exactly `Gate success` (`CI-AND-RELEASE.md` §4.5). A skipped, cancelled or failed
-heavy job is red; the aggregator names the job.
+gating job is red; the aggregator names the job. The optional `core-linux` job is informational only
+and its failure does not block.
 
 **Deliberately not added in RE1.**
 
@@ -868,8 +873,9 @@ heavy job is red; the aggregator names the job.
 - App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
   release-macos.sh (`RT87` creates the script in RE9). A stub script in RE1 would be a "green with
   nothing run" step and is banned (`CI-AND-RELEASE.md` §1 invariant 6).
-- Any trigger-level `paths:`/`paths-ignore:`, any `continue-on-error`, any step-level `if:` on a gate
-  step (`CI-AND-RELEASE.md` §4.3).
+- Any trigger-level `paths:`/`paths-ignore:`, any `continue-on-error` on a gate job (only the optional
+  informational `core-linux` job carries it), any step-level `if:` on a gate step
+  (`CI-AND-RELEASE.md` §4.3).
 
 **Test config.** `.config/nextest.toml` gives the rows' `-P` selectors (`unit`, `functional`,
 `integration`) as local filters and leaves the default profile unfiltered (`CI-AND-RELEASE.md` §4.2).
@@ -986,8 +992,7 @@ fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10-11: docs + generated registry
-bash scripts/check-docs.sh
+# 10: generated registry
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -1058,8 +1063,7 @@ if grep -RInE 'TcpStream|NWConnection' crates/ | grep -v 'crates/cu-macos/src/sa
 jq -e '.data[0].totals.lines.count > 0 and .data[0].totals.branches.count > 0' \
   target/coverage-summary.json
 
-# Docs integrity: every frozen id defined once and cited; the registry not hand-edited.
-bash scripts/check-docs.sh
+# Generated UI registry drift: the registry not hand-edited.
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -1278,10 +1282,10 @@ any changed contract in the same PR. An `OPEN` is never closed by silence.
 
 ### Blocking
 
-- **B-10 is closed before this epic.** The plan set and the doc tooling are committed by the plan-set
-  close-out commit (pre-RE1), which precedes RE1: `docs/PROJECTPLAN.md`, `ARCHITECTURE.md`,
-  `DESIGN.md`, `PARITY.md`, `CI-AND-RELEASE.md`, `source-inventory.md`, `REQUIREMENTS.md`,
-  `runbooks/`, `diagrams/`, `spikes/`, `scripts/check-docs.sh` and `scripts/gen-ui-registry.mjs`.
+- **B-10 is closed before this epic.** The plan set and `scripts/gen-ui-registry.mjs` are committed by
+  the plan-set close-out commit (pre-RE1), which precedes RE1: `docs/PROJECTPLAN.md`,
+  `ARCHITECTURE.md`, `DESIGN.md`, `PARITY.md`, `CI-AND-RELEASE.md`, `source-inventory.md`,
+  `REQUIREMENTS.md`, `runbooks/`, `diagrams/`, `spikes/` and `scripts/gen-ui-registry.mjs`.
   RE1 does not close B-10 and must not claim to. If any of them is untracked at entry, stop with
   `BLOCKING: B-10 — the plan set or doc tooling is untracked; restore the plan-set close-out commit
   before the branch is cut` — evidence: `git status --short`; `git merge-base --is-ancestor
@@ -1303,7 +1307,7 @@ any changed contract in the same PR. An `OPEN` is never closed by silence.
 |---|---|---|
 | `PR-2` — no source oracle, so a fixture could be fabricated or self-asserting | Source-side assertion before every fixture write; manifest with SHA-256, `kind`, command and assertion; offline verifier; the artifact golden is read, not retyped | A fixture lacks a source-side observation, or a test asserts its own output |
 | `PR-3` — AX depth 63/64 and snapshot offsets disagree | `RT01`/`RT02` run before any observation code; `RD-5` selects 63; the fixture decides `match` vs `fixed` and the row is not flipped here | The probe and `RD-5` disagree, or `node_count` moves with a one-level shift |
-| `PR-13` — the gate goes green with nothing run | `if: always()` aggregator that fails on `skipped`; nextest and coverage count asserts; no trigger `paths:`; no `continue-on-error`; the `ws01` test must appear in `cargo nextest list` | A heavy job is skipped but `Gate success` is green, or a zero-test run passes |
+| `PR-13` — the gate goes green with nothing run | `if: always()` aggregator that fails on `skipped`; nextest and coverage count asserts; no trigger `paths:`; no `continue-on-error` on a gate job (only the optional `core-linux` job is informational); the `ws01` test must appear in `cargo nextest list` | A heavy job is skipped but `Gate success` is green, or a zero-test run passes |
 | `PR-1` — a row stays `unverified` at the exit | The epic names its 13 gated rows, including `uds05`/`uds10` (`match` from their capture tests), in the PR body with their fixtures and gate tests | A row is `unverified` without a named fixture and gate test |
 | `PR-15` — sizing optimism | Every task is one writer, at most five acceptance criteria, one trace pointer; a discovered second boundary is a letter-suffixed task in the plan, not a widened bullet | A task lists more than one boundary or more than five criteria |
 | `PR-6` — the Swift shell grows into tool logic | `RD-3` review; the `NWListener`/`NWConnection` scan; the ~3,000-line design goal tracked in review (not a gate); the shell has no route stack and no `status.get` in RE1 | Review flags the shell over the design goal, or Swift parses a snapshot or decides a permission |

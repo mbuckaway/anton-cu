@@ -50,8 +50,8 @@ generated [`UI-INVENTORY.md`](UI-INVENTORY.md) and the JSON both come from it. E
 
 ## Referenced by
 
-`scripts/check-docs.sh` check 4 asserts that each document in this set is referenced from the plan
-and the UI epics. The authoritative mapping is:
+`RE11` keeps each document in this set referenced from the plan and the UI epics; conformance is
+verified during review (RE11), with no automated check. The authoritative mapping is:
 
 | Where | References |
 |---|---|
@@ -62,8 +62,8 @@ and the UI epics. The authoritative mapping is:
 | [`../epic-task-sheets/RE11-ui-contract-conformance.md`](../epic-task-sheets/RE11-ui-contract-conformance.md) | Full set — cross-doc conformance |
 | Other epic sheets/prompts | A relevance-scoped subset (see PROJECTPLAN §2.3) |
 
-If a document is added, renamed or removed, update this list, `PROJECTPLAN` §2.3 and check 4 in the
-same PR — check 4 fails on an unknown or orphan UI doc.
+If a document is added, renamed or removed, update this list and `PROJECTPLAN` §2.3 in the same PR;
+review (RE11) treats an unknown or orphan UI doc as a finding.
 
 ## Naming rules
 
@@ -105,7 +105,6 @@ permissions or opens a network path.
 
 ```sh
 node scripts/gen-ui-registry.mjs --check     # spec ↔ JSON ↔ inventory, plus copy-key coverage
-bash scripts/check-docs.sh                   # links, registry, id integrity, naming scan
 cd mockups && npm run typecheck && npm run build
 bash scripts/capture-mockups.sh              # 18 screenshots, zero console errors
 node scripts/measure-mockups.mjs --check     # geometry matches the recorded measurement

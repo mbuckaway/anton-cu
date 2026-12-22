@@ -37,7 +37,7 @@
 
 ### 2.1 UI contract references
 
-RE5 consumes three of the ten canonical UI documents — the `Referenced from` subset for this epic in `docs/PROJECTPLAN.md` §2.3. `RE11` keeps the cross-document references current, and the `scripts/check-docs.sh` check 4 it adds enforces them.
+RE5 consumes three of the ten canonical UI documents — the `Referenced from` subset for this epic in `docs/PROJECTPLAN.md` §2.3. `RE11` keeps the cross-document references current and verifies them by review; there is no automated docs gate (removed 2026-12-21).
 
 | Document | Governs | Used for |
 |---|---|---|
@@ -347,7 +347,7 @@ This epic adds **no workflow and no job**. Every test lands in the existing gate
 | `.github/workflows/ci.yml` — job `gate` (`Gate success`) | Unchanged `if: always()` aggregator; no `needs:` change | `Gate success` (the only required context) |
 | `.github/workflows/release.yml` | Unchanged; this epic cuts no tag and publishes no asset | none (`Release success` is terminal, not required) |
 
-No trigger-level `paths:`/`paths-ignore:`, no `continue-on-error`, no step-level `if:` on a gate step, no `#[ignore]`, no nextest profile filter in the default run. The peer integration tests are TCC-independent and run in `test` on `macos-15`; they are not routed to `tcc-integration` (`docs/CI-AND-RELEASE.md` §2.1). A skipped heavy job turns `Gate success` red by construction.
+No trigger-level `paths:`/`paths-ignore:`, no `continue-on-error` on any gate job (only the optional informational `core-linux` job carries `continue-on-error` and is not in `gate`'s `needs:`), no step-level `if:` on a gate step, no `#[ignore]`, no nextest profile filter in the default run. The peer integration tests are TCC-independent and run in `test` on `macos-15`; they are not routed to `tcc-integration` (`docs/CI-AND-RELEASE.md` §2.1). A skipped heavy job turns `Gate success` red by construction.
 
 ---
 
@@ -415,8 +415,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10-11: docs + generated registry
-bash scripts/check-docs.sh
+# 10: generated registry
 node scripts/gen-ui-registry.mjs --check
 ```
 

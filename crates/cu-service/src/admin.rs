@@ -12,7 +12,9 @@ use cu_core::agentconfig::{
     AdapterError, AgentDetection, AgentId, ApplyResult, DetectionReport, Outcome, Ownership,
 };
 use cu_core::attachment::encode_base64;
+use cu_core::error::RecordingError;
 use cu_core::platform::Permissions;
+use cu_core::record::ConsentDecision;
 use cu_core::uds::dispatch::ProtocolError;
 use cu_macos::permissions::{
     EnsureOutcome, EnsureRequest, FullDiskAccessError, FullDiskAccessState, GuideKind,
@@ -22,6 +24,7 @@ use cu_macos::safari_automation::{ProbeState, ProbeTiming};
 use cu_macos::webdriver::{self, WebdriverContext, WriteOutcome, WriteState};
 use serde_json::{Map, Value, json};
 
+use crate::recording::{RecordingCoordinator, StatusReply};
 use crate::watchdog::WatchdogStatus;
 
 /// The Safari Developer-features pane label named in the status line.
@@ -310,6 +313,15 @@ pub const ERROR_UNSUPPORTED_OP: &str = "unsupported admin op";
 /// The error text for a non-string `args.session_id` (`DESIGN.md` §6.4).
 pub const ERROR_ARGS_SESSION_ID: &str = "args.session_id must be a string";
 
+/// The error text for a missing `args.session_id` on a recording op.
+pub const ERROR_ARGS_SESSION_ID_REQUIRED: &str = "args.session_id is required";
+
+/// The error text for a non-boolean `args.task_only`.
+pub const ERROR_ARGS_TASK_ONLY: &str = "args.task_only must be a boolean";
+
+/// The error text for a `recording.discard` without `confirm: true`.
+pub const ERROR_ARGS_CONFIRM: &str = "args.confirm must be true";
+
 /// The wire reason for a frozen op whose handler has not landed.
 pub const REASON_NOT_IMPLEMENTED: &str = "not_implemented";
 
@@ -482,6 +494,8 @@ pub struct AdminContext<'a> {
     pub safari: Option<&'a dyn SafariAdmin>,
     /// The state root that holds the desktop-access file, when wired.
     pub state_root: Option<&'a Path>,
+    /// The shared recording coordinator, when the server wired one.
+    pub recording: Option<RecordingCoordinator>,
 }
 
 /// Route one admin op name after the dispatcher's envelope and tier gates.
@@ -514,8 +528,9 @@ pub fn route_op(
 /// # Errors
 ///
 /// Return `invalid_request` when `preview.get` receives a non-string
-/// `args.session_id`, `permissions.*` receives malformed arguments, or
-/// `mcp.safari.*` receives malformed arguments.
+/// `args.session_id`, `permissions.*` receives malformed arguments,
+/// `recording.*` receives malformed arguments, or `mcp.safari.*` receives
+/// malformed arguments.
 pub fn dispatch_op(
     op: AdminOp,
     object: &Map<String, Value>,
@@ -531,11 +546,11 @@ pub fn dispatch_op(
         AdminOp::McpSafariSet => mcp_safari_set(object, context),
         AdminOp::McpSafariCheck => Ok(mcp_safari_check(context)),
         AdminOp::McpSafariEnable => mcp_safari_enable(object, context),
-        AdminOp::RecordingStart
-        | AdminOp::RecordingStop
-        | AdminOp::RecordingDiscard
-        | AdminOp::RecordingStatus
-        | AdminOp::UpdateCheck
+        AdminOp::RecordingStart => recording_start(object, context),
+        AdminOp::RecordingStop => recording_stop(object, context),
+        AdminOp::RecordingDiscard => recording_discard(object, context),
+        AdminOp::RecordingStatus => recording_status_reply(context),
+        AdminOp::UpdateCheck
         | AdminOp::UpdatePrepare
         | AdminOp::SettingsGet
         | AdminOp::SettingsSet => Ok(not_implemented_value(op)),
@@ -545,10 +560,11 @@ pub fn dispatch_op(
 /// Return the `status.get` value with real seams and honest typed states.
 ///
 /// Runtime version, permissions, the watchdog status, desktop access and the
-/// detected agents come from the existing seams. Recording and update belong
-/// to RE8 and RE9 and report an honest typed state until those subsystems
-/// land. `args.refresh_agents: true` recomputes the agent report; absent or
-/// false uses the per-host cached detection.
+/// detected agents come from the existing seams. Recording reads the wired
+/// coordinator's live-or-idle state; update belongs to RE9 and reports an
+/// honest typed state until that subsystem lands. `args.refresh_agents: true`
+/// recomputes the agent report; absent or false uses the per-host cached
+/// detection.
 ///
 /// # Errors
 ///
@@ -566,7 +582,7 @@ pub fn status_get(
         "permissions": permissions_value(context),
         "desktop_access": desktop_access_value(context),
         "agents": agents_value(context, refresh),
-        "recording": {"state": SubsystemState::Idle.as_str()},
+        "recording": recording_status_value(context),
         "update": {"state": SubsystemState::Unknown.as_str()},
     }))
 }
@@ -1122,6 +1138,154 @@ fn admin_args_session_id(object: &Map<String, Value>) -> Result<Option<&str>, Pr
         None => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.as_str())),
         Some(_) => Err(ProtocolError::invalid_request(ERROR_ARGS_SESSION_ID)),
+    }
+}
+
+/// Build the minimal `recording.status` fields (`OPEN-5`) from a reply.
+fn recording_status_map(reply: &StatusReply) -> Map<String, Value> {
+    let mut fields = Map::new();
+    fields.insert(
+        "state".to_owned(),
+        Value::String(reply.state.as_str().to_owned()),
+    );
+    if let Some(session_id) = &reply.session_id {
+        fields.insert("session_id".to_owned(), Value::String(session_id.clone()));
+    }
+    if let Some(started_at_ms) = reply.started_at_ms {
+        fields.insert("started_at_ms".to_owned(), json!(started_at_ms));
+    }
+    if let Some(end_reason) = &reply.end_reason {
+        fields.insert("end_reason".to_owned(), Value::String(end_reason.clone()));
+    }
+    fields
+}
+
+/// Return the `status.get.recording` value from coordinator state.
+fn recording_status_value(context: &AdminContext<'_>) -> Value {
+    match context.recording.as_ref() {
+        Some(coordinator) => Value::Object(recording_status_map(&coordinator.status())),
+        None => json!({"state": SubsystemState::Idle.as_str()}),
+    }
+}
+
+/// Build the typed failure value for a recording error.
+fn recording_error_value(error: RecordingError) -> Value {
+    json!({
+        "ok": false,
+        "error_code": error.as_str(),
+        "error": error.message(),
+    })
+}
+
+/// Handle `recording.start`: enforce consent, then start one live session.
+///
+/// Without a wired coordinator the op keeps the honest `not_implemented`
+/// fallback.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `args.task_only` is present and not a boolean.
+fn recording_start(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(coordinator) = context.recording.as_ref() else {
+        return Ok(not_implemented_value(AdminOp::RecordingStart));
+    };
+    let task_only = admin_args_bool(object, "task_only", ERROR_ARGS_TASK_ONLY)?;
+    let consent =
+        ConsentDecision::from_value(admin_args_object(object).and_then(|args| args.get("consent")));
+    match coordinator.start(consent, task_only) {
+        Ok(reply) => Ok(json!({
+            "ok": true,
+            "session_id": reply.session_id,
+            "started_at_ms": reply.started_at_ms,
+        })),
+        Err(error) => Ok(recording_error_value(error)),
+    }
+}
+
+/// Handle `recording.stop`: stop the named live session.
+///
+/// Without a wired coordinator the op keeps the honest `not_implemented`
+/// fallback.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `args.session_id` is missing or not a string.
+fn recording_stop(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(coordinator) = context.recording.as_ref() else {
+        return Ok(not_implemented_value(AdminOp::RecordingStop));
+    };
+    let session_id = admin_required_session_id(object)?;
+    match coordinator.stop(session_id) {
+        Ok(reply) => Ok(json!({
+            "ok": true,
+            "session_id": reply.session_id,
+            "started_at_ms": reply.started_at_ms,
+            "ended_at_ms": reply.ended_at_ms,
+        })),
+        Err(error) => Ok(recording_error_value(error)),
+    }
+}
+
+/// Handle `recording.discard`: remove the named live session after confirmation.
+///
+/// Without a wired coordinator the op keeps the honest `not_implemented`
+/// fallback.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `args.session_id` is missing or not a string,
+/// or when `args.confirm` is not `true`.
+fn recording_discard(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(coordinator) = context.recording.as_ref() else {
+        return Ok(not_implemented_value(AdminOp::RecordingDiscard));
+    };
+    let session_id = admin_required_session_id(object)?;
+    admin_required_confirm(object)?;
+    match coordinator.discard(session_id, true) {
+        Ok(reply) => Ok(json!({"ok": true, "session_id": reply.session_id})),
+        Err(error) => Ok(recording_error_value(error)),
+    }
+}
+
+/// Handle `recording.status`: report the coordinator's live-or-idle state.
+///
+/// Without a wired coordinator the op keeps the honest `not_implemented`
+/// fallback.
+///
+/// # Errors
+///
+/// The handler never returns an error.
+fn recording_status_reply(context: &AdminContext<'_>) -> Result<Value, ProtocolError> {
+    let Some(coordinator) = context.recording.as_ref() else {
+        return Ok(not_implemented_value(AdminOp::RecordingStatus));
+    };
+    let mut fields = recording_status_map(&coordinator.status());
+    fields.insert("ok".to_owned(), Value::Bool(true));
+    Ok(Value::Object(fields))
+}
+
+fn admin_required_session_id(object: &Map<String, Value>) -> Result<&str, ProtocolError> {
+    match admin_args_session_id(object)? {
+        Some(session_id) => Ok(session_id),
+        None => Err(ProtocolError::invalid_request(
+            ERROR_ARGS_SESSION_ID_REQUIRED,
+        )),
+    }
+}
+
+fn admin_required_confirm(object: &Map<String, Value>) -> Result<(), ProtocolError> {
+    match admin_args_object(object).and_then(|args| args.get("confirm")) {
+        Some(Value::Bool(true)) => Ok(()),
+        _ => Err(ProtocolError::invalid_request(ERROR_ARGS_CONFIRM)),
     }
 }
 

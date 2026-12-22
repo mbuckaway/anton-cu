@@ -103,8 +103,9 @@ The repository has **no `AGENTS.md` and no `CODE_STRUCTURE.md`**. Do not invent 
 ### UI contract (read first)
 
 This epic consumes three of the ten frozen UI documents (`R-92`; subset fixed by `docs/PROJECTPLAN.md`
-§2.3). `RE11` maintains these references; `scripts/check-docs.sh` check 4 enforces them. Read them
-before plan mode: `docs/ui/UI-DATA-MAP.md` §1 settles the binding for every value this epic returns —
+§2.3). `RE11` maintains these references and verifies them by review; there is no automated docs
+gate (removed 2026-12-21). Read them before plan mode: `docs/ui/UI-DATA-MAP.md` §1 settles the
+binding for every value this epic returns —
 the shell is an `admin`-only UDS client, so it never sends `invoke`, never parses an observation and
 never sees a snapshot. That excludes the two bindings this epic would otherwise imply: a `tree_text`
 display and a stale-page error surface. This epic adds neither.
@@ -364,8 +365,7 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-# 10-11: docs + generated registry
-bash scripts/check-docs.sh
+# 10: generated registry
 node scripts/gen-ui-registry.mjs --check
 ```
 

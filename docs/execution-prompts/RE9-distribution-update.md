@@ -90,7 +90,8 @@ report, not a gap you fill.
    `target_impl` paths, §Gate summary, §Divergences (`D-11`, `D-12`, `D-15`), §Exclusions (unsigned
    setup path, vendor manifest/background upgrade), §Unverified register (`U-48`), F-7 (no source
    test suite).
-7. `docs/CI-AND-RELEASE.md` — §1 invariants, §2.1 runners (the `macos-15` gate split, the adopted
+7. `docs/CI-AND-RELEASE.md` — §1 invariants, §2.1 runners (`macos-15` for the gate jobs, the
+   optional non-blocking `core-linux` on `ubuntu-24.04-arm`, the adopted
    golden host and the planned self-hosted `tcc-integration` lane on `anton-tcc-arm64`), §2.2 pins
    (`O-5`), §2.3 credentials (six secrets, two identity variables; the combined `.p12` carries both
    Developer ID certificates),
@@ -132,7 +133,8 @@ report, not a gap you fill.
 ### UI contract (read first)
 
 `docs/PROJECTPLAN.md` §2.3 assigns RE9 these four UI documents; they are the frozen contract for the
-update surface, and `RE11` + `scripts/check-docs.sh` check 4 keep the reference current.
+update surface, and `RE11` keeps the reference current by review; there is no automated docs gate
+(removed 2026-12-21).
 
 - `docs/ui/UI-DATA-MAP.md` — `update.check` / `update.prepare` bindings, the shell's update presentation
   state, and typed `error_code` → copy (§3.8, §4, §6).
@@ -372,7 +374,6 @@ fi
 # App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call release-macos.sh.
 # The ~3,000-line Swift budget is a design goal tracked in review, not a CI gate.
 
-bash scripts/check-docs.sh
 node scripts/gen-ui-registry.mjs --check
 ```
 
@@ -461,7 +462,8 @@ the `SIGN-1` `BLOCKING:`; `RT91` and `RT96` can still complete against a recorde
   `SHA256SUMS.minisig`) and the asset-set diff is clean; the round-trip job is green on a fresh
   runner with both the DMG and PKG legs verified and both negatives failing closed.
 - The crate/service README-level docs and the four runbooks describe what shipped; the release
-  checklist matches the workflow one-for-one; `scripts/check-docs.sh` is green.
+  checklist matches the workflow one-for-one; there is no automated docs gate (removed 2026-12-21),
+  so the docs are verified by review.
 - No `BLOCKING:` remains, no `todo!()` markers, no placeholder text, no deferral wording, no
   `#[ignore]`d test, no skipped gate step.
 
