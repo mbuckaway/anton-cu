@@ -30,6 +30,7 @@ pub mod screenshot;
 pub mod test_platform;
 pub mod tools;
 pub mod uds;
+pub mod update;
 
 #[cfg(test)]
 mod tests;

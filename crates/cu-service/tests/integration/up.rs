@@ -20,14 +20,24 @@ use cu_core::access::{
     DESKTOP_ACCESS_VERSION, DesktopAccessFile, SETTINGS_VERSION, SettingsFile, atomic_write_json,
     read_json_versioned,
 };
+use cu_core::clock::MockClock;
 use cu_core::paths::{FILE_MODE, InstallPaths, ROOT_MODE};
+use cu_core::update::UpdateError;
+use cu_core::update::apply::apply_prepared_update;
+use cu_core::update::check::{asset_url, signature_url};
+use cu_core::update::env::UpdateEnv;
+use cu_core::update::fake::{FakeUpdatePlatform, UpdateEvent};
+use cu_core::update::state::{RecoveryPhase, UPDATE_RECOVERY_FILE, read_recovery_journal};
 use cu_macos::launchd::{
     LAUNCH_AGENT_ARGV0, LAUNCH_AGENT_ARGV1, LAUNCH_AGENT_ASSOCIATED_BUNDLE, LAUNCH_AGENT_LABEL,
     LaunchAgent, LaunchAgentError, LaunchAgentState,
 };
+use cu_service::admin::{AdminContext, PreviewStore, route_op};
 use cu_service::bootstrap::{
     BootstrapError, BootstrapReport, UninstallReport, bootstrap, uninstall,
 };
+use cu_service::update::UpdateManager;
+use serde_json::{Map, Value, json};
 
 /// The OPEN-1 in-repo launch-agent plist path relative to the repository root.
 const LAUNCH_AGENT_PLIST: &str =
@@ -1342,4 +1352,496 @@ fn up09_tcc_reidentity() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(second_report, "0 0\n");
     assert_ne!(first_cdhash, second_cdhash);
     Ok(())
+}
+
+const UPDATE_FIXTURE_DIGEST: &str =
+    "11936dd3bf9047b65c9d0409cf94767b0fd2ada149b065fe0e41bb2976f1558b";
+
+fn update_fixture_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("update")
+}
+
+fn update_fixture_key() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(std::fs::read(
+        update_fixture_root().join("test-minisign.pub"),
+    )?)
+}
+
+fn update_fixture_env(root: &Path) -> UpdateEnv {
+    UpdateEnv {
+        manifest: Some(root.to_path_buf()),
+        state_dir: None,
+        no_check: false,
+    }
+}
+
+fn update_clock(seconds: u64) -> MockClock {
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(0..=3)
+        .returning(move || Duration::from_secs(seconds));
+    clock
+}
+
+fn update_temp_app(root: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let destination = root.join("Applications/AntonCU.app");
+    std::fs::create_dir_all(destination.join("Contents"))?;
+    std::fs::write(destination.join("Contents/Info.plist"), b"old")?;
+    Ok(destination)
+}
+
+fn update_entries(path: &Path) -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
+    if !path.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(path)?
+        .map(|entry| entry.map(|item| item.path()))
+        .collect::<Result<Vec<_>, _>>()?;
+    entries.sort();
+    Ok(entries)
+}
+
+fn update_context<'a>(store: &'a PreviewStore, manager: &'a UpdateManager) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: None,
+        state_root: None,
+        safari: None,
+        recording: None,
+        update: Some(manager),
+    }
+}
+
+fn update_args(value: Value) -> Map<String, Value> {
+    let mut object = Map::new();
+    object.insert("args".to_owned(), value);
+    object
+}
+
+fn update_prepare_args() -> Value {
+    json!({
+        "version": "0.2.0",
+        "asset_url": asset_url("0.2.0"),
+        "sha256": UPDATE_FIXTURE_DIGEST,
+        "signature_url": signature_url("0.2.0"),
+    })
+}
+
+fn update_route_check(manager: &UpdateManager) -> Result<Value, Box<dyn std::error::Error>> {
+    let store = PreviewStore::new();
+    let context = update_context(&store, manager);
+    Ok(route_op("update.check", &Map::new(), &context)?)
+}
+
+fn update_route_prepare(
+    manager: &UpdateManager,
+    args: Value,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    let store = PreviewStore::new();
+    let context = update_context(&store, manager);
+    Ok(route_op("update.prepare", &update_args(args), &context)?)
+}
+
+fn update_fixture_manager(
+    _root: &Path,
+    fixture: &Path,
+    platform: FakeUpdatePlatform,
+    state_dir: &Path,
+    staging_root: &Path,
+    seconds: u64,
+) -> Result<UpdateManager, Box<dyn std::error::Error>> {
+    Ok(UpdateManager::new(
+        "0.1.0",
+        Some(state_dir.to_path_buf()),
+        &update_fixture_env(fixture),
+        staging_root.to_path_buf(),
+        Arc::new(update_clock(seconds)),
+        Box::new(platform),
+        update_fixture_key()?,
+    ))
+}
+
+fn update_copy_fixture(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(root)?;
+    for name in [
+        "release.json",
+        "SHA256SUMS",
+        "SHA256SUMS.minisig",
+        "anton-cu-0.2.0-arm64.dmg",
+        "test-minisign.pub",
+    ] {
+        std::fs::copy(update_fixture_root().join(name), root.join(name))?;
+    }
+    Ok(())
+}
+
+fn assert_update_sources_have_no_poll_timer() -> Result<(), Box<dyn std::error::Error>> {
+    let files = [
+        "crates/cu-service/src/update.rs",
+        "crates/cu-core/src/update/env.rs",
+        "crates/cu-core/src/update/check.rs",
+        "crates/cu-core/src/update/verify.rs",
+        "crates/cu-core/src/update/apply.rs",
+        "crates/cu-core/src/update/state.rs",
+    ];
+    let forbidden = [
+        "thread::spawn",
+        "thread::sleep",
+        "std::thread",
+        "Interval",
+        "setInterval",
+        "tokio",
+        "sleep(",
+        "Instant::now",
+        "SystemTime::now",
+        "loop {",
+    ];
+    for relative in files {
+        let text = std::fs::read_to_string(repo_root().join(relative))?;
+        for token in forbidden {
+            assert!(
+                !text.contains(token),
+                "{relative} contains timer or poll token {token}"
+            );
+        }
+    }
+    for relative in [
+        "crates/cu-service/src/server.rs",
+        "crates/cu-service/src/main.rs",
+    ] {
+        let text = std::fs::read_to_string(repo_root().join(relative))?;
+        assert!(!text.contains("UpdateManager"), "{relative} wires update");
+        assert!(
+            !text.contains("update.check"),
+            "{relative} calls update.check"
+        );
+    }
+    let update_source =
+        std::fs::read_to_string(repo_root().join("crates/cu-service/src/update.rs"))?;
+    assert_eq!(update_source.matches(".set(").count(), 1);
+    Ok(())
+}
+
+fn assert_update_request_shape() {
+    assert_eq!(
+        cu_service::update::request_headers("0.1.0"),
+        vec![("User-Agent", "anton-cu/0.1.0".to_owned())]
+    );
+}
+
+fn assert_update_check_available() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+    let platform = FakeUpdatePlatform::new(destination);
+    let manager = update_fixture_manager(
+        root.path(),
+        &update_fixture_root(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let reply = update_route_check(&manager)?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": true,
+            "state": "available",
+            "version": "0.2.0",
+            "asset_url": asset_url("0.2.0"),
+            "sha256": UPDATE_FIXTURE_DIGEST,
+            "signature_url": signature_url("0.2.0"),
+        })
+    );
+    let checked = cu_core::update::state::read_update_state(&state_dir)?
+        .ok_or_else(|| std::io::Error::other("update-state.json is missing"))?;
+    assert_eq!(checked.latest_version, "0.2.0");
+    assert_eq!(checked.checked_at, 1.0);
+    assert_eq!(checked.source_id.as_deref(), Some("fixture"));
+    assert_eq!(update_entries(&state_dir)?.len(), 1);
+    assert_eq!(update_entries(&staging)?.len(), 0);
+    Ok(())
+}
+
+fn assert_update_signature_checked_first() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+
+    let bad_signature = tempfile::TempDir::new()?;
+    update_copy_fixture(bad_signature.path())?;
+    std::fs::write(bad_signature.path().join("SHA256SUMS.minisig"), "tampered")?;
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        bad_signature.path(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let bad_sig_reply = update_route_check(&manager)?;
+    assert_eq!(bad_sig_reply["ok"], json!(false));
+    assert_eq!(bad_sig_reply["state"], json!("failed"));
+    assert_eq!(
+        bad_sig_reply["error_code"],
+        json!("update_signature_mismatch")
+    );
+
+    let tampered_sums = tempfile::TempDir::new()?;
+    update_copy_fixture(tampered_sums.path())?;
+    std::fs::write(
+        tampered_sums.path().join("SHA256SUMS"),
+        format!("{}  anton-cu-0.2.0-arm64.dmg\n", "0".repeat(64)),
+    )?;
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        tampered_sums.path(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let tampered_check = update_route_check(&manager)?;
+    assert_eq!(
+        tampered_check["error_code"],
+        json!("update_signature_mismatch")
+    );
+
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        tampered_sums.path(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let prepare_bad_sig = update_route_prepare(&manager, update_prepare_args())?;
+    assert_eq!(
+        prepare_bad_sig["error_code"],
+        json!("update_signature_mismatch")
+    );
+    assert!(!state_dir.exists());
+    assert_eq!(update_entries(&staging)?.len(), 0);
+    Ok(())
+}
+
+fn assert_update_checksum_checked_before_write() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        &update_fixture_root(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let mut wrong_digest = update_prepare_args();
+    wrong_digest["sha256"] = json!("0".repeat(64));
+    let wrong_reply = update_route_prepare(&manager, wrong_digest)?;
+    assert_eq!(wrong_reply["ok"], json!(false));
+    assert_eq!(wrong_reply["state"], json!("failed"));
+    assert_eq!(wrong_reply["error_code"], json!("update_checksum_mismatch"));
+    assert!(!state_dir.exists());
+    assert_eq!(update_entries(&staging)?.len(), 0);
+
+    let tampered_asset = tempfile::TempDir::new()?;
+    update_copy_fixture(tampered_asset.path())?;
+    std::fs::write(
+        tampered_asset.path().join("anton-cu-0.2.0-arm64.dmg"),
+        b"tampered bytes\n",
+    )?;
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        tampered_asset.path(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let tampered_reply = update_route_prepare(&manager, update_prepare_args())?;
+    assert_eq!(tampered_reply["ok"], json!(false));
+    assert_eq!(
+        tampered_reply["error_code"],
+        json!("update_checksum_mismatch")
+    );
+    assert!(!state_dir.exists());
+    assert_eq!(update_entries(&staging)?.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn up01_no_background_poll() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: production update sources and a service with no client.
+    let root = tempfile::TempDir::new()?;
+    let tmp = tempfile::TempDir::new()?;
+    assert_update_sources_have_no_poll_timer()?;
+    assert_update_request_shape();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+        .arg("service")
+        .env("ANTON_CU_DATA_DIR", root.path())
+        .env("TMPDIR", tmp.path())
+        .env("ANTON_CU_UPDATE_STATE_DIR", root.path())
+        .env("ANTON_CU_UPDATE_MANIFEST", update_fixture_root())
+        .env("ANTON_CU_ALLOW_UNSIGNED_PEERS", "1")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stderr = child.stderr.take();
+    let line = wait_for_start_line(stderr)?;
+
+    // Act: no client connects; the service stays idle and stages nothing.
+    let status = child.try_wait()?;
+    let staged_entries = update_entries(tmp.path())?;
+    let update_state_exists = root.path().join("update-state.json").exists();
+    let _ = terminate(&mut child);
+
+    // Assert
+    assert_eq!(line, START_LINE);
+    assert_eq!(status, None);
+    assert_eq!(staged_entries, Vec::<PathBuf>::new());
+    assert!(!update_state_exists);
+    Ok(())
+}
+
+#[test]
+fn up02_verify_before_apply() -> Result<(), Box<dyn std::error::Error>> {
+    assert_update_check_available()?;
+    assert_update_signature_checked_first()?;
+    assert_update_checksum_checked_before_write()?;
+    Ok(())
+}
+
+fn assert_update_stage_and_apply_success() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+    let journal_path = state_dir.join(UPDATE_RECOVERY_FILE);
+    let platform = FakeUpdatePlatform::new(destination.clone()).with_journal_path(&journal_path);
+    let handle = platform.clone();
+    let manager = update_fixture_manager(
+        root.path(),
+        &update_fixture_root(),
+        platform,
+        &state_dir,
+        &staging,
+        1_700_000_000,
+    )?;
+    let reply = update_route_prepare(&manager, update_prepare_args())?;
+    assert_eq!(
+        reply,
+        json!({"ok": true, "state": "available", "staged": true})
+    );
+    let staged = update_entries(&staging)?;
+    assert_eq!(staged.len(), 1);
+    let staging_name = staged
+        .first()
+        .and_then(|path| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    assert!(staging_name.starts_with("kimi-cu-upgrade-"));
+    let journal = read_recovery_journal(&state_dir)?
+        .ok_or_else(|| std::io::Error::other("the recovery journal is missing"))?;
+    assert_eq!(journal.phase, RecoveryPhase::BeforeSwap);
+    assert_eq!(journal.owner_pid, std::process::id() as i32);
+    assert_eq!(journal.owner_started_at, 1_700_000_000.0);
+    let mode = std::fs::metadata(&journal_path)?.permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+
+    let apply = apply_prepared_update(&handle, &state_dir, "0.2.0");
+    assert_eq!(apply, Ok(()));
+    assert_eq!(
+        handle.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Cleanup,
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(destination.join("Contents/Info.plist"))?,
+        "fixture"
+    );
+    assert!(!journal_path.exists());
+    Ok(())
+}
+
+fn assert_update_forced_failure_rolls_back() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+    let journal_path = state_dir.join(UPDATE_RECOVERY_FILE);
+    let platform = FakeUpdatePlatform::new(destination.clone())
+        .with_journal_path(&journal_path)
+        .with_failure(UpdateEvent::Healthy);
+    let handle = platform.clone();
+    let manager = update_fixture_manager(
+        root.path(),
+        &update_fixture_root(),
+        platform,
+        &state_dir,
+        &staging,
+        1_700_000_000,
+    )?;
+    let reply = update_route_prepare(&manager, update_prepare_args())?;
+    assert_eq!(reply["ok"], json!(true));
+
+    let apply = apply_prepared_update(&handle, &state_dir, "0.2.0");
+    assert_eq!(apply, Err(UpdateError::ApplyFailed));
+    assert_eq!(
+        handle.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Restore,
+            UpdateEvent::Restart,
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(destination.join("Contents/Info.plist"))?,
+        "old"
+    );
+    let journal = read_recovery_journal(&state_dir)?
+        .ok_or_else(|| std::io::Error::other("the journal was removed on failure"))?;
+    assert_eq!(journal.phase, RecoveryPhase::RollbackPending);
+    Ok(())
+}
+
+#[test]
+fn up03_stage_backup_rollback() -> Result<(), Box<dyn std::error::Error>> {
+    assert_update_stage_and_apply_success()?;
+    assert_update_forced_failure_rolls_back()
 }

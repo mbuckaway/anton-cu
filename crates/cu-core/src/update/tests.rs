@@ -1,0 +1,1181 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+
+//! Unit tests for the pure update engine (RT93).
+//!
+//! The `up` module carries the parity-named tests; the remaining tests cover
+//! every branch, match arm and `?` of `env`, `verify`, `check`, `state` and
+//! `apply`.
+
+use std::cell::RefCell;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+
+use crate::paths::FILE_MODE;
+
+use super::UpdateError;
+use super::apply::{
+    STAGING_PREFIX, apply_prepared_update, backup_path_for, build_recovery_journal,
+    create_staging_dir,
+};
+use super::check::{
+    FixtureFetcher, FixtureSource, ReleaseFetcher, ReleaseInfo, ReleaseSource, asset_name,
+    asset_url, check_for_update, checksum_url, checksum_url_from_signature,
+    download_verified_asset, parse_checksum_line, signature_url, verified_checksums,
+    version_is_newer,
+};
+use super::env::{
+    NO_UPDATE_CHECK_ENV, UPDATE_MANIFEST_ENV, UPDATE_STATE_DIR_ENV, UpdateEnv, update_env,
+};
+use super::fake::{FakeUpdatePlatform, UpdateEvent};
+use super::state::{
+    AUTO_UPGRADE_STATUS_FILE, AutoUpgradeStatus, FileIdentity, RecoveryPhase, UPDATE_RECOVERY_FILE,
+    UPDATE_STATE_FILE, UpdateRecoveryJournal, UpdateState, ensure_state_dir,
+    read_auto_upgrade_status, read_recovery_journal, read_update_state, remove_recovery_journal,
+    write_auto_upgrade_status, write_private_file, write_recovery_journal, write_update_state,
+};
+use super::verify::{sha256_hex, verify_minisign, verify_sha256_bytes, verify_sha256_file};
+
+const FIXTURE_ROOT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../cu-service/tests/fixtures/update"
+);
+const FIXTURE_PUBLIC_KEY: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../cu-service/tests/fixtures/update/test-minisign.pub"
+);
+const FIXTURE_SUMS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../cu-service/tests/fixtures/update/SHA256SUMS"
+);
+const FIXTURE_SIGNATURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../cu-service/tests/fixtures/update/SHA256SUMS.minisig"
+);
+const FIXTURE_DMG_DIGEST: &str = "11936dd3bf9047b65c9d0409cf94767b0fd2ada149b065fe0e41bb2976f1558b";
+
+fn fixture_root() -> PathBuf {
+    PathBuf::from(FIXTURE_ROOT)
+}
+
+fn fixture_public_key() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(fs::read(FIXTURE_PUBLIC_KEY)?)
+}
+
+fn fixture_sums() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(fs::read(FIXTURE_SUMS)?)
+}
+
+fn fixture_signature() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(fs::read(FIXTURE_SIGNATURE)?)
+}
+
+fn fixture_info() -> Result<ReleaseInfo, Box<dyn std::error::Error>> {
+    let source = FixtureSource::new(fixture_root());
+    let fetcher = FixtureFetcher::new(fixture_root());
+    let public_key = fixture_public_key()?;
+    let info = check_for_update(&source, &fetcher, "0.1.0", &public_key)?
+        .ok_or_else(|| std::io::Error::other("the fixture release must be newer than 0.1.0"))?;
+    Ok(info)
+}
+
+fn copy_fixture_tree(target: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    fs::create_dir_all(target)?;
+    for name in [
+        "release.json",
+        "SHA256SUMS",
+        "SHA256SUMS.minisig",
+        "anton-cu-0.2.0-arm64.dmg",
+        "test-minisign.pub",
+    ] {
+        fs::copy(fixture_root().join(name), target.join(name))?;
+    }
+    Ok(())
+}
+
+fn mode_of(path: &Path) -> Result<u32, Box<dyn std::error::Error>> {
+    Ok(fs::metadata(path)?.permissions().mode() & 0o777)
+}
+
+fn keys_of(value: &Value) -> Vec<String> {
+    let mut keys: Vec<String> = value
+        .as_object()
+        .map(|object| object.keys().cloned().collect())
+        .unwrap_or_default();
+    keys.sort();
+    keys
+}
+
+fn journal_for(staging_app: &Path, destination: &Path, backup: &Path) -> UpdateRecoveryJournal {
+    UpdateRecoveryJournal {
+        owner_pid: 4242,
+        owner_started_at: 1_700_000_000.0,
+        backup: backup.to_string_lossy().into_owned(),
+        destination: destination.to_string_lossy().into_owned(),
+        previous_app: Some(destination.to_string_lossy().into_owned()),
+        original: None,
+        candidate: FileIdentity {
+            device: json!(1),
+            inode: json!(2),
+            birth_seconds: json!(1_700_000_000.0),
+            open_runtime_directory: staging_app.to_string_lossy().into_owned(),
+        },
+        phase: RecoveryPhase::BeforeSwap,
+    }
+}
+
+fn truthy_values() -> [&'static str; 5] {
+    ["1", "true", "TRUE", "Yes", "on"]
+}
+
+fn falsy_values() -> [&'static str; 6] {
+    ["0", "false", "no", "off", "", "2"]
+}
+
+fn assert_truthy_values() {
+    for value in truthy_values() {
+        let env = update_env(|key| (key == NO_UPDATE_CHECK_ENV).then(|| value.to_owned()));
+        assert!(env.no_check, "expected {value:?} to be truthy");
+    }
+}
+
+fn assert_falsy_values() {
+    for value in falsy_values() {
+        let env = update_env(|key| (key == NO_UPDATE_CHECK_ENV).then(|| value.to_owned()));
+        assert!(!env.no_check, "expected {value:?} to be falsy");
+    }
+}
+
+fn assert_version_boundaries() {
+    assert_eq!(version_is_newer("0.2.0", "0.1.0"), Ok(true));
+    assert_eq!(version_is_newer("0.1.1", "0.1.0"), Ok(true));
+    assert_eq!(version_is_newer("1.0.0", "0.99.99"), Ok(true));
+    assert_eq!(version_is_newer("v0.2.0", "0.1.0"), Ok(true));
+    assert_eq!(version_is_newer("0.1.0", "0.1.0"), Ok(false));
+    assert_eq!(version_is_newer("0.1.0", "0.2.0"), Ok(false));
+    assert_eq!(
+        version_is_newer("1.0", "0.1.0"),
+        Err(UpdateError::DownloadFailed)
+    );
+    assert_eq!(
+        version_is_newer("0.2.x", "0.1.0"),
+        Err(UpdateError::DownloadFailed)
+    );
+    assert_eq!(
+        version_is_newer("0.2.0", "not-a-version"),
+        Err(UpdateError::DownloadFailed)
+    );
+}
+
+fn assert_checksum_parsing() {
+    let sums = concat!(
+        "0000000000000000000000000000000000000000000000000000000000000000  other.dmg\n",
+        "11936dd3bf9047b65c9d0409cf94767b0fd2ada149b065fe0e41bb2976f1558b  anton-cu-0.2.0-arm64.dmg\n",
+        "nothex  anton-cu-0.3.0-arm64.dmg\n",
+        "1234  anton-cu-0.4.0-arm64.dmg\n",
+    );
+    assert_eq!(
+        parse_checksum_line(sums, "anton-cu-0.2.0-arm64.dmg"),
+        Some(FIXTURE_DMG_DIGEST.to_owned())
+    );
+    assert_eq!(parse_checksum_line(sums, "missing.dmg"), None);
+    assert_eq!(parse_checksum_line(sums, "anton-cu-0.3.0-arm64.dmg"), None);
+    assert_eq!(parse_checksum_line(sums, "anton-cu-0.4.0-arm64.dmg"), None);
+}
+
+fn banned_updater_tokens() -> [&'static str; 7] {
+    [
+        "sparkle",
+        "tauri-plugin-updater",
+        "self_update",
+        "self-update",
+        "autoupdater",
+        "auto-updater",
+        "update-informer",
+    ]
+}
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")))
+}
+
+fn candidate_manifests(root: &Path) -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
+    let mut manifests = vec![root.join("Cargo.toml"), root.join("Cargo.lock")];
+    let mut entries: Vec<PathBuf> = fs::read_dir(root.join("crates"))?
+        .map(|entry| entry.map(|item| item.path().join("Cargo.toml")))
+        .collect::<Result<Vec<_>, _>>()?;
+    entries.sort();
+    manifests.extend(entries.into_iter().filter(|path| path.is_file()));
+    Ok(manifests)
+}
+
+fn banned_manifest_matches(root: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let mut matches = Vec::new();
+    for path in candidate_manifests(root)? {
+        let lowered = fs::read_to_string(&path)?.to_ascii_lowercase();
+        for token in banned_updater_tokens() {
+            if lowered.contains(token) {
+                matches.push(format!("{}: {token}", path.display()));
+            }
+        }
+    }
+    Ok(matches)
+}
+
+fn env_source() -> Result<String, Box<dyn std::error::Error>> {
+    Ok(fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/update/env.rs"
+    ))?)
+}
+
+fn assert_journal_keys() -> Result<(), Box<dyn std::error::Error>> {
+    let journal = UpdateRecoveryJournal {
+        owner_pid: 7,
+        owner_started_at: 123.5,
+        backup: "/tmp/backup".to_owned(),
+        destination: "/Applications/AntonCU.app".to_owned(),
+        previous_app: Some("/Applications/AntonCU.app".to_owned()),
+        original: Some(FileIdentity {
+            device: json!(1),
+            inode: json!(2),
+            birth_seconds: json!(3.0),
+            open_runtime_directory: "/Applications/AntonCU.app".to_owned(),
+        }),
+        candidate: FileIdentity {
+            device: json!(4),
+            inode: json!(5),
+            birth_seconds: json!(6.0),
+            open_runtime_directory: "/tmp/staged/AntonCU.app".to_owned(),
+        },
+        phase: RecoveryPhase::BeforeSwap,
+    };
+    let value = serde_json::to_value(&journal)?;
+    assert_eq!(
+        keys_of(&value),
+        vec![
+            "backup",
+            "candidate",
+            "destination",
+            "original",
+            "ownerPID",
+            "ownerStartedAt",
+            "phase",
+            "previousApp",
+        ]
+    );
+    let identity = serde_json::to_value(&journal.candidate)?;
+    assert_eq!(
+        keys_of(&identity),
+        vec!["birthSeconds", "device", "inode", "open-runtime-directory",]
+    );
+    assert_eq!(value["ownerPID"], json!(7));
+    assert_eq!(value["ownerStartedAt"], json!(123.5));
+    assert_eq!(value["phase"], json!("beforeSwap"));
+    let minimal = UpdateRecoveryJournal {
+        previous_app: None,
+        original: None,
+        ..journal
+    };
+    let minimal_value = serde_json::to_value(&minimal)?;
+    assert_eq!(
+        keys_of(&minimal_value),
+        vec![
+            "backup",
+            "candidate",
+            "destination",
+            "ownerPID",
+            "ownerStartedAt",
+            "phase"
+        ]
+    );
+    Ok(())
+}
+
+fn assert_phase_names() -> Result<(), Box<dyn std::error::Error>> {
+    let phases = [
+        (RecoveryPhase::BeforeSwap, "beforeSwap"),
+        (RecoveryPhase::NewServicePending, "newServicePending"),
+        (RecoveryPhase::RollbackPending, "rollbackPending"),
+        (RecoveryPhase::Committed, "committed"),
+    ];
+    for (phase, raw) in phases {
+        assert_eq!(serde_json::to_value(phase)?, json!(raw));
+        let parsed: RecoveryPhase = serde_json::from_value(json!(raw))?;
+        assert_eq!(parsed, phase);
+    }
+    assert!(serde_json::from_value::<RecoveryPhase>(json!("unknown")).is_err());
+    Ok(())
+}
+
+fn assert_auto_status_shapes() -> Result<(), Box<dyn std::error::Error>> {
+    let succeeded = AutoUpgradeStatus::succeeded("ok");
+    let failed = AutoUpgradeStatus::failed("bad");
+    assert_eq!(
+        serde_json::to_value(&succeeded)?,
+        json!({"succeeded": {"_0": "ok"}})
+    );
+    assert_eq!(
+        serde_json::to_value(&failed)?,
+        json!({"failed": {"_0": "bad"}})
+    );
+    assert_eq!(
+        serde_json::from_value::<AutoUpgradeStatus>(json!({"succeeded": {"_0": "ok"}}))?,
+        succeeded
+    );
+    assert_eq!(
+        serde_json::from_value::<AutoUpgradeStatus>(json!({"failed": {"_0": "bad"}}))?,
+        failed
+    );
+    Ok(())
+}
+
+fn setup_staged_apply(
+    root: &Path,
+) -> Result<(FakeUpdatePlatform, PathBuf, PathBuf, PathBuf), Box<dyn std::error::Error>> {
+    let state_dir = root.join("state");
+    let destination = root.join("Applications/AntonCU.app");
+    let staging = root.join("staging/AntonCU.app");
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::write(destination.join("Contents/marker.txt"), "old")?;
+    fs::create_dir_all(staging.join("Contents"))?;
+    fs::write(staging.join("Contents/marker.txt"), "new")?;
+    ensure_state_dir(&state_dir)?;
+    let backup = backup_path_for(&destination)?;
+    let journal = journal_for(&staging, &destination, &backup);
+    write_recovery_journal(&state_dir, &journal)?;
+    let journal_path = state_dir.join(UPDATE_RECOVERY_FILE);
+    let platform =
+        FakeUpdatePlatform::new(parent_app(&destination)).with_journal_path(&journal_path);
+    Ok((platform, state_dir, destination, backup))
+}
+
+fn parent_app(destination: &Path) -> PathBuf {
+    destination
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| destination.to_path_buf())
+}
+
+fn assert_apply_rolls_back(failure: UpdateEvent) -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let (platform, state_dir, destination, backup) = setup_staged_apply(root.path())?;
+    let platform = platform.with_failure(failure);
+    let result = apply_prepared_update(&platform, &state_dir, "0.2.0");
+    let events = platform.events();
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    assert!(events.contains(&UpdateEvent::Restore), "events: {events:?}");
+    assert!(
+        !events.contains(&UpdateEvent::Cleanup),
+        "events: {events:?}"
+    );
+    assert!(destination.is_dir());
+    assert!(state_dir.join(UPDATE_RECOVERY_FILE).is_file());
+    assert!(backup.is_dir());
+    Ok(())
+}
+
+fn assert_bad_release_trees() -> Result<(), Box<dyn std::error::Error>> {
+    let public_key = fixture_public_key()?;
+
+    let missing_release = tempfile::TempDir::new()?;
+    let source = FixtureSource::new(missing_release.path());
+    let fetcher = FixtureFetcher::new(missing_release.path());
+    assert_eq!(
+        check_for_update(&source, &fetcher, "0.1.0", &public_key),
+        Err(UpdateError::DownloadFailed)
+    );
+
+    let invalid_release = tempfile::TempDir::new()?;
+    fs::write(invalid_release.path().join("release.json"), "{not json")?;
+    let source = FixtureSource::new(invalid_release.path());
+    assert_eq!(
+        source.latest_version("0.1.0"),
+        Err(UpdateError::DownloadFailed)
+    );
+
+    let missing_tag = tempfile::TempDir::new()?;
+    fs::write(missing_tag.path().join("release.json"), "{}")?;
+    let source = FixtureSource::new(missing_tag.path());
+    assert_eq!(
+        source.latest_version("0.1.0"),
+        Err(UpdateError::DownloadFailed)
+    );
+
+    let bad_sig = tempfile::TempDir::new()?;
+    copy_fixture_tree(bad_sig.path())?;
+    fs::write(bad_sig.path().join("SHA256SUMS.minisig"), "not a signature")?;
+    let source = FixtureSource::new(bad_sig.path());
+    let fetcher = FixtureFetcher::new(bad_sig.path());
+    assert_eq!(
+        check_for_update(&source, &fetcher, "0.1.0", &public_key),
+        Err(UpdateError::SignatureMismatch)
+    );
+
+    let missing_asset_line = tempfile::TempDir::new()?;
+    copy_fixture_tree(missing_asset_line.path())?;
+    fs::write(
+        missing_asset_line.path().join("release.json"),
+        "{\"tag_name\":\"v0.3.0\"}",
+    )?;
+    let source = FixtureSource::new(missing_asset_line.path());
+    let fetcher = FixtureFetcher::new(missing_asset_line.path());
+    assert_eq!(
+        check_for_update(&source, &fetcher, "0.1.0", &public_key),
+        Err(UpdateError::ChecksumMismatch)
+    );
+    Ok(())
+}
+
+fn assert_verified_asset_paths() -> Result<(), Box<dyn std::error::Error>> {
+    let public_key = fixture_public_key()?;
+    let fetcher = FixtureFetcher::new(fixture_root());
+    let sig_url = signature_url("0.2.0");
+    let asset = asset_url("0.2.0");
+
+    let bytes =
+        download_verified_asset(&fetcher, &sig_url, &asset, FIXTURE_DMG_DIGEST, &public_key)?;
+    assert_eq!(
+        bytes,
+        fs::read(fixture_root().join("anton-cu-0.2.0-arm64.dmg"))?
+    );
+
+    assert_eq!(
+        download_verified_asset(
+            &fetcher,
+            &sig_url,
+            &asset,
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            &public_key,
+        ),
+        Err(UpdateError::ChecksumMismatch)
+    );
+    assert_eq!(
+        download_verified_asset(
+            &fetcher,
+            &sig_url,
+            "https://github.com/mbuckaway/anton-cu/releases/download/v0.2.0/..",
+            FIXTURE_DMG_DIGEST,
+            &public_key,
+        ),
+        Err(UpdateError::DownloadFailed)
+    );
+    assert_eq!(
+        download_verified_asset(
+            &fetcher,
+            "https://example.invalid/SHA256SUMS",
+            &asset,
+            FIXTURE_DMG_DIGEST,
+            &public_key,
+        ),
+        Err(UpdateError::SignatureMismatch)
+    );
+    assert_eq!(
+        verified_checksums(&fetcher, &sig_url, &public_key),
+        Ok(fs::read_to_string(FIXTURE_SUMS)?)
+    );
+    Ok(())
+}
+
+fn assert_staging_dir_and_backup_helpers() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let staging = create_staging_dir(root.path())?;
+    let name = staging
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    assert!(name.starts_with(STAGING_PREFIX), "staging name: {name}");
+    assert_eq!(mode_of(&staging)?, 0o700);
+
+    let blocker = root.path().join("blocker");
+    fs::write(&blocker, "file")?;
+    assert_eq!(
+        create_staging_dir(&blocker),
+        Err(UpdateError::StagingFailed)
+    );
+
+    assert_eq!(
+        backup_path_for(Path::new("/Applications/AntonCU.app")),
+        Ok(PathBuf::from("/Applications/AntonCU.app.update-backup"))
+    );
+    assert_eq!(
+        backup_path_for(Path::new("/")),
+        Err(UpdateError::StagingFailed)
+    );
+    Ok(())
+}
+
+fn assert_private_file_and_state_errors() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let path = root.path().join("private.bin");
+    write_private_file(&path, b"data")?;
+    assert_eq!(fs::read(&path)?, b"data");
+    assert_eq!(mode_of(&path)?, FILE_MODE);
+
+    let blocker = root.path().join("blocker");
+    fs::write(&blocker, "file")?;
+    assert_eq!(
+        write_private_file(&blocker.join("child"), b"data"),
+        Err(UpdateError::StagingFailed)
+    );
+    assert_eq!(
+        write_update_state(&blocker, &UpdateState::new("0.2.0", 1.0, None)),
+        Err(UpdateError::StagingFailed)
+    );
+
+    let dir = root.path().join("state");
+    ensure_state_dir(&dir)?;
+    assert_eq!(mode_of(&dir)?, 0o700);
+    ensure_state_dir(&dir)?;
+    assert_eq!(read_update_state(&dir)?, None);
+    assert_eq!(read_recovery_journal(&dir)?, None);
+    assert_eq!(read_auto_upgrade_status(&dir)?, None);
+    remove_recovery_journal(&dir)?;
+
+    fs::write(dir.join(UPDATE_STATE_FILE), "{bad")?;
+    assert_eq!(read_update_state(&dir), Err(UpdateError::SchemaUnreadable));
+    fs::write(dir.join(UPDATE_RECOVERY_FILE), "{bad")?;
+    assert_eq!(
+        read_recovery_journal(&dir),
+        Err(UpdateError::SchemaUnreadable)
+    );
+    fs::write(dir.join(AUTO_UPGRADE_STATUS_FILE), "{bad")?;
+    assert_eq!(
+        read_auto_upgrade_status(&dir),
+        Err(UpdateError::SchemaUnreadable)
+    );
+    Ok(())
+}
+
+fn assert_state_round_trips() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let state = UpdateState::new("0.2.0", 1_700_000_000.5, Some("github".to_owned()));
+    write_update_state(root.path(), &state)?;
+    assert_eq!(read_update_state(root.path())?, Some(state.clone()));
+    assert_eq!(mode_of(&root.path().join(UPDATE_STATE_FILE))?, 0o600);
+    let value: Value = serde_json::from_slice(&fs::read(root.path().join(UPDATE_STATE_FILE))?)?;
+    assert_eq!(
+        keys_of(&value),
+        vec!["checkedAt", "latestVersion", "sourceID"]
+    );
+    assert_eq!(value["latestVersion"], json!("0.2.0"));
+    assert_eq!(value["checkedAt"], json!(1_700_000_000.5));
+    assert_eq!(value["sourceID"], json!("github"));
+
+    let minimal = UpdateState::new("0.2.0", 1.0, None);
+    let value = serde_json::to_value(&minimal)?;
+    assert_eq!(keys_of(&value), vec!["checkedAt", "latestVersion"]);
+
+    let status = AutoUpgradeStatus::failed("disk full");
+    write_auto_upgrade_status(root.path(), &status)?;
+    assert_eq!(read_auto_upgrade_status(root.path())?, Some(status));
+    assert_eq!(mode_of(&root.path().join(AUTO_UPGRADE_STATUS_FILE))?, 0o600);
+    Ok(())
+}
+
+fn assert_apply_error_paths() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeUpdatePlatform::new(root.path());
+
+    let missing = root.path().join("missing-state");
+    ensure_state_dir(&missing)?;
+    assert_eq!(
+        apply_prepared_update(&platform, &missing, "0.2.0"),
+        Err(UpdateError::NotPrepared)
+    );
+
+    let corrupt = root.path().join("corrupt-state");
+    ensure_state_dir(&corrupt)?;
+    fs::write(corrupt.join(UPDATE_RECOVERY_FILE), "{bad")?;
+    assert_eq!(
+        apply_prepared_update(&platform, &corrupt, "0.2.0"),
+        Err(UpdateError::SchemaUnreadable)
+    );
+
+    assert_apply_rolls_back(UpdateEvent::Swap)?;
+    assert_apply_rolls_back(UpdateEvent::Healthy)?;
+    assert_apply_rolls_back(UpdateEvent::Restart)?;
+    Ok(())
+}
+
+fn assert_apply_backup_and_stop_failures() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let (platform, state_dir, _destination, _backup) = setup_staged_apply(root.path())?;
+    let platform = platform.with_failure(UpdateEvent::Stop);
+    assert_eq!(
+        apply_prepared_update(&platform, &state_dir, "0.2.0"),
+        Err(UpdateError::ApplyFailed)
+    );
+    assert_eq!(platform.events(), vec![UpdateEvent::Stop]);
+
+    let root = tempfile::TempDir::new()?;
+    let (platform, state_dir, _destination, _backup) = setup_staged_apply(root.path())?;
+    let platform = platform.with_failure(UpdateEvent::Backup);
+    assert_eq!(
+        apply_prepared_update(&platform, &state_dir, "0.2.0"),
+        Err(UpdateError::ApplyFailed)
+    );
+    assert_eq!(
+        platform.events(),
+        vec![UpdateEvent::Stop, UpdateEvent::Backup, UpdateEvent::Restart]
+    );
+    Ok(())
+}
+
+fn assert_apply_cleanup_failure() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let (platform, state_dir, _destination, _backup) = setup_staged_apply(root.path())?;
+    let platform = platform.with_failure(UpdateEvent::Cleanup);
+    assert_eq!(
+        apply_prepared_update(&platform, &state_dir, "0.2.0"),
+        Err(UpdateError::ApplyFailed)
+    );
+    assert_eq!(
+        platform.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Cleanup,
+        ]
+    );
+    Ok(())
+}
+
+fn assert_error_cases() {
+    let cases = [
+        (
+            UpdateError::SignatureMismatch,
+            "update_signature_mismatch",
+            "the update signature did not verify",
+        ),
+        (
+            UpdateError::ChecksumMismatch,
+            "update_checksum_mismatch",
+            "the update checksum did not match",
+        ),
+        (
+            UpdateError::DownloadFailed,
+            "update_download_failed",
+            "the update download failed",
+        ),
+        (
+            UpdateError::StagingFailed,
+            "update_staging_failed",
+            "the update could not be staged",
+        ),
+        (
+            UpdateError::ApplyFailed,
+            "update_apply_failed",
+            "the update could not be applied",
+        ),
+        (
+            UpdateError::SchemaUnreadable,
+            "update_schema_unreadable",
+            "the update state schema could not be read",
+        ),
+        (
+            UpdateError::BlockedRecording,
+            "update_blocked_recording",
+            "a recording is live; the update is blocked",
+        ),
+        (
+            UpdateError::BlockedOperation,
+            "update_blocked_operation",
+            "an operation is in flight; the update is blocked",
+        ),
+        (
+            UpdateError::NotPrepared,
+            "update_not_prepared",
+            "no prepared update exists",
+        ),
+    ];
+    for (error, code, message) in cases {
+        assert_eq!(error.error_code(), code);
+        assert_eq!(error.message(), message);
+        assert_eq!(error.to_string(), message);
+    }
+}
+
+#[test]
+fn test_update_error_codes_cover_every_variant() {
+    assert_error_cases();
+    let boxed: Box<dyn std::error::Error> = Box::new(UpdateError::NotPrepared);
+    assert_eq!(boxed.to_string(), "no prepared update exists");
+}
+
+#[test]
+fn test_env_missing_keys_returns_defaults() {
+    let env = update_env(|_| None);
+    assert_eq!(env, UpdateEnv::default());
+}
+
+#[test]
+fn test_env_truthy_no_check_values() {
+    assert_truthy_values();
+}
+
+#[test]
+fn test_env_falsy_no_check_values() {
+    assert_falsy_values();
+}
+
+#[test]
+fn test_env_empty_manifest_and_state_dir_are_ignored() {
+    let env = update_env(|key| match key {
+        UPDATE_MANIFEST_ENV | UPDATE_STATE_DIR_ENV => Some(String::new()),
+        _ => None,
+    });
+    assert_eq!(env.manifest, None);
+    assert_eq!(env.state_dir, None);
+    assert!(!env.no_check);
+}
+
+#[test]
+fn test_env_kimi_cu_and_unsigned_keys_are_ignored() {
+    let keys = [
+        "KIMI_CU_UPDATE_MANIFEST",
+        "KIMI_CU_UPDATE_STATE_DIR",
+        "KIMI_CU_NO_UPDATE_CHECK",
+        "KIMICU_SETUP_ALLOW_UNSIGNED",
+        "ANTON_CU_ALLOW_UNSIGNED_PEERS",
+    ];
+    let env = update_env(|key| keys.contains(&key).then(|| "/tmp/ignored".to_owned()));
+    assert_eq!(env, UpdateEnv::default());
+}
+
+#[test]
+fn test_verify_sha256_hex_of_abc() {
+    assert_eq!(
+        sha256_hex(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
+#[test]
+fn test_verify_sha256_bytes_accepts_upper_case_hex() {
+    assert_eq!(
+        verify_sha256_bytes(
+            b"abc",
+            "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn test_verify_sha256_bytes_rejects_mismatch() {
+    assert_eq!(
+        verify_sha256_bytes(b"abc", "00"),
+        Err(UpdateError::ChecksumMismatch)
+    );
+}
+
+#[test]
+fn test_verify_sha256_file_reads_and_hashes() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let path = root.path().join("data");
+    fs::write(&path, b"abc")?;
+    assert_eq!(
+        verify_sha256_file(
+            &path,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        verify_sha256_file(&path, "00"),
+        Err(UpdateError::ChecksumMismatch)
+    );
+    assert_eq!(
+        verify_sha256_file(&root.path().join("missing"), "00"),
+        Err(UpdateError::DownloadFailed)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_verify_minisign_accepts_fixture_signature() -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(
+        verify_minisign(
+            &fixture_sums()?,
+            &fixture_signature()?,
+            &fixture_public_key()?
+        ),
+        Ok(())
+    );
+    Ok(())
+}
+
+#[test]
+fn test_verify_minisign_rejects_tampered_data() -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(
+        verify_minisign(b"tampered", &fixture_signature()?, &fixture_public_key()?),
+        Err(UpdateError::SignatureMismatch)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_verify_minisign_rejects_invalid_signature_text() -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(
+        verify_minisign(&fixture_sums()?, b"not a signature", &fixture_public_key()?),
+        Err(UpdateError::SignatureMismatch)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_verify_minisign_rejects_invalid_public_key() -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(
+        verify_minisign(&fixture_sums()?, &fixture_signature()?, b"not a key"),
+        Err(UpdateError::SignatureMismatch)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_verify_minisign_rejects_non_utf8_bytes() {
+    assert_eq!(
+        verify_minisign(&[0xFF], &[0xFF], &[0xFF]),
+        Err(UpdateError::SignatureMismatch)
+    );
+}
+
+#[test]
+fn test_check_urls_are_deterministic() {
+    assert_eq!(asset_name("0.2.0"), "anton-cu-0.2.0-arm64.dmg");
+    assert_eq!(
+        asset_url("0.2.0"),
+        "https://github.com/mbuckaway/anton-cu/releases/download/v0.2.0/anton-cu-0.2.0-arm64.dmg"
+    );
+    assert_eq!(
+        signature_url("0.2.0"),
+        "https://github.com/mbuckaway/anton-cu/releases/download/v0.2.0/SHA256SUMS.minisig"
+    );
+    assert_eq!(
+        checksum_url("0.2.0"),
+        "https://github.com/mbuckaway/anton-cu/releases/download/v0.2.0/SHA256SUMS"
+    );
+    assert_eq!(
+        checksum_url_from_signature(
+            "https://github.com/mbuckaway/anton-cu/releases/download/v0.2.0/SHA256SUMS.minisig"
+        ),
+        Ok("https://github.com/mbuckaway/anton-cu/releases/download/v0.2.0/SHA256SUMS")
+    );
+    assert_eq!(
+        checksum_url_from_signature("https://example.invalid/SHA256SUMS"),
+        Err(UpdateError::SignatureMismatch)
+    );
+}
+
+#[test]
+fn test_check_version_comparison_boundaries() {
+    assert_version_boundaries();
+}
+
+#[test]
+fn test_check_checksum_line_parser_handles_other_and_malformed_lines() {
+    assert_checksum_parsing();
+}
+
+#[test]
+fn test_check_fixture_source_and_fetcher_resolve_release() -> Result<(), Box<dyn std::error::Error>>
+{
+    let source = FixtureSource::new(fixture_root());
+    let fetcher = FixtureFetcher::new(fixture_root());
+    assert_eq!(source.latest_version("0.1.0"), Ok(Some("0.2.0".to_owned())));
+    assert_eq!(source.latest_version("0.2.0"), Ok(None));
+    assert_eq!(source.latest_version("0.3.0"), Ok(None));
+    assert_eq!(
+        fetcher.fetch(&asset_url("0.2.0"))?,
+        fs::read(fixture_root().join("anton-cu-0.2.0-arm64.dmg"))?
+    );
+    assert_eq!(
+        fetcher.fetch("https://github.com/mbuckaway/anton-cu/releases/download/v0.2.0/missing"),
+        Err(UpdateError::DownloadFailed)
+    );
+    assert_eq!(
+        fetcher.fetch("https://github.com/mbuckaway/anton-cu/releases/download/v0.2.0/.."),
+        Err(UpdateError::DownloadFailed)
+    );
+    assert_eq!(
+        fetcher.fetch("https://example.invalid/"),
+        Err(UpdateError::DownloadFailed)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_check_for_update_returns_verified_release_info() -> Result<(), Box<dyn std::error::Error>> {
+    let info = fixture_info()?;
+    assert_eq!(info.version, "0.2.0");
+    assert_eq!(info.asset_url, asset_url("0.2.0"));
+    assert_eq!(info.sha256, FIXTURE_DMG_DIGEST);
+    assert_eq!(info.signature_url, signature_url("0.2.0"));
+    Ok(())
+}
+
+#[test]
+fn test_check_for_update_returns_none_when_up_to_date() -> Result<(), Box<dyn std::error::Error>> {
+    let source = FixtureSource::new(fixture_root());
+    let fetcher = FixtureFetcher::new(fixture_root());
+    let public_key = fixture_public_key()?;
+    assert_eq!(
+        check_for_update(&source, &fetcher, "0.2.0", &public_key),
+        Ok(None)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_check_for_update_rejects_bad_release_trees() -> Result<(), Box<dyn std::error::Error>> {
+    assert_bad_release_trees()
+}
+
+#[test]
+fn test_check_download_verified_asset_covers_mismatches() -> Result<(), Box<dyn std::error::Error>>
+{
+    assert_verified_asset_paths()
+}
+
+#[test]
+fn test_state_schema_round_trips_and_modes() -> Result<(), Box<dyn std::error::Error>> {
+    assert_state_round_trips()
+}
+
+#[test]
+fn test_state_recovery_journal_keys_and_phase_values() -> Result<(), Box<dyn std::error::Error>> {
+    assert_journal_keys()?;
+    assert_phase_names()
+}
+
+#[test]
+fn test_state_auto_upgrade_status_shapes() -> Result<(), Box<dyn std::error::Error>> {
+    assert_auto_status_shapes()
+}
+
+#[test]
+fn test_state_write_helpers_and_error_paths() -> Result<(), Box<dyn std::error::Error>> {
+    assert_private_file_and_state_errors()
+}
+
+#[test]
+fn test_apply_staging_dir_and_backup_path_helpers() -> Result<(), Box<dyn std::error::Error>> {
+    assert_staging_dir_and_backup_helpers()
+}
+
+#[test]
+fn test_apply_build_recovery_journal_fields() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = root.path().join("AntonCU.app");
+    let staged = root.path().join("staged/AntonCU.app");
+    let backup = backup_path_for(&destination)?;
+    fs::create_dir_all(&destination)?;
+    fs::create_dir_all(&staged)?;
+    let platform = FakeUpdatePlatform::new(root.path());
+    let journal = build_recovery_journal(
+        &platform,
+        &destination,
+        &backup,
+        &staged,
+        99,
+        1_700_000_000.0,
+    )?;
+    assert_eq!(journal.owner_pid, 99);
+    assert_eq!(journal.owner_started_at, 1_700_000_000.0);
+    assert_eq!(journal.backup, backup.to_string_lossy());
+    assert_eq!(journal.destination, destination.to_string_lossy());
+    assert_eq!(
+        journal.previous_app.as_deref(),
+        Some(destination.to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        journal.candidate.open_runtime_directory,
+        staged.to_string_lossy()
+    );
+    assert_eq!(
+        journal
+            .original
+            .as_ref()
+            .map(|id| id.open_runtime_directory.clone()),
+        Some(destination.to_string_lossy().into_owned())
+    );
+    assert_eq!(journal.phase, RecoveryPhase::BeforeSwap);
+
+    let missing_staged = root.path().join("missing-app");
+    assert_eq!(
+        build_recovery_journal(&platform, &destination, &backup, &missing_staged, 99, 1.0,),
+        Err(UpdateError::StagingFailed)
+    );
+    assert_eq!(
+        build_recovery_journal(&platform, Path::new("/"), &backup, &staged, 99, 1.0,),
+        Err(UpdateError::StagingFailed)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_apply_success_records_ordered_events_and_cleans_up()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let (platform, state_dir, destination, backup) = setup_staged_apply(root.path())?;
+    let result = apply_prepared_update(&platform, &state_dir, "0.2.0");
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        platform.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Cleanup,
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("Contents/marker.txt"))?,
+        "new"
+    );
+    assert!(!backup.exists());
+    assert!(!state_dir.join(UPDATE_RECOVERY_FILE).exists());
+    Ok(())
+}
+
+#[test]
+fn test_apply_missing_and_corrupt_journal_errors() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeUpdatePlatform::new(root.path());
+    let missing = root.path().join("missing-state");
+    ensure_state_dir(&missing)?;
+    assert_eq!(
+        apply_prepared_update(&platform, &missing, "0.2.0"),
+        Err(UpdateError::NotPrepared)
+    );
+    let corrupt = root.path().join("corrupt-state");
+    ensure_state_dir(&corrupt)?;
+    fs::write(corrupt.join(UPDATE_RECOVERY_FILE), "{bad")?;
+    assert_eq!(
+        apply_prepared_update(&platform, &corrupt, "0.2.0"),
+        Err(UpdateError::SchemaUnreadable)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_apply_forced_failures_roll_back_and_restart() -> Result<(), Box<dyn std::error::Error>> {
+    assert_apply_error_paths()
+}
+
+#[test]
+fn test_apply_stop_and_backup_failures_are_typed() -> Result<(), Box<dyn std::error::Error>> {
+    assert_apply_backup_and_stop_failures()
+}
+
+#[test]
+fn test_apply_cleanup_failure_is_typed_without_rollback() -> Result<(), Box<dyn std::error::Error>>
+{
+    assert_apply_cleanup_failure()
+}
+
+#[test]
+fn test_apply_forced_failure_restores_previous_bundle_content()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let (platform, state_dir, destination, _backup) = setup_staged_apply(root.path())?;
+    let platform = platform.with_failure(UpdateEvent::Healthy);
+    assert_eq!(
+        apply_prepared_update(&platform, &state_dir, "0.2.0"),
+        Err(UpdateError::ApplyFailed)
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("Contents/marker.txt"))?,
+        "old"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_apply_journal_reports_updated_phases_on_failure() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let (platform, state_dir, _destination, _backup) = setup_staged_apply(root.path())?;
+    let platform = platform.with_failure(UpdateEvent::Healthy);
+    assert_eq!(
+        apply_prepared_update(&platform, &state_dir, "0.2.0"),
+        Err(UpdateError::ApplyFailed)
+    );
+    let journal = read_recovery_journal(&state_dir)?
+        .ok_or_else(|| std::io::Error::other("journal was removed"))?;
+    assert_eq!(journal.phase, RecoveryPhase::RollbackPending);
+    assert!(journal.original.is_some());
+    Ok(())
+}
+
+mod up {
+    use super::*;
+
+    #[test]
+    fn up05_update_env_prefix() -> Result<(), Box<dyn std::error::Error>> {
+        let requested = RefCell::new(Vec::new());
+        let env = update_env(|key| {
+            requested.borrow_mut().push(key.to_owned());
+            match key {
+                UPDATE_MANIFEST_ENV => Some("/tmp/manifest".to_owned()),
+                UPDATE_STATE_DIR_ENV => Some("/tmp/state".to_owned()),
+                NO_UPDATE_CHECK_ENV => Some("true".to_owned()),
+                "KIMI_CU_UPDATE_MANIFEST" => Some("/tmp/kimi-manifest".to_owned()),
+                "KIMI_CU_UPDATE_STATE_DIR" => Some("/tmp/kimi-state".to_owned()),
+                "KIMI_CU_NO_UPDATE_CHECK" => Some("0".to_owned()),
+                "KIMICU_SETUP_ALLOW_UNSIGNED" => Some("1".to_owned()),
+                _ => None,
+            }
+        });
+        assert_eq!(
+            env,
+            UpdateEnv {
+                manifest: Some(PathBuf::from("/tmp/manifest")),
+                state_dir: Some(PathBuf::from("/tmp/state")),
+                no_check: true,
+            }
+        );
+        assert_eq!(
+            requested.into_inner(),
+            vec![
+                UPDATE_MANIFEST_ENV.to_owned(),
+                UPDATE_STATE_DIR_ENV.to_owned(),
+                NO_UPDATE_CHECK_ENV.to_owned(),
+            ]
+        );
+        let source = env_source()?;
+        assert!(!source.contains("KIMI_CU_"));
+        assert!(!source.contains("ALLOW_UNSIGNED"));
+        assert!(!source.contains("KIMICU_SETUP"));
+        Ok(())
+    }
+
+    #[test]
+    fn up06_no_sparkle() -> Result<(), Box<dyn std::error::Error>> {
+        let root = workspace_root();
+        let matches = banned_manifest_matches(&root)?;
+        assert_eq!(matches, Vec::<String>::new());
+        let service = fs::read_to_string(root.join("crates/cu-service/Cargo.toml"))?;
+        let core_manifest =
+            fs::read_to_string(root.join("crates/cu-core/Cargo.toml"))?.to_ascii_lowercase();
+        assert!(service.contains("ureq"));
+        assert!(!core_manifest.contains("ureq"));
+        let deny = fs::read_to_string(root.join("deny.toml"))?;
+        assert!(deny.contains("{ name = \"sparkle\" }"));
+        Ok(())
+    }
+}

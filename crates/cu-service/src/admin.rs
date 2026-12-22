@@ -16,6 +16,7 @@ use cu_core::error::RecordingError;
 use cu_core::platform::Permissions;
 use cu_core::record::ConsentDecision;
 use cu_core::uds::dispatch::ProtocolError;
+use cu_core::update::UpdateError;
 use cu_macos::permissions::{
     EnsureOutcome, EnsureRequest, FullDiskAccessError, FullDiskAccessState, GuideKind,
     PermissionRuntime,
@@ -25,6 +26,7 @@ use cu_macos::webdriver::{self, WebdriverContext, WriteOutcome, WriteState};
 use serde_json::{Map, Value, json};
 
 use crate::recording::{RecordingCoordinator, StatusReply};
+use crate::update::{CheckOutcome, PrepareRequest, UpdateService};
 use crate::watchdog::WatchdogStatus;
 
 /// The Safari Developer-features pane label named in the status line.
@@ -60,6 +62,18 @@ pub const ERROR_ARGS_TIMEOUT_MS: &str = "args.timeout_ms must be a positive inte
 
 /// The error text for a missing or unknown `args.kind` on `permissions.guide`.
 pub const ERROR_ARGS_GUIDE_KIND: &str = "args.kind must be \"accessibility\"";
+
+/// The error text for a missing or non-string `args.version` on `update.prepare`.
+pub const ERROR_ARGS_UPDATE_VERSION: &str = "args.version must be a non-empty string";
+
+/// The error text for a missing or non-string `args.asset_url` on `update.prepare`.
+pub const ERROR_ARGS_UPDATE_ASSET_URL: &str = "args.asset_url must be a non-empty string";
+
+/// The error text for a missing or non-string `args.sha256` on `update.prepare`.
+pub const ERROR_ARGS_UPDATE_SHA256: &str = "args.sha256 must be a non-empty string";
+
+/// The error text for a missing or non-string `args.signature_url` on `update.prepare`.
+pub const ERROR_ARGS_UPDATE_SIGNATURE_URL: &str = "args.signature_url must be a non-empty string";
 
 /// The advisory Input Monitoring wire value (`OPEN-6`).
 pub const INPUT_MONITORING_NOT_REQUIRED: &str = "not_required";
@@ -496,6 +510,8 @@ pub struct AdminContext<'a> {
     pub state_root: Option<&'a Path>,
     /// The shared recording coordinator, when the server wired one.
     pub recording: Option<RecordingCoordinator>,
+    /// The update service seam, when wired (RE9 RT93).
+    pub update: Option<&'a dyn UpdateService>,
 }
 
 /// Route one admin op name after the dispatcher's envelope and tier gates.
@@ -550,10 +566,9 @@ pub fn dispatch_op(
         AdminOp::RecordingStop => recording_stop(object, context),
         AdminOp::RecordingDiscard => recording_discard(object, context),
         AdminOp::RecordingStatus => recording_status_reply(context),
-        AdminOp::UpdateCheck
-        | AdminOp::UpdatePrepare
-        | AdminOp::SettingsGet
-        | AdminOp::SettingsSet => Ok(not_implemented_value(op)),
+        AdminOp::UpdateCheck => update_check(context),
+        AdminOp::UpdatePrepare => update_prepare(object, context),
+        AdminOp::SettingsGet | AdminOp::SettingsSet => Ok(not_implemented_value(op)),
     }
 }
 
@@ -1287,6 +1302,90 @@ fn admin_required_confirm(object: &Map<String, Value>) -> Result<(), ProtocolErr
         Some(Value::Bool(true)) => Ok(()),
         _ => Err(ProtocolError::invalid_request(ERROR_ARGS_CONFIRM)),
     }
+}
+
+/// Handle `update.check`: the user-initiated release check.
+///
+/// # Errors
+///
+/// The handler never returns a protocol error.
+fn update_check(context: &AdminContext<'_>) -> Result<Value, ProtocolError> {
+    let Some(update) = context.update else {
+        return Ok(not_implemented_value(AdminOp::UpdateCheck));
+    };
+    Ok(match update.check() {
+        Ok(CheckOutcome::Available(info)) => json!({
+            "ok": true,
+            "state": "available",
+            "version": info.version,
+            "asset_url": info.asset_url,
+            "sha256": info.sha256,
+            "signature_url": info.signature_url,
+        }),
+        Ok(CheckOutcome::UpToDate) => json!({"ok": true, "state": "up-to-date"}),
+        Err(error) => update_failed_value(error),
+    })
+}
+
+/// Handle `update.prepare`: validate arguments, re-verify and stage.
+///
+/// # Errors
+///
+/// Return `invalid_request` when one of `args.version`, `args.asset_url`,
+/// `args.sha256` or `args.signature_url` is missing, empty or not a string.
+fn update_prepare(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(update) = context.update else {
+        return Ok(not_implemented_value(AdminOp::UpdatePrepare));
+    };
+    let request = update_prepare_request(object)?;
+    Ok(match update.prepare(&request) {
+        Ok(()) => json!({"ok": true, "state": "available", "staged": true}),
+        Err(error) => update_failed_value(error),
+    })
+}
+
+fn update_prepare_request(object: &Map<String, Value>) -> Result<PrepareRequest, ProtocolError> {
+    Ok(PrepareRequest {
+        version: admin_required_non_empty_string(object, "version", ERROR_ARGS_UPDATE_VERSION)?
+            .to_owned(),
+        asset_url: admin_required_non_empty_string(
+            object,
+            "asset_url",
+            ERROR_ARGS_UPDATE_ASSET_URL,
+        )?
+        .to_owned(),
+        sha256: admin_required_non_empty_string(object, "sha256", ERROR_ARGS_UPDATE_SHA256)?
+            .to_owned(),
+        signature_url: admin_required_non_empty_string(
+            object,
+            "signature_url",
+            ERROR_ARGS_UPDATE_SIGNATURE_URL,
+        )?
+        .to_owned(),
+    })
+}
+
+fn admin_required_non_empty_string<'a>(
+    object: &'a Map<String, Value>,
+    key: &str,
+    error: &'static str,
+) -> Result<&'a str, ProtocolError> {
+    match admin_args_object(object).and_then(|args| args.get(key)) {
+        Some(Value::String(text)) if !text.is_empty() => Ok(text.as_str()),
+        _ => Err(ProtocolError::invalid_request(error)),
+    }
+}
+
+fn update_failed_value(error: UpdateError) -> Value {
+    json!({
+        "ok": false,
+        "state": "failed",
+        "error_code": error.error_code(),
+        "error": error.message(),
+    })
 }
 
 /// Return the honest typed value for a frozen op whose handler has not landed.

@@ -307,6 +307,7 @@ jobs:
     permissions:
       contents: write
       checks: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -342,6 +343,72 @@ jobs:
           gh release view "$TAG" --json assets --jq -r '.assets[].name' | sort > "$RUNNER_TEMP/assets.txt"
           printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg" SHA256SUMS SHA256SUMS.minisig \
             | sort | diff -u - "$RUNNER_TEMP/assets.txt"
+      - name: Update the Homebrew cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_ANALYTICS: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.guard.outputs.version }}"
+
+          # build-sign verified SHA256SUMS. Check that the extracted assets match its lines.
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+          pkg="anton-cu-${VERSION}-arm64.pkg"
+          sha="$(awk -v name="$pkg" '$2 == name { print $1 }' dist/SHA256SUMS)"
+          case "$sha" in
+            ""|*[!0-9a-f]*) echo "FAIL: invalid PKG sha256: $sha"; exit 1 ;;
+          esac
+          [ "${#sha}" = "64" ]
+
+          cask="Casks/anton-cu.rb"
+          test -f "$cask"
+          sed -i '' -E "s/^  version \".*\"$/  version \"${VERSION}\"/" "$cask"
+          sed -i '' -E "s/^  sha256 .*$/  sha256 \"${sha}\"/" "$cask"
+          grep -Fx "  version \"${VERSION}\"" "$cask"
+          grep -Fx "  sha256 \"${sha}\"" "$cask"
+
+          brew style Casks/anton-cu.rb
+
+          # Audit offline from a temporary trusted tap: no --online, and trust stays in RUNNER_TEMP.
+          TAP_ROOT="$RUNNER_TEMP/cask-tap"
+          rm -rf "$TAP_ROOT"
+          mkdir -p "$TAP_ROOT/Casks"
+          cp "$cask" "$TAP_ROOT/Casks/anton-cu.rb"
+          git -C "$TAP_ROOT" init -q
+          git -C "$TAP_ROOT" add Casks/anton-cu.rb
+          git -C "$TAP_ROOT" -c user.name=release -c user.email=release@example.invalid commit -qm "cask"
+          brew untap mbuckaway/anton-cu >/dev/null 2>&1 || true
+          mkdir -p "$RUNNER_TEMP/homebrew-config"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/homebrew-config"
+          brew tap --custom-remote mbuckaway/anton-cu "file://$TAP_ROOT"
+          brew trust --tap mbuckaway/anton-cu
+          brew audit --cask anton-cu
+          brew untap mbuckaway/anton-cu
+
+          if git diff --quiet -- "$cask"; then
+            echo "the cask already records ${VERSION}"
+            exit 0
+          fi
+
+          BRANCH="chore/cask-${VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "actions@github.com"
+          git checkout -B "$BRANCH"
+          git add "$cask"
+          git commit -m "chore(release): update the Homebrew cask to ${VERSION}"
+          git push --force \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "HEAD:refs/heads/${BRANCH}"
+          TITLE="chore(release): update the Homebrew cask to ${VERSION}"
+          BODY="Updates the Homebrew cask to ${VERSION} after the release."
+          PR_NUMBER="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr edit "$PR_NUMBER" --title "$TITLE" --body "$BODY"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi
 
   round-trip:
     name: Round-trip verify

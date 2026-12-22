@@ -416,6 +416,13 @@ fn admin_message<P: HandlerPlatform>(
     let op_name = object.get("op").and_then(Value::as_str).unwrap_or_default();
     let safari_admin = apps.safari_admin();
     let permission_runtime = apps.permission_runtime();
+    let update = cu_service::update::UpdateManager::production(
+        session.info.runtime_version,
+        state.state_root.clone(),
+        |key| apps.env_value(key),
+        std::env::temp_dir(),
+        apps.recording_clock(),
+    );
     let context = cu_service::admin::AdminContext {
         runtime_version: session.info.runtime_version,
         permissions: apps.permissions(),
@@ -430,6 +437,7 @@ fn admin_message<P: HandlerPlatform>(
             .map(|admin| admin.as_ref() as &dyn cu_service::admin::SafariAdmin),
         state_root: state.state_root.as_deref(),
         recording: state.recording.clone(),
+        update: Some(&update),
     };
     let value = match cu_service::admin::route_op(op_name, object, &context) {
         Ok(value) => value,

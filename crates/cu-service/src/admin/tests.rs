@@ -23,6 +23,10 @@ use cu_core::clock::MockClock;
 use cu_core::error::RecordingError;
 use cu_core::platform::{MockPermissions, PermissionStatus};
 use cu_core::uds::dispatch::ProtocolError;
+use cu_core::update::check::{asset_url, signature_url};
+use cu_core::update::env::UpdateEnv;
+use cu_core::update::fake::FakeUpdatePlatform;
+use cu_core::update::state::{RecoveryPhase, read_recovery_journal};
 use cu_macos::permissions::{
     DEFAULT_TIMEOUT_MS, FullDiskAccessError, FullDiskAccessState, PermissionRuntime,
     PermissionSeams,
@@ -33,6 +37,7 @@ use mockall::predicate::eq;
 use serde_json::{Map, Value, json};
 
 use crate::recording::{RecordingCoordinator, RecordingState, StatusReply};
+use crate::update::UpdateManager;
 use crate::watchdog::WatchdogStatus;
 
 use super::{
@@ -40,8 +45,9 @@ use super::{
     ERROR_ARGS_CONFIRM, ERROR_ARGS_ENABLED, ERROR_ARGS_GUIDE_KIND, ERROR_ARGS_NEEDS_AX,
     ERROR_ARGS_NEEDS_FDA, ERROR_ARGS_NEEDS_SCREEN, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS,
     ERROR_ARGS_SESSION_ID, ERROR_ARGS_SESSION_ID_REQUIRED, ERROR_ARGS_TASK_ONLY,
-    ERROR_ARGS_TIMEOUT_MS, ERROR_SAFARI_RESTART_REQUIRED, ERROR_UNSUPPORTED_OP,
-    ERROR_WEBDRIVER_PLIST_DENIED, FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE,
+    ERROR_ARGS_TIMEOUT_MS, ERROR_ARGS_UPDATE_ASSET_URL, ERROR_ARGS_UPDATE_SHA256,
+    ERROR_ARGS_UPDATE_SIGNATURE_URL, ERROR_ARGS_UPDATE_VERSION, ERROR_SAFARI_RESTART_REQUIRED,
+    ERROR_UNSUPPORTED_OP, ERROR_WEBDRIVER_PLIST_DENIED, FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE,
     INPUT_MONITORING_NOT_REQUIRED, LATER_ADMIN_OPS, MockSafariAdmin, PreviewError, PreviewReply,
     PreviewState, PreviewStore, REASON_NOT_IMPLEMENTED, REASON_SAFARI_UNAVAILABLE,
     RESTART_DIALOG_BUTTONS, RESTART_DIALOG_TITLE, RuntimeStatus, SAFARI_PANE_REMOTE_AUTOMATION,
@@ -452,6 +458,7 @@ fn status_with_permissions(accessibility: bool, screen_recording: bool) -> Value
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     status_get(&context, &Map::new()).expect("status get")
 }
@@ -478,6 +485,7 @@ fn assert_preview_invalid_session_id(session_id: Value) {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": session_id}));
@@ -592,6 +600,7 @@ fn test_admin_route_op_unknown_op_returns_invalid_request() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let empty = Map::new();
     assert_eq!(
@@ -621,6 +630,7 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
 
     let value = status_get(&context, &Map::new()).expect("status get");
@@ -724,6 +734,7 @@ fn test_admin_status_get_without_permission_seam_reports_unavailable() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
 
     let value = status_get(&context, &Map::new()).expect("status get");
@@ -758,6 +769,7 @@ fn test_admin_route_op_re5_unlanded_ops_return_typed_unavailable() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let unlanded = [
         "permissions.ensure",
@@ -786,6 +798,7 @@ fn test_admin_route_op_later_owned_ops_return_typed_unavailable() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let unlanded = ["settings.get", "settings.set"];
     assert_ops_unlanded(&context, &unlanded);
@@ -813,6 +826,7 @@ fn test_admin_route_op_preview_get_without_args_returns_waiting() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let empty = Map::new();
 
@@ -834,6 +848,7 @@ fn test_admin_route_op_preview_get_non_object_args_ignores_session_id() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!("not-an-object"));
@@ -858,6 +873,7 @@ fn test_admin_route_op_preview_get_explicit_live_returns_frame() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": "s1"}));
@@ -884,6 +900,7 @@ fn test_admin_route_op_preview_get_explicit_absent_returns_unavailable() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": "missing"}));
@@ -936,6 +953,7 @@ fn status_for_watchdog(watchdog_status: Option<WatchdogStatus>) -> Value {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     status_get(&context, &Map::new()).expect("status get")["status"].clone()
 }
@@ -967,6 +985,7 @@ fn safari_context<'a>(store: &'a PreviewStore, safari: &'a MockSafariAdmin) -> A
         state_root: None,
         safari: Some(safari),
         recording: None,
+        update: None,
     }
 }
 
@@ -1930,6 +1949,7 @@ fn runtime_context<'a>(
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     }
 }
 
@@ -2087,6 +2107,7 @@ fn test_admin_permissions_ensure_without_runtime_returns_not_implemented() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     assert_eq!(
         route_op("permissions.ensure", &Map::new(), &context),
@@ -2355,6 +2376,7 @@ fn test_admin_permissions_guide_without_runtime_returns_not_implemented() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     assert_eq!(
         route_op("permissions.guide", &Map::new(), &context),
@@ -2532,6 +2554,7 @@ fn test_admin_status_get_prefers_permission_runtime_over_permissions_seam() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
 
     // Act
@@ -2560,6 +2583,7 @@ fn desktop_access_context<'a>(store: &'a PreviewStore, root: &'a Path) -> AdminC
         state_root: Some(root),
         safari: None,
         recording: None,
+        update: None,
     }
 }
 
@@ -2845,6 +2869,7 @@ fn test_admin_desktop_access_set_without_state_root_returns_not_implemented() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
 
     // Act
@@ -2880,6 +2905,7 @@ fn recording_context<'a>(
         state_root: None,
         safari: None,
         recording: Some(coordinator.clone()),
+        update: None,
     }
 }
 
@@ -3307,4 +3333,328 @@ fn test_admin_recording_status_map_contains_state_and_optionals() {
             "end_reason": "interrupted",
         })
     );
+}
+
+fn update_fixture_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("update")
+}
+
+fn update_fixture_key() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(fs::read(update_fixture_dir().join("test-minisign.pub"))?)
+}
+
+fn update_clock(seconds: u64) -> MockClock {
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(0..=1)
+        .returning(move || Duration::from_secs(seconds));
+    clock
+}
+
+fn update_context<'a>(store: &'a PreviewStore, manager: &'a UpdateManager) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: None,
+        state_root: None,
+        safari: None,
+        recording: None,
+        update: Some(manager),
+    }
+}
+
+fn update_fixture_env(root: &Path) -> UpdateEnv {
+    UpdateEnv {
+        manifest: Some(root.to_path_buf()),
+        state_dir: None,
+        no_check: false,
+    }
+}
+
+fn update_prepare_args() -> Value {
+    json!({
+        "version": "0.2.0",
+        "asset_url": asset_url("0.2.0"),
+        "sha256": "11936dd3bf9047b65c9d0409cf94767b0fd2ada149b065fe0e41bb2976f1558b",
+        "signature_url": signature_url("0.2.0"),
+    })
+}
+
+fn assert_update_prepare_malformed(context: &AdminContext<'_>) {
+    let cases = [
+        (Some("version"), ERROR_ARGS_UPDATE_VERSION),
+        (Some("asset_url"), ERROR_ARGS_UPDATE_ASSET_URL),
+        (Some("sha256"), ERROR_ARGS_UPDATE_SHA256),
+        (Some("signature_url"), ERROR_ARGS_UPDATE_SIGNATURE_URL),
+    ];
+    for (key, expected) in cases {
+        let mut object = args_object(update_prepare_args());
+        if let Some(args) = object.get_mut("args").and_then(Value::as_object_mut) {
+            if let Some(key) = key {
+                args.remove(key);
+            }
+        }
+        assert_eq!(
+            route_op("update.prepare", &object, context),
+            Err(ProtocolError::invalid_request(expected))
+        );
+    }
+    let mut empty = args_object(update_prepare_args());
+    if let Some(args) = empty.get_mut("args").and_then(Value::as_object_mut) {
+        args.insert("version".to_owned(), json!(""));
+    }
+    assert_eq!(
+        route_op("update.prepare", &empty, context),
+        Err(ProtocolError::invalid_request(ERROR_ARGS_UPDATE_VERSION))
+    );
+    let mut numeric = args_object(update_prepare_args());
+    if let Some(args) = numeric.get_mut("args").and_then(Value::as_object_mut) {
+        args.insert("asset_url".to_owned(), json!(7));
+    }
+    assert_eq!(
+        route_op("update.prepare", &numeric, context),
+        Err(ProtocolError::invalid_request(ERROR_ARGS_UPDATE_ASSET_URL))
+    );
+    let no_args = Map::new();
+    assert_eq!(
+        route_op("update.prepare", &no_args, context),
+        Err(ProtocolError::invalid_request(ERROR_ARGS_UPDATE_VERSION))
+    );
+}
+
+#[test]
+fn test_admin_update_check_over_fixture_returns_available() -> Result<(), Box<dyn std::error::Error>>
+{
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new("/tmp/unused/AntonCU.app");
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(PathBuf::from("/tmp/unused-state")),
+        &update_fixture_env(&update_fixture_dir()),
+        PathBuf::from("/tmp/unused-tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op("update.check", &Map::new(), &context)?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": true,
+            "state": "available",
+            "version": "0.2.0",
+            "asset_url": asset_url("0.2.0"),
+            "sha256": "11936dd3bf9047b65c9d0409cf94767b0fd2ada149b065fe0e41bb2976f1558b",
+            "signature_url": signature_url("0.2.0"),
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_check_no_check_returns_up_to_date() -> Result<(), Box<dyn std::error::Error>> {
+    let store = PreviewStore::new();
+    let env = UpdateEnv {
+        manifest: None,
+        state_dir: None,
+        no_check: true,
+    };
+    let platform = FakeUpdatePlatform::new("/tmp/unused/AntonCU.app");
+    let manager = UpdateManager::new(
+        "0.1.0",
+        None,
+        &env,
+        PathBuf::from("/tmp/unused-tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op("update.check", &Map::new(), &context)?;
+    assert_eq!(reply, json!({"ok": true, "state": "up-to-date"}));
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_check_failure_returns_failed_shape() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(root.path().join("AntonCU.app"));
+    let manager = UpdateManager::new(
+        "0.1.0",
+        None,
+        &update_fixture_env(&root.path().join("missing")),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op("update.check", &Map::new(), &context)?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": false,
+            "state": "failed",
+            "error_code": "update_download_failed",
+            "error": "the update download failed",
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_prepare_malformed_args_return_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(root.path().join("AntonCU.app"));
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(root.path().join("state")),
+        &update_fixture_env(&update_fixture_dir()),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    assert_update_prepare_malformed(&context);
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_prepare_over_fixture_stages_and_journals()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::write(destination.join("Contents/Info.plist"), b"old")?;
+    fs::create_dir_all(root.path().join("tmp"))?;
+    let state_dir = root.path().join("state");
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(destination);
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(state_dir.clone()),
+        &update_fixture_env(&update_fixture_dir()),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1_700_000_000)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op(
+        "update.prepare",
+        &args_object(update_prepare_args()),
+        &context,
+    )?;
+    assert_eq!(
+        reply,
+        json!({"ok": true, "state": "available", "staged": true})
+    );
+    let journal = read_recovery_journal(&state_dir)?
+        .ok_or_else(|| std::io::Error::other("the recovery journal is missing"))?;
+    assert_eq!(journal.phase, RecoveryPhase::BeforeSwap);
+    assert_eq!(journal.owner_started_at, 1_700_000_000.0);
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_prepare_checksum_mismatch_writes_nothing()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::create_dir_all(root.path().join("tmp"))?;
+    let state_dir = root.path().join("state");
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(destination);
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(state_dir.clone()),
+        &update_fixture_env(&update_fixture_dir()),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let mut args = update_prepare_args();
+    args["sha256"] = json!("0".repeat(64));
+    let reply = route_op("update.prepare", &args_object(args), &context)?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": false,
+            "state": "failed",
+            "error_code": "update_checksum_mismatch",
+            "error": "the update checksum did not match",
+        })
+    );
+    assert_eq!(read_recovery_journal(&state_dir)?, None);
+    assert!(!state_dir.exists());
+    assert_eq!(fs::read_dir(root.path().join("tmp"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_prepare_signature_mismatch_writes_nothing()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::create_dir_all(root.path().join("tmp"))?;
+    let bad_fixture = tempfile::TempDir::new()?;
+    for name in [
+        "release.json",
+        "SHA256SUMS",
+        "SHA256SUMS.minisig",
+        "anton-cu-0.2.0-arm64.dmg",
+        "test-minisign.pub",
+    ] {
+        fs::copy(
+            update_fixture_dir().join(name),
+            bad_fixture.path().join(name),
+        )?;
+    }
+    fs::write(bad_fixture.path().join("SHA256SUMS.minisig"), "tampered")?;
+    let state_dir = root.path().join("state");
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(destination);
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(state_dir.clone()),
+        &update_fixture_env(bad_fixture.path()),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op(
+        "update.prepare",
+        &args_object(update_prepare_args()),
+        &context,
+    )?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": false,
+            "state": "failed",
+            "error_code": "update_signature_mismatch",
+            "error": "the update signature did not verify",
+        })
+    );
+    assert!(!state_dir.exists());
+    assert_eq!(fs::read_dir(root.path().join("tmp"))?.count(), 0);
+    Ok(())
 }
