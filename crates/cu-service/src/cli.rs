@@ -3,6 +3,9 @@
 //! Parse and dispatch the `anton-cu` command verbs.
 
 use std::fmt;
+use std::io::ErrorKind;
+
+use cu_core::update::UpdateError;
 
 use crate::server::ServerError;
 
@@ -50,8 +53,6 @@ pub enum VerbError {
     Missing,
     /// The command line held a verb that the binary does not know.
     Unknown(String),
-    /// The binary knows the verb but has no handler for it yet.
-    Unimplemented(Verb),
 }
 
 impl fmt::Display for VerbError {
@@ -59,7 +60,6 @@ impl fmt::Display for VerbError {
         match self {
             Self::Missing => f.write_str("missing command verb; use service, mcp or update"),
             Self::Unknown(name) => write!(f, "unknown command verb: {name}"),
-            Self::Unimplemented(verb) => write!(f, "command verb not implemented: {verb}"),
         }
     }
 }
@@ -90,18 +90,19 @@ where
 
 /// Run one command verb.
 ///
-/// The `serve` value starts the service and the `mcp` value runs the MCP
-/// stdio front-end. `update` lands in a later epic.
+/// The `serve` value starts the service, the `mcp` value runs the MCP stdio
+/// front-end, and the `update` value runs the prepared-update helper.
 ///
 /// # Errors
 ///
-/// Return [`RunError::Verb`] for a missing or unknown verb and for an
-/// unimplemented one, [`RunError::Server`] when the service fails, and the
-/// MCP handler error when the front-end fails.
+/// Return [`RunError::Verb`] for a missing or unknown verb,
+/// [`RunError::Server`] when the service fails, and the handler error when a
+/// front-end or the update helper fails.
 pub fn run<I>(
     args: I,
     serve: impl FnOnce() -> Result<(), ServerError>,
     mcp: impl FnOnce() -> Result<(), RunError>,
+    update: impl FnOnce() -> Result<(), RunError>,
 ) -> Result<(), RunError>
 where
     I: IntoIterator<Item = String>,
@@ -110,7 +111,7 @@ where
     match verb {
         Verb::Service => serve().map_err(RunError::Server),
         Verb::Mcp => mcp(),
-        Verb::Update => Err(RunError::Verb(VerbError::Unimplemented(verb))),
+        Verb::Update => update(),
     }
 }
 
@@ -125,6 +126,10 @@ pub enum RunError {
     McpClient(cu_service::mcp::client::ClientError),
     /// The MCP front-end exited with a non-zero status.
     McpExit(u8),
+    /// The update helper failed with a typed update error.
+    Update(UpdateError),
+    /// The update helper could not write its result line.
+    Output(ErrorKind),
 }
 
 impl From<VerbError> for RunError {
@@ -140,6 +145,10 @@ impl fmt::Display for RunError {
             Self::Server(error) => write!(formatter, "{error}"),
             Self::McpClient(error) => write!(formatter, "mcp client failed: {error}"),
             Self::McpExit(code) => write!(formatter, "mcp front-end exited with status {code}"),
+            Self::Update(error) => write!(formatter, "update failed: {error}"),
+            Self::Output(kind) => {
+                write!(formatter, "failed to write the update result: {kind:?}")
+            }
         }
     }
 }

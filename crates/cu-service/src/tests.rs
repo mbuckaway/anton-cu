@@ -5,7 +5,10 @@
 use std::cell::Cell;
 use std::io::{self, Write};
 
-use super::{StartupError, home_from, start};
+use cu_core::update::UpdateError;
+use cu_service::update::UpdateOutcome;
+
+use super::{StartupError, finish_update, home_from, start};
 use crate::cli::RunError;
 
 #[test]
@@ -233,6 +236,53 @@ fn test_main_run_mcp_without_token_reports_client_error() -> Result<(), Box<dyn 
     // Assert
     assert!(matches!(result, Err(RunError::McpClient(_))));
     Ok(())
+}
+
+#[test]
+fn test_main_finish_update_success_writes_ok_json() {
+    // Arrange
+    let mut out = Vec::new();
+    let outcome = Ok(UpdateOutcome {
+        version: "0.2.0".to_owned(),
+    });
+
+    // Act
+    let result = finish_update(outcome, &mut out);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(out, b"{\"ok\":true}\n".to_vec());
+}
+
+#[test]
+fn test_main_finish_update_failure_writes_error_code_and_returns_update_error() {
+    // Arrange
+    let mut out = Vec::new();
+
+    // Act
+    let result = finish_update(Err(UpdateError::NotPrepared), &mut out);
+
+    // Assert
+    assert_eq!(result, Err(RunError::Update(UpdateError::NotPrepared)));
+    assert_eq!(
+        out,
+        b"{\"ok\":false,\"error_code\":\"update_not_prepared\"}\n".to_vec()
+    );
+}
+
+#[test]
+fn test_main_finish_update_output_failure_returns_output_error() {
+    // Arrange
+    let mut out: &mut [u8] = &mut [];
+    let outcome = Ok(UpdateOutcome {
+        version: "0.2.0".to_owned(),
+    });
+
+    // Act
+    let result = finish_update(outcome, &mut out);
+
+    // Assert
+    assert_eq!(result, Err(RunError::Output(io::ErrorKind::WriteZero)));
 }
 
 struct FailingWriter;

@@ -3,24 +3,37 @@
 //! Unit tests for the update composition, the GitHub Releases client helpers
 //! and the macOS platform implementation (RT93).
 
+use std::ffi::OsString;
 use std::fs;
+use std::io;
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use cu_core::clock::MockClock;
+use cu_core::paths::DATA_DIR_ENV;
 use cu_core::update::UpdateError;
 use cu_core::update::apply::{STAGING_PREFIX, UpdatePlatform, backup_path_for};
 use cu_core::update::check::{DOWNLOADS_BASE_URL, RELEASES_LATEST_URL, asset_url, signature_url};
-use cu_core::update::env::UpdateEnv;
-use cu_core::update::fake::FakeUpdatePlatform;
-use cu_core::update::state::{RecoveryPhase, UPDATE_RECOVERY_FILE, read_recovery_journal};
+use cu_core::update::env::{UPDATE_STATE_DIR_ENV, UpdateEnv};
+use cu_core::update::fake::{FakeUpdatePlatform, UpdateEvent};
+use cu_core::update::state::{
+    AUTO_UPGRADE_STATUS_FILE, AutoUpgradeStatus, FileIdentity, RecoveryPhase, UPDATE_RECOVERY_FILE,
+    UPDATE_STATE_FILE, UpdateRecoveryJournal, UpdateState, ensure_state_dir,
+    read_auto_upgrade_status, read_recovery_journal, write_recovery_journal, write_update_state,
+};
+use mockall::Sequence;
+use serde_json::json;
 
 use super::{
-    CheckOutcome, EMBEDDED_PUBLIC_KEY, GitHubReleases, MacUpdatePlatform, PrepareRequest,
-    UpdateManager, UpdateService, app_bundle_from_exe, find_app_in_mount, parse_latest_version,
-    request_headers, user_agent,
+    CheckOutcome, CommandOutput, CommandRequest, EMBEDDED_PUBLIC_KEY, GitHubReleases,
+    MacUpdatePlatform, MockCommandRunner, PrepareRequest, UpdateManager, UpdateOutcome,
+    UpdateService, app_bundle_from_exe, bundle_version, ensure_parent, find_app_in_mount,
+    parse_latest_version, plist_string_value, remove_path, request_headers, run_update_with,
+    run_update_with_platform, update_result_json, update_state_dir, user_agent,
+    write_update_result,
 };
 
 const FIXTURE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/update");
@@ -483,33 +496,1763 @@ fn test_update_mac_platform_helpers() -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
+struct Prepared {
+    platform: FakeUpdatePlatform,
+    state_dir: PathBuf,
+    destination: PathBuf,
+    backup: PathBuf,
+    staging: PathBuf,
+    journal_path: PathBuf,
+}
+
+fn app_plist(version: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n<key>CFBundleIdentifier</key>\n<string>io.github.mbuckaway.anton-cu</string>\n<key>CFBundleShortVersionString</key>\n<string>{version}</string>\n</dict>\n</plist>\n"
+    )
+}
+
+fn update_journal(staged_app: &Path, destination: &Path, backup: &Path) -> UpdateRecoveryJournal {
+    UpdateRecoveryJournal {
+        owner_pid: 4242,
+        owner_started_at: 1_700_000_000.0,
+        backup: backup.to_string_lossy().into_owned(),
+        destination: destination.to_string_lossy().into_owned(),
+        previous_app: Some(destination.to_string_lossy().into_owned()),
+        original: None,
+        candidate: FileIdentity {
+            device: json!(1),
+            inode: json!(2),
+            birth_seconds: json!(1_700_000_000.0),
+            open_runtime_directory: staged_app.to_string_lossy().into_owned(),
+        },
+        phase: RecoveryPhase::BeforeSwap,
+    }
+}
+
+fn prepared_state(root: &Path) -> Result<Prepared, Box<dyn std::error::Error>> {
+    let state_dir = root.join("state");
+    let destination = root.join("Applications/AntonCU.app");
+    let staging = root.join("staging/AntonCU.app");
+    let backup = backup_path_for(&destination)?;
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::write(destination.join("Contents/Info.plist"), app_plist("0.1.0"))?;
+    fs::create_dir_all(staging.join("Contents"))?;
+    fs::write(staging.join("Contents/Info.plist"), app_plist("0.2.0"))?;
+    ensure_state_dir(&state_dir)?;
+    let journal = update_journal(&staging, &destination, &backup);
+    write_recovery_journal(&state_dir, &journal)?;
+    let journal_path = state_dir.join(UPDATE_RECOVERY_FILE);
+    let parent = destination
+        .parent()
+        .map_or_else(|| destination.clone(), Path::to_path_buf);
+    let platform = FakeUpdatePlatform::new(parent).with_journal_path(&journal_path);
+    Ok(Prepared {
+        platform,
+        state_dir,
+        destination,
+        backup,
+        staging,
+        journal_path,
+    })
+}
+
+fn command(program: &str, args: &[&str]) -> CommandRequest {
+    CommandRequest {
+        program: PathBuf::from(program),
+        args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+    }
+}
+
+fn command_owned(program: &str, args: Vec<String>) -> CommandRequest {
+    CommandRequest {
+        program: PathBuf::from(program),
+        args,
+    }
+}
+
+fn command_output(success: bool, code: Option<i32>, stdout: &str, stderr: &str) -> CommandOutput {
+    CommandOutput {
+        success,
+        code,
+        stdout: stdout.to_owned(),
+        stderr: stderr.to_owned(),
+    }
+}
+
+fn success_output(stdout: &str) -> CommandOutput {
+    command_output(true, Some(0), stdout, "")
+}
+
+fn failure_output(code: i32, stderr: &str) -> CommandOutput {
+    command_output(false, Some(code), "", stderr)
+}
+
+fn test_platform(
+    root: &Path,
+    runner: MockCommandRunner,
+    sleeper: impl Fn(Duration) + Send + Sync + 'static,
+) -> MacUpdatePlatform {
+    MacUpdatePlatform::with_seams(
+        root.join("Applications/AntonCU.app"),
+        root.join("state"),
+        Box::new(runner),
+        Box::new(sleeper),
+    )
+}
+
+fn invalid_path() -> PathBuf {
+    PathBuf::from(OsString::from_vec(b"bad\0path".to_vec()))
+}
+
+const TEST_UID: &str = "501";
+const TEST_TARGET: &str = "gui/501/io.github.mbuckaway.anton-cu.service";
+
+fn id_request() -> CommandRequest {
+    command("/usr/bin/id", &["-u"])
+}
+
+fn launchctl_request(args: &[&str]) -> CommandRequest {
+    command("/bin/launchctl", args)
+}
+
+fn launchctl_owned_request(args: Vec<String>) -> CommandRequest {
+    command_owned("/bin/launchctl", args)
+}
+
+fn target_args(verb: &str) -> Vec<String> {
+    vec![verb.to_owned(), TEST_TARGET.to_owned()]
+}
+
+fn bootstrap_request(root: &Path) -> CommandRequest {
+    let plist = root
+        .join("Applications/AntonCU.app")
+        .join("Contents/Library/LaunchAgents")
+        .join("io.github.mbuckaway.anton-cu.service.plist");
+    command_owned(
+        "/bin/launchctl",
+        vec![
+            "bootstrap".to_owned(),
+            format!("gui/{TEST_UID}"),
+            plist.to_string_lossy().into_owned(),
+        ],
+    )
+}
+
+fn version_request(root: &Path) -> CommandRequest {
+    let binary = root
+        .join("Applications/AntonCU.app")
+        .join("Contents/MacOS/anton-cu");
+    command_owned(&binary.to_string_lossy(), vec!["--version".to_owned()])
+}
+
+fn create_socket(root: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let state_dir = root.join("state");
+    fs::create_dir_all(&state_dir)?;
+    let socket = state_dir.join("runtime.sock");
+    fs::write(&socket, b"")?;
+    Ok(socket)
+}
+
 #[test]
-fn test_update_mac_platform_apply_methods_are_unavailable_in_admin()
+fn test_update_helper_success_applies_and_records_succeeded_status()
 -> Result<(), Box<dyn std::error::Error>> {
-    let platform = MacUpdatePlatform::new();
+    // Arrange: a prepared journal, a staged app and a valid check state.
     let root = tempfile::TempDir::new()?;
-    let path = root.path().join("path");
-    assert_eq!(platform.stop_agent(), Err(UpdateError::ApplyFailed));
+    let prepared = prepared_state(root.path())?;
+    write_update_state(
+        &prepared.state_dir,
+        &UpdateState::new("0.2.0", 1_700_000_000.0, Some("github-releases".to_owned())),
+    )?;
+
+    // Act
+    let result = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+
+    // Assert
     assert_eq!(
-        platform.backup_bundle(&path, &path),
-        Err(UpdateError::ApplyFailed)
+        result,
+        Ok(UpdateOutcome {
+            version: "0.2.0".to_owned()
+        })
     );
     assert_eq!(
-        platform.swap_bundle(&path, &path),
-        Err(UpdateError::ApplyFailed)
+        prepared.platform.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Cleanup,
+        ]
     );
     assert_eq!(
-        platform.restore_backup(&path, &path),
-        Err(UpdateError::ApplyFailed)
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        app_plist("0.2.0")
     );
-    assert_eq!(platform.start_agent(), Err(UpdateError::ApplyFailed));
+    assert!(!prepared.backup.exists());
+    assert!(!prepared.journal_path.exists());
     assert_eq!(
-        platform.verify_healthy("0.2.0"),
-        Err(UpdateError::ApplyFailed)
+        read_auto_upgrade_status(&prepared.state_dir)?,
+        Some(AutoUpgradeStatus::succeeded("0.2.0"))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_forced_failure_rolls_back_and_records_failed_status()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the health check fails after the swap.
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    let platform = prepared.platform.clone().with_failure(UpdateEvent::Healthy);
+
+    // Act
+    let result = run_update_with_platform(&platform, &prepared.state_dir);
+
+    // Assert
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    assert_eq!(
+        platform.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Restore,
+            UpdateEvent::Restart,
+        ]
     );
     assert_eq!(
-        platform.cleanup(&path, &path),
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        app_plist("0.1.0")
+    );
+    assert!(prepared.backup.is_dir());
+    assert!(prepared.journal_path.is_file());
+    let journal = read_recovery_journal(&prepared.state_dir)?
+        .ok_or_else(|| std::io::Error::other("the journal was removed on failure"))?;
+    assert_eq!(journal.phase, RecoveryPhase::RollbackPending);
+    assert_eq!(
+        read_auto_upgrade_status(&prepared.state_dir)?,
+        Some(AutoUpgradeStatus::failed("update_apply_failed"))
+    );
+    assert_eq!(
+        platform
+            .events()
+            .iter()
+            .filter(|event| **event == UpdateEvent::Stop)
+            .count(),
+        1
+    );
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_missing_state_dir_returns_not_prepared_without_writes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: no state directory or journal exists.
+    let root = tempfile::TempDir::new()?;
+    let state_dir = root.path().join("state");
+    let platform = FakeUpdatePlatform::new(root.path().join("Applications/AntonCU.app"));
+
+    // Act
+    let result = run_update_with_platform(&platform, &state_dir);
+
+    // Assert
+    assert_eq!(result, Err(UpdateError::NotPrepared));
+    assert_eq!(platform.events(), Vec::<UpdateEvent>::new());
+    assert!(!state_dir.exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_missing_journal_keeps_existing_state()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: an existing state directory with a sentinel and no journal.
+    let root = tempfile::TempDir::new()?;
+    let state_dir = root.path().join("state");
+    fs::create_dir_all(&state_dir)?;
+    fs::write(state_dir.join("sentinel.txt"), b"keep")?;
+    let platform = FakeUpdatePlatform::new(root.path().join("Applications/AntonCU.app"));
+
+    // Act
+    let result = run_update_with_platform(&platform, &state_dir);
+
+    // Assert
+    assert_eq!(result, Err(UpdateError::NotPrepared));
+    assert_eq!(platform.events(), Vec::<UpdateEvent>::new());
+    assert_eq!(fs::read(state_dir.join("sentinel.txt"))?, b"keep");
+    assert!(!state_dir.join(AUTO_UPGRADE_STATUS_FILE).exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_corrupt_update_state_refuses_before_apply()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a prepared journal with a corrupt stored update state and an
+    // existing backup that the refusal must preserve.
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    fs::write(prepared.state_dir.join(UPDATE_STATE_FILE), b"{bad")?;
+    fs::create_dir_all(&prepared.backup)?;
+    fs::write(prepared.backup.join("marker.txt"), b"old-backup")?;
+    let journal_before = fs::read(&prepared.journal_path)?;
+
+    // Act
+    let result = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+
+    // Assert
+    assert_eq!(result, Err(UpdateError::SchemaUnreadable));
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert_eq!(fs::read(&prepared.journal_path)?, journal_before);
+    assert_eq!(fs::read(prepared.backup.join("marker.txt"))?, b"old-backup");
+    assert_eq!(
+        fs::read(prepared.destination.join("Contents/Info.plist"))?,
+        app_plist("0.1.0").into_bytes()
+    );
+    assert_eq!(
+        fs::read(prepared.state_dir.join(UPDATE_STATE_FILE))?,
+        b"{bad"
+    );
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_corrupt_journal_returns_schema_unreadable()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let state_dir = root.path().join("state");
+    ensure_state_dir(&state_dir)?;
+    fs::write(state_dir.join(UPDATE_RECOVERY_FILE), b"{bad")?;
+    let platform = FakeUpdatePlatform::new(root.path().join("Applications/AntonCU.app"));
+
+    // Act
+    let result = run_update_with_platform(&platform, &state_dir);
+
+    // Assert
+    assert_eq!(result, Err(UpdateError::SchemaUnreadable));
+    assert_eq!(platform.events(), Vec::<UpdateEvent>::new());
+    assert_eq!(fs::read(state_dir.join(UPDATE_RECOVERY_FILE))?, b"{bad");
+    assert_eq!(read_auto_upgrade_status(&state_dir)?, None);
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_missing_candidate_plist_returns_apply_failed()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the staged candidate has no Info.plist.
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    fs::remove_file(prepared.staging.join("Contents/Info.plist"))?;
+
+    // Act
+    let result = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+
+    // Assert
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert!(prepared.journal_path.is_file());
+    assert!(!prepared.backup.exists());
+    assert_eq!(
+        read_auto_upgrade_status(&prepared.state_dir)?,
+        Some(AutoUpgradeStatus::failed("update_apply_failed"))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_status_write_failure_on_success_returns_status_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a directory blocks the status file write.
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    fs::create_dir_all(prepared.state_dir.join(AUTO_UPGRADE_STATUS_FILE))?;
+
+    // Act
+    let result = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+
+    // Assert
+    assert_eq!(result, Err(UpdateError::StagingFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_status_write_failure_on_failure_returns_status_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the apply fails and a directory blocks the status file write.
+    let root = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    let platform = prepared.platform.clone().with_failure(UpdateEvent::Healthy);
+    fs::create_dir_all(prepared.state_dir.join(AUTO_UPGRADE_STATUS_FILE))?;
+
+    // Act
+    let result = run_update_with_platform(&platform, &prepared.state_dir);
+
+    // Assert
+    assert_eq!(result, Err(UpdateError::StagingFailed));
+    assert!(prepared.journal_path.is_file());
+    assert!(prepared.backup.is_dir());
+    Ok(())
+}
+
+#[test]
+fn test_update_helper_entry_uses_state_dir_override() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the prepared state lives at the override directory.
+    let root = tempfile::TempDir::new()?;
+    let home = tempfile::TempDir::new()?;
+    let prepared = prepared_state(root.path())?;
+    let override_dir = prepared.state_dir.to_string_lossy().into_owned();
+    let lookup = move |key: &str| (key == UPDATE_STATE_DIR_ENV).then(|| override_dir.clone());
+
+    // Act
+    let result = run_update_with(&prepared.platform, &lookup, home.path());
+
+    // Assert
+    assert_eq!(
+        result,
+        Ok(UpdateOutcome {
+            version: "0.2.0".to_owned()
+        })
+    );
+    assert_eq!(
+        prepared.platform.events().last(),
+        Some(&UpdateEvent::Cleanup)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_update_result_json_success_returns_ok_line() {
+    let result = Ok(UpdateOutcome {
+        version: "0.2.0".to_owned(),
+    });
+    assert_eq!(update_result_json(&result), "{\"ok\":true}");
+}
+
+#[test]
+fn test_update_result_json_failure_returns_error_code_line() {
+    let result: Result<UpdateOutcome, UpdateError> = Err(UpdateError::NotPrepared);
+    assert_eq!(
+        update_result_json(&result),
+        "{\"ok\":false,\"error_code\":\"update_not_prepared\"}"
+    );
+}
+
+#[test]
+fn test_update_write_result_writes_one_line_with_newline() -> Result<(), Box<dyn std::error::Error>>
+{
+    let result = Ok(UpdateOutcome {
+        version: "0.2.0".to_owned(),
+    });
+    let mut out = Vec::new();
+    write_update_result(&mut out, &result)?;
+    assert_eq!(out, b"{\"ok\":true}\n".to_vec());
+    Ok(())
+}
+
+#[test]
+fn test_update_write_result_propagates_writer_error() {
+    let result = Ok(UpdateOutcome {
+        version: "0.2.0".to_owned(),
+    });
+    let mut out: &mut [u8] = &mut [];
+    assert_eq!(
+        write_update_result(&mut out, &result).map_err(|error| error.kind()),
+        Err(io::ErrorKind::WriteZero)
+    );
+}
+
+#[test]
+fn test_update_state_dir_override_returns_override_path() {
+    let home = Path::new("/Users/ada");
+    let lookup = |key: &str| (key == UPDATE_STATE_DIR_ENV).then(|| "/tmp/override".to_owned());
+    assert_eq!(
+        update_state_dir(&lookup, home),
+        PathBuf::from("/tmp/override")
+    );
+}
+
+#[test]
+fn test_update_state_dir_empty_override_uses_home_default() {
+    let home = Path::new("/Users/ada");
+    let lookup = |key: &str| (key == UPDATE_STATE_DIR_ENV).then(String::new);
+    assert_eq!(
+        update_state_dir(&lookup, home),
+        home.join("Library/Application Support/AntonCU")
+    );
+}
+
+#[test]
+fn test_update_state_dir_absent_override_uses_data_dir() {
+    let home = Path::new("/Users/ada");
+    let lookup = |key: &str| (key == DATA_DIR_ENV).then(|| "/tmp/data".to_owned());
+    assert_eq!(update_state_dir(&lookup, home), PathBuf::from("/tmp/data"));
+}
+
+#[test]
+fn test_update_plist_string_value_extracts_trimmed_value() {
+    let xml = "<key>CFBundleShortVersionString</key><string> 0.2.0 </string>";
+    assert_eq!(
+        plist_string_value(xml, "CFBundleShortVersionString"),
+        Some("0.2.0".to_owned())
+    );
+}
+
+#[test]
+fn test_update_plist_string_value_missing_key_returns_none() {
+    assert_eq!(
+        plist_string_value(
+            "<dict><key>Other</key><string>1</string></dict>",
+            "CFBundleShortVersionString"
+        ),
+        None
+    );
+}
+
+#[test]
+fn test_update_plist_string_value_missing_string_returns_none() {
+    assert_eq!(
+        plist_string_value(
+            "<key>CFBundleShortVersionString</key>",
+            "CFBundleShortVersionString"
+        ),
+        None
+    );
+}
+
+#[test]
+fn test_update_plist_string_value_unclosed_string_returns_none() {
+    assert_eq!(
+        plist_string_value(
+            "<key>CFBundleShortVersionString</key><string>0.2.0",
+            "CFBundleShortVersionString"
+        ),
+        None
+    );
+}
+
+#[test]
+fn test_update_plist_string_value_empty_string_returns_none() {
+    assert_eq!(
+        plist_string_value(
+            "<key>CFBundleShortVersionString</key><string>  </string>",
+            "CFBundleShortVersionString"
+        ),
+        None
+    );
+}
+
+#[test]
+fn test_update_bundle_version_non_utf8_plist_returns_apply_failed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let app = root.path().join("AntonCU.app");
+    fs::create_dir_all(app.join("Contents"))?;
+    fs::write(app.join("Contents/Info.plist"), [0xFF_u8])?;
+    assert_eq!(bundle_version(&app), Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_bundle_version_missing_key_returns_apply_failed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let app = root.path().join("AntonCU.app");
+    fs::create_dir_all(app.join("Contents"))?;
+    fs::write(
+        app.join("Contents/Info.plist"),
+        "<key>CFBundleVersion</key><string>1</string>",
+    )?;
+    assert_eq!(bundle_version(&app), Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_platform_default_constructs_platform() {
+    let platform = MacUpdatePlatform::default();
+    assert_eq!(platform.current_app_bundle(), Err(UpdateError::ApplyFailed));
+}
+
+#[test]
+fn test_update_mac_destination_without_seam_reports_missing_bundle() {
+    let platform = MacUpdatePlatform::new();
+    assert_eq!(platform.destination(), Err(UpdateError::ApplyFailed));
+}
+
+#[test]
+fn test_update_mac_stop_agent_boots_out_and_waits_for_unload()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("bootout"),
+        )))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let print = launchctl_owned_request(target_args("print"));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(print.clone()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(print))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(113, "Could not find specified service")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_not_loaded_exit_code_is_ok() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("bootout"),
+        )))
+        .times(1)
+        .returning(|_| Ok(failure_output(113, "")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_not_loaded_text_is_ok() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("bootout"),
+        )))
+        .times(1)
+        .returning(|_| Ok(failure_output(1, "Could not find specified service")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_other_bootout_failure_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("bootout"),
+        )))
+        .times(1)
+        .returning(|_| Ok(failure_output(1, "permission denied")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_id_failure_is_typed() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(failure_output(1, "id failed")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_empty_uid_is_typed() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(" \n")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_id_runner_error_is_typed() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Err(UpdateError::ApplyFailed));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_bootout_runner_error_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("bootout"),
+        )))
+        .times(1)
+        .returning(|_| Err(UpdateError::ApplyFailed));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_print_runner_error_is_typed() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("bootout"),
+        )))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("print"),
+        )))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Err(UpdateError::ApplyFailed));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_wait_timeout_is_typed() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("bootout"),
+        )))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("print"),
+        )))
+        .times(super::STOP_WAIT_ATTEMPTS)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_bootstrap_success_waits_for_socket()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_socket_appears_after_sleep() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let state_dir = root.path().join("state");
+    fs::create_dir_all(&state_dir)?;
+    let socket = state_dir.join("runtime.sock");
+    let socket_for_sleep = socket.clone();
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .times(1)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, move |_| {
+        let _ = fs::write(&socket_for_sleep, b"");
+    });
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Ok(()));
+    assert!(socket.is_file());
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_socket_wait_timeout_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .times(1)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_already_loaded_text_kickstarts()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(1, "service already loaded")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_request(&[
+            "kickstart",
+            "-k",
+            TEST_TARGET,
+        ])))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_bootstrap_code_five_kickstarts()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(5, "Bootstrap failed: 5: Input/output error")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_request(&[
+            "kickstart",
+            "-k",
+            TEST_TARGET,
+        ])))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_other_bootstrap_failure_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(1, "bad plist")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_kickstart_failure_is_typed() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(1, "service already loaded")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_request(&[
+            "kickstart",
+            "-k",
+            TEST_TARGET,
+        ])))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(1, "kickstart failed")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_bootstrap_runner_error_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .times(1)
+        .returning(|_| Err(UpdateError::ApplyFailed));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_kickstart_runner_error_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(1, "already loaded")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_request(&[
+            "kickstart",
+            "-k",
+            TEST_TARGET,
+        ])))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Err(UpdateError::ApplyFailed));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_backup_bundle_removes_old_backup_and_runs_ditto()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let current = root.path().join("current/AntonCU.app");
+    let backup = root.path().join("backup/AntonCU.app.update-backup");
+    fs::create_dir_all(&current)?;
+    fs::create_dir_all(&backup)?;
+    fs::write(backup.join("old.txt"), b"old")?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(command_owned(
+            "/usr/bin/ditto",
+            vec![
+                current.to_string_lossy().into_owned(),
+                backup.to_string_lossy().into_owned(),
+            ],
+        )))
+        .times(1)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.backup_bundle(&current, &backup);
+
+    assert_eq!(result, Ok(()));
+    assert!(!backup.exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_backup_bundle_creates_parent_directories()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let current = root.path().join("current/AntonCU.app");
+    let backup = root.path().join("nested/parent/AntonCU.app.update-backup");
+    fs::create_dir_all(&current)?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(command_owned(
+            "/usr/bin/ditto",
+            vec![
+                current.to_string_lossy().into_owned(),
+                backup.to_string_lossy().into_owned(),
+            ],
+        )))
+        .times(1)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.backup_bundle(&current, &backup);
+
+    assert_eq!(result, Ok(()));
+    assert!(backup.parent().is_some_and(Path::is_dir));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_backup_bundle_removes_old_backup_file() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let current = root.path().join("current/AntonCU.app");
+    let backup = root.path().join("backup-file");
+    fs::create_dir_all(&current)?;
+    fs::write(&backup, b"old")?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(command_owned(
+            "/usr/bin/ditto",
+            vec![
+                current.to_string_lossy().into_owned(),
+                backup.to_string_lossy().into_owned(),
+            ],
+        )))
+        .times(1)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.backup_bundle(&current, &backup);
+
+    assert_eq!(result, Ok(()));
+    assert!(!backup.exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_backup_bundle_ditto_failure_is_typed() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let current = root.path().join("current/AntonCU.app");
+    let backup = root.path().join("backup/AntonCU.app.update-backup");
+    fs::create_dir_all(&current)?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .times(1)
+        .returning(|_| Ok(failure_output(1, "ditto failed")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.backup_bundle(&current, &backup);
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_backup_bundle_ditto_runner_error_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let current = root.path().join("current/AntonCU.app");
+    let backup = root.path().join("backup/AntonCU.app.update-backup");
+    fs::create_dir_all(&current)?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .times(1)
+        .returning(|_| Err(UpdateError::ApplyFailed));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.backup_bundle(&current, &backup);
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_swap_bundle_removes_destination_and_keeps_staged()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let staged = root.path().join("staging/AntonCU.app");
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(&staged)?;
+    fs::write(staged.join("marker.txt"), b"new")?;
+    fs::create_dir_all(&destination)?;
+    fs::write(destination.join("old.txt"), b"old")?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(command_owned(
+            "/usr/bin/ditto",
+            vec![
+                staged.to_string_lossy().into_owned(),
+                destination.to_string_lossy().into_owned(),
+            ],
+        )))
+        .times(1)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.swap_bundle(&staged, &destination);
+
+    assert_eq!(result, Ok(()));
+    assert!(!destination.exists());
+    assert!(staged.is_dir());
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_swap_bundle_ditto_failure_is_typed() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let staged = root.path().join("staging/AntonCU.app");
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(&staged)?;
+    fs::create_dir_all(&destination)?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .times(1)
+        .returning(|_| Ok(failure_output(1, "ditto failed")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.swap_bundle(&staged, &destination);
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_swap_bundle_invalid_destination_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let staged = root.path().join("staging/AntonCU.app");
+    fs::create_dir_all(&staged)?;
+    let runner = MockCommandRunner::new();
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.swap_bundle(&staged, &invalid_path());
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_restore_backup_removes_destination_and_runs_ditto()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let backup = root.path().join("backup/AntonCU.app.update-backup");
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(&backup)?;
+    fs::create_dir_all(&destination)?;
+    fs::write(destination.join("new.txt"), b"new")?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(command_owned(
+            "/usr/bin/ditto",
+            vec![
+                backup.to_string_lossy().into_owned(),
+                destination.to_string_lossy().into_owned(),
+            ],
+        )))
+        .times(1)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.restore_backup(&backup, &destination);
+
+    assert_eq!(result, Ok(()));
+    assert!(!destination.exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_restore_backup_ditto_failure_is_typed() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let backup = root.path().join("backup/AntonCU.app.update-backup");
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(&backup)?;
+    fs::create_dir_all(&destination)?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .times(1)
+        .returning(|_| Ok(failure_output(1, "ditto failed")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.restore_backup(&backup, &destination);
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_cleanup_removes_backup_and_journal() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let backup = root.path().join("backup");
+    let journal = root.path().join("update-recovery.json");
+    fs::create_dir_all(&backup)?;
+    fs::write(backup.join("old.txt"), b"old")?;
+    fs::write(&journal, b"{}")?;
+    let runner = MockCommandRunner::new();
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.cleanup(&backup, &journal);
+
+    assert_eq!(result, Ok(()));
+    assert!(!backup.exists());
+    assert!(!journal.exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_cleanup_missing_paths_is_ok() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let backup = root.path().join("missing-backup");
+    let journal = root.path().join("missing-journal");
+    let runner = MockCommandRunner::new();
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.cleanup(&backup, &journal);
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_cleanup_journal_removal_failure_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let backup = root.path().join("missing-backup");
+    let journal = root.path().join("journal-dir");
+    fs::create_dir_all(&journal)?;
+    let runner = MockCommandRunner::new();
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.cleanup(&backup, &journal);
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_cleanup_backup_removal_failure_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let journal = root.path().join("missing-journal");
+    let runner = MockCommandRunner::new();
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.cleanup(&invalid_path(), &journal);
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_remove_path_removes_directory() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let dir = root.path().join("dir");
+    fs::create_dir_all(dir.join("child"))?;
+    assert_eq!(remove_path(&dir), Ok(()));
+    assert!(!dir.exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_remove_path_removes_file() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let file = root.path().join("file");
+    fs::write(&file, b"data")?;
+    assert_eq!(remove_path(&file), Ok(()));
+    assert!(!file.exists());
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_remove_path_missing_is_ok() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    assert_eq!(remove_path(&root.path().join("missing")), Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_remove_path_invalid_path_is_typed() {
+    assert_eq!(remove_path(&invalid_path()), Err(UpdateError::ApplyFailed));
+}
+
+#[test]
+fn test_update_mac_ensure_parent_with_file_parent_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let blocker = root.path().join("blocker");
+    fs::write(&blocker, b"file")?;
+    assert_eq!(
+        ensure_parent(&blocker.join("child")),
         Err(UpdateError::ApplyFailed)
     );
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_ensure_parent_without_parent_is_ok() {
+    assert_eq!(ensure_parent(Path::new("/")), Ok(()));
+}
+
+#[test]
+fn test_update_mac_verify_healthy_success() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version_request(root.path())))
+        .times(1)
+        .returning(|_| Ok(success_output("0.2.0\n")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("print"),
+        )))
+        .times(1)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.verify_healthy("0.2.0");
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_verify_healthy_waits_for_socket_then_succeeds()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let state_dir = root.path().join("state");
+    fs::create_dir_all(&state_dir)?;
+    let socket = state_dir.join("runtime.sock");
+    let socket_for_sleep = socket.clone();
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version_request(root.path())))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("0.2.0\n")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("print"),
+        )))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, move |_| {
+        let _ = fs::write(&socket_for_sleep, b"");
+    });
+
+    let result = platform.verify_healthy("0.2.0");
+
+    assert_eq!(result, Ok(()));
+    assert!(socket.is_file());
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_verify_healthy_retries_wrong_version_then_succeeds()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    let version = version_request(root.path());
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version.clone()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("0.1.0\n")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("0.2.0\n")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("print"),
+        )))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.verify_healthy("0.2.0");
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_verify_healthy_retries_binary_failure_then_succeeds()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    let version = version_request(root.path());
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version.clone()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(1, "not yet")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("0.2.0\n")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("print"),
+        )))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.verify_healthy("0.2.0");
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_verify_healthy_retries_launchctl_then_succeeds()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    let version = version_request(root.path());
+    let print = launchctl_owned_request(target_args("print"));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version.clone()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("0.2.0\n")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(print.clone()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(1, "not loaded")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("0.2.0\n")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(print))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.verify_healthy("0.2.0");
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_verify_healthy_socket_timeout_is_typed() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.verify_healthy("0.2.0");
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_verify_healthy_version_runner_error_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version_request(root.path())))
+        .times(1)
+        .returning(|_| Err(UpdateError::ApplyFailed));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.verify_healthy("0.2.0");
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_verify_healthy_launchctl_runner_error_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(version_request(root.path())))
+        .times(1)
+        .returning(|_| Ok(success_output("0.2.0\n")));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("print"),
+        )))
+        .times(1)
+        .returning(|_| Err(UpdateError::ApplyFailed));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.verify_healthy("0.2.0");
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
     Ok(())
 }

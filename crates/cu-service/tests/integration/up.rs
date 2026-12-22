@@ -626,16 +626,19 @@ fn install_uninstall_bootstrap_bundle_expectations() -> Result<(), Box<dyn std::
     assert!(project.contains("ARCHS: arm64"));
 
     // Assert: the release script asserts the bundle facts, checks arm64 and builds a PKG to /Applications.
-    assert!(release.contains(
-        "assert_plist_string \"$APP/Contents/Info.plist\" \"CFBundlePackageType\" \"APPL\""
-    ));
+    assert!(release.contains("local info_plist=\"$app/Contents/Info.plist\""));
+    assert!(release.contains("local anton_bin=\"$app/Contents/MacOS/anton-cu\""));
+    assert!(release.contains("local ui_bin=\"$app/Contents/MacOS/AntonCU\""));
     assert!(
-        release
-            .contains("assert_plist_string \"$APP/Contents/Info.plist\" \"LSUIElement\" \"true\"")
+        release.contains("assert_plist_string \"$info_plist\" \"CFBundlePackageType\" \"APPL\"")
     );
+    assert!(release.contains("assert_plist_string \"$info_plist\" \"LSUIElement\" \"true\""));
+    assert!(release.contains(
+        "assert_plist_string \"$agent_plist\" \"BundleProgram\" \"Contents/MacOS/anton-cu\""
+    ));
     assert!(release.contains("lipo -archs"));
-    assert!(release.contains("assert_arm64 \"$APP/Contents/MacOS/anton-cu\""));
-    assert!(release.contains("assert_arm64 \"$APP/Contents/MacOS/AntonCU\""));
+    assert!(release.contains("assert_arm64 \"$anton_bin\""));
+    assert!(release.contains("assert_arm64 \"$ui_bin\""));
     assert!(release.contains("productbuild --component \"$APP\" /Applications"));
     assert!(release.contains("--sign \"$DEVELOPER_ID_INSTALLER_IDENTITY\""));
     assert!(release.contains("--timestamp \"$pkg\""));
@@ -1484,7 +1487,6 @@ fn update_copy_fixture(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
 
 fn assert_update_sources_have_no_poll_timer() -> Result<(), Box<dyn std::error::Error>> {
     let files = [
-        "crates/cu-service/src/update.rs",
         "crates/cu-core/src/update/env.rs",
         "crates/cu-core/src/update/check.rs",
         "crates/cu-core/src/update/verify.rs",
@@ -1525,6 +1527,35 @@ fn assert_update_sources_have_no_poll_timer() -> Result<(), Box<dyn std::error::
     }
     let update_source =
         std::fs::read_to_string(repo_root().join("crates/cu-service/src/update.rs"))?;
+    let marker = "/// The macOS update platform implementation.";
+    let (service_section, platform_section) = update_source
+        .split_once(marker)
+        .ok_or_else(|| std::io::Error::other("the macOS platform marker is missing"))?;
+    for token in forbidden {
+        assert!(
+            !service_section.contains(token),
+            "crates/cu-service/src/update.rs service section contains timer or poll token {token}"
+        );
+    }
+    let helper_forbidden = [
+        "thread::spawn",
+        "Interval",
+        "setInterval",
+        "tokio",
+        "Instant::now",
+        "SystemTime::now",
+        "loop {",
+    ];
+    for token in helper_forbidden {
+        assert!(
+            !update_source.contains(token),
+            "crates/cu-service/src/update.rs contains unbounded or timer token {token}"
+        );
+    }
+    assert!(
+        platform_section.contains("std::thread::sleep"),
+        "the macOS platform helper wait uses std::thread::sleep"
+    );
     assert_eq!(update_source.matches(".set(").count(), 1);
     Ok(())
 }
@@ -1844,4 +1875,33 @@ fn assert_update_forced_failure_rolls_back() -> Result<(), Box<dyn std::error::E
 fn up03_stage_backup_rollback() -> Result<(), Box<dyn std::error::Error>> {
     assert_update_stage_and_apply_success()?;
     assert_update_forced_failure_rolls_back()
+}
+
+#[test]
+fn test_update_cli_not_prepared_prints_json_and_exits_nonzero()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: no journal exists under the override state directory.
+    let root = tempfile::TempDir::new()?;
+    let state_dir = root.path().join("state");
+    let home = tempfile::TempDir::new()?;
+
+    // Act
+    let output = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+        .arg("update")
+        .env("ANTON_CU_UPDATE_STATE_DIR", &state_dir)
+        .env("HOME", home.path())
+        .output()?;
+
+    // Assert
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        "{\"ok\":false,\"error_code\":\"update_not_prepared\"}\n"
+    );
+    assert!(
+        String::from_utf8(output.stderr)?.contains("update failed"),
+        "stderr names the update failure"
+    );
+    assert!(!state_dir.exists());
+    Ok(())
 }

@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! Update composition for the service (RE9 RT93).
+//! Update composition for the service (RE9 RT93/RT94).
 //!
 //! This is the only crate that carries the network client (`ureq`) and the
 //! macOS platform implementation. The trust chain lives in `cu-core::update`:
 //! the contract checks the minisign signature over `SHA256SUMS` with the
 //! embedded public key before it reads or accepts a per-asset digest.
+//!
+//! The short-lived `anton-cu update` helper reads the prepared recovery
+//! journal, refuses an unreadable stored schema before any platform call, runs
+//! the apply state machine once and writes `auto-upgrade-status.json`. It
+//! prints one JSON line and never retries unattended.
 
+use std::fmt;
 use std::fs;
-use std::io::Read;
+use std::io::{self, Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,17 +22,18 @@ use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use cu_core::clock::Clock;
+use cu_core::paths::InstallPaths;
 use cu_core::update::UpdateError;
 use cu_core::update::apply::{
-    UpdatePlatform, backup_path_for, build_recovery_journal, create_staging_dir,
+    self, UpdatePlatform, backup_path_for, build_recovery_journal, create_staging_dir,
 };
 use cu_core::update::check::{
     DOWNLOADS_BASE_URL, FixtureFetcher, FixtureSource, RELEASES_LATEST_URL, ReleaseFetcher,
     ReleaseInfo, ReleaseSource, check_for_update, download_verified_asset, url_file_name,
     version_is_newer,
 };
-use cu_core::update::env::{UpdateEnv, update_env};
-use cu_core::update::state::{self, FileIdentity};
+use cu_core::update::env::{UPDATE_STATE_DIR_ENV, UpdateEnv, update_env};
+use cu_core::update::state::{self, AutoUpgradeStatus, FileIdentity};
 use serde_json::{Value, json};
 
 /// The production minisign trust root embedded in the app.
@@ -341,6 +348,139 @@ impl UpdateService for UpdateManager {
     }
 }
 
+/// The successful outcome of the short-lived update helper.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateOutcome {
+    /// The version that the helper applied and verified.
+    pub version: String,
+}
+
+/// Resolve the update state directory for the helper.
+///
+/// A non-empty `ANTON_CU_UPDATE_STATE_DIR` wins. Otherwise return the install
+/// state root from `InstallPaths::resolve`, which also honors
+/// `ANTON_CU_DATA_DIR`.
+#[must_use]
+pub fn update_state_dir(lookup: &impl Fn(&str) -> Option<String>, home: &Path) -> PathBuf {
+    match lookup(UPDATE_STATE_DIR_ENV).filter(|value| !value.is_empty()) {
+        Some(value) => PathBuf::from(value),
+        None => InstallPaths::resolve(|key| lookup(key), home)
+            .state_root()
+            .to_path_buf(),
+    }
+}
+
+/// Return the one-line JSON result of the update helper.
+#[must_use]
+pub fn update_result_json(result: &Result<UpdateOutcome, UpdateError>) -> String {
+    match result {
+        Ok(_) => "{\"ok\":true}".to_owned(),
+        Err(error) => format!("{{\"ok\":false,\"error_code\":\"{}\"}}", error.error_code()),
+    }
+}
+
+/// Write the one-line JSON result and a trailing newline to `out`.
+///
+/// # Errors
+///
+/// Return the writer error.
+pub fn write_update_result(
+    out: &mut impl Write,
+    result: &Result<UpdateOutcome, UpdateError>,
+) -> io::Result<()> {
+    writeln!(out, "{}", update_result_json(result))
+}
+
+/// Apply the prepared update in `state_dir` with `platform`.
+///
+/// The helper reads the recovery journal, refuses an unreadable stored update
+/// schema before any platform call, then runs the apply state machine once.
+/// On success it records a succeeded status; on apply failure it records the
+/// typed error code. A missing journal returns
+/// [`UpdateError::NotPrepared`] without a state write.
+///
+/// # Errors
+///
+/// Return [`UpdateError::NotPrepared`] when no journal exists,
+/// [`UpdateError::SchemaUnreadable`] when the journal or stored update state
+/// cannot be decoded, [`UpdateError::ApplyFailed`] when the candidate version
+/// or the apply state machine fails, and any status-write error.
+pub fn run_update_with_platform(
+    platform: &dyn UpdatePlatform,
+    state_dir: &Path,
+) -> Result<UpdateOutcome, UpdateError> {
+    let Some(journal) = state::read_recovery_journal(state_dir)? else {
+        return Err(UpdateError::NotPrepared);
+    };
+    let _stored_state = state::read_update_state(state_dir)?;
+    let candidate = PathBuf::from(&journal.candidate.open_runtime_directory);
+    let version = match bundle_version(&candidate) {
+        Ok(version) => version,
+        Err(error) => {
+            state::write_auto_upgrade_status(
+                state_dir,
+                &AutoUpgradeStatus::failed(error.error_code()),
+            )?;
+            return Err(error);
+        }
+    };
+    match apply::apply_prepared_update(platform, state_dir, &version) {
+        Ok(()) => {
+            state::write_auto_upgrade_status(state_dir, &AutoUpgradeStatus::succeeded(&version))?;
+            Ok(UpdateOutcome { version })
+        }
+        Err(error) => {
+            state::write_auto_upgrade_status(
+                state_dir,
+                &AutoUpgradeStatus::failed(error.error_code()),
+            )?;
+            Err(error)
+        }
+    }
+}
+
+/// Run the update helper for `home` with the macOS platform.
+///
+/// # Errors
+///
+/// Return the typed update failure from [`run_update_with_platform`].
+pub fn run_update(home: &str) -> Result<UpdateOutcome, UpdateError> {
+    run_update_with(
+        &MacUpdatePlatform::new(),
+        &cu_core::config::env_value,
+        Path::new(home),
+    )
+}
+
+fn run_update_with(
+    platform: &dyn UpdatePlatform,
+    lookup: &impl Fn(&str) -> Option<String>,
+    home: &Path,
+) -> Result<UpdateOutcome, UpdateError> {
+    let state_dir = update_state_dir(lookup, home);
+    run_update_with_platform(platform, &state_dir)
+}
+
+fn bundle_version(app: &Path) -> Result<String, UpdateError> {
+    let info_plist = app.join("Contents").join("Info.plist");
+    let bytes = fs::read(&info_plist).map_err(|_| UpdateError::ApplyFailed)?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| UpdateError::ApplyFailed)?;
+    plist_string_value(text, "CFBundleShortVersionString").ok_or(UpdateError::ApplyFailed)
+}
+
+fn plist_string_value(text: &str, key: &str) -> Option<String> {
+    let key_marker = format!("<key>{key}</key>");
+    let after_key = text.split_once(&key_marker)?.1;
+    let after_open = after_key.split_once("<string>")?.1;
+    let (value, _) = after_open.split_once("</string>")?;
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_owned())
+    }
+}
+
 /// Return the enclosing `.app` bundle of an executable path.
 #[must_use]
 pub fn app_bundle_from_exe(exe: &Path) -> Option<PathBuf> {
@@ -368,16 +508,232 @@ pub fn find_app_in_mount(mount: &Path) -> Result<PathBuf, UpdateError> {
 /// `extract_app_from_dmg` mounts the DMG read-only with `hdiutil`, copies the
 /// app with `ditto`, verifies it with `codesign` and `PlistBuddy`, and detaches
 /// the volume on every path. The apply methods belong to the short-lived
-/// update helper and report unavailable in the admin service.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct MacUpdatePlatform;
+/// update helper: they stop the launch agent, copy bundles with `ditto`,
+/// restart the agent with `launchctl`, and wait with bounded polls for the
+/// service socket and a healthy version.
+pub struct MacUpdatePlatform {
+    destination: Option<PathBuf>,
+    state_dir: Option<PathBuf>,
+    runner: Box<dyn CommandRunner>,
+    sleeper: Box<dyn Fn(Duration) + Send + Sync>,
+}
+
+impl fmt::Debug for MacUpdatePlatform {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("MacUpdatePlatform")
+            .field("destination", &self.destination)
+            .field("state_dir", &self.state_dir)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for MacUpdatePlatform {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl MacUpdatePlatform {
     /// Build the macOS platform implementation.
     #[must_use]
-    pub const fn new() -> Self {
-        Self
+    pub fn new() -> Self {
+        Self {
+            destination: None,
+            state_dir: None,
+            runner: Box::new(SystemCommandRunner),
+            sleeper: Box::new(std::thread::sleep),
+        }
     }
+
+    #[cfg(test)]
+    fn with_seams(
+        destination: PathBuf,
+        state_dir: PathBuf,
+        runner: Box<dyn CommandRunner>,
+        sleeper: Box<dyn Fn(Duration) + Send + Sync>,
+    ) -> Self {
+        Self {
+            destination: Some(destination),
+            state_dir: Some(state_dir),
+            runner,
+            sleeper,
+        }
+    }
+
+    fn destination(&self) -> Result<PathBuf, UpdateError> {
+        match &self.destination {
+            Some(path) => Ok(path.clone()),
+            None => self.current_app_bundle(),
+        }
+    }
+
+    fn state_dir(&self) -> Result<PathBuf, UpdateError> {
+        match &self.state_dir {
+            Some(path) => Ok(path.clone()),
+            None => {
+                let home = cu_core::config::env_value("HOME").ok_or(UpdateError::ApplyFailed)?;
+                Ok(update_state_dir(
+                    &cu_core::config::env_value,
+                    Path::new(&home),
+                ))
+            }
+        }
+    }
+
+    fn uid(&self) -> Result<String, UpdateError> {
+        let output = self.runner.run(&CommandRequest {
+            program: PathBuf::from(ID_PATH),
+            args: vec!["-u".to_owned()],
+        })?;
+        if !output.success {
+            return Err(UpdateError::ApplyFailed);
+        }
+        let uid = output.stdout.trim().to_owned();
+        if uid.is_empty() {
+            return Err(UpdateError::ApplyFailed);
+        }
+        Ok(uid)
+    }
+
+    fn launchctl_print(&self, target: &str) -> Result<bool, UpdateError> {
+        let output = self.runner.run(&CommandRequest {
+            program: PathBuf::from(LAUNCHCTL_PATH),
+            args: vec!["print".to_owned(), target.to_owned()],
+        })?;
+        Ok(output.success)
+    }
+
+    fn wait_for_unload(&self, target: &str) -> Result<(), UpdateError> {
+        for _ in 0..STOP_WAIT_ATTEMPTS {
+            if !self.launchctl_print(target)? {
+                return Ok(());
+            }
+            (self.sleeper)(WAIT_INTERVAL);
+        }
+        Err(UpdateError::ApplyFailed)
+    }
+
+    fn kickstart(&self, target: &str) -> Result<(), UpdateError> {
+        let output = self.runner.run(&CommandRequest {
+            program: PathBuf::from(LAUNCHCTL_PATH),
+            args: vec!["kickstart".to_owned(), "-k".to_owned(), target.to_owned()],
+        })?;
+        if output.success {
+            Ok(())
+        } else {
+            Err(UpdateError::ApplyFailed)
+        }
+    }
+
+    fn wait_for_socket(&self, socket: &Path) -> Result<(), UpdateError> {
+        for _ in 0..WAIT_ATTEMPTS {
+            if socket.exists() {
+                return Ok(());
+            }
+            (self.sleeper)(WAIT_INTERVAL);
+        }
+        Err(UpdateError::ApplyFailed)
+    }
+
+    fn version_matches(&self, binary: &Path, expected_version: &str) -> Result<bool, UpdateError> {
+        let output = self.runner.run(&CommandRequest {
+            program: binary.to_path_buf(),
+            args: vec!["--version".to_owned()],
+        })?;
+        Ok(output.success && output.stdout.trim() == expected_version)
+    }
+
+    fn ditto(&self, source: &Path, destination: &Path) -> Result<(), UpdateError> {
+        let output = self.runner.run(&CommandRequest {
+            program: PathBuf::from(DITTO_PATH),
+            args: vec![
+                source.to_string_lossy().into_owned(),
+                destination.to_string_lossy().into_owned(),
+            ],
+        })?;
+        if output.success {
+            Ok(())
+        } else {
+            Err(UpdateError::ApplyFailed)
+        }
+    }
+}
+
+const LAUNCHCTL_PATH: &str = "/bin/launchctl";
+const ID_PATH: &str = "/usr/bin/id";
+const DITTO_PATH: &str = "/usr/bin/ditto";
+const LAUNCH_AGENT_PLIST_FILE: &str = "io.github.mbuckaway.anton-cu.service.plist";
+const LAUNCHCTL_NOT_FOUND_CODE: i32 = 113;
+const LAUNCHCTL_NOT_FOUND_TEXT: &str = "Could not find specified service";
+const LAUNCHCTL_ALREADY_LOADED_TEXT: &str = "already loaded";
+const LAUNCHCTL_ALREADY_LOADED_CODE: i32 = 5;
+const STOP_WAIT_ATTEMPTS: usize = 25;
+const WAIT_ATTEMPTS: usize = 150;
+const WAIT_INTERVAL: Duration = Duration::from_millis(200);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CommandRequest {
+    program: PathBuf,
+    args: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CommandOutput {
+    success: bool,
+    code: Option<i32>,
+    stdout: String,
+    stderr: String,
+}
+
+#[cfg_attr(test, mockall::automock)]
+trait CommandRunner: Send + Sync {
+    fn run(&self, request: &CommandRequest) -> Result<CommandOutput, UpdateError>;
+}
+
+struct SystemCommandRunner;
+
+impl CommandRunner for SystemCommandRunner {
+    fn run(&self, request: &CommandRequest) -> Result<CommandOutput, UpdateError> {
+        let output = Command::new(&request.program)
+            .args(&request.args)
+            .output()
+            .map_err(|_| UpdateError::ApplyFailed)?;
+        Ok(CommandOutput {
+            success: output.status.success(),
+            code: output.status.code(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        })
+    }
+}
+
+fn launchctl_target(uid: &str, label: &str) -> String {
+    format!("gui/{uid}/{label}")
+}
+
+fn bootstrap_already_loaded(output: &CommandOutput) -> bool {
+    let text = format!("{} {}", output.stdout, output.stderr).to_ascii_lowercase();
+    text.contains(LAUNCHCTL_ALREADY_LOADED_TEXT)
+        || output.code == Some(LAUNCHCTL_ALREADY_LOADED_CODE)
+}
+
+fn remove_path(path: &Path) -> Result<(), UpdateError> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() => {
+            fs::remove_dir_all(path).map_err(|_| UpdateError::ApplyFailed)
+        }
+        Ok(_) => fs::remove_file(path).map_err(|_| UpdateError::ApplyFailed),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(UpdateError::ApplyFailed),
+    }
+}
+
+fn ensure_parent(path: &Path) -> Result<(), UpdateError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|_| UpdateError::ApplyFailed)?;
+    }
+    Ok(())
 }
 
 fn checked_output(command: &mut Command) -> Result<String, UpdateError> {
@@ -476,31 +832,92 @@ impl UpdatePlatform for MacUpdatePlatform {
     }
 
     fn stop_agent(&self) -> Result<(), UpdateError> {
-        Err(UpdateError::ApplyFailed)
+        let uid = self.uid()?;
+        let target = launchctl_target(&uid, cu_macos::launchd::LAUNCH_AGENT_LABEL);
+        let output = self.runner.run(&CommandRequest {
+            program: PathBuf::from(LAUNCHCTL_PATH),
+            args: vec!["bootout".to_owned(), target.clone()],
+        })?;
+        if !output.success {
+            if output.code == Some(LAUNCHCTL_NOT_FOUND_CODE)
+                || output.stderr.contains(LAUNCHCTL_NOT_FOUND_TEXT)
+            {
+                return Ok(());
+            }
+            return Err(UpdateError::ApplyFailed);
+        }
+        self.wait_for_unload(&target)
     }
 
-    fn backup_bundle(&self, _current: &Path, _backup: &Path) -> Result<(), UpdateError> {
-        Err(UpdateError::ApplyFailed)
+    fn backup_bundle(&self, current: &Path, backup: &Path) -> Result<(), UpdateError> {
+        remove_path(backup)?;
+        ensure_parent(backup)?;
+        self.ditto(current, backup)
     }
 
-    fn swap_bundle(&self, _staged: &Path, _destination: &Path) -> Result<(), UpdateError> {
-        Err(UpdateError::ApplyFailed)
+    fn swap_bundle(&self, staged: &Path, destination: &Path) -> Result<(), UpdateError> {
+        remove_path(destination)?;
+        ensure_parent(destination)?;
+        self.ditto(staged, destination)
     }
 
-    fn restore_backup(&self, _backup: &Path, _destination: &Path) -> Result<(), UpdateError> {
-        Err(UpdateError::ApplyFailed)
+    fn restore_backup(&self, backup: &Path, destination: &Path) -> Result<(), UpdateError> {
+        remove_path(destination)?;
+        ensure_parent(destination)?;
+        self.ditto(backup, destination)
     }
 
     fn start_agent(&self) -> Result<(), UpdateError> {
+        let uid = self.uid()?;
+        let destination = self.destination()?;
+        let state_dir = self.state_dir()?;
+        let target = launchctl_target(&uid, cu_macos::launchd::LAUNCH_AGENT_LABEL);
+        let plist = destination
+            .join("Contents/Library/LaunchAgents")
+            .join(LAUNCH_AGENT_PLIST_FILE);
+        let output = self.runner.run(&CommandRequest {
+            program: PathBuf::from(LAUNCHCTL_PATH),
+            args: vec![
+                "bootstrap".to_owned(),
+                format!("gui/{uid}"),
+                plist.to_string_lossy().into_owned(),
+            ],
+        })?;
+        if !output.success {
+            if !bootstrap_already_loaded(&output) {
+                return Err(UpdateError::ApplyFailed);
+            }
+            self.kickstart(&target)?;
+        }
+        self.wait_for_socket(&InstallPaths::new(state_dir).runtime_socket())
+    }
+
+    fn verify_healthy(&self, expected_version: &str) -> Result<(), UpdateError> {
+        let destination = self.destination()?;
+        let state_dir = self.state_dir()?;
+        let socket = InstallPaths::new(state_dir).runtime_socket();
+        let uid = self.uid()?;
+        let target = launchctl_target(&uid, cu_macos::launchd::LAUNCH_AGENT_LABEL);
+        let binary = destination.join("Contents/MacOS/anton-cu");
+        for _ in 0..WAIT_ATTEMPTS {
+            if socket.exists()
+                && self.version_matches(&binary, expected_version)?
+                && self.launchctl_print(&target)?
+            {
+                return Ok(());
+            }
+            (self.sleeper)(WAIT_INTERVAL);
+        }
         Err(UpdateError::ApplyFailed)
     }
 
-    fn verify_healthy(&self, _expected_version: &str) -> Result<(), UpdateError> {
-        Err(UpdateError::ApplyFailed)
-    }
-
-    fn cleanup(&self, _backup: &Path, _journal_path: &Path) -> Result<(), UpdateError> {
-        Err(UpdateError::ApplyFailed)
+    fn cleanup(&self, backup: &Path, journal_path: &Path) -> Result<(), UpdateError> {
+        remove_path(backup)?;
+        match fs::remove_file(journal_path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(UpdateError::ApplyFailed),
+        }
     }
 }
 
