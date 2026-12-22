@@ -16,7 +16,8 @@ use cu_core::error::RecordingError;
 use cu_core::paths::{FILE_MODE, ROOT_MODE};
 use cu_core::record::attribution::RecordedActionClient;
 use cu_core::record::event::{
-    EventApp, EventKind, EventSource, RecordedEvent, RecordingEndReason, TargetIdentity,
+    EventApp, EventKind, EventSource, EventWindow, RecordedEvent, RecordingEndReason,
+    TargetIdentity,
 };
 use cu_core::record::journal::{ActionOutcome, DropReason, FILENAME, JournalCaps};
 use cu_core::record::redact::Redactor;
@@ -1567,7 +1568,51 @@ fn test_recording_pipeline_secure_input_event_written_without_text()
 }
 
 #[test]
-fn test_recording_pipeline_secure_probe_mismatch_preserves_keyboard_text()
+fn test_recording_pipeline_secure_probe_mismatch_strips_keyboard_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the secure field is owned by pid 99 while the tap event source is
+    // pid 7, which is the production case for a CGEvent source pid.
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let mut probe = MockSecureInputProbe::new();
+    probe.expect_owner_pid().times(1).return_const(Some(99));
+    let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
+    let options = RecordingPipelineOptions::new()
+        .with_source(Box::new(source))
+        .with_secure_input_probe(probe);
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut event = pipeline_event(EventKind::KeyboardTextInput, 5, "com.example.app");
+    event.value = Some("hello".to_owned());
+    event.key = Some("h".to_owned());
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let raw = fs::read_to_string(directory.join(EVENTS_FILE))?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].secure_input, Some(true));
+    assert_eq!(events[0].value, None);
+    assert_eq!(events[0].key, None);
+    assert!(!raw.contains("hello"));
+    assert!(raw.contains("\"secureInput\":true"));
+    assert!(!raw.contains("\"text\""));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_secure_input_key_down_strips_text()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let temp = tempfile::TempDir::new()?;
@@ -1575,6 +1620,46 @@ fn test_recording_pipeline_secure_probe_mismatch_preserves_keyboard_text()
     let (source, slot) = source_with_sink_slot();
     let mut probe = MockSecureInputProbe::new();
     probe.expect_owner_pid().times(1).return_const(Some(99));
+    let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
+    let options = RecordingPipelineOptions::new()
+        .with_source(Box::new(source))
+        .with_secure_input_probe(probe);
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let key_down = pipeline_key_down(5, "z", Some("z"));
+
+    // Act
+    let sent = sink.send(key_down);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let raw = fs::read_to_string(directory.join(EVENTS_FILE))?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::KeyboardTextInput);
+    assert_eq!(events[0].secure_input, Some(true));
+    assert_eq!(events[0].value, None);
+    assert!(raw.contains("\"secureInput\":true"));
+    assert!(!raw.contains("\"text\""));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_secure_probe_owner_none_preserves_keyboard_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let mut probe = MockSecureInputProbe::new();
+    probe.expect_owner_pid().times(1).return_const(None);
     let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
     let options = RecordingPipelineOptions::new()
         .with_source(Box::new(source))
@@ -1605,14 +1690,14 @@ fn test_recording_pipeline_secure_probe_mismatch_preserves_keyboard_text()
 }
 
 #[test]
-fn test_recording_pipeline_secure_probe_skips_event_without_target_pid()
+fn test_recording_pipeline_secure_probe_stamps_event_without_target_pid()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = root_path(&temp);
     let (source, slot) = source_with_sink_slot();
     let mut probe = MockSecureInputProbe::new();
-    probe.expect_owner_pid().times(0);
+    probe.expect_owner_pid().times(1).return_const(Some(99));
     let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
     let options = RecordingPipelineOptions::new()
         .with_source(Box::new(source))
@@ -1633,7 +1718,48 @@ fn test_recording_pipeline_secure_probe_skips_event_without_target_pid()
     // Assert
     assert_eq!(sent, Ok(()));
     assert_eq!(events.len(), 1);
-    assert_eq!(events[0].secure_input, None);
+    assert_eq!(events[0].secure_input, Some(true));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_private_browsing_window_is_suppressed()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the event carries the resolved browser bundle id and private
+    // window title that the capture context resolver attaches.
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut event = pipeline_event(EventKind::MouseClick, 5, "com.apple.Safari");
+    event.window = Some(EventWindow {
+        title: Some("Private Browsing".to_owned()),
+        url: None,
+    });
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(directory.join(SESSION_META_FILE))?)?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 0);
+    assert_eq!(meta.suppressed_event_count, 1);
+    assert_eq!(
+        meta.suppressed_event_counts
+            .get("private_browsing_excluded"),
+        Some(&1)
+    );
     drop(coordinator);
     fs::remove_dir_all(&root)?;
     Ok(())

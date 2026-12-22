@@ -1159,6 +1159,94 @@ fn test_ax_capture_observer_handles_selected_text_notification()
 }
 
 #[test]
+fn test_ax_capture_observer_handle_notification_with_enriches_recorded_selection()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (mut observer, receiver) = observer_with(
+        SelectionSnapshot {
+            range: Some(TextRange {
+                location: 0,
+                length: 2,
+            }),
+            ..SelectionSnapshot::default()
+        },
+        4_242,
+    );
+    assert_eq!(observer.start(), Ok(()));
+
+    // Act
+    let handled = observer.handle_notification_with(
+        AXNotificationEvent {
+            pid: 42,
+            notification: AXNotification::SelectedTextChanged,
+            timestamp_ms: 13,
+        },
+        |recorded| {
+            recorded.app = Some(EventApp {
+                bundle_identifier: Some("com.example.app".to_owned()),
+                name: Some("Example".to_owned()),
+            });
+            recorded.window = Some(EventWindow {
+                title: Some("Mail".to_owned()),
+                url: None,
+            });
+        },
+    );
+    let received = receiver.recv()?;
+
+    // Assert
+    assert!(handled);
+    assert_eq!(
+        (
+            received.kind,
+            received.app.and_then(|app| app.bundle_identifier),
+            received.window.and_then(|window| window.title),
+        ),
+        (
+            EventKind::SelectionChanged,
+            Some("com.example.app".to_owned()),
+            Some("Mail".to_owned()),
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn test_ax_capture_observer_handle_notification_with_skips_enrich_for_non_selection() {
+    // Arrange
+    let (mut observer, receiver) = observer_with(
+        SelectionSnapshot {
+            range: Some(TextRange {
+                location: 0,
+                length: 2,
+            }),
+            ..SelectionSnapshot::default()
+        },
+        4_242,
+    );
+    assert_eq!(observer.start(), Ok(()));
+    let enriched = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&enriched);
+
+    // Act
+    let handled = observer.handle_notification_with(
+        AXNotificationEvent {
+            pid: 42,
+            notification: AXNotification::TitleChanged,
+            timestamp_ms: 13,
+        },
+        |_| {
+            flag.store(true, Ordering::SeqCst);
+        },
+    );
+
+    // Assert
+    assert!(!handled);
+    assert!(!enriched.load(Ordering::SeqCst));
+    assert!(matches!(receiver.try_recv(), Err(TryRecvError::Empty)));
+}
+
+#[test]
 fn test_ax_capture_observer_handles_selected_children_notification()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange

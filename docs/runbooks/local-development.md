@@ -122,7 +122,9 @@ node --version
 The Homebrew cask is the released install path and the way to test the shipped package flow locally:
 
 ```sh
-# Tap + trust + install the cask (or one command: brew install --cask mbuckaway/anton-cu/anton-cu).
+# Tap + trust + install the cask. The fully qualified shorthand
+# `brew install --cask mbuckaway/anton-cu/anton-cu` auto-taps the repository and trusts only that
+# cask; Homebrew tap trust was introduced in Homebrew 5 and is enforced by default since 6.0.0.
 brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu
 brew trust mbuckaway/anton-cu
 brew install --cask anton-cu
@@ -135,8 +137,8 @@ brew style Casks/anton-cu.rb
 ```
 
 The cask installs the signed, notarized `anton-cu-<version>-arm64.pkg` into `/Applications` (arm64,
-macOS 14+); `version` and `sha256` in `Casks/anton-cu.rb` are written by the release workflow, so a
-local change to the cask is a release-workflow concern. On first launch the app registers the
+macOS 14+). `version` and `sha256` in `Casks/anton-cu.rb` are template values (`0.0.0` and zeros)
+that `Publish release` rewrites from the verified `SHA256SUMS`; never hand-edit them. On first launch the app registers the
 per-user launch agent; grant Accessibility and Screen Recording manually in System Settings (the
 app guides and never prompts via a TCC API; no `sudo`). For the local development build, keep
 `dist/AntonCU.app` and the throwaway state dir below; do not mix a cask-installed
@@ -309,7 +311,7 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 | `brew install xcodegen` or an unpinned XcodeGen archive | the pin is 2.49.1 by digest (`85a9fc...`); a floating formula generates the project with a tool nobody chose |
 | Adding a docs gate or `scripts/check-docs.sh` | the docs gate was removed 2026-12-21 (owner decision); docs conformance is verified in review (RE11) |
 | Committing `apps/AntonCU/AntonCU.xcodeproj` or `build/AntonCU.xcarchive` | the project is generated from `apps/AntonCU/project.yml`; the archive is a build intermediate (`*.xcodeproj` is gitignored) |
-| Installing a third-party tap cask without `brew trust` | Homebrew refuses untrusted taps; tap + trust is the supported flow (`release-signing.md` §4.1) |
+| Installing a third-party tap cask without `brew trust` | Homebrew refuses untrusted taps (tap trust enforced by default since Homebrew 6.0.0); tap + trust is the supported flow (`release-signing.md` §4.1), and the fully qualified `brew install --cask mbuckaway/anton-cu/anton-cu` trusts only that cask |
 
 ## 7. Gotchas
 
@@ -344,11 +346,13 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
   `packaging/check-signing.sh` require the pinned archive on `PATH`. Fix: install the 2.49.1 archive
   with the checksum check in §1 and put its `xcodegen/bin` directory on `PATH`; `xcodegen --version`
   must print `Version: 2.49.1`.
-- **G-12 — Homebrew refuses the cask or the audit fails.** A third-party tap is untrusted until
-  `brew trust mbuckaway/anton-cu` (or `brew install --cask mbuckaway/anton-cu/anton-cu` auto-trusts the
-  fully qualified form). Fix: tap + trust, then validate with `brew style Casks/anton-cu.rb` and the
-  offline temporary-tap `brew audit` sequence in `release-signing.md` §4.1; the cask's `version` and
-  `sha256` are placeholders until `Publish release` rewrites them.
+- **G-12 — Homebrew refuses the cask or the audit fails.** A non-official tap is untrusted until
+  `brew trust mbuckaway/anton-cu` (Homebrew tap trust, introduced in Homebrew 5 and enforced by
+  default since 6.0.0); the fully qualified `brew install --cask mbuckaway/anton-cu/anton-cu`
+  auto-taps the repository and trusts only that cask. Fix: tap + trust, then validate with
+  `brew style Casks/anton-cu.rb` and the offline temporary-tap `brew audit` sequence in
+  `release-signing.md` §4.1; the cask's `version` and `sha256` are template values (`0.0.0` and
+  zeros) that `Publish release` rewrites from the verified `SHA256SUMS`.
 - **G-13 — `scripts/release-negative.sh` skips case (d).** The baseline is unsigned and
   `DEVELOPER_ID_APPLICATION_IDENTITY` is empty; sign the bundle or pass `--signed` with an identity.
   Never treat that skip as a pass for a release: `build-sign` runs the harness on a signed bundle and

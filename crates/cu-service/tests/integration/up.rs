@@ -2057,6 +2057,7 @@ fn assert_update_stage_and_apply_success() -> Result<(), Box<dyn std::error::Err
         "fixture"
     );
     assert!(!journal_path.exists());
+    assert_eq!(update_entries(&staging)?, Vec::<PathBuf>::new());
     Ok(())
 }
 
@@ -2104,6 +2105,7 @@ fn assert_update_forced_failure_rolls_back() -> Result<(), Box<dyn std::error::E
     let journal = read_recovery_journal(&state_dir)?
         .ok_or_else(|| std::io::Error::other("the journal was removed on failure"))?;
     assert_eq!(journal.phase, RecoveryPhase::RollbackPending);
+    assert_eq!(update_entries(&staging)?.len(), 1);
     Ok(())
 }
 
@@ -2359,6 +2361,43 @@ fn assert_fence_bad_inherited_env_refused() -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
+fn assert_fence_reused_pid_stale_lease_reclaimed() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let recording_path = fence_lease_path(&prepared.state_dir, RECORDING_LEASE_FILE);
+    fs::create_dir_all(
+        recording_path
+            .parent()
+            .ok_or_else(|| std::io::Error::other("the lease path has no parent"))?,
+    )?;
+    fs::write(
+        &recording_path,
+        serde_json::to_vec(&json!({
+            "pid": std::process::id(),
+            "startedAt": 1.0,
+            "uid": uid,
+        }))?,
+    )?;
+
+    let result = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+
+    assert_eq!(
+        result,
+        Ok(UpdateOutcome {
+            version: "0.2.0".to_owned()
+        })
+    );
+    assert!(!recording_path.exists());
+    assert!(!fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE).exists());
+    assert!(!prepared.journal_path.exists());
+    assert_eq!(
+        read_auto_upgrade_status(&prepared.state_dir)?,
+        Some(AutoUpgradeStatus::succeeded("0.2.0"))
+    );
+    Ok(())
+}
+
 #[test]
 fn up07_update_fenced_by_activity() -> Result<(), Box<dyn std::error::Error>> {
     assert_fence_live_recording_blocks_then_release_allows_apply()?;
@@ -2366,6 +2405,7 @@ fn up07_update_fenced_by_activity() -> Result<(), Box<dyn std::error::Error>> {
     assert_fence_direct_helper_invocation_blocked()?;
     assert_fence_fd_validation()?;
     assert_fence_bad_inherited_env_refused()?;
+    assert_fence_reused_pid_stale_lease_reclaimed()?;
     Ok(())
 }
 

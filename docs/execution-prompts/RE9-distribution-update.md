@@ -21,7 +21,7 @@
 > `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48`; RT132/RT133
 > add the Homebrew cask install channel and README `## Install` section (`R-108A`, owner direction
 > 2026-12-22). RT128 (Rec/MCP audit fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`)
-> is implemented and green (4,540 Rust tests, 0 skipped; 92.14% lines / 90.73% branches; 49
+> is implemented and green (4,622 Rust tests, 0 skipped; 92.20% lines / 90.75% branches; 49
 > fixtures), so `Rec/**`/`MCP/recording` stay `match`; `U-54` is closed by `up10_update_ui_states` (present and green in
 > `cu-service::functional`). `OPEN-7` `tcc-integration` lane is release-blocking, not a
 > merge gate. Distribution is GitHub-only; there is no docs gate (`ci.yml` has no docs job;
@@ -219,17 +219,22 @@ the 2026-12-22 owner direction into RE9 without renumbering).
    file. Acceptance: the sums name the `.dmg` and `.pkg` and nothing else; `SHA256SUMS.minisig`
    verifies with `packaging/minisign.pub`; a missing/extra asset fails; the key is `0600`-temp only.
 5. **`RT91` — Release guard [INFRA].** `.github/workflows/release.yml`: tag/version (root manifest),
-   peeled annotated tag, tag-new-or-unchanged, ancestor-of-`origin/main`, green `Gate success`
-   (bounded wait), dispatch-as-re-run only, `CFBundleVersion` = commit count. Acceptance: a tag on a
-   red or non-ancestor commit fails before build; a leaf-crate read cannot satisfy it; dispatch
-   cannot mint a tag; `CFBundleVersion` is the commit count; only this workflow can mint.
+   peeled annotated tag, tag-new-or-unchanged; for `publish:true` the tag exists on `origin`, its
+   commit is an ancestor of `origin/main`, and a re-run (`run_attempt > 1`) verifies the tag still
+   points to the existing release's commit; green `Gate success` (bounded wait); `CFBundleVersion`
+   = commit count; a `publish:false` `workflow_dispatch` rehearsal runs on the dispatched
+   branch/ref without the tag/ancestry/release-immutability checks and never publishes. Acceptance:
+   a `publish:true` tag on a red or non-ancestor commit fails before build; a `publish:false`
+   rehearsal on a green branch passes guard and skips `publish`/`round-trip`; a leaf-crate read
+   cannot satisfy it; dispatch cannot mint a tag; `CFBundleVersion` is the commit count; only this
+   workflow can mint.
 6. **`RT92` — Round-trip proof [TEST].** The `round-trip` job: download only published assets,
    minisign **then** digests, the DMG leg (signature, Gatekeeper, stapled ticket,
    `CFBundleShortVersionString`, `--version`), the PKG leg (`pkgutil --check-signature`,
    `spctl --assess --type install`, `stapler validate`, expand payload and verify bundled app
    signature/version/`anton-cu --version`), both negatives. Acceptance: signature before digests;
    both the DMG and PKG legs verified; a byte-appended DMG or PKG fails shasum; a modified
-   `SHA256SUMS` fails minisign.
+   `SHA256SUMS` fails minisign with explicit `-x SHA256SUMS.minisig`.
 7. **`RT93` — Update intake, env overrides, dependency surface [PORT].** `cu-core::update` check /
    verify / apply / state / env, composed by `cu-service`; admin `update.check` / `update.prepare`;
    keys `ANTON_CU_UPDATE_MANIFEST`, `ANTON_CU_UPDATE_STATE_DIR`, `ANTON_CU_NO_UPDATE_CHECK`; no
@@ -266,7 +271,7 @@ They are implemented in code on `topic/re9-distribution-update`; RT124 evidence 
 post-push/CI; PR pending; not merged.
 
 11. **`RT122` — Release workflow hardening [INFRA].** Pin XcodeGen 2.49.1 and minisign 2.0.1
-    (checksum-verified, PATH verified), `--assemble-only --version 0.0.0` smoke before keychain
+    (checksum-verified, PATH verified with version asserts), `--assemble-only --version 0.0.0` smoke before keychain
     import, `CFBundleVersion == bundle_version`, Developer ID Installer PKG asserts, PKG payload and
     `io.github.mbuckaway.anton-cu` PackageInfo identifier checks, DMG+PKG byte-append negatives,
     non-vacuous minisign negative with explicit `-x SHA256SUMS.minisig`, unsigned-nested negative and
@@ -281,10 +286,13 @@ post-push/CI; PR pending; not merged.
     io.github.mbuckaway.anton-cu --version "$VERSION"` and asserts the PackageInfo identifier; add
     `scripts/release-negative.sh` cases (a)–(e). Acceptance: `--verify-app` rejects each mutation;
     harness exits 0 (case (d) explicit skip only without signed bundle/identity).
-13. **`RT124` — Release rehearsal evidence [TEST].** After push/CI, run `workflow_dispatch`
-    (`publish:false`) or a tagged run post-merge and record the run id, five job results and
-    verification lines; a local run never substitutes. Acceptance: green `Release success` with
-    intentional skips; run id recorded. **Status 2026-12-22:** pending post-push/CI; no run id exists.
+13. **`RT124` — Release rehearsal evidence [TEST].** After pushing `topic/re9-distribution-update`
+    (with `Gate success` green on the branch head), dispatch `workflow_dispatch` (`version` = the
+    workspace version, `publish:false`) on that branch/ref — the guard accepts a `publish:false`
+    rehearsal on the dispatched ref and never publishes — or run a tagged run post-merge; record
+    the run id (post-push; no run id is claimed before dispatch), five job results and verification
+    lines; a local run never substitutes. Acceptance: green `Release success` with intentional
+    skips; run id recorded. **Status 2026-12-22:** pending post-push/CI; no run id exists.
 14. **`RT125` — Verification and parity audit [TEST].** Verify named tests' actual status
     (`up01`–`up10`; `up08`/`up09` RE7-owned), `up10_update_ui_states` is present and green and
     closed `U-54` in `PARITY.md`, do not re-own Rec/MCP rows; RT128's named tests are verified
@@ -329,9 +337,10 @@ post-push/CI; PR pending; not merged.
     tap, `chore/cask-<version>` PR). Acceptance: cask matches `R-108A`; publish validates and opens
     the PR; release remains exactly four assets.
 22. **`RT133` — README install channel [DOC].** Add `README.md` `## Install` section: Homebrew cask
-    tap/trust/install/upgrade/uninstall plus direct DMG/PKG verification and four-asset naming;
-    no alternate forge or `tea` instructions. Acceptance: README matches cask, `CI-AND-RELEASE.md`
-    §5.7.1 and `R-108A`.
+    tap/trust/install/upgrade/uninstall (fully qualified shorthand auto-taps and trusts only that
+    cask) plus direct DMG/PKG verification with the public-key fetch, explicit
+    `-x SHA256SUMS.minisig`, and four-asset naming; no alternate forge or `tea` instructions.
+    Acceptance: README matches cask, `CI-AND-RELEASE.md` §5.7.1 and `R-108A`.
 
 **Epic exit** (`docs/PROJECTPLAN.md` §3 Phase 9 Exit, restated): guard proves the commit is
 releasable; round-trip verifies minisign before digests, exercises both the DMG leg and the PKG leg
@@ -561,7 +570,7 @@ test -f dist/AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton
 
 ```sh
 packaging/check-signing.sh
-scripts/release-macos.sh --sign --version "$VERSION" --bundle-version "${BUNDLE_VERSION:-$VERSION}"
+scripts/release-macos.sh --sign --version "$VERSION" --bundle-version "${BUNDLE_VERSION:-$(git rev-list --count HEAD)}"
 codesign --verify --deep --strict --verbose=2 dist/AntonCU.app
 codesign -dvvv dist/AntonCU.app 2>&1 | grep -q 'flags=0x10000(runtime)'
 codesign -dvvv dist/AntonCU.app 2>&1 | grep -q 'Authority=Developer ID Application:'
@@ -604,8 +613,10 @@ MINISIGN_PUB="$PWD/packaging/minisign.pub"
 ( cd "$RT" && ! minisign -Vm tampered-SHA256SUMS -x SHA256SUMS.minisig -p "$MINISIGN_PUB" )
 ```
 
-A `workflow_dispatch` rehearsal (`publish:false`) must be green before a tag is cut; a tagged run is
-green only when `Release success` is green. `SIGN-1` is resolved (2026-12-17) and the credentials
+A `workflow_dispatch` rehearsal (`publish:false`) dispatched on the branch/ref whose `Gate success`
+is green must be green before a tag is cut (the guard accepts the dispatched ref without a tag,
+ancestry, or release-immutability check and skips `publish`/`round-trip`); a tagged run is green
+only when `Release success` is green. `SIGN-1` is resolved (2026-12-17) and the credentials
 are provisioned; RT124's rehearsal evidence is pending post-push/CI at this snapshot — no run id is
 recorded yet and no local run substitutes. Distribution is GitHub-only; there is no docs gate
 (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational).

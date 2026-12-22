@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use cu_core::clock::Clock;
@@ -26,13 +26,13 @@ use cu_core::record::ax::{
     AXCaptureObserver, AXNotification, AXNotificationEvent, AXSelectionReader, AXTargetResolver,
     AXTreeCapture, CapturedTree, SelectionSnapshot,
 };
-use cu_core::record::event::{RecordedEvent, TargetIdentity, TextRange};
+use cu_core::record::event::{EventApp, EventWindow, RecordedEvent, TargetIdentity, TextRange};
 use cu_core::record::source::{EventSink, RecordingSource, SourceError};
 use cu_core::record::tap::{EventTapRecorder, RECORDED_EVENT_MASK, SyntheticEvent, TapEventType};
 
 use crate::ax::attrs::RawValue;
 use crate::ax::live::LiveObservation;
-use crate::ffi::{AxElement, AxObserverGuard, RecordingTap};
+use crate::ffi::{AxElement, AxObserverGuard, RawCgWindowInfo, RecordingTap};
 
 /// The monotonic clock for the recording capture sources.
 #[derive(Debug, Default, Clone, Copy)]
@@ -51,6 +51,396 @@ fn duration_ms(duration: Duration) -> i64 {
 
 fn current_pid() -> i32 {
     i32::try_from(std::process::id()).unwrap_or(i32::MAX)
+}
+
+/// Hold the resolved application, window and target context of one event.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CaptureEventContext {
+    /// The application label, when resolved.
+    pub app: Option<EventApp>,
+    /// The window label, when resolved.
+    pub window: Option<EventWindow>,
+    /// The focused target, when resolved.
+    pub target: Option<TargetIdentity>,
+    /// The frontmost application pid at resolution time, when known.
+    pub frontmost_pid: Option<i32>,
+}
+
+/// Hold one decoded window-server record used for capture context.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptureWindowInfo {
+    /// The window-server id.
+    pub window_id: Option<u32>,
+    /// The owning process id.
+    pub owner_pid: Option<i32>,
+    /// The window layer; `0` is the normal application layer.
+    pub layer: Option<i32>,
+    /// The window bounds in screen points.
+    pub bounds: Option<WindowBounds>,
+    /// The window title, when readable.
+    pub title: Option<String>,
+}
+
+/// Return the frontmost application pid and label.
+pub type FrontmostAppFn = dyn Fn() -> Option<(i32, EventApp)> + Send + Sync;
+/// Return the application label for a pid.
+pub type AppLabelFn = dyn Fn(i32) -> Option<EventApp> + Send + Sync;
+/// Return the on-screen window records in front-to-back order.
+pub type WindowListFn = dyn Fn() -> Vec<CaptureWindowInfo> + Send + Sync;
+/// Return the focused target for a pid and a window hint.
+pub type FocusedTargetFn = dyn Fn(i32, Option<u32>) -> Option<TargetIdentity> + Send + Sync;
+
+/// The platform seams that back [`CaptureContextResolver`].
+#[derive(Clone)]
+pub struct CaptureContextSeams {
+    /// Return the frontmost application pid and label.
+    pub frontmost: Arc<FrontmostAppFn>,
+    /// Return the application label for a pid.
+    pub app_for_pid: Arc<AppLabelFn>,
+    /// Return the on-screen window records in front-to-back order.
+    pub windows: Arc<WindowListFn>,
+    /// Return the focused accessibility target for a pid and a window hint.
+    pub focused_target: Arc<FocusedTargetFn>,
+}
+
+impl fmt::Debug for CaptureContextSeams {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CaptureContextSeams")
+            .finish_non_exhaustive()
+    }
+}
+
+/// Resolve the application, window and target context of recorded events.
+///
+/// The production resolver reads `NSWorkspace.frontmostApplication`, the
+/// on-screen `CGWindowListCopyWindowInfo` records and the focused accessibility
+/// target. Unit tests inject the same seams so the resolution logic runs
+/// without an event tap, an accessibility grant or a live window server.
+#[derive(Clone)]
+pub struct CaptureContextResolver {
+    recorder_pid: i32,
+    enabled: bool,
+    seams: CaptureContextSeams,
+}
+
+impl fmt::Debug for CaptureContextResolver {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CaptureContextResolver")
+            .field("recorder_pid", &self.recorder_pid)
+            .field("enabled", &self.enabled)
+            .finish_non_exhaustive()
+    }
+}
+
+fn system_frontmost_application() -> Option<(i32, EventApp)> {
+    let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    Some((
+        app.processIdentifier(),
+        EventApp {
+            bundle_identifier: app.bundleIdentifier().map(|value| value.to_string()),
+            name: app.localizedName().map(|value| value.to_string()),
+        },
+    ))
+}
+
+fn system_app_for_pid(pid: i32) -> Option<EventApp> {
+    let app = objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+    if app.isTerminated() {
+        return None;
+    }
+    let label = EventApp {
+        bundle_identifier: app.bundleIdentifier().map(|value| value.to_string()),
+        name: app.localizedName().map(|value| value.to_string()),
+    };
+    (label.bundle_identifier.is_some() || label.name.is_some()).then_some(label)
+}
+
+fn capture_window_from_raw(raw: RawCgWindowInfo) -> CaptureWindowInfo {
+    CaptureWindowInfo {
+        window_id: raw
+            .window_number
+            .and_then(|value| u32::try_from(value).ok()),
+        owner_pid: raw.owner_pid.and_then(|value| i32::try_from(value).ok()),
+        layer: raw.layer.and_then(|value| i32::try_from(value).ok()),
+        bounds: raw.bounds,
+        title: raw.title,
+    }
+}
+
+fn capture_windows_from_result(
+    result: Result<Vec<RawCgWindowInfo>, PlatformError>,
+) -> Vec<CaptureWindowInfo> {
+    result
+        .unwrap_or_default()
+        .into_iter()
+        .map(capture_window_from_raw)
+        .collect()
+}
+
+fn system_window_list() -> Vec<CaptureWindowInfo> {
+    capture_windows_from_result(crate::ffi::copy_on_screen_windows())
+}
+
+fn window_contains(bounds: &WindowBounds, x: f64, y: f64) -> bool {
+    x >= bounds.x && x < bounds.x + bounds.width && y >= bounds.y && y < bounds.y + bounds.height
+}
+
+fn topmost_window_at(windows: &[CaptureWindowInfo], x: f64, y: f64) -> Option<&CaptureWindowInfo> {
+    windows.iter().find(|window| {
+        window.layer == Some(0)
+            && window
+                .bounds
+                .as_ref()
+                .is_some_and(|bounds| window_contains(bounds, x, y))
+    })
+}
+
+fn window_by_id(windows: &[CaptureWindowInfo], window_id: u32) -> Option<&CaptureWindowInfo> {
+    windows
+        .iter()
+        .find(|window| window.window_id == Some(window_id))
+}
+
+fn topmost_owned_window(windows: &[CaptureWindowInfo], pid: i32) -> Option<&CaptureWindowInfo> {
+    windows
+        .iter()
+        .find(|window| window.owner_pid == Some(pid) && window.layer == Some(0))
+}
+
+fn window_context(title: Option<String>, url: Option<String>) -> Option<EventWindow> {
+    if title.is_none() && url.is_none() {
+        return None;
+    }
+    Some(EventWindow { title, url })
+}
+
+fn merge_target(mut resolved: TargetIdentity, existing: Option<&TargetIdentity>) -> TargetIdentity {
+    let Some(existing) = existing else {
+        return resolved;
+    };
+    if resolved.pid.is_none() {
+        resolved.pid = existing.pid;
+    }
+    if resolved.window_id.is_none() {
+        resolved.window_id = existing.window_id;
+    }
+    if resolved.ax_path.is_none() {
+        resolved.ax_path = existing.ax_path.clone();
+    }
+    if resolved.identifier.is_none() {
+        resolved.identifier = existing.identifier.clone();
+    }
+    if resolved.role.is_none() {
+        resolved.role = existing.role.clone();
+    }
+    if resolved.subrole.is_none() {
+        resolved.subrole = existing.subrole.clone();
+    }
+    if resolved.title.is_none() {
+        resolved.title = existing.title.clone();
+    }
+    if resolved.placeholder.is_none() {
+        resolved.placeholder = existing.placeholder.clone();
+    }
+    if resolved.frame.is_none() {
+        resolved.frame = existing.frame;
+    }
+    if resolved.web_area_url.is_none() {
+        resolved.web_area_url = existing.web_area_url.clone();
+    }
+    resolved
+}
+
+fn apply_context(event: &mut RecordedEvent, context: CaptureEventContext) {
+    if let Some(app) = context.app {
+        event.app = Some(app);
+    }
+    if let Some(window) = context.window {
+        event.window = Some(window);
+    }
+    if let Some(target) = context.target {
+        let merged = merge_target(target, event.target.as_ref());
+        event.target = Some(merged);
+    }
+}
+
+fn enrich_ax_event(
+    event: &mut RecordedEvent,
+    pid: i32,
+    window_hint: Option<u32>,
+    resolver: &AXTargetResolver,
+    context: &CaptureContextResolver,
+) {
+    if let Some(target) = resolver.focused(pid, window_hint) {
+        event.target = Some(target);
+    }
+    let resolved = context.pid_context(pid, window_hint);
+    apply_context(event, resolved);
+}
+
+impl CaptureContextResolver {
+    /// Return a resolver that supplies no context.
+    #[must_use]
+    pub fn none() -> Self {
+        Self {
+            recorder_pid: 0,
+            enabled: false,
+            seams: CaptureContextSeams {
+                frontmost: Arc::new(|| None),
+                app_for_pid: Arc::new(|_| None),
+                windows: Arc::new(Vec::<CaptureWindowInfo>::new),
+                focused_target: Arc::new(|_, _| None),
+            },
+        }
+    }
+
+    /// Build a resolver over injected platform seams.
+    #[must_use]
+    pub fn with_seams(recorder_pid: i32, seams: CaptureContextSeams) -> Self {
+        Self {
+            recorder_pid,
+            enabled: true,
+            seams,
+        }
+    }
+
+    /// Build the live macOS resolver.
+    #[must_use]
+    pub fn system(recorder_pid: i32) -> Self {
+        let resolver = AXTargetResolver::new(
+            Arc::new(system_resolve_focused),
+            Arc::new(system_resolve_at),
+            Arc::new(system_window_frame),
+            recorder_pid,
+        );
+        Self::with_seams(
+            recorder_pid,
+            CaptureContextSeams {
+                frontmost: Arc::new(system_frontmost_application),
+                app_for_pid: Arc::new(system_app_for_pid),
+                windows: Arc::new(system_window_list),
+                focused_target: Arc::new(move |pid, window_hint| {
+                    resolver.focused(pid, window_hint)
+                }),
+            },
+        )
+    }
+
+    /// Return the frontmost application pid at call time, when known.
+    #[must_use]
+    pub fn frontmost_pid(&self) -> Option<i32> {
+        (self.seams.frontmost)().map(|(pid, _)| pid)
+    }
+
+    fn target_for(&self, pid: Option<i32>, window_id: Option<u32>) -> Option<TargetIdentity> {
+        let pid = pid?;
+        let focused = (self.seams.focused_target)(pid, window_id).map(|mut target| {
+            if target.pid.is_none() {
+                target.pid = Some(pid);
+            }
+            if target.window_id.is_none() {
+                target.window_id = window_id;
+            }
+            target
+        });
+        focused.or_else(|| {
+            (pid != self.recorder_pid).then_some(TargetIdentity {
+                pid: Some(pid),
+                window_id,
+                ..TargetIdentity::default()
+            })
+        })
+    }
+
+    /// Resolve the context of one tap event.
+    ///
+    /// Prefer the window id carried by the event, then the topmost normal-layer
+    /// window under the event point, then the frontmost application. The
+    /// resolved window owner pid selects the application and the focused
+    /// accessibility target; the frontmost pid is returned for observer
+    /// following.
+    #[must_use]
+    pub fn tap_context(&self, event: &SyntheticEvent) -> CaptureEventContext {
+        if !self.enabled {
+            return CaptureEventContext::default();
+        }
+        let windows = (self.seams.windows)();
+        let by_id = event
+            .window_id
+            .and_then(|window_id| window_by_id(&windows, window_id));
+        let window_info = match by_id {
+            Some(info) => Some(info),
+            None => match (event.x, event.y) {
+                (Some(x), Some(y)) => topmost_window_at(&windows, x, y),
+                _ => None,
+            },
+        };
+        let window_id = window_info
+            .and_then(|info| info.window_id)
+            .or(event.window_id);
+        let frontmost = (self.seams.frontmost)();
+        let frontmost_pid = frontmost.as_ref().map(|(pid, _)| *pid);
+        let resolved_pid = window_info
+            .and_then(|info| info.owner_pid)
+            .filter(|pid| *pid > 0)
+            .or(frontmost_pid)
+            .or_else(|| (event.pid > 0).then_some(event.pid));
+        let app = resolved_pid
+            .and_then(|pid| (self.seams.app_for_pid)(pid))
+            .or_else(|| {
+                frontmost
+                    .as_ref()
+                    .filter(|(pid, _)| Some(*pid) == resolved_pid)
+                    .map(|(_, app)| app.clone())
+            });
+        let target = self.target_for(resolved_pid, window_id);
+        let url = target
+            .as_ref()
+            .and_then(|target| target.web_area_url.clone());
+        let window = window_context(window_info.and_then(|info| info.title.clone()), url);
+        CaptureEventContext {
+            app,
+            window,
+            target,
+            frontmost_pid,
+        }
+    }
+
+    /// Resolve the context of one accessibility event for `pid`.
+    ///
+    /// Prefer the window hint, then the topmost normal-layer window owned by
+    /// `pid`; attach the application label and focused target where available.
+    #[must_use]
+    pub fn pid_context(&self, pid: i32, window_hint: Option<u32>) -> CaptureEventContext {
+        if !self.enabled {
+            return CaptureEventContext::default();
+        }
+        let windows = (self.seams.windows)();
+        let window_info = window_hint
+            .and_then(|window_id| window_by_id(&windows, window_id))
+            .or_else(|| topmost_owned_window(&windows, pid));
+        let window_id = window_info.and_then(|info| info.window_id).or(window_hint);
+        let app = (self.seams.app_for_pid)(pid);
+        let target = self.target_for(Some(pid), window_id);
+        let url = target
+            .as_ref()
+            .and_then(|target| target.web_area_url.clone());
+        let window = window_context(window_info.and_then(|info| info.title.clone()), url);
+        CaptureEventContext {
+            app,
+            window,
+            target,
+            frontmost_pid: None,
+        }
+    }
+}
+
+fn lock_observer_state(state: &Mutex<ObserverState>) -> MutexGuard<'_, ObserverState> {
+    state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Hold the opaque handle of one installed event tap.
@@ -127,10 +517,25 @@ impl TapSeams {
     }
 }
 
+/// The callback that follows the frontmost application pid.
+type FrontmostListener = dyn Fn(i32) + Send + Sync;
+
+fn notify_frontmost_listener(slot: &Mutex<Option<Arc<FrontmostListener>>>, pid: i32) {
+    let listener = slot
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    if let Some(listener) = listener {
+        listener(pid);
+    }
+}
+
 /// The macOS global mouse/key recorder over the event-tap seam.
 pub struct MacEventTapRecorder {
     recorder: EventTapRecorder,
     seams: TapSeams,
+    context: CaptureContextResolver,
+    frontmost_listener: Arc<Mutex<Option<Arc<FrontmostListener>>>>,
     handle: Option<TapHandle>,
 }
 
@@ -148,9 +553,12 @@ impl MacEventTapRecorder {
     #[must_use]
     pub fn new(sink: EventSink) -> Self {
         let recorder = EventTapRecorder::init(sink);
+        let context = CaptureContextResolver::system(recorder.recorder_pid());
         Self {
             recorder,
             seams: TapSeams::system(),
+            context,
+            frontmost_listener: Arc::new(Mutex::new(None)),
             handle: None,
         }
     }
@@ -161,8 +569,25 @@ impl MacEventTapRecorder {
         Self {
             recorder: EventTapRecorder::with_recorder_pid(sink, recorder_pid),
             seams,
+            context: CaptureContextResolver::none(),
+            frontmost_listener: Arc::new(Mutex::new(None)),
             handle: None,
         }
+    }
+
+    /// Use `context` to enrich every recorded tap event.
+    #[must_use]
+    pub fn with_context(mut self, context: CaptureContextResolver) -> Self {
+        self.context = context;
+        self
+    }
+
+    /// Set the callback invoked with each resolved frontmost application pid.
+    fn set_frontmost_listener(&self, listener: Arc<FrontmostListener>) {
+        *self
+            .frontmost_listener
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(listener);
     }
 
     /// Return the recorder process id whose events are dropped.
@@ -178,8 +603,16 @@ impl RecordingSource for MacEventTapRecorder {
             return Ok(());
         }
         let recorder = self.recorder.clone();
+        let context = self.context.clone();
+        let listener = Arc::clone(&self.frontmost_listener);
         let callback: TapCallback = Arc::new(move |event_type, event| {
-            let _ = recorder.handle_event(event_type, &event);
+            let _ = recorder.handle_event_with(event_type, &event, |recorded| {
+                let resolved = context.tap_context(&event);
+                if let Some(pid) = resolved.frontmost_pid {
+                    notify_frontmost_listener(&listener, pid);
+                }
+                apply_context(recorded, resolved);
+            });
         });
         let handle = (self.seams.create_tap)(RECORDED_EVENT_MASK, callback)
             .ok_or(SourceError::Unavailable)?;
@@ -404,21 +837,31 @@ impl AxObserverSeams {
     }
 }
 
+/// Hold the observed-pid and installed-observer state shared by clones.
+#[derive(Debug, Default)]
+struct ObserverState {
+    observed_pid: Option<i32>,
+    handle: Option<ObserverHandle>,
+}
+
 /// The macOS accessibility capture observer over injectable seams.
+#[derive(Clone)]
 pub struct MacAXCaptureObserver {
     core: AXCaptureObserver,
     seams: AxObserverSeams,
     selection_reader: AXSelectionReader,
     resolver: AXTargetResolver,
-    handle: Option<ObserverHandle>,
+    state: Arc<Mutex<ObserverState>>,
+    context: CaptureContextResolver,
 }
 
 impl fmt::Debug for MacAXCaptureObserver {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let observed = lock_observer_state(&self.state).observed_pid;
         formatter
             .debug_struct("MacAXCaptureObserver")
             .field("recorder_pid", &self.core.recorder_pid())
-            .field("observed_pid", &self.core.observed_pid())
+            .field("observed_pid", &observed)
             .finish_non_exhaustive()
     }
 }
@@ -427,12 +870,27 @@ impl MacAXCaptureObserver {
     /// Build the observer wired to the live accessibility binding.
     #[must_use]
     pub fn new(sink: EventSink) -> Self {
-        Self::with_seams(sink, current_pid(), AxObserverSeams::system())
+        let recorder_pid = current_pid();
+        Self::build(
+            sink,
+            recorder_pid,
+            AxObserverSeams::system(),
+            CaptureContextResolver::system(recorder_pid),
+        )
     }
 
     /// Build the observer over injected seams and a chosen recorder pid.
     #[must_use]
     pub fn with_seams(sink: EventSink, recorder_pid: i32, seams: AxObserverSeams) -> Self {
+        Self::build(sink, recorder_pid, seams, CaptureContextResolver::none())
+    }
+
+    fn build(
+        sink: EventSink,
+        recorder_pid: i32,
+        seams: AxObserverSeams,
+        context: CaptureContextResolver,
+    ) -> Self {
         let selection_reader = AXSelectionReader::new(Arc::clone(&seams.read_selection));
         let resolver = AXTargetResolver::new(
             Arc::clone(&seams.resolve_focused),
@@ -446,8 +904,16 @@ impl MacAXCaptureObserver {
             seams,
             selection_reader,
             resolver,
-            handle: None,
+            state: Arc::new(Mutex::new(ObserverState::default())),
+            context,
         }
+    }
+
+    /// Use `context` to enrich every recorded selection event.
+    #[must_use]
+    pub fn with_context(mut self, context: CaptureContextResolver) -> Self {
+        self.context = context;
+        self
     }
 
     /// Return the recorder process id whose notifications are dropped.
@@ -464,8 +930,8 @@ impl MacAXCaptureObserver {
 
     /// Return the currently observed process id.
     #[must_use]
-    pub const fn observed_pid(&self) -> Option<i32> {
-        self.core.observed_pid()
+    pub fn observed_pid(&self) -> Option<i32> {
+        lock_observer_state(&self.state).observed_pid
     }
 
     /// Return the bounded selection reader.
@@ -487,9 +953,20 @@ impl MacAXCaptureObserver {
     /// Return [`SourceError::Unavailable`] when an active observer cannot be
     /// installed for `pid`.
     pub fn observe(&mut self, pid: Option<i32>) -> Result<(), SourceError> {
+        self.observe_shared(pid)
+    }
+
+    fn observe_shared(&self, pid: Option<i32>) -> Result<(), SourceError> {
+        let active = self.core.is_active();
+        {
+            let state = lock_observer_state(&self.state);
+            if state.observed_pid == pid && (!active || state.handle.is_some()) {
+                return Ok(());
+            }
+        }
         self.uninstall_observer();
-        self.core.set_observed_pid(pid);
-        if !self.core.is_active() {
+        lock_observer_state(&self.state).observed_pid = pid;
+        if !active {
             return Ok(());
         }
         let Some(pid) = pid else {
@@ -498,7 +975,7 @@ impl MacAXCaptureObserver {
         self.install_observer(pid)
     }
 
-    /// Build one bounded selection event and attach the resolved target.
+    /// Build one bounded selection event and attach the resolved context.
     #[must_use]
     pub fn selection_event(
         &self,
@@ -507,9 +984,7 @@ impl MacAXCaptureObserver {
         timestamp_ms: i64,
     ) -> Option<RecordedEvent> {
         let mut event = self.selection_reader.event(pid, timestamp_ms)?;
-        if let Some(target) = self.resolver.focused(pid, window_hint) {
-            event.target = Some(target);
-        }
+        enrich_ax_event(&mut event, pid, window_hint, &self.resolver, &self.context);
         Some(event)
     }
 
@@ -550,17 +1025,25 @@ impl MacAXCaptureObserver {
         }
     }
 
-    fn install_observer(&mut self, pid: i32) -> Result<(), SourceError> {
-        if self.handle.is_some() {
+    fn install_observer(&self, pid: i32) -> Result<(), SourceError> {
+        if lock_observer_state(&self.state).handle.is_some() {
             return Ok(());
         }
         let core = self.core.clone();
+        let resolver = self.resolver.clone();
+        let context = self.context.clone();
         let callback: AxNotificationCallback = Arc::new(move |notification, timestamp_ms| {
-            let _ = core.handle_notification(AXNotificationEvent {
-                pid,
-                notification,
-                timestamp_ms,
-            });
+            let _ = core.handle_notification_with(
+                AXNotificationEvent {
+                    pid,
+                    notification,
+                    timestamp_ms,
+                },
+                |recorded| {
+                    let window_hint = recorded.target.as_ref().and_then(|target| target.window_id);
+                    enrich_ax_event(recorded, pid, window_hint, &resolver, &context);
+                },
+            );
         });
         let handle = (self.seams.create_observer)(pid, callback).ok_or(SourceError::Unavailable)?;
         for notification in AXNotification::ALL {
@@ -569,12 +1052,13 @@ impl MacAXCaptureObserver {
                 return Err(SourceError::Unavailable);
             }
         }
-        self.handle = Some(handle);
+        lock_observer_state(&self.state).handle = Some(handle);
         Ok(())
     }
 
-    fn uninstall_observer(&mut self) {
-        if let Some(handle) = self.handle.take() {
+    fn uninstall_observer(&self) {
+        let handle = lock_observer_state(&self.state).handle.take();
+        if let Some(handle) = handle {
             (self.seams.stop_observer)(&handle);
         }
     }
@@ -583,7 +1067,8 @@ impl MacAXCaptureObserver {
 impl RecordingSource for MacAXCaptureObserver {
     fn start(&mut self) -> Result<(), SourceError> {
         let _ = RecordingSource::start(&mut self.core);
-        if let Some(pid) = self.core.observed_pid() {
+        let observed = lock_observer_state(&self.state).observed_pid;
+        if let Some(pid) = observed {
             self.install_observer(pid)?;
         }
         Ok(())
@@ -669,6 +1154,10 @@ impl RecordingSource for MacCaptureSource {
     fn arm(&mut self, sink: EventSink) {
         self.tap.arm(sink.clone());
         self.ax.arm(sink);
+        let follower = self.ax.clone();
+        self.tap.set_frontmost_listener(Arc::new(move |pid| {
+            let _ = follower.observe_shared(Some(pid));
+        }));
     }
 }
 

@@ -169,8 +169,8 @@
       "path": "recording/golden-row.jsonl",
       "sha256": "65f1566d9ecb223ea6969ea843e982f764f73ea9d98e6c561ed2c80222cc554a",
       "kind": "static",
-      "capture": "0.7.10 recording schema evidence (PersistedEvent/PersistedMouse/PersistedKeyboard/PersistedSelection/PersistedDiagnostic field layouts from the pinned binary sha256 30185f52…7398 and event-kinds.json); synthetic schemaVersion 2 golden row exercised by rec04",
-      "asserts": "one schemaVersion 2 persisted JSONL row for rec04 byte-compare and restore round-trip",
+      "capture": "target schema regression row, not a runtime capture: synthetic values built from the pinned 0.7.10 PersistedEvent/PersistedMouse/PersistedKeyboard/PersistedSelection/PersistedDiagnostic field layouts (binary sha256 30185f52…7398) and event-kinds.json; exercised by rec04",
+      "asserts": "one synthetic schemaVersion 2 persisted JSONL row for rec04 byte-compare and restore round-trip (target schema regression, not a 0.7.10 runtime dump)",
       "row": "rec04"
     },
     {

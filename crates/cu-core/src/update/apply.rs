@@ -3,9 +3,10 @@
 //! The pure apply state machine and the update platform seam (RT93/RT94).
 //!
 //! Order: stop agent → backup → journal → swap → restart → health check →
-//! cleanup. The backup and journal are retained until one healthy session; any
-//! failure restores the backup and restarts the agent. There is no unattended
-//! retry.
+//! cleanup. The backup and journal are retained until one healthy session;
+//! after the healthy check and the platform cleanup the staging directory is
+//! removed. Any failure restores the backup and restarts the agent, and keeps
+//! the staging directory. There is no unattended retry.
 
 use std::fs;
 use std::os::unix::fs::DirBuilderExt;
@@ -97,6 +98,9 @@ pub trait UpdatePlatform {
 
     /// Remove the backup and the recovery journal after a healthy session.
     ///
+    /// The apply state machine removes the staging directory after this call
+    /// succeeds.
+    ///
     /// # Errors
     ///
     /// Return a typed failure when cleanup fails.
@@ -141,6 +145,9 @@ fn path_text(path: &Path) -> Result<String, UpdateError> {
 
 /// Build the `beforeSwap` recovery journal for a prepared update.
 ///
+/// `owner_pid` is the preparing process id and `owner_started_at` is the
+/// injected monotonic clock reading in seconds at prepare time.
+///
 /// # Errors
 ///
 /// Return [`UpdateError::StagingFailed`] when the identities or paths cannot
@@ -178,13 +185,44 @@ pub fn build_recovery_journal(
     })
 }
 
+/// Remove the staging directory that holds the journal's candidate app.
+///
+/// The journal's candidate path is `<staging_dir>/AntonCU.app`; the parent
+/// directory is removed only when its name starts with [`STAGING_PREFIX`], so
+/// a journal that names another directory cannot delete it. A missing staging
+/// directory is not an error.
+///
+/// # Errors
+///
+/// Return [`UpdateError::ApplyFailed`] when the staging directory exists and
+/// cannot be removed.
+pub(super) fn remove_staging_dir(staged: &Path) -> Result<(), UpdateError> {
+    let Some(staging_dir) = staged.parent() else {
+        return Ok(());
+    };
+    let has_prefix = staging_dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with(STAGING_PREFIX));
+    if !has_prefix {
+        return Ok(());
+    }
+    match fs::remove_dir_all(staging_dir) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(UpdateError::ApplyFailed),
+    }
+}
+
 /// Apply the prepared update recorded in `update-recovery.json`.
 ///
 /// The state machine stops the agent, backs up the current bundle, records
 /// the journal, swaps the staged candidate, restarts the agent and verifies
-/// one healthy session before removing the backup and journal. Any failure
-/// after the backup restores the backup and restarts the agent, returning
-/// [`UpdateError::ApplyFailed`]. No retry is attempted.
+/// one healthy session before removing the backup and journal. After the
+/// platform cleanup succeeds it removes the staging directory derived from
+/// the journal candidate path. Any failure after the backup restores the
+/// backup and restarts the agent, returning [`UpdateError::ApplyFailed`], and
+/// keeps the staging directory. No retry is attempted.
 ///
 /// # Errors
 ///
@@ -237,7 +275,8 @@ pub fn apply_prepared_update(
     }
     platform
         .cleanup(&backup, &journal_path)
-        .map_err(|_| UpdateError::ApplyFailed)
+        .map_err(|_| UpdateError::ApplyFailed)?;
+    remove_staging_dir(&staged)
 }
 
 fn rollback(

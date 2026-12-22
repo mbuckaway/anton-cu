@@ -6,6 +6,7 @@
 //! the apply event order and can inject one forced failure.
 
 use std::fs;
+use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -203,11 +204,14 @@ impl UpdatePlatform for FakeUpdatePlatform {
 }
 
 /// A deterministic lease platform double with an explicit live pid set.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FakeLeasePlatform {
     current_pid: u32,
     current_uid: u32,
     alive: Vec<u32>,
+    lock_busy: bool,
+    lock_error: bool,
+    process_started_at: Option<f64>,
 }
 
 impl FakeLeasePlatform {
@@ -218,6 +222,9 @@ impl FakeLeasePlatform {
             current_pid,
             current_uid,
             alive: Vec::new(),
+            lock_busy: false,
+            lock_error: false,
+            process_started_at: None,
         }
     }
 
@@ -227,11 +234,36 @@ impl FakeLeasePlatform {
         self.alive.push(pid);
         self
     }
+
+    /// Make `try_lock_exclusive` report that another open file holds the lock.
+    #[must_use]
+    pub fn with_lock_busy(mut self) -> Self {
+        self.lock_busy = true;
+        self
+    }
+
+    /// Make `try_lock_exclusive` return an I/O error.
+    #[must_use]
+    pub fn with_lock_error(mut self) -> Self {
+        self.lock_error = true;
+        self
+    }
+
+    /// Make `process_started_at` return `seconds`.
+    #[must_use]
+    pub fn with_process_started_at(mut self, seconds: f64) -> Self {
+        self.process_started_at = Some(seconds);
+        self
+    }
 }
 
 impl LeasePlatform for FakeLeasePlatform {
     fn process_alive(&self, pid: u32, _started_at: f64) -> bool {
         self.alive.contains(&pid)
+    }
+
+    fn process_started_at(&self, _pid: u32) -> Option<f64> {
+        self.process_started_at
     }
 
     fn current_pid(&self) -> u32 {
@@ -240,6 +272,13 @@ impl LeasePlatform for FakeLeasePlatform {
 
     fn current_uid(&self) -> u32 {
         self.current_uid
+    }
+
+    fn try_lock_exclusive(&self, _file: &fs::File) -> io::Result<bool> {
+        if self.lock_error {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        Ok(!self.lock_busy)
     }
 }
 

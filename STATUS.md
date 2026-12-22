@@ -125,7 +125,7 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
   `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
   `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-54` is closed by `up10_update_ui_states` (present and green); RT128 (Rec/MCP audit
   fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is implemented and green
-  (`4,540` Rust tests, `0` skipped; coverage `92.14%` lines / `90.73%` branches; `49` fixtures), so
+  (`4,622` Rust tests, `0` skipped; coverage `92.20%` lines / `90.75%` branches; `49` fixtures), so
   `Rec/**`/`MCP/recording` stay `match`; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is
   release-blocking, not a merge gate;
   distribution is GitHub-only; no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on
@@ -458,8 +458,8 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       pending; not merged). RT131 closed `U-48` via
       `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
       `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-54` is closed by
-      `up10_update_ui_states` (present and green in `cu-service::functional`); RT128 (Rec/MCP audit fold) is implemented and green (4,540 Rust tests,
-      0 skipped, 92.14% lines / 90.73% branches, 49 fixtures), so `Rec/**`/`MCP/recording` stay
+      `up10_update_ui_states` (present and green in `cu-service::functional`); RT128 (Rec/MCP audit fold) is implemented and green (4,622 Rust tests,
+      0 skipped, 92.20% lines / 90.75% branches, 49 fixtures), so `Rec/**`/`MCP/recording` stay
       `match`; `OPEN-7`
       (`anton-tcc-arm64` `tcc-integration` lane) is release-blocking, not a merge gate;
       distribution is GitHub-only; no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on

@@ -3,18 +3,25 @@
 //! The cross-process update activity lease and fence (RT129, RT95).
 //!
 //! The lease directory `<state_dir>/upgrade-activity` holds one
-//! `recording.lease` and one `maintenance.lease` file. Each file is created
-//! with `create_new` at mode 0600 and records the owner pid, start time and
-//! uid. A stale owner is reclaimed when the injected platform reports that
-//! the owner process is gone. No OS or descriptor type appears in this
-//! module: the platform trait carries the process checks and `cu-service`
-//! carries the descriptor inheritance check.
+//! `recording.lease` and one `maintenance.lease` file. Each file is published
+//! atomically: the owner record is written to a private temporary file, the
+//! temporary file is locked with the platform's exclusive advisory lock and
+//! then hard-linked to the lease name, which fails when a lease already
+//! exists. The lock stays held through the publishing file handle for the
+//! lifetime of the returned lease, so the kernel releases it when the owner
+//! process exits.
+//!
+//! A stale owner is reclaimed only while the reclaimer holds the exclusive
+//! lock on the stale lease inode and after re-verifying that the lease path
+//! still names that inode, so two concurrent acquirers cannot both win.
+//! `cu-service` carries the descriptor inheritance check.
 
 use std::fmt;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -37,16 +44,44 @@ pub const LEASE_DIR_MODE: u32 = 0o700;
 /// The lease file mode: only the user may read or write it.
 pub const LEASE_FILE_MODE: u32 = 0o600;
 
-/// The platform process checks used by the lease state machine.
+/// The number of probe or acquire attempts before contention returns an I/O
+/// failure.
+const LEASE_ATTEMPTS: usize = 16;
+
+/// The next temporary lease-file nonce.
+static NEXT_TEMP: AtomicU64 = AtomicU64::new(1);
+
+/// The platform process and file-lock checks used by the lease state machine.
 pub trait LeasePlatform {
     /// Return whether the process `pid` that started at `started_at` is alive.
+    ///
+    /// `started_at` is the Unix-epoch seconds process start time recorded in
+    /// the lease. A live pid whose process start time is later than
+    /// `started_at` reused the pid and is stale. When the platform cannot
+    /// read the process start time, the check falls back to pid liveness
+    /// alone.
     fn process_alive(&self, pid: u32, started_at: f64) -> bool;
+
+    /// Return the Unix-epoch seconds start time of the process `pid`, or
+    /// `None` when the platform cannot read it.
+    fn process_started_at(&self, pid: u32) -> Option<f64>;
 
     /// Return the current process id.
     fn current_pid(&self) -> u32;
 
     /// Return the current user id.
     fn current_uid(&self) -> u32;
+
+    /// Try to take a non-blocking exclusive advisory lock on `file`.
+    ///
+    /// Return `Ok(true)` when this open file description holds the lock,
+    /// `Ok(false)` when another open file description holds it, and the I/O
+    /// error otherwise. The lock ends when `file` closes.
+    ///
+    /// # Errors
+    ///
+    /// Return the operating-system error when the lock operation fails.
+    fn try_lock_exclusive(&self, file: &File) -> io::Result<bool>;
 }
 
 /// A typed activity-lease failure.
@@ -128,11 +163,29 @@ impl LeaseKind {
     }
 }
 
+/// The outcome of one lease-file probe.
+enum LeaseProbe {
+    /// No lease file exists.
+    Absent,
+    /// A live owner holds the lease.
+    Live(LeaseOwner),
+    /// A stale lease was unlinked while its inode was locked.
+    Reclaimed,
+    /// The lease path changed while it was being probed.
+    Replaced,
+    /// Another reclaimer holds the exclusive lock on a stale lease inode.
+    Busy,
+}
+
 /// A held activity lease that removes its own file on release or drop.
+///
+/// The value keeps the lease file descriptor open, so the exclusive advisory
+/// lock on the lease inode stays held until the lease is dropped.
 #[derive(Debug)]
 pub struct RecordingActivityLease {
     path: PathBuf,
     owner: LeaseOwner,
+    file: File,
 }
 
 impl RecordingActivityLease {
@@ -143,7 +196,7 @@ impl RecordingActivityLease {
     /// Return [`LeaseError::RecordingActive`] when a live recording lease
     /// exists, [`LeaseError::MaintenanceActive`] when a live maintenance
     /// lease exists, and [`LeaseError::Io`] when the lease file cannot be
-    /// read, created or permissioned.
+    /// read, created, locked or permissioned.
     pub fn acquire_recording(
         state_dir: &Path,
         platform: &dyn LeasePlatform,
@@ -158,7 +211,7 @@ impl RecordingActivityLease {
     /// Return [`LeaseError::BlockedByRecording`] when a live recording lease
     /// exists, [`LeaseError::BlockedByOperation`] when another live
     /// maintenance lease exists, and [`LeaseError::Io`] when the lease file
-    /// cannot be read, created or permissioned.
+    /// cannot be read, created, locked or permissioned.
     pub fn acquire_maintenance(
         state_dir: &Path,
         platform: &dyn LeasePlatform,
@@ -201,7 +254,7 @@ impl RecordingActivityLease {
 
 impl Drop for RecordingActivityLease {
     fn drop(&mut self) {
-        let _ = release_if_owned(&self.path, &self.owner);
+        let _ = release_if_owned(&self.path, &self.owner, &self.file);
     }
 }
 
@@ -233,6 +286,13 @@ fn read_owner(path: &Path) -> Result<Option<LeaseOwner>, LeaseError> {
     }
 }
 
+fn read_owner_file(file: &File) -> Result<LeaseOwner, LeaseError> {
+    let mut bytes = Vec::new();
+    let mut reader = file;
+    reader.read_to_end(&mut bytes).map_err(|_| LeaseError::Io)?;
+    serde_json::from_slice(&bytes).map_err(|_| LeaseError::Io)
+}
+
 fn remove_lease_file(path: &Path) -> Result<(), LeaseError> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -241,20 +301,83 @@ fn remove_lease_file(path: &Path) -> Result<(), LeaseError> {
     }
 }
 
+fn metadata_identity(metadata: &fs::Metadata) -> (u64, u64) {
+    (metadata.dev(), metadata.ino())
+}
+
+fn path_matches_file(path: &Path, file: &File) -> Result<bool, LeaseError> {
+    let file_metadata = file.metadata().map_err(|_| LeaseError::Io)?;
+    match fs::metadata(path) {
+        Ok(path_metadata) => {
+            Ok(metadata_identity(&file_metadata) == metadata_identity(&path_metadata))
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err(LeaseError::Io),
+    }
+}
+
+fn owner_probe(owner: LeaseOwner, platform: &dyn LeasePlatform) -> LeaseProbe {
+    if platform.process_alive(owner.pid, owner.started_at) {
+        LeaseProbe::Live(owner)
+    } else {
+        LeaseProbe::Busy
+    }
+}
+
+fn probe_lease(path: &Path, platform: &dyn LeasePlatform) -> Result<LeaseProbe, LeaseError> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(LeaseProbe::Absent),
+        Err(_) => return Err(LeaseError::Io),
+    };
+    let locked = platform
+        .try_lock_exclusive(&file)
+        .map_err(|_| LeaseError::Io)?;
+    let owner = read_owner_file(&file)?;
+    if !locked {
+        return Ok(owner_probe(owner, platform));
+    }
+    if platform.process_alive(owner.pid, owner.started_at) {
+        return Ok(LeaseProbe::Live(owner));
+    }
+    if !path_matches_file(path, &file)? {
+        return Ok(LeaseProbe::Replaced);
+    }
+    remove_lease_file(path)?;
+    Ok(LeaseProbe::Reclaimed)
+}
+
 fn live_owner(
     directory: &Path,
     file_name: &str,
     platform: &dyn LeasePlatform,
 ) -> Result<Option<LeaseOwner>, LeaseError> {
     let path = directory.join(file_name);
-    let Some(owner) = read_owner(&path)? else {
-        return Ok(None);
-    };
-    if platform.process_alive(owner.pid, owner.started_at) {
-        return Ok(Some(owner));
+    for _ in 0..LEASE_ATTEMPTS {
+        match probe_lease(&path, platform)? {
+            LeaseProbe::Absent | LeaseProbe::Reclaimed => return Ok(None),
+            LeaseProbe::Live(owner) => return Ok(Some(owner)),
+            LeaseProbe::Replaced | LeaseProbe::Busy => std::thread::yield_now(),
+        }
     }
-    remove_lease_file(&path)?;
-    Ok(None)
+    Err(LeaseError::Io)
+}
+
+fn conflict(
+    directory: &Path,
+    platform: &dyn LeasePlatform,
+    kind: LeaseKind,
+) -> Result<Option<LeaseError>, LeaseError> {
+    let recording = live_owner(directory, RECORDING_LEASE_FILE, platform)?.is_some();
+    let maintenance = live_owner(directory, MAINTENANCE_LEASE_FILE, platform)?.is_some();
+    let error = match kind {
+        LeaseKind::Recording if recording => Some(LeaseError::RecordingActive),
+        LeaseKind::Recording if maintenance => Some(LeaseError::MaintenanceActive),
+        LeaseKind::Maintenance if recording => Some(LeaseError::BlockedByRecording),
+        LeaseKind::Maintenance if maintenance => Some(LeaseError::BlockedByOperation),
+        LeaseKind::Recording | LeaseKind::Maintenance => None,
+    };
+    Ok(error)
 }
 
 fn acquire(
@@ -264,60 +387,83 @@ fn acquire(
 ) -> Result<RecordingActivityLease, LeaseError> {
     let directory = lease_dir(state_dir);
     ensure_lease_dir(&directory)?;
-    let recording = live_owner(&directory, RECORDING_LEASE_FILE, platform)?;
-    let maintenance = live_owner(&directory, MAINTENANCE_LEASE_FILE, platform)?;
-    match kind {
-        LeaseKind::Recording => {
-            if recording.is_some() {
-                return Err(LeaseError::RecordingActive);
-            }
-            if maintenance.is_some() {
-                return Err(LeaseError::MaintenanceActive);
-            }
+    for _ in 0..LEASE_ATTEMPTS {
+        if let Some(error) = conflict(&directory, platform, kind)? {
+            return Err(error);
         }
-        LeaseKind::Maintenance => {
-            if recording.is_some() {
-                return Err(LeaseError::BlockedByRecording);
-            }
-            if maintenance.is_some() {
-                return Err(LeaseError::BlockedByOperation);
-            }
+        let pid = platform.current_pid();
+        let owner = LeaseOwner {
+            pid,
+            started_at: platform.process_started_at(pid).unwrap_or_else(now_seconds),
+            uid: Some(platform.current_uid()),
+        };
+        let path = directory.join(kind.file_name());
+        if let Some(file) = try_publish(&path, &owner, platform)? {
+            return Ok(RecordingActivityLease { path, owner, file });
         }
+        std::thread::yield_now();
     }
-    let owner = LeaseOwner {
-        pid: platform.current_pid(),
-        started_at: now_seconds(),
-        uid: Some(platform.current_uid()),
-    };
-    let path = directory.join(kind.file_name());
-    write_owner(&path, &owner)?;
-    Ok(RecordingActivityLease { path, owner })
+    Err(LeaseError::Io)
 }
 
-fn write_owner(path: &Path, owner: &LeaseOwner) -> Result<(), LeaseError> {
-    let bytes = serde_json::to_vec(owner).map_err(|_| LeaseError::Io)?;
+fn create_private_file(path: &Path) -> Result<File, LeaseError> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true).mode(LEASE_FILE_MODE);
-    let Ok(mut file) = options.open(path) else {
+    options.open(path).map_err(|_| LeaseError::Io)
+}
+
+fn write_owner_file(
+    file: &mut File,
+    owner: &LeaseOwner,
+    platform: &dyn LeasePlatform,
+) -> Result<(), LeaseError> {
+    let locked = platform
+        .try_lock_exclusive(file)
+        .map_err(|_| LeaseError::Io)?;
+    if !locked {
+        return Err(LeaseError::Io);
+    }
+    let bytes = serde_json::to_vec(owner).map_err(|_| LeaseError::Io)?;
+    file.set_permissions(fs::Permissions::from_mode(LEASE_FILE_MODE))
+        .map_err(|_| LeaseError::Io)?;
+    file.write_all(&bytes).map_err(|_| LeaseError::Io)?;
+    file.sync_all().map_err(|_| LeaseError::Io)
+}
+
+fn try_publish(
+    path: &Path,
+    owner: &LeaseOwner,
+    platform: &dyn LeasePlatform,
+) -> Result<Option<File>, LeaseError> {
+    let Some(directory) = path.parent() else {
         return Err(LeaseError::Io);
     };
-    let result = file
-        .set_permissions(fs::Permissions::from_mode(LEASE_FILE_MODE))
-        .and_then(|()| file.write_all(&bytes))
-        .and_then(|()| file.sync_all());
-    drop(file);
-    match result {
-        Ok(()) => Ok(()),
-        Err(_) => {
-            let _ = fs::remove_file(path);
-            Err(LeaseError::Io)
-        }
+    let nonce = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
+    let temp = directory.join(format!(".lease.{}.{nonce}.tmp", std::process::id()));
+    let mut file = create_private_file(&temp)?;
+    if let Err(error) = write_owner_file(&mut file, owner, platform) {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
+    let linked = match fs::hard_link(&temp, path) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(_) => Err(LeaseError::Io),
+    };
+    let _ = fs::remove_file(&temp);
+    match linked {
+        Ok(true) => Ok(Some(file)),
+        Ok(false) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
-fn release_if_owned(path: &Path, owner: &LeaseOwner) -> Result<(), LeaseError> {
+fn release_if_owned(path: &Path, owner: &LeaseOwner, file: &File) -> Result<(), LeaseError> {
     let current = read_owner(path)?;
     if current.as_ref() != Some(owner) {
+        return Ok(());
+    }
+    if !path_matches_file(path, file)? {
         return Ok(());
     }
     remove_lease_file(path)

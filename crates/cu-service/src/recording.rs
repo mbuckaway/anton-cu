@@ -982,11 +982,16 @@ fn pipeline_timestamp_ms(clock: &dyn Clock) -> i64 {
     i64::try_from(clock.now().as_millis()).unwrap_or(i64::MAX)
 }
 
+/// Stamp `secure_input` while any process owns secure keyboard input.
+///
+/// Secure input is a system-wide state (`kCGSSessionSecureInputPID`), so a
+/// tap event carries the CoreGraphics source pid rather than the pid of the
+/// secure field. The rule from `fixtures/kimicu-0.7.10/recording/secure-input.json`
+/// applies regardless of the event target pid: while a secure field owns
+/// keyboard input, every event is stamped `secureInput:true`, and the projector
+/// then strips the text and key payload from keyboard events.
 fn apply_secure_input(event: &mut RecordedEvent, probe: &dyn SecureInputProbe) {
-    let Some(pid) = event.target.as_ref().and_then(|target| target.pid) else {
-        return;
-    };
-    if probe.owner_pid() == Some(pid) {
+    if probe.owner_pid().is_some() {
         event.secure_input = Some(true);
     }
 }

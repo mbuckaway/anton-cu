@@ -37,8 +37,11 @@ brew trust mbuckaway/anton-cu
 brew install --cask anton-cu
 ```
 
-Homebrew 5+ requires the tap to be trusted; the shorthand
-`brew install --cask mbuckaway/anton-cu/anton-cu` auto-taps the repository.
+Homebrew requires a non-official tap to be trusted (tap trust, introduced in Homebrew 5 and
+enforced by default since Homebrew 6.0.0). `brew tap` followed by `brew trust mbuckaway/anton-cu`
+trusts the whole tap for the short-name form; the shorthand
+`brew install --cask mbuckaway/anton-cu/anton-cu` auto-taps the repository and trusts only that
+cask.
 
 Each release updates the cask through a `chore(release): update the Homebrew cask` PR, so the
 tap always tracks the latest published `.pkg`.
@@ -55,7 +58,8 @@ Download `anton-cu-<version>-arm64.dmg` (or `.pkg`) from the
 installing:
 
 ```bash
-minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub
+curl -fsSL https://raw.githubusercontent.com/mbuckaway/anton-cu/main/packaging/minisign.pub -o minisign.pub
+minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p minisign.pub
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 

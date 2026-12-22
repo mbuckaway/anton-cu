@@ -15,9 +15,9 @@ release asset per owner direction 2026-12-17** in addition to the DMG: the relea
 — `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG +
 PKG), and `SHA256SUMS.minisig` — and no distribution `.zip` is shipped (owner decision 2026-12-17).
 The `.pkg` is signed with the Developer ID Installer identity, notarized and stapled, and installs
-`AntonCU.app` to `/Applications`. A tag push (`v*`) or a `workflow_dispatch` rehearsal exercises the
-GitHub Actions path; `Publish release` also updates the Homebrew cask and opens a
-`chore/cask-<version>` PR. The manual fallback is the same script for a CI outage, with owner
+`AntonCU.app` to `/Applications`. A tag push (`v*`), or a `workflow_dispatch` with `publish:false`
+run as a rehearsal on a branch/ref, exercises the GitHub Actions path; `publish:true` is tag-only.
+`Publish release` also updates the Homebrew cask and opens a `chore/cask-<version>` PR. The manual fallback is the same script for a CI outage, with owner
 approval recorded in the release issue.
 
 **Decides:** RD-9 (Developer ID Application and Developer ID Installer; notarized `.app` in a `.dmg`
@@ -44,10 +44,10 @@ layout, `brew style`, offline `brew audit`, cask PR flow); `${HOME}/.agents/rule
 | Pin | Value | Recorded in |
 |---|---|---|
 | Runner label | `macos-15` (GitHub-hosted arm64) for every release job | `.github/workflows/release.yml` |
-| `minisign` | `2.0.1`; `minisign-2.0.1-macos.zip` sha256 `ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`; checksum-verified install in `build-sign` and `round-trip`; `minisign -v` asserted | `.github/workflows/release.yml`; `docs/CI-AND-RELEASE.md` §2.2 |
-| XcodeGen | `2.49.1`; `xcodegen.zip` sha256 `85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b`; checksum-verified install in `build-sign`; `xcodegen --version` asserted; `xcodegen generate --spec apps/AntonCU/project.yml` | `.github/workflows/release.yml`; `scripts/release-macos.sh`; `packaging/check-signing.sh` |
+| `minisign` | `2.0.1`; `minisign-2.0.1-macos.zip` sha256 `ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`; checksum-verified install in `build-sign` and `round-trip`; the Verify steps assert `test "$(minisign -v)" = "minisign 2.0.1"` | `.github/workflows/release.yml`; `docs/CI-AND-RELEASE.md` §2.2 |
+| XcodeGen | `2.49.1`; `xcodegen.zip` sha256 `85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b`; checksum-verified install in `build-sign`; the Verify step asserts `test "$(xcodegen --version)" = "Version: 2.49.1"`; `xcodegen generate --spec apps/AntonCU/project.yml` | `.github/workflows/release.yml`; `scripts/release-macos.sh`; `packaging/check-signing.sh` |
 | Xcode / Swift | Xcode 16.4, Apple Swift 6.1.2 on `macos-15` (image `20261207.0585`) | `docs/CI-AND-RELEASE.md` §2.2; `.github/workflows/ci.yml` |
-| Script interface | `scripts/release-macos.sh --assemble-only --version <v> [--bundle-version <n>]`; `--verify-app <path> [--version <v>] [--bundle-version <n>]`; `--sign --version <v> [--bundle-version <n>]`; preflight `packaging/check-signing.sh` | `scripts/release-macos.sh`; `docs/CI-AND-RELEASE.md` §5.10 |
+| Script interface | `scripts/release-macos.sh --assemble-only --version <v> [--bundle-version <n>]`; `--verify-app <path> [--version <v>] [--bundle-version <n>]`; `--sign --version <v> [--bundle-version <n>]` (preflight `packaging/check-signing.sh`, then assemble) | `scripts/release-macos.sh`; `docs/CI-AND-RELEASE.md` §5.10 |
 | Negative harness | `scripts/release-negative.sh [--app <path>] [--signed]` (cases a–e); run by `build-sign` after signing and verification | `scripts/release-negative.sh`; `.github/workflows/release.yml` |
 | Bundle / launch-agent contract | Bundle id `io.github.mbuckaway.anton-cu`; bundled plist `AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`; `BundleProgram = Contents/MacOS/anton-cu`; `ProgramArguments = [anton-cu, service]`; no `MachServices` | `apps/AntonCU/Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist`; `crates/cu-macos/src/launchd.rs`; `apps/AntonCU/project.yml`; `scripts/release-macos.sh` `verify_app` |
 | PKG tooling | `productbuild --component dist/AntonCU.app /Applications --identifier io.github.mbuckaway.anton-cu --version "$VERSION" --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp`; PackageInfo identifier asserted; cask uninstall `pkgutil: "io.github.mbuckaway.anton-cu"` | `scripts/release-macos.sh` `assert_pkg_identifier`; `Casks/anton-cu.rb` |
@@ -90,10 +90,12 @@ layout, `brew style`, offline `brew audit`, cask PR flow); `${HOME}/.agents/rule
 9. **Checksums over every asset, then a minisign signature over the checksum file.** The public key is
    committed (`packaging/minisign.pub`); the secret key is a CI secret, materialized `0600` and deleted
    in the same job.
-10. **The tag equals `[workspace.package] version`, is an ancestor of `origin/main`, and its
-    `Gate success` check is green.** The guard enforces it, peeling annotated tags before any
+10. **A published tag equals `[workspace.package] version`, is an ancestor of `origin/main`, and
+    its `Gate success` check is green.** The guard enforces it, peeling annotated tags before any
     comparison, and a human never overrides it. The tag is also asserted new — no release exists
-    under it — or unchanged (a re-run of the same commit).
+    under it — or unchanged (a re-run of the same commit, verified against the release's recorded
+    tag commit). A `workflow_dispatch` with `publish:false` is a rehearsal on the dispatched ref
+    (no ancestry check, nothing published); `publish:true` is tag-only.
 11. **A tag is immutable.** A bad release is fixed by a new patch tag. Never move, delete, re-push, or
     re-point a tag; never rewrite `Cargo.toml` at tag time. The sole exception is scoped in
     `CI-AND-RELEASE.md` §10 to a tag with **no release under it**, and this runbook never deletes a
@@ -177,7 +179,7 @@ The `.p8` is a secret. It is consumed from the owner's store (or the CI secret) 
 
 ### 1.4 Create the minisign keypair
 
-Use the pinned CLI (`minisign 2.0.1`; verify with `minisign -v`). On minisign 2.x pass `-E` to force
+Use the pinned CLI (`minisign 2.0.1`; check `test "$(minisign -v)" = "minisign 2.0.1"`). On minisign 2.x pass `-E` to force
 Ed25519 — without it 2.x defaults to SLH-DSA and writes `SHA256SUMS.minisig2`, which the release
 workflow does not look for (`${HOME}/.agents/runbooks/apple-code-signing.md` §6):
 
@@ -235,7 +237,7 @@ direction 2026-12-17):
 | `anton-cu-<version>-arm64.dmg` | `dist/dmgroot` (the stapled `AntonCU.app` + an `/Applications` symlink) | `hdiutil verify`, `codesign --verify`, `stapler validate`, `spctl --assess --type open --context context:primary-signature` |
 | `anton-cu-<version>-arm64.pkg` | `productbuild --component dist/AntonCU.app /Applications --identifier io.github.mbuckaway.anton-cu --version "$VERSION" --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp dist/anton-cu-$VERSION-arm64.pkg` (the same stapled app; installs `AntonCU.app` to `/Applications`; `assert_pkg_identifier` confirms the `PackageInfo` identifier) | `pkgutil --check-signature` (Developer ID Installer), `spctl --assess --type install`, `stapler validate`, `pkgutil --expand-full` payload app signature/version/`anton-cu --version`, `PackageInfo` identifier `io.github.mbuckaway.anton-cu` |
 | `SHA256SUMS` | `shasum -a 256` over the `.dmg` and `.pkg` (two lines) | `shasum -a 256 -c` |
-| `SHA256SUMS.minisig` | `minisign -Sm` over `SHA256SUMS` | `minisign -Vm` |
+| `SHA256SUMS.minisig` | `minisign -Sm` over `SHA256SUMS` | `minisign -Vm ... -x SHA256SUMS.minisig -p <pubkey>` |
 
 No distribution `.zip` is published (owner decision 2026-12-17); the notarization zip is scratch and
 never leaves the signing job. The `.pkg` is signed with the Developer ID Installer identity, notarized
@@ -265,17 +267,29 @@ is green only when `Release success` is green.
 2. **Confirm the gate.** `Gate success` is green on `origin/main`'s head; `git fetch origin main` and
    confirm the local `main` equals it.
 3. **Tag and push.** `git tag -a "vX.Y.Z" -m "Anton-CU X.Y.Z" origin/main && git push origin vX.Y.Z`.
-   A `workflow_dispatch` run with `version` and `publish: false` is a rehearsal: `guard` and
-   `build-sign` run, `publish` and `round-trip` are skipped, and `Release success` is green only when
-   those two skips are the guard's `publish=false` output.
-4. **`Release guard` runs first.** It peels the annotated tag (`refs/tags/<TAG>^{commit}`), asserts
-   tag = workspace version, asserts the tag is new (no release under it) or unchanged (a re-run of
-   the same tag commit with `run_attempt > 1`), asserts the tagged commit is an ancestor of
-   `origin/main`, and waits (bounded 60 × 30 s) for `Gate success` on that commit. It writes `tag`,
-   `version`, `bundle_version` (`git rev-list --count "$TAG_COMMIT"`), and `publish` outputs. A red
-   guard means nothing was built.
-5. **`Build and sign`.** On `macos-15`: install pinned `minisign` 2.0.1 (checksum-verified, `minisign
-   -v`), install pinned XcodeGen 2.49.1 (checksum-verified, `xcodegen --version`), smoke-assemble
+   A `workflow_dispatch` run with `version` and `publish: false` is a rehearsal that runs on the
+   dispatched branch/ref: `guard` and `build-sign` run, `publish` and `round-trip` are skipped, and
+   `Release success` is green only when those two skips are the guard's `publish=false` output. The
+   rehearsal branch must have `Gate success` green on the dispatched commit; it does not need to be
+   `origin/main`, and no tag or release is created or published.
+4. **`Release guard` runs first.** It peels the annotated tag (`refs/tags/<TAG>^{commit}`) when a tag
+   exists and asserts tag = workspace version. For `publish:true` (a tag push, or a dispatch with
+   `publish:true`) the tag must exist on `origin`, the tagged commit must be an ancestor of
+   `origin/main`, and the tag must be new (no release under it) or an unchanged re-run of the same
+   tag commit (`run_attempt > 1`). When a release already exists and `run_attempt > 1`, the guard
+   also verifies the tag still points to the original tag commit recorded by that release — the
+   `anton-cu-tag-commit: <sha>` marker the publish job writes into the release body, or a 40-hex
+   `target_commitish`; a release with neither record fails closed, and a moved or re-pushed tag
+   fails. A `workflow_dispatch` against a version that already has a published release fails
+   before building, regardless of `publish`. For a `publish:false` rehearsal the dispatched ref is
+   the built commit (a tag, if present, must peel to that commit), `publish` stays false, and the
+   ancestry and release-immutability checks do not apply. The guard waits (bounded 60 × 30 s) for `Gate success`
+   on the commit it builds, then writes `tag`, `tag_commit`, `version`, `bundle_version` (`git
+   rev-list --count "$TAG_COMMIT"`), and `publish` outputs. A red guard means nothing was built.
+5. **`Build and sign`.** On `macos-15`: install pinned `minisign` 2.0.1 (checksum-verified; the
+   Verify step asserts `test "$(minisign -v)" = "minisign 2.0.1"`), install pinned XcodeGen 2.49.1
+   (checksum-verified; the Verify step asserts `test "$(xcodegen --version)" = "Version: 2.49.1"`),
+   smoke-assemble
    with `scripts/release-macos.sh --assemble-only --version 0.0.0`, import the combined `.p12` (which
    carries both the Developer ID Application and Developer ID Installer certificate+key) into a
    temporary keychain, materialize the notarization key and the minisign key at `0600`, run
@@ -300,8 +314,11 @@ is green only when `Release success` is green.
 
 ### 2.2 The bundle contract (XcodeGen 2.49.1 → `dist/AntonCU.app`)
 
-`--assemble-only` and `--sign` install nothing; they require the pinned XcodeGen archive on `PATH`
-(`packaging/check-signing.sh` fails first when it is absent). CI installs it checksum-verified:
+`--assemble-only` and `--sign` install nothing; both require the pinned XcodeGen archive on `PATH`.
+`--assemble-only` checks `xcodegen` directly in `assemble` (dying with `xcodegen not found on PATH`
+when it is absent) and never runs `packaging/check-signing.sh`. `--sign` runs
+`packaging/check-signing.sh` first (which also requires `xcodegen`), then assembles. CI installs the
+archive checksum-verified:
 
 ```sh
 XCODEGEN_VERSION=2.49.1
@@ -311,7 +328,7 @@ curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
 echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
 unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
 export PATH="$RUNNER_TEMP/xcodegen/xcodegen/bin:$PATH"
-xcodegen --version                        # Version: 2.49.1
+test "$(xcodegen --version)" = "Version: 2.49.1"
 ```
 
 The zip unpacks to `xcodegen/bin/xcodegen` plus `xcodegen/share/xcodegen/SettingPresets`; the binary
@@ -370,9 +387,9 @@ notarization key path or minisign key path is empty/unreadable, or when `xcodege
 
 | Invocation | Does |
 |---|---|
-| `scripts/release-macos.sh --assemble-only --version <v> [--bundle-version <n>]` | Build with the XcodeGen 2.49.1 archive path, assemble `dist/AntonCU.app`, run the structural asserts above; no signing, no secrets |
+| `scripts/release-macos.sh --assemble-only --version <v> [--bundle-version <n>]` | Build with the XcodeGen 2.49.1 archive path, assemble `dist/AntonCU.app`, run the structural asserts above; no preflight, no signing, no secrets |
 | `scripts/release-macos.sh --verify-app <path> [--version <v>] [--bundle-version <n>]` | Run the same structural asserts against an existing bundle; no build, no sign; omitted versions come from the bundle's `Info.plist`; the binary `--version` still compares against the workspace version |
-| `scripts/release-macos.sh --sign --version <v> [--bundle-version <n>]` | Run the preflight, assemble, sign every nested Mach-O then the bundle (`--options runtime --timestamp`), notarize and staple the app, build/sign/notarize/staple the DMG, build (`productbuild --component ... --identifier io.github.mbuckaway.anton-cu --version "$VERSION" --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp`) /assert the PackageInfo identifier/notarize/staple the PKG, write `SHA256SUMS` over the DMG and PKG, sign it with `minisign -Sm`, and write `SHA256SUMS.minisig` |
+| `scripts/release-macos.sh --sign --version <v> [--bundle-version <n>]` | Run the preflight `packaging/check-signing.sh`, then assemble, sign every nested Mach-O then the bundle (`--options runtime --timestamp`), notarize and staple the app, build/sign/notarize/staple the DMG, build (`productbuild --component ... --identifier io.github.mbuckaway.anton-cu --version "$VERSION" --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp`) /assert the PackageInfo identifier/notarize/staple the PKG, write `SHA256SUMS` over the DMG and PKG, sign it with `minisign -Sm`, and write `SHA256SUMS.minisig` |
 
 `scripts/release-negative.sh [--app <path>] [--signed]` is the negative harness run by `build-sign`
 after the signed artifacts are verified. It resolves a baseline (`--app <path>`, else an existing
@@ -494,7 +511,7 @@ PKG_INFO="$(find "$PKG_CHECK/pkg" -type f -name PackageInfo -print -quit)"
 grep -q 'identifier="io.github.mbuckaway.anton-cu"' "$PKG_INFO"
 rm -rf "$PKG_CHECK"
 (cd dist && shasum -a 256 -c SHA256SUMS)
-minisign -Vm dist/SHA256SUMS -p packaging/minisign.pub
+minisign -Vm dist/SHA256SUMS -x dist/SHA256SUMS.minisig -p packaging/minisign.pub
 # The developer override must be compiled out of this binary (ARCHITECTURE.md §7.3, R-03).
 for needle in ANTON_CU_ALLOW_UNSIGNED_PEERS dev-allow-unsigned; do
   [ "$(strings -a "dist/AntonCU.app/Contents/MacOS/anton-cu" | grep -c -F "$needle" || true)" = "0" ]
@@ -519,6 +536,10 @@ a release.
 PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
 if [ -n "$PREV" ]; then git log --format='- %s' "$PREV..$TAG" > NOTES.md
 else git log --format='- %s' "$TAG" > NOTES.md; fi
+# Record the tag commit in the release body so a re-run can prove the tag was not re-pointed
+# (guard step 3 reads this marker, or a 40-hex target_commitish).
+TAG_COMMIT="$(git rev-parse "refs/tags/$TAG^{commit}")"
+printf '\n<!-- anton-cu-tag-commit: %s -->\n' "$TAG_COMMIT" >> NOTES.md
 
 gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file NOTES.md
 gh release upload "$TAG" "dist/anton-cu-$VERSION-arm64.dmg" \
@@ -530,9 +551,11 @@ printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg" \
   | sort | diff -u - /tmp/assets.txt
 ```
 
-`gh release create` would mint the tag at `$GITHUB_SHA` when none exists. The release guard's dispatch
-assertion makes that unreachable; if you are running by hand, confirm the tag is **new** (no release
-under it) and that it peels to the commit you built, **before** the create:
+`gh release create` would mint the tag at `$GITHUB_SHA` when none exists. The release guard makes
+that unreachable: `publish:true` requires the tag to exist on `origin` and peel to the commit being
+released, while a `publish:false` rehearsal skips `publish` and `round-trip` entirely. If you are
+running by hand, confirm the tag is **new** (no release under it) and that it peels to the commit
+you built, **before** the create:
 
 ```sh
 gh release view "$TAG" >/dev/null 2>&1 && { echo "FAIL: $TAG is already published"; exit 1; }
@@ -549,8 +572,10 @@ The repository is a Homebrew tap and carries `Casks/anton-cu.rb`. The cask insta
 notarized `.pkg` into `/Applications` and uninstalls by its package receipt:
 
 ```sh
+# Fully qualified install: auto-taps the repository and trusts only this cask.
 brew install --cask mbuckaway/anton-cu/anton-cu
-# or tap + trust first (third-party casks are untrusted by default):
+# Or tap + trust the whole tap first for the short-name form (Homebrew tap trust,
+# introduced in Homebrew 5 and enforced by default since Homebrew 6.0.0):
 brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu
 brew trust mbuckaway/anton-cu
 brew install --cask anton-cu
@@ -615,7 +640,7 @@ PUBKEY="$PWD/packaging/minisign.pub"
 RT="$(mktemp -d)"; mkdir -p "$RT/mnt" "$RT/pkg"; cd "$RT"
 gh release download "$TAG" --dir "$RT"
 # Signature first, then digests. Never trust the order.
-minisign -Vm SHA256SUMS -p "$PUBKEY"
+minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$PUBKEY"
 shasum -a 256 -c SHA256SUMS
 
 # DMG leg
@@ -665,17 +690,19 @@ done
 
 # Negative 2: a modified SHA256SUMS must fail against the real signature (non-vacuous:
 # pass the published signature explicitly with -x; a byte-different file cannot verify).
-cp SHA256SUMS "$RT/tampered"; printf '\n' >> "$RT/tampered"
-if minisign -Vm "$RT/tampered" -x "$RT/SHA256SUMS.minisig" -p "$PUBKEY"; then
+cp SHA256SUMS "$RT/tampered-SHA256SUMS"; printf '\n' >> "$RT/tampered-SHA256SUMS"
+if minisign -Vm "$RT/tampered-SHA256SUMS" -x SHA256SUMS.minisig -p "$PUBKEY"; then
   echo FAIL; exit 1; fi
 ```
 
 `-p <file>` is the public-key **file**; `-P` takes the bare base64 key string, not the file with its
 comment line. Use `-p`. `-x` names the signature file explicitly, so the modified checksum is tested
 against the published signature rather than failing because no `.minisig` file exists beside the
-tampered copy. The workflow's `round-trip` job performs the same non-vacuous check by copying
-`SHA256SUMS.minisig` beside a tampered copy (`tampered-SHA256SUMS.minisig`); the `-x` form is the
-equivalent explicit command.
+tampered copy. The workflow's `round-trip` job performs the same non-vacuous check with no sidecar
+copy: it copies `SHA256SUMS` to `tampered-SHA256SUMS`, appends a newline, and runs
+`minisign -Vm "$RT/tampered-SHA256SUMS" -x SHA256SUMS.minisig -p
+"$GITHUB_WORKSPACE/packaging/minisign.pub"`. There is no `tampered-SHA256SUMS.minisig` beside the
+copy, so the check cannot pass through a misplaced sidecar.
 
 ## 6. Verify a release before installing it (anyone, public repo)
 
@@ -684,7 +711,7 @@ V=1.0.0
 gh release download "v$V" -R mbuckaway/anton-cu --dir "/tmp/anton-cu-$V"
 cd "/tmp/anton-cu-$V"
 curl -fsSL "https://raw.githubusercontent.com/mbuckaway/anton-cu/v$V/packaging/minisign.pub" -o minisign.pub
-minisign -Vm SHA256SUMS -p minisign.pub
+minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p minisign.pub
 shasum -a 256 -c SHA256SUMS
 
 # DMG
@@ -797,7 +824,7 @@ verifies with its own tag's key.
   checksum-verified archive (§2.2), put `.../xcodegen/bin` on `PATH`, and confirm
   `xcodegen --version` is `Version: 2.49.1`.
 - **G-13 — `minisign` is not 2.0.1 or signs `SHA256SUMS.minisig2`.** The workflow pins 2.0.1 and
-  verifies `minisign -v`; minisign 2.x needs `-E` to force Ed25519 at key generation (else it writes
+  its Verify step asserts `minisign -v` reports `2.0.1`; minisign 2.x needs `-E` to force Ed25519 at key generation (else it writes
   `.minisig2`). Fix: install 2.0.1 and generate with `minisign -G -W -E` (§1.4).
 - **G-14 — the app installs but the service never starts, or `SMAppService` reports `notFound`.** The
   bundled launch-agent plist is missing or its contract drifted. Fix: verify the bundled plist at
@@ -814,11 +841,17 @@ verifies with its own tag's key.
 **Every release (CI) — in workflow job order**
 
 - [ ] `guard` (`Release guard`): the version bump merged as its own PR; `[workspace.package] version`
-      = the tag without `v`; tag peels (`^{commit}`) to the tagged commit; tag is new
-      (`gh release view <tag>` 404s) or a re-run of the same tag commit (`run_attempt > 1`);
-      ancestor of `origin/main`; `Gate success` green on that commit; outputs `tag`, `version`,
-      `bundle_version`, `publish`.
-- [ ] `build-sign` (`Build and sign`): `minisign` 2.0.1 and XcodeGen 2.49.1 checksum-verified;
+      = the tag without `v`; for `publish:true` the tag exists on `origin` and peels (`^{commit}`)
+      to a commit that is an ancestor of `origin/main`; tag is new (`gh release view <tag>` 404s)
+      or a re-run of the same tag commit (`run_attempt > 1`) with the tag still pointing to the
+      original tag commit recorded by the existing release (the release body
+      `anton-cu-tag-commit` marker or a 40-hex `target_commitish`; a missing record fails closed);
+      `Gate success` green on the built commit; a
+      `publish:false` rehearsal runs on the dispatched ref without the ancestry or
+      release-immutability restrictions; outputs `tag`, `tag_commit`, `version`, `bundle_version`,
+      `publish`.
+- [ ] `build-sign` (`Build and sign`): `minisign` 2.0.1 and XcodeGen 2.49.1 checksum-verified and
+      version-asserted (`minisign -v` reports `2.0.1`; `xcodegen --version` is `Version: 2.49.1`);
       `scripts/release-macos.sh --assemble-only --version 0.0.0` green; keychain import and `0600`
       materialization; `packaging/check-signing.sh` green; `scripts/release-macos.sh --sign --version
       "$VERSION"` green; §5.9 assertions pass (`flags=0x10000(runtime)`, both `Authority=Developer ID`
@@ -838,7 +871,8 @@ verifies with its own tag's key.
       execute, app stapler validate, DMG stapler validate + open assess) and PKG leg (`pkgutil
       --check-signature` with `Developer ID Installer:`, `spctl --assess --type install`, stapler
       validate, expanded payload signature/runtime/authority/versions/`--version`); both negatives
-      fail closed (byte-appended DMG/PKG; modified `SHA256SUMS` against the real signature).
+      fail closed (byte-appended DMG/PKG; modified `SHA256SUMS` verified with explicit
+      `-x SHA256SUMS.minisig` against the real signature, no sidecar copy).
 - [ ] `success` (`Release success`): terminal aggregator green — `guard`/`build-sign` success and,
       for `publish=true`, `publish`/`round-trip` success (or both `skipped` for a `publish=false`
       rehearsal); without it the run has no verdict.
@@ -851,7 +885,8 @@ verifies with its own tag's key.
 - [ ] The combined `.p12` carries both certificate+key pairs.
 - [ ] `asc certificates developer-id-check` clean for both certificates.
 - [ ] The new secret is present by name (`gh secret list`); the old one is deleted after one green release.
-- [ ] A rehearsal (`workflow_dispatch`, `publish: false`) is green.
+- [ ] A rehearsal (`workflow_dispatch`, `publish: false` on a branch/ref whose `Gate success` is
+      green) is green.
 
 **Every manual fallback (outage)**
 

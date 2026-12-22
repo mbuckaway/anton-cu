@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use super::{
     LeaseFileIdentity, current_uid, fd_identity, fd_matches_path_with_owner, path_identity,
+    process_start_time, try_lock_exclusive,
 };
 
 fn write_file(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -164,4 +165,40 @@ fn test_lease_file_identity_is_copy_and_debug() {
 
     assert_eq!(identity, copied);
     assert_eq!(debug, "LeaseFileIdentity { device: 1, inode: 2, uid: 3 }");
+}
+
+#[test]
+fn test_lease_process_start_time_reads_current_process() -> Result<(), Box<dyn std::error::Error>> {
+    let pid = std::process::id();
+    let start = process_start_time(pid)
+        .ok_or_else(|| std::io::Error::other("no process start time for this process"))?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs_f64();
+
+    assert!(start > 0.0, "start: {start}");
+    assert!(start <= now + 1.0, "start: {start}, now: {now}");
+    Ok(())
+}
+
+#[test]
+fn test_lease_process_start_time_rejects_missing_and_overflow_pid() {
+    assert_eq!(process_start_time(u32::MAX), None);
+    assert_eq!(process_start_time(2_147_483_647), None);
+}
+
+#[test]
+fn test_lease_try_lock_exclusive_contends_between_open_files()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let path = root.path().join(".lease.lock");
+    fs::write(&path, b"")?;
+    let first = File::open(&path)?;
+    let second = File::open(&path)?;
+
+    assert!(try_lock_exclusive(&first)?);
+    assert!(!try_lock_exclusive(&second)?);
+    drop(first);
+    assert!(try_lock_exclusive(&second)?);
+    Ok(())
 }

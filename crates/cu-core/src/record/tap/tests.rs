@@ -2,6 +2,7 @@
 
 //! Unit tests for the event-tap recorder contract.
 
+use std::sync::Arc;
 use std::sync::mpsc::TryRecvError;
 
 use super::{EventTapRecorder, RECORDED_EVENT_MASK, SyntheticEvent, TapEventType};
@@ -394,6 +395,79 @@ fn test_tap_map_recorder_pid_none() {
 
     // Assert
     assert_eq!(mapped, None);
+}
+
+#[test]
+fn test_tap_handle_event_with_enriches_mapped_event() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::record::event::EventApp;
+
+    // Arrange
+    let (sink, receiver) = EventSink::channel();
+    let recorder = EventTapRecorder::with_recorder_pid(sink, 4_242);
+    let event = pointer_event();
+
+    // Act
+    let handled = recorder.handle_event_with(TapEventType::LEFT_MOUSE_DOWN, &event, |recorded| {
+        recorded.app = Some(EventApp {
+            bundle_identifier: Some("com.example.app".to_owned()),
+            name: Some("Example".to_owned()),
+        });
+        recorded.value = Some("enriched".to_owned());
+    });
+    let received = receiver.recv()?;
+
+    // Assert
+    assert!(handled);
+    assert_eq!(
+        (
+            received.kind,
+            received.app.and_then(|app| app.bundle_identifier),
+            received.value.as_deref(),
+        ),
+        (
+            EventKind::MouseClick,
+            Some("com.example.app".to_owned()),
+            Some("enriched"),
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn test_tap_handle_event_with_skips_enrich_for_unrecorded_event() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    // Arrange
+    let (sink, receiver) = EventSink::channel();
+    let recorder = EventTapRecorder::with_recorder_pid(sink, 4_242);
+    let event = pointer_event();
+    let enriched = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&enriched);
+
+    // Act
+    let handled = recorder.handle_event_with(TapEventType::MOUSE_MOVED, &event, |_| {
+        flag.store(true, Ordering::SeqCst);
+    });
+
+    // Assert
+    assert!(!handled);
+    assert!(!enriched.load(Ordering::SeqCst));
+    assert!(matches!(receiver.try_recv(), Err(TryRecvError::Empty)));
+}
+
+#[test]
+fn test_tap_handle_event_with_closed_sink_returns_false() {
+    // Arrange
+    let (sink, receiver) = EventSink::channel();
+    drop(receiver);
+    let recorder = EventTapRecorder::with_recorder_pid(sink, 4_242);
+    let event = pointer_event();
+
+    // Act
+    let handled = recorder.handle_event_with(TapEventType::LEFT_MOUSE_DOWN, &event, |_| {});
+
+    // Assert
+    assert!(!handled);
 }
 
 #[test]

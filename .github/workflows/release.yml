@@ -2,7 +2,9 @@
 # `Release success` is the terminal aggregator and is NOT a required context: a release is
 # not a merge gate. The guard proves the tagged commit is releasable before anything is built;
 # round-trip proves the published release installs and runs; the run is green only when
-# `Release success` is green.
+# `Release success` is green. A `workflow_dispatch` with `publish: false` is a build-only
+# rehearsal on the dispatched branch ref (no origin/main ancestry requirement, nothing published);
+# tag pushes and `publish: true` require the tag on origin/main and publish the release.
 name: Release
 
 on:
@@ -11,11 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version without the leading v (rehearsal)"
+        description: "Workspace version without the leading v (release tag v<version>)"
         required: true
         type: string
       publish:
-        description: "Publish to an existing tag (re-run only)"
+        description: "true publishes the release; false is a build-only rehearsal on the dispatched ref"
         required: false
         type: boolean
         default: false
@@ -35,6 +37,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       tag: ${{ steps.guard.outputs.tag }}
+      tag_commit: ${{ steps.guard.outputs.tag_commit }}
       version: ${{ steps.guard.outputs.version }}
       bundle_version: ${{ steps.guard.outputs.bundle_version }}
       publish: ${{ steps.guard.outputs.publish }}
@@ -42,7 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: 1. Guard the release (tag, version, ancestry, gate green)
+      - name: 1. Guard the release (tag, version, immutability, gate green; ancestry for publish)
         id: guard
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,7 +88,10 @@ jobs:
 
           # 3. The tag is immutable: it is new (no release under it) or unchanged (the same commit, re-run
           #    only). A tag deleted and re-pushed under an existing release is a re-point and fails here; so
-          #    does a dispatch against a version that is already spent.
+          #    does a dispatch against a version that is already spent. On a re-run (run_attempt > 1) the
+          #    refetched tag must still peel to the commit recorded in the existing release: the
+          #    `anton-cu-tag-commit` marker the publish job writes into the release body, or a 40-hex
+          #    target_commitish. A release with neither record cannot prove immutability and fails closed.
           if gh release view "$TAG" >/dev/null 2>&1; then
             if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
               echo "FAIL: release $TAG already exists; a spent version is never built again — cut a new version"
@@ -94,15 +100,37 @@ jobs:
             [ "${{ github.run_attempt }}" -gt 1 ] || {
               echo "FAIL: release $TAG already exists; a published tag is never re-pushed — fix forward (§10)"
               exit 1; }
+            RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}")"
+            RELEASE_BODY="$(printf '%s\n' "$RELEASE_JSON" | jq -r '.body // ""')"
+            RECORDED_COMMIT="$(printf '%s\n' "$RELEASE_BODY" \
+              | grep -oE 'anton-cu-tag-commit: [0-9a-f]{40}' | head -n 1 | awk '{print $2}' || true)"
+            if [ -z "$RECORDED_COMMIT" ]; then
+              TARGET_COMMITISH="$(printf '%s\n' "$RELEASE_JSON" | jq -r '.target_commitish // ""')"
+              if [[ "$TARGET_COMMITISH" =~ ^[0-9a-f]{40}$ ]]; then
+                RECORDED_COMMIT="$TARGET_COMMITISH"
+              fi
+            fi
+            [ -n "$RECORDED_COMMIT" ] || {
+              echo "FAIL: release $TAG exists but records no original tag commit (no anton-cu-tag-commit marker and target_commitish '$TARGET_COMMITISH' is not a 40-hex sha); refusing a re-run without a tag-immutability proof"
+              exit 1; }
+            [ "$TAG_COMMIT" = "$RECORDED_COMMIT" ] || {
+              echo "FAIL: tag $TAG now points to $TAG_COMMIT but release $TAG recorded $RECORDED_COMMIT; a published tag may not be re-pointed — cut a new version"
+              exit 1; }
             echo "note: release $TAG exists at $TAG_COMMIT; re-run of the same tag only"
           else
             echo "note: $TAG is new; no release exists under it"
           fi
 
-          # 4. The tagged commit is an ancestor of origin/main.
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-          git merge-base --is-ancestor "$TAG_COMMIT" origin/main || {
-            echo "FAIL: $TAG_COMMIT is not an ancestor of origin/main"; exit 1; }
+          # 4. A published commit is an ancestor of origin/main. A publish:false workflow_dispatch
+          #    rehearsal runs on the dispatched branch ref, which may be ahead of main and is not
+          #    required to be an ancestor; tag identity, Gate success, and immutability still apply.
+          if [ "$PUBLISH" = "true" ]; then
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            git merge-base --is-ancestor "$TAG_COMMIT" origin/main || {
+              echo "FAIL: $TAG_COMMIT is not an ancestor of origin/main"; exit 1; }
+          else
+            echo "note: publish:false rehearsal on $GITHUB_REF; skipping the origin/main ancestry check"
+          fi
 
           # 5. The full gate is green on that commit. Bounded wait: the main-push gate may still be running.
           CONCLUSION=""
@@ -123,6 +151,7 @@ jobs:
           BUNDLE_VERSION="$(git rev-list --count "$TAG_COMMIT")"   # monotonic integer for CFBundleVersion
           {
             echo "tag=$TAG"
+            echo "tag_commit=$TAG_COMMIT"
             echo "version=$VERSION"
             echo "bundle_version=$BUNDLE_VERSION"
             echo "publish=$PUBLISH"
@@ -154,6 +183,7 @@ jobs:
         run: |
           set -euo pipefail
           minisign -v
+          test "$(minisign -v)" = "minisign 2.0.1"
       - name: Install XcodeGen 2.49.1 (checksum-verified)
         run: |
           set -euo pipefail
@@ -168,6 +198,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodegen --version
+          test "$(xcodegen --version)" = "Version: 2.49.1"
       - name: Smoke assemble the app without signing
         run: |
           set -euo pipefail
@@ -328,9 +359,13 @@ jobs:
           tar -xzf "$RUNNER_TEMP/release-dist.tar.gz" -C dist
 
           # Release notes: subjects since the previous tag, on this commit's history.
+          TAG_COMMIT="${{ needs.guard.outputs.tag_commit }}"
           PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
           if [ -n "$PREV" ]; then git log --format='- %s' "$PREV..$TAG" > NOTES.md
           else git log --format='- %s' "$TAG" > NOTES.md; fi
+          # Record the tag commit in the release body so a re-run can prove the tag was not re-pointed
+          # (guard step 3).
+          printf '\n<!-- anton-cu-tag-commit: %s -->\n' "$TAG_COMMIT" >> NOTES.md
 
           # Idempotent create; the guard has already made the tag immutable and present.
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file NOTES.md
@@ -435,6 +470,7 @@ jobs:
         run: |
           set -euo pipefail
           minisign -v
+          test "$(minisign -v)" = "minisign 2.0.1"
       - name: Round-trip proof against the published release (§5.8)
         env:
           GH_TOKEN: ${{ github.token }}

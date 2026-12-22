@@ -24,7 +24,7 @@
   README `## Install` section (`R-108A`, owner direction 2026-12-22); distribution is GitHub-only.
   RT128 closed the RE8 production-wiring findings (including
   `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) and its named Rec/MCP tests are green
-  (4,540 Rust tests, 0 skipped; 92.14% lines / 90.73% branches; 49 fixtures), so
+  (4,622 Rust tests, 0 skipped; 92.20% lines / 90.75% branches; 49 fixtures), so
   `Rec/**`/`MCP/recording` stay `match`. `U-54` is closed by `up10_update_ui_states` (present and green in
   `cu-service::functional`); `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane)
   is release-blocking, not a merge gate. There is no docs gate: `ci.yml` has no docs job;
@@ -240,8 +240,8 @@
       post-push/CI — no run id recorded yet; PR pending; not merged. RT131 closed `U-48` via
       `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
       `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-54` is closed by
-      `up10_update_ui_states` (present and green in `cu-service::functional`); RT128's named Rec/MCP parity tests are green (4,540 Rust tests, 92.14%
-      lines / 90.73% branches, 49 fixtures), so `Rec/**`/`MCP/recording` stay `match`;
+      `up10_update_ui_states` (present and green in `cu-service::functional`); RT128's named Rec/MCP parity tests are green (4,622 Rust tests, 92.20%
+      lines / 90.75% branches, 49 fixtures), so `Rec/**`/`MCP/recording` stay `match`;
       distribution is GitHub-only.
 
 ## UI contract (mockups → Mac app)

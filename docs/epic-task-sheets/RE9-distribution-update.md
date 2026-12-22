@@ -7,7 +7,7 @@
 | Milestone | `M9` — Distribution/update (`docs/PROJECTPLAN.md` §7.1) |
 | Size | L (22 tasks: 8 INFRA · 5 TEST · 7 PORT · 2 DOC — `RT87`–`RT96` plus appended `RT122`–`RT133`) |
 | Owner role(s) | `tech-lead-release` (epic owner); `tech-lead-ui` (RT95/RT130, SwiftUI update state); `tech-lead-security` (RT93/RT94/RT129 verification and fence review); `tech-lead-platform` (RT87/RT127 launch-agent plist, RE7 dependency) |
-| Status | **IN PROGRESS (2026-12-22).** RE9 is on `topic/re9-distribution-update`; **RT87–RT96 and appended RT122–RT133 are implemented in code; PR pending; not merged.** RT124 rehearsal evidence (`workflow_dispatch`, `publish:false`) is pending post-push/CI; no rehearsal run id is recorded yet and the tag-driven CI path has not been exercised. RT87–RT92 (release assembly, inside-out signing, notarized packaging, checksum/minisign, release guard/workflow, round-trip job) and RT122/RT123 release-path hardening are implemented, with a local signed/notarized rehearsal green 2026-12-17 and the six signing secrets and both identity variables provisioned. The release ships four assets — `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; **PKG is a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`, public; the combined `.p12` secret already carries both Developer ID Application and Developer ID Installer certificate+key), notarized and stapled, installing `AntonCU.app` to `/Applications`; no distribution `.zip`. RT93–RT96 (update engine, helper, fence/UI, runbook pass) and RT126–RT133 are implemented. RT131 recovered `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48`; RT132/RT133 add the Homebrew cask install channel and README `## Install` section (`R-108A`, owner direction 2026-12-22). RT128 (Rec/MCP audit fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is implemented and green (4,540 Rust tests, 0 skipped; 92.14% lines / 90.73% branches; 49 fixtures), so `Rec/**`/`MCP/recording` stay `match`; `U-54` is closed by `up10_update_ui_states` (present and green in `cu-service::functional`; `Update/ui` is `match`). `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) remains release-blocking, not a merge gate. Distribution is GitHub-only (GitHub Actions, `gh`, GitHub Releases, Homebrew cask). No docs gate: `ci.yml` has no docs job; `ui-registry` and `gate` run on `macos-15`; `core-linux` is optional/informational. |
+| Status | **IN PROGRESS (2026-12-22).** RE9 is on `topic/re9-distribution-update`; **RT87–RT96 and appended RT122–RT133 are implemented in code; PR pending; not merged.** RT124 rehearsal evidence (`workflow_dispatch`, `publish:false`) is pending post-push/CI; no rehearsal run id is recorded yet and the tag-driven CI path has not been exercised. RT87–RT92 (release assembly, inside-out signing, notarized packaging, checksum/minisign, release guard/workflow, round-trip job) and RT122/RT123 release-path hardening are implemented, with a local signed/notarized rehearsal green 2026-12-17 and the six signing secrets and both identity variables provisioned. The release ships four assets — `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; **PKG is a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`, public; the combined `.p12` secret already carries both Developer ID Application and Developer ID Installer certificate+key), notarized and stapled, installing `AntonCU.app` to `/Applications`; no distribution `.zip`. RT93–RT96 (update engine, helper, fence/UI, runbook pass) and RT126–RT133 are implemented. RT131 recovered `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48`; RT132/RT133 add the Homebrew cask install channel and README `## Install` section (`R-108A`, owner direction 2026-12-22). RT128 (Rec/MCP audit fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is implemented and green (4,622 Rust tests, 0 skipped; 92.20% lines / 90.75% branches; 49 fixtures), so `Rec/**`/`MCP/recording` stay `match`; `U-54` is closed by `up10_update_ui_states` (present and green in `cu-service::functional`; `Update/ui` is `match`). `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) remains release-blocking, not a merge gate. Distribution is GitHub-only (GitHub Actions, `gh`, GitHub Releases, Homebrew cask). No docs gate: `ci.yml` has no docs job; `ui-registry` and `gate` run on `macos-15`; `core-linux` is optional/informational. |
 | Topic branch | `topic/re9-distribution-update` |
 | Plan refs | `docs/PROJECTPLAN.md` §2.1, §2.2, §3 Phase 9, §4 RE9 (RT87–RT96, RT122–RT133), §5.1–§5.6, §5.9, §6, §7.1, §7.3, §7.4; `docs/PARITY.md` §10, §Gate summary, §Divergences, §Exclusions, §Unverified register; `docs/CI-AND-RELEASE.md` §2.1–§5.10, §8, §10, §11; `docs/DESIGN.md` §2.3, §3.2, §6.4, §6.6, §7.1, §8.1, §9.3, Q13, Q15; `docs/ARCHITECTURE.md` §1.1 (`RD-20`), §7.3, §7.5, §7.6, §7.8, §8.1–§8.5, §9.3; `docs/runbooks/release-signing.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §11; `docs/spikes/13-state-schema.md`; `docs/spikes/15-golden-host.md`; `docs/spikes/17-observation-plane.md` |
 
@@ -323,28 +323,41 @@ exactly `RFR-12`.
   `push: tags: ["v*"]` plus `workflow_dispatch` inputs `version` (required) and `publish`
   (boolean, default `false`), and the `guard` job (`name: Release guard`, `macos-15`,
   `fetch-depth: 0`, `timeout-minutes: 45`) implementing `CI-AND-RELEASE.md` §5.1 in order: peel the
-  annotated tag with `refs/tags/$TAG^{commit}`; tag equals the **root** workspace version read by
-  `cargo metadata --no-deps`; tag is new (no release under it) or unchanged (re-run only); commit is
-  an ancestor of `origin/main`; `Gate success` on that commit is `completed/success` with the
-  bounded 60 × 30 s wait; write `tag`, `version`, `bundle_version` (`git rev-list --count
-  "$TAG_COMMIT"`) and `publish` to `$GITHUB_OUTPUT`. A dispatch may never mint a tag; the guard
-  never rewrites `Cargo.toml`/`Cargo.lock`. Add the four downstream job shells (`build-sign`,
+  annotated tag with `refs/tags/$TAG^{commit}` when it exists; tag equals the **root** workspace
+  version read by `cargo metadata --no-deps`; for `publish:true` the tag must exist on `origin`,
+  be new (no release under it) or an unchanged re-run of the same tag commit (`run_attempt > 1`)
+  with the tag still pointing to the commit recorded by the existing release, and its commit must
+  be an ancestor of `origin/main`; for a `publish:false` rehearsal the dispatched ref is the built
+  commit (a tag, if present, must peel to that commit) without the ancestry or
+  release-immutability restrictions; `Gate success` on the built commit is `completed/success`
+  with the bounded 60 × 30 s wait; write `tag`, `tag_commit`, `version`, `bundle_version`
+  (`git rev-list --count "$TAG_COMMIT"`) and `publish` to `$GITHUB_OUTPUT`. A dispatch may never
+  mint a tag and a `publish:false` dispatch never publishes; the guard never rewrites
+  `Cargo.toml`/`Cargo.lock`. Add the four downstream job shells (`build-sign`,
   `publish`, `round-trip`, `success`) with the `needs:` graph, `timeout-minutes` 90/20/30/5, the
   `release` concurrency group with `cancel-in-progress: false`, and the `publish:true`-vs-rehearsal
   logic of `Release success` (§3.2).
 - **Dev-steps.**
-  - **Red:** record a guard rehearsal (`workflow_dispatch`, `publish:false`) where the tag does not
-    exist/does not peel and the guard exits non-zero; then a tag-equals-version failure
-    (`tag vX does not equal workspace version Y`) and a non-ancestor failure.
-  - **Green:** all guard assertions pass on a green `main` commit; the rehearsal's `publish` and
-    `round-trip` are `skipped` and `Release success` is green (§3.3).
+  - **Red:** a `publish:true` dispatch against a missing tag fails; then a tag-equals-version
+    failure (`tag vX does not equal workspace version Y`) and a `publish:true` non-ancestor tag
+    failure; a `publish:false` rehearsal on a branch whose `Gate success` is green and with no tag
+    passes guard and skips `publish`/`round-trip`.
+  - **Green:** all guard assertions pass for `publish:true` on a green `main` commit; a
+    `publish:false` rehearsal on the dispatched branch passes guard with `publish` and `round-trip`
+    `skipped` and `Release success` green (§3.3).
   - **Refactor:** each assertion names its failure in one line (§7 fail-loud table); no downstream
     job parses a tag or ref.
   - **Validate:** §7 gate A; a green rehearsal run id is recorded in the release issue.
 - **Acceptance.**
-  - A tag on a red or non-ancestor commit fails before build.
+  - A `publish:true` tag on a red or non-ancestor commit fails before build.
+  - A `publish:false` rehearsal runs on the dispatched branch/ref without a tag and never
+    publishes.
   - A leaf-crate version read cannot satisfy the check.
-  - Dispatch cannot mint a tag.
+  - Dispatch cannot mint a tag: a `publish:true` dispatch requires an existing tag that peels to
+    the dispatched commit, and a `publish:false` dispatch skips `publish`.
+  - A re-run of an existing release verifies the tag still points to the same commit.
+  - A `workflow_dispatch` against a version that already has a published release fails,
+    regardless of `publish`.
   - `CFBundleVersion` is the commit count.
   - The guard runs only in `.github/workflows/release.yml` and no other workflow can mint a tag.
 - **RFR-trace.** `RFR-12`; requirement `R-103`; `O-9` policy applied.
@@ -354,9 +367,9 @@ exactly `RFR-12`.
 
 - **Build.** Fill the `round-trip` job (`name: Round-trip verify`, `needs: [guard, publish]`,
   `if: needs.guard.outputs.publish == 'true'`, `macos-15`, `timeout-minutes: 30`) with
-  `CI-AND-RELEASE.md` §5.8 verbatim: a fresh runner; `gh release download "$TAG"`; `minisign -Vm
-  SHA256SUMS -p "$GITHUB_WORKSPACE/packaging/minisign.pub"` **before**
-  `shasum -a 256 -c SHA256SUMS`; the DMG leg (`hdiutil verify`, read-only attach, `codesign
+  `CI-AND-RELEASE.md` §5.8 verbatim: a fresh runner; `gh release download "$TAG"`;
+  `minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$GITHUB_WORKSPACE/packaging/minisign.pub"`
+  **before** `shasum -a 256 -c SHA256SUMS`; the DMG leg (`hdiutil verify`, read-only attach, `codesign
   --verify --deep --strict`, `codesign -dvvv` runtime + authority, `CFBundleShortVersionString`,
   `spctl --assess --type execute`, `stapler validate`, `anton-cu --version`, detach, DMG
   `stapler validate` + `spctl --assess --type open`); the PKG leg (`pkgutil --check-signature`
@@ -461,8 +474,9 @@ exactly `RFR-12`.
   in-flight operation blocks apply and the UI says so. No poll while idle; no shell-side update
   decision.
 - **Dev-steps.**
-  - **Red:** `up07_update_fenced_by_activity` (integration: a live recording blocks prepare/apply
-    and the refusal is typed; a completed operation does not block) and
+  - **Red:** `up07_update_fenced_by_activity` (integration: a live recording blocks apply — the
+    fence is acquired before the bundle write, while `update.prepare` is not fenced — and the
+    refusal is typed; a completed operation does not block) and
     `up10_update_ui_states` (functional: the six state strings render from the service contract,
     and a static assertion finds no timer/poll in the shell path).
   - **Green:** both green; the fence is consulted before any bundle write.
@@ -568,11 +582,14 @@ exactly `RFR-12`.
 
 ### RT124 — Release rehearsal evidence [TEST]
 
-- **Build.** After push/CI, run a `workflow_dispatch` rehearsal (`version`, `publish:false`) on
-  `topic/re9-distribution-update` and record the run id, the five job results (`guard` success,
-  `build-sign` success, `publish` skipped, `round-trip` skipped, `Release success` green) and the
-  key verification lines; for a tag, record the tag run and the `round-trip` proof lines. A local
-  `cargo run` or local assembly is never rehearsal evidence.
+- **Build.** After pushing `topic/re9-distribution-update` and with `Gate success` green on the
+  branch head, dispatch a `workflow_dispatch` rehearsal (`version` = the workspace version,
+  `publish:false`) on that branch/ref; the guard accepts a `publish:false` rehearsal on the
+  dispatched ref without a tag, ancestry, or release-immutability check, and never publishes.
+  Record the run id (post-push; no run id is claimed before dispatch), the five job results
+  (`guard` success, `build-sign` success, `publish` skipped, `round-trip` skipped, `Release
+  success` green) and the key verification lines; for a tag, record the tag run and the
+  `round-trip` proof lines. A local `cargo run` or local assembly is never rehearsal evidence.
 - **Dev-steps.**
   - **Red:** a green-looking run with a skipped required job is a failure (`Release success` red).
   - **Green:** the rehearsal run is green with the two skips intentional from the guard's
@@ -765,8 +782,11 @@ exactly `RFR-12`.
 - **Build.** Add the `## Install` section to `README.md`: macOS 14+ arm64; signed/notarized `.pkg`
   plus `.dmg`, no distribution `.zip`; Homebrew cask flow (`brew tap mbuckaway/anton-cu
   https://github.com/mbuckaway/anton-cu`, `brew trust mbuckaway/anton-cu`, `brew install --cask
-  anton-cu`, `brew upgrade --cask anton-cu`, `brew uninstall --cask anton-cu`); direct download with
-  `shasum -a 256 -c SHA256SUMS --ignore-missing` and `minisign -Vm SHA256SUMS -p packaging/minisign.pub`;
+  anton-cu`, `brew upgrade --cask anton-cu`, `brew uninstall --cask anton-cu`, and the fully
+  qualified shorthand that auto-taps and trusts only that cask); direct download with the public-key
+  fetch (`curl -fsSL https://raw.githubusercontent.com/mbuckaway/anton-cu/main/packaging/minisign.pub -o minisign.pub`),
+  `minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p minisign.pub`, and
+  `shasum -a 256 -c SHA256SUMS --ignore-missing`;
   first-run LaunchAgent and manual Accessibility/Screen Recording grants with no `sudo`. Match
   `Casks/anton-cu.rb`, `docs/CI-AND-RELEASE.md` §5.7.1 and `R-108A`; no alternate forge or `tea`
   instructions.
@@ -787,7 +807,7 @@ exactly `RFR-12`.
 | `RT87` | Release assembly | INFRA | `RFR-12` | (packaging precondition for `up08`) | `scripts/release-macos.sh` (`--assemble-only --version 0.0.0`) + structure/negative asserts | `config-writer` |
 | `RT88` | Sign inside-out | INFRA | `RFR-12` | — | `codesign --verify --deep --strict`, `codesign -dvvv`, unsigned-nested negative | `config-writer` |
 | `RT89` | Notarized packaging | INFRA | `RFR-12` | — | `stapler validate` (app, DMG, PKG), `pkgutil --check-signature` (Developer ID Installer), `spctl --assess` (execute/open/install), `hdiutil verify`, DMG and PKG built from the stapled app, PKG installs `AntonCU.app` to `/Applications` | `config-writer` |
-| `RT90` | Checksum publish | INFRA | `RFR-12` | — | `minisign -Vm`, `shasum -c` over DMG + PKG, exact four-asset diff | `config-writer` |
+| `RT90` | Checksum publish | INFRA | `RFR-12` | — | `minisign -Vm ... -x SHA256SUMS.minisig`, `shasum -c` over DMG + PKG, exact four-asset diff | `config-writer` |
 | `RT91` | Release guard | INFRA | `RFR-12` | (release gate for `up*`) | Guard assertions; rehearsal run id | `config-writer` |
 | `RT92` | Round-trip proof | TEST | `RFR-12` | — | DMG + PKG legs; both negatives fail closed | `shell-code-writer` |
 | `RT93` | Update intake/env/deps | PORT | `RFR-12` | `up01`, `up02`, `up03`, `up04`, `up05`, `up06` | `-P integration`/`-P unit` tests named in `PARITY.md` §10 | `tdd-rust-writer` |
@@ -860,7 +880,7 @@ manifest.json`.
 | 2 | Checksum mismatch | typed abort before staging |
 | 3 | Missing or extra published asset | `publish` red on the asset-set diff |
 | 4 | Byte-appended artifact (DMG or PKG) | `shasum -a 256 -c` fails |
-| 5 | Modified `SHA256SUMS` | `minisign -Vm` fails |
+| 5 | Modified `SHA256SUMS` | `minisign -Vm ... -x SHA256SUMS.minisig` fails |
 | 6 | Unsigned nested Mach-O | `codesign --verify --deep --strict` fails |
 | 7 | App unstapled in the DMG or PKG | `stapler validate` fails |
 | 8 | Forced apply failure | previous bundle + agent restored; typed report; no retry |
@@ -1079,7 +1099,7 @@ test -f dist/AntonCU.app/Contents/Library/LaunchAgents/io.github.mbuckaway.anton
 
 ```sh
 packaging/check-signing.sh
-scripts/release-macos.sh --sign --version "$VERSION" --bundle-version "${BUNDLE_VERSION:-$VERSION}"
+scripts/release-macos.sh --sign --version "$VERSION" --bundle-version "${BUNDLE_VERSION:-$(git rev-list --count HEAD)}"
 codesign --verify --deep --strict --verbose=2 dist/AntonCU.app
 codesign -dvvv dist/AntonCU.app 2>&1 | grep -q 'flags=0x10000(runtime)'
 codesign -dvvv dist/AntonCU.app 2>&1 | grep -q 'Authority=Developer ID Application:'
@@ -1280,7 +1300,8 @@ signed/notarized rehearsal passed and the six signing secrets and both identity 
 (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) provisioned; the combined
 `.p12` carries both Developer ID certificates. **PKG is now a required release asset per owner
 direction 2026-12-17** (four assets: `.dmg`, `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`). RT93–RT96
-remain Not started; the tag-driven CI run remains to be exercised.
+and the appended RT122–RT133 are implemented in code on `topic/re9-distribution-update` (see the
+2026-12-22 status below); the tag-driven CI run remains to be exercised.
 
 **Status at 2026-12-22:** RE9 is **IN PROGRESS, not DONE** on `topic/re9-distribution-update`.
 RT87–RT96 and appended RT122–RT133 are implemented in code; PR pending; **not merged**. RT124
@@ -1290,8 +1311,8 @@ rehearsal run id is recorded yet and the tag-driven CI path has not been exercis
 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48`; RT132/RT133
 add the Homebrew cask install channel and README `## Install` section (`R-108A`, owner direction
 2026-12-22); distribution is GitHub-only. RT128 (Rec/MCP audit fold, including
-`fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is implemented and green (4,540 Rust tests,
-0 skipped; 92.14% lines / 90.73% branches; 49 fixtures), so `Rec/**`/`MCP/recording` stay `match`.
+`fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is implemented and green (4,622 Rust tests,
+0 skipped; 92.20% lines / 90.75% branches; 49 fixtures), so `Rec/**`/`MCP/recording` stay `match`.
 `U-54` is closed by `up10_update_ui_states` (present and green); `OPEN-7`
 (`anton-tcc-arm64` `tcc-integration` lane) is release-blocking, not a merge gate. There is no docs
 gate (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux` optional/

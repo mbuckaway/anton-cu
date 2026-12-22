@@ -587,9 +587,14 @@ pub fn find_app_in_mount(mount: &Path) -> Result<PathBuf, UpdateError> {
 
 /// The production activity-lease platform (RT129).
 ///
-/// `process_alive` runs `/bin/ps -p <pid> -o pid=` as a bounded child and
-/// compares the returned pid. `current_uid` reads the process uid through the
-/// macOS lease seam.
+/// `process_alive` runs `/bin/ps -p <pid> -o pid=` as a bounded child, then
+/// compares the process start time from `proc_pidinfo(PROC_PIDTBSDINFO)` with
+/// the lease's `startedAt`; a pid that now names a process started later is a
+/// reused pid and is reported stale, and a missing kernel record falls back to
+/// pid liveness alone. `process_started_at` returns the kernel start time the
+/// lease records, `try_lock_exclusive` takes a non-blocking exclusive `flock`
+/// through the macOS lease seam, and `current_uid` reads the process uid
+/// through the same seam.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MacLeasePlatform;
 
@@ -601,16 +606,42 @@ impl MacLeasePlatform {
     }
 }
 
+fn pid_is_running(pid: u32) -> bool {
+    let pid_text = pid.to_string();
+    let Ok(output) = Command::new("/bin/ps")
+        .args(["-p", pid_text.as_str(), "-o", "pid="])
+        .output()
+    else {
+        return false;
+    };
+    output.status.success() && String::from_utf8_lossy(&output.stdout).trim() == pid_text
+}
+
+/// Return whether the process is alive from its pid check and start time.
+///
+/// A live pid is stale when its process started after the recorded
+/// `started_at`; when the start time is unavailable the pid check alone
+/// decides.
+fn lease_process_alive(alive: bool, start_time: Option<f64>, started_at: f64) -> bool {
+    if !alive {
+        return false;
+    }
+    start_time.is_none_or(|actual| actual <= started_at)
+}
+
 impl LeasePlatform for MacLeasePlatform {
-    fn process_alive(&self, pid: u32, _started_at: f64) -> bool {
-        let pid_text = pid.to_string();
-        let Ok(output) = Command::new("/bin/ps")
-            .args(["-p", pid_text.as_str(), "-o", "pid="])
-            .output()
-        else {
-            return false;
+    fn process_alive(&self, pid: u32, started_at: f64) -> bool {
+        let alive = pid_is_running(pid);
+        let start_time = if alive {
+            cu_macos::lease::process_start_time(pid)
+        } else {
+            None
         };
-        output.status.success() && String::from_utf8_lossy(&output.stdout).trim() == pid_text
+        lease_process_alive(alive, start_time, started_at)
+    }
+
+    fn process_started_at(&self, pid: u32) -> Option<f64> {
+        cu_macos::lease::process_start_time(pid)
     }
 
     fn current_pid(&self) -> u32 {
@@ -619,6 +650,10 @@ impl LeasePlatform for MacLeasePlatform {
 
     fn current_uid(&self) -> u32 {
         cu_macos::lease::current_uid()
+    }
+
+    fn try_lock_exclusive(&self, file: &fs::File) -> io::Result<bool> {
+        cu_macos::lease::try_lock_exclusive(file)
     }
 }
 

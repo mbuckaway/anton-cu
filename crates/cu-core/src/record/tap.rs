@@ -181,16 +181,30 @@ impl EventTapRecorder {
         }
     }
 
+    /// Map one synthetic event, apply `enrich`, and push it to the sink.
+    ///
+    /// Return true when the event mapped and the sink accepted it. The
+    /// enrichment closure runs only for a mapped event.
+    pub fn handle_event_with(
+        &self,
+        event_type: TapEventType,
+        event: &SyntheticEvent,
+        enrich: impl FnOnce(&mut RecordedEvent),
+    ) -> bool {
+        let Some(mut recorded) = self.map(event_type, event) else {
+            return false;
+        };
+        enrich(&mut recorded);
+        self.sink
+            .as_ref()
+            .is_some_and(|sink| sink.send(recorded).is_ok())
+    }
+
     /// Map and push one synthetic event to the sink.
     ///
     /// Return true when the event mapped and the sink accepted it.
     pub fn handle_event(&self, event_type: TapEventType, event: &SyntheticEvent) -> bool {
-        let Some(recorded) = self.map(event_type, event) else {
-            return false;
-        };
-        self.sink
-            .as_ref()
-            .is_some_and(|sink| sink.send(recorded).is_ok())
+        self.handle_event_with(event_type, event, |_| {})
     }
 }
 

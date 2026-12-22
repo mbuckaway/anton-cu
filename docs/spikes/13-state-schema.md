@@ -19,7 +19,7 @@ Fixture: `fixtures/kimicu-0.7.10/update/state-schemas.json` (manifest row `up04`
 
 ```console
 $ bash scripts/fixtures-verify.sh
-fixtures-verify: OK (48 fixtures, runtime 0.7.10, pin bc3567cf...)
+fixtures-verify: OK (49 fixtures, runtime 0.7.10, pin bc3567cf...)
 ```
 
 The fixture is the record of the runtime stat: each inspected entry has `"present": false` and

@@ -18,7 +18,7 @@ use crate::paths::FILE_MODE;
 use super::UpdateError;
 use super::apply::{
     STAGING_PREFIX, apply_prepared_update, backup_path_for, build_recovery_journal,
-    create_staging_dir,
+    create_staging_dir, remove_staging_dir,
 };
 use super::check::{
     FixtureFetcher, FixtureSource, ReleaseFetcher, ReleaseInfo, ReleaseSource, asset_name,
@@ -340,12 +340,13 @@ fn assert_auto_status_shapes() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn setup_staged_apply(
-    root: &Path,
-) -> Result<(FakeUpdatePlatform, PathBuf, PathBuf, PathBuf), Box<dyn std::error::Error>> {
+type StagedApply = (FakeUpdatePlatform, PathBuf, PathBuf, PathBuf, PathBuf);
+
+fn setup_staged_apply(root: &Path) -> Result<StagedApply, Box<dyn std::error::Error>> {
     let state_dir = root.join("state");
     let destination = root.join("Applications/AntonCU.app");
-    let staging = root.join("staging/AntonCU.app");
+    let staging_dir = create_staging_dir(root)?;
+    let staging = staging_dir.join("AntonCU.app");
     fs::create_dir_all(destination.join("Contents"))?;
     fs::write(destination.join("Contents/marker.txt"), "old")?;
     fs::create_dir_all(staging.join("Contents"))?;
@@ -357,7 +358,7 @@ fn setup_staged_apply(
     let journal_path = state_dir.join(UPDATE_RECOVERY_FILE);
     let platform =
         FakeUpdatePlatform::new(parent_app(&destination)).with_journal_path(&journal_path);
-    Ok((platform, state_dir, destination, backup))
+    Ok((platform, state_dir, destination, backup, staging_dir))
 }
 
 fn parent_app(destination: &Path) -> PathBuf {
@@ -369,7 +370,7 @@ fn parent_app(destination: &Path) -> PathBuf {
 
 fn assert_apply_rolls_back(failure: UpdateEvent) -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
-    let (platform, state_dir, destination, backup) = setup_staged_apply(root.path())?;
+    let (platform, state_dir, destination, backup, staging_dir) = setup_staged_apply(root.path())?;
     let platform = platform.with_failure(failure);
     let result = apply_prepared_update(&platform, &state_dir, "0.2.0");
     let events = platform.events();
@@ -382,6 +383,7 @@ fn assert_apply_rolls_back(failure: UpdateEvent) -> Result<(), Box<dyn std::erro
     assert!(destination.is_dir());
     assert!(state_dir.join(UPDATE_RECOVERY_FILE).is_file());
     assert!(backup.is_dir());
+    assert!(staging_dir.is_dir());
     Ok(())
 }
 
@@ -610,7 +612,7 @@ fn assert_apply_error_paths() -> Result<(), Box<dyn std::error::Error>> {
 
 fn assert_apply_backup_and_stop_failures() -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
-    let (platform, state_dir, _destination, _backup) = setup_staged_apply(root.path())?;
+    let (platform, state_dir, _destination, _backup, _staging) = setup_staged_apply(root.path())?;
     let platform = platform.with_failure(UpdateEvent::Stop);
     assert_eq!(
         apply_prepared_update(&platform, &state_dir, "0.2.0"),
@@ -619,7 +621,7 @@ fn assert_apply_backup_and_stop_failures() -> Result<(), Box<dyn std::error::Err
     assert_eq!(platform.events(), vec![UpdateEvent::Stop]);
 
     let root = tempfile::TempDir::new()?;
-    let (platform, state_dir, _destination, _backup) = setup_staged_apply(root.path())?;
+    let (platform, state_dir, _destination, _backup, _staging) = setup_staged_apply(root.path())?;
     let platform = platform.with_failure(UpdateEvent::Backup);
     assert_eq!(
         apply_prepared_update(&platform, &state_dir, "0.2.0"),
@@ -634,7 +636,8 @@ fn assert_apply_backup_and_stop_failures() -> Result<(), Box<dyn std::error::Err
 
 fn assert_apply_cleanup_failure() -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
-    let (platform, state_dir, _destination, _backup) = setup_staged_apply(root.path())?;
+    let (platform, state_dir, _destination, _backup, staging_dir) =
+        setup_staged_apply(root.path())?;
     let platform = platform.with_failure(UpdateEvent::Cleanup);
     assert_eq!(
         apply_prepared_update(&platform, &state_dir, "0.2.0"),
@@ -652,6 +655,7 @@ fn assert_apply_cleanup_failure() -> Result<(), Box<dyn std::error::Error>> {
             UpdateEvent::Cleanup,
         ]
     );
+    assert!(staging_dir.is_dir());
     Ok(())
 }
 
@@ -1032,7 +1036,7 @@ fn test_apply_build_recovery_journal_fields() -> Result<(), Box<dyn std::error::
 fn test_apply_success_records_ordered_events_and_cleans_up()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
-    let (platform, state_dir, destination, backup) = setup_staged_apply(root.path())?;
+    let (platform, state_dir, destination, backup, staging_dir) = setup_staged_apply(root.path())?;
     let result = apply_prepared_update(&platform, &state_dir, "0.2.0");
     assert_eq!(result, Ok(()));
     assert_eq!(
@@ -1053,6 +1057,69 @@ fn test_apply_success_records_ordered_events_and_cleans_up()
     );
     assert!(!backup.exists());
     assert!(!state_dir.join(UPDATE_RECOVERY_FILE).exists());
+    assert!(!staging_dir.exists());
+    Ok(())
+}
+
+#[test]
+fn test_apply_staging_cleanup_removes_prefixed_directory() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let staging_dir = create_staging_dir(root.path())?;
+    let staged = staging_dir.join("AntonCU.app");
+    fs::create_dir_all(&staged)?;
+    fs::write(staged.join("marker.txt"), "new")?;
+
+    let result = remove_staging_dir(&staged);
+
+    assert_eq!(result, Ok(()));
+    assert!(!staging_dir.exists());
+    Ok(())
+}
+
+#[test]
+fn test_apply_staging_cleanup_keeps_unprefixed_directory() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let staging_dir = root.path().join("staging");
+    let staged = staging_dir.join("AntonCU.app");
+    fs::create_dir_all(&staged)?;
+
+    let result = remove_staging_dir(&staged);
+
+    assert_eq!(result, Ok(()));
+    assert!(staging_dir.is_dir());
+    Ok(())
+}
+
+#[test]
+fn test_apply_staging_cleanup_missing_directory_is_ok() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let staged = root.path().join("kimi-cu-upgrade-missing/AntonCU.app");
+
+    let result = remove_staging_dir(&staged);
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_apply_staging_cleanup_root_path_is_ok() {
+    let result = remove_staging_dir(Path::new("/"));
+
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
+fn test_apply_staging_cleanup_removal_failure_is_typed() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let blocker = root.path().join("kimi-cu-upgrade-file");
+    fs::write(&blocker, b"file")?;
+    let staged = blocker.join("AntonCU.app");
+
+    let result = remove_staging_dir(&staged);
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
     Ok(())
 }
 
@@ -1096,7 +1163,7 @@ fn test_apply_cleanup_failure_is_typed_without_rollback() -> Result<(), Box<dyn 
 fn test_apply_forced_failure_restores_previous_bundle_content()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
-    let (platform, state_dir, destination, _backup) = setup_staged_apply(root.path())?;
+    let (platform, state_dir, destination, _backup, _staging) = setup_staged_apply(root.path())?;
     let platform = platform.with_failure(UpdateEvent::Healthy);
     assert_eq!(
         apply_prepared_update(&platform, &state_dir, "0.2.0"),
@@ -1113,7 +1180,7 @@ fn test_apply_forced_failure_restores_previous_bundle_content()
 fn test_apply_journal_reports_updated_phases_on_failure() -> Result<(), Box<dyn std::error::Error>>
 {
     let root = tempfile::TempDir::new()?;
-    let (platform, state_dir, _destination, _backup) = setup_staged_apply(root.path())?;
+    let (platform, state_dir, _destination, _backup, _staging) = setup_staged_apply(root.path())?;
     let platform = platform.with_failure(UpdateEvent::Healthy);
     assert_eq!(
         apply_prepared_update(&platform, &state_dir, "0.2.0"),
@@ -1490,6 +1557,99 @@ fn test_fence_error_codes_and_messages_cover_every_variant() {
     assert_lease_error_matrix();
     let boxed: Box<dyn std::error::Error> = Box::new(LeaseError::Io);
     assert_eq!(boxed.to_string(), "the activity lease operation failed");
+}
+
+#[test]
+fn test_fence_acquire_recording_uses_platform_process_start_time()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501).with_process_started_at(123.5);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let owner = read_lease_value(&lease_file_path(root.path(), RECORDING_LEASE_FILE))?;
+    assert_eq!(owner["startedAt"], json!(123.5));
+    lease.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_recording_busy_lock_live_owner_returns_recording_active()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let owner_platform = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &owner_platform)?;
+    let busy = FakeLeasePlatform::new(200, 501)
+        .with_alive(100)
+        .with_lock_busy();
+    let result = RecordingActivityLease::acquire_recording(root.path(), &busy);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::RecordingActive));
+    lease.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_recording_busy_lock_dead_owner_returns_io()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    write_lease_value(&path, &json!({"pid": 100, "startedAt": 1.0}))?;
+    let busy = FakeLeasePlatform::new(200, 501).with_lock_busy();
+    let result = RecordingActivityLease::acquire_recording(root.path(), &busy);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::Io));
+    assert!(path.is_file());
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_recording_lock_error_returns_io() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501).with_lock_error();
+    let result = RecordingActivityLease::acquire_recording(root.path(), &platform);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::Io));
+    assert!(!lease_file_path(root.path(), RECORDING_LEASE_FILE).exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_acquire_recording_publish_lock_busy_returns_io()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501).with_lock_busy();
+    let result = RecordingActivityLease::acquire_recording(root.path(), &platform);
+    assert_eq!(result.map(|_| ()), Err(LeaseError::Io));
+    assert!(!lease_file_path(root.path(), RECORDING_LEASE_FILE).exists());
+    Ok(())
+}
+
+#[test]
+fn test_fence_require_maintenance_busy_lock_other_maintenance_returns_blocked_operation()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let owner_platform = FakeLeasePlatform::new(100, 501).with_alive(100);
+    let maintenance = RecordingActivityLease::acquire_maintenance(root.path(), &owner_platform)?;
+    let observer = FakeLeasePlatform::new(200, 501)
+        .with_alive(100)
+        .with_lock_busy();
+    let result = RecordingActivityLease::require_maintenance(root.path(), &observer);
+    assert_eq!(result, Err(LeaseError::BlockedByOperation));
+    maintenance.release();
+    Ok(())
+}
+
+#[test]
+fn test_fence_release_keeps_identical_owner_file_with_new_inode()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let platform = FakeLeasePlatform::new(100, 501);
+    let lease = RecordingActivityLease::acquire_recording(root.path(), &platform)?;
+    let path = lease_file_path(root.path(), RECORDING_LEASE_FILE);
+    let replacement = lease_dir_path(root.path()).join("replacement.lease");
+    let owner = read_lease_value(&path)?;
+    write_lease_value(&replacement, &owner)?;
+    fs::remove_file(&path)?;
+    fs::rename(&replacement, &path)?;
+    lease.release();
+    assert_eq!(read_lease_value(&path)?, owner);
+    Ok(())
 }
 
 mod up {

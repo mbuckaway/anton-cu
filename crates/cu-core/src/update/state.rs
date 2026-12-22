@@ -40,7 +40,11 @@ pub struct UpdateState {
     /// The newest observed release version.
     #[serde(rename = "latestVersion")]
     pub latest_version: String,
-    /// The check time as Unix-epoch seconds.
+    /// The check time in monotonic seconds from the injected `Clock`.
+    ///
+    /// `UpdateManager` writes the `Clock::now` reading at `update.check`
+    /// (seconds since the service process's monotonic clock origin), not
+    /// Unix-epoch seconds.
     #[serde(rename = "checkedAt")]
     pub checked_at: f64,
     /// The optional release source identifier.
@@ -115,7 +119,10 @@ pub struct FileIdentity {
     /// The file birth time in seconds.
     #[serde(rename = "birthSeconds")]
     pub birth_seconds: Value,
-    /// The path string whose identity is recorded.
+    /// The path string whose identity is recorded. In a recovery journal the
+    /// candidate identity is the staged app `<staging_dir>/AntonCU.app`; the
+    /// apply state machine removes its parent staging directory after a
+    /// healthy apply.
     #[serde(rename = "open-runtime-directory")]
     pub open_runtime_directory: String,
 }
@@ -140,10 +147,13 @@ pub enum RecoveryPhase {
 /// The recovery journal (`kimi_cu.UpdateJournal.State`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateRecoveryJournal {
-    /// The owning helper process id.
+    /// The preparing process id, which is the service process that staged
+    /// the update and wrote the journal.
     #[serde(rename = "ownerPID")]
     pub owner_pid: i32,
-    /// The owning helper start time in seconds.
+    /// The preparing process's monotonic clock reading in seconds at
+    /// `update.prepare`, from the injected `Clock` (not a Unix timestamp and
+    /// not a process start time).
     #[serde(rename = "ownerStartedAt")]
     pub owner_started_at: f64,
     /// The backup bundle path.

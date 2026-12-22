@@ -130,8 +130,8 @@ jobs:
             echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
           fi
           [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
-          # The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the
-          # XcodeGen archive, the SwiftPM commands are the live gate.
+          # The ShellKit run above covers the route snapshot suite (O-14). The PR gate uses these
+          # SwiftPM commands; release.yml build-sign owns the XcodeGen archive path (§5.2.1).
           # The ~3,000-line Swift budget is a design goal (RD-3/RD-26, O-10), not a CI gate:
           # it is tracked in review, never asserted here.
 

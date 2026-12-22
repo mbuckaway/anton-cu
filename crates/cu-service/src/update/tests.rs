@@ -36,10 +36,10 @@ use super::{
     CheckOutcome, CommandOutput, CommandRequest, EMBEDDED_PUBLIC_KEY, GitHubReleases,
     MacLeasePlatform, MacUpdatePlatform, MockCommandRunner, PrepareRequest, UpdateManager,
     UpdateOutcome, UpdateService, app_bundle_from_exe, bundle_version, ensure_parent,
-    find_app_in_mount, lease_error_to_update, parse_latest_version, plist_string_value,
-    remove_path, request_headers, run_update_guarded, run_update_with, run_update_with_platform,
-    update_result_json, update_state_dir, user_agent, validate_inherited_maintenance,
-    write_update_result,
+    find_app_in_mount, lease_error_to_update, lease_process_alive, parse_latest_version,
+    plist_string_value, remove_path, request_headers, run_update_guarded, run_update_with,
+    run_update_with_platform, update_result_json, update_state_dir, user_agent,
+    validate_inherited_maintenance, write_update_result,
 };
 
 const FIXTURE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/update");
@@ -508,6 +508,7 @@ struct Prepared {
     destination: PathBuf,
     backup: PathBuf,
     staging: PathBuf,
+    staging_dir: PathBuf,
     journal_path: PathBuf,
 }
 
@@ -538,7 +539,8 @@ fn update_journal(staged_app: &Path, destination: &Path, backup: &Path) -> Updat
 fn prepared_state(root: &Path) -> Result<Prepared, Box<dyn std::error::Error>> {
     let state_dir = root.join("state");
     let destination = root.join("Applications/AntonCU.app");
-    let staging = root.join("staging/AntonCU.app");
+    let staging_dir = root.join(format!("{STAGING_PREFIX}test"));
+    let staging = staging_dir.join("AntonCU.app");
     let backup = backup_path_for(&destination)?;
     fs::create_dir_all(destination.join("Contents"))?;
     fs::write(destination.join("Contents/Info.plist"), app_plist("0.1.0"))?;
@@ -558,6 +560,7 @@ fn prepared_state(root: &Path) -> Result<Prepared, Box<dyn std::error::Error>> {
         destination,
         backup,
         staging,
+        staging_dir,
         journal_path,
     })
 }
@@ -698,6 +701,7 @@ fn test_update_helper_success_applies_and_records_succeeded_status()
     );
     assert!(!prepared.backup.exists());
     assert!(!prepared.journal_path.exists());
+    assert!(!prepared.staging_dir.exists());
     assert_eq!(
         read_auto_upgrade_status(&prepared.state_dir)?,
         Some(AutoUpgradeStatus::succeeded("0.2.0"))
@@ -737,6 +741,7 @@ fn test_update_helper_forced_failure_rolls_back_and_records_failed_status()
     );
     assert!(prepared.backup.is_dir());
     assert!(prepared.journal_path.is_file());
+    assert!(prepared.staging_dir.is_dir());
     let journal = read_recovery_journal(&prepared.state_dir)?
         .ok_or_else(|| std::io::Error::other("the journal was removed on failure"))?;
     assert_eq!(journal.phase, RecoveryPhase::RollbackPending);
@@ -961,14 +966,115 @@ fn test_update_lease_error_maps_to_update_error() {
 }
 
 #[test]
-fn test_update_mac_lease_platform_reports_process_identity() {
+fn test_update_mac_lease_platform_reports_process_identity()
+-> Result<(), Box<dyn std::error::Error>> {
     let platform = MacLeasePlatform::new();
     let current_pid = std::process::id();
     let current_uid = cu_macos::lease::current_uid();
+    let started_at = platform
+        .process_started_at(current_pid)
+        .ok_or_else(|| std::io::Error::other("the process start time is unreadable"))?;
     assert_eq!(platform.current_pid(), current_pid);
     assert_eq!(platform.current_uid(), current_uid);
-    assert!(platform.process_alive(current_pid, 1.0));
-    assert!(!platform.process_alive(u32::MAX, 1.0));
+    assert!(platform.process_alive(current_pid, started_at));
+    assert!(!platform.process_alive(current_pid, started_at - 10.0));
+    assert!(!platform.process_alive(current_pid, 1.0));
+    assert!(!platform.process_alive(u32::MAX, started_at));
+    assert_eq!(platform.process_started_at(u32::MAX), None);
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_lease_process_alive_start_time_matrix() {
+    assert!(!lease_process_alive(false, Some(5.0), 10.0));
+    assert!(!lease_process_alive(false, None, 10.0));
+    assert!(lease_process_alive(true, Some(5.0), 10.0));
+    assert!(lease_process_alive(true, Some(10.0), 10.0));
+    assert!(!lease_process_alive(true, Some(10.5), 10.0));
+    assert!(lease_process_alive(true, None, 10.0));
+}
+
+fn write_stale_lease(path: &Path, pid: u32) -> Result<(), Box<dyn std::error::Error>> {
+    fs::create_dir_all(
+        path.parent()
+            .ok_or_else(|| std::io::Error::other("the lease path has no parent"))?,
+    )?;
+    fs::write(
+        path,
+        serde_json::to_vec(&json!({
+            "pid": pid,
+            "startedAt": 1.0,
+            "uid": cu_macos::lease::current_uid(),
+        }))?,
+    )?;
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_lease_platform_reclaims_pid_with_mismatched_start_time()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let pid = std::process::id();
+    let path = maintenance_lease_path(root.path());
+    write_stale_lease(&path, pid)?;
+    let platform = MacLeasePlatform::new();
+    let expected_start = platform
+        .process_started_at(pid)
+        .ok_or_else(|| std::io::Error::other("the process start time is unreadable"))?;
+
+    let lease = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
+
+    let owner: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+    assert_eq!(owner["pid"], json!(pid));
+    assert_eq!(owner["startedAt"].as_f64(), Some(expected_start));
+    lease.release();
+    assert!(!path.exists());
+    Ok(())
+}
+
+fn run_stale_reclaim_race(threads: usize, rounds: usize) -> Result<(), Box<dyn std::error::Error>> {
+    for _ in 0..rounds {
+        let root = tempfile::TempDir::new()?;
+        let path = maintenance_lease_path(root.path());
+        write_stale_lease(&path, 999_999)?;
+        let barrier = std::sync::Barrier::new(threads);
+        let results = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..threads)
+                .map(|_| {
+                    let barrier = &barrier;
+                    let state_dir = root.path();
+                    scope.spawn(move || {
+                        barrier.wait();
+                        RecordingActivityLease::acquire_maintenance(
+                            state_dir,
+                            &MacLeasePlatform::new(),
+                        )
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().unwrap_or(Err(LeaseError::Io)))
+                .collect::<Vec<_>>()
+        });
+        let winners = results.iter().filter(|result| result.is_ok()).count();
+        assert_eq!(winners, 1, "results: {results:?}");
+        for result in &results {
+            assert!(
+                matches!(result, Ok(_) | Err(LeaseError::BlockedByOperation)),
+                "results: {results:?}"
+            );
+        }
+        drop(results);
+        assert!(!path.exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_lease_platform_concurrent_stale_reclaim_has_one_winner()
+-> Result<(), Box<dyn std::error::Error>> {
+    run_stale_reclaim_race(8, 5)
 }
 
 #[test]

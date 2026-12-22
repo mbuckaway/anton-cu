@@ -25,7 +25,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | `R-01`..`R-121` (+`R-108A`), `RFR-1`..`RFR-13`, `U-01`..`U-54` (+`U-50A`..`U-50F`), `D-01`..`D-25`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/REQUIREMENTS.md`, `docs/PARITY.md` |
 | `RE1`..`RE11`, `RT01`..`RT133`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
 | `Q1`..`Q15` | `docs/DESIGN.md` |
-| `O-1`..`O-16`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
+| `O-1`..`O-17`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
 | `G-n` | **Scoped per document**, not global: each runbook and task sheet numbers its own gotchas, so `G-1` differs by file. Cite doc-qualified (`docs/runbooks/local-development.md` G-1). |
 | `OPEN-n` | **Scoped per document**, not global: a per-epic open item, numbered in its own sheet. Cite doc-qualified (`RE5` sheet `OPEN-3`), never as a bare global id. |
 
@@ -130,7 +130,10 @@ optional).
 Status 2026-12-22: **RE9 — Distribution & update is IN PROGRESS on `topic/re9-distribution-update`
 (not DONE; PR pending; not merged).** RT87–RT96 and appended RT122–RT133 are implemented in code.
 RT124 release-rehearsal evidence (`workflow_dispatch`, `publish:false`) is pending post-push/CI —
-no rehearsal run id is recorded yet and the tag-driven CI path has not been exercised. RT131
+no rehearsal run id is recorded yet and the tag-driven CI path has not been exercised. The new
+release guard makes the branch dispatchable with `publish:false` (it skips only the `origin/main`
+ancestor check for that rehearsal, while tag/version, `Gate success` on the dispatched commit and
+tag immutability still apply); the rehearsal still has to be run and its run id recorded after push. RT131
 recovered `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48` (`up04` is
 `match`). RT132/RT133 add the Homebrew cask install channel (`Casks/anton-cu.rb`) and README
