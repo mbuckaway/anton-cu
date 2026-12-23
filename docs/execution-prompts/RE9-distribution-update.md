@@ -5,28 +5,7 @@
 # RE9 — Distribution and update (Phase 9)
 
 
-> **Status (2026-12-22): IN PROGRESS — not merged.** RE9 is on `topic/re9-distribution-update`;
-> RT87–RT96 and appended RT122–RT133 are implemented in code, PR pending. RT124 rehearsal evidence
-> is recorded: `workflow_dispatch` `publish:false` run 51185494085 (green — guard/build-sign green,
-> publish/round-trip skipped, `Release success` green); the tag-driven CI path has not been exercised
-> (no tag cut). RT87–RT92 and RT122/RT123 are implemented, with the
-> GitHub signing secrets/identity variables provisioned and a local signed/notarized rehearsal
-> passed 2026-12-17. The release ships four assets: `anton-cu-<version>-arm64.dmg`,
-> `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`.
-> **PKG is a required release asset per owner direction 2026-12-17**, signed with the Developer ID
-> Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`, public; the combined `.p12` secret already
-> carries both Developer ID Application and Developer ID Installer certificate+key), notarized and
-> stapled, installing `AntonCU.app` to `/Applications`; no distribution `.zip` is shipped. RT93–RT96
-> and RT126–RT133 are implemented. RT131 recovered
-> `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
-> `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48`; RT132/RT133
-> add the Homebrew cask install channel and README `## Install` section (`R-108A`, owner direction
-> 2026-12-22). RT128 (Rec/MCP audit fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`)
-> is implemented and green (4,622 Rust tests, 0 skipped; 92.20% lines / 90.75% branches; 49
-> fixtures), so `Rec/**`/`MCP/recording` stay `match`; `U-54` is closed by `up10_update_ui_states` (present and green in
-> `cu-service::functional`). `OPEN-7` `tcc-integration` lane is release-blocking, not a
-> merge gate. Distribution is GitHub-only; there is no docs gate (`ci.yml` has no docs job;
-> `ui-registry`/`gate` run on `macos-15`; `core-linux` is optional/informational).
+> **Status (2026-12-23): DONE — merged to `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update` deleted).** All 22 tasks (`RT87`–`RT96` and appended `RT122`–`RT133`) landed. Verification at merge: 4,622 Rust tests passed, 0 skipped; coverage 92.20% lines (29751/32268) / 90.75% branches (4209/4638), only `src/main.rs` excluded; 49 fixtures; Swift 23 app / 227 ShellKit tests; CI run 51187486466 green on `c21283c` including `Gate success`. RT124 rehearsal evidence is recorded: `workflow_dispatch` `publish:false` run 51185494085 (green — guard/build-sign green, publish/round-trip skipped, `Release success` green); the tag-driven CI path has not been exercised (no tag cut). Parity gate summary: 177 rows — 138 match · 28 fixed · 0 mismatch · 11 unverified (the 11 residual rows belong to Tools/Result/Input, owned by RE10); `U-48` (RT131) and `U-54` (`up10_update_ui_states`) are closed, and the update matrix has 0 unverified rows. The release ships four assets: `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`. **PKG is a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`, public; the combined `.p12` secret already carries both Developer ID Application and Developer ID Installer certificate+key), notarized and stapled, installing `AntonCU.app` to `/Applications`; no distribution `.zip` is shipped. The Homebrew cask install channel (`Casks/anton-cu.rb`) and README `## Install` section are live (`R-108A`, owner direction 2026-12-22); distribution is GitHub-only. RT128 (Rec/MCP audit fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is green, so `Rec/**`/`MCP/recording` stay `match`. `OPEN-7` `tcc-integration` lane is planned/not present and release-blocking, not a merge gate. There is no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` run on `macos-15`; `core-linux` is optional/informational).
 
 You are the executing engineer for **RE9**, the epic that makes Anton-CU installable and updatable:
 one signed, notarized, stapled release published to GitHub Releases, exactly four verified assets
@@ -60,7 +39,8 @@ and the `deny.toml`/`clippy.toml` header comments (RD-7/RD-9 exemptions), plus t
 release path (GitHub Actions, `gh`, GitHub Releases, Homebrew cask; no alternate forge or `tea`
 path). `up10_update_ui_states` is present and green in `cu-service::functional` and closed `U-54`;
 do not claim Rec/MCP parity green until RT128's named tests are verified green. RT124 rehearsal
-evidence is recorded (run 51185494085 green); RE9 is not merged.
+evidence is recorded (run 51185494085 green); RE9 merged to `main` via PR #31 (squash `68391f9`;
+branch `topic/re9-distribution-update` deleted).
 
 **Shared mandates, restated here so you need no other briefing.**
 
@@ -268,8 +248,8 @@ the 2026-12-22 owner direction into RE9 without renumbering).
 **Change-control addendum — appended tasks `RT122`–`RT133` (2026-12-22; no renumbering).** These 12
 tasks are appended to RE9; they fold the RE6/RE7/RE8 audit findings, the 2026-12-22 owner direction
 (Homebrew cask install channel + README `## Install` + `R-108A`) and the GitHub-only release path.
-They are implemented in code on `topic/re9-distribution-update`; RT124 evidence is recorded (run 51185494085 green);
-post-push/CI; PR pending; not merged.
+They landed on `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update`
+deleted); RT124 evidence is recorded (run 51185494085 green).
 
 11. **`RT122` — Release workflow hardening [INFRA].** Pin XcodeGen 2.49.1 and minisign 2.0.1
     (checksum-verified, PATH verified with version asserts), `--assemble-only --version 0.0.0` smoke before keychain
@@ -360,8 +340,8 @@ poll; `U-48` is closed by RT131 with the pinned
 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `up01`–`up07` read
 `match`/`fixed`, `up08`/`up09` stay with RE7, and `up10_update_ui_states` is present and green and closed `U-54`
 (`up10` is `match`); RT128's named tests are verified green; the Homebrew cask install channel and README `## Install`
-cover `R-108A`; RT124's rehearsal evidence is recorded (run 51185494085 green) and RE9
-is not merged.
+cover `R-108A`; RT124's rehearsal evidence is recorded (run 51185494085 green); RE9 merged to
+`main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update` deleted).
 
 **Entry condition.** Phase 7 and Phase 8 Exit pass; the `RT04` fixture is committed and hashed with
 `scripts/fixtures-verify.sh` green (RT131 recovered the update schemas into
@@ -371,8 +351,8 @@ workspace and `Gate success` exist; the six signing secrets and both identity va
 (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are provisioned — the
 combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both Developer ID Application and
 Developer ID Installer certificate+key (`SIGN-1` resolved 2026-12-17). RT124's `workflow_dispatch`
-rehearsal evidence is recorded (run 51185494085 green); RE9 is not
-merged. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the
+rehearsal evidence is recorded (run 51185494085 green); RE9 merged to `main` via PR #31 (squash
+`68391f9`; branch `topic/re9-distribution-update` deleted). **PKG is now a required release asset per owner direction 2026-12-17**, signed with the
 Developer ID Installer identity, notarized and stapled, installing `AntonCU.app` to `/Applications`.
 Host facts follow `RD-20`: the adopted golden host is macOS 27.3 (build 26C60) arm64 with the recorded
 accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use
@@ -400,8 +380,9 @@ update fixture is committed and hashed (RT131,
 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-48` is closed. Distribution
 is GitHub-only (GitHub Actions, `gh`, GitHub Releases, Homebrew cask); there is no alternate forge
 or `tea` path and no docs gate (`ci.yml` has no docs job). Verify each condition before starting and
-record the result in the PR body; **RE9 is IN PROGRESS and not merged at this snapshot — RT124
-rehearsal evidence is recorded in the sheet as run 51185494085 (green).**
+record the result in the PR body; **RE9 is DONE — merged to `main` via PR #31 (squash `68391f9`;
+branch `topic/re9-distribution-update` deleted); RT124 rehearsal evidence is recorded in the sheet
+as run 51185494085 (green).**
 
 ## Rules of engagement
 
@@ -618,15 +599,16 @@ A `workflow_dispatch` rehearsal (`publish:false`) dispatched on the branch/ref w
 is green must be green before a tag is cut (the guard accepts the dispatched ref without a tag,
 ancestry, or release-immutability check and skips `publish`/`round-trip`); a tagged run is green
 only when `Release success` is green. `SIGN-1` is resolved (2026-12-17) and the credentials
-are provisioned; RT124's rehearsal evidence is recorded (run 51185494085 green)
-recorded yet and no local run substitutes. Distribution is GitHub-only; there is no docs gate
+are provisioned; RT124's rehearsal evidence is recorded (run 51185494085 green); no local run
+substitutes. Distribution is GitHub-only; there is no docs gate
 (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational).
 
 ## Definition of done
 
 - All 22 tasks (`RT87`–`RT96` and appended `RT122`–`RT133`) are complete, each with the test or
-  recorded assert its acceptance names. **Status 2026-12-22:** implemented in code; RT124 rehearsal
-  evidence recorded (run 51185494085 green); PR #31 pending; **RE9 not merged**.
+  recorded assert its acceptance names. **Status 2026-12-23:** DONE — merged to `main` via PR #31
+  (squash `68391f9`; branch `topic/re9-distribution-update` deleted); RT124 rehearsal evidence
+  recorded (run 51185494085 green).
 - Every parity row RE9 owns reads `match` or `fixed`, each citing its green test; a fixture is
   required only where `PARITY.md` records one: `up04`
   (`fixtures/kimicu-0.7.10/update/state-schemas.json`, SHA-256
@@ -659,8 +641,8 @@ recorded yet and no local run substitutes. Distribution is GitHub-only; there is
 
 Hand back, in this order:
 
-1. The branch name, the PR link, and the green `Gate success` run URL on the PR head (or state that
-   the PR is pending and not merged at this snapshot).
+1. The branch name, the PR link, and the green `Gate success` run URL on the PR head (or, if the PR
+   is not yet merged at execution time, state that it is pending).
 2. The pinned toolchain date (`nightly-2026-12-01`) and the resolved tool pins (`minisign` 2.0.1,
    XcodeGen 2.49.1).
 3. The stable seams downstream epics can rely on: `scripts/release-macos.sh` (`--assemble-only`,

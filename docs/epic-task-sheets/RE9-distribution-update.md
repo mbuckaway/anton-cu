@@ -7,8 +7,8 @@
 | Milestone | `M9` — Distribution/update (`docs/PROJECTPLAN.md` §7.1) |
 | Size | L (22 tasks: 8 INFRA · 5 TEST · 7 PORT · 2 DOC — `RT87`–`RT96` plus appended `RT122`–`RT133`) |
 | Owner role(s) | `tech-lead-release` (epic owner); `tech-lead-ui` (RT95/RT130, SwiftUI update state); `tech-lead-security` (RT93/RT94/RT129 verification and fence review); `tech-lead-platform` (RT87/RT127 launch-agent plist, RE7 dependency) |
-| Status | **IN PROGRESS (2026-12-22).** RE9 is on `topic/re9-distribution-update`; **RT87–RT96 and appended RT122–RT133 are implemented in code; PR pending; not merged.** RT124 rehearsal evidence is recorded: `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) on `topic/re9-distribution-update` — guard and build-sign green (signed/notarized/stapled DMG+PKG built and verified, negative harness passed), publish and round-trip skipped, `Release success` green. The tag-driven CI path has not been exercised (no tag cut yet). RT87–RT92 (release assembly, inside-out signing, notarized packaging, checksum/minisign, release guard/workflow, round-trip job) and RT122/RT123 release-path hardening are implemented, with a local signed/notarized rehearsal green 2026-12-17 and the six signing secrets and both identity variables provisioned. The release ships four assets — `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; **PKG is a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`, public; the combined `.p12` secret already carries both Developer ID Application and Developer ID Installer certificate+key), notarized and stapled, installing `AntonCU.app` to `/Applications`; no distribution `.zip`. RT93–RT96 (update engine, helper, fence/UI, runbook pass) and RT126–RT133 are implemented. RT131 recovered `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48`; RT132/RT133 add the Homebrew cask install channel and README `## Install` section (`R-108A`, owner direction 2026-12-22). RT128 (Rec/MCP audit fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is implemented and green (4,622 Rust tests, 0 skipped; 92.20% lines / 90.75% branches; 49 fixtures), so `Rec/**`/`MCP/recording` stay `match`; `U-54` is closed by `up10_update_ui_states` (present and green in `cu-service::functional`; `Update/ui` is `match`). `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) remains release-blocking, not a merge gate. Distribution is GitHub-only (GitHub Actions, `gh`, GitHub Releases, Homebrew cask). No docs gate: `ci.yml` has no docs job; `ui-registry` and `gate` run on `macos-15`; `core-linux` is optional/informational. |
-| Topic branch | `topic/re9-distribution-update` |
+| Status | **DONE (2026-12-23) — merged to `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update` deleted).** All 22 tasks (`RT87`–`RT96` and appended `RT122`–`RT133`) landed. Verification at merge: 4,622 Rust tests passed, 0 skipped; coverage 92.20% lines (29751/32268) / 90.75% branches (4209/4638), only `src/main.rs` excluded; 49 fixtures; Swift 23 app / 227 ShellKit tests; CI run [51187486466](https://github.com/mbuckaway/anton-cu/actions/runs/51187486466) green on `c21283c` including `Gate success`. RT124 rehearsal evidence is recorded: `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) on `topic/re9-distribution-update` — guard and build-sign green (signed/notarized/stapled DMG+PKG built and verified, negative harness passed), publish and round-trip skipped, `Release success` green; the tag-driven CI path has not been exercised (no tag cut yet). The release ships four assets — `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; **PKG is a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`, public; the combined `.p12` secret already carries both Developer ID Application and Developer ID Installer certificate+key), notarized and stapled, installing `AntonCU.app` to `/Applications`; no distribution `.zip`; distribution is GitHub-only (GitHub Actions, `gh`, GitHub Releases, Homebrew cask). RT131 recovered `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48` (`up04` is `match`); RT132/RT133 add the Homebrew cask install channel (`Casks/anton-cu.rb`) and README `## Install` section (`R-108A`, owner direction 2026-12-22). RT128 (Rec/MCP audit fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is implemented and green, so `Rec/**`/`MCP/recording` stay `match`; `U-54` is closed by `up10_update_ui_states` (present and green in `cu-service::functional`; `Update/ui` is `match`). `PARITY.md` §Gate summary is 177 rows — 138 `match` · 28 `fixed` · 0 `mismatch` · 11 `unverified`; the 11 residual `unverified` rows belong to Tools/Result/Input and are owned by RE10. `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) remains: planned/not present, release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate. No docs gate: `ci.yml` has no docs job; `ui-registry` and `gate` run on `macos-15`; `core-linux` is optional/informational. |
+| Topic branch | `main` (branch deleted) |
 | Plan refs | `docs/PROJECTPLAN.md` §2.1, §2.2, §3 Phase 9, §4 RE9 (RT87–RT96, RT122–RT133), §5.1–§5.6, §5.9, §6, §7.1, §7.3, §7.4; `docs/PARITY.md` §10, §Gate summary, §Divergences, §Exclusions, §Unverified register; `docs/CI-AND-RELEASE.md` §2.1–§5.10, §8, §10, §11; `docs/DESIGN.md` §2.3, §3.2, §6.4, §6.6, §7.1, §8.1, §9.3, Q13, Q15; `docs/ARCHITECTURE.md` §1.1 (`RD-20`), §7.3, §7.5, §7.6, §7.8, §8.1–§8.5, §9.3; `docs/runbooks/release-signing.md`; `docs/ANTON-CU-DESIGN-AND-FLOW.md` §11; `docs/spikes/13-state-schema.md`; `docs/spikes/15-golden-host.md`; `docs/spikes/17-observation-plane.md` |
 
 **Paired prompt:** `docs/execution-prompts/RE9-distribution-update.md` — same epic, same `RT87`–`RT96`
@@ -1198,8 +1198,9 @@ the release script interface are fixed. Two writers never hold the same file.
   verified green; no alternate forge or `tea` instructions; no AI attribution.
 - **Merge policy:** `Gate success` green on the PR head, branch up to date with `main`, squash
   merge, delete the branch. No direct commit to `main`. A workflow or packaging change is reviewed
-  like any other; it is never edited under release pressure (`CI-AND-RELEASE.md` §10). The PR is
-  still pending and RE9 is not merged at this snapshot.
+  like any other; it is never edited under release pressure (`CI-AND-RELEASE.md` §10). The PR
+  merged as PR #31 (squash `68391f9`; branch `topic/re9-distribution-update` deleted) with `Gate
+  success` green on `c21283c` (CI run `51187486466`); RE9 is DONE.
 - **Change control:** if scope changes, the plan and the design decision list change in the same PR
   (`PROJECTPLAN.md` §1.2). No ID is renumbered; `RT122`–`RT133` are the 2026-12-22 append-only
   addition, and a further new task appends the next free `RT` id (`RT134`), never a letter suffix or
@@ -1247,7 +1248,7 @@ with `gh release edit vX.Y.Z --prerelease`, never by moving the tag; the fix is 
 
 Phase 9 Exit, restated as checkable conditions:
 
-- [ ] **Release guard:** tag equals the root workspace version, commit is an ancestor of
+- [x] **Release guard:** tag equals the root workspace version, commit is an ancestor of
       `origin/main`, `Gate success` is green on that commit; dispatch cannot mint a new tag
       (`RT91`).
 - [ ] **Round-trip:** minisign is verified before digests; the `.dmg` leg verifies signature,
@@ -1266,25 +1267,25 @@ Phase 9 Exit, restated as checkable conditions:
       items; macOS 14 deployment floor): check → verify → stage →
       journal → apply → restart → healthy; a forced failure restores the previous bundle (`RT93`,
       `RT94`).
-- [ ] **Fence:** a live recording or in-flight operation blocks apply and the UI says so; no
+- [x] **Fence:** a live recording or in-flight operation blocks apply and the UI says so; no
       background poll exists (test) (`RT93`, `RT95`, `RT129`).
-- [ ] **`U-48` closed** by `RT131`: update state files and the recovery journal have pinned
+- [x] **`U-48` closed** by `RT131`: update state files and the recovery journal have pinned
       schemas, cited from `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
       `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `up04` is `match`.
-- [ ] **Parity:** `up01`–`up07` read `match` or `fixed`, each citing its green test; a fixture is
+- [x] **Parity:** `up01`–`up07` read `match` or `fixed`, each citing its green test; a fixture is
       required only where `PARITY.md` records one (`up04`); `up08`/`up09` are closed by RE7
       (`RT69`/`RT71`); `up10_update_ui_states` is present and green and closed `U-54` (`up10` is `match`); RT128's
       named Rec/MCP tests are verified green (`Rec/**`/`MCP/recording` stay `match`). No RE9 row is `mismatch`.
-- [ ] **Gate:** §7 A and B green on the merged commit; coverage ≥90% line and ≥90% branch with
+- [x] **Gate:** §7 A and B green on the merged commit; coverage ≥90% line and ≥90% branch with
       non-zero counts (canonical jq asserting both percentages and both counts) and only
       `src/main.rs` excluded; both Swift test runs (`apps/AntonCU` and `apps/AntonCU/Packages/ShellKit`),
       format and lint green (the ~3,000-line budget is a design goal tracked in review, not a gate);
       the green `Gate success` run URL and raw counts are recorded in the PR body.
-- [ ] **Docs:** the four runbooks, README `## Install` (RT133) and the release checklist describe the
+- [x] **Docs:** the four runbooks, README `## Install` (RT133) and the release checklist describe the
       shipped flow; every pin in them is machine-backed; there is no automated docs gate (removed
       2026-12-21; `ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux`
       optional/informational), so the docs are verified by review.
-- [ ] **RT124 evidence:** the `workflow_dispatch` (`publish:false`) rehearsal or tagged run is green
+- [x] **RT124 evidence:** the `workflow_dispatch` (`publish:false`) rehearsal or tagged run is green
       with its run id recorded and `Release success` green; no local run substitutes.
 
 **Status at 2026-12-11:** not started. Phase 0 has not run (no fixture set, no `fixtures/` tree);
@@ -1318,7 +1319,10 @@ add the Homebrew cask install channel and README `## Install` section (`R-108A`,
 (`anton-tcc-arm64` `tcc-integration` lane) is release-blocking, not a merge gate. There is no docs
 gate (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux` optional/
 informational). Every exit box above remains open until the PR merges with `Gate success` and
-RT124's evidence lands.
+RT124's evidence lands. Superseded 2026-12-23: RE9 is DONE — merged to `main` via PR #31 (squash
+`68391f9`; branch `topic/re9-distribution-update` deleted); see the 2026-12-23 status below.
+
+**Status (2026-12-23): DONE — merged to `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update` deleted).** All 22 tasks (`RT87`–`RT96` and appended `RT122`–`RT133`) landed. Verification at merge: 4,622 Rust tests passed, 0 skipped; coverage 92.20% lines (29751/32268) / 90.75% branches (4209/4638), only `src/main.rs` excluded; 49 fixtures; Swift 23 app / 227 ShellKit tests; CI run `51187486466` green on `c21283c` including `Gate success`. `PARITY.md` §10 `Update/**Total**` reads `7 match · 3 fixed · 0 mismatch · 0 unverified` (`U-48` closed by RT131; `U-54` closed by `up10_update_ui_states`), and the §Gate summary is 177 rows — 138 `match` · 28 `fixed` · 0 `mismatch` · 11 `unverified`; the 11 residual `unverified` rows belong to Tools/Result/Input and are owned by RE10. RT124 release-rehearsal evidence is recorded: `workflow_dispatch` `publish:false` run 51185494085 (green — guard/build-sign green, publish/round-trip skipped, `Release success` green); the tag-driven CI path has not been exercised (no tag cut). Distribution is GitHub-only: four assets (`.dmg`, required `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), Homebrew cask `Casks/anton-cu.rb`, README `## Install`. The round-trip, published-four-assets, and golden-host updater end-to-end boxes remain open pending a tagged release run and the golden-host rollback rehearsal (RE10 `RT105`). `OPEN-7` remains: the `anton-tcc-arm64` `tcc-integration` lane is planned/not present, with real-permission tests release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate.
 
 ---
 

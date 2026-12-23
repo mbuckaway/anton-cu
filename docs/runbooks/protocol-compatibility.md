@@ -4,9 +4,9 @@
 `crates/cu-core::uds` and `crates/cu-service`: framing, `hello`, `invoke`, `cancel`, `finish_cell`,
 the additive `admin` tier (17 frozen ops), the 21-tool catalog (20 active tools in the release build;
 `debug_tap` only under the `debug-tap` feature), the 14 capabilities, the five message types, the
-update error codes, `settings.get`/`settings.set`, and the four recording MCP tools. RE1–RE8 merged
-to `main` (RE5 control surfaces, RE6 app/onboarding, RE7 lifecycle, RE8 record/replay); RE9
-distribution/update is on `topic/re9-distribution-update`. Field-by-field
+update error codes, `settings.get`/`settings.set`, and the four recording MCP tools. RE1–RE9 merged
+to `main` (RE5 control surfaces, RE6 app/onboarding, RE7 lifecycle, RE8 record/replay, RE9
+distribution/update via PR #31, squash `68391f9`). Field-by-field
 shapes and the `match`/`fixed` disposition of every wire element are owned by `PARITY.md`; this
 runbook owns the **compatibility rules** and the pin.
 

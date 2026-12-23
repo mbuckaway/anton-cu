@@ -1,33 +1,36 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `main` (RE8 — Record/replay merged via PR #29, squash `b6ffa50`, branch
-  `topic/re8-record-replay` deleted; RE7 — Lifecycle & install merged via PR #27, squash `3cb17a8`;
-  RE6 merged via PR #25, squash `9649e73`; RE5 merged via PR #24, squash `30b2c6d`; RE4 merged via
-  PR #21; RE3 merged via PR #18, squash `1be4b58`; RE2 merged via PR #15; RE1/RE2 remediation
-  merged via PR #17; RE1 merged via PR #14; branches deleted). Working branch:
-  `topic/re9-distribution-update` (RE9 in progress, not merged).
-- Current work: **RE9 — Distribution & update is IN PROGRESS (2026-12-22)** on
-  `topic/re9-distribution-update`: **RT87–RT96 and appended RT122–RT133 are implemented in code;
-  PR pending; RE9 is not merged.** RT124 release-rehearsal evidence is recorded: `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) on `topic/re9-distribution-update` (guard and build-sign green — signed/notarized/stapled DMG+PKG built and verified, negative harness passed; publish and round-trip skipped; `Release success` green). The tag-driven CI path has not been exercised
-  (no tag cut yet). Landed in code: release assembly/signing/notarization
+- Branch: `main` (RE9 — Distribution & update merged via PR #31, squash `68391f9`, branch
+  `topic/re9-distribution-update` deleted; RE8 — Record/replay merged via PR #29, squash `b6ffa50`,
+  branch `topic/re8-record-replay` deleted; RE7 — Lifecycle & install merged via PR #27, squash
+  `3cb17a8`; RE6 merged via PR #25, squash `9649e73`; RE5 merged via PR #24, squash `30b2c6d`;
+  RE4 merged via PR #21; RE3 merged via PR #18, squash `1be4b58`; RE2 merged via PR #15; RE1/RE2
+  remediation merged via PR #17; RE1 merged via PR #14; branches deleted). Working branch: `main`.
+- Current work: **RE9 — Distribution & update is DONE** (merged to `main` via PR #31, squash
+  `68391f9`; branch `topic/re9-distribution-update` deleted). All 22 tasks (`RT87`–`RT96` and
+  appended `RT122`–`RT133`) landed: release assembly/signing/notarization
   (`scripts/release-macos.sh`, `--assemble-only`, `--verify-app`, `--sign`, `--bundle-version`,
-  XcodeGen 2.49.1 archive path), release workflow hardening and `scripts/release-negative.sh`,
-  update engine/helper/fence/UI (`cu-core::update`, `cu-service::update`, `anton-cu update`),
-  `settings.get`/`settings.set`, `update.check`/`update.prepare` (additive `staged:true`),
-  three-press route-08 alignment and first-run registration, and the recording/maintenance activity
-  lease with additive `ANTON_CU_RECORDING_MAINTENANCE_FD`. RT131 recovered
-  `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
-  `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48`
-  (`up04` is `match`). RT132/RT133 add the Homebrew cask install channel (`Casks/anton-cu.rb`) and
-  README `## Install` section (`R-108A`, owner direction 2026-12-22); distribution is GitHub-only.
-  RT128 closed the RE8 production-wiring findings (including
-  `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) and its named Rec/MCP tests are green
-  (4,622 Rust tests, 0 skipped; 92.20% lines / 90.75% branches; 49 fixtures), so
-  `Rec/**`/`MCP/recording` stay `match`. `U-54` is closed by `up10_update_ui_states` (present and green in
-  `cu-service::functional`); `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane)
-  is release-blocking, not a merge gate. There is no docs gate: `ci.yml` has no docs job;
-  `ui-registry`/`gate` run on `macos-15`; `core-linux` is optional/informational.
+  XcodeGen 2.49.1 archive path), `scripts/release-negative.sh`, release workflow hardening and
+  `release-success` gating, update engine/helper/fence (`cu-core::update`, `cu-service::update`,
+  `anton-cu update`), `settings.get`/`settings.set`, `update.check`/`update.prepare` (additive
+  `staged:true`), route-08 three-press alignment and first-run registration, the recording/
+  maintenance activity lease with additive `ANTON_CU_RECORDING_MAINTENANCE_FD`, `Casks/anton-cu.rb`,
+  and README `## Install` (`R-108A`). Verification at merge: 4,622 Rust tests passed, 0 skipped;
+  coverage 92.20% lines (29751/32268) / 90.75% branches (4209/4638), only `src/main.rs` excluded;
+  49 fixtures; Swift 23 app / 227 ShellKit tests; CI run `51187486466` green on `c21283c` including
+  `Gate success`. Parity §10 `Update/**Total**` reads `7 match · 3 fixed · 0 mismatch · 0
+  unverified` (`U-48` closed by RT131, `U-54` closed by `up10_update_ui_states`); overall gate
+  summary 177 rows — 138 match · 28 fixed · 0 mismatch · 11 unverified (the 11 residual rows belong
+  to Tools/Result/Input, owned by RE10); RT128's named Rec/MCP tests are green, so
+  `Rec/**`/`MCP/recording` stay `match`. RT124 release-rehearsal evidence is recorded:
+  `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085)
+  (guard and build-sign green — signed/notarized/stapled DMG+PKG built and verified, negative
+  harness passed; publish and round-trip skipped; `Release success` green); the tag-driven CI path
+  has not been exercised (no tag cut). Distribution is GitHub-only; `OPEN-7` (`anton-tcc-arm64`
+  `tcc-integration` lane) is release-blocking, not a merge gate; no docs gate (`ci.yml` has no docs
+  job; `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational). Next epic:
+  RE10 — Parity closure and 1.0 hardening.
 - Prior: RE8 — Record/replay is DONE (merged to `main` via PR #29, squash `b6ffa50`; branch
   `topic/re8-record-replay` deleted; all 12 tasks `RT75`–`RT86` landed; 4,276 Rust tests, 92.24%
   lines / 91.12% branches, 48 fixtures; Swift 200 ShellKit / 22 app tests; CI run `50906671106`
@@ -41,16 +44,19 @@
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams).
 
-## In progress — RE9 distribution & update (2026-12-22)
-- [ ] **RE9 is IN PROGRESS, not DONE** on `topic/re9-distribution-update`; PR pending; not merged.
-      RT87–RT96 and appended RT122–RT133 are implemented in code: release assembly/signing/
-      notarization (`scripts/release-macos.sh`, `--assemble-only`, `--verify-app`, `--sign`,
-      `--bundle-version`, XcodeGen 2.49.1 archive path), `scripts/release-negative.sh`, release
-      workflow hardening and `release-success` gating, update engine/helper/fence (`cu-core::update`,
-      `cu-service::update`, `anton-cu update`), `settings.get`/`settings.set`, `update.check`/
-      `update.prepare` (additive `staged:true`), route-08 three-press alignment and first-run
-      registration, the recording/maintenance activity lease with additive
+## Done — RE9 distribution & update (PR #31 squash `68391f9`)
+- [x] **RE9 is DONE** — merged to `main` via PR #31 (squash `68391f9`; branch
+      `topic/re9-distribution-update` deleted). RT87–RT96 and appended RT122–RT133 landed: release
+      assembly/signing/notarization (`scripts/release-macos.sh`, `--assemble-only`, `--verify-app`,
+      `--sign`, `--bundle-version`, XcodeGen 2.49.1 archive path), `scripts/release-negative.sh`,
+      release workflow hardening and `release-success` gating, update engine/helper/fence
+      (`cu-core::update`, `cu-service::update`, `anton-cu update`), `settings.get`/`settings.set`,
+      `update.check`/`update.prepare` (additive `staged:true`), route-08 three-press alignment and
+      first-run registration, the recording/maintenance activity lease with additive
       `ANTON_CU_RECORDING_MAINTENANCE_FD`, `Casks/anton-cu.rb`, and README `## Install` (`R-108A`).
+- [x] Verification at merge: 4,622 Rust tests passed, 0 skipped; coverage 92.20% lines (29751/32268)
+      / 90.75% branches (4209/4638), only `src/main.rs` excluded; 49 fixtures; Swift 23 app / 227
+      ShellKit tests; CI run `51187486466` green on `c21283c` including `Gate success`.
 - [x] RT124 release-rehearsal evidence recorded: run 51185494085 (`workflow_dispatch`, `publish:false`, `topic/re9-distribution-update`) — guard and build-sign green, publish/round-trip skipped, `Release success` green; tag-driven CI path not yet exercised (no tag cut).
 - [x] RT131 closed `U-48` via `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
       `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `up04` is `match`.
@@ -58,6 +64,10 @@
       RT128's named Rec/MCP tests are verified green; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is release-blocking, not a merge
       gate; there is no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`;
       `core-linux` optional/informational); distribution is GitHub-only.
+
+## Next
+- [ ] RE10 — Parity closure and 1.0 hardening: next epic (not started; the 11 residual unverified
+      rows are RE10's audit scope).
 
 ## Non-goals — do not implement
 
@@ -234,12 +244,15 @@
       release asset per owner direction 2026-12-17**: the four assets are `.dmg`, `.pkg`,
       `SHA256SUMS` (two lines) and `SHA256SUMS.minisig`. `OPEN-7` (`anton-tcc-arm64`
       `tcc-integration` lane) remains release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate.
-- [x] RE9: RT124 release-rehearsal evidence recorded: run 51185494085 green; PR #31 pending; not merged. RT131 closed `U-48` via
-      `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
+- [x] RE9: merged to `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update`
+      deleted). RT124 release-rehearsal evidence recorded: run 51185494085 green; RT131 closed
+      `U-48` via `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
       `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-54` is closed by
-      `up10_update_ui_states` (present and green in `cu-service::functional`); RT128's named Rec/MCP parity tests are green (4,622 Rust tests, 92.20%
-      lines / 90.75% branches, 49 fixtures), so `Rec/**`/`MCP/recording` stay `match`;
-      distribution is GitHub-only.
+      `up10_update_ui_states` (present and green in `cu-service::functional`); RT128's named Rec/MCP
+      parity tests are green (4,622 Rust tests, 0 skipped, 92.20% lines / 90.75% branches, 49
+      fixtures), so `Rec/**`/`MCP/recording` stay `match`; parity gate summary 177 rows — 138
+      match · 28 fixed · 0 mismatch · 11 unverified, the 11 residual rows owned by RE10; distribution
+      is GitHub-only.
 
 ## UI contract (mockups → Mac app)
 - [x] Control spec at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,

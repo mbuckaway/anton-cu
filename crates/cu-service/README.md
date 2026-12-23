@@ -8,8 +8,8 @@ the per-connection loop, the `hello`/`invoke` dispatch and the tool handlers.
 - `lib`: the library target exposing `pub mod admin`, `pub mod bootstrap`, `pub mod lifecycle`,
   `pub mod mcp`, `pub mod recording` and `pub mod watchdog` so the binary and the
   functional/integration selectors share them; the `anton-cu` binary is kept.
-- `main`: the `anton-cu` binary entry point (`service`, `mcp` and `update` verbs; `service` and
-  `mcp` are wired, while `update` returns the typed "not implemented" refusal until RE9 lands it).
+- `main`: the `anton-cu` binary entry point (`service`, `mcp` and `update` verbs; the `update`
+  verb is the short-lived update helper landed in RE9 `RT94`).
 - `cli`: command-verb parsing and dispatch.
 - `server`: binds `runtime.sock` (mode `0600`), writes the
   `anton-cu runtime: listening on UDS\n` start line, creates or reads the `0600` runtime token and
@@ -31,7 +31,8 @@ the per-connection loop, the `hello`/`invoke` dispatch and the tool handlers.
   XPC-replacement ops of the 17-op frozen set), `AdminOp` parsing/routing, and `status.get` with
   honest fields — runtime version, watchdog status, permissions, desktop access, detected agents
   and recording state from the existing platform and service seams, while update reports typed
-  `unknown` until RE9 lands its subsystem.
+  `unknown` in that seam; RE9 lands the `update.check`/`update.prepare` handlers, the
+  `cu-core::update` engine and the `anton-cu update` helper.
 - `recording` (`crates/cu-service/src/recording.rs`): the RE8 recording coordinator —
   `RecordingState`, `StartReply`/`StatusReply`, consent-gated start, stop, discard and status over
   the single-session lock and session store,
