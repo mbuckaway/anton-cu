@@ -33,8 +33,9 @@ planned (`OPEN-7`). RE8 — Record/replay is DONE (merged to `main` via PR #29, 
 branch `topic/re8-record-replay` deleted): six recording fixtures verify (48 total at that merge; 49 with the RE9 golden-row fixture), `Rec/**Total**`
 reads 14 `match` · 4 `fixed` · 0 `mismatch` · 0 `unverified` with `U-37`–`U-42` closed,
 `MCP/recording` stays `match`, and the §Gate summary totals are 138 `match` · 28 `fixed` ·
-0 `mismatch` · 11 `unverified`. RE9 — Distribution and update is IN PROGRESS on
-`topic/re9-distribution-update`: RT131 recovered the update state/status/recovery-journal schemas
+0 `mismatch` · 11 `unverified`. RE9 — Distribution and update is DONE (merged to `main` via PR #31,
+squash `68391f9`; branch `topic/re9-distribution-update` deleted): RT131 recovered the update
+state/status/recovery-journal schemas
 into `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
 `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48` (`up04` is
 `match`, `-P functional: up::up04_update_state_schemas` green in `cu-service::functional`); RT93/RT94
@@ -43,7 +44,12 @@ landed the pure `cu-core::update` engine with the in-process `minisign-verify` c
 `MacUpdatePlatform`, the `anton-cu update` helper); RT129/RT95 landed the recording/maintenance
 activity lease and `ANTON_CU_RECORDING_MAINTENANCE_FD`; RT126 landed the `settings.get` /
 `settings.set` handlers; RT132/RT133 added `Casks/anton-cu.rb` and the Homebrew cask install channel
-(`R-108A`). The `up01`–`up07` named tests are present and green (`up01`, `up02`, `up03`, `up04`,
+(`R-108A`). Verification at merge: 4,622 Rust tests passed, 0 skipped; coverage 92.20% lines
+(29751/32268) / 90.75% branches (4209/4638), only `src/main.rs` excluded; 49 fixtures; Swift 23 app /
+227 ShellKit tests; CI run `51187486466` green on `c21283c` including `Gate success`; RT124
+rehearsal run 51185494085 green (`workflow_dispatch`, `publish:false`; guard/build-sign green,
+publish/round-trip skipped, `Release success` green), and the tag-driven CI path has not been
+exercised (no tag cut). The `up01`–`up07` named tests are present and green (`up01`, `up02`, `up03`, `up04`,
 `up05`, `up06`, `up07`; `up08`/`up09` stay RE7-owned, with `up09` RT74-owned); `up10_update_ui_states`
 is present in `cu-service::functional` and green (`U-54` closed). **RT128 closed the RE8 production-wiring findings:**
 the `Rec/**` and `MCP/recording` rows stay `match`; their named tests are present and green (the

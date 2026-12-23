@@ -13,7 +13,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
 | 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
-| 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | IN PROGRESS — RT87–RT96 + RT122–RT133 implemented in code; RT124 rehearsal recorded (run 51185494085 green); PR pending; not merged | `topic/re9-distribution-update` |
+| 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | Not started | `topic/re10-parity-hardening` |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | Not started | `topic/re11-ui-contract-conformance` |
 
@@ -43,7 +43,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
 | RE7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | RE8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
-| RE9 | IN PROGRESS — RT87–RT96 + RT122–RT133 implemented in code; RT124 rehearsal recorded (run 51185494085 green); PR pending; not merged | `topic/re9-distribution-update` |
+| RE9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | RE10 | Not started | — |
 | RE11 | Not started | — |
 
@@ -141,4 +141,23 @@ recovered `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
 and green, so `Rec/**`/`MCP/recording` stay `match`. `U-54` is closed by
 `up10_update_ui_states` (present and green in `cu-service::functional`); `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is
 release-blocking, not a merge gate. There is no docs gate: `ci.yml` has no docs job;
-`ui-registry`/`gate` run on `macos-15`; `core-linux` is optional/informational.
+`ui-registry`/`gate` run on `macos-15`; `core-linux` is optional/informational. Superseded
+2026-12-23: RE9 merged to `main` via PR #31 (squash `68391f9`; branch deleted); see the 2026-12-23
+entry below.
+
+Status 2026-12-23: **RE9 — Distribution & update is DONE**, merged to main via
+[PR #31](https://github.com/mbuckaway/anton-cu/pull/31) (squash `68391f9`; branch
+`topic/re9-distribution-update` deleted; all 22 tasks `RT87`–`RT96` + appended `RT122`–`RT133`
+landed; 4,622 Rust tests passed, 0 skipped; coverage 92.20% lines (29751/32268) / 90.75% branches
+(4209/4638), only `src/main.rs` excluded; 49 fixtures; Swift 23 app / 227 ShellKit tests; CI run
+51187486466 green on `c21283c` including `Gate success`; parity gate summary 177 rows — 138 match ·
+28 fixed · 0 mismatch · 11 unverified, the 11 residual rows belong to Tools/Result/Input and are
+owned by RE10; `U-48` closed by RT131, `U-54` closed by `up10_update_ui_states`, update matrix 0
+unverified; RT124 rehearsal `workflow_dispatch` `publish:false` run 51185494085 green with
+publish/round-trip skipped and the tag-driven CI path not exercised (no tag cut); `OPEN-7` remains —
+the `anton-tcc-arm64` `tcc-integration` lane is planned/not present and release-blocking per
+`CI-AND-RELEASE.md` §8, not a merge gate; distribution is GitHub-only with four release assets
+(`.dmg`, required `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), `Casks/anton-cu.rb` and README
+`## Install`; no docs gate, `ui-registry`/`gate` on `macos-15`, `core-linux` optional/informational).
+The next epic is RE10 — Parity closure and 1.0 hardening (the 11 residual unverified rows are RE10's
+audit scope).

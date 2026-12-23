@@ -5,8 +5,8 @@ the SwiftUI shell (`apps/AntonCU`, generated from `apps/AntonCU/project.yml`; th
 `AntonCU.xcodeproj` is never committed; local package `apps/AntonCU/Packages/ShellKit`),
 `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/release-macos.sh`,
 `scripts/release-negative.sh`, `packaging/check-signing.sh`, `scripts/gen-ui-registry.mjs`,
-`scripts/fixtures-verify.sh` and `scripts/fixtures-verify-selftest.sh` exist. RE1–RE8 are merged to
-`main`; RE9 distribution/update is on `topic/re9-distribution-update`. The gate commands below match
+`scripts/fixtures-verify.sh` and `scripts/fixtures-verify-selftest.sh` exist. RE1–RE9 are merged to
+`main` (RE9 distribution/update merged via PR #31, squash `68391f9`). The gate commands below match
 `docs/CI-AND-RELEASE.md` §4 and §9 and `.github/workflows/ci.yml` exactly. There is no docs gate
 (removed 2026-12-21; docs conformance is verified in review, RE11).
 
