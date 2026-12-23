@@ -15,6 +15,7 @@ struct ControlSpec: Equatable, Sendable, Identifiable {
     var isEnabled: Bool = true
     var isVisible: Bool = true
     var isOn: Bool?
+    var a11yLabelKey: String?
 
     var a11y: String {
         Route.identifier(route.screenToken, testID)
@@ -28,11 +29,12 @@ struct ControlSpec: Equatable, Sendable, Identifiable {
 func ctl(
     _ route: Route, _ id: String, _ role: String, _ kind: String, _ key: String,
     v: String? = nil, tag: Int = 0, en: Bool = true, vis: Bool = true,
-    on: Bool? = nil, text: String? = nil
+    on: Bool? = nil, text: String? = nil, a11yLabel: String? = nil
 ) -> ControlSpec {
     ControlSpec(
         route: route, testID: id, role: role, kind: kind, copyKey: key,
-        valueKey: v, valueVariant: tag, valueText: text, isEnabled: en, isVisible: vis, isOn: on
+        valueKey: v, valueVariant: tag, valueText: text, isEnabled: en, isVisible: vis, isOn: on,
+        a11yLabelKey: a11yLabel
     )
 }
 

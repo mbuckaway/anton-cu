@@ -797,11 +797,16 @@ impl AXCaptureObserver {
         self.observed_pid = pid;
     }
 
-    /// Handle one accessibility notification and push any selection event.
+    /// Handle one accessibility notification, apply `enrich`, and push any
+    /// selection event.
     ///
     /// Return true when the notification produced a recorded event that the
-    /// sink accepted.
-    pub fn handle_notification(&self, event: AXNotificationEvent) -> bool {
+    /// sink accepted. The enrichment closure runs only for a recorded event.
+    pub fn handle_notification_with(
+        &self,
+        event: AXNotificationEvent,
+        enrich: impl FnOnce(&mut RecordedEvent),
+    ) -> bool {
         if !self.is_active() {
             return false;
         }
@@ -815,12 +820,21 @@ impl AXCaptureObserver {
         if !is_selection {
             return false;
         }
-        let Some(recorded) = self.selection_reader.event(event.pid, event.timestamp_ms) else {
+        let Some(mut recorded) = self.selection_reader.event(event.pid, event.timestamp_ms) else {
             return false;
         };
+        enrich(&mut recorded);
         self.sink
             .as_ref()
             .is_some_and(|sink| sink.send(recorded).is_ok())
+    }
+
+    /// Handle one accessibility notification and push any selection event.
+    ///
+    /// Return true when the notification produced a recorded event that the
+    /// sink accepted.
+    pub fn handle_notification(&self, event: AXNotificationEvent) -> bool {
+        self.handle_notification_with(event, |_| {})
     }
 }
 

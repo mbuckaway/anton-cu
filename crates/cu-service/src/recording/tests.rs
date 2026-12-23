@@ -16,7 +16,8 @@ use cu_core::error::RecordingError;
 use cu_core::paths::{FILE_MODE, ROOT_MODE};
 use cu_core::record::attribution::RecordedActionClient;
 use cu_core::record::event::{
-    EventApp, EventKind, EventSource, RecordedEvent, RecordingEndReason, TargetIdentity,
+    EventApp, EventKind, EventSource, EventWindow, RecordedEvent, RecordingEndReason,
+    TargetIdentity,
 };
 use cu_core::record::journal::{ActionOutcome, DropReason, FILENAME, JournalCaps};
 use cu_core::record::redact::Redactor;
@@ -28,14 +29,20 @@ use cu_core::record::session::{
 use cu_core::record::source::{EventSink, MockRecordingSource, SourceError};
 use cu_core::record::store::JSONLStore;
 use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
+use cu_core::update::fake::FakeLeasePlatform;
+use cu_core::update::fence::{
+    LEASE_DIR, LeaseError, MAINTENANCE_LEASE_FILE, RECORDING_LEASE_FILE, RecordingActivityLease,
+};
 use serde_json::{Value, json};
 
 use super::{
     DiscardReply, RecordingCoordinator, RecordingHook, RecordingPipelineOptions, RecordingState,
-    StartReply, StatusReply, StopReply, clock_ms, populate_session, recording_limit,
-    state_settings_path,
+    StartReply, StatusReply, StopReply, clock_ms, populate_session, recording_lease_error,
+    recording_limit, state_settings_path,
 };
 use crate::lifecycle::LifecycleHook;
+
+type PendingExpire = Box<dyn FnOnce() + Send>;
 
 fn mock_clock(times: usize, millis: u64) -> MockClock {
     let mut clock = MockClock::new();
@@ -56,6 +63,18 @@ fn coordinator(root: &Path, clock: MockClock) -> RecordingCoordinator {
 
 fn started_session(reply: &StartReply) -> String {
     reply.session_id.clone()
+}
+
+fn recording_lease_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(LEASE_DIR).join(RECORDING_LEASE_FILE)
+}
+
+fn maintenance_lease_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(LEASE_DIR).join(MAINTENANCE_LEASE_FILE)
+}
+
+fn lease_platform(pid: u32) -> FakeLeasePlatform {
+    FakeLeasePlatform::new(pid, cu_macos::lease::current_uid()).with_alive(pid)
 }
 
 fn shared_clock(now_ms: &Arc<AtomicU64>, times: usize) -> MockClock {
@@ -161,12 +180,12 @@ fn test_recording_start_granted_writes_meta_and_reports_recording()
         meta,
         json!({
             "id": started.session_id,
-            "started_at_ms": 1234,
-            "events_path": "events.jsonl",
-            "suppressed_event_count": 0,
-            "suppressed_event_counts": {},
-            "task_only": false,
-            "consent_source": "admin",
+            "startedAtMs": 1234,
+            "eventsPath": "events.jsonl",
+            "suppressedEventCount": 0,
+            "suppressedEventCounts": {},
+            "taskOnly": false,
+            "consentSource": "admin",
         })
     );
     assert_eq!(
@@ -211,7 +230,7 @@ fn test_recording_start_task_only_writes_meta_flag() -> Result<(), Box<dyn std::
     let meta: Value = serde_json::from_slice(&fs::read(
         root.join(started_session(&started)).join(SESSION_META_FILE),
     )?)?;
-    assert_eq!(meta["task_only"], json!(true));
+    assert_eq!(meta["taskOnly"], json!(true));
     drop(coordinator);
     fs::remove_dir_all(&root)?;
     Ok(())
@@ -256,6 +275,199 @@ fn test_recording_start_root_is_file_returns_write_failure()
     assert_eq!(coordinator.status().state, RecordingState::Idle);
     fs::remove_file(&root)?;
     Ok(())
+}
+
+#[test]
+fn test_recording_start_creates_recording_lease_and_stop_releases()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(2, 1234));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_dir = temp.path().join(LEASE_DIR);
+    let lease_path = recording_lease_path(temp.path());
+    assert_eq!(
+        fs::metadata(&lease_dir)?.permissions().mode() & 0o777,
+        ROOT_MODE
+    );
+    assert_eq!(
+        fs::metadata(&lease_path)?.permissions().mode() & 0o777,
+        FILE_MODE
+    );
+    let owner: Value = serde_json::from_slice(&fs::read(&lease_path)?)?;
+    assert_eq!(owner["pid"], json!(std::process::id()));
+    assert_eq!(owner["uid"], json!(cu_macos::lease::current_uid()));
+    assert!(owner["startedAt"].as_f64().is_some());
+    coordinator.stop(&started.session_id)?;
+    assert!(!lease_path.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_discard_releases_recording_lease() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(1, 400));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_path = recording_lease_path(temp.path());
+    assert!(lease_path.is_file());
+    coordinator.discard(&started.session_id, true)?;
+    assert!(!lease_path.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_limit_expiry_releases_recording_lease() -> Result<(), Box<dyn std::error::Error>>
+{
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 2));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_path = recording_lease_path(temp.path());
+    assert!(lease_path.is_file());
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let status = coordinator.status();
+    assert_eq!(status.state, RecordingState::Idle);
+    assert_eq!(status.session_id, None);
+    assert!(!lease_path.exists());
+    assert_eq!(
+        coordinator.stop(&started.session_id),
+        Err(RecordingError::InvalidSession)
+    );
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_shutdown_releases_recording_lease() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let coordinator = coordinator(&root, mock_clock(2, 700));
+    let mut hook = RecordingHook::new(coordinator.clone());
+    let _started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_path = recording_lease_path(temp.path());
+    assert!(lease_path.is_file());
+    hook.on_shutdown();
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    assert!(!lease_path.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_start_source_failure_releases_recording_lease()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let mut source = MockRecordingSource::new();
+    source
+        .expect_arm()
+        .with(mockall::predicate::always())
+        .times(1)
+        .returning(|_sink| {});
+    source
+        .expect_start()
+        .times(1)
+        .returning(|| Err(SourceError::Unavailable));
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(1, 0)), options);
+    let result = coordinator.start(ConsentDecision::Granted, false);
+    assert_eq!(result, Err(RecordingError::WriteFailure));
+    assert!(!recording_lease_path(temp.path()).exists());
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_start_with_live_maintenance_lease_returns_session_busy()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let pid = std::process::id();
+    let platform = lease_platform(pid);
+    let maintenance = RecordingActivityLease::acquire_maintenance(temp.path(), &platform)?;
+    let coordinator = coordinator(&root, mock_clock(0, 0));
+    let result = coordinator.start(ConsentDecision::Granted, false);
+    assert_eq!(result, Err(RecordingError::SessionBusy));
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    assert!(!root.exists());
+    assert!(maintenance_lease_path(temp.path()).is_file());
+    maintenance.release();
+    assert!(!maintenance_lease_path(temp.path()).exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_start_with_live_recording_lease_returns_session_busy()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let platform = lease_platform(std::process::id());
+    let recording = RecordingActivityLease::acquire_recording(temp.path(), &platform)?;
+    let coordinator = coordinator(&root, mock_clock(0, 0));
+    let result = coordinator.start(ConsentDecision::Granted, false);
+    assert_eq!(result, Err(RecordingError::SessionBusy));
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    assert!(!root.exists());
+    recording.release();
+    assert!(!recording_lease_path(temp.path()).exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_start_with_blocked_lease_dir_returns_write_failure()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    fs::write(temp.path().join(LEASE_DIR), b"not a directory")?;
+    let coordinator = coordinator(&root, mock_clock(0, 0));
+    let result = coordinator.start(ConsentDecision::Granted, false);
+    assert_eq!(result, Err(RecordingError::WriteFailure));
+    assert_eq!(coordinator.status().state, RecordingState::Idle);
+    assert!(!root.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_lease_state_dir_uses_root_when_not_named_recordings()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("sessions");
+    let coordinator = coordinator(&root, mock_clock(2, 100));
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let lease_path = recording_lease_path(&root);
+    assert!(lease_path.is_file());
+    coordinator.stop(&started.session_id)?;
+    assert!(!lease_path.exists());
+    drop(coordinator);
+    Ok(())
+}
+
+fn assert_recording_lease_error_matrix() {
+    let cases = [
+        (LeaseError::RecordingActive, RecordingError::SessionBusy),
+        (LeaseError::MaintenanceActive, RecordingError::SessionBusy),
+        (LeaseError::BlockedByRecording, RecordingError::SessionBusy),
+        (LeaseError::BlockedByOperation, RecordingError::SessionBusy),
+        (LeaseError::InvalidDescriptor, RecordingError::WriteFailure),
+        (LeaseError::Io, RecordingError::WriteFailure),
+    ];
+    for (lease_error, expected) in cases {
+        assert_eq!(recording_lease_error(lease_error), expected);
+    }
+}
+
+#[test]
+fn test_recording_lease_error_maps_to_recording_error() {
+    assert_recording_lease_error_matrix();
 }
 
 #[test]
@@ -1356,7 +1568,51 @@ fn test_recording_pipeline_secure_input_event_written_without_text()
 }
 
 #[test]
-fn test_recording_pipeline_secure_probe_mismatch_preserves_keyboard_text()
+fn test_recording_pipeline_secure_probe_mismatch_strips_keyboard_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the secure field is owned by pid 99 while the tap event source is
+    // pid 7, which is the production case for a CGEvent source pid.
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let mut probe = MockSecureInputProbe::new();
+    probe.expect_owner_pid().times(1).return_const(Some(99));
+    let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
+    let options = RecordingPipelineOptions::new()
+        .with_source(Box::new(source))
+        .with_secure_input_probe(probe);
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut event = pipeline_event(EventKind::KeyboardTextInput, 5, "com.example.app");
+    event.value = Some("hello".to_owned());
+    event.key = Some("h".to_owned());
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let raw = fs::read_to_string(directory.join(EVENTS_FILE))?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].secure_input, Some(true));
+    assert_eq!(events[0].value, None);
+    assert_eq!(events[0].key, None);
+    assert!(!raw.contains("hello"));
+    assert!(raw.contains("\"secureInput\":true"));
+    assert!(!raw.contains("\"text\""));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_secure_input_key_down_strips_text()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let temp = tempfile::TempDir::new()?;
@@ -1364,6 +1620,46 @@ fn test_recording_pipeline_secure_probe_mismatch_preserves_keyboard_text()
     let (source, slot) = source_with_sink_slot();
     let mut probe = MockSecureInputProbe::new();
     probe.expect_owner_pid().times(1).return_const(Some(99));
+    let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
+    let options = RecordingPipelineOptions::new()
+        .with_source(Box::new(source))
+        .with_secure_input_probe(probe);
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let key_down = pipeline_key_down(5, "z", Some("z"));
+
+    // Act
+    let sent = sink.send(key_down);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let raw = fs::read_to_string(directory.join(EVENTS_FILE))?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::KeyboardTextInput);
+    assert_eq!(events[0].secure_input, Some(true));
+    assert_eq!(events[0].value, None);
+    assert!(raw.contains("\"secureInput\":true"));
+    assert!(!raw.contains("\"text\""));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_secure_probe_owner_none_preserves_keyboard_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let mut probe = MockSecureInputProbe::new();
+    probe.expect_owner_pid().times(1).return_const(None);
     let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
     let options = RecordingPipelineOptions::new()
         .with_source(Box::new(source))
@@ -1394,14 +1690,14 @@ fn test_recording_pipeline_secure_probe_mismatch_preserves_keyboard_text()
 }
 
 #[test]
-fn test_recording_pipeline_secure_probe_skips_event_without_target_pid()
+fn test_recording_pipeline_secure_probe_stamps_event_without_target_pid()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let temp = tempfile::TempDir::new()?;
     let root = root_path(&temp);
     let (source, slot) = source_with_sink_slot();
     let mut probe = MockSecureInputProbe::new();
-    probe.expect_owner_pid().times(0);
+    probe.expect_owner_pid().times(1).return_const(Some(99));
     let probe: Arc<dyn SecureInputProbe> = Arc::new(probe);
     let options = RecordingPipelineOptions::new()
         .with_source(Box::new(source))
@@ -1422,7 +1718,48 @@ fn test_recording_pipeline_secure_probe_skips_event_without_target_pid()
     // Assert
     assert_eq!(sent, Ok(()));
     assert_eq!(events.len(), 1);
-    assert_eq!(events[0].secure_input, None);
+    assert_eq!(events[0].secure_input, Some(true));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_private_browsing_window_is_suppressed()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the event carries the resolved browser bundle id and private
+    // window title that the capture context resolver attaches.
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut event = pipeline_event(EventKind::MouseClick, 5, "com.apple.Safari");
+    event.window = Some(EventWindow {
+        title: Some("Private Browsing".to_owned()),
+        url: None,
+    });
+
+    // Act
+    let sent = sink.send(event);
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let meta: SessionMeta = serde_json::from_slice(&fs::read(directory.join(SESSION_META_FILE))?)?;
+
+    // Assert
+    assert_eq!(sent, Ok(()));
+    assert_eq!(events.len(), 0);
+    assert_eq!(meta.suppressed_event_count, 1);
+    assert_eq!(
+        meta.suppressed_event_counts
+            .get("private_browsing_excluded"),
+        Some(&1)
+    );
     drop(coordinator);
     fs::remove_dir_all(&root)?;
     Ok(())
@@ -1631,4 +1968,376 @@ fn test_recording_pipeline_options_debug_reports_fields() {
         debug,
         "RecordingPipelineOptions { has_source: false, redactor: Redactor, has_secure_input_probe: false }"
     );
+}
+
+fn send_event(sink: &EventSink, event: RecordedEvent) -> Result<(), Box<dyn std::error::Error>> {
+    sink.send(event)
+        .map_err(|_| std::io::Error::other("sink closed"))?;
+    Ok(())
+}
+
+fn pipeline_key_down(timestamp_ms: i64, key: &str, value: Option<&str>) -> RecordedEvent {
+    let mut event = pipeline_event(EventKind::KeyDown, timestamp_ms, "com.example.app");
+    event.key = Some(key.to_owned());
+    event.value = value.map(str::to_owned);
+    event
+}
+
+fn read_session_meta(directory: &Path) -> Result<SessionMeta, Box<dyn std::error::Error>> {
+    Ok(serde_json::from_slice(&fs::read(
+        directory.join(SESSION_META_FILE),
+    )?)?)
+}
+
+#[test]
+fn test_recording_pipeline_coalesces_keyboard_text_and_flushes_at_stop()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(4, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let first = pipeline_key_down(1000, "a", Some("a"));
+    let second = pipeline_key_down(1010, "b", Some("b"));
+
+    // Act
+    send_event(&sink, first)?;
+    send_event(&sink, second)?;
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::KeyboardTextInput);
+    assert_eq!(events[0].value.as_deref(), Some("ab"));
+    assert_eq!(events[0].timestamp_ms, 1000);
+    assert_eq!(
+        events[0]
+            .app
+            .as_ref()
+            .and_then(|app| app.bundle_identifier.as_deref()),
+        Some("com.example.app")
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_printable_key_run_flushes_at_stop()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 500)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+
+    // Act
+    send_event(&sink, pipeline_key_down(500, "a", Some("a")))?;
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::KeyboardTextInput);
+    assert_eq!(events[0].value.as_deref(), Some("a"));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_non_printable_key_flushes_pending_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(4, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let text = pipeline_key_down(1000, "a", Some("a"));
+    let submit = pipeline_key_down(1010, "Return", None);
+
+    // Act
+    send_event(&sink, text)?;
+    send_event(&sink, submit)?;
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].kind, EventKind::KeyboardTextInput);
+    assert_eq!(events[0].value.as_deref(), Some("a"));
+    assert_eq!(events[1].kind, EventKind::KeyboardSubmit);
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_non_keyboard_event_flushes_pending_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(4, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let text = pipeline_key_down(1000, "a", Some("a"));
+    let click = pipeline_event(EventKind::MouseClick, 1010, "com.example.app");
+
+    // Act
+    send_event(&sink, text)?;
+    send_event(&sink, click)?;
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].kind, EventKind::KeyboardTextInput);
+    assert_eq!(events[0].value.as_deref(), Some("a"));
+    assert_eq!(events[1].kind, EventKind::MouseClick);
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_key_up_does_not_flush_pending_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(5, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+
+    // Act
+    send_event(&sink, pipeline_key_down(1000, "a", Some("a")))?;
+    send_event(&sink, pipeline_key_down(1001, "b", Some("b")))?;
+    let mut key_up = pipeline_event(EventKind::KeyUp, 1002, "com.example.app");
+    key_up.key = Some("b".to_owned());
+    send_event(&sink, key_up)?;
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let events = read_events(&root.join(&started.session_id))?;
+
+    // Assert
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].kind, EventKind::KeyUp);
+    assert_eq!(events[1].kind, EventKind::KeyboardTextInput);
+    assert_eq!(events[1].value.as_deref(), Some("ab"));
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_pipeline_own_pid_event_is_suppressed_in_production()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let (source, slot) = source_with_sink_slot();
+    let options = RecordingPipelineOptions::new().with_source(Box::new(source));
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(3, 1000)), options);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let sink = take_sink(&slot)?;
+    let mut event = pipeline_event(EventKind::MouseClick, 1000, "com.example.app");
+    event.target = Some(TargetIdentity {
+        pid: Some(i32::try_from(std::process::id()).unwrap_or(i32::MAX)),
+        ..TargetIdentity::default()
+    });
+
+    // Act
+    send_event(&sink, event)?;
+    drop(sink);
+    coordinator.stop(&started.session_id)?;
+    let directory = root.join(&started.session_id);
+    let events = read_events(&directory)?;
+    let meta = read_session_meta(&directory)?;
+
+    // Assert
+    assert_eq!(events.len(), 0);
+    assert_eq!(meta.suppressed_event_count, 1);
+    assert_eq!(
+        meta.suppressed_event_counts.get("application_excluded"),
+        Some(&1)
+    );
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_limit_timer_fires_without_status_poll() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let pending: Arc<Mutex<Option<PendingExpire>>> = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&pending);
+    let timer: super::LimitTimer = Arc::new(move |_duration, expire| {
+        *slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(expire);
+        Box::new(())
+    });
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 2)).with_limit_timer(timer);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let directory = root.join(&started.session_id);
+
+    // Act: advance the injected clock and run the armed wakeup with no status poll.
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let expire = pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .ok_or_else(|| std::io::Error::other("the limit timer was not armed"))?;
+    expire();
+    let meta = read_session_meta(&directory)?;
+    let status = coordinator.status();
+
+    // Assert
+    assert_eq!(meta.ended_at_ms, Some(1_800_000));
+    assert_eq!(
+        meta.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    assert!(meta.is_complete());
+    assert!(!directory.join(SESSION_LOCK_FILE).exists());
+    assert!(!recording_lease_path(temp.path()).exists());
+    assert_eq!(status.state, RecordingState::Idle);
+    assert_eq!(status.end_reason, None);
+    drop(coordinator);
+    Ok(())
+}
+
+#[test]
+fn test_recording_limit_timer_stale_callback_ignores_newer_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let pending: Arc<Mutex<Vec<PendingExpire>>> = Arc::new(Mutex::new(Vec::new()));
+    let slot = Arc::clone(&pending);
+    let timer: super::LimitTimer = Arc::new(move |_duration, expire| {
+        slot.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(expire);
+        Box::new(())
+    });
+    let coordinator = coordinator(&root, mock_clock(4, 500)).with_limit_timer(Arc::clone(&timer));
+    let first = coordinator.start(ConsentDecision::Granted, false)?;
+    coordinator.stop(&first.session_id)?;
+    let second = coordinator.start(ConsentDecision::Granted, false)?;
+    let stale = pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(0);
+
+    // Act
+    stale();
+    let directory = root.join(&second.session_id);
+    let meta = read_session_meta(&directory)?;
+
+    // Assert
+    assert!(!meta.is_complete());
+    assert!(directory.join(SESSION_LOCK_FILE).exists());
+    coordinator.stop(&second.session_id)?;
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_limit_timer_stale_callback_ignores_idle_coordinator()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let pending: Arc<Mutex<Option<PendingExpire>>> = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&pending);
+    let timer: super::LimitTimer = Arc::new(move |_duration, expire| {
+        *slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(expire);
+        Box::new(())
+    });
+    let coordinator = coordinator(&root, mock_clock(2, 100)).with_limit_timer(timer);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    coordinator.stop(&started.session_id)?;
+    let stale = pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .ok_or_else(|| std::io::Error::other("the timer was not armed"))?;
+
+    // Act
+    stale();
+    let status = coordinator.status();
+
+    // Assert
+    assert_eq!(status.state, RecordingState::Idle);
+    assert_eq!(status.end_reason, None);
+    drop(coordinator);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_recording_wait_for_limit_timer_timeout_calls_expire() {
+    // Arrange
+    let (sender, receiver) = std::sync::mpsc::channel::<()>();
+    let called = Arc::new(AtomicU64::new(0));
+    let counter = Arc::clone(&called);
+
+    // Act
+    super::wait_for_limit_timer(receiver, Duration::ZERO, move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+    });
+    drop(sender);
+
+    // Assert
+    assert_eq!(called.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn test_recording_wait_for_limit_timer_disconnected_skips_expire() {
+    // Arrange
+    let (sender, receiver) = std::sync::mpsc::channel::<()>();
+    drop(sender);
+    let called = Arc::new(AtomicU64::new(0));
+    let counter = Arc::clone(&called);
+
+    // Act
+    super::wait_for_limit_timer(receiver, Duration::from_secs(1800), move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+    });
+
+    // Assert
+    assert_eq!(called.load(Ordering::SeqCst), 0);
 }

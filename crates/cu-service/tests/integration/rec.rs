@@ -13,8 +13,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION};
@@ -31,10 +31,11 @@ use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
 use cu_core::uds::dispatch::optional_uuid;
 use cu_core::uds::frame::FrameCodec;
 use cu_service::lifecycle::LifecycleHook;
-use cu_service::recording::{RecordingCoordinator, RecordingHook, RecordingState};
+use cu_service::recording::{LimitTimer, RecordingCoordinator, RecordingHook, RecordingState};
 use serde_json::{Value, json};
 
 type TestError = Box<dyn std::error::Error>;
+type PendingExpire = Box<dyn FnOnce() + Send>;
 
 /// The first stderr line of the service process.
 const START_LINE: &str = "anton-cu runtime: listening on UDS\n";
@@ -44,6 +45,70 @@ const SEEDED_ID: &str = "11111111-1111-4111-8111-111111111111";
 
 /// A second stable session id for pre-seeded session directories.
 const CLEAN_ID: &str = "22222222-2222-4222-8222-222222222222";
+
+const STALE_IDENTIFIER_TOKENS: &[&str] = &[
+    "KIMICU_",
+    "kimi-record-replay",
+    "ai.kimi.cu",
+    "ai.kimi.record-replay",
+];
+
+fn collect_production_sources(
+    dir: &Path,
+    out: &mut Vec<std::path::PathBuf>,
+) -> std::io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            if entry.file_name() != "tests" {
+                collect_production_sources(&path, out)?;
+            }
+        } else if path.extension().and_then(|extension| extension.to_str()) == Some("rs")
+            && path.file_name().and_then(|name| name.to_str()) != Some("tests.rs")
+        {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn production_sources() -> Result<Vec<std::path::PathBuf>, TestError> {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("crates");
+    let mut sources = Vec::new();
+    for entry in fs::read_dir(crates)? {
+        let src = entry?.path().join("src");
+        if src.is_dir() {
+            collect_production_sources(&src, &mut sources)?;
+        }
+    }
+    sources.sort();
+    Ok(sources)
+}
+
+fn assert_no_stale_identifiers() -> Result<(), TestError> {
+    let sources = production_sources()?;
+    assert!(!sources.is_empty(), "production sources were discovered");
+    for path in sources {
+        let text = fs::read_to_string(&path)?;
+        for token in STALE_IDENTIFIER_TOKENS {
+            assert!(
+                !text.contains(token),
+                "{} contains stale identifier {token}",
+                path.display()
+            );
+        }
+    }
+    let binary = fs::read(env!("CARGO_BIN_EXE_anton-cu"))?;
+    for token in STALE_IDENTIFIER_TOKENS {
+        let needle = token.as_bytes();
+        let found = binary.windows(needle.len()).any(|window| window == needle);
+        assert!(!found, "the built binary contains stale identifier {token}");
+    }
+    Ok(())
+}
 
 fn mock_clock(times: usize, millis: u64) -> MockClock {
     let mut clock = MockClock::new();
@@ -72,6 +137,51 @@ fn shared_clock(now_ms: &Arc<AtomicU64>, times: usize) -> MockClock {
         .times(times)
         .returning(move || Duration::from_millis(now.load(Ordering::SeqCst)));
     clock
+}
+
+fn assert_limit_fires_without_status_poll() -> Result<(), TestError> {
+    // Arrange: a live session with an injected wakeup and no status poll.
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join(RECORDINGS_DIR);
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let pending: Arc<Mutex<Option<PendingExpire>>> = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&pending);
+    let timer: LimitTimer = Arc::new(move |_duration, expire| {
+        *slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(expire);
+        Box::new(())
+    });
+    let coordinator = coordinator(&root, shared_clock(&now_ms, 2)).with_limit_timer(timer);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act: advance the injected clock and run the armed wakeup.
+    now_ms.store(DEFAULT_LIMIT_MS, Ordering::SeqCst);
+    let expire = pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .ok_or_else(|| std::io::Error::other("the limit timer was not armed"))?;
+    expire();
+    let meta = read_meta(&root, &started.session_id)?;
+    let status = coordinator.status();
+
+    // Assert: the session finalises at the limit and releases its lock.
+    assert_eq!(meta.ended_at_ms, Some(DEFAULT_LIMIT_MS));
+    assert_eq!(
+        meta.end_reason.as_deref(),
+        Some(RecordingEndReason::MaxDuration.as_str())
+    );
+    assert!(meta.is_complete());
+    assert_eq!(status.state, RecordingState::Idle);
+    assert_eq!(status.end_reason, None);
+    assert!(
+        !root
+            .join(&started.session_id)
+            .join(SESSION_LOCK_FILE)
+            .exists()
+    );
+    Ok(())
 }
 
 fn assert_default_limit_expires_once() -> Result<(), TestError> {
@@ -278,8 +388,8 @@ fn assert_unfinished_session_marked_interrupted() -> Result<(), TestError> {
     assert_eq!(seeded_meta.ended_at_ms, None);
     assert!(!seeded_meta.is_complete());
     let stored: Value = serde_json::from_slice(&fs::read(seeded.join(SESSION_META_FILE))?)?;
-    assert_eq!(stored["end_reason"], json!(END_REASON_INTERRUPTED));
-    assert_eq!(stored.get("ended_at_ms"), None);
+    assert_eq!(stored["endReason"], json!(END_REASON_INTERRUPTED));
+    assert_eq!(stored.get("endedAtMs"), None);
     assert_eq!(recovered, Vec::<SessionMeta>::new());
     let clean_meta = read_meta(&root, CLEAN_ID)?;
     assert_eq!(clean_meta.end_reason.as_deref(), Some(END_REASON_STOPPED));
@@ -458,6 +568,7 @@ fn assert_process_startup_recovers_interrupted() -> Result<(), TestError> {
 
 #[test]
 fn rec11_session_lock_and_recovery() -> Result<(), TestError> {
+    assert_no_stale_identifiers()?;
     assert_second_live_session_refused()?;
     assert_unfinished_session_marked_interrupted()?;
     assert_clean_stop_finalises_meta()?;
@@ -472,6 +583,7 @@ fn rec14_time_limit_1800() -> Result<(), TestError> {
     assert_default_limit_expires_once()?;
     assert_user_stop_before_limit_wins()?;
     assert_shortened_setting_is_honoured()?;
+    assert_limit_fires_without_status_poll()?;
     Ok(())
 }
 

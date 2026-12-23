@@ -5,12 +5,17 @@
 use std::cell::Cell;
 use std::io;
 
+use cu_core::update::UpdateError;
 use cu_service::mcp::client::ClientError;
 
 use super::{RunError, Verb, VerbError, parse, run, version_banner, version_requested};
 use crate::server::ServerError;
 
 fn unused_mcp() -> Result<(), RunError> {
+    Ok(())
+}
+
+fn unused_update() -> Result<(), RunError> {
     Ok(())
 }
 
@@ -95,6 +100,14 @@ fn test_parse_extra_arguments_return_first_verb() {
 }
 
 #[test]
+fn test_parse_update_with_extra_arguments_returns_update() {
+    assert_eq!(
+        parse(["update".to_owned(), "extra".to_owned()]),
+        Ok(Verb::Update)
+    );
+}
+
+#[test]
 fn test_run_service_invokes_the_server() {
     // Arrange
     let calls = Cell::new(0_usize);
@@ -107,6 +120,7 @@ fn test_run_service_invokes_the_server() {
             Ok(())
         },
         unused_mcp,
+        unused_update,
     );
 
     // Assert
@@ -124,6 +138,7 @@ fn test_run_service_returns_server_error() {
         ["service".to_owned()],
         || Err(ServerError::Io(io::ErrorKind::PermissionDenied)),
         unused_mcp,
+        unused_update,
     );
 
     // Assert
@@ -133,7 +148,12 @@ fn test_run_service_returns_server_error() {
 #[test]
 fn test_run_missing_returns_verb_error() {
     // Act
-    let result = run(std::iter::empty::<String>(), || Ok(()), unused_mcp);
+    let result = run(
+        std::iter::empty::<String>(),
+        || Ok(()),
+        unused_mcp,
+        unused_update,
+    );
 
     // Assert
     assert_eq!(result, Err(RunError::Verb(VerbError::Missing)));
@@ -152,6 +172,7 @@ fn test_run_mcp_invokes_handler() {
             calls.set(calls.get().saturating_add(1));
             Ok(())
         },
+        unused_update,
     );
 
     // Assert
@@ -165,18 +186,53 @@ fn test_run_mcp_propagates_handler_error() {
     let expected = RunError::McpExit(1);
 
     // Act
-    let result = run(["mcp".to_owned()], || Ok(()), || Err(RunError::McpExit(1)));
+    let result = run(
+        ["mcp".to_owned()],
+        || Ok(()),
+        || Err(RunError::McpExit(1)),
+        unused_update,
+    );
 
     // Assert
     assert_eq!(result, Err(expected));
 }
 
 #[test]
-fn test_run_update_returns_unimplemented() {
-    assert_eq!(
-        run(["update".to_owned()], || Ok(()), unused_mcp),
-        Err(RunError::Verb(VerbError::Unimplemented(Verb::Update)))
+fn test_run_update_invokes_handler() {
+    // Arrange
+    let calls = Cell::new(0_usize);
+
+    // Act
+    let result = run(
+        ["update".to_owned()],
+        || Ok(()),
+        unused_mcp,
+        || {
+            calls.set(calls.get().saturating_add(1));
+            Ok(())
+        },
     );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn test_run_update_propagates_handler_error() {
+    // Arrange
+    let expected = RunError::Update(UpdateError::ApplyFailed);
+
+    // Act
+    let result = run(
+        ["update".to_owned()],
+        || Ok(()),
+        unused_mcp,
+        || Err(RunError::Update(UpdateError::ApplyFailed)),
+    );
+
+    // Assert
+    assert_eq!(result, Err(expected));
 }
 
 #[test]
@@ -197,6 +253,14 @@ fn test_run_error_display_returns_each_message() {
     assert_eq!(
         RunError::McpExit(3).to_string(),
         "mcp front-end exited with status 3"
+    );
+    assert_eq!(
+        RunError::Update(UpdateError::NotPrepared).to_string(),
+        "update failed: no prepared update exists"
+    );
+    assert_eq!(
+        RunError::Output(io::ErrorKind::WriteZero).to_string(),
+        "failed to write the update result: WriteZero"
     );
 }
 
@@ -228,13 +292,5 @@ fn test_verb_error_unknown_display_returns_name() {
     assert_eq!(
         VerbError::Unknown("bogus".to_owned()).to_string(),
         "unknown command verb: bogus"
-    );
-}
-
-#[test]
-fn test_verb_error_unimplemented_display_returns_verb() {
-    assert_eq!(
-        VerbError::Unimplemented(Verb::Mcp).to_string(),
-        "command verb not implemented: mcp"
     );
 }

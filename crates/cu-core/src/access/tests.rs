@@ -14,9 +14,10 @@ use std::time::Duration;
 use serde::Serialize;
 
 use super::{
-    AccessError, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile, SETTINGS_FILE,
-    SETTINGS_VERSION, SettingsFile, atomic_write_json, atomic_write_json_with,
-    read_json_or_default, read_json_versioned, tool_requires_desktop_access,
+    AccessError, DEFAULT_MENU_BAR_ICON, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION,
+    DesktopAccessFile, MENU_BAR_ICONS, SETTINGS_FILE, SETTINGS_VERSION, SettingsFile,
+    atomic_write_json, atomic_write_json_with, is_valid_menu_bar_icon, read_json_or_default,
+    read_json_versioned, tool_requires_desktop_access,
 };
 use crate::paths::InstallPaths;
 
@@ -106,6 +107,8 @@ fn test_access_settings_default_has_version_one() {
     let expected = SettingsFile {
         version: SETTINGS_VERSION,
         recording_limit_s: None,
+        launch_at_login: None,
+        menu_bar_icon: None,
     };
 
     // Act
@@ -154,6 +157,8 @@ fn test_access_settings_round_trip_preserves_version() -> Result<(), Box<dyn std
     let value = SettingsFile {
         version: SETTINGS_VERSION,
         recording_limit_s: None,
+        launch_at_login: None,
+        menu_bar_icon: None,
     };
 
     // Act
@@ -188,6 +193,8 @@ fn test_access_settings_recording_limit_round_trips() -> Result<(), Box<dyn std:
     let value = SettingsFile {
         version: SETTINGS_VERSION,
         recording_limit_s: Some(60),
+        launch_at_login: None,
+        menu_bar_icon: None,
     };
 
     // Act
@@ -215,6 +222,8 @@ fn test_access_settings_recording_limit_zero_is_kept() -> Result<(), Box<dyn std
     let value = SettingsFile {
         version: SETTINGS_VERSION,
         recording_limit_s: Some(0),
+        launch_at_login: None,
+        menu_bar_icon: None,
     };
 
     // Act
@@ -227,6 +236,171 @@ fn test_access_settings_recording_limit_zero_is_kept() -> Result<(), Box<dyn std
     assert_eq!(limit, Duration::ZERO);
     fs::remove_dir_all(&root)?;
     Ok(())
+}
+
+#[test]
+fn test_access_settings_effective_defaults_are_launch_true_shield_and_1800() {
+    // Arrange
+    let settings = SettingsFile::default();
+
+    // Act
+    let values = (
+        settings.effective_launch_at_login(),
+        settings.effective_menu_bar_icon().to_owned(),
+        settings.effective_recording_limit_s(),
+    );
+
+    // Assert
+    assert_eq!(values, (true, DEFAULT_MENU_BAR_ICON.to_owned(), 1800_u64));
+    assert_eq!(DEFAULT_MENU_BAR_ICON, "shield");
+}
+
+#[test]
+fn test_access_settings_effective_reads_persisted_fields() {
+    // Arrange
+    let settings = SettingsFile {
+        version: SETTINGS_VERSION,
+        recording_limit_s: Some(90),
+        launch_at_login: Some(false),
+        menu_bar_icon: Some("grid".to_owned()),
+    };
+
+    // Act
+    let values = (
+        settings.effective_launch_at_login(),
+        settings.effective_menu_bar_icon().to_owned(),
+        settings.effective_recording_limit_s(),
+    );
+
+    // Assert
+    assert_eq!(values, (false, "grid".to_owned(), 90_u64));
+}
+
+#[test]
+fn test_access_settings_round_trip_preserves_launch_and_icon()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (root, paths) = prepared_root("settings-launch-icon")?;
+    let path = paths.settings();
+    let value = SettingsFile {
+        version: SETTINGS_VERSION,
+        recording_limit_s: Some(120),
+        launch_at_login: Some(true),
+        menu_bar_icon: Some("a-mark".to_owned()),
+    };
+
+    // Act
+    atomic_write_json(&path, &value)?;
+    let read = read_json_versioned::<SettingsFile>(&path, SETTINGS_VERSION)?;
+    let raw: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+
+    // Assert
+    assert_eq!(read, value);
+    assert_eq!(
+        raw,
+        serde_json::json!({
+            "version": 1,
+            "recording_limit_s": 120,
+            "launch_at_login": true,
+            "menu_bar_icon": "a-mark",
+        })
+    );
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_settings_skip_serializing_absent_optional_fields()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (root, paths) = prepared_root("settings-skip-none")?;
+    let path = paths.settings();
+    let value = SettingsFile {
+        version: SETTINGS_VERSION,
+        recording_limit_s: None,
+        launch_at_login: None,
+        menu_bar_icon: Some("shield".to_owned()),
+    };
+
+    // Act
+    atomic_write_json(&path, &value)?;
+    let raw: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+
+    // Assert
+    assert_eq!(
+        raw,
+        serde_json::json!({ "version": 1, "menu_bar_icon": "shield" })
+    );
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_settings_legacy_file_without_new_fields_parses()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (root, paths) = prepared_root("settings-legacy")?;
+    let path = paths.settings();
+    fs::write(&path, br#"{"version":1}"#)?;
+
+    // Act
+    let read = read_json_or_default::<SettingsFile>(&path, SETTINGS_VERSION)?;
+
+    // Assert
+    assert_eq!(read, SettingsFile::default());
+    assert!(read.effective_launch_at_login());
+    assert_eq!(read.effective_menu_bar_icon(), "shield");
+    assert_eq!(read.effective_recording_limit_s(), 1800);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_settings_deny_unknown_fields_rejects_unknown_key()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (root, paths) = prepared_root("settings-unknown-key")?;
+    let path = paths.settings();
+    fs::write(&path, br#"{"version":1,"theme":"dark"}"#)?;
+
+    // Act
+    let result = read_json_versioned::<SettingsFile>(&path, SETTINGS_VERSION);
+
+    // Assert
+    assert_eq!(result, Err(AccessError::Json));
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_menu_bar_icon_allow_list_accepts_each_icon() {
+    // Arrange
+    let names = MENU_BAR_ICONS;
+
+    // Act
+    let results = (
+        is_valid_menu_bar_icon("a-mark"),
+        is_valid_menu_bar_icon("shield"),
+        is_valid_menu_bar_icon("grid"),
+    );
+
+    // Assert
+    assert_eq!(names, ["a-mark", "shield", "grid"]);
+    assert_eq!(results, (true, true, true));
+}
+
+#[test]
+fn test_access_menu_bar_icon_allow_list_rejects_other_names() {
+    // Act
+    let results = (
+        is_valid_menu_bar_icon(""),
+        is_valid_menu_bar_icon("sparkle"),
+        is_valid_menu_bar_icon("Shield"),
+        is_valid_menu_bar_icon("checkmark.shield"),
+    );
+
+    // Assert
+    assert_eq!(results, (false, false, false, false));
 }
 
 #[test]

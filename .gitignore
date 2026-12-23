@@ -18,6 +18,7 @@ dist/
 
 # Xcode output — the project is generated from project.yml; archives are build intermediates
 *.xcodeproj
+apps/AntonCU/Sources/AntonCU/Info.plist
 .build/
 DerivedData/
 *.xcarchive

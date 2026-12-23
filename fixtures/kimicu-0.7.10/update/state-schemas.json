@@ -1,6 +1,7 @@
 {
   "kind": "runtime",
   "captured": "2026-12-13",
+  "static_captured": "2026-12-22",
   "state_root": "~/Library/Application Support/KimiCU/",
   "files": {
     "update-state.json": {
@@ -20,12 +21,112 @@
       "size": null
     }
   },
-  "recovery_journal": {
-    "file": null,
-    "present": false,
-    "schema": null,
-    "observed": "unobserved/unrecovered: no recovery-journal file was present on this host and no schema was captured"
+  "static_file_names": {
+    "update-state.json": "UpdateCheck.saveState writes the persisted check state (0x1005af2c0)",
+    "auto-upgrade-status.json": "AutoUpdater.statusPath; Outcome JSON (0x1004bc818, 0x1004bc90c, 0x1004b9318)",
+    "pending-upgrade.txt": "Upgrade.markerPath; a marker file (0x100541278), not a JSON schema",
+    "manual-upgrade-v2.lock": "AutoUpdater.manualLockPath",
+    "manual-upgrade.lock": "AutoUpdater.legacyManualLockPath",
+    "manual-upgrade.pid": "AutoUpdater.manualPidPath",
+    "auto-upgrade.pid": "AutoUpdater.pidPath",
+    "cancel-auto-upgrade": "AutoUpdater.cancelPath",
+    "update-recovery.json": "UpdateJournal.path (journal; UpdateJournal.(State))",
+    "update-recovery.unresolved.json": "quarantined unresolved journal (prefix update-recovery.unresolved-)",
+    "upgrade-activity": "RecordingActivityLease lease area"
   },
-  "observed": "no update state file exists on this host; the 0.7.10 app has not run its updater, so the schema stays unobserved; the recovery journal is recorded unobserved/unrecovered with no file and schema null",
-  "open": "U-48"
+  "schemas": {
+    "update_state": {
+      "file": "update-state.json",
+      "type": "kimi_cu.UpdateCheck.State",
+      "fields": [
+        {"name": "latestVersion", "key": 0, "type": "String", "optional": false},
+        {"name": "checkedAt", "key": 1, "type": "Double", "optional": false},
+        {"name": "sourceID", "key": 2, "type": "String", "optional": true}
+      ],
+      "evidence": [
+        "CodingKeys.init(stringValue:) 0x1005af8bc: latestVersion, checkedAt, sourceID",
+        "encode(to:) 0x1005adc30 and init(from:) 0x1005afa40: String, Double (dm decode stub), String? (encodeIfPresent/decodeIfPresent)"
+      ]
+    },
+    "auto_upgrade_status": {
+      "file": "auto-upgrade-status.json",
+      "type": "kimi_cu.AutoUpdater.Outcome",
+      "shape": "{\"succeeded\":{\"_0\":\"<String>\"}} | {\"failed\":{\"_0\":\"<String>\"}}",
+      "fields": [
+        {"name": "succeeded", "type": "String associated value \"_0\""},
+        {"name": "failed", "type": "String associated value \"_0\""}
+      ],
+      "evidence": [
+        "Outcome.CodingKeys.init(stringValue:) 0x1004bc818: succeeded, failed",
+        "Outcome.(Failed|Succeeded)CodingKeys 0x1004b968c/0x1004b9790: key \"_0\"",
+        "Outcome.encode(to:) 0x1004b9318 / init(from:) 0x1004bc90c: nested String"
+      ]
+    },
+    "helper_identity": {
+      "type": "kimi_cu.AutoUpdater.HelperIdentity",
+      "fields": [
+        {"name": "pid", "key": 0, "type": "Int32", "optional": false},
+        {"name": "ownerStartedAt", "key": 1, "type": "Double", "optional": false}
+      ],
+      "evidence": [
+        "HelperIdentity.CodingKeys.init(stringValue:) 0x1004bc5c0: pid, ownerStartedAt",
+        "HelperIdentity.encode(to:) 0x1004b91fc / init(from:) 0x1004bc6c4: Int32, Double"
+      ]
+    },
+    "update_recovery_journal": {
+      "file": "update-recovery.json",
+      "type": "kimi_cu.UpdateJournal.State",
+      "fields": [
+        {"name": "ownerPID", "key": 0, "type": "Int32", "optional": false},
+        {"name": "ownerStartedAt", "key": 1, "type": "Double", "optional": false},
+        {"name": "backup", "key": 2, "type": "String", "optional": false},
+        {"name": "destination", "key": 3, "type": "String", "optional": false},
+        {"name": "previousApp", "key": 4, "type": "String", "optional": true},
+        {"name": "original", "key": 5, "type": "Identity", "optional": true},
+        {"name": "candidate", "key": 6, "type": "Identity", "optional": false},
+        {"name": "phase", "key": 7, "type": "Phase", "optional": false}
+      ],
+      "phase_values": ["beforeSwap", "newServicePending", "rollbackPending", "committed"],
+      "evidence": [
+        "State.CodingKeys.init(stringValue:) 0x1005c1778: ownerPID, ownerStartedAt, backup, destination, previousApp, original, candidate, phase",
+        "State.encode(to:) 0x1005bb468 / init(from:) 0x1005c1b10: Int32, Double, String, String, String?, Identity?, Identity, Phase",
+        "Phase.init(rawValue:) 0x1005c13b8 with cases at 0x100704f20: beforeSwap, newServicePending, rollbackPending, committed"
+      ]
+    },
+    "legacy_update_state": {
+      "type": "kimi_cu.UpdateJournal.LegacyState",
+      "fields": [
+        {"name": "ownerPID", "key": 0, "type": "Int32", "optional": false},
+        {"name": "ownerStartedAt", "key": 1, "type": "Double", "optional": false},
+        {"name": "backup", "key": 2, "type": "String", "optional": false},
+        {"name": "destination", "key": 3, "type": "String", "optional": false},
+        {"name": "phase", "key": 4, "type": "Phase", "optional": false},
+        {"name": "targetVersion", "key": 5, "type": "String", "optional": false}
+      ],
+      "evidence": [
+        "LegacyState.CodingKeys.init(stringValue:) 0x1005c20a8: ownerPID, ownerStartedAt, backup, destination, phase, targetVersion",
+        "LegacyState.encode(to:) 0x1005bb6d8 / init(from:) 0x1005c2378"
+      ]
+    },
+    "update_journal_identity": {
+      "type": "kimi_cu.UpdateJournal.Identity",
+      "fields": [
+        {"name": "device", "key": 0, "type": "unobserved"},
+        {"name": "inode", "key": 1, "type": "unobserved"},
+        {"name": "birthSeconds", "key": 2, "type": "unobserved"},
+        {"name": "open-runtime-directory", "key": 3, "type": "String"}
+      ],
+      "evidence": [
+        "Identity.CodingKeys.init(stringValue:) 0x1005c1414: device, inode, birthSeconds, open-runtime-directory (string at 0x100612910); field types beyond the key names were not settled"
+      ]
+    }
+  },
+  "recovery_journal": {
+    "file": "update-recovery.json",
+    "present": false,
+    "schema": "update_recovery_journal",
+    "observed": "runtime stat found no journal on this host (present false); the filename, field keys, order and phase values were recovered statically from the installed 0.7.10 binary on 2026-12-22"
+  },
+  "observed": "no update state file exists on this host; the 0.7.10 app has not run its updater. The field-level schemas were recovered statically from the installed 0.7.10 binary (Mach-O arm64, sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) on 2026-12-22.",
+  "open": "none: U-48 schema fields recovered; fields whose types were not settled are marked unobserved and are target-versioned only by a proposed D-entry"
 }

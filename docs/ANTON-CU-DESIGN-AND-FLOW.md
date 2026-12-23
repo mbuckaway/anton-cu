@@ -12,8 +12,8 @@ update path, at a level detailed enough to build the system. The original's brow
 seam. This is not a description of the original proprietary implementation; that evidence is kept
 separately as provenance (Appendix A).
 
-**Platform:** macOS 14+ is the first implementation. Windows and Linux are planned but later;
-all OS-specific behaviour is isolated behind the platform layer described in §1.3.
+**Platform:** macOS-only for this plan (macOS 14+ is the first implementation). Windows and Linux
+are planned for later; all OS-specific behaviour is isolated behind the platform layer described in §1.3.
 
 ## Companion documents
 
@@ -560,23 +560,43 @@ and any automatic bridge installation.
 
 ## 11. Updating Anton-CU
 
-There is no background updater. Updates are user-initiated.
+There is no background updater. Updates are user-initiated, and the Settings & updates route
+uses one three-press control (`Check for updates` → `Download update` → `Apply update`) with
+the frozen states `checking`, `available`, `verifying`, `applying`, `failed` and `up-to-date`.
 
-1. **Check:** the user asks the app to check for updates. The app may make the one egress the
-   design allows (RD-7): an HTTPS query to the GitHub Releases API for this repository. The query
-   is user-initiated, has no background schedule, and sends no machine, user, or usage data.
-2. **Download and verify:** the release assets (the DMG/PKG) and their `SHA256SUMS`/signature are
-   downloaded and verified. A checksum or signature mismatch aborts the update.
-3. **Stage:** the new bundle is assembled in a temporary directory and its identity/signature is
-   verified before installation.
-4. **Apply:** stop the service, copy the new bundle into place, keep a backup and a recovery
-   journal, register/restart the launch agent (with a `launchctl bootstrap` fallback), and roll
-   back on failure.
-5. **Report:** the UI reports checking / available / verifying / applying / failed / up to date.
-   A recording or an in-progress operation blocks the update until it finishes; the app says so
-   instead of forcing it.
+1. **Check (press 1):** the user presses `Check for updates`; the shell sends `update.check`.
+   The service makes the one egress the design allows (RD-7): an HTTPS query to the GitHub
+   Releases API for this repository, carrying only `User-Agent: anton-cu/<current_version>`. The
+   query is user-initiated, has no background schedule, and sends no machine, user, or usage
+   data. The service verifies the minisign signature over `SHA256SUMS` with the embedded public
+   key before reading the per-asset SHA-256, and persists `update-state.json`.
+2. **Prepare (press 2):** once a release is available, the label becomes `Download update`; the
+   press sends `update.prepare` with the cached version, asset URL, expected SHA-256 and
+   signature URL. The service re-verifies the signature and digest, downloads the DMG, verifies
+   its SHA-256, stages it under `$TMPDIR/kimi-cu-upgrade-<UUID>` (mode 0700), verifies the app
+   signature, bundle id and version, and writes the `update-recovery.json` journal. A signature
+   or checksum mismatch aborts typed before any state or staging write. The reply carries the
+   additive `staged: true` field and the label becomes `Apply update`.
+3. **Apply (press 3):** the shell spawns the short-lived `anton-cu update` helper. The helper
+   reads the journal, refuses an unreadable stored schema or downgrade, checks the recording /
+   maintenance activity lease (the inherited mirror is passed as `ANTON_CU_RECORDING_MAINTENANCE_FD`),
+   stops the launch agent, keeps a backup, swaps the bundle, restarts the agent (with a
+   `launchctl bootstrap` fallback), verifies one healthy session, and only then removes the
+   backup and journal; it prints one JSON line (`{"ok":true}` or `{"ok":false,"error_code":"..."}`)
+   and never retries unattended.
+4. **Report:** `update-state` shows checking / available / verifying / applying / failed / up to
+   date, and the same copy drives the VoiceOver announcements. A live recording or an in-flight
+   operation blocks apply with `update_blocked_recording` / `update_blocked_operation`; the UI
+   says so and keeps the update staged instead of forcing it. Other failures use the documented
+   update error codes and render as failed.
 
 The app never polls for updates in the background and never performs an unattended upgrade.
+
+**Installing a release.** Releases are available from the GitHub Releases page as the signed,
+notarized `.dmg` and `.pkg`, and through the Homebrew tap in this repository:
+`brew install --cask mbuckaway/anton-cu/anton-cu` installs the same signed `.pkg` through
+`Casks/anton-cu.rb` (Apple Silicon, macOS 14 or newer). The update path and the Homebrew cask
+both consume the same four published assets (`.dmg`, `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`).
 
 ---
 
@@ -632,8 +652,11 @@ following are design requirements, not aspirations.
 - **Recording:** opt-in, visibly active, stoppable, filtered, stored locally, never uploaded.
 - **Browser bridge:** excluded (RD-10). No extension, daemon, installer or relay exists, so the
   bridge adds no attack surface; the `Browser bridge` panel route is presentation only.
-- **Supply chain:** the app's release assets are checksum- and signature-verified; the update path
-  keeps a backup and rolls back on failure.
+- **Supply chain:** the app's release assets are checksum- and signature-verified (minisign over
+  `SHA256SUMS` before digests, for both the GitHub Releases download and the Homebrew cask that
+  installs the same signed `.pkg`); the update path verifies before staging, writes a recovery
+  journal, keeps a backup, fences on the recording/maintenance activity lease, and rolls back on
+  failure without unattended retry.
 - **Least privilege:** the service runs as the user, not root; the launch agent is per-user; no
   privileged helper is installed.
 - **Failure posture:** when a permission, token, or verification check fails, the operation is

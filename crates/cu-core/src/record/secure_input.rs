@@ -21,7 +21,10 @@ pub const SECURE_INPUT_PID_KEY: &str = "kCGSSessionSecureInputPID";
 /// Read the process id that currently owns secure keyboard input.
 ///
 /// The Swift `MacCapture.SecureInputProbing` protocol maps to this trait, and
-/// `ownerPID()` maps to [`SecureInputProbe::owner_pid`].
+/// `ownerPID()` maps to [`SecureInputProbe::owner_pid`]. Secure input is
+/// system-wide: while [`SecureInputProbe::owner_pid`] returns `Some`, the
+/// recording pipeline stamps `secureInput:true` on events and strips keyboard
+/// text regardless of the event target pid (see `recording/secure-input.json`).
 #[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
 pub trait SecureInputProbe: Send + Sync {
     /// Return the owning process id, or `None` when no process owns secure input.

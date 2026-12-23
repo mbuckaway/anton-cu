@@ -3,7 +3,7 @@
 //! Unit tests for the line-delimited JSON-RPC 2.0 loop and the tool-call
 //! dispatch.
 
-use std::io;
+use std::io::{self, Read};
 
 use mockall::predicate::eq;
 use serde_json::{Map, Value, json};
@@ -12,6 +12,7 @@ use super::{
     DIAGNOSTIC_PREFIX, EXIT_FAILURE, EXIT_OK, MCP_PROTOCOL_VERSION, SERVER_NAME, jsonrpc_line, run,
 };
 use crate::mcp::client::{ClientError, MockToolClient, ToolCall};
+use crate::mcp::recording::{self, recording_tool_names};
 use crate::mcp::result::{ERROR_CODE_INVALID_ARGUMENTS, ERROR_MALFORMED_ARGUMENTS};
 use crate::mcp::tools;
 
@@ -124,7 +125,7 @@ fn test_server_run_initialize_returns_protocol_version_and_server_info()
         response["result"],
         json!({
             "protocolVersion": MCP_PROTOCOL_VERSION,
-            "capabilities": {"tools": {}},
+            "capabilities": {"tools": {}, "elicitation": {}},
             "serverInfo": {
                 "name": SERVER_NAME,
                 "version": env!("CARGO_PKG_VERSION"),
@@ -398,12 +399,17 @@ fn test_server_run_tools_list_returns_every_active_tool() -> Result<(), Box<dyn 
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let listed: Vec<&str> = tools
+    let listed: Vec<String> = tools
         .iter()
-        .filter_map(|tool| tool["name"].as_str())
+        .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
         .collect();
-    assert_eq!(listed, tools::names());
-    assert_eq!(tools.len(), tools::names().len());
+    let mut expected: Vec<String> = tools::names()
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
+    expected.extend(recording_tool_names().iter().map(|name| (*name).to_owned()));
+    assert_eq!(listed, expected);
+    assert_eq!(tools.len(), expected.len());
     Ok(())
 }
 
@@ -901,5 +907,347 @@ fn test_server_jsonrpc_line_is_compact_and_newline_terminated()
     assert!(line.ends_with('\n'));
     let parsed: Value = serde_json::from_str(line.trim_end_matches('\n'))?;
     assert_eq!(parsed, value);
+    Ok(())
+}
+
+fn recording_arguments(pairs: &[(&str, Value)]) -> Map<String, Value> {
+    let mut map = Map::new();
+    for (key, value) in pairs {
+        map.insert((*key).to_owned(), value.clone());
+    }
+    map
+}
+
+fn expected_elicitation(id: &str, tool: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "elicitation/create",
+        "params": {
+            "message": format!("Allow {tool} to record the session?"),
+            "requestedSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["accept", "decline", "cancel"],
+                    },
+                },
+                "required": ["action"],
+            },
+        },
+    })
+}
+
+fn recording_tool_request(id: &str, name: &str, arguments: Value) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": arguments},
+    })
+}
+
+fn consent_reply(id: &str, action: &str) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "result": {"action": action}})
+}
+
+fn expect_admin(
+    client: &mut MockToolClient,
+    op: &str,
+    args: &Map<String, Value>,
+    result: Result<Value, ClientError>,
+) {
+    client
+        .expect_call_admin()
+        .with(eq(op.to_owned()), eq(args.clone()))
+        .times(1)
+        .returning(move |_, _| result.clone());
+}
+
+#[test]
+fn test_server_run_recording_status_forwards_admin_without_consent()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut client = MockToolClient::new();
+    let value = json!({"ok": true, "state": "idle"});
+    expect_admin(
+        &mut client,
+        "recording.status",
+        &Map::new(),
+        Ok(value.clone()),
+    );
+    let input = format!(
+        "{}\n",
+        recording_tool_request("status", "event_stream_status", json!({}))
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    assert_eq!(
+        parse_lines(&out)?,
+        vec![json!({"jsonrpc": "2.0", "id": "status", "result": value})]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_recording_start_asks_consent_and_stop_remembers_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut client = MockToolClient::new();
+    let start_value = json!({"ok": true, "session_id": "rec-1", "started_at_ms": 10});
+    let stop_value = json!({"ok": true, "session_id": "rec-1", "ended_at_ms": 20});
+    expect_admin(
+        &mut client,
+        "recording.start",
+        &recording_arguments(&[("consent", json!(true))]),
+        Ok(start_value.clone()),
+    );
+    expect_admin(
+        &mut client,
+        "recording.stop",
+        &recording_arguments(&[("session_id", json!("rec-1"))]),
+        Ok(stop_value.clone()),
+    );
+    let input = format!(
+        "{}\n{}\n{}\n",
+        recording_tool_request("start", "event_stream_start", json!({})),
+        consent_reply("consent-1", "accept"),
+        recording_tool_request("stop", "event_stream_stop", json!({})),
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    assert_eq!(
+        parse_lines(&out)?,
+        vec![
+            expected_elicitation("consent-1", "event_stream_start"),
+            json!({"jsonrpc": "2.0", "id": "start", "result": start_value}),
+            json!({"jsonrpc": "2.0", "id": "stop", "result": stop_value}),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_recording_start_declined_returns_denied_without_forwarding()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut client = MockToolClient::new();
+    let input = format!(
+        "{}\n{}\n",
+        recording_tool_request("start", "event_stream_start", json!({})),
+        consent_reply("consent-1", "decline"),
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    assert_eq!(
+        parse_lines(&out)?,
+        vec![
+            expected_elicitation("consent-1", "event_stream_start"),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "start",
+                "result": recording::consent_denied_value(),
+            }),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_recording_tool_malformed_arguments_returns_tool_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut client = MockToolClient::new();
+    let input = format!(
+        "{}\n",
+        recording_tool_request("bad", "event_stream_start", json!("not-an-object"))
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    let response = first_line(&out)?;
+    assert_eq!(response["id"], json!("bad"));
+    assert_eq!(response.get("error"), None);
+    assert_eq!(
+        response["result"],
+        json!({
+            "ok": false,
+            "error": ERROR_MALFORMED_ARGUMENTS,
+            "error_code": ERROR_CODE_INVALID_ARGUMENTS,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_recording_consent_malformed_reply_returns_denied_with_diagnostic()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut client = MockToolClient::new();
+    let input = format!(
+        "{}\nnot json\n",
+        recording_tool_request("start", "event_stream_start", json!({}))
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(
+        err,
+        format!("{DIAGNOSTIC_PREFIX}invalid consent response\n")
+    );
+    assert_eq!(
+        parse_lines(&out)?,
+        vec![
+            expected_elicitation("consent-1", "event_stream_start"),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "start",
+                "result": recording::consent_denied_value(),
+            }),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_recording_consent_mismatched_id_returns_denied_with_diagnostic()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut client = MockToolClient::new();
+    let input = format!(
+        "{}\n{}\n",
+        recording_tool_request("start", "event_stream_start", json!({})),
+        consent_reply("other", "accept"),
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(
+        err,
+        format!("{DIAGNOSTIC_PREFIX}consent response id mismatch\n")
+    );
+    assert_eq!(
+        parse_lines(&out)?,
+        vec![
+            expected_elicitation("consent-1", "event_stream_start"),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "start",
+                "result": recording::consent_denied_value(),
+            }),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_recording_consent_eof_returns_denied() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let mut client = MockToolClient::new();
+    let input = format!(
+        "{}\n",
+        recording_tool_request("start", "event_stream_start", json!({}))
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    assert_eq!(
+        parse_lines(&out)?,
+        vec![
+            expected_elicitation("consent-1", "event_stream_start"),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "start",
+                "result": recording::consent_denied_value(),
+            }),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_recording_consent_input_failure_returns_failure()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: the request line is readable, then the consent read fails.
+    let root = tempfile::TempDir::new()?;
+    let directory = std::fs::File::open(root.path())?;
+    let request = format!(
+        "{}\n",
+        recording_tool_request("start", "event_stream_start", json!({}))
+    );
+    let reader = io::Cursor::new(request.into_bytes()).chain(directory);
+    let input = io::BufReader::new(reader);
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let mut client = MockToolClient::new();
+
+    // Act
+    let code = super::run(input, &mut out, &mut err, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_FAILURE);
+    let err_text = String::from_utf8(err)?;
+    assert!(err_text.starts_with(&format!("{DIAGNOSTIC_PREFIX}input failed: ")));
+    Ok(())
+}
+
+#[test]
+fn test_server_run_recording_consent_output_failure_returns_failure()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let path = root.path().join("read-only.out");
+    std::fs::write(&path, b"")?;
+    let mut out = std::fs::File::open(&path)?;
+    let mut err = Vec::new();
+    let mut client = MockToolClient::new();
+    let input = format!(
+        "{}\n",
+        recording_tool_request("start", "event_stream_start", json!({}))
+    );
+
+    // Act
+    let code = super::run(
+        io::Cursor::new(input.as_bytes()),
+        &mut out,
+        &mut err,
+        &mut client,
+    );
+
+    // Assert
+    assert_eq!(code, EXIT_FAILURE);
+    let err_text = String::from_utf8(err)?;
+    assert!(err_text.starts_with(&format!("{DIAGNOSTIC_PREFIX}output failed: ")));
     Ok(())
 }

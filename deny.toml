@@ -1,4 +1,10 @@
-# cargo deny policy. RD-7 and O-12: the product ships no network, telemetry or updater.
+# cargo deny policy. RD-7: the product ships no telemetry, listener or third-party updater.
+# RD-9 records the two user-initiated trust-chain exceptions (neither is a listener or poll):
+#   - `ureq` (native-tls) is the only HTTP client, in `cu-service::update` only, for the
+#     user-initiated GitHub Releases download — the second TCP-client exemption after the
+#     RD-15 safaridriver probe; `ureq` stays out of `cu-core`.
+#   - `minisign-verify` is the in-process signature-verification crate in
+#     `cu-core::update::verify`; the release pipeline separately pins the minisign CLI 2.0.1.
 # A change here needs an RD in ARCHITECTURE.md and a reviewer note in the PR.
 
 [licenses]

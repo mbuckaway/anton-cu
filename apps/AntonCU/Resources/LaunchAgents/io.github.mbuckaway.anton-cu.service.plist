@@ -9,6 +9,8 @@
 		<string>anton-cu</string>
 		<string>service</string>
 	</array>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/anton-cu</string>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>

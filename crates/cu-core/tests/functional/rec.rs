@@ -487,9 +487,9 @@ fn assert_suppressed_counts_persist(options: NormalizerOptions) -> Result<(), Te
     assert_eq!(meta.suppressed_event_count, 6);
     assert_eq!(meta.suppressed_event_counts.len(), 6);
     assert_eq!(value["id"], json!(SESSION_ID));
-    assert_eq!(value["suppressed_event_count"], json!(6));
+    assert_eq!(value["suppressedEventCount"], json!(6));
     assert_eq!(
-        value["suppressed_event_counts"],
+        value["suppressedEventCounts"],
         json!({
             "repeated_key": 1,
             "duplicate_click": 1,

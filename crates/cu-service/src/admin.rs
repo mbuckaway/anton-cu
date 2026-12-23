@@ -7,7 +7,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use cu_core::access::{self, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile};
+use cu_core::access::{
+    self, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile, SETTINGS_FILE,
+    SETTINGS_VERSION, SettingsFile,
+};
 use cu_core::agentconfig::{
     AdapterError, AgentDetection, AgentId, ApplyResult, DetectionReport, Outcome, Ownership,
 };
@@ -16,6 +19,7 @@ use cu_core::error::RecordingError;
 use cu_core::platform::Permissions;
 use cu_core::record::ConsentDecision;
 use cu_core::uds::dispatch::ProtocolError;
+use cu_core::update::UpdateError;
 use cu_macos::permissions::{
     EnsureOutcome, EnsureRequest, FullDiskAccessError, FullDiskAccessState, GuideKind,
     PermissionRuntime,
@@ -25,6 +29,7 @@ use cu_macos::webdriver::{self, WebdriverContext, WriteOutcome, WriteState};
 use serde_json::{Map, Value, json};
 
 use crate::recording::{RecordingCoordinator, StatusReply};
+use crate::update::{CheckOutcome, PrepareRequest, UpdateService};
 use crate::watchdog::WatchdogStatus;
 
 /// The Safari Developer-features pane label named in the status line.
@@ -60,6 +65,18 @@ pub const ERROR_ARGS_TIMEOUT_MS: &str = "args.timeout_ms must be a positive inte
 
 /// The error text for a missing or unknown `args.kind` on `permissions.guide`.
 pub const ERROR_ARGS_GUIDE_KIND: &str = "args.kind must be \"accessibility\"";
+
+/// The error text for a missing or non-string `args.version` on `update.prepare`.
+pub const ERROR_ARGS_UPDATE_VERSION: &str = "args.version must be a non-empty string";
+
+/// The error text for a missing or non-string `args.asset_url` on `update.prepare`.
+pub const ERROR_ARGS_UPDATE_ASSET_URL: &str = "args.asset_url must be a non-empty string";
+
+/// The error text for a missing or non-string `args.sha256` on `update.prepare`.
+pub const ERROR_ARGS_UPDATE_SHA256: &str = "args.sha256 must be a non-empty string";
+
+/// The error text for a missing or non-string `args.signature_url` on `update.prepare`.
+pub const ERROR_ARGS_UPDATE_SIGNATURE_URL: &str = "args.signature_url must be a non-empty string";
 
 /// The advisory Input Monitoring wire value (`OPEN-6`).
 pub const INPUT_MONITORING_NOT_REQUIRED: &str = "not_required";
@@ -322,6 +339,19 @@ pub const ERROR_ARGS_TASK_ONLY: &str = "args.task_only must be a boolean";
 /// The error text for a `recording.discard` without `confirm: true`.
 pub const ERROR_ARGS_CONFIRM: &str = "args.confirm must be true";
 
+/// The error text for a non-boolean `args.launch_at_login`.
+pub const ERROR_ARGS_LAUNCH_AT_LOGIN: &str = "args.launch_at_login must be a boolean";
+
+/// The error text for a `args.menu_bar_icon` outside the allow-list.
+pub const ERROR_ARGS_MENU_BAR_ICON: &str = "args.menu_bar_icon must be one of a-mark, shield, grid";
+
+/// The error text for admin args that are present but not an object.
+pub const ERROR_ARGS_OBJECT: &str = "args must be an object";
+
+/// The error text for a `settings.set` without a recognized field.
+pub const ERROR_ARGS_SETTINGS_EMPTY: &str =
+    "args must include at least one of launch_at_login or menu_bar_icon";
+
 /// The wire reason for a frozen op whose handler has not landed.
 pub const REASON_NOT_IMPLEMENTED: &str = "not_implemented";
 
@@ -496,6 +526,8 @@ pub struct AdminContext<'a> {
     pub state_root: Option<&'a Path>,
     /// The shared recording coordinator, when the server wired one.
     pub recording: Option<RecordingCoordinator>,
+    /// The update service seam, when wired (RE9 RT93).
+    pub update: Option<&'a dyn UpdateService>,
 }
 
 /// Route one admin op name after the dispatcher's envelope and tier gates.
@@ -507,8 +539,9 @@ pub struct AdminContext<'a> {
 /// # Errors
 ///
 /// Return `invalid_request` for an op outside the frozen 17, a non-string
-/// `args.session_id` on `preview.get`, malformed `permissions.ensure` or
-/// `permissions.guide` arguments, or a non-boolean `args.enabled`.
+/// `args.session_id` on `preview.get`, malformed `permissions.ensure`,
+/// `permissions.guide`, `settings.set` or `recording.*` arguments, a
+/// non-boolean `args.enabled`, or an unreadable existing settings file.
 pub fn route_op(
     op_name: &str,
     object: &Map<String, Value>,
@@ -529,8 +562,9 @@ pub fn route_op(
 ///
 /// Return `invalid_request` when `preview.get` receives a non-string
 /// `args.session_id`, `permissions.*` receives malformed arguments,
-/// `recording.*` receives malformed arguments, or `mcp.safari.*` receives
-/// malformed arguments.
+/// `recording.*` receives malformed arguments, `settings.*` receives
+/// malformed arguments or an unreadable settings file, or `mcp.safari.*`
+/// receives malformed arguments.
 pub fn dispatch_op(
     op: AdminOp,
     object: &Map<String, Value>,
@@ -550,10 +584,10 @@ pub fn dispatch_op(
         AdminOp::RecordingStop => recording_stop(object, context),
         AdminOp::RecordingDiscard => recording_discard(object, context),
         AdminOp::RecordingStatus => recording_status_reply(context),
-        AdminOp::UpdateCheck
-        | AdminOp::UpdatePrepare
-        | AdminOp::SettingsGet
-        | AdminOp::SettingsSet => Ok(not_implemented_value(op)),
+        AdminOp::UpdateCheck => update_check(context),
+        AdminOp::UpdatePrepare => update_prepare(object, context),
+        AdminOp::SettingsGet => settings_get(context),
+        AdminOp::SettingsSet => settings_set(object, context),
     }
 }
 
@@ -634,6 +668,121 @@ fn desktop_access_set(
     access::atomic_write_json(&root.join(DESKTOP_ACCESS_FILE), &file)
         .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
     Ok(json!({"ok": true, "enabled": enabled}))
+}
+
+/// The recognized fields of a `settings.set` partial update.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct SettingsPatch {
+    launch_at_login: Option<bool>,
+    menu_bar_icon: Option<String>,
+}
+
+/// Build the persisted settings reply with effective default values.
+fn settings_value(file: &SettingsFile) -> Value {
+    json!({
+        "ok": true,
+        "launch_at_login": file.effective_launch_at_login(),
+        "menu_bar_icon": file.effective_menu_bar_icon(),
+        "recording_limit_s": file.effective_recording_limit_s(),
+    })
+}
+
+/// Handle `settings.get`: return the effective settings values.
+///
+/// Without a wired state root the op keeps the honest `not_implemented`
+/// fallback. An absent or legacy file yields the defaults without writing the
+/// file. A malformed or version-mismatched file is never rewritten and
+/// reports a typed `invalid_request`.
+///
+/// # Errors
+///
+/// Return `invalid_request` when the existing state file cannot be read or is
+/// not a supported versioned settings envelope.
+fn settings_get(context: &AdminContext<'_>) -> Result<Value, ProtocolError> {
+    let Some(root) = context.state_root else {
+        return Ok(not_implemented_value(AdminOp::SettingsGet));
+    };
+    let path = root.join(SETTINGS_FILE);
+    let file = access::read_json_or_default::<SettingsFile>(&path, SETTINGS_VERSION)
+        .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
+    Ok(settings_value(&file))
+}
+
+/// Parse and validate the `settings.set` partial update.
+///
+/// # Errors
+///
+/// Return `invalid_request` when `args` is not an object, contains an unknown
+/// key (including `recording_limit_s` or `version`), has a non-boolean
+/// `launch_at_login`, has a `menu_bar_icon` outside the allow-list, or names
+/// no recognized field.
+fn parse_settings_patch(object: &Map<String, Value>) -> Result<SettingsPatch, ProtocolError> {
+    let args = match object.get("args") {
+        None => return Err(ProtocolError::invalid_request(ERROR_ARGS_SETTINGS_EMPTY)),
+        Some(Value::Object(args)) => args,
+        Some(_) => return Err(ProtocolError::invalid_request(ERROR_ARGS_OBJECT)),
+    };
+    let mut patch = SettingsPatch::default();
+    for (key, value) in args {
+        match key.as_str() {
+            "launch_at_login" => {
+                let Some(flag) = value.as_bool() else {
+                    return Err(ProtocolError::invalid_request(ERROR_ARGS_LAUNCH_AT_LOGIN));
+                };
+                patch.launch_at_login = Some(flag);
+            }
+            "menu_bar_icon" => {
+                let Some(icon) = value.as_str() else {
+                    return Err(ProtocolError::invalid_request(ERROR_ARGS_MENU_BAR_ICON));
+                };
+                if !access::is_valid_menu_bar_icon(icon) {
+                    return Err(ProtocolError::invalid_request(ERROR_ARGS_MENU_BAR_ICON));
+                }
+                patch.menu_bar_icon = Some(icon.to_owned());
+            }
+            other => {
+                return Err(ProtocolError::invalid_request(format!(
+                    "unknown arg: {other}"
+                )));
+            }
+        }
+    }
+    if patch.launch_at_login.is_none() && patch.menu_bar_icon.is_none() {
+        return Err(ProtocolError::invalid_request(ERROR_ARGS_SETTINGS_EMPTY));
+    }
+    Ok(patch)
+}
+
+/// Handle `settings.set`: merge a partial update into `settings.json`.
+///
+/// Without a wired state root the op keeps the honest `not_implemented`
+/// fallback. The existing `recording_limit_s` and `version` are preserved and
+/// are never writable through this op.
+///
+/// # Errors
+///
+/// Return `invalid_request` when the arguments are malformed or when the
+/// existing state file cannot be read or written.
+fn settings_set(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(root) = context.state_root else {
+        return Ok(not_implemented_value(AdminOp::SettingsSet));
+    };
+    let patch = parse_settings_patch(object)?;
+    let path = root.join(SETTINGS_FILE);
+    let mut file = access::read_json_or_default::<SettingsFile>(&path, SETTINGS_VERSION)
+        .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
+    if let Some(launch_at_login) = patch.launch_at_login {
+        file.launch_at_login = Some(launch_at_login);
+    }
+    if let Some(menu_bar_icon) = patch.menu_bar_icon {
+        file.menu_bar_icon = Some(menu_bar_icon);
+    }
+    access::atomic_write_json(&path, &file)
+        .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
+    Ok(settings_value(&file))
 }
 
 fn agents_value(context: &AdminContext<'_>, refresh: bool) -> Value {
@@ -1287,6 +1436,90 @@ fn admin_required_confirm(object: &Map<String, Value>) -> Result<(), ProtocolErr
         Some(Value::Bool(true)) => Ok(()),
         _ => Err(ProtocolError::invalid_request(ERROR_ARGS_CONFIRM)),
     }
+}
+
+/// Handle `update.check`: the user-initiated release check.
+///
+/// # Errors
+///
+/// The handler never returns a protocol error.
+fn update_check(context: &AdminContext<'_>) -> Result<Value, ProtocolError> {
+    let Some(update) = context.update else {
+        return Ok(not_implemented_value(AdminOp::UpdateCheck));
+    };
+    Ok(match update.check() {
+        Ok(CheckOutcome::Available(info)) => json!({
+            "ok": true,
+            "state": "available",
+            "version": info.version,
+            "asset_url": info.asset_url,
+            "sha256": info.sha256,
+            "signature_url": info.signature_url,
+        }),
+        Ok(CheckOutcome::UpToDate) => json!({"ok": true, "state": "up-to-date"}),
+        Err(error) => update_failed_value(error),
+    })
+}
+
+/// Handle `update.prepare`: validate arguments, re-verify and stage.
+///
+/// # Errors
+///
+/// Return `invalid_request` when one of `args.version`, `args.asset_url`,
+/// `args.sha256` or `args.signature_url` is missing, empty or not a string.
+fn update_prepare(
+    object: &Map<String, Value>,
+    context: &AdminContext<'_>,
+) -> Result<Value, ProtocolError> {
+    let Some(update) = context.update else {
+        return Ok(not_implemented_value(AdminOp::UpdatePrepare));
+    };
+    let request = update_prepare_request(object)?;
+    Ok(match update.prepare(&request) {
+        Ok(()) => json!({"ok": true, "state": "available", "staged": true}),
+        Err(error) => update_failed_value(error),
+    })
+}
+
+fn update_prepare_request(object: &Map<String, Value>) -> Result<PrepareRequest, ProtocolError> {
+    Ok(PrepareRequest {
+        version: admin_required_non_empty_string(object, "version", ERROR_ARGS_UPDATE_VERSION)?
+            .to_owned(),
+        asset_url: admin_required_non_empty_string(
+            object,
+            "asset_url",
+            ERROR_ARGS_UPDATE_ASSET_URL,
+        )?
+        .to_owned(),
+        sha256: admin_required_non_empty_string(object, "sha256", ERROR_ARGS_UPDATE_SHA256)?
+            .to_owned(),
+        signature_url: admin_required_non_empty_string(
+            object,
+            "signature_url",
+            ERROR_ARGS_UPDATE_SIGNATURE_URL,
+        )?
+        .to_owned(),
+    })
+}
+
+fn admin_required_non_empty_string<'a>(
+    object: &'a Map<String, Value>,
+    key: &str,
+    error: &'static str,
+) -> Result<&'a str, ProtocolError> {
+    match admin_args_object(object).and_then(|args| args.get(key)) {
+        Some(Value::String(text)) if !text.is_empty() => Ok(text.as_str()),
+        _ => Err(ProtocolError::invalid_request(error)),
+    }
+}
+
+fn update_failed_value(error: UpdateError) -> Value {
+    json!({
+        "ok": false,
+        "state": "failed",
+        "error_code": error.error_code(),
+        "error": error.message(),
+    })
 }
 
 /// Return the honest typed value for a frozen op whose handler has not landed.

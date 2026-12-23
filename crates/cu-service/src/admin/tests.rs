@@ -12,7 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cu_core::access::{
-    AccessError, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile,
+    AccessError, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile, SETTINGS_FILE,
+    SETTINGS_VERSION, SettingsFile, atomic_write_json, read_json_versioned,
 };
 use cu_core::agentconfig::{
     AdapterError, AdapterKind, AgentDetection, AgentId, ApplyResult, Conflict, DetectionReport,
@@ -23,6 +24,10 @@ use cu_core::clock::MockClock;
 use cu_core::error::RecordingError;
 use cu_core::platform::{MockPermissions, PermissionStatus};
 use cu_core::uds::dispatch::ProtocolError;
+use cu_core::update::check::{asset_url, signature_url};
+use cu_core::update::env::UpdateEnv;
+use cu_core::update::fake::FakeUpdatePlatform;
+use cu_core::update::state::{RecoveryPhase, read_recovery_journal};
 use cu_macos::permissions::{
     DEFAULT_TIMEOUT_MS, FullDiskAccessError, FullDiskAccessState, PermissionRuntime,
     PermissionSeams,
@@ -33,15 +38,18 @@ use mockall::predicate::eq;
 use serde_json::{Map, Value, json};
 
 use crate::recording::{RecordingCoordinator, RecordingState, StatusReply};
+use crate::update::UpdateManager;
 use crate::watchdog::WatchdogStatus;
 
 use super::{
     ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, DetectionCache, ERROR_ARGS_AGENTS,
-    ERROR_ARGS_CONFIRM, ERROR_ARGS_ENABLED, ERROR_ARGS_GUIDE_KIND, ERROR_ARGS_NEEDS_AX,
-    ERROR_ARGS_NEEDS_FDA, ERROR_ARGS_NEEDS_SCREEN, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS,
-    ERROR_ARGS_SESSION_ID, ERROR_ARGS_SESSION_ID_REQUIRED, ERROR_ARGS_TASK_ONLY,
-    ERROR_ARGS_TIMEOUT_MS, ERROR_SAFARI_RESTART_REQUIRED, ERROR_UNSUPPORTED_OP,
-    ERROR_WEBDRIVER_PLIST_DENIED, FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE,
+    ERROR_ARGS_CONFIRM, ERROR_ARGS_ENABLED, ERROR_ARGS_GUIDE_KIND, ERROR_ARGS_LAUNCH_AT_LOGIN,
+    ERROR_ARGS_MENU_BAR_ICON, ERROR_ARGS_NEEDS_AX, ERROR_ARGS_NEEDS_FDA, ERROR_ARGS_NEEDS_SCREEN,
+    ERROR_ARGS_OBJECT, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS, ERROR_ARGS_SESSION_ID,
+    ERROR_ARGS_SESSION_ID_REQUIRED, ERROR_ARGS_SETTINGS_EMPTY, ERROR_ARGS_TASK_ONLY,
+    ERROR_ARGS_TIMEOUT_MS, ERROR_ARGS_UPDATE_ASSET_URL, ERROR_ARGS_UPDATE_SHA256,
+    ERROR_ARGS_UPDATE_SIGNATURE_URL, ERROR_ARGS_UPDATE_VERSION, ERROR_SAFARI_RESTART_REQUIRED,
+    ERROR_UNSUPPORTED_OP, ERROR_WEBDRIVER_PLIST_DENIED, FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE,
     INPUT_MONITORING_NOT_REQUIRED, LATER_ADMIN_OPS, MockSafariAdmin, PreviewError, PreviewReply,
     PreviewState, PreviewStore, REASON_NOT_IMPLEMENTED, REASON_SAFARI_UNAVAILABLE,
     RESTART_DIALOG_BUTTONS, RESTART_DIALOG_TITLE, RuntimeStatus, SAFARI_PANE_REMOTE_AUTOMATION,
@@ -452,6 +460,7 @@ fn status_with_permissions(accessibility: bool, screen_recording: bool) -> Value
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     status_get(&context, &Map::new()).expect("status get")
 }
@@ -478,6 +487,7 @@ fn assert_preview_invalid_session_id(session_id: Value) {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": session_id}));
@@ -592,6 +602,7 @@ fn test_admin_route_op_unknown_op_returns_invalid_request() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let empty = Map::new();
     assert_eq!(
@@ -621,6 +632,7 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
 
     let value = status_get(&context, &Map::new()).expect("status get");
@@ -724,6 +736,7 @@ fn test_admin_status_get_without_permission_seam_reports_unavailable() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
 
     let value = status_get(&context, &Map::new()).expect("status get");
@@ -758,6 +771,7 @@ fn test_admin_route_op_re5_unlanded_ops_return_typed_unavailable() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let unlanded = [
         "permissions.ensure",
@@ -786,6 +800,7 @@ fn test_admin_route_op_later_owned_ops_return_typed_unavailable() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let unlanded = ["settings.get", "settings.set"];
     assert_ops_unlanded(&context, &unlanded);
@@ -813,6 +828,7 @@ fn test_admin_route_op_preview_get_without_args_returns_waiting() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let empty = Map::new();
 
@@ -834,6 +850,7 @@ fn test_admin_route_op_preview_get_non_object_args_ignores_session_id() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!("not-an-object"));
@@ -858,6 +875,7 @@ fn test_admin_route_op_preview_get_explicit_live_returns_frame() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": "s1"}));
@@ -884,6 +902,7 @@ fn test_admin_route_op_preview_get_explicit_absent_returns_unavailable() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let mut object = Map::new();
     object.insert("args".to_owned(), json!({"session_id": "missing"}));
@@ -936,6 +955,7 @@ fn status_for_watchdog(watchdog_status: Option<WatchdogStatus>) -> Value {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     status_get(&context, &Map::new()).expect("status get")["status"].clone()
 }
@@ -967,6 +987,7 @@ fn safari_context<'a>(store: &'a PreviewStore, safari: &'a MockSafariAdmin) -> A
         state_root: None,
         safari: Some(safari),
         recording: None,
+        update: None,
     }
 }
 
@@ -1930,6 +1951,7 @@ fn runtime_context<'a>(
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     }
 }
 
@@ -2087,6 +2109,7 @@ fn test_admin_permissions_ensure_without_runtime_returns_not_implemented() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     assert_eq!(
         route_op("permissions.ensure", &Map::new(), &context),
@@ -2355,6 +2378,7 @@ fn test_admin_permissions_guide_without_runtime_returns_not_implemented() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     assert_eq!(
         route_op("permissions.guide", &Map::new(), &context),
@@ -2532,6 +2556,7 @@ fn test_admin_status_get_prefers_permission_runtime_over_permissions_seam() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
 
     // Act
@@ -2560,6 +2585,7 @@ fn desktop_access_context<'a>(store: &'a PreviewStore, root: &'a Path) -> AdminC
         state_root: Some(root),
         safari: None,
         recording: None,
+        update: None,
     }
 }
 
@@ -2845,6 +2871,7 @@ fn test_admin_desktop_access_set_without_state_root_returns_not_implemented() {
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
 
     // Act
@@ -2880,6 +2907,7 @@ fn recording_context<'a>(
         state_root: None,
         safari: None,
         recording: Some(coordinator.clone()),
+        update: None,
     }
 }
 
@@ -2916,8 +2944,8 @@ fn test_admin_recording_start_consent_true_returns_session_and_status()
         recordings.join(&session_id).join("session.json"),
     )?)?;
     assert_eq!(meta["id"], json!(session_id));
-    assert_eq!(meta["started_at_ms"], json!(5000));
-    assert_eq!(meta["task_only"], json!(false));
+    assert_eq!(meta["startedAtMs"], json!(5000));
+    assert_eq!(meta["taskOnly"], json!(false));
     assert_eq!(
         status,
         json!({
@@ -2989,7 +3017,7 @@ fn test_admin_recording_start_task_only_true_writes_meta() -> Result<(), Box<dyn
         .ok_or_else(|| std::io::Error::other("no session_id"))?;
     let meta: Value =
         serde_json::from_slice(&fs::read(recordings.join(session_id).join("session.json"))?)?;
-    assert_eq!(meta["task_only"], json!(true));
+    assert_eq!(meta["taskOnly"], json!(true));
     Ok(())
 }
 
@@ -3307,4 +3335,1022 @@ fn test_admin_recording_status_map_contains_state_and_optionals() {
             "end_reason": "interrupted",
         })
     );
+}
+
+fn update_fixture_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("update")
+}
+
+fn update_fixture_key() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(fs::read(update_fixture_dir().join("test-minisign.pub"))?)
+}
+
+fn update_clock(seconds: u64) -> MockClock {
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(0..=1)
+        .returning(move || Duration::from_secs(seconds));
+    clock
+}
+
+fn update_context<'a>(store: &'a PreviewStore, manager: &'a UpdateManager) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: None,
+        state_root: None,
+        safari: None,
+        recording: None,
+        update: Some(manager),
+    }
+}
+
+fn update_fixture_env(root: &Path) -> UpdateEnv {
+    UpdateEnv {
+        manifest: Some(root.to_path_buf()),
+        state_dir: None,
+        no_check: false,
+    }
+}
+
+fn update_prepare_args() -> Value {
+    json!({
+        "version": "0.2.0",
+        "asset_url": asset_url("0.2.0"),
+        "sha256": "11936dd3bf9047b65c9d0409cf94767b0fd2ada149b065fe0e41bb2976f1558b",
+        "signature_url": signature_url("0.2.0"),
+    })
+}
+
+fn assert_update_prepare_malformed(context: &AdminContext<'_>) {
+    let cases = [
+        (Some("version"), ERROR_ARGS_UPDATE_VERSION),
+        (Some("asset_url"), ERROR_ARGS_UPDATE_ASSET_URL),
+        (Some("sha256"), ERROR_ARGS_UPDATE_SHA256),
+        (Some("signature_url"), ERROR_ARGS_UPDATE_SIGNATURE_URL),
+    ];
+    for (key, expected) in cases {
+        let mut object = args_object(update_prepare_args());
+        if let Some(args) = object.get_mut("args").and_then(Value::as_object_mut) {
+            if let Some(key) = key {
+                args.remove(key);
+            }
+        }
+        assert_eq!(
+            route_op("update.prepare", &object, context),
+            Err(ProtocolError::invalid_request(expected))
+        );
+    }
+    let mut empty = args_object(update_prepare_args());
+    if let Some(args) = empty.get_mut("args").and_then(Value::as_object_mut) {
+        args.insert("version".to_owned(), json!(""));
+    }
+    assert_eq!(
+        route_op("update.prepare", &empty, context),
+        Err(ProtocolError::invalid_request(ERROR_ARGS_UPDATE_VERSION))
+    );
+    let mut numeric = args_object(update_prepare_args());
+    if let Some(args) = numeric.get_mut("args").and_then(Value::as_object_mut) {
+        args.insert("asset_url".to_owned(), json!(7));
+    }
+    assert_eq!(
+        route_op("update.prepare", &numeric, context),
+        Err(ProtocolError::invalid_request(ERROR_ARGS_UPDATE_ASSET_URL))
+    );
+    let no_args = Map::new();
+    assert_eq!(
+        route_op("update.prepare", &no_args, context),
+        Err(ProtocolError::invalid_request(ERROR_ARGS_UPDATE_VERSION))
+    );
+}
+
+#[test]
+fn test_admin_update_check_over_fixture_returns_available() -> Result<(), Box<dyn std::error::Error>>
+{
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new("/tmp/unused/AntonCU.app");
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(PathBuf::from("/tmp/unused-state")),
+        &update_fixture_env(&update_fixture_dir()),
+        PathBuf::from("/tmp/unused-tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op("update.check", &Map::new(), &context)?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": true,
+            "state": "available",
+            "version": "0.2.0",
+            "asset_url": asset_url("0.2.0"),
+            "sha256": "11936dd3bf9047b65c9d0409cf94767b0fd2ada149b065fe0e41bb2976f1558b",
+            "signature_url": signature_url("0.2.0"),
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_check_no_check_returns_up_to_date() -> Result<(), Box<dyn std::error::Error>> {
+    let store = PreviewStore::new();
+    let env = UpdateEnv {
+        manifest: None,
+        state_dir: None,
+        no_check: true,
+    };
+    let platform = FakeUpdatePlatform::new("/tmp/unused/AntonCU.app");
+    let manager = UpdateManager::new(
+        "0.1.0",
+        None,
+        &env,
+        PathBuf::from("/tmp/unused-tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op("update.check", &Map::new(), &context)?;
+    assert_eq!(reply, json!({"ok": true, "state": "up-to-date"}));
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_check_failure_returns_failed_shape() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(root.path().join("AntonCU.app"));
+    let manager = UpdateManager::new(
+        "0.1.0",
+        None,
+        &update_fixture_env(&root.path().join("missing")),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op("update.check", &Map::new(), &context)?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": false,
+            "state": "failed",
+            "error_code": "update_download_failed",
+            "error": "the update download failed",
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_prepare_malformed_args_return_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(root.path().join("AntonCU.app"));
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(root.path().join("state")),
+        &update_fixture_env(&update_fixture_dir()),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    assert_update_prepare_malformed(&context);
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_prepare_over_fixture_stages_and_journals()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::write(destination.join("Contents/Info.plist"), b"old")?;
+    fs::create_dir_all(root.path().join("tmp"))?;
+    let state_dir = root.path().join("state");
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(destination);
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(state_dir.clone()),
+        &update_fixture_env(&update_fixture_dir()),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1_700_000_000)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op(
+        "update.prepare",
+        &args_object(update_prepare_args()),
+        &context,
+    )?;
+    assert_eq!(
+        reply,
+        json!({"ok": true, "state": "available", "staged": true})
+    );
+    let journal = read_recovery_journal(&state_dir)?
+        .ok_or_else(|| std::io::Error::other("the recovery journal is missing"))?;
+    assert_eq!(journal.phase, RecoveryPhase::BeforeSwap);
+    assert_eq!(journal.owner_started_at, 1_700_000_000.0);
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_prepare_checksum_mismatch_writes_nothing()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::create_dir_all(root.path().join("tmp"))?;
+    let state_dir = root.path().join("state");
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(destination);
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(state_dir.clone()),
+        &update_fixture_env(&update_fixture_dir()),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let mut args = update_prepare_args();
+    args["sha256"] = json!("0".repeat(64));
+    let reply = route_op("update.prepare", &args_object(args), &context)?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": false,
+            "state": "failed",
+            "error_code": "update_checksum_mismatch",
+            "error": "the update checksum did not match",
+        })
+    );
+    assert_eq!(read_recovery_journal(&state_dir)?, None);
+    assert!(!state_dir.exists());
+    assert_eq!(fs::read_dir(root.path().join("tmp"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn test_admin_update_prepare_signature_mismatch_writes_nothing()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = root.path().join("Applications/AntonCU.app");
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::create_dir_all(root.path().join("tmp"))?;
+    let bad_fixture = tempfile::TempDir::new()?;
+    for name in [
+        "release.json",
+        "SHA256SUMS",
+        "SHA256SUMS.minisig",
+        "anton-cu-0.2.0-arm64.dmg",
+        "test-minisign.pub",
+    ] {
+        fs::copy(
+            update_fixture_dir().join(name),
+            bad_fixture.path().join(name),
+        )?;
+    }
+    fs::write(bad_fixture.path().join("SHA256SUMS.minisig"), "tampered")?;
+    let state_dir = root.path().join("state");
+    let store = PreviewStore::new();
+    let platform = FakeUpdatePlatform::new(destination);
+    let manager = UpdateManager::new(
+        "0.1.0",
+        Some(state_dir.clone()),
+        &update_fixture_env(bad_fixture.path()),
+        root.path().join("tmp"),
+        Arc::new(update_clock(1)),
+        Box::new(platform),
+        update_fixture_key()?,
+    );
+    let context = update_context(&store, &manager);
+    let reply = route_op(
+        "update.prepare",
+        &args_object(update_prepare_args()),
+        &context,
+    )?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": false,
+            "state": "failed",
+            "error_code": "update_signature_mismatch",
+            "error": "the update signature did not verify",
+        })
+    );
+    assert!(!state_dir.exists());
+    assert_eq!(fs::read_dir(root.path().join("tmp"))?.count(), 0);
+    Ok(())
+}
+
+fn settings_context<'a>(store: &'a PreviewStore, root: &'a Path) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: Some(root),
+        safari: None,
+        recording: None,
+        update: None,
+    }
+}
+
+fn settings_path(root: &Path) -> PathBuf {
+    root.join(SETTINGS_FILE)
+}
+
+fn settings_file_value(root: &Path) -> Result<SettingsFile, Box<dyn std::error::Error>> {
+    Ok(read_json_versioned(&settings_path(root), SETTINGS_VERSION)?)
+}
+
+#[test]
+fn test_admin_settings_get_absent_file_returns_defaults_without_writing()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let value = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "shield",
+            "recording_limit_s": 1800,
+        })
+    );
+    assert!(!settings_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_persisted_values() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    atomic_write_json(
+        &settings_path(root.path()),
+        &SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: Some(120),
+            launch_at_login: Some(false),
+            menu_bar_icon: Some("grid".to_owned()),
+        },
+    )?;
+
+    // Act
+    let value = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": false,
+            "menu_bar_icon": "grid",
+            "recording_limit_s": 120,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_legacy_file_uses_defaults() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    fs::write(settings_path(root.path()), br#"{"version":1}"#)?;
+
+    // Act
+    let value = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "shield",
+            "recording_limit_s": 1800,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_unknown_stored_icon_is_returned_verbatim()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    fs::write(
+        settings_path(root.path()),
+        br#"{"version":1,"menu_bar_icon":"sparkle"}"#,
+    )?;
+
+    // Act
+    let value = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(value["menu_bar_icon"], json!("sparkle"));
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "sparkle",
+            "recording_limit_s": 1800,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_malformed_file_returns_invalid_request_without_rewrite()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let path = settings_path(root.path());
+    let malformed = b"{not json".to_vec();
+    fs::write(&path, &malformed)?;
+
+    // Act
+    let result = route_op("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::Json.to_string()
+        ))
+    );
+    assert_eq!(fs::read(&path)?, malformed);
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_version_mismatch_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let path = settings_path(root.path());
+    fs::write(&path, br#"{"version":2}"#)?;
+
+    // Act
+    let result = route_op("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::VersionMismatch { found: 2 }.to_string()
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_get_without_state_root_returns_not_implemented() {
+    // Arrange
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+        recording: None,
+        update: None,
+    };
+
+    // Act
+    let result = route_op("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(result, Ok(unlanded_value("settings.get")));
+}
+
+#[test]
+fn test_admin_settings_set_without_state_root_returns_not_implemented() {
+    // Arrange
+    let store = PreviewStore::new();
+    let context = AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: &store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: None,
+        safari: None,
+        recording: None,
+        update: None,
+    };
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(result, Ok(unlanded_value("settings.set")));
+}
+
+#[test]
+fn test_admin_settings_set_both_fields_writes_versioned_0600_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let value = route_value(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false, "menu_bar_icon": "grid"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": false,
+            "menu_bar_icon": "grid",
+            "recording_limit_s": 1800,
+        })
+    );
+    let path = settings_path(root.path());
+    let metadata = fs::metadata(&path)?;
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    let bytes = fs::read(&path)?;
+    let raw: Value = serde_json::from_slice(&bytes)?;
+    let keys: BTreeSet<&str> = raw
+        .as_object()
+        .map(|object| object.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(
+        keys,
+        BTreeSet::from(["launch_at_login", "menu_bar_icon", "version"])
+    );
+    assert_eq!(raw["version"], json!(SETTINGS_VERSION));
+    assert_eq!(raw["launch_at_login"], json!(false));
+    assert_eq!(raw["menu_bar_icon"], json!("grid"));
+    assert_eq!(
+        read_json_versioned::<SettingsFile>(&path, SETTINGS_VERSION)?,
+        SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: None,
+            launch_at_login: Some(false),
+            menu_bar_icon: Some("grid".to_owned()),
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_partial_merge_preserves_recording_limit_and_version()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    atomic_write_json(
+        &settings_path(root.path()),
+        &SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: Some(60),
+            launch_at_login: Some(true),
+            menu_bar_icon: None,
+        },
+    )?;
+
+    // Act
+    let value = route_value(
+        "settings.set",
+        &args_object(json!({"menu_bar_icon": "a-mark"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "a-mark",
+            "recording_limit_s": 60,
+        })
+    );
+    let raw: Value = serde_json::from_slice(&fs::read(settings_path(root.path()))?)?;
+    assert_eq!(
+        raw,
+        json!({
+            "version": 1,
+            "recording_limit_s": 60,
+            "launch_at_login": true,
+            "menu_bar_icon": "a-mark",
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_launch_only_preserves_icon() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    atomic_write_json(
+        &settings_path(root.path()),
+        &SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: None,
+            launch_at_login: None,
+            menu_bar_icon: Some("grid".to_owned()),
+        },
+    )?;
+
+    // Act
+    let value = route_value(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": true,
+            "launch_at_login": false,
+            "menu_bar_icon": "grid",
+            "recording_limit_s": 1800,
+        })
+    );
+    assert_eq!(
+        settings_file_value(root.path())?,
+        SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: None,
+            launch_at_login: Some(false),
+            menu_bar_icon: Some("grid".to_owned()),
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_writes_launch_at_login_and_icon_round_trip()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let written = route_value(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false, "menu_bar_icon": "shield"})),
+        &context,
+    );
+    let read = route_value("settings.get", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(read, written);
+    assert_eq!(
+        settings_file_value(root.path())?,
+        SettingsFile {
+            version: SETTINGS_VERSION,
+            recording_limit_s: None,
+            launch_at_login: Some(false),
+            menu_bar_icon: Some("shield".to_owned()),
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_invalid_launch_type_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": "false"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_LAUNCH_AT_LOGIN))
+    );
+    assert!(!settings_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_invalid_icon_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"menu_bar_icon": "sparkle"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_MENU_BAR_ICON))
+    );
+    assert!(!settings_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_non_string_icon_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"menu_bar_icon": 7})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_MENU_BAR_ICON))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_unknown_field_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"theme": "dark"})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request("unknown arg: theme"))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_rejects_recording_limit_s_write()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"recording_limit_s": 60})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            "unknown arg: recording_limit_s"
+        ))
+    );
+    assert!(!settings_path(root.path()).exists());
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_rejects_version_write() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"version": 1})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request("unknown arg: version"))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_empty_args_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op("settings.set", &args_object(json!({})), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_SETTINGS_EMPTY))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_missing_args_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op("settings.set", &Map::new(), &context);
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_SETTINGS_EMPTY))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_non_object_args_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!("not-an-object")),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_OBJECT))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_malformed_existing_file_returns_invalid_request_and_keeps_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let path = settings_path(root.path());
+    let malformed = b"{not json".to_vec();
+    fs::write(&path, &malformed)?;
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::Json.to_string()
+        ))
+    );
+    assert_eq!(fs::read(&path)?, malformed);
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_version_mismatch_existing_file_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let path = settings_path(root.path());
+    let existing = br#"{"version":2}"#.to_vec();
+    fs::write(&path, &existing)?;
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::VersionMismatch { found: 2 }.to_string()
+        ))
+    );
+    assert_eq!(fs::read(&path)?, existing);
+    Ok(())
+}
+
+#[test]
+fn test_admin_settings_set_write_error_returns_invalid_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_context(&store, root.path());
+    let lock = root.path().join("settings.json.lock");
+    fs::write(&lock, std::process::id().to_string())?;
+
+    // Act
+    let result = route_op(
+        "settings.set",
+        &args_object(json!({"launch_at_login": false})),
+        &context,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(ProtocolError::invalid_request(
+            AccessError::LockHeld.to_string()
+        ))
+    );
+    assert!(!settings_path(root.path()).exists());
+    Ok(())
 }

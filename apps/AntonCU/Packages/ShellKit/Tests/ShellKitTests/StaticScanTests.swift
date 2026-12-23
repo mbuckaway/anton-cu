@@ -38,6 +38,23 @@ struct StaticScanTests {
         #expect(violations == ["URL" + "Session"])
     }
 
+    @Test("the update shell path schedules no timer, background task or delayed block")
+    func updatePathHasNoTimer() throws {
+        let paths = [
+            "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Panel/SettingsView.swift",
+            "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/UpdateHelperRunner.swift",
+            "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Panel/DashboardModel.swift",
+            "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Panel/DashboardView.swift",
+            "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/CopyViews.swift",
+        ]
+        for path in paths {
+            let source = try RepoPaths.text(at: path)
+            for token in ["Timer", "scheduledTask", "scheduledTimer", "asyncAfter"] {
+                #expect(!source.contains(token), "\(path) contains \(token)")
+            }
+        }
+    }
+
     @Test("chrome ids are host-owned and the theme toggle is never a screen control")
     func chromeHostOwned() throws {
         let registry = try RegistryFixture.load()

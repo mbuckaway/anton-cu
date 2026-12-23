@@ -135,37 +135,42 @@ pub fn run<R: BufRead, W: Write, E: Write>(
         out,
         err,
         client,
-        consent_seq: 0,
-        recording_session: None,
+        state: RecordingState::default(),
     };
     front_end.serve()
 }
 
-/// The fatal stdio failure that ends the loop with [`EXIT_FAILURE`].
-struct Fatal;
+/// The consent counter and remembered session id shared by both front-ends.
+#[derive(Debug, Default)]
+pub(crate) struct RecordingState {
+    consent_seq: u32,
+    recording_session: Option<String>,
+}
 
-/// One dispatch failure: a JSON-RPC error or a fatal stream failure.
-enum DispatchError {
+/// One tool-call dispatch failure: a JSON-RPC error or a fatal stream failure.
+pub(crate) enum CallError {
     /// Encode this error as a JSON-RPC error response.
     Rpc(RpcError),
     /// End the loop with [`EXIT_FAILURE`].
     Fatal,
 }
 
-impl From<RpcError> for DispatchError {
+impl From<RpcError> for CallError {
     fn from(error: RpcError) -> Self {
         Self::Rpc(error)
     }
 }
 
-/// One stdio front-end session with its consent counter and live session id.
+/// The fatal stdio failure that ends the loop with [`EXIT_FAILURE`].
+struct Fatal;
+
+/// One stdio front-end session.
 struct FrontEnd<'a, R, W, E> {
     input: R,
     out: &'a mut W,
     err: &'a mut E,
     client: &'a mut dyn ToolClient,
-    consent_seq: u32,
-    recording_session: Option<String>,
+    state: RecordingState,
 }
 
 impl<R: BufRead, W: Write, E: Write> FrontEnd<'_, R, W, E> {
@@ -185,7 +190,7 @@ impl<R: BufRead, W: Write, E: Write> FrontEnd<'_, R, W, E> {
             let trimmed = line.trim_end_matches(['\n', '\r']);
             match self.handle_line(trimmed) {
                 Ok(Some(response)) => {
-                    if self.write_response(&response).is_err() {
+                    if write_line(&mut *self.out, &mut *self.err, &response).is_err() {
                         return EXIT_FAILURE;
                     }
                 }
@@ -236,16 +241,16 @@ impl<R: BufRead, W: Write, E: Write> FrontEnd<'_, R, W, E> {
         let params = object.get("params").cloned().unwrap_or(Value::Null);
         match self.dispatch(&method, params) {
             Ok(value) => Ok(Some(success_response(&id, value))),
-            Err(DispatchError::Rpc(error)) => {
+            Err(CallError::Rpc(error)) => {
                 self.diagnostic(&format!("error {}: {}", error.code(), error.message()));
                 Ok(Some(error_response(&id, &error)))
             }
-            Err(DispatchError::Fatal) => Err(Fatal),
+            Err(CallError::Fatal) => Err(Fatal),
         }
     }
 
     /// Dispatch one valid JSON-RPC method.
-    fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, DispatchError> {
+    fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, CallError> {
         match method {
             "initialize" => Ok(initialize_result()),
             "notifications/initialized" => Ok(json!({})),
@@ -260,8 +265,8 @@ impl<R: BufRead, W: Write, E: Write> FrontEnd<'_, R, W, E> {
         }
     }
 
-    /// Validate `tools/call` params, ask consent for a start, then forward.
-    fn call_tool(&mut self, params: Value) -> Result<Value, DispatchError> {
+    /// Validate `tools/call` params and forward one recording tool.
+    fn call_tool(&mut self, params: Value) -> Result<Value, CallError> {
         let Some(object) = params.as_object() else {
             return Err(RpcError::new(
                 result::RPC_INVALID_PARAMS,
@@ -279,129 +284,172 @@ impl<R: BufRead, W: Write, E: Write> FrontEnd<'_, R, W, E> {
                 .into());
             }
         };
-        let Some(entry) = mapping(&name) else {
-            return Err(
-                RpcError::new(result::RPC_INVALID_PARAMS, format!("unknown tool: {name}")).into(),
-            );
-        };
-        if !matches!(
-            object.get("arguments"),
-            None | Some(Value::Null) | Some(Value::Object(_))
-        ) {
-            return Ok(result::malformed_arguments());
-        }
-        validate_deadline(object)?;
-        if entry.consent && !self.consent(entry.name)? {
-            return Ok(consent_denied_value());
-        }
-        let args = self.admin_args(entry);
-        let value = self
-            .client
-            .call_admin(entry.op, args)
-            .map_err(|error| RpcError::from_client(&error))?;
-        if entry.op == OP_RECORDING_START {
-            self.remember_session(&value);
-        }
-        Ok(value)
+        call_recording_tool(
+            &mut self.state,
+            &mut self.input,
+            &mut *self.out,
+            &mut *self.err,
+            &mut *self.client,
+            &name,
+            object,
+        )
     }
 
-    /// Build the admin args for one recording tool.
-    fn admin_args(&self, entry: &ToolMapping) -> Map<String, Value> {
-        let mut args = Map::new();
-        if entry.consent {
-            args.insert("consent".to_owned(), Value::Bool(true));
-        }
-        if entry.name == TOOL_EVENT_STREAM_START_TASK {
-            args.insert("task_only".to_owned(), Value::Bool(true));
-        }
-        let stop_session = if entry.op == OP_RECORDING_STOP {
-            self.recording_session.as_deref()
-        } else {
-            None
-        };
-        if let Some(session_id) = stop_session {
+    /// Write one diagnostic line to stderr.
+    fn diagnostic(&mut self, message: &str) {
+        diagnostic(&mut *self.err, message);
+    }
+}
+
+/// Report whether `name` is one of the four frozen recording tools.
+#[must_use]
+pub(crate) fn is_recording_tool(name: &str) -> bool {
+    mapping(name).is_some()
+}
+
+/// Return the four recording tool entries for a server `tools/list` reply.
+#[must_use]
+pub(crate) fn tool_entries() -> Vec<Value> {
+    recording_tool_names()
+        .iter()
+        .map(|name| json!({"name": name, "inputSchema": {"type": "object"}}))
+        .collect()
+}
+
+/// Validate and forward one recording tool call, asking consent for a start.
+pub(crate) fn call_recording_tool<R: BufRead, W: Write, E: Write>(
+    state: &mut RecordingState,
+    input: &mut R,
+    out: &mut W,
+    err: &mut E,
+    client: &mut dyn ToolClient,
+    name: &str,
+    object: &Map<String, Value>,
+) -> Result<Value, CallError> {
+    let Some(entry) = mapping(name) else {
+        return Err(
+            RpcError::new(result::RPC_INVALID_PARAMS, format!("unknown tool: {name}")).into(),
+        );
+    };
+    if !matches!(
+        object.get("arguments"),
+        None | Some(Value::Null) | Some(Value::Object(_))
+    ) {
+        return Ok(result::malformed_arguments());
+    }
+    validate_deadline(object)?;
+    if entry.consent && !consent(state, input, out, err, entry.name)? {
+        return Ok(consent_denied_value());
+    }
+    let args = admin_args(state, entry);
+    let value = client
+        .call_admin(entry.op, args)
+        .map_err(|error| RpcError::from_client(&error))?;
+    if entry.op == OP_RECORDING_START {
+        remember_session(state, &value);
+    }
+    Ok(value)
+}
+
+/// Build the admin args for one recording tool.
+fn admin_args(state: &RecordingState, entry: &ToolMapping) -> Map<String, Value> {
+    let mut args = Map::new();
+    if entry.consent {
+        args.insert("consent".to_owned(), Value::Bool(true));
+    }
+    if entry.name == TOOL_EVENT_STREAM_START_TASK {
+        args.insert("task_only".to_owned(), Value::Bool(true));
+    }
+    if entry.op == OP_RECORDING_STOP {
+        if let Some(session_id) = state.recording_session.as_deref() {
             args.insert(
                 "session_id".to_owned(),
                 Value::String(session_id.to_owned()),
             );
         }
-        args
     }
+    args
+}
 
-    /// Remember the session id from a start reply.
-    fn remember_session(&mut self, value: &Value) {
-        if let Some(session_id) = value.get("session_id").and_then(Value::as_str) {
-            self.recording_session = Some(session_id.to_owned());
-        }
+/// Remember the session id from a start reply.
+fn remember_session(state: &mut RecordingState, value: &Value) {
+    if let Some(session_id) = value.get("session_id").and_then(Value::as_str) {
+        state.recording_session = Some(session_id.to_owned());
     }
+}
 
-    /// Ask for recording consent and return whether the client accepted.
-    fn consent(&mut self, tool: &str) -> Result<bool, DispatchError> {
-        self.consent_seq = self.consent_seq.saturating_add(1);
-        let consent_id = format!("consent-{}", self.consent_seq);
-        let request = elicitation_request(&consent_id, tool);
-        if self.write_response(&request).is_err() {
-            return Err(DispatchError::Fatal);
-        }
-        match self.await_consent(&consent_id) {
-            Ok(accepted) => Ok(accepted),
-            Err(Fatal) => Err(DispatchError::Fatal),
-        }
-    }
+/// Ask for recording consent and return whether the client accepted.
+fn consent<R: BufRead, W: Write, E: Write>(
+    state: &mut RecordingState,
+    input: &mut R,
+    out: &mut W,
+    err: &mut E,
+    tool: &str,
+) -> Result<bool, CallError> {
+    state.consent_seq = state.consent_seq.saturating_add(1);
+    let consent_id = format!("consent-{}", state.consent_seq);
+    let request = elicitation_request(&consent_id, tool);
+    write_line(out, err, &request)?;
+    await_consent(input, err, &consent_id)
+}
 
-    /// Read the consent response matching `consent_id`.
-    fn await_consent(&mut self, consent_id: &str) -> Result<bool, Fatal> {
-        let mut line = String::new();
-        match self.input.read_line(&mut line) {
-            Ok(0) => return Ok(false),
-            Ok(_) => {}
-            Err(error) => {
-                self.diagnostic(&format!("input failed: {:?}", error.kind()));
-                return Err(Fatal);
-            }
+/// Read the consent response matching `consent_id`.
+fn await_consent<R: BufRead, E: Write>(
+    input: &mut R,
+    err: &mut E,
+    consent_id: &str,
+) -> Result<bool, CallError> {
+    let mut line = String::new();
+    match input.read_line(&mut line) {
+        Ok(0) => return Ok(false),
+        Ok(_) => {}
+        Err(error) => {
+            diagnostic(err, &format!("input failed: {:?}", error.kind()));
+            return Err(CallError::Fatal);
         }
-        let trimmed = line.trim_end_matches(['\n', '\r']);
-        let Ok(reply) = serde_json::from_str::<Value>(trimmed) else {
-            self.diagnostic("invalid consent response");
-            return Ok(false);
-        };
-        if reply.get("id").and_then(Value::as_str) != Some(consent_id) {
-            self.diagnostic("consent response id mismatch");
-            return Ok(false);
-        }
-        let action = reply
-            .get("result")
-            .and_then(|result| result.get("action"))
-            .and_then(Value::as_str);
-        Ok(action == Some("accept"))
     }
+    let trimmed = line.trim_end_matches(['\n', '\r']);
+    let Ok(reply) = serde_json::from_str::<Value>(trimmed) else {
+        diagnostic(err, "invalid consent response");
+        return Ok(false);
+    };
+    if reply.get("id").and_then(Value::as_str) != Some(consent_id) {
+        diagnostic(err, "consent response id mismatch");
+        return Ok(false);
+    }
+    let action = reply
+        .get("result")
+        .and_then(|result| result.get("action"))
+        .and_then(Value::as_str);
+    Ok(action == Some("accept"))
+}
 
-    /// Write one protocol line and flush it.
-    fn write_response(&mut self, response: &Value) -> Result<(), ()> {
-        let line = match jsonrpc_line(response) {
-            Ok(line) => line,
-            Err(_) => {
-                self.diagnostic("response could not be encoded");
-                return Err(());
-            }
-        };
-        let result = self
-            .out
-            .write_all(line.as_bytes())
-            .and_then(|()| self.out.flush());
-        match result {
-            Ok(()) => Ok(()),
-            Err(error) => {
-                self.diagnostic(&format!("output failed: {:?}", error.kind()));
-                Err(())
-            }
+/// Write one protocol line and flush it.
+fn write_line<W: Write, E: Write>(
+    out: &mut W,
+    err: &mut E,
+    response: &Value,
+) -> Result<(), CallError> {
+    let line = match jsonrpc_line(response) {
+        Ok(line) => line,
+        Err(_) => {
+            diagnostic(err, "response could not be encoded");
+            return Err(CallError::Fatal);
+        }
+    };
+    let result = out.write_all(line.as_bytes()).and_then(|()| out.flush());
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            diagnostic(err, &format!("output failed: {:?}", error.kind()));
+            Err(CallError::Fatal)
         }
     }
+}
 
-    /// Write one diagnostic line to stderr.
-    fn diagnostic(&mut self, message: &str) {
-        let _ = writeln!(self.err, "{DIAGNOSTIC_PREFIX}{message}");
-    }
+/// Write one diagnostic line to stderr.
+fn diagnostic(err: &mut impl Write, message: &str) {
+    let _ = writeln!(err, "{DIAGNOSTIC_PREFIX}{message}");
 }
 
 /// Validate the optional integer `deadline_ms` of a `tools/call`.
@@ -439,11 +487,7 @@ fn initialize_result() -> Value {
 
 /// Build the four-tool `tools/list` result.
 fn tools_result() -> Value {
-    let tools: Vec<Value> = recording_tool_names()
-        .iter()
-        .map(|name| json!({"name": name, "inputSchema": {"type": "object"}}))
-        .collect();
-    json!({"tools": tools})
+    json!({"tools": tool_entries()})
 }
 
 /// Build one `elicitation/create` request for `tool`.

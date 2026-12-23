@@ -314,7 +314,7 @@ fn rec07_disposition_order() -> TestResult {
     );
 
     // Act and Assert: own pid is exact by pid, not by app name or bundle id.
-    let recorder_app = app(RecordFilter::recorder_bundle_id(), "KimiCU");
+    let recorder_app = app(RecordFilter::recorder_bundle_id(), "Anton-CU");
     assert_eq!(
         filter.disposition_pid_app_window(Some(7), Some(&recorder_app), Some(&normal_window)),
         RecordDisposition::RECORD
@@ -516,9 +516,11 @@ fn rec08_private_browsing_and_surfaces() -> TestResult {
     );
     assert_eq!(
         RecordFilter::recorder_bundle_id(),
-        observed["recorder_bundle_id"]
-            .as_str()
-            .ok_or_else(|| io::Error::other("fixture lacks recorder_bundle_id"))?
+        "io.github.mbuckaway.anton-cu"
+    );
+    assert_ne!(
+        Some(RecordFilter::recorder_bundle_id()),
+        observed["recorder_bundle_id"].as_str()
     );
     assert_eq!(
         fixture_strings(&observed["system_excluded_applications"])?,

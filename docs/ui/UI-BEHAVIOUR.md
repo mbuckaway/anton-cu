@@ -238,13 +238,15 @@ registered on `07` and is a container, so it is not a tab stop.
 | 2 | `toggle-launch-at-login` | Persists through `settings.set`. |
 | 3 | `choose-menu-bar-icon` | Opens the picker; the status item changes only on commit. |
 | 4 | `choose-language` | Opens the language menu; the chosen language applies immediately and is persisted. Present and focusable only when a second localization is available; otherwise skipped. |
-| 5 | `settings-check-updates` | One multi-state action (§4.1): `Check for updates` → `Download update` → `Apply update`. Disabled while a check, download, verification or apply is running. |
+| 5 | `settings-check-updates` | One three-press action (§4.1): `Check for updates` → `Download update` → `Apply update`. Disabled while a check, download, verification or apply is running; enabled in `idle`, `available`, `up-to-date` and `failed`. The `available` reply caches the payload and shows `Download update`; the `update.prepare` reply's additive `staged:true` shows `Apply update`; the third press spawns the `anton-cu update` helper. A blocked helper result keeps the staged update and leaves the button enabled on `Apply update`. |
 | 6 | `open-security` | Return pushes `09`. |
 
 `update-state`, the three privacy rows and `provenance-row` are read-only. `choose-language` is
 present and focusable only when a second localization is available; with English only it is skipped.
 The route has no footer, so nothing follows `open-security`
-(`mockups/src/screens/08-settings-updates.tsx:38-44`).
+(`mockups/src/screens/08-settings-updates.tsx:38-44`). `update-state` carries the voice label
+`settings.update-state.a11y` and the frozen values `state.update.*`; its changes are announced with
+the same copy (§6.3).
 
 ### 3.9 Security & privacy — `09-security-local-only`
 
@@ -312,15 +314,21 @@ post — so the app cannot collide with another app's shortcut.
 ### 4.1 Multi-state actions
 
 One control carries several labels when it is the only entry point for a sequence. `settings-check-updates`
-is one button whose one key, `settings.check-updates`, holds three labels in order: `Check for updates` →
-`Download update` → `Apply update`. The registry's `activity-idle` gate is what makes that safe — the button
-is enabled in `idle`, `available`, `up-to-date` and `failed`, the states where nothing is running, and
-disabled in `checking`, `verifying` and `applying`, so a second Return cannot start a step the first one
-began. The label follows the state: when a check finds a release the label becomes `Download update`, and
-once that download is verified it becomes `Apply update`. A live recording or an in-flight operation does
-not disable it; pressing `Apply update` there reports the blocked sentence from
-[`UI-COPY-DECK.md`](UI-COPY-DECK.md) §4.2 instead of applying. `update-state` narrates the same steps, and
-no other control starts a download or an apply.
+is one three-press button whose one key, `settings.check-updates`, holds three labels in order:
+`Check for updates` → `Download update` → `Apply update`. The registry's `activity-idle` gate is what
+makes that safe — the button is enabled in `idle`, `available`, `up-to-date` and `failed`, the states
+where nothing is running, and disabled in `checking`, `verifying` and `applying`, so a second Return
+cannot start a step the first one began. The label follows the state and the staged flag: press 1
+sends `update.check` and the `available` reply caches the payload and makes the label `Download update`;
+press 2 sends `update.prepare` (state `verifying`) and the reply's additive
+`{"ok":true,"state":"available","staged":true}` makes the label `Apply update`; press 3 spawns the
+short-lived `anton-cu update` helper (state `applying`). A failed `update.prepare` retains the cached
+payload, so the next press retries `update.prepare` without re-running `update.check`. A live recording
+or an in-flight operation does not disable it; pressing `Apply update` there makes the helper return
+`update_blocked_recording` / `update_blocked_operation`, and the button reports the blocked sentence
+from [`UI-COPY-DECK.md`](UI-COPY-DECK.md) §4.2 on `update-state` instead of applying, staying enabled
+with `staged` intact. `update-state` narrates the same steps with the existing `state.update.*` copy,
+and no other control starts a download or an apply.
 
 ## 5. Dialogs
 
@@ -493,8 +501,8 @@ in Swift.
 | 08 | `toggle-launch-at-login` | Switch | Launch at login | On / Off | Starts the menu-bar app when you sign in |
 | 08 | `choose-menu-bar-icon` | Button | Choose | A mark / Shield / Grid | Chooses the menu-bar icon |
 | 08 | `choose-language` | Button | Choose (accessibility label: Choose language) | English | Chooses the display language; appears only when more than one language is installed |
-| 08 | `settings-check-updates` | Button | Check for updates / Download update / Apply update | Idle / Checking… / Update available / Verifying / Applying / Failed / Up to date | One action for check, download and apply (§4.1); nothing is downloaded without it |
-| 08 | `update-state` | Static text | Update status | Up to date / Checking… / Update available / Verifying / Applying / Failed | Also announced on change (§6.3); the spoken label is `settings.update-state.a11y` |
+| 08 | `settings-check-updates` | Button | Check for updates / Download update / Apply update | Idle / Checking… / Update available / Verifying / Applying / Failed / Up to date | One three-press action for check, prepare/download and apply (§4.1); the additive `staged:true` reply selects the `Apply update` label; nothing is downloaded without it |
+| 08 | `update-state` | Static text | Update status | Up to date / Checking… / Update available / Verifying / Applying / Failed / `state.update.blocked-recording` / `state.update.blocked-operation` | Also announced on change using the existing `state.update.*` copy (§6.3); the spoken label is `settings.update-state.a11y` |
 | 08 | `privacy-telemetry`, `privacy-cloud`, `privacy-loopback` | Group (combine) | Telemetry / Cloud services / Network listeners | None, by design / None / Loopback only | No analytics or usage data; no accounts or relays; no wildcard bind or LAN discovery |
 | 08 | `provenance-row` | Group (combine) | Provenance | Version 0.1.0-dev, local build | Original 0.7.6 study; MIT |
 | 08 | `open-security` | Link | Open Security & privacy | — | Opens the local-only posture view |
@@ -513,6 +521,10 @@ belongs to the HUD group label and the start announcement.
 
 ### 6.3 State announcements
 
+Update announcements reuse the existing `state.update.*` copy from
+[`UI-COPY-DECK.md`](UI-COPY-DECK.md) §4.2 — the spoken text is the localized value for the state
+key, with no separate announcement strings. The badge announces one change per transition.
+
 | Event | Announcement |
 |---|---|
 | Safari automation → `Checking…` | "Safari automation, checking" |
@@ -520,10 +532,12 @@ belongs to the HUD group label and the start announcement.
 | → `Unknown` / `Not verified` | "Safari automation, unknown. The check could not read Safari's setting." / "Safari automation, not verified" |
 | Recording starts | "Recording started. Keystrokes, clicks and window content stay on this Mac." |
 | Recording stops / discarded | "Recording stopped. The recording is saved on this Mac." / "Recording discarded." |
-| Update `Checking…` / `Available` | "Checking for updates" / "Update available, version X. Download is not started." |
-| Update `Verifying` / `Applying` | "Verifying the update" / "Applying the update. Anton-CU restarts when it finishes." |
-| Update blocked | "An update cannot be applied while a recording or an operation is in progress. Nothing was changed." |
-| Update `Failed` / `Up to date` | "Update failed. Nothing was changed." / "Anton-CU is up to date." |
+| Update → `checking` | `state.update.checking`: "Checking for updates…" |
+| Update → `available` | `state.update.available`: "Update available" |
+| Update → `verifying` | `state.update.verifying`: "Verifying download" |
+| Update → `applying` | `state.update.applying`: "Applying update" |
+| Update blocked → `blocked-recording` / `blocked-operation` | `state.update.blocked-recording`: "Recording in progress. Stop the recording, then choose Apply update." / `state.update.blocked-operation`: "An operation is in progress. Choose Apply update when it finishes." |
+| Update → `failed` / `up-to-date` | `state.update.failed`: "Update failed" / `state.update.up-to-date`: "Up to date" |
 | Agent entry written | "‹Agent› is configured. Restart the agent to use it." |
 | Agent write conflict | "‹Agent› already has a different Anton-CU entry. It was left unchanged." Also visible in `safari-mcp-status`. |
 | Copy succeeded / failed | "Copied" / "Could not copy. Select the text and copy it manually." (`mockups/src/screens/05-agent-connections.tsx:202-206`) |

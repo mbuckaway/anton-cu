@@ -1,13 +1,14 @@
 # Protocol compatibility — `ANTON-CU-UDS-1`
 
-**Status:** Target (RE1/RE5). The protocol is design-frozen in `DESIGN.md` §4.2 and §6. RE1 is merged
-to `main` via PR #14 on `topic/re1-walking-skeleton` (branch deleted) and landed the first slice in
-`crates/cu-core::uds` and `crates/cu-service` (framing, `hello`, `invoke` and `list_apps`). RE2 —
-Observation plane is **DONE** (merged via PR #15, squash; branch `topic/re2-observation-plane`
-deleted; all 13 tasks landed); the next epic is RE3 — Screenshots and attachments (Not started). The
-rest of the RE5 surface (cancel, deadlines, approval, admin tier, MCP
-front-end) is not implemented yet. Field-by-field shapes and the `match`/`fixed` disposition of every
-wire element are owned by `PARITY.md`; this runbook owns the **compatibility rules** and the pin.
+**Status:** Current. The protocol is design-frozen in `DESIGN.md` §4.2 and §6 and implemented in
+`crates/cu-core::uds` and `crates/cu-service`: framing, `hello`, `invoke`, `cancel`, `finish_cell`,
+the additive `admin` tier (17 frozen ops), the 21-tool catalog (20 active tools in the release build;
+`debug_tap` only under the `debug-tap` feature), the 14 capabilities, the five message types, the
+update error codes, `settings.get`/`settings.set`, and the four recording MCP tools. RE1–RE8 merged
+to `main` (RE5 control surfaces, RE6 app/onboarding, RE7 lifecycle, RE8 record/replay); RE9
+distribution/update is on `topic/re9-distribution-update`. Field-by-field
+shapes and the `match`/`fixed` disposition of every wire element are owned by `PARITY.md`; this
+runbook owns the **compatibility rules** and the pin.
 
 **Decides:** RD-2 (one authenticated UDS control plane, no NSXPC — a deliberate `fixed` divergence),
 RD-4 (capability in the service, front-ends orchestrate), RD-5 (observation contract), RD-7 (loopback
@@ -15,12 +16,35 @@ only), RD-11 (identifiers). Where `DESIGN.md` §2 (the port disposition) and §3
 layout) still describe the original's XPC/Mach services, RD-2 wins; `ARCHITECTURE.md` carries the
 correction.
 
-**Applies to:** `crates/cu-service` (the server), the MCP stdio front-end, the SwiftUI shell's UDS
-client, and any third-party same-user agent that speaks the protocol directly.
+**Applies to:** `crates/cu-service` (the server), the MCP stdio front-end (`anton-cu mcp` for the
+observation tools; the record/replay front-end module `cu-service::mcp::recording` for the four
+recording tools), the SwiftUI shell's UDS client, and any third-party same-user agent that speaks
+the protocol directly.
 
 **Companions:** `DESIGN.md` §4.2 and §6 (the frozen data contract), `PARITY.md` (the wire matrix
 and the oracle pin), `docs/CI-AND-RELEASE.md` §4 step 10 (registry drift) and §4 step 4 (the suite that
-pins the fixtures), `docs/runbooks/local-development.md`.
+pins the fixtures), `docs/runbooks/local-development.md`, `docs/runbooks/permissions-and-tcc.md`,
+`fixtures/kimicu-0.7.10/manifest.json`.
+
+**Machine-backed pins:** protocol name `ANTON-CU-UDS-1`, `version` `1`
+(`crates/cu-service/src/dispatch.rs` `PROTOCOL`/`VERSION`, `uds.rs`); 21 tool names
+(`artifacts/tool-schemas.json` sha256
+`790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685`; `crates/cu-core/src/tools/registry.rs`
+`TAG_ORDER` / `RELEASE_TAG_ORDER`); dispatch table (`artifacts/tool-dispatch-table.json` sha256
+`e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9`, tag 21 sentinel `0x15`);
+protocol artifact (`artifacts/kimicu-uds-protocol.json` sha256
+`36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9`, 6,013 bytes); oracle pin KimiCU
+0.7.10 binary sha256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, repo pin
+`f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` (`fixtures/kimicu-0.7.10/manifest.json`); 14 capability
+keys (`crates/cu-core/src/uds/json/wire_keys_golden.rs` `CAPABILITY_KEYS`); eight frozen protocol
+error codes (`crates/cu-core/src/uds/dispatch.rs` `ERROR_CODES`); 17 admin ops
+(`crates/cu-service/src/admin.rs` `FROZEN_ADMIN_OPS`); recording tools
+(`crates/cu-service/src/mcp/recording.rs` `TOOL_NAMES`); update error codes
+(`crates/cu-core/src/update/mod.rs` `UpdateError::error_code`). Verify the pin with
+`shasum -a 256 artifacts/kimicu-uds-protocol.json artifacts/tool-schemas.json
+artifacts/tool-dispatch-table.json artifacts/key-functions.txt` and `bash scripts/fixtures-verify.sh`;
+the commit check is `git merge-base --is-ancestor
+f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD`.
 
 ---
 
@@ -42,13 +66,23 @@ pins the fixtures), `docs/runbooks/local-development.md`.
 5. **The request id is unique per connection while in flight.** A duplicate in-flight id is
    `duplicate_request`; an unknown id on cancellation or reply is `request_not_found`. The `id` is
    echoed exactly as received (including JSON null), never re-typed.
-6. **The version-1 error-code vocabulary is the one in `DESIGN.md` §7.1.** It is the eight
-   handshake/protocol codes (`unauthorized`, `invalid_request`, `invalid_menu_owner`,
+6. **The version-1 error-code vocabulary is the one in `DESIGN.md` §7.1 plus the typed domain
+   codes.** Transport: `response_too_large` (and a silent close for an over-cap request). Protocol and
+   authentication: the eight frozen codes (`unauthorized`, `invalid_request`, `invalid_menu_owner`,
    `duplicate_request`, `request_not_found`, `deadline_exceeded`, `approval_required`, `cancelled`)
-   plus `desktop_access_denied`, the transport code `response_too_large`, and the tool-level codes
-   (`stale_window`, `native_sheet_guard`, `ax_window_move`, `unverifiable`). The observed oracle
-   catalogue is incomplete (`PARITY.md` U-19); the target may add a code only by rule 7, and a client
-   maps an unknown code to `invalid_request` for control flow while surfacing the raw code.
+   plus `desktop_access_denied`. Tool-level: `stale_window`, `native_sheet_guard`, `ax_window_move`,
+   `unverifiable`. Permission and Safari: `webdriver_plist_denied` (with a recovery record naming
+   `SystemPolicyAllFiles`) and `safari_restart_required`. Recording: `session_busy`,
+   `invalid_session`, `consent_required`, `write_failure`, `limit_expired`, `journal_cap`,
+   `traversal`; the MCP recording front-end returns the tool error `consent_denied` when consent is
+   declined or unanswered. Update: `update_signature_mismatch`, `update_checksum_mismatch`,
+   `update_download_failed`, `update_staging_failed`, `update_apply_failed`,
+   `update_schema_unreadable`, `update_blocked_recording`, `update_blocked_operation`,
+   `update_not_prepared` (result-envelope `error_code` values on `update.check` / `update.prepare`,
+   and the one-line `{"ok":false,"error_code":"..."}` result of the `anton-cu update` helper). The
+   observed oracle catalogue is incomplete (`PARITY.md` U-19); the target may add a code only by rule
+   7, and a client maps an unknown code to `invalid_request` for control flow while surfacing the raw
+   code.
 7. **Compatible change:** add an optional field; add a capability key; add an admin op; add an error
    code; add a tool only by a protocol decision (`DESIGN.md` §6.6). Clients must map an unknown error
    code to `invalid_request` for control flow and surface the raw code in diagnostics.
@@ -93,6 +127,7 @@ compatibility review must check on every change.
 | Transport | same-user Unix-domain socket, `0600` | `DESIGN.md` §6.1; `ARCHITECTURE.md` §5 |
 | Socket path | `~/Library/Application Support/AntonCU/runtime.sock` | `DESIGN.md` §6.1 |
 | Token | `~/Library/Application Support/AntonCU/runtime.token`, `0600`, constant-time compare | `ARCHITECTURE.md` §5, §7 |
+| Approval secret | `~/Library/Application Support/AntonCU/runtime.approval`, `0600`, distinct from the token, constant-time compare; required on non-exempt tools when `requires_approval_token` is true (default) | `DESIGN.md` §6.3; `crates/cu-core/src/uds/approval.rs` |
 | Header | 4-byte little-endian body length | `DESIGN.md` §6.1 |
 | Body | one JSON object, UTF-8, snake_case keys | `DESIGN.md` §6.1 |
 | Receive chunk | 65,536 bytes per readiness event | oracle `framing.recvChunkBytes` |
@@ -104,17 +139,25 @@ compatibility review must check on every change.
 ### 1.2 Handshake (`hello`)
 
 - Request fields: `type:"hello"`, optional `id`, `protocol:"ANTON-CU-UDS-1"`, `versions:[1]`, `token`,
-  optional `observation_context` (UUID), `recording_task_id` (UUID), `context_menu_owner`, and
-  `client_name` (trimmed; blank/absent becomes `"unknown"`, stored on the session and not echoed).
+  optional `observation_context` (UUID; a fresh UUID is minted when absent), `recording_task_id`
+  (UUID), `context_menu_owner` (`"create"` mints a 72-character owner token; an existing token is
+  adopted only when `observation_context` and `recording_task_id` match), and `client_name` (trimmed;
+  blank/absent becomes `"unknown"`, stored on the session and not echoed).
 - Reply fields: `id`, `ok:true`, `protocol`, `version:1`, `runtime_version`, `session_id`,
   `observation_context`, `methods` (20 names by default / 21 with the `debug-tap` feature; release
   list omits `debug_tap`), `capabilities` (14 keys), an optional `context_menu_owner`, an optional
   `service_identity` (lowercase hex SHA-256 of the running executable).
-- Gates, in order: `hello.ok == true` → protocol equals `ANTON-CU-UDS-1` → version `1` → non-empty
-  session id → an `observation_context` is a UUID when supplied → the negotiated capabilities include
-  observation contexts, snapshot binding, and cancellation.
-- A failed gate is `unauthorized` or `invalid_request` and closes the connection. A partial handshake
-  never becomes an authenticated session.
+- Server gates, in order: `protocol` equals `ANTON-CU-UDS-1` → `versions` contains `1` → `token`
+  constant-time match. All three failures share the single `unauthorized` refusal
+  (`invalid runtime protocol, version, or token`). Then the optional `observation_context` and
+  `recording_task_id` must be UUIDs and a bad `context_menu_owner` is `invalid_menu_owner`; a second
+  `hello` on an authenticated connection is `invalid_request` and closes. A non-`hello` message before
+  a successful handshake is refused and closes.
+- Client gates on the reply, in order: `ok == true` → protocol equals `ANTON-CU-UDS-1` → version `1` →
+  non-empty `session_id` → non-empty `runtime_version` → `observation_context` is a UUID when present
+  → the negotiated capabilities include `observation_contexts`, `snapshot_binding` and
+  `supports_cancellation`. A failed gate closes the connection; a partial handshake never becomes an
+  authenticated session.
 
 ### 1.3 Capabilities
 
@@ -132,14 +175,22 @@ optional capability mandatory, requires a new protocol name.
 
 ### 1.4 Methods
 
-Five version-1 message types: `hello`, `invoke`, `cancel`, `finish_cell`, and `admin` (RD-4A).
+Five version-1 message types: the four source types `hello`, `finish_cell`, `cancel`, `invoke`
+(`crates/cu-core/src/uds/dispatch.rs` `SOURCE_MESSAGE_TYPES`) plus the additive `admin` message
+(`D-14`, `RD-4A`; the target adds it without changing the source types).
 
 - The 21 tool names are frozen by `artifacts/tool-schemas.json` and dispatched per
-  `artifacts/tool-dispatch-table.json`. `invoke` requires a non-empty `request_id`, a matching
-  `session_id`, and a `method` in the 21; arguments are re-encoded through the tool schema. An unknown
-  method is `invalid_request`; the server never guesses a near-match.
-- Approval: when `requires_approval_token` is true, `list_apps` and `get_app_state` are exempt; every
-  other tool requires the token, compared in constant time. Failure is `approval_required`.
+  `artifacts/tool-dispatch-table.json`. The active release list has 20 names; `debug_tap` is present
+  only when the `debug-tap` Cargo feature is on (RD-19/D-22; `crates/cu-core/src/tools/registry.rs`
+  `TAG_ORDER` / `RELEASE_TAG_ORDER`). `invoke` requires a non-empty `request_id`, a matching
+  `session_id`, a positive `deadline_ms`, and a `method` in the active set; arguments are re-encoded
+  through the tool schema. An unknown method is `invalid_request`; the server never guesses a
+  near-match. The gate order is an invoked `request_id` → session match → method membership →
+  duplicate guard → approval → positive `deadline_ms` → `arguments` object → pending registration.
+- Approval: `requires_approval_token` defaults to true (D-25/RD-25). When true, `list_apps` and
+  `get_app_state` are exempt; every other tool, including `get_window_state`, requires the distinct
+  approval secret from `runtime.approval` (0600, not the runtime token), compared in constant time.
+  Failure is `approval_required`.
 - `cancel` requires a matching `request_id` and `session_id`; a hit replies `cancelled`, an unknown id
   is `request_not_found`.
 - `finish_cell` requires a live, open menu-owner input session and no in-flight request; the other
@@ -148,8 +199,9 @@ Five version-1 message types: `hello`, `invoke`, `cancel`, `finish_cell`, and `a
   result envelope. The op set is frozen (`ARCHITECTURE.md` §4.2, 17 ops): `status.get`, `settings.get`,
   `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`,
   `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, `recording.start`,
-  `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. Admin ops are refused for
-  tool-tier peers; only peers matching the Anton-CU app identity may call them. An unknown op is
+  `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. Admin ops
+  are refused for tool-tier peers with `error_code:"unauthorized"`; only peers matching the Anton-CU
+  app identity may call them. The `session_id` must match the authenticated session. An unknown op is
   `invalid_request`; adding an op is additive and does not change `admin_version` unless the envelope
   changes.
 
@@ -177,7 +229,68 @@ that does not expect an attachment ignores it; it never treats a missing payload
 
 JSON-RPC 2.0, **line-delimited**: one JSON object per line in, one per line out; EOF exits. The
 front-end is a **UDS client** of the service (RD-2 removes XPC). A pretty-printed body is a protocol
-error — the framing is the line.
+error — the framing is the line. The observation front-end (`anton-cu mcp`,
+`crates/cu-service/src/mcp/server.rs`) exposes `initialize` (`protocolVersion` `2024-11-05`),
+`notifications/initialized`, `ping`, `tools/list` (the active 20/21 tools) and `tools/call`; an
+unknown tool is a JSON-RPC `-32602` error and `deadline_ms` is optional at this layer (the front-end
+supplies the default when the agent omits it).
+
+The four frozen **recording tools** are implemented by the record/replay MCP front-end
+(`crates/cu-service/src/mcp/recording.rs`, `TOOL_NAMES`), in wire order: `event_stream_start`,
+`event_stream_status`, `event_stream_stop`, `event_stream_start_task`. They forward to the
+`recording.*` admin ops (`event_stream_start` → `recording.start{consent:true}`,
+`event_stream_start_task` → `recording.start{consent:true,task_only:true}`, `event_stream_status` →
+`recording.status`, `event_stream_stop` → `recording.stop{session_id}`). Before forwarding a start,
+the front-end sends an `elicitation/create` request and requires an `accept` answer; a decline,
+cancellation, unmatched id or unanswered request returns the tool error
+`{"ok":false,"error":"recording consent denied","error_code":"consent_denied"}` and forwards
+nothing.
+
+### 1.8 Settings, recording, and update admin contracts
+
+- **`settings.get`** takes no args and reads `settings.json` (versioned envelope, version 1). It
+  returns `{ok:true, launch_at_login, menu_bar_icon, recording_limit_s}` with effective defaults:
+  `launch_at_login` true, `menu_bar_icon` `"shield"` (allow-list `a-mark`, `shield`, `grid`),
+  `recording_limit_s` 1800. An absent file yields the defaults without writing; a malformed or
+  wrong-version file is `invalid_request`; without a state root the op returns the typed
+  `unavailable`/`not_implemented` value.
+- **`settings.set`** takes a partial `args` object with `launch_at_login` (bool) and/or
+  `menu_bar_icon` (allow-list value). An unknown key (including `recording_limit_s` or `version`), a
+  wrong type, an empty object or missing `args` is `invalid_request`. It preserves the existing
+  `recording_limit_s` and `version`, writes `settings.json` atomically under an exclusive lock
+  (`0600` temp file + rename), and returns the same effective settings shape as `settings.get`.
+- **`recording.start`** requires `args.consent: true` (`consent_required` otherwise) and optional
+  `args.task_only` bool; returns `{ok:true, session_id, started_at_ms}`. Refusals use the recording
+  codes: `session_busy`, `invalid_session`, `consent_required`, `write_failure`, `limit_expired`,
+  `journal_cap`, `traversal`.
+- **`recording.stop`** requires `args.session_id` and returns `{ok:true, session_id, started_at_ms,
+  ended_at_ms}`; **`recording.discard`** requires `args.session_id` and `args.confirm: true` and
+  returns `{ok:true, session_id}`; **`recording.status`** returns `{ok:true, state:"recording"|"idle",
+  session_id?, started_at_ms?, end_reason?}`. The recording limit comes from `settings.json`
+  `recording_limit_s` (default 1800 s, monotonic clock).
+- **`update.check`** is user-initiated and sends only the `User-Agent: anton-cu/<version>` header to
+  the GitHub Releases API. It returns `{ok:true, state:"available", version, asset_url, sha256,
+  signature_url}` (the `sha256` comes from the signature-verified `SHA256SUMS`), or
+  `{ok:true, state:"up-to-date"}`, or `{ok:false, state:"failed", error_code, error}`.
+  `ANTON_CU_NO_UPDATE_CHECK` is truthy (`1`/`true`/`yes`/`on`) to return up-to-date without network.
+- **`update.prepare`** requires non-empty string args `version`, `asset_url`, `sha256`,
+  `signature_url`. It fetches `SHA256SUMS.minisig` and `SHA256SUMS`, verifies the minisign signature
+  against the embedded `packaging/minisign.pub` **before** reading the per-asset digest, checks the
+  argued `sha256` matches the signed checksum line, fetches the asset (only from
+  `https://github.com/mbuckaway/anton-cu/releases/download/...`), verifies its SHA-256, stages the
+  DMG and writes the recovery journal. It returns `{ok:true, state:"available", staged:true}` or
+  `{ok:false, state:"failed", error_code, error}`. Any mismatch aborts typed before staging/state
+  writes and removes the staging directory.
+- **Update error codes** (`crates/cu-core/src/update/mod.rs` `UpdateError::error_code`):
+  `update_signature_mismatch`, `update_checksum_mismatch`, `update_download_failed`,
+  `update_staging_failed`, `update_apply_failed`, `update_schema_unreadable`,
+  `update_blocked_recording`, `update_blocked_operation`, `update_not_prepared`. The short-lived
+  `anton-cu update` helper prints one line: `{"ok":true}` or
+  `{"ok":false,"error_code":"update_..."}`; the activity lease codes map to
+  `update_blocked_recording` / `update_blocked_operation` (or `update_apply_failed` for other lease
+  failures).
+- Both update ops return the same failure envelope on a typed error; clients treat the code as
+  additive and apply rule 6's unknown-code mapping.
 
 ## 2. Changing the protocol
 
@@ -185,21 +298,24 @@ error — the framing is the line.
 |---|---|---|
 | Add an optional request/response field | yes | a `PARITY.md` row; both decoders ignore unknown fields; a gate test that old-shaped and new-shaped messages both decode |
 | Add a capability key | yes | a row; the default when absent is `false`; a test that an old reply (without the key) still parses |
-| Add an admin op | yes (additive) | an `ARCHITECTURE.md` §4.2 entry, the app-identity refusal test, a gate test, and a parity row |
+| Add an admin op | yes (additive) | an `ARCHITECTURE.md` §4.2 entry, the app-identity refusal test, a gate test, and a parity row; `admin_version` stays 1 unless the envelope changes |
 | Add a tool | only by a protocol decision | a `DESIGN.md` §6.6 decision, a schema, a dispatch entry, a gate test, and a parity row |
-| Add an error code | yes, with the client rule | a row; every client maps unknown → `invalid_request` for control flow; a test for the new code |
+| Add an error code (protocol, recording, or `update_*`) | yes, with the client rule | a row; every client maps unknown → `invalid_request` for control flow while surfacing the raw code; a test for the new code |
+| Add a setting key or change a `settings.get`/`settings.set` field | yes only as an additive optional field | a row; the stored `settings.json` envelope stays version 1 with a version refusal at the reader if the shape changes; a decode/merge test and the preserve-`recording_limit_s` test |
+| Change the recording tool names or consent requirement | **no** | new protocol decision and name; `consent:true` on `recording.start` and `elicitation/create` before a front-end start are frozen (RD-8, Q8) |
+| Change the update trust-chain order or allowed download origin | **no** | security review and protocol decision; signature over `SHA256SUMS` is verified before any per-asset digest, and the fetcher accepts only `https://github.com/mbuckaway/anton-cu/releases/download/...` (RD-7/RD-9) |
 | Rename/remove a key, add a required field, change framing, change a code's meaning | **no** | a **new protocol name**, a negotiated handshake, a migration note, and a parity row for the old name |
 | Change a budget (nodes/depth/bytes/TTL/deadlines) | only with a recorded divergence | a parity row (`match` or `fixed` + RD); the constant lives in one place and the test reads it |
 | Change the token or peer policy | only with a security review | a row; the `docs/ANTON-CU-DESIGN-AND-FLOW.md` §13 rule it enforces; a test for the unsigned-peer rejection |
 
 The default is **no**: if a change is not on the compatible list, it needs a new protocol name.
 
-## 3. Machine-readable backing (the pin)
+## 3. Machine-backed pins (the pin)
 
 | Artifact | Bytes | SHA-256 | What it freezes |
 |---|---|---|---|
 | `artifacts/kimicu-uds-protocol.json` | 6,013 | `36245e3e83ed14057b7a4cbf00974dbcf906bf50a7b8a9678ff7dab442a0def9` | framing, handshake, capabilities, error codes, method order, observation budgets |
-| `artifacts/tool-schemas.json` | 45,755 | `790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685` | 21 tool input schemas |
+| `artifacts/tool-schemas.json` | 45,755 | `790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685` | 21 tool input schemas (20 active in the release build; `debug_tap` only with the `debug-tap` feature) |
 | `artifacts/tool-dispatch-table.json` | 8,214 | `e193c8433de9595cef9d40a8e559096d9113b5bee8106b4a4fcc8567d3e02ea9` | tool tag → name → handler, plus tag 21 = unknown (sentinel `0x15`) |
 | `artifacts/key-functions.txt` | 150,002 | `b21bafdc599d367664b4de9cded2ab60d869efe0f89870b866eb81c7f4d63183` | recovered symbols/addresses (provenance; unchanged by the re-pin) |
 
@@ -233,6 +349,11 @@ The gate proves the pin two ways: the fixture tests decode the committed artifac
 | Exceed the 8 MiB body cap or buffer a whole body in the header read | the cap is the bound; the header is 4 bytes |
 | Log the token or an unredacted request body | durable logs; the token is a credential |
 | Special-case the Swift client with a different wire rule | one protocol, one set of rules; the shell is just another client |
+| Let `settings.set` write `recording_limit_s` or `version`, or accept an unknown settings key | they are read-only/versioned; an unknown key is `invalid_request`, and the merge preserves the existing limit and envelope version |
+| Start a recording without `consent:true` (service) or `elicitation/create` consent (MCP front-end) | `consent_required` / `consent_denied`; RD-8/Q8, no bypass |
+| Read or accept an update asset before verifying `SHA256SUMS.minisig` over `SHA256SUMS` | the trust chain verifies the signature first, then the per-asset digest, then the asset bytes; a reversed or skipped order is a security break (RD-9) |
+| Fetch an update asset from any origin other than the GitHub release download base | the only egress is the user-initiated GitHub release download (RD-7); the fetcher rejects other URLs as `update_download_failed` |
+| Poll for updates in the background or without a user action | updates are user-initiated only (RD-7); `ANTON_CU_NO_UPDATE_CHECK` suppresses the manual check without network |
 
 ## 5. Gotchas
 
@@ -259,6 +380,25 @@ The gate proves the pin two ways: the fixture tests decode the committed artifac
   developer override for a test.
 - **G-10 — the MCP front-end works with `jq -c` input and fails with pretty JSON.** The framing is one
   object per line. Fix: emit compact single-line JSON; never pretty-print on the wire.
+- **G-11 — an `update.check` / `update.prepare` failure is shaped `{ok:false, state:"failed",
+  error_code:"update_…", error:"…"}`.** These are result-envelope values, not a transport-level
+  protocol refusal; the code is one of the nine `UpdateError` codes. Fix: surface the raw
+  `error_code`, map unknown codes to `invalid_request` for control flow, and remember the
+  `anton-cu update` helper prints the same code in one JSON line (`{"ok":false,"error_code":"..."}`).
+- **G-12 — `settings.set` rejects `recording_limit_s` or `version` with `invalid_request`.** They are
+  not writable through the admin op; only `launch_at_login` (bool) and `menu_bar_icon` (one of
+  `a-mark`, `shield`, `grid`) are. Fix: write only those fields; the merge preserves the existing
+  limit and envelope version.
+- **G-13 — the recording front-end forwards `recording.start` without asking consent.** It must send
+  `elicitation/create` and require an `accept` answer before forwarding; a denial, cancellation,
+  unmatched id or unanswered request returns `{"ok":false,"error":"recording consent denied",
+  "error_code":"consent_denied"}` and forwards nothing. The service independently refuses a start
+  without `args.consent:true` as `consent_required`.
+- **G-14 — the four recording tools are absent from `anton-cu mcp` `tools/list`.** The observation
+  front-end lists only the 20/21 observation tools; the four frozen recording tools
+  (`event_stream_start`, `event_stream_status`, `event_stream_stop`, `event_stream_start_task`) live
+  in the separate record/replay front-end module (`crates/cu-service/src/mcp/recording.rs`). Do not
+  add them to the 21-tool catalog; call the recording front-end or the `recording.*` admin ops.
 
 ## 6. Per-change checklist
 
@@ -269,18 +409,30 @@ The gate proves the pin two ways: the fixture tests decode the committed artifac
 - [ ] A gate test decodes both the old and the new shape (or asserts the new version handshake).
 - [ ] Unknown-field behaviour is tested (a message with an extra field still decodes).
 - [ ] Error paths are tested: oversized frame, duplicate request id, unknown method, missing deadline,
-      expired lease.
-- [ ] The token is never in a log, an error string, or a test fixture.
-- [ ] The Swift client and the MCP front-end both still pass against the same server.
+      expired lease, `approval_required`, `desktop_access_denied`.
+- [ ] A settings change: `settings.get` defaults and `settings.set` partial merge preserve
+      `recording_limit_s`/`version`, reject unknown keys, and write atomically at `0600`; a
+      wrong-version/malformed `settings.json` is `invalid_request` and is never rewritten.
+- [ ] A recording change: consent is required on `recording.start` (`consent_required`) and in the MCP
+      front-end (`consent_denied`, forwarding nothing), a second live session is `session_busy`, and
+      the four recording tool names stay in wire order.
+- [ ] An update change: `update.check`/`update.prepare` return the typed `update_*` codes; the minisign
+      signature over `SHA256SUMS` is verified before any per-asset digest; the asset fetcher rejects
+      non-GitHub origins; a mismatch aborts before staging/state writes.
+- [ ] The token and approval secret are never in a log, an error string, or a test fixture.
+- [ ] The Swift client and the MCP front-ends both still pass against the same server.
 
 ## 7. Keeping this file true
 
 | When this changes | Update |
 |---|---|
 | The protocol name, version, or framing | Rules 1–3, §1.1, `DESIGN.md` §6.1/§6.6, and a new protocol name's migration note |
-| A capability, error code, method, or admin op | Rules 6–7, §1.3–§1.4, `ARCHITECTURE.md` §4.2, `PARITY.md` |
+| A capability, error code, method, or admin op | Rules 6–7, §1.3–§1.4, §1.8, `ARCHITECTURE.md` §4.2, `PARITY.md` |
+| A settings field, default, or the `settings.json` envelope | §1.8, `crates/cu-core/src/access.rs`, `crates/cu-service/src/admin.rs`, `DESIGN.md` §6.4 |
+| A recording admin op or one of the four recording tools | §1.7–§1.8, `crates/cu-service/src/mcp/recording.rs`, `DESIGN.md` §6.4 / §7.1 |
+| An update admin op, error code, or trust-chain rule | §1.8, `crates/cu-core/src/update/mod.rs`, `crates/cu-service/src/update.rs`, `DESIGN.md` §6.4 / §7.1 |
 | A budget or a TTL | §1.5 and its parity row |
 | The peer-identity policy | Rule 10, §2, and the `fixed` parity row that records the divergence |
 | An artifact's contents | §3 (bytes and SHA-256) in the same PR |
-| The MCP framing | §1.7 and `DESIGN.md` §4.2 |
+| The MCP framing or the recording front-end | §1.7 and `DESIGN.md` §4.2 |
 | The oracle pin | `PARITY.md` §Oracle pin; never only here |

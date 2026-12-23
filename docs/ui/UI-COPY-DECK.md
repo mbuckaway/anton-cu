@@ -212,22 +212,33 @@ carries the value. No state value is appended to a control identifier.
 
 ### 4.2 Update
 
-`settings-check-updates` is the single action for the whole sequence: its key holds three labels in
-order — `Check for updates` → `Download update` → `Apply update` — and the label follows the update
-state. No second control downloads or applies. A live recording or an in-flight operation does not
-disable the button; it reports one of the blocked sentences below instead of applying, so each
-sentence names the one control the route actually has.
+`settings-check-updates` is the single action for the whole three-press sequence: its key holds
+three labels in order — `Check for updates` → `Download update` → `Apply update` — and the label
+follows the update state and the staged flag. Press 1 sends `update.check`; the `available` reply
+caches the payload and the label becomes `Download update`. Press 2 sends `update.prepare`;
+`verifying` covers the signature, SHA-256 and staging checks, and the reply's additive
+`{"ok":true,"state":"available","staged":true}` moves the label to `Apply update`. Press 3 spawns
+the short-lived `anton-cu update` helper and renders `applying`. No second control downloads or
+applies. A live recording or an in-flight operation does not disable the button; it reports one of
+the blocked sentences below from the helper instead of applying, keeps the staged update, and
+leaves the button on `Apply update`, so each sentence names the one control the route actually has.
 
 | Key | English value | When |
 |---|---|---|
-| `state.update.checking` | Checking for updates… | User-initiated check running |
-| `state.update.available` | Update available | A newer release was found and verified; the button label becomes `Download update` |
-| `state.update.verifying` | Verifying download | SHA256SUMS and the release signature are being checked; when they match, the button label becomes `Apply update` |
-| `state.update.applying` | Applying update | The service is stopped, backed up and replaced |
-| `state.update.failed` | Update failed | Download, signature, staging or apply failed; the previous version keeps running |
-| `state.update.up-to-date` | Up to date | No newer release; also the footer value on screens 01, 02, 04 and 05 |
-| `state.update.blocked-recording` | Recording in progress. Stop the recording, then choose Apply update. | Apply blocked by a live session **(design copy)** |
-| `state.update.blocked-operation` | An operation is in progress. Choose Apply update when it finishes. | Apply blocked by an in-flight tool call **(design copy)** |
+| `state.update.checking` | Checking for updates… | User-initiated `update.check` running |
+| `state.update.available` | Update available | A newer release was found and verified (`update.check`); the payload is cached and the button label becomes `Download update` |
+| `state.update.verifying` | Verifying download | `update.prepare` is checking `SHA256SUMS`, the release signature and the per-asset digest and staging the app; the additive `staged:true` reply moves the button label to `Apply update` |
+| `state.update.applying` | Applying update | Third press spawned the `anton-cu update` helper: the service is stopped, backed up and replaced, restarted and health-checked |
+| `state.update.failed` | Update failed | Check, download/signature, staging or apply failed; the previous version keeps running. A failed prepare keeps the cached payload, so the next press retries `update.prepare` without re-checking |
+| `state.update.up-to-date` | Up to date | No newer release (or apply succeeded); also the footer value on screens 01, 02, 04 and 05 |
+| `state.update.blocked-recording` | Recording in progress. Stop the recording, then choose Apply update. | Apply helper returned `update_blocked_recording`; the staged update is kept and the button stays `Apply update` **(design copy)** |
+| `state.update.blocked-operation` | An operation is in progress. Choose Apply update when it finishes. | Apply helper returned `update_blocked_operation`; the staged update is kept and the button stays `Apply update` **(design copy)** |
+
+The other documented update error codes (`update_signature_mismatch`, `update_checksum_mismatch`,
+`update_download_failed`, `update_staging_failed`, `update_apply_failed`, `update_schema_unreadable`,
+`update_not_prepared`) render as `failed` with `error.unexpected`; the raw code is never shown. The
+update-state badge announces each `state.update.*` value using the existing copy above
+(`UI-BEHAVIOUR.md` §6.3); there are no separate announcement strings.
 
 ### 4.3 Browser bridge
 

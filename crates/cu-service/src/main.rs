@@ -11,6 +11,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use cu_core::paths::InstallPaths;
+use cu_core::update::UpdateError;
+use cu_service::update::UpdateOutcome;
 
 use crate::handlers::HandlerPlatform;
 
@@ -24,13 +26,20 @@ mod tests;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut stdout = std::io::stdout();
     let mut stderr = std::io::stderr();
     let result = start(
         args,
         cu_core::config::env_value("HOME"),
-        &mut stdout,
-        |home, args| cli::run(args, || serve(&home, &mut stderr), || run_mcp(&home)),
+        &mut std::io::stdout(),
+        |home, args| {
+            let mut stdout = std::io::stdout();
+            cli::run(
+                args,
+                || serve(&home, &mut stderr),
+                || run_mcp(&home),
+                || run_update(&home, &mut stdout),
+            )
+        },
     );
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -78,12 +87,8 @@ fn serve(home: &str, stderr: &mut (impl Write + Send)) -> Result<(), server::Ser
         out.clone(),
     )
     .with_executable(executable);
-    let recording = apps.recording_clock().map(|clock| {
-        cu_service::recording::RecordingCoordinator::new(
-            paths.state_root().join(cu_core::record::RECORDINGS_DIR),
-            clock,
-        )
-    });
+    let recording =
+        apps.recording_coordinator(paths.state_root().join(cu_core::record::RECORDINGS_DIR));
     let mut hooks = cu_service::lifecycle::LifecycleHooks::new().with(Box::new(bootstrap));
     if let Some(coordinator) = recording {
         hooks = hooks.with(Box::new(cu_service::recording::RecordingHook::new(
@@ -102,6 +107,24 @@ fn serve(home: &str, stderr: &mut (impl Write + Send)) -> Result<(), server::Ser
 /// Run the MCP stdio front-end over the runtime UDS client.
 fn run_mcp(home: &str) -> Result<(), cli::RunError> {
     run_mcp_with_env(home, cu_core::config::env_value)
+}
+
+/// Run the short-lived update helper for `home`.
+fn run_update(home: &str, stdout: &mut impl Write) -> Result<(), cli::RunError> {
+    finish_update(cu_service::update::run_update(home), stdout)
+}
+
+/// Write the helper result line and map a failure to the process error.
+fn finish_update(
+    result: Result<UpdateOutcome, UpdateError>,
+    stdout: &mut impl Write,
+) -> Result<(), cli::RunError> {
+    cu_service::update::write_update_result(stdout, &result)
+        .map_err(|error| cli::RunError::Output(error.kind()))?;
+    match result {
+        Ok(_) => Ok(()),
+        Err(error) => Err(cli::RunError::Update(error)),
+    }
 }
 
 /// Run the MCP stdio front-end with an injected environment lookup.

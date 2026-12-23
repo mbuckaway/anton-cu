@@ -26,6 +26,9 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 # RT14: session, observation and runtime token identifiers.
 uuid = { workspace = true, features = ["v4"] }
+# RT93: in-process minisign signature verification for updates.
+minisign-verify = { workspace = true }
 
 [dev-dependencies]
 mockall = { workspace = true }
+tempfile = { workspace = true }

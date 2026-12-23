@@ -13,7 +13,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 6 | [RE6-menu-bar-app.md](RE6-menu-bar-app.md) | RE6 Menu-bar app + onboarding | 6 | M6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
 | 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
-| 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | Not started | `topic/re9-distribution-update` |
+| 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | IN PROGRESS — RT87–RT96 + RT122–RT133 implemented in code; RT124 rehearsal recorded (run 51185494085 green); PR pending; not merged | `topic/re9-distribution-update` |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | Not started | `topic/re10-parity-hardening` |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | Not started | `topic/re11-ui-contract-conformance` |
 
@@ -22,12 +22,10 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | Prefix | Owner document |
 |---|---|
 | `RD-1`..`RD-25` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
-| `R-01`..`R-121` | `docs/REQUIREMENTS.md` |
-| `RFR-1`..`RFR-13` | `docs/PARITY.md` |
-| `U-01`..`U-50` (+`U-50A`..`U-50F`), `D-01`..`D-25`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/PARITY.md` |
-| `RE1`..`RE11`, `RT01`..`RT121`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
+| `R-01`..`R-121` (+`R-108A`), `RFR-1`..`RFR-13`, `U-01`..`U-54` (+`U-50A`..`U-50F`), `D-01`..`D-25`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/REQUIREMENTS.md`, `docs/PARITY.md` |
+| `RE1`..`RE11`, `RT01`..`RT133`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
 | `Q1`..`Q15` | `docs/DESIGN.md` |
-| `O-1`..`O-15`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
+| `O-1`..`O-17`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
 | `G-n` | **Scoped per document**, not global: each runbook and task sheet numbers its own gotchas, so `G-1` differs by file. Cite doc-qualified (`docs/runbooks/local-development.md` G-1). |
 | `OPEN-n` | **Scoped per document**, not global: a per-epic open item, numbered in its own sheet. Cite doc-qualified (`RE5` sheet `OPEN-3`), never as a bare global id. |
 
@@ -45,7 +43,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
 | RE7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | RE8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
-| RE9 | Not started | — |
+| RE9 | IN PROGRESS — RT87–RT96 + RT122–RT133 implemented in code; RT124 rehearsal recorded (run 51185494085 green); PR pending; not merged | `topic/re9-distribution-update` |
 | RE10 | Not started | — |
 | RE11 | Not started | — |
 
@@ -127,4 +125,20 @@ green including `Gate success`; `Rec/**Total**` 14 match · 4 fixed · 0 mismatc
 `OPEN-7` remains — the `anton-tcc-arm64` `tcc-integration` lane is planned/not present and
 release-blocking per `CI-AND-RELEASE.md` §8, not a merge blocker; the same PR removed the CI docs
 gate and `scripts/check-docs.sh`, moved `ui-registry`/`gate` to `macos-15`, and made `core-linux`
-optional). The next epic is RE9 — Distribution & update.
+optional).
+
+Status 2026-12-22: **RE9 — Distribution & update is IN PROGRESS on `topic/re9-distribution-update`
+(not DONE; PR pending; not merged).** RT87–RT96 and appended RT122–RT133 are implemented in code.
+RT124 release-rehearsal evidence is recorded (`workflow_dispatch`, `publish:false` run 51185494085, green); the tag-driven CI path has not been exercised (no tag cut). The new
+release guard makes the branch dispatchable with `publish:false` (it skips only the `origin/main`
+ancestor check for that rehearsal, while tag/version, `Gate success` on the dispatched commit and
+tag immutability still apply); the rehearsal was run on the branch (run 51185494085, green). RT131
+recovered `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
+`0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48` (`up04` is
+`match`). RT132/RT133 add the Homebrew cask install channel (`Casks/anton-cu.rb`) and README
+`## Install` section (`R-108A`, owner direction 2026-12-22); distribution is GitHub-only. RT128
+(Rec/MCP audit fold, including `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) is implemented
+and green, so `Rec/**`/`MCP/recording` stay `match`. `U-54` is closed by
+`up10_update_ui_states` (present and green in `cu-service::functional`); `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is
+release-blocking, not a merge gate. There is no docs gate: `ci.yml` has no docs job;
+`ui-registry`/`gate` run on `macos-15`; `core-linux` is optional/informational.

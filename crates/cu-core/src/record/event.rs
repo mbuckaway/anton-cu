@@ -527,6 +527,12 @@ pub struct PersistedMouse {
     /// The active mouse modifiers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modifiers: Option<Vec<String>>,
+    /// The horizontal screen coordinate, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    /// The vertical screen coordinate, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
     /// The resolved target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<TargetIdentity>,
@@ -720,10 +726,27 @@ fn project_ax(event: &RecordedEvent, redactor: &Redactor) -> Option<AXPayload> {
     })
 }
 
+fn drag_origin(event: &RecordedEvent, redactor: &Redactor) -> Option<DragEndpoint> {
+    if event.kind != EventKind::MouseDrag {
+        return None;
+    }
+    let has_context = event.target.is_some() || event.app.is_some() || event.window.is_some();
+    has_context.then(|| DragEndpoint {
+        target: redact_opt_target(event.target.as_ref(), redactor),
+        app: event.app.clone(),
+        window: event
+            .window
+            .as_ref()
+            .map(|window| redact_event_window(window, redactor)),
+    })
+}
+
 fn project_mouse(event: &RecordedEvent, redactor: &Redactor) -> Option<PersistedMouse> {
     let has_fields = event.mouse_button.is_some()
         || event.click_count.is_some()
         || event.mouse_modifiers.is_some()
+        || event.x.is_some()
+        || event.y.is_some()
         || event.drag_destination.is_some()
         || event.pointer_offset.is_some()
         || (is_mouse_kind(event.kind) && event.target.is_some());
@@ -731,8 +754,10 @@ fn project_mouse(event: &RecordedEvent, redactor: &Redactor) -> Option<Persisted
         button: event.mouse_button.clone(),
         click_count: event.click_count,
         modifiers: event.mouse_modifiers.clone(),
+        x: event.x,
+        y: event.y,
         target: redact_opt_target(event.target.as_ref(), redactor),
-        origin: None,
+        origin: drag_origin(event, redactor),
         destination: event
             .drag_destination
             .as_ref()
@@ -912,8 +937,8 @@ impl EventProjector {
             value,
             key,
             url,
-            x: None,
-            y: None,
+            x: row.mouse.as_ref().and_then(|mouse| mouse.x),
+            y: row.mouse.as_ref().and_then(|mouse| mouse.y),
             ax: row.ax.clone(),
             mouse_button: row.mouse.as_ref().and_then(|mouse| mouse.button.clone()),
             click_count: row.mouse.as_ref().and_then(|mouse| mouse.click_count),

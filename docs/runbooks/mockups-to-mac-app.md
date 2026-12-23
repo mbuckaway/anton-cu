@@ -9,13 +9,13 @@ and the failure modes that cost the previous UI program the most time.
 Scope: macOS first. Windows and Linux shells are future work; the portable seam is the service
 protocol and the frozen ids/copy keys, not the AppKit code.
 
-> **Target state.** Neither `apps/AntonCU` nor a root Cargo workspace exists in this revision: the
-> live tree is `docs/`, `mockups/` and `scripts/`, plus the read-only `artifacts/`, `telemetry/` and
-> `vendor/` collections. Everything below that names `apps/`, `cargo`, or
-> an archive is the specified target, not a present fact. `CI-AND-RELEASE.md` §4 and §5 are target
-> state as well — the merge gate lands with RE1 and the release pipeline with RE9, and §5.2.1 plus
-> O-14 record the migration from the SwiftPM placeholder to the generated Xcode project. Do not cite
-> the archive path as current until the app target lands.
+> **Landed state.** `apps/AntonCU` (the XcodeGen app target plus the `ShellKit` Swift package) and
+> the root Cargo workspace exist. `apps/AntonCU/project.yml` is the project source;
+> `.github/workflows/release.yml` `build-sign` uses the pinned XcodeGen 2.49.1 archive path
+> (`xcodegen generate` + unsigned `xcodebuild archive` + `ditto` to `dist/AntonCU.app`, then
+> inside-out signing), and the PR merge gate (`ci.yml` `swift`/`gate`) uses SwiftPM (`swift build`
+> and the two `swift test` runs) and never calls the release assembler. `CI-AND-RELEASE.md` §4 and
+> §5 are the live contract; `O-14` is closed by the XcodeGen archive path.
 
 ## 0. What "done" means
 
@@ -50,7 +50,7 @@ was approved; the capture ↔ mockup comparison is the only gate that catches pr
 | Localisation (English ships; picker when >1 localization) | [`../ui/UI-LOCALISATION.md`](../ui/UI-LOCALISATION.md) |
 | Wire contract | [`../DESIGN.md`](../DESIGN.md) §6 |
 | Architecture and RD register | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §1.1, §4 |
-| Live gate and release (target state) | [`../CI-AND-RELEASE.md`](../CI-AND-RELEASE.md) §4, §5 |
+| Live gate and release | [`../CI-AND-RELEASE.md`](../CI-AND-RELEASE.md) §4, §5 |
 
 Do not re-derive a control list from a screenshot. The registry is the authority; the mockup is the
 presentation source.
@@ -242,9 +242,11 @@ text and truncation are a manual pass.
 
 ### Phase 9 — Visual conformance and release
 
-**Inputs:** the Phase 8 audit results, the approved mockups and their captures, and the release
-pipeline of `CI-AND-RELEASE.md` §5 — §5.2 is the live contract today, §5.2.1 the archive path that
-replaces it (target state, O-14).
+**Inputs:** the Phase 8 audit results, the approved mockups and their captures, and the live release
+pipeline of `CI-AND-RELEASE.md` §5 — `scripts/release-macos.sh` generates the project with pinned
+XcodeGen 2.49.1, archives unsigned, copies the archived app to `dist/AntonCU.app`, then signs
+inside-out, notarizes, staples and packages the DMG and PKG (`O-14` closed); the PR merge gate uses
+SwiftPM and does not call the assembler.
 
 **Artifacts:** a capture per screen/state/theme, a conformance matrix with a verdict per screen, and
 the release pipeline.
@@ -299,7 +301,7 @@ targets:
       # The excludes entry above matters — without it XcodeGen copies the plist into
       # Contents/Resources/ as well as Contents/Library/LaunchAgents/, and the two copies
       # drift silently the next time one path is edited.
-      - path: Resources/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist
+      - path: Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist
         buildPhase:
           copyFiles:
             destination: wrapper            # the .app itself; subpath is .app-relative

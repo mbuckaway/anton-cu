@@ -20,6 +20,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION};
 use cu_core::attachment::encode_base64;
 use cu_core::clock::MockClock;
 use cu_core::test_platform::TestPlatform;
@@ -35,9 +36,9 @@ use cu_core::uds::invoke::{InvokeRequest, Session, admit};
 use cu_core::uds::json::RpcId;
 use cu_core::uds::response::{PrepareOutcome, ResultEnvelope, prepare};
 use cu_service::admin::{
-    ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, ERROR_UNSUPPORTED_OP, FROZEN_ADMIN_OPS,
-    LATER_ADMIN_OPS, PreviewStore, REASON_NOT_IMPLEMENTED, RuntimeStatus, SubsystemState, route_op,
-    status_get,
+    ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, ERROR_ARGS_MENU_BAR_ICON,
+    ERROR_UNSUPPORTED_OP, FROZEN_ADMIN_OPS, LATER_ADMIN_OPS, PreviewStore, REASON_NOT_IMPLEMENTED,
+    RuntimeStatus, SubsystemState, route_op, status_get,
 };
 use cu_service::watchdog::{
     ListenerHealth, REBIND_BASE_DELAY, REBIND_MAX_DELAY, REBIND_REASON_LISTEN_FD_INVALID,
@@ -867,6 +868,7 @@ fn assert_admin_op_table_routes(
         state_root: None,
         safari: None,
         recording: None,
+        update: None,
     };
     let empty = Map::new();
 
@@ -971,6 +973,166 @@ fn uds33_admin_messages() -> Result<(), Box<dyn std::error::Error>> {
     // Act and assert: status.get, preview.get, the unlanded ops and the unknown op.
     let status = assert_admin_op_table_routes(&platform, &preview)?;
     assert_admin_envelope_over_socket(&status)?;
+    Ok(())
+}
+
+fn settings_route_context<'a>(root: &'a Path, store: &'a PreviewStore) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "settings-runtime",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: Some(WatchdogStatus::Listening),
+        state_root: Some(root),
+        safari: None,
+        recording: None,
+        update: None,
+    }
+}
+
+fn settings_route_args(args: Value) -> Map<String, Value> {
+    let mut object = Map::new();
+    object.insert("args".to_owned(), args);
+    object
+}
+
+#[test]
+fn settings_get_set() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a real temporary state root behind route_op.
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_route_context(root.path(), &store);
+    let path = root.path().join(SETTINGS_FILE);
+
+    // Act: read defaults, then write both fields and read back.
+    let initial = route_op("settings.get", &Map::new(), &context)?;
+    assert!(!path.exists());
+    let written = route_op(
+        "settings.set",
+        &settings_route_args(json!({"launch_at_login": false, "menu_bar_icon": "grid"})),
+        &context,
+    )?;
+    let read_back = route_op("settings.get", &Map::new(), &context)?;
+
+    // Assert: reply shape, 0600 file contents and persistence across calls.
+    assert_eq!(
+        initial,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "shield",
+            "recording_limit_s": 1800,
+        })
+    );
+    let expected = json!({
+        "ok": true,
+        "launch_at_login": false,
+        "menu_bar_icon": "grid",
+        "recording_limit_s": 1800,
+    });
+    assert_eq!(written, expected);
+    assert_eq!(read_back, expected);
+    assert_eq!(
+        keys_of(&written),
+        vec![
+            "launch_at_login",
+            "menu_bar_icon",
+            "ok",
+            "recording_limit_s"
+        ]
+    );
+    assert_eq!(
+        std::fs::metadata(&path)?.permissions().mode() & 0o777,
+        0o600
+    );
+    let raw: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    assert_eq!(
+        raw,
+        json!({
+            "version": SETTINGS_VERSION,
+            "launch_at_login": false,
+            "menu_bar_icon": "grid",
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn settings_partial_merge() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: seed settings.json with a recording limit and launch preference.
+    let root = tempfile::TempDir::new()?;
+    let store = PreviewStore::new();
+    let context = settings_route_context(root.path(), &store);
+    let path = root.path().join(SETTINGS_FILE);
+    std::fs::write(
+        &path,
+        br#"{"version":1,"recording_limit_s":60,"launch_at_login":true}"#,
+    )?;
+
+    // Act: set only the icon, then only the launch preference, then reject a bad icon.
+    let icon_reply = route_op(
+        "settings.set",
+        &settings_route_args(json!({"menu_bar_icon": "a-mark"})),
+        &context,
+    )?;
+    let after_icon: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    let launch_reply = route_op(
+        "settings.set",
+        &settings_route_args(json!({"launch_at_login": false})),
+        &context,
+    )?;
+    let final_read = route_op("settings.get", &Map::new(), &context)?;
+    let rejected = route_op(
+        "settings.set",
+        &settings_route_args(json!({"menu_bar_icon": "sparkle"})),
+        &context,
+    );
+
+    // Assert: each partial write preserves recording_limit_s and the other field.
+    assert_eq!(
+        icon_reply,
+        json!({
+            "ok": true,
+            "launch_at_login": true,
+            "menu_bar_icon": "a-mark",
+            "recording_limit_s": 60,
+        })
+    );
+    assert_eq!(
+        after_icon,
+        json!({
+            "version": SETTINGS_VERSION,
+            "recording_limit_s": 60,
+            "launch_at_login": true,
+            "menu_bar_icon": "a-mark",
+        })
+    );
+    let expected = json!({
+        "ok": true,
+        "launch_at_login": false,
+        "menu_bar_icon": "a-mark",
+        "recording_limit_s": 60,
+    });
+    assert_eq!(launch_reply, expected);
+    assert_eq!(final_read, expected);
+    assert_eq!(
+        rejected,
+        Err(ProtocolError::invalid_request(ERROR_ARGS_MENU_BAR_ICON))
+    );
+    assert_eq!(
+        std::fs::metadata(&path)?.permissions().mode() & 0o777,
+        0o600
+    );
+    let raw: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    assert_eq!(
+        raw,
+        json!({
+            "version": SETTINGS_VERSION,
+            "recording_limit_s": 60,
+            "launch_at_login": false,
+            "menu_bar_icon": "a-mark",
+        })
+    );
     Ok(())
 }
 
@@ -1451,6 +1613,7 @@ fn assert_status_handler_vocabulary() {
             state_root: None,
             safari: None,
             recording: None,
+            update: None,
         };
         assert_eq!(
             status_get(&context, &Map::new()).expect("status get")["status"],

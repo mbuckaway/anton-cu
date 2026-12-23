@@ -166,6 +166,14 @@
       "row": "rec10"
     },
     {
+      "path": "recording/golden-row.jsonl",
+      "sha256": "65f1566d9ecb223ea6969ea843e982f764f73ea9d98e6c561ed2c80222cc554a",
+      "kind": "static",
+      "capture": "target schema regression row, not a runtime capture: synthetic values built from the pinned 0.7.10 PersistedEvent/PersistedMouse/PersistedKeyboard/PersistedSelection/PersistedDiagnostic field layouts (binary sha256 30185f52…7398) and event-kinds.json; exercised by rec04",
+      "asserts": "one synthetic schemaVersion 2 persisted JSONL row for rec04 byte-compare and restore round-trip (target schema regression, not a 0.7.10 runtime dump)",
+      "row": "rec04"
+    },
+    {
       "path": "result/okresult-fieldset.json",
       "sha256": "d5849b468088d4e1a6bd87e56ac637093aa2d2d5a9df55709440e6019c68752d",
       "kind": "static",
@@ -327,10 +335,10 @@
     },
     {
       "path": "update/state-schemas.json",
-      "sha256": "9407fc945961b088c0aec839177a4efb94298251c36cc41d022ae733f23afac5",
+      "sha256": "0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b",
       "kind": "runtime",
-      "capture": "stat the update state files under the app state root",
-      "asserts": "no state file exists on this host; recovery journal recorded unobserved/unrecovered with file null and schema null (U-48)",
+      "capture": "stat the update state files under the app state root; static schema extraction from the installed 0.7.10 binary (r2ghidra on UpdateCheck.State, AutoUpdater.Outcome/HelperIdentity, UpdateJournal.State/LegacyState/Identity/Phase)",
+      "asserts": "runtime: no state file exists on this host; static: update-state.json {latestVersion, checkedAt, sourceID?}, auto-upgrade-status.json {succeeded|failed: {_0: String}}, update-recovery.json {ownerPID, ownerStartedAt, backup, destination, previousApp?, original?, candidate, phase} with phases beforeSwap/newServicePending/rollbackPending/committed, legacy {ownerPID, ownerStartedAt, backup, destination, phase, targetVersion}, HelperIdentity {pid, ownerStartedAt}; U-48 closed",
       "row": "up04"
     },
     {

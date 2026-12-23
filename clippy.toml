@@ -1,5 +1,8 @@
-# RD-7 / O-12: the only listener is the 0600 AF_UNIX socket.
-# The one TCP client (the safaridriver probe, RD-15) is the sole future exemption.
+# RD-7: the only listener is the 0600 AF_UNIX socket.
+# The two documented TCP-client exemptions are the user-initiated safaridriver probe
+# (RD-15) and the user-initiated GitHub Releases download via `ureq` in
+# `cu-service::update` (RD-9, the only crate carrying that dependency; its signature
+# verification uses `minisign-verify` in `cu-core::update::verify`).
 disallowed-types = [
     { path = "std::net::TcpListener", reason = "RD-7: no TCP listener; the service listens only on the AF_UNIX socket" },
     { path = "std::net::TcpStream", reason = "RD-7: no TCP client outside the Safari probe module" },

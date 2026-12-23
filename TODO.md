@@ -5,30 +5,59 @@
   `topic/re8-record-replay` deleted; RE7 — Lifecycle & install merged via PR #27, squash `3cb17a8`;
   RE6 merged via PR #25, squash `9649e73`; RE5 merged via PR #24, squash `30b2c6d`; RE4 merged via
   PR #21; RE3 merged via PR #18, squash `1be4b58`; RE2 merged via PR #15; RE1/RE2 remediation
-  merged via PR #17; RE1 merged via PR #14; branches deleted). Working branch: `main`.
-- Current work: **RE8 — Record/replay is DONE** (merged to `main` via PR #29, squash `b6ffa50`;
-  branch `topic/re8-record-replay` deleted). All 12 tasks (`RT75`–`RT86`) landed: recording consent
-  and admin lifecycle, capture sources, event and persisted row, normaliser, filter, redaction and
-  secure input, JSONL store, session lifecycle, 1800 s limit, action journal and attribution, the
-  ShellKit HUD, and the MCP recording tools. Verification at merge: 4,276 Rust tests, coverage
-  92.24% lines / 91.12% branches, 48 fixtures; Swift 200 ShellKit / 22 app tests; CI run
-  `50906671106` green including `Gate success`. Six recording fixtures
-  (`recording/{normalizer-tuning,event-kinds,filter-defaults,disposition-map,redactor,secure-input}.json`)
-  are committed and verified; 48 fixtures total. Parity §8 `Rec/**Total**` reads `14 match · 4 fixed
-  · 0 mismatch · 0 unverified` (U-37…U-42 closed); §2 `MCP/recording` stays `match`; overall gate
-  summary is 137 match · 28 fixed · 0 mismatch · 12 unverified. Gate tests: `rec01`–`rec14` and
-  `rec16`–`rec18` (Rust default nextest; `rec01`/`rec02` are grant-free integration tests in the
-  default count), `mcp05_recording_tools_and_consent`, and ShellKit Swift tests `rec15_hud_controls`
-  and `ui06_recording_hud_route`. OPEN dispositions: OPEN-1 (a) `cu-core/src/record/` +
-  `cu-service::mcp`; OPEN-2 one `cu-macos/src/record.rs`; OPEN-3 settled; OPEN-4
-  `recording_limit_s`; OPEN-5 minimal `recording.status` reply + `consent_source`; OPEN-6
-  suppress-and-count fail-closed; OPEN-7 settled. The same PR removed the CI docs gate and
-  `scripts/check-docs.sh`, moved `ui-registry` / `gate` to `macos-15`, and made `core-linux`
-  optional. OPEN-7 is carried from RE7: no `anton-tcc-arm64` runner and no `tcc-integration` job in
+  merged via PR #17; RE1 merged via PR #14; branches deleted). Working branch:
+  `topic/re9-distribution-update` (RE9 in progress, not merged).
+- Current work: **RE9 — Distribution & update is IN PROGRESS (2026-12-22)** on
+  `topic/re9-distribution-update`: **RT87–RT96 and appended RT122–RT133 are implemented in code;
+  PR pending; RE9 is not merged.** RT124 release-rehearsal evidence is recorded: `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) on `topic/re9-distribution-update` (guard and build-sign green — signed/notarized/stapled DMG+PKG built and verified, negative harness passed; publish and round-trip skipped; `Release success` green). The tag-driven CI path has not been exercised
+  (no tag cut yet). Landed in code: release assembly/signing/notarization
+  (`scripts/release-macos.sh`, `--assemble-only`, `--verify-app`, `--sign`, `--bundle-version`,
+  XcodeGen 2.49.1 archive path), release workflow hardening and `scripts/release-negative.sh`,
+  update engine/helper/fence/UI (`cu-core::update`, `cu-service::update`, `anton-cu update`),
+  `settings.get`/`settings.set`, `update.check`/`update.prepare` (additive `staged:true`),
+  three-press route-08 alignment and first-run registration, and the recording/maintenance activity
+  lease with additive `ANTON_CU_RECORDING_MAINTENANCE_FD`. RT131 recovered
+  `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
+  `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`) and closed `U-48`
+  (`up04` is `match`). RT132/RT133 add the Homebrew cask install channel (`Casks/anton-cu.rb`) and
+  README `## Install` section (`R-108A`, owner direction 2026-12-22); distribution is GitHub-only.
+  RT128 closed the RE8 production-wiring findings (including
+  `fixtures/kimicu-0.7.10/recording/golden-row.jsonl`) and its named Rec/MCP tests are green
+  (4,622 Rust tests, 0 skipped; 92.20% lines / 90.75% branches; 49 fixtures), so
+  `Rec/**`/`MCP/recording` stay `match`. `U-54` is closed by `up10_update_ui_states` (present and green in
+  `cu-service::functional`); `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane)
+  is release-blocking, not a merge gate. There is no docs gate: `ci.yml` has no docs job;
+  `ui-registry`/`gate` run on `macos-15`; `core-linux` is optional/informational.
+- Prior: RE8 — Record/replay is DONE (merged to `main` via PR #29, squash `b6ffa50`; branch
+  `topic/re8-record-replay` deleted; all 12 tasks `RT75`–`RT86` landed; 4,276 Rust tests, 92.24%
+  lines / 91.12% branches, 48 fixtures; Swift 200 ShellKit / 22 app tests; CI run `50906671106`
+  green including `Gate success`; `Rec/**Total**` 14 match · 4 fixed · 0 mismatch · 0 unverified;
+  `MCP/recording` `match`; `rec01`–`rec14`, `rec16`–`rec18`, `mcp05_recording_tools_and_consent`,
+  `rec15_hud_controls`, `ui06_recording_hud_route`). The same PR removed the CI docs gate and
+  `scripts/check-docs.sh`, moved `ui-registry`/`gate` to `macos-15`, and made `core-linux` optional.
+  `OPEN-7` is carried from RE7: no `anton-tcc-arm64` runner and no `tcc-integration` job in
   `ci.yml`; real-permission tests are release-blocking per `CI-AND-RELEASE.md` §8, not a merge
-  gate. Next epic: RE9 — Distribution & update.
+  gate.
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams).
+
+## In progress — RE9 distribution & update (2026-12-22)
+- [ ] **RE9 is IN PROGRESS, not DONE** on `topic/re9-distribution-update`; PR pending; not merged.
+      RT87–RT96 and appended RT122–RT133 are implemented in code: release assembly/signing/
+      notarization (`scripts/release-macos.sh`, `--assemble-only`, `--verify-app`, `--sign`,
+      `--bundle-version`, XcodeGen 2.49.1 archive path), `scripts/release-negative.sh`, release
+      workflow hardening and `release-success` gating, update engine/helper/fence (`cu-core::update`,
+      `cu-service::update`, `anton-cu update`), `settings.get`/`settings.set`, `update.check`/
+      `update.prepare` (additive `staged:true`), route-08 three-press alignment and first-run
+      registration, the recording/maintenance activity lease with additive
+      `ANTON_CU_RECORDING_MAINTENANCE_FD`, `Casks/anton-cu.rb`, and README `## Install` (`R-108A`).
+- [x] RT124 release-rehearsal evidence recorded: run 51185494085 (`workflow_dispatch`, `publish:false`, `topic/re9-distribution-update`) — guard and build-sign green, publish/round-trip skipped, `Release success` green; tag-driven CI path not yet exercised (no tag cut).
+- [x] RT131 closed `U-48` via `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
+      `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `up04` is `match`.
+- [x] `U-54` is closed by `up10_update_ui_states` (present and green in `cu-service::functional`);
+      RT128's named Rec/MCP tests are verified green; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is release-blocking, not a merge
+      gate; there is no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`;
+      `core-linux` optional/informational); distribution is GitHub-only.
 
 ## Non-goals — do not implement
 
@@ -194,11 +223,23 @@
       `rust-toolchain.toml` (`docs/CI-AND-RELEASE.md` §2.2, §11). The ~3,000-line production Swift
       budget is a design goal only (RD-3/RD-26/O-10): it is tracked in review and asserted nowhere
       in `ci.yml`, `Cargo.toml`, `rust-toolchain.toml`, tests or the local gate.
-- [ ] CI: O-9 and O-14 (XcodeGen target state, RE6/RE9) remain open; `SIGN-1` is resolved (2026-12-17)
-      with the six signing secrets, both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`,
-      `DEVELOPER_ID_INSTALLER_IDENTITY`) and the combined `.p12`, and the `minisign` pin (O-5) is
-      closed. **PKG is now a required release asset per owner direction 2026-12-17**: the four assets
-      are `.dmg`, `.pkg`, `SHA256SUMS` (two lines) and `SHA256SUMS.minisig`.
+- [x] CI: O-9 and O-14 are closed by RE9 (`O-9` guard commit-count `CFBundleVersion`; `O-14` pinned
+      XcodeGen 2.49.1 archive path in `release.yml`/`scripts/release-macos.sh`), and `O-16` records
+      the removed docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` run on `macos-15`;
+      `core-linux` is optional/informational). `SIGN-1` is resolved (2026-12-17) with the six signing
+      secrets, both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`,
+      `DEVELOPER_ID_INSTALLER_IDENTITY`) and the combined `.p12`, and the `minisign` pin (`O-5`) is
+      closed at CLI 2.0.1 (`sha256
+      ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`). **PKG is now a required
+      release asset per owner direction 2026-12-17**: the four assets are `.dmg`, `.pkg`,
+      `SHA256SUMS` (two lines) and `SHA256SUMS.minisig`. `OPEN-7` (`anton-tcc-arm64`
+      `tcc-integration` lane) remains release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate.
+- [x] RE9: RT124 release-rehearsal evidence recorded: run 51185494085 green; PR #31 pending; not merged. RT131 closed `U-48` via
+      `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
+      `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `U-54` is closed by
+      `up10_update_ui_states` (present and green in `cu-service::functional`); RT128's named Rec/MCP parity tests are green (4,622 Rust tests, 92.20%
+      lines / 90.75% branches, 49 fixtures), so `Rec/**`/`MCP/recording` stay `match`;
+      distribution is GitHub-only.
 
 ## UI contract (mockups → Mac app)
 - [x] Control spec at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,

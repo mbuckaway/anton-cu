@@ -16,9 +16,7 @@ struct VariantCopyText: View {
     var variant: Int = 0
 
     var body: some View {
-        let raw = Bundle.main.localizedString(forKey: key, value: key, table: nil)
-        let parts = raw.components(separatedBy: " / ")
-        return Text(verbatim: parts.indices.contains(variant) ? parts[variant] : raw)
+        Text(verbatim: LocalizedCopy.variantValue(for: key, variant: variant))
     }
 }
 
@@ -27,10 +25,31 @@ struct ControlRow: View {
     let onAction: (String) async -> Void
 
     var body: some View {
-        content
-            .disabled(!spec.isEnabled)
-            .accessibilityIdentifier(spec.a11y)
-            .accessibilityElement(children: .contain)
+        labelledContent
+    }
+
+    @ViewBuilder
+    private var labelledContent: some View {
+        if let labelKey = spec.a11yLabelKey {
+            content
+                .disabled(!spec.isEnabled)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(LocalizedStringKey(labelKey)))
+                .accessibilityValue(Text(verbatim: accessibilityValue))
+                .accessibilityIdentifier(spec.a11y)
+        } else {
+            content
+                .disabled(!spec.isEnabled)
+                .accessibilityIdentifier(spec.a11y)
+                .accessibilityElement(children: .contain)
+        }
+    }
+
+    private var accessibilityValue: String {
+        if let valueKey = spec.valueKey {
+            return LocalizedCopy.variantValue(for: valueKey, variant: spec.valueVariant)
+        }
+        return spec.valueText ?? ""
     }
 
     @ViewBuilder
@@ -39,7 +58,7 @@ struct ControlRow: View {
             Button {
                 Task { await onAction(spec.testID) }
             } label: {
-                CopyText(key: spec.copyKey)
+                VariantCopyText(key: spec.copyKey, variant: spec.valueVariant)
             }
         } else if spec.kind == "switch" {
             Toggle(isOn: Binding(

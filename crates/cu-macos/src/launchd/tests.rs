@@ -3,12 +3,12 @@
 //! Unit tests for the launch agent identity, status/error mapping and seam (RT69).
 
 use super::{
-    LAUNCH_AGENT_ARGV0, LAUNCH_AGENT_ARGV1, LAUNCH_AGENT_ASSOCIATED_BUNDLE, LAUNCH_AGENT_LABEL,
-    LAUNCH_AGENT_PLIST_NAME, LaunchAgent, LaunchAgentError, LaunchAgentState,
-    MockLaunchAgentBackend, SM_ERROR_AUTHORIZATION_FAILURE, SM_ERROR_INVALID_PLIST,
-    SM_ERROR_INVALID_SIGNATURE, SM_ERROR_JOB_PLIST_NOT_FOUND, SM_ERROR_LAUNCH_DENIED_BY_USER,
-    SM_ERROR_TOOL_NOT_VALID, SM_STATUS_ENABLED, SM_STATUS_NOT_REGISTERED,
-    SM_STATUS_REQUIRES_APPROVAL, map_error_code, map_outcome, map_status,
+    LAUNCH_AGENT_ARGV0, LAUNCH_AGENT_ARGV1, LAUNCH_AGENT_ASSOCIATED_BUNDLE,
+    LAUNCH_AGENT_BUNDLE_PROGRAM, LAUNCH_AGENT_LABEL, LAUNCH_AGENT_PLIST_NAME, LaunchAgent,
+    LaunchAgentError, LaunchAgentState, MockLaunchAgentBackend, SM_ERROR_AUTHORIZATION_FAILURE,
+    SM_ERROR_INVALID_PLIST, SM_ERROR_INVALID_SIGNATURE, SM_ERROR_JOB_PLIST_NOT_FOUND,
+    SM_ERROR_LAUNCH_DENIED_BY_USER, SM_ERROR_TOOL_NOT_VALID, SM_STATUS_ENABLED,
+    SM_STATUS_NOT_REGISTERED, SM_STATUS_REQUIRES_APPROVAL, map_error_code, map_outcome, map_status,
 };
 use crate::ffi::SmAgentOutcome;
 
@@ -26,6 +26,15 @@ fn test_launchd_constants_match_identity_contract() {
         "io.github.mbuckaway.anton-cu"
     );
     assert_eq!(LAUNCH_AGENT_PLIST_NAME, plist_name);
+}
+
+#[test]
+fn test_launchd_bundle_program_constant_matches_bundle_relative_path() {
+    // Arrange and Act
+    let expected = "Contents/MacOS/anton-cu";
+
+    // Assert
+    assert_eq!(LAUNCH_AGENT_BUNDLE_PROGRAM, expected);
 }
 
 #[test]

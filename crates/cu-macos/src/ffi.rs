@@ -3501,6 +3501,99 @@ pub(crate) fn current_uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
+/// Return the start time of the process `pid` in Unix-epoch seconds.
+///
+/// Read `pbi_start_tvsec` and `pbi_start_tvusec` from `PROC_PIDTBSDINFO` with
+/// `proc_pidinfo`. Return `None` when `pid` does not fit a `pid_t`, the
+/// process does not exist or the kernel returns a short record.
+pub(crate) fn process_start_time(pid: u32) -> Option<f64> {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return None;
+    };
+    let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+    // SAFETY: `pid` is a valid pid value, `info` is a writable buffer of exactly the `proc_bsdinfo` size, and `proc_pidinfo` writes at most `size` bytes and returns the number written.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            info.as_mut_ptr().cast::<c_void>(),
+            size,
+        )
+    };
+    if written != size {
+        return None;
+    }
+    // SAFETY: `proc_pidinfo` returned the full `proc_bsdinfo` size, so the kernel initialized every field of `info`.
+    let info = unsafe { info.assume_init() };
+    let micros = u32::try_from(info.pbi_start_tvusec).map_or(0.0, f64::from);
+    Some(info.pbi_start_tvsec as f64 + micros / 1_000_000.0)
+}
+
+/// The device, inode and owner uid of one open file or filesystem path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FileStatIdentity {
+    pub(crate) device: i64,
+    pub(crate) inode: u64,
+    pub(crate) uid: u32,
+}
+
+fn stat_to_identity(metadata: &libc::stat) -> FileStatIdentity {
+    FileStatIdentity {
+        device: i64::from(metadata.st_dev),
+        inode: metadata.st_ino,
+        uid: metadata.st_uid,
+    }
+}
+
+/// Return the identity of the open file descriptor `fd` with `fstat`.
+///
+/// # Errors
+///
+/// Return the raw OS error number when `fd` is invalid or `fstat` fails.
+pub(crate) fn file_identity_for_fd(fd: RawFd) -> Result<FileStatIdentity, i32> {
+    if fd < 0 {
+        return Err(libc::EBADF);
+    }
+    let mut metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: `fd` is a plain descriptor value and `metadata` is a valid writable `stat` buffer; `fstat` writes initialized fields on success and does not read the buffer.
+    let status = unsafe { libc::fstat(fd, metadata.as_mut_ptr()) };
+    if status != 0 {
+        return Err(io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EIO));
+    }
+    // SAFETY: `fstat` returned 0, which guarantees the kernel initialized every field of `metadata`, so assuming it initialized is valid.
+    let metadata = unsafe { metadata.assume_init() };
+    Ok(stat_to_identity(&metadata))
+}
+
+/// Return the identity of the file at `path` with `stat`.
+///
+/// # Errors
+///
+/// Return the raw OS error number when `path` is invalid, absent or `stat`
+/// fails.
+pub(crate) fn file_identity_for_path(path: &std::path::Path) -> Result<FileStatIdentity, i32> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(c_path) = CString::new(path.as_os_str().as_bytes()) else {
+        return Err(libc::EINVAL);
+    };
+    let mut metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: `c_path` is a live NUL-terminated path buffer and `metadata` is a writable `stat` out pointer; `stat` reads the path string and writes the struct only on success.
+    let status = unsafe { libc::stat(c_path.as_ptr(), metadata.as_mut_ptr()) };
+    if status != 0 {
+        return Err(io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EIO));
+    }
+    // SAFETY: `stat` returned 0, which guarantees the kernel initialized every field of `metadata`, so assuming it initialized is valid.
+    let metadata = unsafe { metadata.assume_init() };
+    Ok(stat_to_identity(&metadata))
+}
+
 /// Read the 32-byte `LOCAL_PEERTOKEN` without validating its length.
 pub(crate) fn peer_audit_token_raw(fd: RawFd) -> (i32, u32, [u8; AUDIT_TOKEN_LEN]) {
     let mut token = [0_u8; AUDIT_TOKEN_LEN];

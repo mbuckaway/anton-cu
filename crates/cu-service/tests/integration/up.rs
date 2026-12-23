@@ -7,7 +7,9 @@
 //! `ProcessType = Interactive`, `AssociatedBundleIdentifiers` and the absence
 //! of `MachServices`. The launch agent seam tests assert the typed error paths.
 
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -20,14 +22,36 @@ use cu_core::access::{
     DESKTOP_ACCESS_VERSION, DesktopAccessFile, SETTINGS_VERSION, SettingsFile, atomic_write_json,
     read_json_versioned,
 };
+use cu_core::clock::MockClock;
 use cu_core::paths::{FILE_MODE, InstallPaths, ROOT_MODE};
+use cu_core::update::UpdateError;
+use cu_core::update::apply::{apply_prepared_update, backup_path_for};
+use cu_core::update::check::{asset_url, signature_url};
+use cu_core::update::env::UpdateEnv;
+use cu_core::update::fake::{FakeLeasePlatform, FakeUpdatePlatform, UpdateEvent};
+use cu_core::update::fence::{
+    LEASE_DIR, LeaseError, MAINTENANCE_LEASE_FILE, RECORDING_LEASE_FILE, RecordingActivityLease,
+};
+use cu_core::update::state::{
+    AutoUpgradeStatus, FileIdentity, RecoveryPhase, UPDATE_RECOVERY_FILE, UpdateRecoveryJournal,
+    ensure_state_dir, read_auto_upgrade_status, read_recovery_journal, write_recovery_journal,
+};
 use cu_macos::launchd::{
-    LAUNCH_AGENT_ARGV0, LAUNCH_AGENT_ARGV1, LAUNCH_AGENT_ASSOCIATED_BUNDLE, LAUNCH_AGENT_LABEL,
-    LaunchAgent, LaunchAgentError, LaunchAgentState,
+    LAUNCH_AGENT_ARGV0, LAUNCH_AGENT_ARGV1, LAUNCH_AGENT_ASSOCIATED_BUNDLE,
+    LAUNCH_AGENT_BUNDLE_PROGRAM, LAUNCH_AGENT_LABEL, LAUNCH_AGENT_PLIST_NAME, LaunchAgent,
+    LaunchAgentError, LaunchAgentState,
 };
+use cu_service::admin::{AdminContext, PreviewStore, route_op};
 use cu_service::bootstrap::{
-    BootstrapError, BootstrapReport, UninstallReport, bootstrap, uninstall,
+    BootstrapError, BootstrapHook, BootstrapReport, UninstallReport, bootstrap, is_bundled_app,
+    uninstall,
 };
+use cu_service::lifecycle::LifecycleHook;
+use cu_service::update::{
+    UpdateManager, UpdateOutcome, run_update_with_platform, update_result_json,
+    validate_inherited_maintenance,
+};
+use serde_json::{Map, Value, json};
 
 /// The OPEN-1 in-repo launch-agent plist path relative to the repository root.
 const LAUNCH_AGENT_PLIST: &str =
@@ -110,6 +134,158 @@ fn up08_launch_agent_identity() -> Result<(), Box<dyn std::error::Error>> {
         !plist.contains("MachServices"),
         "MachServices must not appear in the plist"
     );
+    Ok(())
+}
+
+#[test]
+fn launchd_bundle_program() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: read the in-repo plist and build both exact key/value fragments.
+    let plist = read_launch_agent_plist()?;
+    let compact = compact_xml(&plist);
+    let argv = format!(
+        "<key>ProgramArguments</key><array><string>{LAUNCH_AGENT_ARGV0}</string><string>{LAUNCH_AGENT_ARGV1}</string></array>"
+    );
+    let bundle_program =
+        format!("<key>BundleProgram</key><string>{LAUNCH_AGENT_BUNDLE_PROGRAM}</string>");
+
+    // Act and assert: the plist carries the frozen argv and the bundle-relative program.
+    assert_eq!(
+        LAUNCH_AGENT_PLIST_NAME,
+        "io.github.mbuckaway.anton-cu.service.plist"
+    );
+    assert_eq!(LAUNCH_AGENT_BUNDLE_PROGRAM, "Contents/MacOS/anton-cu");
+    assert!(
+        compact.contains(&argv),
+        "ProgramArguments key/value pair is missing"
+    );
+    assert!(
+        compact.contains(&bundle_program),
+        "BundleProgram key/value pair is missing"
+    );
+    Ok(())
+}
+
+/// Create a fake bundled executable under `home` and return its path.
+fn bundled_executable_under(home: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let macos = home
+        .join("Applications")
+        .join("AntonCU.app")
+        .join("Contents")
+        .join("MacOS");
+    std::fs::create_dir_all(&macos)?;
+    let executable = macos.join("anton-cu");
+    std::fs::write(&executable, b"placeholder")?;
+    Ok(executable)
+}
+
+/// Assert that the bundled-path hook creates the state and registers the agent.
+fn assert_bundle_hook_registers_agent() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a temporary HOME with a fake app bundle and a mock launch agent.
+    let home = tempfile::TempDir::new()?;
+    let paths = InstallPaths::resolve(|_| None, home.path());
+    let executable = bundled_executable_under(home.path())?;
+    let mut backend = MockLaunchAgentBackend::new();
+    backend
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    backend
+        .expect_register()
+        .with()
+        .times(1)
+        .returning(|| Ok(()));
+    let agent = LaunchAgent::with_backend(Box::new(backend));
+    let mut out = Vec::new();
+
+    // Act: run the startup hook from the bundled executable path.
+    {
+        let mut hook =
+            BootstrapHook::new(paths.clone(), agent, &mut out).with_executable(executable.clone());
+        hook.on_startup();
+    }
+
+    // Assert: the hook created the state root, token and approval and registered the agent.
+    assert!(is_bundled_app(&executable));
+    assert_eq!(out, Vec::<u8>::new());
+    assert_eq!(mode_of(paths.state_root())?, ROOT_MODE);
+    let token = std::fs::read(paths.runtime_token())?;
+    assert_eq!(mode_of(&paths.runtime_token())?, FILE_MODE);
+    assert_eq!(token.len(), 36);
+    assert!(cu_core::uds::is_uuid(&String::from_utf8(token)?));
+    let approval = std::fs::read(paths.runtime_approval())?;
+    assert_eq!(mode_of(&paths.runtime_approval())?, FILE_MODE);
+    assert_eq!(approval.len(), 36);
+    assert!(cu_core::uds::is_uuid(&String::from_utf8(approval)?));
+    Ok(())
+}
+
+/// Assert that a non-bundled executable path returns early without registering.
+fn assert_unbundled_hook_skips_registration() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a temporary HOME and a development binary path.
+    let home = tempfile::TempDir::new()?;
+    let paths = InstallPaths::resolve(|_| None, home.path());
+    let executable = PathBuf::from("target/debug/anton-cu");
+    let mut backend = MockLaunchAgentBackend::new();
+    backend
+        .expect_status()
+        .with()
+        .times(0)
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    backend
+        .expect_register()
+        .with()
+        .times(0)
+        .returning(|| Ok(()));
+    let agent = LaunchAgent::with_backend(Box::new(backend));
+    let mut out = Vec::new();
+
+    // Act: run the startup hook from the non-bundled path.
+    {
+        let mut hook =
+            BootstrapHook::new(paths.clone(), agent, &mut out).with_executable(executable.clone());
+        hook.on_startup();
+    }
+
+    // Assert: the hook skipped bootstrap and registration.
+    assert!(!is_bundled_app(&executable));
+    assert_eq!(out, Vec::<u8>::new());
+    assert!(!paths.state_root().exists());
+    Ok(())
+}
+
+/// Assert that the built binary runs `--version` from an app-shaped temp prefix.
+fn assert_bundle_version_runs_from_temp_prefix() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: copy the built binary into a temporary app-shaped prefix.
+    let prefix = tempfile::TempDir::new()?;
+    let macos = prefix
+        .path()
+        .join("AntonCU.app")
+        .join("Contents")
+        .join("MacOS");
+    std::fs::create_dir_all(&macos)?;
+    let executable = macos.join("anton-cu");
+    std::fs::copy(env!("CARGO_BIN_EXE_anton-cu"), &executable)?;
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755))?;
+
+    // Act: run the copied binary with the version flag.
+    let output = Command::new(&executable).arg("--version").output()?;
+
+    // Assert: the copied binary runs and prints the package version.
+    assert!(is_bundled_app(&executable));
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        format!("{}\n", env!("CARGO_PKG_VERSION"))
+    );
+    Ok(())
+}
+
+#[test]
+fn bundle_execution() -> Result<(), Box<dyn std::error::Error>> {
+    assert_bundle_hook_registers_agent()?;
+    assert_unbundled_hook_skips_registration()?;
+    assert_bundle_version_runs_from_temp_prefix()?;
     Ok(())
 }
 
@@ -304,6 +480,71 @@ fn single_instance_lock() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Assert that a second service on `root` is refused while the first stays alive.
+fn assert_second_instance_refused(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: one service on the state root.
+    let socket = root.join("runtime.sock");
+    let mut first = ChildGuard::new(spawn_service(root)?);
+    wait_for_socket(&socket)?;
+
+    // Act: a second instance on the same data directory is refused.
+    let mut second = spawn_service(root)?;
+    let second_status = wait_for_exit(&mut second)?;
+    let second_stderr = read_stderr_line(second.stderr.take())?;
+
+    // Assert: the refusal is non-zero, clear and leaves the first running.
+    assert_eq!(second_status.code(), Some(1));
+    assert!(
+        second_stderr.contains("already running"),
+        "the refusal names the running instance: {second_stderr:?}"
+    );
+    assert_eq!(
+        first.child_mut().try_wait()?.map(|status| status.code()),
+        None
+    );
+    assert!(socket.exists(), "the first service keeps its socket");
+
+    // Act: terminate the first service gracefully.
+    let first_status = terminate(first.child_mut())?;
+
+    // Assert: the signal exits cleanly and removes the socket.
+    assert_eq!(first_status.code(), Some(0));
+    assert!(!socket.exists(), "shutdown removes the socket path");
+    Ok(())
+}
+
+#[test]
+fn second_instance_refusal() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: a temporary HOME whose bootstrap creates the state root.
+    let home = short_temp_home()?;
+    let paths = InstallPaths::resolve(|_| None, home.path());
+    let mut backend = MockLaunchAgentBackend::new();
+    backend
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    backend
+        .expect_register()
+        .with()
+        .times(1)
+        .returning(|| Ok(()));
+    let agent = LaunchAgent::with_backend(Box::new(backend));
+    let report = bootstrap(&paths, &agent)?;
+
+    // Act and assert: the bootstrapped state root refuses a second service.
+    assert_eq!(
+        report,
+        BootstrapReport {
+            created_root: true,
+            created_token: true,
+            created_approval: true,
+            registered_agent: true,
+        }
+    );
+    assert_second_instance_refused(paths.state_root())
+}
+
 /// Return the permission bits of `path`.
 fn mode_of(path: &Path) -> Result<u32, Box<dyn std::error::Error>> {
     let metadata = std::fs::metadata(path)?;
@@ -375,8 +616,8 @@ fn write_recording_sentinel(root: &Path) -> Result<PathBuf, Box<dyn std::error::
 
 #[test]
 fn install_uninstall_bootstrap() -> Result<(), Box<dyn std::error::Error>> {
-    // Arrange: a temporary HOME with a fake KimiCU sentinel and no Anton-CU state.
-    let home = tempfile::TempDir::new()?;
+    // Arrange: a short temporary HOME with a fake KimiCU sentinel and no Anton-CU state.
+    let home = short_temp_home()?;
     let paths = InstallPaths::resolve(|_| None, home.path());
     let root = paths.state_root().to_path_buf();
     let kimicu_sentinel = write_kimicu_sentinel(home.path())?;
@@ -445,6 +686,9 @@ fn install_uninstall_bootstrap() -> Result<(), Box<dyn std::error::Error>> {
     );
     assert_eq!(std::fs::read(paths.runtime_token())?, token);
     assert_eq!(std::fs::read(paths.runtime_approval())?, approval);
+
+    // Act and assert: a second service on the bootstrapped state root is refused.
+    assert_second_instance_refused(&root)?;
 
     // Arrange: a recording sentinel the uninstall must keep.
     let recording = write_recording_sentinel(&root)?;
@@ -616,16 +860,19 @@ fn install_uninstall_bootstrap_bundle_expectations() -> Result<(), Box<dyn std::
     assert!(project.contains("ARCHS: arm64"));
 
     // Assert: the release script asserts the bundle facts, checks arm64 and builds a PKG to /Applications.
-    assert!(release.contains(
-        "assert_plist_string \"$APP/Contents/Info.plist\" \"CFBundlePackageType\" \"APPL\""
-    ));
+    assert!(release.contains("local info_plist=\"$app/Contents/Info.plist\""));
+    assert!(release.contains("local anton_bin=\"$app/Contents/MacOS/anton-cu\""));
+    assert!(release.contains("local ui_bin=\"$app/Contents/MacOS/AntonCU\""));
     assert!(
-        release
-            .contains("assert_plist_string \"$APP/Contents/Info.plist\" \"LSUIElement\" \"true\"")
+        release.contains("assert_plist_string \"$info_plist\" \"CFBundlePackageType\" \"APPL\"")
     );
+    assert!(release.contains("assert_plist_string \"$info_plist\" \"LSUIElement\" \"true\""));
+    assert!(release.contains(
+        "assert_plist_string \"$agent_plist\" \"BundleProgram\" \"Contents/MacOS/anton-cu\""
+    ));
     assert!(release.contains("lipo -archs"));
-    assert!(release.contains("assert_arm64 \"$APP/Contents/MacOS/anton-cu\""));
-    assert!(release.contains("assert_arm64 \"$APP/Contents/MacOS/AntonCU\""));
+    assert!(release.contains("assert_arm64 \"$anton_bin\""));
+    assert!(release.contains("assert_arm64 \"$ui_bin\""));
     assert!(release.contains("productbuild --component \"$APP\" /Applications"));
     assert!(release.contains("--sign \"$DEVELOPER_ID_INSTALLER_IDENTITY\""));
     assert!(release.contains("--timestamp \"$pkg\""));
@@ -808,6 +1055,8 @@ fn state_mode_matrix() -> Result<(), Box<dyn std::error::Error>> {
     let settings = SettingsFile {
         version: SETTINGS_VERSION,
         recording_limit_s: None,
+        launch_at_login: None,
+        menu_bar_icon: None,
     };
     atomic_write_json(&paths.desktop_access(), &desktop_access)?;
     atomic_write_json(&paths.settings(), &settings)?;
@@ -1341,5 +1590,850 @@ fn up09_tcc_reidentity() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(first_report, "0 0\n");
     assert_eq!(second_report, "0 0\n");
     assert_ne!(first_cdhash, second_cdhash);
+    Ok(())
+}
+
+const UPDATE_FIXTURE_DIGEST: &str =
+    "11936dd3bf9047b65c9d0409cf94767b0fd2ada149b065fe0e41bb2976f1558b";
+
+fn update_fixture_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("update")
+}
+
+fn update_fixture_key() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(std::fs::read(
+        update_fixture_root().join("test-minisign.pub"),
+    )?)
+}
+
+fn update_fixture_env(root: &Path) -> UpdateEnv {
+    UpdateEnv {
+        manifest: Some(root.to_path_buf()),
+        state_dir: None,
+        no_check: false,
+    }
+}
+
+fn update_clock(seconds: u64) -> MockClock {
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(0..=3)
+        .returning(move || Duration::from_secs(seconds));
+    clock
+}
+
+fn update_temp_app(root: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let destination = root.join("Applications/AntonCU.app");
+    std::fs::create_dir_all(destination.join("Contents"))?;
+    std::fs::write(destination.join("Contents/Info.plist"), b"old")?;
+    Ok(destination)
+}
+
+fn update_entries(path: &Path) -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
+    if !path.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(path)?
+        .map(|entry| entry.map(|item| item.path()))
+        .collect::<Result<Vec<_>, _>>()?;
+    entries.sort();
+    Ok(entries)
+}
+
+fn update_context<'a>(store: &'a PreviewStore, manager: &'a UpdateManager) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview: store,
+        watchdog_status: None,
+        state_root: None,
+        safari: None,
+        recording: None,
+        update: Some(manager),
+    }
+}
+
+fn update_args(value: Value) -> Map<String, Value> {
+    let mut object = Map::new();
+    object.insert("args".to_owned(), value);
+    object
+}
+
+fn update_prepare_args() -> Value {
+    json!({
+        "version": "0.2.0",
+        "asset_url": asset_url("0.2.0"),
+        "sha256": UPDATE_FIXTURE_DIGEST,
+        "signature_url": signature_url("0.2.0"),
+    })
+}
+
+fn update_route_check(manager: &UpdateManager) -> Result<Value, Box<dyn std::error::Error>> {
+    let store = PreviewStore::new();
+    let context = update_context(&store, manager);
+    Ok(route_op("update.check", &Map::new(), &context)?)
+}
+
+fn update_route_prepare(
+    manager: &UpdateManager,
+    args: Value,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    let store = PreviewStore::new();
+    let context = update_context(&store, manager);
+    Ok(route_op("update.prepare", &update_args(args), &context)?)
+}
+
+fn update_fixture_manager(
+    _root: &Path,
+    fixture: &Path,
+    platform: FakeUpdatePlatform,
+    state_dir: &Path,
+    staging_root: &Path,
+    seconds: u64,
+) -> Result<UpdateManager, Box<dyn std::error::Error>> {
+    Ok(UpdateManager::new(
+        "0.1.0",
+        Some(state_dir.to_path_buf()),
+        &update_fixture_env(fixture),
+        staging_root.to_path_buf(),
+        Arc::new(update_clock(seconds)),
+        Box::new(platform),
+        update_fixture_key()?,
+    ))
+}
+
+fn update_copy_fixture(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(root)?;
+    for name in [
+        "release.json",
+        "SHA256SUMS",
+        "SHA256SUMS.minisig",
+        "anton-cu-0.2.0-arm64.dmg",
+        "test-minisign.pub",
+    ] {
+        std::fs::copy(update_fixture_root().join(name), root.join(name))?;
+    }
+    Ok(())
+}
+
+fn assert_update_sources_have_no_poll_timer() -> Result<(), Box<dyn std::error::Error>> {
+    let files = [
+        "crates/cu-core/src/update/env.rs",
+        "crates/cu-core/src/update/check.rs",
+        "crates/cu-core/src/update/verify.rs",
+        "crates/cu-core/src/update/apply.rs",
+        "crates/cu-core/src/update/state.rs",
+    ];
+    let forbidden = [
+        "thread::spawn",
+        "thread::sleep",
+        "std::thread",
+        "Interval",
+        "setInterval",
+        "tokio",
+        "sleep(",
+        "Instant::now",
+        "SystemTime::now",
+        "loop {",
+    ];
+    for relative in files {
+        let text = std::fs::read_to_string(repo_root().join(relative))?;
+        for token in forbidden {
+            assert!(
+                !text.contains(token),
+                "{relative} contains timer or poll token {token}"
+            );
+        }
+    }
+    for relative in [
+        "crates/cu-service/src/server.rs",
+        "crates/cu-service/src/main.rs",
+    ] {
+        let text = std::fs::read_to_string(repo_root().join(relative))?;
+        assert!(!text.contains("UpdateManager"), "{relative} wires update");
+        assert!(
+            !text.contains("update.check"),
+            "{relative} calls update.check"
+        );
+    }
+    let update_source =
+        std::fs::read_to_string(repo_root().join("crates/cu-service/src/update.rs"))?;
+    let marker = "/// The macOS update platform implementation.";
+    let (service_section, platform_section) = update_source
+        .split_once(marker)
+        .ok_or_else(|| std::io::Error::other("the macOS platform marker is missing"))?;
+    for token in forbidden {
+        assert!(
+            !service_section.contains(token),
+            "crates/cu-service/src/update.rs service section contains timer or poll token {token}"
+        );
+    }
+    let helper_forbidden = [
+        "thread::spawn",
+        "Interval",
+        "setInterval",
+        "tokio",
+        "Instant::now",
+        "SystemTime::now",
+        "loop {",
+    ];
+    for token in helper_forbidden {
+        assert!(
+            !update_source.contains(token),
+            "crates/cu-service/src/update.rs contains unbounded or timer token {token}"
+        );
+    }
+    assert!(
+        platform_section.contains("std::thread::sleep"),
+        "the macOS platform helper wait uses std::thread::sleep"
+    );
+    assert_eq!(update_source.matches(".set(").count(), 1);
+    Ok(())
+}
+
+fn assert_update_request_shape() {
+    assert_eq!(
+        cu_service::update::request_headers("0.1.0"),
+        vec![("User-Agent", "anton-cu/0.1.0".to_owned())]
+    );
+}
+
+fn assert_update_check_available() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+    let platform = FakeUpdatePlatform::new(destination);
+    let manager = update_fixture_manager(
+        root.path(),
+        &update_fixture_root(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let reply = update_route_check(&manager)?;
+    assert_eq!(
+        reply,
+        json!({
+            "ok": true,
+            "state": "available",
+            "version": "0.2.0",
+            "asset_url": asset_url("0.2.0"),
+            "sha256": UPDATE_FIXTURE_DIGEST,
+            "signature_url": signature_url("0.2.0"),
+        })
+    );
+    let checked = cu_core::update::state::read_update_state(&state_dir)?
+        .ok_or_else(|| std::io::Error::other("update-state.json is missing"))?;
+    assert_eq!(checked.latest_version, "0.2.0");
+    assert_eq!(checked.checked_at, 1.0);
+    assert_eq!(checked.source_id.as_deref(), Some("fixture"));
+    assert_eq!(update_entries(&state_dir)?.len(), 1);
+    assert_eq!(update_entries(&staging)?.len(), 0);
+    Ok(())
+}
+
+fn assert_update_signature_checked_first() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+
+    let bad_signature = tempfile::TempDir::new()?;
+    update_copy_fixture(bad_signature.path())?;
+    std::fs::write(bad_signature.path().join("SHA256SUMS.minisig"), "tampered")?;
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        bad_signature.path(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let bad_sig_reply = update_route_check(&manager)?;
+    assert_eq!(bad_sig_reply["ok"], json!(false));
+    assert_eq!(bad_sig_reply["state"], json!("failed"));
+    assert_eq!(
+        bad_sig_reply["error_code"],
+        json!("update_signature_mismatch")
+    );
+
+    let tampered_sums = tempfile::TempDir::new()?;
+    update_copy_fixture(tampered_sums.path())?;
+    std::fs::write(
+        tampered_sums.path().join("SHA256SUMS"),
+        format!("{}  anton-cu-0.2.0-arm64.dmg\n", "0".repeat(64)),
+    )?;
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        tampered_sums.path(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let tampered_check = update_route_check(&manager)?;
+    assert_eq!(
+        tampered_check["error_code"],
+        json!("update_signature_mismatch")
+    );
+
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        tampered_sums.path(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let prepare_bad_sig = update_route_prepare(&manager, update_prepare_args())?;
+    assert_eq!(
+        prepare_bad_sig["error_code"],
+        json!("update_signature_mismatch")
+    );
+    assert!(!state_dir.exists());
+    assert_eq!(update_entries(&staging)?.len(), 0);
+    Ok(())
+}
+
+fn assert_update_checksum_checked_before_write() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        &update_fixture_root(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let mut wrong_digest = update_prepare_args();
+    wrong_digest["sha256"] = json!("0".repeat(64));
+    let wrong_reply = update_route_prepare(&manager, wrong_digest)?;
+    assert_eq!(wrong_reply["ok"], json!(false));
+    assert_eq!(wrong_reply["state"], json!("failed"));
+    assert_eq!(wrong_reply["error_code"], json!("update_checksum_mismatch"));
+    assert!(!state_dir.exists());
+    assert_eq!(update_entries(&staging)?.len(), 0);
+
+    let tampered_asset = tempfile::TempDir::new()?;
+    update_copy_fixture(tampered_asset.path())?;
+    std::fs::write(
+        tampered_asset.path().join("anton-cu-0.2.0-arm64.dmg"),
+        b"tampered bytes\n",
+    )?;
+    let platform = FakeUpdatePlatform::new(destination.clone());
+    let manager = update_fixture_manager(
+        root.path(),
+        tampered_asset.path(),
+        platform,
+        &state_dir,
+        &staging,
+        1,
+    )?;
+    let tampered_reply = update_route_prepare(&manager, update_prepare_args())?;
+    assert_eq!(tampered_reply["ok"], json!(false));
+    assert_eq!(
+        tampered_reply["error_code"],
+        json!("update_checksum_mismatch")
+    );
+    assert!(!state_dir.exists());
+    assert_eq!(update_entries(&staging)?.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn up01_no_background_poll() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: production update sources and a service with no client.
+    let root = tempfile::TempDir::new()?;
+    let tmp = tempfile::TempDir::new()?;
+    assert_update_sources_have_no_poll_timer()?;
+    assert_update_request_shape();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+        .arg("service")
+        .env("ANTON_CU_DATA_DIR", root.path())
+        .env("TMPDIR", tmp.path())
+        .env("ANTON_CU_UPDATE_STATE_DIR", root.path())
+        .env("ANTON_CU_UPDATE_MANIFEST", update_fixture_root())
+        .env("ANTON_CU_ALLOW_UNSIGNED_PEERS", "1")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stderr = child.stderr.take();
+    let line = wait_for_start_line(stderr)?;
+
+    // Act: no client connects; the service stays idle and stages nothing.
+    let status = child.try_wait()?;
+    let staged_entries = update_entries(tmp.path())?;
+    let update_state_exists = root.path().join("update-state.json").exists();
+    let _ = terminate(&mut child);
+
+    // Assert
+    assert_eq!(line, START_LINE);
+    assert_eq!(status, None);
+    assert_eq!(staged_entries, Vec::<PathBuf>::new());
+    assert!(!update_state_exists);
+    Ok(())
+}
+
+#[test]
+fn up02_verify_before_apply() -> Result<(), Box<dyn std::error::Error>> {
+    assert_update_check_available()?;
+    assert_update_signature_checked_first()?;
+    assert_update_checksum_checked_before_write()?;
+    Ok(())
+}
+
+fn assert_update_stage_and_apply_success() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+    let journal_path = state_dir.join(UPDATE_RECOVERY_FILE);
+    let platform = FakeUpdatePlatform::new(destination.clone()).with_journal_path(&journal_path);
+    let handle = platform.clone();
+    let manager = update_fixture_manager(
+        root.path(),
+        &update_fixture_root(),
+        platform,
+        &state_dir,
+        &staging,
+        1_700_000_000,
+    )?;
+    let reply = update_route_prepare(&manager, update_prepare_args())?;
+    assert_eq!(
+        reply,
+        json!({"ok": true, "state": "available", "staged": true})
+    );
+    let staged = update_entries(&staging)?;
+    assert_eq!(staged.len(), 1);
+    let staging_name = staged
+        .first()
+        .and_then(|path| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    assert!(staging_name.starts_with("kimi-cu-upgrade-"));
+    let journal = read_recovery_journal(&state_dir)?
+        .ok_or_else(|| std::io::Error::other("the recovery journal is missing"))?;
+    assert_eq!(journal.phase, RecoveryPhase::BeforeSwap);
+    assert_eq!(journal.owner_pid, std::process::id() as i32);
+    assert_eq!(journal.owner_started_at, 1_700_000_000.0);
+    let mode = std::fs::metadata(&journal_path)?.permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+
+    let apply = apply_prepared_update(&handle, &state_dir, "0.2.0");
+    assert_eq!(apply, Ok(()));
+    assert_eq!(
+        handle.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Cleanup,
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(destination.join("Contents/Info.plist"))?,
+        "fixture"
+    );
+    assert!(!journal_path.exists());
+    assert_eq!(update_entries(&staging)?, Vec::<PathBuf>::new());
+    Ok(())
+}
+
+fn assert_update_forced_failure_rolls_back() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+    let journal_path = state_dir.join(UPDATE_RECOVERY_FILE);
+    let platform = FakeUpdatePlatform::new(destination.clone())
+        .with_journal_path(&journal_path)
+        .with_failure(UpdateEvent::Healthy);
+    let handle = platform.clone();
+    let manager = update_fixture_manager(
+        root.path(),
+        &update_fixture_root(),
+        platform,
+        &state_dir,
+        &staging,
+        1_700_000_000,
+    )?;
+    let reply = update_route_prepare(&manager, update_prepare_args())?;
+    assert_eq!(reply["ok"], json!(true));
+
+    let apply = apply_prepared_update(&handle, &state_dir, "0.2.0");
+    assert_eq!(apply, Err(UpdateError::ApplyFailed));
+    assert_eq!(
+        handle.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Restore,
+            UpdateEvent::Restart,
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(destination.join("Contents/Info.plist"))?,
+        "old"
+    );
+    let journal = read_recovery_journal(&state_dir)?
+        .ok_or_else(|| std::io::Error::other("the journal was removed on failure"))?;
+    assert_eq!(journal.phase, RecoveryPhase::RollbackPending);
+    assert_eq!(update_entries(&staging)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn up03_stage_backup_rollback() -> Result<(), Box<dyn std::error::Error>> {
+    assert_update_stage_and_apply_success()?;
+    assert_update_forced_failure_rolls_back()
+}
+
+struct FencedPrepared {
+    platform: FakeUpdatePlatform,
+    state_dir: PathBuf,
+    destination: PathBuf,
+    journal_path: PathBuf,
+}
+
+fn fenced_app_plist(version: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n<key>CFBundleIdentifier</key>\n<string>io.github.mbuckaway.anton-cu</string>\n<key>CFBundleShortVersionString</key>\n<string>{version}</string>\n</dict>\n</plist>\n"
+    )
+}
+
+fn fenced_prepared(root: &Path) -> Result<FencedPrepared, Box<dyn std::error::Error>> {
+    let state_dir = root.join("state");
+    let destination = root.join("Applications/AntonCU.app");
+    let staging = root.join("staging/AntonCU.app");
+    let backup = backup_path_for(&destination)?;
+    fs::create_dir_all(destination.join("Contents"))?;
+    fs::write(
+        destination.join("Contents/Info.plist"),
+        fenced_app_plist("0.1.0"),
+    )?;
+    fs::create_dir_all(staging.join("Contents"))?;
+    fs::write(
+        staging.join("Contents/Info.plist"),
+        fenced_app_plist("0.2.0"),
+    )?;
+    ensure_state_dir(&state_dir)?;
+    let journal = UpdateRecoveryJournal {
+        owner_pid: 4242,
+        owner_started_at: 1_700_000_000.0,
+        backup: backup.to_string_lossy().into_owned(),
+        destination: destination.to_string_lossy().into_owned(),
+        previous_app: Some(destination.to_string_lossy().into_owned()),
+        original: None,
+        candidate: FileIdentity {
+            device: json!(1),
+            inode: json!(2),
+            birth_seconds: json!(1_700_000_000.0),
+            open_runtime_directory: staging.to_string_lossy().into_owned(),
+        },
+        phase: RecoveryPhase::BeforeSwap,
+    };
+    write_recovery_journal(&state_dir, &journal)?;
+    let journal_path = state_dir.join(UPDATE_RECOVERY_FILE);
+    let parent = destination
+        .parent()
+        .map_or_else(|| destination.clone(), Path::to_path_buf);
+    let platform = FakeUpdatePlatform::new(parent).with_journal_path(&journal_path);
+    Ok(FencedPrepared {
+        platform,
+        state_dir,
+        destination,
+        journal_path,
+    })
+}
+
+fn fence_lease_path(state_dir: &Path, file_name: &str) -> PathBuf {
+    state_dir.join(LEASE_DIR).join(file_name)
+}
+
+fn fence_platform(pid: u32, uid: u32) -> FakeLeasePlatform {
+    FakeLeasePlatform::new(pid, uid).with_alive(pid)
+}
+
+fn assert_fence_live_recording_blocks_then_release_allows_apply()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = fence_platform(std::process::id(), uid);
+    let recording = RecordingActivityLease::acquire_recording(&prepared.state_dir, &platform)?;
+    let lease_path = fence_lease_path(&prepared.state_dir, RECORDING_LEASE_FILE);
+    assert!(lease_path.is_file());
+    let blocked = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+    assert_eq!(blocked, Err(UpdateError::BlockedRecording));
+    assert_eq!(
+        update_result_json(&blocked),
+        "{\"ok\":false,\"error_code\":\"update_blocked_recording\"}"
+    );
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.1.0")
+    );
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    recording.release();
+    assert!(!lease_path.exists());
+    let applied = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+    assert_eq!(
+        applied,
+        Ok(UpdateOutcome {
+            version: "0.2.0".to_owned()
+        })
+    );
+    assert_eq!(
+        prepared.platform.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Cleanup,
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.2.0")
+    );
+    assert!(!prepared.journal_path.exists());
+    assert!(!fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE).exists());
+    assert_eq!(
+        read_auto_upgrade_status(&prepared.state_dir)?,
+        Some(AutoUpgradeStatus::succeeded("0.2.0"))
+    );
+    let completed = RecordingActivityLease::require_maintenance(&prepared.state_dir, &platform);
+    assert_eq!(completed, Ok(()));
+    Ok(())
+}
+
+fn assert_fence_second_maintenance_blocks_apply() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = fence_platform(std::process::id(), uid);
+    let maintenance = RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &platform)?;
+    let second = RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &platform);
+    assert_eq!(second.map(|_| ()), Err(LeaseError::BlockedByOperation));
+    let blocked = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+    assert_eq!(blocked, Err(UpdateError::BlockedOperation));
+    assert_eq!(
+        update_result_json(&blocked),
+        "{\"ok\":false,\"error_code\":\"update_blocked_operation\"}"
+    );
+    assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.1.0")
+    );
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    let lease_path = fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE);
+    assert!(lease_path.is_file());
+    maintenance.release();
+    assert!(!lease_path.exists());
+    Ok(())
+}
+
+fn assert_fence_direct_helper_invocation_blocked() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let home = tempfile::TempDir::new()?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = fence_platform(std::process::id(), uid);
+    let recording = RecordingActivityLease::acquire_recording(&prepared.state_dir, &platform)?;
+    let output = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+        .arg("update")
+        .env("ANTON_CU_UPDATE_STATE_DIR", &prepared.state_dir)
+        .env("HOME", home.path())
+        .env_remove("ANTON_CU_RECORDING_MAINTENANCE_FD")
+        .output()?;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        "{\"ok\":false,\"error_code\":\"update_blocked_recording\"}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.1.0")
+    );
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    recording.release();
+    Ok(())
+}
+
+fn assert_fence_fd_validation() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = fence_platform(std::process::id(), uid);
+    let maintenance = RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &platform)?;
+    let lease_path = fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE);
+    let lease_file = File::open(&lease_path)?;
+    assert_eq!(
+        validate_inherited_maintenance(lease_file.as_raw_fd(), &prepared.state_dir, uid),
+        Ok(())
+    );
+    assert_eq!(
+        validate_inherited_maintenance(
+            lease_file.as_raw_fd(),
+            &prepared.state_dir,
+            uid.wrapping_add(1)
+        ),
+        Err(UpdateError::ApplyFailed)
+    );
+    let other = root.path().join("other.lease");
+    fs::write(&other, b"other")?;
+    let other_file = File::open(&other)?;
+    assert_eq!(
+        validate_inherited_maintenance(other_file.as_raw_fd(), &prepared.state_dir, uid),
+        Err(UpdateError::ApplyFailed)
+    );
+    assert_eq!(
+        validate_inherited_maintenance(-1, &prepared.state_dir, uid),
+        Err(UpdateError::ApplyFailed)
+    );
+    let missing_state = root.path().join("missing-state");
+    assert_eq!(
+        validate_inherited_maintenance(lease_file.as_raw_fd(), &missing_state, uid),
+        Err(UpdateError::ApplyFailed)
+    );
+    drop(lease_file);
+    maintenance.release();
+    assert!(!lease_path.exists());
+    Ok(())
+}
+
+fn assert_fence_bad_inherited_env_refused() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let home = tempfile::TempDir::new()?;
+    let output = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+        .arg("update")
+        .env("ANTON_CU_UPDATE_STATE_DIR", &prepared.state_dir)
+        .env("HOME", home.path())
+        .env("ANTON_CU_RECORDING_MAINTENANCE_FD", "not-a-number")
+        .output()?;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        "{\"ok\":false,\"error_code\":\"update_apply_failed\"}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(prepared.destination.join("Contents/Info.plist"))?,
+        fenced_app_plist("0.1.0")
+    );
+    assert!(prepared.journal_path.is_file());
+    assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
+    Ok(())
+}
+
+fn assert_fence_reused_pid_stale_lease_reclaimed() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let prepared = fenced_prepared(root.path())?;
+    let uid = cu_macos::lease::current_uid();
+    let recording_path = fence_lease_path(&prepared.state_dir, RECORDING_LEASE_FILE);
+    fs::create_dir_all(
+        recording_path
+            .parent()
+            .ok_or_else(|| std::io::Error::other("the lease path has no parent"))?,
+    )?;
+    fs::write(
+        &recording_path,
+        serde_json::to_vec(&json!({
+            "pid": std::process::id(),
+            "startedAt": 1.0,
+            "uid": uid,
+        }))?,
+    )?;
+
+    let result = run_update_with_platform(&prepared.platform, &prepared.state_dir);
+
+    assert_eq!(
+        result,
+        Ok(UpdateOutcome {
+            version: "0.2.0".to_owned()
+        })
+    );
+    assert!(!recording_path.exists());
+    assert!(!fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE).exists());
+    assert!(!prepared.journal_path.exists());
+    assert_eq!(
+        read_auto_upgrade_status(&prepared.state_dir)?,
+        Some(AutoUpgradeStatus::succeeded("0.2.0"))
+    );
+    Ok(())
+}
+
+#[test]
+fn up07_update_fenced_by_activity() -> Result<(), Box<dyn std::error::Error>> {
+    assert_fence_live_recording_blocks_then_release_allows_apply()?;
+    assert_fence_second_maintenance_blocks_apply()?;
+    assert_fence_direct_helper_invocation_blocked()?;
+    assert_fence_fd_validation()?;
+    assert_fence_bad_inherited_env_refused()?;
+    assert_fence_reused_pid_stale_lease_reclaimed()?;
+    Ok(())
+}
+
+#[test]
+fn test_update_cli_not_prepared_prints_json_and_exits_nonzero()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: no journal exists under the override state directory.
+    let root = tempfile::TempDir::new()?;
+    let state_dir = root.path().join("state");
+    let home = tempfile::TempDir::new()?;
+
+    // Act
+    let output = Command::new(env!("CARGO_BIN_EXE_anton-cu"))
+        .arg("update")
+        .env("ANTON_CU_UPDATE_STATE_DIR", &state_dir)
+        .env("HOME", home.path())
+        .output()?;
+
+    // Assert
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        "{\"ok\":false,\"error_code\":\"update_not_prepared\"}\n"
+    );
+    assert!(
+        String::from_utf8(output.stderr)?.contains("update failed"),
+        "stderr names the update failure"
+    );
+    assert!(!state_dir.exists());
     Ok(())
 }

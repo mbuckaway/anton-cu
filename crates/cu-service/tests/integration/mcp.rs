@@ -290,7 +290,9 @@ const TELEMETRY_FORBIDDEN_DEPENDENCIES: &[&str] = &[
     "segment",
     "datadog",
     "reqwest",
-    "ureq",
+    // `ureq` is not telemetry: RD-9 allows it only in cu-service::update for the
+    // user-initiated release download; cu-core stays network-free (up06 asserts
+    // the crate scoping).
     "hyper",
     "curl",
 ];

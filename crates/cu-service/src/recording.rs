@@ -17,7 +17,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -25,13 +25,15 @@ use std::time::Duration;
 use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION, SettingsFile, read_json_or_default};
 use cu_core::clock::Clock;
 use cu_core::error::RecordingError;
-use cu_core::record::ConsentDecision;
 use cu_core::record::attribution::RecordedActionClient;
-use cu_core::record::event::{EventProjector, RecordedEvent};
+use cu_core::record::event::{EventKind, EventProjector, RecordedEvent};
 use cu_core::record::filter::RecordFilter;
 use cu_core::record::journal::{ActionJournal, ActionOutcome, DropReason, JournalCaps, Ticket};
 use cu_core::record::limit::{DEFAULT_RECORDING_LIMIT, RecordingTimeLimit};
-use cu_core::record::normalise::{EventNormalizer, NormalizerDecision, NormalizerOptions};
+use cu_core::record::normalise::{
+    EventNormalizer, KeyboardReducer, KeyboardReducerOptions, KeyboardReducerOutput,
+    NormalizerDecision, NormalizerOptions,
+};
 use cu_core::record::redact::Redactor;
 use cu_core::record::secure_input::SecureInputProbe;
 use cu_core::record::session::{
@@ -42,8 +44,11 @@ use cu_core::record::session::{
 };
 use cu_core::record::source::{EventSink, RecordingSource};
 use cu_core::record::store::JSONLStore;
+use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
+use cu_core::update::fence::{LeaseError, RecordingActivityLease};
 
 use crate::lifecycle::LifecycleHook;
+use crate::update::MacLeasePlatform;
 
 /// Convert a monotonic duration to milliseconds, saturating at `u64::MAX`.
 fn duration_ms(duration: Duration) -> u64 {
@@ -60,6 +65,31 @@ fn state_settings_path(root: &Path) -> Option<PathBuf> {
     root.parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .map(|parent| parent.join(SETTINGS_FILE))
+}
+
+/// Derive the lease state directory from the recordings root.
+///
+/// Use the parent directory when the root's file name is `recordings`; else
+/// use the recordings root itself.
+fn lease_state_dir(root: &Path) -> PathBuf {
+    if root.file_name().is_some_and(|name| name == RECORDINGS_DIR) {
+        root.parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map_or_else(|| root.to_path_buf(), Path::to_path_buf)
+    } else {
+        root.to_path_buf()
+    }
+}
+
+/// Map a lease acquisition failure to the closest typed recording failure.
+fn recording_lease_error(error: LeaseError) -> RecordingError {
+    match error {
+        LeaseError::RecordingActive
+        | LeaseError::MaintenanceActive
+        | LeaseError::BlockedByRecording
+        | LeaseError::BlockedByOperation => RecordingError::SessionBusy,
+        LeaseError::InvalidDescriptor | LeaseError::Io => RecordingError::WriteFailure,
+    }
 }
 
 /// Read the recording limit from `settings.json`, defaulting to 1800 s.
@@ -136,6 +166,49 @@ pub struct DiscardReply {
 /// The pipeline thread name.
 const PIPELINE_THREAD_NAME: &str = "anton-cu-record-pipeline";
 
+/// The limit-timer thread name.
+const LIMIT_TIMER_THREAD_NAME: &str = "anton-cu-record-limit";
+
+/// A cancellation token returned when a session limit timer is armed.
+///
+/// Dropping the token cancels the pending wakeup.
+pub type LimitTimerGuard = Box<dyn std::any::Any + Send>;
+
+/// Schedule the session limit expiry after `duration`.
+///
+/// The returned guard cancels the wakeup when dropped.
+pub type LimitTimer =
+    Arc<dyn Fn(Duration, Box<dyn FnOnce() + Send>) -> LimitTimerGuard + Send + Sync>;
+
+/// Return the process id of the current process for own-pid suppression.
+fn current_process_pid() -> i32 {
+    i32::try_from(std::process::id()).unwrap_or(i32::MAX)
+}
+
+/// The default wakeup scheduler, driven by the injected session limit duration.
+fn default_limit_timer() -> LimitTimer {
+    Arc::new(|duration, expire| system_limit_timer(duration, expire))
+}
+
+/// Arm the system limit timer over a cancellable channel.
+fn system_limit_timer(duration: Duration, expire: Box<dyn FnOnce() + Send>) -> LimitTimerGuard {
+    let (sender, receiver) = mpsc::channel::<()>();
+    let _ = thread::Builder::new()
+        .name(LIMIT_TIMER_THREAD_NAME.to_owned())
+        .spawn(move || wait_for_limit_timer(receiver, duration, expire));
+    Box::new(sender)
+}
+
+/// Wait for the limit timeout and run the expiry callback.
+fn wait_for_limit_timer(receiver: Receiver<()>, duration: Duration, expire: impl FnOnce()) {
+    if matches!(
+        receiver.recv_timeout(duration),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ) {
+        expire();
+    }
+}
+
 /// The fallback suppression reason for a disposition without a typed reason.
 const UNCATEGORISED_SUPPRESSION: &str = "suppressed";
 
@@ -156,6 +229,13 @@ impl PipelineStats {
 fn lock_stats(stats: &Mutex<PipelineStats>) -> MutexGuard<'_, PipelineStats> {
     stats
         .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn lock_limit_guard(
+    slot: &Mutex<Option<LimitTimerGuard>>,
+) -> MutexGuard<'_, Option<LimitTimerGuard>> {
+    slot.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
@@ -231,9 +311,11 @@ struct LiveSession {
     limit: RecordingTimeLimit,
     journal: ActionJournal,
     _lock: SessionLock,
+    _lease: RecordingActivityLease,
     sink: Option<EventSink>,
     pipeline: Option<JoinHandle<()>>,
     stats: Arc<Mutex<PipelineStats>>,
+    _limit_guard: Arc<Mutex<Option<LimitTimerGuard>>>,
 }
 
 #[derive(Default)]
@@ -253,6 +335,7 @@ pub struct RecordingCoordinator {
     journal_caps: JournalCaps,
     redactor: Redactor,
     secure_input_probe: Option<Arc<dyn SecureInputProbe>>,
+    limit_timer: LimitTimer,
 }
 
 impl fmt::Debug for RecordingCoordinator {
@@ -288,6 +371,9 @@ fn create_live_session(
     limit: RecordingTimeLimit,
     journal_caps: JournalCaps,
 ) -> Result<LiveSession, RecordingError> {
+    let lease =
+        RecordingActivityLease::acquire_recording(&lease_state_dir(root), &MacLeasePlatform::new())
+            .map_err(recording_lease_error)?;
     let directory = create_session_directory(root, session_id)?;
     let (lock, started_at) = match populate_session(&directory, session_id, task_only, clock) {
         Ok(values) => values,
@@ -310,9 +396,11 @@ fn create_live_session(
             limit,
             journal,
             _lock: lock,
+            _lease: lease,
             sink: None,
             pipeline: None,
             stats: Arc::new(Mutex::new(PipelineStats::default())),
+            _limit_guard: Arc::new(Mutex::new(None)),
         }),
         Err(error) => {
             drop(lock);
@@ -379,7 +467,15 @@ impl RecordingCoordinator {
             journal_caps,
             redactor,
             secure_input_probe,
+            limit_timer: default_limit_timer(),
         }
+    }
+
+    /// Replace the recording-limit wakeup scheduler.
+    #[must_use]
+    pub fn with_limit_timer(mut self, limit_timer: LimitTimer) -> Self {
+        self.limit_timer = limit_timer;
+        self
     }
 
     fn lock(&self) -> MutexGuard<'_, CoordinatorState> {
@@ -393,9 +489,9 @@ impl RecordingCoordinator {
     /// # Errors
     ///
     /// Return [`RecordingError::ConsentRequired`] when consent is refused,
-    /// [`RecordingError::SessionBusy`] when a session is live, and
-    /// [`RecordingError::WriteFailure`] when the session files cannot be
-    /// created.
+    /// [`RecordingError::SessionBusy`] when a session is live or a live
+    /// activity lease blocks the start, and [`RecordingError::WriteFailure`]
+    /// when the session or lease files cannot be created.
     pub fn start(
         &self,
         consent: ConsentDecision,
@@ -410,6 +506,7 @@ impl RecordingCoordinator {
         }
         let session_id = cu_core::uds::new_uuid();
         let limit = RecordingTimeLimit::new(recording_limit(self.settings_path.as_deref()));
+        let limit_duration = limit.limit();
         let mut live = create_live_session(
             &self.root,
             &session_id,
@@ -433,12 +530,15 @@ impl RecordingCoordinator {
             return Err(RecordingError::WriteFailure);
         }
         let errors = Arc::new(AtomicU64::new(0));
+        let mut filter = RecordFilter::standard();
+        filter.recorder_pid = Some(current_process_pid());
         let runtime = PipelineRuntime {
             clock: Arc::clone(&self.clock),
             redactor: self.redactor,
             probe: self.secure_input_probe.clone(),
             normalizer: EventNormalizer::new(NormalizerOptions::default()),
-            filter: RecordFilter::standard(),
+            keyboard: KeyboardReducer::new(KeyboardReducerOptions::default()),
+            filter,
             store: JSONLStore::new(directory.join(EVENTS_FILE)),
             stats: Arc::clone(&live.stats),
         };
@@ -465,7 +565,18 @@ impl RecordingCoordinator {
             session_id: live.session_id.clone(),
             started_at_ms: live.started_at_ms,
         };
+        let guard_slot = Arc::clone(&live._limit_guard);
         state.live = Some(live);
+        drop(state);
+        let coordinator = self.clone();
+        let timer_session = reply.session_id.clone();
+        let guard = (self.limit_timer)(
+            limit_duration,
+            Box::new(move || {
+                let _ = coordinator.expire_limit_for(&timer_session);
+            }),
+        );
+        *lock_limit_guard(&guard_slot) = Some(guard);
         Ok(reply)
     }
 
@@ -590,6 +701,19 @@ impl RecordingCoordinator {
             started_at_ms,
             ended_at_ms,
         }))
+    }
+
+    /// Expire the named live session when its limit timer wakes.
+    fn expire_limit_for(&self, session_id: &str) -> Option<String> {
+        let mut state = self.lock();
+        let matches = state
+            .live
+            .as_ref()
+            .is_some_and(|live| live.session_id == session_id);
+        if !matches {
+            return None;
+        }
+        self.expire_live_if_due(&mut state)
     }
 
     /// Poll the live session limit and finalise it once when it expires.
@@ -753,6 +877,7 @@ struct PipelineRuntime {
     redactor: Redactor,
     probe: Option<Arc<dyn SecureInputProbe>>,
     normalizer: EventNormalizer,
+    keyboard: KeyboardReducer,
     filter: RecordFilter,
     store: JSONLStore,
     stats: Arc<Mutex<PipelineStats>>,
@@ -764,6 +889,56 @@ impl PipelineRuntime {
         if let Some(probe) = self.probe.as_deref() {
             apply_secure_input(&mut event, probe);
         }
+        if event.kind == EventKind::KeyDown {
+            return self.process_key_down(event);
+        }
+        if event.kind != EventKind::KeyUp {
+            self.flush_keyboard()?;
+        }
+        self.write_event(event)
+    }
+
+    fn process_key_down(&mut self, event: RecordedEvent) -> Result<(), RecordingError> {
+        let recorded = match self.normalizer.ingest(event) {
+            NormalizerDecision::Record(recorded) => *recorded,
+            NormalizerDecision::Suppress { reason } => {
+                self.record_suppression(reason.as_str());
+                return Ok(());
+            }
+        };
+        let output = self.keyboard.key_down(
+            recorded.key.as_deref().unwrap_or_default(),
+            recorded.value.as_deref(),
+            recorded.keyboard_modifiers.as_deref().unwrap_or(&[]),
+            recorded.timestamp_ms,
+            recorded.target.as_ref(),
+            recorded.app.as_ref(),
+            recorded.window.as_ref(),
+            recorded.secure_input.unwrap_or(false),
+        );
+        match output {
+            KeyboardReducerOutput::Buffered => Ok(()),
+            KeyboardReducerOutput::Emit(events) => {
+                for emitted in events {
+                    self.write_event(emitted)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn flush_keyboard(&mut self) -> Result<(), RecordingError> {
+        if let Some(event) = self.keyboard.flush() {
+            self.write_event(event)?;
+        }
+        Ok(())
+    }
+
+    fn flush(&mut self) -> Result<(), RecordingError> {
+        self.flush_keyboard()
+    }
+
+    fn write_event(&mut self, event: RecordedEvent) -> Result<(), RecordingError> {
         let event = match self.normalizer.ingest(event) {
             NormalizerDecision::Record(recorded) => *recorded,
             NormalizerDecision::Suppress { reason } => {
@@ -798,17 +973,25 @@ fn run_pipeline(
             errors.fetch_add(1, Ordering::SeqCst);
         }
     }
+    if runtime.flush().is_err() {
+        errors.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 fn pipeline_timestamp_ms(clock: &dyn Clock) -> i64 {
     i64::try_from(clock.now().as_millis()).unwrap_or(i64::MAX)
 }
 
+/// Stamp `secure_input` while any process owns secure keyboard input.
+///
+/// Secure input is a system-wide state (`kCGSSessionSecureInputPID`), so a
+/// tap event carries the CoreGraphics source pid rather than the pid of the
+/// secure field. The rule from `fixtures/kimicu-0.7.10/recording/secure-input.json`
+/// applies regardless of the event target pid: while a secure field owns
+/// keyboard input, every event is stamped `secureInput:true`, and the projector
+/// then strips the text and key payload from keyboard events.
 fn apply_secure_input(event: &mut RecordedEvent, probe: &dyn SecureInputProbe) {
-    let Some(pid) = event.target.as_ref().and_then(|target| target.pid) else {
-        return;
-    };
-    if probe.owner_pid() == Some(pid) {
+    if probe.owner_pid().is_some() {
         event.secure_input = Some(true);
     }
 }

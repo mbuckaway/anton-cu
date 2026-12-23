@@ -200,12 +200,7 @@ fn run_connections_with_gate(
     let system_state = SharedSystemStateRegistry::new();
     let preview = PreviewStore::shared();
     let recording = hook.recording_coordinator().or_else(|| {
-        apps.recording_clock().map(|clock| {
-            RecordingCoordinator::new(
-                paths.state_root().join(cu_core::record::RECORDINGS_DIR),
-                clock,
-            )
-        })
+        apps.recording_coordinator(paths.state_root().join(cu_core::record::RECORDINGS_DIR))
     });
     let input = SharedInputState::new();
     let menu_owners = SharedMenuOwners::new();

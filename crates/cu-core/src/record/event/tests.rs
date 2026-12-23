@@ -27,7 +27,12 @@ const CLEAN_URL: &str = "https://example.com/clean";
 const SENSITIVE_URL: &str = "https://user:pass@example.com/path?token=secret#frag";
 const REDACTED_URL: &str = "https://example.com/path";
 
-const GOLDEN_ROW: &str = r#"{"schemaVersion":2,"id":"00000000-0000-4000-8000-000000000001","timestamp":"1700000000000","kind":"debug.error","app":{"bundleIdentifier":"com.example.app","name":"Example"},"window":{"title":"Main","url":"https://example.com/clean"},"ax":{"mode":"full","text":"AXWindow Main"},"mouse":{"button":"left","clickCount":1,"modifiers":["ctrl"],"target":{"pid":42,"windowID":7,"axPath":[0,2],"identifier":"id-1","role":"AXButton","subrole":"AXPress","title":"Save","placeholder":"Hint","webAreaURL":"https://example.com/clean"},"destination":{"app":{"bundleIdentifier":"com.drop"}},"offset":{"x":10,"y":20,"width":100,"height":40,"relativeTo":"window"}},"keyboard":{"modifiers":["cmd"],"secureInput":false,"target":{"pid":42,"windowID":7,"axPath":[0,2],"identifier":"id-1","role":"AXButton","subrole":"AXPress","title":"Save","placeholder":"Hint","webAreaURL":"https://example.com/clean"}},"selection":{"selectedRange":{"location":0,"length":4},"selectedItems":["row-1"],"target":{"pid":42,"windowID":7,"axPath":[0,2],"identifier":"id-1","role":"AXButton","subrole":"AXPress","title":"Save","placeholder":"Hint","webAreaURL":"https://example.com/clean"}},"diagnostic":{"code":"E_BOOM","message":"boom"},"noise":false,"surface":"native","browser":{"association":"matched"}}"#;
+fn load_golden_row() -> Result<String, Box<dyn std::error::Error>> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/kimicu-0.7.10/recording/golden-row.jsonl");
+    let text = std::fs::read_to_string(path)?;
+    Ok(text.trim_end_matches('\n').to_owned())
+}
 
 type FixtureEnums = BTreeMap<String, Vec<String>>;
 
@@ -356,15 +361,16 @@ fn rec04_recorded_event_and_persisted_row() -> Result<(), Box<dyn std::error::Er
     let event = golden_event();
 
     // Act: project the full event to one persisted JSONL row and restore it.
+    let golden = load_golden_row()?;
     let row = EventProjector::project(&event);
     let serialized = serde_json::to_string(&row)?;
     let parsed: Value = serde_json::from_str(&serialized)?;
     let restored = EventProjector::restore(&row)?;
-    let reparsed: PersistedEvent = serde_json::from_str(GOLDEN_ROW)?;
+    let reparsed: PersistedEvent = serde_json::from_str(&golden)?;
     let reread = EventProjector::restore(&reparsed)?;
 
     // Assert: the golden row byte-compares and re-reads equal.
-    assert_eq!(serialized, GOLDEN_ROW);
+    assert_eq!(serialized, golden);
     assert_eq!(reparsed, row);
     assert_eq!(reread, event);
     assert_eq!(row.schema_version, 2);
@@ -1215,4 +1221,86 @@ fn test_event_project_secure_key_down_drops_value_and_key() {
 #[test]
 fn test_event_project_secure_key_up_drops_value_and_key() {
     assert_secure_keyboard_kind_drops_value_and_key(EventKind::KeyUp);
+}
+
+#[test]
+fn test_event_project_mouse_xy_round_trips() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut event = minimal_event(EventKind::MouseClick);
+    event.x = Some(12.5);
+    event.y = Some(34.5);
+
+    // Act
+    let row = EventProjector::project(&event);
+    let restored = EventProjector::restore(&row)?;
+
+    // Assert
+    let mouse = row.mouse.as_ref().ok_or("mouse record missing")?;
+    assert_eq!((mouse.x, mouse.y), (Some(12.5), Some(34.5)));
+    assert_eq!(mouse.origin, None);
+    assert_eq!(restored.x, Some(12.5));
+    assert_eq!(restored.y, Some(34.5));
+    assert_eq!(restored, event);
+    Ok(())
+}
+
+#[test]
+fn test_event_project_mouse_drag_origin_round_trips() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let origin = DragEndpoint {
+        target: Some(golden_target()),
+        app: Some(EventApp {
+            bundle_identifier: Some("com.example.app".to_owned()),
+            name: Some("Example".to_owned()),
+        }),
+        window: Some(EventWindow {
+            title: Some("Main".to_owned()),
+            url: Some(CLEAN_URL.to_owned()),
+        }),
+    };
+    let destination = DragEndpoint {
+        target: None,
+        app: Some(EventApp {
+            bundle_identifier: Some("com.drop".to_owned()),
+            name: None,
+        }),
+        window: None,
+    };
+    let mut event = minimal_event(EventKind::MouseDrag);
+    event.target = origin.target.clone();
+    event.app = origin.app.clone();
+    event.window = origin.window.clone();
+    event.url = Some(CLEAN_URL.to_owned());
+    event.drag_destination = Some(destination.clone());
+
+    // Act
+    let row = EventProjector::project(&event);
+    let restored = EventProjector::restore(&row)?;
+
+    // Assert
+    let mouse = row.mouse.as_ref().ok_or("mouse record missing")?;
+    assert_eq!(mouse.origin, Some(origin));
+    assert_eq!(mouse.destination, Some(destination));
+    assert_eq!(restored, event);
+    Ok(())
+}
+
+#[test]
+fn test_event_project_mouse_drag_without_context_has_no_origin()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut event = minimal_event(EventKind::MouseDrag);
+    event.x = Some(1.0);
+    event.y = Some(2.0);
+
+    // Act
+    let row = EventProjector::project(&event);
+    let restored = EventProjector::restore(&row)?;
+
+    // Assert
+    let mouse = row.mouse.as_ref().ok_or("mouse record missing")?;
+    assert_eq!(mouse.origin, None);
+    assert_eq!((mouse.x, mouse.y), (Some(1.0), Some(2.0)));
+    assert_eq!(restored, event);
+    Ok(())
 }

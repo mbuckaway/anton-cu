@@ -4,7 +4,7 @@
 |---|---|
 | Repo | `mbuckaway/anton-cu` (public), default branch `main` |
 | Product | Anton-CU: macOS 14+, arm64 only — Rust workspace + SwiftUI shell (`AntonCU.app`, `LSUIElement`) |
-| Status | **Specification with the merge gate and release pipeline landed.** `.github/workflows/ci.yml` exists and is live (RE1 merged via PR #14); `.github/workflows/release.yml`, `scripts/release-macos.sh`, `packaging/check-signing.sh`, `packaging/minisign.pub` and the empty entitlements plist exist (RE9 RT87–RT92 on `topic/release-signing-ci`; RT93–RT96 remain). The six signing secrets and the two identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`; the combined `.p12` secret carries both Developer ID Application and Developer ID Installer certificate+key) are provisioned in the GitHub repo (names only; no value recorded), and a local signed/notarized/stapled rehearsal passed 2026-12-17. **PKG is now a required release asset per owner direction 2026-12-17**: the four assets are `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; no distribution `.zip` is shipped. `apps/AntonCU` and the `crates/` workspace exist. Every job below is a contract (required unless marked optional); the workflow files win execution (§Precedence). |
+| Status | **Implemented on `topic/re9-distribution-update`; PR pending merge; distribution is GitHub-only.** `.github/workflows/ci.yml` is the merge gate (RE1 merged via PR #14). `.github/workflows/release.yml`, `scripts/release-macos.sh`, `scripts/release-negative.sh`, `packaging/check-signing.sh`, `packaging/minisign.pub`, `Casks/anton-cu.rb` and the empty entitlements plist are live on the branch; **RE9 RT87–RT96 and RT122–RT133 are implemented there**; RT124 rehearsal recorded: run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) (`workflow_dispatch`, `publish:false` on `topic/re9-distribution-update`) — guard/build-sign green, publish/round-trip skipped, `Release success` green. Distribution uses GitHub only: GitHub Actions, the `gh` CLI, GitHub Releases, and the Homebrew cask in `Casks/anton-cu.rb` (tap `mbuckaway/anton-cu`). The six signing secrets and the two identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`; the combined `.p12` secret carries both Developer ID Application and Developer ID Installer certificate+key) are provisioned in the GitHub repo (names only; no value recorded), and a local signed/notarized/stapled rehearsal passed 2026-12-17. **PKG is a required release asset per owner direction 2026-12-17**: the four assets are `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; no distribution `.zip` is shipped. `apps/AntonCU` ships through the pinned XcodeGen 2.49.1 archive path (§5.2.1) and the `crates/` workspace exists. Every job below is a contract (required unless marked optional); the workflow files win execution (§Precedence). |
 | Authority | This file owns gate policy, workflow inventory, release pipeline, and rollback. The workflow files are authoritative where this inventory differs; reconciliation happens in the same PR. |
 | Companions | `ARCHITECTURE.md` (crate graph, RD ids), `DESIGN.md` (test design, data contract), `REQUIREMENTS.md`, `PARITY.md`, `docs/runbooks/release-signing.md`, `docs/runbooks/local-development.md`, `docs/runbooks/permissions-and-tcc.md`, `docs/runbooks/protocol-compatibility.md` |
 | Implements | The approved plan's `## Signing and notarization process` and `## CI and release contract`, adapted from `${HOME}/.agents/runbooks/releasing-rust-applications.md` §3–§7 to GitHub Actions / `gh` |
@@ -40,9 +40,12 @@ is a red release, not a judgement call.
    "waiting", and a human then merges around it. The same failure one level down — a gate step wrapped
    in `if:` that is skipped while its job stays green — is banned too. *Enforced by:* §3.1, §4.3.
 4. **Never tag a red commit.** The release guard asserts the tag equals the workspace version, peels
-   annotated tags before comparing, asserts the tag is new (no release under it) or unchanged, the
-   commit is an ancestor of `origin/main`, and the `Gate success` check run on that commit is
-   `completed/success`. A tag on a red or unverified commit fails before a single artifact is built.
+   annotated tags before comparing, asserts the tag is new (no release under it) or unchanged (and,
+   on a re-run, that the refetched tag still peels to the commit recorded in the existing release),
+   asserts the commit is an ancestor of `origin/main` for every publish run (a `workflow_dispatch`
+   `publish:false` rehearsal is the sole exception and runs on the dispatched ref), and the
+   `Gate success` check run on that commit is `completed/success`. A tag on a red or unverified commit
+   fails before a single artifact is built.
    *Enforced by:* §5.1.
 5. **CI is the only publish path.** No hand-run `notarytool`, no hand-run `gh release upload`, no
    local re-signing, no manual asset replacement. The only exception is the documented manual
@@ -60,7 +63,7 @@ Two corollaries that the pipeline enforces mechanically:
   green on assets downloaded from the published release (§5.8). This is the `publish` → `round-trip`
   proof pair, the same shape as the fleet's `deploy` → `verify-image-live`.
 - **A signed artifact is not a verified one.** Inspect, don't assume: `codesign -dvvv`, `spctl
-  --assess`, `stapler validate`, `minisign -V`, `shasum -c`. Every one of them runs in §5.9 before
+  --assess`, `stapler validate`, `minisign -Vm … -x`, `shasum -c`. Every one of them runs in §5.9 before
   publish and again in §5.8 after.
 
 ---
@@ -162,9 +165,10 @@ PR that changes it.
 | Actions (`checkout`, `upload-artifact`, `download-artifact`, `install-action`) | full commit SHA: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1), `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2), `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333` (v8.0.2), `taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02` (v2.91.1) | `ci.yml`, `release.yml` | O-3 closed; never `@v4`/floating tags |
 | Xcode / Swift | **Xcode 16.4**, Apple Swift 6.1.2, on `macos-15-arm64` (image `20261207.0585`); `xcodebuild -version` and `swift --version` printed in the `swift` job | `ci.yml`, `release.yml` | verified in the CI log 2026-12-14 — O-4 closed |
 | `swiftformat`, `swiftlint` | `SwiftFormat 0.64.7` (`swiftformat.zip` sha256 `e82e224325cbd3403fc7b68caf6c917926dc106de3af875fca4b87e3c4634038`), `SwiftLint 0.65.1` (`portable_swiftlint.zip` sha256 `c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0`) | `ci.yml` | verified — installed checksum-verified in the `swift` job and both versions asserted (O-5 closed 2026-12-14) |
-| `minisign` | `2.0.1` (`minisign-2.0.1-macos.zip`, sha256 `ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`), checksum-verified download | `release.yml` | pinned — O-5 closed 2026-12-17 |
-| PKG tooling (`productbuild`, `pkgutil`, `xcrun stapler`, `spctl`) | macOS 15 image / Xcode 16.4 command-line tools; `xcrun --find productbuild` is asserted by `packaging/check-signing.sh` | `release.yml`, `packaging/check-signing.sh` | present on `macos-15`; not separately pinned |
-| Node (registry generator) | `node -v` printed in the `ui-registry` job; the version is the `macos-15` runner image default (previous verification: **v22.23.5** on the `ubuntu-24.04-arm` image, 2026-12-14) | `ci.yml` | O-5 closed; version to be re-verified from the `ui-registry` job log after the runner move |
+| `minisign` | CLI **2.0.1** (`minisign-2.0.1-macos.zip`, sha256 `ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`), checksum-verified download; verified on `PATH` (`minisign -v`) and the exact version asserted (`minisign -v` output `minisign 2.0.1`) in both `build-sign` and `round-trip` | `release.yml` | pinned — O-5 closed 2026-12-17 |
+| `XcodeGen` | **2.49.1** (`xcodegen.zip`, sha256 `85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b`), checksum-verified download; `xcodegen --version` printed and asserted exactly `Version: 2.49.1`; `.../xcodegen/bin` added to `PATH` (presets resolve relatively) | `release.yml` (`build-sign`), `docs/runbooks/mockups-to-mac-app.md` §3 | pinned — O-14 closed; never a floating `brew install xcodegen` |
+| PKG tooling (`productbuild`, `pkgutil`, `xcrun stapler`, `spctl`) | macOS 15 image / Xcode 16.4 command-line tools; `xcrun --find productbuild` and `command -v xcodegen` are asserted by `packaging/check-signing.sh` | `release.yml`, `packaging/check-signing.sh` | present on `macos-15`; not separately pinned |
+| Node (registry generator) | `node -v` printed in the `ui-registry` job on `macos-15`; the version is the runner image default (previous verification: **v22.23.5** on the `ubuntu-24.04-arm` image, 2026-12-14) | `ci.yml` | O-5 closed; `ui-registry` runs on `macos-15` |
 | MSRV | `1.85` (`[workspace.package] rust-version`, edition-2024 floor) | root `Cargo.toml` | pinned — O-6 closed |
 
 ### 2.3 Credentials — names only, never values
@@ -181,7 +185,7 @@ Installer certificate+key; no second `.p12` secret is required:
 | secret | `APPSTORE_API_KEY_ID` | `build-sign` | notarization key ID |
 | secret | `APPSTORE_API_ISSUER_ID` | `build-sign` | App Store Connect issuer ID |
 | secret | `MINISIGN_SECRET_KEY` | `build-sign` | base64 minisign secret key |
-| variable | `DEVELOPER_ID_APPLICATION_IDENTITY` | `build-sign`, `round-trip` | `Developer ID Application: <org> (<TEAMID>)` — the app/DMG signer identity, not a secret (`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` on the golden host) |
+| variable | `DEVELOPER_ID_APPLICATION_IDENTITY` | `build-sign` | `Developer ID Application: <org> (<TEAMID>)` — the app/DMG signer identity, not a secret (`Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` on the golden host) |
 | variable | `DEVELOPER_ID_INSTALLER_IDENTITY` | `build-sign` | `Developer ID Installer: <org> (<TEAMID>)` — the PKG signer identity, not a secret (`Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)` on the golden host) |
 
 Rules that apply to every one of them:
@@ -202,8 +206,10 @@ Rules that apply to every one of them:
   appear on a command line at all.
 - GitHub reserves the `GITHUB_` prefix; it is never used for a user secret. The workflow token is
   `${{ github.token }}` and is exposed to `gh` as `GH_TOKEN` only in the jobs that need it.
-- A missing secret or identity variable fails `packaging/check-signing.sh` **before any build**. The
-  pipeline never ships an unsigned or unnotarized artifact; there is no "unsigned but green" state.
+- A missing secret or identity variable fails `packaging/check-signing.sh` **before the signed build**
+  (`build-sign` runs the unsigned `--assemble-only --version 0.0.0` smoke before the keychain import and
+  preflight; `scripts/release-macos.sh --sign` runs the preflight before assembling). The pipeline never
+  ships an unsigned or unnotarized artifact; there is no "unsigned but green" state.
 
 **Credential status (`SIGN-1` resolved 2026-12-17; extended for the required PKG asset).** The six
 secrets and both identity variables are provisioned in the repo (names only; no value recorded).
@@ -212,8 +218,8 @@ secrets and both identity variables are provisioned in the repo (names only; no 
 golden host; the combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both certificates and
 keys. The host holds the identities in the non-repo `~/traillens-signing` store (public path only; no
 key material or secrets recorded; RD-20). A local signed/notarized/stapled rehearsal passed
-2026-12-17; the tag-driven CI path remains to be exercised. `docs/runbooks/release-signing.md` §1 is
-the one-time procedure.
+2026-12-17; a tag push runs the same script in `build-sign` and proves the published assets in
+`round-trip`. `docs/runbooks/release-signing.md` §1 is the one-time procedure.
 
 ---
 
@@ -324,10 +330,10 @@ on:
 
 | Job id | Job `name:` | Needs | What it does | Proof it carries |
 |---|---|---|---|---|
-| `guard` | `Release guard` | — | §5.1: tag peel, tag/version, tag-new-or-unchanged, ancestor, gate-green, dispatch-tag rules; writes `tag`, `version`, `bundle_version`, `publish` outputs | the commit is releasable |
-| `build-sign` | `Build and sign` | `guard` | §5.2–§5.6: arm64 build, `.app` assembly (including the unsigned-override assert), keychain import, inside-out sign, notarize/staple app, DMG (§5.5), PKG signed with the Developer ID Installer identity (§5.5.1), `SHA256SUMS` (two lines: DMG + PKG), `SHA256SUMS.minisig` | the artifacts are signed, notarized, stapled, and checksummed |
-| `publish` | `Publish release` | `guard`, `build-sign` | §5.7: `gh release view` / `gh release create` / `gh release upload --clobber`, then assert all four asset names are attached; `if: needs.guard.outputs.publish == 'true'` | the release carries the artifacts |
-| `round-trip` | `Round-trip verify` | `guard`, `publish` | §5.8: download from the release, verify minisign then digests, DMG leg, PKG leg (`pkgutil --check-signature`, `spctl --assess --type install`, `stapler validate`, expanded-payload app signature/version/`anton-cu --version`), `codesign -dvvv` / `spctl` / both staplers / version asserts, two negative cases; `if: needs.guard.outputs.publish == 'true'` | **the published release installs and runs** |
+| `guard` | `Release guard` | — | §5.1: tag peel, tag/version, tag-new-or-unchanged (with re-run recorded-commit immutability proof), ancestor check only for publish runs, gate-green, dispatch-tag rules; writes `tag`, `tag_commit`, `version`, `bundle_version`, `publish` outputs | the commit is releasable |
+| `build-sign` | `Build and sign` | `guard` | §5.2–§5.6: pinned XcodeGen 2.49.1 and minisign 2.0.1 install with exact version asserts (`xcodegen --version` = `Version: 2.49.1`, `minisign -v` = `minisign 2.0.1`), arm64 cargo build, XcodeGen manifest generate, unsigned `xcodebuild archive` + `ditto` to `dist/AntonCU.app`, `.app` structural asserts (launch-agent `ProgramArguments`/`BundleProgram`, workspace-version `--version`, unsigned-override assert), keychain import, inside-out sign, notarize/staple app, DMG (§5.5), PKG signed with the Developer ID Installer identity and `--identifier io.github.mbuckaway.anton-cu` (§5.5.1), `SHA256SUMS` (two lines: DMG + PKG), `SHA256SUMS.minisig`, signed-artifact verification (§5.9), unsigned-nested negative and `scripts/release-negative.sh` | the artifacts are signed, notarized, stapled, and checksummed |
+| `publish` | `Publish release` | `guard`, `build-sign` | §5.7: `gh release view` / `gh release create` / `gh release upload --clobber`, then assert all four asset names are attached; §5.7.1: update `Casks/anton-cu.rb`, run `brew style` and offline `brew audit --cask`, open/update the `chore/cask-<version>` PR; `if: needs.guard.outputs.publish == 'true'` | the release carries the artifacts and the cask tracks the published `.pkg` |
+| `round-trip` | `Round-trip verify` | `guard`, `publish` | §5.8: download from the release, verify minisign then digests, DMG leg, PKG leg (`pkgutil --check-signature`, `spctl --assess --type install`, `stapler validate`, expanded-payload app signature/version/`anton-cu --version`/`CFBundleVersion`), `codesign -dvvv` / `spctl` / both staplers / version asserts, two negative cases (the minisign tamper negative uses explicit `-x SHA256SUMS.minisig`); `if: needs.guard.outputs.publish == 'true'` | **the published release installs and runs** |
 | `success` | `Release success` | `guard`, `build-sign`, `publish`, `round-trip` | the terminal aggregator below, `if: always()` | a release run whose publish **and** round-trip both succeeded — or were both withheld by a rehearsal |
 
 - **`round-trip` proves `publish`; `publish` proves `build-sign`; `build-sign` proves `guard`.**
@@ -344,7 +350,7 @@ on:
   a tag-shaped run block ordinary PRs.
 - Concurrency: `group: release`, `cancel-in-progress: false`. A release is never cancelled mid-publish;
   a second tag queues.
-- Permissions: top level `contents: read`, `checks: read`; `publish` adds `contents: write`.
+- Permissions: top level `contents: read`, `checks: read`; `publish` adds `contents: write` and `pull-requests: write` (the cask PR).
 - `timeout-minutes`: `guard` **45**, `build-sign` 90, `publish` 20, `round-trip` 30, `success` 5.
   `guard`'s budget sits above the 30-minute gate-wait budget in §5.1 (60 polls × 30 s) plus checkout
   and the API calls, so that wait can never be truncated into a false `pending` verdict. A timeout
@@ -379,13 +385,20 @@ and `true` for every `push: tags` run — a tag is always published, and `false`
 
 | Input | Behaviour |
 |---|---|
-| `publish: false` | The guard's `publish` output is `false`. `guard` runs all assertions against `v<version>` and `$GITHUB_SHA`; `build-sign` runs the full sign/notarize/staple/checksum sequence; `publish` and `round-trip` are `skipped` (`if: needs.guard.outputs.publish == 'true'`). `Release success` treats that pair of skips as a rehearsal and is green. The rehearsal proves the signing mechanism, not the release. |
-| `publish: true` | The guard's `publish` output is `true`. Requires `refs/tags/v<version>` to exist **and** peel to `$GITHUB_SHA` (§5.1). This is a re-run of an existing tag's pipeline, never the minting of a new release. |
+| `publish: false` | The guard's `publish` output is `false`. `guard` runs tag/version equality, tag-existence consistency, immutability and `Gate success` against `v<version>` and `$GITHUB_SHA`, skipping **only** the `origin/main` ancestry assertion so a rehearsal can run on the dispatched branch ref; `build-sign` runs the full sign/notarize/staple/checksum sequence; `publish` and `round-trip` are `skipped` (`if: needs.guard.outputs.publish == 'true'`). `Release success` treats that pair of skips as a rehearsal and is green. The rehearsal proves the signing mechanism, not the release. |
+| `publish: true` | The guard's `publish` output is `true`. Requires `refs/tags/v<version>` to exist, peel to `$GITHUB_SHA`, be an ancestor of `origin/main`, pass `Gate success` on that commit, and pass immutability (§5.1). This is a re-run of an existing tag's pipeline, never the minting of a new release. |
 
-Dispatch from `main`: the guard's ancestor assertion applies to a rehearsal exactly as it does to a
-tag, and is never relaxed for one. The tag-new-or-unchanged assertion (§5.1) applies too: a dispatch
-against a version whose release already exists is refused, so a spent version is never built or
-published a second time.
+Dispatch from a branch: supported only for `publish:false` rehearsal. The `origin/main` ancestor check
+is the one assertion relaxed for that case; tag/version equality, tag-existence consistency (an
+existing tag must name the dispatched head), immutability and `Gate success` on `$GITHUB_SHA` still
+apply (for a branch commit, the guard reads the `Gate success` check run produced by its PR or push
+CI). A dispatch against a version whose release already exists is refused, so a spent version is
+never built or published a second time. `publish:true` remains strictly tags-on-main. On a
+tag-push re-run (`run_attempt > 1`), the guard reads the existing release and requires the
+refetched tag to peel to the commit recorded there — the `anton-cu-tag-commit` marker the `publish`
+job writes into the release body, or a 40-hex `target_commitish` — and fails closed when neither
+record exists. (A `workflow_dispatch` against a version whose release already exists is refused
+outright by the same step.)
 
 `gh release create` would otherwise create a tag at `$GITHUB_SHA` when none exists. That is why the
 dispatch assertions exist: publishing requires the tag to exist and to peel to the dispatch head, so
@@ -452,18 +465,12 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
   echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]   # the scan saw a non-empty source set
-# No `.app` assembly here: assembly and signing are RE9 deliverables and run only in the release
-# workflow's `build-sign` job (§5.2). A gate step that called scripts/release-macos.sh would
-# deadlock the merge gate before that script exists.
+# No `.app` assembly here: the XcodeGen archive path and signing run only in the release workflow's
+# `build-sign` job (§5.2, §5.2.1). The two SwiftPM test runs above (apps/AntonCU and the ShellKit
+# package, which carries the route snapshot suite) are the live gate; `ci.yml` has no XcodeGen or
+# `xcodebuild` step.
 # The ~3,000-line Swift budget (RD-3/RD-26/O-10) is a design goal tracked in review, not a CI gate
 # (updated 2026-12-20). No line-count assertion runs here.
-# The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
-# archive, the SwiftPM commands are the live gate.
-# TARGET STATE, not this gate: the SwiftPM commands above are the live placeholder. RE6 landed
-# apps/AntonCU/project.yml, the Packages/ShellKit layout and the String Catalog; `xcodegen generate`
-# was not run locally (XcodeGen 2.49.1 is not installed on the dev host). apps/ moves to a generated
-# Xcode project and an unsigned `xcodebuild archive`; the migration is recorded in §5.2.1 and changes
-# none of the steps here (OPEN O-14).
 
 # 10. Generated UI registry drift
 node scripts/gen-ui-registry.mjs --check
@@ -617,7 +624,10 @@ fi
 
 # 3. The tag is immutable: it is new (no release under it) or unchanged (the same commit, re-run
 #    only). A tag deleted and re-pushed under an existing release is a re-point and fails here; so
-#    does a dispatch against a version that is already spent.
+#    does a dispatch against a version that is already spent. On a re-run (run_attempt > 1) the
+#    refetched tag must still peel to the commit recorded in the existing release: the
+#    `anton-cu-tag-commit` marker the publish job writes into the release body, or a 40-hex
+#    target_commitish. A release with neither record cannot prove immutability and fails closed.
 if gh release view "$TAG" >/dev/null 2>&1; then
   if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
     echo "FAIL: release $TAG already exists; a spent version is never built again — cut a new version"
@@ -626,15 +636,37 @@ if gh release view "$TAG" >/dev/null 2>&1; then
   [ "${{ github.run_attempt }}" -gt 1 ] || {
     echo "FAIL: release $TAG already exists; a published tag is never re-pushed — fix forward (§10)"
     exit 1; }
+  RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}")"
+  RELEASE_BODY="$(printf '%s\n' "$RELEASE_JSON" | jq -r '.body // ""')"
+  RECORDED_COMMIT="$(printf '%s\n' "$RELEASE_BODY" \
+    | grep -oE 'anton-cu-tag-commit: [0-9a-f]{40}' | head -n 1 | awk '{print $2}' || true)"
+  if [ -z "$RECORDED_COMMIT" ]; then
+    TARGET_COMMITISH="$(printf '%s\n' "$RELEASE_JSON" | jq -r '.target_commitish // ""')"
+    if [[ "$TARGET_COMMITISH" =~ ^[0-9a-f]{40}$ ]]; then
+      RECORDED_COMMIT="$TARGET_COMMITISH"
+    fi
+  fi
+  [ -n "$RECORDED_COMMIT" ] || {
+    echo "FAIL: release $TAG exists but records no original tag commit (no anton-cu-tag-commit marker and target_commitish '$TARGET_COMMITISH' is not a 40-hex sha); refusing a re-run without a tag-immutability proof"
+    exit 1; }
+  [ "$TAG_COMMIT" = "$RECORDED_COMMIT" ] || {
+    echo "FAIL: tag $TAG now points to $TAG_COMMIT but release $TAG recorded $RECORDED_COMMIT; a published tag may not be re-pointed — cut a new version"
+    exit 1; }
   echo "note: release $TAG exists at $TAG_COMMIT; re-run of the same tag only"
 else
   echo "note: $TAG is new; no release exists under it"
 fi
 
-# 4. The tagged commit is an ancestor of origin/main.
-git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-git merge-base --is-ancestor "$TAG_COMMIT" origin/main || {
-  echo "FAIL: $TAG_COMMIT is not an ancestor of origin/main"; exit 1; }
+# 4. A published commit is an ancestor of origin/main. A publish:false workflow_dispatch
+#    rehearsal runs on the dispatched branch ref, which may be ahead of main and is not
+#    required to be an ancestor; tag identity, Gate success, and immutability still apply.
+if [ "$PUBLISH" = "true" ]; then
+  git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+  git merge-base --is-ancestor "$TAG_COMMIT" origin/main || {
+    echo "FAIL: $TAG_COMMIT is not an ancestor of origin/main"; exit 1; }
+else
+  echo "note: publish:false rehearsal on $GITHUB_REF; skipping the origin/main ancestry check"
+fi
 
 # 5. The full gate is green on that commit. Bounded wait: the main-push gate may still be running.
 CONCLUSION=""
@@ -655,20 +687,27 @@ done
 BUNDLE_VERSION="$(git rev-list --count "$TAG_COMMIT")"   # monotonic integer for CFBundleVersion
 {
   echo "tag=$TAG"
+  echo "tag_commit=$TAG_COMMIT"
   echo "version=$VERSION"
   echo "bundle_version=$BUNDLE_VERSION"
   echo "publish=$PUBLISH"
 } >> "$GITHUB_OUTPUT"
 ```
 
-The guard writes `tag`, `version`, `bundle_version`, and `publish` to `$GITHUB_OUTPUT`; no downstream
-job parses a tag or a ref. `publish` is `true` for every `push: tags` run and the input value for a
-dispatch run — `false` only for a dispatch rehearsal (§3.3). That single output is what makes the
-rehearsal's `skipped` `publish`/`round-trip` legitimate for `Release success`, and nothing else.
-`BUNDLE_VERSION` is the commit count on the tagged commit: strictly increasing along `main`,
-deterministic from source, and an integer string, which is what `CFBundleVersion` requires.
+The guard writes `tag`, `tag_commit`, `version`, `bundle_version`, and `publish` to `$GITHUB_OUTPUT`;
+no downstream job parses a tag or a ref. `tag_commit` is consumed by the publish job to write the
+`<!-- anton-cu-tag-commit: <sha> -->` marker into the release body; a later re-run reads that marker
+(or a 40-hex `target_commitish`) and fails closed if neither exists or if the refetched tag no longer
+peels to the recorded commit. A `publish:false` dispatch from a branch skips only step 4's
+`origin/main` ancestor check; tag/version equality, tag-existence consistency, immutability and
+`Gate success` on `TAG_COMMIT` still apply. `publish` is `true` for every `push: tags` run and the
+input value for a dispatch run — `false` only for a dispatch rehearsal (§3.3). That single output is
+what makes the rehearsal's `skipped` `publish`/`round-trip` legitimate for `Release success`, and
+nothing else. `BUNDLE_VERSION` is the commit count on the tagged commit: strictly increasing along
+`main`, deterministic from source, and an integer string, which is what `CFBundleVersion` requires.
 `TAG_COMMIT` — never `$GITHUB_SHA` — is the commit every assertion uses, because on a tag push
-`$GITHUB_SHA` is the annotated tag object.
+`$GITHUB_SHA` is the annotated tag object (on a rehearsal without a tag, `TAG_COMMIT` is the
+dispatched `$GITHUB_SHA`).
 
 The guard never rewrites `Cargo.toml` or `Cargo.lock`. A release is reproducible from the committed
 source; a pipeline that edits the manifest at tag time has released something that is not in git.
@@ -678,67 +717,93 @@ the wait cannot be cut short by the job timeout and reported as a false `pending
 
 ### 5.2 Build and assemble (arm64 only)
 
-```sh
-cargo build --release --locked --target aarch64-apple-darwin --workspace
-swift build -c release --package-path apps/AntonCU --arch arm64
-```
+`scripts/release-macos.sh --assemble-only --version <v>` (smoke: `--version 0.0.0`) performs the
+build, the XcodeGen-generated project and unsigned archive, the copy to `dist/AntonCU.app`, and the
+structural asserts. It runs only in the `build-sign` job — never in the PR merge gate (§4.1 step 9).
+The job runs the smoke step (`--assemble-only --version 0.0.0`) before the keychain import, then the
+signing step (`--sign --version "$VERSION"`) with `BUNDLE_VERSION` from the guard.
 
-`scripts/release-macos.sh --assemble-only --version "$VERSION"` performs the assembly and the
-structural asserts. This runs only in the `build-sign` job — never in the PR merge gate (§4.1 step 9):
-the script is an RE9 deliverable, so a gate step that called it would deadlock the gate before it
-exists.
+```sh
+# assemble() in scripts/release-macos.sh (pinned XcodeGen 2.49.1 on PATH, §5.2.1)
+cargo build --release --locked --target aarch64-apple-darwin --workspace
+xcodegen generate --spec apps/AntonCU/project.yml
+xcodebuild -project apps/AntonCU/AntonCU.xcodeproj -scheme AntonCU -configuration Release \
+  -destination 'platform=macOS,arch=arm64' \
+  -archivePath build/AntonCU.xcarchive archive \
+  CODE_SIGNING_ALLOWED=NO \
+  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUNDLE_VERSION"
+mkdir -p dist
+ditto build/AntonCU.xcarchive/Products/Applications/AntonCU.app dist/AntonCU.app
+```
 
 - Builds `dist/AntonCU.app` with `Contents/Info.plist`, `Contents/MacOS/AntonCU` (the SwiftUI shell,
   `CFBundleExecutable`), `Contents/MacOS/anton-cu` (the Rust service / front-end binary), and the
   bundled launch-agent plist
   `Contents/Library/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist` (RD-2A; it is a bundle
   resource, covered by the bundle signature, not a separately signed Mach-O).
-- `Info.plist` carries exactly: `CFBundleIdentifier=io.github.mbuckaway.anton-cu`,
+- `Info.plist` carries the required keys: `CFBundleIdentifier=io.github.mbuckaway.anton-cu`,
   `CFBundleExecutable=AntonCU`, `CFBundlePackageType=APPL`, `LSUIElement=true`,
   `CFBundleShortVersionString=<version>`, `CFBundleVersion=<bundle_version>`,
-  `LSMinimumSystemVersion=14.0`.
+  `LSMinimumSystemVersion=14.0`. The Xcode archive adds its own keys, so the required set is
+  asserted rather than an exact key count.
+- `--version <v>` maps to `MARKETING_VERSION` and `--bundle-version <n>` (or the `BUNDLE_VERSION`
+  environment variable) maps to `CURRENT_PROJECT_VERSION` (§5.10). The guard computes
+  `bundle_version` as the commit count of the tagged commit (§5.1), and the equality
+  `CFBundleVersion == bundle_version` is asserted (§5.9, §5.10).
 - Asserts each Mach-O is arm64 only:
   `[ "$(lipo -archs dist/AntonCU.app/Contents/MacOS/anton-cu)" = "arm64" ]`, and the same for
   `Contents/MacOS/AntonCU`. A universal or x86_64 slice fails the release.
-- Asserts the launch-agent plist is present and names
-  `<bundle>/Contents/MacOS/anton-cu` as the program; a missing or path-broken plist fails the build
-  (the service would never start after install).
+- Asserts the launch-agent plist is present, lints it, and checks
+  `ProgramArguments` is exactly `[anton-cu, service]` (a third entry fails) and
+  `BundleProgram=Contents/MacOS/anton-cu`; a missing or drifted plist fails the build (the service
+  would never start after install).
+- Asserts the compiled string catalog ships `en.lproj/Localizable.strings` and resolves the
+  `agents.agent-claude` key to a non-empty value (R1).
 - Asserts the release binary carries no unsigned-peer override (`ARCHITECTURE.md` §7.3, R-03):
   `! strings -a dist/AntonCU.app/Contents/MacOS/anton-cu | grep -q 'ANTON_CU_ALLOW_UNSIGNED_PEERS'`,
   the same for `dev-allow-unsigned`, and the same two asserts over `nm -a` output. The override
   exists in debug builds or with the `dev-allow-unsigned` feature only, and also requires
   `ANTON_CU_ALLOW_UNSIGNED_PEERS=1`; a release that can be told to accept an unsigned peer is
-  exactly the hole RD-2 closes. The assert is implemented and guarded in
-  `scripts/release-macos.sh` (assembly-time `strings`/`nm` count 0; verified on the remediation
-  release build) and runs inside `build-sign`, before the keychain import and the first `codesign`.
+  exactly the hole RD-2 closes. The assert is implemented in `scripts/release-macos.sh` and runs
+  inside `build-sign`, before the keychain import and the first `codesign`.
+- Asserts `Contents/MacOS/anton-cu --version` equals the **workspace version** read from the root
+  `Cargo.toml` `[workspace.package] version` — not the plist `--version` — so the
+  `--assemble-only --version 0.0.0` smoke passes while the guard enforces plist version ==
+  workspace version on a release.
 - No signing, no secrets: `--assemble-only` proves the bundle layout and plist before a signing
   identity is touched.
 
-### 5.2.1 Target state: XcodeGen and the app archive
+### 5.2.1 XcodeGen and the app archive (landed)
 
-**This is target state, not the live gate.** Everything in §5.2 above — `swift build`, the hand-built
-bundle inside `scripts/release-macos.sh --assemble-only` — remains the current contract. RE6 (2026-12-19)
-landed the manifest `apps/AntonCU/project.yml`, the `Packages/ShellKit` layout and the String Catalog;
-`xcodegen generate` was not run locally because XcodeGen 2.49.1 is not installed on the dev host
-(validated by AppShellTests facts and review), and RE9 owns the archive, the copy to `dist/`, signing
-and CI wiring. No step of §4.1 or §5.2 changes until RE9 wires it (`OPEN: O-14`, §11). The §4.1
-step 9 gate runs both SwiftPM test invocations — the app package and the ShellKit package (route
-snapshot suite) — while the archive path stays RE9's.
+**Landed in `scripts/release-macos.sh` and `release.yml` `build-sign`.** `apps/AntonCU/project.yml`
+is the single source of the Xcode project. `assemble()` requires `xcodegen` on `PATH`, runs
+`xcodegen generate --spec apps/AntonCU/project.yml`, builds an unsigned archive with
+`xcodebuild archive CODE_SIGNING_ALLOWED=NO`, copies the archived app to `dist/AntonCU.app` with
+`ditto`, and runs the §5.2 structural asserts. The `build-sign` job installs pinned XcodeGen 2.49.1
+(checksum-verified, §2.2), asserts the exact version on `PATH`
+(`test "$(xcodegen --version)" = "Version: 2.49.1"`), and runs
+`scripts/release-macos.sh --assemble-only --version 0.0.0` as a smoke before the keychain import.
+The PR gate (`ci.yml` step 9) stays SwiftPM: it runs `swift build -c release --package-path
+apps/AntonCU --arch arm64`, `swift test --package-path apps/AntonCU`, and
+`swift test --package-path apps/AntonCU/Packages/ShellKit`; no XcodeGen or `xcodebuild` step runs in
+`ci.yml`. `xcodebuild test` is available from the generated scheme but is not a CI step.
 
 **The project is generated, never committed.** `apps/AntonCU/project.yml` is the single source of the
 Xcode project; the manifest's layout and the mockup-to-app process are specified in
 `docs/runbooks/mockups-to-mac-app.md`. No `.xcodeproj` is checked in and none is hand-edited: the next
 `xcodegen generate` discards the edit, and `.gitignore` ignores the directory.
 
-**XcodeGen is pinned, not floated.** Pin 2.49.1 by digest. A bare `brew install xcodegen` in CI is not
-a pin — the formula moves, and a release is then generated by a tool nobody chose. XcodeGen publishes
-no checksum asset: the 2.49.1 release carries `xcodegen.zip` and `xcodegen.artifactbundle.zip`, and no
-`*.sha256`, so the digest is the in-repo record — `docs/runbooks/mockups-to-mac-app.md` §3 holds it,
-and this block consumes it rather than restating it. In CI (locally, any scratch directory):
+**XcodeGen is pinned, not floated.** Pin **2.49.1** by digest:
+`xcodegen.zip` sha256 `85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b`
+(recorded in `docs/runbooks/mockups-to-mac-app.md` §3; installed checksum-verified in `release.yml`).
+A bare `brew install xcodegen` is not a pin — the formula moves, and a release is then generated by a
+tool nobody chose. XcodeGen publishes no checksum asset: the 2.49.1 release carries `xcodegen.zip`
+and `xcodegen.artifactbundle.zip`, and no `*.sha256`, so the digest is the in-repo record. In CI
+(locally, any scratch directory):
 
 ```sh
 XCODEGEN_VERSION=2.49.1
-# XCODEGEN_SHA256 = the digest recorded in docs/runbooks/mockups-to-mac-app.md §3
+XCODEGEN_SHA256=85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
 curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
   "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
 echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
@@ -753,9 +818,8 @@ binary resolves its presets relatively: put `.../xcodegen/bin` on `PATH`, never 
 that tree. A checksummed mirror of the same asset is equivalent; a floating formula is not.
 
 **Runner caveat.** The `macos-15` image ships **no XcodeGen**, and its newest Xcode is **below
-27.2**. Two consequences, both pins: the workflow installs XcodeGen itself, and the archive uses the
-exact Xcode build the image actually provides — pinned at RE1 (gate) and RE9 (release), never
-"newest available".
+27.2**. Two consequences, both pins: `release.yml` installs XcodeGen 2.49.1 itself, and the archive
+uses the image's available Xcode 16.4 (O-4, §2.2), never "newest available".
 
 **Layout, as the manifest declares it.** `apps/AntonCU/` holds `project.yml`, `Sources/AntonCU`,
 `Resources/`, `Tests/AntonCUTests`, and the local package at `apps/AntonCU/Packages/ShellKit`; the
@@ -765,11 +829,12 @@ cargo workspace stays at the repository root. The manifest's four facts that mat
   `buildPhase: copyFiles`, `destination: wrapper`, `subpath: Contents/Library/LaunchAgents`, and excludes that
   path from the generic `Resources` copy so the plist exists once — a bundle resource, covered by the
   bundle signature, not a separately signed Mach-O (RD-2A). §5.2's asserts that the plist is present
-  and names `Contents/MacOS/anton-cu` apply unchanged to the archived bundle, and this copy is where
-  the plist comes from once `release-macos.sh` no longer builds the bundle by hand.
+  and names `Contents/MacOS/anton-cu` apply to the archived bundle.
 - It takes `CFBundleShortVersionString` from `$(MARKETING_VERSION)` and `CFBundleVersion` from
-  `$(CURRENT_PROJECT_VERSION)`, both set in `settings.base`. The §5.2 plist keys then come from build
-  settings the guard already checks, not from literals a human must remember to bump (O-9).
+  `$(CURRENT_PROJECT_VERSION)`, both set in `settings.base`. `release-macos.sh` feeds them on the
+  archive command line from `--version` and `--bundle-version` / `BUNDLE_VERSION` (the guard's
+  `bundle_version`), so the §5.2 plist keys come from build settings the guard already checks, not
+  from literals a human must remember to bump (O-9).
 - It keeps `CODE_SIGNING_ALLOWED=NO` on the `xcodebuild archive` command line and out of
   `settings.base`, so only the archive is unsigned: a local build or the `xcodebuild test` run still
   signs, and there is exactly one artifact the inside-out sequence owns.
@@ -788,7 +853,8 @@ xcodegen generate --spec apps/AntonCU/project.yml
 xcodebuild -project apps/AntonCU/AntonCU.xcodeproj -scheme AntonCU -configuration Release \
   -destination 'platform=macOS,arch=arm64' \
   -archivePath build/AntonCU.xcarchive archive \
-  CODE_SIGNING_ALLOWED=NO
+  CODE_SIGNING_ALLOWED=NO \
+  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUNDLE_VERSION"
 # The archive is an intermediate. Copy the app out before signing: §5.3–§5.6 operate on
 # dist/AntonCU.app, and nothing signs inside build/AntonCU.xcarchive/.
 mkdir -p dist
@@ -801,8 +867,8 @@ ditto build/AntonCU.xcarchive/Products/Applications/AntonCU.app dist/AntonCU.app
 
 `ditto`, not `cp -R`: a bundle's extended attributes and symlinks are part of it, and an archive that
 loses them can still pass a shallow check and fail `codesign --verify --deep --strict`. This copy is
-what keeps §5.2's `dist/AntonCU.app` contract intact once `xcodebuild` produces the bundle instead of
-`release-macos.sh --assemble-only`.
+what keeps §5.2's `dist/AntonCU.app` contract intact while `xcodebuild` produces the bundle and
+`release-macos.sh` assembles `dist/AntonCU.app` from the archive.
 
 `CODE_SIGNING_ALLOWED=NO` is not a convenience. Letting `xcodebuild` sign produces an ad-hoc or
 provisioning-profile signature the inside-out sequence must then undo, and it makes `build-sign` need
@@ -819,18 +885,20 @@ compiler error. The phase runs `cd "$SRCROOT/../.."` first (`SRCROOT` is `apps/A
 hand-maintained inputs, and a phase considered "up to date" after a Rust-only change would ship the
 previous `anton-cu`. A cargo no-op is cheap; a stale service binary is not.
 
-**Tests.** Two paths, both required: `swift test --package-path apps/AntonCU/Packages/ShellKit` for
-the package logic (protocol client, route model, the route snapshot suite of §4.1 step 9), and:
+**Tests.** The PR gate (`ci.yml` step 9) runs two required SwiftPM test invocations:
+`swift test --package-path apps/AntonCU` for the app-hosted tests (Gate L2, AppShellTests) and
+`swift test --package-path apps/AntonCU/Packages/ShellKit` for the package logic (protocol client,
+route model, the route snapshot suite of §4.1 step 9). The release archive path builds and verifies
+the app (`--assemble-only` / `--sign`) and does not run tests. The generated project's scheme also
+exposes:
 
 ```sh
 xcodebuild test -project apps/AntonCU/AntonCU.xcodeproj -scheme AntonCU \
   -destination 'platform=macOS,arch=arm64'
 ```
 
-That second run covers the app and snapshot tests as the generated project builds them — and it is
-the only run that sees the app bundle, so the string-catalog key-resolution test (Gate L2,
-`docs/ui/UI-LOCALISATION.md` §8) and any UI test live there. A green package run does not prove the
-app target compiles, and a green `xcodebuild test` does not prove the package contract still holds.
+for local use as the project builds the app target, including the string-catalog key-resolution test
+(Gate L2, `docs/ui/UI-LOCALISATION.md` §8); it is not a CI step.
 
 ### 5.3 Sign — inside-out, hardened runtime, timestamp
 
@@ -913,6 +981,8 @@ Developer ID Installer certificate+key.
 
 ```sh
 productbuild --component "dist/AntonCU.app" /Applications \
+  --identifier "io.github.mbuckaway.anton-cu" \
+  --version "$VERSION" \
   --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp \
   "dist/anton-cu-$VERSION-arm64.pkg"
 xcrun notarytool submit "dist/anton-cu-$VERSION-arm64.pkg" \
@@ -924,14 +994,19 @@ pkgutil --check-signature "dist/anton-cu-$VERSION-arm64.pkg"
 spctl --assess --type install -vv "dist/anton-cu-$VERSION-arm64.pkg"
 ```
 
-- `productbuild --component dist/AntonCU.app /Applications` builds a product archive that installs
-  the stapled app into `/Applications`; it is not a privileged helper and installs no system
-  extension.
+- `productbuild --component dist/AntonCU.app /Applications --identifier io.github.mbuckaway.anton-cu
+  --version "$VERSION"` builds a product archive that installs the stapled app into `/Applications`;
+  it is not a privileged helper and installs no system extension. The identifier is the installer
+  receipt identity (`pkgutil` records it, and the Homebrew cask uninstalls with
+  `pkgutil: "io.github.mbuckaway.anton-cu"`); `scripts/release-macos.sh` expands the PKG and asserts
+  the `PackageInfo` `identifier` is exactly `io.github.mbuckaway.anton-cu`, and `build-sign` repeats
+  the identifier assertion before publish.
 - `pkgutil --check-signature` must show a signature from `Developer ID Installer: <org> (<TEAMID>)`
   with an Apple-issued developer certificate; `spctl --assess --type install` must accept the
   package; `stapler validate` must pass for the package itself.
 - The payload app is re-verified in the round-trip (§5.8): expanded with `pkgutil --expand-full`,
-  its signature, `CFBundleShortVersionString` and `anton-cu --version` are checked.
+  its signature, `CFBundleShortVersionString`, `CFBundleVersion` and `anton-cu --version` are
+  checked against the tag's `$VERSION` and `$BUNDLE_VERSION`.
 
 ### 5.6 Checksums and signature
 
@@ -983,6 +1058,33 @@ printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg" \
 is not a licence to replace a release whose round-trip is green; a published, verified version is
 immutable (§10).
 
+### 5.7.1 Homebrew cask install channel
+
+**The cask is the user-facing install channel.** `Casks/anton-cu.rb` defines the `anton-cu` cask in
+the tap `mbuckaway/anton-cu`, pointing at the GitHub release asset
+`https://github.com/mbuckaway/anton-cu/releases/download/v#{version}/anton-cu-#{version}-arm64.pkg`,
+with `depends_on arch: :arm64`, `depends_on macos: :sonoma`,
+`uninstall pkgutil: "io.github.mbuckaway.anton-cu"`, and the LaunchAgent/TCC caveat. README documents
+the clean-host flow:
+
+```sh
+brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu
+brew trust mbuckaway/anton-cu
+brew install --cask anton-cu
+```
+
+**The release workflow updates the cask in the `publish` job** (step `Update the Homebrew cask`,
+after the four assets are attached). It verifies `dist/SHA256SUMS`, extracts the `.pkg` sha256 and
+asserts it is 64 hex characters, rewrites `version` and `sha256` in `Casks/anton-cu.rb`, asserts the
+rewritten lines, runs `brew style Casks/anton-cu.rb`, then builds a temporary local trusted tap in
+`$RUNNER_TEMP` (`brew tap --custom-remote mbuckaway/anton-cu "file://$TAP_ROOT"`,
+`brew trust --tap mbuckaway/anton-cu`, `brew audit --cask anton-cu` offline — no `--online` — and
+`brew untap`). If the cask already records the version it exits; otherwise it commits on
+`chore/cask-<version>` and opens (or edits) the PR
+`chore(release): update the Homebrew cask to <version>` against `main`. Merging that PR is the
+release-checklist step that makes the cask point at the published `.pkg`; the clean-host
+install/version/uninstall smoke is in §8.
+
 ### 5.8 Round-trip proof (the release is green only when this is green)
 
 A fresh `macos-15` runner, the tag's `packaging/minisign.pub`, and **only** the published assets:
@@ -993,7 +1095,9 @@ gh release download "$TAG" --dir "$RT"
 
 # Signature first, then digests. Never trust the order.
 # -p is the public-key FILE; -P takes the bare base64 key string, not the file with its comment line.
-minisign -Vm SHA256SUMS -p "$GITHUB_WORKSPACE/packaging/minisign.pub"
+# -x is explicit: the default looks for a .minisig next to the file, which can silently pass a tamper
+# test when that sidecar is absent or misplaced.
+minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$GITHUB_WORKSPACE/packaging/minisign.pub"
 shasum -a 256 -c SHA256SUMS
 
 # DMG leg
@@ -1005,6 +1109,8 @@ codesign -dvvv "$APP" 2>&1 | grep -q 'flags=0x10000(runtime)'   # hardened runti
 codesign -dvvv "$APP" 2>&1 | grep -q 'Authority=Developer ID Application:'
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" \
   = "$VERSION" ]
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")" \
+  = "$BUNDLE_VERSION" ]
 spctl --assess --type execute --verbose=4 "$APP"
 xcrun stapler validate "$APP"
 [ "$("$APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
@@ -1028,6 +1134,8 @@ codesign -dvvv "$PKG_APP" 2>&1 | grep -q 'flags=0x10000(runtime)'
 codesign -dvvv "$PKG_APP" 2>&1 | grep -q 'Authority=Developer ID Application:'
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PKG_APP/Contents/Info.plist")" \
   = "$VERSION" ]
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PKG_APP/Contents/Info.plist")" \
+  = "$BUNDLE_VERSION" ]
 [ "$("$PKG_APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
 
 # Negative 1: a digest check must reject a byte-appended artifact (both containers).
@@ -1039,16 +1147,22 @@ for a in "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg"; do
     echo "FAIL: shasum accepted a tampered artifact"; exit 1; fi
 done
 
-# Negative 2: a modified checksum file must fail the signature.
+# Negative 2: a modified checksum file must fail the signature. -x names the signature explicitly;
+# without it minisign falls back to the sidecar next to the tampered temp name (absent or copied),
+# which can pass for the wrong reason.
 cp SHA256SUMS "$RT/tampered-SHA256SUMS"; printf '\n' >> "$RT/tampered-SHA256SUMS"
-if minisign -Vm "$RT/tampered-SHA256SUMS" \
+if minisign -Vm "$RT/tampered-SHA256SUMS" -x SHA256SUMS.minisig \
      -p "$GITHUB_WORKSPACE/packaging/minisign.pub"; then
   echo "FAIL: minisign accepted a modified SHA256SUMS"; exit 1; fi
 ```
 
 Notes that make this a proof rather than a ritual:
 
-- `CFBundleShortVersionString` equals the tag **without** the leading `v`; a mismatch fails.
+- `CFBundleShortVersionString` equals the tag **without** the leading `v` and `CFBundleVersion`
+  equals the guard's `bundle_version` (the tagged commit count, §5.1); a mismatch fails.
+- Every `minisign -Vm` invocation names its signature file with `-x`: relying on the implicit
+  sidecar lookup next to the file is how a tamper negative silently passes without verifying
+  anything.
 - `codesign -dvvv` is the only check that shows `flags=0x10000(runtime)` and the signer; `--verify`
   alone accepts a signature that has neither a hardened runtime nor the expected authority.
 - Both staplers run after download: a ticket in the app does not travel to the image or the package,
@@ -1072,18 +1186,33 @@ Notes that make this a proof rather than a ritual:
 | Hardened runtime + authority | `codesign -dvvv AntonCU.app` | `flags=0x10000(runtime)` and `Authority=Developer ID Application: <org> (<TEAMID>)` |
 | Gatekeeper accepts the app | `spctl --assess --type execute --verbose=4 AntonCU.app` | accepted / Notarized Developer ID |
 | App ticket stapled | `xcrun stapler validate AntonCU.app` | exit 0 |
+| Bundle versions match the guard | `/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/AntonCU.app/Contents/Info.plist` = `$VERSION`; `/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' …` = `$BUNDLE_VERSION` | both equal (the `build-sign` assert; `CFBundleVersion == bundle_version`) |
 | DMG verifies | `hdiutil verify anton-cu-$VERSION-arm64.dmg` | exit 0 |
 | DMG ticket stapled | `xcrun stapler validate anton-cu-$VERSION-arm64.dmg` | exit 0 |
 | DMG accepted as a disk image | `spctl --assess --type open --context context:primary-signature -vv anton-cu-$VERSION-arm64.dmg` | accepted |
 | PKG signature valid | `pkgutil --check-signature anton-cu-$VERSION-arm64.pkg` | exit 0; `Developer ID Installer: <org> (<TEAMID>)` and an Apple-issued developer certificate |
 | PKG ticket stapled | `xcrun stapler validate anton-cu-$VERSION-arm64.pkg` | exit 0 |
 | PKG accepted as an installer | `spctl --assess --type install -vv anton-cu-$VERSION-arm64.pkg` | accepted |
-| PKG payload app verifies | `pkgutil --expand-full anton-cu-$VERSION-arm64.pkg <dir>`; then `codesign --verify --deep --strict --verbose=2 <app>`, `CFBundleShortVersionString` and `anton-cu --version` | exit 0; both versions equal `$VERSION` |
+| PKG identifier is the bundle id | expand the PKG and inspect `PackageInfo` (or `Distribution`) | `identifier="io.github.mbuckaway.anton-cu"` |
+| PKG payload app verifies | `pkgutil --expand-full anton-cu-$VERSION-arm64.pkg <dir>`; then `codesign --verify --deep --strict --verbose=2 <app>`, `CFBundleShortVersionString`, `CFBundleVersion` and `anton-cu --version` | exit 0; short version = `$VERSION`, build = `$BUNDLE_VERSION`, binary `--version` = `$VERSION` |
 | Checksums valid | `shasum -a 256 -c SHA256SUMS` | every line `OK` (both `.dmg` and `.pkg`) |
-| Signature valid | `minisign -Vm SHA256SUMS -p packaging/minisign.pub` | `Signature and comment signature verified` |
+| Signature valid | `minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub` | `Signature and comment signature verified` |
 | No unsigned-peer override compiled in | `strings -a AntonCU.app/Contents/MacOS/anton-cu \| grep -c ANTON_CU_ALLOW_UNSIGNED_PEERS`, the same for `dev-allow-unsigned`, and both over `nm -a` | `0` on all four — §5.2 asserts this at assembly time too |
 
 One red row means **no publish**. There is no "unsigned but attached" state.
+
+`build-sign` also runs the **negative harness** `scripts/release-negative.sh` (gate B) against a
+baseline bundle, after the separate unsigned-nested Mach-O negative step. Cases: (a) replacing
+`Contents/MacOS/anton-cu` with an x86_64 stub must fail `verify_app` with `not arm64-only`; (b)
+deleting `LSUIElement` from `Info.plist` must fail; (c) deleting the bundled LaunchAgent plist must
+fail; (d) replacing `Contents/MacOS/anton-cu` in a signed bundle with the unsigned cargo binary must
+fail `codesign --verify --deep --strict` (runs when the base bundle is signed,
+`DEVELOPER_ID_APPLICATION_IDENTITY` is set, or `--signed` is passed; the release job runs the
+unsigned-nested negative with its credentials); (e) a sample `pkgutil --check-signature` output from
+a Developer ID Application signer must not satisfy the workflow's `grep -q 'Developer ID Installer:'`
+check. Usage: `scripts/release-negative.sh [--app <path>] [--signed]`; with no `--app` it uses an
+existing `dist/AntonCU.app` that passes `--verify-app`, or builds one with `--assemble-only --version
+0.0.0` (pinned XcodeGen 2.49.1 on PATH).
 
 ### 5.10 Script interface (CI and the manual fallback are one implementation)
 
@@ -1092,8 +1221,18 @@ invoke the same file, so the two paths cannot drift.
 
 | Invocation | Does | Requires |
 |---|---|---|
-| `scripts/release-macos.sh --assemble-only --version <v>` | build + assemble + structural asserts (plist, `LSUIElement`, arm64, bundle layout, no `ANTON_CU_ALLOW_UNSIGNED_PEERS`) | Rust + Swift toolchains; no secrets |
-| `scripts/release-macos.sh --sign --version <v>` | assemble, §5.3 sign, §5.4 notarize/staple app, §5.5 DMG, §5.5.1 PKG, §5.6 checksums + minisign | both identities in the keychain, `DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`, `APPSTORE_API_KEY_PATH`, `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`, `MINISIGN_SECRET_KEY_PATH` |
+| `scripts/release-macos.sh --assemble-only --version <v> [--bundle-version <n>]` | cargo build + `xcodegen generate` + unsigned `xcodebuild archive` + `ditto` to `dist/AntonCU.app` + structural asserts (required plist keys, `LSUIElement`, arm64, launch-agent `ProgramArguments`/`BundleProgram`, `Localizable.strings`, no `ANTON_CU_ALLOW_UNSIGNED_PEERS`, `anton-cu --version` == workspace version) | pinned XcodeGen 2.49.1 on PATH, Rust + Xcode/Swift toolchains; no secrets |
+| `scripts/release-macos.sh --verify-app <path> [--version <v>] [--bundle-version <n>]` | the same structural asserts against an existing app bundle; no build, no sign | an existing bundle; when `--version` / `--bundle-version` are omitted the expected values come from the bundle's `Info.plist`, while the binary `--version` assert always compares against the workspace version |
+| `scripts/release-macos.sh --sign --version <v> [--bundle-version <n>]` | preflight, assemble, §5.3 sign, §5.4 notarize/staple app, §5.5 DMG, §5.5.1 PKG, §5.6 checksums + minisign | both identities in the keychain, `DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`, `APPSTORE_API_KEY_PATH`, `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`, `MINISIGN_SECRET_KEY_PATH` |
+
+**`--bundle-version <n>` and the version contract.** `--version <v>` maps to `MARKETING_VERSION` /
+`CFBundleShortVersionString`; `--bundle-version <n>` maps to `CURRENT_PROJECT_VERSION` /
+`CFBundleVersion`. Resolution order for the bundle version in assemble/sign: `--bundle-version <n>`,
+then the `BUNDLE_VERSION` environment variable, then `git rev-list --count HEAD` (error if git history
+is unavailable). In CI the guard writes `bundle_version` (the tagged commit count, §5.1) and
+`build-sign` passes it as `BUNDLE_VERSION`; the `Verify the signed artifacts (§5.9)` step asserts the
+equality `CFBundleVersion == bundle_version` on `dist/AntonCU.app` and on the PKG payload, so a
+mismatch is a red job before publish (O-9).
 
 The script never imports a keychain and never uploads. The CI job imports the keychain, and the
 preflight (§5.10) runs **after** the import — `security find-identity` can only match an identity that
@@ -1103,8 +1242,11 @@ certificates.
 `packaging/check-signing.sh` is the preflight: it fails if either identity variable is empty, if
 `security find-identity -v -p codesigning` does not list the Developer ID Application identity, if
 `security find-identity -v -p basic` does not list the Developer ID Installer identity, if the `.p8`
-or the minisign key path is unreadable, or if `minisign` / `xcrun notarytool` / `xcrun productbuild`
-is absent. It prints *which* item is missing and never a value. It runs before any build.
+or the minisign key path is unreadable, or if `xcodegen` / `minisign` / `xcrun notarytool` / `xcrun
+productbuild` is absent. It prints *which* item is missing and never a value. It runs before the
+signed build: within `scripts/release-macos.sh --sign` it runs before `assemble()`, and in
+`build-sign` it runs after the keychain import and the unsigned `--assemble-only --version 0.0.0`
+smoke (`--assemble-only` never calls `check-signing.sh`; it dies early when `xcodegen` is missing).
 
 ---
 
@@ -1140,16 +1282,17 @@ therefore not an exclusion; the combined `.p12` already carries both Developer I
 | Coverage 89.x% | real coverage loss | Add tests. Never lower `--fail-under-*`, never add an exclusion, never mark the file ignored. |
 | `cargo deny` red on a fresh advisory | a dependency advisory landed | Update/remove the dependency in a PR. `deny.toml` is edited only with an RD and a reviewer note; never in a release PR. |
 | `Release guard`: `tag vX does not equal workspace version Y` | the tag was cut before the version-bump PR merged, or a member crate declares a divergent version | Bump `[workspace.package] version` through a merged PR and push a **new** tag. Never rewrite the manifest at tag time. |
-| `Release guard`: `not an ancestor of origin/main` | the tag was cut on a branch or a stale local `main` | If — and only if — the tag is **unpublished** (no release exists under it: `gh release view <tag>` 404s, which the guard also asserts), delete it, fetch `main`, and tag `origin/main` again. A tag with a release under it is never deleted or moved; fix forward with a new patch tag (§10). |
-| `Release guard`: `release vX already exists` | a tag was deleted and re-pushed at another commit, or a fresh push landed under an existing release | A published tag is immutable. Do not re-push it. If the release is bad, mark it `--prerelease` and cut a new patch tag (§10). A genuine re-run of the same run id increments `run_attempt` and is allowed. |
+| `Release guard`: `not an ancestor of origin/main` | the commit is not on `main` (a tag cut on a branch or a stale local `main`, or a `publish:true` dispatch) | If — and only if — the tag is **unpublished** (no release exists under it: `gh release view <tag>` 404s, which the guard also asserts), delete it, fetch `main`, and tag `origin/main` again. A tag with a release under it is never deleted or moved; fix forward with a new patch tag (§10). For a `publish:false` dispatch rehearsal the ancestor check is skipped and runs on the dispatched ref; `publish:true` remains strictly tags-on-main. |
+| `Release guard`: `release vX already exists` | a tag was deleted and re-pushed at another commit, or a fresh push landed under an existing release | A published tag is immutable. Do not re-push it. If the release is bad, mark it `--prerelease` and cut a new patch tag (§10). A genuine re-run of the same run id increments `run_attempt` and is allowed only when the refetched tag still peels to the commit recorded in the release (`anton-cu-tag-commit` marker or 40-hex `target_commitish`). |
+| `Release guard`: `records no original tag commit` / `now points to ... but release ... recorded ...` | a re-run whose existing release has no recorded commit marker and no 40-hex `target_commitish`, or the tag was re-pointed after publication | Refuse the re-run; a published tag is immutable. Fix forward with a new patch tag (§10); do not re-point the tag to make the re-run pass. |
 | `Release success` red with `'publish' was 'skipped'` | `publish`/`round-trip` were skipped while the guard's `publish` output was `true` (a real release run) | Find why the job skipped: a bad `if:` on `publish`/`round-trip`, or `build-sign` failed. Fix and re-run; never "pass" the aggregator. |
 | A heavy job is green while one of its steps reads `skipped` | a step-level `if:` was added to a gate step | Remove the `if:`. The step is unconditional, or its condition moves into the script with a non-zero exit (§4.3). |
 | `strings`/`nm` finds `ANTON_CU_ALLOW_UNSIGNED_PEERS` or `dev-allow-unsigned` in a release binary | the debug override was not compiled out, or a build flag re-enabled it | Fix the build. Never ship the override; the §5.2 assembly assert and the §5.9 row fail the release. |
 | `tcc-integration` red, or absent on the tagged commit | the planned self-hosted `anton-tcc-arm64` runner is offline, or a TCC grant was lost | Restore the grants and re-run on `anton-tcc-arm64`. It is not a merge gate, but it is release-blocking (§2.1, §8). |
 | `Release guard`: `Gate success on <sha> is 'pending'/'missing'/'failure'` | the main-push gate has not finished, or the commit is red | Wait for the gate / fix `main`. Never tag a red commit. |
-| `check-signing.sh`: `identity not found` | the combined `.p12` was not imported, or `DEVELOPER_ID_APPLICATION_IDENTITY` / `DEVELOPER_ID_INSTALLER_IDENTITY` drifted from `security find-identity -v -p codesigning` / `-p basic` | Fix the secret/variables. The check runs before the build; no artifact exists to waste. |
+| `check-signing.sh`: `identity not found` | the combined `.p12` was not imported, or `DEVELOPER_ID_APPLICATION_IDENTITY` / `DEVELOPER_ID_INSTALLER_IDENTITY` drifted from `security find-identity -v -p codesigning` / `-p basic` | Fix the secret/variables. The check runs before the signed build (after the keychain import and unsigned assemble-only smoke in `build-sign`); no signed artifact exists to waste. |
 | `check-signing.sh`: `installer signing identity not found in keychain` | the combined `.p12` lacks the Developer ID Installer certificate+key, or `DEVELOPER_ID_INSTALLER_IDENTITY` is empty or wrong | Provision the combined `.p12` and the public Installer identity variable; verify with `security find-identity -v -p basic`. |
-| `productbuild` unavailable | the runner's Xcode command-line tools are incomplete | Use the pinned `macos-15` image / Xcode 16.4; the preflight fails before any build. |
+| `productbuild` unavailable | the runner's Xcode command-line tools are incomplete | Use the pinned `macos-15` image / Xcode 16.4; the preflight fails before the signed build (before any signing or packaging). |
 | `notarytool` `403` / `invalid credentials` | the API key was revoked, or the key ID / issuer does not match the `.p8` | Re-check with `asc auth doctor`; rotate the secret. Never print the `.p8`. |
 | `notarytool` verdict `Invalid` | a signature, entitlement, hardened-runtime, or nested-binary problem | `xcrun notarytool log <id> --key … --key-id … --issuer …`; fix the cause. Do not publish. |
 | `stapler validate` fails | the submission was not Accepted, or the ticket could not be fetched | Re-notarize after the fix. A signed-but-unstapled artifact is never published. |
@@ -1164,21 +1307,53 @@ therefore not an exclusion; the combined `.p12` already carries both Developer I
 
 ## 8. Release checklist (in order; every box is a gate)
 
+The release workflow job order is **`guard` → `build-sign` → `publish` → `round-trip` → `success`**;
+each box below maps to one of those steps.
+
+**Preconditions**
+
 - [ ] The change is merged to `main` through a PR; `main` equals `origin/main` (`git fetch origin main`).
-- [ ] `Gate success` is green on that exact commit (`gh api repos/mbuckaway/anton-cu/commits/<sha>/check-runs`).
+- [ ] `Gate success` is green on that exact commit (`gh api repos/mbuckaway/anton-cu/commits/<sha>/check-runs`): `lint`, `test`, `swift` and `ui-registry` on `macos-15` aggregated by `gate`; `core-linux` is optional (`continue-on-error`, not in `gate.needs`); there is no docs job or docs gate.
 - [ ] The version bump was its own merged PR; `[workspace.package] version` is `X.Y.Z`; no member overrides it.
 - [ ] The tag does not exist yet; the tag will be `vX.Y.Z`; `git tag vX.Y.Z origin/main`. `gh release view vX.Y.Z` 404s (the tag is new) — or this is a documented re-run of the same tag and `run_attempt` is above 1.
 - [ ] The six secrets and both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are present (names only; never print values). The golden host's G2 identities are `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` and `Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)` (§2.3, RD-20); the combined `.p12` carries both certificates.
 - [ ] `asc certificates developer-id-check` is clean for both Developer ID certificates (no cert on the pre-rotation Sub-CA, 2027-02-01).
-- [ ] The tool pins in §2.2 are resolved (no `latest`, no floating `brew install`) — this blocks the first signed release.
-- [ ] `git push origin vX.Y.Z`; `guard` green.
-- [ ] `build-sign` green; the log shows `Authority=Developer ID Application: …`, `flags=0x10000(runtime)`, an Accepted notarization for the app, DMG and PKG, `pkgutil --check-signature` showing `Developer ID Installer: …`, both staplers validating, and `0` hits for `ANTON_CU_ALLOW_UNSIGNED_PEERS`.
-- [ ] `publish` green; `gh release view vX.Y.Z --json assets` lists exactly four assets: `.dmg`, `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`.
-- [ ] `round-trip` green — this is the proof; a green `publish` is not. Both the DMG leg and the PKG leg (signature, Gatekeeper install assess, stapler validate, expanded-payload app signature/version/`anton-cu --version`) pass.
+- [ ] The tool pins in §2.2 are in place (no `latest`, no floating `brew install`): XcodeGen 2.49.1 (`xcodegen.zip` sha256 `85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b`), minisign CLI 2.0.1 (`minisign-2.0.1-macos.zip` sha256 `ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`), SwiftLint 0.65.1, SwiftFormat 0.64.7, pinned cargo tools and full-SHA action pins.
+- [ ] `git push origin vX.Y.Z`.
+
+**`guard` — Release guard**
+
+- [ ] `guard` green: the annotated tag peels to the tagged commit, tag = workspace version, tag is new or an unchanged re-run (a re-run proves the refetched tag still peels to the commit recorded in the existing release), the commit is an ancestor of `origin/main` for publish runs (a `publish:false` dispatch rehearsal skips only this check and runs on the dispatched ref), and `Gate success` is green on that commit. Outputs: `tag_commit`, `bundle_version` (the tagged commit count) and `publish` (`true` for a tag push).
+- [ ] For a rehearsal (`workflow_dispatch`, `publish:false`): dispatch on the branch whose commit has `Gate success` green, let `guard` and `build-sign` run with `publish`/`round-trip` skipped, and record the run id after push (RT124); a local `cargo run` never substitutes.
+
+**`build-sign` — Build and sign**
+
+- [ ] `build-sign` green: pinned XcodeGen 2.49.1 and minisign 2.0.1 installed checksum-verified and exact versions asserted on `PATH` (`test "$(xcodegen --version)" = "Version: 2.49.1"`, `test "$(minisign -v)" = "minisign 2.0.1"`), smoke `scripts/release-macos.sh --assemble-only --version 0.0.0`, `packaging/check-signing.sh` green, then `scripts/release-macos.sh --sign --version "$VERSION"` with `BUNDLE_VERSION` from the guard.
+- [ ] The log shows `Authority=Developer ID Application: …`, `flags=0x10000(runtime)`, an Accepted notarization for the app, DMG and PKG, `pkgutil --check-signature` showing `Developer ID Installer: …`, both staplers validating, PKG identifier `io.github.mbuckaway.anton-cu`, `CFBundleShortVersionString = $VERSION`, `CFBundleVersion = $BUNDLE_VERSION`, `anton-cu --version` equal to the workspace version, and `0` hits for `ANTON_CU_ALLOW_UNSIGNED_PEERS` and `dev-allow-unsigned` over `strings` and `nm`.
+- [ ] The unsigned-nested negative step and `scripts/release-negative.sh` (cases a–e) both pass; the signed case runs with the release credentials.
+
+**`publish` — Publish release**
+
+- [ ] `publish` green; `gh release view vX.Y.Z --json assets` lists exactly four assets: `anton-cu-X.Y.Z-arm64.dmg`, `anton-cu-X.Y.Z-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`.
+- [ ] The `Update the Homebrew cask` step passed `brew style` and offline `brew audit --cask`, and opened or updated the PR `chore(release): update the Homebrew cask to X.Y.Z` from branch `chore/cask-X.Y.Z`; review and merge that PR so `Casks/anton-cu.rb` records the release version and the published `.pkg` sha256.
+
+**`round-trip` — Round-trip verify**
+
+- [ ] `round-trip` green — this is the proof; a green `publish` is not. `minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub` passes before `shasum -a 256 -c SHA256SUMS`; both the DMG leg and the PKG leg (signature, Gatekeeper assess, stapler validate, `CFBundleShortVersionString`, `CFBundleVersion`, `anton-cu --version`, expanded-PKG payload) pass; both negative cases fail closed (byte-appended artifact rejected by `shasum`; tampered `SHA256SUMS` rejected by `minisign -Vm … -x SHA256SUMS.minisig`).
+
+**`success` — Release success**
+
 - [ ] `Release success` green — the terminal aggregator; without it the run has no verdict.
-- [ ] The real-permission `tcc-integration` suite is green on the tagged commit on the planned self-hosted `anton-tcc-arm64` runner; it is not a job in `ci.yml` today (`OPEN-7`), not a required PR context, and release-blocking (§2.1). The RD-20 golden-host facts are recorded separately.
-- [ ] Manual spot-check: `gh release download vX.Y.Z`, `minisign -Vm SHA256SUMS`, `shasum -c`, `spctl --assess --type open` on the DMG, `pkgutil --check-signature` and `spctl --assess --type install` on the PKG.
-- [ ] Record the run id, the five job results, the tag, the four asset names, and the `round-trip` log lines in the release issue.
+
+**Release-blocking lane (not a merge gate)**
+
+- [ ] The real-permission `tcc-integration` suite is green on the tagged commit on the self-hosted `anton-tcc-arm64` runner (filter `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`). It is not a job in `.github/workflows/ci.yml` today (`OPEN-7`) and is not a merge gate; while no `anton-tcc-arm64` runner is registered the lane is not green and the release does not ship. The RD-20 golden-host facts are recorded separately.
+
+**Post-release smoke**
+
+- [ ] Manual spot-check: `gh release download vX.Y.Z`, `minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub`, `shasum -a 256 -c SHA256SUMS`, `spctl --assess --type open` on the DMG, `pkgutil --check-signature` and `spctl --assess --type install` on the PKG.
+- [ ] Clean-host Homebrew cask smoke on a fresh macOS 14+ arm64 host: `brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu`, `brew trust mbuckaway/anton-cu`, `brew install --cask anton-cu`; verify `/Applications/AntonCU.app/Contents/MacOS/anton-cu --version` prints `X.Y.Z` and `CFBundleShortVersionString` in `Info.plist` is `X.Y.Z`; then `brew uninstall --cask anton-cu` and confirm `/Applications/AntonCU.app` is removed and `pkgutil --pkgs | grep -qx 'io.github.mbuckaway.anton-cu'` finds no receipt.
+- [ ] Record the run id, the five job results, the tag, the four asset names, the cask PR, and the `round-trip` log lines in the release issue.
 
 ---
 
@@ -1210,7 +1385,7 @@ cargo deny check
 cargo machete
 cargo hack check --rust-version --workspace
 
-# 9: Swift shell
+# 9: Swift shell (two SwiftPM test runs, both required: app package + ShellKit/route snapshots)
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
 # O-14: the route snapshot suite and package tests live in the ShellKit package (two runs, both required).
@@ -1223,8 +1398,7 @@ fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 # The ~3,000-line Swift budget (RD-3/RD-26/O-10) is a design goal tracked in review, not a CI gate
 # (updated 2026-12-20). No line-count assertion runs here.
-# The ShellKit run above covers the route snapshot suite (O-14). Until RE9 wires the XcodeGen
-# archive, the SwiftPM commands are the live gate.
+# Step 9 is the live gate; the XcodeGen archive path runs only in release.yml build-sign (§5.2.1).
 
 # 10: generated registry
 node scripts/gen-ui-registry.mjs --check
@@ -1266,17 +1440,24 @@ The coverage `jq` expression matches `ci.yml` gate step 5: line ≥ 90, branch �
 non-zero. The RE2 sheet/prompt §7.1 carried a count-only `jq`; it was corrected to this expression in
 the same PR (CI wins on any gate difference).
 
-App assembly and signing are not in this gate. They are RE9 deliverables and live only in
-`release.yml`'s `build-sign` job (§5.2); a gate step that called `scripts/release-macos.sh` would
-deadlock the merge gate before that script exists.
+App assembly and signing are not in this gate. The XcodeGen-generated project, the unsigned
+`xcodebuild archive`, the `ditto` copy to `dist/AntonCU.app` and signing live only in `release.yml`'s
+`build-sign` job (§5.2, §5.2.1) and `scripts/release-macos.sh`; the PR gate stays on the SwiftPM
+commands in step 9 (both `swift test --package-path apps/AntonCU` and `swift test --package-path
+apps/AntonCU/Packages/ShellKit`), with no XcodeGen or `xcodebuild` step.
 
-The SwiftPM commands in step 9 are the live placeholder. RE6 landed `apps/AntonCU/project.yml`, the
-`Packages/ShellKit` layout and the String Catalog (2026-12-19); `xcodegen generate` was not run locally
-because XcodeGen 2.49.1 is not installed on the dev host. The target migration — a generated Xcode
-project and an unsigned `xcodebuild archive` before the inside-out signing — is recorded in §5.2.1 and
-changes none of the commands above until RE9 wires the archive, `dist/` copy, signing and CI wiring
-(`OPEN: O-14`). Step 9 already runs both SwiftPM test invocations — the app package and the ShellKit
-package (route snapshot suite) — in the live gate.
+Local-only release negative harness (gate B; not in CI — `build-sign` runs it on `macos-15` with the
+release credentials):
+
+```sh
+bash -n scripts/release-macos.sh
+bash -n scripts/release-negative.sh
+bash -n packaging/check-signing.sh
+scripts/release-negative.sh            # or --app <path>; --signed requires a signed bundle or identity
+```
+
+`scripts/release-negative.sh` runs cases (a)–(e) of §5.9 against a baseline bundle and exits non-zero
+on any negative that passes or fails for the wrong reason.
 
 The gate is also the release's first half: `build-sign` repeats the same toolchain pins, and a tag
 whose commit fails this gate is refused by `Release guard` before a build starts.
@@ -1319,18 +1500,19 @@ first signed release; plan work continues. The `B-` id namespace belongs to `PAR
 | O-2 | **Tool versions — resolved.** `ci.yml` pins `cargo-nextest@0.9.152`, `cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`, `cargo-machete@0.10.1`, `cargo-hack@0.6.46` through `taiki-e/install-action`. | exact versions in `ci.yml` | Closed; recorded in §2.2 |
 | O-3 | **Action SHA pins — resolved.** `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1), `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2) and `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333` (v8.0.2) are full-SHA pinned; `taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02` (v2.91.1) is pinned in `ci.yml`. | full commit SHA | Closed; `release.yml` uses the pinned upload/download actions |
 | O-4 | **Exact Xcode build on `macos-15` — resolved (2026-12-14).** Xcode 16.4, Apple Swift 6.1.2, on `macos-15-arm64` (image `20261207.0585`); `xcodebuild -version` and `swift --version` are printed in the `swift` job. | observed in the CI log, 2026-12-14 | Closed; update §2.2 together with the workflow |
-| O-5 | **`swiftformat` / `swiftlint` / `minisign` / Node pins — resolved.** `ci.yml` installs SwiftLint 0.65.1 (`portable_swiftlint.zip` sha256 `c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0`) and SwiftFormat 0.64.7 (`swiftformat.zip` sha256 `e82e224325cbd3403fc7b68caf6c917926dc106de3af875fca4b87e3c4634038`), checksum-verified, and asserts both versions; Node is the `macos-15` runner image default, `node -v` is printed in the `ui-registry` job, and the version is re-verified from that job log after the runner move (previous verification: v22.23.5 on the `ubuntu-24.04-arm` image). `release.yml` installs `minisign` 2.0.1 (`minisign-2.0.1-macos.zip` sha256 `ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`), checksum-verified, and asserts its version. | pins recorded in `ci.yml` and `release.yml`; `minisign` exact version | Closed 2026-12-17 (`minisign` pinned) |
+| O-5 | **`swiftformat` / `swiftlint` / `minisign` / Node pins — resolved.** `ci.yml` installs SwiftLint 0.65.1 (`portable_swiftlint.zip` sha256 `c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0`) and SwiftFormat 0.64.7 (`swiftformat.zip` sha256 `e82e224325cbd3403fc7b68caf6c917926dc106de3af875fca4b87e3c4634038`), checksum-verified, and asserts both versions; Node is the `macos-15` runner image default and `node -v` is printed in the `ui-registry` job (previous verification: v22.23.5). `release.yml` installs **minisign CLI 2.0.1** (`minisign-2.0.1-macos.zip` sha256 `ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`), checksum-verified, in both `build-sign` and `round-trip`, and verifies `minisign` on `PATH` with the exact version assert (`minisign -v` output `minisign 2.0.1`). | pins recorded in `ci.yml` and `release.yml`; `minisign` exact version | Closed 2026-12-17 (`minisign` pinned) |
 | O-6 | **MSRV — resolved.** Root `Cargo.toml` sets `[workspace.package] rust-version = "1.85"` (edition-2024 floor); gate step 8 runs `cargo hack check --rust-version --workspace`. | `1.85` | Closed; recorded in §2.2 |
 | O-7 | **Required approvals on the branch protection rule — resolved (2026-12-14).** Branch protection on `main` has 0 required approving reviews; the single required status check is `Gate success` with strict (up to date) true, `enforce_admins` is true (no bypass), and force pushes and deletions are off. Verified via the protection API. | 0 required approvals | Closed 2026-12-14; recorded in §4.5 |
 | O-8 | **`ubuntu-24.04-arm` availability — resolved in §2.1.** It is the only Linux label and is generally available to public repositories; it is now the label for the optional `core-linux` job (non-blocking, not a `needs:` of `gate`). There is no amd64 fallback: an amd64 `-p cu-core` run does not prove the arm64 seam RD-1 claims. | `ubuntu-24.04-arm` with no substitute | Resolved; if GitHub withdraws the image, re-host the lane or re-design the RD-1 proof — never swap to amd64 silently. |
-| O-9 | `CFBundleVersion` policy if a commit is ever re-tagged (forbidden) or two tags land on one commit | commit count (`git rev-list --count`) | RE9; a re-tag is already forbidden, so the policy is a guard, not a feature |
+| O-9 | **`CFBundleVersion` policy — resolved.** The guard computes `bundle_version` as `git rev-list --count "$TAG_COMMIT"`; `scripts/release-macos.sh` accepts `--bundle-version <n>` (or `BUNDLE_VERSION` env, falling back to `git rev-list --count HEAD`), feeds it to `xcodebuild` as `CURRENT_PROJECT_VERSION`, and `verify_app` asserts `CFBundleVersion == bundle_version`; `build-sign` repeats the equality assert on `dist/AntonCU.app` and the PKG payload before publish. A re-tag is forbidden by the guard, and two tags on one commit cannot both equal the workspace version. | commit count | Closed — guard output fed to the archive and asserted equal to the plist; the policy guards the forbidden re-tag/double-tag cases (§5.10) |
 | O-10 | **Swift line budget — design goal (no longer a gate, 2026-12-20).** The ~3,000-line target over production Swift sources only (`apps/AntonCU/Sources/**/*.swift` + `apps/AntonCU/Packages/ShellKit/Sources/**/*.swift`; tests excluded) is a design goal (RD-3/RD-26) tracked in review; it is not asserted by tests, CI or the local gate. | — | Closed — design goal, not a gate |
 | O-11 | **Artifact filenames — resolved.** The four release assets are `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; the app bundle inside both containers is `AntonCU.app`. `ARCHITECTURE.md` §8.1, §5 here, `docs/runbooks/release-signing.md`, `SHA256SUMS`, and the updater's asset pattern use the `anton-cu-<version>-arm64.<ext>` naming scheme. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity, notarized and stapled, and installs `AntonCU.app` to `/Applications`. The distribution `.zip` was removed per owner decision 2026-12-17. | `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg` | Resolved; no further action. |
 | O-12 | **Static enforcement of RD-7 (no TCP/telemetry) — resolved as policy; three mechanical checks, type-scoped.** The rule: no TCP listener and no loopback listener; the one TCP path is a user-initiated `TcpStream` client to the service's own `safaridriver` child (R-120), which binds nothing. (1) `clippy.toml` `disallowed-types` bans `std::net::{TcpListener, TcpStream, UdpSocket}` (gate step 2). The only exemption is `TcpStream` — and `NWConnection`, where the probe reaches Network.framework — inside `crates/cu-macos/src/safari_automation/`, carried by one module-level `#[allow(clippy::disallowed_types)]` whose comment cites RD-15. No other allow ships. That allow covers the whole module, so listeners there are held by a planted-`TcpListener` negative case in RT113: it runs the scan over the probe module and must fail on a listener, `NWListener` included — which is what keeps the allow from becoming a module exemption. (2) Gate step 9 greps `apps/AntonCU` for `NWListener`/`NWConnection`; any hit fails — the shell has no exemption. (3) `deny.toml` `[bans]` rejects HTTP-server and telemetry crates (gate step 6). | listeners denied everywhere; `TcpStream`/`NWConnection` denied outside the probe module; no other allow | RE1 lands `clippy.toml` and the `deny.toml` `[bans]` list; RE6/RT113 landed the probe module allow and the planted-listener test (superseding the earlier RT104 citation here; RT104 in RE10 re-runs the scan at 1.0); the Swift scan and `cargo deny` already run in steps 9 and 6. |
 | O-13 | **Integration-tier host — resolved in §2.1 (split lane), golden host adopted in RD-20.** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half is planned for the `tcc-integration` lane on the named self-hosted `anton-tcc-arm64` host and is **not a job in `.github/workflows/ci.yml` today**. Not a required context; release-blocking through §8 once the lane lands. No test is `#[ignore]`d. The golden host is the macOS 27.3 (build 26C60) arm64 host adopted in RD-20 with the recorded accepted deviations (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job, and the default `macos-15` gate uses the seam, `test-platform` fake and committed fixtures. | the `tcc-integration` lane as specified in §2.1 | Resolved (O-13) with the lane absent (`OPEN-7`): no `anton-tcc-arm64` runner is registered and no `tcc-integration` job exists in `ci.yml`; `up09_tcc_reidentity` runs grant-free in the default integration profile; real-permission tests are release-blocking per §8, not a merge gate. The lane's test filter is fixed at RE4 — `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` selects 17 grant-dependent rows (`in01`, `in04`–`in17`, `in19`, `in21`; `in18` excluded — RT08's availability-gate test at `crates/cu-core/tests/integration/in.rs:67`) and is recorded in §2.1/§3.1/§11; no `ci.yml` edit and no job (O-13). `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the planned self-hosted lane target `anton-tcc-arm64` — it is a macOS host, and only a grant-holding host can run those tests. |
-| O-14 | **XcodeGen migration and the Xcode pin — target state only (§5.2.1), split across two epics.** The app moves from the SwiftPM package to a generated `AntonCU.xcodeproj` (manifest `apps/AntonCU/project.yml`, layout `Sources/AntonCU` + `Resources/` + `Tests/AntonCUTests`, local package at `apps/AntonCU/Packages/ShellKit`, process in `docs/runbooks/mockups-to-mac-app.md`) and the release builds an unsigned archive with `xcodebuild archive … CODE_SIGNING_ALLOWED=NO`, copies it to `dist/AntonCU.app`, and signs inside-out (§5.3). **RE6 (2026-12-19) landed the manifest and the ShellKit layout** — `apps/AntonCU/project.yml`, the `Packages/ShellKit` layout and `Sources/AntonCU/Resources/Localizable.xcstrings`; `xcodegen generate` was not run locally because XcodeGen 2.49.1 is not installed on the dev host (validated by AppShellTests facts and review). **RE9 owns the archive, the copy to `dist/`, signing and CI wiring.** The Xcode path does not run in CI yet: the manifest, ShellKit layout and String Catalog are committed, no `.xcodeproj` is generated yet, and §5.2's `release-macos.sh --assemble-only` remains the only assembly that exists. XcodeGen is pinned at 2.49.1 by the digest recorded in the runbook §3 (no checksum asset is published): the `macos-15` image ships none, and its newest Xcode is below 27.2, so the archive's Xcode is the image's available build pinned at RE1 (gate) and RE9 (release). | the §4.1 step 9 and §5.2 SwiftPM commands, unchanged except that step 9 now also runs `swift test --package-path apps/AntonCU/Packages/ShellKit` (the O-14 ShellKit/route-snapshot suite); no XcodeGen or `xcodebuild` step in any workflow until RE9 wires the archive and test runs | RE6 landed the manifest, shell layout and string catalog (2026-12-19); RE9 owns the archive, `dist/` copy, signing and CI wiring. Blocks the first archive-based release, not the current SwiftPM one. |
+| O-14 | **XcodeGen archive path and the Xcode pin — resolved (RE9).** `apps/AntonCU/project.yml` is the single source of the generated `AntonCU.xcodeproj` (layout `Sources/AntonCU` + `Resources/` + `Tests/AntonCUTests`, local package `apps/AntonCU/Packages/ShellKit`, process in `docs/runbooks/mockups-to-mac-app.md`). `scripts/release-macos.sh` generates the project, builds an unsigned archive with `xcodebuild archive … CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUNDLE_VERSION"`, copies it with `ditto` to `dist/AntonCU.app`, and runs the §5.2 asserts; `release.yml` `build-sign` installs **XcodeGen 2.49.1** (`xcodegen.zip` sha256 `85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b`), checksum-verified, and verifies `xcodegen` on `PATH` with the exact version assert (`xcodegen --version` = `Version: 2.49.1`). `ci.yml` is unchanged: step 9 runs `swift build -c release --package-path apps/AntonCU --arch arm64`, `swift test --package-path apps/AntonCU` and `swift test --package-path apps/AntonCU/Packages/ShellKit`; there is no XcodeGen or `xcodebuild` step in the PR gate. `macos-15` ships no XcodeGen and its newest Xcode is below 27.2; the archive uses the image's Xcode 16.4 (O-4). | — | Closed — archive path live in `build-sign` (§5.2.1); gate stays SwiftPM. |
 | O-15 | **`node scripts/measure-mockups.mjs --check` is a local/epic gate, not a merge-gate step.** Geometry (gate D) and the markup ↔ registry review (gate E) are graded on the UI epics and cited in the PR; §4.1 stops at step 10 and no workflow job runs either check. This is deliberate, and it is not a silent omission: a step must never be documented before a job runs it. | local/epic gate only — `docs/ui/UI-GAP-REGISTER.md` §5 gates D and E | Resolved as policy. Revisit only with a job that actually runs the check, added to §3, §4.1, §4.2 and §9 in one PR. |
-| O-16 | **Docs gate removed (2026-12-21).** The CI `docs` job (`Docs gate`) and `scripts/check-docs.sh` were removed by owner decision and must never run again; doc conformance is verified by review (RE11). | no automated docs check | Closed — owner decision 2026-12-21. |
+| O-16 | **Docs gate removed (2026-12-21).** The CI `docs` job (`Docs gate`) and `scripts/check-docs.sh` were removed by owner decision and must never run again; doc conformance is verified by review (RE11). `ci.yml` therefore has no docs job and no docs gate: its jobs are `lint`, `test`, `core-linux` (optional: `continue-on-error: true`, not in `gate.needs`), `swift`, `ui-registry` (`macos-15`) and `gate` (`macos-15`). | no automated docs check | Closed — owner decision 2026-12-21. |
+| O-17 | **Homebrew cask install channel — landed.** `Casks/anton-cu.rb` is the cask in tap `mbuckaway/anton-cu`; it installs the GitHub release `.pkg`, declares `depends_on arch: :arm64` / `macos: :sonoma`, and uninstalls with `pkgutil: "io.github.mbuckaway.anton-cu"`. The `publish` job's `Update the Homebrew cask` step rewrites `version`/`sha256` from the `.pkg` line in `SHA256SUMS`, runs `brew style` and an offline `brew audit --cask` from a temporary trusted tap, and opens/updates the `chore/cask-<version>` PR (§5.7.1). Clean-host install/version/uninstall smoke is a §8 checklist gate. | cask updated by the release workflow; PR reviewed and merged per release | Closed — §5.7.1; README documents `brew tap` / `brew trust` / `brew install --cask`. |
 | SIGN-1 | **Resolved (2026-12-17; extended for the required PKG asset).** The six signing secrets and both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are provisioned in the `mbuckaway/anton-cu` GitHub repo from the owner's `~/traillens-signing` store (names only; no value is recorded here). The combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both the Developer ID Application and Developer ID Installer certificate+key; the G2 Application identity, notarization key and minisign key were exercised in a local signed/notarized/stapled rehearsal on 2026-12-17. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)`). | repo secret/variable names verified with `gh secret list` / `gh variable list`; `security find-identity -v -p codesigning` and `-p basic` list both identities | Closed; rotate if compromised or when either certificate expires (re-check with `asc certificates developer-id-check`). |
 
 ---

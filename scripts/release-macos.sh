@@ -1,12 +1,17 @@
 #!/bin/bash
 #
-# Build, assemble, sign, notarize and package the arm64 release (CI-AND-RELEASE.md §5.2-§5.10).
+# Build, assemble, verify, sign, notarize and package the arm64 release (CI-AND-RELEASE.md §5.2-§5.10).
 #
 # Usage:
 #   scripts/release-macos.sh --assemble-only --version <v> [--bundle-version <n>]
+#   scripts/release-macos.sh --verify-app <path> [--version <v>] [--bundle-version <n>]
 #   scripts/release-macos.sh --sign --version <v> [--bundle-version <n>]
 #
-# --assemble-only builds and performs the structural asserts; it touches no signing or secrets.
+# --assemble-only builds with the XcodeGen archive path (pinned XcodeGen 2.49.1 on PATH) and performs
+# the structural asserts; it touches no signing or secrets.
+# --verify-app runs the same structural asserts against an existing app bundle; no build, no sign.
+#   When --version / --bundle-version are omitted, the expected values come from the bundle's
+#   Info.plist; the binary --version assert always compares against the workspace version.
 # --sign runs the preflight, assembles, signs inside-out, notarizes and staples the app and DMG,
 # builds, notarizes and staples the installer PKG, writes SHA256SUMS over the DMG and PKG,
 # and signs it with minisign.
@@ -30,28 +35,41 @@ run() {
   fi
 }
 
+INVOCATION_DIR="$(pwd)" || die "cannot resolve invocation directory"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || die "cannot resolve repository root"
 cd "$REPO_ROOT" || die "cannot enter repository root"
 
 MODE=""
 VERSION=""
 BUNDLE_VERSION_ARG=""
+VERIFY_APP_PATH=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --assemble-only)
       if [ -n "$MODE" ]; then
-        die "--assemble-only and --sign are mutually exclusive"
+        die "--assemble-only, --sign and --verify-app are mutually exclusive"
       fi
       MODE="assemble"
       shift
       ;;
     --sign)
       if [ -n "$MODE" ]; then
-        die "--assemble-only and --sign are mutually exclusive"
+        die "--assemble-only, --sign and --verify-app are mutually exclusive"
       fi
       MODE="sign"
       shift
+      ;;
+    --verify-app)
+      if [ -n "$MODE" ]; then
+        die "--assemble-only, --sign and --verify-app are mutually exclusive"
+      fi
+      if [ "$#" -lt 2 ]; then
+        die "--verify-app requires a path"
+      fi
+      MODE="verify"
+      VERIFY_APP_PATH="$2"
+      shift 2
       ;;
     --version)
       if [ "$#" -lt 2 ]; then
@@ -74,26 +92,74 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ -z "$MODE" ]; then
-  die "missing mode: use --assemble-only or --sign"
-fi
-if [ -z "$VERSION" ]; then
-  die "missing required --version <v>"
+  die "missing mode: use --assemble-only, --sign or --verify-app <path>"
 fi
 
-BUNDLE_VERSION="${BUNDLE_VERSION_ARG:-${BUNDLE_VERSION:-}}"
-if [ -z "$BUNDLE_VERSION" ]; then
-  if ! BUNDLE_VERSION="$(git rev-list --count HEAD 2>/dev/null)"; then
-    die "cannot determine bundle version from git history; pass --bundle-version"
+if [ "$MODE" = "verify" ]; then
+  case "$VERIFY_APP_PATH" in
+    /*) ;;
+    *) VERIFY_APP_PATH="$INVOCATION_DIR/$VERIFY_APP_PATH" ;;
+  esac
+  if [ ! -d "$VERIFY_APP_PATH" ]; then
+    die "app bundle not found: $VERIFY_APP_PATH"
+  fi
+  if [ -z "$VERSION" ]; then
+    if ! VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+      "$VERIFY_APP_PATH/Contents/Info.plist" 2>/dev/null)"; then
+      die "cannot read CFBundleShortVersionString from $VERIFY_APP_PATH/Contents/Info.plist; pass --version"
+    fi
+  fi
+  if [ -z "$BUNDLE_VERSION_ARG" ]; then
+    if ! BUNDLE_VERSION_ARG="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' \
+      "$VERIFY_APP_PATH/Contents/Info.plist" 2>/dev/null)"; then
+      die "cannot read CFBundleVersion from $VERIFY_APP_PATH/Contents/Info.plist; pass --bundle-version"
+    fi
+  fi
+  BUNDLE_VERSION="$BUNDLE_VERSION_ARG"
+else
+  if [ -z "$VERSION" ]; then
+    die "missing required --version <v>"
+  fi
+  BUNDLE_VERSION="${BUNDLE_VERSION_ARG:-${BUNDLE_VERSION:-}}"
+  if [ -z "$BUNDLE_VERSION" ]; then
+    if ! BUNDLE_VERSION="$(git rev-list --count HEAD 2>/dev/null)"; then
+      die "cannot determine bundle version from git history; pass --bundle-version"
+    fi
   fi
 fi
 if [ -z "$BUNDLE_VERSION" ]; then
   die "bundle version is empty"
 fi
 
+# The binary reports the workspace version (CARGO_PKG_VERSION), not the plist --version:
+# --assemble-only --version 0.0.0 is a smoke that must pass while the guard enforces
+# plist version == workspace version on a release.
+if [ ! -f "$REPO_ROOT/Cargo.toml" ]; then
+  die "Cargo.toml missing: $REPO_ROOT/Cargo.toml"
+fi
+if ! WORKSPACE_VERSION="$(awk '
+  /^\[workspace\.package\][[:space:]]*$/ { in_section = 1; next }
+  /^\[/ { in_section = 0 }
+  in_section && /^[[:space:]]*version[[:space:]]*=/ {
+    line = $0
+    sub(/^[^=]*=[[:space:]]*"/, "", line)
+    sub(/".*$/, "", line)
+    print line
+    exit
+  }
+' "$REPO_ROOT/Cargo.toml")"; then
+  die "cannot read [workspace.package] version from Cargo.toml"
+fi
+if [ -z "$WORKSPACE_VERSION" ]; then
+  die "Cargo.toml has no [workspace.package] version"
+fi
+
 APP="$REPO_ROOT/dist/AntonCU.app"
-AGENT_PLIST_SRC="$REPO_ROOT/apps/AntonCU/Resources/LaunchAgents/io.github.mbuckaway.anton-cu.service.plist"
+ARCHIVE="$REPO_ROOT/build/AntonCU.xcarchive"
+ARCHIVE_APP="$ARCHIVE/Products/Applications/AntonCU.app"
 AGENT_PLIST_NAME="io.github.mbuckaway.anton-cu.service.plist"
 APP_BUNDLE_ID="io.github.mbuckaway.anton-cu"
+LOCALIZABLE_KEY="agents.agent-claude"
 
 SCRATCH=""
 cleanup() {
@@ -119,10 +185,10 @@ assert_plist_string() {
   local want="$3"
   local got
   if ! got="$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2>/dev/null)"; then
-    die "Info.plist missing key: $key"
+    die "plist missing key $key: $plist"
   fi
   if [ "$got" != "$want" ]; then
-    die "Info.plist key $key mismatch (got '$got')"
+    die "plist key $key mismatch (got '$got', want '$want'): $plist"
   fi
 }
 
@@ -143,122 +209,111 @@ assert_no_override() {
   fi
 }
 
+# Structural asserts shared by assemble() and --verify-app.
+verify_app() {
+  local app="$1"
+  local info_plist="$app/Contents/Info.plist"
+  local anton_bin="$app/Contents/MacOS/anton-cu"
+  local ui_bin="$app/Contents/MacOS/AntonCU"
+  local agent_plist="$app/Contents/Library/LaunchAgents/$AGENT_PLIST_NAME"
+  local strings_file="$app/Contents/Resources/en.lproj/Localizable.strings"
+
+  if [ ! -d "$app" ]; then
+    die "app bundle not found: $app"
+  fi
+  if [ ! -f "$info_plist" ]; then
+    die "Info.plist missing: $info_plist"
+  fi
+  if [ ! -x "$anton_bin" ]; then
+    die "bundle binary missing or not executable: $anton_bin"
+  fi
+  if [ ! -x "$ui_bin" ]; then
+    die "bundle executable missing or not executable: $ui_bin"
+  fi
+
+  assert_arm64 "$anton_bin"
+  assert_arm64 "$ui_bin"
+
+  run "lint Info.plist" plutil -lint "$info_plist"
+
+  # Required keys and values only: the Xcode archive also carries its own keys
+  # (CFBundleDevelopmentRegion, CFBundleSupportedPlatforms, DT*, etc.), so an exact key count
+  # would reject a valid archive. The required set below is what the app contract fixes.
+  assert_plist_string "$info_plist" "CFBundleIdentifier" "$APP_BUNDLE_ID"
+  assert_plist_string "$info_plist" "CFBundleExecutable" "AntonCU"
+  assert_plist_string "$info_plist" "CFBundlePackageType" "APPL"
+  assert_plist_string "$info_plist" "LSUIElement" "true"
+  assert_plist_string "$info_plist" "CFBundleShortVersionString" "$VERSION"
+  assert_plist_string "$info_plist" "CFBundleVersion" "$BUNDLE_VERSION"
+  assert_plist_string "$info_plist" "LSMinimumSystemVersion" "14.0"
+
+  if [ ! -f "$agent_plist" ]; then
+    die "launch-agent plist missing: $agent_plist"
+  fi
+  run "lint launch-agent plist" plutil -lint "$agent_plist"
+  assert_plist_string "$agent_plist" "ProgramArguments:0" "anton-cu"
+  assert_plist_string "$agent_plist" "ProgramArguments:1" "service"
+  if /usr/libexec/PlistBuddy -c 'Print :ProgramArguments:2' "$agent_plist" >/dev/null 2>&1; then
+    die "launch-agent ProgramArguments must carry exactly two entries: $agent_plist"
+  fi
+  assert_plist_string "$agent_plist" "BundleProgram" "Contents/MacOS/anton-cu"
+
+  # R1: the compiled string catalog must ship en.lproj/Localizable.strings and resolve a key.
+  if [ ! -f "$strings_file" ]; then
+    die "localizable strings missing (R1): $strings_file"
+  fi
+  local localized
+  if ! localized="$(/usr/bin/plutil -extract "agents\\.agent-claude" raw -o - \
+    "$strings_file" 2>/dev/null)"; then
+    die "localizable strings missing key $LOCALIZABLE_KEY: $strings_file"
+  fi
+  if [ -z "$localized" ]; then
+    die "localizable strings key $LOCALIZABLE_KEY has an empty value: $strings_file"
+  fi
+
+  assert_no_override "$anton_bin"
+
+  local reported
+  if ! reported="$("$anton_bin" --version 2>/dev/null)"; then
+    die "anton-cu --version failed: $anton_bin"
+  fi
+  if [ "$reported" != "$WORKSPACE_VERSION" ]; then
+    die "anton-cu --version printed '$reported', expected workspace version '$WORKSPACE_VERSION'"
+  fi
+}
+
 assemble() {
+  if ! command -v xcodegen >/dev/null 2>&1; then
+    die "xcodegen not found on PATH; install pinned XcodeGen 2.49.1 (digest in docs/runbooks/mockups-to-mac-app.md §3)"
+  fi
+  if [ ! -f "$REPO_ROOT/apps/AntonCU/project.yml" ]; then
+    die "XcodeGen manifest missing: apps/AntonCU/project.yml"
+  fi
+
   run "cargo release build" \
     cargo build --release --locked --target aarch64-apple-darwin --workspace
-  run "swift release build" \
-    swift build -c release --package-path apps/AntonCU --arch arm64
-
-  local swift_bin_path swift_bin rust_bin
-  if ! swift_bin_path="$(swift build --show-bin-path -c release --package-path apps/AntonCU --arch arm64 2>/dev/null)"; then
-    die "cannot resolve swift build bin path"
+  run "generate Xcode project" \
+    xcodegen generate --spec apps/AntonCU/project.yml
+  if ! rm -rf "$ARCHIVE"; then
+    die "cannot clear $ARCHIVE"
   fi
-  swift_bin="$swift_bin_path/AntonCU"
-  rust_bin="$REPO_ROOT/target/aarch64-apple-darwin/release/anton-cu"
-  if [ ! -x "$swift_bin" ]; then
-    die "swift build output missing: $swift_bin"
+  run "Xcode archive" \
+    xcodebuild -project apps/AntonCU/AntonCU.xcodeproj -scheme AntonCU \
+      -configuration Release \
+      -destination 'platform=macOS,arch=arm64' \
+      -archivePath "$ARCHIVE" archive \
+      CODE_SIGNING_ALLOWED=NO \
+      MARKETING_VERSION="$VERSION" \
+      CURRENT_PROJECT_VERSION="$BUNDLE_VERSION"
+  if [ ! -d "$ARCHIVE_APP" ]; then
+    die "archived app missing: $ARCHIVE_APP"
   fi
-  if [ ! -x "$rust_bin" ]; then
-    die "cargo build output missing: $rust_bin"
-  fi
-  if [ ! -f "$AGENT_PLIST_SRC" ]; then
-    die "launch-agent plist missing: $AGENT_PLIST_SRC"
-  fi
-
   if ! rm -rf "$APP"; then
     die "cannot clear $APP"
   fi
-  run "create bundle directories" \
-    mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Library/LaunchAgents"
-  run "copy anton-cu binary" cp "$rust_bin" "$APP/Contents/MacOS/anton-cu"
-  run "copy AntonCU binary" cp "$swift_bin" "$APP/Contents/MacOS/AntonCU"
-  run "copy launch-agent plist" \
-    cp "$AGENT_PLIST_SRC" "$APP/Contents/Library/LaunchAgents/$AGENT_PLIST_NAME"
-
-  if ! cat > "$APP/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>CFBundleIdentifier</key>
-	<string>$APP_BUNDLE_ID</string>
-	<key>CFBundleExecutable</key>
-	<string>AntonCU</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>LSUIElement</key>
-	<true/>
-	<key>CFBundleShortVersionString</key>
-	<string>$VERSION</string>
-	<key>CFBundleVersion</key>
-	<string>$BUNDLE_VERSION</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
-</dict>
-</plist>
-EOF
-  then
-    die "cannot write Info.plist"
-  fi
-
-  # Structural asserts (§5.2).
-  assert_arm64 "$APP/Contents/MacOS/anton-cu"
-  assert_arm64 "$APP/Contents/MacOS/AntonCU"
-
-  run "lint Info.plist" plutil -lint "$APP/Contents/Info.plist"
-  run "lint launch-agent plist" \
-    plutil -lint "$APP/Contents/Library/LaunchAgents/$AGENT_PLIST_NAME"
-
-  assert_plist_string "$APP/Contents/Info.plist" "CFBundleIdentifier" "$APP_BUNDLE_ID"
-  assert_plist_string "$APP/Contents/Info.plist" "CFBundleExecutable" "AntonCU"
-  assert_plist_string "$APP/Contents/Info.plist" "CFBundlePackageType" "APPL"
-  assert_plist_string "$APP/Contents/Info.plist" "LSUIElement" "true"
-  assert_plist_string "$APP/Contents/Info.plist" "CFBundleShortVersionString" "$VERSION"
-  assert_plist_string "$APP/Contents/Info.plist" "CFBundleVersion" "$BUNDLE_VERSION"
-  assert_plist_string "$APP/Contents/Info.plist" "LSMinimumSystemVersion" "14.0"
-
-  local info_xml key_count
-  if ! info_xml="$(plutil -convert xml1 -o - "$APP/Contents/Info.plist" 2>/dev/null)"; then
-    die "cannot convert Info.plist to xml1"
-  fi
-  key_count="$(printf '%s\n' "$info_xml" | grep -c '<key>')"
-  if [ "$key_count" != "7" ]; then
-    die "Info.plist must carry exactly 7 keys (got $key_count)"
-  fi
-
-  local agent_plist="$APP/Contents/Library/LaunchAgents/$AGENT_PLIST_NAME"
-  if [ ! -f "$agent_plist" ]; then
-    die "bundled launch-agent plist missing"
-  fi
-  local arg0 arg1
-  if ! arg0="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$agent_plist" 2>/dev/null)"; then
-    die "launch-agent plist missing ProgramArguments:0"
-  fi
-  if ! arg1="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:1' "$agent_plist" 2>/dev/null)"; then
-    die "launch-agent plist missing ProgramArguments:1"
-  fi
-  if [ "$arg0" != "anton-cu" ]; then
-    die "launch-agent ProgramArguments:0 must be anton-cu"
-  fi
-  if [ "$arg1" != "service" ]; then
-    die "launch-agent ProgramArguments:1 must be service"
-  fi
-  if /usr/libexec/PlistBuddy -c 'Print :ProgramArguments:2' "$agent_plist" >/dev/null 2>&1; then
-    die "launch-agent ProgramArguments must carry exactly two entries"
-  fi
-  if [ ! -x "$APP/Contents/MacOS/anton-cu" ]; then
-    die "bundle binary missing: $APP/Contents/MacOS/anton-cu"
-  fi
-
-  assert_no_override "$APP/Contents/MacOS/anton-cu"
-
-  local reported
-  if ! reported="$("$APP/Contents/MacOS/anton-cu" --version 2>/dev/null)"; then
-    die "anton-cu --version failed"
-  fi
-  if [ "$reported" != "$VERSION" ]; then
-    die "anton-cu --version printed '$reported', expected '$VERSION'"
-  fi
+  run "create dist directory" mkdir -p "$REPO_ROOT/dist"
+  run "copy archived app to dist" ditto "$ARCHIVE_APP" "$APP"
+  verify_app "$APP"
   echo "assembled $APP (version $VERSION, bundle $BUNDLE_VERSION)"
 }
 
@@ -277,6 +332,41 @@ notarize_submit() {
       --key-id "$APPSTORE_API_KEY_ID" \
       --issuer "$APPSTORE_API_ISSUER_ID" \
       --wait
+}
+
+# Static check of the installer receipt identifier: PackageInfo identifier is what `pkgutil`
+# records on install, so the Homebrew cask uninstalls with pkgutil: "io.github.mbuckaway.anton-cu".
+# PackageInfo is XML with a <pkg-info> root (not a plist), so plutil cannot read it; parse the
+# identifier attribute from the <pkg-info ...> element with awk.
+assert_pkg_identifier() {
+  local pkg="$1"
+  local expand_dir="$SCRATCH/pkg-expanded"
+  local pkg_info got_id
+  if ! rm -rf "$expand_dir"; then
+    die "cannot clear $expand_dir"
+  fi
+  if ! pkgutil --expand "$pkg" "$expand_dir"; then
+    die "cannot expand PKG to verify the installer receipt identifier: $pkg"
+  fi
+  pkg_info="$(find "$expand_dir" -type f -name PackageInfo 2>/dev/null | sed -n '1p')"
+  if [ -z "$pkg_info" ]; then
+    die "expanded PKG has no PackageInfo: $pkg"
+  fi
+  got_id="$(awk '
+    /<pkg-info/ {
+      line = $0
+      if (match(line, /identifier="[^"]*"/)) {
+        print substr(line, RSTART + 12, RLENGTH - 13)
+        exit
+      }
+    }
+  ' "$pkg_info")"
+  if [ -z "$got_id" ]; then
+    die "cannot read PackageInfo identifier: $pkg_info"
+  fi
+  if [ "$got_id" != "$APP_BUNDLE_ID" ]; then
+    die "PKG PackageInfo identifier is '$got_id', expected '$APP_BUNDLE_ID'"
+  fi
 }
 
 sign_release() {
@@ -352,13 +442,16 @@ sign_release() {
   run "assess DMG" \
     spctl --assess --type open --context context:primary-signature -vv "$dmg"
 
-  # Build, sign, notarize, staple and verify the installer PKG (§5.5).
+  # Build, sign, notarize, staple and verify the installer PKG (§5.5.1).
   run "build PKG" \
     productbuild --component "$APP" /Applications \
+      --identifier "$APP_BUNDLE_ID" \
+      --version "$VERSION" \
       --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp "$pkg"
   if [ ! -f "$pkg" ]; then
     die "PKG was not produced: $pkg"
   fi
+  assert_pkg_identifier "$pkg"
   notarize_submit "$pkg"
   run "staple PKG" xcrun stapler staple "$pkg"
   run "validate PKG staple" xcrun stapler validate "$pkg"
@@ -380,8 +473,15 @@ sign_release() {
 
 trap cleanup EXIT
 
-if [ "$MODE" = "assemble" ]; then
-  assemble
-else
-  sign_release
-fi
+case "$MODE" in
+  assemble)
+    assemble
+    ;;
+  verify)
+    verify_app "$VERIFY_APP_PATH"
+    echo "verified $VERIFY_APP_PATH (version $VERSION, bundle $BUNDLE_VERSION)"
+    ;;
+  sign)
+    sign_release
+    ;;
+esac
