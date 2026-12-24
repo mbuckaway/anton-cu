@@ -160,6 +160,10 @@ The overall gate summary before RT101 read 177 rows: 138 `match` · 28 `fixed` �
 11 `unverified`. Flipping these five rows gives 138 `match` · 33 `fixed` · 0 `mismatch` ·
 6 `unverified` (the remaining non-input unverified rows).
 
+**Closing note (2026-12-24):** the 6 `unverified` line above was the intermediate state at RT101;
+the final RE10 gate summary after RT99, RT100–RT102 and RT146 is 144 `match` · 33 `fixed` ·
+0 `mismatch` · 0 `unverified`.
+
 ## Row flips for the PARITY docs task
 
 - `U-31` / `in10_set_value_electron_path`: `unverified` → `fixed`, RD-29 / D-32.

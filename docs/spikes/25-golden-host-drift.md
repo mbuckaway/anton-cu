@@ -144,3 +144,5 @@ ls: /Users/mark/Library/Application Support/com.apple.TCC/TCC.db: No such file o
   Nothing was guessed.
 - RD-27 is registered in `docs/ARCHITECTURE.md` §1.1 by RT143 citing this record; this spike does
   not edit `docs/ARCHITECTURE.md`.
+- **Closing note (2026-12-24):** the fixture count at final RE10 is 57; the 49 fixtures verified at
+  run time above was the pre-RE10 manifest (RE10 added the `tools`/`result`/`input` fixtures).

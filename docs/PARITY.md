@@ -576,7 +576,7 @@ closed `U-12`/`U-13`/`U-14` (`Tools`, `match`) and `U-16`/`U-18`/`U-19` (`Result
 `fixed` (RD-29…RD-33 / D-32…D-36); RE10 `RT146` closed the four observation/screenshot
 `match`-row limitations. RE10 `RT136`/`RT143` register the single-lease mutual-exclusion protocol
 (RD-28/D-31) and golden-host drift (RD-27); the audit records are `docs/spikes/19`–`23`, `25`, `26`
-(record 24 rollback rehearsal is RE10 `RT105`, pending). No active `unverified` row remains in
+(record 24 rollback rehearsal is RE10 `RT105`, PASS 2026-12-24 — `docs/spikes/24-rollback-rehearsal.md`). No active `unverified` row remains in
 §Unverified register and no §Blocking item is open (B-1–B-11 resolved). History: RE1–RE9 are merged
 on `main` (RE3 PR #18, RE4 PR #21, RE5 PR #24, RE6 PR #25, RE7 PR #27, RE8 PR #29, RE9 PR #31);
 the fixture count grew 45 → 49 (RE9 golden row) → 57 (RE10 `tools`/`result`/`input` fixtures).
