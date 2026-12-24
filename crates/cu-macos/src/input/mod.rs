@@ -3,6 +3,8 @@
 //! Pid-scoped macOS input delivery (RE4 RT35).
 
 pub mod click_deliver;
+#[cfg(feature = "debug-tap")]
+pub mod debug_tap;
 pub mod drag_deliver;
 pub mod drag_paths_deliver;
 pub mod key_batch;

@@ -253,4 +253,9 @@ seams (`MacSetValueHost::system` electron callbacks, `MacDragHost::system` synth
 `PlatformError::Unavailable`; fixtures and gate tests exist (owner: RE4 follow-up / RE10 parity
 audit).
 
+**Supersession note (2026-12-24):** RE10 `RT101` wired the five input production seams and closed
+`U-31`/`U-33`/`U-51`/`U-52`/`U-53` as `fixed` under RD-29…RD-33 / D-32…D-36; `docs/PARITY.md` §7
+reads 18 `match` · 6 `fixed` · 0 `mismatch` · 0 `unverified`. The 2026-12-18 capture status above
+is the historical RE4 snapshot.
+
 `scripts/fixtures-verify.sh` now verifies 44 fixtures.

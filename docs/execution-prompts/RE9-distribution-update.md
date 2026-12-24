@@ -208,7 +208,10 @@ the 2026-12-22 owner direction into RE9 without renumbering).
    a `publish:true` tag on a red or non-ancestor commit fails before build; a `publish:false`
    rehearsal on a green branch passes guard and skips `publish`/`round-trip`; a leaf-crate read
    cannot satisfy it; dispatch cannot mint a tag; `CFBundleVersion` is the commit count; only this
-   workflow can mint.
+   workflow can mint. **Superseded (RE10 RT140, 2026-12-23):** a `publish:false` rehearsal skips only
+   the `origin/main` ancestry check (tag-existence consistency, release immutability and `Gate
+   success` still apply), and a dispatch with `publish:true` requires an existing tag on `origin`
+   that peels to the dispatched commit and has no existing release.
 6. **`RT92` — Round-trip proof [TEST].** The `round-trip` job: download only published assets,
    minisign **then** digests, the DMG leg (signature, Gatekeeper, stapled ticket,
    `CFBundleShortVersionString`, `--version`), the PKG leg (`pkgutil --check-signature`,
@@ -277,7 +280,8 @@ deleted); RT124 evidence is recorded (run 51185494085 green).
 14. **`RT125` — Verification and parity audit [TEST].** Verify named tests' actual status
     (`up01`–`up10`; `up08`/`up09` RE7-owned), `up10_update_ui_states` is present and green and
     closed `U-54` in `PARITY.md`, do not re-own Rec/MCP rows; RT128's named tests are verified
-    green; record target contracts as proposed D-entry notes; confirm 49 fixtures and `U-48`
+    green; record target contracts as proposed D-entry notes (RE10 RT98/RT137/RT144 minted them as
+    D-26–D-30); confirm 49 fixtures and `U-48`
     closed via RT131. Acceptance: truthful verification record; no absent-green claim.
 15. **`RT126` — `settings.get`/`settings.set` ownership [PORT].** Effective settings reply without
     writing an absent file; partial merge of `launch_at_login`/`menu_bar_icon` preserving
@@ -602,6 +606,8 @@ only when `Release success` is green. `SIGN-1` is resolved (2026-12-17) and the 
 are provisioned; RT124's rehearsal evidence is recorded (run 51185494085 green); no local run
 substitutes. Distribution is GitHub-only; there is no docs gate
 (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational).
+**Superseded (RE10 RT140, 2026-12-23):** a `publish:false` rehearsal skips only the `origin/main`
+ancestry check; tag-existence consistency, release immutability and `Gate success` still apply.
 
 ## Definition of done
 

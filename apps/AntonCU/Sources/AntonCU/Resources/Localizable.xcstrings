@@ -2907,6 +2907,16 @@
         }
       }
     },
+    "state.launch-agent.unregistered": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The background service is not enabled. Allow Anton-CU in Login Items & Extensions, then reopen the app."
+          }
+        }
+      }
+    },
     "state.permission.granted": {
       "localizations": {
         "en": {

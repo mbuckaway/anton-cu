@@ -260,6 +260,24 @@ pub fn resolve(name: &str) -> Result<ToolTag, UnknownTool> {
         .ok_or_else(|| UnknownTool::new(name))
 }
 
+/// Resolve a tool name to its tag when this build exposes the tool.
+///
+/// RD-19/D-22: a feature-off `debug_tap` name takes the unknown-tool path
+/// and displays `unknown tool: debug_tap`.
+///
+/// # Errors
+///
+/// Return [`UnknownTool`] whose display text is `unknown tool: <name>` for a
+/// name outside the 21 tools, and for `debug_tap` when the `debug-tap` feature
+/// is off.
+pub fn resolve_active(name: &str) -> Result<ToolTag, UnknownTool> {
+    let tag = resolve(name)?;
+    if tag == ToolTag::DebugTap && !super::debug_tap::available() {
+        return Err(UnknownTool::new(name));
+    }
+    Ok(tag)
+}
+
 /// Dispatch a tool name to a handler by tag order.
 ///
 /// # Errors

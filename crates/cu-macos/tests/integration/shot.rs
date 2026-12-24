@@ -127,6 +127,11 @@ fn shot13_lease_pool() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(pool["maximum_entries"], 4);
     assert_eq!(POOL_IDLE_SECONDS, 30.0);
     assert_eq!(POOL_MAX_ENTRIES, 4);
+    assert!(
+        data["observed"]["reuse_and_expiry"]["maintenance_loop"]
+            .as_str()
+            .is_some_and(|text| text.contains("sleeps 1_000_000_000 ns (1 s) per tick"))
+    );
     assert_eq!(MAINTENANCE_TICK_MS, 1_000);
     assert!(should_use_pool(true, Some(7)));
     assert!(!should_use_pool(false, Some(7)));

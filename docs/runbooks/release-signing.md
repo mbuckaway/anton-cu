@@ -15,8 +15,11 @@ release asset per owner direction 2026-12-17** in addition to the DMG: the relea
 — `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG +
 PKG), and `SHA256SUMS.minisig` — and no distribution `.zip` is shipped (owner decision 2026-12-17).
 The `.pkg` is signed with the Developer ID Installer identity, notarized and stapled, and installs
-`AntonCU.app` to `/Applications`. A tag push (`v*`), or a `workflow_dispatch` with `publish:false`
-run as a rehearsal on a branch/ref, exercises the GitHub Actions path; `publish:true` is tag-only.
+`AntonCU.app` to `/Applications`. A tag push (`v*`) publishes; a `workflow_dispatch` with
+`publish:false` run as a rehearsal on a branch/ref exercises the GitHub Actions path; a
+`workflow_dispatch` with `publish:true` publishes only for an existing tag that peels to the
+dispatched commit, is an ancestor of `origin/main`, and has no existing release (it never creates or
+moves a tag).
 `Publish release` also updates the Homebrew cask and opens a `chore/cask-<version>` PR. The manual fallback is the same script for a CI outage, with owner
 approval recorded in the release issue.
 
@@ -74,7 +77,9 @@ layout, `brew style`, offline `brew audit`, cask PR flow); `${HOME}/.agents/rule
    secret already carries both the Developer ID Application and Developer ID Installer
    certificate+key. Never a value in this file, a log, or a PR. On the command line the invariant is
    **never echo, log, or persist** — not "never on a command line": the two `security` passphrases in
-   §2 are the sole argv exposure, because those subcommands accept a passphrase no other way.
+   §2 are the signing-step argv exposure, because those subcommands accept a passphrase no other way
+   (the `publish` job's cask-update `git push` URL also carries the ephemeral `github.token`; §2 and
+   the table in §8 record that exposure).
 4. **Missing credential = stop before the build.** `packaging/check-signing.sh` fails first. There is
    no unsigned, unnotarized, or unstapled release.
 5. **Sign inside-out, with hardened runtime and a timestamp.** Every Mach-O (service binary, shell
@@ -95,7 +100,10 @@ layout, `brew style`, offline `brew audit`, cask PR flow); `${HOME}/.agents/rule
     comparison, and a human never overrides it. The tag is also asserted new — no release exists
     under it — or unchanged (a re-run of the same commit, verified against the release's recorded
     tag commit). A `workflow_dispatch` with `publish:false` is a rehearsal on the dispatched ref
-    (no ancestry check, nothing published); `publish:true` is tag-only.
+    (only the `origin/main` ancestry check is skipped; tag-existence consistency, release immutability
+    and `Gate success` still apply, and nothing is published); `publish:true` requires an existing tag
+    on `origin` that peels to the dispatched commit, is an ancestor of `origin/main`, and has no
+    existing release.
 11. **A tag is immutable.** A bad release is fixed by a new patch tag. Never move, delete, re-push, or
     re-point a tag; never rewrite `Cargo.toml` at tag time. The sole exception is scoped in
     `CI-AND-RELEASE.md` §10 to a tag with **no release under it**, and this runbook never deletes a
@@ -275,15 +283,18 @@ is green only when `Release success` is green.
 4. **`Release guard` runs first.** It peels the annotated tag (`refs/tags/<TAG>^{commit}`) when a tag
    exists and asserts tag = workspace version. For `publish:true` (a tag push, or a dispatch with
    `publish:true`) the tag must exist on `origin`, the tagged commit must be an ancestor of
-   `origin/main`, and the tag must be new (no release under it) or an unchanged re-run of the same
-   tag commit (`run_attempt > 1`). When a release already exists and `run_attempt > 1`, the guard
-   also verifies the tag still points to the original tag commit recorded by that release — the
-   `anton-cu-tag-commit: <sha>` marker the publish job writes into the release body, or a 40-hex
-   `target_commitish`; a release with neither record fails closed, and a moved or re-pushed tag
-   fails. A `workflow_dispatch` against a version that already has a published release fails
-   before building, regardless of `publish`. For a `publish:false` rehearsal the dispatched ref is
-   the built commit (a tag, if present, must peel to that commit), `publish` stays false, and the
-   ancestry and release-immutability checks do not apply. The guard waits (bounded 60 × 30 s) for `Gate success`
+   `origin/main`, and the tag must be new (no release under it) or — only on a tag-push re-run
+   (`run_attempt > 1`) — an unchanged re-run of the same tag commit. When a release already exists
+   and `run_attempt > 1`, the guard also verifies the tag still points to the original tag commit
+   recorded by that release — the `anton-cu-tag-commit: <sha>` marker the publish job writes into the
+   release body, or a 40-hex `target_commitish`; a release with neither record fails closed, and a
+   moved or re-pushed tag fails. A `workflow_dispatch` against a version that already has a
+   published release fails before building, regardless of `publish`, so a dispatch with `publish:true`
+   runs only for a new release under an existing tag that peels to the dispatched commit. For a
+   `publish:false` rehearsal the dispatched ref is the built commit (a tag, if present, must peel to
+   that commit), `publish` stays false, and only the `origin/main` ancestry check is skipped;
+   tag-existence consistency, release immutability and `Gate success` still apply. The guard waits
+   (bounded 60 × 30 s) for `Gate success`
    on the commit it builds, then writes `tag`, `tag_commit`, `version`, `bundle_version` (`git
    rev-list --count "$TAG_COMMIT"`), and `publish` outputs. A red guard means nothing was built.
 5. **`Build and sign`.** On `macos-15`: install pinned `minisign` 2.0.1 (checksum-verified; the
@@ -426,7 +437,7 @@ security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PW" "$KEY
 security list-keychains -d user -s "$KEYCHAIN_PATH" "$HOME/Library/Keychains/login.keychain-db"
 ```
 
-**The two passphrases are the one argv exception, and it is deliberate.** `security create-keychain
+**The two passphrases are the required argv exception, and it is deliberate.** `security create-keychain
 -p`, `security unlock-keychain -p`, `security set-key-partition-list -k`, and `security import -P`
 accept a passphrase **only** as an argv argument; there is no stdin or file form, so "never on a
 command line" is not an invariant this step can honour. The invariant that is enforced is **never
@@ -434,7 +445,11 @@ echo, log, or persist**: the keychain password is generated per run and never pr
 banned in the step, the runner is ephemeral (a leaked argv value dies with the job), the `.p12`
 password rotates with the certificate, and the decoded `.p12` is `0600` before `security import`
 reads it. Everything that has a path form uses it — the `.p8` and the minisign key never appear on a
-command line at all.
+command line at all. One further argv exposure exists outside this signing step: the `publish` job's
+cask-update step passes the ephemeral `github.token` in the `git push` URL
+(`https://x-access-token:${GH_TOKEN}@github.com/...`, `.github/workflows/release.yml:436-438`); the
+token is masked in logs and dies with the ephemeral runner, and this is recorded as a known point for
+the release-workflow hardening config (RT139) if unchanged.
 
 Then the notarization key and the minisign key:
 
@@ -773,7 +788,7 @@ verifies with its own tag's key.
 | `sha256sum` on macOS, `base64 -d` on macOS | the tools are `shasum -a 256` and `base64 -D` (BSD) |
 | Editing `Cargo.toml` / `Cargo.lock` at tag time | the release would not be reproducible from committed source |
 | Re-tagging a version, or publishing by hand outside the outage fallback | a tag is immutable; CI is the only publish path. Deleting an *unpublished* tag (§10 of `CI-AND-RELEASE.md`) is not a re-tag; this runbook never deletes one |
-| Echoing or logging a secret, `set -x` around a secret, or putting a secret on argv | it lands in durable logs and process lists. The only argv use is the two `security` passphrases in §2, both per-run and ephemeral; everything with a path form goes by path |
+| Echoing or logging a secret, `set -x` around a secret, or putting a secret on argv | it lands in durable logs and process lists. The argv uses are the two `security` passphrases in §2, both per-run and ephemeral, and the `publish` job's cask-update `git push` URL carrying the ephemeral `github.token` (`https://x-access-token:${GH_TOKEN}@…`, `release.yml:436-438`; masked in logs, dies with the job) — a known point for the RT139 release-workflow hardening config if unchanged; everything with a path form goes by path |
 
 ## 9. Gotchas (each a real symptom, with the fix as the standard)
 
@@ -847,9 +862,9 @@ verifies with its own tag's key.
       original tag commit recorded by the existing release (the release body
       `anton-cu-tag-commit` marker or a 40-hex `target_commitish`; a missing record fails closed);
       `Gate success` green on the built commit; a
-      `publish:false` rehearsal runs on the dispatched ref without the ancestry or
-      release-immutability restrictions; outputs `tag`, `tag_commit`, `version`, `bundle_version`,
-      `publish`.
+      `publish:false` rehearsal runs on the dispatched ref and skips only the `origin/main` ancestry
+      check (tag-existence consistency, release immutability and `Gate success` still apply); outputs
+      `tag`, `tag_commit`, `version`, `bundle_version`, `publish`.
 - [ ] `build-sign` (`Build and sign`): `minisign` 2.0.1 and XcodeGen 2.49.1 checksum-verified and
       version-asserted (`minisign -v` reports `2.0.1`; `xcodegen --version` is `Version: 2.49.1`);
       `scripts/release-macos.sh --assemble-only --version 0.0.0` green; keychain import and `0600`

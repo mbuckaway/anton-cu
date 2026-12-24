@@ -22,7 +22,7 @@ use crate::platform::{
     AppClassification, Capture, CaptureRequest, ObservationProvider, Permissions, PlatformError,
     PlatformWindow, ProcessAndWindows,
 };
-use crate::result::PermissionRecovery;
+use crate::result::{ErrorCode, PermissionRecovery};
 use crate::screenshot::{CaptureMode, ScreenshotRequest};
 use crate::tools::resolve::{ERROR_NO_TARGET_APP, resolve_pid, stale_window_message};
 
@@ -184,6 +184,81 @@ impl Default for Args {
     }
 }
 
+/// One structured node of a `get_app_state` result (U-16).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppStateNode {
+    /// The snapshot node index.
+    pub index: i64,
+    /// The path from the root to this node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<Vec<i64>>,
+    /// The accessibility role.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// The accessibility name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The accessibility value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// The accessibility description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The accessibility help text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    /// The accessibility URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The accessibility identifier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identifier: Option<String>,
+    /// Whether the node is enabled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// Whether the node is focused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focused: Option<bool>,
+    /// The supported accessibility actions.
+    pub actions: Vec<String>,
+    /// Whether the node is interactive.
+    pub interactive: bool,
+    /// The handle key used by index-based actions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handle_key: Option<String>,
+}
+
+/// One bounded screenshot of a `get_app_state` result (U-16).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BoundedScreenshot {
+    /// The screenshot id.
+    pub id: String,
+    /// The captured window id.
+    pub window_id: u32,
+    /// The window z-order index.
+    pub z_index: i64,
+    /// The window origin x in points.
+    pub origin_x: f64,
+    /// The window origin y in points.
+    pub origin_y: f64,
+    /// The window width in points.
+    pub width: f64,
+    /// The window height in points.
+    pub height: f64,
+    /// The screenshot pixel width.
+    pub screenshot_width: i64,
+    /// The screenshot pixel height.
+    pub screenshot_height: i64,
+    /// The base64-encoded image data, when captured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_base64: Option<String>,
+    /// The screenshot detail level, when recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_detail: Option<ScreenshotDetail>,
+}
+
 /// The fixture-proven shell of the `get_app_state` result.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -196,12 +271,55 @@ pub struct Result {
     pub app_bundle: String,
     /// Whether the app is Electron-like.
     pub is_electron: bool,
+    /// Whether the app is CEF-like.
+    pub has_cef: bool,
+    /// Whether the app exposes a Chromium input surface.
+    pub has_chromium_input_surface: bool,
     /// The number of captured nodes.
     pub node_count: usize,
+    /// The structured nodes, when AX was included.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nodes: Option<Vec<AppStateNode>>,
     /// Whether capture or filtering truncated the tree.
     pub truncated: bool,
     /// The rendered AX text; empty on failure or image-only success.
     pub tree_text: String,
+    /// The presentation view, when recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view: Option<View>,
+    /// The observation scope string; its value format is unrecovered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observation_scope: Option<String>,
+    /// The active surface kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_surface: Option<String>,
+    /// The active surface title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_surface_title: Option<String>,
+    /// The parent window id of the active surface.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_window_id: Option<u32>,
+    /// Whether the active surface is modal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_modal: Option<bool>,
+    /// The top-level base64 image, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_base64: Option<String>,
+    /// The screenshot diagnosis string, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_diagnosis: Option<String>,
+    /// The editor-write diagnosis payload, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub editor_write_diagnosis: Option<Value>,
+    /// The bounded screenshots, when captured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshots: Option<Vec<BoundedScreenshot>>,
+    /// The captured window id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_id: Option<u32>,
+    /// The screenshot id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_id: Option<String>,
     /// The saved snapshot id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot_id: Option<String>,
@@ -210,13 +328,60 @@ pub struct Result {
     /// The next raw-node offset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_offset: Option<i64>,
-    /// Whether the app is CEF-like.
-    pub has_cef: bool,
-    /// Whether the app exposes a Chromium input surface.
-    pub has_chromium_input_surface: bool,
+    /// The screenshot origin x in points.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_origin_x: Option<f64>,
+    /// The screenshot origin y in points.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_origin_y: Option<f64>,
+    /// The screenshot pixel width.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_width: Option<i64>,
+    /// The screenshot pixel height.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_height: Option<i64>,
+    /// The focused element description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focused_element: Option<String>,
+    /// The selected text, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_text: Option<String>,
+    /// The selected element descriptions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_elements: Option<Vec<String>>,
+    /// The document text, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document_text: Option<String>,
+    /// The on-screen fraction, when measured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub onscreen_fraction: Option<f64>,
+    /// The observation state revision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state_revision: Option<u64>,
+    /// Whether a diff baseline is available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diff_available: Option<bool>,
+    /// The rendered tree diff.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tree_diff: Option<String>,
+    /// The diff baseline revision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diff_base_revision: Option<u64>,
+    /// The diff reset reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diff_reset_reason: Option<String>,
+    /// Whether the tree changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diff_changed: Option<bool>,
+    /// The stable failure discriminator, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<ErrorCode>,
     /// The permission recovery record, when a permission gate refused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery: Option<PermissionRecovery>,
+    /// The screenshot-specific error code, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_error_code: Option<String>,
     /// The screenshot attachments (RE3 RT32/RT33).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Attachment>,
@@ -248,36 +413,7 @@ impl Result {
     /// Convert the result to its JSON wire value.
     #[must_use]
     pub fn into_value(self) -> Value {
-        let mut map = Map::new();
-        map.insert("ok".to_owned(), json!(self.ok));
-        map.insert("pid".to_owned(), json!(self.pid));
-        map.insert("app_bundle".to_owned(), json!(self.app_bundle));
-        map.insert("is_electron".to_owned(), json!(self.is_electron));
-        map.insert("node_count".to_owned(), json!(self.node_count));
-        map.insert("truncated".to_owned(), json!(self.truncated));
-        map.insert("tree_text".to_owned(), json!(self.tree_text));
-        if let Some(snapshot_id) = self.snapshot_id {
-            map.insert("snapshot_id".to_owned(), json!(snapshot_id));
-        }
-        map.insert("has_more".to_owned(), json!(self.has_more));
-        if let Some(next_offset) = self.next_offset {
-            map.insert("next_offset".to_owned(), json!(next_offset));
-        }
-        map.insert("has_cef".to_owned(), json!(self.has_cef));
-        map.insert(
-            "has_chromium_input_surface".to_owned(),
-            json!(self.has_chromium_input_surface),
-        );
-        if let Some(recovery) = self.recovery {
-            map.insert("recovery".to_owned(), json!(recovery));
-        }
-        if !self.attachments.is_empty() {
-            map.insert("attachments".to_owned(), json!(self.attachments));
-        }
-        if let Some(error) = self.error {
-            map.insert("error".to_owned(), json!(error));
-        }
-        Value::Object(map)
+        serde_json::to_value(&self).unwrap_or(Value::Null)
     }
 }
 
@@ -522,6 +658,7 @@ fn run_ax(context: AxRun<'_>) -> Result {
     if let Some(warning) = warning {
         append_warning(&mut tree_text, &warning);
     }
+    let surface = snapshot.active_surface.clone();
     let snapshot_id = store.publish(SnapshotPublish {
         pid,
         snapshot,
@@ -543,6 +680,11 @@ fn run_ax(context: AxRun<'_>) -> Result {
         node_count,
         truncated,
         tree_text,
+        view: Some(args.view),
+        active_surface: Some(surface.kind),
+        active_surface_title: surface.title,
+        parent_window_id: surface.parent_window_id,
+        is_modal: Some(surface.is_modal),
         snapshot_id: Some(snapshot_id),
         has_more,
         next_offset,
@@ -551,6 +693,7 @@ fn run_ax(context: AxRun<'_>) -> Result {
         recovery: None,
         attachments,
         error: None,
+        ..Result::default()
     }
 }
 
@@ -886,6 +1029,7 @@ fn saved_page_result(args: &Args, pid: i32, page: Page) -> Result {
         Err(error) => return Result::failure(error.to_string()),
     };
     let node_count = snapshot.node_count.max(snapshot.nodes.len());
+    let surface = snapshot.active_surface;
     let (has_more, next_offset) = pagination(args, node_count);
     let snapshot_id = page.entry.id.or_else(|| args.snapshot_id.clone());
     Result {
@@ -896,6 +1040,11 @@ fn saved_page_result(args: &Args, pid: i32, page: Page) -> Result {
         node_count,
         truncated: snapshot.truncated || !snapshot.truncation_reasons.is_empty(),
         tree_text,
+        view: Some(args.view),
+        active_surface: Some(surface.kind),
+        active_surface_title: surface.title,
+        parent_window_id: surface.parent_window_id,
+        is_modal: Some(surface.is_modal),
         snapshot_id,
         has_more,
         next_offset,
@@ -904,6 +1053,7 @@ fn saved_page_result(args: &Args, pid: i32, page: Page) -> Result {
         recovery: None,
         attachments: Vec::new(),
         error: None,
+        ..Result::default()
     }
 }
 

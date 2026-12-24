@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-//! The cross-process update activity lease and fence (RT129, RT95).
+//! The cross-process update activity lease and fence (RT129, RT95, RT136).
 //!
 //! The lease directory `<state_dir>/upgrade-activity` holds one
-//! `recording.lease` and one `maintenance.lease` file. Each file is published
-//! atomically: the owner record is written to a private temporary file, the
-//! temporary file is locked with the platform's exclusive advisory lock and
-//! then hard-linked to the lease name, which fails when a lease already
-//! exists. The lock stays held through the publishing file handle for the
-//! lifetime of the returned lease, so the kernel releases it when the owner
-//! process exits.
+//! `activity.lease` file shared by recording and maintenance acquisitions.
+//! The owner record carries the lease kind, and both kinds contend on the
+//! same name. The file is published atomically: the owner record is written
+//! to a private temporary file, the temporary file is locked with the
+//! platform's exclusive advisory lock and then hard-linked to the lease
+//! name, which fails when a lease already exists. The lock stays held
+//! through the publishing file handle for the lifetime of the returned
+//! lease, so the kernel releases it when the owner process exits.
 //!
 //! A stale owner is reclaimed only while the reclaimer holds the exclusive
 //! lock on the stale lease inode and after re-verifying that the lease path
@@ -29,11 +30,8 @@ use serde::{Deserialize, Serialize};
 /// The lease directory name under the state root.
 pub const LEASE_DIR: &str = "upgrade-activity";
 
-/// The live recording lease file name.
-pub const RECORDING_LEASE_FILE: &str = "recording.lease";
-
-/// The in-flight maintenance lease file name.
-pub const MAINTENANCE_LEASE_FILE: &str = "maintenance.lease";
+/// The single activity lease file name shared by both lease kinds.
+pub const ACTIVITY_LEASE_FILE: &str = "activity.lease";
 
 /// The environment variable that carries the inherited maintenance descriptor.
 pub const INHERITED_MAINTENANCE_ENV: &str = "ANTON_CU_RECORDING_MAINTENANCE_FD";
@@ -137,10 +135,12 @@ impl fmt::Display for LeaseError {
 
 impl std::error::Error for LeaseError {}
 
-/// The persisted owner record in one lease file.
+/// The persisted owner record in the activity lease file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LeaseOwner {
+    #[serde(default)]
+    kind: LeaseKind,
     pid: u32,
     #[serde(rename = "startedAt")]
     started_at: f64,
@@ -148,19 +148,15 @@ struct LeaseOwner {
     uid: Option<u32>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The lease kind recorded in the owner record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 enum LeaseKind {
+    /// A live recording session.
+    #[default]
     Recording,
+    /// An in-flight update apply.
     Maintenance,
-}
-
-impl LeaseKind {
-    const fn file_name(self) -> &'static str {
-        match self {
-            Self::Recording => RECORDING_LEASE_FILE,
-            Self::Maintenance => MAINTENANCE_LEASE_FILE,
-        }
-    }
 }
 
 /// The outcome of one lease-file probe.
@@ -236,12 +232,12 @@ impl RecordingActivityLease {
         if !directory.is_dir() {
             return Ok(());
         }
-        if live_owner(&directory, RECORDING_LEASE_FILE, platform)?.is_some() {
-            return Err(LeaseError::BlockedByRecording);
-        }
-        match live_owner(&directory, MAINTENANCE_LEASE_FILE, platform)? {
-            Some(owner) if owner.pid == platform.current_pid() => Ok(()),
-            Some(_) => Err(LeaseError::BlockedByOperation),
+        match live_owner(&directory, platform)? {
+            Some(owner) => match owner.kind {
+                LeaseKind::Recording => Err(LeaseError::BlockedByRecording),
+                LeaseKind::Maintenance if owner.pid == platform.current_pid() => Ok(()),
+                LeaseKind::Maintenance => Err(LeaseError::BlockedByOperation),
+            },
             None => Ok(()),
         }
     }
@@ -349,10 +345,9 @@ fn probe_lease(path: &Path, platform: &dyn LeasePlatform) -> Result<LeaseProbe, 
 
 fn live_owner(
     directory: &Path,
-    file_name: &str,
     platform: &dyn LeasePlatform,
 ) -> Result<Option<LeaseOwner>, LeaseError> {
-    let path = directory.join(file_name);
+    let path = directory.join(ACTIVITY_LEASE_FILE);
     for _ in 0..LEASE_ATTEMPTS {
         match probe_lease(&path, platform)? {
             LeaseProbe::Absent | LeaseProbe::Reclaimed => return Ok(None),
@@ -363,21 +358,13 @@ fn live_owner(
     Err(LeaseError::Io)
 }
 
-fn conflict(
-    directory: &Path,
-    platform: &dyn LeasePlatform,
-    kind: LeaseKind,
-) -> Result<Option<LeaseError>, LeaseError> {
-    let recording = live_owner(directory, RECORDING_LEASE_FILE, platform)?.is_some();
-    let maintenance = live_owner(directory, MAINTENANCE_LEASE_FILE, platform)?.is_some();
-    let error = match kind {
-        LeaseKind::Recording if recording => Some(LeaseError::RecordingActive),
-        LeaseKind::Recording if maintenance => Some(LeaseError::MaintenanceActive),
-        LeaseKind::Maintenance if recording => Some(LeaseError::BlockedByRecording),
-        LeaseKind::Maintenance if maintenance => Some(LeaseError::BlockedByOperation),
-        LeaseKind::Recording | LeaseKind::Maintenance => None,
-    };
-    Ok(error)
+fn conflict(requested: LeaseKind, active: LeaseKind) -> LeaseError {
+    match (requested, active) {
+        (LeaseKind::Recording, LeaseKind::Recording) => LeaseError::RecordingActive,
+        (LeaseKind::Recording, LeaseKind::Maintenance) => LeaseError::MaintenanceActive,
+        (LeaseKind::Maintenance, LeaseKind::Recording) => LeaseError::BlockedByRecording,
+        (LeaseKind::Maintenance, LeaseKind::Maintenance) => LeaseError::BlockedByOperation,
+    }
 }
 
 fn acquire(
@@ -387,17 +374,18 @@ fn acquire(
 ) -> Result<RecordingActivityLease, LeaseError> {
     let directory = lease_dir(state_dir);
     ensure_lease_dir(&directory)?;
+    let path = directory.join(ACTIVITY_LEASE_FILE);
     for _ in 0..LEASE_ATTEMPTS {
-        if let Some(error) = conflict(&directory, platform, kind)? {
-            return Err(error);
+        if let Some(owner) = live_owner(&directory, platform)? {
+            return Err(conflict(kind, owner.kind));
         }
         let pid = platform.current_pid();
         let owner = LeaseOwner {
+            kind,
             pid,
             started_at: platform.process_started_at(pid).unwrap_or_else(now_seconds),
             uid: Some(platform.current_uid()),
         };
-        let path = directory.join(kind.file_name());
         if let Some(file) = try_publish(&path, &owner, platform)? {
             return Ok(RecordingActivityLease { path, owner, file });
         }

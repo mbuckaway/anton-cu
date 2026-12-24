@@ -3,12 +3,14 @@
 //! Unit tests for the `list_apps` merge, sort and scan rules.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cu_core::input::pending_writes::PendingEditorWrites;
 use cu_core::observation::snapshot::AxSnapshot;
 use cu_core::platform::{
     AppClassification, AppEntry, AppId, AppLabel, CaptureRequest, MockObservationProvider,
@@ -17,6 +19,7 @@ use cu_core::platform::{
 };
 
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
+use crate::input::secondary_action::MacSecondaryActionHost;
 use crate::permissions::{
     FullDiskAccessState, PermissionRuntime, PermissionSeams, PermissionValues,
 };
@@ -94,7 +97,14 @@ fn test_permission_runtime() -> PermissionRuntime {
     })
 }
 
+fn test_mac_runtime() -> (Arc<Mutex<PendingEditorWrites>>, MacSecondaryActionHost) {
+    let pending_writes = Arc::new(Mutex::new(PendingEditorWrites::new()));
+    let secondary_action = MacSecondaryActionHost::system_with_pending(Arc::clone(&pending_writes));
+    (pending_writes, secondary_action)
+}
+
 fn test_mac_apps(ops: WorkspaceOps) -> MacApps {
+    let (pending_writes, secondary_action) = test_mac_runtime();
     MacApps {
         home: PathBuf::from("/Users/ada"),
         ops,
@@ -102,6 +112,8 @@ fn test_mac_apps(ops: WorkspaceOps) -> MacApps {
         permission_runtime: test_permission_runtime(),
         observation: Arc::new(MockObservationProvider::new()),
         launch_date: Arc::new(MockLaunchDateSource::new()),
+        pending_writes,
+        secondary_action,
     }
 }
 
@@ -195,6 +207,43 @@ fn test_apps_merge_sorts_by_name_case_insensitive() {
             .map(|app| app.name.as_str())
             .collect::<Vec<&str>>(),
         vec!["Alpha", "zeta"]
+    );
+}
+
+#[test]
+fn test_apps_merge_sorts_by_localized_case_insensitive_name() {
+    // Arrange: ordinal lowercase would put äpple and Éclair after zeta; the
+    // macOS localized comparator keeps them in alphabetical order and the
+    // case-insensitive tie falls back to the bundle id.
+    let installed = vec![
+        entry("zeta", "com.example.zeta", 0),
+        entry("äpple", "com.example.apple", 0),
+        entry("Alpha", "com.example.alpha1", 0),
+        entry("alpha", "com.example.alpha2", 0),
+        entry("Éclair", "com.example.eclair", 0),
+        entry("Beta", "com.example.beta", 0),
+        entry("eagle", "com.example.eagle", 0),
+    ];
+    let expected = vec![
+        ("Alpha", "com.example.alpha1"),
+        ("alpha", "com.example.alpha2"),
+        ("äpple", "com.example.apple"),
+        ("Beta", "com.example.beta"),
+        ("eagle", "com.example.eagle"),
+        ("Éclair", "com.example.eclair"),
+        ("zeta", "com.example.zeta"),
+    ];
+
+    // Act
+    let merged = merge_apps(installed, Vec::new());
+
+    // Assert
+    assert_eq!(
+        merged
+            .iter()
+            .map(|app| (app.name.as_str(), app.bundle_id.as_str()))
+            .collect::<Vec<(&str, &str)>>(),
+        expected
     );
 }
 
@@ -303,22 +352,32 @@ fn write_bundle(
 
 #[test]
 fn test_apps_is_targetable_accepts_a_regular_app() {
-    assert!(is_targetable(false, false));
+    assert!(is_targetable(false, false, false, false));
 }
 
 #[test]
 fn test_apps_is_targetable_rejects_a_terminated_app() {
-    assert!(!is_targetable(true, false));
+    assert!(!is_targetable(true, false, false, false));
 }
 
 #[test]
 fn test_apps_is_targetable_rejects_a_prohibited_app() {
-    assert!(!is_targetable(false, true));
+    assert!(!is_targetable(false, true, false, true));
 }
 
 #[test]
 fn test_apps_is_targetable_rejects_a_terminated_prohibited_app() {
-    assert!(!is_targetable(true, true));
+    assert!(!is_targetable(true, true, false, true));
+}
+
+#[test]
+fn test_apps_is_targetable_accepts_an_accessory_app_with_a_window() {
+    assert!(is_targetable(false, false, true, true));
+}
+
+#[test]
+fn test_apps_is_targetable_rejects_an_accessory_app_without_a_window() {
+    assert!(!is_targetable(false, false, true, false));
 }
 
 #[test]
@@ -936,6 +995,7 @@ fn test_apps_mac_apps_observation_provider_delegates_to_the_delegate() {
 fn running_view(
     terminated: bool,
     prohibited: bool,
+    accessory: bool,
     bundle_id: Option<&str>,
     name: Option<&str>,
     pid: i32,
@@ -943,6 +1003,7 @@ fn running_view(
     RunningAppView {
         terminated,
         prohibited,
+        accessory,
         bundle_id: bundle_id.map(str::to_owned),
         name: name.map(str::to_owned),
         pid,
@@ -951,14 +1012,38 @@ fn running_view(
 
 #[test]
 fn test_apps_running_apps_from_filters_and_maps_entries() {
-    let entries = running_apps_from([
-        running_view(false, false, Some("com.example.ada"), Some("Ada"), 42),
-        running_view(true, false, Some("com.example.dead"), Some("Dead"), 7),
-        running_view(false, true, Some("com.example.bg"), Some("Bg"), 8),
-        running_view(false, false, None, Some("No id"), 9),
-        running_view(false, false, Some(""), Some("Empty id"), 10),
-        running_view(false, false, Some("com.example.fallback"), Some(""), 11),
-    ]);
+    let entries = running_apps_from(
+        [
+            running_view(
+                false,
+                false,
+                false,
+                Some("com.example.ada"),
+                Some("Ada"),
+                42,
+            ),
+            running_view(
+                true,
+                false,
+                false,
+                Some("com.example.dead"),
+                Some("Dead"),
+                7,
+            ),
+            running_view(false, true, false, Some("com.example.bg"), Some("Bg"), 8),
+            running_view(false, false, false, None, Some("No id"), 9),
+            running_view(false, false, false, Some(""), Some("Empty id"), 10),
+            running_view(
+                false,
+                false,
+                false,
+                Some("com.example.fallback"),
+                Some(""),
+                11,
+            ),
+        ],
+        &BTreeSet::new(),
+    );
 
     assert_eq!(
         entries,
@@ -967,6 +1052,66 @@ fn test_apps_running_apps_from_filters_and_maps_entries() {
             entry("com.example.fallback", "com.example.fallback", 11),
         ]
     );
+}
+
+#[test]
+fn test_apps_running_apps_from_keeps_accessory_app_with_window() {
+    // Arrange
+    let views = [running_view(
+        false,
+        false,
+        true,
+        Some("com.example.menubar"),
+        Some("Menu Bar"),
+        42,
+    )];
+    let window_pids = BTreeSet::from([42]);
+
+    // Act
+    let entries = running_apps_from(views, &window_pids);
+
+    // Assert
+    assert_eq!(entries, vec![entry("Menu Bar", "com.example.menubar", 42)]);
+}
+
+#[test]
+fn test_apps_running_apps_from_drops_accessory_app_without_window() {
+    // Arrange
+    let views = [running_view(
+        false,
+        false,
+        true,
+        Some("com.example.menubar"),
+        Some("Menu Bar"),
+        42,
+    )];
+    let window_pids = BTreeSet::from([7]);
+
+    // Act
+    let entries = running_apps_from(views, &window_pids);
+
+    // Assert
+    assert_eq!(entries, Vec::<AppEntry>::new());
+}
+
+#[test]
+fn test_apps_running_apps_from_drops_prohibited_app_even_with_window() {
+    // Arrange
+    let views = [running_view(
+        false,
+        true,
+        false,
+        Some("com.example.bg"),
+        Some("Bg"),
+        42,
+    )];
+    let window_pids = BTreeSet::from([42]);
+
+    // Act
+    let entries = running_apps_from(views, &window_pids);
+
+    // Assert
+    assert_eq!(entries, Vec::<AppEntry>::new());
 }
 
 #[test]
@@ -1400,6 +1545,7 @@ fn test_apps_mac_apps_launch_date_bits_delegates_to_the_launch_date_source() {
         .with(eq(42))
         .times(1)
         .return_const(Some(0x0123_4567_89ab_cdef));
+    let (pending_writes, secondary_action) = test_mac_runtime();
     let apps = MacApps {
         home: PathBuf::from("/Users/ada"),
         ops: default_ops(),
@@ -1407,6 +1553,8 @@ fn test_apps_mac_apps_launch_date_bits_delegates_to_the_launch_date_source() {
         permission_runtime: test_permission_runtime(),
         observation: Arc::new(MockObservationProvider::new()),
         launch_date: Arc::new(source),
+        pending_writes,
+        secondary_action,
     };
 
     // Act

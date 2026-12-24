@@ -7,9 +7,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cu_core::clock::MockClock;
+use cu_core::input::Cancellation;
 use cu_core::input::paste::{
-    Activation, ERROR_EMPTY_PASTE, ElementHandle, FORMAT_TEXT, PasteHost, PasteTarget,
-    PendingPasteOperation, PreparedPaste, TextRange, WindowInfo, unobserved_delivery,
+    Activation, ERROR_EMPTY_PASTE, ERROR_FOCUS_PREP_UNBOUND, ElementHandle, FORMAT_HTML, FORMAT_MD,
+    FORMAT_TEXT, MAX_WEB_AREA_DEPTH, PasteControl, PasteHost, PasteRequest, PasteTarget,
+    PendingPasteOperation, PreparedPaste, TextRange, WindowInfo, paste, unobserved_delivery,
 };
 use cu_core::input::pending_writes::{LaunchDate, Operation, PendingEditorWrites, Scope};
 use cu_core::input::verify::unverifiable;
@@ -20,8 +23,8 @@ use crate::input::post::EventSpec;
 
 use super::{
     ActivationIdentity, ClipboardState, CollectedStates, ERROR_NO_LIVE_RENDERER_FOCUS,
-    ERROR_PREPARED_EDITOR_MISSING, EditorState, FocusRead, MacPasteHost, NativeFocusBackend,
-    PASTE_KEY_FLAGS_CMD, PASTE_KEYCODE_V, PasteDeliverySeams, PasteSeams,
+    ERROR_PREPARED_EDITOR_MISSING, EditorState, FocusRead, K_AX_ERROR_NO_VALUE, MacPasteHost,
+    NativeFocusBackend, PASTE_KEY_FLAGS_CMD, PASTE_KEYCODE_V, PasteDeliverySeams, PasteSeams,
     PendingClipboardRestoration, PreserveRequest, PreserveSeams, ShutdownSummary,
     classify_focused_read, deliver_prepared_paste, focused_native_text_element_with,
     initial_preserve_window, paste_key_specs, paste_pending_operation, pending_paste_guard,
@@ -1895,4 +1898,156 @@ fn test_paste_deliver_system_handle_lookups_reject_missing_handles() {
     assert_eq!(value, None);
     assert_eq!(selected, None);
     assert!(!web_area);
+}
+
+#[test]
+fn test_paste_deliver_write_clipboard_for_format_md_refuses_without_write() {
+    // Arrange
+    let calls = AtomicUsize::new(0);
+
+    // Act
+    let result = write_clipboard_for_format(FORMAT_MD, "**hello**", |_text| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Ok(1)
+    });
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_paste_deliver_write_clipboard_for_format_html_refuses_without_write() {
+    // Arrange
+    let calls = AtomicUsize::new(0);
+
+    // Act
+    let result = write_clipboard_for_format(FORMAT_HTML, "<p>hello</p>", |_text| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Ok(1)
+    });
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_paste_deliver_write_clipboard_for_format_unknown_refuses_without_write() {
+    // Arrange
+    let calls = AtomicUsize::new(0);
+
+    // Act
+    let result = write_clipboard_for_format("rtf", "hello", |_text| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Ok(1)
+    });
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_paste_deliver_write_clipboard_for_format_text_propagates_write_error() {
+    // Act
+    let result =
+        write_clipboard_for_format(FORMAT_TEXT, "hello", |_text| Err(PlatformError::Denied));
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Denied));
+}
+
+#[test]
+fn test_paste_deliver_write_clipboard_for_format_text_writes_exact_text() {
+    // Arrange
+    let written = Mutex::new(Vec::new());
+
+    // Act
+    let result = write_clipboard_for_format(FORMAT_TEXT, "hello\n😀", |text| {
+        written
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(text.to_owned());
+        Ok(42)
+    });
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        written
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone(),
+        vec!["hello\n😀".to_owned()]
+    );
+}
+
+#[test]
+fn test_paste_deliver_system_frozen_focus_prep_contract_is_unbound_and_inactive() {
+    // Arrange
+    let host = MacPasteHost::system();
+
+    // Act
+    let bound = host.preparation_is_bound(&TARGET);
+    host.complete_renderer_preparation(&TARGET);
+    let activated = host.begin_activation(&ACTIVATION);
+    host.end_activation(&ACTIVATION, activated);
+    let frozen_bound = super::preparation_is_bound_frozen(&TARGET);
+    super::complete_renderer_preparation_frozen(&TARGET);
+    let frozen_activated = super::begin_activation_frozen(&ACTIVATION);
+    super::end_activation_frozen(&ACTIVATION, frozen_activated);
+
+    // Assert
+    assert!(!bound);
+    assert!(!activated);
+    assert!(!frozen_bound);
+    assert!(!frozen_activated);
+}
+
+#[test]
+fn test_paste_deliver_core_seam_refuses_unbound_focus_prep() {
+    // Arrange
+    let host = MacPasteHost::with_seams(PasteSeams {
+        explicit_keyboard_window: Arc::new(|_pid| Some(WINDOW)),
+        pending_editor_write_guard: Arc::new(|_target, _operation| None),
+        focused_text_element: Arc::new(|_pid| None),
+        focused_native_text_element: Arc::new(|_target| None),
+        ..super::system_seams()
+    });
+    let request = PasteRequest {
+        pid: TARGET_PID,
+        app: None,
+        format: FORMAT_TEXT.to_owned(),
+        screenshot_id: None,
+        text: "hello".to_owned(),
+        window_id: None,
+    };
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let control = PasteControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+
+    // Act
+    let result = paste(&request, &host, &control);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_FOCUS_PREP_UNBOUND));
+    assert_eq!(ERROR_FOCUS_PREP_UNBOUND.len(), 93);
+}
+
+#[test]
+fn test_paste_deliver_constants_pin_web_area_depth_and_no_value_code() {
+    // Act / Assert
+    assert_eq!(MAX_WEB_AREA_DEPTH, 64);
+    assert_eq!(K_AX_ERROR_NO_VALUE, -25212);
+    assert_eq!(
+        classify_focused_read(K_AX_ERROR_NO_VALUE, None),
+        FocusRead::NoValue
+    );
 }

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use cu_core::access::{
     self, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION, DesktopAccessFile, SETTINGS_FILE,
-    SETTINGS_VERSION, SettingsFile,
+    SettingsFile,
 };
 use cu_core::agentconfig::{
     AdapterError, AgentDetection, AgentId, ApplyResult, DetectionReport, Outcome, Ownership,
@@ -293,7 +293,8 @@ pub const ADMIN_OPS: &[&str] = &[
     "update.prepare",
 ];
 
-/// The frozen ops owned by later tasks: `settings.*` (RT66) and `mcp.safari.*` (RE6).
+/// The frozen ops outside [`ADMIN_OPS`]: `settings.*` (landed in RE9 RT126) and
+/// `mcp.safari.*` (owned by RE6).
 pub const LATER_ADMIN_OPS: &[&str] = &[
     "settings.get",
     "settings.set",
@@ -380,9 +381,9 @@ pub enum AdminOp {
     UpdateCheck,
     /// `update.prepare`.
     UpdatePrepare,
-    /// `settings.get` (owned by RT66).
+    /// `settings.get` (landed in RE9 RT126).
     SettingsGet,
-    /// `settings.set` (owned by RT66).
+    /// `settings.set` (landed in RE9 RT126).
     SettingsSet,
     /// `mcp.safari.get` (owned by RE6).
     McpSafariGet,
@@ -533,8 +534,9 @@ pub struct AdminContext<'a> {
 /// Route one admin op name after the dispatcher's envelope and tier gates.
 ///
 /// An op outside the frozen 17 returns `invalid_request` with
-/// [`ERROR_UNSUPPORTED_OP`]. A frozen op whose handler belongs to a later task
-/// returns an honest typed `unavailable` value; it never reports success.
+/// [`ERROR_UNSUPPORTED_OP`]. A frozen op whose handler belongs to a later task,
+/// or a landed op whose state root is not wired, returns an honest typed
+/// `unavailable` value; it never reports success.
 ///
 /// # Errors
 ///
@@ -556,7 +558,8 @@ pub fn route_op(
 /// Route one frozen admin op to its handler.
 ///
 /// The dispatcher checks the admin-tier gate before this call. Op handlers for
-/// subsystems owned by later tasks return an honest typed `unavailable` value.
+/// subsystems owned by later tasks, and landed handlers without a wired state
+/// root, return an honest typed `unavailable` value.
 ///
 /// # Errors
 ///
@@ -703,7 +706,7 @@ fn settings_get(context: &AdminContext<'_>) -> Result<Value, ProtocolError> {
         return Ok(not_implemented_value(AdminOp::SettingsGet));
     };
     let path = root.join(SETTINGS_FILE);
-    let file = access::read_json_or_default::<SettingsFile>(&path, SETTINGS_VERSION)
+    let file = access::read_settings(&path)
         .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
     Ok(settings_value(&file))
 }
@@ -772,7 +775,7 @@ fn settings_set(
     };
     let patch = parse_settings_patch(object)?;
     let path = root.join(SETTINGS_FILE);
-    let mut file = access::read_json_or_default::<SettingsFile>(&path, SETTINGS_VERSION)
+    let mut file = access::read_settings(&path)
         .map_err(|error| ProtocolError::invalid_request(error.to_string()))?;
     if let Some(launch_at_login) = patch.launch_at_login {
         file.launch_at_login = Some(launch_at_login);

@@ -29,6 +29,15 @@ fn protocol_artifact() -> Result<Value, Box<dyn std::error::Error>> {
     Ok(serde_json::from_str(&text)?)
 }
 
+fn tools_fixture(name: &str) -> Result<Value, Box<dyn std::error::Error>> {
+    let path = format!(
+        "{}/../../fixtures/kimicu-0.7.10/tools/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
 fn strip_descriptions(value: &mut Value) {
     match value {
         Value::Object(object) => {
@@ -275,9 +284,93 @@ mod schema {
     fn sch02_list_windows() -> Result<(), Box<dyn std::error::Error>> {
         // Arrange
         let (actual, expected) = schema_pair("list_windows")?;
+        let fixture = tools_fixture("list-windows-extra-args.json")?;
+        let observed = &fixture["observed"];
+        let extra_keys: Vec<String> = observed["extra_observation_args"]
+            .as_array()
+            .ok_or_else(|| io::Error::other("extra_observation_args"))?
+            .iter()
+            .map(|entry| {
+                entry["key"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| io::Error::other("extra_observation_args key"))
+            })
+            .collect::<Result<Vec<String>, io::Error>>()?;
+        let mut arguments = Map::new();
+        arguments.insert("app".to_owned(), json!("Ada"));
+        arguments.insert("pid".to_owned(), json!(42));
+        arguments.insert("window_id".to_owned(), json!(7));
+        arguments.insert("mode".to_owned(), json!("ax"));
+        arguments.insert("snapshot_id".to_owned(), json!("snap-1"));
+        arguments.insert("view".to_owned(), json!("compact"));
+        arguments.insert("offset".to_owned(), json!(0));
+        arguments.insert("limit".to_owned(), json!(10));
+        arguments.insert(
+            "rect".to_owned(),
+            json!({"x": 0, "y": 0, "width": 10, "height": 10}),
+        );
+        arguments.insert("screenshot_detail".to_owned(), json!("standard"));
+        arguments.insert("disable_diff".to_owned(), json!(false));
+        arguments.insert("additional_window_ids".to_owned(), json!([8, 9]));
+        arguments.insert("unknown_extra_key".to_owned(), json!(true));
+        let mut bad_pid = arguments.clone();
+        bad_pid.insert("pid".to_owned(), json!("not-a-number"));
+        let mut bad_mode = arguments.clone();
+        bad_mode.insert("mode".to_owned(), json!("bogus"));
 
-        // Act / Assert
+        // Act
+        let decoded =
+            crate::tools::list_windows::from_arguments(&arguments).map_err(io::Error::other)?;
+        let failures = (
+            crate::tools::list_windows::from_arguments(&bad_pid),
+            crate::tools::list_windows::from_arguments(&bad_mode),
+        );
+        let failure_response = crate::tools::list_windows::Result::failure(
+            crate::tools::list_windows::ERROR_INVALID_ARGS,
+        )
+        .into_value();
+
+        // Assert
         assert_eq!(actual, expected);
+        assert_eq!(
+            extra_keys,
+            vec![
+                "window_id".to_owned(),
+                "mode".to_owned(),
+                "snapshot_id".to_owned(),
+                "view".to_owned(),
+                "offset".to_owned(),
+                "limit".to_owned(),
+                "rect".to_owned(),
+                "screenshot_detail".to_owned(),
+                "disable_diff".to_owned(),
+                "additional_window_ids".to_owned(),
+            ]
+        );
+        assert_eq!(
+            decoded,
+            crate::tools::list_windows::Args {
+                app: Some("Ada".to_owned()),
+                pid: Some(42),
+            }
+        );
+        assert_eq!(
+            failures,
+            (
+                Err(crate::tools::list_windows::ListWindowsError::InvalidArguments),
+                Err(crate::tools::list_windows::ListWindowsError::InvalidArguments),
+            )
+        );
+        assert_eq!(failure_response, observed["decode_failure"]["response"]);
+        assert_eq!(
+            json!(crate::tools::list_windows::ERROR_INVALID_ARGS),
+            observed["decode_failure"]["response"]["error"]
+        );
+        assert_eq!(
+            observed["decode"]["fields_read_by_handler"],
+            json!(["pid", "app"])
+        );
         Ok(())
     }
 
@@ -462,13 +555,144 @@ mod schema {
             .iter()
             .map(|key| (*key).to_owned())
             .collect();
+        let fixture = tools_fixture("alias-acceptance.json")?;
+        let observed = &fixture["observed"];
+        let fixture_generic = string_array(&observed["generic_key_set"], "generic_key_set")?;
+        let expected = native_intersection()?;
+        let native = observed["native_keys_by_tool"]
+            .as_object()
+            .ok_or_else(|| io::Error::other("native_keys_by_tool"))?;
+        let native_sets: Vec<BTreeSet<String>> = native
+            .values()
+            .map(|value| {
+                string_array(value, "native_keys_by_tool entry")
+                    .map(|keys| keys.into_iter().collect())
+            })
+            .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
+        let all_tools_contain = native
+            .values()
+            .map(|value| string_array(value, "native_keys_by_tool entry"))
+            .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?
+            .iter()
+            .all(|keys| {
+                fixture_generic
+                    .iter()
+                    .all(|generic| keys.iter().any(|key| key == generic))
+            });
+        let first_set = native_sets
+            .first()
+            .cloned()
+            .ok_or_else(|| io::Error::other("no native entries"))?;
+        let mut fixture_intersection: Vec<String> = native_sets
+            .iter()
+            .skip(1)
+            .fold(first_set, |current, set| {
+                current.intersection(set).cloned().collect()
+            })
+            .into_iter()
+            .collect();
+        fixture_intersection.sort();
+        let mut sorted_generic = fixture_generic.clone();
+        sorted_generic.sort();
+        let fixture_alias_map = observed["alias_map"]
+            .as_object()
+            .ok_or_else(|| io::Error::other("alias_map"))?;
+        let mut raw: Map<String, Value> = fixture_alias_map
+            .values()
+            .flat_map(|aliases| aliases.as_array().into_iter().flatten())
+            .filter_map(|alias| alias.as_str().map(|name| (name.to_owned(), json!(name))))
+            .collect();
+        let expected_normalised: Map<String, Value> = fixture_alias_map
+            .iter()
+            .filter_map(|(canonical, aliases)| {
+                aliases
+                    .as_array()
+                    .and_then(|items| items.first())
+                    .map(|first| (canonical.clone(), first.clone()))
+            })
+            .collect();
+        let unrecovered = observed["unrecovered"]
+            .as_array()
+            .ok_or_else(|| io::Error::other("unrecovered"))?;
+        let unrecovered_fields: Vec<String> = unrecovered
+            .iter()
+            .map(|item| {
+                item["field"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| io::Error::other("unrecovered field"))
+            })
+            .collect::<Result<Vec<String>, io::Error>>()?;
+        let mut unresolved = Map::new();
+        unresolved.insert("window".to_owned(), json!(7));
+        unresolved.insert("direction".to_owned(), json!("up"));
+        unresolved.insert("pages".to_owned(), json!(2));
+        let before = unresolved.clone();
+        let scroll_args: crate::tools::scroll::Args = serde_json::from_value(json!({
+            "direction": "up",
+            "pages": 2,
+            "window": 7,
+        }))?;
 
         // Act
-        let expected = native_intersection()?;
+        alias::normalise(&mut raw);
+        alias::normalise(&mut unresolved);
 
         // Assert
         assert_eq!(actual, expected);
+        assert_eq!(actual, fixture_generic);
+        assert_eq!(fixture_intersection, sorted_generic);
+        assert_eq!(native.len(), registry::TAG_ORDER.len());
+        assert_eq!(
+            registry::TAG_ORDER
+                .iter()
+                .filter(|name| !native.contains_key(**name))
+                .collect::<Vec<_>>(),
+            Vec::<&&str>::new()
+        );
+        assert!(all_tools_contain);
         assert!(native_contains_generic_keys()?);
+        assert_eq!(alias_map_value(), observed["alias_map"]);
+        assert_eq!(raw, expected_normalised);
+        assert_eq!(
+            unrecovered_fields,
+            vec![
+                "window".to_owned(),
+                "scroll.direction".to_owned(),
+                "scroll.pages".to_owned(),
+            ]
+        );
+        assert!(unrecovered.iter().all(|item| item["meaning"].is_null()));
+        assert_eq!(observed["window"]["meaning"], Value::Null);
+        assert_eq!(observed["window"]["decoded_field"], Value::Null);
+        assert_eq!(observed["window"]["status"], json!("unrecovered"));
+        assert_eq!(observed["scroll"]["direction"]["meaning"], Value::Null);
+        assert_eq!(
+            observed["scroll"]["direction"]["decoded_field"],
+            Value::Null
+        );
+        assert_eq!(
+            observed["scroll"]["direction"]["status"],
+            json!("unrecovered")
+        );
+        assert_eq!(observed["scroll"]["pages"]["meaning"], Value::Null);
+        assert_eq!(observed["scroll"]["pages"]["decoded_field"], Value::Null);
+        assert_eq!(observed["scroll"]["pages"]["status"], json!("unrecovered"));
+        assert_eq!(unresolved, before);
+        assert_eq!(scroll_args, crate::tools::scroll::Args::default());
+        assert!(actual.contains(&"window".to_owned()));
+        assert!(!actual.contains(&"direction".to_owned()));
+        assert!(!actual.contains(&"pages".to_owned()));
+        assert_eq!(
+            alias::ALIASES
+                .iter()
+                .flat_map(|(canonical, aliases)| {
+                    std::iter::once(*canonical).chain(aliases.iter().copied())
+                })
+                .filter(|name| ["window", "direction", "pages"].contains(name))
+                .collect::<Vec<_>>(),
+            Vec::<&str>::new()
+        );
         Ok(())
     }
 
@@ -833,6 +1057,53 @@ mod schema {
         );
         assert_eq!(actual.contains(&"debug_tap".to_owned()), enabled);
         Ok(())
+    }
+
+    fn expected_active_resolution() -> Result<registry::ToolTag, registry::UnknownTool> {
+        if crate::tools::debug_tap::available() {
+            Ok(registry::ToolTag::DebugTap)
+        } else {
+            Err(registry::UnknownTool::new("debug_tap"))
+        }
+    }
+
+    #[test]
+    fn test_registry_resolve_active_returns_the_tag_for_an_active_tool() {
+        // Act
+        let result = registry::resolve_active("list_apps");
+
+        // Assert
+        assert_eq!(result, Ok(registry::ToolTag::ListApps));
+    }
+
+    #[test]
+    fn test_registry_resolve_active_rejects_an_unknown_name() {
+        // Act
+        let result = registry::resolve_active("bogus");
+
+        // Assert
+        assert_eq!(result, Err(registry::UnknownTool::new("bogus")));
+    }
+
+    #[test]
+    fn test_registry_resolve_active_debug_tap_follows_the_feature_state() {
+        // Act
+        let result = registry::resolve_active("debug_tap");
+
+        // Assert
+        assert_eq!(result, expected_active_resolution());
+    }
+
+    #[test]
+    fn test_registry_unknown_tool_display_uses_the_unknown_tool_prefix() {
+        // Arrange
+        let error = registry::UnknownTool::new("debug_tap");
+
+        // Act
+        let text = error.to_string();
+
+        // Assert
+        assert_eq!(text, "unknown tool: debug_tap");
     }
 }
 

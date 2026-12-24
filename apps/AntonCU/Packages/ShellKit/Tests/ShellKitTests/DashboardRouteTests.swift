@@ -119,19 +119,10 @@ import Testing
     }
 
     @Test(
-        "binds the status update state to the dashboard control and footer",
-        arguments: [
-            ("up-to-date", "state.update.up-to-date"),
-            ("available", "state.update.available"),
-            ("checking", "state.update.checking"),
-            ("verifying", "state.update.verifying"),
-            ("applying", "state.update.applying"),
-            ("failed", "state.update.failed"),
-            ("idle", "state.update.up-to-date"),
-            ("unknown", "state.update.up-to-date"),
-        ]
+        "ignores the placeholder status.get update field in the dashboard badge and footer",
+        arguments: ["unknown", "idle", "available", "checking", "verifying", "applying", "failed", "up-to-date"]
     )
-    func dashboardUpdateStateBinding(serviceState: String, expectedKey: String) async throws {
+    func dashboardIgnoresStatusUpdate(serviceState: String) async throws {
         let environment = try TestEnvironment()
         defer { environment.cleanup() }
         let server = try makeServer(environment, admin: [
@@ -143,22 +134,22 @@ import Testing
         await model.panelDidOpen()
 
         let control = try #require(model.controls.first { $0.testID == "check-updates" })
-        #expect(control.valueKey == expectedKey)
+        #expect(control.valueKey == "state.update.up-to-date")
         #expect(control.copyKey == "panel.check-updates")
         #expect(control.isEnabled == true)
-        #expect(model.updateStateKey == expectedKey)
-        #expect(model.footerKeys == ["common.footer.version", expectedKey])
+        #expect(model.updateStateKey == "state.update.up-to-date")
+        #expect(model.footerKeys == ["common.footer.version", "state.update.up-to-date"])
         #expect(model.controls.count == 26)
-        let copy = try #require(try CatalogFixture.value(for: expectedKey))
+        let copy = try #require(try CatalogFixture.value(for: "state.update.up-to-date"))
         #expect(!copy.isEmpty)
     }
 
-    @Test("checkUpdates consumes the update.check reply and refreshes status")
+    @Test("checkUpdates consumes the update.check reply and keeps it after the status refresh")
     func checkUpdatesConsumesReply() async throws {
         let environment = try TestEnvironment()
         defer { environment.cleanup() }
         let server = try makeServer(environment, admin: [
-            "status.get": [.ok(statusJSON(updateState: "idle")), .ok(statusJSON(updateState: "idle"))],
+            "status.get": [.ok(statusJSON(updateState: "unknown")), .ok(statusJSON(updateState: "failed"))],
             "update.check": [.ok(#"{"ok":true,"state":"available"}"#)],
         ])
         defer { server.stop() }

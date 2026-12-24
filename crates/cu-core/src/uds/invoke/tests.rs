@@ -135,6 +135,16 @@ fn test_invoke_method_tag_returns_sentinel_for_unknown_method() {
 }
 
 #[test]
+fn test_invoke_method_tag_maps_debug_tap_to_tag_seventeen() {
+    // Act
+    let tag = method_tag("debug_tap");
+
+    // Assert
+    assert_eq!(tag, 17);
+    assert!(is_supported_method("debug_tap"));
+}
+
+#[test]
 fn test_invoke_read_request_id_returns_the_string() {
     // Arrange
     let object = object_of(json!({"request_id": "req-9"}));

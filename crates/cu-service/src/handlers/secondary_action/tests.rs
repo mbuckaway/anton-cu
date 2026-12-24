@@ -249,3 +249,33 @@ fn test_handlers_secondary_action_clock_error_returns_unavailable() {
         json!({"ok": false, "error": "platform service unavailable"})
     );
 }
+
+#[test]
+fn test_handlers_secondary_action_pending_write_blocks_the_semantic_menu_guard() {
+    // Arrange
+    let arguments = secondary_arguments();
+    let platform = TestPlatform::new();
+    let mut state = bound_state(1);
+    let id = state.input.pending().record_unverified(
+        cu_core::input::pending_writes::Scope {
+            pid: 42,
+            launch_date: cu_core::input::pending_writes::LaunchDate::from_bits(0),
+            window: None,
+        },
+        cu_core::input::pending_writes::Operation::Other,
+    );
+
+    // Act
+    let value = handle(&platform, &arguments, &mut state);
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({
+            "ok": false,
+            "error": format!(
+                "pending editor write {id} blocks this write; observe the field with get_app_state before retrying"
+            ),
+        })
+    );
+}

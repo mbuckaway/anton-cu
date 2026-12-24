@@ -259,6 +259,7 @@ jobs:
           VERSION="${{ needs.guard.outputs.version }}"
           BUNDLE_VERSION="${{ needs.guard.outputs.bundle_version }}"
           codesign --verify --deep --strict --verbose=2 "dist/AntonCU.app"
+          scripts/verify-release-artifacts.sh entitlements-app "dist/AntonCU.app"
           codesign -dvvv "dist/AntonCU.app" 2>&1 | grep -q 'flags=0x10000(runtime)'
           codesign -dvvv "dist/AntonCU.app" 2>&1 | grep -q 'Authority=Developer ID Application:'
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "dist/AntonCU.app/Contents/Info.plist")" = "$VERSION" ]
@@ -273,6 +274,8 @@ jobs:
           spctl --assess --type install -vv "dist/anton-cu-$VERSION-arm64.pkg"
           xcrun stapler validate "dist/anton-cu-$VERSION-arm64.pkg"
           (cd dist && shasum -a 256 -c SHA256SUMS)
+          scripts/verify-release-artifacts.sh sha256sums dist/SHA256SUMS \
+            "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg"
           minisign -Vm dist/SHA256SUMS -x dist/SHA256SUMS.minisig -p packaging/minisign.pub
           for needle in ANTON_CU_ALLOW_UNSIGNED_PEERS dev-allow-unsigned; do
             test "$(strings -a "dist/AntonCU.app/Contents/MacOS/anton-cu" | grep -c -F "$needle" || true)" = "0"
@@ -285,17 +288,15 @@ jobs:
           PKG_APP="$(find "$PKG_CHECK/pkg" -type d -name AntonCU.app -print -quit)"
           test -n "$PKG_APP"
           codesign --verify --deep --strict --verbose=2 "$PKG_APP"
+          xcrun stapler validate "$PKG_APP"
+          scripts/verify-release-artifacts.sh entitlements-app "$PKG_APP"
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PKG_APP/Contents/Info.plist")" = "$VERSION" ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PKG_APP/Contents/Info.plist")" = "$BUNDLE_VERSION" ]
           [ "$("$PKG_APP/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
-          # The product identifier is io.github.mbuckaway.anton-cu. The inner component PackageInfo
-          # carries it, or Distribution when the component keeps its own identifier.
-          PKG_INFO="$(find "$PKG_CHECK/pkg" -type f -name PackageInfo -print -quit)"
-          test -n "$PKG_INFO"
-          if ! grep -q 'identifier="io.github.mbuckaway.anton-cu"' "$PKG_INFO" \
-            && ! grep -qF 'io.github.mbuckaway.anton-cu' "$PKG_CHECK/pkg/Distribution"; then
-            echo "FAIL: PKG identifier is not io.github.mbuckaway.anton-cu"; exit 1
-          fi
+          # Exact identifier attributes (PackageInfo identifier, Distribution id) and the
+          # /Applications install location; a bare occurrence of the id does not satisfy this.
+          scripts/verify-release-artifacts.sh pkg "$PKG_CHECK/pkg" \
+            io.github.mbuckaway.anton-cu /Applications
       - name: Negative unsigned nested Mach-O fails codesign
         run: |
           set -euo pipefail
@@ -486,12 +487,15 @@ jobs:
           # -p is the public-key FILE; -P takes the bare base64 key string, not the file with its comment line.
           minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$GITHUB_WORKSPACE/packaging/minisign.pub"
           shasum -a 256 -c SHA256SUMS
+          "$GITHUB_WORKSPACE/scripts/verify-release-artifacts.sh" sha256sums SHA256SUMS \
+            "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg"
 
           # DMG leg
           hdiutil verify "anton-cu-$VERSION-arm64.dmg"
           hdiutil attach -nobrowse -readonly -mountpoint "$RT/mnt" "anton-cu-$VERSION-arm64.dmg"
           APP="$RT/mnt/AntonCU.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
+          "$GITHUB_WORKSPACE/scripts/verify-release-artifacts.sh" entitlements-app "$APP"
           codesign -dvvv "$APP" 2>&1 | grep -q 'flags=0x10000(runtime)'   # hardened runtime, not merely signed
           codesign -dvvv "$APP" 2>&1 | grep -q 'Authority=Developer ID Application:'
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" \
@@ -517,11 +521,15 @@ jobs:
           APP_IN_PKG="$(find "$RT/pkg" -type d -name AntonCU.app -print -quit)"
           test -n "$APP_IN_PKG"
           codesign --verify --deep --strict "$APP_IN_PKG"
+          xcrun stapler validate "$APP_IN_PKG"
+          "$GITHUB_WORKSPACE/scripts/verify-release-artifacts.sh" entitlements-app "$APP_IN_PKG"
           codesign -dvvv "$APP_IN_PKG" 2>&1 | grep -q 'flags=0x10000(runtime)'
           codesign -dvvv "$APP_IN_PKG" 2>&1 | grep -q 'Authority=Developer ID Application:'
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_IN_PKG/Contents/Info.plist")" = "$VERSION" ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_IN_PKG/Contents/Info.plist")" = "$BUNDLE_VERSION" ]
           [ "$("$APP_IN_PKG/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
+          "$GITHUB_WORKSPACE/scripts/verify-release-artifacts.sh" pkg "$RT/pkg" \
+            io.github.mbuckaway.anton-cu /Applications
 
           # Negative 1: a digest check must reject a byte-appended artifact (DMG and PKG).
           for a in "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg"; do

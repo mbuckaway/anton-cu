@@ -337,6 +337,11 @@ exactly `RFR-12`.
   `publish`, `round-trip`, `success`) with the `needs:` graph, `timeout-minutes` 90/20/30/5, the
   `release` concurrency group with `cancel-in-progress: false`, and the `publish:true`-vs-rehearsal
   logic of `Release success` (§3.2).
+  **Superseded (RE10 RT140, 2026-12-23):** the landed guard skips only the `origin/main` ancestry
+  check for a `publish:false` rehearsal; tag-existence consistency, release immutability and
+  `Gate success` still apply (`release.yml:50-125`; `release-signing.md` §4). A dispatch with
+  `publish:true` requires an existing tag on `origin` that peels to the dispatched commit and has no
+  existing release; it publishes under that already-existing tag and never creates or moves a tag.
 - **Dev-steps.**
   - **Red:** a `publish:true` dispatch against a missing tag fails; then a tag-equals-version
     failure (`tag vX does not equal workspace version Y`) and a `publish:true` non-ancestor tag
@@ -599,6 +604,7 @@ exactly `RFR-12`.
   - A green rehearsal (or tagged `round-trip` run) is recorded with its run id.
   - `Release success` is green; `publish`/`round-trip` skips are explicit for the rehearsal.
   - **Status at 2026-12-22:** recorded — run 51185494085 (`workflow_dispatch`, `publish:false` on `topic/re9-distribution-update`): guard and build-sign green, publish/round-trip skipped, `Release success` green.
+  - **Superseded (RE10 RT140, 2026-12-23):** a `publish:false` rehearsal may run without a tag and skips only the `origin/main` ancestry check; an existing tag must still peel to the dispatched commit, an existing release still refuses the dispatch, and `Gate success` still applies.
 - **RFR-trace.** `RFR-12`; requirements `R-103`, `R-104`.
 - **Agent.** `shell-code-writer`.
 
@@ -1385,7 +1391,9 @@ and any changed contract updated in the same PR. None is closed by silence.
   `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`; `scripts/fixtures-verify.sh`
   passes (49 fixtures); `up04_update_state_schemas` is green and `U-48` is closed. The old
   `BLOCKING: U-48 fixture absent` no longer applies. Unobserved `UpdateJournal.Identity` field types
-  remain opaque JSON values and are recorded as a proposed D-entry note in `docs/PARITY.md`.
+  remain opaque JSON values and are recorded as **D-26** in `docs/PARITY.md` (RE10 RT98, 2026-12-23,
+  supersedes the proposed note; the update error vocabulary, `staged:true` reply and lease directory
+  are D-27–D-29).
 
 ### Risks
 

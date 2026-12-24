@@ -18,8 +18,8 @@ use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use cu_core::input::paste::{
-    ERROR_EMPTY_PASTE, ElementHandle, FORMAT_TEXT, PasteHost, PasteTarget, PendingPasteOperation,
-    PreparedPaste, TextRange, WindowInfo, unobserved_delivery,
+    Activation, ERROR_EMPTY_PASTE, ElementHandle, FORMAT_HTML, FORMAT_MD, FORMAT_TEXT, PasteHost,
+    PasteTarget, PendingPasteOperation, PreparedPaste, TextRange, WindowInfo, unobserved_delivery,
 };
 use cu_core::input::pending_writes::{Entry, Operation, PendingEditorWrites};
 use cu_core::platform::PlatformError;
@@ -433,8 +433,10 @@ pub(crate) fn post_paste_with(
 
 /// Write `text` for one normalized paste format through injected text write.
 ///
-/// The exact pasteboard type per format for `md` and `html` is a documented
-/// gap (`p4-paste-helpers.md` §3), so those formats keep a typed refusal.
+/// The exact pasteboard type per format for `md` and `html` is unrecovered
+/// (`p4-paste-helpers.md` §3), so RD-32/D-35 freezes the target contract:
+/// `text` writes plain text, while `md`, `html` and unknown formats refuse
+/// without touching the board.
 ///
 /// # Errors
 ///
@@ -445,12 +447,39 @@ pub(crate) fn write_clipboard_for_format(
     text: &str,
     write_text: impl FnOnce(&str) -> Result<i64, PlatformError>,
 ) -> Result<(), PlatformError> {
-    if format == FORMAT_TEXT {
-        write_text(text).map(|_generation| ())
-    } else {
-        Err(PlatformError::Unavailable)
+    match format {
+        FORMAT_TEXT => write_text(text).map(|_generation| ()),
+        FORMAT_MD | FORMAT_HTML => Err(PlatformError::Unavailable),
+        _ => Err(PlatformError::Unavailable),
     }
 }
+
+/// Return the frozen target focus-preparation binding state.
+///
+/// `pastePreparationIsBound` is unrecovered (RD-32/D-35), so the target
+/// reports unbound and keeps the typed focus-preparation refusal.
+#[must_use]
+pub(crate) fn preparation_is_bound_frozen(_target: &PasteTarget) -> bool {
+    false
+}
+
+/// Run the frozen target renderer-preparation completion no-op.
+///
+/// `completeRendererPreparation` is unrecovered (RD-32/D-35), so the target
+/// performs no work instead of claiming renderer preparation.
+pub(crate) fn complete_renderer_preparation_frozen(_target: &PasteTarget) {}
+
+/// Return the frozen target activation start result.
+///
+/// `SyntheticActivation.begin` is unrecovered (RD-32/D-35), so the target
+/// reports inactive and skips renderer preparation.
+#[must_use]
+pub(crate) fn begin_activation_frozen(_activation: &Activation) -> bool {
+    false
+}
+
+/// Run the frozen target activation end no-op.
+pub(crate) fn end_activation_frozen(_activation: &Activation, _activated: bool) {}
 
 /// Restore one saved clipboard through injected text-write and clear calls.
 ///
@@ -1206,24 +1235,16 @@ fn system_seams() -> PasteSeams {
         pending_editor_write_guard: Arc::new(system_pending_guard),
         focused_text_element: Arc::new(system_focused_text_element),
         focused_native_text_element: Arc::new(system_focused_native_text_element),
-        preparation_is_bound: Arc::new(|_target| {
-            // pastePreparationIsBound body is not in the supplied notes.
-            false
-        }),
+        preparation_is_bound: Arc::new(preparation_is_bound_frozen),
         preserve_inactive_text_focus: Arc::new(system_preserve_inactive_text_focus),
         host_window_id: Arc::new(system_host_window_id),
         string_value: Arc::new(system_string_value),
         selected_text_range: Arc::new(system_selected_text_range),
         element_equal: Arc::new(|first, second| handles_equal(first.0, second.0)),
         web_area_ancestor: Arc::new(system_web_area_ancestor),
-        complete_renderer_preparation: Arc::new(|_target| {
-            // completeRendererPreparation body is not in the supplied dumps.
-        }),
-        begin_activation: Arc::new(|_activation| {
-            // SyntheticActivation.begin body is not in the supplied dumps.
-            false
-        }),
-        end_activation: Arc::new(|_activation, _activated| {}),
+        complete_renderer_preparation: Arc::new(complete_renderer_preparation_frozen),
+        begin_activation: Arc::new(begin_activation_frozen),
+        end_activation: Arc::new(end_activation_frozen),
         app_terminated: Arc::new(system_app_terminated),
         frontmost_pid: Arc::new(system_frontmost_pid),
         run_prepared_paste: Arc::new(system_run_prepared_paste),

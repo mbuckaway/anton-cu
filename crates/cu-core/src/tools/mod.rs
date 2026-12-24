@@ -93,6 +93,7 @@ pub mod alias;
 pub mod click;
 pub mod control_panel;
 pub mod debug_tap;
+pub mod descriptions;
 pub mod drag;
 pub mod drag_paths;
 pub mod get_app_state;
@@ -149,6 +150,12 @@ pub fn schema_for(name: &str) -> Option<Value> {
         .iter()
         .find(|(tool, _)| *tool == name)
         .map(|(_, schema)| schema())
+}
+
+/// Return the live `tools/list` description for one of the 21 tools.
+#[must_use]
+pub fn description_for(name: &str) -> Option<&'static str> {
+    descriptions::lookup(name)
 }
 
 /// Return every catalog schema in tag order.

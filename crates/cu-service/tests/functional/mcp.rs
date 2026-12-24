@@ -144,14 +144,19 @@ fn assert_tool_catalogue(tools: &[Value]) -> Result<(), Box<dyn std::error::Erro
             .as_object()
             .ok_or_else(|| io::Error::other("tools/list item is not an object"))?;
         let keys: BTreeSet<&str> = object.keys().map(String::as_str).collect();
-        assert_eq!(keys, BTreeSet::from(["name", "inputSchema"]));
         let name = tool["name"]
             .as_str()
             .ok_or_else(|| io::Error::other("tools/list item has no name"))?;
         if recording::recording_tool_names().contains(&name) {
+            assert_eq!(keys, BTreeSet::from(["name", "inputSchema"]));
             assert_eq!(tool["inputSchema"], json!({"type": "object"}));
             continue;
         }
+        assert_eq!(keys, BTreeSet::from(["name", "description", "inputSchema"]));
+        assert_eq!(
+            tool["description"].as_str(),
+            cu_core::tools::description_for(name)
+        );
         let artifact_entry = schemas
             .iter()
             .find(|item| item["name"].as_str() == Some(name))

@@ -8,6 +8,30 @@ use serde_json::{Value, json};
 /// The default tap duration in seconds.
 pub const SECONDS_DEFAULT: f64 = 30.0;
 
+/// The environment key that selects the mouse-only event set.
+///
+/// It selects only the mask when the `debug-tap` feature is on; no
+/// environment variable enables the tool (RD-19/D-22).
+pub const MOUSE_ONLY_ENV: &str = "ANTON_CU_TAP_MOUSE_ONLY";
+
+/// The event types tapped when [`MOUSE_ONLY_ENV`] is `1`.
+pub const MOUSE_ONLY_EVENT_TYPES: [u8; 2] = [1, 2];
+
+/// The full event type list of the session tap.
+pub const FULL_EVENT_TYPES: [u8; 11] = [1, 2, 3, 4, 5, 6, 7, 22, 10, 11, 12];
+
+/// Return the event type list for `mouse_only`.
+///
+/// Return `[1, 2]` when `mouse_only` is true, else the full 11-type list.
+#[must_use]
+pub fn debug_tap_mask(mouse_only: bool) -> &'static [u8] {
+    if mouse_only {
+        &MOUSE_ONLY_EVENT_TYPES
+    } else {
+        &FULL_EVENT_TYPES
+    }
+}
+
 fn default_seconds() -> f64 {
     SECONDS_DEFAULT
 }

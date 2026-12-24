@@ -127,6 +127,36 @@ pub struct FileIdentity {
     pub open_runtime_directory: String,
 }
 
+/// The helper identity (`kimi_cu.AutoUpdater.HelperIdentity`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HelperIdentity {
+    /// The helper process id.
+    pub pid: i32,
+    /// The helper process's monotonic clock reading in seconds at start.
+    #[serde(rename = "ownerStartedAt")]
+    pub owner_started_at: f64,
+}
+
+/// The legacy recovery journal shape (`kimi_cu.UpdateJournal.LegacyState`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LegacyState {
+    /// The preparing process id.
+    #[serde(rename = "ownerPID")]
+    pub owner_pid: i32,
+    /// The preparing process's monotonic clock reading in seconds.
+    #[serde(rename = "ownerStartedAt")]
+    pub owner_started_at: f64,
+    /// The backup bundle path.
+    pub backup: String,
+    /// The destination bundle path.
+    pub destination: String,
+    /// The recovery phase.
+    pub phase: RecoveryPhase,
+    /// The target release version.
+    #[serde(rename = "targetVersion")]
+    pub target_version: String,
+}
+
 /// The recovery journal phase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecoveryPhase {
@@ -139,7 +169,7 @@ pub enum RecoveryPhase {
     /// A failure requested rollback.
     #[serde(rename = "rollbackPending")]
     RollbackPending,
-    /// The new service has not yet served a healthy session.
+    /// The new service served a healthy session. The update is committed.
     #[serde(rename = "committed")]
     Committed,
 }

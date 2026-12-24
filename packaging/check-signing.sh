@@ -19,10 +19,15 @@ missing_item() {
 if [ -z "${DEVELOPER_ID_APPLICATION_IDENTITY:-}" ]; then
   missing_item "DEVELOPER_ID_APPLICATION_IDENTITY is empty"
 else
+  case "$DEVELOPER_ID_APPLICATION_IDENTITY" in
+    "Developer ID Application: "*) ;;
+    *) missing_item "DEVELOPER_ID_APPLICATION_IDENTITY is not a Developer ID Application identity (Developer ID Application: prefix required)" ;;
+  esac
   if ! IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null)"; then
     missing_item "security find-identity failed"
-  elif ! printf '%s\n' "$IDENTITIES" | grep -F "\"$DEVELOPER_ID_APPLICATION_IDENTITY\"" >/dev/null; then
-    missing_item "signing identity not found in keychain (security find-identity -v -p codesigning)"
+  elif ! printf '%s\n' "$IDENTITIES" | grep -F "\"$DEVELOPER_ID_APPLICATION_IDENTITY\"" \
+    | grep -F '"Developer ID Application: ' >/dev/null; then
+    missing_item "Developer ID Application identity not found in keychain (security find-identity -v -p codesigning)"
   fi
 fi
 
@@ -30,10 +35,15 @@ fi
 if [ -z "${DEVELOPER_ID_INSTALLER_IDENTITY:-}" ]; then
   missing_item "DEVELOPER_ID_INSTALLER_IDENTITY is empty"
 else
+  case "$DEVELOPER_ID_INSTALLER_IDENTITY" in
+    "Developer ID Installer: "*) ;;
+    *) missing_item "DEVELOPER_ID_INSTALLER_IDENTITY is not a Developer ID Installer identity (Developer ID Installer: prefix required)" ;;
+  esac
   if ! INSTALLER_IDENTITIES="$(security find-identity -v -p basic 2>/dev/null)"; then
     missing_item "security find-identity failed"
-  elif ! printf '%s\n' "$INSTALLER_IDENTITIES" | grep -F "\"$DEVELOPER_ID_INSTALLER_IDENTITY\"" >/dev/null; then
-    missing_item "installer signing identity not found in keychain (security find-identity -v -p basic)"
+  elif ! printf '%s\n' "$INSTALLER_IDENTITIES" | grep -F "\"$DEVELOPER_ID_INSTALLER_IDENTITY\"" \
+    | grep -F '"Developer ID Installer: ' >/dev/null; then
+    missing_item "Developer ID Installer identity not found in keychain (security find-identity -v -p basic)"
   fi
 fi
 

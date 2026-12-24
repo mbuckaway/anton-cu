@@ -23,8 +23,9 @@ sent.
 
 ## Install (macOS)
 
-Requires **macOS 14 (Sonoma) or newer** on **Apple Silicon (arm64)**. Releases ship a signed
-and notarised `.pkg` plus a `.dmg` wrapper; there is no distribution `.zip`.
+Requires **macOS 14 (Sonoma) or newer** on **Apple Silicon (arm64)**. Each release ships four
+assets: `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines:
+DMG + PKG) and `SHA256SUMS.minisig`; there is no distribution `.zip`.
 
 ### Homebrew (recommended)
 
@@ -53,9 +54,9 @@ brew uninstall --cask anton-cu    # remove the app and its pkg receipt
 
 ### Direct download
 
-Download `anton-cu-<version>-arm64.dmg` (or `.pkg`) from the
-[GitHub Releases](https://github.com/mbuckaway/anton-cu/releases) page, then verify it before
-installing:
+Download `anton-cu-<version>-arm64.dmg` (or `anton-cu-<version>-arm64.pkg`) from the
+[GitHub Releases](https://github.com/mbuckaway/anton-cu/releases) page, together with
+`SHA256SUMS` and `SHA256SUMS.minisig` for verification, then verify before installing:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mbuckaway/anton-cu/main/packaging/minisign.pub -o minisign.pub
@@ -64,7 +65,8 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
 The DMG contains the signed and notarised `AntonCU.app` (drag it to Applications); the `.pkg`
-is the signed installer package for direct `installer` installs.
+is the signed installer package for direct `installer` installs and installs `AntonCU.app` to
+`/Applications`.
 
 On first run the app registers its LaunchAgent. Grant **Accessibility** and **Screen
 Recording** in System Settings → Privacy & Security when prompted; the grants are per-user
@@ -101,31 +103,28 @@ The porting oracle is **KimiCU 0.7.10** (Mach-O arm64, sha256
 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); its `hello` reply
 advertises **21 tools** and 14 capabilities. Captures are pinned under
 [`fixtures/kimicu-0.7.10/`](fixtures/kimicu-0.7.10/) (`manifest.json` carries the per-fixture
-hashes). **RE1 (walking skeleton)** is **DONE** and merged to `main` via PR #14 with `Gate success`
-green; the topic branch was deleted. `RT16A` (oracle re-pin and 21-tool contract) and `RT17A` (the
-three system-state subscription tools) are recorded in
-[`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md). **RE2 — Observation plane** is **DONE** and merged via
-PR #15 (squash; `topic/re2-observation-plane` branch deleted): the frozen 21-tool catalog, the AX
-observation store/renderer/paging contracts and the system-state subscription tools landed with
-committed fixtures and default-run tests; the Phase-2 conformance record is
-[`docs/spikes/17-observation-plane.md`](docs/spikes/17-observation-plane.md). **RE3 — Screenshots
-and attachments** is **DONE** and merged to `main` via PR #18 (squash, `1be4b58`; branch
-`topic/re3-screenshots` deleted): 1082 tests passed, 0 skipped, coverage 92.73% lines
-(7184/7747) / 92.12% branches (958/1040), 34 fixtures verified, PARITY §6 13/13 rows (12 match + 1
-fixed, `shot11`/D-19). Golden-host real-SCK conformance executed 2026-12-17 and is GREEN with the
-signed temp bundle `ca.buckaway.anton-cu.harness` (display 2048x857, subregion 320x200, window
-989x646; all `status: ok`; evidence in [`docs/spikes/05-screencapturekit.md`](docs/spikes/05-screencapturekit.md)).
-Auth-dialog masking remains proven by the TCC-free `shot06` seam/fixture test (no live auth
-dialog used); the `tcc-integration` GitHub job is planned/not present (O-13). **RE4 — Input plane
-is IN PROGRESS — implementation complete on `topic/re4-input-plane`; PR pending merge (not DONE)**:
-all 15 tasks (`RT35`–`RT47` + `RT35A` + `RT47A`) landed with 1871 tests passed, 0 skipped in the
-default nextest profile, coverage 92.78% lines (12876/13878) / 90.88% branches (1685/1854), 37 fixtures
-verified, 17 present `in::` + 3 `res::` gate tests, 3 epic fixtures authored, and `U-15`/`U-36`/
-`U-50` closed. Honest limitation: 6 runtime-fixture-gated selectors (`in04`, `in07`, `in10`,
-`in14`, `in16`, `in19`) are absent and their rows stay `unverified` with `BLOCKING:`
-(`U-29`/`U-30`/`U-31`/`U-32`/`U-33`/`U-35` — the runtime golden-host fixtures require a live TCC
-grant / Computer-app access; not captured; no fixture invented). See [`STATUS.md`](STATUS.md) and
-[`TODO.md`](TODO.md).
+hashes, 57 fixtures at RE10).
+
+**RE1–RE9 are DONE and merged to `main`**: RE1 walking skeleton (PR #14), RE2 observation plane
+(PR #15), RE3 screenshots and attachments (PR #18, `1be4b58`; golden-host real-SCK conformance
+green 2026-12-17), RE4 input plane (PR #21), RE5 control surfaces (PR #24, `30b2c6d`), RE6 menu-bar
+app and onboarding (PR #25, `9649e73`), RE7 lifecycle and install (PR #27, `3cb17a8`), RE8
+record/replay (PR #29, `b6ffa50`), and RE9 distribution and update (PR #31, `68391f9`). The
+distribution is GitHub-only: four release assets
+(`anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS`,
+`SHA256SUMS.minisig`; no `.zip`), the Homebrew cask [`Casks/anton-cu.rb`](Casks/anton-cu.rb), and
+the `## Install` section above. The tag-driven release round-trip is unexercised until the 1.0 tag
+(`docs/CI-AND-RELEASE.md` §11 O-18); the `tcc-integration` lane on `anton-tcc-arm64` is planned and
+release-blocking, not a merge gate (`OPEN-7`).
+
+**RE10 — Parity closure and 1.0 hardening is IN PROGRESS on `topic/re10-parity-hardening` —
+implemented in code; PR pending; not merged.** `docs/PARITY.md` §Gate summary reads 177 rows —
+144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified` (57 fixtures); 110/110 active
+requirements are cited by green tests; the RT105 rollback/coexistence rehearsal is recorded PASS in
+[`docs/spikes/24-rollback-rehearsal.md`](docs/spikes/24-rollback-rehearsal.md). The product-level
+cutover record is [`STATUS.md`](STATUS.md) `## Cutover record (1.0)`. See
+[`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md) for the current state; the 1.0 version bump is
+its own PR (`docs/CI-AND-RELEASE.md` §4.4).
 
 ## Documents
 
@@ -192,7 +191,7 @@ mockups/     React + TypeScript UI mockups and review screenshots
 telemetry/   telemetry finding — summary, protocol, sender evidence
 artifacts/   protocol schema, tool schema, key-function address map
 fixtures/    pinned KimiCU 0.7.10 captures (`manifest.json`; subdirs `ax/`, `tools/`, `uds/`, `input/`, `mcp/`, `recording/`, `update/`)
-scripts/     env, decompile, mockup-capture, doc-gate and Safari-automation helpers
+scripts/     env, decompile, mockup-capture and Safari-automation helpers
 ```
 
 `scripts/enable-safari-mcp.sh` is a user-run helper and the manual fallback; Anton-CU performs the same

@@ -2,13 +2,17 @@
 
 //! Unit tests for capture planning and post-processing (TCC-free).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
+use cu_core::platform::WindowBounds;
 use cu_core::screenshot::{CaptureMode, ScreenshotDetail};
 
 use super::*;
 use crate::capture::geometry::CROP_MISS_MESSAGE;
-use crate::ffi::CapturedPixels;
+use crate::capture::query::{
+    DisplayGeometry, GeometryValidatedCache, ShareableContentGeometry, WindowGeometry,
+};
+use crate::ffi::{CapturedPixels, RawCgWindowInfo};
 
 fn rect(x: f64, y: f64, width: f64, height: f64) -> Bounds {
     Bounds {
@@ -718,4 +722,336 @@ fn test_process_record_capture_anchor_records_window_plan_and_skips_display() {
                 }
                 && record.image == [800.0, 600.0]
     ));
+}
+
+fn sample_geometry(width: f64) -> ShareableContentGeometry {
+    ShareableContentGeometry::new(
+        vec![WindowGeometry {
+            window_id: 7,
+            frame: rect(0.0, 0.0, width, 80.0),
+        }],
+        vec![DisplayGeometry {
+            display_id: 1,
+            frame: rect(0.0, 0.0, 1440.0, 900.0),
+        }],
+    )
+}
+
+fn raw_window(window_number: Option<i64>, bounds: Option<WindowBounds>) -> RawCgWindowInfo {
+    RawCgWindowInfo {
+        window_number,
+        owner_pid: Some(42),
+        layer: Some(0),
+        bounds,
+        title: None,
+    }
+}
+
+#[test]
+fn test_system_geometry_from_parts_maps_sorts_and_skips_incomplete_windows() {
+    // Arrange
+    let windows = vec![
+        raw_window(
+            Some(9),
+            Some(WindowBounds {
+                x: 10.0,
+                y: 20.0,
+                width: 30.0,
+                height: 40.0,
+            }),
+        ),
+        raw_window(
+            None,
+            Some(WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+            }),
+        ),
+        raw_window(
+            Some(3),
+            Some(WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 80.0,
+            }),
+        ),
+        raw_window(Some(4), None),
+    ];
+    let displays = [
+        (2_u32, [1440.0, 0.0, 1920.0, 1080.0]),
+        (1_u32, [0.0, 0.0, 1440.0, 900.0]),
+    ];
+
+    // Act
+    let geometry = geometry_from_parts(&windows, &displays);
+
+    // Assert
+    assert_eq!(
+        geometry,
+        ShareableContentGeometry::new(
+            vec![
+                WindowGeometry {
+                    window_id: 3,
+                    frame: rect(0.0, 0.0, 100.0, 80.0),
+                },
+                WindowGeometry {
+                    window_id: 9,
+                    frame: rect(10.0, 20.0, 30.0, 40.0),
+                },
+            ],
+            vec![
+                DisplayGeometry {
+                    display_id: 1,
+                    frame: rect(0.0, 0.0, 1440.0, 900.0),
+                },
+                DisplayGeometry {
+                    display_id: 2,
+                    frame: rect(1440.0, 0.0, 1920.0, 1080.0),
+                },
+            ],
+        )
+    );
+}
+
+#[test]
+fn test_system_capture_cache_reuses_content_for_same_geometry() {
+    // Arrange
+    let cache = RefCell::new(GeometryValidatedCache::<u32, ShareableContentGeometry>::new());
+    let loads = Cell::new(0_usize);
+
+    // Act
+    let first = with_cached_content(
+        &cache,
+        0.0,
+        || Some(sample_geometry(100.0)),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(1_u32)
+        },
+        |value| Ok(*value * 10),
+    )
+    .expect("first use");
+    let second = with_cached_content(
+        &cache,
+        1.0,
+        || Some(sample_geometry(100.0)),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(2_u32)
+        },
+        |value| Ok(*value * 10),
+    )
+    .expect("cached use");
+
+    // Assert
+    assert_eq!((first, second), (10, 10));
+    assert_eq!(loads.get(), 1);
+}
+
+#[test]
+fn test_system_capture_cache_refreshes_on_geometry_mismatch() {
+    // Arrange
+    let cache = RefCell::new(GeometryValidatedCache::<u32, ShareableContentGeometry>::new());
+    let loads = Cell::new(0_usize);
+    let _ = with_cached_content(
+        &cache,
+        0.0,
+        || Some(sample_geometry(100.0)),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(1_u32)
+        },
+        |value| Ok(*value * 10),
+    )
+    .expect("first use");
+
+    // Act
+    let second = with_cached_content(
+        &cache,
+        1.0,
+        || Some(sample_geometry(200.0)),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(2_u32)
+        },
+        |value| Ok(*value * 10),
+    )
+    .expect("refreshed use");
+
+    // Assert
+    assert_eq!(second, 20);
+    assert_eq!(loads.get(), 2);
+}
+
+#[test]
+fn test_system_capture_cache_evicts_on_ttl() {
+    // Arrange
+    let cache =
+        RefCell::new(GeometryValidatedCache::<u32, ShareableContentGeometry>::new().with_ttl(5.0));
+    let loads = Cell::new(0_usize);
+    let _ = with_cached_content(
+        &cache,
+        0.0,
+        || Some(sample_geometry(100.0)),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(1_u32)
+        },
+        |value| Ok(*value * 10),
+    )
+    .expect("first use");
+
+    // Act
+    let cached = with_cached_content(
+        &cache,
+        4.9,
+        || Some(sample_geometry(100.0)),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(2_u32)
+        },
+        |value| Ok(*value * 10),
+    )
+    .expect("cached use");
+    let expired = with_cached_content(
+        &cache,
+        5.0,
+        || Some(sample_geometry(100.0)),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(2_u32)
+        },
+        |value| Ok(*value * 10),
+    )
+    .expect("expired use");
+
+    // Assert
+    assert_eq!((cached, expired), (10, 20));
+    assert_eq!(loads.get(), 2);
+}
+
+#[test]
+fn test_system_capture_cache_propagates_load_error() {
+    // Arrange
+    let cache = RefCell::new(GeometryValidatedCache::<u32, ShareableContentGeometry>::new());
+    let used = Cell::new(false);
+
+    // Act
+    let result = with_cached_content(
+        &cache,
+        0.0,
+        || Some(sample_geometry(100.0)),
+        || Err(CaptureError::Message("fetch failed".to_owned())),
+        |_: &u32| {
+            used.set(true);
+            Ok(0_u32)
+        },
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(CaptureError::Message("fetch failed".to_owned()))
+    );
+    assert!(!used.get());
+}
+
+#[test]
+fn test_system_capture_path_reuses_cached_content_for_matching_geometry() {
+    // Arrange
+    let cache = RefCell::new(GeometryValidatedCache::<
+        ShareableContent,
+        ShareableContentGeometry,
+    >::new());
+    let loads = Cell::new(0_usize);
+    let first_content = sample_content();
+    let geometry = ShareableContentGeometry::from_content(&first_content);
+    let replacement = {
+        let mut content = sample_content();
+        content.windows[0].frame = rect(500.0, 500.0, 100.0, 100.0);
+        content
+    };
+
+    // Act
+    let first = with_cached_content(
+        &cache,
+        0.0,
+        || Some(geometry.clone()),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(first_content)
+        },
+        |content| plan_capture(&window_request(), content),
+    )
+    .expect("first capture plan");
+    let second = with_cached_content(
+        &cache,
+        1.0,
+        || Some(geometry.clone()),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(replacement)
+        },
+        |content| plan_capture(&window_request(), content),
+    )
+    .expect("cached capture plan");
+
+    // Assert
+    assert_eq!(
+        (first.capture_origin, second.capture_origin),
+        ((100.0, 50.0), (100.0, 50.0))
+    );
+    assert_eq!(loads.get(), 1);
+}
+
+#[test]
+fn test_system_capture_path_refreshes_cached_content_on_geometry_mismatch() {
+    // Arrange
+    let cache = RefCell::new(GeometryValidatedCache::<
+        ShareableContent,
+        ShareableContentGeometry,
+    >::new());
+    let loads = Cell::new(0_usize);
+    let first_content = sample_content();
+    let first_geometry = ShareableContentGeometry::from_content(&first_content);
+    let replacement = {
+        let mut content = sample_content();
+        content.windows[0].frame = rect(300.0, 200.0, 400.0, 300.0);
+        content
+    };
+    let replacement_geometry = ShareableContentGeometry::from_content(&replacement);
+
+    // Act
+    let first = with_cached_content(
+        &cache,
+        0.0,
+        || Some(first_geometry),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(first_content)
+        },
+        |content| plan_capture(&window_request(), content),
+    )
+    .expect("first capture plan");
+    let second = with_cached_content(
+        &cache,
+        1.0,
+        || Some(replacement_geometry),
+        || {
+            loads.set(loads.get() + 1);
+            Ok(replacement)
+        },
+        |content| plan_capture(&window_request(), content),
+    )
+    .expect("refreshed capture plan");
+
+    // Assert
+    assert_eq!(
+        (first.capture_origin, second.capture_origin),
+        ((100.0, 50.0), (300.0, 200.0))
+    );
+    assert_eq!(loads.get(), 2);
 }

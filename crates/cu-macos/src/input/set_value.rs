@@ -5,11 +5,11 @@
 //!
 //! The cached snapshot lookup, fresh path resolution, pending-write guard,
 //! `AXValue` write/readback, window visibility and action marker follow
-//! `docs/re/notes/p4-set-value-helpers.md`. The native-sheet predicate, the
-//! focus-click body and the staged Electron clear/type closure body are not in
-//! the recovered notes, so those branches keep the existing typed refusal
-//! instead of inventing a delivery path. No global post, low-level HID call or
-//! cursor warp exists here.
+//! `docs/re/notes/p4-set-value-helpers.md`. The staged Electron path freezes
+//! the target contract under RD-29/D-32: `Cmd+A` then `Delete` for clear and
+//! pid-scoped Unicode text injection for type, with no activation and no
+//! global post. The native-sheet predicate and focus-click body keep a typed
+//! refusal. No global post, low-level HID call or cursor warp exists here.
 
 use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -28,7 +28,9 @@ use cu_core::result::OkResult;
 use cu_core::tools::type_text::Args as TypeTextArgs;
 use objc2_app_kit::NSWorkspace;
 
-use super::type_text::{renderer_from_label, string_from_raw};
+use super::key_batch::FLAG_CMD;
+use super::post::KEY_FLAGS_NONE;
+use super::type_text::{KEYCODE_A, KEYCODE_DELETE, renderer_from_label, string_from_raw};
 use crate::ctxmenu::SystemClock;
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 
@@ -54,6 +56,8 @@ type EncodeFn = dyn Fn(&TypeTextArgs) -> Option<String> + Send + Sync;
 type DispatchFn = dyn Fn(i32, &str) -> OkResult + Send + Sync;
 type ClearFn = dyn Fn(i32, ElementHandle) -> Result<(), PlatformError> + Send + Sync;
 type TypeFn = dyn Fn(i32, ElementHandle, &str) -> Result<(), PlatformError> + Send + Sync;
+type ElectronPostKeyFn = dyn Fn(i32, u16, u64) -> Result<(), PlatformError> + Send + Sync + 'static;
+type ElectronPostTextFn = dyn Fn(i32, &str) -> Result<(), PlatformError> + Send + Sync + 'static;
 type SleepFn = dyn Fn(Duration) + Send + Sync;
 type EnvFn = dyn Fn(&str) -> Option<String> + Send + Sync;
 
@@ -336,7 +340,83 @@ fn system_record_action(pid: i32, index: i64, kind: u8) {
     crate::input::select_text::record_action_for_index(pid, index, kind);
 }
 
+fn system_post_key(pid: i32, keycode: u16, flags: u64) -> Result<(), PlatformError> {
+    crate::ffi::post_key_press(pid, keycode, flags).map_err(PlatformError::from)
+}
+
+fn system_post_text(pid: i32, text: &str) -> Result<(), PlatformError> {
+    crate::ffi::post_unicode_text(pid, text).map_err(PlatformError::from)
+}
+
+/// Clear an Electron text element with the staged pid-scoped key sequence.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Denied`] for a non-positive pid, or propagate the
+/// first key post error.
+pub(crate) fn electron_clear_with(
+    pid: i32,
+    post_key: impl Fn(i32, u16, u64) -> Result<(), PlatformError>,
+) -> Result<(), PlatformError> {
+    if pid <= 0 {
+        return Err(PlatformError::Denied);
+    }
+    post_key(pid, KEYCODE_A, FLAG_CMD)?;
+    post_key(pid, KEYCODE_DELETE, KEY_FLAGS_NONE)
+}
+
+/// Type `value` into an Electron text element with pid-scoped Unicode input.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Denied`] for a non-positive pid, or propagate the
+/// post callback error.
+pub(crate) fn electron_type_with(
+    pid: i32,
+    value: &str,
+    post_text: impl Fn(i32, &str) -> Result<(), PlatformError>,
+) -> Result<(), PlatformError> {
+    if pid <= 0 {
+        return Err(PlatformError::Denied);
+    }
+    post_text(pid, value)
+}
+
+#[derive(Clone)]
+struct ElectronPosters {
+    post_key: Arc<ElectronPostKeyFn>,
+    post_text: Arc<ElectronPostTextFn>,
+}
+
+impl ElectronPosters {
+    fn clear(&self, pid: i32, _element: ElementHandle) -> Result<(), PlatformError> {
+        electron_clear_with(pid, |pid, code, flags| (self.post_key)(pid, code, flags))
+    }
+
+    fn type_text(
+        &self,
+        pid: i32,
+        _element: ElementHandle,
+        value: &str,
+    ) -> Result<(), PlatformError> {
+        electron_type_with(pid, value, |pid, text| (self.post_text)(pid, text))
+    }
+}
+
 fn system_seams() -> SetValueSeams {
+    system_seams_with(Arc::new(system_post_key), Arc::new(system_post_text))
+}
+
+fn system_seams_with(
+    post_key: Arc<ElectronPostKeyFn>,
+    post_text: Arc<ElectronPostTextFn>,
+) -> SetValueSeams {
+    let posters = ElectronPosters {
+        post_key,
+        post_text,
+    };
+    let clear_posters = posters.clone();
+    let type_posters = posters;
     SetValueSeams {
         cached_element: Arc::new(system_cached_element),
         resolve_element: Arc::new(system_resolve_element),
@@ -359,15 +439,9 @@ fn system_seams() -> SetValueSeams {
         renderer: Arc::new(renderer_for_pid),
         encode_type_text: Arc::new(encode_type_text_args),
         dispatch_type_text: Arc::new(dispatch_type_text_payload),
-        electron_clear: Arc::new(|_pid, _element| {
-            // The staged clear+type closure (@0x100399bbc) is not in the PDG;
-            // keep the typed refusal for this unverified branch.
-            Err(PlatformError::Unavailable)
-        }),
-        electron_type: Arc::new(|_pid, _element, _value| {
-            // The staged clear+type closure (@0x100399bbc) is not in the PDG;
-            // keep the typed refusal for this unverified branch.
-            Err(PlatformError::Unavailable)
+        electron_clear: Arc::new(move |pid, element| clear_posters.clear(pid, element)),
+        electron_type: Arc::new(move |pid, element, value| {
+            type_posters.type_text(pid, element, value)
         }),
         sleep: Arc::new(std::thread::sleep),
         env: Arc::new(cu_core::config::env_value),

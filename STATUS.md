@@ -5,9 +5,13 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 
 ## Phase
+**RE10 — Parity closure and 1.0 hardening is IN PROGRESS** on `topic/re10-parity-hardening` —
+implemented in code; PR pending; not merged; see `## Cutover record (1.0)` below and the dated
+2026-12-24 entry in `docs/PROJECTPLAN.md` §7.4.
+
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
 shell (`apps/AntonCU`). Architecture recovery and function-level decompilation are complete; the
 0.7.10 recording-privacy, observation-state and `debug_tap` evidence was captured on 2026-12-14 and
@@ -42,7 +46,86 @@ checks including `Gate success`; no RE3 work remains. **RE4 — Input plane is D
 `RT47A` landed). The 2026-12-15 documentation roll-in records the adopted golden host (`RD-20`)
 and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
 
-## Current status (2026-12-23)
+## Cutover record (1.0)
+
+> **Status (2026-12-24): IN PROGRESS — implemented in code; PR pending; not merged.** This is the
+> product-level cutover record for RE10 (OPEN-5 disposition: no separate `docs/CUTOVER.md`). It
+> records present facts on `topic/re10-parity-hardening`; every release step below is explicitly
+> marked as planned until the PR merges and the 1.0 tag is cut.
+
+**Parity gate summary.** `docs/PARITY.md` §Gate summary reads verbatim: "Ten matrices, 177 rows:
+**144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**." Every `fixed` row carries an `RD-n`, a
+`D-nn` entry and a target regression test; all 57 fixtures verify (`bash scripts/fixtures-verify.sh`).
+Matrix totals: 1) 36: 24/12/0/0 · 2) 7: 5/2/0/0 · 3) 28: 28/0/0/0 · 4) 8: 7/1/0/0 · 5) 19: 17/2/0/0 ·
+6) 13: 12/1/0/0 · 7) 24: 18/6/0/0 · 8) 18: 14/4/0/0 · 9) 14: 12/2/0/0 · 10) 10: 7/3/0/0.
+
+**RD / divergence index.** RD register `RD-1`…`RD-33` (`docs/ARCHITECTURE.md` §1.1); divergence
+register `D-01`…`D-37` (`docs/PARITY.md` §Divergences). New in RE10: **RD-27** (golden-host drift
+macOS 27.4 / 26D5036g over RD-20's 27.3 / 26C60; evidence `docs/spikes/25-golden-host-drift.md`),
+**RD-28** (single-lease mutual exclusion, **D-31**), **RD-29…RD-33** (five input seams
+U-31/U-33/U-51/U-52/U-53 with **D-32…D-36**; evidence `docs/spikes/26-input-seam-recovery.md` and
+`docs/spikes/21-parity-audit-input.md`). D entries new in RE10: **D-26…D-29** (update matrix, RT98),
+**D-30** (`recorderBundleID`, RT137), **D-31** (single-lease mutual exclusion, RT136), **D-32…D-36**
+(five input seams, RT101). Existing key pointers retained: RD-17/D-22 (recording privacy and
+`debug_tap` gate), RD-19/D-22 (`debug_tap` release gate), RD-20 (golden host), RD-21/RD-22 (macOS
+27.3+ grant path), RD-23/D-23 (typed render errors), RD-24/D-24 (UDS deadline), RD-25/D-25
+(approval policy), RD-26 (Swift line budget); D-01…D-25 unchanged; no id renumbered. Audit and
+rehearsal records: `docs/spikes/19`–`26` (`19`–`23` audits, `24` rollback rehearsal PASS, `25`
+golden-host drift, `26` input-seam recovery).
+
+**Requirement coverage.** 110/110 active requirements are cited by at least one green test:
+`R-01`…`R-121` plus `R-108A` (mapped to RE9 `RT132`/`RT133`); the two retired rows `R-47` and `R-76`
+are excluded by design (`docs/REQUIREMENTS.md:205`; `docs/PROJECTPLAN.md` §5.7). No orphan or
+multi-parent task.
+
+**Release and rollback state.**
+
+- RT105 rollback rehearsal: **PASS** — `docs/spikes/24-rollback-rehearsal.md` records the full host
+  run: N 0.1.0 → N+1 0.1.1 apply via the real admin UDS + `anton-cu update`; forced-failure
+  rollback restores the previous bundle, restarts the agent, reports typed `update_apply_failed`,
+  keeps state intact and marks the interrupted recording `interrupted` (never `complete`);
+  uninstall removes the agent and reinstall re-bootstraps it; side-by-side with KimiCU shares no
+  bundle, label, socket, token, state directory or recordings root; cleanup. Three defects were
+  found and fixed (fresh-install `notFound` registration, `BundleProgram`/`launchctl` and modern
+  `bootout` code, post-bootout `kickstart` fallback to SMAppService register).
+- Tag-driven GitHub release round-trip: **planned/unexercised until the 1.0 tag**
+  (`docs/CI-AND-RELEASE.md` §11 O-18; RT124 `publish:false` rehearsal run 51185494085 proved
+  `guard`/`build-sign` only). At the 1.0 tag `release.yml` runs `guard` → `build-sign` → `publish` →
+  `round-trip` → `success`, publishing exactly four assets: `anton-cu-<version>-arm64.dmg`,
+  `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; no
+  distribution `.zip`. Distribution is GitHub-only (GitHub Actions, `gh`, GitHub Releases, Homebrew
+  cask `Casks/anton-cu.rb`).
+- `OPEN-7`: the `anton-tcc-arm64` `tcc-integration` lane is planned/not present, release-blocking
+  per `docs/CI-AND-RELEASE.md` §8, not a merge gate.
+- `SIGN-1` resolved (six signing secrets, both identity variables, combined `.p12`).
+
+**1.0 release notes.** Release notes are generated from commit history at the tag
+(`docs/CI-AND-RELEASE.md` §5.7: subjects since the previous tag on the tagged commit's history), so
+the cutover record and the `README.md`/`STATUS.md` corrections must be in the history before the
+tag. The 1.0 version bump is its own merged PR (`docs/CI-AND-RELEASE.md` §4.4) — not part of this
+epic and never at tag time. Planned release step: after this PR merges and the bump lands, tag
+`v1.0.0` on `origin/main`; `release.yml` publishes and round-trips the four assets.
+
+**Verification (local gate, 2026-12-24, branch head before PR).** 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`);
+coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded, on
+`nightly-2026-12-01`; Swift 28 app / 236 ShellKit tests; `swiftformat --lint` 0/87;
+`swiftlint --strict` 0 violations; `cargo deny check`, `cargo machete`,
+`cargo hack check --rust-version --workspace`, `cargo doc` pass; 57 fixtures verify; UI
+registry/copy keys OK; release-binary unsigned-override `strings`/`nm` = 0; no `debug_tap`
+tap/feature markers in the default release binary; `todo!`/`unimplemented!`/`#[ignore]` scans clean.
+CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
+
+## Current status (2026-12-24)
+
+- **RE10 — Parity closure and 1.0 hardening is IN PROGRESS** (branch
+  `topic/re10-parity-hardening`; implemented in code; PR pending; not merged): RT97–RT106 and
+  appended RT134–RT147 (14 tasks) are implemented; RT99–RT103 audit reports `docs/spikes/19`–`23`
+  are committed; RT105 rehearsal is PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md`
+  §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; local
+  gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) /
+  90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
+  `Gate success` has not run on the branch yet; PR pending; not merged. Next: open PR, wait for
+  `Gate success`, merge, then mark RE10 DONE.
 
 - **RE5 — Control surfaces is DONE**: merged to `main` via PR #24 (squash `30b2c6d`; branch
   `topic/re5-control-surfaces` deleted).
@@ -77,8 +160,10 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
   49 fixtures; Swift 23 app / 227 ShellKit tests; CI run `51187486466` green on `c21283c` including
   `Gate success`. `PARITY.md` §10 `Update/**Total**` reads `7 match · 3 fixed · 0 mismatch · 0
   unverified` (`U-48` closed by RT131; `U-54` closed by `up10_update_ui_states`); the overall gate
-  summary is 177 rows — 138 match · 28 fixed · 0 mismatch · 11 unverified (the 11 residual rows
-  belong to Tools/Result/Input and are owned by RE10); RT128's named Rec/MCP tests are green and
+  summary at the RE9 merge was 177 rows — 138 match · 28 fixed · 0 mismatch · 11 unverified (the 11
+  residual rows belonged to Tools/Result/Input and were owned by RE10; all 11 are now closed — the
+  current §Gate summary is 144 match · 33 fixed · 0 mismatch · 0 unverified); RT128's named Rec/MCP
+  tests are green and
   `Rec/**`/`MCP/recording` stay `match`. RT124 release-rehearsal evidence is recorded:
   `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085)
   (guard and build-sign green — signed/notarized/stapled DMG+PKG built and verified, negative
@@ -120,27 +205,31 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
   PR #21, branch `topic/re4-input-plane` deleted; RE3 — Screenshots and attachments merged via
   PR #18, squash `1be4b58`, branch `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash;
   RE1/RE2 remediation merged via PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1
-  merged via PR #14). Working branch: `main`.
-- Current work: **RE9 — Distribution & update is DONE** (merged to `main` via PR #31, squash
-  `68391f9`; branch `topic/re9-distribution-update` deleted; all 22 tasks `RT87`–`RT96` and appended
-  `RT122`–`RT133` landed; 4,622 Rust tests passed, 0 skipped; coverage 92.20% lines (29751/32268) /
-  90.75% branches (4209/4638), only `src/main.rs` excluded; 49 fixtures; Swift 23 app / 227 ShellKit
-  tests; CI run `51187486466` green on `c21283c` including `Gate success`; `PARITY.md` §10
-  `Update/**Total**` reads `7 match · 3 fixed · 0 mismatch · 0 unverified` (`U-48` closed by RT131;
-  `U-54` closed by `up10_update_ui_states`); the overall gate summary is 177 rows — 138 match ·
-  28 fixed · 0 mismatch · 11 unverified, the 11 residual rows owned by RE10; `Rec/**`/`MCP/recording`
-  stay `match`; RT124 rehearsal run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085)
-  green with publish/round-trip skipped and the tag-driven CI path not exercised (no tag cut);
-  distribution is GitHub-only with four assets, `Casks/anton-cu.rb` and README `## Install`;
-  `OPEN-7` remains — the `anton-tcc-arm64` `tcc-integration` lane is planned/not present,
-  release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate; no docs gate, `ui-registry`/`gate`
-  on `macos-15`, `core-linux` optional/informational). Next: **RE10 — Parity closure and 1.0
-  hardening**. Prior: RE8 DONE (PR #29, squash `b6ffa50`; `topic/re8-record-replay` deleted;
-  4,276 Rust tests, 92.24% lines / 91.12% branches, 48 fixtures; Swift 200 ShellKit / 22 app tests;
-  CI run `50906671106` green including `Gate success`; `Rec/**Total**` 14 match · 4 fixed · 0
-  mismatch · 0 unverified; `MCP/recording` `match`); RE7 DONE (PR #27, squash `3cb17a8`); RE6 DONE
-  (PR #25, squash `9649e73`); RE5 DONE (PR #24, squash `30b2c6d`); RE4 DONE (PR #21); RE3 DONE
-  (PR #18, squash `1be4b58`; golden-host real-SCK conformance green 2026-12-17).
+  merged via PR #14). Working branch: `topic/re10-parity-hardening` (RE10 in progress; PR pending;
+  not merged).
+- Current work: **RE10 — Parity closure and 1.0 hardening is IN PROGRESS** (branch
+  `topic/re10-parity-hardening`; implemented in code; PR pending; not merged): RT97–RT106 and
+  appended RT134–RT147 (14 tasks) are implemented; RT99–RT103 audit reports `docs/spikes/19`–`23`
+  are committed; RT105 rehearsal is PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md`
+  §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; local
+  gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) /
+  90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
+  `swiftformat --lint` 0/87; `swiftlint --strict` 0 violations; `cargo deny check`,
+  `cargo machete`, `cargo hack check --rust-version --workspace`, `cargo doc` pass; 57 fixtures
+  verify; UI registry/copy keys OK; release-binary unsigned-override `strings`/`nm` = 0; no
+  `debug_tap` tap/feature markers in the default release binary; `todo!`/`unimplemented!`/`#[ignore]`
+  scans clean; `Gate success` has not run on the branch yet. Next: open PR, wait for
+  `Gate success`, merge, then mark RE10 DONE.
+- Prior: RE9 DONE (PR #31, squash `68391f9`; `topic/re9-distribution-update` deleted; 4,622 Rust
+  tests, 92.20% lines / 90.75% branches, 49 fixtures; Swift 23 app / 227 ShellKit; CI run
+  `51187486466` green on `c21283c` including `Gate success`; `Update/**Total**` 7 match · 3 fixed ·
+  0 mismatch · 0 unverified; RT124 rehearsal run 51185494085 green with publish/round-trip skipped;
+  distribution GitHub-only with four assets, `Casks/anton-cu.rb` and README `## Install`); RE8 DONE
+  (PR #29, squash `b6ffa50`; 4,276 Rust tests, 92.24% lines / 91.12% branches, 48 fixtures; Swift
+  200 ShellKit / 22 app tests; `Rec/**Total**` 14 match · 4 fixed · 0 mismatch · 0 unverified); RE7
+  DONE (PR #27, squash `3cb17a8`); RE6 DONE (PR #25, squash `9649e73`); RE5 DONE (PR #24, squash
+  `30b2c6d`); RE4 DONE (PR #21); RE3 DONE (PR #18, squash `1be4b58`; golden-host real-SCK
+  conformance green 2026-12-17).
 - Prior: `topic/epic-prompt-gaps` / PR https://github.com/mbuckaway/anton-cu/pull/13; PR
   https://github.com/mbuckaway/anton-cu/pull/11 (UI contract, diagrams).
 
@@ -428,16 +517,67 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
 - [x] RE9 merged to `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update`
       deleted). Next: RE10 — Parity closure and 1.0 hardening.
 
+## In progress — RE10 parity closure and 1.0 hardening (`topic/re10-parity-hardening`; PR pending; not merged)
+- [x] RT97 `debug_tap` release-gated: tap body behind the `debug-tap` feature (RD-19/D-22), new
+      cu-service `test_dispatch_invoke_debug_tap_feature_off_returns_unknown_tool`, cu-macos
+      `MacDebugTap` tests, `in18_debug_tap_availability` green at
+      `crates/cu-core/tests/integration/in.rs:67`.
+- [x] RT98 blocking divergences resolved: D-26–D-29 minted for the update matrix; B-1/B-5/B-8
+      recorded; no blocker left as prose.
+- [x] RT99 UDS/result audit report committed: `docs/spikes/19-parity-audit-uds-result.md`;
+      `U-12`/`U-13`/`U-14`/`U-16`/`U-18`/`U-19` closed to `match`.
+- [x] RT100 observation/screenshot audit report committed:
+      `docs/spikes/20-parity-audit-observation-screenshot.md`; matrices 5–6 restated.
+- [x] RT101 input audit + five production seams: `docs/spikes/21-parity-audit-input.md`,
+      `docs/spikes/26-input-seam-recovery.md`; RD-29…RD-33 / D-32…D-36 registered; `U-31`/`U-33`/
+      `U-51`/`U-52`/`U-53` closed as `fixed`.
+- [x] RT102 recording audit report committed: `docs/spikes/22-parity-audit-recording.md`; matrix 8
+      reads 18 rows · 14 match · 4 fixed · 0 mismatch · 0 unverified.
+- [x] RT103 UI/update audit report committed: `docs/spikes/23-parity-audit-ui-update.md`; Swift 26
+      app / 236 ShellKit tests; matrices 9–10 restated.
+- [x] RT104 1.0 dependency sweep: `cargo deny check`, `cargo machete`,
+      `cargo hack check --rust-version --workspace`, 90/90 coverage gate, UI-registry drift,
+      unsigned-override `strings`/`nm` = 0; pins resolved in `docs/CI-AND-RELEASE.md` §2.2.
+- [x] RT105 rollback rehearsal PASS: `docs/spikes/24-rollback-rehearsal.md` (N 0.1.0 → N+1 0.1.1
+      apply; forced-failure rollback restores previous bundle + restarts agent + typed
+      `update_apply_failed` + interrupted recording marked `interrupted`; uninstall/reinstall;
+      side-by-side with KimiCU; cleanup; three defects found and fixed).
+- [x] RT106 cutover record published in `## Cutover record (1.0)` above; `README.md`/`STATUS.md`
+      shipped state reconciled; `docs/PARITY.md` §Gate summary quoted verbatim.
+- [x] RT134 launch-agent failure surfacing (`.notRegistered`/`.notFound` treated as fresh install
+      and registered; `.requiresApproval`/`.failed` announced and logged via
+      `state.launch-agent.unregistered`); Swift suites green.
+- [x] RT135 update-state + update-matrix closure (`up04`/`up10`/`up07`/`launchd` assertions;
+      update matrix 0 unverified).
+- [x] RT136 fence single-lease mutual exclusion (RD-28/D-31;
+      `test_fence_cross_kind_concurrent_acquire_has_one_winner`).
+- [x] RT137 PARITY recording selectors/`consentSource`/`recorderBundleID` (D-30) reconciled.
+- [x] RT138 protocol-compatibility G-14 corrected (four recording tools advertised).
+- [x] RT139 release workflow hardening (entitlements/stapler/`SHA256SUMS`/PKG identifier asserts;
+      negative probe).
+- [x] RT140 release docs reconciliation (ancestry/immutability, dispatch wording, `${GH_TOKEN}`
+      argv).
+- [x] RT141 settings read path + admin comments + widened `assert_no_stale_identifiers` scan.
+- [x] RT142 README Install + mockups runbook (four assets, checksum files, Xcode pin).
+- [x] RT143 golden-host drift RD-27 registered (`docs/spikes/25-golden-host-drift.md`) + RD-28;
+      RE9 exit boxes dispositioned.
+- [x] RT144 PARITY `up10` rationale + proposed D-entries (D-26–D-29) dispositioned.
+- [x] RT145 carry-over sweep (paired PROJECTPLAN/sheet/prompt; 110 count; jq alignment; OPEN
+      dispositions; TODO status).
+- [x] RT146 four match-row limitation closures (`list_apps` filter/sort, `ERROR_ENCODE`,
+      `ShareableContentCache`, `BoundedScreenshot` layout).
+- [x] RT147 release shell-script hardening (Developer ID type asserts; `--verify-app` plist reads;
+      `bash -n`).
+
 ## Open items
 - [x] Blocking: B-7 resolved 2026-12-14 from the 0.7.10 binary (depth 63; `nodes` +0x50; fixtures
       `ax/depth-bound.json` and `ax/snapshot-payload-layout.json`); B-10 resolved (doc set and fixture
       tree committed). No `BLOCKING:` remains in `PARITY.md`.
-- [ ] Parity: unverified rows remain per `docs/PARITY.md` §Unverified register (`U-37`…`U-42`
-      closed by RE8; `U-11` closed by RE5 `RT55`; the RE4 runtime-fixture rows `in04`/`in07`/`in14`/
-      `in19` closed by their captured fixtures, while `in10`/`in16` (`U-31`/`U-33`) remain
-      `unverified` because their production macOS seams return `PlatformError::Unavailable`;
-      `in12`/`in13`/`in17` are downgraded `unverified` with `U-51`/`U-52`/`U-53`; the rest per
-      matrix).
+- [x] Parity: **closed** by RE10 — `docs/PARITY.md` §Gate summary reads 177 rows — 144 match · 33
+      fixed · 0 mismatch · 0 unverified; 57 fixtures verify; `U-31`/`U-33`/`U-51`/`U-52`/`U-53`
+      closed as `fixed` (RD-29…RD-33 / D-32…D-36); `U-12`/`U-13`/`U-14`/`U-16`/`U-18`/`U-19`
+      closed to `match`; the earlier `in10`/`in16` limitation is superseded by the five production
+      seams.
 - [x] CI: O-1, O-2, O-3 and O-6 closed — the dated nightly `nightly-2026-12-01`, tool pins
       (`cargo-nextest@0.9.152`, `cargo-llvm-cov@0.9.2`, `cargo-deny@0.22.0`, `cargo-machete@0.10.1`,
       `cargo-hack@0.6.46`), SHA-pinned actions (`checkout`, `install-action`) and MSRV `1.85`
@@ -459,8 +599,11 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate. RE9 is GitHub-only and merged
       to `main` via PR #31 (squash `68391f9`; branch deleted); RT124 rehearsal evidence is recorded
       with run 51185494085 (green); `U-48` is closed by RT131; `U-54` is closed by
-      `up10_update_ui_states`; RT128's named Rec/MCP parity tests are verified green. The 11
-      residual `unverified` rows belong to Tools/Result/Input and are owned by RE10.
+      `up10_update_ui_states`; RT128's named Rec/MCP parity tests are verified green. RE10 closed
+      the 11 residual `unverified` rows (now 0 unverified in `PARITY.md` §Gate summary) and
+      recorded the RT105 rollback rehearsal PASS (`docs/spikes/24-rollback-rehearsal.md`); the
+      tag-driven release round-trip remains unexercised until the 1.0 tag (`CI-AND-RELEASE.md` §11
+      O-18).
 
 ## Next
 - [x] Close `RE1` — walking skeleton green end to end on `topic/re1-walking-skeleton`
@@ -498,8 +641,13 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
       skipped; `OPEN-7`: `anton-tcc-arm64` `tcc-integration` lane planned and release-blocking per
       `CI-AND-RELEASE.md` §8; distribution is GitHub-only; no docs gate (`ci.yml` has no docs job;
       `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational)).
-- [ ] RE10 — Parity closure and 1.0 hardening: next epic (not started; the 11 residual unverified
-      rows are RE10's audit scope).
+- [ ] RE10 — Parity closure and 1.0 hardening: IN PROGRESS on `topic/re10-parity-hardening`
+      (implemented in code; PR pending; not merged; RT97–RT106 + appended RT134–RT147 implemented;
+      PARITY §Gate summary 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; RT105
+      rehearsal PASS; local gate 4,769 default + 4,816 feature-on tests, 92.11% lines / 90.58% branches; Swift 28 app / 229
+      ShellKit).
+- [ ] Open PR for `topic/re10-parity-hardening`, wait for `Gate success`, merge, then mark RE10
+      DONE (mark-done PR after merge); RE11 remains.
 
 ## Key facts (historical 0.7.6)
 

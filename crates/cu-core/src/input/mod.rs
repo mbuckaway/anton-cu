@@ -17,6 +17,7 @@ use crate::platform::{EventBoundary, InputEvent, PlatformError, post_event_to_pi
 pub mod burst;
 pub mod click;
 pub mod context_menu;
+pub mod debug_tap;
 pub mod drag;
 pub mod drag_paths;
 pub mod paste;

@@ -163,3 +163,41 @@ pub struct CaptureResult {
     /// The optional frame-readiness failure text.
     pub frame_readiness_failure: Option<String>,
 }
+
+/// One bounded per-window screenshot in `GetAppStateResult.screenshots`.
+///
+/// The eleven wire keys and their optionality match
+/// `fixtures/kimicu-0.7.10/result/get-app-state-subshapes.json`
+/// (`ServiceIPC.BoundedScreenshot`): id, window_id, z_index, origin_x,
+/// origin_y, width, height, screenshot_width, screenshot_height, and the
+/// optional image_base64 and screenshot_detail.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BoundedScreenshot {
+    /// The screenshot id.
+    pub id: String,
+    /// The window-server id.
+    pub window_id: u32,
+    /// The window stacking index.
+    pub z_index: i64,
+    /// The window-local horizontal origin.
+    pub origin_x: f64,
+    /// The window-local vertical origin.
+    pub origin_y: f64,
+    /// The captured window width in points.
+    pub width: f64,
+    /// The captured window height in points.
+    pub height: f64,
+    /// The encoded screenshot pixel width.
+    pub screenshot_width: i64,
+    /// The encoded screenshot pixel height.
+    pub screenshot_height: i64,
+    /// The base64 JPEG payload, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_base64: Option<String>,
+    /// The screenshot detail level, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshot_detail: Option<ScreenshotDetail>,
+}
+
+#[cfg(test)]
+mod tests;

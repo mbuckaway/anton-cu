@@ -30,9 +30,7 @@ use cu_core::record::source::{EventSink, MockRecordingSource, SourceError};
 use cu_core::record::store::JSONLStore;
 use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
 use cu_core::update::fake::FakeLeasePlatform;
-use cu_core::update::fence::{
-    LEASE_DIR, LeaseError, MAINTENANCE_LEASE_FILE, RECORDING_LEASE_FILE, RecordingActivityLease,
-};
+use cu_core::update::fence::{ACTIVITY_LEASE_FILE, LEASE_DIR, LeaseError, RecordingActivityLease};
 use serde_json::{Value, json};
 
 use super::{
@@ -66,11 +64,11 @@ fn started_session(reply: &StartReply) -> String {
 }
 
 fn recording_lease_path(state_dir: &Path) -> PathBuf {
-    state_dir.join(LEASE_DIR).join(RECORDING_LEASE_FILE)
+    state_dir.join(LEASE_DIR).join(ACTIVITY_LEASE_FILE)
 }
 
 fn maintenance_lease_path(state_dir: &Path) -> PathBuf {
-    state_dir.join(LEASE_DIR).join(MAINTENANCE_LEASE_FILE)
+    state_dir.join(LEASE_DIR).join(ACTIVITY_LEASE_FILE)
 }
 
 fn lease_platform(pid: u32) -> FakeLeasePlatform {

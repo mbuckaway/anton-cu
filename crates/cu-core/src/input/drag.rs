@@ -12,6 +12,7 @@
 //! reports `used_backend:"background_targeted"` and
 //! `verification_required:"screenshot"`. A failed move never reports success.
 
+use std::fmt;
 use std::time::Duration;
 
 use crate::clock::Clock;
@@ -20,6 +21,41 @@ use crate::input::{Cancellation, StopReason, poll_stop};
 use crate::platform::{PlatformError, WindowBounds};
 use crate::result::OkResult;
 use crate::tools::drag::Args;
+use crate::tools::drag_paths::{
+    HOLD_MS_MAX, HOLD_MS_MIN, STEP_MS_MAX, STEP_MS_MIN, STEPS_MAX, STEPS_MIN,
+};
+
+/// The exact `steps` range error.
+pub const ERROR_STEPS_RANGE: &str = "steps must be in 1...500";
+
+/// The exact `hold_ms` range error.
+pub const ERROR_HOLD_MS_RANGE: &str = "hold_ms must be in 0...1000";
+
+/// The exact `step_ms` range error.
+pub const ERROR_STEP_MS_RANGE: &str = "step_ms must be in 0...100";
+
+/// A typed range failure for the `drag` arguments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DragArgsError {
+    /// `steps` is outside `STEPS_MIN..=STEPS_MAX`.
+    StepsOutOfRange,
+    /// `hold_ms` is outside `HOLD_MS_MIN..=HOLD_MS_MAX`.
+    HoldMsOutOfRange,
+    /// `step_ms` is outside `STEP_MS_MIN..=STEP_MS_MAX`.
+    StepMsOutOfRange,
+}
+
+impl fmt::Display for DragArgsError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::StepsOutOfRange => formatter.write_str(ERROR_STEPS_RANGE),
+            Self::HoldMsOutOfRange => formatter.write_str(ERROR_HOLD_MS_RANGE),
+            Self::StepMsOutOfRange => formatter.write_str(ERROR_STEP_MS_RANGE),
+        }
+    }
+}
+
+impl std::error::Error for DragArgsError {}
 
 /// The maximum title-bar band height in points.
 pub const TITLE_BAR_MAX_HEIGHT: f64 = 56.0;
@@ -131,15 +167,23 @@ pub struct DragRequest {
     pub steps: i64,
     /// The explicit window id, when present.
     pub window_id: Option<u32>,
+    /// The press-and-hold duration in milliseconds, when supplied.
+    pub hold_ms: Option<i64>,
+    /// The gap between interpolated moves in milliseconds, when supplied.
+    pub step_ms: Option<i64>,
 }
 
 impl DragRequest {
-    /// Map the decoded `drag` arguments into a request.
+    /// Map the decoded `drag` arguments into a validated request.
     ///
     /// An absent `steps` value takes the recovered default of 10.
-    #[must_use]
-    pub fn from_args(pid: i32, args: &Args) -> Self {
-        Self {
+    ///
+    /// # Errors
+    ///
+    /// Return [`DragArgsError`] when `steps`, `hold_ms` or `step_ms` is out of
+    /// range.
+    pub fn try_from_args(pid: i32, args: &Args) -> Result<Self, DragArgsError> {
+        let request = Self {
             pid,
             from: Point {
                 x: args.from_x,
@@ -151,8 +195,34 @@ impl DragRequest {
             },
             steps: args.steps.unwrap_or(DEFAULT_STEPS),
             window_id: args.window_id,
+            hold_ms: args.hold_ms,
+            step_ms: args.step_ms,
+        };
+        validate_drag_request(&request)?;
+        Ok(request)
+    }
+}
+
+/// Validate the `drag` request ranges before planning or delivery.
+///
+/// # Errors
+///
+/// Return [`DragArgsError`] for an out-of-range `steps`, `hold_ms` or `step_ms`.
+pub fn validate_drag_request(request: &DragRequest) -> Result<(), DragArgsError> {
+    if !(STEPS_MIN..=STEPS_MAX).contains(&request.steps) {
+        return Err(DragArgsError::StepsOutOfRange);
+    }
+    if let Some(hold_ms) = request.hold_ms {
+        if !(HOLD_MS_MIN..=HOLD_MS_MAX).contains(&hold_ms) {
+            return Err(DragArgsError::HoldMsOutOfRange);
         }
     }
+    if let Some(step_ms) = request.step_ms {
+        if !(STEP_MS_MIN..=STEP_MS_MAX).contains(&step_ms) {
+            return Err(DragArgsError::StepMsOutOfRange);
+        }
+    }
+    Ok(())
 }
 
 /// Hold the cancellation poll inputs for one `drag` call.
@@ -256,6 +326,9 @@ pub fn window_reached(target: Point, after: Option<Point>) -> bool {
 /// Run one `drag` request through the injected host.
 #[must_use]
 pub fn drag(request: &DragRequest, host: &dyn DragHost, control: &DragControl<'_>) -> OkResult {
+    if let Err(error) = validate_drag_request(request) {
+        return failure_result(error.to_string());
+    }
     if let Some(result) = stop_result(control) {
         return result;
     }

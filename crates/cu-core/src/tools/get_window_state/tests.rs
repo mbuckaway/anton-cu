@@ -3,6 +3,7 @@
 //! Unit tests for the `get_window_state` adapter, guard and error strings.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 
 use serde_json::{Map, json};
 
@@ -11,13 +12,9 @@ use crate::test_platform::TestPlatform;
 use crate::tools::get_app_state::{self, Mode, Result as GetAppStateResult, RunContext};
 
 use super::{
-    Args, ArgsError, CodecError, ERROR_ENCODE, ERROR_INVALID_ARGS, ERROR_REQUEST_REQUIRED,
-    from_arguments, run, run_with_codec,
+    Args, ArgsError, ERROR_ENCODE, ERROR_INVALID_ARGS, ERROR_REQUEST_REQUIRED, EncodeError,
+    decode_observation_args, encode_observation_args, from_arguments, run, run_with_encoder,
 };
-
-fn identity_args(args: &get_app_state::Args) -> Result<get_app_state::Args, CodecError> {
-    Ok(args.clone())
-}
 
 #[test]
 fn test_get_window_state_error_strings_are_byte_exact() {
@@ -160,7 +157,7 @@ fn test_get_window_state_maps_flags_to_observation_mode_and_fields() {
 }
 
 #[test]
-fn test_get_window_state_gate_rejection_skips_the_codec_and_returns_71_byte_error() {
+fn test_get_window_state_gate_rejection_skips_the_encoder_and_returns_71_byte_error() {
     // Arrange
     let platform = TestPlatform::new();
     let mut store = ObservedSnapshotStore::new();
@@ -180,9 +177,9 @@ fn test_get_window_state_gate_rejection_skips_the_codec_and_returns_71_byte_erro
     };
 
     // Act
-    let result = run_with_codec(context, &args, |converted| {
+    let result = run_with_encoder(context, &args, |_| {
         called.set(true);
-        Ok(converted.clone())
+        Ok(Vec::new())
     });
 
     // Assert
@@ -191,7 +188,7 @@ fn test_get_window_state_gate_rejection_skips_the_codec_and_returns_71_byte_erro
 }
 
 #[test]
-fn test_get_window_state_codec_error_returns_29_byte_error() {
+fn test_get_window_state_encode_error_returns_29_byte_error() {
     // Arrange
     let platform = TestPlatform::new();
     let mut store = ObservedSnapshotStore::new();
@@ -211,10 +208,171 @@ fn test_get_window_state_codec_error_returns_29_byte_error() {
     };
 
     // Act
-    let result = run_with_codec(context, &args, |_| Err(CodecError::Failed));
+    let result = run_with_encoder(context, &args, |_| Err(EncodeError));
 
     // Assert
     assert_eq!(result, GetAppStateResult::failure(ERROR_ENCODE));
+}
+
+#[test]
+fn test_get_window_state_encode_observation_args_serializes_converted_args()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let args = Args {
+        pid: Some(42),
+        window_id: Some(7),
+        include_screenshot: Some(true),
+        include_text: Some(true),
+        ..Args::default()
+    };
+    let converted = args.to_observation_args();
+
+    // Act
+    let encoded = encode_observation_args(&converted)?;
+    let decoded: get_app_state::Args = serde_json::from_slice(&encoded)?;
+
+    // Assert
+    assert_eq!(decoded, converted);
+    Ok(())
+}
+
+#[test]
+fn test_get_window_state_decode_observation_args_round_trips_encoded_args()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let args = Args {
+        pid: Some(42),
+        window_id: Some(7),
+        include_screenshot: Some(true),
+        include_text: Some(true),
+        ..Args::default()
+    };
+    let converted = args.to_observation_args();
+    let encoded = encode_observation_args(&converted)?;
+
+    // Act
+    let decoded = decode_observation_args(&encoded)?;
+
+    // Assert
+    assert_eq!(decoded, converted);
+    Ok(())
+}
+
+#[test]
+fn test_get_window_state_decode_observation_args_rejects_malformed_bytes() {
+    // Arrange
+    let malformed = b"{not json";
+
+    // Act
+    let result = decode_observation_args(malformed);
+
+    // Assert
+    assert_eq!(result, Err(EncodeError));
+}
+
+#[test]
+fn test_get_window_state_run_rejects_non_finite_rect_with_29_byte_error() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: None,
+    };
+    let args = Args {
+        pid: Some(42),
+        include_screenshot: Some(false),
+        include_text: Some(true),
+        rect: Some(super::Rect {
+            x: f64::NAN,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+        }),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, &args);
+
+    // Assert
+    assert_eq!(result, GetAppStateResult::failure(ERROR_ENCODE));
+}
+
+#[test]
+fn test_get_window_state_run_with_encoder_rejects_invalid_encoded_bytes_with_29_byte_error() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: None,
+    };
+    let args = Args {
+        pid: Some(42),
+        include_screenshot: Some(false),
+        include_text: Some(true),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run_with_encoder(context, &args, |_| Ok(b"not json".to_vec()));
+
+    // Assert
+    assert_eq!(result, GetAppStateResult::failure(ERROR_ENCODE));
+}
+
+#[test]
+fn test_get_window_state_run_with_encoder_uses_decoded_args_for_delegation() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: None,
+    };
+    let args = Args {
+        pid: Some(42),
+        include_screenshot: Some(false),
+        include_text: Some(true),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run_with_encoder(context, &args, |converted| {
+        let changed = get_app_state::Args {
+            pid: Some(7),
+            ..converted.clone()
+        };
+        encode_observation_args(&changed)
+    });
+
+    // Assert
+    assert_eq!((result.ok, result.pid), (true, 7));
+}
+
+#[test]
+fn test_get_window_state_encode_observation_args_rejects_unserializable_value() {
+    // Arrange
+    let unserializable = BTreeMap::from([((0_u8, 0_u8), 0_u8)]);
+
+    // Act
+    let result = encode_observation_args(&unserializable);
+
+    // Assert
+    assert_eq!(result, Err(EncodeError));
 }
 
 #[test]
@@ -254,10 +412,10 @@ fn test_get_window_state_adapter_delegates_and_returns_the_get_app_state_result(
 }
 
 #[test]
-fn test_get_window_state_codec_error_debug_and_display_cover_both_impls() {
-    let error = super::CodecError::Failed;
+fn test_get_window_state_encode_error_debug_and_display() {
+    let error = EncodeError;
 
-    assert_eq!(format!("{error:?}"), "CodecError::Failed");
+    assert_eq!(format!("{error:?}"), "EncodeError");
     assert_eq!(error.to_string(), super::ERROR_ENCODE);
 }
 
@@ -288,8 +446,8 @@ fn test_get_window_state_rejecting_args_short_circuits_before_the_engine() {
         store: &mut store,
         capture: None,
     };
-    let coded = run_with_codec(context, &args, |_| {
-        Ok(crate::tools::get_app_state::Args::default())
+    let coded = run_with_encoder(context, &args, |converted| {
+        encode_observation_args(converted)
     });
 
     assert_eq!(
@@ -303,7 +461,7 @@ fn test_get_window_state_rejecting_args_short_circuits_before_the_engine() {
 }
 
 #[test]
-fn test_get_window_state_run_with_codec_covers_reject_and_identity_paths() {
+fn test_get_window_state_run_with_encoder_covers_reject_and_success_paths() {
     let platform = TestPlatform::new();
     let reject_args = Args {
         include_screenshot: Some(false),
@@ -319,7 +477,9 @@ fn test_get_window_state_run_with_codec_covers_reject_and_identity_paths() {
         store: &mut store,
         capture: None,
     };
-    let rejected = run_with_codec(context, &reject_args, identity_args);
+    let rejected = run_with_encoder(context, &reject_args, |converted| {
+        encode_observation_args(converted)
+    });
     assert_eq!(
         rejected,
         GetAppStateResult::failure(super::ERROR_REQUEST_REQUIRED)
@@ -339,6 +499,8 @@ fn test_get_window_state_run_with_codec_covers_reject_and_identity_paths() {
         store: &mut store,
         capture: None,
     };
-    let ok = run_with_codec(context, &args, identity_args);
+    let ok = run_with_encoder(context, &args, |converted| {
+        encode_observation_args(converted)
+    });
     assert!(ok.ok);
 }

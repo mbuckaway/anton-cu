@@ -246,6 +246,8 @@ thirteen refuters and a confidence audit reviewed this fix plan. The plan was ap
   Rust modules only. The writer table includes RT115.
 - **RE10 counts.** The audit covers `R-01`…`R-121` and 109 active rows. RD-16 exists, so the next
   free RD is the one after it. Assertion F uses `dist/AntonCU.app` with `set -e` and a `test -f`.
+  (Superseded 2026-12-24: the active requirement count is **110** — `R-01`…`R-121` plus `R-108A`;
+  `R-47`/`R-76` retired/excluded by design — see `docs/PROJECTPLAN.md` §5.7.)
 - **RE11.** The UI-reference check was described as the existing check everywhere; RT118
   characterizes and maintains it; the two fixtures append a bogus document and strip one epic's
   block, asserting the UI-reference-check diagnostic; RT121 records the lock-before-tag rule.

@@ -1,0 +1,615 @@
+{
+  "kind": "static",
+  "captured": "2026-12-23",
+  "source": "KimiCU 0.7.10 embedded tool catalog JSON (__cstring file offset 0x6144a0, vaddr 0x1006144a0, 32719 bytes, sha256 30185f52…7398 binary), artifacts/tool-schemas.json, and docs/re notes + docs/source-inventory.md; local binary inspection only",
+  "observed": {
+    "generic_key_set": [
+      "app",
+      "elementIndex",
+      "element_index",
+      "id",
+      "index",
+      "pid",
+      "screenshotID",
+      "screenshotId",
+      "screenshot_id",
+      "window",
+      "windowId",
+      "window_id"
+    ],
+    "generic_key_evidence": {
+      "statement": "every one of the 21 tools lists all 12 generic keys in its native key list; the intersection across all 21 native lists equals this 12-key set; no tool omits any of the 12",
+      "binary_catalog": {
+        "file_offset": "0x6144a0",
+        "vm_address": "0x1006144a0",
+        "length_bytes": 32719,
+        "end_file_offset": "0x61c46f",
+        "native_map_file_offset": "0x61b153",
+        "native_window_key_file_offset": "0x61b1ff",
+        "scroll_native_file_offset": "0x61ba62",
+        "direction_file_offset": "0x61ba72",
+        "pages_file_offset": "0x61babb",
+        "aliases_map_file_offset": "0x61c210"
+      },
+      "artifact": {
+        "path": "artifacts/tool-schemas.json",
+        "sha256": "790f00a61ef1429a1976a10a84931a1ed98c4203e284741b804fd1de45310685",
+        "native_section_lines": "847-1232",
+        "scroll_native_lines": "1053-1074",
+        "aliases_section_lines": "1234-1290"
+      },
+      "docs": [
+        "docs/source-inventory.md:229-247",
+        "docs/REQUIREMENTS.md:62 (R-22)",
+        "docs/KIMICU-HOW-IT-WORKS.md:181-184",
+        "docs/re/notes/paste.md:28-30",
+        "docs/re/notes/secondary-action.md:36-37",
+        "docs/re/notes/click.md:52-54"
+      ]
+    },
+    "native_keys_by_tool": {
+      "list_apps": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "include_usage",
+        "index",
+        "pid",
+        "running_only",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "sort_by_usage",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "list_windows": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "get_window": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "launch_app": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "timeout_ms",
+        "wait_for_window",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "get_app_state": [
+        "additionalScreenshotWindowIDs",
+        "additional_screenshot_window_ids",
+        "additional_window_ids",
+        "app",
+        "ax_filter",
+        "disableDiff",
+        "disable_diff",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "limit",
+        "mode",
+        "node_delivery",
+        "offset",
+        "pid",
+        "rect",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_detail",
+        "screenshot_id",
+        "snapshot_id",
+        "view",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "get_window_state": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "include_screenshot",
+        "include_text",
+        "index",
+        "pid",
+        "rect",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_detail",
+        "screenshot_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "activate_window": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "click": [
+        "allowForegroundFallback",
+        "allow_foreground_fallback",
+        "app",
+        "button",
+        "channel",
+        "clickCount",
+        "click_count",
+        "count",
+        "elementIndex",
+        "element_index",
+        "hold_ms",
+        "hover_ms",
+        "id",
+        "index",
+        "mouseButton",
+        "mouse_button",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "snapshot_id",
+        "verifyAfter",
+        "verify_after",
+        "window",
+        "windowId",
+        "window_id",
+        "x",
+        "y"
+      ],
+      "type_text": [
+        "activate",
+        "app",
+        "clear",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "snapshot_id",
+        "submit",
+        "text",
+        "window",
+        "windowId",
+        "window_id",
+        "x",
+        "y"
+      ],
+      "paste": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "format",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "text",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "press_key": [
+        "activate",
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "key",
+        "keys",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "scroll": [
+        "app",
+        "direction",
+        "dx",
+        "dy",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "page",
+        "pages",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "snapshot_id",
+        "window",
+        "windowId",
+        "window_id",
+        "x",
+        "y"
+      ],
+      "set_value": [
+        "app",
+        "autosubmit",
+        "autosubmitSearchFields",
+        "autosubmit_search_fields",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "snapshot_id",
+        "value",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "perform_secondary_action": [
+        "action",
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "snapshot_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "select_text": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "length",
+        "pid",
+        "prefix",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "selection",
+        "selectionType",
+        "selection_type",
+        "snapshot_id",
+        "start",
+        "suffix",
+        "text",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "drag": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "fromX",
+        "fromY",
+        "from_x",
+        "from_y",
+        "hold_ms",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "step_ms",
+        "steps",
+        "toX",
+        "toY",
+        "to_x",
+        "to_y",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "drag_paths": [
+        "abort_if_cursor_in_window",
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "paths",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "subscribe_system_state": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "get_system_state": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "subscription_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "unsubscribe_system_state": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "subscription_id",
+        "window",
+        "windowId",
+        "window_id"
+      ],
+      "debug_tap": [
+        "app",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "seconds",
+        "window",
+        "windowId",
+        "window_id"
+      ]
+    },
+    "alias_map": {
+      "window_id": [
+        "windowId",
+        "id"
+      ],
+      "screenshot_id": [
+        "screenshotId",
+        "screenshotID"
+      ],
+      "index": [
+        "element_index",
+        "elementIndex"
+      ],
+      "count": [
+        "click_count",
+        "clickCount"
+      ],
+      "mouse_button": [
+        "mouseButton"
+      ],
+      "allow_foreground_fallback": [
+        "allowForegroundFallback"
+      ],
+      "verify_after": [
+        "verifyAfter"
+      ],
+      "disable_diff": [
+        "disableDiff"
+      ],
+      "additional_window_ids": [
+        "additionalScreenshotWindowIDs",
+        "additional_screenshot_window_ids"
+      ],
+      "keys": [
+        "key"
+      ],
+      "selection": [
+        "selection_type",
+        "selectionType"
+      ],
+      "autosubmit": [
+        "autosubmit_search_fields",
+        "autosubmitSearchFields"
+      ],
+      "from_x": [
+        "fromX"
+      ],
+      "from_y": [
+        "fromY"
+      ],
+      "to_x": [
+        "toX"
+      ],
+      "to_y": [
+        "toY"
+      ]
+    },
+    "alias_evidence": {
+      "normalisation_layer": "dispatch layer",
+      "sources": [
+        "docs/re/notes/paste.md:28-30 (alias normalisation happens in the dispatch layer)",
+        "docs/source-inventory.md:227-247 (Alias map; Normalisation happens in the dispatch layer, not in ToolName)",
+        "docs/KIMICU-HOW-IT-WORKS.md:182-184 (historical alias map extract)",
+        "docs/re/notes/drag.md:33-34 (window_id alias windowId/id; screenshot_id alias screenshotId/screenshotID)",
+        "docs/re/notes/secondary-action.md:36-37 (0.7.6 key table aliases: action, app, elementIndex, element_index, id, index, pid, screenshotID, screenshotId, screenshot_id, snapshot_id, window_id)"
+      ],
+      "note": "the embedded aliases map contains only the 16 canonical-to-alias entries below; it contains no entry for window, direction or pages"
+    },
+    "window": {
+      "accepted": true,
+      "acceptance_evidence": "window is present in the native key list of all 21 tools (embedded catalog native map; artifacts/tool-schemas.json:847-1232; docs/source-inventory.md:247)",
+      "in_alias_map": false,
+      "in_any_input_schema": false,
+      "decoded_field": null,
+      "meaning": null,
+      "status": "unrecovered",
+      "note": "UNRECOVERED: accepted by every tool per the native key lists, but absent from the canonical alias block and absent from every tool inputSchema; no handler or decoded field mapping for window is recovered in docs/re (Gap 20, docs/source-inventory.md:683). R-22 (docs/REQUIREMENTS.md:62) requires window accepted as observed with meaning fixture-gated, not guessed."
+    },
+    "scroll": {
+      "native_keys": [
+        "app",
+        "direction",
+        "dx",
+        "dy",
+        "elementIndex",
+        "element_index",
+        "id",
+        "index",
+        "page",
+        "pages",
+        "pid",
+        "screenshotID",
+        "screenshotId",
+        "screenshot_id",
+        "snapshot_id",
+        "window",
+        "windowId",
+        "window_id",
+        "x",
+        "y"
+      ],
+      "schema_properties": [
+        "app",
+        "dx",
+        "dy",
+        "index",
+        "page",
+        "pid",
+        "screenshot_id",
+        "snapshot_id",
+        "window_id",
+        "x",
+        "y"
+      ],
+      "schema_properties_evidence": "artifacts/tool-schemas.json scroll inputSchema; live tools/list",
+      "decoded_scroll_args_fields": [
+        "pid",
+        "app",
+        "index",
+        "x",
+        "y",
+        "page",
+        "dy",
+        "dx",
+        "window_id",
+        "screenshot_id"
+      ],
+      "decoded_fields_evidence": [
+        "docs/re/notes/scroll.md:27-31 (ScrollArgs memberwise-init symbol 0x10041a264; coding-key order)",
+        "docs/re/notes/p4-scroll-helpers.md:10-11 (ScrollArgs keys: pid, app, index, x, y, page, dy, dx, window_id, screenshot_id)"
+      ],
+      "direction": {
+        "in_scroll_native_key_list": true,
+        "native_key_file_offset": "0x61ba72",
+        "in_alias_map": false,
+        "in_input_schema": false,
+        "decoded_field": null,
+        "meaning": null,
+        "status": "unrecovered",
+        "note": "UNRECOVERED: direction appears only in scroll's native key list (embedded catalog file offset 0x61ba72; artifacts/tool-schemas.json:1055); it is absent from the alias map, the scroll inputSchema, and the decoded ScrollArgs field list (docs/re/notes/scroll.md:27-31). No source-side mapping or semantics recovered; not guessed."
+      },
+      "pages": {
+        "in_scroll_native_key_list": true,
+        "native_key_file_offset": "0x61babb",
+        "in_alias_map": false,
+        "in_input_schema": false,
+        "decoded_field": null,
+        "meaning": null,
+        "status": "unrecovered",
+        "note": "UNRECOVERED: pages appears only in scroll's native key list (embedded catalog file offset 0x61babb; artifacts/tool-schemas.json:1063); it is absent from the alias map, the scroll inputSchema, and the decoded ScrollArgs field list (docs/re/notes/scroll.md:27-31). No source-side mapping or semantics recovered; not guessed."
+      }
+    },
+    "unrecovered": [
+      {
+        "field": "window",
+        "meaning": null,
+        "note": "unrecovered; accepted on every tool but no canonical alias or decoded field in docs/re or the embedded catalog (Gap 20)"
+      },
+      {
+        "field": "scroll.direction",
+        "meaning": null,
+        "note": "unrecovered; native scroll key only, no alias/schema/ScrollArgs mapping"
+      },
+      {
+        "field": "scroll.pages",
+        "meaning": null,
+        "note": "unrecovered; native scroll key only, no alias/schema/ScrollArgs mapping"
+      }
+    ],
+    "evidence": {
+      "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+      "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "invocations": [
+        "python3 read-only extraction of embedded catalog JSON at file offset 0x6144a0, length 32719"
+      ]
+    }
+  },
+  "asserts": "the 12-key generic key set is the intersection of all 21 native key lists; the embedded aliases map has 16 canonical entries and maps window_id/screenshot_id/index/etc; window is accepted by every tool but its meaning and mapping are unrecovered (null); scroll direction and pages appear only in scroll's native key list with meaning and mapping unrecovered (null)"
+}

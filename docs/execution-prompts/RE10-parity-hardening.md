@@ -4,20 +4,37 @@
 
 # RE10 — Parity closure and 1.0 hardening (Phase 10)
 
+> **Status (2026-12-24): IN PROGRESS — implemented in code; PR pending; not merged.** On branch
+> `topic/re10-parity-hardening`, RT97–RT106 and appended RT134–RT147 (14 tasks) are implemented;
+> RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105 rehearsal
+> `docs/spikes/24-rollback-rehearsal.md` is PASS; `docs/PARITY.md` §Gate summary is 177 rows —
+> **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**; 57 fixtures; local gate 2026-12-24:
+> 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches
+> (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
+> `swiftformat --lint` 0/87; `swiftlint --strict` 0 violations; `cargo deny check`,
+> `cargo machete`, `cargo hack check --rust-version --workspace`, `cargo doc` pass; 57 fixtures
+> verify; UI registry/copy keys OK; release-binary unsigned-override `strings`/`nm` = 0; no
+> `debug_tap` tap/feature markers in the default release binary; `todo!`/`unimplemented!`/`#[ignore]`
+> scans clean. **`Gate success` has not run on the branch yet; PR pending; not merged.**
+
 You own **RE10** as `tech-lead-program`, with `tech-lead-security` (RT98, RT102),
 `tech-lead-release` (RT104, RT105) and `tech-lead-core` (RT99–RT103). RE10 is the product-level
 cutover gate: it closes `docs/PARITY.md` to **0 `mismatch` and 0 `unverified`** over 177 rows, decides
 the last blocking divergences, gates `debug_tap` behind a recorded decision, rehearses rollback and
-coexistence on the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations
-macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app
-provisioning were not accepted and remain host-preparation/RT06 items; macOS 14 deployment floor),
+coexistence on the golden host (adopted by `RD-20` as macOS 27.3 build 26C60 arm64; the host now
+runs macOS 27.4 build 26D5036g per `RD-27`, `docs/spikes/25-golden-host-drift.md`; accepted
+deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
+synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14
+deployment floor),
 and publishes a cutover record that contains only shipped
 facts. It matters because 1.0 is a claim the repo must be able to prove; no row flips on prose, and
 no doc claims a fact the tree cannot show.
 
 This prompt and `docs/epic-task-sheets/RE10-parity-hardening.md` are a 1:1 pair: same epic, same tasks
-`RT97`–`RT106`, same trace ids `RFR-1`, `RFR-6`, `RFR-7`, `RFR-9`, `RFR-10`, `RFR-11`, `RFR-12`, same
-gate. If they ever differ, the sheet is the authority for scope and this prompt for execution order.
+`RT97`–`RT106` plus appended `RT134`–`RT147`, same trace ids `RFR-1`, `RFR-6`, `RFR-7`, `RFR-8`,
+`RFR-9`, `RFR-10`, `RFR-11`, `RFR-12`, same gate. If they ever differ, the sheet is the authority for
+scope and this prompt for execution order. The appended tasks were added under the 2026-12-24
+change-control addendum (append-only; no renumbering; no letter suffix).
 
 **Writer and coverage mandates.** Strict TDD, tests first, every task through the named writer:
 `tdd-rust-writer` for Rust, `tdd-swift-writer` for Swift, `shell-code-writer` for shell,
@@ -38,13 +55,15 @@ record). One writer per compile unit at a time.
    2026-12-11); if it lands before execution, it is read first and wins over this list.
 2. `docs/PROJECTPLAN.md` — §1.1 (MVP and exclusions), §2.1–§2.2 (epic register, deliverables,
    depends-on), §3 "Phase 10 — Parity closure and 1.0", §4 "RE10 — Parity closure and 1.0 hardening"
-   (`RT97`–`RT106`), §5.1–§5.9, §6 (risk register), §7.1, §7.3 (B-1, B-5, B-7, B-8, B-10 and the
+   (`RT97`–`RT106`, `RT134`–`RT147`), §5.1–§5.9, §6 (risk register), §7.1, §7.3 (B-1, B-5, B-7, B-8, B-10 and the
    OPEN lines), §7.4.
-3. `docs/ARCHITECTURE.md` — §1.1 (the RD register, `RD-1`…`RD-23` including `RD-2A`, `RD-4A`,
+3. `docs/ARCHITECTURE.md` — §1.1 (the RD register, `RD-1`…`RD-33` including `RD-2A`, `RD-4A`,
    `RD-5A`, `RD-17` (B-8), `RD-18` (B-1), `RD-19` (B-5/D-22), `RD-20` to `RD-22` (golden host,
-   macOS 27.3 grant path, fine-grained permission posture) and `RD-23` (D-23 typed render errors);
-   new RD ids continue at the next free
-   number), §4.1–§4.2 (crate graph, engine), §5.1, §7 (security), §7.5 (operator gate), §8 (install,
+   macOS 27.3 grant path, fine-grained permission posture), `RD-23` (D-23 typed render errors),
+   `RD-24`/`RD-25` (UDS deadline/approval strictness), `RD-26` (Swift line budget),
+   `RD-27` (golden-host drift), `RD-28` (single-lease mutual exclusion) and `RD-29`…`RD-33`
+   (five input seams); new RD ids continue at the next free number),
+   §4.1–§4.2 (crate graph, engine), §5.1, §7 (security), §7.5 (operator gate), §8 (install,
    coexistence, rollback), §9.
 4. `docs/DESIGN.md` — §2.3 (disposition and the two target divergences), §3.2 (target layout), §3.4
    (async boundary), §3.5 (feature flags, including `debug-tap`), §6 (frozen data contract), §8
@@ -55,8 +74,8 @@ record). One writer per compile unit at a time.
 5. `CODE_STRUCTURE.md` — **not present at this revision**. `docs/DESIGN.md` §3.2 is the file-placement
    authority; if `CODE_STRUCTURE.md` lands, it wins for placement and this prompt's design layout is
    reconciled in the same PR.
-6. `docs/PARITY.md` — all ten matrices (§1–§10), §Gate summary, §Divergences (`D-01`…`D-23`),
-   §Exclusions, §Unverified register (`U-01`…`U-50`), §Blocking (`B-1`…`B-11`), §Capture and
+6. `docs/PARITY.md` — all ten matrices (§1–§10), §Gate summary, §Divergences (`D-01`…`D-37`),
+   §Exclusions, §Unverified register (`U-01`…`U-54`), §Blocking (`B-1`…`B-11`), §Capture and
    promotion, §ID integrity.
 7. `docs/CI-AND-RELEASE.md` — §1 (invariants), §2.2 (pins), §3 (workflow inventory), §4 (merge gate),
    §5.1 and §5.7–§5.10 (guard, publish, round-trip, signed checks, script interface), §8 (release
@@ -70,10 +89,11 @@ record). One writer per compile unit at a time.
     records numbered 10–16 and 18 under `docs/spikes/` (`RT01`–`RT08`) must exist at entry; if any of the
     eight is absent, stop with `BLOCKING: Phase 0 / RE1 spike records — records 10–16 and 18 are missing`
     before any audit reads a fixture. Read the record for every fixture your audit touches.
-    `docs/spikes/15-golden-host.md` and `docs/spikes/17-observation-plane.md` — the RD-20 adopted
-    golden host (accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed
-    display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
-    items; macOS 14 deployment floor) and the grant state.
+    `docs/spikes/15-golden-host.md` and `docs/spikes/17-observation-plane.md` — the golden host
+    (adopted by `RD-20` as macOS 27.3/26C60; now macOS 27.4/26D5036g per `RD-27`,
+    `docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS 14, network
+    on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and
+    remain host-preparation/RT06 items; macOS 14 deployment floor) and the grant state.
 12. `mockups/src/screens/registry.ts`, `mockups/README.md` and the generated
     `docs/ui-control-registry.json` — the frozen UI contract for RT103.
 13. **Source-oracle files (exact paths):** `artifacts/kimicu-uds-protocol.json`
@@ -115,9 +135,11 @@ no automated docs gate (removed 2026-12-21).
 
 **Outcome.** The `docs/PARITY.md` ten-matrix gate closes: 177 rows, 0 `mismatch`, 0 `unverified`,
 every `fixed` row with an RD, a `D-nn` entry and a regression test in the gate; every active
-`R-01`…`R-121` row cited by at least one green test; `debug_tap` release-gated behind RD-19/D-22;
+requirement (`R-01`…`R-121` plus `R-108A`; 110 active; `R-47`/`R-76` excluded by design) cited by
+at least one green test; `debug_tap` release-gated behind RD-19/D-22;
 B-1 (RD-18), B-5 (RD-19/D-22) and B-8 (RD-17) decided and recorded; the rollback/coexistence
-rehearsal recorded on the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted
+rehearsal recorded on the golden host (adopted by `RD-20` as macOS 27.3 build 26C60 arm64; the host
+now runs macOS 27.4 build 26D5036g per `RD-27`, `docs/spikes/25-golden-host-drift.md`; accepted
 deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
 synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14
 deployment floor); the cutover record published with zero unproven
@@ -128,10 +150,13 @@ claims.
 1. **RT97 — `debug_tap`, release-gated [PORT]** (`RFR-9`; rows `in18`/`U-34`). Port the session
    listen-only tap, mask `[1,2]` under `ANTON_CU_TAP_MOUSE_ONLY=1` else
    `[1,2,3,4,5,6,7,22,10,11,12]`, the `/tmp` log, the `seconds` auto-stop and the
-   `tapCreateForPid failed for pid <pid>` failure text behind the `debug-tap` feature. Accept when
-   `in18_debug_tap_availability` is red first and green, a feature-off build does not expose the tool,
-   no environment variable enables it in a release build (OPEN-3), and the policy is recorded in
-   RD-19/D-22 (`in18` already `fixed`; U-34 retired). Writer `tdd-rust-writer`.
+   `tapCreateForPid failed for pid <pid>` failure text behind the `debug-tap` feature. `in18_debug_tap_availability`
+   already existed and was green at `crates/cu-core/tests/integration/in.rs:67` (it stays in the
+   default gate); RT97 adds the NEW cu-service test
+   `test_dispatch_invoke_debug_tap_feature_off_returns_unknown_tool` and NEW cu-macos `MacDebugTap`
+   tests. Accept when those new tests are red first and green, a feature-off build does not expose
+   the tool, no environment variable enables it in a release build (OPEN-3), and the policy is
+   recorded in RD-19/D-22 (`in18` already `fixed`; U-34 retired). Writer `tdd-rust-writer`.
 2. **RT98 — Resolve the blocking divergences [DOC]** (`RFR-6`). RD-17 (B-8), RD-18 (B-1) and
    RD-19/D-22 (B-5) are already registered (2026-12-14); audit those entries, carry B-3/B-11 forward
    unopened, retire U-11 when its RE5 test is green, and record every rejected option. Accept when each
@@ -164,8 +189,9 @@ claims.
    UI-registry drift; assert the unsigned override is absent with the `docs/CI-AND-RELEASE.md` §5.9
    `strings`/`nm` rows; resolve `O-1`…`O-6` and `O-10`. Add no job. Writer `config-writer`.
    UI-registry drift is read against `docs/ui/UI-INVENTORY.md`.
-9. **RT105 — Rollback rehearsal [TEST]** (`RFR-12`; `R-107`, `R-108`). On the adopted golden host
-   (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network
+9. **RT105 — Rollback rehearsal [TEST]** (`RFR-12`; `R-107`, `R-108`). On the golden host (adopted by
+   `RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g per `RD-27`,
+   `docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS 14, network
    on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and
    remain host-preparation/RT06 items; macOS 14 deployment floor), install N, update to N+1, force a
    rollback, uninstall/reinstall, run side-by-side with the original without shared state; record the
@@ -179,11 +205,33 @@ claims.
     are excluded by design, and no unfinished-work marker remains. Writer `docs-writer`.
     UI facts in the record come from `docs/ui/UI-GAP-REGISTER.md` and `docs/ui/UI-INVENTORY.md`.
 
-**Epic exit.** All ten tasks done; the §Gate summary reads 0/0 over 177 rows; every `fixed` row has an
-RD, a D-entry and a regression test; 109/109 active requirements are covered; the audits are committed
-and green; `debug_tap` is release-gated by an RD; the release commit passes the no-TCP, no-telemetry,
-no-unsigned-peer and 90/90 gates; the rehearsal record is committed on the adopted golden host
-(`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network on,
+**Appended tasks (2026-12-24 change-control addendum; RT134–RT147, append-only, no renumbering).**
+
+| Task | Scope | RFR | Writer |
+|---|---|---|---|
+| `RT134` | Launch-agent failure surfacing (`AgentRegistrationStatus`, App.swift announce/log, copy key) | `RFR-12` | `tdd-swift-writer` |
+| `RT135` | Update-state + update-matrix closure (`up04`/`up10`/`up07`/`launchd`) | `RFR-12` | `tdd-rust-writer` |
+| `RT136` | Fence single-lease mutual exclusion (RD-28/D-31) | `RFR-12` | `tdd-rust-writer` |
+| `RT137` | PARITY recording selectors/`consentSource`/`recorderBundleID` (D-30) | `RFR-10`; `RFR-12` | `docs-writer` |
+| `RT138` | Protocol-compatibility G-14 | `RFR-12` | `docs-writer` |
+| `RT139` | Release workflow hardening | `RFR-12` | `config-writer` |
+| `RT140` | Release docs reconciliation | `RFR-12` | `docs-writer` |
+| `RT141` | Settings read path + admin comments + stale-identifier scan | `RFR-10`; `RFR-12` | `tdd-rust-writer` |
+| `RT142` | README Install + mockups runbook | `RFR-12` | `docs-writer` |
+| `RT143` | Golden-host drift RD-27 + RE9 exit-box disposition (RD-28) | `RFR-12` | `docs-writer` + `shell-code-writer` |
+| `RT144` | PARITY `up10` rationale + proposed D-entries (D-26–D-29) | `RFR-12` | `docs-writer` |
+| `RT145` | Carry-over sweep (paired artifacts, 110 count, jq alignment, OPEN dispositions) | `RFR-12` | `docs-writer` |
+| `RT146` | Four match-row limitation closures (C1) | `RFR-7`; `RFR-8` | `tdd-rust-writer` |
+| `RT147` | Release shell-script hardening | `RFR-12` | `shell-code-writer` |
+
+**Epic exit.** All 24 tasks (`RT97`–`RT106` plus appended `RT134`–`RT147`) done; the §Gate summary
+reads 0/0 over 177 rows; every `fixed` row has an RD, a D-entry and a regression test; 110/110 active
+requirements (`R-01`…`R-121` plus `R-108A`; `R-47`/`R-76` retired/excluded by design) are covered;
+the audits are committed and green; `debug_tap` is release-gated by an RD; the release commit passes
+the no-TCP, no-telemetry,
+no-unsigned-peer and 90/90 gates; the rehearsal record is committed on the golden host (adopted by
+`RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g per `RD-27`,
+`docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS 14, network on,
 daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain
 host-preparation/RT06 items; macOS 14 deployment floor); the
 cutover record is published.
@@ -194,12 +242,13 @@ privacy fixtures were captured 2026-12-14 and their RE8 tests close U-39/U-41/U-
 (doc set and `fixtures/kimicu-0.7.10/manifest.json` committed, `bash
 scripts/fixtures-verify.sh` green offline); `SIGN-1` resolved before RT105 (the six CI secrets and
 both identity variables `DEVELOPER_ID_APPLICATION_IDENTITY` and `DEVELOPER_ID_INSTALLER_IDENTITY`;
-the combined `.p12` carries both Developer ID certificates); the adopted golden host is reachable (`RD-20`: macOS 27.3
-build 26C60 arm64 with the recorded accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs
-macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
-accepted and remain host-preparation/RT06 items), macOS 14 as the
+the combined `.p12` carries both Developer ID certificates); the golden host is reachable (adopted by
+`RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g per `RD-27`,
+`docs/spikes/25-golden-host-drift.md`) with the recorded accepted deviations from the macOS 14
+recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
+synthetic-app provisioning were not accepted and remain host-preparation/RT06 items), macOS 14 as the
 deployment floor; `docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md`; the macOS
-27.3 per-app Choose App grant path under Privacy and Security -> System and
+27.3-and-later per-app Choose App grant path under Privacy and Security -> System and
 App Protection Override, `RD-21`/`RD-22`, with grants following the LaunchServices-launched signed
 bundle); the default `macos-15` gate uses the platform seam, `test-platform` fake and committed
 fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
@@ -218,9 +267,9 @@ append (RT97 first, RT98 after, ascending, no reuse); (f) every `OPEN:` below wi
 and its evidence; (g) the `BLOCKING:` checkpoints it will hit; (h) the gate commands from §Validation
 gate. Do not write code or docs before the plan is recorded.
 
-- **Branch:** `topic/re10-parity-hardening`, cut from `origin/main`. One PR for `RT97`–`RT106`; never
-  commit to `main`; squash-merge and delete the branch. The 1.0 version bump is its own PR, never part
-  of this one and never at tag time.
+- **Branch:** `topic/re10-parity-hardening`, cut from `origin/main`. One PR for `RT97`–`RT106` plus
+  appended `RT134`–`RT147`; never commit to `main`; squash-merge and delete the branch. The 1.0
+  version bump is its own PR, never part of this one and never at tag time.
 - **Per-task agent tag and serial writes.** Every task lands through its named writer. One writer at a
   time inside a compile unit: `cu-core`, `cu-macos`, `cu-service`, `apps/AntonCU`, `docs/`. RT99 →
   RT100 → RT101 → RT102 are serial (they share Rust test modules); RT103 may run beside them because
@@ -235,33 +284,55 @@ gate. Do not write code or docs before the plan is recorded.
     10–18 and the Phase-0 probes must exist at entry), or one report per task with a task suffix. —
     Evidence: `docs/spikes/00-README.md`.
     — Fallback: continue from 19.
+    — **Resolved (2026-12-24):** continued from `19` — `19`–`23` audit reports, `24` rollback
+    rehearsal, `25` golden-host drift, `26` input-seam recovery; mapping recorded in the PR body.
   - **Resolved: RD id allocation (OPEN-2).** RD-17 (B-8), RD-18 (B-1) and RD-19 (B-5/D-22) are
     allocated in ascending order; no id was reused.
   - **OPEN: how is `debug_tap` enabled in a release build (OPEN-3)?** — Options: the feature is the
     only gate and the environment variable is compiled out of release, or the variable is honoured in
     non-release builds only. — Evidence: `docs/PROJECTPLAN.md` RT97; `docs/DESIGN.md` §3.5. —
     Fallback: feature-only, with the design sentence corrected in the same PR.
+    — **Resolved (2026-12-24):** option (a) — the `debug-tap` feature is the only gate; no
+    environment override exists in release; `docs/DESIGN.md` §3.5 carries the corrected sentence;
+    recorded in RD-19/D-22.
   - **The fixture verifier — settled, not open (OPEN-4): `scripts/fixtures-verify.sh`.** Both
     `docs/PROJECTPLAN.md` RT07/Phase 0 Exit and `docs/PARITY.md` §Oracle pin name it; `RT07` commits that
     single path. — No option is left: every gate command here uses `scripts/fixtures-verify.sh`.
   - **OPEN: where does the cutover record live (OPEN-5)?** — Options: a new `docs/CUTOVER.md`, or
     `docs/PARITY.md` §Gate summary plus `README.md`, `STATUS.md` and the generated release notes. —
     Fallback: the second option; no new doc invented.
+    — **Resolved (2026-12-24):** the second option — no new `docs/CUTOVER.md`; the `STATUS.md`
+    `## Cutover record (1.0)` section quotes `docs/PARITY.md` §Gate summary, plus `README.md`,
+    `STATUS.md` and the release notes generated at the tag.
   - **OPEN: how are both `debug-tap` feature states proven without a feature-off test (OPEN-6)?** —
     Options: the default-gate test asserts the feature-off contract and a second unit test asserts the
     availability predicate for both states, or the feature-on run is a recorded local audit. —
     Fallback: the first option; do not add a CI job.
+    — **Resolved (2026-12-24):** the first option — default-gate feature-off test
+    (`test_dispatch_invoke_debug_tap_feature_off_returns_unknown_tool`, with
+    `in18_debug_tap_availability`) and a unit test for both feature states; no new CI job.
   - **Resolved: B-1's resolution shape (OPEN-7).** RD-18 registers the recovered 128-entry
     Surface-keyed tracker with oldest-revision eviction and session scope; `U-11` retires when its
     RE5 `RT55` gate test is green.
   - **OPEN: what evidence proves audit independence (OPEN-8)?** — Options: a clean-checkout run of the
     default gate on the audit commit, or a re-run with the test list recorded. — Fallback:
     clean checkout, with the exact test list quoted in the report.
+    — **Resolved (2026-12-24):** clean checkout plus `cargo nextest run --locked`, with the exact
+    test list quoted in each audit report (`docs/spikes/19`–`23`).
   - **`Q15` (`docs/DESIGN.md` §11) — System and App Protection Override deep link and grant-scope
     visibility.** This is an implementation-time `OPEN` from `DESIGN.md`, owned by `cu-macos` and
     resolved in RE7 `RT71`: the golden-host verification records the observed pane URL or the Privacy
     and Security root fallback, and scope visibility is recorded as a limitation if no public probe
     exists. RE10 audits the recorded result in RT103/RT106 and invents neither a URL nor an API.
+    — **Resolved:** Q15 remains resolved by RD-21/RD-22 (RE7 `RT71`, Privacy and Security root
+    fallback; no deep link or scope-probe API invented).
+  - **OPEN-A/OPEN-B dispositions (2026-12-24).** **OPEN-A** (input-seam disposition): resolved by the
+    Phase-0 recovery gate — each of the five seams recovered or explicitly frozen from evidence
+    (`docs/spikes/26-input-seam-recovery.md`), never guessed (`U-31`/`U-33`/`U-51`/`U-52`/`U-53`
+    `fixed` under RD-29…RD-33 / D-32…D-36). **OPEN-B** (exact D-numbering): resolved as decided in
+    review — RD-27 (golden-host drift), RD-28 (single-lease mutual exclusion, D-31), RD-29…RD-33
+    (five input seams, D-32…D-36); RT98 minted D-26…D-29, RT137 minted D-30 (`recorderBundleID`);
+    no reuse or renumbering.
 - **`BLOCKING:` handling.** Stop the epic, leave the branch green at the last completed task, and
   report the exact decision or dependency. Never guess, stub, park the work, or convert it to prose.
   The checkpoints are: `SIGN-1` credentials absent at RT105; B-7 fixtures absent at entry/RT100; B-10
@@ -273,7 +344,8 @@ gate. Do not write code or docs before the plan is recorded.
   from `docs/DESIGN.md` §3.2; new ids append and are never renumbered.
 - **Change control.** A scope change updates `docs/PROJECTPLAN.md` and the design decision list in the
   same PR. A discovered task split is a letter suffix with the next free trace number, recorded as
-  "letter-suffixed addendum — no existing id was renumbered"; it is not a re-scope of `RT97`–`RT106`.
+  "letter-suffixed addendum — no existing id was renumbered"; it is not a re-scope of `RT97`–`RT106`
+  or the appended `RT134`–`RT147`.
 
 ## Development standards
 
@@ -321,18 +393,22 @@ set -eu
 # 1-3: lint surface
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
   | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
+cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked --workspace --features cu-service/debug-tap
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
     --fail-under-lines 90 \
     --json --summary-only --output-path target/coverage-summary.json
-jq -e '(.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
   target/coverage-summary.json
 
 # 6-8: supply chain + MSRV
@@ -340,9 +416,11 @@ cargo deny check
 cargo machete
 cargo hack check --rust-version --workspace
 
-# 9: Swift shell
+# 9: Swift shell (two SwiftPM test runs, both required: app package + ShellKit/route snapshots)
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
+# O-14: the route snapshot suite and package tests live in the ShellKit package (two runs, both required).
+swift test --package-path apps/AntonCU/Packages/ShellKit
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
@@ -395,14 +473,23 @@ non-zero. In E the expected `grep -c` value is `0` for both symbols.
 
 ## Definition of done
 
-- `RT97`–`RT106` are all done, each through its named writer, each with its named test or check red
-  first and green.
+**Status (2026-12-24): IN PROGRESS — implemented in code; PR pending; not merged.** RT97–RT106 plus
+appended RT134–RT147 are implemented on `topic/re10-parity-hardening`; `docs/PARITY.md` §Gate
+summary is 177 rows — 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`; 57 fixtures; local
+gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58%
+branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; RT105
+rehearsal PASS (`docs/spikes/24-rollback-rehearsal.md`). **`Gate success` has not run on the branch
+yet; PR pending; not merged.** The boxes below are met locally except the PR/merge step.
+
+- `RT97`–`RT106` and appended `RT134`–`RT147` are all done, each through its named writer, each with
+  its named test or check red first and green.
 - Every parity row the epic owns reads `match` or `fixed`, each citing its fixture and its gate test;
   the ten-matrix total is 177 rows with 0 `mismatch` and 0 `unverified`; every `fixed` row cites an RD,
   a `D-nn` entry and a regression test.
 - The audit reports (RT99–RT103) and the rehearsal record (RT105) are committed under `docs/spikes/`
-  and independently reproducible from a clean checkout; the rehearsal is recorded on the adopted
-  golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS
+  and independently reproducible from a clean checkout; the rehearsal is recorded on the golden host
+  (adopted by `RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g
+  per `RD-27`, `docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS
   14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
   accepted and remain host-preparation/RT06 items; macOS 14 deployment floor).
 - Coverage is ≥90% line **and** ≥90% branch with non-zero raw counts on the release commit; the only
@@ -426,7 +513,7 @@ non-zero. In E the expected `grep -c` value is `0` for both symbols.
 Hand back:
 
 1. The branch `topic/re10-parity-hardening` and the PR link, with the PR body carrying the task
-   checklist (`RT97`–`RT106`), each trace id, the allocated RD ids and rejected options, every `OPEN`
+   checklist (`RT97`–`RT106` plus appended `RT134`–`RT147`), each trace id, the allocated RD ids and rejected options, every `OPEN`
    decision with its evidence, the fixture hashes, the audit report paths, the parity delta before and
    after, the `Gate success` run URL on the PR head, the coverage line and branch percentages with
    their raw counts, the rehearsal record path, and the release run id if a release was rehearsed.

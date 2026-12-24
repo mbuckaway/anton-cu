@@ -15,6 +15,8 @@ doctest = false
 # DESIGN.md §3.5: development-only unsigned-peer override; off by default and
 # compiled out of release builds.
 dev-allow-unsigned = []
+# RD-19/D-22: opt-in only; no default feature and no environment override.
+debug-tap = []
 
 [dependencies]
 block2 = { workspace = true }

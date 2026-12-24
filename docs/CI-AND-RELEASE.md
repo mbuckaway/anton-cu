@@ -4,7 +4,7 @@
 |---|---|
 | Repo | `mbuckaway/anton-cu` (public), default branch `main` |
 | Product | Anton-CU: macOS 14+, arm64 only — Rust workspace + SwiftUI shell (`AntonCU.app`, `LSUIElement`) |
-| Status | **Implemented and merged on `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update` deleted); distribution is GitHub-only.** `.github/workflows/ci.yml` is the merge gate (RE1 merged via PR #14). `.github/workflows/release.yml`, `scripts/release-macos.sh`, `scripts/release-negative.sh`, `packaging/check-signing.sh`, `packaging/minisign.pub`, `Casks/anton-cu.rb` and the empty entitlements plist are live on `main`; **RE9 RT87–RT96 and RT122–RT133 are implemented on `main`**; RT124 rehearsal recorded: run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) (`workflow_dispatch`, `publish:false` on `topic/re9-distribution-update`) — guard/build-sign green, publish/round-trip skipped, `Release success` green; the tag-driven CI path has not been exercised (no tag cut). Distribution uses GitHub only: GitHub Actions, the `gh` CLI, GitHub Releases, and the Homebrew cask in `Casks/anton-cu.rb` (tap `mbuckaway/anton-cu`). The six signing secrets and the two identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`; the combined `.p12` secret carries both Developer ID Application and Developer ID Installer certificate+key) are provisioned in the GitHub repo (names only; no value recorded), and a local signed/notarized/stapled rehearsal passed 2026-12-17. **PKG is a required release asset per owner direction 2026-12-17**: the four assets are `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; no distribution `.zip` is shipped. `apps/AntonCU` ships through the pinned XcodeGen 2.49.1 archive path (§5.2.1) and the `crates/` workspace exists. Every job below is a contract (required unless marked optional); the workflow files win execution (§Precedence). |
+| Status | **Implemented and merged on `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update` deleted); distribution is GitHub-only.** `.github/workflows/ci.yml` is the merge gate (RE1 merged via PR #14). `.github/workflows/release.yml`, `scripts/release-macos.sh`, `scripts/release-negative.sh`, `packaging/check-signing.sh`, `packaging/minisign.pub`, `Casks/anton-cu.rb` and the empty entitlements plist are live on `main`; **RE9 RT87–RT96 and RT122–RT133 are implemented on `main`**; RT124 rehearsal recorded: run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) (`workflow_dispatch`, `publish:false` on `topic/re9-distribution-update`) — guard/build-sign green, publish/round-trip skipped, `Release success` green; the tag-driven CI path has not been exercised (no tag cut). **RE10 parity hardening (branch `topic/re10-parity-hardening`)** closes the parity gate (`docs/PARITY.md` §Gate summary: 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`, 57 fixtures) and adds `RT139`/`RT147` release-pipeline hardening; the required context remains exactly `Gate success` — no new CI job and no docs gate (`O-16`). The tag-driven publish/round-trip/four-asset path stays unexercised until the 1.0 tag; the golden-host updater end-to-end/rollback rehearsal is `RT105` (`docs/spikes/24-rollback-rehearsal.md`, PASS 2026-12-24 — supersedes the 2026-12-23 pending note); `OPEN-7` (`anton-tcc-arm64` `tcc-integration`) remains planned/absent, release-blocking per §8, not a merge gate (§11 `O-18`). Distribution uses GitHub only: GitHub Actions, the `gh` CLI, GitHub Releases, and the Homebrew cask in `Casks/anton-cu.rb` (tap `mbuckaway/anton-cu`). The six signing secrets and the two identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`; the combined `.p12` secret carries both Developer ID Application and Developer ID Installer certificate+key) are provisioned in the GitHub repo (names only; no value recorded), and a local signed/notarized/stapled rehearsal passed 2026-12-17. **PKG is a required release asset per owner direction 2026-12-17**: the four assets are `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; no distribution `.zip` is shipped. `apps/AntonCU` ships through the pinned XcodeGen 2.49.1 archive path (§5.2.1) and the `crates/` workspace exists. Every job below is a contract (required unless marked optional); the workflow files win execution (§Precedence). |
 | Authority | This file owns gate policy, workflow inventory, release pipeline, and rollback. The workflow files are authoritative where this inventory differs; reconciliation happens in the same PR. |
 | Companions | `ARCHITECTURE.md` (crate graph, RD ids), `DESIGN.md` (test design, data contract), `REQUIREMENTS.md`, `PARITY.md`, `docs/runbooks/release-signing.md`, `docs/runbooks/local-development.md`, `docs/runbooks/permissions-and-tcc.md`, `docs/runbooks/protocol-compatibility.md` |
 | Implements | The approved plan's `## Signing and notarization process` and `## CI and release contract`, adapted from `${HOME}/.agents/runbooks/releasing-rust-applications.md` §3–§7 to GitHub Actions / `gh` |
@@ -199,13 +199,18 @@ Rules that apply to every one of them:
 - Never `set -x` in a step that handles a credential. The invariant actually enforced is **never echo,
   log, or persist a credential value**, not "never on a command line": two commands cannot honour the
   latter, because `security create-keychain -p` and `security import -P` accept a passphrase **only**
-  as an argv argument. Those are the sole argv exposures (`docs/runbooks/release-signing.md` §2): the
-  keychain password is generated per run with `openssl rand` and never printed, the runner is
+  as an argv argument. Those are the documented passphrase argv exposures (`docs/runbooks/release-signing.md`
+  §2): the keychain password is generated per run with `openssl rand` and never printed, the runner is
   ephemeral, the `.p12` password rotates with the certificate, and the decoded `.p12` is `0600` from
   the first write. Everything that has a path form uses it — the `.p8` and the minisign key never
-  appear on a command line at all.
+  appear on a command line at all. One further argv exposure exists in the `publish` job's cask-update
+  step: `git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"`
+  puts the ephemeral `github.token` in the URL on argv (`.github/workflows/release.yml:436-438`); the
+  token is masked in logs and dies with the job, and this is a known point for the release-workflow
+  hardening config (RT139) if unchanged.
 - GitHub reserves the `GITHUB_` prefix; it is never used for a user secret. The workflow token is
-  `${{ github.token }}` and is exposed to `gh` as `GH_TOKEN` only in the jobs that need it.
+  `${{ github.token }}` and is exposed to `gh` as `GH_TOKEN` only in the jobs that need it (and, in
+  the cask-update `git push` URL, as the masked ephemeral token above).
 - A missing secret or identity variable fails `packaging/check-signing.sh` **before the signed build**
   (`build-sign` runs the unsigned `--assemble-only --version 0.0.0` smoke before the keychain import and
   preflight; `scripts/release-macos.sh --sign` runs the preflight before assembling). The pipeline never
@@ -248,8 +253,8 @@ That is the complete trigger. No `paths:`, no `paths-ignore:`, no `branches-igno
 
 | Job id | Job `name:` | Needs | Runs | `timeout-minutes` |
 |---|---|---|---|---|
-| `lint` | `Lint and static checks` | — | gate steps 1, 2, 3, 6, 7, 8 | 60 |
-| `test` | `Tests and coverage` | — | gate steps 4, 5 | 60 |
+| `lint` | `Lint and static checks` | — | gate steps 1, 2, 2b, 3, 6, 7, 8 | 60 |
+| `test` | `Tests and coverage` | — | gate steps 4, 4b, 5 | 60 |
 | `core-linux` (optional) | `Core on Linux arm64` | — | optional/informational (`continue-on-error: true`, not a `needs:` of `gate`): `cargo clippy -p cu-core --all-targets --locked -- -D warnings`; `cargo nextest list -p cu-core --locked --message-format json \| jq -e '[."rust-suites"[].testcases \| length] \| add > 0'`; `cargo nextest run -p cu-core --locked` | 30 |
 | `swift` | `Swift shell` | — | gate step 9 (build, route snapshots, RD-7 static scan, format/lint) | 60 |
 | `ui-registry` | `UI registry` | — | gate step 10 | 30 |
@@ -266,8 +271,8 @@ test filter is fixed at RE4: `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 gra
 tap body). RE4 makes no workflow edit and adds no job; all 17 selectors exist in
 `crates/cu-core/tests/integration/in.rs` after the 2026-12-18 runtime fixture capture and gate
 tests (`in04`, `in07`, `in10`, `in14`, `in16`, `in19` included; `in04`/`in07`/`in14`/`in19` read
-`match`, while `in10`/`in16` remain residual `unverified` because their macOS production seams
-return `PlatformError::Unavailable`; fixtures and gate tests exist). No `anton-tcc-arm64` runner is
+`match`, and `in10`/`in16` were closed as `fixed` by RE10 `RT101` under RD-29/RD-30 with fixtures
+and gate tests present). No `anton-tcc-arm64` runner is
 registered and no `tcc-integration` job exists in `ci.yml` (`OPEN-7` in §2.1); real-permission tests
 are release-blocking per §8, not a merge gate. When the lane lands it runs only on non-PR events
 (`if: github.event_name != 'pull_request'`), is deliberately not an input to `gate`, is not a
@@ -379,14 +384,15 @@ exit "$status"
 
 ### 3.3 The rehearsal path (`workflow_dispatch`)
 
-A dispatch run is a **rehearsal, not a release**. It takes `version` (required) and `publish`
-(default `false`). The guard turns that into its `publish` output: the input value for a dispatch run,
-and `true` for every `push: tags` run — a tag is always published, and `false` means rehearsal only.
+A dispatch run with `publish:false` (the default) is a **rehearsal, not a release**. It takes
+`version` (required) and `publish` (default `false`). The guard turns that into its `publish` output:
+the input value for a dispatch run, and `true` for every `push: tags` run — a tag is always published,
+and `false` means rehearsal only.
 
 | Input | Behaviour |
 |---|---|
 | `publish: false` | The guard's `publish` output is `false`. `guard` runs tag/version equality, tag-existence consistency, immutability and `Gate success` against `v<version>` and `$GITHUB_SHA`, skipping **only** the `origin/main` ancestry assertion so a rehearsal can run on the dispatched branch ref; `build-sign` runs the full sign/notarize/staple/checksum sequence; `publish` and `round-trip` are `skipped` (`if: needs.guard.outputs.publish == 'true'`). `Release success` treats that pair of skips as a rehearsal and is green. The rehearsal proves the signing mechanism, not the release. |
-| `publish: true` | The guard's `publish` output is `true`. Requires `refs/tags/v<version>` to exist, peel to `$GITHUB_SHA`, be an ancestor of `origin/main`, pass `Gate success` on that commit, and pass immutability (§5.1). This is a re-run of an existing tag's pipeline, never the minting of a new release. |
+| `publish: true` | The guard's `publish` output is `true`. Requires `refs/tags/v<version>` to exist on `origin`, peel to `$GITHUB_SHA`, be an ancestor of `origin/main`, pass `Gate success` on that commit, and have no existing release (`workflow_dispatch` against any existing release is refused regardless of `publish`, §5.1). With those guards the dispatch publishes the release under that already-existing tag; it cannot create or move a tag, and a spent version is never rebuilt. |
 
 Dispatch from a branch: supported only for `publish:false` rehearsal. The `origin/main` ancestor check
 is the one assertion relaxed for that case; tag/version equality, tag-existence consistency (an
@@ -427,6 +433,9 @@ cargo fmt --check
 # 2. Lints (warnings are errors)
 cargo clippy --all-targets --locked -- -D warnings
 
+# 2b. Feature-on lints (debug-tap; warnings are errors; cu-service forwards to cu-core and cu-macos)
+cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
+
 # 3. Docs (warnings are errors; deps are not ours to fix)
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
@@ -434,6 +443,11 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 cargo nextest list --locked --message-format json \
   | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
+
+# 4b. Feature-on tests (debug-tap), and a non-zero test count
+cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked --workspace --features cu-service/debug-tap
 
 # 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
@@ -482,8 +496,10 @@ node scripts/gen-ui-registry.mjs --check
 |---|---|---|
 | 1 `cargo fmt --check` | every Rust file is rustfmt-clean, exit 0 | any formatting difference |
 | 2 `cargo clippy … -D warnings` | zero warnings on lib, bins, tests, examples, benches; the `clippy.toml` denylist rejects every TCP/UDP listener, and `TcpStream`/`NWConnection` everywhere except the probe module (O-12) | one warning |
+| 2b `cargo clippy … --features cu-service/debug-tap -D warnings` | the `debug-tap` feature-on code is compiled and linted with warnings fatal; `cu-service/debug-tap` forwards to `cu-core/debug-tap` and `cu-macos/debug-tap` | a warning or compile error only in the feature-on build |
 | 3 `RUSTDOCFLAGS="-D warnings" cargo doc` | our rustdoc builds with no warning (intra-doc links included) | a broken link or doc warning |
 | 4 `cargo nextest` | the count assert saw at least one test case, and the suite passed | zero tests, or any failing test |
+| 4b `cargo nextest … --features cu-service/debug-tap` | the count assert saw at least one feature-on test case, and the feature-on suite passed (the default-feature `debug_tap` availability tests run in step 4; the feature-on ones run here) | zero feature-on tests, or any failing feature-on test |
 | 5 `cargo llvm-cov` | line ≥ 90 **and** branch ≥ 90, and both raw counts > 0 | a false green: `--branch` missing, a non-nightly toolchain, or a profile that ran nothing |
 | 6 `cargo deny check` | advisories/licenses/bans/sources clean under the committed `deny.toml`; its `[bans]` list rejects HTTP-server and telemetry crates (RD-7) | a new advisory, a license outside policy, or a banned crate |
 | 7 `cargo machete` | no unused dependency in any manifest | a dependency nothing uses |
@@ -582,8 +598,10 @@ permanently unmergeable.
 
 ### 5.1 Trigger and guard
 
-Trigger: `push: tags: ["v*"]` plus `workflow_dispatch` (§3.3). A tag push is the only way to create a
-release. The guard job (`Release guard`, macos-15) runs before anything is built, with
+Trigger: `push: tags: ["v*"]` plus `workflow_dispatch` (§3.3). A release is published by a tag push
+or by a `workflow_dispatch` with `publish:true` for an existing tag on `origin/main` (§3.3); a
+dispatch never creates or moves a tag and refuses a version that already has a release. The guard
+job (`Release guard`, macos-15) runs before anything is built, with
 `fetch-depth: 0`:
 
 ```sh
@@ -1323,7 +1341,7 @@ each box below maps to one of those steps.
 
 **`guard` — Release guard**
 
-- [ ] `guard` green: the annotated tag peels to the tagged commit, tag = workspace version, tag is new or an unchanged re-run (a re-run proves the refetched tag still peels to the commit recorded in the existing release), the commit is an ancestor of `origin/main` for publish runs (a `publish:false` dispatch rehearsal skips only this check and runs on the dispatched ref), and `Gate success` is green on that commit. Outputs: `tag_commit`, `bundle_version` (the tagged commit count) and `publish` (`true` for a tag push).
+- [ ] `guard` green: the annotated tag peels to the tagged commit, tag = workspace version, tag is new or an unchanged re-run (a re-run proves the refetched tag still peels to the commit recorded in the existing release), the commit is an ancestor of `origin/main` for publish runs (a `publish:false` dispatch rehearsal skips only this check and runs on the dispatched ref), and `Gate success` is green on that commit. Outputs: `tag_commit`, `bundle_version` (the tagged commit count) and `publish` (`true` for a tag push or a `publish:true` dispatch).
 - [ ] For a rehearsal (`workflow_dispatch`, `publish:false`): dispatch on the branch whose commit has `Gate success` green, let `guard` and `build-sign` run with `publish`/`round-trip` skipped, and record the run id after push (RT124); a local `cargo run` never substitutes.
 
 **`build-sign` — Build and sign**
@@ -1366,12 +1384,16 @@ set -eu
 # 1-3: lint surface
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
   | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
+cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked --workspace --features cu-service/debug-tap
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
@@ -1513,6 +1535,7 @@ first signed release; plan work continues. The `B-` id namespace belongs to `PAR
 | O-15 | **`node scripts/measure-mockups.mjs --check` is a local/epic gate, not a merge-gate step.** Geometry (gate D) and the markup ↔ registry review (gate E) are graded on the UI epics and cited in the PR; §4.1 stops at step 10 and no workflow job runs either check. This is deliberate, and it is not a silent omission: a step must never be documented before a job runs it. | local/epic gate only — `docs/ui/UI-GAP-REGISTER.md` §5 gates D and E | Resolved as policy. Revisit only with a job that actually runs the check, added to §3, §4.1, §4.2 and §9 in one PR. |
 | O-16 | **Docs gate removed (2026-12-21).** The CI `docs` job (`Docs gate`) and `scripts/check-docs.sh` were removed by owner decision and must never run again; doc conformance is verified by review (RE11). `ci.yml` therefore has no docs job and no docs gate: its jobs are `lint`, `test`, `core-linux` (optional: `continue-on-error: true`, not in `gate.needs`), `swift`, `ui-registry` (`macos-15`) and `gate` (`macos-15`). | no automated docs check | Closed — owner decision 2026-12-21. |
 | O-17 | **Homebrew cask install channel — landed.** `Casks/anton-cu.rb` is the cask in tap `mbuckaway/anton-cu`; it installs the GitHub release `.pkg`, declares `depends_on arch: :arm64` / `macos: :sonoma`, and uninstalls with `pkgutil: "io.github.mbuckaway.anton-cu"`. The `publish` job's `Update the Homebrew cask` step rewrites `version`/`sha256` from the `.pkg` line in `SHA256SUMS`, runs `brew style` and an offline `brew audit --cask` from a temporary trusted tap, and opens/updates the `chore/cask-<version>` PR (§5.7.1). Clean-host install/version/uninstall smoke is a §8 checklist gate. | cask updated by the release workflow; PR reviewed and merged per release | Closed — §5.7.1; README documents `brew tap` / `brew trust` / `brew install --cask`. |
+| O-18 | **RE9/RE10 carried release exit items — recorded, not resolved at the 1.0 tag (2026-12-23).** (1) The tag-driven release path — `publish`, `round-trip` and the four-asset `anton-cu-<version>-arm64.dmg` + `.pkg` + `SHA256SUMS` + `SHA256SUMS.minisig` — is unexercised until the 1.0 tag; the RT124 `publish:false` rehearsal proved only `guard`/`build-sign`, with `publish`/`round-trip` skipped. (2) The golden-host updater end-to-end and forced-rollback rehearsal is RE10 `RT105` (`docs/spikes/24-rollback-rehearsal.md`), pending/absent at this revision — superseded 2026-12-24: recorded PASS in `docs/spikes/24-rollback-rehearsal.md`. (3) `OPEN-7` — the `anton-tcc-arm64` `tcc-integration` lane is planned/absent (no runner registered, no job in `ci.yml`); real-permission tests are release-blocking per §8, not a merge gate, and `up09_tcc_reidentity` continues to run grant-free in the default integration profile. | tag-driven path unverified until the 1.0 tag; `OPEN-7` absent | Recorded (RE10). RE10 `RT139`/`RT147` harden the release pipeline; the required CI context remains exactly `Gate success`, with no new CI job and no docs gate (`O-16`). The merge gate is unchanged by these exit items. |
 | SIGN-1 | **Resolved (2026-12-17; extended for the required PKG asset).** The six signing secrets and both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are provisioned in the `mbuckaway/anton-cu` GitHub repo from the owner's `~/traillens-signing` store (names only; no value is recorded here). The combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both the Developer ID Application and Developer ID Installer certificate+key; the G2 Application identity, notarization key and minisign key were exercised in a local signed/notarized/stapled rehearsal on 2026-12-17. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)`). | repo secret/variable names verified with `gh secret list` / `gh variable list`; `security find-identity -v -p codesigning` and `-p basic` list both identities | Closed; rotate if compromised or when either certificate expires (re-check with `asc certificates developer-id-check`). |
 
 ---

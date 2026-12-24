@@ -1,0 +1,200 @@
+{
+  "kind": "static",
+  "captured": "2026-12-23",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) re-disassembly of ServiceIPC.ToolRouter.selectText@0x100353e00 and ServiceIPC.OkResult; local evidence docs/re/notes/select-text.md, docs/re/notes/p4-select-text-helpers.md, docs/re/pdg/select-text.c, artifacts/tool-schemas.json, fixtures/kimicu-0.7.10/tools/schema-descriptions.json, fixtures/kimicu-0.7.10/result/okresult-fieldset.json; local binary inspection only",
+  "observed": {
+    "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+    "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+    "handler": {
+      "symbol": "ServiceIPC.ToolRouter.selectText(Foundation.Data) -> ServiceIPC.OkResult",
+      "address": "0x100353e00",
+      "address_provenance": "docs/re/data/sym-addr-demangled-all.txt:4277; 0.7.6 note address 0x1002faed8 retained in docs/re/notes/select-text.md:1,4",
+      "dispatch": "tool tag 13; dispatch block 0x10040bf38 (docs/re/notes/select-text.md:6-7; docs/re/notes/p4-select-text-helpers.md:235-244)",
+      "result_type": "ServiceIPC.OkResult",
+      "result_size_bytes": 323,
+      "result_size_hex": "0x143",
+      "result_copy_provenance": "0.7.10 selectText memcpy at 0x1003542ec-0x1003542f4 (add x1,sp,#0xc0; mov w2,#0x143; bl 0x1005dc50c); docs/re/notes/p4-select-text-helpers.md:257-260; 0.7.6 handler copied 0x141 (321) bytes per docs/re/notes/select-text.md:31-35; OkResult coding fieldset in fixtures/kimicu-0.7.10/result/okresult-fieldset.json",
+      "args_type": "ServiceIPC.SelectTextArgs",
+      "args_size_bytes": 168,
+      "args_size_hex": "0xa8",
+      "args_fields_provenance": "docs/re/notes/select-text.md:36-55; docs/re/notes/p4-select-text-helpers.md:235-244",
+      "decode_failure_behavior": "any JSON decode throw collapses to OkResult{ok:false, error:\"bad args\"}; the DecodingError text is discarded (docs/re/notes/select-text.md:81-103,390-392; docs/re/notes/p4-select-text-helpers.md:235,248)",
+      "gate_order": [
+        "decode JSON body into SelectTextArgs? (try?); nil -> bad args",
+        "gateAX(pid: Int32?, app: String?) -> Result<Int32, ToolFailure>",
+        "prepareExplicitActionWindow(pid, window_id?, screenshot_id?, needsSnapshot:true, needsGeometry:false, burst:nil) -> ToolFailure?",
+        "cachedNode(pid, index) -> AxNode?; nil -> snapshotIndexError(pid,index) or fallback literal",
+        "cachedElement(pid, index) -> AXUIElementRef?; if nil resolveElement(pid, node.path)",
+        "preferredIndexTargetPoint(nodePosition, nodeSize, liveFrame) -> (x,y)?; if non-nil recordAction(kind:10, pid, point, endPoint:nil, showOverlay:true)",
+        "if args.text != nil: text path AXAction.selectText(element:text:prefix:suffix:selection:); else require both start and length: range path AXAction.selectText(element:start:length:)",
+        "map thrown errors through ToolRouter.toolError(_:) and assemble OkResult"
+      ],
+      "gate_order_provenance": "docs/re/notes/select-text.md:71-307,393-397; docs/re/notes/p4-select-text-helpers.md:233-244",
+      "snapshot_id": {
+        "property": "snapshot_id",
+        "type": "String?",
+        "args_offset": "0x00/0x08",
+        "decoded": true,
+        "read_by_handler": false,
+        "provenance": "docs/re/notes/select-text.md:38-40,53-55,401-403; docs/re/notes/p4-select-text-helpers.md:243,401-403 (decoded into SelectTextArgs; only window_id/screenshot_id are validated by prepareExplicitActionWindow; no load from args+0x00/0x08 other than the optional-tag test)",
+        "behavioral_note": "do not reject on snapshot_id for parity; the cache lookup is keyed by pid/index"
+      },
+      "selected_text": {
+        "wire_key": "selected_text",
+        "coding_key_case": 6,
+        "property": "selected_text",
+        "type": "String?",
+        "optional": true,
+        "okresult_struct_offset": "0xd8",
+        "emitted_on_success": false,
+        "always_nil": true,
+        "provenance": "OkResult coding key case 6 in fixtures/kimicu-0.7.10/result/okresult-fieldset.json:81-87; field offset @0xd8 and getter 0x100481354 in okresult-fieldset.json:83,223; select-text.md:291-300,302-307,371-374,416-419; p4-select-text-helpers.md:220-222,254-260",
+        "discard_evidence": "text-path return String from AXAction.selectText(element:text:prefix:suffix:selection:) is released; the merge block zeroes both selected_text words, so selected_text is always nil in this handler's result; nil optionals are omitted by synthesized Encodable (select-text.md:302-307,371-374; p4-select-text-helpers.md:220-222)"
+      },
+      "schema_promise": {
+        "field": "description",
+        "text": "Select text in the text element at snapshot index. Requires app or pid. Use start+length for exact offsets, or text (with optional prefix/suffix to disambiguate) to select by visible content. selection can be text (default), cursor_before, or cursor_after. Content selections echo selected_text.",
+        "echo_clause": "Content selections echo selected_text.",
+        "provenance": "artifacts/tool-schemas.json:608 (schemas[14] name select_text at line 607); fixtures/kimicu-0.7.10/tools/schema-descriptions.json:227",
+        "mismatch": "The schema promises selected_text for content selections; the 0.7.10 binary discards the selected String and never sets OkResult.selected_text, so success is only {\"ok\":true}"
+      }
+    },
+    "success_envelope": {
+      "json": {
+        "ok": true
+      },
+      "serialized": "{\"ok\":true}",
+      "present_keys": [
+        "ok"
+      ],
+      "omitted_nil_keys": [
+        "error_code",
+        "recovery",
+        "ax_error",
+        "error",
+        "editor_write_diagnosis",
+        "selected_text",
+        "occluded",
+        "verified",
+        "verification_required",
+        "effect",
+        "message",
+        "used_backend",
+        "foreground_changed",
+        "user_intervened",
+        "window_id",
+        "window_ready",
+        "reused_existing"
+      ],
+      "provenance": "docs/re/notes/select-text.md:299-307,384,416-419; docs/re/notes/p4-select-text-helpers.md:254-260; nil optionals omitted per docs/re/notes/select-text.md:371-374 and fixtures/kimicu-0.7.10/result/okresult-fieldset.json:178,259"
+    },
+    "failure_envelope": {
+      "general_shape": {
+        "ok": false,
+        "error": "<message>",
+        "error_code": "<present only when the underlying ToolFailure carries one and caller copies it>",
+        "recovery": "<PermissionRecovery when a permission failure carries it>"
+      },
+      "provenance": "docs/re/notes/select-text.md:369-384; docs/re/notes/p4-select-text-helpers.md:246-253; OkResult.init(failure:)@0x1003457d4 copies ToolFailure fields; OkResult failure envelope fieldset in fixtures/kimicu-0.7.10/result/okresult-fieldset.json",
+      "failure_shapes": [
+        {
+          "trigger": "malformed/missing body (JSON decode throws)",
+          "json": {
+            "ok": false,
+            "error": "bad args"
+          },
+          "provenance": "docs/re/notes/select-text.md:101-103,376-378; docs/re/notes/p4-select-text-helpers.md:247; 0.7.10 binary cstring 0x1005f1b70 'bad args' (0.7.6 inline small string 0x7367726120646162 + tag 0xe8 at select-text.md:348-349)"
+        },
+        {
+          "trigger": "cached index missing and snapshotIndexError returns nil",
+          "json": {
+            "ok": false,
+            "error": "no cached snapshot — call get_app_state first"
+          },
+          "provenance": "docs/re/notes/select-text.md:159-163,381; docs/re/notes/p4-select-text-helpers.md:251; 0.7.10 binary cstring 0x10061c8a0 (47 bytes, U+2014 em dash)"
+        },
+        {
+          "trigger": "neither text nor complete start+length range",
+          "json": {
+            "ok": false,
+            "error": "select_text needs {text} or {start,length}"
+          },
+          "provenance": "docs/re/notes/select-text.md:225-244,382; docs/re/notes/p4-select-text-helpers.md:252; 0.7.10 binary cstring 0x10061cbc0 (42 bytes)"
+        },
+        {
+          "trigger": "cached index out of range (snapshotIndexError built by builder)",
+          "json": {
+            "ok": false,
+            "error": "<snapshotIndexError text>"
+          },
+          "recovered_template": null,
+          "provenance": "docs/re/notes/select-text.md:161-163,381; docs/re/notes/p4-select-text-helpers.md:113-120,249,251; builder snapshotIndexError(index:cachedNodeCount:cacheAgeSeconds:)@0x100437914; exact 0.7.10 literal A/format20/literal B bytes are not recovered in the dumps",
+          "unrecovered_note": "The builder's 38-byte literal A, 20-byte Double format string and 49-byte literal B are pointer/length immediates only in the available PDG; exact text is recorded as null, not guessed (p4-select-text-helpers.md:113-120)."
+        },
+        {
+          "trigger": "AX gate / permission failure (gateAX)",
+          "shape": {
+            "ok": false,
+            "error": "<ToolFailure message>",
+            "error_code": "<copied when the ToolFailure carries one>",
+            "recovery": {
+              "permission": "<permission>",
+              "entrypoint": "<settings URL>",
+              "retry_after": "<seconds string>"
+            }
+          },
+          "provenance": "docs/re/notes/select-text.md:119-126,379; docs/re/notes/p4-select-text-helpers.md:249; ToolFailure + PermissionRecovery copied through OkResult.init(failure:)"
+        },
+        {
+          "trigger": "window/screenshot anchor failure (prepareExplicitActionWindow)",
+          "shape": {
+            "ok": false,
+            "error": "<ToolFailure message>"
+          },
+          "provenance": "docs/re/notes/select-text.md:128-143,380; docs/re/notes/p4-select-text-helpers.md:250"
+        },
+        {
+          "trigger": "resolve or AX selection throws",
+          "shape": {
+            "ok": false,
+            "error": "<ToolRouter.toolError(error)>"
+          },
+          "provenance": "docs/re/notes/select-text.md:260-274,383; docs/re/notes/p4-select-text-helpers.md:253"
+        }
+      ],
+      "runtime_probe": null,
+      "runtime_probe_note": "No runtime probe was captured for this fixture; the failure and success shapes are recovered statically from the pinned binary and the local notes (static evidence only)."
+    },
+    "result_assembly_evidence": {
+      "ok_field": "ServiceIPC.OkResult.ok : Bool at @0x45 (fixtures/kimicu-0.7.10/result/okresult-fieldset.json:56-62)",
+      "error_field": "ServiceIPC.OkResult.error : String? at @0x48 (fixtures/kimicu-0.7.10/result/okresult-fieldset.json:64-70)",
+      "selected_text_field": "ServiceIPC.OkResult.selected_text : String? at @0xd8 (fixtures/kimicu-0.7.10/result/okresult-fieldset.json:80-86)",
+      "error_code_field": "ServiceIPC.OkResult.error_code : String? at @0x00 (fixtures/kimicu-0.7.10/result/okresult-fieldset.json:31-38)",
+      "all_other_fields_nil_on_success": "docs/re/notes/select-text.md:291-300,416-419; docs/re/notes/p4-select-text-helpers.md:256-260",
+      "body_merge_evidence": "0.7.6 merge block zeroes selected_text/error slots at 0x1002fb900..0x1002fb928 (docs/re/notes/select-text.md:302-307); 0.7.10 handler copies 0x143 bytes at 0x1003542f0 and returns OkResult (docs/re/data/sym-addr-demangled-all.txt:4277)"
+    },
+    "evidence": {
+      "invocations": [
+        "shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+        "grep -n 'ServiceIPC.ToolRouter.selectText' docs/re/data/sym-addr-demangled-all.txt",
+        "objdump -d --start-address=0x100353e00 --stop-address=0x100354bbc /Applications/KimiCU.app/Contents/MacOS/kimi-cu (selectText 0.7.10; memcpy 0x143 at 0x1003542f0)",
+        "python3 binary string reads: 0x10061cbc0, 0x10061c8a0, 0x1005f1b70",
+        "jq -r '.schemas[] | select(.name==\"select_text\") | .description' artifacts/tool-schemas.json"
+      ],
+      "addresses": {
+        "ToolRouter.selectText": "0x100353e00",
+        "OkResult.init(failure:)": "0x1003457d4",
+        "OkResult.selected_text.getter": "0x100481354",
+        "OkResult.error_code.getter": "0x100481154",
+        "OkResult.ok.getter": "0x100481264",
+        "OkResult.error.getter": "0x100481288",
+        "select_text binary strings": {
+          "bad args": "0x1005f1b70",
+          "no cached snapshot — call get_app_state first": "0x10061c8a0",
+          "select_text needs {text} or {start,length}": "0x10061cbc0"
+        }
+      }
+    }
+  },
+  "asserts": "0.7.10 ServiceIPC.ToolRouter.selectText (0x100353e00) returns a 323-byte ServiceIPC.OkResult (0x143 copied at 0x1003542f0); success serialises to {\"ok\":true} only; selected_text is always nil/discarded even though the schema promises an echo; snapshot_id is decoded into SelectTextArgs but never read; failures serialise as {\"ok\":false,\"error\":\"<message>\"} with optional error_code/recovery copied from ToolFailure (bad args / select_text needs {text} or {start,length} / no cached snapshot — call get_app_state first / snapshotIndexError text / AX throws)"
+}

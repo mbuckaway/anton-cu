@@ -16,8 +16,9 @@ name = "anton-cu"
 path = "src/main.rs"
 
 [features]
-# RD-19/D-22: off by default; forwards the release gate to `cu-core`.
-debug-tap = ["cu-core/debug-tap"]
+# RD-19/D-22: off by default; forwards the release gate to `cu-core` and
+# `cu-macos` so the tap surface is compiled out of release builds.
+debug-tap = ["cu-core/debug-tap", "cu-macos/debug-tap"]
 # DESIGN.md §3.5: forwards the development-only unsigned-peer override.
 dev-allow-unsigned = ["cu-macos/dev-allow-unsigned"]
 

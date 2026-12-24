@@ -12,7 +12,9 @@ struct TestEnvironment: Sendable {
 
     init(token: String = "test-token-0123456789") throws {
         // AF_UNIX paths are 104 bytes, so the fixture root stays short under /tmp.
-        directory = URL(fileURLWithPath: "/tmp/antoncu-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        // Use the full UUID: an 8-character prefix can collide across parallel test suites
+        // and make a client connect to another test's fake server.
+        directory = URL(fileURLWithPath: "/tmp/antoncu-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         socketPath = directory.appendingPathComponent("runtime.sock").path
         tokenPath = directory.appendingPathComponent("runtime.token").path

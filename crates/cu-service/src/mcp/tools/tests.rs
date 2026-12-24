@@ -67,10 +67,14 @@ fn assert_catalogue_matches_artifact(entries: &[Value]) -> Result<(), Box<dyn st
             .as_object()
             .ok_or_else(|| std::io::Error::other("catalogue entry is not an object"))?;
         let keys: BTreeSet<&str> = object.keys().map(String::as_str).collect();
-        assert_eq!(keys, BTreeSet::from(["name", "inputSchema"]));
+        assert_eq!(keys, BTreeSet::from(["name", "description", "inputSchema"]));
         let name = entry["name"]
             .as_str()
             .ok_or_else(|| std::io::Error::other("catalogue entry has no name"))?;
+        assert_eq!(
+            entry["description"].as_str(),
+            cu_core::tools::description_for(name)
+        );
         let actual = cu_core::tools::schema_for(name)
             .ok_or_else(|| std::io::Error::other(format!("missing generated schema {name}")))?;
         assert_eq!(entry["inputSchema"], actual);

@@ -314,6 +314,12 @@ Hints are not listed one by one here. Every hint is the short sentence in
 from the control id, then its test id — when the catalog lands with RE6. A control that shows `—` in
 that table gets no hint key; a hint that is reworded there changes its key's value and nothing else.
 
+### 4.9 Launch agent
+
+| Key | English value | When |
+|---|---|---|
+| `state.launch-agent.unregistered` | The background service is not enabled. Allow Anton-CU in Login Items & Extensions, then reopen the app. | Logged at launch and surfaced in the dashboard panel (visible text and VoiceOver announcement when the panel opens) when `AgentLaunchRegistrar.registerOnLaunch()` returns `.requiresApproval` or `.failed` (including a `register()` failure from `.notRegistered` or `.notFound`); `.enabled` and `.registered` stay silent |
+
 ## 5. Per-screen non-control copy
 
 Panel titles and the `.title` control keys are in §3; this section covers everything around them.
@@ -631,7 +637,7 @@ Product names are never localised and never replaced with a different product na
    the spec, then this deck.
 4. Adding copy is additive. Changing a rendered English value is a copy change, not a contract
    change; changing a key, a control id or a state name is a contract break and needs a version note
-   (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (311 keys at this revision).
+   (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (312 keys at this revision).
 
 **Change process.** Change the spec first if the control list changes, then this deck, then regenerate
 the registry. Where a mockup string asserts a capability the app does not have — the browser-bridge

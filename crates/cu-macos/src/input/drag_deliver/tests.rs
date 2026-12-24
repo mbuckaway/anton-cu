@@ -6,15 +6,20 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use cu_core::input::drag::{DEFAULT_STEPS, DragHost, DragRequest, Point, WindowElement};
+use cu_core::input::drag::{
+    DEFAULT_STEPS, DragArgsError, DragHost, DragRequest, Point, WindowElement,
+};
 use cu_core::platform::{PlatformError, WindowBounds};
+use cu_core::tools::click::Button;
+use cu_core::tools::drag::Args as DragArgs;
 
 use super::{
-    DragSeams, MacDragHost, SyntheticDragOps, deliver_bg_drag_with, deliver_synthetic_with,
-    first_window_element, position_from_frame, role_at_point_with, set_ax_position_with,
-    system_post_synthetic, window_bounds_from_windows,
+    DragSeams, MacDragHost, RECORD_ACTION_KIND, SyntheticDragOps, deliver_bg_drag_with,
+    deliver_synthetic_with, drag_plan, first_window_element, position_from_frame,
+    post_bg_drag_with, role_at_point_with, set_ax_position_with, window_bounds_from_windows,
 };
 use crate::ffi::RawAxWindow;
+use crate::input::post::{EventSpec, PostError};
 
 const TARGET_PID: i32 = 42;
 const WINDOW_ID: u32 = 9;
@@ -26,6 +31,86 @@ fn request() -> DragRequest {
         to: Point { x: 30.0, y: 40.0 },
         steps: DEFAULT_STEPS,
         window_id: Some(WINDOW_ID),
+        hold_ms: None,
+        step_ms: None,
+    }
+}
+
+fn fixture_drag_request() -> Result<DragRequest, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/input/drag-synthetic.json"
+    );
+    let fixture: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let args: DragArgs =
+        serde_json::from_value(fixture["observed"]["request"]["arguments"].clone())?;
+    let pid = args.pid.ok_or("fixture pid")?;
+    Ok(DragRequest::try_from_args(pid, &args)?)
+}
+
+type FixturePoints = ([f64; 5], [f64; 5], [i64; 5], [i64; 5]);
+
+fn fixture_points() -> Result<FixturePoints, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/input/drag-synthetic.json"
+    );
+    let fixture: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let events = fixture["observed"]["events"]
+        .as_array()
+        .ok_or("fixture events")?;
+    let x = events
+        .iter()
+        .map(|event| event["screen_x"].as_f64().ok_or("screen_x"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let y = events
+        .iter()
+        .map(|event| event["screen_y"].as_f64().ok_or("screen_y"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let types = events
+        .iter()
+        .map(|event| event["type"].as_i64().ok_or("type"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let buttons = events
+        .iter()
+        .map(|event| event["button"].as_i64().ok_or("button"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let x: [f64; 5] = x.try_into().map_err(|_| "fixture x count")?;
+    let y: [f64; 5] = y.try_into().map_err(|_| "fixture y count")?;
+    let types: [i64; 5] = types.try_into().map_err(|_| "fixture type count")?;
+    let buttons: [i64; 5] = buttons.try_into().map_err(|_| "fixture button count")?;
+    Ok((x, y, types, buttons))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EventSpecKind {
+    LeftDown,
+    LeftUp,
+    LeftDrag,
+    Other,
+}
+
+fn spec_kind(spec: &EventSpec) -> EventSpecKind {
+    match spec {
+        EventSpec::Click {
+            button: Button::Left,
+            mouse_down: true,
+            ..
+        } => EventSpecKind::LeftDown,
+        EventSpec::Click {
+            button: Button::Left,
+            mouse_down: false,
+            ..
+        } => EventSpecKind::LeftUp,
+        EventSpec::Drag { .. } => EventSpecKind::LeftDrag,
+        EventSpec::Click { .. } | EventSpec::Key { .. } => EventSpecKind::Other,
+    }
+}
+
+fn spec_point(spec: &EventSpec) -> Option<(f64, f64)> {
+    match spec {
+        EventSpec::Click { x, y, .. } | EventSpec::Drag { x, y, .. } => Some((*x, *y)),
+        EventSpec::Key { .. } => None,
     }
 }
 
@@ -295,7 +380,7 @@ fn test_drag_deliver_window_bounds_from_windows_returns_none_when_no_complete_wi
 }
 
 #[test]
-fn test_drag_mac_host_system_degrades_missing_window_move_and_synthetic_typed() {
+fn test_drag_mac_host_system_degrades_missing_window_move() {
     // Arrange
     let host = MacDragHost::system();
 
@@ -304,26 +389,324 @@ fn test_drag_mac_host_system_degrades_missing_window_move_and_synthetic_typed() 
     let element = host.ax_window(TARGET_PID);
     let position = host.ax_position(WindowElement(1));
     let set = host.set_ax_position(WindowElement(1), Point { x: 1.0, y: 2.0 });
-    let synthetic = host.synthetic_drag(&request());
 
     // Assert
     assert_eq!(role, None);
     assert_eq!(element, None);
     assert_eq!(position, None);
     assert_eq!(set, Err(PlatformError::Unavailable));
-    assert_eq!(synthetic, Err(PlatformError::Unavailable));
 }
 
 #[test]
-fn test_drag_deliver_system_post_synthetic_returns_unavailable() {
+fn test_drag_plan_fixture_request_matches_trace_shape() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
-    let drag_request = request();
+    let drag_request = fixture_drag_request()?;
+    let (x, y, types, buttons) = fixture_points()?;
 
     // Act
-    let result = system_post_synthetic(&drag_request);
+    let plan = drag_plan(&drag_request)?;
+
+    // Assert
+    assert_eq!(drag_request.steps, 4);
+    assert_eq!(drag_request.hold_ms, Some(40));
+    assert_eq!(drag_request.step_ms, Some(10));
+    assert_eq!(plan.specs.len(), 5);
+    assert_eq!(types, [1, 6, 6, 6, 2]);
+    assert_eq!(buttons, [0, 0, 0, 0, 0]);
+    assert_eq!(spec_kind(&plan.specs[0]), EventSpecKind::LeftDown);
+    assert_eq!(spec_kind(&plan.specs[1]), EventSpecKind::LeftDrag);
+    assert_eq!(spec_kind(&plan.specs[2]), EventSpecKind::LeftDrag);
+    assert_eq!(spec_kind(&plan.specs[3]), EventSpecKind::LeftDrag);
+    assert_eq!(spec_kind(&plan.specs[4]), EventSpecKind::LeftUp);
+    assert_eq!(
+        plan.delays,
+        [
+            None,
+            Some(Duration::from_millis(40)),
+            Some(Duration::from_millis(10)),
+            Some(Duration::from_millis(10)),
+            None,
+        ]
+    );
+    let [down_x, _, _, _, up_x] = x;
+    let [down_y, _, _, _, up_y] = y;
+    let fixture_x: Vec<f64> = x
+        .iter()
+        .map(|value| (*value - down_x) / (up_x - down_x))
+        .collect();
+    let fixture_y: Vec<f64> = y
+        .iter()
+        .map(|value| (*value - down_y) / (up_y - down_y))
+        .collect();
+    let plan_x: Vec<f64> = plan
+        .specs
+        .iter()
+        .map(|spec| {
+            let point = spec_point(spec).unwrap_or((-1.0, -1.0));
+            (point.0 - drag_request.from.x) / (drag_request.to.x - drag_request.from.x)
+        })
+        .collect();
+    let plan_y: Vec<f64> = plan
+        .specs
+        .iter()
+        .map(|spec| {
+            let point = spec_point(spec).unwrap_or((-1.0, -1.0));
+            (point.1 - drag_request.from.y) / (drag_request.to.y - drag_request.from.y)
+        })
+        .collect();
+    assert_eq!(fixture_x, vec![0.0, 0.25, 0.5, 1.0, 1.0]);
+    assert_eq!(fixture_y, vec![0.0, 0.25, 0.5, 1.0, 1.0]);
+    let plan_x_scaled: Vec<f64> = plan_x
+        .iter()
+        .map(|value| (value * 1000.0).round())
+        .collect();
+    let plan_y_scaled: Vec<f64> = plan_y
+        .iter()
+        .map(|value| (value * 1000.0).round())
+        .collect();
+    assert_eq!(plan_x_scaled, vec![0.0, 250.0, 500.0, 1000.0, 1000.0]);
+    assert_eq!(plan_y_scaled, vec![0.0, 250.0, 500.0, 1000.0, 1000.0]);
+    Ok(())
+}
+
+#[test]
+fn test_drag_plan_two_point_and_single_step() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let two = DragRequest {
+        steps: 2,
+        hold_ms: Some(5),
+        step_ms: None,
+        ..request()
+    };
+    let one = DragRequest {
+        steps: 1,
+        ..request()
+    };
+
+    // Act
+    let two_plan = drag_plan(&two)?;
+    let one_plan = drag_plan(&one)?;
+
+    // Assert
+    assert_eq!(two_plan.specs.len(), 3);
+    assert_eq!(spec_kind(&two_plan.specs[1]), EventSpecKind::LeftDrag);
+    assert_eq!(spec_point(&two_plan.specs[1]), Some((30.0, 40.0)));
+    assert_eq!(two_plan.delays[1], Some(Duration::from_millis(5)));
+    assert_eq!(one_plan.specs.len(), 2);
+    assert_eq!(spec_kind(&one_plan.specs[0]), EventSpecKind::LeftDown);
+    assert_eq!(spec_kind(&one_plan.specs[1]), EventSpecKind::LeftUp);
+    assert_eq!(spec_point(&one_plan.specs[1]), Some((30.0, 40.0)));
+    Ok(())
+}
+
+#[test]
+fn test_drag_plan_rejects_zero_steps() {
+    // Arrange
+    let candidate = DragRequest {
+        steps: 0,
+        ..request()
+    };
+
+    // Act
+    let result = drag_plan(&candidate);
+
+    // Assert
+    assert_eq!(result.err(), Some(DragArgsError::StepsOutOfRange));
+}
+
+#[test]
+fn test_drag_plan_rejects_huge_steps_without_allocating() {
+    // Arrange
+    let candidate = DragRequest {
+        steps: i64::MAX,
+        ..request()
+    };
+
+    // Act
+    let result = drag_plan(&candidate);
+
+    // Assert
+    assert_eq!(result.err(), Some(DragArgsError::StepsOutOfRange));
+}
+
+#[test]
+fn test_drag_plan_rejects_out_of_range_hold_and_step_ms() {
+    // Arrange
+    let hold = DragRequest {
+        hold_ms: Some(1001),
+        ..request()
+    };
+    let step = DragRequest {
+        step_ms: Some(101),
+        ..request()
+    };
+
+    // Act
+    let hold_result = drag_plan(&hold);
+    let step_result = drag_plan(&step);
+
+    // Assert
+    assert_eq!(hold_result.err(), Some(DragArgsError::HoldMsOutOfRange));
+    assert_eq!(step_result.err(), Some(DragArgsError::StepMsOutOfRange));
+}
+
+#[test]
+fn test_drag_post_bg_drag_with_posts_pid_scoped_sequence() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let drag_request = fixture_drag_request()?;
+    let posted = std::sync::Mutex::new(Vec::new());
+    let sleeps = std::sync::Mutex::new(Vec::new());
+    let posted_ref = &posted;
+    let sleeps_ref = &sleeps;
+
+    // Act
+    let result = post_bg_drag_with(
+        &drag_request,
+        |pid, spec| {
+            posted_ref
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push((pid, *spec));
+            Ok(())
+        },
+        |delay| {
+            sleeps_ref
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(delay);
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    let seen = posted
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    assert_eq!(seen.len(), 5);
+    let pid = drag_request.pid;
+    assert_eq!(
+        seen.iter()
+            .map(|(seen_pid, _)| *seen_pid)
+            .collect::<Vec<_>>(),
+        vec![pid; 5]
+    );
+    assert_eq!(
+        seen.iter().map(|(_, spec)| *spec).collect::<Vec<_>>(),
+        drag_plan(&drag_request)?.specs
+    );
+    assert_eq!(
+        sleeps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone(),
+        vec![
+            Duration::from_millis(40),
+            Duration::from_millis(10),
+            Duration::from_millis(10),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_drag_post_bg_drag_with_propagates_post_error() {
+    // Arrange
+    let drag_request = request();
+    let count = AtomicUsize::new(0);
+
+    // Act
+    let result = post_bg_drag_with(
+        &drag_request,
+        |_pid, _spec| match count.fetch_add(1, Ordering::SeqCst) {
+            1 => Err(PostError::EventCreationFailed),
+            _ => Ok(()),
+        },
+        |_delay| {},
+    );
 
     // Assert
     assert_eq!(result, Err(PlatformError::Unavailable));
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn test_drag_post_bg_drag_with_rejects_non_positive_pid() {
+    // Arrange
+    let drag_request = DragRequest {
+        pid: 0,
+        ..request()
+    };
+    let posts = AtomicUsize::new(0);
+    let sleeps = AtomicUsize::new(0);
+
+    // Act
+    let zero = post_bg_drag_with(
+        &drag_request,
+        |_pid, _spec| {
+            posts.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        },
+        |_delay| {
+            sleeps.fetch_add(1, Ordering::SeqCst);
+        },
+    );
+    let negative = DragRequest {
+        pid: -1,
+        ..request()
+    };
+    let negative_result = post_bg_drag_with(&negative, |_pid, _spec| Ok(()), |_delay| {});
+
+    // Assert
+    assert_eq!(zero, Err(PlatformError::Denied));
+    assert_eq!(negative_result, Err(PlatformError::Denied));
+    assert_eq!(posts.load(Ordering::SeqCst), 0);
+    assert_eq!(sleeps.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_drag_post_bg_drag_with_rejects_huge_steps_before_posting() {
+    // Arrange
+    let drag_request = DragRequest {
+        steps: i64::MAX,
+        ..request()
+    };
+    let posts = AtomicUsize::new(0);
+    let sleeps = AtomicUsize::new(0);
+
+    // Act
+    let result = post_bg_drag_with(
+        &drag_request,
+        |_pid, _spec| {
+            posts.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        },
+        |_delay| {
+            sleeps.fetch_add(1, Ordering::SeqCst);
+        },
+    );
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Denied));
+    assert_eq!(posts.load(Ordering::SeqCst), 0);
+    assert_eq!(sleeps.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_drag_constants_record_action_kind_matches_source() {
+    // Arrange
+    let down = EventSpec::Click {
+        x: 1.0,
+        y: 2.0,
+        button: Button::Left,
+        click_state: 1,
+        mouse_down: true,
+    };
+
+    // Act / Assert
+    assert_eq!(RECORD_ACTION_KIND, 5);
+    assert_eq!(spec_kind(&down), EventSpecKind::LeftDown);
 }
 
 #[test]

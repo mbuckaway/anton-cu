@@ -2,8 +2,14 @@
 // Copyright (c) 2026. All rights reserved.
 //
 import AppKit
+import OSLog
 import ShellKit
 import SwiftUI
+
+private let logger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "io.github.mbuckaway.anton-cu",
+    category: "launch-agent"
+)
 
 @main
 struct AntonCUApp: App {
@@ -24,6 +30,7 @@ struct AntonCUApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let presenter: PanelPresenter
     private let launchRegistrar: AgentLaunchRegistrar
+    private(set) var launchAgentStatus: AgentRegistrationStatus?
     private var hudWindow: RecordingHudWindow?
 
     override init() {
@@ -34,7 +41,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
-        _ = launchRegistrar.registerOnLaunch()
+        let launchStatus = launchRegistrar.registerOnLaunch()
+        launchAgentStatus = launchStatus
+        presenter.setLaunchAgentStatus(launchStatus)
+        if let message = AgentLaunchNotice.message(for: launchStatus) {
+            let outcome = String(describing: launchStatus)
+            logger.error("Launch agent \(outcome, privacy: .public): \(message, privacy: .public)")
+        }
         let window = RecordingHudWindow(model: presenter.hud)
         hudWindow = window
         window.updateVisibility(isLive: presenter.hud.isLive)

@@ -1,0 +1,429 @@
+{
+  "kind": "static",
+  "captured": "2026-12-23",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) string scan and re-disassembly of error_code literals and ToolFailure/RuntimeSocketConnection constructors; local evidence docs/re/notes/*, docs/KIMICU-HOW-IT-WORKS.md, artifacts/kimicu-uds-protocol.json (errorCodes), artifacts/tool-schemas.json, and existing UDS/tools fixtures; local binary inspection only",
+  "observed": {
+    "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+    "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+    "complete": false,
+    "completeness_note": "Not proven exhaustive. The 19 entries below are every distinct value recovered as an error_code from the listed local sources and pinned-binary string scan. Unrecovered: error_code values from ToolFailure or validator construction paths that were not inspected (local notes only say 'error_code when the failure carries one', e.g. docs/re/notes/p4-drag-helpers.md:260 and docs/re/notes/p4-select-text-helpers.md:249); any source error_code for update.check/update.prepare (docs/PARITY.md:651-655 records that the source update error vocabulary is not recovered); and other snake_case literals in the binary whose role was not established (noted under other_tokens_not_error_code). Therefore the target enum must retain a string fallback.",
+    "error_code_count": 19,
+    "entries": [
+      {
+        "value": "unauthorized",
+        "byte_length": 12,
+        "roles": [
+          "UDS hello rejection reply error_code",
+          "artifacts/kimicu-uds-protocol.json errorCodes entry"
+        ],
+        "sources": [
+          "artifacts/kimicu-uds-protocol.json:159",
+          "docs/KIMICU-HOW-IT-WORKS.md:155",
+          "docs/re/notes/uds-connection-handle.md:95,233,339-341,357,361",
+          "fixtures/kimicu-0.7.10/uds/hello-token-compare.json:22"
+        ],
+        "binary_offset": null,
+        "binary_note": "Inline Swift small string (12 bytes) in RuntimeSocketConnection.handle; not present as a NUL-terminated __cstring token in the pinned-binary string scan. Value provenance is the protocol artifact, local notes, and the historical runtime probe."
+      },
+      {
+        "value": "invalid_request",
+        "byte_length": 15,
+        "roles": [
+          "UDS hello/invoke/finish_cell/unknown-type error_code",
+          "artifacts/kimicu-uds-protocol.json errorCodes entry"
+        ],
+        "sources": [
+          "artifacts/kimicu-uds-protocol.json:160",
+          "docs/KIMICU-HOW-IT-WORKS.md:155",
+          "docs/re/notes/uds-connection-handle.md:96-97,168,196,233-237,339-341,359,362-363"
+        ],
+        "binary_offset": null,
+        "binary_note": "Inline Swift small string (15 bytes) in RuntimeSocketConnection.handle; not present as a NUL-terminated __cstring token in the pinned-binary string scan."
+      },
+      {
+        "value": "invalid_menu_owner",
+        "byte_length": 18,
+        "roles": [
+          "UDS hello context_menu_owner resolution failure error_code",
+          "artifacts/kimicu-uds-protocol.json errorCodes entry"
+        ],
+        "sources": [
+          "artifacts/kimicu-uds-protocol.json:161",
+          "docs/KIMICU-HOW-IT-WORKS.md:155",
+          "docs/re/notes/uds-connection-handle.md:149,155,339-341,360",
+          "docs/re/notes/menuowners-resolve.md:167,232"
+        ],
+        "binary_offset": "0x100613660",
+        "binary_note": "18-byte cstring in the pinned 0.7.10 binary; docs/re/notes/menuowners-resolve.md:232 cites the historical address 0x10058bd40."
+      },
+      {
+        "value": "duplicate_request",
+        "byte_length": 17,
+        "roles": [
+          "UDS invoke duplicate in-flight request_id error_code",
+          "artifacts/kimicu-uds-protocol.json errorCodes entry"
+        ],
+        "sources": [
+          "artifacts/kimicu-uds-protocol.json:162",
+          "docs/KIMICU-HOW-IT-WORKS.md:155",
+          "docs/re/notes/uds-connection-handle.md:198,339-341"
+        ],
+        "binary_offset": "0x100613400"
+      },
+      {
+        "value": "request_not_found",
+        "byte_length": 17,
+        "roles": [
+          "UDS cancel unknown request_id error_code",
+          "artifacts/kimicu-uds-protocol.json errorCodes entry"
+        ],
+        "sources": [
+          "artifacts/kimicu-uds-protocol.json:163",
+          "docs/KIMICU-HOW-IT-WORKS.md:155",
+          "docs/re/notes/uds-connection-handle.md:179,339-341"
+        ],
+        "binary_offset": "0x100613440"
+      },
+      {
+        "value": "deadline_exceeded",
+        "byte_length": 17,
+        "roles": [
+          "UDS invoke non-positive deadline_ms gate error_code",
+          "UDS deadline expiry reply error_code",
+          "UDS interruption stderr diagnostic error_code",
+          "artifacts/kimicu-uds-protocol.json errorCodes entry"
+        ],
+        "sources": [
+          "artifacts/kimicu-uds-protocol.json:164",
+          "docs/KIMICU-HOW-IT-WORKS.md:155",
+          "docs/re/notes/uds-connection-handle.md:206-208,340",
+          "docs/re/notes/uds-deadline.md:219,249,284,289,298",
+          "docs/re/notes/uds-interruption.md:192,206"
+        ],
+        "binary_offset": "0x100613370",
+        "binary_note": "17-byte cstring in the pinned 0.7.10 binary; docs/re/notes/uds-deadline.md:219 cites the historical address 0x10058ba50."
+      },
+      {
+        "value": "approval_required",
+        "byte_length": 17,
+        "roles": [
+          "UDS invoke approval-token failure error_code",
+          "artifacts/kimicu-uds-protocol.json errorCodes entry"
+        ],
+        "sources": [
+          "artifacts/kimicu-uds-protocol.json:165",
+          "docs/KIMICU-HOW-IT-WORKS.md:155",
+          "docs/re/notes/uds-connection-handle.md:199-205,341",
+          "docs/PARITY.md:270"
+        ],
+        "binary_offset": "0x1006133b0"
+      },
+      {
+        "value": "cancelled",
+        "byte_length": 9,
+        "roles": [
+          "UDS cancel reply error_code",
+          "UDS interruption stderr diagnostic error_code",
+          "ToolFailure.code from ToolExecutionCancellation.refusal -> OkResult.error_code",
+          "artifacts/kimicu-uds-protocol.json errorCodes entry"
+        ],
+        "sources": [
+          "artifacts/kimicu-uds-protocol.json:166",
+          "docs/KIMICU-HOW-IT-WORKS.md:155",
+          "docs/re/notes/uds-connection-handle.md:185,341,376,405",
+          "docs/re/notes/uds-interruption.md:192,206",
+          "docs/re/notes/type-text.md:272-273"
+        ],
+        "binary_offset": null,
+        "binary_note": "Inline Swift small string (9 bytes); ToolExecutionCancellation.refusal@0x1003425f0 builds it inline at 0x100342878-0x100342884 and stores it as ToolFailure.code at ToolFailure+0x10 via stp x22,x8,[x19,#0x10] at 0x1003428b8. No standalone NUL-terminated __cstring token was attributed in the pinned-binary scan."
+      },
+      {
+        "value": "response_too_large",
+        "byte_length": 18,
+        "roles": [
+          "RuntimeResponseEncoding.prepare over-limit fallback reply error_code"
+        ],
+        "sources": [
+          "docs/re/notes/uds-send.md:212,246,265",
+          "fixtures/kimicu-0.7.10/uds/response-too-large.json:11-13",
+          "docs/PARITY.md:251"
+        ],
+        "binary_offset": "0x100612350",
+        "binary_note": "Verified 18-byte cstring in the pinned 0.7.10 binary by fixtures/kimicu-0.7.10/uds/response-too-large.json:11-13."
+      },
+      {
+        "value": "disconnected",
+        "byte_length": 12,
+        "roles": [
+          "UDS interruption stderr diagnostic error_code (RuntimeSocketConnection.close reason)"
+        ],
+        "sources": [
+          "docs/re/notes/uds-interruption.md:85,147,192,206",
+          "docs/re/notes/uds-close.md:205,226,255"
+        ],
+        "binary_offset": null,
+        "binary_note": "Inline Swift small string (12 bytes; x1=0x656e6e6f63736964, x2=0xec00000064657463) passed by RuntimeSocketConnection.close at 0x1002ceba4 to recordInterruption (docs/re/notes/uds-interruption.md:205). The 0x100663f45 cstring occurrence is an unrelated recording status enum member."
+      },
+      {
+        "value": "feature_disabled",
+        "byte_length": 16,
+        "roles": [
+          "UDS invoke / tool runtime refusal error_code when Computer app access is off"
+        ],
+        "sources": [
+          "fixtures/kimicu-0.7.10/uds/id-type-preservation.json:20,28",
+          "fixtures/kimicu-0.7.10/ax/image-mode-publish.json:40,65",
+          "fixtures/kimicu-0.7.10/tools/get-system-state.json:255",
+          "docs/spikes/14-uds-probe.md:52,64,68-70",
+          "docs/spikes/17-observation-plane.md:10,63,84,91",
+          "artifacts/kimicu-uds-protocol.json:196,208"
+        ],
+        "binary_offset": "0x1006274b0"
+      },
+      {
+        "value": "invalid_arguments",
+        "byte_length": 17,
+        "roles": [
+          "SystemStateResult.error_code for subscribe_system_state/get_system_state/unsubscribe_system_state decode failure"
+        ],
+        "sources": [
+          "fixtures/kimicu-0.7.10/tools/get-system-state.json:153-160,166,191,196",
+          "fixtures/kimicu-0.7.10/tools/subscribe-system-state.json:179,204,209",
+          "fixtures/kimicu-0.7.10/tools/unsubscribe-system-state.json:169,194,199",
+          "docs/spikes/17-observation-plane.md:74"
+        ],
+        "binary_offset": "0x10060d250"
+      },
+      {
+        "value": "target_not_found",
+        "byte_length": 16,
+        "roles": [
+          "SystemStateResult.error_code when resolvePid returns nil"
+        ],
+        "sources": [
+          "fixtures/kimicu-0.7.10/tools/get-system-state.json:171",
+          "fixtures/kimicu-0.7.10/tools/subscribe-system-state.json:184",
+          "fixtures/kimicu-0.7.10/tools/unsubscribe-system-state.json:174",
+          "docs/spikes/17-observation-plane.md:74"
+        ],
+        "binary_offset": "0x100625860"
+      },
+      {
+        "value": "observer_unavailable",
+        "byte_length": 20,
+        "roles": [
+          "SystemStateResult.error_code when the system-state observer cannot be created"
+        ],
+        "sources": [
+          "fixtures/kimicu-0.7.10/tools/get-system-state.json:176",
+          "fixtures/kimicu-0.7.10/tools/subscribe-system-state.json:189",
+          "fixtures/kimicu-0.7.10/tools/unsubscribe-system-state.json:179"
+        ],
+        "binary_offset": "0x1006258b0"
+      },
+      {
+        "value": "subscription_capacity",
+        "byte_length": 21,
+        "roles": [
+          "SystemStateResult.error_code when subscription/subscriber capacity is reached"
+        ],
+        "sources": [
+          "fixtures/kimicu-0.7.10/tools/get-system-state.json:181",
+          "fixtures/kimicu-0.7.10/tools/subscribe-system-state.json:194",
+          "fixtures/kimicu-0.7.10/tools/unsubscribe-system-state.json:184"
+        ],
+        "binary_offset": "0x100625920"
+      },
+      {
+        "value": "subscription_not_found",
+        "byte_length": 20,
+        "roles": [
+          "SystemStateResult.error_code for a foreign or missing subscription_id"
+        ],
+        "sources": [
+          "fixtures/kimicu-0.7.10/tools/get-system-state.json:186",
+          "fixtures/kimicu-0.7.10/tools/subscribe-system-state.json:199",
+          "fixtures/kimicu-0.7.10/tools/unsubscribe-system-state.json:189",
+          "docs/spikes/17-observation-plane.md:75"
+        ],
+        "binary_offset": "0x100625980"
+      },
+      {
+        "value": "stale_window",
+        "byte_length": 12,
+        "roles": [
+          "GetWindowResult.error_code",
+          "OkResult.error_code",
+          "ToolFailure.code from ToolFailure.staleWindow(UInt32)"
+        ],
+        "sources": [
+          "docs/re/notes/get-window.md:92,138,154,172,175,188,191",
+          "docs/re/notes/activate-window.md:236,257,272",
+          "docs/re/notes/get-app-state.md:106,205,312",
+          "docs/KIMICU-HOW-IT-WORKS.md:269"
+        ],
+        "binary_offset": "0x1005f0630",
+        "binary_note": "12-byte constant loaded by ldr q0,[x8,#0x630] at 0x10034579c in ServiceIPC.ToolFailure.staleWindow@0x1003456e8 and stored as ToolFailure.code at +0x10; docs/re/notes/get-window.md:154 cites the historical address 0x10056ac50."
+      },
+      {
+        "value": "permission_required",
+        "byte_length": 19,
+        "roles": [
+          "ToolFailure.code from ServiceIPC.permissionFailure(_:)",
+          "copied into OkResult.error_code through OkResult.init(failure:)"
+        ],
+        "sources": [
+          "docs/re/notes/activate-window.md:240",
+          "docs/re/notes/get-app-state.md:98,101,201,310-311",
+          "docs/re/notes/select-text.md:119-126,379",
+          "docs/re/notes/p4-click-helpers.md:35-36,51,106",
+          "docs/re/notes/p4-select-text-helpers.md:249"
+        ],
+        "binary_offset": "0x100611d00",
+        "binary_note": "19-byte cstring; ServiceIPC.permissionFailure@0x1002b9fd0 stores length/flags 0xd000000000000013 and the pointer word for 0x100611d00 at ToolFailure+0x10 (stp x23,x8,[x19,#0x10] at 0x1002ba150). Local notes leave the literal as \"...\"; recovered from the pinned binary."
+      },
+      {
+        "value": "native_sheet_guard",
+        "byte_length": 18,
+        "roles": [
+          "secondary_action OkResult/ToolFailure error_code when the target is blocked by an attached child sheet"
+        ],
+        "sources": [
+          "docs/re/notes/secondary-action.md:100,182,196,208,236,246",
+          "docs/PARITY.md:359"
+        ],
+        "binary_offset": "0x10061cba0",
+        "binary_note": "18-byte cstring; secondary-action.md:182 records 0xd000000000000012 (18) as the error-code length; pinned 0.7.10 address 0x10061cba0."
+      }
+    ],
+    "excluded_plan_named_tokens": [
+      {
+        "token": "ax_window_move",
+        "byte_length": 14,
+        "observed_role": "OkResult.effect for title-bar drag results and a marker/effect string; not an error_code",
+        "sources": [
+          "docs/re/notes/p4-drag-helpers.md:235,265,267",
+          "docs/re/notes/drag.md:209,258"
+        ],
+        "binary_offset": "0x1005f0fa0",
+        "note": "docs/PARITY.md:359 names ax_window_move in the observed error_code list, but the recovered drag Result shapes set OkResult.effect=\"ax_window_move\" (p4-drag-helpers.md:265,267); drag.md:209 calls it an 'error code string' in prose while drag.md:258 groups it with effect strings. It is excluded from the error_code catalogue rather than guessed into an error_code slot.",
+        "unrecovered_note": "Whether any binary path also places ax_window_move in an error_code slot is unrecovered; no such path is documented in the local notes."
+      },
+      {
+        "token": "unverifiable",
+        "byte_length": 12,
+        "observed_role": "OkResult.effect and status tag; not an error_code",
+        "sources": [
+          "docs/re/notes/set-value.md:268",
+          "docs/re/notes/secondary-action.md:119,177",
+          "docs/re/notes/p4-click-helpers.md:186,221",
+          "docs/re/notes/p4-type-text-helpers.md:82-83",
+          "docs/re/notes/p4-set-value-helpers.md:114,176-177,217,248",
+          "docs/re/notes/p4-press-key-helpers.md:57,59,65,119,126",
+          "docs/KIMICU-HOW-IT-WORKS.md:344"
+        ],
+        "binary_offset": null,
+        "note": "docs/PARITY.md:359 names unverifiable in the observed error_code list, but the notes assign it to OkResult.effect (and a status tag in secondary-action.md:177); excluded from the error_code catalogue."
+      }
+    ],
+    "other_tokens_not_error_code": [
+      {
+        "token": "modal_guard",
+        "role": "OkResult.used_backend",
+        "sources": [
+          "docs/re/notes/p4-click-helpers.md:94,220,242-243"
+        ],
+        "note": "p4-click-helpers.md:242-243 explicitly says modal_guard is used_backend, not error_code."
+      },
+      {
+        "token": "pending_editor_write_guard",
+        "role": "OkResult.used_backend sentinel / key-batch sentinel",
+        "sources": [
+          "docs/re/notes/p4-press-key-helpers.md:58,65"
+        ],
+        "note": "Used as a used_backend value and sentinel string; no evidence assigns it to error_code."
+      },
+      {
+        "token": "request_cancelled",
+        "role": "AX traversal truncation reason",
+        "sources": [
+          "docs/re/notes/ax-build-nodes.md:230,271,293"
+        ],
+        "note": "Reported in truncated: true [reasons], not an error_code."
+      },
+      {
+        "token": "bad args",
+        "role": "OkResult.error message text (decode failure)",
+        "sources": [
+          "docs/re/notes/select-text.md:101-103,376-378",
+          "docs/re/notes/p4-press-key-helpers.md:115",
+          "docs/re/notes/paste.md:237"
+        ],
+        "note": "Failure message, not an error_code; drag.md:266's phrase 'code/message bad args' is not treated as evidence of an error_code value."
+      },
+      {
+        "token": "unknown_tool",
+        "role": null,
+        "sources": [
+          "docs/KIMICU-HOW-IT-WORKS.md:230",
+          "docs/PARITY.md:337",
+          "artifacts/tool-dispatch-table.json:40,233"
+        ],
+        "binary_offset": "0x1005f1f60",
+        "note": "The unknown-tool dispatch failure JSON is the message text 'unknown tool: <name>'; no source establishes unknown_tool as an error_code value. Role recorded as null rather than guessed."
+      },
+      {
+        "token": "unsupported_tool",
+        "role": null,
+        "sources": [],
+        "binary_offset": "0x10060eb50",
+        "note": "Present as a cstring in the pinned 0.7.10 binary next to unsupported_parameter; no local note or source ties it to an error_code slot. Role recorded as null rather than guessed."
+      }
+    ],
+    "unrecovered": [
+      "ToolFailure construction paths beyond staleWindow, permissionFailure, ToolExecutionCancellation.refusal and native_sheet_guard were not exhaustively disassembled; further error_code literals may exist.",
+      "Source error vocabulary for update.check/update.prepare is not recovered (docs/PARITY.md:651-655).",
+      "Any error_code carried by prepareExplicitActionWindow-specific ToolFailure values is unrecovered; notes only copy the failure through (docs/re/notes/p4-drag-helpers.md:260; docs/re/notes/p4-select-text-helpers.md:249-250)."
+    ],
+    "evidence": {
+      "invocations": [
+        "shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+        "python3 printable-ASCII snake_case scan over /Applications/KimiCU.app/Contents/MacOS/kimi-cu and direct cstr() reads at the cited binary offsets",
+        "objdump -d --start-address=0x1002b9fd0 --stop-address=0x1002ba1ac /Applications/KimiCU.app/Contents/MacOS/kimi-cu (ServiceIPC.permissionFailure; code literal 0x100611d00 stored at ToolFailure+0x10)",
+        "objdump -d --start-address=0x1003456e8 --stop-address=0x1003457d4 /Applications/KimiCU.app/Contents/MacOS/kimi-cu (ServiceIPC.ToolFailure.staleWindow; q0 from 0x1005f0630 stored at ToolFailure+0x10)",
+        "objdump -d --start-address=0x1003425f0 --stop-address=0x1003428fc /Applications/KimiCU.app/Contents/MacOS/kimi-cu (ToolExecutionCancellation.refusal; inline small string 'cancelled' stored at ToolFailure+0x10)",
+        "jq -r '.errorCodes[]' artifacts/kimicu-uds-protocol.json",
+        "jq -r '.schemas[] | select(.name==\"select_text\") | .description' artifacts/tool-schemas.json"
+      ],
+      "artifact_error_codes": [
+        "unauthorized",
+        "invalid_request",
+        "invalid_menu_owner",
+        "duplicate_request",
+        "request_not_found",
+        "deadline_exceeded",
+        "approval_required",
+        "cancelled"
+      ],
+      "binary_offsets_verified_in_pinned_binary": {
+        "invalid_menu_owner": "0x100613660",
+        "duplicate_request": "0x100613400",
+        "request_not_found": "0x100613440",
+        "deadline_exceeded": "0x100613370",
+        "approval_required": "0x1006133b0",
+        "response_too_large": "0x100612350",
+        "feature_disabled": "0x1006274b0",
+        "invalid_arguments": "0x10060d250",
+        "target_not_found": "0x100625860",
+        "observer_unavailable": "0x1006258b0",
+        "subscription_capacity": "0x100625920",
+        "subscription_not_found": "0x100625980",
+        "stale_window": "0x1005f0630",
+        "permission_required": "0x100611d00",
+        "native_sheet_guard": "0x10061cba0",
+        "ax_window_move_excluded_effect": "0x1005f0fa0"
+      }
+    }
+  },
+  "asserts": "The recovered 0.7.10 error_code catalogue has 19 values: the 8 UDS protocol errorCodes (unauthorized, invalid_request, invalid_menu_owner, duplicate_request, request_not_found, deadline_exceeded, approval_required, cancelled), response_too_large, disconnected, feature_disabled, the five system-state codes (invalid_arguments, target_not_found, observer_unavailable, subscription_capacity, subscription_not_found), and the tool codes stale_window, permission_required, native_sheet_guard; ax_window_move and unverifiable are effect/status values rather than error_code; the catalogue is not proven exhaustive (complete=false) and unknown values must remain representable as strings"
+}
