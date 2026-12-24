@@ -14,7 +14,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 7 | [RE7-lifecycle-install.md](RE7-lifecycle-install.md) | RE7 Lifecycle & install | 7 | M7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
-| 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | IN PROGRESS — implemented in code; PR pending; not merged (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures) | `topic/re10-parity-hardening` |
+| 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | Not started | `topic/re11-ui-contract-conformance` |
 
 ## ID namespace (frozen)
@@ -44,7 +44,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | RE8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
 | RE9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
-| RE10 | IN PROGRESS — implemented in code; PR pending; not merged (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `topic/re10-parity-hardening` |
+| RE10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | RE11 | Not started | — |
 
 Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
@@ -160,9 +160,10 @@ the `anton-tcc-arm64` `tcc-integration` lane is planned/not present and release-
 (`.dmg`, required `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), `Casks/anton-cu.rb` and README
 `## Install`; no docs gate, `ui-registry`/`gate` on `macos-15`, `core-linux` optional/informational).
 The next epic is RE10 — Parity closure and 1.0 hardening (the 11 residual unverified rows are RE10's
-audit scope).
+audit scope). Superseded: RE10 merged via PR #33 (squash `e6e56aa`; branch deleted); see the
+2026-12-24 entries below.
 
-Status 2026-12-24: **RE10 — Parity closure and 1.0 hardening is IN PROGRESS on
+Status 2026-12-24 (superseded — see the merged entry below): **RE10 — Parity closure and 1.0 hardening is IN PROGRESS on
 `topic/re10-parity-hardening` (implemented in code; PR pending; not merged).** RT97–RT106 and
 appended RT134–RT147 (14 tasks) are implemented; RT99–RT103 audit reports `docs/spikes/19`–`23` are
 committed; RT105 rehearsal `docs/spikes/24-rollback-rehearsal.md` is PASS (N 0.1.0 → N+1 0.1.1
@@ -180,4 +181,24 @@ release binary; `todo!`/`unimplemented!`/`#[ignore]` scans clean. The cutover re
 `STATUS.md`; the tag-driven GitHub release round-trip remains unexercised until the 1.0 tag
 (four assets, no ZIP, GitHub-only, Homebrew cask); the 1.0 version bump is its own PR per
 `CI-AND-RELEASE.md` §4.4. `Gate success` has not run on the branch yet. Next after merge: the
-RE9/RE10 mark-done flow; RE11 remains.
+RE9/RE10 mark-done flow; RE11 remains. Superseded 2026-12-24: RE10 merged via PR #33 (squash
+`e6e56aa`; branch deleted); see the 2026-12-24 merged entry below.
+
+Status 2026-12-24: **RE10 — Parity closure and 1.0 hardening is DONE**, merged to `main` via
+[PR #33](https://github.com/mbuckaway/anton-cu/pull/33) "RE10: parity closure and 1.0 hardening
+(RT97–RT106, RT134–RT147)" (squash `e6e56aa`; branch `topic/re10-parity-hardening` deleted, remote
+and local; PR head `41398ce`; PR-head CI run `51523835574` `Gate success` green; RT97–RT106 plus
+appended RT134–RT147 landed). Verification: 4,769 Rust tests passed, 0 skipped (default profile) and
+4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines
+(30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236
+ShellKit tests; 57 fixtures; `docs/PARITY.md` §Gate summary 177 rows — 144 match · 33 fixed ·
+0 mismatch · 0 unverified; D-01…D-37; RD-1…RD-33; RT105 rollback rehearsal PASS
+(`docs/spikes/24-rollback-rehearsal.md`). Post-merge `main` CI run
+[51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): at the time of
+writing `Lint and static checks`, `Swift shell` and `UI registry` are green, `Tests and coverage`
+was still running, and `Core on Linux arm64` fails by design (optional/informational job, never a
+merge gate). Residuals remain: the tag-driven GitHub release round-trip is unexercised until the
+1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane planned/absent, release-blocking per
+`docs/CI-AND-RELEASE.md` §8, not a merge gate); the 1.0 version bump remains its own PR
+(`docs/CI-AND-RELEASE.md` §4.4). The remaining epic is RE11 — UI contract conformance on
+`topic/re11-ui-contract-conformance` (not started).

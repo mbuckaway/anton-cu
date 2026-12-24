@@ -8,9 +8,12 @@
 Updated: 2026-12-24
 
 ## Phase
-**RE10 — Parity closure and 1.0 hardening is IN PROGRESS** on `topic/re10-parity-hardening` —
-implemented in code; PR pending; not merged; see `## Cutover record (1.0)` below and the dated
-2026-12-24 entry in `docs/PROJECTPLAN.md` §7.4.
+**RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
+([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33)), squash `e6e56aa`,
+2026-12-24; branch `topic/re10-parity-hardening` deleted; PR head `41398ce` with CI run 51523835574
+`Gate success` green). See `## Cutover record (1.0)` below and the dated 2026-12-24 entry in
+`docs/PROJECTPLAN.md` §7.4. Next: **RE11 — UI contract conformance**
+(`topic/re11-ui-contract-conformance`, not started).
 
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
 shell (`apps/AntonCU`). Architecture recovery and function-level decompilation are complete; the
@@ -48,10 +51,12 @@ and the macOS 27.3 permission decisions (`RD-21`, `RD-22`).
 
 ## Cutover record (1.0)
 
-> **Status (2026-12-24): IN PROGRESS — implemented in code; PR pending; not merged.** This is the
-> product-level cutover record for RE10 (OPEN-5 disposition: no separate `docs/CUTOVER.md`). It
-> records present facts on `topic/re10-parity-hardening`; every release step below is explicitly
-> marked as planned until the PR merges and the 1.0 tag is cut.
+> **Status (2026-12-24): MERGED and DONE — PR #33
+> ([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33)), squash-merged to `main`
+> on 2026-12-24 (2026-12-24T19:00:57Z), squash commit `e6e56aa`; branch
+> `topic/re10-parity-hardening` deleted.** This is the product-level cutover record for RE10
+> (OPEN-5 disposition: no separate `docs/CUTOVER.md`). It records the merged facts; every remaining
+> release step below is explicitly marked as planned until the 1.0 tag is cut.
 
 **Parity gate summary.** `docs/PARITY.md` §Gate summary reads verbatim: "Ten matrices, 177 rows:
 **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**." Every `fixed` row carries an `RD-n`, a
@@ -103,29 +108,46 @@ multi-parent task.
 (`docs/CI-AND-RELEASE.md` §5.7: subjects since the previous tag on the tagged commit's history), so
 the cutover record and the `README.md`/`STATUS.md` corrections must be in the history before the
 tag. The 1.0 version bump is its own merged PR (`docs/CI-AND-RELEASE.md` §4.4) — not part of this
-epic and never at tag time. Planned release step: after this PR merges and the bump lands, tag
-`v1.0.0` on `origin/main`; `release.yml` publishes and round-trips the four assets.
+epic and never at tag time. Planned release step: after the 1.0 version bump PR lands, tag
+`v1.0.0` on `origin/main`; `release.yml` publishes and round-trips the four assets. The tag-driven
+GitHub release round-trip remains unexercised until that tag.
 
-**Verification (local gate, 2026-12-24, branch head before PR).** 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`);
+**Verification (local gate 2026-12-24 and PR #33 CI).** 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`);
 coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded, on
 `nightly-2026-12-01`; Swift 28 app / 236 ShellKit tests; `swiftformat --lint` 0/87;
 `swiftlint --strict` 0 violations; `cargo deny check`, `cargo machete`,
 `cargo hack check --rust-version --workspace`, `cargo doc` pass; 57 fixtures verify; UI
 registry/copy keys OK; release-binary unsigned-override `strings`/`nm` = 0; no `debug_tap`
 tap/feature markers in the default release binary; `todo!`/`unimplemented!`/`#[ignore]` scans clean.
-CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
+PR head commit `41398ce` with PR-head CI run 51523835574 `Gate success` green; PR #33
+squash-merged to `main` on 2026-12-24 (2026-12-24T19:00:57Z; squash commit `e6e56aa`; branch
+`topic/re10-parity-hardening` deleted). Post-merge `main` CI run
+[51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and static
+checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still running at the
+time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a merge
+gate).
 
 ## Current status (2026-12-24)
 
-- **RE10 — Parity closure and 1.0 hardening is IN PROGRESS** (branch
-  `topic/re10-parity-hardening`; implemented in code; PR pending; not merged): RT97–RT106 and
-  appended RT134–RT147 (14 tasks) are implemented; RT99–RT103 audit reports `docs/spikes/19`–`23`
-  are committed; RT105 rehearsal is PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md`
-  §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; local
-  gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) /
-  90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
-  `Gate success` has not run on the branch yet; PR pending; not merged. Next: open PR, wait for
-  `Gate success`, merge, then mark RE10 DONE.
+- **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
+  ([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33)), squash `e6e56aa`,
+  merged 2026-12-24 (2026-12-24T19:00:57Z); branch `topic/re10-parity-hardening` deleted): RT97–RT106
+  and appended RT134–RT147 (14 tasks) landed; RT99–RT103 audit reports `docs/spikes/19`–`23` are
+  committed; RT105 rollback rehearsal is PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md`
+  §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures;
+  verification: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on,
+  `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches
+  (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; D-01…D-37;
+  RD-1…RD-33. PR head commit `41398ce` with PR-head CI run 51523835574 `Gate success` green.
+  Post-merge `main` CI run
+  [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and static
+  checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still running at the
+  time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a merge
+  gate). Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0
+  tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
+  `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
+  (`docs/CI-AND-RELEASE.md` §4.4). Next: **RE11 — UI contract conformance**
+  (`topic/re11-ui-contract-conformance`, not started).
 
 - **RE5 — Control surfaces is DONE**: merged to `main` via PR #24 (squash `30b2c6d`; branch
   `topic/re5-control-surfaces` deleted).
@@ -173,7 +195,8 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
   `## Install`. `OPEN-7` remains: the `anton-tcc-arm64` `tcc-integration` lane is planned/not
   present (real-permission tests are release-blocking per `CI-AND-RELEASE.md` §8, not a merge
   gate). There is no docs gate: `ci.yml` has no docs job; `ui-registry`/`gate` run on `macos-15`;
-  `core-linux` is optional/informational. Next: RE10 — Parity closure and 1.0 hardening.
+  `core-linux` is optional/informational. Next: RE10 — Parity closure and 1.0 hardening (now DONE —
+  merged via PR #33, squash `e6e56aa`; see Current status).
 - **RE8 — Record/replay is DONE** (merged to `main` via PR #29, squash `b6ffa50`; branch
   `topic/re8-record-replay` deleted): all 12 tasks (`RT75`–`RT86`) landed — the `cu-core::record`
   modules, `cu-service::recording`, `cu-macos::record`, the recording MCP tools and the ShellKit HUD.
@@ -195,7 +218,8 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
   CI/local-gate assert and `LineBudgetTests` were removed.
 
 ## Delivery
-- Branch: `main` (RE9 — Distribution & update merged via PR #31, squash `68391f9`, branch
+- Branch: `main` (RE10 — Parity closure and 1.0 hardening merged via PR #33, squash `e6e56aa`,
+  merged 2026-12-24; branch `topic/re10-parity-hardening` deleted; RE9 — Distribution & update merged via PR #31, squash `68391f9`, branch
   `topic/re9-distribution-update` deleted; RE8 — Record/replay merged via PR #29, squash `b6ffa50`,
   branch
   `topic/re8-record-replay` deleted; RE7 — Lifecycle & install merged via PR #27, squash `3cb17a8`,
@@ -205,21 +229,31 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
   PR #21, branch `topic/re4-input-plane` deleted; RE3 — Screenshots and attachments merged via
   PR #18, squash `1be4b58`, branch `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash;
   RE1/RE2 remediation merged via PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1
-  merged via PR #14). Working branch: `topic/re10-parity-hardening` (RE10 in progress; PR pending;
-  not merged).
-- Current work: **RE10 — Parity closure and 1.0 hardening is IN PROGRESS** (branch
-  `topic/re10-parity-hardening`; implemented in code; PR pending; not merged): RT97–RT106 and
-  appended RT134–RT147 (14 tasks) are implemented; RT99–RT103 audit reports `docs/spikes/19`–`23`
-  are committed; RT105 rehearsal is PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md`
-  §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; local
-  gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) /
-  90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
+  merged via PR #14). Working branch: `main` (next: **RE11 — UI contract conformance** on
+  `topic/re11-ui-contract-conformance`, not started).
+- Current work: **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
+  ([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33)), squash `e6e56aa`,
+  merged 2026-12-24 (2026-12-24T19:00:57Z); branch `topic/re10-parity-hardening` deleted):
+  RT97–RT106 and appended RT134–RT147 (14 tasks) landed; RT99–RT103 audit reports `docs/spikes/19`–`23`
+  are committed; RT105 rollback rehearsal is PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md`
+  §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures;
+  verification: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on,
+  `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches
+  (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
   `swiftformat --lint` 0/87; `swiftlint --strict` 0 violations; `cargo deny check`,
   `cargo machete`, `cargo hack check --rust-version --workspace`, `cargo doc` pass; 57 fixtures
   verify; UI registry/copy keys OK; release-binary unsigned-override `strings`/`nm` = 0; no
   `debug_tap` tap/feature markers in the default release binary; `todo!`/`unimplemented!`/`#[ignore]`
-  scans clean; `Gate success` has not run on the branch yet. Next: open PR, wait for
-  `Gate success`, merge, then mark RE10 DONE.
+  scans clean; D-01…D-37; RD-1…RD-33. PR head commit `41398ce` with PR-head CI run 51523835574
+  `Gate success` green. Post-merge `main` CI run
+  [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and static
+  checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still running at the
+  time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a merge
+  gate). Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0
+  tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
+  `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
+  (`docs/CI-AND-RELEASE.md` §4.4). Next: **RE11 — UI contract conformance**
+  (`topic/re11-ui-contract-conformance`, not started).
 - Prior: RE9 DONE (PR #31, squash `68391f9`; `topic/re9-distribution-update` deleted; 4,622 Rust
   tests, 92.20% lines / 90.75% branches, 49 fixtures; Swift 23 app / 227 ShellKit; CI run
   `51187486466` green on `c21283c` including `Gate success`; `Update/**Total**` 7 match · 3 fixed ·
@@ -517,7 +551,28 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
 - [x] RE9 merged to `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update`
       deleted). Next: RE10 — Parity closure and 1.0 hardening.
 
-## In progress — RE10 parity closure and 1.0 hardening (`topic/re10-parity-hardening`; PR pending; not merged)
+## Done — RE10 parity closure and 1.0 hardening (`topic/re10-parity-hardening`, PR #33 squash `e6e56aa`)
+- [x] **RE10 is DONE** — merged to `main` via PR #33
+      ([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33); squash-merged
+      2026-12-24, squash commit `e6e56aa`; branch `topic/re10-parity-hardening` deleted).
+      RT97–RT106 and appended RT134–RT147 (14 tasks) landed.
+- [x] Verification at merge: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0
+      skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) /
+      90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
+      57 fixtures; `docs/PARITY.md` §Gate summary 177 rows — 144 match · 33 fixed · 0 mismatch · 0
+      unverified; D-01…D-37; RD-1…RD-33; RT105 rollback rehearsal PASS
+      (`docs/spikes/24-rollback-rehearsal.md`). PR head commit `41398ce` with PR-head CI run
+      51523835574 `Gate success` green.
+- [x] Post-merge `main` CI run
+      [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
+      static checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still
+      running at the time of writing; `Core on Linux arm64` fails by design (optional/informational
+      job, never a merge gate).
+- [x] Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0 tag;
+      `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
+      `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
+      (`docs/CI-AND-RELEASE.md` §4.4). Next: RE11 — UI contract conformance
+      (`topic/re11-ui-contract-conformance`, not started).
 - [x] RT97 `debug_tap` release-gated: tap body behind the `debug-tap` feature (RD-19/D-22), new
       cu-service `test_dispatch_invoke_debug_tap_feature_off_returns_unknown_tool`, cu-macos
       `MacDebugTap` tests, `in18_debug_tap_availability` green at
@@ -641,13 +696,26 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
       skipped; `OPEN-7`: `anton-tcc-arm64` `tcc-integration` lane planned and release-blocking per
       `CI-AND-RELEASE.md` §8; distribution is GitHub-only; no docs gate (`ci.yml` has no docs job;
       `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational)).
-- [ ] RE10 — Parity closure and 1.0 hardening: IN PROGRESS on `topic/re10-parity-hardening`
-      (implemented in code; PR pending; not merged; RT97–RT106 + appended RT134–RT147 implemented;
-      PARITY §Gate summary 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; RT105
-      rehearsal PASS; local gate 4,769 default + 4,816 feature-on tests, 92.11% lines / 90.58% branches; Swift 28 app / 229
-      ShellKit).
-- [ ] Open PR for `topic/re10-parity-hardening`, wait for `Gate success`, merge, then mark RE10
-      DONE (mark-done PR after merge); RE11 remains.
+- [x] RE10 — Parity closure and 1.0 hardening: DONE — merged to `main` via PR #33
+      (https://github.com/mbuckaway/anton-cu/pull/33; squash-merged 2026-12-24
+      (2026-12-24T19:00:57Z), squash commit `e6e56aa`; branch `topic/re10-parity-hardening`
+      deleted; RT97–RT106 + appended RT134–RT147 landed; PARITY §Gate summary 144 match · 33 fixed ·
+      0 mismatch · 0 unverified; 57 fixtures; RT105 rehearsal PASS; 4,769 default + 4,816 feature-on
+      Rust tests, 92.11% lines / 90.58% branches, only `src/main.rs` excluded; Swift 28 app / 236
+      ShellKit; D-01…D-37; RD-1…RD-33; honest residuals: tag-driven release round-trip unexercised
+      until the 1.0 tag, `OPEN-7` release-blocking per `CI-AND-RELEASE.md` §8, 1.0 version bump its
+      own PR per §4.4).
+- [x] Open PR #33 for `topic/re10-parity-hardening`, wait for `Gate success`, merge, then mark RE10
+      DONE (mark-done PR after merge): PR #33 opened
+      (https://github.com/mbuckaway/anton-cu/pull/33); PR head commit `41398ce` with PR-head CI run
+      51523835574 `Gate success` green; squash-merged to `main` on 2026-12-24 (`e6e56aa`; branch
+      deleted); RE10 marked DONE. Post-merge `main` CI run
+      [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
+      static checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still
+      running at the time of writing; `Core on Linux arm64` fails by design (optional/informational
+      job, never a merge gate).
+- [ ] RE11 — UI contract conformance: next epic (not started; branch
+      `topic/re11-ui-contract-conformance`).
 
 ## Key facts (historical 0.7.6)
 
