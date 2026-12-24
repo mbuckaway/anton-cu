@@ -4,6 +4,8 @@
 
 pub mod activate_window;
 pub mod click;
+#[cfg(feature = "debug-tap")]
+pub mod debug_tap;
 pub mod drag;
 pub mod drag_paths;
 pub mod get_app_state;
@@ -30,6 +32,8 @@ use std::time::Duration;
 
 use cu_core::clock::Clock;
 use cu_core::input::context_menu::ContextMenuRecovery;
+#[cfg(feature = "debug-tap")]
+use cu_core::input::debug_tap::DebugTapHost;
 use cu_core::input::drag::DragHost;
 use cu_core::input::drag_paths::DragPathsHost;
 use cu_core::input::paste::PasteHost;
@@ -180,6 +184,12 @@ pub trait HandlerPlatform: ProcessAndWindows {
         None
     }
 
+    /// Return the `debug_tap` platform host, when wired.
+    #[cfg(feature = "debug-tap")]
+    fn debug_tap_host(&self) -> Option<&dyn DebugTapHost> {
+        None
+    }
+
     /// Return the context-menu recovery seam, when wired.
     fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
         None
@@ -290,6 +300,12 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         static HOST: OnceLock<cu_macos::input::drag_paths_deliver::MacDragPathsHost> =
             OnceLock::new();
         Some(HOST.get_or_init(cu_macos::input::drag_paths_deliver::MacDragPathsHost::system))
+    }
+
+    #[cfg(feature = "debug-tap")]
+    fn debug_tap_host(&self) -> Option<&dyn DebugTapHost> {
+        static HOST: OnceLock<cu_macos::input::debug_tap::MacDebugTap> = OnceLock::new();
+        Some(HOST.get_or_init(cu_macos::input::debug_tap::MacDebugTap::system))
     }
 
     fn context_menu_recovery(&self) -> Option<&dyn ContextMenuRecovery> {
@@ -572,7 +588,7 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
     if pseudo_tool_reply(tool.as_bytes()).is_some() {
         return Some(json!({"ok": true}));
     }
-    let tag = match registry::resolve(tool) {
+    let tag = match registry::resolve_active(tool) {
         Ok(tag) => tag,
         Err(error) => {
             return Some(json!({
@@ -627,6 +643,9 @@ pub fn dispatch_for_owner<P: HandlerPlatform>(
             Some(unsubscribe_reply(&mut registry, owner, arguments))
         }
         ToolTag::DragPaths => Some(drag_paths::handle(platform, arguments, state)),
+        #[cfg(feature = "debug-tap")]
+        ToolTag::DebugTap => Some(debug_tap::handle(platform, arguments)),
+        #[cfg(not(feature = "debug-tap"))]
         ToolTag::DebugTap => None,
     }
 }

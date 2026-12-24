@@ -1006,6 +1006,8 @@ use super::{
     create_session_tap, cursor_point_with, cursor_witness_with, deliver_spec_with,
     handle_tap_event, install_tap_with, session_tap_callback, symbol_cstring, window_owner,
 };
+#[cfg(feature = "debug-tap")]
+use super::{DebugTapContext, DebugTapEvent, DebugTapSync, debug_tap_callback};
 
 #[test]
 fn test_ffi_symbol_cstring_rejects_interior_nul() {
@@ -1486,6 +1488,50 @@ fn test_ffi_session_tap_callback_ignores_disabled_sentinels() {
     assert_eq!(timeout_returned, event.as_ptr());
     assert_eq!(user_returned, event.as_ptr());
     assert!(seen.lock().map(|guard| guard.is_empty()).unwrap_or(true));
+}
+
+#[cfg(feature = "debug-tap")]
+#[test]
+fn test_ffi_debug_tap_callback_skips_event_type_0x40_and_delivers_events() {
+    // Arrange
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink_seen = Arc::clone(&seen);
+    let mut context = Box::new(DebugTapContext {
+        sink: Arc::new(move |event: DebugTapEvent| {
+            if let Ok(mut guard) = sink_seen.lock() {
+                guard.push(event.event_type);
+            }
+        }),
+        sync: Arc::new(DebugTapSync::new()),
+        tap: std::sync::atomic::AtomicPtr::new(ptr::null_mut()),
+    });
+    let context_ptr = ptr::from_mut(&mut *context).cast::<std::ffi::c_void>();
+    let spec = EventSpec::Click {
+        x: 1.0,
+        y: 2.0,
+        button: cu_core::tools::click::Button::Left,
+        click_state: 1,
+        mouse_down: true,
+    };
+    let event = create_event(&spec).expect("event");
+
+    // Act
+    // SAFETY: `event` owns a live CGEventRef and `context_ptr` points to the live DebugTapContext for the call duration; the 0x40 event type returns before any field read.
+    let skipped = unsafe { debug_tap_callback(ptr::null_mut(), 0x40, event.as_ptr(), context_ptr) };
+    // SAFETY: `event` owns a live CGEventRef and `context_ptr` points to the live DebugTapContext for the call duration; the callback reads event fields without retaining the event and returns it unchanged.
+    let delivered = unsafe { debug_tap_callback(ptr::null_mut(), 10, event.as_ptr(), context_ptr) };
+    // SAFETY: `event` owns a live CGEventRef and `context_ptr` points to the live DebugTapContext for the call duration; the disabled sentinel enables no null tap and forwards the annotation event.
+    let disabled =
+        unsafe { debug_tap_callback(ptr::null_mut(), 0xFFFF_FFFF, event.as_ptr(), context_ptr) };
+
+    // Assert
+    assert_eq!(skipped, event.as_ptr());
+    assert_eq!(delivered, event.as_ptr());
+    assert_eq!(disabled, event.as_ptr());
+    assert_eq!(
+        seen.lock().map(|guard| guard.clone()).unwrap_or_default(),
+        vec![10, 0xFFFF_FFFF]
+    );
 }
 
 #[test]

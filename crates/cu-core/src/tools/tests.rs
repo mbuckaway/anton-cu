@@ -834,6 +834,53 @@ mod schema {
         assert_eq!(actual.contains(&"debug_tap".to_owned()), enabled);
         Ok(())
     }
+
+    fn expected_active_resolution() -> Result<registry::ToolTag, registry::UnknownTool> {
+        if crate::tools::debug_tap::available() {
+            Ok(registry::ToolTag::DebugTap)
+        } else {
+            Err(registry::UnknownTool::new("debug_tap"))
+        }
+    }
+
+    #[test]
+    fn test_registry_resolve_active_returns_the_tag_for_an_active_tool() {
+        // Act
+        let result = registry::resolve_active("list_apps");
+
+        // Assert
+        assert_eq!(result, Ok(registry::ToolTag::ListApps));
+    }
+
+    #[test]
+    fn test_registry_resolve_active_rejects_an_unknown_name() {
+        // Act
+        let result = registry::resolve_active("bogus");
+
+        // Assert
+        assert_eq!(result, Err(registry::UnknownTool::new("bogus")));
+    }
+
+    #[test]
+    fn test_registry_resolve_active_debug_tap_follows_the_feature_state() {
+        // Act
+        let result = registry::resolve_active("debug_tap");
+
+        // Assert
+        assert_eq!(result, expected_active_resolution());
+    }
+
+    #[test]
+    fn test_registry_unknown_tool_display_uses_the_unknown_tool_prefix() {
+        // Arrange
+        let error = registry::UnknownTool::new("debug_tap");
+
+        // Act
+        let text = error.to_string();
+
+        // Assert
+        assert_eq!(text, "unknown tool: debug_tap");
+    }
 }
 
 mod alias_decode {

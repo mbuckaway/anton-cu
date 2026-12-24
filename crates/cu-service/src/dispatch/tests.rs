@@ -1798,8 +1798,17 @@ fn test_dispatch_invoke_absent_arguments_uses_an_empty_object()
     Ok(())
 }
 
+/// Return the refusal text expected for a `debug_tap` invoke in this feature state.
+fn expected_debug_tap_invoke_error() -> &'static str {
+    if cu_core::tools::debug_tap::available() {
+        "pid or app required"
+    } else {
+        "unknown tool: debug_tap"
+    }
+}
+
 #[test]
-fn test_dispatch_invoke_debug_tap_when_unavailable_returns_unsupported_method()
+fn test_dispatch_invoke_debug_tap_feature_off_returns_unknown_tool()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
@@ -1810,13 +1819,34 @@ fn test_dispatch_invoke_debug_tap_when_unavailable_returns_unsupported_method()
     let reply = parse(&outcome)?;
 
     // Assert
-    let expected_error = if cfg!(feature = "debug-tap") {
-        "tool not implemented in Anton-CU RE1: debug_tap"
-    } else {
-        "unsupported method"
-    };
-    assert_eq!(reply["error_code"], json!("invalid_request"));
-    assert_eq!(reply["error"], json!(expected_error));
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error"], json!(expected_debug_tap_invoke_error()));
+    assert_eq!(
+        reply["value"]["error"],
+        json!(expected_debug_tap_invoke_error())
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_invoke_debug_tap_when_unavailable_returns_the_contract_refusal()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let mut session = authenticated()?;
+    let body = body_of(&invoke_value(&session, json!({"method": "debug_tap"})));
+
+    // Act
+    let outcome = handle(&mut session, &body, &MockProcessAndWindows::new());
+    let reply = parse(&outcome)?;
+
+    // Assert
+    assert_eq!(reply["ok"], json!(false));
+    assert_eq!(reply["error"], json!(expected_debug_tap_invoke_error()));
+    assert_eq!(
+        reply["value"]["error"],
+        json!(expected_debug_tap_invoke_error())
+    );
+    assert_eq!(reply["error_code"], Value::Null);
     Ok(())
 }
 

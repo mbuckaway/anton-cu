@@ -157,15 +157,16 @@ pub struct InvokeRequest {
 }
 
 /// Return the frozen tag for `method`, or the invalid sentinel `0x15`.
+///
+/// RD-19/D-22: the 21 frozen names resolve to their tags regardless of the
+/// `debug-tap` feature; dispatch refuses a feature-off `debug_tap` with the
+/// unknown-tool refusal.
 #[must_use]
 pub fn method_tag(method: &str) -> u8 {
-    if !registry::active_methods().contains(&method) {
-        return UNKNOWN_TOOL_SENTINEL;
-    }
     registry::resolve(method).map_or(UNKNOWN_TOOL_SENTINEL, |tag| tag.index())
 }
 
-/// Return whether `method` is in the active frozen method set.
+/// Return whether `method` is one of the frozen 21 method names.
 #[must_use]
 pub fn is_supported_method(method: &str) -> bool {
     method_tag(method) != UNKNOWN_TOOL_SENTINEL

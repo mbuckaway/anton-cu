@@ -21,6 +21,8 @@ use std::io;
 use std::os::fd::RawFd;
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(feature = "debug-tap")]
+use std::sync::atomic::AtomicPtr;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -4166,10 +4168,10 @@ pub(crate) struct SessionTap {
 unsafe impl Send for SessionTap {}
 
 /// The event type CoreGraphics sends when the tap is disabled by timeout.
-const CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
+pub(crate) const CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
 
 /// The event type CoreGraphics sends when the tap is disabled by user input.
-const CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
+pub(crate) const CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
 
 /// Return true for the CoreGraphics tap-disabled sentinel event types.
 #[must_use]
@@ -4585,6 +4587,246 @@ pub(crate) fn create_recording_tap(
     }
     Some(RecordingTap {
         _state: RecordingTapState {
+            context,
+            thread: Some(thread),
+        },
+    })
+}
+
+// --- Pid-scoped debug tap (RE10 RT97) -------------------------------------
+
+/// The CoreGraphics event type that the `debug_tap` mask skips.
+#[cfg(feature = "debug-tap")]
+const DEBUG_TAP_SKIP_EVENT_TYPE: u32 = 0x40;
+
+/// One event delivered to a live `debug_tap` event tap.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg(feature = "debug-tap")]
+pub(crate) struct DebugTapEvent {
+    /// The CoreGraphics event type.
+    pub(crate) event_type: u32,
+    /// The keyboard key code (`kCGKeyboardEventKeycode`).
+    pub(crate) keycode: i64,
+    /// The raw event flag word.
+    pub(crate) flags: u64,
+    /// The event location in screen points.
+    pub(crate) location: (f64, f64),
+}
+
+/// A sink that receives each `debug_tap` event on the tap thread.
+#[cfg(feature = "debug-tap")]
+pub(crate) type DebugTapSink = Arc<dyn Fn(DebugTapEvent) + Send + Sync>;
+
+#[cfg(feature = "debug-tap")]
+struct DebugTapSync {
+    closed: AtomicBool,
+    guard: Mutex<()>,
+}
+
+#[cfg(feature = "debug-tap")]
+impl DebugTapSync {
+    fn new() -> Self {
+        Self {
+            closed: AtomicBool::new(false),
+            guard: Mutex::new(()),
+        }
+    }
+}
+
+#[cfg(feature = "debug-tap")]
+struct DebugTapContext {
+    sink: DebugTapSink,
+    sync: Arc<DebugTapSync>,
+    tap: AtomicPtr<c_void>,
+}
+
+#[cfg(feature = "debug-tap")]
+fn debug_tap_event(event_type: u32, event: *const c_void) -> DebugTapEvent {
+    // SAFETY: `event` is a live CGEventRef supplied by CoreGraphics for the callback duration; CGEventGetIntegerValueField reads one integer field without retaining it.
+    let keycode = unsafe { CGEventGetIntegerValueField(event, CG_EVENT_FIELD_KEYCODE) };
+    // SAFETY: `event` is a live CGEventRef supplied by CoreGraphics for the callback duration; CGEventGetFlags reads one flag word without retaining it.
+    let flags = unsafe { CGEventGetFlags(event) };
+    // SAFETY: `event` is a live CGEventRef supplied by CoreGraphics for the callback duration; CGEventGetLocation reads its location without retaining it.
+    let location = unsafe { CGEventGetLocation(event) };
+    DebugTapEvent {
+        event_type,
+        keycode,
+        flags,
+        location: (location.x, location.y),
+    }
+}
+
+#[cfg(feature = "debug-tap")]
+unsafe extern "C" fn debug_tap_callback(
+    _proxy: *mut c_void,
+    event_type: u32,
+    event: *const c_void,
+    user_info: *mut c_void,
+) -> *const c_void {
+    if event.is_null() || user_info.is_null() {
+        return event;
+    }
+    // SAFETY: CoreGraphics passes the same non-null user_info pointer supplied to CGEventTapCreate (the live Box<DebugTapContext> owned by DebugTap until the tap thread joins).
+    let context = unsafe { &*user_info.cast::<DebugTapContext>() };
+    if is_tap_disabled_event_type(event_type) {
+        let tap = context.tap.load(Ordering::SeqCst);
+        if !tap.is_null() {
+            // SAFETY: `tap` is the live CFMachPortRef created by CGEventTapCreate for this context and stays valid until the tap thread joins; CGEventTapEnable re-enables the tap on the tap thread.
+            unsafe { CGEventTapEnable(tap.cast_const(), 1) };
+        }
+        (context.sink)(DebugTapEvent {
+            event_type,
+            keycode: 0,
+            flags: 0,
+            location: (0.0, 0.0),
+        });
+        return event;
+    }
+    if event_type == DEBUG_TAP_SKIP_EVENT_TYPE {
+        return event;
+    }
+    let Ok(_guard) = context.sync.guard.lock() else {
+        return event;
+    };
+    if context.sync.closed.load(Ordering::SeqCst) {
+        return event;
+    }
+    let output = debug_tap_event(event_type, event);
+    (context.sink)(output);
+    event
+}
+
+#[cfg(feature = "debug-tap")]
+struct DebugTapState {
+    context: Box<DebugTapContext>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(feature = "debug-tap")]
+impl Drop for DebugTapState {
+    fn drop(&mut self) {
+        self.context.sync.closed.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let _guard = self.context.sync.guard.lock();
+    }
+}
+
+/// Own one live pid-scoped debug event tap and its callback context.
+#[cfg(feature = "debug-tap")]
+pub(crate) struct DebugTap {
+    _state: DebugTapState,
+}
+
+// SAFETY: `DebugTap` owns the callback context and the run-loop thread; teardown closes the guard, joins the thread and locks the callback guard before the context drops.
+#[cfg(feature = "debug-tap")]
+unsafe impl Send for DebugTap {}
+
+/// Create a listen-only session event tap with `mask` on a dedicated run-loop
+/// thread for `pid`.
+#[cfg(feature = "debug-tap")]
+pub(crate) fn create_debug_tap(pid: i32, mask: u64, sink: DebugTapSink) -> Option<DebugTap> {
+    let sync = Arc::new(DebugTapSync::new());
+    let thread_sync = Arc::clone(&sync);
+    let mut context = Box::new(DebugTapContext {
+        sink,
+        sync,
+        tap: AtomicPtr::new(ptr::null_mut()),
+    });
+    let context_addr = ptr::from_mut(&mut *context) as usize;
+    let (sender, receiver) = mpsc::sync_channel::<Option<()>>(1);
+    let thread = std::thread::Builder::new()
+        .name(format!("anton-cu-debug-tap-{pid}"))
+        .spawn(move || {
+            let context_ptr = context_addr as *mut c_void;
+            let create_port = || {
+                // SAFETY: `context_ptr` points to the live Box<DebugTapContext> that outlives this thread until join; CGEventTapCreate accepts the session location, head placement, listen-only option, the event mask, a valid callback and the opaque user info pointer, and returns a +1 CFMachPortRef or null. The callback returns the event unchanged (listen-only) and never posts.
+                let raw = unsafe {
+                    CGEventTapCreate(
+                        RECORDING_TAP_LOCATION,
+                        RECORDING_TAP_PLACEMENT,
+                        RECORDING_TAP_OPTION_LISTEN_ONLY,
+                        mask,
+                        Some(debug_tap_callback),
+                        context_ptr,
+                    )
+                };
+                let port = NonNull::new(raw.cast_mut())?;
+                // SAFETY: `context_ptr` points to the live Box<DebugTapContext> for the thread's lifetime; storing the live CFMachPortRef lets the callback re-enable a disabled tap.
+                unsafe {
+                    (&*context_ptr.cast::<DebugTapContext>())
+                        .tap
+                        .store(port.as_ptr(), Ordering::SeqCst);
+                }
+                Some(port)
+            };
+            let current_run_loop = || {
+                // SAFETY: CFRunLoopGetCurrent returns the non-null run loop of the calling thread.
+                let raw = unsafe { CFRunLoopGetCurrent() };
+                NonNull::new(raw.cast_mut())
+            };
+            let create_source = |port: NonNull<c_void>| {
+                // SAFETY: `port` is the live CFMachPortRef created above; CFMachPortCreateRunLoopSource returns a +1 CFRunLoopSourceRef or null.
+                let raw = unsafe { CFMachPortCreateRunLoopSource(ptr::null(), port.as_ptr(), 0) };
+                NonNull::new(raw.cast_mut())
+            };
+            let add_source = |run_loop: NonNull<c_void>,
+                              source: NonNull<c_void>,
+                              _port: NonNull<c_void>| {
+                // SAFETY: `run_loop` is the current thread's run loop, `source` is a live CFRunLoopSourceRef and kCFRunLoopCommonModes is the process-lifetime mode string.
+                unsafe {
+                    CFRunLoopAddSource(run_loop.as_ptr(), source.as_ptr(), kCFRunLoopCommonModes);
+                }
+            };
+            let enable = |port: NonNull<c_void>| {
+                // SAFETY: `port` is the live CFMachPortRef created above; CGEventTapEnable enables its callback on the tap thread.
+                unsafe { CGEventTapEnable(port.as_ptr(), 1) };
+            };
+            let release_port = |port: NonNull<c_void>| {
+                // SAFETY: `port` owns one +1 reference from CGEventTapCreate; CFRelease balances it once on failure.
+                unsafe { CFRelease(port.as_ptr()) };
+            };
+            let Some(handles) = install_tap_with(
+                create_port,
+                current_run_loop,
+                create_source,
+                add_source,
+                enable,
+                release_port,
+            ) else {
+                let _ = sender.send(None);
+                return;
+            };
+            let _ = sender.send(Some(()));
+            while !thread_sync.closed.load(Ordering::SeqCst) {
+                // SAFETY: The source is attached to this thread's run loop and enabled; CFRunLoopRunInMode spins the default mode for a short bounded interval and returns, so teardown always unblocks the thread.
+                unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, 0) };
+            }
+            // SAFETY: The run loop exited after teardown stopped it, so this thread no longer receives callbacks; disabling the live port stops callbacks.
+            unsafe { CGEventTapEnable(handles.port.as_ptr(), 0) };
+            // SAFETY: `handles.port` is the live CFMachPortRef owned by this thread; invalidating it tears down the tap.
+            unsafe { CFMachPortInvalidate(handles.port.as_ptr()) };
+            // SAFETY: `handles.run_loop` is this thread's live run loop, `handles.source` its attached source and kCFRunLoopCommonModes the process-lifetime mode string.
+            unsafe {
+                CFRunLoopRemoveSource(
+                    handles.run_loop.as_ptr(),
+                    handles.source.as_ptr(),
+                    kCFRunLoopCommonModes,
+                )
+            };
+            // SAFETY: `handles.source` owns one +1 CFRunLoopSourceRef reference from CFMachPortCreateRunLoopSource; this balances it once.
+            unsafe { CFRelease(handles.source.as_ptr()) };
+            // SAFETY: `handles.port` owns one +1 CFMachPortRef reference from CGEventTapCreate; this balances it once.
+            unsafe { CFRelease(handles.port.as_ptr()) };
+        })
+        .ok()?;
+    if receiver.recv().ok().flatten().is_none() {
+        let _ = thread.join();
+        return None;
+    }
+    Some(DebugTap {
+        _state: DebugTapState {
             context,
             thread: Some(thread),
         },

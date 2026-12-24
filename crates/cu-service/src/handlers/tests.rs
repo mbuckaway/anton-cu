@@ -158,8 +158,17 @@ fn test_handlers_dispatch_pseudo_tool_returns_the_ok_value() {
     assert_eq!(result, Some(json!({"ok": true})));
 }
 
+/// Return the dispatch error expected for `debug_tap` in this feature state.
+fn expected_debug_tap_dispatch_error() -> &'static str {
+    if cu_core::tools::debug_tap::available() {
+        "pid or app required"
+    } else {
+        "unknown tool: debug_tap"
+    }
+}
+
 #[test]
-fn test_handlers_dispatch_unknown_tool_returns_none() {
+fn test_handlers_dispatch_debug_tap_returns_the_feature_state_refusal() {
     // Arrange
     let arguments = Map::new();
 
@@ -172,7 +181,10 @@ fn test_handlers_dispatch_unknown_tool_returns_none() {
     );
 
     // Assert
-    assert_eq!(result, None);
+    assert_eq!(
+        result,
+        Some(json!({"ok": false, "error": expected_debug_tap_dispatch_error()}))
+    );
 }
 
 #[test]
@@ -223,7 +235,7 @@ fn test_handlers_dispatch_follows_registry_tag_order() {
         handled,
         vec![
             true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-            true, true, true, false, true, true, true,
+            true, true, true, true, true, true, true,
         ]
     );
 }
