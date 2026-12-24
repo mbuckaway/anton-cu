@@ -1,0 +1,282 @@
+{
+  "kind": "static",
+  "captured": "2026-12-23",
+  "source": "docs/re/notes/drag-paths.md:1-280; docs/re/notes/p4-drag-helpers.md:174-246; docs/re/pdg/drag-paths.c:1-1565; docs/re/pdg/p4-drag_paths-cursorintrusioninwindow-previous-current-window.c; docs/re/pdg/p4-drag_paths-reanchoronaxframeifrehomed-pid-anchor.c; docs/re/data/sym-addr-demangled-all.txt; KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) schema/strings/bits re-checked",
+  "observed": {
+    "tool": "drag_paths",
+    "function": "ServiceIPC.ToolRouter.dragPaths(Foundation.Data) -> ServiceIPC.DragPathsResult",
+    "address_0_7_10": "0x1003931fc",
+    "address_note_0_7_6": "0x100332eec",
+    "note_reference": "docs/re/notes/drag-paths.md:1-5 (0.7.6 note address); docs/re/data/sym-addr-demangled-all.txt:6393 (0.7.10 address)",
+    "binary": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "arch": "arm64"
+    },
+    "preflight": {
+      "order": [
+        "decode DragPathsArgs",
+        "validate paths cardinality and each path's points/ranges",
+        "resolveExplicitPid(pid, app)",
+        "screenshot anchor pre-check under NSLock when screenshot_id/window explicit",
+        "burstValidate + ensurePermissionsSync(needsAX: true)",
+        "prepareExplicitActionWindow(pid, windowID, app, screenshotID, false, 1, burst)",
+        "CFAbsoluteTimeGetCurrent start timing",
+        "fetch screenshot anchor after preparation; missing -> ScreenshotAnchorPolicy.missing",
+        "pending-editor-write guard",
+        "window identity / reanchorOnAXFrameIfRehomed / axRehomeAlternateWindow / anchorIsFresh(2.0 s)",
+        "app-kind detection for activateChromium flag",
+        "abort_if_cursor_in_window default and real-cursor guard",
+        "cancellation check",
+        "withFrontGatedProcessActivation post of strokes",
+        "burstRecord",
+        "fold results, debug log, assemble DragPathsResult"
+      ],
+      "source": "docs/re/notes/drag-paths.md:40-172,259-262; docs/re/pdg/drag-paths.c:415-528,535-638,693-724,819-833,924-1097,1101,1202,1267",
+      "decode_error_prefix": "bad drag_paths args: ",
+      "decode_error_prefix_byte_length": 21,
+      "paths_count": "1...500",
+      "points_count": "2...1024",
+      "ranges": {
+        "hold_ms": "0...1000",
+        "step_ms": "0...100",
+        "steps": "1...500"
+      },
+      "path_error_prefix": "paths[",
+      "path_error_suffix": "]: ",
+      "path_error_example": "paths[3]: hold_ms must be in 0...1000",
+      "pending_editor_write_guard": {
+        "scope": "PendingEditorWrites.Scope(pid, launchDate, window)",
+        "on_hit_message": "screenshot withheld: this renderer's mirror lagged behind an issued edit while fully covered, so its backing image may still show pre-edit content. Old screenshot coordinates are invalid. Use the current AX tree for supported operations; a new screenshot requires the window to be fully exposed and repainted. No window was moved or activated",
+        "on_hit_message_byte_length": 342,
+        "on_hit_results": "all false, one per paths.count entry",
+        "source": "docs/re/notes/drag-paths.md:91-99; docs/re/pdg/drag-paths.c:636-639"
+      },
+      "anchor_freshness": {
+        "epsilon_seconds": 2.0,
+        "constant_bits": "0x4000000000000000",
+        "function": "static ServiceIPC.ScreenshotAnchorPolicy.anchorIsFresh(anchorWindow:liveWindow:alternateWindow:epsilon:)",
+        "symbol_reference": "docs/re/data/sym-addr-demangled-all.txt:13807-13809",
+        "on_stale": "ScreenshotAnchorStore.clear(pid, window, 0) under lock; error names window_id <id> is no longer available — call get_app_state again or moved or resized since its screenshot — call get_app_state again",
+        "source": "docs/re/notes/drag-paths.md:100-113; docs/re/pdg/drag-paths.c:724-725"
+      }
+    },
+    "cursor_guard": {
+      "default": "on",
+      "disable_selectors": [
+        "abort_if_cursor_in_window=false",
+        "KIMI_CU_DRAG_PATHS_CURSOR_ABORT=0"
+      ],
+      "env_key": "KIMI_CU_DRAG_PATHS_CURSOR_ABORT",
+      "env_key_byte_length": 31,
+      "selector_function": "static ServiceIPC.ToolRouter.dragPathsCursorAbortEnabled(argument:environment:)",
+      "selector_address_0_7_10": "0x100393110",
+      "sample": "CGEventCreate(NULL), CGEventGetLocation, +[NSEvent pressedMouseButtons]",
+      "button_down_refusal": "the real mouse button is pressed inside the target window",
+      "button_down_refusal_byte_length": 57,
+      "resample_sleep_seconds": 0.1,
+      "resample_sleep_constant_bits": "0x3fb999999999999a",
+      "resample_rounds": 1,
+      "intrusion_function": "static ServiceIPC.ToolRouter.cursorIntrusionInWindow(previous:current:window:)",
+      "intrusion_address_0_7_10": "0x100393100",
+      "intrusion_reasons": {
+        "button": {
+          "text": "the real mouse button is pressed inside the target window",
+          "byte_length": 57
+        },
+        "moved": {
+          "text": "the real cursor moved inside the target window",
+          "byte_length": 46
+        }
+      },
+      "refusal_suffix": " — refusing to post the batch (abort_if_cursor_in_window); wait for the real cursor to leave or rest and retry",
+      "refusal_suffix_byte_length": 112,
+      "no_paths_posted_suffix": " — no paths posted (abort_if_cursor_in_window); wait for the real cursor to leave or rest and retry",
+      "no_paths_posted_suffix_byte_length": 101,
+      "mid_batch_abort": {
+        "prefix": " — aborted mid-batch with ",
+        "prefix_byte_length": 28,
+        "suffix": " paths posted (posted strokes are NOT rolled back); wait for the real cursor to leave or rest, re-observe the target, and resume from the first false entry in results",
+        "suffix_byte_length": 166,
+        "behavior": "stop posting; remaining results false; posted strokes are NOT rolled back; resume from the first false entry",
+        "secondary_reason_joiner": " also rejected: "
+      },
+      "source": "docs/re/notes/drag-paths.md:123-144,171-172,210; docs/re/notes/p4-drag-helpers.md:174-201; docs/re/pdg/p4-drag_paths-cursorintrusioninwindow-previous-current-window.c; docs/re/pdg/drag-paths.c:924-936"
+    },
+    "stroke_semantics": {
+      "schema_description": "Batched multi-path drag in one call. Requires app or pid. Each path is a stroke: points are screenshot pixels (same convention as drag); a dab is a 2-point path ([x,y] -> [x+1,y]); each stroke visits every supplied point in order with one mouse-down and one mouse-up. steps is the total interpolation budget, increased when needed to preserve all waypoints. Intermediate waypoints dwell for at least 35ms to resist event coalescing; two-point timing is unchanged. Returns {ok, results:[bool...], delivered, total, ms, cursor_in_window?}. Real-cursor guard: by default the batch is refused up front or aborted mid-flight when the user's real cursor moves inside the target window or a real button is pressed there (posted strokes are not rolled back; resume from the first false entry). abort_if_cursor_in_window=false opts out per call.",
+      "schema_description_file_offset": "0x61a324",
+      "schema_description_address": "0x10061a324",
+      "per_stroke_events": "one mouse-down and one mouse-up; every supplied point visited in order",
+      "intermediate_waypoint_min_dwell_ms": 35,
+      "two_point_timing": "unchanged",
+      "steps_default_note": "tool schema: default min(12, point count); drag's bgDrag default is 10",
+      "engine_symbol": "BackgroundInput.bgDragPaths(pid:window:paths:pressSeconds:gapSeconds:pathGapSeconds:activateChromium:onPathDone:)",
+      "engine_symbol_reference": "docs/re/data/sym-addr-demangled-all.txt:18288",
+      "engine_post_symbol_reference": "docs/re/data/sym-addr-demangled-all.txt:18289",
+      "front_gate_symbol": "BackgroundInput.withFrontGatedProcessActivation(pid:force:_:)",
+      "front_gate_symbol_reference": "docs/re/data/sym-addr-demangled-all.txt:19440",
+      "event_level_trace": null,
+      "unrecovered": "The bgDragPaths body is outlined and not decompiled (Gap 43); the event-level stroke trace (NSEvent/CGEvent types, coordinates, flags, pressure, timestamps, interpolation schedule, and hold_ms/step_ms mapping) is not in docs/re/notes or docs/re/pdg and is recorded as null. The existing drag-synthetic.json fixture belongs to drag, not drag_paths, and is not used to infer a trace."
+    },
+    "result": {
+      "fields": [
+        "error",
+        "results",
+        "delivered",
+        "total",
+        "ms",
+        "cursor_in_window"
+      ],
+      "cursor_in_window_optional_tag": "2 = nil, 0/1 = false/true",
+      "debug_log_format": "drag_paths <delivered>/<total> in <ms>ms",
+      "error_result_suffix": " strokes posted; re-observe before resuming",
+      "error_result_suffix_byte_length": 43,
+      "rejected_prefix": "rejected: ",
+      "also_rejected_prefix": " also rejected: ",
+      "source": "docs/re/notes/drag-paths.md:12-13,159-172; docs/re/pdg/drag-paths.c:1162-1347"
+    },
+    "binary_strings_verified": [
+      {
+        "name": "bad_args_prefix",
+        "text": "bad drag_paths args: ",
+        "byte_length": 21,
+        "file_offset": "0x61f080",
+        "address": "0x10061f080"
+      },
+      {
+        "name": "paths_range",
+        "text": "paths must contain 1...500 items",
+        "byte_length": 32,
+        "file_offset": "0x61f410",
+        "address": "0x10061f410"
+      },
+      {
+        "name": "points_range",
+        "text": "points must contain 2...1024 points",
+        "byte_length": 35,
+        "file_offset": "0x61f0d0",
+        "address": "0x10061f0d0"
+      },
+      {
+        "name": "finite_points",
+        "text": "every point must be a finite [x, y] pair",
+        "byte_length": 40,
+        "file_offset": "0x61f0a0",
+        "address": "0x10061f0a0"
+      },
+      {
+        "name": "hold_ms_range",
+        "text": "hold_ms must be in 0...1000",
+        "byte_length": 27,
+        "file_offset": "0x61f3d0",
+        "address": "0x10061f3d0"
+      },
+      {
+        "name": "step_ms_range",
+        "text": "step_ms must be in 0...100",
+        "byte_length": 26,
+        "file_offset": "0x61f3b0",
+        "address": "0x10061f3b0"
+      },
+      {
+        "name": "steps_range",
+        "text": "steps must be in 1...500",
+        "byte_length": 24,
+        "file_offset": "0x61f3f0",
+        "address": "0x10061f3f0"
+      },
+      {
+        "name": "screenshot_withheld",
+        "text": "screenshot withheld: this renderer's mirror lagged behind an issued edit while fully covered, so its backing image may still show pre-edit content. Old screenshot coordinates are invalid. Use the current AX tree for supported operations; a new screenshot requires the window to be fully exposed and repainted. No window was moved or activated",
+        "byte_length": 342,
+        "file_offset": "0x61eb70",
+        "address": "0x10061eb70"
+      },
+      {
+        "name": "window_unavailable_suffix",
+        "text": " is no longer available — call get_app_state again",
+        "byte_length": 52,
+        "file_offset": "0x61e9e0",
+        "address": "0x10061e9e0"
+      },
+      {
+        "name": "window_moved_suffix",
+        "text": " moved or resized since its screenshot — call get_app_state again",
+        "byte_length": 67,
+        "file_offset": "0x61ea20",
+        "address": "0x10061ea20"
+      },
+      {
+        "name": "button_down",
+        "text": "the real mouse button is pressed inside the target window",
+        "byte_length": 57,
+        "file_offset": "0x61f370",
+        "address": "0x10061f370"
+      },
+      {
+        "name": "cursor_moved",
+        "text": "the real cursor moved inside the target window",
+        "byte_length": 46,
+        "file_offset": "0x61f440",
+        "address": "0x10061f440"
+      },
+      {
+        "name": "refusing_suffix",
+        "text": " — refusing to post the batch (abort_if_cursor_in_window); wait for the real cursor to leave or rest and retry",
+        "byte_length": 112,
+        "file_offset": "0x61f2f0",
+        "address": "0x10061f2f0"
+      },
+      {
+        "name": "no_paths_posted_suffix",
+        "text": " — no paths posted (abort_if_cursor_in_window); wait for the real cursor to leave or rest and retry",
+        "byte_length": 101,
+        "file_offset": "0x61f1f0",
+        "address": "0x10061f1f0"
+      },
+      {
+        "name": "mid_batch_prefix",
+        "text": " — aborted mid-batch with ",
+        "byte_length": 28,
+        "file_offset": "0x61f100",
+        "address": "0x10061f100"
+      },
+      {
+        "name": "mid_batch_suffix",
+        "text": " paths posted (posted strokes are NOT rolled back); wait for the real cursor to leave or rest, re-observe the target, and resume from the first false entry in results",
+        "byte_length": 166,
+        "file_offset": "0x61f120",
+        "address": "0x10061f120"
+      },
+      {
+        "name": "strokes_posted_suffix",
+        "text": " strokes posted; re-observe before resuming",
+        "byte_length": 43,
+        "file_offset": "0x61f2c0",
+        "address": "0x10061f2c0"
+      },
+      {
+        "name": "also_rejected_prefix",
+        "text": " also rejected: ",
+        "byte_length": 16,
+        "file_offset": "0x61f1d0",
+        "address": "0x10061f1d0"
+      },
+      {
+        "name": "rejected_prefix",
+        "text": "rejected: ",
+        "byte_length": 10,
+        "file_offset": "0x61f1d6",
+        "address": "0x10061f1d6"
+      },
+      {
+        "name": "cursor_abort_env",
+        "text": "KIMI_CU_DRAG_PATHS_CURSOR_ABORT",
+        "byte_length": 31,
+        "file_offset": "0x61a707",
+        "address": "0x10061a707"
+      }
+    ]
+  },
+  "asserts": "U-53 preflight gate order (pid, anchor, burst, permission, prepare window, pending writes); anchor freshness 2.0 s (0x4000000000000000); cursor guard on by default with KIMI_CU_DRAG_PATHS_CURSOR_ABORT=0 opt-out; immediate refusal on button-down and 0.1 s (0x3fb999999999999a) re-sample with cursor intrusion reasons 57/46; 112-byte refusing suffix and 101-byte no-paths-posted suffix; mid-batch abort prefix 28 + suffix 166 with no rollback; paths[i]: prefixes and validation strings; stroke semantics one down/one up, every waypoint in order, >=35 ms intermediate dwell, event-level trace recorded as unrecovered"
+}

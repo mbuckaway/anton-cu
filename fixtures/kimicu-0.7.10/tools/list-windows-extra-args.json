@@ -1,0 +1,206 @@
+{
+  "kind": "static",
+  "captured": "2026-12-23",
+  "source": "KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) disassembly of ServiceIPC.ToolRouter.listWindows at 0x1003ec640, with docs/re/notes/list-windows.md, docs/re/pdg/list-windows.c (0.7.6-derived), docs/re/notes/get-app-state.md, docs/re/notes/phase4-decompile-targets.md and artifacts/tool-dispatch-table.json; local binary inspection only",
+  "tool": "list_windows",
+  "observed": {
+    "handler": {
+      "type": "ServiceIPC.ToolRouter.listWindows(_: Foundation.Data, launcher: ServiceIPC.ApplicationLauncher?, scheduler: ServiceIPC.AppExecutionScheduler) -> ServiceIPC.ListWindowsResult",
+      "symbol_map": "docs/re/data/sym-addr-demangled-all.txt:4305",
+      "address_0_7_10": "0x1003ec640",
+      "dispatch_tag": 1,
+      "dispatch_block_0_7_10": "0x100473d30",
+      "dispatch_table": "artifacts/tool-dispatch-table.json:86-92",
+      "historical_0_7_6_address": "0x1003922a8",
+      "historical_note": "docs/re/notes/list-windows.md:3-4 and docs/re/pdg/list-windows.c are 0.7.6-derived; docs/PARITY.md:314 and docs/KIMICU-HOW-IT-WORKS.md:213 cite 0x1003922a8. The pinned 0.7.10 binary has the listWindows prologue at 0x1003ec640 (otool -tvV)."
+    },
+    "decode": {
+      "decoder": "Foundation.JSONDecoder",
+      "decoded_type": "ServiceIPC.GetAppStateArgs",
+      "evidence_sites_0_7_10": [
+        "0x1003ec684 bl Foundation.JSONDecoder metadata accessor",
+        "0x1003ec690 bl swift_allocObject",
+        "0x1003ec698 bl Foundation.JSONDecoder.init()",
+        "0x1003ec6a0 bl ServiceIPC.GetAppStateArgs Codable witness ($s10ServiceIPC15GetAppStateArgsVACSeAAWl)",
+        "0x1003ec6c4 bl Foundation.JSONDecoder.decode(_:from:) generic specialization"
+      ],
+      "evidence_notes": [
+        "docs/re/notes/list-windows.md:17-31 (decode call; GetAppStateArgs fields; only pid and app read; unknown JSON keys ignored)",
+        "docs/re/pdg/list-windows.c:76-84 (decode; GetAppStateArgs Codable witness; release/error path)",
+        "docs/re/notes/get-app-state.md:33-47 (GetAppStateArgs fields and CodingKeys)"
+      ],
+      "fields_in_get_app_state_args": [
+        {
+          "name": "app",
+          "type": "String?"
+        },
+        {
+          "name": "pid",
+          "type": "Int32?"
+        },
+        {
+          "name": "window_id",
+          "type": "UInt32?"
+        },
+        {
+          "name": "mode",
+          "type": "String? (full|image|ax)"
+        },
+        {
+          "name": "view",
+          "type": "AXObservationView? (compact|interactive)"
+        },
+        {
+          "name": "ax_filter",
+          "type": "String?"
+        },
+        {
+          "name": "disable_diff",
+          "type": "Bool?"
+        },
+        {
+          "name": "additional_window_ids",
+          "type": "[UInt32]?"
+        },
+        {
+          "name": "rect",
+          "type": "RectArgs? {x,y,width,height}"
+        },
+        {
+          "name": "screenshot_detail",
+          "type": "ScreenshotDetail? (standard|high)"
+        },
+        {
+          "name": "offset",
+          "type": "Int?"
+        },
+        {
+          "name": "limit",
+          "type": "Int?"
+        },
+        {
+          "name": "snapshot_id",
+          "type": "String?"
+        }
+      ],
+      "fields_read_by_handler": [
+        "pid",
+        "app"
+      ],
+      "field_read_evidence": [
+        "0.7.10: after a successful decode the copied GetAppStateArgs is read only at [sp+0x80]/[sp+0x84] (pid value/tag) and [sp+0x88]/[sp+0x90] (app String) at 0x1003ec7c4-0x1003ec7cc; these two values are passed to ToolRouter.windowListingScope(pid:app:resolve:) at 0x1003ec80c; the decoded struct is then destroyed by GetAppStateArgs...VWOs at 0x1003ec838.",
+        "docs/re/notes/list-windows.md:30-31: listWindows only reads pid and app; everything else in the blob is ignored (unknown JSON keys are ignored by JSONDecoder).",
+        "docs/re/pdg/list-windows.c:105-110 (0.7.6): windowListingScope(uStack_138 & 0xffffffffff, uStack_130) followed by GetAppStateArgs...VWOs(&uStack_1f0)."
+      ],
+      "unknown_json_keys": "ignored by Foundation.JSONDecoder (synthesized Decodable for GetAppStateArgs ignores unknown keys); listWindows performs no key-name rejection",
+      "extra_args_behaviour": "decoded into GetAppStateArgs when present, not read by listWindows, silently ignored (not rejected solely for being present)"
+    },
+    "extra_observation_args": [
+      {
+        "key": "window_id",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      },
+      {
+        "key": "mode",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      },
+      {
+        "key": "snapshot_id",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      },
+      {
+        "key": "view",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      },
+      {
+        "key": "offset",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      },
+      {
+        "key": "limit",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      },
+      {
+        "key": "rect",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      },
+      {
+        "key": "screenshot_detail",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      },
+      {
+        "key": "disable_diff",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      },
+      {
+        "key": "additional_window_ids",
+        "declared_in_get_app_state_args": true,
+        "read_by_list_windows": false,
+        "outcome": "silently ignored"
+      }
+    ],
+    "decode_failure": {
+      "trigger": "malformed JSON, wrong JSON type for a known GetAppStateArgs field (e.g. pid), or an invalid enum value for mode/view/screenshot_detail",
+      "trigger_evidence": [
+        "docs/re/notes/list-windows.md:252-259",
+        "docs/re/notes/get-app-state.md:42-47,306"
+      ],
+      "response": {
+        "ok": false,
+        "windows": [],
+        "error": "invalid window listing arguments"
+      },
+      "error_literal": {
+        "text": "invalid window listing arguments",
+        "byte_length": 32,
+        "file_offset": "0x622de0",
+        "vm_address_0_7_10": "0x100622de0",
+        "load_site_0_7_10": "0x1003ec6f8-0x1003ec70c",
+        "load_site_detail": "adrp 566 -> 0x100622000 + 0xde0; mov x25,#0x20; movk x25,#0xd000, lsl #48",
+        "note": "0.7.6 note cites 0x100599c30 (docs/re/notes/list-windows.md:234); the pinned 0.7.10 literal is at file offset 0x622de0 / vaddr 0x100622de0"
+      }
+    },
+    "outcome": "Silently ignored, not rejected: list_windows decodes the full ServiceIPC.GetAppStateArgs and reads only pid and app. Presence of extra observation args (window_id, mode, snapshot_id, view, offset, limit, rect, screenshot_detail, disable_diff, additional_window_ids) cannot fail the call. Only a decode throw is rejected, with {\"ok\":false,\"windows\":[],\"error\":\"invalid window listing arguments\"}.",
+    "evidence": {
+      "binary": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+      "binary_sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "oracle_repo_commit": "f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca",
+      "invocations": [
+        "shasum -a 256 /Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+        "otool -tvV -arch arm64 /Applications/KimiCU.app/Contents/MacOS/kimi-cu"
+      ],
+      "addresses": {
+        "handler_0_7_10": "0x1003ec640",
+        "json_decoder_init_0_7_10": "0x1003ec698",
+        "get_app_state_args_codable_witness_call_0_7_10": "0x1003ec6a0",
+        "decode_call_0_7_10": "0x1003ec6c4",
+        "pid_app_load_0_7_10": "0x1003ec7c4-0x1003ec7cc",
+        "window_listing_scope_call_0_7_10": "0x1003ec80c",
+        "get_app_state_args_destroy_0_7_10": "0x1003ec838",
+        "invalid_args_literal_0_7_10": "0x100622de0",
+        "historical_0_7_6_handler": "0x1003922a8",
+        "historical_0_7_6_invalid_args_literal": "0x100599c30"
+      },
+      "phase4_index_note": "docs/re/notes/phase4-decompile-targets.md:1-7 is the Phase 4 decompile index (symbol map docs/re/data/sym-addr-demangled-all.txt); it has no list_windows row."
+    }
+  },
+  "asserts": "list_windows decodes ServiceIPC.GetAppStateArgs via Foundation.JSONDecoder and reads only pid and app; extra observation args (window_id, mode, snapshot_id, view, offset, limit, rect, screenshot_detail, disable_diff, additional_window_ids) and unknown JSON keys are silently ignored, not rejected; only a decode throw returns {\"ok\":false,\"windows\":[],\"error\":\"invalid window listing arguments\"}"
+}

@@ -1,0 +1,141 @@
+{
+  "kind": "static",
+  "captured": "2026-12-23",
+  "source": "docs/re/notes/secondary-action.md:68-129,171-196; docs/re/notes/p4-secondary-action-helpers.md:3-170; docs/re/pdg/secondary-action.c:515-632,792-980; docs/re/pdg/p4-secondary_action-waitforopenmenutoappear-pid.c:1-49; docs/re/pdg/p4-secondary_action-performsemanticmenuaction-pid-index-action-windowid.c; docs/re/data/sym-addr-demangled-all.txt; KimiCU 0.7.10 binary (sha256 30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398) strings/bits re-checked",
+  "observed": {
+    "tool": "perform_secondary_action",
+    "function": "ServiceIPC.ToolRouter.secondaryAction(Foundation.Data) -> ServiceIPC.OkResult",
+    "address_0_7_10": "0x100352634",
+    "address_note_0_7_6": "0x1002f9490",
+    "note_reference": "docs/re/notes/secondary-action.md:3-11 (0.7.6 note address); docs/re/data/sym-addr-demangled-all.txt:4469 (0.7.10 address)",
+    "binary": {
+      "sha256": "30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398",
+      "arch": "arm64"
+    },
+    "action_matching": {
+      "default_action": "AXShowMenu",
+      "default_action_byte_length": 10,
+      "passes": [
+        {
+          "order": 1,
+          "rule": "exact String == match of requested/resolved action against each raw AX action",
+          "source": "docs/re/notes/secondary-action.md:81-84; docs/re/pdg/secondary-action.c:523-560"
+        },
+        {
+          "order": 2,
+          "rule": "match against AXTree.axActionDisplayName(raw action)",
+          "source": "docs/re/notes/secondary-action.md:84; docs/re/pdg/secondary-action.c:562-590"
+        },
+        {
+          "order": 3,
+          "rule": "re-check the resolved name against the raw action list so the canonical raw selector is used when it exists",
+          "source": "docs/re/notes/secondary-action.md:85-87; docs/re/pdg/secondary-action.c:594-632,781-786"
+        }
+      ],
+      "first_hit_wins": true,
+      "no_match": "leaves the default AXShowMenu",
+      "caller_supplied_action_replaces_default": true,
+      "source": "docs/re/notes/secondary-action.md:78-87"
+    },
+    "native_sheet_guard": {
+      "inspect_call": "ServiceIPC.NativeSheetContext.inspect(...)",
+      "inspect_symbol_reference": "docs/re/data/sym-addr-demangled-all.txt:10876-10877",
+      "blocked_bit": 24,
+      "gate_expression": "(uVar7 >> 0x18 & 1) != 0",
+      "error_code": "native_sheet_guard",
+      "error_code_byte_length": 18,
+      "message": "target is blocked by an attached child sheet; dismiss the innermost sheet first and observe again. No action was delivered",
+      "message_byte_length": 122,
+      "behavior": "failure result before AXAction.performAction; no action delivered",
+      "source": "docs/re/notes/secondary-action.md:98-102; docs/re/pdg/secondary-action.c:841-864",
+      "inspect_body": null,
+      "unrecovered": "NativeSheetContext.inspect/read bodies are not in docs/re/notes or docs/re/pdg; only the call site and bit-24 contract are recorded"
+    },
+    "same_window_ownership": {
+      "check": "BackgroundInput.hostWindowID(of: AXUIElementRef) -> Int64?",
+      "rule": "valid host window id different from the snapshot/argument window -> failure",
+      "message": "AXShowMenu target belongs to another window — re-observe that window",
+      "message_byte_length": 70,
+      "source": "docs/re/notes/secondary-action.md:103-106; docs/re/pdg/secondary-action.c:871-889"
+    },
+    "arm_recovery": {
+      "release_first": "ToolRouter.releaseContextMenu(session:request:generation:) with three Foundation.UUIDs",
+      "after_guards": [
+        "ToolRouter.burstInvalidate(pid:)",
+        "ToolRouter.startContextMenuRecovery(pid:window:delivery:) with delivery = 1"
+      ],
+      "delivery_raw": 1,
+      "perform_after_arm": "AXAction.performAction(element:action:)",
+      "source": "docs/re/notes/secondary-action.md:94-110; docs/re/pdg/secondary-action.c:801-812,893-904"
+    },
+    "menu_verification": {
+      "trigger": "ToolRouter.shouldVerifySecondaryActionMenuResult(requested:resolved:) -> Bool",
+      "trigger_symbol_reference": "docs/re/data/sym-addr-demangled-all.txt:6085",
+      "wait_function": "ToolRouter.waitForOpenMenuToAppear(pid:) -> Bool",
+      "wait_address_0_7_10": "0x1003bb628",
+      "observe_open_menu_address_0_7_10": "0x1003bb75c",
+      "observe_calls": 5,
+      "sleep_calls": 4,
+      "sleep_seconds": 0.08,
+      "sleep_constant_bits": "0x3fb47ae147ae147b",
+      "sleep_constant_address_0_7_10": "0x1005dd210",
+      "sleep_constant_address_note_0_7_6": "0x100559690",
+      "budget_note": "docs call this 5 x 0.08 s ≈ 400 ms; the decompiled loop performs 1 initial observe then 4 sleeps of 0.08 s (0.32 s sleeping plus probe time)",
+      "raw_observation_rules": {
+        "0": "open menu positively observed -> wait returns true",
+        "3": "normalized to 2 on first poll; later raw 3 does not overwrite prior classification; never counts as observed",
+        "1": "not-open/unconfirmed",
+        "2": "not-open/unconfirmed"
+      },
+      "source": "docs/re/notes/secondary-action.md:111-121; docs/re/notes/p4-secondary-action-helpers.md:138-157; docs/re/pdg/p4-secondary_action-waitforopenmenutoappear-pid.c:11-47",
+      "observe_open_menu_body": null,
+      "unrecovered": "observeOpenMenu body and its raw classification algorithm are not in docs/re/notes or docs/re/pdg; only symbol 0x1003bb75c and the raw enum rules are recorded; shouldVerifySecondaryActionMenuResult body beyond its signature is also unrecovered"
+    },
+    "unverifiable_outcome": {
+      "message": "AXShowMenu delivered once; menu not observed — re-observe before continuing",
+      "message_byte_length": 77,
+      "status_tag": "unverifiable",
+      "status_tag_byte_length": 12,
+      "result_behavior": "non-throwing unverifiable outcome via uncertainAXShowMenuResult, not a hard error",
+      "source": "docs/re/notes/secondary-action.md:118-124; docs/re/pdg/secondary-action.c:936-968,1052"
+    },
+    "binary_strings_verified": [
+      {
+        "name": "menu_not_observed",
+        "text": "AXShowMenu delivered once; menu not observed — re-observe before continuing",
+        "byte_length": 77,
+        "file_offset": "0x61ca80",
+        "address": "0x10061ca80"
+      },
+      {
+        "name": "native_sheet_guard",
+        "text": "native_sheet_guard",
+        "byte_length": 18,
+        "file_offset": "0x61cba0",
+        "address": "0x10061cba0"
+      },
+      {
+        "name": "native_sheet_message",
+        "text": "target is blocked by an attached child sheet; dismiss the innermost sheet first and observe again. No action was delivered",
+        "byte_length": 122,
+        "file_offset": "0x61cb20",
+        "address": "0x10061cb20"
+      },
+      {
+        "name": "another_window",
+        "text": "AXShowMenu target belongs to another window — re-observe that window",
+        "byte_length": 70,
+        "file_offset": "0x61cad0",
+        "address": "0x10061cad0"
+      },
+      {
+        "name": "unverifiable",
+        "text": "unverifiable",
+        "byte_length": 12,
+        "file_offset": "0x5eae30",
+        "address": "0x1005eae30"
+      }
+    ]
+  },
+  "asserts": "U-51 action matching raw -> display name -> canonical raw with AXShowMenu default; native-sheet guard bit 24 -> native_sheet_guard (18) + 122-byte message; same-window ownership 70-byte message; arm recovery delivery=1; waitForOpenMenuToAppear 5 observes with 4 x 0.08 s sleeps and 77-byte unverifiable message tagged unverifiable; observeOpenMenu/NativeSheetContext.inspect bodies recorded as unrecovered"
+}

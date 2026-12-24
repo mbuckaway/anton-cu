@@ -404,6 +404,70 @@
       "capture": "docs/ui/ui-measurements.json with the UI-GEOMETRY.md §2-§3 frozen route heights and floating-surface sizes",
       "asserts": "nine route slugs in frozen order with width, height, scroll policy and hidden-pixel count; case names and heights from the measured mockups (U-46)",
       "row": "ui11"
+    },
+    {
+      "path": "tools/list-windows-extra-args.json",
+      "sha256": "00d76704ccfc6fba7790c087dfa5d13e1719d7c59b6ef00df11e2d928bed0939",
+      "kind": "static",
+      "capture": "0.7.10 static re-disassembly of ServiceIPC.ToolRouter.listWindows at 0x1003ec640 (ServiceIPC.GetAppStateArgs decode + pid/app reads) with docs/re notes and artifacts/tool-dispatch-table.json",
+      "asserts": "list_windows decodes ServiceIPC.GetAppStateArgs via Foundation.JSONDecoder and reads only pid and app; extra observation args (window_id, mode, snapshot_id, view, offset, limit, rect, screenshot_detail, disable_diff, additional_window_ids) and unknown JSON keys are silently ignored, not rejected; only a decode throw returns {\"ok\":false,\"windows\":[],\"error\":\"invalid window listing arguments\"}",
+      "row": "sch02"
+    },
+    {
+      "path": "tools/alias-acceptance.json",
+      "sha256": "c496d66437dd14b3d48d8797ec5dcd4628c0aae8b227e607f58839f7366657c6",
+      "kind": "static",
+      "capture": "0.7.10 embedded tool catalog JSON at file offset 0x6144a0 (native key lists and aliases map) + artifacts/tool-schemas.json + docs/re notes",
+      "asserts": "the 12-key generic key set is the intersection of all 21 native key lists; the embedded aliases map has 16 canonical entries and maps window_id/screenshot_id/index/etc; window is accepted by every tool but its meaning and mapping are unrecovered (null); scroll direction and pages appear only in scroll's native key list with meaning and mapping unrecovered (null)",
+      "row": "sch22"
+    },
+    {
+      "path": "tools/schema-descriptions.json",
+      "sha256": "7290a1bf5b26afd713052a15a7ea9bd65dec09bc9efb6e147ee5d9af52e044b0",
+      "kind": "runtime",
+      "capture": "live kimi-cu mcp stdio probe: initialize -> notifications/initialized -> tools/list; UTF-8 names and descriptions captured verbatim",
+      "asserts": "live kimi-cu mcp tools/list returns 21 tools in wire order with these exact UTF-8 name and description strings; no mojibake (real U+2264 <=, U+2014 em dash, U+00D7 multiplication sign, U+2026 ellipsis, U+2192 arrow, U+2265 >= observed in the tools/list payload); stdout is valid UTF-8, stderr empty, exit 0 after stdin close",
+      "row": "sch23"
+    },
+    {
+      "path": "result/get-app-state-subshapes.json",
+      "sha256": "a45b1ea4f5718dd1cbf3a347ae140bc9962fd18be401c38c7e1036da0ec7c142",
+      "kind": "static",
+      "capture": "0.7.10 re-disassembly of ServiceIPC.GetAppStateResult, AppStateNode, BoundedScreenshot and AXTree.ActiveSurfaceMetadata with docs/re/notes/get-app-state.md, ax-build-nodes.md and render-app-state-behavior.md",
+      "asserts": "GetAppStateResult 0x2a0/672 B with 44 coding keys; nodes elements AppStateNode 14 fields; screenshots elements BoundedScreenshot 11 fields; observation_scope/active_surface/active_surface_title/parent_window_id/is_modal payload shapes; observation_scope value format and active-surface vocabulary recorded as null (unrecovered)",
+      "row": "res05"
+    },
+    {
+      "path": "result/select-text-envelope.json",
+      "sha256": "ad52002f644cd5fe9127b750d06ab55c68c95fcd59bdb17b4e051b70c38da7b9",
+      "kind": "static",
+      "capture": "0.7.10 re-disassembly of ServiceIPC.ToolRouter.selectText@0x100353e00 and OkResult plus docs/re/notes/select-text.md, p4-select-text-helpers.md, docs/re/pdg/select-text.c and artifacts/tool-schemas.json",
+      "asserts": "select_text success is only {\"ok\":true}; selected_text is always nil/discarded despite the schema echo promise; snapshot_id is decoded but never read; failure shapes are {\"ok\":false,\"error\":...} with optional error_code/recovery",
+      "row": "res07"
+    },
+    {
+      "path": "result/error-code-catalogue.json",
+      "sha256": "3c9e308daab981ff17737b1a62dce4c58bc5d6f9b799d83a271c36a33bd74045",
+      "kind": "static",
+      "capture": "0.7.10 binary string scan and re-disassembly of error_code constructors with docs/re/notes/*, docs/KIMICU-HOW-IT-WORKS.md, artifacts/kimicu-uds-protocol.json errorCodes, artifacts/tool-schemas.json and UDS/tools fixtures",
+      "asserts": "19 recoverable error_code values with provenance (8 UDS protocol codes, response_too_large, disconnected, feature_disabled, 5 system-state codes, stale_window, permission_required, native_sheet_guard); ax_window_move and unverifiable are effect/status values not error_code; complete=false because exhaustiveness is not proven",
+      "row": "res08"
+    },
+    {
+      "path": "input/secondary-action-menu.json",
+      "sha256": "347bce37ecff01346ac3cd48e085713481cbf361989eefee2387bb8548315515",
+      "kind": "static",
+      "capture": "docs/re notes/pdg (secondary-action.md, p4-secondary-action-helpers.md, secondary-action.c:515-980, p4-secondary_action-waitforopenmenutoappear-pid.c) + pinned 0.7.10 binary string/symbol re-check (sha256 30185f52…7398)",
+      "asserts": "U-51 action matching raw -> display -> canonical, AXShowMenu default, native_sheet_guard (18/122 bytes), same-window ownership (70 bytes), arm recovery delivery=1, 5 observe calls / 4 x 0.08 s sleeps poll and 77-byte unverifiable text; observeOpenMenu/NativeSheetContext bodies marked unrecovered",
+      "row": "in12"
+    },
+    {
+      "path": "input/drag-paths-stroke.json",
+      "sha256": "f96a90f66a5cf9a8218adf54a5583ea6e6dfa7fd5d88b51cf0d08e5d86a4ef2f",
+      "kind": "static",
+      "capture": "docs/re notes/pdg (drag-paths.md, p4-drag-helpers.md, drag-paths.c, p4-drag_paths-*.c) + pinned 0.7.10 binary schema/string/symbol re-check (sha256 30185f52…7398)",
+      "asserts": "U-53 preflight order (pid, anchor, burst, permission, prepare window, pending writes), anchor freshness 2.0 s, cursor guard default and 0.1 s re-sample, 57/46-byte intrusion reasons, 112/101-byte suffixes, mid-batch abort 28+166 bytes with no rollback, paths[i]: prefixes and validation strings, schema stroke semantics (one down/one up, every waypoint in order, >=35 ms intermediate dwell); event-level trace recorded as unrecovered",
+      "row": "in17"
     }
   ]
 }
