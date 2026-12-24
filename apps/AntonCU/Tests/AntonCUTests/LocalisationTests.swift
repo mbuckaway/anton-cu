@@ -41,7 +41,7 @@ struct LocalisationTests {
     func everyDeckKeyResolves() throws {
         let bundle = appCatalogBundle()
         let sentinel = "\u{0}MISSING"
-        #expect(CopyKeys.all.count == 311)
+        #expect(CopyKeys.all.count == 312)
         #expect(CopyKeys.all.filter { $0.hasPrefix("error.") }.count == 11)
 
         let compiled = bundle.url(
@@ -159,7 +159,7 @@ struct LocalisationTests {
 
         #expect(deckKeys == catalogKeys)
         #expect(Set(CopyKeys.all) == catalogKeys)
-        #expect(catalogKeys.count == 311)
+        #expect(catalogKeys.count == 312)
         #expect(deckKeys.filter { $0.hasPrefix("error.") }.count == 11)
         #expect(!deckKeys.contains("unauthorized"))
     }

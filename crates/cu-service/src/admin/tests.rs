@@ -789,7 +789,7 @@ fn test_admin_route_op_re5_unlanded_ops_return_typed_unavailable() {
 }
 
 #[test]
-fn test_admin_route_op_later_owned_ops_return_typed_unavailable() {
+fn test_admin_route_op_settings_without_state_root_and_safari_ops_return_typed_unavailable() {
     let store = PreviewStore::new();
     let context = AdminContext {
         runtime_version: "0.1.0",
@@ -802,8 +802,8 @@ fn test_admin_route_op_later_owned_ops_return_typed_unavailable() {
         recording: None,
         update: None,
     };
-    let unlanded = ["settings.get", "settings.set"];
-    assert_ops_unlanded(&context, &unlanded);
+    let settings_without_root = ["settings.get", "settings.set"];
+    assert_ops_unlanded(&context, &settings_without_root);
     for op in [
         "mcp.safari.get",
         "mcp.safari.set",

@@ -42,7 +42,8 @@ public enum CopyKeys {
     state.permission.needs-action state.permission.not-required state.permission.optional state.agent.absent
     state.agent.equivalent state.agent.conflict panel.agent.badge.enabled state.switch.on state.switch.off
     state.connection.connected state.connection.not-set-up state.capability.included state.capability.opt-in
-    state.agent.not-detected panel.safari-mcp-status.a11y settings.update-state.a11y recording.timer.a11y
+    state.agent.not-detected state.launch-agent.unregistered panel.safari-mcp-status.a11y
+    settings.update-state.a11y recording.timer.a11y
     onboarding.finish.a11y onboarding.settings.a11y panel.subtitle panel.row.computer-apps.subtitle
     panel.row.browser-bridge.subtitle panel.row.safari-mcp.subtitle panel.safari-mcp.note
     panel.section.automatic-connection panel.agent.detail.restart panel.agent.detail.installed

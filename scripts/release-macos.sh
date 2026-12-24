@@ -217,6 +217,7 @@ verify_app() {
   local ui_bin="$app/Contents/MacOS/AntonCU"
   local agent_plist="$app/Contents/Library/LaunchAgents/$AGENT_PLIST_NAME"
   local strings_file="$app/Contents/Resources/en.lproj/Localizable.strings"
+  local keep_alive
 
   if [ ! -d "$app" ]; then
     die "app bundle not found: $app"
@@ -257,6 +258,18 @@ verify_app() {
     die "launch-agent ProgramArguments must carry exactly two entries: $agent_plist"
   fi
   assert_plist_string "$agent_plist" "BundleProgram" "Contents/MacOS/anton-cu"
+  # The agent is a plain RunAtLoad process, not an on-demand XPC endpoint: no MachServices.
+  if /usr/libexec/PlistBuddy -c 'Print :MachServices' "$agent_plist" >/dev/null 2>&1; then
+    die "launch-agent plist must not declare MachServices: $agent_plist"
+  fi
+  assert_plist_string "$agent_plist" "RunAtLoad" "true"
+  assert_plist_string "$agent_plist" "KeepAlive:SuccessfulExit" "false"
+  if ! keep_alive="$(/usr/bin/plutil -extract KeepAlive json -o - "$agent_plist" 2>/dev/null)"; then
+    die "launch-agent plist missing key KeepAlive: $agent_plist"
+  fi
+  if [ "$keep_alive" != '{"SuccessfulExit":false}' ]; then
+    die "launch-agent KeepAlive mismatch (got '$keep_alive', want '{\"SuccessfulExit\":false}'): $agent_plist"
+  fi
 
   # R1: the compiled string catalog must ship en.lproj/Localizable.strings and resolve a key.
   if [ ! -f "$strings_file" ]; then

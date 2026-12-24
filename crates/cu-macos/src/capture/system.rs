@@ -6,15 +6,22 @@
 //! post-processing helpers; only the ScreenCaptureKit and ImageIO calls cross
 //! into the single unsafe FFI module.
 
+use std::cell::RefCell;
+
 use cu_core::observation::snapshot::Bounds;
 use cu_core::platform::WindowBounds;
 use cu_core::screenshot::{CaptureError, CaptureMode, CaptureResult, ScreenshotRequest};
+
+use crate::ffi::SystemShareableContent;
 
 use super::encode;
 use super::geometry;
 use super::mask::{self, MaskedImage};
 use super::mode;
-use super::query::{ShareableContent, ShareableDisplay, ShareableWindow};
+use super::query::{
+    DisplayGeometry, GeometryValidatedCache, ShareableContent, ShareableContentGeometry,
+    ShareableDisplay, ShareableWindow, WindowGeometry,
+};
 use super::stream::{self, StreamConfiguration};
 
 /// The ScreenCaptureKit content filter selected by a capture mode.
@@ -73,13 +80,102 @@ pub(crate) struct CaptureAnchor {
     pub(crate) image: [f64; 2],
 }
 
+thread_local! {
+    static CONTENT_CACHE: RefCell<GeometryValidatedCache<SystemShareableContent, ShareableContentGeometry>> =
+        RefCell::new(GeometryValidatedCache::new());
+}
+
+/// Build the geometry snapshot from raw window and display records.
+fn geometry_from_parts(
+    windows: &[crate::ffi::RawCgWindowInfo],
+    displays: &[(u32, [f64; 4])],
+) -> ShareableContentGeometry {
+    let window_geometry = windows
+        .iter()
+        .filter_map(|raw| {
+            let window_id = u32::try_from(raw.window_number?).ok()?;
+            let bounds = raw.bounds?;
+            Some(WindowGeometry {
+                window_id,
+                frame: Bounds {
+                    x: bounds.x,
+                    y: bounds.y,
+                    width: bounds.width,
+                    height: bounds.height,
+                },
+            })
+        })
+        .collect();
+    let display_geometry = displays
+        .iter()
+        .map(|(display_id, bounds)| {
+            let [x, y, width, height] = *bounds;
+            DisplayGeometry {
+                display_id: *display_id,
+                frame: Bounds {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            }
+        })
+        .collect();
+    ShareableContentGeometry::new(window_geometry, display_geometry)
+}
+
+/// Read the current system geometry for capture-cache validation.
+fn system_geometry() -> Option<ShareableContentGeometry> {
+    let windows = crate::ffi::copy_on_screen_windows().ok()?;
+    let displays: Vec<(u32, [f64; 4])> = crate::ffi::online_displays()
+        .into_iter()
+        .map(|display| (display, crate::ffi::display_bounds(display)))
+        .collect();
+    if displays.is_empty() {
+        return None;
+    }
+    Some(geometry_from_parts(&windows, &displays))
+}
+
+/// Resolve cached content through the geometry-validated cache and use it.
+fn with_cached_content<A, T, G, L, U>(
+    cache: &RefCell<GeometryValidatedCache<A, ShareableContentGeometry>>,
+    now: f64,
+    geometry: G,
+    load: L,
+    use_content: U,
+) -> Result<T, CaptureError>
+where
+    G: FnOnce() -> Option<ShareableContentGeometry>,
+    L: FnOnce() -> Result<A, CaptureError>,
+    U: FnOnce(&A) -> Result<T, CaptureError>,
+{
+    let mut cache = cache.borrow_mut();
+    let content = cache.current_validated(false, now, geometry, load)?;
+    use_content(content)
+}
+
 /// Capture one screenshot through the system backend.
 ///
 /// # Errors
 ///
 /// Return the typed geometry, query, capture or encoding failure.
 pub(crate) fn capture(request: &ScreenshotRequest) -> Result<CaptureResult, CaptureError> {
-    let content = crate::ffi::fetch_shareable_content()?;
+    CONTENT_CACHE.with(|cache| {
+        with_cached_content(
+            cache,
+            super::monotonic_seconds(),
+            system_geometry,
+            crate::ffi::fetch_shareable_content,
+            |content| capture_with_content(request, content),
+        )
+    })
+}
+
+fn capture_with_content(
+    request: &ScreenshotRequest,
+    content: &SystemShareableContent,
+) -> Result<CaptureResult, CaptureError> {
     let snapshot = content.snapshot();
     let plan = plan_capture(request, &snapshot)?;
     let captured = content.capture_image(&plan.filter, &plan.configuration)?;

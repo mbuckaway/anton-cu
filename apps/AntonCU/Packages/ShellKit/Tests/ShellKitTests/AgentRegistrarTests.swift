@@ -63,38 +63,62 @@ struct AgentRegistrarTests {
         let registrar = FakeAgentRegistrar(status: .notRegistered)
         let bootstrap = AgentLaunchRegistrar(registrar: registrar)
 
-        let registered = bootstrap.registerOnLaunch()
+        let status = bootstrap.registerOnLaunch()
 
-        #expect(registered == true)
+        #expect(status == .registered)
         #expect(registrar.registeredCount == 1)
         #expect(registrar.kickstartCount == 1)
     }
 
     @Test(
-        "skips registration when the agent is enabled, requires approval or is not found",
-        arguments: [AgentRegistrationStatus.enabled, .requiresApproval, .notFound]
+        "surfaces a non-registered status without registering or kickstarting",
+        arguments: [
+            (AgentRegistrationStatus.enabled, AgentRegistrationStatus.registered),
+            (.requiresApproval, .requiresApproval),
+            (.notFound, .notFound),
+        ]
     )
-    func skipsWhenAlreadyRegistered(status: AgentRegistrationStatus) {
+    func surfacesNonRegisteredStatus(status: AgentRegistrationStatus, expected: AgentRegistrationStatus) {
         let registrar = FakeAgentRegistrar(status: status)
         let bootstrap = AgentLaunchRegistrar(registrar: registrar)
 
-        let registered = bootstrap.registerOnLaunch()
+        let outcome = bootstrap.registerOnLaunch()
 
-        #expect(registered == false)
+        #expect(outcome == expected)
         #expect(registrar.registeredCount == 0)
         #expect(registrar.kickstartCount == 0)
     }
 
-    @Test("does not kickstart when registration fails")
+    @Test("returns failed without kickstarting when registration fails")
     func registrationFailureSkipsKickstart() {
         let registrar = FakeAgentRegistrar(status: .notRegistered, registerError: .registrationFailed)
         let bootstrap = AgentLaunchRegistrar(registrar: registrar)
 
-        let registered = bootstrap.registerOnLaunch()
+        let outcome = bootstrap.registerOnLaunch()
 
-        #expect(registered == false)
+        #expect(outcome == .failed)
         #expect(registrar.registeredCount == 1)
         #expect(registrar.kickstartCount == 0)
+    }
+
+    @Test("returns no launch-agent notice when registration succeeded")
+    func noNoticeWhenRegistered() {
+        #expect(AgentLaunchNotice.copyKey(for: .registered) == nil)
+        #expect(AgentLaunchNotice.message(for: .registered) == nil)
+    }
+
+    @Test(
+        "surfaces every non-registered outcome through the launch-agent copy key",
+        arguments: [AgentRegistrationStatus.requiresApproval, .notFound, .failed]
+    )
+    func nonRegisteredNotice(status: AgentRegistrationStatus) throws {
+        let key = try #require(AgentLaunchNotice.copyKey(for: status))
+        #expect(key == "state.launch-agent.unregistered")
+        let copy = try #require(try CatalogFixture.value(for: key))
+        let firstSentence = "The background service is not registered. "
+        let secondSentence = "Allow Anton-CU in Login Items & Extensions, then reopen the app."
+        #expect(copy == firstSentence + secondSentence)
+        #expect(AgentLaunchNotice.message(for: status) == LocalizedCopy.rawValue(for: key))
     }
 
     @Test("uses the bundled launch-agent plist name with SMAppService")

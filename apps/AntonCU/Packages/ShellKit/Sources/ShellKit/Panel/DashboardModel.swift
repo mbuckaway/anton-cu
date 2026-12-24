@@ -4,12 +4,6 @@
 import Foundation
 import Observation
 
-private extension StatusSnapshot {
-    var updateBadgeState: UpdateBadgeState? {
-        UpdateBadgeState(serviceState: updateState)
-    }
-}
-
 @MainActor
 @Observable
 final class DashboardModel {
@@ -95,11 +89,7 @@ final class DashboardModel {
                 statusError = .unexpected(code: "malformed_reply")
                 return
             }
-            let next = StatusSnapshot(json: value)
-            snapshot = next
-            if let state = next.updateBadgeState {
-                updateState = state
-            }
+            snapshot = StatusSnapshot(json: value)
             statusError = nil
         } catch {
             guard isVisible else { return }

@@ -93,29 +93,28 @@ impl From<ArgsError> for String {
     }
 }
 
-/// Report one codec-seam failure in the test hook.
-#[cfg(test)]
-pub(crate) enum CodecError {
-    /// The codec dropped the converted arguments.
-    Failed,
-}
+/// Report one `get_window_state` argument-encoding failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EncodeError;
 
-#[cfg(test)]
-impl std::fmt::Debug for CodecError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("CodecError::Failed")
-    }
-}
-
-#[cfg(test)]
-impl std::fmt::Display for CodecError {
+impl std::fmt::Display for EncodeError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(ERROR_ENCODE)
     }
 }
 
-#[cfg(test)]
-impl std::error::Error for CodecError {}
+impl std::error::Error for EncodeError {}
+
+/// Serialize the converted observation args, mirroring the source JSONEncoder step.
+///
+/// # Errors
+///
+/// Return [`EncodeError`] when the value cannot be serialized to JSON.
+pub(crate) fn encode_observation_args<T: Serialize>(
+    value: &T,
+) -> std::result::Result<Vec<u8>, EncodeError> {
+    serde_json::to_vec(value).map_err(|_| EncodeError)
+}
 
 /// Decode `get_window_state` arguments from a JSON object.
 ///
@@ -129,30 +128,26 @@ pub fn from_arguments(arguments: &Map<String, Value>) -> std::result::Result<Arg
 /// Run the pure window-state adapter over the observation engine.
 #[must_use]
 pub fn run(context: get_app_state::RunContext<'_>, args: &Args) -> Result {
-    if args.rejects() {
-        return Result::failure(ERROR_REQUEST_REQUIRED);
-    }
-    get_app_state::run(context, args.to_observation_args())
+    run_with_encoder(context, args, encode_observation_args)
 }
 
-/// Run the adapter with an injected codec seam for unit tests.
-#[cfg(test)]
-pub(crate) fn run_with_codec<F>(
+/// Run the adapter with an injected encoder seam for unit tests.
+pub(crate) fn run_with_encoder<F>(
     context: get_app_state::RunContext<'_>,
     args: &Args,
-    codec: F,
+    encoder: F,
 ) -> Result
 where
-    F: FnOnce(&get_app_state::Args) -> std::result::Result<get_app_state::Args, CodecError>,
+    F: FnOnce(&get_app_state::Args) -> std::result::Result<Vec<u8>, EncodeError>,
 {
     if args.rejects() {
         return Result::failure(ERROR_REQUEST_REQUIRED);
     }
     let converted = args.to_observation_args();
-    match codec(&converted) {
-        Ok(decoded) => get_app_state::run(context, decoded),
-        Err(error) => Result::failure(error.to_string()),
+    if encoder(&converted).is_err() {
+        return Result::failure(ERROR_ENCODE);
     }
+    get_app_state::run(context, converted)
 }
 
 /// Return the `get_window_state` input schema without description prose.

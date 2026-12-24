@@ -7,7 +7,7 @@
 //! and the result is sorted by localized case-insensitive name, then bundle id
 //! (`source-inventory.md:198`; `tool-schemas.json` `list_apps`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -291,15 +291,26 @@ impl ProcessAndWindows for MacApps {
 struct RunningAppView {
     terminated: bool,
     prohibited: bool,
+    accessory: bool,
     bundle_id: Option<String>,
     name: Option<String>,
     pid: i32,
 }
 
 /// Filter and map running-application views into targetable entries.
-fn running_apps_from(apps: impl IntoIterator<Item = RunningAppView>) -> Vec<AppEntry> {
+fn running_apps_from(
+    apps: impl IntoIterator<Item = RunningAppView>,
+    window_pids: &BTreeSet<i32>,
+) -> Vec<AppEntry> {
     apps.into_iter()
-        .filter(|app| is_targetable(app.terminated, app.prohibited))
+        .filter(|app| {
+            is_targetable(
+                app.terminated,
+                app.prohibited,
+                app.accessory,
+                window_pids.contains(&app.pid),
+            )
+        })
         .filter_map(|app| running_entry(app.bundle_id.as_deref(), app.name.as_deref(), app.pid))
         .collect()
 }
@@ -482,10 +493,19 @@ fn running_app_ids(entries: Vec<AppEntry>) -> Vec<AppId> {
         .collect()
 }
 
+/// Compare two app names with the source's localized case-insensitive order.
+fn compare_app_names(left: &str, right: &str) -> std::cmp::Ordering {
+    NSString::from_str(left)
+        .localizedCaseInsensitiveCompare(&NSString::from_str(right))
+        .into()
+}
+
 /// Merge installed and running apps and sort the result.
 ///
 /// A running entry replaces an installed entry with the same bundle id. An
-/// entry with an empty name or bundle id is dropped.
+/// entry with an empty name or bundle id is dropped. Names sort by localized
+/// case-insensitive compare, with ties broken by bundle id (`list-apps.md`
+/// §3 step 8).
 #[must_use]
 pub fn merge_apps(installed: Vec<AppEntry>, running: Vec<AppEntry>) -> Vec<AppEntry> {
     let mut merged: BTreeMap<String, AppEntry> = BTreeMap::new();
@@ -504,9 +524,7 @@ pub fn merge_apps(installed: Vec<AppEntry>, running: Vec<AppEntry>) -> Vec<AppEn
         .filter(|entry| !entry.name.is_empty())
         .collect();
     entries.sort_by(|left, right| {
-        left.name
-            .to_lowercase()
-            .cmp(&right.name.to_lowercase())
+        compare_app_names(&left.name, &right.name)
             .then_with(|| left.bundle_id.cmp(&right.bundle_id))
     });
     entries
@@ -577,23 +595,40 @@ fn info_string(bundle: &NSBundle, key: &str) -> Option<String> {
     Some(text.to_string())
 }
 
+/// Return the pids of the on-screen windows that the source filters against.
+fn running_window_pids() -> BTreeSet<i32> {
+    let Ok(windows) = crate::ffi::copy_on_screen_windows() else {
+        return BTreeSet::new();
+    };
+    windows
+        .iter()
+        .filter_map(|window| window.owner_pid)
+        .filter_map(|pid| i32::try_from(pid).ok())
+        .collect()
+}
+
 /// Return the running apps that a tool can target.
 fn running_apps() -> Vec<AppEntry> {
     let workspace = NSWorkspace::sharedWorkspace();
     let apps = workspace.runningApplications();
+    let window_pids = running_window_pids();
     let views = apps.iter().map(|app| RunningAppView {
         terminated: app.isTerminated(),
         prohibited: app.activationPolicy() == NSApplicationActivationPolicy::Prohibited,
+        accessory: app.activationPolicy() == NSApplicationActivationPolicy::Accessory,
         bundle_id: app.bundleIdentifier().map(|value| value.to_string()),
         name: app.localizedName().map(|value| value.to_string()),
         pid: app.processIdentifier(),
     });
-    running_apps_from(views)
+    running_apps_from(views, &window_pids)
 }
 
-/// Return true when the running app is alive and not a background-only service.
-fn is_targetable(terminated: bool, prohibited: bool) -> bool {
-    !terminated && !prohibited
+/// Return true when the running app is targetable.
+///
+/// A regular app is always targetable; an accessory app (menu-bar app) is
+/// targetable only when it owns an on-screen window (`list-apps.md` §3 step 4).
+fn is_targetable(terminated: bool, prohibited: bool, accessory: bool, has_window: bool) -> bool {
+    !terminated && !prohibited && (!accessory || has_window)
 }
 
 /// Build an entry for one running application.

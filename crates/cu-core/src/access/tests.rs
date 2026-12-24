@@ -17,7 +17,7 @@ use super::{
     AccessError, DEFAULT_MENU_BAR_ICON, DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION,
     DesktopAccessFile, MENU_BAR_ICONS, SETTINGS_FILE, SETTINGS_VERSION, SettingsFile,
     atomic_write_json, atomic_write_json_with, is_valid_menu_bar_icon, read_json_or_default,
-    read_json_versioned, tool_requires_desktop_access,
+    read_json_versioned, read_settings, tool_requires_desktop_access,
 };
 use crate::paths::InstallPaths;
 
@@ -368,6 +368,79 @@ fn test_access_settings_deny_unknown_fields_rejects_unknown_key()
 
     // Assert
     assert_eq!(result, Err(AccessError::Json));
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_read_settings_absent_file_returns_defaults() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let (root, paths) = prepared_root("read-settings-absent")?;
+    let path = paths.settings();
+
+    // Act
+    let read = read_settings(&path)?;
+
+    // Assert
+    assert_eq!(read, SettingsFile::default());
+    assert_eq!(read.effective_recording_limit_s(), 1800);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_read_settings_persisted_values() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (root, paths) = prepared_root("read-settings-persisted")?;
+    let path = paths.settings();
+    let expected = SettingsFile {
+        version: SETTINGS_VERSION,
+        recording_limit_s: Some(60),
+        launch_at_login: Some(false),
+        menu_bar_icon: Some("grid".to_owned()),
+    };
+    atomic_write_json(&path, &expected)?;
+
+    // Act
+    let read = read_settings(&path)?;
+
+    // Assert
+    assert_eq!(read, expected);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_read_settings_malformed_file_returns_json_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (root, paths) = prepared_root("read-settings-malformed")?;
+    let path = paths.settings();
+    fs::write(&path, b"not json")?;
+
+    // Act
+    let result = read_settings(&path);
+
+    // Assert
+    assert_eq!(result, Err(AccessError::Json));
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+#[test]
+fn test_access_read_settings_version_mismatch_returns_version_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let (root, paths) = prepared_root("read-settings-version")?;
+    let path = paths.settings();
+    fs::write(&path, br#"{"version":2}"#)?;
+
+    // Act
+    let result = read_settings(&path);
+
+    // Assert
+    assert_eq!(result, Err(AccessError::VersionMismatch { found: 2 }));
     fs::remove_dir_all(&root)?;
     Ok(())
 }

@@ -118,6 +118,6 @@ struct RouteRegistryTests {
         let catalogKeys = try CatalogFixture.allKeys()
 
         #expect(Set(CopyKeys.all) == Set(catalogKeys))
-        #expect(CopyKeys.all.count == 311)
+        #expect(CopyKeys.all.count == 312)
     }
 }

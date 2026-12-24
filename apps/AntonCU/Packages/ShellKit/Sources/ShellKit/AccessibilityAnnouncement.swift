@@ -4,8 +4,8 @@
 import AppKit
 
 @MainActor
-enum AccessibilityAnnouncement {
-    static func post(_ message: String) {
+public enum AccessibilityAnnouncement {
+    public static func post(_ message: String) {
         guard let application = NSApp else { return }
         NSAccessibility.post(
             element: application,

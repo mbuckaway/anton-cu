@@ -65,7 +65,7 @@ struct AppShellTests {
         let catalogKeys = Set(strings?.keys.map { $0 } ?? [])
 
         #expect(deckKeys == catalogKeys)
-        #expect(catalogKeys.count == 311)
+        #expect(catalogKeys.count == 312)
         #expect(object?["sourceLanguage"] as? String == "en")
     }
 
@@ -75,6 +75,17 @@ struct AppShellTests {
 
         #expect(source.contains("AgentLaunchRegistrar"))
         #expect(source.contains("registerOnLaunch()"))
+    }
+
+    @Test("surfaces a non-registered launch-agent outcome with a log and an accessibility announcement")
+    func launchAgentFailureSurfaced() throws {
+        let source = try Repo.text("apps/AntonCU/Sources/AntonCU/App.swift")
+
+        #expect(source.contains("let launchStatus = launchRegistrar.registerOnLaunch()"))
+        #expect(source.contains("launchAgentStatus = launchStatus"))
+        #expect(source.contains("if let message = AgentLaunchNotice.message(for: launchStatus)"))
+        #expect(source.contains("logger.error("))
+        #expect(source.contains("AccessibilityAnnouncement.post(message)"))
     }
 
     @Test("XcodeGen manifest declares the O-14 layout facts")

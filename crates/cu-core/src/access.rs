@@ -221,6 +221,23 @@ pub fn read_json_versioned<T: Versioned>(path: &Path, supported: u32) -> Result<
     Ok(value)
 }
 
+/// Read the versioned `settings.json` envelope, or return the defaults when absent.
+///
+/// This is the declared settings read accessor: the `settings.get` and
+/// `settings.set` admin ops and the recording coordinator all read through it,
+/// so no module parses `settings.json` on its own. A malformed or
+/// version-mismatched file is an error and is never rewritten.
+///
+/// # Errors
+///
+/// Return [`AccessError::Io`] when the read fails, [`AccessError::Json`] when
+/// the bytes are not a versioned settings object, and
+/// [`AccessError::VersionMismatch`] when the envelope version is not
+/// [`SETTINGS_VERSION`].
+pub fn read_settings(path: &Path) -> Result<SettingsFile, AccessError> {
+    read_json_or_default::<SettingsFile>(path, SETTINGS_VERSION)
+}
+
 /// Read a versioned JSON file, or return the default when the file is absent.
 ///
 /// A malformed file is an error and is never rewritten.

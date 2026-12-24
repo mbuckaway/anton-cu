@@ -3,6 +3,7 @@
 //! Unit tests for the `list_apps` merge, sort and scan rules.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,6 +16,7 @@ use cu_core::platform::{
     NodeAttrs, NodeRef, ObservationProvider, PermissionStatus, Permissions, PlatformError,
     PlatformWindow, ProcessAndWindows, SupplementalWindow, WindowBounds,
 };
+use objc2_foundation::NSString;
 
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 use crate::permissions::{
@@ -199,6 +201,33 @@ fn test_apps_merge_sorts_by_name_case_insensitive() {
 }
 
 #[test]
+fn test_apps_merge_sorts_by_localized_case_insensitive_name() {
+    // Arrange
+    let installed = vec![
+        entry("zeta", "com.example.zeta", 0),
+        entry("äpple", "com.example.apple", 0),
+    ];
+    let mut expected = vec!["zeta", "äpple"];
+    expected.sort_by(|left, right| {
+        NSString::from_str(left)
+            .localizedCaseInsensitiveCompare(&NSString::from_str(right))
+            .into()
+    });
+
+    // Act
+    let merged = merge_apps(installed, Vec::new());
+
+    // Assert
+    assert_eq!(
+        merged
+            .iter()
+            .map(|app| app.name.as_str())
+            .collect::<Vec<&str>>(),
+        expected
+    );
+}
+
+#[test]
 fn test_apps_merge_breaks_name_tie_by_bundle_id() {
     // Arrange
     let installed = vec![
@@ -303,22 +332,32 @@ fn write_bundle(
 
 #[test]
 fn test_apps_is_targetable_accepts_a_regular_app() {
-    assert!(is_targetable(false, false));
+    assert!(is_targetable(false, false, false, false));
 }
 
 #[test]
 fn test_apps_is_targetable_rejects_a_terminated_app() {
-    assert!(!is_targetable(true, false));
+    assert!(!is_targetable(true, false, false, false));
 }
 
 #[test]
 fn test_apps_is_targetable_rejects_a_prohibited_app() {
-    assert!(!is_targetable(false, true));
+    assert!(!is_targetable(false, true, false, true));
 }
 
 #[test]
 fn test_apps_is_targetable_rejects_a_terminated_prohibited_app() {
-    assert!(!is_targetable(true, true));
+    assert!(!is_targetable(true, true, false, true));
+}
+
+#[test]
+fn test_apps_is_targetable_accepts_an_accessory_app_with_a_window() {
+    assert!(is_targetable(false, false, true, true));
+}
+
+#[test]
+fn test_apps_is_targetable_rejects_an_accessory_app_without_a_window() {
+    assert!(!is_targetable(false, false, true, false));
 }
 
 #[test]
@@ -936,6 +975,7 @@ fn test_apps_mac_apps_observation_provider_delegates_to_the_delegate() {
 fn running_view(
     terminated: bool,
     prohibited: bool,
+    accessory: bool,
     bundle_id: Option<&str>,
     name: Option<&str>,
     pid: i32,
@@ -943,6 +983,7 @@ fn running_view(
     RunningAppView {
         terminated,
         prohibited,
+        accessory,
         bundle_id: bundle_id.map(str::to_owned),
         name: name.map(str::to_owned),
         pid,
@@ -951,14 +992,38 @@ fn running_view(
 
 #[test]
 fn test_apps_running_apps_from_filters_and_maps_entries() {
-    let entries = running_apps_from([
-        running_view(false, false, Some("com.example.ada"), Some("Ada"), 42),
-        running_view(true, false, Some("com.example.dead"), Some("Dead"), 7),
-        running_view(false, true, Some("com.example.bg"), Some("Bg"), 8),
-        running_view(false, false, None, Some("No id"), 9),
-        running_view(false, false, Some(""), Some("Empty id"), 10),
-        running_view(false, false, Some("com.example.fallback"), Some(""), 11),
-    ]);
+    let entries = running_apps_from(
+        [
+            running_view(
+                false,
+                false,
+                false,
+                Some("com.example.ada"),
+                Some("Ada"),
+                42,
+            ),
+            running_view(
+                true,
+                false,
+                false,
+                Some("com.example.dead"),
+                Some("Dead"),
+                7,
+            ),
+            running_view(false, true, false, Some("com.example.bg"), Some("Bg"), 8),
+            running_view(false, false, false, None, Some("No id"), 9),
+            running_view(false, false, false, Some(""), Some("Empty id"), 10),
+            running_view(
+                false,
+                false,
+                false,
+                Some("com.example.fallback"),
+                Some(""),
+                11,
+            ),
+        ],
+        &BTreeSet::new(),
+    );
 
     assert_eq!(
         entries,
@@ -967,6 +1032,66 @@ fn test_apps_running_apps_from_filters_and_maps_entries() {
             entry("com.example.fallback", "com.example.fallback", 11),
         ]
     );
+}
+
+#[test]
+fn test_apps_running_apps_from_keeps_accessory_app_with_window() {
+    // Arrange
+    let views = [running_view(
+        false,
+        false,
+        true,
+        Some("com.example.menubar"),
+        Some("Menu Bar"),
+        42,
+    )];
+    let window_pids = BTreeSet::from([42]);
+
+    // Act
+    let entries = running_apps_from(views, &window_pids);
+
+    // Assert
+    assert_eq!(entries, vec![entry("Menu Bar", "com.example.menubar", 42)]);
+}
+
+#[test]
+fn test_apps_running_apps_from_drops_accessory_app_without_window() {
+    // Arrange
+    let views = [running_view(
+        false,
+        false,
+        true,
+        Some("com.example.menubar"),
+        Some("Menu Bar"),
+        42,
+    )];
+    let window_pids = BTreeSet::from([7]);
+
+    // Act
+    let entries = running_apps_from(views, &window_pids);
+
+    // Assert
+    assert_eq!(entries, Vec::<AppEntry>::new());
+}
+
+#[test]
+fn test_apps_running_apps_from_drops_prohibited_app_even_with_window() {
+    // Arrange
+    let views = [running_view(
+        false,
+        true,
+        false,
+        Some("com.example.bg"),
+        Some("Bg"),
+        42,
+    )];
+    let window_pids = BTreeSet::from([42]);
+
+    // Act
+    let entries = running_apps_from(views, &window_pids);
+
+    // Assert
+    assert_eq!(entries, Vec::<AppEntry>::new());
 }
 
 #[test]

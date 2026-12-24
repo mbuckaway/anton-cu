@@ -3333,7 +3333,7 @@ fn test_dispatch_authenticated_admin_unlanded_op_returns_typed_unavailable()
 }
 
 #[test]
-fn test_dispatch_authenticated_admin_later_owned_op_returns_typed_unavailable()
+fn test_dispatch_authenticated_admin_settings_without_state_root_returns_typed_unavailable()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;
@@ -3419,7 +3419,7 @@ fn test_dispatch_authenticated_admin_tool_tier_refuses_preview_get_before_args_v
 }
 
 #[test]
-fn test_dispatch_authenticated_admin_tool_tier_refuses_later_owned_op()
+fn test_dispatch_authenticated_admin_tool_tier_refuses_settings_op()
 -> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let mut session = authenticated()?;

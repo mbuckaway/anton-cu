@@ -10,7 +10,8 @@
 //! `session.json` through the one `cu-core` finalise function, and
 //! [`RecordingHook`] recovers interrupted sessions on startup and finalises a
 //! live session once on shutdown. The time limit reads `recording_limit_s`
-//! from `settings.json` at start and uses the injected monotonic clock.
+//! through the declared settings accessor (`cu_core::access::read_settings`)
+//! at start and uses the injected monotonic clock.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -22,7 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION, SettingsFile, read_json_or_default};
+use cu_core::access::{SETTINGS_FILE, read_settings};
 use cu_core::clock::Clock;
 use cu_core::error::RecordingError;
 use cu_core::record::attribution::RecordedActionClient;
@@ -92,12 +93,13 @@ fn recording_lease_error(error: LeaseError) -> RecordingError {
     }
 }
 
-/// Read the recording limit from `settings.json`, defaulting to 1800 s.
+/// Read the recording limit through the declared settings accessor, defaulting
+/// to 1800 s.
 fn recording_limit(settings_path: Option<&Path>) -> Duration {
     let Some(path) = settings_path else {
         return DEFAULT_RECORDING_LIMIT;
     };
-    match read_json_or_default::<SettingsFile>(path, SETTINGS_VERSION) {
+    match read_settings(path) {
         Ok(settings) => settings.recording_limit(),
         Err(_) => DEFAULT_RECORDING_LIMIT,
     }

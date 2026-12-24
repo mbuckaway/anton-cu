@@ -152,7 +152,6 @@ struct StatusSnapshot: Equatable, Sendable {
     let desktopAccess: DesktopAccessState
     let agents: [AgentRowState]?
     let recordingState: String?
-    let updateState: String?
 
     init(json: JSONValue) {
         runtimeVersion = json["runtime_version"]?.string
@@ -161,7 +160,6 @@ struct StatusSnapshot: Equatable, Sendable {
         desktopAccess = DesktopAccessState(json: json["desktop_access"])
         agents = StatusSnapshot.agents(from: json["agents"])
         recordingState = json["recording"]?["state"]?.string
-        updateState = json["update"]?["state"]?.string
     }
 
     private static let agentIDs = ["claude", "codex", "gemini", "kimi"]

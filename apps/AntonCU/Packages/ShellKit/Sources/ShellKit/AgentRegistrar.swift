@@ -9,6 +9,8 @@ public enum AgentRegistrationStatus: Equatable, Sendable {
     case enabled
     case requiresApproval
     case notFound
+    case registered
+    case failed
 }
 
 public protocol AgentRegistrar: Sendable {
@@ -77,15 +79,34 @@ public struct AgentLaunchRegistrar {
         self.registrar = registrar
     }
 
-    @discardableResult
-    public func registerOnLaunch() -> Bool {
-        guard registrar.status() == .notRegistered else { return false }
-        do {
-            try registrar.register()
-        } catch {
-            return false
+    public func registerOnLaunch() -> AgentRegistrationStatus {
+        let current = registrar.status()
+        switch current {
+        case .notRegistered:
+            do {
+                try registrar.register()
+            } catch {
+                return .failed
+            }
+            registrar.kickstart()
+            return .registered
+        case .enabled, .registered:
+            return .registered
+        case .requiresApproval, .notFound, .failed:
+            return current
         }
-        registrar.kickstart()
-        return true
+    }
+}
+
+public enum AgentLaunchNotice {
+    public static let unregisteredKey = "state.launch-agent.unregistered"
+
+    public static func copyKey(for status: AgentRegistrationStatus) -> String? {
+        status == .registered ? nil : unregisteredKey
+    }
+
+    public static func message(for status: AgentRegistrationStatus) -> String? {
+        guard let key = copyKey(for: status) else { return nil }
+        return LocalizedCopy.rawValue(for: key)
     }
 }

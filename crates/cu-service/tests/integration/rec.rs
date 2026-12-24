@@ -73,10 +73,26 @@ fn collect_production_sources(
     Ok(())
 }
 
+fn collect_swift_sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> std::io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            collect_swift_sources(&path, out)?;
+        } else if path.extension().and_then(|extension| extension.to_str()) == Some("swift") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn repo_root() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
 fn production_sources() -> Result<Vec<std::path::PathBuf>, TestError> {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join("crates");
+    let root = repo_root();
+    let crates = root.join("crates");
     let mut sources = Vec::new();
     for entry in fs::read_dir(crates)? {
         let src = entry?.path().join("src");
@@ -84,8 +100,46 @@ fn production_sources() -> Result<Vec<std::path::PathBuf>, TestError> {
             collect_production_sources(&src, &mut sources)?;
         }
     }
+    for swift_root in [
+        root.join("apps/AntonCU/Sources"),
+        root.join("apps/AntonCU/Packages/ShellKit/Sources"),
+    ] {
+        assert!(
+            swift_root.is_dir(),
+            "Swift source root was discovered: {}",
+            swift_root.display()
+        );
+        collect_swift_sources(&swift_root, &mut sources)?;
+    }
     sources.sort();
     Ok(sources)
+}
+
+fn release_binary_path(root: &Path) -> Option<std::path::PathBuf> {
+    let path = root.join("dist/AntonCU.app/Contents/MacOS/anton-cu");
+    path.is_file().then_some(path)
+}
+
+fn stale_identifier_in_text(text: &str) -> Option<&'static str> {
+    STALE_IDENTIFIER_TOKENS
+        .iter()
+        .copied()
+        .find(|token| text.contains(token))
+}
+
+fn stale_identifier_in_bytes(bytes: &[u8]) -> Option<&'static str> {
+    STALE_IDENTIFIER_TOKENS.iter().copied().find(|token| {
+        let needle = token.as_bytes();
+        bytes.windows(needle.len()).any(|window| window == needle)
+    })
+}
+
+fn assert_binary_has_no_stale_identifiers(path: &Path) -> Result<(), TestError> {
+    let binary = fs::read(path)?;
+    match stale_identifier_in_bytes(&binary) {
+        Some(token) => Err(format!("{} contains stale identifier {token}", path.display()).into()),
+        None => Ok(()),
+    }
 }
 
 fn assert_no_stale_identifiers() -> Result<(), TestError> {
@@ -93,20 +147,84 @@ fn assert_no_stale_identifiers() -> Result<(), TestError> {
     assert!(!sources.is_empty(), "production sources were discovered");
     for path in sources {
         let text = fs::read_to_string(&path)?;
-        for token in STALE_IDENTIFIER_TOKENS {
-            assert!(
-                !text.contains(token),
-                "{} contains stale identifier {token}",
-                path.display()
-            );
+        if let Some(token) = stale_identifier_in_text(&text) {
+            return Err(format!("{} contains stale identifier {token}", path.display()).into());
         }
     }
-    let binary = fs::read(env!("CARGO_BIN_EXE_anton-cu"))?;
-    for token in STALE_IDENTIFIER_TOKENS {
-        let needle = token.as_bytes();
-        let found = binary.windows(needle.len()).any(|window| window == needle);
-        assert!(!found, "the built binary contains stale identifier {token}");
+    assert_binary_has_no_stale_identifiers(Path::new(env!("CARGO_BIN_EXE_anton-cu")))?;
+    if let Some(release) = release_binary_path(&repo_root()) {
+        assert_binary_has_no_stale_identifiers(&release)?;
     }
+    Ok(())
+}
+
+#[test]
+fn rec11_stale_identifier_scan_includes_production_swift_sources() -> Result<(), TestError> {
+    // Arrange
+    let sources = production_sources()?;
+
+    // Act
+    let swift_sources: Vec<&std::path::PathBuf> = sources
+        .iter()
+        .filter(|path| path.extension().and_then(|extension| extension.to_str()) == Some("swift"))
+        .collect();
+    let display = swift_sources
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect::<Vec<String>>();
+    let has_app_source = display
+        .iter()
+        .any(|path| path.contains("apps/AntonCU/Sources/"));
+    let has_shellkit_source = display
+        .iter()
+        .any(|path| path.contains("apps/AntonCU/Packages/ShellKit/Sources/"));
+
+    // Assert
+    assert!(
+        has_app_source,
+        "apps/AntonCU/Sources Swift sources are scanned"
+    );
+    assert!(
+        has_shellkit_source,
+        "ShellKit Sources Swift sources are scanned"
+    );
+    Ok(())
+}
+
+#[test]
+fn rec11_stale_identifier_scan_detects_token_in_binary_bytes() {
+    // Arrange
+    let stale = b"prefix ai.kimi.cu suffix";
+    let clean = b"prefix io.github.mbuckaway.anton-cu suffix";
+
+    // Act
+    let found = stale_identifier_in_bytes(stale);
+    let missing = stale_identifier_in_bytes(clean);
+
+    // Assert
+    assert_eq!(found, Some("ai.kimi.cu"));
+    assert_eq!(missing, None);
+}
+
+#[test]
+fn rec11_stale_identifier_scan_selects_release_binary_only_when_present() -> Result<(), TestError> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let release = temp.path().join("dist/AntonCU.app/Contents/MacOS/anton-cu");
+    let absent = release_binary_path(temp.path());
+
+    // Act
+    fs::create_dir_all(
+        release
+            .parent()
+            .ok_or_else(|| std::io::Error::other("release binary has no parent"))?,
+    )?;
+    fs::write(&release, b"anton-cu")?;
+    let present = release_binary_path(temp.path());
+
+    // Assert
+    assert_eq!(absent, None);
+    assert_eq!(present, Some(release));
     Ok(())
 }
 
