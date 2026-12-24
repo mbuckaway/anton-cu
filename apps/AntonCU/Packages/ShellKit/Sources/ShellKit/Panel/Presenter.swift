@@ -108,6 +108,10 @@ public final class PanelPresenter {
         }
     }
 
+    public func setLaunchAgentStatus(_ status: AgentRegistrationStatus) {
+        dashboard.setLaunchAgentStatus(status)
+    }
+
     public func start() async {
         if await onboarding.autoOpenIfNeeded() {
             isOnboardingVisible = true

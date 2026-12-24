@@ -10,9 +10,11 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -41,6 +43,9 @@ const LINE_CAPACITY: usize = 256;
 
 /// The prefix of the per-pid log path.
 const LOG_PREFIX: &str = "/tmp/kimicu-pidtap-";
+
+/// The owner-only mode of one tap log file.
+const LOG_FILE_MODE: u32 = 0o600;
 
 /// Build the CoreGraphics event mask from an event type list.
 ///
@@ -143,7 +148,14 @@ fn event_sink(file: File) -> DebugTapSink {
 }
 
 fn open_log_file(path: &Path) -> Option<File> {
-    File::create(path).ok()
+    OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(LOG_FILE_MODE)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+        .ok()
 }
 
 fn create_tap_with(
@@ -165,7 +177,7 @@ fn system_create_tap(pid: i32, event_mask: u64, path: &Path) -> Option<Box<dyn S
 }
 
 type CreateTapFn = dyn Fn(i32, u64, &Path) -> Option<Box<dyn Send>> + Send + Sync;
-type ScheduleFn = dyn Fn(Duration, Box<dyn FnOnce() + Send>) -> Box<dyn Send> + Send + Sync;
+type ScheduleFn = dyn Fn(Duration, Box<dyn FnOnce() + Send>) -> Option<Box<dyn Send>> + Send + Sync;
 
 /// Hold the injected callbacks that back [`MacDebugTap`].
 #[derive(Clone)]
@@ -181,12 +193,24 @@ fn system_seams() -> DebugTapSeams {
     }
 }
 
-fn system_schedule(duration: Duration, expire: Box<dyn FnOnce() + Send>) -> Box<dyn Send> {
+fn schedule_with(
+    duration: Duration,
+    expire: Box<dyn FnOnce() + Send>,
+    spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
+) -> Option<Box<dyn Send>> {
     let (sender, receiver) = channel::<()>();
-    let _ = std::thread::Builder::new()
-        .name("anton-cu-debug-tap-stop".to_owned())
-        .spawn(move || wait_for_expiry(receiver, duration, expire));
-    Box::new(sender)
+    let worker = Box::new(move || wait_for_expiry(receiver, duration, expire));
+    spawn(worker).ok()?;
+    Some(Box::new(sender))
+}
+
+fn system_schedule(duration: Duration, expire: Box<dyn FnOnce() + Send>) -> Option<Box<dyn Send>> {
+    schedule_with(duration, expire, |worker| {
+        std::thread::Builder::new()
+            .name("anton-cu-debug-tap-stop".to_owned())
+            .spawn(worker)
+            .map(|_handle| ())
+    })
 }
 
 fn wait_for_expiry(receiver: Receiver<()>, duration: Duration, expire: impl FnOnce()) {
@@ -199,11 +223,17 @@ fn wait_for_expiry(receiver: Receiver<()>, duration: Duration, expire: impl FnOn
 }
 
 struct ActiveTap {
+    id: u64,
     _tap: Box<dyn Send>,
     _timer: Option<Box<dyn Send>>,
 }
 
 type Registry = Arc<Mutex<HashMap<i32, ActiveTap>>>;
+
+fn next_tap_id() -> u64 {
+    static NEXT_TAP_ID: AtomicU64 = AtomicU64::new(1);
+    NEXT_TAP_ID.fetch_add(1, Ordering::SeqCst)
+}
 
 fn lock_registry(
     registry: &Mutex<HashMap<i32, ActiveTap>>,
@@ -211,9 +241,12 @@ fn lock_registry(
     registry.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn stop_in(registry: &Mutex<HashMap<i32, ActiveTap>>, pid: i32) {
+fn stop_in(registry: &Mutex<HashMap<i32, ActiveTap>>, pid: i32, id: u64) {
     let mut guard = lock_registry(registry);
-    drop(guard.remove(&pid));
+    let matches = guard.get(&pid).is_some_and(|entry| entry.id == id);
+    if matches {
+        drop(guard.remove(&pid));
+    }
 }
 
 /// The macOS host that implements the core `debug_tap` seam.
@@ -264,11 +297,13 @@ impl DebugTapHost for MacDebugTap {
         let Some(tap) = (self.seams.create_tap)(pid, event_mask, &path) else {
             return Err(DebugTapError::TapCreateFailed { pid });
         };
+        let id = next_tap_id();
         {
             let mut registry = lock_registry(&self.registry);
             drop(registry.insert(
                 pid,
                 ActiveTap {
+                    id,
                     _tap: tap,
                     _timer: None,
                 },
@@ -276,11 +311,22 @@ impl DebugTapHost for MacDebugTap {
         }
         let expire_registry = Arc::clone(&self.registry);
         let duration = Duration::try_from_secs_f64(seconds).unwrap_or(Duration::ZERO);
-        let timer =
-            (self.seams.schedule)(duration, Box::new(move || stop_in(&expire_registry, pid)));
+        let Some(timer) = (self.seams.schedule)(
+            duration,
+            Box::new(move || stop_in(&expire_registry, pid, id)),
+        ) else {
+            let mut registry = lock_registry(&self.registry);
+            let matches = registry.get(&pid).is_some_and(|entry| entry.id == id);
+            if matches {
+                drop(registry.remove(&pid));
+            }
+            return Err(DebugTapError::TimerUnavailable { pid });
+        };
         let mut registry = lock_registry(&self.registry);
         if let Some(entry) = registry.get_mut(&pid) {
-            entry._timer = Some(timer);
+            if entry.id == id {
+                entry._timer = Some(timer);
+            }
         }
         Ok(())
     }

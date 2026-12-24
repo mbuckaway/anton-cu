@@ -191,7 +191,7 @@ mockups/     React + TypeScript UI mockups and review screenshots
 telemetry/   telemetry finding — summary, protocol, sender evidence
 artifacts/   protocol schema, tool schema, key-function address map
 fixtures/    pinned KimiCU 0.7.10 captures (`manifest.json`; subdirs `ax/`, `tools/`, `uds/`, `input/`, `mcp/`, `recording/`, `update/`)
-scripts/     env, decompile, mockup-capture, doc-gate and Safari-automation helpers
+scripts/     env, decompile, mockup-capture and Safari-automation helpers
 ```
 
 `scripts/enable-safari-mcp.sh` is a user-run helper and the manual fallback; Anton-CU performs the same

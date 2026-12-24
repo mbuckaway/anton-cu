@@ -7,7 +7,7 @@
 | Milestone | `M10` (`docs/PROJECTPLAN.md` §7.1) |
 | Size | L (24 tasks: `RT97`–`RT106` plus appended `RT134`–`RT147`; epic register §2.1; `M10` is sized M in §7.1 — the epic carries the schedule buffer) |
 | Owner role(s) | `tech-lead-program` (phase owner); with `tech-lead-security` (RT98, RT102), `tech-lead-release` (RT104, RT105), `tech-lead-core` (RT99–RT103) |
-| Status | **IN PROGRESS (2026-12-24) — implemented in code; PR pending; not merged.** RT97–RT106 and appended RT134–RT147 (14 tasks) are implemented on `topic/re10-parity-hardening`; RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105 rehearsal `docs/spikes/24-rollback-rehearsal.md` is **PASS**; `docs/PARITY.md` §Gate summary is 177 rows — **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**; 57 fixtures; local gate on 2026-12-24: 4,733 Rust tests passed, 0 skipped; coverage 92.15% lines (30247/32823) / 90.54% branches (4232/4674), only `src/main.rs` excluded; Swift 26 app / 229 ShellKit tests; `Gate success` has not run on the branch yet; PR pending; not merged. |
+| Status | **IN PROGRESS (2026-12-24) — implemented in code; PR pending; not merged.** RT97–RT106 and appended RT134–RT147 (14 tasks) are implemented on `topic/re10-parity-hardening`; RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105 rehearsal `docs/spikes/24-rollback-rehearsal.md` is **PASS**; `docs/PARITY.md` §Gate summary is 177 rows — **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**; 57 fixtures; local gate on 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; `Gate success` has not run on the branch yet; PR pending; not merged. |
 | Topic branch | `topic/re10-parity-hardening` |
 | Plan refs | `docs/PROJECTPLAN.md` §1.1, §2.1–§2.2, §3 Phase 10, §4 RE10 (RT97–RT106, RT134–RT147), §5.1–§5.9, §6, §7.1, §7.3, §7.4; `docs/ARCHITECTURE.md` §1.1; `docs/DESIGN.md` §3.5, §9; `docs/PARITY.md` §Gate summary, §Divergences, §Unverified register, §Blocking, §Capture and promotion, §ID integrity; `docs/CI-AND-RELEASE.md` §1, §4, §5.8–§5.10, §8–§11; `docs/REVIEW-FINDINGS.md` |
 
@@ -34,10 +34,11 @@ summary reads **0 `mismatch` and 0 `unverified`** over the 177 rows, every `fixe
 `RD-n`, a `D-nn` entry and a regression test, every active requirement (`R-01`…`R-121` plus
 `R-108A`; 110 active; `R-47`/`R-76` excluded by design) is cited by at least one green gate test,
 `debug_tap` ships release-gated behind a recorded decision, the remaining
-blocking divergences are decided, the rollback/coexistence rehearsal is recorded on the adopted
-golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS
-14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
-accepted and remain host-preparation/RT06 items; macOS 14 deployment floor), and the 1.0 cutover
+blocking divergences are decided, the rollback/coexistence rehearsal is recorded on the golden host
+(adopted by `RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g per
+`RD-27`, `docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS 14,
+network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted
+and remain host-preparation/RT06 items; macOS 14 deployment floor), and the 1.0 cutover
 record describes only shipped facts.
 
 **Artifacts this epic owns.**
@@ -115,11 +116,12 @@ no automated docs gate (removed 2026-12-21).
    both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`)
    exist (the combined `.p12` carries both Developer ID Application and Developer ID Installer
    certificate+key), and `packaging/check-signing.sh` passes on the release host.
-7. The adopted golden host is reachable (`RD-20`): macOS 27.3 (build 26C60) arm64 with the recorded
-   accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use
-   user; fixed display scaling and synthetic-app provisioning were not accepted and remain
+7. The golden host is reachable (adopted by `RD-20` as macOS 27.3 build 26C60 arm64; the host now
+   runs macOS 27.4 build 26D5036g per `RD-27`, `docs/spikes/25-golden-host-drift.md`) with the
+   recorded accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs macOS 14, network on,
+   daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain
    host-preparation/RT06 items), and macOS 14 as the deployment floor
-   (`docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md`). On macOS 27.3 the
+   (`docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md`). On macOS 27.3 and later the
    app-control grant is the per-app Choose App path under Privacy and Security -> System and App
    Protection Override (`RD-21`, `RD-22`; the broad bypass override is never instructed or relied on),
    and grants follow the LaunchServices-launched signed bundle, not a shell child attributed to its
@@ -464,9 +466,11 @@ lists as open (`O-1`…`O-6`, `O-10`) in the same PR. Add no job: every check ru
 
 ### RT105 — Rollback rehearsal [TEST]
 
-**Build.** On the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations
-macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app
-provisioning were not accepted and remain host-preparation/RT06 items; macOS 14 deployment floor),
+**Build.** On the golden host (adopted by `RD-20` as macOS 27.3 build 26C60 arm64; the host now
+runs macOS 27.4 build 26D5036g per `RD-27`, `docs/spikes/25-golden-host-drift.md`; accepted
+deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
+synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14
+deployment floor),
 script and record the full rehearsal: install N, update to
 N+1, force a rollback, uninstall/reinstall, and run side-by-side with the original application without
 shared state.
@@ -541,16 +545,23 @@ renumbered or reused, and RT97–RT106 keep their names and scope.
 ### RT134 — Launch-agent failure surfacing [PORT]
 
 - **Build.** Surface the launch-agent registration outcome instead of discarding it:
-  `AgentLaunchRegistrar.registerOnLaunch() -> AgentRegistrationStatus` (minimal enum:
-  `.registered`/`.requiresApproval`/`.notFound`/`.error`), `App.swift` consumes, announces and logs
-  it, and a new `CopyKeys`/`LocalizedCopy` key carries the user-visible text.
+  `AgentLaunchRegistrar.registerOnLaunch() -> AgentRegistrationStatus` (enum:
+  `.notRegistered`/`.enabled`/`.requiresApproval`/`.notFound`/`.registered`/`.failed`);
+  `.notRegistered` and `.notFound` (macOS 27 reports `.notFound` for a never-registered agent) both
+  attempt `register()`, returning `.registered` on success and `.failed` when `register()` throws;
+  `.requiresApproval`/`.failed` are returned as-is. `App.swift` consumes, announces and logs any
+  non-`.registered` outcome, and a new `CopyKeys`/`LocalizedCopy` key
+  (`state.launch-agent.unregistered`) carries the user-visible text.
 - **Dev-steps.**
-  - **Red:** extend `AgentRegistrarTests`/`AppShellTests` to assert `.requiresApproval`/`.notFound`/
-    error are surfaced (announcement + copy key + log), failing today.
+  - **Red:** extend `AgentRegistrarTests`/`AppShellTests` to assert fresh-install `.notRegistered`/
+    `.notFound` registration and `.requiresApproval`/`.failed` surfacing (announcement + copy key +
+    log), failing today.
   - **Green:** land `AgentRegistrationStatus`, the App.swift consume/announce/log, and the copy key.
   - **Validate:** one test per status; Swift app and ShellKit suites green; format/lint clean.
-- **Acceptance.** Each of `.requiresApproval`, `.notFound` and error is surfaced with its copy key
-  and a log line; `.registered` stays quiet; no bare `false` discard remains.
+- **Acceptance.** `.notRegistered`/`.notFound` register and stay quiet (`.registered`); each of
+  `.requiresApproval` and `.failed` (including a `register()` throw from `.notRegistered`/`.notFound`)
+  is surfaced with the `state.launch-agent.unregistered` copy key and a log line; no bare `false`
+  discard remains.
 - **RFR-trace.** `RFR-12`; requirements `R-101`, `R-108`.
 - **Agent.** `tdd-swift-writer`.
 
@@ -838,14 +849,16 @@ list it ran; the report is written from that run, not from memory.
 
 | Workflow | Job | Change this epic makes | Required context |
 |---|---|---|---|
-| `.github/workflows/ci.yml` | `lint` | resolves the `cargo-deny` / `cargo-machete` / `cargo-hack` pins (`O-1`…`O-6`) already named in `docs/CI-AND-RELEASE.md` §2.2; no new step that duplicates an existing one | inside `Gate success` |
-| `.github/workflows/ci.yml` | `test` | keeps the nextest count assert and the 90/90 coverage floor; no filter, no exclusion change | inside `Gate success` |
+| `.github/workflows/ci.yml` | `lint` | resolves the `cargo-deny` / `cargo-machete` / `cargo-hack` pins (`O-1`…`O-6`) already named in `docs/CI-AND-RELEASE.md` §2.2; no new step that duplicates an existing one; adds step 2b `cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings` so the `debug-tap` feature-on code is compiled and linted | inside `Gate success` |
+| `.github/workflows/ci.yml` | `test` | keeps the nextest count assert and the 90/90 coverage floor; no filter, no exclusion change; adds step 4b `cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json` count assert plus `cargo nextest run --locked --workspace --features cu-service/debug-tap` (feature-on `debug_tap` tests; `cu-service/debug-tap` forwards to `cu-core` and `cu-macos`) | inside `Gate success` |
 | `.github/workflows/ci.yml` | `swift` | step 9 is the Swift build/test/format/lint only (the ~3,000-line budget is a design goal tracked in review, not a CI gate); the unsigned-override `strings`/`nm` assert runs in release.yml build-sign (RE9), not here; no job added | inside `Gate success` |
 | `.github/workflows/ci.yml` | `ui-registry` | unchanged; RT103 reads it | inside `Gate success` |
 | `.github/workflows/release.yml` | all | no change; RT105 exercises it and its `round-trip` proof | not a required context |
 | `.github/workflows/ci.yml` | `tcc-integration` | unchanged: not a required context, release-blocking through the checklist | none |
 
-The required-context set stays exactly **`Gate success`**. The gate jobs run on `macos-15`;
+The feature-on steps stay inside the existing `lint` and `test` jobs: no new job, no new required
+context (the required-context set stays exactly **`Gate success`**), no trigger-level `paths:`, and no
+step-level `if:` on a gate step. The gate jobs run on `macos-15`;
 `core-linux` on `ubuntu-24.04-arm` is optional and informational (not a `needs:` of `gate`; its
 failure does not block). No trigger-level `paths:`, no new `continue-on-error`, no step-level `if:`
 on a gate step, and no new workflow are added by RE10.
@@ -910,12 +923,16 @@ set -eu
 # 1-3: lint surface
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
   | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
+cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked --workspace --features cu-service/debug-tap
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
@@ -932,6 +949,7 @@ cargo hack check --rust-version --workspace
 # 9: Swift shell
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
+swift test --package-path apps/AntonCU/Packages/ShellKit
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
@@ -1041,8 +1059,9 @@ ordering of repo artifacts against the eventual 1.0 release is fixed:
    leg passes `pkgutil --check-signature` (Developer ID Installer), `spctl --assess --type install`,
    `stapler validate` and the expanded-payload app signature/version/`anton-cu --version`; both
    negative tests fail closed.
-6. The updater path (RT105) has already moved N → N+1 and rolled back on the adopted golden host
-   (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network
+6. The updater path (RT105) has already moved N → N+1 and rolled back on the golden host (adopted by
+   `RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g per `RD-27`,
+   `docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS 14, network
    on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and
    remain host-preparation/RT06 items; macOS 14 deployment floor)
    before the tag; the release repeats that proof on the published asset.
@@ -1073,7 +1092,7 @@ Phase 10 exits when, on the release commit:
   B-11 remain resolved and unopened; no blocking item lacks a decision, an RD, a D-entry or an
   explicit exclusion.
 - [x] The no-TCP, no-telemetry, no-unsigned-peer and 90/90 coverage gates pass locally on
-  2026-12-24 (coverage 92.15% lines (30247/32823) / 90.54% branches (4232/4674), only
+  2026-12-24 (coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only
   `src/main.rs` excluded; `cargo deny`, `cargo machete`, `cargo hack`, `cargo doc` pass;
   unsigned-override `strings`/`nm` = 0); `Gate success` is the only required context. **CI has not
   run on the branch yet.**
@@ -1089,9 +1108,9 @@ Phase 10 exits when, on the release commit:
 appended RT134–RT147 (14 tasks) are implemented on `topic/re10-parity-hardening`; RT99–RT103 audit
 reports `docs/spikes/19`–`23` are committed; RT105 rehearsal `docs/spikes/24-rollback-rehearsal.md`
 is PASS; `docs/PARITY.md` §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0
-unverified; 57 fixtures; local gate 2026-12-24: 4,733 Rust tests passed, 0 skipped; coverage
-92.15% lines (30247/32823) / 90.54% branches (4232/4674), only `src/main.rs` excluded; Swift 26 app
-/ 229 ShellKit tests; `Gate success` has not run on the branch yet. Every exit box above is verified
+unverified; 57 fixtures; local gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage
+92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app
+/ 236 ShellKit tests; `Gate success` has not run on the branch yet. Every exit box above is verified
 except the PR/merge; nothing is claimed merged.
 
 **Status at 2026-12-11: Not started.** RE10 is a plan-stage epic; no task in it has run, and every
@@ -1214,8 +1233,9 @@ input seams, D-32…D-36); RT98 minted D-26…D-29 (update matrix), RT137 minted
   the previous bundle and journal are retained until one healthy session; the record is replayable.
 - **PR-13 — the gate is green with nothing run.** Mitigation: `Gate success` is `if: always()`; the
   nextest and coverage count asserts; no `paths:` filter; no step-level `if:`; RT104 binds it.
-- **PR-14 — golden-host drift makes fixtures unstable.** Mitigation: one adopted golden host
-  (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network
+- **PR-14 — golden-host drift makes fixtures unstable.** Mitigation: one golden host (adopted by
+  `RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g per `RD-27`,
+  `docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS 14, network
   on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and
   remain host-preparation/RT06 items; macOS 14 deployment floor), structural goldens, hashed manifest;
   re-capture on OS change; the default `macos-15` gate uses the platform seam, `test-platform` fake

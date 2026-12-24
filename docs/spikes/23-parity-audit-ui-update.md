@@ -14,7 +14,7 @@
 | `swift test --package-path apps/AntonCU` | PASS — 24 tests in 3 suites |
 | `swift test --package-path apps/AntonCU/Packages/ShellKit` | PASS — 229 tests in 39 suites |
 | `swift build -c release --package-path apps/AntonCU --arch arm64` | PASS |
-| `swiftformat --lint apps/AntonCU` | PASS — 0/86 files require formatting |
+| `swiftformat --lint apps/AntonCU` | PASS — 0/87 files require formatting |
 | `swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU` | PASS — 0 violations |
 | `node scripts/gen-ui-registry.mjs --check` | PASS — 9 screens, 120 controls; copy keys OK |
 
@@ -57,6 +57,8 @@ The authority order in `docs/ui/UI-DATA-MAP.md` puts the wire contract (`docs/DE
 | 10 — Update / install path | 10 | 7 | 3 | 0 | 0 |
 
 These totals reconcile with `docs/PARITY.md` §Gate summary and its matrix table: matrix 9 fixed = D-09, D-21; matrix 10 fixed = D-11, D-12, D-15; both matrices have zero `mismatch` and zero `unverified`. The overall gate summary remains 177 rows · 138 `match` · 28 `fixed` · 0 `mismatch` · 11 `unverified`; none of the 11 unverified rows is in matrices 9 or 10.
+
+**Closing note (2026-12-24):** the `11 unverified` figure above is the pre-hardening snapshot; the final RE10 gate summary is 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified` (177 rows, 57 fixtures).
 
 ## RT134 validation (same run)
 

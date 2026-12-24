@@ -33,6 +33,8 @@ jobs:
         run: cargo fmt --check
       - name: 2. Lints (warnings are errors)
         run: cargo clippy --all-targets --locked -- -D warnings
+      - name: 2b. Feature-on lints (debug-tap; warnings are errors)
+        run: cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
       - name: 3. Docs (warnings are errors, dependency warnings are not ours to fix)
         run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
       - name: 6. Advisories, licenses, bans, sources
@@ -58,6 +60,11 @@ jobs:
           cargo nextest list --locked --message-format json \
             | jq -e '[."rust-suites"[].testcases | length] | add > 0'
           cargo nextest run --locked
+      - name: 4b. Feature-on tests (debug-tap), and a non-zero test count
+        run: |
+          cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+            | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+          cargo nextest run --locked --workspace --features cu-service/debug-tap
       - name: "5. Coverage: 90% line and 90% branch, with non-zero counts"
         run: |
           RUSTUP_TOOLCHAIN="nightly-2026-12-01" \

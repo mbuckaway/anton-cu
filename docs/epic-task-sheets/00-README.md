@@ -22,7 +22,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | Prefix | Owner document |
 |---|---|
 | `RD-1`..`RD-33` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
-| `R-01`..`R-121` (+`R-108A`), `RFR-1`..`RFR-13`, `U-01`..`U-54` (+`U-50A`..`U-50F`), `D-01`..`D-36`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/REQUIREMENTS.md`, `docs/PARITY.md` |
+| `R-01`..`R-121` (+`R-108A`), `RFR-1`..`RFR-13`, `U-01`..`U-54` (+`U-50A`..`U-50F`), `D-01`..`D-37`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/REQUIREMENTS.md`, `docs/PARITY.md` |
 | `RE1`..`RE11`, `RT01`..`RT147`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
 | `Q1`..`Q15` | `docs/DESIGN.md` |
 | `O-1`..`O-18`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
@@ -44,7 +44,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
 | RE8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
 | RE9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
-| RE10 | IN PROGRESS — implemented in code; PR pending; not merged (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,733 Rust tests; 92.15% lines / 90.54% branches; Swift 26 app / 229 ShellKit) | `topic/re10-parity-hardening` |
+| RE10 | IN PROGRESS — implemented in code; PR pending; not merged (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `topic/re10-parity-hardening` |
 | RE11 | Not started | — |
 
 Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
@@ -171,9 +171,9 @@ apply, forced-failure rollback restores the previous bundle and restarts the age
 with KimiCU, cleanup; three defects found and fixed). `docs/PARITY.md` §Gate summary is 177 rows —
 **144 match · 33 fixed · 0 mismatch · 0 unverified**; 57 fixtures; RD-27…RD-33 and D-26…D-36 are
 registered; 110/110 active requirements (`R-01`…`R-121` plus `R-108A`; `R-47`/`R-76` excluded by
-design) are cited by green tests. Local gate 2026-12-24: 4,733 Rust tests passed, 0 skipped;
-coverage 92.15% lines (30247/32823) / 90.54% branches (4232/4674), only `src/main.rs` excluded;
-Swift 26 app / 229 ShellKit tests; `swiftformat --lint` 0/86; `swiftlint --strict` 0 violations;
+design) are cited by green tests. Local gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`);
+coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded;
+Swift 28 app / 236 ShellKit tests; `swiftformat --lint` 0/87; `swiftlint --strict` 0 violations;
 `cargo deny check`, `cargo machete`, `cargo hack check --rust-version --workspace`, `cargo doc`
 pass; release-binary unsigned-override `strings`/`nm` = 0; no `debug_tap` markers in the default
 release binary; `todo!`/`unimplemented!`/`#[ignore]` scans clean. The cutover record is published in

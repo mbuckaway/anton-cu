@@ -202,7 +202,7 @@ fn run_connections_with_gate(
     let recording = hook.recording_coordinator().or_else(|| {
         apps.recording_coordinator(paths.state_root().join(cu_core::record::RECORDINGS_DIR))
     });
-    let input = SharedInputState::new();
+    let input = SharedInputState::from_platform(apps);
     let menu_owners = SharedMenuOwners::new();
     let state_root = paths.state_root().to_path_buf();
     let outcome = thread::scope(|scope| -> Result<(), ServerError> {

@@ -13,7 +13,7 @@ use crate::tools::get_app_state::{self, Mode, Result as GetAppStateResult, RunCo
 
 use super::{
     Args, ArgsError, ERROR_ENCODE, ERROR_INVALID_ARGS, ERROR_REQUEST_REQUIRED, EncodeError,
-    encode_observation_args, from_arguments, run, run_with_encoder,
+    decode_observation_args, encode_observation_args, from_arguments, run, run_with_encoder,
 };
 
 #[test]
@@ -234,6 +234,133 @@ fn test_get_window_state_encode_observation_args_serializes_converted_args()
     // Assert
     assert_eq!(decoded, converted);
     Ok(())
+}
+
+#[test]
+fn test_get_window_state_decode_observation_args_round_trips_encoded_args()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let args = Args {
+        pid: Some(42),
+        window_id: Some(7),
+        include_screenshot: Some(true),
+        include_text: Some(true),
+        ..Args::default()
+    };
+    let converted = args.to_observation_args();
+    let encoded = encode_observation_args(&converted)?;
+
+    // Act
+    let decoded = decode_observation_args(&encoded)?;
+
+    // Assert
+    assert_eq!(decoded, converted);
+    Ok(())
+}
+
+#[test]
+fn test_get_window_state_decode_observation_args_rejects_malformed_bytes() {
+    // Arrange
+    let malformed = b"{not json";
+
+    // Act
+    let result = decode_observation_args(malformed);
+
+    // Assert
+    assert_eq!(result, Err(EncodeError));
+}
+
+#[test]
+fn test_get_window_state_run_rejects_non_finite_rect_with_29_byte_error() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: None,
+    };
+    let args = Args {
+        pid: Some(42),
+        include_screenshot: Some(false),
+        include_text: Some(true),
+        rect: Some(super::Rect {
+            x: f64::NAN,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+        }),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, &args);
+
+    // Assert
+    assert_eq!(result, GetAppStateResult::failure(ERROR_ENCODE));
+}
+
+#[test]
+fn test_get_window_state_run_with_encoder_rejects_invalid_encoded_bytes_with_29_byte_error() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: None,
+    };
+    let args = Args {
+        pid: Some(42),
+        include_screenshot: Some(false),
+        include_text: Some(true),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run_with_encoder(context, &args, |_| Ok(b"not json".to_vec()));
+
+    // Assert
+    assert_eq!(result, GetAppStateResult::failure(ERROR_ENCODE));
+}
+
+#[test]
+fn test_get_window_state_run_with_encoder_uses_decoded_args_for_delegation() {
+    // Arrange
+    let platform = TestPlatform::new();
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &platform,
+        provider: &platform,
+        permissions: &platform,
+        clock: &platform,
+        store: &mut store,
+        capture: None,
+    };
+    let args = Args {
+        pid: Some(42),
+        include_screenshot: Some(false),
+        include_text: Some(true),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run_with_encoder(context, &args, |converted| {
+        let changed = get_app_state::Args {
+            pid: Some(7),
+            ..converted.clone()
+        };
+        encode_observation_args(&changed)
+    });
+
+    // Assert
+    assert_eq!((result.ok, result.pid), (true, 7));
 }
 
 #[test]

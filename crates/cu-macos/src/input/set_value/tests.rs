@@ -812,11 +812,6 @@ fn test_set_value_electron_clear_with_rejects_non_positive_pid() {
 fn test_set_value_electron_type_with_posts_exact_unicode_text() {
     // Arrange
     let log: EventLog = Arc::new(Mutex::new(Vec::new()));
-    let log_ref = Arc::clone(&log);
-    let post_key = |_pid: i32, code: u16, flags: u64| {
-        push_event(&log_ref, format!("key:{code}:{flags}"));
-        Ok(())
-    };
     let text_log = Arc::clone(&log);
     let post_text = move |pid: i32, text: &str| {
         push_event(&text_log, format!("text:{pid}:{text}"));
@@ -824,7 +819,7 @@ fn test_set_value_electron_type_with_posts_exact_unicode_text() {
     };
 
     // Act
-    let result = electron_type_with(TARGET_PID, "x\n😀", post_key, post_text);
+    let result = electron_type_with(TARGET_PID, "x\n😀", post_text);
 
     // Assert
     assert_eq!(result, Ok(()));
@@ -834,11 +829,10 @@ fn test_set_value_electron_type_with_posts_exact_unicode_text() {
 #[test]
 fn test_set_value_electron_type_with_propagates_post_text_error() {
     // Arrange
-    let post_key = |_pid: i32, _code: u16, _flags: u64| Ok(());
     let post_text = |_pid: i32, _text: &str| Err(PlatformError::TimedOut);
 
     // Act
-    let result = electron_type_with(TARGET_PID, "hello", post_key, post_text);
+    let result = electron_type_with(TARGET_PID, "hello", post_text);
 
     // Assert
     assert_eq!(result, Err(PlatformError::TimedOut));
@@ -848,17 +842,13 @@ fn test_set_value_electron_type_with_propagates_post_text_error() {
 fn test_set_value_electron_type_with_rejects_non_positive_pid() {
     // Arrange
     let calls = AtomicUsize::new(0);
-    let post_key = |_pid: i32, _code: u16, _flags: u64| {
-        calls.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    };
     let post_text = |_pid: i32, _text: &str| {
         calls.fetch_add(1, Ordering::SeqCst);
         Ok(())
     };
 
     // Act
-    let result = electron_type_with(0, "hello", post_key, post_text);
+    let result = electron_type_with(0, "hello", post_text);
 
     // Assert
     assert_eq!(result, Err(PlatformError::Denied));

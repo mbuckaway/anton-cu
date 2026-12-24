@@ -2,6 +2,8 @@
 
 //! Unit tests for the macOS `debug_tap` host seams (RE10 RT97).
 
+use std::collections::VecDeque;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
@@ -13,11 +15,13 @@ use cu_core::tools::debug_tap::debug_tap_mask;
 
 use super::{
     DebugTapSeams, MacDebugTap, cg_event_mask, create_tap_with, event_sink, format_event_line,
-    log_path, open_log_file, system_create_tap, system_schedule, wait_for_expiry, write_event_line,
+    log_path, open_log_file, schedule_with, system_create_tap, system_schedule, wait_for_expiry,
+    write_event_line,
 };
 use crate::ffi::DebugTapEvent;
 
 type ExpireSlot = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+type ExpireQueue = Arc<Mutex<VecDeque<Box<dyn FnOnce() + Send>>>>;
 
 struct DropCounter {
     drops: Arc<AtomicUsize>,
@@ -225,6 +229,39 @@ fn test_debug_tap_open_log_file_creates_the_log_file() -> Result<(), Box<dyn std
 }
 
 #[test]
+fn test_debug_tap_open_log_file_creates_with_0600_mode() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let dir = tempfile::TempDir::new()?;
+    let path = dir.path().join("tap.log");
+
+    // Act
+    let _file = open_log_file(&path).ok_or("log file")?;
+    let mode = std::fs::metadata(&path)?.permissions().mode() & 0o777;
+
+    // Assert
+    assert_eq!(mode, 0o600);
+    Ok(())
+}
+
+#[test]
+fn test_debug_tap_open_log_file_refuses_a_symlink() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let dir = tempfile::TempDir::new()?;
+    let target = dir.path().join("target.log");
+    std::fs::write(&target, "keep")?;
+    let link = dir.path().join("tap.log");
+    std::os::unix::fs::symlink(&target, &link)?;
+
+    // Act
+    let file = open_log_file(&link);
+
+    // Assert
+    assert_eq!(file.map(|_| ()), None);
+    assert_eq!(std::fs::read_to_string(&target)?, "keep");
+    Ok(())
+}
+
+#[test]
 fn test_debug_tap_open_log_file_returns_none_for_a_missing_parent() {
     // Arrange
     let path = Path::new("/nonexistent-anton-cu-dir/tap.log");
@@ -316,18 +353,38 @@ fn test_debug_tap_create_tap_with_skips_create_when_the_log_cannot_open() {
 }
 
 #[test]
-fn test_debug_tap_system_create_tap_creates_the_log_file() -> Result<(), Box<dyn std::error::Error>>
-{
+fn test_debug_tap_create_tap_with_open_log_file_injects_create_result()
+-> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let dir = tempfile::TempDir::new()?;
     let path = dir.path().join("tap.log");
+    let seen = Arc::new(Mutex::new(None));
+    let capture = Arc::clone(&seen);
+    let drops = Arc::new(AtomicUsize::new(0));
+    let guard_drops = Arc::clone(&drops);
 
     // Act
-    let tap = system_create_tap(42, cg_event_mask(debug_tap_mask(true)), &path);
-    drop(tap);
+    let tap = create_tap_with(
+        42,
+        cg_event_mask(debug_tap_mask(true)),
+        &path,
+        open_log_file,
+        move |pid, mask, _sink| {
+            *lock(&capture) = Some((pid, mask));
+            Some(drop_counter(&guard_drops))
+        },
+    );
 
     // Assert
-    assert!(path.exists());
+    assert_eq!(tap.map(|_| ()), Some(()));
+    assert_eq!(
+        lock(&seen).take(),
+        Some((42, cg_event_mask(debug_tap_mask(true))))
+    );
+    assert_eq!(
+        std::fs::metadata(&path)?.permissions().mode() & 0o777,
+        0o600
+    );
     Ok(())
 }
 
@@ -400,7 +457,7 @@ fn test_debug_tap_mac_host_tap_create_failure_returns_the_exact_message() {
     // Arrange
     let seams = DebugTapSeams {
         create_tap: Arc::new(|_pid, _mask, _path| None),
-        schedule: Arc::new(|_duration, _expire| Box::new(()) as Box<dyn Send>),
+        schedule: Arc::new(|_duration, _expire| Some(Box::new(()) as Box<dyn Send>)),
     };
     let host = MacDebugTap::with_seams(seams);
 
@@ -429,7 +486,7 @@ fn test_debug_tap_mac_host_tap_for_pid_passes_pid_mask_path_and_duration() {
         }),
         schedule: Arc::new(move |seconds, _expire| {
             *lock(&schedule_capture) = Some(seconds);
-            Box::new(()) as Box<dyn Send>
+            Some(Box::new(()) as Box<dyn Send>)
         }),
     };
     let host = MacDebugTap::with_seams(seams);
@@ -457,7 +514,7 @@ fn test_debug_tap_mac_host_expiry_stops_and_drops_the_tap() {
         create_tap: Arc::new(move |_pid, _mask, _path| Some(drop_counter(&guard_drops))),
         schedule: Arc::new(move |_duration, expire| {
             *lock(&slot) = Some(expire);
-            Box::new(()) as Box<dyn Send>
+            Some(Box::new(()) as Box<dyn Send>)
         }),
     };
     let host = MacDebugTap::with_seams(seams);
@@ -479,7 +536,7 @@ fn test_debug_tap_mac_host_replaces_an_active_tap_for_the_same_pid() {
     let guard_drops = Arc::clone(&drops);
     let seams = DebugTapSeams {
         create_tap: Arc::new(move |_pid, _mask, _path| Some(drop_counter(&guard_drops))),
-        schedule: Arc::new(|_duration, _expire| Box::new(()) as Box<dyn Send>),
+        schedule: Arc::new(|_duration, _expire| Some(Box::new(()) as Box<dyn Send>)),
     };
     let host = MacDebugTap::with_seams(seams);
     assert_eq!(host.tap_for_pid(42, debug_tap_mask(false), 30.0), Ok(()));
@@ -502,7 +559,7 @@ fn test_debug_tap_mac_host_negative_seconds_schedules_zero_duration() {
         create_tap: Arc::new(|_pid, _mask, _path| Some(Box::new(()) as Box<dyn Send>)),
         schedule: Arc::new(move |seconds, _expire| {
             *lock(&schedule_capture) = Some(seconds);
-            Box::new(()) as Box<dyn Send>
+            Some(Box::new(()) as Box<dyn Send>)
         }),
     };
     let host = MacDebugTap::with_seams(seams);
@@ -524,7 +581,7 @@ fn test_debug_tap_mac_host_non_finite_seconds_schedules_zero_duration() {
         create_tap: Arc::new(|_pid, _mask, _path| Some(Box::new(()) as Box<dyn Send>)),
         schedule: Arc::new(move |seconds, _expire| {
             *lock(&schedule_capture) = Some(seconds);
-            Box::new(()) as Box<dyn Send>
+            Some(Box::new(()) as Box<dyn Send>)
         }),
     };
     let host = MacDebugTap::with_seams(seams);
@@ -546,7 +603,7 @@ fn test_debug_tap_mac_host_immediate_expiry_leaves_no_active_tap() {
         create_tap: Arc::new(move |_pid, _mask, _path| Some(drop_counter(&guard_drops))),
         schedule: Arc::new(|_duration, expire| {
             expire();
-            Box::new(()) as Box<dyn Send>
+            Some(Box::new(()) as Box<dyn Send>)
         }),
     };
     let host = MacDebugTap::with_seams(seams);
@@ -557,5 +614,76 @@ fn test_debug_tap_mac_host_immediate_expiry_leaves_no_active_tap() {
     // Assert
     assert_eq!(result, Ok(()));
     assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(host.active_pids(), Vec::<i32>::new());
+}
+
+#[test]
+fn test_debug_tap_schedule_with_spawn_failure_returns_none() {
+    // Arrange
+    let expired = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&expired);
+
+    // Act
+    let result = schedule_with(
+        Duration::from_secs(1),
+        Box::new(move || {
+            flag.store(true, Ordering::SeqCst);
+        }),
+        |_worker| Err(std::io::Error::other("spawn failed")),
+    );
+
+    // Assert
+    assert_eq!(result.map(|_| ()), None);
+    assert!(!expired.load(Ordering::SeqCst));
+}
+
+#[test]
+fn test_debug_tap_mac_host_timer_failure_removes_the_tap_and_returns_error() {
+    // Arrange
+    let drops = Arc::new(AtomicUsize::new(0));
+    let guard_drops = Arc::clone(&drops);
+    let seams = DebugTapSeams {
+        create_tap: Arc::new(move |_pid, _mask, _path| Some(drop_counter(&guard_drops))),
+        schedule: Arc::new(|_duration, _expire| None),
+    };
+    let host = MacDebugTap::with_seams(seams);
+
+    // Act
+    let result = host.tap_for_pid(42, debug_tap_mask(false), 30.0);
+
+    // Assert
+    assert_eq!(result, Err(DebugTapError::TimerUnavailable { pid: 42 }));
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(host.active_pids(), Vec::<i32>::new());
+}
+
+#[test]
+fn test_debug_tap_mac_host_stale_timer_leaves_the_replacement_tap_active() {
+    // Arrange
+    let drops = Arc::new(AtomicUsize::new(0));
+    let guard_drops = Arc::clone(&drops);
+    let slots: ExpireQueue = Arc::new(Mutex::new(VecDeque::new()));
+    let slots_schedule = Arc::clone(&slots);
+    let seams = DebugTapSeams {
+        create_tap: Arc::new(move |_pid, _mask, _path| Some(drop_counter(&guard_drops))),
+        schedule: Arc::new(move |_duration, expire| {
+            lock(&slots_schedule).push_back(expire);
+            Some(Box::new(()) as Box<dyn Send>)
+        }),
+    };
+    let host = MacDebugTap::with_seams(seams);
+    assert_eq!(host.tap_for_pid(42, debug_tap_mask(false), 30.0), Ok(()));
+    let stale = lock(&slots).pop_front().expect("first expiry");
+    assert_eq!(host.tap_for_pid(42, debug_tap_mask(false), 30.0), Ok(()));
+
+    // Act
+    stale();
+
+    // Assert
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(host.active_pids(), vec![42]);
+    let fresh = lock(&slots).pop_front().expect("second expiry");
+    fresh();
+    assert_eq!(drops.load(Ordering::SeqCst), 2);
     assert_eq!(host.active_pids(), Vec::<i32>::new());
 }

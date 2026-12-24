@@ -8,10 +8,12 @@ import Testing
 private final class ProbeAgentRegistrar: AgentRegistrar, @unchecked Sendable {
     private let lock = NSLock()
     private var registrationStatus: AgentRegistrationStatus
+    private var statusAfterRegister: AgentRegistrationStatus
     private var registerCalls = 0
 
-    init(status: AgentRegistrationStatus) {
+    init(status: AgentRegistrationStatus, statusAfterRegister: AgentRegistrationStatus = .enabled) {
         registrationStatus = status
+        self.statusAfterRegister = statusAfterRegister
     }
 
     var registeredCount: Int {
@@ -29,7 +31,7 @@ private final class ProbeAgentRegistrar: AgentRegistrar, @unchecked Sendable {
     func register() throws {
         lock.lock()
         registerCalls += 1
-        registrationStatus = .enabled
+        registrationStatus = statusAfterRegister
         lock.unlock()
     }
 }
@@ -107,15 +109,17 @@ struct AppShellTests {
         #expect(source.contains("registerOnLaunch()"))
     }
 
-    @Test("surfaces a non-registered launch-agent outcome with a log and an accessibility announcement")
+    @Test("surfaces a non-registered launch-agent outcome with a log and hands it to the panel")
     func launchAgentFailureSurfaced() throws {
         let source = try Repo.text("apps/AntonCU/Sources/AntonCU/App.swift")
 
+        #expect(source.contains("private(set) var launchAgentStatus: AgentRegistrationStatus?"))
+        #expect(!source.contains("launchAgentStatus: AgentRegistrationStatus = .registered"))
         #expect(source.contains("let launchStatus = launchRegistrar.registerOnLaunch()"))
         #expect(source.contains("launchAgentStatus = launchStatus"))
+        #expect(source.contains("presenter.setLaunchAgentStatus(launchStatus)"))
         #expect(source.contains("if let message = AgentLaunchNotice.message(for: launchStatus)"))
         #expect(source.contains("logger.error("))
-        #expect(source.contains("AccessibilityAnnouncement.post(message)"))
     }
 
     @Test("fresh install reaches SMAppService enabled and returns no launch-agent notice")
@@ -128,6 +132,31 @@ struct AppShellTests {
         #expect(outcome == .registered)
         #expect(registrar.registeredCount == 1)
         #expect(registrar.status() == .enabled)
+        #expect(AgentLaunchNotice.message(for: outcome) == nil)
+    }
+
+    @Test("register landing in approval required is surfaced on the same launch")
+    func approvalRequiredAfterRegisterSurfaced() {
+        let registrar = ProbeAgentRegistrar(status: .notFound, statusAfterRegister: .requiresApproval)
+        let bootstrap = AgentLaunchRegistrar(registrar: registrar)
+
+        let outcome = bootstrap.registerOnLaunch()
+
+        #expect(outcome == .requiresApproval)
+        #expect(registrar.registeredCount == 1)
+        #expect(AgentLaunchNotice.copyKey(for: outcome) == AgentLaunchNotice.unregisteredKey)
+    }
+
+    @Test("enabled launch agent is silent and never registers")
+    func enabledLaunchAgentSilent() {
+        let registrar = ProbeAgentRegistrar(status: .enabled)
+        let bootstrap = AgentLaunchRegistrar(registrar: registrar)
+
+        let outcome = bootstrap.registerOnLaunch()
+
+        #expect(outcome == .registered)
+        #expect(registrar.registeredCount == 0)
+        #expect(AgentLaunchNotice.copyKey(for: outcome) == nil)
         #expect(AgentLaunchNotice.message(for: outcome) == nil)
     }
 

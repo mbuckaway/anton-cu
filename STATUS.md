@@ -60,7 +60,7 @@ Matrix totals: 1) 36: 24/12/0/0 · 2) 7: 5/2/0/0 · 3) 28: 28/0/0/0 · 4) 8: 7/1
 6) 13: 12/1/0/0 · 7) 24: 18/6/0/0 · 8) 18: 14/4/0/0 · 9) 14: 12/2/0/0 · 10) 10: 7/3/0/0.
 
 **RD / divergence index.** RD register `RD-1`…`RD-33` (`docs/ARCHITECTURE.md` §1.1); divergence
-register `D-01`…`D-36` (`docs/PARITY.md` §Divergences). New in RE10: **RD-27** (golden-host drift
+register `D-01`…`D-37` (`docs/PARITY.md` §Divergences). New in RE10: **RD-27** (golden-host drift
 macOS 27.4 / 26D5036g over RD-20's 27.3 / 26C60; evidence `docs/spikes/25-golden-host-drift.md`),
 **RD-28** (single-lease mutual exclusion, **D-31**), **RD-29…RD-33** (five input seams
 U-31/U-33/U-51/U-52/U-53 with **D-32…D-36**; evidence `docs/spikes/26-input-seam-recovery.md` and
@@ -106,9 +106,9 @@ tag. The 1.0 version bump is its own merged PR (`docs/CI-AND-RELEASE.md` §4.4) 
 epic and never at tag time. Planned release step: after this PR merges and the bump lands, tag
 `v1.0.0` on `origin/main`; `release.yml` publishes and round-trips the four assets.
 
-**Verification (local gate, 2026-12-24, branch head before PR).** 4,733 Rust tests passed, 0 skipped;
-coverage 92.15% lines (30247/32823) / 90.54% branches (4232/4674), only `src/main.rs` excluded, on
-`nightly-2026-12-01`; Swift 26 app / 229 ShellKit tests; `swiftformat --lint` 0/86;
+**Verification (local gate, 2026-12-24, branch head before PR).** 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`);
+coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded, on
+`nightly-2026-12-01`; Swift 28 app / 236 ShellKit tests; `swiftformat --lint` 0/87;
 `swiftlint --strict` 0 violations; `cargo deny check`, `cargo machete`,
 `cargo hack check --rust-version --workspace`, `cargo doc` pass; 57 fixtures verify; UI
 registry/copy keys OK; release-binary unsigned-override `strings`/`nm` = 0; no `debug_tap`
@@ -122,8 +122,8 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
   appended RT134–RT147 (14 tasks) are implemented; RT99–RT103 audit reports `docs/spikes/19`–`23`
   are committed; RT105 rehearsal is PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md`
   §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; local
-  gate 2026-12-24: 4,733 Rust tests passed, 0 skipped; coverage 92.15% lines (30247/32823) /
-  90.54% branches (4232/4674), only `src/main.rs` excluded; Swift 26 app / 229 ShellKit tests;
+  gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) /
+  90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
   `Gate success` has not run on the branch yet; PR pending; not merged. Next: open PR, wait for
   `Gate success`, merge, then mark RE10 DONE.
 
@@ -160,8 +160,10 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
   49 fixtures; Swift 23 app / 227 ShellKit tests; CI run `51187486466` green on `c21283c` including
   `Gate success`. `PARITY.md` §10 `Update/**Total**` reads `7 match · 3 fixed · 0 mismatch · 0
   unverified` (`U-48` closed by RT131; `U-54` closed by `up10_update_ui_states`); the overall gate
-  summary is 177 rows — 138 match · 28 fixed · 0 mismatch · 11 unverified (the 11 residual rows
-  belong to Tools/Result/Input and are owned by RE10); RT128's named Rec/MCP tests are green and
+  summary at the RE9 merge was 177 rows — 138 match · 28 fixed · 0 mismatch · 11 unverified (the 11
+  residual rows belonged to Tools/Result/Input and were owned by RE10; all 11 are now closed — the
+  current §Gate summary is 144 match · 33 fixed · 0 mismatch · 0 unverified); RT128's named Rec/MCP
+  tests are green and
   `Rec/**`/`MCP/recording` stay `match`. RT124 release-rehearsal evidence is recorded:
   `workflow_dispatch` `publish:false` run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085)
   (guard and build-sign green — signed/notarized/stapled DMG+PKG built and verified, negative
@@ -210,9 +212,9 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
   appended RT134–RT147 (14 tasks) are implemented; RT99–RT103 audit reports `docs/spikes/19`–`23`
   are committed; RT105 rehearsal is PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md`
   §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; local
-  gate 2026-12-24: 4,733 Rust tests passed, 0 skipped; coverage 92.15% lines (30247/32823) /
-  90.54% branches (4232/4674), only `src/main.rs` excluded; Swift 26 app / 229 ShellKit tests;
-  `swiftformat --lint` 0/86; `swiftlint --strict` 0 violations; `cargo deny check`,
+  gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) /
+  90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
+  `swiftformat --lint` 0/87; `swiftlint --strict` 0 violations; `cargo deny check`,
   `cargo machete`, `cargo hack check --rust-version --workspace`, `cargo doc` pass; 57 fixtures
   verify; UI registry/copy keys OK; release-binary unsigned-override `strings`/`nm` = 0; no
   `debug_tap` tap/feature markers in the default release binary; `todo!`/`unimplemented!`/`#[ignore]`
@@ -532,7 +534,7 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
 - [x] RT102 recording audit report committed: `docs/spikes/22-parity-audit-recording.md`; matrix 8
       reads 18 rows · 14 match · 4 fixed · 0 mismatch · 0 unverified.
 - [x] RT103 UI/update audit report committed: `docs/spikes/23-parity-audit-ui-update.md`; Swift 26
-      app / 229 ShellKit tests; matrices 9–10 restated.
+      app / 236 ShellKit tests; matrices 9–10 restated.
 - [x] RT104 1.0 dependency sweep: `cargo deny check`, `cargo machete`,
       `cargo hack check --rust-version --workspace`, 90/90 coverage gate, UI-registry drift,
       unsigned-override `strings`/`nm` = 0; pins resolved in `docs/CI-AND-RELEASE.md` §2.2.
@@ -542,8 +544,9 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
       side-by-side with KimiCU; cleanup; three defects found and fixed).
 - [x] RT106 cutover record published in `## Cutover record (1.0)` above; `README.md`/`STATUS.md`
       shipped state reconciled; `docs/PARITY.md` §Gate summary quoted verbatim.
-- [x] RT134 launch-agent failure surfacing (`.requiresApproval`/`.notFound`/error announced and
-      logged; copy key); Swift suites green.
+- [x] RT134 launch-agent failure surfacing (`.notRegistered`/`.notFound` treated as fresh install
+      and registered; `.requiresApproval`/`.failed` announced and logged via
+      `state.launch-agent.unregistered`); Swift suites green.
 - [x] RT135 update-state + update-matrix closure (`up04`/`up10`/`up07`/`launchd` assertions;
       update matrix 0 unverified).
 - [x] RT136 fence single-lease mutual exclusion (RD-28/D-31;
@@ -641,7 +644,7 @@ CI (`Gate success`) has not yet run on the branch; **PR pending; not merged**.
 - [ ] RE10 — Parity closure and 1.0 hardening: IN PROGRESS on `topic/re10-parity-hardening`
       (implemented in code; PR pending; not merged; RT97–RT106 + appended RT134–RT147 implemented;
       PARITY §Gate summary 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; RT105
-      rehearsal PASS; local gate 4,733 tests, 92.15% lines / 90.54% branches; Swift 26 app / 229
+      rehearsal PASS; local gate 4,769 default + 4,816 feature-on tests, 92.11% lines / 90.58% branches; Swift 28 app / 229
       ShellKit).
 - [ ] Open PR for `topic/re10-parity-hardening`, wait for `Gate success`, merge, then mark RE10
       DONE (mark-done PR after merge); RE11 remains.

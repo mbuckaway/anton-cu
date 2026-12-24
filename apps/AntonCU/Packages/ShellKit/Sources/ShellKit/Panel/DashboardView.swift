@@ -38,12 +38,13 @@ struct DashboardView: View {
     }
 
     var texts: [TextSpec] {
-        specs("""
+        let noticeKeys = [model.launchAgentNoticeKey].compactMap { $0 }
+        return specs("""
         panel.subtitle panel.row.computer-apps.subtitle panel.row.browser-bridge.subtitle
         panel.row.safari-mcp.subtitle panel.safari-mcp.note panel.safari-mcp-status.a11y
         panel.section.automatic-connection panel.note.send-setup panel.section.permissions
         panel.permissions.title panel.permissions.note panel.restart-safari-dialog.body
-        """, model.errorKeys) + [TextSpec("common.footer.version"), TextSpec(model.updateStateKey)]
+        """, model.errorKeys + noticeKeys) + [TextSpec("common.footer.version"), TextSpec(model.updateStateKey)]
     }
 
     private func handle(_ testID: String) async {

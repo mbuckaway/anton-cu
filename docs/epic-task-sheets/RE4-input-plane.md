@@ -12,6 +12,11 @@
 | Topic branch | `topic/re4-input-plane` |
 | Plan refs | `docs/PROJECTPLAN.md` §1.2, §2.1, §2.2, §3 Phase 4, §4 RE4 (RT35–RT47, RT35A, RT47A), §5.1–§5.3, §5.7, §5.8, §6, §7.1, §7.3 · `docs/ARCHITECTURE.md` §1.1 (RD-5, RD-6, RD-11, RD-13, RD-20, RD-21, RD-22), §4.1–§4.4, §5.1–§5.2, §6 Flow 3, §7 · `docs/DESIGN.md` §2.2–§2.3, §3.1–§3.5, §5.1–§5.4, §6.3–§6.7, §7, §8.1–§8.3, §11 · `docs/PARITY.md` Oracle pin, Fidelity classes, §4, §7, §Divergences, §Unverified register, §Capture and promotion · `docs/CI-AND-RELEASE.md` §1–§4, §9, §11 · `docs/source-inventory.md` §Input plane (363–426) · `docs/spikes/06-input-injection.md` |
 
+**Supersession note (2026-12-24):** RE10 `RT101` closed `U-31`/`U-33`/`U-51`/`U-52`/`U-53` as
+`fixed` under RD-29…RD-33 / D-32…D-36 (the five production input seams are wired to the
+fixture-pinned target contracts); `docs/PARITY.md` §7 reads 18 `match` · 6 `fixed` · 0 `mismatch` ·
+0 `unverified`. The 2026-12-18 status and limitation text below is the historical merge snapshot.
+
 **Shared defaults carried by this sheet and its paired prompt.** Strict TDD, tests first, one
 `tdd-rust-writer` per task (PR fixes by `pr-fix-rust-writer`). Coverage is ≥90% line **and** ≥90%
 branch for Rust, with non-zero raw counts, never excluded, lowered, skipped or made vacuous; the only

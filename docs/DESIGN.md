@@ -342,11 +342,11 @@ ID.
   `.expect("a poisoned lock is a bug")` sites with inline `PoisonError::into_inner` recovery and
   tests at every site. This is an explicit, owner-approved deviation recorded through the
   remediation plan, not standard conformance.
-- **Input seam limitation (`in10`/`in16`).** The production `MacSetValueHost::system` Electron
-  callbacks (`electron_clear`/`electron_type`) and the `MacDragHost::system` synthetic path return
-  typed `PlatformError::Unavailable`; fixtures and gate tests exist and drive the core seams with
-  injected seams, so `in10`/`U-31` and `in16`/`U-33` remain residual `unverified` (owner: RE4
-  follow-up / RE10 parity audit). Non-text clipboard refusal and pending clipboard restore remain
+- **Input seam disposition (`in10`/`in16`).** The production `MacSetValueHost::system` Electron
+  callbacks (`electron_clear`/`electron_type`) and the `MacDragHost::system` synthetic path are
+  wired to the fixture-pinned target contracts under RD-29/D-32 and RD-30/D-33 (RE10 `RT101`), so
+  `in10`/`U-31` and `in16`/`U-33` are closed as `fixed`; the unrecovered source bodies remain
+  registered divergences. Non-text clipboard refusal and pending clipboard restore remain
   documented limitations.
 
 ## 5. Concurrency and liveness

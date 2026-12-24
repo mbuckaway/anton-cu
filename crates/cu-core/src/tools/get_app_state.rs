@@ -658,6 +658,7 @@ fn run_ax(context: AxRun<'_>) -> Result {
     if let Some(warning) = warning {
         append_warning(&mut tree_text, &warning);
     }
+    let surface = snapshot.active_surface.clone();
     let snapshot_id = store.publish(SnapshotPublish {
         pid,
         snapshot,
@@ -679,6 +680,11 @@ fn run_ax(context: AxRun<'_>) -> Result {
         node_count,
         truncated,
         tree_text,
+        view: Some(args.view),
+        active_surface: Some(surface.kind),
+        active_surface_title: surface.title,
+        parent_window_id: surface.parent_window_id,
+        is_modal: Some(surface.is_modal),
         snapshot_id: Some(snapshot_id),
         has_more,
         next_offset,
@@ -1023,6 +1029,7 @@ fn saved_page_result(args: &Args, pid: i32, page: Page) -> Result {
         Err(error) => return Result::failure(error.to_string()),
     };
     let node_count = snapshot.node_count.max(snapshot.nodes.len());
+    let surface = snapshot.active_surface;
     let (has_more, next_offset) = pagination(args, node_count);
     let snapshot_id = page.entry.id.or_else(|| args.snapshot_id.clone());
     Result {
@@ -1033,6 +1040,11 @@ fn saved_page_result(args: &Args, pid: i32, page: Page) -> Result {
         node_count,
         truncated: snapshot.truncated || !snapshot.truncation_reasons.is_empty(),
         tree_text,
+        view: Some(args.view),
+        active_surface: Some(surface.kind),
+        active_surface_title: surface.title,
+        parent_window_id: surface.parent_window_id,
+        is_modal: Some(surface.is_modal),
         snapshot_id,
         has_more,
         next_offset,

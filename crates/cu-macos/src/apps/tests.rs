@@ -6,19 +6,20 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cu_core::input::pending_writes::PendingEditorWrites;
 use cu_core::observation::snapshot::AxSnapshot;
 use cu_core::platform::{
     AppClassification, AppEntry, AppId, AppLabel, CaptureRequest, MockObservationProvider,
     NodeAttrs, NodeRef, ObservationProvider, PermissionStatus, Permissions, PlatformError,
     PlatformWindow, ProcessAndWindows, SupplementalWindow, WindowBounds,
 };
-use objc2_foundation::NSString;
 
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
+use crate::input::secondary_action::MacSecondaryActionHost;
 use crate::permissions::{
     FullDiskAccessState, PermissionRuntime, PermissionSeams, PermissionValues,
 };
@@ -96,7 +97,14 @@ fn test_permission_runtime() -> PermissionRuntime {
     })
 }
 
+fn test_mac_runtime() -> (Arc<Mutex<PendingEditorWrites>>, MacSecondaryActionHost) {
+    let pending_writes = Arc::new(Mutex::new(PendingEditorWrites::new()));
+    let secondary_action = MacSecondaryActionHost::system_with_pending(Arc::clone(&pending_writes));
+    (pending_writes, secondary_action)
+}
+
 fn test_mac_apps(ops: WorkspaceOps) -> MacApps {
+    let (pending_writes, secondary_action) = test_mac_runtime();
     MacApps {
         home: PathBuf::from("/Users/ada"),
         ops,
@@ -104,6 +112,8 @@ fn test_mac_apps(ops: WorkspaceOps) -> MacApps {
         permission_runtime: test_permission_runtime(),
         observation: Arc::new(MockObservationProvider::new()),
         launch_date: Arc::new(MockLaunchDateSource::new()),
+        pending_writes,
+        secondary_action,
     }
 }
 
@@ -202,17 +212,27 @@ fn test_apps_merge_sorts_by_name_case_insensitive() {
 
 #[test]
 fn test_apps_merge_sorts_by_localized_case_insensitive_name() {
-    // Arrange
+    // Arrange: ordinal lowercase would put äpple and Éclair after zeta; the
+    // macOS localized comparator keeps them in alphabetical order and the
+    // case-insensitive tie falls back to the bundle id.
     let installed = vec![
         entry("zeta", "com.example.zeta", 0),
         entry("äpple", "com.example.apple", 0),
+        entry("Alpha", "com.example.alpha1", 0),
+        entry("alpha", "com.example.alpha2", 0),
+        entry("Éclair", "com.example.eclair", 0),
+        entry("Beta", "com.example.beta", 0),
+        entry("eagle", "com.example.eagle", 0),
     ];
-    let mut expected = vec!["zeta", "äpple"];
-    expected.sort_by(|left, right| {
-        NSString::from_str(left)
-            .localizedCaseInsensitiveCompare(&NSString::from_str(right))
-            .into()
-    });
+    let expected = vec![
+        ("Alpha", "com.example.alpha1"),
+        ("alpha", "com.example.alpha2"),
+        ("äpple", "com.example.apple"),
+        ("Beta", "com.example.beta"),
+        ("eagle", "com.example.eagle"),
+        ("Éclair", "com.example.eclair"),
+        ("zeta", "com.example.zeta"),
+    ];
 
     // Act
     let merged = merge_apps(installed, Vec::new());
@@ -221,8 +241,8 @@ fn test_apps_merge_sorts_by_localized_case_insensitive_name() {
     assert_eq!(
         merged
             .iter()
-            .map(|app| app.name.as_str())
-            .collect::<Vec<&str>>(),
+            .map(|app| (app.name.as_str(), app.bundle_id.as_str()))
+            .collect::<Vec<(&str, &str)>>(),
         expected
     );
 }
@@ -1525,6 +1545,7 @@ fn test_apps_mac_apps_launch_date_bits_delegates_to_the_launch_date_source() {
         .with(eq(42))
         .times(1)
         .return_const(Some(0x0123_4567_89ab_cdef));
+    let (pending_writes, secondary_action) = test_mac_runtime();
     let apps = MacApps {
         home: PathBuf::from("/Users/ada"),
         ops: default_ops(),
@@ -1532,6 +1553,8 @@ fn test_apps_mac_apps_launch_date_bits_delegates_to_the_launch_date_source() {
         permission_runtime: test_permission_runtime(),
         observation: Arc::new(MockObservationProvider::new()),
         launch_date: Arc::new(source),
+        pending_writes,
+        secondary_action,
     };
 
     // Act

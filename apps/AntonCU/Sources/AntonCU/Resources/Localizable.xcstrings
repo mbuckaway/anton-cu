@@ -2912,7 +2912,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The background service is not registered. Allow Anton-CU in Login Items & Extensions, then reopen the app."
+            "value": "The background service is not enabled. Allow Anton-CU in Login Items & Extensions, then reopen the app."
           }
         }
       }

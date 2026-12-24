@@ -9,9 +9,9 @@
 > RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105 rehearsal
 > `docs/spikes/24-rollback-rehearsal.md` is PASS; `docs/PARITY.md` §Gate summary is 177 rows —
 > **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**; 57 fixtures; local gate 2026-12-24:
-> 4,733 Rust tests passed, 0 skipped; coverage 92.15% lines (30247/32823) / 90.54% branches
-> (4232/4674), only `src/main.rs` excluded; Swift 26 app / 229 ShellKit tests;
-> `swiftformat --lint` 0/86; `swiftlint --strict` 0 violations; `cargo deny check`,
+> 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches
+> (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
+> `swiftformat --lint` 0/87; `swiftlint --strict` 0 violations; `cargo deny check`,
 > `cargo machete`, `cargo hack check --rust-version --workspace`, `cargo doc` pass; 57 fixtures
 > verify; UI registry/copy keys OK; release-binary unsigned-override `strings`/`nm` = 0; no
 > `debug_tap` tap/feature markers in the default release binary; `todo!`/`unimplemented!`/`#[ignore]`
@@ -21,9 +21,11 @@ You own **RE10** as `tech-lead-program`, with `tech-lead-security` (RT98, RT102)
 `tech-lead-release` (RT104, RT105) and `tech-lead-core` (RT99–RT103). RE10 is the product-level
 cutover gate: it closes `docs/PARITY.md` to **0 `mismatch` and 0 `unverified`** over 177 rows, decides
 the last blocking divergences, gates `debug_tap` behind a recorded decision, rehearses rollback and
-coexistence on the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations
-macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app
-provisioning were not accepted and remain host-preparation/RT06 items; macOS 14 deployment floor),
+coexistence on the golden host (adopted by `RD-20` as macOS 27.3 build 26C60 arm64; the host now
+runs macOS 27.4 build 26D5036g per `RD-27`, `docs/spikes/25-golden-host-drift.md`; accepted
+deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
+synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14
+deployment floor),
 and publishes a cutover record that contains only shipped
 facts. It matters because 1.0 is a claim the repo must be able to prove; no row flips on prose, and
 no doc claims a fact the tree cannot show.
@@ -72,7 +74,7 @@ record). One writer per compile unit at a time.
 5. `CODE_STRUCTURE.md` — **not present at this revision**. `docs/DESIGN.md` §3.2 is the file-placement
    authority; if `CODE_STRUCTURE.md` lands, it wins for placement and this prompt's design layout is
    reconciled in the same PR.
-6. `docs/PARITY.md` — all ten matrices (§1–§10), §Gate summary, §Divergences (`D-01`…`D-36`),
+6. `docs/PARITY.md` — all ten matrices (§1–§10), §Gate summary, §Divergences (`D-01`…`D-37`),
    §Exclusions, §Unverified register (`U-01`…`U-54`), §Blocking (`B-1`…`B-11`), §Capture and
    promotion, §ID integrity.
 7. `docs/CI-AND-RELEASE.md` — §1 (invariants), §2.2 (pins), §3 (workflow inventory), §4 (merge gate),
@@ -87,10 +89,11 @@ record). One writer per compile unit at a time.
     records numbered 10–16 and 18 under `docs/spikes/` (`RT01`–`RT08`) must exist at entry; if any of the
     eight is absent, stop with `BLOCKING: Phase 0 / RE1 spike records — records 10–16 and 18 are missing`
     before any audit reads a fixture. Read the record for every fixture your audit touches.
-    `docs/spikes/15-golden-host.md` and `docs/spikes/17-observation-plane.md` — the RD-20 adopted
-    golden host (accepted deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed
-    display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
-    items; macOS 14 deployment floor) and the grant state.
+    `docs/spikes/15-golden-host.md` and `docs/spikes/17-observation-plane.md` — the golden host
+    (adopted by `RD-20` as macOS 27.3/26C60; now macOS 27.4/26D5036g per `RD-27`,
+    `docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS 14, network
+    on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and
+    remain host-preparation/RT06 items; macOS 14 deployment floor) and the grant state.
 12. `mockups/src/screens/registry.ts`, `mockups/README.md` and the generated
     `docs/ui-control-registry.json` — the frozen UI contract for RT103.
 13. **Source-oracle files (exact paths):** `artifacts/kimicu-uds-protocol.json`
@@ -135,7 +138,8 @@ every `fixed` row with an RD, a `D-nn` entry and a regression test in the gate; 
 requirement (`R-01`…`R-121` plus `R-108A`; 110 active; `R-47`/`R-76` excluded by design) cited by
 at least one green test; `debug_tap` release-gated behind RD-19/D-22;
 B-1 (RD-18), B-5 (RD-19/D-22) and B-8 (RD-17) decided and recorded; the rollback/coexistence
-rehearsal recorded on the adopted golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted
+rehearsal recorded on the golden host (adopted by `RD-20` as macOS 27.3 build 26C60 arm64; the host
+now runs macOS 27.4 build 26D5036g per `RD-27`, `docs/spikes/25-golden-host-drift.md`; accepted
 deviations macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
 synthetic-app provisioning were not accepted and remain host-preparation/RT06 items; macOS 14
 deployment floor); the cutover record published with zero unproven
@@ -185,8 +189,9 @@ claims.
    UI-registry drift; assert the unsigned override is absent with the `docs/CI-AND-RELEASE.md` §5.9
    `strings`/`nm` rows; resolve `O-1`…`O-6` and `O-10`. Add no job. Writer `config-writer`.
    UI-registry drift is read against `docs/ui/UI-INVENTORY.md`.
-9. **RT105 — Rollback rehearsal [TEST]** (`RFR-12`; `R-107`, `R-108`). On the adopted golden host
-   (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network
+9. **RT105 — Rollback rehearsal [TEST]** (`RFR-12`; `R-107`, `R-108`). On the golden host (adopted by
+   `RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g per `RD-27`,
+   `docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS 14, network
    on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and
    remain host-preparation/RT06 items; macOS 14 deployment floor), install N, update to N+1, force a
    rollback, uninstall/reinstall, run side-by-side with the original without shared state; record the
@@ -224,8 +229,9 @@ reads 0/0 over 177 rows; every `fixed` row has an RD, a D-entry and a regression
 requirements (`R-01`…`R-121` plus `R-108A`; `R-47`/`R-76` retired/excluded by design) are covered;
 the audits are committed and green; `debug_tap` is release-gated by an RD; the release commit passes
 the no-TCP, no-telemetry,
-no-unsigned-peer and 90/90 gates; the rehearsal record is committed on the adopted golden host
-(`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS 14, network on,
+no-unsigned-peer and 90/90 gates; the rehearsal record is committed on the golden host (adopted by
+`RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g per `RD-27`,
+`docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS 14, network on,
 daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain
 host-preparation/RT06 items; macOS 14 deployment floor); the
 cutover record is published.
@@ -236,12 +242,13 @@ privacy fixtures were captured 2026-12-14 and their RE8 tests close U-39/U-41/U-
 (doc set and `fixtures/kimicu-0.7.10/manifest.json` committed, `bash
 scripts/fixtures-verify.sh` green offline); `SIGN-1` resolved before RT105 (the six CI secrets and
 both identity variables `DEVELOPER_ID_APPLICATION_IDENTITY` and `DEVELOPER_ID_INSTALLER_IDENTITY`;
-the combined `.p12` carries both Developer ID certificates); the adopted golden host is reachable (`RD-20`: macOS 27.3
-build 26C60 arm64 with the recorded accepted deviations from the macOS 14 recipe (macOS 27.3/26C60 vs
-macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
-accepted and remain host-preparation/RT06 items), macOS 14 as the
+the combined `.p12` carries both Developer ID certificates); the golden host is reachable (adopted by
+`RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g per `RD-27`,
+`docs/spikes/25-golden-host-drift.md`) with the recorded accepted deviations from the macOS 14
+recipe (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and
+synthetic-app provisioning were not accepted and remain host-preparation/RT06 items), macOS 14 as the
 deployment floor; `docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md`; the macOS
-27.3 per-app Choose App grant path under Privacy and Security -> System and
+27.3-and-later per-app Choose App grant path under Privacy and Security -> System and
 App Protection Override, `RD-21`/`RD-22`, with grants following the LaunchServices-launched signed
 bundle); the default `macos-15` gate uses the platform seam, `test-platform` fake and committed
 fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
@@ -386,12 +393,16 @@ set -eu
 # 1-3: lint surface
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
   | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
+cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked --workspace --features cu-service/debug-tap
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
@@ -405,9 +416,11 @@ cargo deny check
 cargo machete
 cargo hack check --rust-version --workspace
 
-# 9: Swift shell
+# 9: Swift shell (two SwiftPM test runs, both required: app package + ShellKit/route snapshots)
 swift build -c release --package-path apps/AntonCU --arch arm64
 swift test --package-path apps/AntonCU
+# O-14: the route snapshot suite and package tests live in the ShellKit package (two runs, both required).
+swift test --package-path apps/AntonCU/Packages/ShellKit
 swiftformat --lint apps/AntonCU
 swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
 if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
@@ -463,8 +476,8 @@ non-zero. In E the expected `grep -c` value is `0` for both symbols.
 **Status (2026-12-24): IN PROGRESS — implemented in code; PR pending; not merged.** RT97–RT106 plus
 appended RT134–RT147 are implemented on `topic/re10-parity-hardening`; `docs/PARITY.md` §Gate
 summary is 177 rows — 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`; 57 fixtures; local
-gate 2026-12-24: 4,733 Rust tests passed, 0 skipped; coverage 92.15% lines (30247/32823) / 90.54%
-branches (4232/4674), only `src/main.rs` excluded; Swift 26 app / 229 ShellKit tests; RT105
+gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58%
+branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; RT105
 rehearsal PASS (`docs/spikes/24-rollback-rehearsal.md`). **`Gate success` has not run on the branch
 yet; PR pending; not merged.** The boxes below are met locally except the PR/merge step.
 
@@ -474,8 +487,9 @@ yet; PR pending; not merged.** The boxes below are met locally except the PR/mer
   the ten-matrix total is 177 rows with 0 `mismatch` and 0 `unverified`; every `fixed` row cites an RD,
   a `D-nn` entry and a regression test.
 - The audit reports (RT99–RT103) and the rehearsal record (RT105) are committed under `docs/spikes/`
-  and independently reproducible from a clean checkout; the rehearsal is recorded on the adopted
-  golden host (`RD-20`: macOS 27.3 build 26C60 arm64; accepted deviations macOS 27.3/26C60 vs macOS
+  and independently reproducible from a clean checkout; the rehearsal is recorded on the golden host
+  (adopted by `RD-20` as macOS 27.3 build 26C60 arm64; the host now runs macOS 27.4 build 26D5036g
+  per `RD-27`, `docs/spikes/25-golden-host-drift.md`; accepted deviations macOS 27.3/26C60 vs macOS
   14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not
   accepted and remain host-preparation/RT06 items; macOS 14 deployment floor).
 - Coverage is ≥90% line **and** ≥90% branch with non-zero raw counts on the release commit; the only

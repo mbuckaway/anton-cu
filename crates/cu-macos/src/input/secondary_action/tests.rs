@@ -138,7 +138,7 @@ fn test_secondary_action_mac_system_seams_degrade_typed() {
 
     // Assert
     assert_eq!(lookup, TargetLookup::MissingSnapshot);
-    assert_eq!(blocked, Some(false));
+    assert_eq!(blocked, Some(true));
     assert_eq!(window, None);
     assert_eq!(performed, Err(PlatformError::Unavailable));
     assert!(!semantic.ok);
@@ -1266,7 +1266,7 @@ fn test_secondary_action_system_observe_open_menu_returns_some_false_without_sna
 }
 
 #[test]
-fn test_secondary_action_system_native_sheet_blocked_missing_handle_is_false() {
+fn test_secondary_action_system_native_sheet_blocked_missing_handle_is_true() {
     // Arrange
     let host = MacSecondaryActionHost::system();
 
@@ -1274,7 +1274,7 @@ fn test_secondary_action_system_native_sheet_blocked_missing_handle_is_false() {
     let blocked = host.native_sheet_blocked(TARGET_PID, 1, ElementHandle(u64::MAX));
 
     // Assert
-    assert_eq!(blocked, Some(false));
+    assert_eq!(blocked, Some(true));
 }
 
 #[test]
@@ -1324,27 +1324,52 @@ fn test_secondary_action_native_sheet_blocked_with_empty_sheets_allows() {
         |_window_id| Some(2_u32),
         |_handle| AxSheetsState::Empty,
     );
-    let error = native_sheet_blocked_with(
+
+    // Assert
+    assert!(!empty);
+}
+
+#[test]
+fn test_secondary_action_native_sheet_blocked_with_error_blocks() {
+    // Act
+    let target_error = native_sheet_blocked_with(
         Some(1_u32),
         |_target| Some(7),
         |_window_id| Some(2_u32),
         |_handle| AxSheetsState::Error(-1),
     );
+    let window_error = native_sheet_blocked_with(
+        Some(1_u32),
+        |_target| Some(7),
+        |_window_id| Some(2_u32),
+        |handle| match *handle {
+            1 => AxSheetsState::Empty,
+            _ => AxSheetsState::Error(-25204),
+        },
+    );
 
     // Assert
-    assert!(!empty);
-    assert!(!error);
+    assert!(target_error);
+    assert!(window_error);
 }
 
 #[test]
-fn test_secondary_action_native_sheet_blocked_with_missing_target_or_window_allows() {
+fn test_secondary_action_native_sheet_blocked_with_missing_target_blocks() {
     // Act
     let missing_target = native_sheet_blocked_with(
         None::<u32>,
         |_target| Some(7),
         |_window_id| Some(2_u32),
-        |_handle| AxSheetsState::PresentOrInvalid,
+        |_handle| AxSheetsState::Empty,
     );
+
+    // Assert
+    assert!(missing_target);
+}
+
+#[test]
+fn test_secondary_action_native_sheet_blocked_with_missing_host_window_blocks() {
+    // Act
     let missing_host = native_sheet_blocked_with(
         Some(1_u32),
         |_target| None,
@@ -1359,9 +1384,8 @@ fn test_secondary_action_native_sheet_blocked_with_missing_target_or_window_allo
     );
 
     // Assert
-    assert!(!missing_target);
-    assert!(!missing_host);
-    assert!(!missing_window);
+    assert!(missing_host);
+    assert!(missing_window);
 }
 
 fn seeded_pending_scope(pid: i32, window_id: Option<u32>) -> Scope {
@@ -1422,18 +1446,49 @@ fn test_secondary_action_system_semantic_pending_guard_blocks_seeded_scope() {
         launch_date: LaunchDate::from_bits(bits),
         window: Some("9".to_owned()),
     };
-    super::semantic_pending_writes()
+    let pending = Mutex::new(PendingEditorWrites::new());
+    pending
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .record_unverified(scope, Operation::Other);
 
     // Act
-    let blocked = super::system_semantic_pending_guard(pid, Some(9), "AXShowMenu");
-    let other_window = super::system_semantic_pending_guard(pid, Some(10), "AXShowMenu");
+    let blocked = super::system_semantic_pending_guard(&pending, pid, Some(9));
+    let other_window = super::system_semantic_pending_guard(&pending, pid, Some(10));
 
     // Assert
     assert!(matches!(blocked, Some(result) if !result.ok && result.error.is_some()));
     assert_eq!(other_window, None);
+}
+
+#[test]
+fn test_secondary_action_mac_host_with_pending_blocks_the_semantic_menu_action() {
+    // Arrange
+    let pid = 424_243;
+    let bits = crate::ffi::running_application_launch_date_bits(pid).unwrap_or(0);
+    let scope = Scope {
+        pid,
+        launch_date: LaunchDate::from_bits(bits),
+        window: Some("9".to_owned()),
+    };
+    let pending = Arc::new(Mutex::new(PendingEditorWrites::new()));
+    pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .record_unverified(scope, Operation::Other);
+    let host = MacSecondaryActionHost::system_with_pending(Arc::clone(&pending));
+
+    // Act
+    let result = host.perform_semantic_menu_action(pid, 1, "AXShowMenu", Some(9));
+
+    // Assert
+    assert!(!result.ok);
+    assert!(
+        result
+            .error
+            .as_deref()
+            .is_some_and(|error| error.starts_with("pending editor write "))
+    );
 }
 
 #[test]

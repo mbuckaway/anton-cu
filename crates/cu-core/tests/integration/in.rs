@@ -5273,7 +5273,7 @@ fn in16_drag_synthetic_fallback() -> Result<(), Box<dyn std::error::Error>> {
     let args: DragArgs = serde_json::from_value(raw_args.clone())?;
     let pid = args.pid.ok_or("pid")?;
     let window_id = args.window_id.ok_or("window_id")?;
-    let request = FixtureDragRequest::from_args(pid, &args);
+    let request = FixtureDragRequest::try_from_args(pid, &args)?;
     let expected_steps = raw_args["steps"].as_i64().ok_or("steps")?;
     assert_eq!(request.steps, expected_steps);
     assert_eq!(request.window_id, Some(window_id));

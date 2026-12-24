@@ -318,7 +318,7 @@ that table gets no hint key; a hint that is reworded there changes its key's val
 
 | Key | English value | When |
 |---|---|---|
-| `state.launch-agent.unregistered` | The background service is not registered. Allow Anton-CU in Login Items & Extensions, then reopen the app. | App launch when `AgentLaunchRegistrar.registerOnLaunch()` returns `.requiresApproval`, `.notFound` or `.failed`; logged and posted as a VoiceOver announcement |
+| `state.launch-agent.unregistered` | The background service is not enabled. Allow Anton-CU in Login Items & Extensions, then reopen the app. | Logged at launch and surfaced in the dashboard panel (visible text and VoiceOver announcement when the panel opens) when `AgentLaunchRegistrar.registerOnLaunch()` returns `.requiresApproval` or `.failed` (including a `register()` failure from `.notRegistered` or `.notFound`); `.enabled` and `.registered` stay silent |
 
 ## 5. Per-screen non-control copy
 

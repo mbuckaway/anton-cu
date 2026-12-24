@@ -152,6 +152,10 @@ in matrix 6. These totals reconcile with `docs/PARITY.md` §Gate summary rows 5 
 177 rows · 138 `match` · 28 `fixed` · 0 `mismatch` · 11 `unverified`, with no change to
 matrices 5 and 6.
 
+**Closing note (2026-12-24):** the `11 unverified` figure above is the pre-hardening snapshot; the
+final RE10 gate summary is 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified` (177 rows,
+57 fixtures).
+
 ## Documented limitations and residual
 
 - **`ax18` prior-snapshot/index usability.** The live probe returned `feature_disabled`;

@@ -487,7 +487,7 @@ jobs:
           # -p is the public-key FILE; -P takes the bare base64 key string, not the file with its comment line.
           minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$GITHUB_WORKSPACE/packaging/minisign.pub"
           shasum -a 256 -c SHA256SUMS
-          scripts/verify-release-artifacts.sh sha256sums SHA256SUMS \
+          "$GITHUB_WORKSPACE/scripts/verify-release-artifacts.sh" sha256sums SHA256SUMS \
             "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg"
 
           # DMG leg
@@ -495,7 +495,7 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$RT/mnt" "anton-cu-$VERSION-arm64.dmg"
           APP="$RT/mnt/AntonCU.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
-          scripts/verify-release-artifacts.sh entitlements-app "$APP"
+          "$GITHUB_WORKSPACE/scripts/verify-release-artifacts.sh" entitlements-app "$APP"
           codesign -dvvv "$APP" 2>&1 | grep -q 'flags=0x10000(runtime)'   # hardened runtime, not merely signed
           codesign -dvvv "$APP" 2>&1 | grep -q 'Authority=Developer ID Application:'
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" \
@@ -522,13 +522,13 @@ jobs:
           test -n "$APP_IN_PKG"
           codesign --verify --deep --strict "$APP_IN_PKG"
           xcrun stapler validate "$APP_IN_PKG"
-          scripts/verify-release-artifacts.sh entitlements-app "$APP_IN_PKG"
+          "$GITHUB_WORKSPACE/scripts/verify-release-artifacts.sh" entitlements-app "$APP_IN_PKG"
           codesign -dvvv "$APP_IN_PKG" 2>&1 | grep -q 'flags=0x10000(runtime)'
           codesign -dvvv "$APP_IN_PKG" 2>&1 | grep -q 'Authority=Developer ID Application:'
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_IN_PKG/Contents/Info.plist")" = "$VERSION" ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_IN_PKG/Contents/Info.plist")" = "$BUNDLE_VERSION" ]
           [ "$("$APP_IN_PKG/Contents/MacOS/anton-cu" --version)" = "$VERSION" ]
-          scripts/verify-release-artifacts.sh pkg "$RT/pkg" \
+          "$GITHUB_WORKSPACE/scripts/verify-release-artifacts.sh" pkg "$RT/pkg" \
             io.github.mbuckaway.anton-cu /Applications
 
           # Negative 1: a digest check must reject a byte-appended artifact (DMG and PKG).

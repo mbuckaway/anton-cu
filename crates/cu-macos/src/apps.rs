@@ -11,10 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use cu_core::clock::Clock;
+use cu_core::input::pending_writes::PendingEditorWrites;
 use cu_core::observation::snapshot::AxSnapshot;
 use cu_core::platform::{
     AppClassification, AppEntry, AppId, AppLabel, AxError, CaptureRequest, NodeAttrs, NodeRef,
@@ -26,6 +27,7 @@ use objc2_foundation::{NSBundle, NSString};
 
 use crate::ax::live::LiveObservation;
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
+use crate::input::secondary_action::MacSecondaryActionHost;
 use crate::permissions::PermissionRuntime;
 
 /// Return the monotonic uptime since the process first read the clock.
@@ -167,6 +169,8 @@ pub struct MacApps {
     permission_runtime: PermissionRuntime,
     observation: Arc<dyn ObservationProvider + Send + Sync>,
     launch_date: Arc<dyn LaunchDateSource>,
+    pending_writes: Arc<Mutex<PendingEditorWrites>>,
+    secondary_action: MacSecondaryActionHost,
 }
 
 impl fmt::Debug for MacApps {
@@ -193,6 +197,9 @@ impl MacApps {
         let ops = WorkspaceOps::system();
         let label_ops = ops.clone();
         let app_label = Arc::new(move |pid| app_label_for(&(label_ops.running)(), pid));
+        let pending_writes = Arc::new(Mutex::new(PendingEditorWrites::new()));
+        let secondary_action =
+            MacSecondaryActionHost::system_with_pending(Arc::clone(&pending_writes));
         Self {
             home: home.into(),
             ops,
@@ -200,6 +207,8 @@ impl MacApps {
             permission_runtime: PermissionRuntime::system(),
             observation: Arc::new(LiveObservation::system(app_label)),
             launch_date: Arc::new(SystemLaunchDate),
+            pending_writes,
+            secondary_action,
         }
     }
 
@@ -227,6 +236,18 @@ impl MacApps {
     #[must_use]
     pub fn launch_date_bits(&self, pid: i32) -> Option<u64> {
         self.launch_date.launch_date_bits(pid)
+    }
+
+    /// Return the shared pending-editor-write table.
+    #[must_use]
+    pub fn pending_writes_table(&self) -> Arc<Mutex<PendingEditorWrites>> {
+        Arc::clone(&self.pending_writes)
+    }
+
+    /// Return the secondary-action host backed by the shared pending table.
+    #[must_use]
+    pub fn secondary_action_host_ref(&self) -> &MacSecondaryActionHost {
+        &self.secondary_action
     }
 
     /// Wait `duration` on the platform sleep seam.

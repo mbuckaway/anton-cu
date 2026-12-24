@@ -683,6 +683,132 @@ fn test_get_app_state_success_publishes_snapshot_and_renders_tree() {
 }
 
 #[test]
+fn test_get_app_state_run_reports_view_and_active_surface_metadata() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider.expect_prime_chromium_ax().times(0);
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| {
+            let mut captured = snapshot(1);
+            captured.active_surface = crate::observation::snapshot::ActiveSurfaceMetadata {
+                kind: "AXDialog".to_owned(),
+                title: Some("Surface".to_owned()),
+                parent_window_id: Some(7),
+                is_modal: true,
+            };
+            Ok(captured)
+        });
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, false));
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::from_secs(5));
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: None,
+    };
+    let args = Args {
+        pid: Some(42),
+        view: super::View::Compact,
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(
+        (
+            result.view,
+            result.active_surface.as_deref(),
+            result.active_surface_title.as_deref(),
+            result.parent_window_id,
+            result.is_modal,
+        ),
+        (
+            Some(super::View::Compact),
+            Some("AXDialog"),
+            Some("Surface"),
+            Some(7),
+            Some(true),
+        )
+    );
+}
+
+#[test]
+fn test_get_app_state_saved_page_reports_view_and_active_surface_metadata() {
+    // Arrange
+    let mut saved = snapshot(2);
+    saved.active_surface = crate::observation::snapshot::ActiveSurfaceMetadata {
+        kind: "AXDialog".to_owned(),
+        title: Some("Surface".to_owned()),
+        parent_window_id: Some(7),
+        is_modal: true,
+    };
+    let mut store = ObservedSnapshotStore::new();
+    let id = seed_saved_page(&mut store, saved, "", None, 5.0);
+    let args = Args {
+        view: super::View::Interactive,
+        ..page_request_args(&id)
+    };
+
+    // Act
+    let result = run_saved_page_request(&mut store, args, Duration::from_secs(6));
+
+    // Assert
+    assert_eq!(
+        (
+            result.view,
+            result.active_surface.as_deref(),
+            result.active_surface_title.as_deref(),
+            result.parent_window_id,
+            result.is_modal,
+        ),
+        (
+            Some(super::View::Interactive),
+            Some("AXDialog"),
+            Some("Surface"),
+            Some(7),
+            Some(true),
+        )
+    );
+}
+
+#[test]
 fn test_get_app_state_chromium_flags_prime_before_capture_and_paginate() {
     // Arrange
     let events: Arc<Mutex<Vec<&'static str>>> = Arc::new(Mutex::new(Vec::new()));

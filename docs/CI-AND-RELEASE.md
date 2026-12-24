@@ -253,8 +253,8 @@ That is the complete trigger. No `paths:`, no `paths-ignore:`, no `branches-igno
 
 | Job id | Job `name:` | Needs | Runs | `timeout-minutes` |
 |---|---|---|---|---|
-| `lint` | `Lint and static checks` | — | gate steps 1, 2, 3, 6, 7, 8 | 60 |
-| `test` | `Tests and coverage` | — | gate steps 4, 5 | 60 |
+| `lint` | `Lint and static checks` | — | gate steps 1, 2, 2b, 3, 6, 7, 8 | 60 |
+| `test` | `Tests and coverage` | — | gate steps 4, 4b, 5 | 60 |
 | `core-linux` (optional) | `Core on Linux arm64` | — | optional/informational (`continue-on-error: true`, not a `needs:` of `gate`): `cargo clippy -p cu-core --all-targets --locked -- -D warnings`; `cargo nextest list -p cu-core --locked --message-format json \| jq -e '[."rust-suites"[].testcases \| length] \| add > 0'`; `cargo nextest run -p cu-core --locked` | 30 |
 | `swift` | `Swift shell` | — | gate step 9 (build, route snapshots, RD-7 static scan, format/lint) | 60 |
 | `ui-registry` | `UI registry` | — | gate step 10 | 30 |
@@ -271,8 +271,8 @@ test filter is fixed at RE4: `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 gra
 tap body). RE4 makes no workflow edit and adds no job; all 17 selectors exist in
 `crates/cu-core/tests/integration/in.rs` after the 2026-12-18 runtime fixture capture and gate
 tests (`in04`, `in07`, `in10`, `in14`, `in16`, `in19` included; `in04`/`in07`/`in14`/`in19` read
-`match`, while `in10`/`in16` remain residual `unverified` because their macOS production seams
-return `PlatformError::Unavailable`; fixtures and gate tests exist). No `anton-tcc-arm64` runner is
+`match`, and `in10`/`in16` were closed as `fixed` by RE10 `RT101` under RD-29/RD-30 with fixtures
+and gate tests present). No `anton-tcc-arm64` runner is
 registered and no `tcc-integration` job exists in `ci.yml` (`OPEN-7` in §2.1); real-permission tests
 are release-blocking per §8, not a merge gate. When the lane lands it runs only on non-PR events
 (`if: github.event_name != 'pull_request'`), is deliberately not an input to `gate`, is not a
@@ -433,6 +433,9 @@ cargo fmt --check
 # 2. Lints (warnings are errors)
 cargo clippy --all-targets --locked -- -D warnings
 
+# 2b. Feature-on lints (debug-tap; warnings are errors; cu-service forwards to cu-core and cu-macos)
+cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
+
 # 3. Docs (warnings are errors; deps are not ours to fix)
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
@@ -440,6 +443,11 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 cargo nextest list --locked --message-format json \
   | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
+
+# 4b. Feature-on tests (debug-tap), and a non-zero test count
+cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked --workspace --features cu-service/debug-tap
 
 # 5. Coverage: >=90% line AND >=90% branch, non-zero counts, one documented exclusion
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
@@ -488,8 +496,10 @@ node scripts/gen-ui-registry.mjs --check
 |---|---|---|
 | 1 `cargo fmt --check` | every Rust file is rustfmt-clean, exit 0 | any formatting difference |
 | 2 `cargo clippy … -D warnings` | zero warnings on lib, bins, tests, examples, benches; the `clippy.toml` denylist rejects every TCP/UDP listener, and `TcpStream`/`NWConnection` everywhere except the probe module (O-12) | one warning |
+| 2b `cargo clippy … --features cu-service/debug-tap -D warnings` | the `debug-tap` feature-on code is compiled and linted with warnings fatal; `cu-service/debug-tap` forwards to `cu-core/debug-tap` and `cu-macos/debug-tap` | a warning or compile error only in the feature-on build |
 | 3 `RUSTDOCFLAGS="-D warnings" cargo doc` | our rustdoc builds with no warning (intra-doc links included) | a broken link or doc warning |
 | 4 `cargo nextest` | the count assert saw at least one test case, and the suite passed | zero tests, or any failing test |
+| 4b `cargo nextest … --features cu-service/debug-tap` | the count assert saw at least one feature-on test case, and the feature-on suite passed (the default-feature `debug_tap` availability tests run in step 4; the feature-on ones run here) | zero feature-on tests, or any failing feature-on test |
 | 5 `cargo llvm-cov` | line ≥ 90 **and** branch ≥ 90, and both raw counts > 0 | a false green: `--branch` missing, a non-nightly toolchain, or a profile that ran nothing |
 | 6 `cargo deny check` | advisories/licenses/bans/sources clean under the committed `deny.toml`; its `[bans]` list rejects HTTP-server and telemetry crates (RD-7) | a new advisory, a license outside policy, or a banned crate |
 | 7 `cargo machete` | no unused dependency in any manifest | a dependency nothing uses |
@@ -1374,12 +1384,16 @@ set -eu
 # 1-3: lint surface
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
   | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked
+cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked --workspace --features cu-service/debug-tap
 RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
   cargo llvm-cov --branch --locked --workspace --all-targets \
     --ignore-filename-regex '(^|/)src/main\.rs$' \

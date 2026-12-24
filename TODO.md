@@ -13,8 +13,8 @@
   appended RT134–RT147 (14 tasks) are implemented; RT99–RT103 audit reports `docs/spikes/19`–`23`
   are committed; RT105 rehearsal is PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md`
   §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; local
-  gate 2026-12-24: 4,733 Rust tests passed, 0 skipped; coverage 92.15% lines (30247/32823) /
-  90.54% branches (4232/4674), only `src/main.rs` excluded; Swift 26 app / 229 ShellKit tests;
+  gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) /
+  90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
   `Gate success` has not run on the branch yet. Next: open PR, wait for `Gate success`, merge, then
   mark RE10 DONE.
 - Prior: RE9 — Distribution & update is DONE (merged to `main` via PR #31, squash `68391f9`;
@@ -63,7 +63,7 @@
       `docs/spikes/26-input-seam-recovery.md`; RD-29…RD-33 / D-32…D-36; `U-31`/`U-33`/`U-51`/`U-52`/
       `U-53` closed as `fixed`.
 - [x] RT102 — recording audit `docs/spikes/22-parity-audit-recording.md`; matrix 8 0 unverified.
-- [x] RT103 — UI/update audit `docs/spikes/23-parity-audit-ui-update.md`; Swift 26 app / 229
+- [x] RT103 — UI/update audit `docs/spikes/23-parity-audit-ui-update.md`; Swift 28 app / 229
       ShellKit; matrices 9–10 restated.
 - [x] RT104 — 1.0 dependency sweep: `cargo deny`, `cargo machete`, `cargo hack`, 90/90 coverage,
       UI-registry drift, unsigned-override `strings`/`nm` = 0; pins in `CI-AND-RELEASE.md` §2.2.
@@ -72,7 +72,7 @@
       recording `interrupted`; uninstall/reinstall; side-by-side with KimiCU; cleanup; three defects
       fixed).
 - [x] RT106 — cutover record in `STATUS.md` `## Cutover record (1.0)`; README/STATUS shipped state.
-- [x] RT134 — launch-agent failure surfacing (`.requiresApproval`/`.notFound`/error; copy key).
+- [x] RT134 — launch-agent failure surfacing (`.notFound` fresh-install register; `.requiresApproval`/`.failed`; copy key).
 - [x] RT135 — update-state + update-matrix closure (`up04`/`up10`/`up07`/`launchd`).
 - [x] RT136 — fence single-lease mutual exclusion (RD-28/D-31).
 - [x] RT137 — PARITY recording selectors/`consentSource`/`recorderBundleID` (D-30).
@@ -94,8 +94,8 @@
       (mark-done PR after merge); RE11 remains.
 - [ ] RE10 — Parity closure and 1.0 hardening: IN PROGRESS (implemented in code; PR pending; not
       merged; RT97–RT106 + appended RT134–RT147 implemented; PARITY §Gate summary 144 match · 33
-      fixed · 0 mismatch · 0 unverified; 57 fixtures; RT105 rehearsal PASS; local gate 4,733 tests,
-      92.15% lines / 90.54% branches; Swift 26 app / 229 ShellKit).
+      fixed · 0 mismatch · 0 unverified; 57 fixtures; RT105 rehearsal PASS; local gate 4,769 default + 4,816 feature-on tests,
+      92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit).
 
 ## Non-goals — do not implement
 
@@ -283,8 +283,8 @@
 - [x] RE10: IN PROGRESS on `topic/re10-parity-hardening` (implemented in code; PR pending; not
       merged). RT99–RT103 audit reports `docs/spikes/19`–`23` committed; RT105 rollback rehearsal
       PASS (`docs/spikes/24-rollback-rehearsal.md`); `PARITY.md` §Gate summary 144 match · 33 fixed ·
-      0 mismatch · 0 unverified; 57 fixtures; local gate 4,733 Rust tests, 92.15% lines (30247/32823)
-      / 90.54% branches (4232/4674), Swift 26 app / 229 ShellKit; `Gate success` not yet run on the
+      0 mismatch · 0 unverified; 57 fixtures; local gate 4,769 Rust tests, 92.11% lines (30357/32958)
+      / 90.58% branches (4248/4690), Swift 28 app / 236 ShellKit; `Gate success` not yet run on the
       branch. `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) remains release-blocking, not a
       merge gate; tag-driven release round-trip unexercised until the 1.0 tag (`O-18`).
 

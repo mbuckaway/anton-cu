@@ -2,6 +2,7 @@
 
 //! The `drag` handler at the engine edge (RE4 RT44).
 
+use cu_core::error::ToolFailure;
 use cu_core::input::Cancellation;
 use cu_core::input::drag::{DragControl, DragRequest, drag};
 use cu_core::input::preflight;
@@ -42,6 +43,12 @@ pub fn handle<P: HandlerPlatform>(
         Ok(pid) => pid,
         Err(failure) => return encode_result(failure.into_result()),
     };
+    let request = match DragRequest::try_from_args(pid, &args) {
+        Ok(request) => request,
+        Err(error) => {
+            return encode_result(ToolFailure::preflight(error.to_string()).into_result());
+        }
+    };
     let Some(host) = platform.drag_host() else {
         return encode_result(unavailable_result());
     };
@@ -49,7 +56,6 @@ pub fn handle<P: HandlerPlatform>(
         Ok(clock) => clock,
         Err(failure) => return encode_result(failure.into_result()),
     };
-    let request = DragRequest::from_args(pid, &args);
     let cancel = Cancellation::new();
     let control = DragControl {
         cancel: &cancel,

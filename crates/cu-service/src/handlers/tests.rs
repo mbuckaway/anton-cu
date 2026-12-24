@@ -2217,6 +2217,37 @@ fn test_handlers_mac_platform_optional_seams_are_wired() {
 }
 
 #[test]
+fn test_handlers_mac_platform_secondary_action_host_reads_the_shared_pending_table() {
+    // Arrange
+    let apps = cu_macos::apps::MacApps::new(std::env::temp_dir());
+    let pending = HandlerPlatform::pending_editor_writes(&apps).expect("pending table");
+    let _id = pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .record_unverified(
+            cu_core::input::pending_writes::Scope {
+                pid: 424_244,
+                launch_date: cu_core::input::pending_writes::LaunchDate::from_bits(0),
+                window: Some("9".to_owned()),
+            },
+            cu_core::input::pending_writes::Operation::Other,
+        );
+    let host = HandlerPlatform::secondary_action_host(&apps).expect("secondary host");
+
+    // Act
+    let result = host.perform_semantic_menu_action(424_244, 1, "AXShowMenu", Some(9));
+
+    // Assert
+    assert!(!result.ok);
+    assert!(
+        result
+            .error
+            .as_deref()
+            .is_some_and(|error| error.starts_with("pending editor write "))
+    );
+}
+
+#[test]
 fn test_handlers_dispatch_launch_app_without_clock_returns_unavailable() {
     // Arrange
     let arguments = Map::from_iter([("app".to_owned(), json!("Safari"))]);

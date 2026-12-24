@@ -216,6 +216,10 @@ Overall gate summary after the six flips: **177 rows · 144 `match` · 28 `fixed
 5 `unverified`** (the five remaining input rows U-31, U-33, U-51, U-52, U-53).
 Arithmetic: 144 + 28 + 5 = 177. Previously 138 + 28 + 11 = 177; six unverified → match.
 
+**Closing note (2026-12-24):** the `5 unverified` line above was the intermediate state after RT99;
+the final RE10 gate summary after RT99–RT103 and RT146 is 144 `match` · 33 `fixed` ·
+0 `mismatch` · 0 `unverified` (177 rows, 57 fixtures).
+
 ## Validation results
 
 - `cargo fmt --all -- --check` — PASS.

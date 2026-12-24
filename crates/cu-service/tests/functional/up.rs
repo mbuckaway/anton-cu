@@ -368,12 +368,10 @@ fn up10_update_ui_states() -> Result<(), Box<dyn std::error::Error>> {
         "SettingsModel does not keep the staged flag after update.prepare"
     );
     assert!(
-        settings.contains("private var updateButtonVariant: Int"),
-        "SettingsModel does not derive the update button variant"
-    );
-    assert!(
-        settings.contains("return 2"),
-        "SettingsModel does not switch the staged button to the Apply variant"
+        settings.contains(
+            "private var updateButtonVariant: Int {\n        if staged {\n            return 2\n        }\n        if updateState == .failed, pendingUpdate != nil {\n            return 1\n        }\n        return updateState.labelVariant(staged: staged)\n    }"
+        ),
+        "SettingsModel updateButtonVariant does not map staged to the Apply variant"
     );
 
     // Assert: the shell update path has no background timer or poll.

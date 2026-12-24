@@ -27,12 +27,15 @@
 #      not satisfy the release workflow's `grep -q 'Developer ID Installer:'` check.
 #   f) (RT139) a Mach-O signed with a non-empty entitlements plist must fail
 #      scripts/verify-release-artifacts.sh entitlements ("entitlements are not empty"); an
-#      empty-entitlements signing passes.
+#      empty-entitlements signing passes. entitlements-app must reject a bundle whose nested
+#      Mach-O carries entitlements, and accept a bundle whose Mach-O files have none.
 #   g) (RT139) SHA256SUMS with an extra line or an unexpected artifact name must fail
 #      scripts/verify-release-artifacts.sh sha256sums; the exact DMG+PKG pair passes.
 #   h) (RT139) an expanded PKG whose Distribution only mentions the bundle id outside an id
-#      attribute, or whose PackageInfo install-location is not /Applications, must fail
-#      scripts/verify-release-artifacts.sh pkg; a well-formed expanded PKG passes.
+#      attribute, whose PackageInfo identifier is wrong/spoofed or split across lines, whose
+#      Distribution pkg-ref/product tag is split across lines, or whose install-location /
+#      customLocation is not /Applications, must fail scripts/verify-release-artifacts.sh pkg;
+#      a well-formed expanded PKG passes.
 #   i) (RT147) a bundled LaunchAgent plist declaring MachServices must fail --verify-app.
 #   j) (RT147) RunAtLoad false must fail --verify-app.
 #   k) (RT147) KeepAlive SuccessfulExit true must fail --verify-app.
@@ -389,6 +392,58 @@ helper_expect_failure "f-entitlements-nonempty" "entitlements are not empty" \
   entitlements "$CASE_F/anton-cu-real"
 helper_expect_success "f-entitlements-empty" entitlements "$CASE_F/anton-cu-empty"
 
+# entitlements-app: a nested Mach-O with entitlements must fail; an empty bundle must pass.
+if ! cat > "$CASE_F/stub.c" <<'EOF'
+int main(void) { return 0; }
+EOF
+then
+  die "cannot write the case (f) bundle stub source"
+fi
+if ! clang -o "$CASE_F/stub" "$CASE_F/stub.c"; then
+  die "clang failed to build the case (f) bundle stub"
+fi
+make_case_f_bundle() {
+  local bundle="$1"
+  local nested_plist="$2"
+  if ! mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers"; then
+    die "cannot create the case (f) bundle $bundle"
+  fi
+  if ! cp "$CASE_F/stub" "$bundle/Contents/MacOS/main" || \
+    ! cp "$CASE_F/stub" "$bundle/Contents/Helpers/helper"; then
+    die "cannot copy the case (f) bundle stubs into $bundle"
+  fi
+  if ! cat > "$bundle/Contents/Info.plist" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.example.anton-cu-test</string>
+  <key>CFBundleExecutable</key>
+  <string>main</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+</dict>
+</plist>
+EOF
+  then
+    die "cannot write the case (f) bundle Info.plist at $bundle"
+  fi
+  if ! codesign --force --sign - --entitlements "$CASE_F/empty.plist" \
+    "$bundle/Contents/MacOS/main" >/dev/null 2>&1; then
+    die "cannot sign the case (f) bundle main executable"
+  fi
+  if ! codesign --force --sign - --entitlements "$nested_plist" \
+    "$bundle/Contents/Helpers/helper" >/dev/null 2>&1; then
+    die "cannot sign the case (f) bundle nested Mach-O"
+  fi
+}
+make_case_f_bundle "$CASE_F/NestedEntitlements.app" "$CASE_F/real.plist"
+helper_expect_failure "f-entitlements-app-nonempty-nested" "entitlements are not empty" \
+  entitlements-app "$CASE_F/NestedEntitlements.app"
+make_case_f_bundle "$CASE_F/Empty.app" "$CASE_F/empty.plist"
+helper_expect_success "f-entitlements-app-empty" entitlements-app "$CASE_F/Empty.app"
+
 # Case (g) RT139: SHA256SUMS must have exactly the expected DMG+PKG lines.
 CASE_G="$TMP_ROOT/case-g"
 if ! mkdir -p "$CASE_G"; then
@@ -423,6 +478,12 @@ write_pkg_fixture() {
   local dist_id="$4"
   local dist_location="$5"
   local dist_comment="$6"
+  local pkg_info_attrs
+  if [ -n "${7:-}" ]; then
+    pkg_info_attrs="$7"
+  else
+    pkg_info_attrs="overwrite-permissions=\"true\" identifier=\"$pkg_info_identifier\" version=\"0.0.0\" install-location=\"$pkg_info_location\""
+  fi
   if ! mkdir -p "$dir/io.github.mbuckaway.anton-cu.pkg"; then
     die "cannot create the case (h) fixture directory $dir"
   fi
@@ -444,7 +505,7 @@ EOF
   fi
   if ! cat > "$dir/io.github.mbuckaway.anton-cu.pkg/PackageInfo" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
-<pkg-info overwrite-permissions="true" identifier="$pkg_info_identifier" version="0.0.0" install-location="$pkg_info_location">
+<pkg-info $pkg_info_attrs>
 </pkg-info>
 EOF
   then
@@ -469,6 +530,55 @@ write_pkg_fixture "$CASE_H/custom-location" io.github.mbuckaway.anton-cu /Applic
   io.github.mbuckaway.anton-cu /usr/local "wrong customLocation"
 helper_expect_failure "h-pkg-custom-location" "customLocation is" \
   pkg "$CASE_H/custom-location" io.github.mbuckaway.anton-cu /Applications
+# PackageInfo identifier names another bundle.
+write_pkg_fixture "$CASE_H/wrong-pkg-id" com.example.other /Applications \
+  io.github.mbuckaway.anton-cu /Applications "wrong PackageInfo identifier"
+helper_expect_failure "h-pkg-wrong-identifier" "PackageInfo identifier attribute is not" \
+  pkg "$CASE_H/wrong-pkg-id" io.github.mbuckaway.anton-cu /Applications
+# PackageInfo spoof: the bundle id appears inside x-identifier but the real identifier is wrong.
+write_pkg_fixture "$CASE_H/spoof-pkg-id" io.github.mbuckaway.anton-cu /Applications \
+  io.github.mbuckaway.anton-cu /Applications "spoofed PackageInfo identifier" \
+  'overwrite-permissions="true" x-identifier="io.github.mbuckaway.anton-cu" identifier="com.example.other" install-location="/Applications"'
+helper_expect_failure "h-pkg-spoof-identifier" "PackageInfo identifier attribute is not" \
+  pkg "$CASE_H/spoof-pkg-id" io.github.mbuckaway.anton-cu /Applications
+# Multiline PackageInfo: the attributes are not on the <pkg-info> line.
+write_pkg_fixture "$CASE_H/multiline-pkg-info" io.github.mbuckaway.anton-cu /Applications \
+  io.github.mbuckaway.anton-cu /Applications "multiline PackageInfo"
+if ! cat > "$CASE_H/multiline-pkg-info/io.github.mbuckaway.anton-cu.pkg/PackageInfo" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<pkg-info
+    overwrite-permissions="true"
+    identifier="io.github.mbuckaway.anton-cu"
+    version="0.0.0"
+    install-location="/Applications">
+</pkg-info>
+EOF
+then
+  die "cannot write the multiline case (h) PackageInfo"
+fi
+helper_expect_failure "h-pkg-multiline-packageinfo" "PackageInfo identifier attribute is not" \
+  pkg "$CASE_H/multiline-pkg-info" io.github.mbuckaway.anton-cu /Applications
+# Multiline Distribution tag: the pkg-ref attributes are on a following line. This used to
+# hang the awk attribute loop; it must be rejected.
+write_pkg_fixture "$CASE_H/multiline-dist-tag" io.github.mbuckaway.anton-cu /Applications \
+  io.github.mbuckaway.anton-cu /Applications "multiline Distribution tag"
+if ! cat > "$CASE_H/multiline-dist-tag/Distribution" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <pkg-ref
+        id="io.github.mbuckaway.anton-cu">
+    </pkg-ref>
+    <product id="io.github.mbuckaway.anton-cu" version="0.0.0"/>
+    <choice id="io.github.mbuckaway.anton-cu" visible="false" customLocation="/Applications">
+        <pkg-ref id="io.github.mbuckaway.anton-cu"/>
+    </choice>
+</installer-gui-script>
+EOF
+then
+  die "cannot write the multiline case (h) Distribution"
+fi
+helper_expect_failure "h-pkg-multiline-distribution" "has no id attribute" \
+  pkg "$CASE_H/multiline-dist-tag" io.github.mbuckaway.anton-cu /Applications
 
 # Case (i)-(k) RT147: the bundled LaunchAgent plist contract.
 mutate_agent_plist() {

@@ -115,11 +115,6 @@ fn production_sources() -> Result<Vec<std::path::PathBuf>, TestError> {
     Ok(sources)
 }
 
-fn release_binary_path(root: &Path) -> Option<std::path::PathBuf> {
-    let path = root.join("dist/AntonCU.app/Contents/MacOS/anton-cu");
-    path.is_file().then_some(path)
-}
-
 fn stale_identifier_in_text(text: &str) -> Option<&'static str> {
     STALE_IDENTIFIER_TOKENS
         .iter()
@@ -152,9 +147,6 @@ fn assert_no_stale_identifiers() -> Result<(), TestError> {
         }
     }
     assert_binary_has_no_stale_identifiers(Path::new(env!("CARGO_BIN_EXE_anton-cu")))?;
-    if let Some(release) = release_binary_path(&repo_root()) {
-        assert_binary_has_no_stale_identifiers(&release)?;
-    }
     Ok(())
 }
 
@@ -207,24 +199,38 @@ fn rec11_stale_identifier_scan_detects_token_in_binary_bytes() {
 }
 
 #[test]
-fn rec11_stale_identifier_scan_selects_release_binary_only_when_present() -> Result<(), TestError> {
+fn rec11_stale_identifier_scan_rejects_stale_binary_fixture() -> Result<(), TestError> {
     // Arrange
     let temp = tempfile::TempDir::new()?;
-    let release = temp.path().join("dist/AntonCU.app/Contents/MacOS/anton-cu");
-    let absent = release_binary_path(temp.path());
+    let binary = temp.path().join("fixture-binary");
+    fs::write(&binary, b"prefix ai.kimi.cu suffix")?;
 
     // Act
-    fs::create_dir_all(
-        release
-            .parent()
-            .ok_or_else(|| std::io::Error::other("release binary has no parent"))?,
-    )?;
-    fs::write(&release, b"anton-cu")?;
-    let present = release_binary_path(temp.path());
+    let result = assert_binary_has_no_stale_identifiers(&binary);
 
     // Assert
-    assert_eq!(absent, None);
-    assert_eq!(present, Some(release));
+    assert_eq!(
+        result.err().map(|error| error.to_string()),
+        Some(format!(
+            "{} contains stale identifier ai.kimi.cu",
+            binary.display()
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn rec11_stale_identifier_scan_accepts_clean_binary_fixture() -> Result<(), TestError> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let binary = temp.path().join("fixture-binary");
+    fs::write(&binary, b"prefix io.github.mbuckaway.anton-cu suffix")?;
+
+    // Act
+    let result = assert_binary_has_no_stale_identifiers(&binary);
+
+    // Assert
+    assert_eq!(result.map_err(|error| error.to_string()), Ok(()));
     Ok(())
 }
 

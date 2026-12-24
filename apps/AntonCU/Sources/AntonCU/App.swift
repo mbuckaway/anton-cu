@@ -30,7 +30,7 @@ struct AntonCUApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let presenter: PanelPresenter
     private let launchRegistrar: AgentLaunchRegistrar
-    private(set) var launchAgentStatus: AgentRegistrationStatus = .registered
+    private(set) var launchAgentStatus: AgentRegistrationStatus?
     private var hudWindow: RecordingHudWindow?
 
     override init() {
@@ -43,10 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.setActivationPolicy(.accessory)
         let launchStatus = launchRegistrar.registerOnLaunch()
         launchAgentStatus = launchStatus
+        presenter.setLaunchAgentStatus(launchStatus)
         if let message = AgentLaunchNotice.message(for: launchStatus) {
             let outcome = String(describing: launchStatus)
             logger.error("Launch agent \(outcome, privacy: .public): \(message, privacy: .public)")
-            AccessibilityAnnouncement.post(message)
         }
         let window = RecordingHudWindow(model: presenter.hud)
         hudWindow = window

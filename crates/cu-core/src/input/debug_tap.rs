@@ -12,6 +12,11 @@ pub enum DebugTapError {
         /// The target process id.
         pid: i32,
     },
+    /// The tap expiry timer could not be started for `pid`.
+    TimerUnavailable {
+        /// The target process id.
+        pid: i32,
+    },
 }
 
 impl fmt::Display for DebugTapError {
@@ -19,6 +24,12 @@ impl fmt::Display for DebugTapError {
         match self {
             Self::TapCreateFailed { pid } => {
                 write!(formatter, "tapCreateForPid failed for pid {pid}")
+            }
+            Self::TimerUnavailable { pid } => {
+                write!(
+                    formatter,
+                    "tap expiry timer could not be started for pid {pid}"
+                )
             }
         }
     }
@@ -36,7 +47,8 @@ pub trait DebugTapHost {
     /// # Errors
     ///
     /// Return [`DebugTapError::TapCreateFailed`] when the tap or its run-loop
-    /// source cannot be created.
+    /// source cannot be created, or [`DebugTapError::TimerUnavailable`] when
+    /// its expiry timer cannot be started.
     fn tap_for_pid(&self, pid: i32, mask: &[u8], seconds: f64) -> Result<(), DebugTapError>;
 }
 

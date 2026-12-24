@@ -30,10 +30,7 @@ use objc2_app_kit::NSWorkspace;
 
 use super::key_batch::FLAG_CMD;
 use super::post::KEY_FLAGS_NONE;
-use super::type_text::{
-    KEYCODE_A, KEYCODE_DELETE, TextSegment, keycode_text_segments, renderer_from_label,
-    string_from_raw,
-};
+use super::type_text::{KEYCODE_A, KEYCODE_DELETE, renderer_from_label, string_from_raw};
 use crate::ctxmenu::SystemClock;
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 
@@ -377,23 +374,12 @@ pub(crate) fn electron_clear_with(
 pub(crate) fn electron_type_with(
     pid: i32,
     value: &str,
-    post_key: impl Fn(i32, u16, u64) -> Result<(), PlatformError>,
     post_text: impl Fn(i32, &str) -> Result<(), PlatformError>,
 ) -> Result<(), PlatformError> {
     if pid <= 0 {
         return Err(PlatformError::Denied);
     }
-    for segment in keycode_text_segments(value, |_unit: u16| None) {
-        match segment {
-            TextSegment::Keycodes(presses) => {
-                for press in presses {
-                    post_key(pid, press.keycode, press.modifiers)?;
-                }
-            }
-            TextSegment::Text(text) => post_text(pid, &text)?,
-        }
-    }
-    Ok(())
+    post_text(pid, value)
 }
 
 #[derive(Clone)]
@@ -413,12 +399,7 @@ impl ElectronPosters {
         _element: ElementHandle,
         value: &str,
     ) -> Result<(), PlatformError> {
-        electron_type_with(
-            pid,
-            value,
-            |pid, code, flags| (self.post_key)(pid, code, flags),
-            |pid, text| (self.post_text)(pid, text),
-        )
+        electron_type_with(pid, value, |pid, text| (self.post_text)(pid, text))
     }
 }
 

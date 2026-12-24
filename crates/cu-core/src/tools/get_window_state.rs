@@ -116,6 +116,17 @@ pub(crate) fn encode_observation_args<T: Serialize>(
     serde_json::to_vec(value).map_err(|_| EncodeError)
 }
 
+/// Decode the encoded observation args, mirroring the source JSONDecoder step.
+///
+/// # Errors
+///
+/// Return [`EncodeError`] when the bytes do not decode to observation args.
+pub(crate) fn decode_observation_args(
+    bytes: &[u8],
+) -> std::result::Result<get_app_state::Args, EncodeError> {
+    serde_json::from_slice(bytes).map_err(|_| EncodeError)
+}
+
 /// Decode `get_window_state` arguments from a JSON object.
 ///
 /// # Errors
@@ -132,6 +143,10 @@ pub fn run(context: get_app_state::RunContext<'_>, args: &Args) -> Result {
 }
 
 /// Run the adapter with an injected encoder seam for unit tests.
+///
+/// The encoded bytes are decoded back into observation args and the decoded
+/// value drives the delegated observation, mirroring the source encoder and
+/// decoder round trip.
 pub(crate) fn run_with_encoder<F>(
     context: get_app_state::RunContext<'_>,
     args: &Args,
@@ -144,10 +159,13 @@ where
         return Result::failure(ERROR_REQUEST_REQUIRED);
     }
     let converted = args.to_observation_args();
-    if encoder(&converted).is_err() {
+    let Ok(encoded) = encoder(&converted) else {
         return Result::failure(ERROR_ENCODE);
-    }
-    get_app_state::run(context, converted)
+    };
+    let Ok(decoded) = decode_observation_args(&encoded) else {
+        return Result::failure(ERROR_ENCODE);
+    };
+    get_app_state::run(context, decoded)
 }
 
 /// Return the `get_window_state` input schema without description prose.

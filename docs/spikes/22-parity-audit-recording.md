@@ -119,6 +119,10 @@ These totals reconcile with `docs/PARITY.md` §Gate summary row 8
 177 rows · 138 `match` · 28 `fixed` · 0 `mismatch` · 11 `unverified`, with no change to
 matrix 8.
 
+**Closing note (2026-12-24):** the `11 unverified` figure above is the pre-hardening snapshot; the
+final RE10 gate summary is 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified` (177 rows,
+57 fixtures).
+
 ## Documented limitations and residual
 
 - `U-37`…`U-42` are closed; no residual unverified recording row remains.

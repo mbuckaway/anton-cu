@@ -48,6 +48,24 @@ impl SharedInputState {
         Self::default()
     }
 
+    /// Create a shared input state over an existing pending-write table.
+    #[must_use]
+    pub fn with_pending(pending: Arc<Mutex<PendingEditorWrites>>) -> Self {
+        Self {
+            pending,
+            ..Self::default()
+        }
+    }
+
+    /// Create a shared input state sharing the platform's pending-write table.
+    #[must_use]
+    pub fn from_platform(platform: &impl HandlerPlatform) -> Self {
+        match platform.pending_editor_writes() {
+            Some(pending) => Self::with_pending(pending),
+            None => Self::new(),
+        }
+    }
+
     /// Lock the pending-write table, recovering from a poisoned lock.
     pub fn pending(&self) -> MutexGuard<'_, PendingEditorWrites> {
         self.pending

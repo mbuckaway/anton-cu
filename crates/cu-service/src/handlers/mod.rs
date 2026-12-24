@@ -37,6 +37,7 @@ use cu_core::input::debug_tap::DebugTapHost;
 use cu_core::input::drag::DragHost;
 use cu_core::input::drag_paths::DragPathsHost;
 use cu_core::input::paste::PasteHost;
+use cu_core::input::pending_writes::PendingEditorWrites;
 use cu_core::input::press_key::PressKeyHost;
 use cu_core::input::scroll::ScrollHost;
 use cu_core::input::secondary_action::SecondaryActionHost;
@@ -199,6 +200,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
     fn launch_date_bits(&self, _pid: i32) -> Option<u64> {
         None
     }
+
+    /// Return the shared pending-editor-write table for this platform, when wired.
+    fn pending_editor_writes(&self) -> Option<Arc<Mutex<PendingEditorWrites>>> {
+        None
+    }
 }
 
 impl HandlerPlatform for cu_macos::apps::MacApps {
@@ -281,9 +287,11 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
     }
 
     fn secondary_action_host(&self) -> Option<&dyn SecondaryActionHost> {
-        static HOST: OnceLock<cu_macos::input::secondary_action::MacSecondaryActionHost> =
-            OnceLock::new();
-        Some(HOST.get_or_init(cu_macos::input::secondary_action::MacSecondaryActionHost::system))
+        Some(cu_macos::apps::MacApps::secondary_action_host_ref(self))
+    }
+
+    fn pending_editor_writes(&self) -> Option<Arc<Mutex<PendingEditorWrites>>> {
+        Some(cu_macos::apps::MacApps::pending_writes_table(self))
     }
 
     fn paste_host(&self) -> Option<&dyn PasteHost> {

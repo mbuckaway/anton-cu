@@ -10,6 +10,8 @@ final class DashboardModel {
     private let client: UDSClient
     private let safariLaunchDate: () -> Date?
     private let openSafari: () -> Void
+    private let announce: @MainActor (String) -> Void
+    private(set) var launchAgentStatus: AgentRegistrationStatus?
     private(set) var isVisible = false
     private(set) var snapshot: StatusSnapshot?
     private(set) var statusError: AdminError?
@@ -26,11 +28,22 @@ final class DashboardModel {
     init(
         client: UDSClient,
         safariLaunchDate: @escaping () -> Date? = HostActions.safariLaunchDate,
-        openSafari: @escaping () -> Void = HostActions.openSafari
+        openSafari: @escaping () -> Void = HostActions.openSafari,
+        announce: @escaping @MainActor (String) -> Void = { AccessibilityAnnouncement.post($0) }
     ) {
         self.client = client
         self.safariLaunchDate = safariLaunchDate
         self.openSafari = openSafari
+        self.announce = announce
+    }
+
+    var launchAgentNoticeKey: String? {
+        guard let launchAgentStatus else { return nil }
+        return AgentLaunchNotice.copyKey(for: launchAgentStatus)
+    }
+
+    func setLaunchAgentStatus(_ status: AgentRegistrationStatus) {
+        launchAgentStatus = status
     }
 
     var desktopAccess: DesktopAccessState {
@@ -71,9 +84,17 @@ final class DashboardModel {
 
     func panelDidOpen() async {
         isVisible = true
+        announceLaunchAgentNotice()
         await refreshStatus()
         guard isVisible else { return }
         await loadSafariMCP()
+    }
+
+    private func announceLaunchAgentNotice() {
+        guard let status = launchAgentStatus, let message = AgentLaunchNotice.message(for: status) else {
+            return
+        }
+        announce(message)
     }
 
     func panelDidHide() {

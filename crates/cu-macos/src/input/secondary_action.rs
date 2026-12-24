@@ -12,7 +12,7 @@
 //! here.
 
 use std::fmt;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use cu_core::error::ToolFailure;
@@ -142,6 +142,14 @@ impl MacSecondaryActionHost {
     pub fn system() -> Self {
         Self {
             seams: system_seams(),
+        }
+    }
+
+    /// Build the host wired to the live seams and the shared pending-write table.
+    #[must_use]
+    pub fn system_with_pending(pending: Arc<Mutex<PendingEditorWrites>>) -> Self {
+        Self {
+            seams: system_seams_with_pending(pending),
         }
     }
 
@@ -424,7 +432,8 @@ pub(crate) fn open_menu_raw_observation(nodes: Option<&[SnapshotNode]>) -> u8 {
 ///
 /// The `NativeSheetContext.inspect` internals are unrecovered (RD-31/D-34);
 /// the frozen target predicate checks the target element and its host window
-/// for a non-empty `AXSheets` attribute.
+/// for a non-empty `AXSheets` attribute. A missing target, an unavailable host
+/// window or an AX error blocks the action (fail closed).
 pub(crate) fn native_sheet_blocked_with<H>(
     target: Option<H>,
     host_window_id: impl Fn(&H) -> Option<u32>,
@@ -432,23 +441,22 @@ pub(crate) fn native_sheet_blocked_with<H>(
     sheets_of: impl Fn(&H) -> AxSheetsState,
 ) -> bool {
     let Some(target) = target else {
-        return false;
+        return true;
     };
-    if sheets_of(&target) == AxSheetsState::PresentOrInvalid {
+    if sheets_state_blocks(sheets_of(&target)) {
         return true;
     }
     let Some(window_id) = host_window_id(&target) else {
-        return false;
+        return true;
     };
     let Some(window) = window_for(window_id) else {
-        return false;
+        return true;
     };
-    sheets_of(&window) == AxSheetsState::PresentOrInvalid
+    sheets_state_blocks(sheets_of(&window))
 }
 
-fn semantic_pending_writes() -> &'static Mutex<PendingEditorWrites> {
-    static PENDING: OnceLock<Mutex<PendingEditorWrites>> = OnceLock::new();
-    PENDING.get_or_init(|| Mutex::new(PendingEditorWrites::new()))
+fn sheets_state_blocks(state: AxSheetsState) -> bool {
+    !matches!(state, AxSheetsState::Empty)
 }
 
 /// Assess the semantic-menu pending-editor-write guard for one target.
@@ -522,6 +530,9 @@ fn run_semantic_menu_action(
     request: &SemanticMenuRequest<'_>,
     seams: &SemanticMenuSeams,
 ) -> OkResult {
+    if let Some(result) = (seams.pending_guard)(request.pid, request.window_id, request.action) {
+        return result;
+    }
     if let Some(message) = (seams.index_error)(request.pid, request.index) {
         return failure_result(&message);
     }
@@ -571,9 +582,6 @@ fn validate_menu_target(
     }
     if let Some(error) = (seams.window_error)(request.pid, request.window_id, node.host_window_id) {
         return Err(Box::new(failure_result(&error)));
-    }
-    if let Some(result) = (seams.pending_guard)(request.pid, request.window_id, request.action) {
-        return Err(Box::new(result));
     }
     if (seams.resolve_matching)(request.pid, &node.path, handle).is_err() {
         return Err(Box::new(failure_result(
@@ -800,7 +808,8 @@ fn system_host_window_id(_pid: i32, element: ElementHandle) -> Option<u32> {
     crate::ffi::element_by_handle(element.0).and_then(|target| crate::ffi::host_window_id(&target))
 }
 
-fn system_semantic_seams() -> SemanticMenuSeams {
+fn system_semantic_seams(pending: Arc<Mutex<PendingEditorWrites>>) -> SemanticMenuSeams {
+    let pending_guard = Arc::clone(&pending);
     SemanticMenuSeams {
         index_error: Arc::new(system_index_error),
         snapshot_nodes: Arc::new(system_snapshot_nodes),
@@ -817,7 +826,9 @@ fn system_semantic_seams() -> SemanticMenuSeams {
             // literal is invented here.
             None
         }),
-        pending_guard: Arc::new(system_semantic_pending_guard),
+        pending_guard: Arc::new(move |pid, window_id, _action| {
+            system_semantic_pending_guard(&pending_guard, pid, window_id)
+        }),
         focused_text_element: Arc::new(system_focused_text_element),
         element_equal: Arc::new(handles_equal),
         selection_covers_entire_value: Arc::new(|_element| {
@@ -844,29 +855,19 @@ fn system_semantic_seams() -> SemanticMenuSeams {
 }
 
 fn system_perform_semantic_menu_action(
-    pid: i32,
-    index: i64,
-    action: &str,
-    window_id: Option<u32>,
+    pending: &Arc<Mutex<PendingEditorWrites>>,
+    request: &SemanticMenuRequest<'_>,
 ) -> OkResult {
-    let request = SemanticMenuRequest {
-        pid,
-        index,
-        action,
-        window_id,
-    };
-    perform_semantic_menu_action_with(&request, &system_semantic_seams())
+    perform_semantic_menu_action_with(request, &system_semantic_seams(Arc::clone(pending)))
 }
 
 fn system_semantic_pending_guard(
+    pending: &Mutex<PendingEditorWrites>,
     pid: i32,
     window_id: Option<u32>,
-    _action: &str,
 ) -> Option<OkResult> {
     let launch_date = crate::ffi::running_application_launch_date_bits(pid).unwrap_or(0);
-    let mut pending = semantic_pending_writes()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let mut pending = pending.lock().unwrap_or_else(PoisonError::into_inner);
     semantic_pending_guard_with(&mut pending, pid, window_id, launch_date)
 }
 
@@ -891,6 +892,11 @@ fn system_observe_open_menu(pid: i32) -> Option<bool> {
 }
 
 fn system_seams() -> SecondaryActionSeams {
+    system_seams_with_pending(Arc::new(Mutex::new(PendingEditorWrites::new())))
+}
+
+fn system_seams_with_pending(pending: Arc<Mutex<PendingEditorWrites>>) -> SecondaryActionSeams {
+    let semantic_pending = pending;
     SecondaryActionSeams {
         lookup_target: Arc::new(system_lookup_target),
         record_action: Arc::new(crate::input::select_text::record_action_for_index),
@@ -899,7 +905,15 @@ fn system_seams() -> SecondaryActionSeams {
         host_window_id: Arc::new(system_host_window_id),
         burst_invalidate: Arc::new(|_pid| {}),
         perform_action: Arc::new(system_perform_action),
-        perform_semantic_menu_action: Arc::new(system_perform_semantic_menu_action),
+        perform_semantic_menu_action: Arc::new(move |pid, index, action, window_id| {
+            let request = SemanticMenuRequest {
+                pid,
+                index,
+                action,
+                window_id,
+            };
+            system_perform_semantic_menu_action(&semantic_pending, &request)
+        }),
         observe_open_menu: Arc::new(system_observe_open_menu),
         sleep: Arc::new(std::thread::sleep),
     }

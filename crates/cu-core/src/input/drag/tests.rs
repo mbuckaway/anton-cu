@@ -14,13 +14,14 @@ use crate::platform::{PlatformError, WindowBounds};
 use crate::tools::drag::Args;
 
 use super::{
-    AX_MOVE_WAIT, DEFAULT_STEPS, DragControl, DragRequest, EFFECT_BACKGROUND_TARGETED,
-    ERROR_CANCELLED, ERROR_DEADLINE_EXCEEDED, INTERACTIVE_ROLES, MESSAGE_SYNTHETIC,
+    AX_MOVE_WAIT, DEFAULT_STEPS, DragArgsError, DragControl, DragRequest,
+    EFFECT_BACKGROUND_TARGETED, ERROR_CANCELLED, ERROR_DEADLINE_EXCEEDED, ERROR_HOLD_MS_RANGE,
+    ERROR_STEP_MS_RANGE, ERROR_STEPS_RANGE, INTERACTIVE_ROLES, MESSAGE_SYNTHETIC,
     MESSAGE_TITLE_BAR_MOVED, MESSAGE_TITLE_BAR_NOT_MOVED, MOVE_TOLERANCE, MockDragHost, Point,
     TITLE_BAR_MAX_HEIGHT, TRAFFIC_LIGHT_HEIGHT, TRAFFIC_LIGHT_WIDTH,
     USED_BACKEND_BACKGROUND_TARGETED, VERIFICATION_SCREENSHOT, WindowElement, drag,
     drag_start_is_in_window_title_bar, is_interactive_role, move_target, title_bar_geometry,
-    window_reached,
+    validate_drag_request, window_reached,
 };
 
 const TARGET_PID: i32 = 4242;
@@ -338,33 +339,38 @@ fn test_drag_window_reached_false_when_frame_is_missing() {
 }
 
 #[test]
-fn test_drag_request_from_args_defaults_steps_to_ten() {
+fn test_drag_request_try_from_args_defaults_steps_to_ten() -> Result<(), Box<dyn std::error::Error>>
+{
     // Arrange
     let args = args_with_steps(None);
 
     // Act
-    let decoded = DragRequest::from_args(TARGET_PID, &args);
+    let decoded = DragRequest::try_from_args(TARGET_PID, &args)?;
 
     // Assert
     assert_eq!(decoded, request());
+    Ok(())
 }
 
 #[test]
-fn test_drag_request_from_args_keeps_explicit_steps() {
+fn test_drag_request_try_from_args_keeps_explicit_steps() -> Result<(), Box<dyn std::error::Error>>
+{
     // Arrange
     let args = args_with_steps(Some(4));
 
     // Act
-    let decoded = DragRequest::from_args(TARGET_PID, &args);
+    let decoded = DragRequest::try_from_args(TARGET_PID, &args)?;
 
     // Assert
     assert_eq!(decoded.steps, 4);
     assert_eq!(decoded.window_id, Some(WINDOW_ID));
     assert_eq!((decoded.from, decoded.to), (FROM, TO));
+    Ok(())
 }
 
 #[test]
-fn test_drag_request_from_args_forwards_hold_and_step_ms() {
+fn test_drag_request_try_from_args_forwards_hold_and_step_ms()
+-> Result<(), Box<dyn std::error::Error>> {
     // Arrange
     let args = Args {
         hold_ms: Some(40),
@@ -373,11 +379,266 @@ fn test_drag_request_from_args_forwards_hold_and_step_ms() {
     };
 
     // Act
-    let decoded = DragRequest::from_args(TARGET_PID, &args);
+    let decoded = DragRequest::try_from_args(TARGET_PID, &args)?;
 
     // Assert
     assert_eq!(decoded.hold_ms, Some(40));
     assert_eq!(decoded.step_ms, Some(10));
+    Ok(())
+}
+
+#[test]
+fn test_drag_request_try_from_args_accepts_steps_boundaries()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let low = args_with_steps(Some(1));
+    let high = args_with_steps(Some(500));
+
+    // Act
+    let low_decoded = DragRequest::try_from_args(TARGET_PID, &low)?;
+    let high_decoded = DragRequest::try_from_args(TARGET_PID, &high)?;
+
+    // Assert
+    assert_eq!(low_decoded.steps, 1);
+    assert_eq!(high_decoded.steps, 500);
+    Ok(())
+}
+
+#[test]
+fn test_drag_request_try_from_args_rejects_zero_steps() {
+    // Arrange
+    let args = args_with_steps(Some(0));
+
+    // Act
+    let result = DragRequest::try_from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::StepsOutOfRange));
+}
+
+#[test]
+fn test_drag_request_try_from_args_rejects_steps_above_the_cap() {
+    // Arrange
+    let args = args_with_steps(Some(501));
+
+    // Act
+    let result = DragRequest::try_from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::StepsOutOfRange));
+}
+
+#[test]
+fn test_drag_request_try_from_args_rejects_huge_steps() {
+    // Arrange
+    let args = args_with_steps(Some(i64::MAX));
+
+    // Act
+    let result = DragRequest::try_from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::StepsOutOfRange));
+}
+
+#[test]
+fn test_drag_request_try_from_args_rejects_negative_hold_ms() {
+    // Arrange
+    let args = Args {
+        hold_ms: Some(-1),
+        ..args_with_steps(Some(4))
+    };
+
+    // Act
+    let result = DragRequest::try_from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::HoldMsOutOfRange));
+}
+
+#[test]
+fn test_drag_request_try_from_args_rejects_hold_ms_above_the_cap() {
+    // Arrange
+    let args = Args {
+        hold_ms: Some(1001),
+        ..args_with_steps(Some(4))
+    };
+
+    // Act
+    let result = DragRequest::try_from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::HoldMsOutOfRange));
+}
+
+#[test]
+fn test_drag_request_try_from_args_rejects_huge_hold_ms() {
+    // Arrange
+    let args = Args {
+        hold_ms: Some(i64::MAX),
+        ..args_with_steps(Some(4))
+    };
+
+    // Act
+    let result = DragRequest::try_from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::HoldMsOutOfRange));
+}
+
+#[test]
+fn test_drag_request_try_from_args_rejects_negative_step_ms() {
+    // Arrange
+    let args = Args {
+        step_ms: Some(-1),
+        ..args_with_steps(Some(4))
+    };
+
+    // Act
+    let result = DragRequest::try_from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::StepMsOutOfRange));
+}
+
+#[test]
+fn test_drag_request_try_from_args_rejects_step_ms_above_the_cap() {
+    // Arrange
+    let args = Args {
+        step_ms: Some(101),
+        ..args_with_steps(Some(4))
+    };
+
+    // Act
+    let result = DragRequest::try_from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::StepMsOutOfRange));
+}
+
+#[test]
+fn test_drag_request_try_from_args_rejects_huge_step_ms() {
+    // Arrange
+    let args = Args {
+        step_ms: Some(i64::MAX),
+        ..args_with_steps(Some(4))
+    };
+
+    // Act
+    let result = DragRequest::try_from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::StepMsOutOfRange));
+}
+
+#[test]
+fn test_drag_request_try_from_args_accepts_hold_and_step_boundaries()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let args = Args {
+        hold_ms: Some(1000),
+        step_ms: Some(100),
+        ..args_with_steps(Some(4))
+    };
+    let zero_args = Args {
+        hold_ms: Some(0),
+        step_ms: Some(0),
+        ..args_with_steps(Some(4))
+    };
+
+    // Act
+    let decoded = DragRequest::try_from_args(TARGET_PID, &args)?;
+    let zero_decoded = DragRequest::try_from_args(TARGET_PID, &zero_args)?;
+
+    // Assert
+    assert_eq!(decoded.hold_ms, Some(1000));
+    assert_eq!(decoded.step_ms, Some(100));
+    assert_eq!(zero_decoded.hold_ms, Some(0));
+    assert_eq!(zero_decoded.step_ms, Some(0));
+    Ok(())
+}
+
+#[test]
+fn test_drag_args_error_display_matches_the_drag_paths_range_text() {
+    // Arrange / Act / Assert
+    assert_eq!(
+        DragArgsError::StepsOutOfRange.to_string(),
+        ERROR_STEPS_RANGE
+    );
+    assert_eq!(
+        DragArgsError::HoldMsOutOfRange.to_string(),
+        ERROR_HOLD_MS_RANGE
+    );
+    assert_eq!(
+        DragArgsError::StepMsOutOfRange.to_string(),
+        ERROR_STEP_MS_RANGE
+    );
+    assert_eq!(ERROR_STEPS_RANGE, "steps must be in 1...500");
+    assert_eq!(ERROR_HOLD_MS_RANGE, "hold_ms must be in 0...1000");
+    assert_eq!(ERROR_STEP_MS_RANGE, "step_ms must be in 0...100");
+}
+
+#[test]
+fn test_drag_validate_drag_request_rejects_steps_out_of_range() {
+    // Arrange
+    let candidate = DragRequest {
+        steps: 0,
+        ..request()
+    };
+
+    // Act
+    let result = validate_drag_request(&candidate);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::StepsOutOfRange));
+}
+
+#[test]
+fn test_drag_validate_drag_request_rejects_hold_ms_out_of_range() {
+    // Arrange
+    let candidate = DragRequest {
+        hold_ms: Some(1001),
+        ..request()
+    };
+
+    // Act
+    let result = validate_drag_request(&candidate);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::HoldMsOutOfRange));
+}
+
+#[test]
+fn test_drag_validate_drag_request_rejects_step_ms_out_of_range() {
+    // Arrange
+    let candidate = DragRequest {
+        step_ms: Some(101),
+        ..request()
+    };
+
+    // Act
+    let result = validate_drag_request(&candidate);
+
+    // Assert
+    assert_eq!(result, Err(DragArgsError::StepMsOutOfRange));
+}
+
+#[test]
+fn test_drag_rejects_huge_steps_before_touching_the_host() {
+    // Arrange
+    let cancel = Cancellation::new();
+    let clock = no_clock();
+    let host = MockDragHost::new();
+    let candidate = DragRequest {
+        steps: i64::MAX,
+        ..request()
+    };
+
+    // Act
+    let result = drag(&candidate, &host, &control(&cancel, &clock));
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some(ERROR_STEPS_RANGE));
 }
 
 #[test]

@@ -274,3 +274,20 @@ fn test_handlers_drag_clock_error_returns_unavailable() {
         json!({"ok": false, "error": "platform service unavailable"})
     );
 }
+
+#[test]
+fn test_handlers_drag_out_of_range_steps_returns_the_range_error() {
+    // Arrange
+    let mut arguments = drag_arguments();
+    arguments.insert("steps".to_owned(), json!(501));
+    let platform = TestPlatform::new();
+
+    // Act
+    let value = handle(&platform, &arguments, &mut EngineState::default());
+
+    // Assert
+    assert_eq!(
+        value,
+        json!({"ok": false, "error": "steps must be in 1...500"})
+    );
+}

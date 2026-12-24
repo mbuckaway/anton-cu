@@ -17,7 +17,9 @@ use std::fmt;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use cu_core::input::drag::{DragHost, DragRequest, Point, WindowElement};
+use cu_core::input::drag::{
+    DragArgsError, DragHost, DragRequest, Point, WindowElement, validate_drag_request,
+};
 use cu_core::platform::{PlatformError, WindowBounds};
 use cu_core::tools::click::Button;
 
@@ -340,13 +342,21 @@ fn click_spec(point: Point, mouse_down: bool) -> EventSpec {
 /// The sequence is one left down at `from`, `steps - 1` interpolated left
 /// dragged moves ending at `to`, and one left up at `to`. The final move lands
 /// on the endpoint; the earlier moves use `k / steps` fractions (RD-30/D-33).
-#[must_use]
-pub(crate) fn drag_plan(request: &DragRequest) -> DragPlan {
-    let steps = request.steps.max(1);
-    let move_count = usize::try_from(steps - 1).unwrap_or(0);
+/// The request ranges are validated before any allocation.
+///
+/// # Errors
+///
+/// Return [`DragArgsError`] when `steps`, `hold_ms` or `step_ms` is out of
+/// range.
+pub(crate) fn drag_plan(request: &DragRequest) -> Result<DragPlan, DragArgsError> {
+    validate_drag_request(request)?;
+    let steps = request.steps;
+    let move_count = usize::try_from(steps.checked_sub(1).ok_or(DragArgsError::StepsOutOfRange)?)
+        .map_err(|_| DragArgsError::StepsOutOfRange)?;
     let denominator = i32::try_from(steps).map_or(f64::MAX, f64::from);
-    let mut specs = Vec::with_capacity(move_count + 2);
-    let mut delays = Vec::with_capacity(move_count + 2);
+    let capacity = move_count.saturating_add(2);
+    let mut specs = Vec::with_capacity(capacity);
+    let mut delays = Vec::with_capacity(capacity);
     specs.push(click_spec(request.from, true));
     delays.push(None);
     let hold = positive_millis(request.hold_ms);
@@ -370,15 +380,16 @@ pub(crate) fn drag_plan(request: &DragRequest) -> DragPlan {
     }
     specs.push(click_spec(request.to, false));
     delays.push(None);
-    DragPlan { specs, delays }
+    Ok(DragPlan { specs, delays })
 }
 
 /// Post the synthetic drag sequence to `pid` through injected post and sleep.
 ///
 /// # Errors
 ///
-/// Return [`PlatformError::Denied`] for a non-positive pid, or map the first
-/// post failure to [`PlatformError::Unavailable`].
+/// Return [`PlatformError::Denied`] for a non-positive pid or an invalid
+/// request range, or map the first post failure to
+/// [`PlatformError::Unavailable`].
 pub(crate) fn post_bg_drag_with(
     request: &DragRequest,
     mut post: impl FnMut(i32, &EventSpec) -> Result<(), PostError>,
@@ -387,7 +398,7 @@ pub(crate) fn post_bg_drag_with(
     if request.pid <= 0 {
         return Err(PlatformError::Denied);
     }
-    let plan = drag_plan(request);
+    let plan = drag_plan(request).map_err(|_| PlatformError::Denied)?;
     for (spec, delay) in plan.specs.iter().zip(&plan.delays) {
         if let Some(delay) = delay {
             sleep(*delay);

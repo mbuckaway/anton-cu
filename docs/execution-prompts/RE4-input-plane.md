@@ -30,6 +30,11 @@ U-35's captured wire reply carried no `effect` key — `used_backend:"foreground
 `verified:true`, `foreground_changed:false` — and the 19-byte `content_mismatch` literal was not
 observed; no fixture invented); U-15/U-36/U-50 closed; 1900 tests passed (PR #21 merge snapshot; current 2685 tests after the PR #23 remediation).
 
+**Supersession note (2026-12-24):** RE10 `RT101` closed `U-31`/`U-33`/`U-51`/`U-52`/`U-53` as
+`fixed` under RD-29…RD-33 / D-32…D-36 (`docs/PARITY.md` §7 reads 18 `match` · 6 `fixed` · 0
+`mismatch` · 0 `unverified`); the 2026-12-18 status and residual-limitation text below is the
+historical merge snapshot.
+
 **Writer mandate.** One `tdd-rust-writer` per task, PR fixes by `pr-fix-rust-writer`. Strict TDD,
 tests first. **Coverage mandate.** ≥90% line and ≥90% branch for Rust, non-zero raw counts, never
 excluded, lowered, skipped or vacuous; the only exclusion is `src/main.rs`. **Runtime mandate.** The

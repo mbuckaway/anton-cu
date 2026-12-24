@@ -29,6 +29,14 @@ die() {
   exit 1
 }
 
+TMP_LIST=""
+cleanup_tmp() {
+  if [ -n "$TMP_LIST" ] && [ -f "$TMP_LIST" ]; then
+    rm -f "$TMP_LIST"
+  fi
+}
+trap cleanup_tmp EXIT
+
 check_empty_entitlements() {
   local target="$1"
   local xml json
@@ -61,16 +69,15 @@ cmd_entitlements_app() {
     die "entitlements-app requires <app>"
   fi
   local app="$1"
-  local list f
+  local f
   if [ ! -d "$app" ]; then
     die "app bundle not found: $app"
   fi
   check_empty_entitlements "$app"
-  if ! list="$(mktemp)"; then
+  if ! TMP_LIST="$(mktemp)"; then
     die "cannot create temp file"
   fi
-  if ! find "$app/Contents" -type f -not -path "*/_CodeSignature/*" > "$list"; then
-    rm -f "$list"
+  if ! find "$app/Contents" -type f -not -path "*/_CodeSignature/*" > "$TMP_LIST"; then
     die "cannot enumerate bundle contents: $app"
   fi
   while IFS= read -r f; do
@@ -78,8 +85,9 @@ cmd_entitlements_app() {
     if file "$f" 2>/dev/null | grep -F 'Mach-O' >/dev/null; then
       check_empty_entitlements "$f"
     fi
-  done < "$list"
-  rm -f "$list"
+  done < "$TMP_LIST"
+  rm -f "$TMP_LIST"
+  TMP_LIST=""
 }
 
 cmd_sha256sums() {
@@ -157,12 +165,28 @@ cmd_pkg() {
 
   # Exact attributes on the <pkg-info> element, not a substring anywhere in the file.
   if ! awk -v id="$bundle_id" -v loc="$location" '
+    function re_escape(s,   out, i, c) {
+      out = ""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (index("^$.[]{}()*+?|\\", c) > 0) {
+          out = out "\\" c
+        } else {
+          out = out c
+        }
+      }
+      return out
+    }
+    function has_attr(line, name, value,   re) {
+      re = "(^|[[:space:]])" name "=\"" re_escape(value) "\"([[:space:]>]|$)"
+      return match(line, re)
+    }
     /<pkg-info/ {
-      if (!index($0, "identifier=\"" id "\"")) {
+      if (!has_attr($0, "identifier", id)) {
         printf "FAIL: PackageInfo identifier attribute is not %s\n", id > "/dev/stderr"
         bad = 1
       }
-      if (!index($0, "install-location=\"" loc "\"")) {
+      if (!has_attr($0, "install-location", loc)) {
         printf "FAIL: PackageInfo install-location attribute is not %s\n", loc > "/dev/stderr"
         bad = 1
       }
@@ -183,9 +207,14 @@ cmd_pkg() {
   # customLocation must be the install location. A bare occurrence of the id elsewhere
   # in the file does not satisfy this.
   if ! awk -v id="$bundle_id" -v loc="$location" '
-    function check_tags(text,   seg, v) {
+    function check_tags(text,   start, len, seg, v) {
       while (match(text, /<(pkg-ref|product)[^>]*/)) {
-        seg = substr(text, RSTART, RLENGTH)
+        start = RSTART
+        len = RLENGTH
+        if (len <= 0) {
+          break
+        }
+        seg = substr(text, start, len)
         if (match(seg, / id="[^"]*"/)) {
           v = substr(seg, RSTART + 5, RLENGTH - 6)
           if (v != id) {
@@ -194,20 +223,33 @@ cmd_pkg() {
           } else {
             refs++
           }
+        } else {
+          printf "FAIL: Distribution pkg-ref/product element has no id attribute: %s\n", seg > "/dev/stderr"
+          bad = 1
         }
-        text = substr(text, RSTART + RLENGTH)
+        text = substr(text, start + len)
       }
     }
-    function check_locations(text,   v) {
+    function check_locations(text,   start, len, v) {
       while (match(text, /customLocation="[^"]*"/)) {
-        v = substr(text, RSTART + 16, RLENGTH - 17)
-        if (v != loc) {
-          printf "FAIL: Distribution customLocation is \"%s\", expected \"%s\"\n", v, loc > "/dev/stderr"
-          bad = 1
-        } else {
-          locations++
+        start = RSTART
+        len = RLENGTH
+        if (len <= 0) {
+          break
         }
-        text = substr(text, RSTART + RLENGTH)
+        if (start == 1 || substr(text, start - 1, 1) ~ /[[:space:]]/) {
+          v = substr(text, start + 16, len - 17)
+          if (v != loc) {
+            printf "FAIL: Distribution customLocation is \"%s\", expected \"%s\"\n", v, loc > "/dev/stderr"
+            bad = 1
+          } else {
+            locations++
+          }
+        } else {
+          printf "FAIL: Distribution customLocation must be a standalone attribute: %s\n", substr(text, start, len) > "/dev/stderr"
+          bad = 1
+        }
+        text = substr(text, start + len)
       }
     }
     {
