@@ -23,8 +23,9 @@ sent.
 
 ## Install (macOS)
 
-Requires **macOS 14 (Sonoma) or newer** on **Apple Silicon (arm64)**. Releases ship a signed
-and notarised `.pkg` plus a `.dmg` wrapper; there is no distribution `.zip`.
+Requires **macOS 14 (Sonoma) or newer** on **Apple Silicon (arm64)**. Each release ships four
+assets: `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines:
+DMG + PKG) and `SHA256SUMS.minisig`; there is no distribution `.zip`.
 
 ### Homebrew (recommended)
 
@@ -53,9 +54,9 @@ brew uninstall --cask anton-cu    # remove the app and its pkg receipt
 
 ### Direct download
 
-Download `anton-cu-<version>-arm64.dmg` (or `.pkg`) from the
-[GitHub Releases](https://github.com/mbuckaway/anton-cu/releases) page, then verify it before
-installing:
+Download `anton-cu-<version>-arm64.dmg` (or `anton-cu-<version>-arm64.pkg`) from the
+[GitHub Releases](https://github.com/mbuckaway/anton-cu/releases) page, together with
+`SHA256SUMS` and `SHA256SUMS.minisig` for verification, then verify before installing:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mbuckaway/anton-cu/main/packaging/minisign.pub -o minisign.pub
@@ -64,7 +65,8 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
 The DMG contains the signed and notarised `AntonCU.app` (drag it to Applications); the `.pkg`
-is the signed installer package for direct `installer` installs.
+is the signed installer package for direct `installer` installs and installs `AntonCU.app` to
+`/Applications`.
 
 On first run the app registers its LaunchAgent. Grant **Accessibility** and **Screen
 Recording** in System Settings → Privacy & Security when prompted; the grants are per-user

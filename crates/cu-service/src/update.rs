@@ -34,7 +34,7 @@ use cu_core::update::check::{
 };
 use cu_core::update::env::{UPDATE_STATE_DIR_ENV, UpdateEnv, update_env};
 use cu_core::update::fence::{
-    INHERITED_MAINTENANCE_ENV, LEASE_DIR, LeaseError, LeasePlatform, MAINTENANCE_LEASE_FILE,
+    ACTIVITY_LEASE_FILE, INHERITED_MAINTENANCE_ENV, LEASE_DIR, LeaseError, LeasePlatform,
     RecordingActivityLease,
 };
 use cu_core::update::state::{self, AutoUpgradeStatus, FileIdentity};
@@ -407,16 +407,24 @@ pub fn validate_inherited_maintenance(
     state_dir: &Path,
     expected_uid: u32,
 ) -> Result<(), UpdateError> {
+    validate_inherited_maintenance_lease(fd, state_dir, expected_uid).map_err(lease_error_to_update)
+}
+
+fn validate_inherited_maintenance_lease(
+    fd: i32,
+    state_dir: &Path,
+    expected_uid: u32,
+) -> Result<(), LeaseError> {
     if fd < 0 {
-        return Err(UpdateError::ApplyFailed);
+        return Err(LeaseError::InvalidDescriptor);
     }
-    let lease_path = state_dir.join(LEASE_DIR).join(MAINTENANCE_LEASE_FILE);
+    let lease_path = state_dir.join(LEASE_DIR).join(ACTIVITY_LEASE_FILE);
     let matches = cu_macos::lease::fd_matches_path_with_owner(fd, &lease_path, expected_uid)
-        .map_err(|_| UpdateError::ApplyFailed)?;
+        .map_err(|_| LeaseError::Io)?;
     if matches {
         Ok(())
     } else {
-        Err(UpdateError::ApplyFailed)
+        Err(LeaseError::InvalidDescriptor)
     }
 }
 

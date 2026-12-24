@@ -29,9 +29,7 @@ use cu_core::update::apply::{apply_prepared_update, backup_path_for};
 use cu_core::update::check::{asset_url, signature_url};
 use cu_core::update::env::UpdateEnv;
 use cu_core::update::fake::{FakeLeasePlatform, FakeUpdatePlatform, UpdateEvent};
-use cu_core::update::fence::{
-    LEASE_DIR, LeaseError, MAINTENANCE_LEASE_FILE, RECORDING_LEASE_FILE, RecordingActivityLease,
-};
+use cu_core::update::fence::{ACTIVITY_LEASE_FILE, LEASE_DIR, LeaseError, RecordingActivityLease};
 use cu_core::update::state::{
     AutoUpgradeStatus, FileIdentity, RecoveryPhase, UPDATE_RECOVERY_FILE, UpdateRecoveryJournal,
     ensure_state_dir, read_auto_upgrade_status, read_recovery_journal, write_recovery_journal,
@@ -2173,8 +2171,8 @@ fn fenced_prepared(root: &Path) -> Result<FencedPrepared, Box<dyn std::error::Er
     })
 }
 
-fn fence_lease_path(state_dir: &Path, file_name: &str) -> PathBuf {
-    state_dir.join(LEASE_DIR).join(file_name)
+fn fence_lease_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(LEASE_DIR).join(ACTIVITY_LEASE_FILE)
 }
 
 fn fence_platform(pid: u32, uid: u32) -> FakeLeasePlatform {
@@ -2188,7 +2186,7 @@ fn assert_fence_live_recording_blocks_then_release_allows_apply()
     let uid = cu_macos::lease::current_uid();
     let platform = fence_platform(std::process::id(), uid);
     let recording = RecordingActivityLease::acquire_recording(&prepared.state_dir, &platform)?;
-    let lease_path = fence_lease_path(&prepared.state_dir, RECORDING_LEASE_FILE);
+    let lease_path = fence_lease_path(&prepared.state_dir);
     assert!(lease_path.is_file());
     let blocked = run_update_with_platform(&prepared.platform, &prepared.state_dir);
     assert_eq!(blocked, Err(UpdateError::BlockedRecording));
@@ -2229,7 +2227,7 @@ fn assert_fence_live_recording_blocks_then_release_allows_apply()
         fenced_app_plist("0.2.0")
     );
     assert!(!prepared.journal_path.exists());
-    assert!(!fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE).exists());
+    assert!(!fence_lease_path(&prepared.state_dir).exists());
     assert_eq!(
         read_auto_upgrade_status(&prepared.state_dir)?,
         Some(AutoUpgradeStatus::succeeded("0.2.0"))
@@ -2260,7 +2258,7 @@ fn assert_fence_second_maintenance_blocks_apply() -> Result<(), Box<dyn std::err
     );
     assert!(prepared.journal_path.is_file());
     assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
-    let lease_path = fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE);
+    let lease_path = fence_lease_path(&prepared.state_dir);
     assert!(lease_path.is_file());
     maintenance.release();
     assert!(!lease_path.exists());
@@ -2301,7 +2299,7 @@ fn assert_fence_fd_validation() -> Result<(), Box<dyn std::error::Error>> {
     let uid = cu_macos::lease::current_uid();
     let platform = fence_platform(std::process::id(), uid);
     let maintenance = RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &platform)?;
-    let lease_path = fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE);
+    let lease_path = fence_lease_path(&prepared.state_dir);
     let lease_file = File::open(&lease_path)?;
     assert_eq!(
         validate_inherited_maintenance(lease_file.as_raw_fd(), &prepared.state_dir, uid),
@@ -2365,7 +2363,7 @@ fn assert_fence_reused_pid_stale_lease_reclaimed() -> Result<(), Box<dyn std::er
     let root = tempfile::TempDir::new()?;
     let prepared = fenced_prepared(root.path())?;
     let uid = cu_macos::lease::current_uid();
-    let recording_path = fence_lease_path(&prepared.state_dir, RECORDING_LEASE_FILE);
+    let recording_path = fence_lease_path(&prepared.state_dir);
     fs::create_dir_all(
         recording_path
             .parent()
@@ -2389,12 +2387,53 @@ fn assert_fence_reused_pid_stale_lease_reclaimed() -> Result<(), Box<dyn std::er
         })
     );
     assert!(!recording_path.exists());
-    assert!(!fence_lease_path(&prepared.state_dir, MAINTENANCE_LEASE_FILE).exists());
+    assert!(!fence_lease_path(&prepared.state_dir).exists());
     assert!(!prepared.journal_path.exists());
     assert_eq!(
         read_auto_upgrade_status(&prepared.state_dir)?,
         Some(AutoUpgradeStatus::succeeded("0.2.0"))
     );
+    Ok(())
+}
+
+fn assert_fence_prepare_is_not_blocked_by_live_recording() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let destination = update_temp_app(root.path())?;
+    let state_dir = root.path().join("state");
+    let staging = root.path().join("tmp");
+    std::fs::create_dir_all(&staging)?;
+    let uid = cu_macos::lease::current_uid();
+    let pid = std::process::id();
+    let platform = fence_platform(pid, uid);
+    let recording = RecordingActivityLease::acquire_recording(&state_dir, &platform)?;
+    let lease_path = fence_lease_path(&state_dir);
+    assert!(lease_path.is_file());
+
+    let update_platform = FakeUpdatePlatform::new(destination);
+    let manager = update_fixture_manager(
+        root.path(),
+        &update_fixture_root(),
+        update_platform,
+        &state_dir,
+        &staging,
+        1_700_000_000,
+    )?;
+
+    let reply = update_route_prepare(&manager, update_prepare_args())?;
+
+    assert_eq!(
+        reply,
+        json!({"ok": true, "state": "available", "staged": true})
+    );
+    assert!(state_dir.join(UPDATE_RECOVERY_FILE).is_file());
+    assert_eq!(update_entries(&staging)?.len(), 1);
+    assert!(lease_path.is_file());
+    let owner: Value = serde_json::from_slice(&std::fs::read(&lease_path)?)?;
+    assert_eq!(owner["pid"], json!(pid));
+    assert_eq!(owner["kind"], json!("recording"));
+    recording.release();
+    assert!(!lease_path.exists());
     Ok(())
 }
 
@@ -2406,6 +2445,7 @@ fn up07_update_fenced_by_activity() -> Result<(), Box<dyn std::error::Error>> {
     assert_fence_fd_validation()?;
     assert_fence_bad_inherited_env_refused()?;
     assert_fence_reused_pid_stale_lease_reclaimed()?;
+    assert_fence_prepare_is_not_blocked_by_live_recording()?;
     Ok(())
 }
 

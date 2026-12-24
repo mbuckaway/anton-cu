@@ -33,20 +33,17 @@ Nothing was inferred from a single address shift.
 
 | Row | Seam (file:line) | Pinned 0.7.10 recovery state | Recommendation | Proposed RD / D |
 |---|---|---|---|---|
-| U-31 | `crates/cu-macos/src/input/set_value.rs:362-371` (`electron_clear`, `electron_type`) | Staged path and fixture reply recovered; the clear+type closure body `0x100399bbc` is not decompiled and the fixture has no event trace | `fixed` | RD-29 / D-30 |
-| U-33 | `crates/cu-macos/src/input/drag_deliver.rs:307-313` (`post_bg_drag_outlined`) | `bgDrag` orchestration and the runtime event sequence in `drag-synthetic.json` recovered; the pixel-level `bgDrag`/interpolation body is not decompiled | `fixed` | RD-30 / D-31 |
-| U-51 | `crates/cu-macos/src/input/secondary_action.rs:732-736,750-754,781-783,790` | Action matching, guards, recovery arm, poll shape and all output strings recovered; `NativeSheetContext.inspect`, `observeOpenMenu` and the semantic-menu pending-guard operation payload are unrecovered | `fixed` | RD-31 / D-32 |
-| U-52 | `crates/cu-macos/src/input/paste_deliver.rs:443-452,1209-1225` | Format allow-list, transaction and refusal strings recovered; the md/html pasteboard type map, the 35-byte-limit value, and `pastePreparationIsBound`/`completeRendererPreparation`/`SyntheticActivation.begin` bodies are unrecovered | `fixed` | RD-32 / D-33 |
-| U-53 | `crates/cu-macos/src/input/drag_paths_deliver.rs:460-464` (`system_deliver_stroke`) | Full preflight, validation, anchor freshness, pending-write refusal, cursor guard, timing and result strings recovered; the `bgDragPaths` stroke-engine body is not decompiled | `fixed` | RD-33 / D-34 |
+| U-31 | `crates/cu-macos/src/input/set_value.rs:362-371` (`electron_clear`, `electron_type`) | Staged path and fixture reply recovered; the clear+type closure body `0x100399bbc` is not decompiled and the fixture has no event trace | `fixed` | RD-29 / D-32 |
+| U-33 | `crates/cu-macos/src/input/drag_deliver.rs:307-313` (`post_bg_drag_outlined`) | `bgDrag` orchestration and the runtime event sequence in `drag-synthetic.json` recovered; the pixel-level `bgDrag`/interpolation body is not decompiled | `fixed` | RD-32 / D-33 |
+| U-51 | `crates/cu-macos/src/input/secondary_action.rs:732-736,750-754,781-783,790` | Action matching, guards, recovery arm, poll shape and all output strings recovered; `NativeSheetContext.inspect`, `observeOpenMenu` and the semantic-menu pending-guard operation payload are unrecovered | `fixed` | RD-33 / D-34 |
+| U-52 | `crates/cu-macos/src/input/paste_deliver.rs:443-452,1209-1225` | Format allow-list, transaction and refusal strings recovered; the md/html pasteboard type map, the 35-byte-limit value, and `pastePreparationIsBound`/`completeRendererPreparation`/`SyntheticActivation.begin` bodies are unrecovered | `fixed` | RD-34 / D-35 |
+| U-53 | `crates/cu-macos/src/input/drag_paths_deliver.rs:460-464` (`system_deliver_stroke`) | Full preflight, validation, anchor freshness, pending-write refusal, cursor guard, timing and result strings recovered; the `bgDragPaths` stroke-engine body is not decompiled | `fixed` | RD-35 / D-36 |
 
 **No seam qualifies for `match`.** Each of the five bodies is outlined in the binary and absent from
 `docs/re/pdg`/`docs/re/ghidra`; implementing "to parity" would require inventing CGEvent/NSEvent
 bytes, AX predicate internals, pasteboard UTIs or activation events. Each recommended `fixed` entry
 therefore freezes a target contract over the *recovered* public contract and strings, and rejects the
-option of fabricating the missing bytes. Proposed IDs start at RD-29 / D-30 because RD-27 (golden
-host) and RD-28 (single lease) plus D-26–D-29 (update matrix) are reserved by the plan §Decisions;
-exact allocation is recorded in `docs/ARCHITECTURE.md` §1.1 and `docs/PARITY.md` §Divergences in the
-same PR, appending next free numbers if anything else mints first (never renumber).
+option of fabricating the missing bytes. Final allocation (2026-12-23): RD-27 golden host (RT143), RD-28 single-lease mutual exclusion with D-31 (RT143), D-26–D-29 update matrix (RT98), D-30 `recorderBundleID` (RT137), then the five seams take the next free ascending numbers RD-29…RD-33 / D-32…D-36 as listed above. Exact allocation is recorded in `docs/ARCHITECTURE.md` §1.1 and `docs/PARITY.md` §Divergences in the same PR (never renumber).
 
 ---
 
@@ -106,14 +103,14 @@ clipboard use if any, and exact FFI/CGEvent fields) is absent from `docs/re/pdg`
 event-byte evidence for the staged sequence. The backend label `"background_menu_paste"` is
 fixture-pinned but the closure's concrete delivery mechanism is not.
 
-### Recommendation: `fixed` (proposed RD-29 / D-30)
+### Recommendation: `fixed` (proposed RD-29 / D-32)
 
 Target contract: wire `electron_clear` and `electron_type` to the existing pid-scoped background
 keyboard primitives already recovered for `type_text` (`Cmd+A` + `Delete` for clear; Unicode text
 injection for type, using `crates/cu-macos/src/input/type_text.rs:334-352` /
 `crates/cu-macos/src/ffi.rs:2192-2228`), without activation, global post, HID or cursor warp;
 preserve the fixture reply fields, the Clear→Type order and readback verification. The divergence
-(D-30/RD-29) records that the source closure body and event bytes are unrecovered and the target
+(D-32/RD-29) records that the source closure body and event bytes are unrecovered and the target
 freezes this primitive choice rather than claiming byte parity.
 
 Rejected option: fabricate a staged closure event sequence / FFI bytes from the `"background_menu_paste"`
@@ -196,13 +193,13 @@ interpolation/timing schedule for arbitrary `steps`/`hold_ms`/`step_ms` are unre
 runtime fixture pins one event *sequence* and its coordinates/timestamps, not the full field set or
 the interpolation algorithm.
 
-### Recommendation: `fixed` (proposed RD-30 / D-31)
+### Recommendation: `fixed` (proposed RD-32 / D-33)
 
 Target contract: implement the synthetic post inside `deliver_bg_drag_with` as the fixture-pinned
 pid-scoped mouse sequence — left down, interpolated dragged moves, left up (button 0,
 click-state 1), forwarding `hold_ms`/`step_ms` and defaulting `steps` to 10 — using only
 pid-scoped delivery (no global post, HID or cursor warp), with balanced
-`begin_activation`/`end_activation` and the SkyLight gate. RD-30/D-31 record that the source
+`begin_activation`/`end_activation` and the SkyLight gate. RD-32/D-33 record that the source
 `bgDrag`/`dragEventSpecs` field bytes and interpolation schedule are unrecovered and the target
 freezes the fixture-pinned sequence instead of claiming field-level parity.
 
@@ -311,7 +308,7 @@ outputs, exact error code/message, same-window message, arm order, poll shape/ti
 `unverifiable` message are sufficient for a frozen target contract but not for claiming source
 predicate parity.
 
-### Recommendation: `fixed` (proposed RD-31 / D-32)
+### Recommendation: `fixed` (proposed RD-33 / D-34)
 
 Target contract: wire `MacSecondaryActionHost::system()` to recovered predicates without inventing
 the missing internals:
@@ -328,7 +325,7 @@ the missing internals:
 - preserve `native_sheet_guard` (18 B code + 122 B message), same-window ownership (70 B),
   `burstInvalidate`, `startContextMenuRecovery(delivery = 1)`, and action matching raw → display →
   canonical with `AXShowMenu` default.
-RD-31/D-32 record the unrecovered `NativeSheetContext.inspect`/`observeOpenMenu`/operation-payload
+RD-33/D-34 record the unrecovered `NativeSheetContext.inspect`/`observeOpenMenu`/operation-payload
 internals and the frozen target predicates.
 
 Rejected option: reconstruct `NativeSheetContext.inspect`'s bitfield arithmetic and
@@ -424,12 +421,12 @@ the `withPreservedInactiveTextFocus` local helpers (`…byF_`, `waitForPreparedR
 not in the supplied dumps; the renderer-preparation failure literals (55/21/21/73/80/61/34/93/83/69
 bytes cited in `p4-paste-helpers.md` §7) are also undecoded.
 
-### Recommendation: `fixed` (proposed RD-32 / D-33)
+### Recommendation: `fixed` (proposed RD-34 / D-35)
 
 Target contract: freeze the verified subset and keep a typed refusal for the unrecovered parts:
 - `write_clipboard_for_format`: `text` remains plain text (`NSPasteboardTypeString`); `md`/`html`
   keep the typed `PlatformError::Unavailable` refusal (or, if product requires them, a documented
-  target-only map must be recorded in D-33 — the source key map is not claimed); never emit a
+  target-only map must be recorded in D-35 — the source key map is not claimed); never emit a
   guessed UTI set;
 - `preparation_is_bound`: returns `false` (unbound refusal path preserved; no false-positive
   renderer preparation);
@@ -438,7 +435,7 @@ Target contract: freeze the verified subset and keep a typed refusal for the unr
   typed refusal path and never claiming verified activation);
 - keep format lowercasing/allow-list, six refusal strings, depth-64 gate, delivery transaction
   and U-32 success fields byte-exact.
-RD-32/D-33 record the unrecovered pasteboard type map, html limit, and activation/preparation
+RD-34/D-35 record the unrecovered pasteboard type map, html limit, and activation/preparation
 primitive bodies and the frozen target subset.
 
 Rejected option: populate `public.html`/markdown keys and an activation sequence by inference from
@@ -566,7 +563,7 @@ interpolation schedule, and the exact `pressSeconds`/`gapSeconds`/`pathGapSecond
 semantics and the full recovered preflight/guard/string contract, with `event_level_trace: null`
 and an explicit unrecovered note.
 
-### Recommendation: `fixed` (proposed RD-33 / D-34)
+### Recommendation: `fixed` (proposed RD-35 / D-36)
 
 Target contract: implement `system_deliver_stroke` with the recovered schema semantics using
 pid-scoped delivery — one left mouse-down, moves through every supplied point in order, a dwell of
@@ -574,7 +571,7 @@ at least 35 ms at intermediate waypoints, one left mouse-up — forwarding the p
 `hold_ms`/`step_ms`/`steps` and never using global post, HID or cursor warp; keep the full
 preflight, cursor guard (default on, 0.1 s re-sample, exact reasons/suffixes), anchor freshness
 2.0 s, pending-write refusal, mid-batch non-rollback, `paths[i]: ` prefixes and result folding
-byte-exact. RD-33/D-34 record that the source `bgDragPaths` event bytes and interpolation timing
+byte-exact. RD-35/D-36 record that the source `bgDragPaths` event bytes and interpolation timing
 constants are unrecovered and the target freezes the schema-level stroke contract.
 
 Rejected option: invent a CGEvent/NSEvent byte stream or exact `pressSeconds`/`gapSeconds` values

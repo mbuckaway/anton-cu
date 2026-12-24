@@ -9,7 +9,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Barrier, Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
 
 use serde_json::json;
@@ -203,8 +203,29 @@ impl UpdatePlatform for FakeUpdatePlatform {
     }
 }
 
+/// A test barrier that releases after an exact number of lock calls.
+#[derive(Debug)]
+struct LockBarrier {
+    barrier: Arc<Barrier>,
+    remaining: Mutex<usize>,
+}
+
+impl LockBarrier {
+    fn wait(&self) {
+        let mut remaining = self
+            .remaining
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *remaining > 0 {
+            *remaining -= 1;
+            drop(remaining);
+            let _ = self.barrier.wait();
+        }
+    }
+}
+
 /// A deterministic lease platform double with an explicit live pid set.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct FakeLeasePlatform {
     current_pid: u32,
     current_uid: u32,
@@ -212,6 +233,7 @@ pub struct FakeLeasePlatform {
     lock_busy: bool,
     lock_error: bool,
     process_started_at: Option<f64>,
+    lock_barrier: Option<Arc<LockBarrier>>,
 }
 
 impl FakeLeasePlatform {
@@ -225,6 +247,7 @@ impl FakeLeasePlatform {
             lock_busy: false,
             lock_error: false,
             process_started_at: None,
+            lock_barrier: None,
         }
     }
 
@@ -255,6 +278,16 @@ impl FakeLeasePlatform {
         self.process_started_at = Some(seconds);
         self
     }
+
+    /// Make the first `parties` calls to `try_lock_exclusive` wait on `barrier`.
+    #[must_use]
+    pub fn with_lock_barrier(mut self, barrier: Arc<Barrier>, parties: usize) -> Self {
+        self.lock_barrier = Some(Arc::new(LockBarrier {
+            barrier,
+            remaining: Mutex::new(parties),
+        }));
+        self
+    }
 }
 
 impl LeasePlatform for FakeLeasePlatform {
@@ -275,6 +308,9 @@ impl LeasePlatform for FakeLeasePlatform {
     }
 
     fn try_lock_exclusive(&self, _file: &fs::File) -> io::Result<bool> {
+        if let Some(barrier) = &self.lock_barrier {
+            barrier.wait();
+        }
         if self.lock_error {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
         }

@@ -38,6 +38,35 @@ fn test_launchd_bundle_program_constant_matches_bundle_relative_path() {
 }
 
 #[test]
+fn test_launchd_bundled_plist_bundle_program_matches_bundle_relative_path()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: read the bundled launch-agent plist from the repository.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("apps/AntonCU/Resources/LaunchAgents")
+        .join(LAUNCH_AGENT_PLIST_NAME);
+    let plist = std::fs::read_to_string(&path)?;
+    let compact: String = plist
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    let bundle_program =
+        format!("<key>BundleProgram</key><string>{LAUNCH_AGENT_BUNDLE_PROGRAM}</string>");
+
+    // Act
+    let contains_bundle_program = compact.contains(&bundle_program);
+
+    // Assert
+    assert_eq!(LAUNCH_AGENT_BUNDLE_PROGRAM, "Contents/MacOS/anton-cu");
+    assert!(
+        contains_bundle_program,
+        "the bundled plist does not set BundleProgram to {LAUNCH_AGENT_BUNDLE_PROGRAM}"
+    );
+    Ok(())
+}
+
+#[test]
 fn test_launchd_map_status_not_registered_returns_not_registered() {
     // Arrange
     let raw = SM_STATUS_NOT_REGISTERED;

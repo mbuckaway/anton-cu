@@ -199,13 +199,18 @@ Rules that apply to every one of them:
 - Never `set -x` in a step that handles a credential. The invariant actually enforced is **never echo,
   log, or persist a credential value**, not "never on a command line": two commands cannot honour the
   latter, because `security create-keychain -p` and `security import -P` accept a passphrase **only**
-  as an argv argument. Those are the sole argv exposures (`docs/runbooks/release-signing.md` §2): the
-  keychain password is generated per run with `openssl rand` and never printed, the runner is
+  as an argv argument. Those are the documented passphrase argv exposures (`docs/runbooks/release-signing.md`
+  §2): the keychain password is generated per run with `openssl rand` and never printed, the runner is
   ephemeral, the `.p12` password rotates with the certificate, and the decoded `.p12` is `0600` from
   the first write. Everything that has a path form uses it — the `.p8` and the minisign key never
-  appear on a command line at all.
+  appear on a command line at all. One further argv exposure exists in the `publish` job's cask-update
+  step: `git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"`
+  puts the ephemeral `github.token` in the URL on argv (`.github/workflows/release.yml:436-438`); the
+  token is masked in logs and dies with the job, and this is a known point for the release-workflow
+  hardening config (RT139) if unchanged.
 - GitHub reserves the `GITHUB_` prefix; it is never used for a user secret. The workflow token is
-  `${{ github.token }}` and is exposed to `gh` as `GH_TOKEN` only in the jobs that need it.
+  `${{ github.token }}` and is exposed to `gh` as `GH_TOKEN` only in the jobs that need it (and, in
+  the cask-update `git push` URL, as the masked ephemeral token above).
 - A missing secret or identity variable fails `packaging/check-signing.sh` **before the signed build**
   (`build-sign` runs the unsigned `--assemble-only --version 0.0.0` smoke before the keychain import and
   preflight; `scripts/release-macos.sh --sign` runs the preflight before assembling). The pipeline never
@@ -379,14 +384,15 @@ exit "$status"
 
 ### 3.3 The rehearsal path (`workflow_dispatch`)
 
-A dispatch run is a **rehearsal, not a release**. It takes `version` (required) and `publish`
-(default `false`). The guard turns that into its `publish` output: the input value for a dispatch run,
-and `true` for every `push: tags` run — a tag is always published, and `false` means rehearsal only.
+A dispatch run with `publish:false` (the default) is a **rehearsal, not a release**. It takes
+`version` (required) and `publish` (default `false`). The guard turns that into its `publish` output:
+the input value for a dispatch run, and `true` for every `push: tags` run — a tag is always published,
+and `false` means rehearsal only.
 
 | Input | Behaviour |
 |---|---|
 | `publish: false` | The guard's `publish` output is `false`. `guard` runs tag/version equality, tag-existence consistency, immutability and `Gate success` against `v<version>` and `$GITHUB_SHA`, skipping **only** the `origin/main` ancestry assertion so a rehearsal can run on the dispatched branch ref; `build-sign` runs the full sign/notarize/staple/checksum sequence; `publish` and `round-trip` are `skipped` (`if: needs.guard.outputs.publish == 'true'`). `Release success` treats that pair of skips as a rehearsal and is green. The rehearsal proves the signing mechanism, not the release. |
-| `publish: true` | The guard's `publish` output is `true`. Requires `refs/tags/v<version>` to exist, peel to `$GITHUB_SHA`, be an ancestor of `origin/main`, pass `Gate success` on that commit, and pass immutability (§5.1). This is a re-run of an existing tag's pipeline, never the minting of a new release. |
+| `publish: true` | The guard's `publish` output is `true`. Requires `refs/tags/v<version>` to exist on `origin`, peel to `$GITHUB_SHA`, be an ancestor of `origin/main`, pass `Gate success` on that commit, and have no existing release (`workflow_dispatch` against any existing release is refused regardless of `publish`, §5.1). With those guards the dispatch publishes the release under that already-existing tag; it cannot create or move a tag, and a spent version is never rebuilt. |
 
 Dispatch from a branch: supported only for `publish:false` rehearsal. The `origin/main` ancestor check
 is the one assertion relaxed for that case; tag/version equality, tag-existence consistency (an
@@ -582,8 +588,10 @@ permanently unmergeable.
 
 ### 5.1 Trigger and guard
 
-Trigger: `push: tags: ["v*"]` plus `workflow_dispatch` (§3.3). A tag push is the only way to create a
-release. The guard job (`Release guard`, macos-15) runs before anything is built, with
+Trigger: `push: tags: ["v*"]` plus `workflow_dispatch` (§3.3). A release is published by a tag push
+or by a `workflow_dispatch` with `publish:true` for an existing tag on `origin/main` (§3.3); a
+dispatch never creates or moves a tag and refuses a version that already has a release. The guard
+job (`Release guard`, macos-15) runs before anything is built, with
 `fetch-depth: 0`:
 
 ```sh
@@ -1323,7 +1331,7 @@ each box below maps to one of those steps.
 
 **`guard` — Release guard**
 
-- [ ] `guard` green: the annotated tag peels to the tagged commit, tag = workspace version, tag is new or an unchanged re-run (a re-run proves the refetched tag still peels to the commit recorded in the existing release), the commit is an ancestor of `origin/main` for publish runs (a `publish:false` dispatch rehearsal skips only this check and runs on the dispatched ref), and `Gate success` is green on that commit. Outputs: `tag_commit`, `bundle_version` (the tagged commit count) and `publish` (`true` for a tag push).
+- [ ] `guard` green: the annotated tag peels to the tagged commit, tag = workspace version, tag is new or an unchanged re-run (a re-run proves the refetched tag still peels to the commit recorded in the existing release), the commit is an ancestor of `origin/main` for publish runs (a `publish:false` dispatch rehearsal skips only this check and runs on the dispatched ref), and `Gate success` is green on that commit. Outputs: `tag_commit`, `bundle_version` (the tagged commit count) and `publish` (`true` for a tag push or a `publish:true` dispatch).
 - [ ] For a rehearsal (`workflow_dispatch`, `publish:false`): dispatch on the branch whose commit has `Gate success` green, let `guard` and `build-sign` run with `publish`/`round-trip` skipped, and record the run id after push (RT124); a local `cargo run` never substitutes.
 
 **`build-sign` — Build and sign**

@@ -21,7 +21,7 @@ use cu_core::update::check::{DOWNLOADS_BASE_URL, RELEASES_LATEST_URL, asset_url,
 use cu_core::update::env::{UPDATE_STATE_DIR_ENV, UpdateEnv};
 use cu_core::update::fake::{FakeLeasePlatform, FakeUpdatePlatform, UpdateEvent};
 use cu_core::update::fence::{
-    INHERITED_MAINTENANCE_ENV, LEASE_DIR, LeaseError, LeasePlatform, MAINTENANCE_LEASE_FILE,
+    ACTIVITY_LEASE_FILE, INHERITED_MAINTENANCE_ENV, LEASE_DIR, LeaseError, LeasePlatform,
     RecordingActivityLease,
 };
 use cu_core::update::state::{
@@ -39,7 +39,7 @@ use super::{
     find_app_in_mount, lease_error_to_update, lease_process_alive, parse_latest_version,
     plist_string_value, remove_path, request_headers, run_update_guarded, run_update_with,
     run_update_with_platform, update_result_json, update_state_dir, user_agent,
-    validate_inherited_maintenance, write_update_result,
+    validate_inherited_maintenance, validate_inherited_maintenance_lease, write_update_result,
 };
 
 const FIXTURE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/update");
@@ -936,8 +936,8 @@ fn test_update_helper_entry_uses_state_dir_override() -> Result<(), Box<dyn std:
     Ok(())
 }
 
-fn maintenance_lease_path(state_dir: &Path) -> PathBuf {
-    state_dir.join(LEASE_DIR).join(MAINTENANCE_LEASE_FILE)
+fn activity_lease_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(LEASE_DIR).join(ACTIVITY_LEASE_FILE)
 }
 
 fn assert_lease_error_mappings() {
@@ -1002,6 +1002,7 @@ fn write_stale_lease(path: &Path, pid: u32) -> Result<(), Box<dyn std::error::Er
     fs::write(
         path,
         serde_json::to_vec(&json!({
+            "kind": "maintenance",
             "pid": pid,
             "startedAt": 1.0,
             "uid": cu_macos::lease::current_uid(),
@@ -1015,7 +1016,7 @@ fn test_update_mac_lease_platform_reclaims_pid_with_mismatched_start_time()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
     let pid = std::process::id();
-    let path = maintenance_lease_path(root.path());
+    let path = activity_lease_path(root.path());
     write_stale_lease(&path, pid)?;
     let platform = MacLeasePlatform::new();
     let expected_start = platform
@@ -1035,7 +1036,7 @@ fn test_update_mac_lease_platform_reclaims_pid_with_mismatched_start_time()
 fn run_stale_reclaim_race(threads: usize, rounds: usize) -> Result<(), Box<dyn std::error::Error>> {
     for _ in 0..rounds {
         let root = tempfile::TempDir::new()?;
-        let path = maintenance_lease_path(root.path());
+        let path = activity_lease_path(root.path());
         write_stale_lease(&path, 999_999)?;
         let barrier = std::sync::Barrier::new(threads);
         let results = std::thread::scope(|scope| {
@@ -1084,7 +1085,7 @@ fn test_update_validate_inherited_maintenance_accepts_matching_lease_fd()
     let uid = cu_macos::lease::current_uid();
     let platform = FakeLeasePlatform::new(std::process::id(), uid);
     let lease = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
-    let path = maintenance_lease_path(root.path());
+    let path = activity_lease_path(root.path());
     let file = File::open(&path)?;
     let result = validate_inherited_maintenance(file.as_raw_fd(), root.path(), uid);
     assert_eq!(result, Ok(()));
@@ -1115,7 +1116,7 @@ fn test_update_validate_inherited_maintenance_rejects_wrong_uid()
     let uid = cu_macos::lease::current_uid();
     let platform = FakeLeasePlatform::new(std::process::id(), uid);
     let lease = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
-    let file = File::open(maintenance_lease_path(root.path()))?;
+    let file = File::open(activity_lease_path(root.path()))?;
     let result = validate_inherited_maintenance(file.as_raw_fd(), root.path(), uid.wrapping_add(1));
     assert_eq!(result, Err(UpdateError::ApplyFailed));
     lease.release();
@@ -1148,6 +1149,38 @@ fn test_update_validate_inherited_maintenance_rejects_negative_fd()
 }
 
 #[test]
+fn test_update_validate_inherited_maintenance_lease_returns_invalid_descriptor()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let uid = cu_macos::lease::current_uid();
+    let platform = FakeLeasePlatform::new(std::process::id(), uid);
+    let lease = RecordingActivityLease::acquire_maintenance(root.path(), &platform)?;
+    let path = activity_lease_path(root.path());
+    let file = File::open(&path)?;
+
+    assert_eq!(
+        validate_inherited_maintenance_lease(file.as_raw_fd(), root.path(), uid),
+        Ok(())
+    );
+    assert_eq!(
+        validate_inherited_maintenance_lease(file.as_raw_fd(), root.path(), uid.wrapping_add(1)),
+        Err(LeaseError::InvalidDescriptor)
+    );
+    assert_eq!(
+        validate_inherited_maintenance_lease(-1, root.path(), uid),
+        Err(LeaseError::InvalidDescriptor)
+    );
+    let missing = root.path().join("missing-state");
+    assert_eq!(
+        validate_inherited_maintenance_lease(file.as_raw_fd(), &missing, uid),
+        Err(LeaseError::Io)
+    );
+    drop(file);
+    lease.release();
+    Ok(())
+}
+
+#[test]
 fn test_update_helper_inherited_fd_valid_skips_second_lease_and_applies()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
@@ -1157,7 +1190,7 @@ fn test_update_helper_inherited_fd_valid_skips_second_lease_and_applies()
     let lease_platform = FakeLeasePlatform::new(pid, uid).with_alive(pid);
     let maintenance =
         RecordingActivityLease::acquire_maintenance(&prepared.state_dir, &lease_platform)?;
-    let lease_path = maintenance_lease_path(&prepared.state_dir);
+    let lease_path = activity_lease_path(&prepared.state_dir);
     let file = File::open(&lease_path)?;
     let state_override = prepared.state_dir.to_string_lossy().into_owned();
     let fd_text = file.as_raw_fd().to_string();
@@ -1208,7 +1241,7 @@ fn test_update_helper_inherited_fd_invalid_text_refuses_without_apply()
     assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
     assert!(prepared.journal_path.is_file());
     assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
-    assert!(!maintenance_lease_path(&prepared.state_dir).exists());
+    assert!(!activity_lease_path(&prepared.state_dir).exists());
     Ok(())
 }
 
@@ -1255,7 +1288,7 @@ fn test_update_helper_inherited_fd_mismatch_refuses_without_apply()
     assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
     assert!(prepared.journal_path.is_file());
     assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
-    assert!(maintenance_lease_path(&prepared.state_dir).is_file());
+    assert!(activity_lease_path(&prepared.state_dir).is_file());
     drop(file);
     maintenance.release();
     Ok(())
@@ -1299,7 +1332,7 @@ fn test_update_helper_blocked_by_operation_returns_blocked_operation_without_cha
     assert_eq!(prepared.platform.events(), Vec::<UpdateEvent>::new());
     assert!(prepared.journal_path.is_file());
     assert_eq!(read_auto_upgrade_status(&prepared.state_dir)?, None);
-    assert!(maintenance_lease_path(&prepared.state_dir).is_file());
+    assert!(activity_lease_path(&prepared.state_dir).is_file());
     maintenance.release();
     Ok(())
 }

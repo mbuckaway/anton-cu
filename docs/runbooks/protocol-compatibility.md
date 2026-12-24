@@ -16,10 +16,10 @@ only), RD-11 (identifiers). Where `DESIGN.md` §2 (the port disposition) and §3
 layout) still describe the original's XPC/Mach services, RD-2 wins; `ARCHITECTURE.md` carries the
 correction.
 
-**Applies to:** `crates/cu-service` (the server), the MCP stdio front-end (`anton-cu mcp` for the
-observation tools; the record/replay front-end module `cu-service::mcp::recording` for the four
-recording tools), the SwiftUI shell's UDS client, and any third-party same-user agent that speaks
-the protocol directly.
+**Applies to:** `crates/cu-service` (the server), the MCP stdio front-end (`anton-cu mcp`, whose
+`tools/list` advertises the observation tools and the four recording tools; the recording tools are
+implemented in `cu-service::mcp::recording` and appended by `mcp::server::tools_list`), the SwiftUI
+shell's UDS client, and any third-party same-user agent that speaks the protocol directly.
 
 **Companions:** `DESIGN.md` §4.2 and §6 (the frozen data contract), `PARITY.md` (the wire matrix
 and the oracle pin), `docs/CI-AND-RELEASE.md` §4 step 10 (registry drift) and §4 step 4 (the suite that
@@ -229,15 +229,19 @@ that does not expect an attachment ignores it; it never treats a missing payload
 
 JSON-RPC 2.0, **line-delimited**: one JSON object per line in, one per line out; EOF exits. The
 front-end is a **UDS client** of the service (RD-2 removes XPC). A pretty-printed body is a protocol
-error — the framing is the line. The observation front-end (`anton-cu mcp`,
+error — the framing is the line. The MCP front-end (`anton-cu mcp`,
 `crates/cu-service/src/mcp/server.rs`) exposes `initialize` (`protocolVersion` `2024-11-05`),
-`notifications/initialized`, `ping`, `tools/list` (the active 20/21 tools) and `tools/call`; an
-unknown tool is a JSON-RPC `-32602` error and `deadline_ms` is optional at this layer (the front-end
-supplies the default when the agent omits it).
+`notifications/initialized`, `ping`, `tools/list` and `tools/call`; an unknown tool is a JSON-RPC
+`-32602` error and `deadline_ms` is optional at this layer (the front-end supplies the default when
+the agent omits it). `tools/list` advertises the active observation tools (20 in release / 21 with
+the `debug-tap` feature) followed by the four recording tools (`crates/cu-service/src/mcp/server.rs:197-199`;
+`docs/PARITY.md` MCP/recording).
 
-The four frozen **recording tools** are implemented by the record/replay MCP front-end
-(`crates/cu-service/src/mcp/recording.rs`, `TOOL_NAMES`), in wire order: `event_stream_start`,
-`event_stream_status`, `event_stream_stop`, `event_stream_start_task`. They forward to the
+The four frozen **recording tools** are implemented by the record/replay module
+(`crates/cu-service/src/mcp/recording.rs`, `TOOL_NAMES`) and advertised by the same `anton-cu mcp`
+`tools/list`, in wire order: `event_stream_start`,
+`event_stream_status`, `event_stream_stop`, `event_stream_start_task`. `tools/call` routes those
+four names to the recording module (`server.rs:241-242`). They forward to the
 `recording.*` admin ops (`event_stream_start` → `recording.start{consent:true}`,
 `event_stream_start_task` → `recording.start{consent:true,task_only:true}`, `event_stream_status` →
 `recording.status`, `event_stream_stop` → `recording.stop{session_id}`). Before forwarding a start,
@@ -394,11 +398,14 @@ The gate proves the pin two ways: the fixture tests decode the committed artifac
   unmatched id or unanswered request returns `{"ok":false,"error":"recording consent denied",
   "error_code":"consent_denied"}` and forwards nothing. The service independently refuses a start
   without `args.consent:true` as `consent_required`.
-- **G-14 — the four recording tools are absent from `anton-cu mcp` `tools/list`.** The observation
-  front-end lists only the 20/21 observation tools; the four frozen recording tools
-  (`event_stream_start`, `event_stream_status`, `event_stream_stop`, `event_stream_start_task`) live
-  in the separate record/replay front-end module (`crates/cu-service/src/mcp/recording.rs`). Do not
-  add them to the 21-tool catalog; call the recording front-end or the `recording.*` admin ops.
+- **G-14 — the four recording tools are absent from the 21-tool observation catalog, but they are
+  advertised by `anton-cu mcp` `tools/list`.** The same server lists the 20/21 observation tools
+  followed by the four frozen recording tools (`event_stream_start`, `event_stream_status`,
+  `event_stream_stop`, `event_stream_start_task` in wire order) and routes their `tools/call` names to
+  the recording module (`crates/cu-service/src/mcp/server.rs:197-199,241-242`; `docs/PARITY.md`
+  MCP/recording is `match`). Do not add them to the 21-tool observation catalog/UDS `invoke` set;
+  call them through `anton-cu mcp` or the `recording.*` admin ops.
+  *(RE10 RT138 corrected the former stale claim that they were absent from `tools/list`.)*
 
 ## 6. Per-change checklist
 

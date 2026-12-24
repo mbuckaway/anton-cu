@@ -80,7 +80,8 @@ One further fact is an absence, recorded as such:
 from the installed 0.7.10 binary. `UpdateJournal.Identity`'s `device`/`inode`/`birthSeconds` types
 were not settled by the evidence and are marked `unobserved`; if the target needs a concrete type
 there, it is a target-versioned field recorded as a proposed D-entry (RD-14 precedent), never
-fabricated as a source fact.
+fabricated as a source fact. *(RE10 RT98, 2026-12-23: the opaque JSON-value choice is now registered
+as **D-26** in `docs/PARITY.md` §Divergences.)*
 
 The two shapes that are target choices, not facts (unchanged):
 

@@ -32,7 +32,7 @@ pub enum Verb {
     Service,
     /// Serve the MCP stdio front-end.
     Mcp,
-    /// Check for and stage an update.
+    /// Run the prepared-update helper.
     Update,
 }
 

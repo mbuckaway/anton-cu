@@ -385,9 +385,10 @@ Rules that matter:
   route snapshot suite; `xcodebuild test -project apps/AntonCU/AntonCU.xcodeproj -scheme AntonCU
   -destination 'platform=macOS,arch=arm64'` proves the app target. XCUITest only on a TCC-prepped
   machine. See Phase 6 for why both runs are required.
-- **Runner reality:** the `macos-15` image ships no XcodeGen and its newest Xcode is below 27.2.
-  Install and pin XcodeGen 2.49.1 by digest (below), and pin the Xcode at RE1/RE9. Do not pin an
-  Xcode the runner does not have.
+- **Runner reality:** the `macos-15` image ships no XcodeGen; install and pin XcodeGen 2.49.1 by
+  digest (below). The landed contract uses the image's Xcode 16.4 (Apple Swift 6.1.2, image
+  `20261207.0585`; `CI-AND-RELEASE.md` §2.2 and O-14; `local-development.md` §1) and has no Xcode
+  pin or install step in `ci.yml` or `release.yml`. Do not assume a newer Xcode on the runner.
 
 Commands:
 
