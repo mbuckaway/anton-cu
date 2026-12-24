@@ -131,6 +131,10 @@ pub struct DragRequest {
     pub steps: i64,
     /// The explicit window id, when present.
     pub window_id: Option<u32>,
+    /// The press-and-hold duration in milliseconds, when supplied.
+    pub hold_ms: Option<i64>,
+    /// The gap between interpolated moves in milliseconds, when supplied.
+    pub step_ms: Option<i64>,
 }
 
 impl DragRequest {
@@ -151,6 +155,8 @@ impl DragRequest {
             },
             steps: args.steps.unwrap_or(DEFAULT_STEPS),
             window_id: args.window_id,
+            hold_ms: args.hold_ms,
+            step_ms: args.step_ms,
         }
     }
 }

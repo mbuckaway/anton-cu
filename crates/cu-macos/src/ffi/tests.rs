@@ -1001,10 +1001,11 @@ fn test_ffi_encode_jpeg_rgba_rejects_mismatched_pixels() {
 use crate::input::post::{EventSpec, PostError};
 
 use super::{
-    AxSheetsState, CgEvent, DynamicLibrary, SpecPorter, TapContext, TapSync,
-    any_mouse_button_down_with, button_mask, classify_sheets, click_counters_with, create_event,
-    create_session_tap, cursor_point_with, cursor_witness_with, deliver_spec_with,
-    handle_tap_event, install_tap_with, session_tap_callback, symbol_cstring, window_owner,
+    AxSheetsState, CG_EVENT_FIELD_BUTTON_NUMBER, CG_EVENT_FIELD_CLICK_STATE, CgEvent,
+    DynamicLibrary, SpecPorter, TapContext, TapSync, any_mouse_button_down_with, button_mask,
+    classify_sheets, click_counters_with, create_event, create_session_tap, cursor_point_with,
+    cursor_witness_with, deliver_spec_with, event_integer_field, handle_tap_event,
+    install_tap_with, session_tap_callback, symbol_cstring, window_owner,
 };
 #[cfg(feature = "debug-tap")]
 use super::{DebugTapContext, DebugTapEvent, DebugTapSync, debug_tap_callback};
@@ -4029,4 +4030,25 @@ fn test_ffi_secure_input_pid_from_dictionary_rejects_out_of_range_number() {
 
     // Assert
     assert_eq!(owner, None);
+}
+
+#[test]
+fn test_ffi_create_event_drag_sets_left_button_and_click_state() {
+    // Arrange
+    let spec = crate::input::post::EventSpec::Drag {
+        x: 12.5,
+        y: -3.25,
+        click_state: 1,
+    };
+
+    // Act
+    let fields = create_event(&spec).map(|event| {
+        (
+            event_integer_field(event.as_ptr(), CG_EVENT_FIELD_BUTTON_NUMBER),
+            event_integer_field(event.as_ptr(), CG_EVENT_FIELD_CLICK_STATE),
+        )
+    });
+
+    // Assert
+    assert_eq!(fields, Some((0, 1)));
 }

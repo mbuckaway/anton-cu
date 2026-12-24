@@ -45,6 +45,15 @@ pub(crate) enum EventSpec {
         /// Whether the button is pressed down.
         mouse_down: bool,
     },
+    /// A left-button dragged mouse move.
+    Drag {
+        /// Horizontal screen coordinate.
+        x: f64,
+        /// Vertical screen coordinate.
+        y: f64,
+        /// The click state field.
+        click_state: i64,
+    },
 }
 
 /// The typed failure from constructing or posting an input event.

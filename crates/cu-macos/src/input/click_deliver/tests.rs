@@ -51,7 +51,7 @@ fn test_click_deliver_specs_preserve_button_and_count() {
                 mouse_down,
                 ..
             } => (button, click_state, mouse_down),
-            EventSpec::Key { .. } => (Button::Left, 0, false),
+            EventSpec::Drag { .. } | EventSpec::Key { .. } => (Button::Left, 0, false),
         }),
         [(Button::Right, 2, true), (Button::Right, 2, false)]
     );
@@ -63,7 +63,7 @@ fn test_click_deliver_specs_preserve_button_and_count() {
                 mouse_down,
                 ..
             } => (button, click_state, mouse_down),
-            EventSpec::Key { .. } => (Button::Left, 0, false),
+            EventSpec::Drag { .. } | EventSpec::Key { .. } => (Button::Left, 0, false),
         }),
         [(Button::Middle, 3, true), (Button::Middle, 3, false)]
     );

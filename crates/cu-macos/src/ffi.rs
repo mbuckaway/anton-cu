@@ -3743,6 +3743,9 @@ const CG_EVENT_LEFT_MOUSE_DOWN: u32 = 1;
 /// The CoreGraphics left-mouse-up event type.
 const CG_EVENT_LEFT_MOUSE_UP: u32 = 2;
 
+/// The CoreGraphics left-mouse-dragged event type.
+const CG_EVENT_LEFT_MOUSE_DRAGGED: u32 = 6;
+
 /// The CoreGraphics right-mouse-down event type.
 const CG_EVENT_RIGHT_MOUSE_DOWN: u32 = 3;
 
@@ -3890,6 +3893,22 @@ fn set_click_state(event: &CgEvent, state: i64) {
     unsafe { CGEventSetIntegerValueField(event.as_ptr(), CG_MOUSE_EVENT_CLICK_STATE, state) };
 }
 
+fn create_drag_event(x: f64, y: f64, click_state: i64) -> Option<CgEvent> {
+    let position = CGPoint { x, y };
+    // SAFETY: CGEventCreateMouseEvent accepts a nullable source, a mouse event type, a CGPoint by value and a mouse button; it returns a +1 CoreGraphics event or null.
+    let raw = unsafe {
+        CGEventCreateMouseEvent(
+            ptr::null(),
+            CG_EVENT_LEFT_MOUSE_DRAGGED,
+            position,
+            CG_MOUSE_BUTTON_LEFT,
+        )
+    };
+    let event = CgEvent::from_raw(raw)?;
+    set_click_state(&event, click_state);
+    Some(event)
+}
+
 /// Build one CoreGraphics event from `spec` and set its fields.
 pub(crate) fn create_event(spec: &EventSpec) -> Option<CgEvent> {
     match spec {
@@ -3913,6 +3932,7 @@ pub(crate) fn create_event(spec: &EventSpec) -> Option<CgEvent> {
             set_click_state(&event, *click_state);
             Some(event)
         }
+        EventSpec::Drag { x, y, click_state } => create_drag_event(*x, *y, *click_state),
     }
 }
 

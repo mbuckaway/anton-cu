@@ -3,13 +3,13 @@
 //! The macOS `drag_paths` host over the existing AX window read
 //! (RE4 RT45).
 //!
-//! The `bgDragPaths` delivery body is not decompiled (same Gap 43 family as
-//! `bgDrag`), and the real-cursor sample needs a new CoreGraphics FFI symbol
-//! that this task does not add. The live host therefore degrades the cursor
-//! sample to `None` and every stroke to a typed
-//! [`PlatformError::Unavailable`]; the seams stay injectable so the core
-//! contract is tested on the host side. No global post, low-level HID call or
-//! cursor warp exists here.
+//! The `bgDragPaths` engine body is not decompiled (same Gap 43 family as
+//! `bgDrag`), so RD-33/D-36 freezes the schema-level stroke contract over
+//! pid-scoped delivery: one left mouse-down, a dragged move to every supplied
+//! point in order with at least a 35 ms dwell at intermediate waypoints, and
+//! one left mouse-up. The preflight, anchor freshness, cursor guard, result
+//! folding and mid-batch non-rollback live in `cu_core::input::drag_paths`.
+//! No global post, low-level HID call or cursor warp exists here.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -22,10 +22,16 @@ use cu_core::input::drag_paths::{
 };
 use cu_core::input::pending_writes::{LaunchDate, PendingEditorWrites, Scope};
 use cu_core::platform::{PlatformError, WindowBounds};
+use cu_core::tools::click::Button;
 use cu_core::tools::drag_paths::Path;
+
+use crate::input::post::{EventSpec, PostError};
 
 /// The per-call AX messaging timeout in seconds.
 const AX_TIMEOUT_SECONDS: f32 = 0.2;
+
+/// The minimum dwell at an intermediate waypoint (35 ms).
+pub const WAYPOINT_DWELL: Duration = Duration::from_millis(35);
 
 /// The AX frame reanchor and freshness tolerance in points.
 const REANCHOR_TOLERANCE: f64 = 2.0;
@@ -457,11 +463,93 @@ fn system_begin_activation(pid: i32) -> bool {
     crate::ffi::activate_no_raise(pid, None).is_ok()
 }
 
-fn system_deliver_stroke(_pid: i32, _path: &Path) -> Result<(), PlatformError> {
-    // The `BackgroundInput.dragPaths` engine body is outlined and not in the
-    // p4-drag_paths PDG (Gap 43); keep the documented typed refusal and never
-    // fall back to a global post.
-    Err(PlatformError::Unavailable)
+fn system_deliver_stroke(pid: i32, path: &Path) -> Result<(), PlatformError> {
+    deliver_stroke_with(pid, path, crate::ffi::deliver_spec, std::thread::sleep)
+}
+
+/// Hold one stroke event plan and its pre-event delays.
+pub(crate) struct StrokePlan {
+    /// The ordered pid-scoped event descriptions.
+    pub(crate) specs: Vec<EventSpec>,
+    /// The delay before each event, when non-zero.
+    pub(crate) delays: Vec<Option<Duration>>,
+}
+
+fn positive_millis(value: Option<i64>) -> Option<Duration> {
+    value
+        .and_then(|millis| u64::try_from(millis).ok())
+        .filter(|millis| *millis > 0)
+        .map(Duration::from_millis)
+}
+
+fn click_spec(point: [f64; 2], mouse_down: bool) -> EventSpec {
+    EventSpec::Click {
+        x: point[0],
+        y: point[1],
+        button: Button::Left,
+        click_state: 1,
+        mouse_down,
+    }
+}
+
+/// Build the fixture-pinned stroke plan for one drag path.
+///
+/// The plan is one left down at the first point, one left dragged move to each
+/// later supplied point in order, and one left up at the last point. An
+/// intermediate waypoint (any point except the first and last) delays the next
+/// move by at least [`WAYPOINT_DWELL`]; a two-point path has no dwell.
+#[must_use]
+pub(crate) fn plan_stroke(path: &Path) -> StrokePlan {
+    let Some(first) = path.points.first() else {
+        return StrokePlan {
+            specs: Vec::new(),
+            delays: Vec::new(),
+        };
+    };
+    let mut specs = Vec::with_capacity(path.points.len() + 1);
+    let mut delays = Vec::with_capacity(path.points.len() + 1);
+    specs.push(click_spec(*first, true));
+    delays.push(None);
+    let hold = positive_millis(path.hold_ms);
+    let dwell =
+        positive_millis(path.step_ms).map_or(WAYPOINT_DWELL, |step| step.max(WAYPOINT_DWELL));
+    for (index, point) in path.points.iter().enumerate().skip(1) {
+        specs.push(EventSpec::Drag {
+            x: point[0],
+            y: point[1],
+            click_state: 1,
+        });
+        delays.push(if index == 1 { hold } else { Some(dwell) });
+    }
+    let last = path.points.last().copied().unwrap_or(*first);
+    specs.push(click_spec(last, false));
+    delays.push(None);
+    StrokePlan { specs, delays }
+}
+
+/// Post the stroke plan for `path` to `pid` through injected post and sleep.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Denied`] for a non-positive pid, or map the first
+/// post failure to [`PlatformError::Unavailable`].
+pub(crate) fn deliver_stroke_with(
+    pid: i32,
+    path: &Path,
+    mut post: impl FnMut(i32, &EventSpec) -> Result<(), PostError>,
+    mut sleep: impl FnMut(Duration),
+) -> Result<(), PlatformError> {
+    if pid <= 0 {
+        return Err(PlatformError::Denied);
+    }
+    let plan = plan_stroke(path);
+    for (spec, delay) in plan.specs.iter().zip(&plan.delays) {
+        if let Some(delay) = delay {
+            sleep(*delay);
+        }
+        post(pid, spec).map_err(PlatformError::from)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

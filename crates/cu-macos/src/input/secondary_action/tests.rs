@@ -7,19 +7,23 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cu_core::input::pending_writes::{LaunchDate, Operation, PendingEditorWrites, Scope};
 use cu_core::input::secondary_action::{
     ERROR_NO_CACHED_SNAPSHOT, ElementHandle, SecondaryActionHost, TargetLookup,
 };
 use cu_core::platform::PlatformError;
 use cu_core::result::OkResult;
 
+use crate::ffi::AxSheetsState;
+
 use super::{
-    MacSecondaryActionHost, OPEN_MENU_POLL_INTERVAL, SecondaryActionSeams, SemanticMenuRequest,
-    SemanticMenuSeams, SnapshotNode, cached_element, cached_node, classify_open_menu_observation,
-    confirmed_menu_result, lookup_target_with, perform_semantic_menu_action_with,
-    snapshot_context_menu_root, snapshot_index_is_menu_bar_target,
-    snapshot_index_is_top_level_menu_bar_item, unverifiable_menu_result,
-    wait_for_open_menu_to_appear,
+    MacSecondaryActionHost, OPEN_MENU_OBSERVED, OPEN_MENU_POLL_INTERVAL, OPEN_MENU_POLL_SLEEPS,
+    SecondaryActionSeams, SemanticMenuRequest, SemanticMenuSeams, SnapshotNode, cached_element,
+    cached_node, classify_open_menu_observation, confirmed_menu_result, lookup_target_with,
+    native_sheet_blocked_with, open_menu_raw_observation, perform_semantic_menu_action_with,
+    semantic_pending_guard_with, snapshot_context_menu_root, snapshot_exposes_open_menu,
+    snapshot_index_is_menu_bar_target, snapshot_index_is_top_level_menu_bar_item,
+    unverifiable_menu_result, wait_for_open_menu_to_appear,
 };
 
 const TARGET_PID: i32 = 42;
@@ -134,12 +138,12 @@ fn test_secondary_action_mac_system_seams_degrade_typed() {
 
     // Assert
     assert_eq!(lookup, TargetLookup::MissingSnapshot);
-    assert_eq!(blocked, None);
+    assert_eq!(blocked, Some(false));
     assert_eq!(window, None);
     assert_eq!(performed, Err(PlatformError::Unavailable));
     assert!(!semantic.ok);
     assert_eq!(semantic.error.as_deref(), Some(ERROR_NO_CACHED_SNAPSHOT));
-    assert_eq!(observed, None);
+    assert_eq!(observed, Some(false));
     assert!(format!("{host:?}").contains("MacSecondaryActionHost"));
 }
 
@@ -1205,4 +1209,250 @@ fn test_secondary_action_system_index_error_reports_missing_snapshot() {
 
     // Assert
     assert!(matches!(message, Some(text) if !text.is_empty()));
+}
+
+#[test]
+fn test_secondary_action_snapshot_exposes_open_menu_detects_menu_role() {
+    // Arrange
+    let open = vec![node("AXMenuBar", &[]), node("AXMenu", &[0])];
+    let closed = vec![node("AXMenuBar", &[]), node("AXMenuBarItem", &[0])];
+    let empty = Vec::new();
+
+    // Act / Assert
+    assert!(snapshot_exposes_open_menu(&open));
+    assert!(!snapshot_exposes_open_menu(&closed));
+    assert!(!snapshot_exposes_open_menu(&empty));
+}
+
+#[test]
+fn test_secondary_action_open_menu_raw_observation_maps_snapshot_presence() {
+    // Arrange
+    let open = vec![node("AXMenu", &[0])];
+    let closed = vec![node("AXButton", &[])];
+
+    // Act
+    let observed = open_menu_raw_observation(Some(&open));
+    let closed_raw = open_menu_raw_observation(Some(&closed));
+    let missing_raw = open_menu_raw_observation(None);
+
+    // Assert
+    assert_eq!(observed, OPEN_MENU_OBSERVED);
+    assert_eq!(closed_raw, 1);
+    assert_eq!(missing_raw, 1);
+    assert_eq!(classify_open_menu_observation(Some(observed)), Some(true));
+    assert_eq!(
+        classify_open_menu_observation(Some(closed_raw)),
+        Some(false)
+    );
+    assert_eq!(
+        classify_open_menu_observation(Some(missing_raw)),
+        Some(false)
+    );
+}
+
+#[test]
+fn test_secondary_action_system_observe_open_menu_returns_some_false_without_snapshot() {
+    // Arrange
+    let pid = 987_654;
+    let host = MacSecondaryActionHost::system();
+
+    // Act
+    let observed = host.observe_open_menu(pid);
+    let raw = super::system_observe_open_menu_raw(pid);
+
+    // Assert
+    assert_eq!(observed, Some(false));
+    assert_eq!(raw, Some(1));
+}
+
+#[test]
+fn test_secondary_action_system_native_sheet_blocked_missing_handle_is_false() {
+    // Arrange
+    let host = MacSecondaryActionHost::system();
+
+    // Act
+    let blocked = host.native_sheet_blocked(TARGET_PID, 1, ElementHandle(u64::MAX));
+
+    // Assert
+    assert_eq!(blocked, Some(false));
+}
+
+#[test]
+fn test_secondary_action_native_sheet_blocked_with_target_sheets_blocks() {
+    // Arrange
+    let window_looked_up = std::cell::Cell::new(false);
+
+    // Act
+    let blocked = native_sheet_blocked_with(
+        Some(1_u32),
+        |_target| Some(7),
+        |_window_id| {
+            window_looked_up.set(true);
+            Some(2_u32)
+        },
+        |_target| AxSheetsState::PresentOrInvalid,
+    );
+
+    // Assert
+    assert!(blocked);
+    assert!(!window_looked_up.get());
+}
+
+#[test]
+fn test_secondary_action_native_sheet_blocked_with_host_window_sheets_blocks() {
+    // Act
+    let blocked = native_sheet_blocked_with(
+        Some(1_u32),
+        |_target| Some(7),
+        |window_id| (window_id == 7).then_some(2_u32),
+        |handle| match *handle {
+            2 => AxSheetsState::PresentOrInvalid,
+            _ => AxSheetsState::Empty,
+        },
+    );
+
+    // Assert
+    assert!(blocked);
+}
+
+#[test]
+fn test_secondary_action_native_sheet_blocked_with_empty_sheets_allows() {
+    // Act
+    let empty = native_sheet_blocked_with(
+        Some(1_u32),
+        |_target| Some(7),
+        |_window_id| Some(2_u32),
+        |_handle| AxSheetsState::Empty,
+    );
+    let error = native_sheet_blocked_with(
+        Some(1_u32),
+        |_target| Some(7),
+        |_window_id| Some(2_u32),
+        |_handle| AxSheetsState::Error(-1),
+    );
+
+    // Assert
+    assert!(!empty);
+    assert!(!error);
+}
+
+#[test]
+fn test_secondary_action_native_sheet_blocked_with_missing_target_or_window_allows() {
+    // Act
+    let missing_target = native_sheet_blocked_with(
+        None::<u32>,
+        |_target| Some(7),
+        |_window_id| Some(2_u32),
+        |_handle| AxSheetsState::PresentOrInvalid,
+    );
+    let missing_host = native_sheet_blocked_with(
+        Some(1_u32),
+        |_target| None,
+        |_window_id| Some(2_u32),
+        |_handle| AxSheetsState::Empty,
+    );
+    let missing_window = native_sheet_blocked_with(
+        Some(1_u32),
+        |_target| Some(7),
+        |_window_id| None,
+        |_handle| AxSheetsState::Empty,
+    );
+
+    // Assert
+    assert!(!missing_target);
+    assert!(!missing_host);
+    assert!(!missing_window);
+}
+
+fn seeded_pending_scope(pid: i32, window_id: Option<u32>) -> Scope {
+    Scope {
+        pid,
+        launch_date: LaunchDate::from_bits(11),
+        window: window_id.map(|id| id.to_string()),
+    }
+}
+
+#[test]
+fn test_secondary_action_semantic_pending_guard_with_allows_empty_table() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+
+    // Act
+    let result = semantic_pending_guard_with(&mut pending, TARGET_PID, Some(9), 11);
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_secondary_action_semantic_pending_guard_with_blocks_seeded_scope() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    let scope = seeded_pending_scope(TARGET_PID, Some(9));
+    let _id = pending.record_unverified(scope, Operation::Other);
+
+    // Act
+    let result = semantic_pending_guard_with(&mut pending, TARGET_PID, Some(9), 11);
+
+    // Assert
+    assert!(matches!(result, Some(result) if !result.ok && result.error.is_some()));
+}
+
+#[test]
+fn test_secondary_action_semantic_pending_guard_with_allows_other_window() {
+    // Arrange
+    let mut pending = PendingEditorWrites::new();
+    let scope = seeded_pending_scope(TARGET_PID, Some(9));
+    let _id = pending.record_unverified(scope, Operation::Other);
+
+    // Act
+    let result = semantic_pending_guard_with(&mut pending, TARGET_PID, Some(10), 11);
+
+    // Assert
+    assert_eq!(result, None);
+}
+
+#[test]
+fn test_secondary_action_system_semantic_pending_guard_blocks_seeded_scope() {
+    // Arrange
+    let pid = 424_242;
+    let bits = crate::ffi::running_application_launch_date_bits(pid).unwrap_or(0);
+    let scope = Scope {
+        pid,
+        launch_date: LaunchDate::from_bits(bits),
+        window: Some("9".to_owned()),
+    };
+    super::semantic_pending_writes()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .record_unverified(scope, Operation::Other);
+
+    // Act
+    let blocked = super::system_semantic_pending_guard(pid, Some(9), "AXShowMenu");
+    let other_window = super::system_semantic_pending_guard(pid, Some(10), "AXShowMenu");
+
+    // Assert
+    assert!(matches!(blocked, Some(result) if !result.ok && result.error.is_some()));
+    assert_eq!(other_window, None);
+}
+
+#[test]
+fn test_secondary_action_wait_for_open_menu_first_three_normalizes_to_two() {
+    // Arrange
+    assert_eq!(OPEN_MENU_POLL_INTERVAL, Duration::from_millis(80));
+    assert_eq!(OPEN_MENU_POLL_SLEEPS, 4);
+    let calls = counter();
+    let observe = observe_sequence(
+        vec![Some(3), Some(2), Some(2), Some(2), Some(2)],
+        Arc::clone(&calls),
+    );
+    let (sleeps, sleep) = sleep_recorder();
+
+    // Act
+    let appeared = wait_for_open_menu_to_appear(TARGET_PID, observe, sleep);
+
+    // Assert
+    assert!(!appeared);
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
+    assert_eq!(snapshot_of(&sleeps), vec![OPEN_MENU_POLL_INTERVAL; 4]);
 }

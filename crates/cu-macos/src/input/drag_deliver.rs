@@ -3,10 +3,11 @@
 //! The macOS `drag` host over the existing AX reader and pid-scoped input
 //! layer (RE4 RT44).
 //!
-//! The window frame reuses the AX application-window read. The role hit test,
-//! the `AXPosition` write and the synthetic `bgDrag` body are not decompiled
-//! (Gap 43, OPEN-7), so those seams degrade to a typed refusal instead of
-//! inventing a delivery path. The synthetic path gates on the SkyLight
+//! The window frame reuses the AX application-window read. The role hit test
+//! and the `AXPosition` write follow the recovered title-bar gate. The
+//! synthetic `bgDrag` path freezes the fixture-pinned pid-scoped sequence
+//! under RD-30/D-33: one left down, interpolated left-dragged moves, one left
+//! up, using only pid-scoped delivery. It gates on the SkyLight
 //! window-location availability predicate from the existing `skylight` bundle:
 //! an unavailable or missing symbol returns [`PlatformError::Unavailable`] and
 //! makes no post. No global post, low-level HID call or cursor warp exists
@@ -18,10 +19,15 @@ use std::time::Duration;
 
 use cu_core::input::drag::{DragHost, DragRequest, Point, WindowElement};
 use cu_core::platform::{PlatformError, WindowBounds};
+use cu_core::tools::click::Button;
 
 use crate::ffi::RawAxWindow;
+use crate::input::post::{EventSpec, PostError};
 use crate::input::type_text::string_from_raw;
 use crate::skylight::Skylight;
+
+/// The recovered `recordAction` kind for the synthetic drag path.
+pub const RECORD_ACTION_KIND: u8 = 5;
 
 /// The per-call AX messaging timeout in seconds.
 const AX_TIMEOUT_SECONDS: f32 = 0.2;
@@ -293,7 +299,7 @@ fn system_post_synthetic(request: &DragRequest) -> Result<(), PlatformError> {
         // withFrontGatedProcessActivation's end closure body is not in the p4
         // notes.
     };
-    let post = |_request: &DragRequest| post_bg_drag_outlined();
+    let post = |request: &DragRequest| post_bg_drag_outlined(request);
     let ops = SyntheticDragOps {
         window_location_available,
         note_delivery: &note_delivery,
@@ -304,12 +310,95 @@ fn system_post_synthetic(request: &DragRequest) -> Result<(), PlatformError> {
     deliver_bg_drag_with(request, &ops)
 }
 
-fn post_bg_drag_outlined() -> Result<(), PlatformError> {
-    // The pixel-level step-interpolation closure lives in the outlined
-    // `withFrontGatedProcessActivation` body, not in the p4-drag PDG (Gap 43,
-    // U-33). Keep the documented typed refusal instead of inventing event
-    // bytes; no global post is ever used.
-    Err(PlatformError::Unavailable)
+/// Hold one synthetic drag sequence and its pre-event delays.
+pub(crate) struct DragPlan {
+    /// The ordered pid-scoped event descriptions.
+    pub(crate) specs: Vec<EventSpec>,
+    /// The delay before each event, when non-zero.
+    pub(crate) delays: Vec<Option<Duration>>,
+}
+
+fn positive_millis(value: Option<i64>) -> Option<Duration> {
+    value
+        .and_then(|millis| u64::try_from(millis).ok())
+        .filter(|millis| *millis > 0)
+        .map(Duration::from_millis)
+}
+
+fn click_spec(point: Point, mouse_down: bool) -> EventSpec {
+    EventSpec::Click {
+        x: point.x,
+        y: point.y,
+        button: Button::Left,
+        click_state: 1,
+        mouse_down,
+    }
+}
+
+/// Build the fixture-pinned synthetic drag sequence for `request`.
+///
+/// The sequence is one left down at `from`, `steps - 1` interpolated left
+/// dragged moves ending at `to`, and one left up at `to`. The final move lands
+/// on the endpoint; the earlier moves use `k / steps` fractions (RD-30/D-33).
+#[must_use]
+pub(crate) fn drag_plan(request: &DragRequest) -> DragPlan {
+    let steps = request.steps.max(1);
+    let move_count = usize::try_from(steps - 1).unwrap_or(0);
+    let denominator = i32::try_from(steps).map_or(f64::MAX, f64::from);
+    let mut specs = Vec::with_capacity(move_count + 2);
+    let mut delays = Vec::with_capacity(move_count + 2);
+    specs.push(click_spec(request.from, true));
+    delays.push(None);
+    let hold = positive_millis(request.hold_ms);
+    let step = positive_millis(request.step_ms);
+    for index in 1..=move_count {
+        let fraction = if index == move_count {
+            1.0
+        } else {
+            index as f64 / denominator
+        };
+        let point = Point {
+            x: request.from.x + (request.to.x - request.from.x) * fraction,
+            y: request.from.y + (request.to.y - request.from.y) * fraction,
+        };
+        specs.push(EventSpec::Drag {
+            x: point.x,
+            y: point.y,
+            click_state: 1,
+        });
+        delays.push(if index == 1 { hold } else { step });
+    }
+    specs.push(click_spec(request.to, false));
+    delays.push(None);
+    DragPlan { specs, delays }
+}
+
+/// Post the synthetic drag sequence to `pid` through injected post and sleep.
+///
+/// # Errors
+///
+/// Return [`PlatformError::Denied`] for a non-positive pid, or map the first
+/// post failure to [`PlatformError::Unavailable`].
+pub(crate) fn post_bg_drag_with(
+    request: &DragRequest,
+    mut post: impl FnMut(i32, &EventSpec) -> Result<(), PostError>,
+    mut sleep: impl FnMut(Duration),
+) -> Result<(), PlatformError> {
+    if request.pid <= 0 {
+        return Err(PlatformError::Denied);
+    }
+    let plan = drag_plan(request);
+    for (spec, delay) in plan.specs.iter().zip(&plan.delays) {
+        if let Some(delay) = delay {
+            sleep(*delay);
+        }
+        post(request.pid, spec).map_err(PlatformError::from)?;
+    }
+    Ok(())
+}
+
+fn post_bg_drag_outlined(request: &DragRequest) -> Result<(), PlatformError> {
+    post_bg_drag_with(request, crate::ffi::deliver_spec, std::thread::sleep)
 }
 
 #[cfg(test)]

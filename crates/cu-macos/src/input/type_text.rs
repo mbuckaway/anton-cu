@@ -29,10 +29,10 @@ use crate::ffi::{AxElement, create_application, set_messaging_timeout};
 const RETURN_KEY_CODE: u16 = 36;
 
 /// The macOS virtual key code for the `a` key (`cmd+a` select-all).
-const KEYCODE_A: u16 = 0;
+pub(crate) const KEYCODE_A: u16 = 0;
 
 /// The macOS virtual key code for Delete.
-const KEYCODE_DELETE: u16 = 51;
+pub(crate) const KEYCODE_DELETE: u16 = 51;
 
 /// The per-call AX messaging timeout in seconds.
 const AX_TIMEOUT_SECONDS: f32 = 0.2;

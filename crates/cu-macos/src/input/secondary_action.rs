@@ -12,10 +12,11 @@
 //! here.
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use cu_core::error::ToolFailure;
+use cu_core::input::pending_writes::{Entry, LaunchDate, Operation, PendingEditorWrites, Scope};
 use cu_core::input::secondary_action::{
     CachedTarget, ElementHandle, SecondaryActionHost, TargetLookup,
 };
@@ -25,7 +26,12 @@ use cu_core::platform::PlatformError;
 use cu_core::result::OkResult;
 
 use crate::ax::attrs::RawValue;
+use crate::ffi::AxSheetsState;
+use crate::input::set_value::{PendingGuardInputs, pending_editor_write_guard};
 use crate::input::type_text::string_from_raw;
+
+/// The per-call AX messaging timeout for window lookups (0.2 s).
+const AX_TIMEOUT_SECONDS: f32 = 0.2;
 
 /// The exact failure when the cached snapshot target vanished.
 pub(crate) const ERROR_MENU_IDENTITY_CHANGED: &str =
@@ -68,6 +74,9 @@ pub const OPEN_MENU_LATER_UNCONFIRMED: u8 = 3;
 
 /// The normalized unconfirmed open-menu observation value.
 pub const OPEN_MENU_UNCONFIRMED: u8 = 2;
+
+/// The raw open-menu observation value for a snapshot without an open menu.
+pub const OPEN_MENU_NOT_OBSERVED_RAW: u8 = 1;
 
 /// The menu-bar role name.
 pub(crate) const ROLE_MENU_BAR: &str = "AXMenuBar";
@@ -389,6 +398,85 @@ pub(crate) fn classify_open_menu_observation(raw: Option<u8>) -> Option<bool> {
         Some(OPEN_MENU_OBSERVED) => Some(true),
         Some(_) => Some(false),
     }
+}
+
+/// Return true when the cached snapshot exposes an open menu for the pid.
+///
+/// The `observeOpenMenu` classification body is unrecovered (RD-31/D-34); the
+/// frozen target predicate reports an open menu when a snapshot node has the
+/// `AXMenu` role.
+#[must_use]
+pub(crate) fn snapshot_exposes_open_menu(nodes: &[SnapshotNode]) -> bool {
+    nodes.iter().any(|node| node.role == ROLE_MENU)
+}
+
+/// Map a cached snapshot to the raw open-menu observation value.
+#[must_use]
+pub(crate) fn open_menu_raw_observation(nodes: Option<&[SnapshotNode]>) -> u8 {
+    if nodes.is_some_and(snapshot_exposes_open_menu) {
+        OPEN_MENU_OBSERVED
+    } else {
+        OPEN_MENU_NOT_OBSERVED_RAW
+    }
+}
+
+/// Return true when the target or its host window carries an attached sheet.
+///
+/// The `NativeSheetContext.inspect` internals are unrecovered (RD-31/D-34);
+/// the frozen target predicate checks the target element and its host window
+/// for a non-empty `AXSheets` attribute.
+pub(crate) fn native_sheet_blocked_with<H>(
+    target: Option<H>,
+    host_window_id: impl Fn(&H) -> Option<u32>,
+    window_for: impl Fn(u32) -> Option<H>,
+    sheets_of: impl Fn(&H) -> AxSheetsState,
+) -> bool {
+    let Some(target) = target else {
+        return false;
+    };
+    if sheets_of(&target) == AxSheetsState::PresentOrInvalid {
+        return true;
+    }
+    let Some(window_id) = host_window_id(&target) else {
+        return false;
+    };
+    let Some(window) = window_for(window_id) else {
+        return false;
+    };
+    sheets_of(&window) == AxSheetsState::PresentOrInvalid
+}
+
+fn semantic_pending_writes() -> &'static Mutex<PendingEditorWrites> {
+    static PENDING: OnceLock<Mutex<PendingEditorWrites>> = OnceLock::new();
+    PENDING.get_or_init(|| Mutex::new(PendingEditorWrites::new()))
+}
+
+/// Assess the semantic-menu pending-editor-write guard for one target.
+///
+/// The source operation payload is unrecovered (RD-31/D-34), so the target
+/// freezes [`Operation::Other`] and propagates any blocking result verbatim.
+pub(crate) fn semantic_pending_guard_with(
+    pending: &mut PendingEditorWrites,
+    pid: i32,
+    window_id: Option<u32>,
+    launch_date_bits: u64,
+) -> Option<OkResult> {
+    let scope = Scope {
+        pid,
+        launch_date: LaunchDate::from_bits(launch_date_bits),
+        window: window_id.map(|id| id.to_string()),
+    };
+    let operation = Operation::Other;
+    let replacement_confirms = |_entry: &Entry| false;
+    pending_editor_write_guard(
+        pending,
+        &PendingGuardInputs {
+            pid,
+            scope: Some(&scope),
+            operation: &operation,
+            replacement_confirms: &replacement_confirms,
+        },
+    )
 }
 
 /// Wait for an open menu using the five-poll, four-sleep schedule.
@@ -729,11 +817,7 @@ fn system_semantic_seams() -> SemanticMenuSeams {
             // literal is invented here.
             None
         }),
-        pending_guard: Arc::new(|_pid, _window, _action| {
-            // The semantic-menu pendingEditorWriteGuard operation payload is
-            // not in the supplied notes.
-            None
-        }),
+        pending_guard: Arc::new(system_semantic_pending_guard),
         focused_text_element: Arc::new(system_focused_text_element),
         element_equal: Arc::new(handles_equal),
         selection_covers_entire_value: Arc::new(|_element| {
@@ -747,11 +831,7 @@ fn system_semantic_seams() -> SemanticMenuSeams {
         perform_action: Arc::new(|element, action| {
             system_perform_action(0, ElementHandle(element), action)
         }),
-        observe_open_menu_raw: Arc::new(|_pid| {
-            // observeOpenMenu is not in the supplied dumps; report no raw
-            // observation until its body is recovered.
-            None
-        }),
+        observe_open_menu_raw: Arc::new(system_observe_open_menu_raw),
         update_handle: Arc::new(|_pid, _handle| {
             // The pid-keyed live handle map is internal to the snapshot
             // registry in this crate; there is no separate map to update.
@@ -778,8 +858,36 @@ fn system_perform_semantic_menu_action(
     perform_semantic_menu_action_with(&request, &system_semantic_seams())
 }
 
-fn system_observe_open_menu(_pid: i32) -> Option<bool> {
-    classify_open_menu_observation(None)
+fn system_semantic_pending_guard(
+    pid: i32,
+    window_id: Option<u32>,
+    _action: &str,
+) -> Option<OkResult> {
+    let launch_date = crate::ffi::running_application_launch_date_bits(pid).unwrap_or(0);
+    let mut pending = semantic_pending_writes()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    semantic_pending_guard_with(&mut pending, pid, window_id, launch_date)
+}
+
+fn system_native_sheet_blocked(pid: i32, _index: i64, element: ElementHandle) -> Option<bool> {
+    let target = crate::ffi::element_by_handle(element.0);
+    let blocked = native_sheet_blocked_with(
+        target,
+        crate::ffi::host_window_id,
+        |window_id| crate::ffi::find_window_element(pid, window_id, AX_TIMEOUT_SECONDS),
+        crate::ffi::sheets_state,
+    );
+    Some(blocked)
+}
+
+fn system_observe_open_menu_raw(pid: i32) -> Option<u8> {
+    let nodes = system_snapshot_nodes(pid);
+    Some(open_menu_raw_observation(nodes.as_deref()))
+}
+
+fn system_observe_open_menu(pid: i32) -> Option<bool> {
+    classify_open_menu_observation(system_observe_open_menu_raw(pid))
 }
 
 fn system_seams() -> SecondaryActionSeams {
@@ -787,7 +895,7 @@ fn system_seams() -> SecondaryActionSeams {
         lookup_target: Arc::new(system_lookup_target),
         record_action: Arc::new(crate::input::select_text::record_action_for_index),
         release_context_menu: Arc::new(|_pid| {}),
-        native_sheet_blocked: Arc::new(|_pid, _index, _element| None),
+        native_sheet_blocked: Arc::new(system_native_sheet_blocked),
         host_window_id: Arc::new(system_host_window_id),
         burst_invalidate: Arc::new(|_pid| {}),
         perform_action: Arc::new(system_perform_action),

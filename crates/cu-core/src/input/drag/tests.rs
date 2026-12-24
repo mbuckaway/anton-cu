@@ -44,6 +44,8 @@ fn request() -> DragRequest {
         to: TO,
         steps: DEFAULT_STEPS,
         window_id: Some(WINDOW_ID),
+        hold_ms: None,
+        step_ms: None,
     }
 }
 
@@ -359,6 +361,23 @@ fn test_drag_request_from_args_keeps_explicit_steps() {
     assert_eq!(decoded.steps, 4);
     assert_eq!(decoded.window_id, Some(WINDOW_ID));
     assert_eq!((decoded.from, decoded.to), (FROM, TO));
+}
+
+#[test]
+fn test_drag_request_from_args_forwards_hold_and_step_ms() {
+    // Arrange
+    let args = Args {
+        hold_ms: Some(40),
+        step_ms: Some(10),
+        ..args_with_steps(Some(4))
+    };
+
+    // Act
+    let decoded = DragRequest::from_args(TARGET_PID, &args);
+
+    // Assert
+    assert_eq!(decoded.hold_ms, Some(40));
+    assert_eq!(decoded.step_ms, Some(10));
 }
 
 #[test]

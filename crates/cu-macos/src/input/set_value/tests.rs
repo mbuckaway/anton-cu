@@ -2,13 +2,16 @@
 
 //! Unit tests for the macOS `set_value` host seams (RE4 RT41).
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cu_core::clock::MockClock;
+use cu_core::input::Cancellation;
 use cu_core::input::pending_writes::{Entry, LaunchDate, Operation, PendingEditorWrites, Scope};
 use cu_core::input::set_value::{
-    ElementHandle, FocusClickRequest, SetValueHost, decode_type_text_args, encode_type_text_args,
+    ElementHandle, FocusClickRequest, SetValueControl, SetValueHost, SetValueRequest,
+    decode_type_text_args, encode_type_text_args, set_value,
 };
 use cu_core::platform::{AppClassification, AppLabel, PlatformError, WindowBounds};
 use cu_core::result::OkResult;
@@ -18,8 +21,8 @@ use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 
 use super::{
     MacSetValueHost, PendingGuardInputs, SetValueSeams, classify_set_value_app,
-    dispatch_type_text_payload, dispatch_type_text_with, pending_editor_write_guard,
-    visible_fraction_from_window_lists,
+    dispatch_type_text_payload, dispatch_type_text_with, electron_clear_with, electron_type_with,
+    pending_editor_write_guard, visible_fraction_from_window_lists,
 };
 
 const TARGET_PID: i32 = 42;
@@ -542,8 +545,8 @@ fn test_set_value_mac_system_seams_degrade_typed() {
     let renderer = host.renderer_editing_family(TARGET_PID);
     let encoded_seam = host.encode_type_text_args(&args);
     let dispatched = host.dispatch_type_text(TARGET_PID, "not json");
-    let cleared = host.electron_clear(TARGET_PID, ELEMENT);
-    let typed = host.electron_type(TARGET_PID, ELEMENT, "hello");
+    let cleared = host.electron_clear(0, ELEMENT);
+    let typed = host.electron_type(0, ELEMENT, "hello");
     host.sleep(Duration::ZERO);
     let env = host.axwrite_first_env("ANTON_CU_TEST_UNSET_SET_VALUE_ENV");
 
@@ -563,8 +566,8 @@ fn test_set_value_mac_system_seams_degrade_typed() {
         dispatched,
         cu_core::error::ToolFailure::BadArgs.into_result()
     );
-    assert_eq!(cleared, Err(PlatformError::Unavailable));
-    assert_eq!(typed, Err(PlatformError::Unavailable));
+    assert_eq!(cleared, Err(PlatformError::Denied));
+    assert_eq!(typed, Err(PlatformError::Denied));
     assert_eq!(env, None);
 }
 
@@ -605,4 +608,400 @@ fn test_set_value_dispatch_type_text_with_reused_runner_handles_both_payloads() 
     assert_eq!((invalid, invalid_again), (bad.clone(), bad));
     assert_eq!((valid, valid_again), (marked_result(), marked_result()));
     assert_eq!(calls.get(), 2);
+}
+
+type EventLog = Arc<Mutex<Vec<String>>>;
+
+fn push_event(log: &EventLog, event: String) {
+    let _ = log.lock().map(|mut guard| guard.push(event));
+}
+
+fn event_snapshot(log: &EventLog) -> Vec<String> {
+    log.lock().map(|guard| guard.clone()).unwrap_or_default()
+}
+
+fn electron_seams(
+    clear_result: Option<PlatformError>,
+    env_value: Option<&str>,
+    readback: Option<&str>,
+) -> (SetValueSeams, EventLog) {
+    let log: EventLog = Arc::new(Mutex::new(Vec::new()));
+    let cached = Arc::clone(&log);
+    let native = Arc::clone(&log);
+    let pending = Arc::clone(&log);
+    let record = Arc::clone(&log);
+    let classify = Arc::clone(&log);
+    let resolve = Arc::clone(&log);
+    let role = Arc::clone(&log);
+    let env = Arc::clone(&log);
+    let clear = Arc::clone(&log);
+    let type_fn = Arc::clone(&log);
+    let focus = Arc::clone(&log);
+    let ax_set = Arc::clone(&log);
+    let read = Arc::clone(&log);
+    let sleep = Arc::clone(&log);
+    let env_value = env_value.map(str::to_owned);
+    let readback = readback.map(str::to_owned);
+    let seams = SetValueSeams {
+        cached_element: Arc::new(move |_pid, _index| {
+            push_event(&cached, "cached".to_owned());
+            None
+        }),
+        resolve_element: Arc::new(move |_pid, _index| {
+            push_event(&resolve, "resolve".to_owned());
+            Some(ELEMENT)
+        }),
+        is_native_sheet: Arc::new(move |_element| {
+            push_event(&native, "sheet".to_owned());
+            Some(false)
+        }),
+        element_role: Arc::new(move |_pid, _element| {
+            push_event(&role, "role".to_owned());
+            Some("AXTextArea".to_owned())
+        }),
+        classify_app: Arc::new(move |_pid| {
+            push_event(&classify, "classify".to_owned());
+            AppClassification {
+                is_electron: true,
+                has_cef: false,
+                has_chromium_input_surface: true,
+            }
+        }),
+        pending_guard: Arc::new(move |_pid, _window_id, _operation| {
+            push_event(&pending, "pending".to_owned());
+            None
+        }),
+        record_action: Arc::new(move |_pid, _index, _kind| {
+            push_event(&record, "record".to_owned());
+        }),
+        ax_set_value: Arc::new(move |_pid, _element, _value| {
+            push_event(&ax_set, "ax_set".to_owned());
+            Ok(())
+        }),
+        ax_string_value: Arc::new(move |_pid, _element| {
+            push_event(&read, "read".to_owned());
+            readback.clone()
+        }),
+        focus_click: Arc::new(move |_request| {
+            push_event(&focus, "focus".to_owned());
+        }),
+        visible_fraction: Arc::new(|_pid| None),
+        renderer: Arc::new(|_pid| false),
+        encode_type_text: Arc::new(encode_type_text_args),
+        dispatch_type_text: Arc::new(|_pid, _payload| marked_result()),
+        electron_clear: Arc::new(move |_pid, _element| {
+            push_event(&clear, "clear".to_owned());
+            clear_result.map_or(Ok(()), Err)
+        }),
+        electron_type: Arc::new(move |_pid, _element, value| {
+            push_event(&type_fn, format!("type:{value}"));
+            Ok(())
+        }),
+        sleep: Arc::new(move |_duration| {
+            push_event(&sleep, "sleep".to_owned());
+        }),
+        env: Arc::new(move |_key| {
+            push_event(&env, "env".to_owned());
+            env_value.clone()
+        }),
+    };
+    (seams, log)
+}
+
+fn electron_request() -> SetValueRequest {
+    SetValueRequest {
+        pid: TARGET_PID,
+        index: 1,
+        value: "hello".to_owned(),
+        window_id: Some(7),
+    }
+}
+
+fn run_electron_set_value(seams: SetValueSeams, clock_calls: usize) -> OkResult {
+    let host = MacSetValueHost::with_seams(seams);
+    let request = electron_request();
+    let cancel = Cancellation::new();
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(clock_calls)
+        .return_const(Duration::ZERO);
+    let control = SetValueControl {
+        cancel: &cancel,
+        clock: &clock,
+        deadline: None,
+    };
+    set_value(&request, &host, &control)
+}
+
+#[test]
+fn test_set_value_electron_clear_with_posts_cmd_a_then_delete() {
+    // Arrange
+    let log: EventLog = Arc::new(Mutex::new(Vec::new()));
+    let log_ref = Arc::clone(&log);
+    let post_key = move |pid: i32, code: u16, flags: u64| {
+        push_event(&log_ref, format!("{pid}:{code}:{flags}"));
+        Ok(())
+    };
+
+    // Act
+    let result = electron_clear_with(TARGET_PID, post_key);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        event_snapshot(&log),
+        vec!["42:0:1048576".to_owned(), "42:51:0".to_owned(),]
+    );
+}
+
+#[test]
+fn test_set_value_electron_clear_with_propagates_first_post_error() {
+    // Arrange
+    let calls = AtomicUsize::new(0);
+    let post_key = |_pid: i32, _code: u16, _flags: u64| match calls.fetch_add(1, Ordering::SeqCst) {
+        0 => Err(PlatformError::Denied),
+        _ => Ok(()),
+    };
+
+    // Act
+    let result = electron_clear_with(TARGET_PID, post_key);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Denied));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn test_set_value_electron_clear_with_propagates_second_post_error() {
+    // Arrange
+    let calls = AtomicUsize::new(0);
+    let post_key = |_pid: i32, _code: u16, _flags: u64| match calls.fetch_add(1, Ordering::SeqCst) {
+        0 => Ok(()),
+        _ => Err(PlatformError::Unavailable),
+    };
+
+    // Act
+    let result = electron_clear_with(TARGET_PID, post_key);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Unavailable));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn test_set_value_electron_clear_with_rejects_non_positive_pid() {
+    // Arrange
+    let calls = AtomicUsize::new(0);
+    let post_key = |_pid: i32, _code: u16, _flags: u64| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    };
+
+    // Act
+    let zero = electron_clear_with(0, post_key);
+    let negative = electron_clear_with(-1, post_key);
+
+    // Assert
+    assert_eq!(zero, Err(PlatformError::Denied));
+    assert_eq!(negative, Err(PlatformError::Denied));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_set_value_electron_type_with_posts_exact_unicode_text() {
+    // Arrange
+    let log: EventLog = Arc::new(Mutex::new(Vec::new()));
+    let log_ref = Arc::clone(&log);
+    let post_key = |_pid: i32, code: u16, flags: u64| {
+        push_event(&log_ref, format!("key:{code}:{flags}"));
+        Ok(())
+    };
+    let text_log = Arc::clone(&log);
+    let post_text = move |pid: i32, text: &str| {
+        push_event(&text_log, format!("text:{pid}:{text}"));
+        Ok(())
+    };
+
+    // Act
+    let result = electron_type_with(TARGET_PID, "x\n😀", post_key, post_text);
+
+    // Assert
+    assert_eq!(result, Ok(()));
+    assert_eq!(event_snapshot(&log), vec!["text:42:x\n😀".to_owned()]);
+}
+
+#[test]
+fn test_set_value_electron_type_with_propagates_post_text_error() {
+    // Arrange
+    let post_key = |_pid: i32, _code: u16, _flags: u64| Ok(());
+    let post_text = |_pid: i32, _text: &str| Err(PlatformError::TimedOut);
+
+    // Act
+    let result = electron_type_with(TARGET_PID, "hello", post_key, post_text);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::TimedOut));
+}
+
+#[test]
+fn test_set_value_electron_type_with_rejects_non_positive_pid() {
+    // Arrange
+    let calls = AtomicUsize::new(0);
+    let post_key = |_pid: i32, _code: u16, _flags: u64| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    };
+    let post_text = |_pid: i32, _text: &str| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    };
+
+    // Act
+    let result = electron_type_with(0, "hello", post_key, post_text);
+
+    // Assert
+    assert_eq!(result, Err(PlatformError::Denied));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_set_value_mac_system_electron_seams_use_pid_and_ffi_boundary() {
+    // Arrange
+    let log: EventLog = Arc::new(Mutex::new(Vec::new()));
+    let key_log = Arc::clone(&log);
+    let text_log = Arc::clone(&log);
+    let post_key = move |pid: i32, code: u16, flags: u64| {
+        push_event(&key_log, format!("key:{pid}:{code}:{flags}"));
+        Ok(())
+    };
+    let post_text = move |pid: i32, text: &str| {
+        push_event(&text_log, format!("text:{pid}:{text}"));
+        Ok(())
+    };
+    let seams = super::system_seams_with(Arc::new(post_key), Arc::new(post_text));
+    let host = MacSetValueHost::with_seams(seams);
+
+    // Act
+    let cleared = host.electron_clear(TARGET_PID, ELEMENT);
+    let typed = host.electron_type(TARGET_PID, ELEMENT, "x");
+
+    // Assert
+    assert_eq!(cleared, Ok(()));
+    assert_eq!(typed, Ok(()));
+    assert_eq!(
+        event_snapshot(&log),
+        vec![
+            "key:42:0:1048576".to_owned(),
+            "key:42:51:0".to_owned(),
+            "text:42:x".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn test_set_value_mac_system_electron_seams_propagate_ffi_errors() {
+    // Arrange
+    let post_key = |_pid: i32, _code: u16, _flags: u64| Err(PlatformError::Denied);
+    let post_text = |_pid: i32, _text: &str| Err(PlatformError::TimedOut);
+    let seams = super::system_seams_with(Arc::new(post_key), Arc::new(post_text));
+    let host = MacSetValueHost::with_seams(seams);
+
+    // Act
+    let cleared = host.electron_clear(TARGET_PID, ELEMENT);
+    let typed = host.electron_type(TARGET_PID, ELEMENT, "x");
+
+    // Assert
+    assert_eq!(cleared, Err(PlatformError::Denied));
+    assert_eq!(typed, Err(PlatformError::TimedOut));
+}
+
+#[test]
+fn test_set_value_mac_electron_clear_then_type_through_core_seam() {
+    // Arrange
+    let (seams, log) = electron_seams(None, None, Some("hello"));
+
+    // Act
+    let result = run_electron_set_value(seams, 1);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.verified, Some(true));
+    assert_eq!(
+        result.used_backend.as_deref(),
+        Some("background_menu_paste")
+    );
+    assert_eq!(result.foreground_changed, Some(false));
+    assert_eq!(
+        event_snapshot(&log),
+        vec![
+            "cached".to_owned(),
+            "pending".to_owned(),
+            "record".to_owned(),
+            "classify".to_owned(),
+            "resolve".to_owned(),
+            "role".to_owned(),
+            "env".to_owned(),
+            "clear".to_owned(),
+            "type:hello".to_owned(),
+            "read".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn test_set_value_mac_electron_clear_failure_propagates_without_readback() {
+    // Arrange
+    let (seams, log) = electron_seams(Some(PlatformError::Denied), None, Some("hello"));
+
+    // Act
+    let result = run_electron_set_value(seams, 0);
+
+    // Assert
+    assert!(!result.ok);
+    assert_eq!(result.error.as_deref(), Some("permission denied"));
+    assert_eq!(result.verified, None);
+    assert_eq!(
+        event_snapshot(&log),
+        vec![
+            "cached".to_owned(),
+            "pending".to_owned(),
+            "record".to_owned(),
+            "classify".to_owned(),
+            "resolve".to_owned(),
+            "role".to_owned(),
+            "env".to_owned(),
+            "clear".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn test_set_value_mac_electron_legacy_env_zero_runs_focus_then_ax_set() {
+    // Arrange
+    let (seams, log) = electron_seams(None, Some("0"), Some("hello"));
+
+    // Act
+    let result = run_electron_set_value(seams, 1);
+
+    // Assert
+    assert!(result.ok);
+    assert_eq!(result.verified, Some(true));
+    assert_eq!(result.used_backend.as_deref(), Some("ax_value"));
+    assert_eq!(result.foreground_changed, Some(false));
+    assert_eq!(
+        event_snapshot(&log),
+        vec![
+            "cached".to_owned(),
+            "pending".to_owned(),
+            "record".to_owned(),
+            "classify".to_owned(),
+            "resolve".to_owned(),
+            "role".to_owned(),
+            "env".to_owned(),
+            "focus".to_owned(),
+            "ax_set".to_owned(),
+            "read".to_owned(),
+        ]
+    );
 }

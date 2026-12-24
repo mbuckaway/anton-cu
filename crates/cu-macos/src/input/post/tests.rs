@@ -307,6 +307,7 @@ fn test_post_deliver_events_with_honors_hover_and_hold_delays() {
                     mouse_down,
                     ..
                 } => (*mouse_down, *click_state),
+                EventSpec::Drag { click_state, .. } => (true, *click_state),
                 EventSpec::Key { .. } => (false, 0),
             };
             timeline

@@ -1767,7 +1767,7 @@ use cu_core::input::context_menu::{
     MESSAGE_NATIVE_SHEET_BLOCKED,
 };
 use cu_core::input::secondary_action::{
-    CachedTarget, ElementHandle as SecondaryElement, MAINTENANCE_TICKS_PER_POLL,
+    CachedTarget, DEFAULT_ACTION, ElementHandle as SecondaryElement, MAINTENANCE_TICKS_PER_POLL,
     MENU_VERIFY_ATTEMPTS, MENU_VERIFY_BUDGET, MENU_VERIFY_INTERVAL, MESSAGE_MENU_NOT_OBSERVED,
     RECORD_ACTION_KIND as SECONDARY_RECORD_ACTION_KIND, SecondaryActionControl,
     SecondaryActionRequest, TargetLookup, ax_action_display_name, match_action,
@@ -1814,7 +1814,117 @@ fn in12_target(menu_bar: bool, context_root: bool) -> CachedTarget {
 }
 
 #[test]
-fn in12_secondary_action_menu() {
+fn in12_secondary_action_menu() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: pinned fixture `input/secondary-action-menu.json`.
+    let fixture = in_fixture("secondary-action-menu")?;
+    let observed = &fixture["observed"];
+    let binary_strings = observed["binary_strings_verified"]
+        .as_array()
+        .ok_or("binary strings")?;
+    let string_entry = |name: &str| -> Result<&serde_json::Value, Box<dyn std::error::Error>> {
+        binary_strings
+            .iter()
+            .find(|entry| entry["name"].as_str() == Some(name))
+            .ok_or_else(|| format!("binary string {name}").into())
+    };
+
+    // Assert: fixture literals, byte lengths and unrecovered markers.
+    assert_eq!(fixture["kind"], "static");
+    assert_eq!(
+        observed["native_sheet_guard"]["inspect_body"],
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        observed["menu_verification"]["observe_open_menu_body"],
+        serde_json::Value::Null
+    );
+    assert_eq!(observed["action_matching"]["default_action"], "AXShowMenu");
+    assert_eq!(
+        observed["action_matching"]["default_action_byte_length"],
+        10
+    );
+    assert_eq!(DEFAULT_ACTION, "AXShowMenu");
+    assert_eq!(DEFAULT_ACTION.len(), 10);
+    assert_eq!(observed["action_matching"]["first_hit_wins"], true);
+    assert_eq!(
+        observed["action_matching"]["no_match"],
+        "leaves the default AXShowMenu"
+    );
+    assert_eq!(
+        observed["action_matching"]["caller_supplied_action_replaces_default"],
+        true
+    );
+    assert_eq!(observed["native_sheet_guard"]["blocked_bit"], 24);
+    assert_eq!(
+        observed["native_sheet_guard"]["error_code"],
+        ERROR_CODE_NATIVE_SHEET_GUARD
+    );
+    assert_eq!(ERROR_CODE_NATIVE_SHEET_GUARD.len(), 18);
+    assert_eq!(
+        observed["native_sheet_guard"]["message"],
+        MESSAGE_NATIVE_SHEET_BLOCKED
+    );
+    assert_eq!(MESSAGE_NATIVE_SHEET_BLOCKED.len(), 122);
+    assert_eq!(
+        observed["same_window_ownership"]["message"],
+        ERROR_OTHER_WINDOW
+    );
+    assert_eq!(ERROR_OTHER_WINDOW.len(), 70);
+    assert_eq!(observed["arm_recovery"]["delivery_raw"], 1);
+    assert_eq!(
+        observed["arm_recovery"]["after_guards"],
+        serde_json::json!([
+            "ToolRouter.burstInvalidate(pid:)",
+            "ToolRouter.startContextMenuRecovery(pid:window:delivery:) with delivery = 1"
+        ])
+    );
+    assert_eq!(observed["menu_verification"]["observe_calls"], 5);
+    assert_eq!(observed["menu_verification"]["sleep_calls"], 4);
+    let sleep_seconds = observed["menu_verification"]["sleep_seconds"]
+        .as_f64()
+        .ok_or("sleep seconds")?;
+    assert!((sleep_seconds - 0.08).abs() < f64::EPSILON);
+    assert_eq!(
+        observed["menu_verification"]["sleep_constant_bits"],
+        "0x3fb47ae147ae147b"
+    );
+    assert_eq!(
+        observed["menu_verification"]["raw_observation_rules"]["0"],
+        "open menu positively observed -> wait returns true"
+    );
+    assert_eq!(
+        observed["menu_verification"]["raw_observation_rules"]["3"],
+        "normalized to 2 on first poll; later raw 3 does not overwrite prior classification; never counts as observed"
+    );
+    assert_eq!(
+        observed["unverifiable_outcome"]["message"],
+        MESSAGE_MENU_NOT_OBSERVED
+    );
+    assert_eq!(MESSAGE_MENU_NOT_OBSERVED.len(), 77);
+    assert_eq!(
+        observed["unverifiable_outcome"]["status_tag"].as_str(),
+        unverifiable().effect.as_deref()
+    );
+    assert_eq!(
+        observed["unverifiable_outcome"]["status_tag_byte_length"],
+        12
+    );
+    let menu_not_observed = string_entry("menu_not_observed")?;
+    assert_eq!(menu_not_observed["text"], MESSAGE_MENU_NOT_OBSERVED);
+    assert_eq!(menu_not_observed["byte_length"], 77);
+    let native_code = string_entry("native_sheet_guard")?;
+    assert_eq!(native_code["text"], ERROR_CODE_NATIVE_SHEET_GUARD);
+    assert_eq!(native_code["byte_length"], 18);
+    let native_message = string_entry("native_sheet_message")?;
+    assert_eq!(native_message["text"], MESSAGE_NATIVE_SHEET_BLOCKED);
+    assert_eq!(native_message["byte_length"], 122);
+    let another_window = string_entry("another_window")?;
+    assert_eq!(another_window["text"], ERROR_OTHER_WINDOW);
+    assert_eq!(another_window["byte_length"], 70);
+    let unverifiable_tag = string_entry("unverifiable")?;
+    assert_eq!(unverifiable_tag["text"], "unverifiable");
+    assert_eq!(unverifiable_tag["byte_length"], 12);
+
     // Arrange: pinned menu verification budget, record kind and exact texts.
     assert_eq!(MENU_VERIFY_ATTEMPTS, 5);
     assert_eq!(MENU_VERIFY_INTERVAL, Duration::from_millis(80));
@@ -1841,6 +1951,13 @@ fn in12_secondary_action_menu() {
     assert_eq!(
         match_action(&ax_action_display_name("AXShowMenu"), &actions),
         "AXShowMenu"
+    );
+    assert_eq!(
+        match_action(
+            "Show Menu",
+            &["Show Menu".to_owned(), "AXShowMenu".to_owned()]
+        ),
+        "Show Menu"
     );
     assert_eq!(
         match_action("axshowmenu", &["AXShowMenu".to_owned()]),
@@ -2153,6 +2270,7 @@ fn in12_secondary_action_menu() {
     // Assert
     assert!(!foreign.ok);
     assert_eq!(foreign.error.as_deref(), Some(ERROR_OTHER_WINDOW));
+    Ok(())
 }
 
 mod paste_spy {
@@ -2332,6 +2450,55 @@ fn in13_paste_precedence_and_format() -> Result<(), Box<dyn std::error::Error>> 
         invalid.error.as_deref(),
         Some("paste format rtf is unsupported; use text, md, or html")
     );
+
+    // Arrange: the md/html formats pass the allow-list lowercased; an
+    // unbound focus-preparation target refuses with the exact 93-byte message
+    // and never claims renderer preparation or activation.
+    let cancel_unbound = Cancellation::new();
+    let clock_unbound = in05_clock();
+    let mut md_host = MockPasteHost::new();
+    md_host
+        .expect_explicit_keyboard_window()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(Some(IN13_WINDOW));
+    md_host
+        .expect_pending_editor_write_guard()
+        .with(
+            eq(IN13_TARGET),
+            eq(PendingPasteOperation {
+                format: "md".to_owned(),
+                text: "hello".to_owned(),
+            }),
+        )
+        .times(1)
+        .returning(|_, _| None);
+    md_host
+        .expect_focused_text_element()
+        .with(eq(IN13_PID))
+        .times(1)
+        .return_const(None);
+    md_host
+        .expect_focused_native_text_element()
+        .with(eq(IN13_TARGET))
+        .times(1)
+        .return_const(None);
+    md_host
+        .expect_preparation_is_bound()
+        .with(eq(IN13_TARGET))
+        .times(1)
+        .return_const(false);
+    md_host.expect_begin_activation().times(0);
+    md_host.expect_web_area_ancestor().times(0);
+    md_host.expect_complete_renderer_preparation().times(0);
+    let unbound = paste(
+        &in13_request("MD"),
+        &md_host,
+        &in13_control(&cancel_unbound, &clock_unbound),
+    );
+    assert!(!unbound.ok);
+    assert_eq!(unbound.error.as_deref(), Some(ERROR_FOCUS_PREP_UNBOUND));
+    assert_eq!(ERROR_FOCUS_PREP_UNBOUND.len(), 93);
 
     // Arrange: window precedence explicit -> keyboard -> list+preferred -> resolve.
     let mut explicit_host = MockPasteHost::new();
@@ -2717,6 +2884,8 @@ fn in15_request() -> In15Request {
         to: DragPoint { x: 260.0, y: 230.0 },
         steps: DEFAULT_STEPS,
         window_id: Some(IN15_WINDOW_ID),
+        hold_ms: None,
+        step_ms: None,
     }
 }
 
@@ -2931,10 +3100,12 @@ mod drag_paths_spy {
 use cu_core::input::drag_paths::{
     ANCHOR_FRESHNESS, CURSOR_ABORT_ENV, CURSOR_ABORT_PROVENANCE_ENV, CURSOR_RESAMPLE_DELAY,
     CursorPoint as In17Point, CursorSample, DragPathsControl, DragPathsRequest,
-    ERROR_BUTTON_IN_WINDOW, ERROR_CURSOR_INTRUSION, ERROR_DEADLINE_EXCEEDED,
-    ERROR_PERMISSION_DENIED, MID_BATCH_PREFIX, MID_BATCH_SUFFIX, PENDING_WRITE_WITHHELD,
-    SUFFIX_REFUSING, SUFFIX_REOBSERVE, anchor_is_fresh, cursor_guard_enabled, drag_paths,
-    point_in_window, validate_paths,
+    ERROR_BUTTON_IN_WINDOW, ERROR_CURSOR_INTRUSION, ERROR_DEADLINE_EXCEEDED, ERROR_HOLD_MS_RANGE,
+    ERROR_PATHS_RANGE, ERROR_PERMISSION_DENIED, ERROR_POINT_FINITE, ERROR_POINTS_RANGE,
+    ERROR_STEP_MS_RANGE, ERROR_STEPS_RANGE, MID_BATCH_PREFIX, MID_BATCH_SUFFIX,
+    PENDING_WRITE_WITHHELD, SUFFIX_NO_PATHS_POSTED, SUFFIX_REFUSING, SUFFIX_REOBSERVE,
+    anchor_is_fresh, cursor_guard_enabled, drag_paths, mid_batch_message, point_in_window,
+    refusal_message, validate_paths,
 };
 use cu_core::tools::drag_paths::Path as In17Path;
 use drag_paths_spy::{MockBurst, MockHost as MockDragPathsHost};
@@ -3038,7 +3209,182 @@ fn in17_preflight(host: &mut MockDragPathsHost) {
 }
 
 #[test]
-fn in17_drag_paths_cursor_guard() {
+fn in17_drag_paths_cursor_guard() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange: pinned fixture `input/drag-paths-stroke.json` literals.
+    let fixture = in_fixture("drag-paths-stroke")?;
+    let observed = &fixture["observed"];
+    let binary_strings = observed["binary_strings_verified"]
+        .as_array()
+        .ok_or("binary strings")?;
+    let string_entry = |name: &str| -> Result<&serde_json::Value, Box<dyn std::error::Error>> {
+        binary_strings
+            .iter()
+            .find(|entry| entry["name"].as_str() == Some(name))
+            .ok_or_else(|| format!("binary string {name}").into())
+    };
+    assert_eq!(fixture["kind"], "static");
+    assert_eq!(
+        observed["preflight"]["decode_error_prefix"],
+        "bad drag_paths args: "
+    );
+    assert_eq!(observed["preflight"]["decode_error_prefix_byte_length"], 21);
+    assert_eq!(observed["preflight"]["paths_count"], "1...500");
+    assert_eq!(observed["preflight"]["points_count"], "2...1024");
+    assert_eq!(observed["preflight"]["path_error_prefix"], "paths[");
+    assert_eq!(observed["preflight"]["path_error_suffix"], "]: ");
+    assert_eq!(
+        observed["preflight"]["path_error_example"],
+        "paths[3]: hold_ms must be in 0...1000"
+    );
+    assert_eq!(
+        observed["preflight"]["pending_editor_write_guard"]["on_hit_message"],
+        PENDING_WRITE_WITHHELD
+    );
+    assert_eq!(PENDING_WRITE_WITHHELD.len(), 342);
+    assert_eq!(
+        observed["preflight"]["pending_editor_write_guard"]["on_hit_message_byte_length"],
+        342
+    );
+    assert_eq!(
+        observed["preflight"]["anchor_freshness"]["epsilon_seconds"]
+            .as_f64()
+            .ok_or("epsilon")?,
+        2.0
+    );
+    assert_eq!(
+        observed["preflight"]["anchor_freshness"]["constant_bits"],
+        "0x4000000000000000"
+    );
+    assert_eq!(ANCHOR_FRESHNESS, Duration::from_secs(2));
+    assert_eq!(observed["cursor_guard"]["default"], "on");
+    assert_eq!(
+        observed["cursor_guard"]["env_key"],
+        CURSOR_ABORT_PROVENANCE_ENV
+    );
+    assert_eq!(CURSOR_ABORT_PROVENANCE_ENV.len(), 31);
+    assert_eq!(CURSOR_ABORT_ENV, "ANTON_CU_DRAG_PATHS_CURSOR_ABORT");
+    assert_eq!(
+        observed["cursor_guard"]["button_down_refusal"],
+        ERROR_BUTTON_IN_WINDOW
+    );
+    assert_eq!(ERROR_BUTTON_IN_WINDOW.len(), 57);
+    assert_eq!(
+        observed["cursor_guard"]["intrusion_reasons"]["button"]["text"],
+        ERROR_BUTTON_IN_WINDOW
+    );
+    assert_eq!(
+        observed["cursor_guard"]["intrusion_reasons"]["moved"]["text"],
+        ERROR_CURSOR_INTRUSION
+    );
+    assert_eq!(ERROR_CURSOR_INTRUSION.len(), 46);
+    let resample_seconds = observed["cursor_guard"]["resample_sleep_seconds"]
+        .as_f64()
+        .ok_or("resample seconds")?;
+    assert!((resample_seconds - 0.1).abs() < f64::EPSILON);
+    assert_eq!(
+        observed["cursor_guard"]["resample_sleep_constant_bits"],
+        "0x3fb999999999999a"
+    );
+    assert_eq!(CURSOR_RESAMPLE_DELAY, Duration::from_millis(100));
+    assert_eq!(observed["cursor_guard"]["resample_rounds"], 1);
+    assert_eq!(observed["cursor_guard"]["refusal_suffix"], SUFFIX_REFUSING);
+    assert_eq!(SUFFIX_REFUSING.len(), 112);
+    assert_eq!(observed["cursor_guard"]["refusal_suffix_byte_length"], 112);
+    assert_eq!(
+        observed["cursor_guard"]["no_paths_posted_suffix"],
+        SUFFIX_NO_PATHS_POSTED
+    );
+    assert_eq!(SUFFIX_NO_PATHS_POSTED.len(), 101);
+    assert_eq!(
+        observed["cursor_guard"]["no_paths_posted_suffix_byte_length"],
+        101
+    );
+    assert_eq!(
+        observed["cursor_guard"]["mid_batch_abort"]["prefix"],
+        MID_BATCH_PREFIX
+    );
+    assert_eq!(MID_BATCH_PREFIX.len(), 28);
+    assert_eq!(
+        observed["cursor_guard"]["mid_batch_abort"]["prefix_byte_length"],
+        28
+    );
+    assert_eq!(
+        observed["cursor_guard"]["mid_batch_abort"]["suffix"],
+        MID_BATCH_SUFFIX
+    );
+    assert_eq!(MID_BATCH_SUFFIX.len(), 166);
+    assert_eq!(
+        observed["cursor_guard"]["mid_batch_abort"]["suffix_byte_length"],
+        166
+    );
+    assert_eq!(
+        observed["cursor_guard"]["mid_batch_abort"]["secondary_reason_joiner"],
+        " also rejected: "
+    );
+    assert_eq!(
+        observed["stroke_semantics"]["intermediate_waypoint_min_dwell_ms"],
+        35
+    );
+    assert_eq!(observed["result"]["error_result_suffix"], SUFFIX_REOBSERVE);
+    assert_eq!(SUFFIX_REOBSERVE.len(), 43);
+    assert_eq!(observed["result"]["error_result_suffix_byte_length"], 43);
+    let paths_range = string_entry("paths_range")?;
+    assert_eq!(paths_range["text"], ERROR_PATHS_RANGE);
+    assert_eq!(ERROR_PATHS_RANGE.len(), 32);
+    assert_eq!(paths_range["byte_length"], 32);
+    let points_range = string_entry("points_range")?;
+    assert_eq!(points_range["text"], ERROR_POINTS_RANGE);
+    assert_eq!(ERROR_POINTS_RANGE.len(), 35);
+    let finite_points = string_entry("finite_points")?;
+    assert_eq!(finite_points["text"], ERROR_POINT_FINITE);
+    assert_eq!(ERROR_POINT_FINITE.len(), 40);
+    let hold_range = string_entry("hold_ms_range")?;
+    assert_eq!(hold_range["text"], ERROR_HOLD_MS_RANGE);
+    assert_eq!(ERROR_HOLD_MS_RANGE.len(), 27);
+    let step_range = string_entry("step_ms_range")?;
+    assert_eq!(step_range["text"], ERROR_STEP_MS_RANGE);
+    assert_eq!(ERROR_STEP_MS_RANGE.len(), 26);
+    let steps_range = string_entry("steps_range")?;
+    assert_eq!(steps_range["text"], ERROR_STEPS_RANGE);
+    assert_eq!(ERROR_STEPS_RANGE.len(), 24);
+    let withheld = string_entry("screenshot_withheld")?;
+    assert_eq!(withheld["text"], PENDING_WRITE_WITHHELD);
+    assert_eq!(withheld["byte_length"], 342);
+    let refusing = string_entry("refusing_suffix")?;
+    assert_eq!(refusing["text"], SUFFIX_REFUSING);
+    assert_eq!(refusing["byte_length"], 112);
+    let no_paths = string_entry("no_paths_posted_suffix")?;
+    assert_eq!(no_paths["text"], SUFFIX_NO_PATHS_POSTED);
+    assert_eq!(no_paths["byte_length"], 101);
+    let mid_prefix = string_entry("mid_batch_prefix")?;
+    assert_eq!(mid_prefix["text"], MID_BATCH_PREFIX);
+    assert_eq!(mid_prefix["byte_length"], 28);
+    let mid_suffix = string_entry("mid_batch_suffix")?;
+    assert_eq!(mid_suffix["text"], MID_BATCH_SUFFIX);
+    assert_eq!(mid_suffix["byte_length"], 166);
+    let strokes_posted = string_entry("strokes_posted_suffix")?;
+    assert_eq!(strokes_posted["text"], SUFFIX_REOBSERVE);
+    assert_eq!(strokes_posted["byte_length"], 43);
+    let cursor_env = string_entry("cursor_abort_env")?;
+    assert_eq!(cursor_env["text"], CURSOR_ABORT_PROVENANCE_ENV);
+    assert_eq!(cursor_env["byte_length"], 31);
+    let button_down = string_entry("button_down")?;
+    assert_eq!(button_down["text"], ERROR_BUTTON_IN_WINDOW);
+    assert_eq!(button_down["byte_length"], 57);
+    let cursor_moved = string_entry("cursor_moved")?;
+    assert_eq!(cursor_moved["text"], ERROR_CURSOR_INTRUSION);
+    assert_eq!(cursor_moved["byte_length"], 46);
+    assert_eq!(
+        observed["result"]["debug_log_format"],
+        "drag_paths <delivered>/<total> in <ms>ms"
+    );
+    assert_eq!(observed["result"]["error_result_suffix"], SUFFIX_REOBSERVE);
+    assert_eq!(observed["result"]["rejected_prefix"], "rejected: ");
+    assert_eq!(
+        observed["result"]["also_rejected_prefix"],
+        " also rejected: "
+    );
+
     // Arrange: pinned constants, env provenance and validation boundaries.
     assert_eq!(ANCHOR_FRESHNESS, Duration::from_secs(2));
     assert_eq!(CURSOR_RESAMPLE_DELAY, Duration::from_millis(100));
@@ -3046,6 +3392,30 @@ fn in17_drag_paths_cursor_guard() {
     assert_eq!(
         CURSOR_ABORT_PROVENANCE_ENV,
         "KIMI_CU_DRAG_PATHS_CURSOR_ABORT"
+    );
+    assert_eq!(
+        refusal_message(ERROR_CURSOR_INTRUSION),
+        format!("{ERROR_CURSOR_INTRUSION}{SUFFIX_REFUSING}")
+    );
+    assert_eq!(
+        mid_batch_message(ERROR_CURSOR_INTRUSION, 0),
+        format!("{ERROR_CURSOR_INTRUSION}{SUFFIX_NO_PATHS_POSTED}")
+    );
+    assert_eq!(
+        mid_batch_message(ERROR_CURSOR_INTRUSION, 1),
+        format!("{ERROR_CURSOR_INTRUSION}{MID_BATCH_PREFIX}1{MID_BATCH_SUFFIX}")
+    );
+    assert_eq!(
+        validate_paths(&[
+            in17_path(0.0),
+            in17_path(0.0),
+            in17_path(0.0),
+            In17Path {
+                hold_ms: Some(1001),
+                ..in17_path(0.0)
+            },
+        ]),
+        Err("paths[3]: hold_ms must be in 0...1000".to_owned())
     );
     assert!(cursor_guard_enabled(None, None));
     assert!(cursor_guard_enabled(None, Some("1")));
@@ -3667,6 +4037,7 @@ fn in17_drag_paths_cursor_guard() {
         ),
         cu_core::input::burst::BurstDecision::NoContext
     );
+    Ok(())
 }
 
 mod context_menu_spy {
@@ -4442,13 +4813,14 @@ fn in07_key_batch_timing() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
     use cu_core::input::set_value::{
-        AXWRITE_FIRST_ENV, PENDING_EDITOR_WRITE_OPERATION, RECORD_ACTION_KIND, SetValueRequest,
-        USED_BACKEND_BACKGROUND_MENU_PASTE, set_value,
+        AXWRITE_FIRST_ENV, FocusClickRequest, PENDING_EDITOR_WRITE_OPERATION, READBACK_DEADLINE,
+        READBACK_POLL_INTERVAL, RECORD_ACTION_KIND, SetValueRequest, USED_BACKEND_AX_VALUE,
+        USED_BACKEND_BACKGROUND_MENU_PASTE, VISIBLE_FRACTION_THRESHOLD, input_pid_for, set_value,
     };
-    use cu_core::platform::AppClassification;
+    use cu_core::platform::{AppClassification, PlatformError};
     use cu_core::tools::set_value::Args as SetValueArgs;
 
-    // Arrange: fixture request decoding.
+    // Arrange: fixture request decoding and pinned timing constants.
     let fixture = in_fixture("set-value-electron")?;
     let observed = &fixture["observed"];
     let args: SetValueArgs = serde_json::from_value(observed["request"].clone())?;
@@ -4458,6 +4830,18 @@ fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(request.index, args.index);
     assert_eq!(request.value, expected_value);
     assert_eq!(request.window_id, args.window_id);
+    assert_eq!(READBACK_DEADLINE, Duration::from_secs(2));
+    assert_eq!(READBACK_POLL_INTERVAL, Duration::from_millis(100));
+    assert_eq!(VISIBLE_FRACTION_THRESHOLD, 0.002);
+    assert!(!cu_core::input::set_value::electron::legacy_axwrite_first(
+        None
+    ));
+    assert!(cu_core::input::set_value::electron::legacy_axwrite_first(
+        Some("0")
+    ));
+    assert!(!cu_core::input::set_value::electron::legacy_axwrite_first(
+        Some("1")
+    ));
 
     // Act: run the default Electron staged path through the production
     // `set_value` seam with a mockall host and the fixture value as input.
@@ -4549,6 +4933,162 @@ fn in10_set_value_electron_path() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(result.message, None);
     assert_eq!(result.error, None);
     assert_eq!(value.get("effect"), None);
+
+    // Act: the legacy ANTON_CU_SET_VALUE_AXWRITE_FIRST=0 path runs
+    // FocusClick then AxValueWrite and reports the ax_value backend.
+    let cancel_legacy = Cancellation::new();
+    let mut clock_legacy = MockClock::new();
+    clock_legacy
+        .expect_now()
+        .times(1)
+        .returning(|| Duration::ZERO);
+    let mut host_legacy = MockSetValueHost::new();
+    host_legacy
+        .expect_cached_element()
+        .with(eq(pid), eq(request.index))
+        .times(1)
+        .return_const(None);
+    host_legacy
+        .expect_is_independent_native_sheet_text_field()
+        .times(0);
+    host_legacy
+        .expect_pending_editor_write_guard()
+        .with(eq(pid), eq(None), eq(PENDING_EDITOR_WRITE_OPERATION))
+        .times(1)
+        .return_const(None);
+    host_legacy
+        .expect_record_action()
+        .with(eq(pid), eq(request.index), eq(RECORD_ACTION_KIND))
+        .times(1)
+        .return_const(());
+    host_legacy
+        .expect_classify_app()
+        .with(eq(pid))
+        .times(1)
+        .return_const(AppClassification {
+            is_electron: true,
+            has_cef: false,
+            has_chromium_input_surface: true,
+        });
+    host_legacy
+        .expect_resolve_element()
+        .with(eq(pid), eq(request.index))
+        .times(1)
+        .return_const(Some(element));
+    host_legacy
+        .expect_element_role()
+        .with(eq(pid), eq(element))
+        .times(1)
+        .return_const(Some("AXTextArea".to_owned()));
+    host_legacy
+        .expect_axwrite_first_env()
+        .with(eq(AXWRITE_FIRST_ENV))
+        .times(1)
+        .return_const(Some("0".to_owned()));
+    host_legacy.expect_electron_clear().times(0);
+    host_legacy.expect_electron_type().times(0);
+    let expected_focus = FocusClickRequest {
+        pid,
+        input_pid: input_pid_for(pid, request.window_id),
+        window_id: request.window_id,
+        element,
+        role: Some("AXTextArea".to_owned()),
+        is_electron_input: true,
+    };
+    host_legacy
+        .expect_focus_click_for_set_value()
+        .with(eq(expected_focus))
+        .times(1)
+        .return_const(());
+    let legacy_value = expected_value.clone();
+    host_legacy
+        .expect_ax_set_value()
+        .with(
+            eq(pid),
+            eq(element),
+            mockall::predicate::function(move |candidate: &str| candidate == legacy_value.as_str()),
+        )
+        .times(1)
+        .returning(|_, _, _| Ok(()));
+    let legacy_observed = expected_value.clone();
+    host_legacy
+        .expect_ax_string_value()
+        .with(eq(pid), eq(element))
+        .times(1)
+        .returning(move |_, _| Some(legacy_observed.clone()));
+    let legacy = set_value(
+        &request,
+        &host_legacy,
+        &in09_control(&cancel_legacy, &clock_legacy),
+    );
+    assert!(legacy.ok);
+    assert_eq!(legacy.verified, Some(true));
+    assert_eq!(legacy.used_backend.as_deref(), Some(USED_BACKEND_AX_VALUE));
+    assert_eq!(legacy.foreground_changed, Some(false));
+
+    // Act: a clear failure propagates as the typed PlatformError result and
+    // never reaches Type or the readback.
+    let cancel_clear = Cancellation::new();
+    let mut clock_clear = MockClock::new();
+    clock_clear.expect_now().times(0);
+    let mut host_clear = MockSetValueHost::new();
+    host_clear
+        .expect_cached_element()
+        .with(eq(pid), eq(request.index))
+        .times(1)
+        .return_const(None);
+    host_clear
+        .expect_is_independent_native_sheet_text_field()
+        .times(0);
+    host_clear
+        .expect_pending_editor_write_guard()
+        .with(eq(pid), eq(None), eq(PENDING_EDITOR_WRITE_OPERATION))
+        .times(1)
+        .return_const(None);
+    host_clear
+        .expect_record_action()
+        .with(eq(pid), eq(request.index), eq(RECORD_ACTION_KIND))
+        .times(1)
+        .return_const(());
+    host_clear
+        .expect_classify_app()
+        .with(eq(pid))
+        .times(1)
+        .return_const(AppClassification {
+            is_electron: true,
+            has_cef: false,
+            has_chromium_input_surface: true,
+        });
+    host_clear
+        .expect_resolve_element()
+        .with(eq(pid), eq(request.index))
+        .times(1)
+        .return_const(Some(element));
+    host_clear
+        .expect_element_role()
+        .with(eq(pid), eq(element))
+        .times(1)
+        .return_const(Some("AXTextArea".to_owned()));
+    host_clear
+        .expect_axwrite_first_env()
+        .with(eq(AXWRITE_FIRST_ENV))
+        .times(1)
+        .return_const(None);
+    host_clear
+        .expect_electron_clear()
+        .with(eq(pid), eq(element))
+        .times(1)
+        .returning(|_, _| Err(PlatformError::Denied));
+    host_clear.expect_electron_type().times(0);
+    host_clear.expect_ax_string_value().times(0);
+    let failed_clear = set_value(
+        &request,
+        &host_clear,
+        &in09_control(&cancel_clear, &clock_clear),
+    );
+    assert!(!failed_clear.ok);
+    assert_eq!(failed_clear.error.as_deref(), Some("permission denied"));
+    assert_eq!(failed_clear.verified, None);
     Ok(())
 }
 
@@ -4741,6 +5281,10 @@ fn in16_drag_synthetic_fallback() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(request.from.y, args.from_y);
     assert_eq!(request.to.x, args.to_x);
     assert_eq!(request.to.y, args.to_y);
+    assert_eq!(request.hold_ms, Some(40));
+    assert_eq!(request.step_ms, Some(10));
+    assert_eq!(request.hold_ms, args.hold_ms);
+    assert_eq!(request.step_ms, args.step_ms);
 
     // Act: missing window frame falls back to the production synthetic drag
     // seam with no title-bar lookup or move.
@@ -4822,6 +5366,34 @@ fn in16_drag_synthetic_fallback() -> Result<(), Box<dyn std::error::Error>> {
     ];
     assert!(x_values.windows(2).all(|pair| pair[0] <= pair[1]));
     assert!(timestamps.windows(2).all(|pair| pair[0] <= pair[1]));
+
+    // Act: a synthetic-drag failure surfaces the platform error and never
+    // reports a backend or effect.
+    let cancel_fail = Cancellation::new();
+    let clock_fail = in05_clock();
+    let mut fail_host = drag_spy::MockHost::new();
+    fail_host
+        .expect_window_frame()
+        .with(eq(pid), eq(Some(window_id)))
+        .times(1)
+        .return_const(None);
+    fail_host
+        .expect_synthetic_drag()
+        .with(eq(request.clone()))
+        .times(1)
+        .return_const(Err(cu_core::platform::PlatformError::Unavailable));
+    let failed = drag(
+        &request,
+        &fail_host,
+        &in15_control(&cancel_fail, &clock_fail),
+    );
+    assert!(!failed.ok);
+    assert_eq!(
+        failed.error.as_deref(),
+        Some("platform service unavailable")
+    );
+    assert_eq!(failed.used_backend, None);
+    assert_eq!(failed.effect, None);
     Ok(())
 }
 
