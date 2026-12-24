@@ -4,12 +4,21 @@
 
 use serde_json::{Value, json};
 
-use super::{OkResult, PermissionRecovery};
+use super::{ErrorCode, OkResult, PermissionRecovery};
 
 fn fixture() -> Result<Value, Box<dyn std::error::Error>> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../fixtures/kimicu-0.7.10/result/okresult-fieldset.json"
+    );
+    let text = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn error_code_fixture() -> Result<Value, Box<dyn std::error::Error>> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/kimicu-0.7.10/result/error-code-catalogue.json"
     );
     let text = std::fs::read_to_string(path)?;
     Ok(serde_json::from_str(&text)?)
@@ -229,6 +238,172 @@ mod res {
                 "error_code": "stale_window",
             })
         );
+        Ok(())
+    }
+
+    #[test]
+    fn res08_error_code_catalogue() -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let fixture = error_code_fixture()?;
+        let observed = &fixture["observed"];
+        let entries = observed["entries"]
+            .as_array()
+            .ok_or_else(|| std::io::Error::other("observed.entries"))?;
+        let fixture_codes: Vec<String> = entries
+            .iter()
+            .map(|entry| {
+                entry["value"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| std::io::Error::other("entries value"))
+            })
+            .collect::<Result<Vec<String>, std::io::Error>>()?;
+        let excluded: Vec<String> = observed["excluded_plan_named_tokens"]
+            .as_array()
+            .ok_or_else(|| std::io::Error::other("excluded_plan_named_tokens"))?
+            .iter()
+            .map(|entry| {
+                entry["token"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| std::io::Error::other("excluded token"))
+            })
+            .collect::<Result<Vec<String>, std::io::Error>>()?;
+        let target_codes: Vec<String> = ErrorCode::ALL
+            .iter()
+            .map(|code| code.as_str().to_owned())
+            .collect();
+        let parsed: Vec<ErrorCode> = fixture_codes
+            .iter()
+            .map(|value| ErrorCode::from_wire(value))
+            .collect();
+        let json_codes: Vec<Value> = parsed
+            .iter()
+            .map(serde_json::to_value)
+            .collect::<Result<Vec<Value>, serde_json::Error>>()?;
+        let unknown = ErrorCode::from_wire("future_code");
+        let unknown_value = serde_json::to_value(&unknown)?;
+        let unknown_round_trip: ErrorCode = serde_json::from_value(json!("future_code"))?;
+        let effect_unverifiable = OkResult {
+            ok: true,
+            verified: Some(false),
+            effect: Some("unverifiable".to_owned()),
+            verification_required: Some("screenshot".to_owned()),
+            ..empty_envelope()
+        };
+        let effect_ax_window_move = OkResult {
+            ok: true,
+            effect: Some("ax_window_move".to_owned()),
+            ..empty_envelope()
+        };
+
+        // Act
+        let effect_unverifiable_value = serde_json::to_value(&effect_unverifiable)?;
+        let effect_ax_window_move_value = serde_json::to_value(&effect_ax_window_move)?;
+
+        // Assert
+        assert_eq!(observed["complete"], json!(false));
+        assert_eq!(observed["error_code_count"], json!(19));
+        assert_eq!(entries.len(), 19);
+        assert_eq!(fixture_codes.len(), 19);
+        assert_eq!(target_codes, fixture_codes);
+        assert!(
+            parsed
+                .iter()
+                .all(|code| !matches!(code, ErrorCode::Unknown(_)))
+        );
+        assert_eq!(
+            parsed
+                .iter()
+                .map(|code| code.as_str().to_owned())
+                .collect::<Vec<String>>(),
+            fixture_codes
+        );
+        assert_eq!(
+            json_codes,
+            fixture_codes
+                .iter()
+                .map(|code| json!(code))
+                .collect::<Vec<Value>>()
+        );
+        assert!(
+            crate::uds::dispatch::ERROR_CODES
+                .iter()
+                .all(|code| target_codes.iter().any(|target| target == code))
+        );
+        assert_eq!(
+            crate::uds::dispatch::RESPONSE_TOO_LARGE,
+            "response_too_large"
+        );
+        assert_eq!(
+            target_codes
+                .iter()
+                .filter(|code| matches!(code.as_str(), "disconnected" | "feature_disabled"))
+                .count(),
+            2
+        );
+        assert_eq!(
+            (
+                crate::tools::system_state::ERROR_CODE_INVALID_ARGUMENTS,
+                crate::tools::system_state::ERROR_CODE_TARGET_NOT_FOUND,
+                crate::tools::system_state::ERROR_CODE_OBSERVER_UNAVAILABLE,
+                crate::tools::system_state::ERROR_CODE_SUBSCRIPTION_CAPACITY,
+                crate::tools::system_state::ERROR_CODE_SUBSCRIPTION_NOT_FOUND,
+            ),
+            (
+                "invalid_arguments",
+                "target_not_found",
+                "observer_unavailable",
+                "subscription_capacity",
+                "subscription_not_found",
+            )
+        );
+        assert_eq!(
+            (
+                crate::error::ObservedErrorCode::StaleWindow.as_str(),
+                crate::input::context_menu::ERROR_CODE_NATIVE_SHEET_GUARD,
+            ),
+            ("stale_window", "native_sheet_guard")
+        );
+        assert_eq!(excluded, vec!["ax_window_move", "unverifiable"]);
+        assert_eq!(
+            target_codes
+                .iter()
+                .filter(|code| excluded.iter().any(|token| token == *code))
+                .count(),
+            0
+        );
+        assert_eq!(
+            ErrorCode::from_wire("ax_window_move"),
+            ErrorCode::Unknown("ax_window_move".to_owned())
+        );
+        assert_eq!(
+            ErrorCode::from_wire("unverifiable"),
+            ErrorCode::Unknown("unverifiable".to_owned())
+        );
+        assert_eq!(
+            serde_json::to_value(ErrorCode::from_wire("unverifiable"))?,
+            json!("unverifiable")
+        );
+        assert_eq!(
+            effect_unverifiable_value,
+            json!({
+                "ok": true,
+                "verified": false,
+                "effect": "unverifiable",
+                "verification_required": "screenshot",
+            })
+        );
+        assert_eq!(effect_unverifiable_value.get("error_code"), None);
+        assert_eq!(
+            effect_ax_window_move_value,
+            json!({"ok": true, "effect": "ax_window_move"})
+        );
+        assert_eq!(effect_ax_window_move_value.get("error_code"), None);
+        assert_eq!(unknown, ErrorCode::Unknown("future_code".to_owned()));
+        assert_eq!(unknown.as_str(), "future_code");
+        assert_eq!(unknown_value, json!("future_code"));
+        assert_eq!(unknown_round_trip, unknown);
         Ok(())
     }
 }

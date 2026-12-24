@@ -25,10 +25,17 @@ pub fn catalogue() -> Vec<Value> {
 /// Return one `tools/list` entry for `name`.
 fn entry(name: &str) -> Value {
     let schema = cu_core::tools::schema_for(name).unwrap_or_else(empty_schema);
-    json!({
-        "name": name,
-        "inputSchema": schema,
-    })
+    match cu_core::tools::description_for(name) {
+        Some(description) => json!({
+            "name": name,
+            "description": description,
+            "inputSchema": schema,
+        }),
+        None => json!({
+            "name": name,
+            "inputSchema": schema,
+        }),
+    }
 }
 
 /// Return the fallback schema for a name without a generated schema.
