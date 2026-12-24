@@ -41,6 +41,12 @@ const SM_STATUS_ENABLED: isize = 1;
 /// The raw `SMAppServiceStatusRequiresApproval` value.
 const SM_STATUS_REQUIRES_APPROVAL: isize = 2;
 
+/// The raw `SMAppServiceStatusNotFound` value.
+///
+/// macOS 27.4 reports this value for a never-registered bundled agent, so it
+/// maps to [`LaunchAgentState::NotRegistered`] and the agent is registered.
+const SM_STATUS_NOT_FOUND: isize = 3;
+
 /// The ServiceManagement error code `kSMErrorInvalidSignature`.
 const SM_ERROR_INVALID_SIGNATURE: isize = 3;
 
@@ -182,16 +188,17 @@ impl LaunchAgent {
 /// Map one raw `SMAppServiceStatus` value to a launch agent state.
 ///
 /// `SMAppServiceStatusEnabled` and `SMAppServiceStatusRequiresApproval` mean
-/// the agent is registered. `SMAppServiceStatusNotFound` and unknown values
-/// are launchd failures.
+/// the agent is registered. `SMAppServiceStatusNotRegistered` and the
+/// macOS 27.4 `SMAppServiceStatusNotFound` mean the agent is not registered.
+/// Unknown values are launchd failures.
 ///
 /// # Errors
 ///
-/// Return [`LaunchAgentError::LaunchdFailure`] for `SMAppServiceStatusNotFound`
-/// and for any value outside the documented enum.
+/// Return [`LaunchAgentError::LaunchdFailure`] for any value outside the
+/// documented enum.
 pub(crate) fn map_status(raw: isize) -> Result<LaunchAgentState, LaunchAgentError> {
     match raw {
-        SM_STATUS_NOT_REGISTERED => Ok(LaunchAgentState::NotRegistered),
+        SM_STATUS_NOT_REGISTERED | SM_STATUS_NOT_FOUND => Ok(LaunchAgentState::NotRegistered),
         SM_STATUS_ENABLED | SM_STATUS_REQUIRES_APPROVAL => Ok(LaunchAgentState::Registered),
         _ => Err(LaunchAgentError::LaunchdFailure),
     }

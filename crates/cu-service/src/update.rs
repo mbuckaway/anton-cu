@@ -38,6 +38,7 @@ use cu_core::update::fence::{
     RecordingActivityLease,
 };
 use cu_core::update::state::{self, AutoUpgradeStatus, FileIdentity};
+use cu_macos::launchd::{LaunchAgent, LaunchAgentError, LaunchAgentState};
 use serde_json::{Value, json};
 
 /// The production minisign trust root embedded in the app.
@@ -671,12 +672,14 @@ impl LeasePlatform for MacLeasePlatform {
 /// app with `ditto`, verifies it with `codesign` and `PlistBuddy`, and detaches
 /// the volume on every path. The apply methods belong to the short-lived
 /// update helper: they stop the launch agent, copy bundles with `ditto`,
-/// restart the agent with `launchctl`, and wait with bounded polls for the
-/// service socket and a healthy version.
+/// start the agent through its `SMAppService` registration or a `launchctl
+/// kickstart`, and wait with bounded polls for the service socket and a
+/// healthy version.
 pub struct MacUpdatePlatform {
     destination: Option<PathBuf>,
     state_dir: Option<PathBuf>,
     runner: Box<dyn CommandRunner>,
+    launch_agent: Box<dyn LaunchAgentRunner>,
     sleeper: Box<dyn Fn(Duration) + Send + Sync>,
 }
 
@@ -704,6 +707,7 @@ impl MacUpdatePlatform {
             destination: None,
             state_dir: None,
             runner: Box::new(SystemCommandRunner),
+            launch_agent: Box::new(SystemLaunchAgentRunner),
             sleeper: Box::new(std::thread::sleep),
         }
     }
@@ -719,8 +723,15 @@ impl MacUpdatePlatform {
             destination: Some(destination),
             state_dir: Some(state_dir),
             runner,
+            launch_agent: Box::new(MockLaunchAgentRunner::new()),
             sleeper,
         }
+    }
+
+    #[cfg(test)]
+    fn with_launch_agent(mut self, launch_agent: Box<dyn LaunchAgentRunner>) -> Self {
+        self.launch_agent = launch_agent;
+        self
     }
 
     fn destination(&self) -> Result<PathBuf, UpdateError> {
@@ -776,16 +787,44 @@ impl MacUpdatePlatform {
         Err(UpdateError::ApplyFailed)
     }
 
-    fn kickstart(&self, target: &str) -> Result<(), UpdateError> {
+    /// Kickstart `target`. Return `Ok(false)` when launchd reports the job is not loaded.
+    fn kickstart(&self, target: &str) -> Result<bool, UpdateError> {
         let output = self.runner.run(&CommandRequest {
             program: PathBuf::from(LAUNCHCTL_PATH),
             args: vec!["kickstart".to_owned(), "-k".to_owned(), target.to_owned()],
         })?;
         if output.success {
-            Ok(())
-        } else {
-            Err(UpdateError::ApplyFailed)
+            return Ok(true);
         }
+        if launchctl_service_not_found(&output) {
+            return Ok(false);
+        }
+        Err(UpdateError::ApplyFailed)
+    }
+
+    fn ensure_agent_started(&self) -> Result<(), UpdateError> {
+        match self
+            .launch_agent
+            .status()
+            .map_err(|_| UpdateError::ApplyFailed)?
+        {
+            LaunchAgentState::NotRegistered => self
+                .launch_agent
+                .register()
+                .map_err(|_| UpdateError::ApplyFailed),
+            LaunchAgentState::Registered => self.restart_registered_agent(),
+        }
+    }
+
+    fn restart_registered_agent(&self) -> Result<(), UpdateError> {
+        let uid = self.uid()?;
+        let target = launchctl_target(&uid, cu_macos::launchd::LAUNCH_AGENT_LABEL);
+        if self.kickstart(&target)? {
+            return Ok(());
+        }
+        self.launch_agent
+            .register()
+            .map_err(|_| UpdateError::ApplyFailed)
     }
 
     fn wait_for_socket(&self, socket: &Path) -> Result<(), UpdateError> {
@@ -828,8 +867,12 @@ const DITTO_PATH: &str = "/usr/bin/ditto";
 const LAUNCH_AGENT_PLIST_FILE: &str = "io.github.mbuckaway.anton-cu.service.plist";
 const LAUNCHCTL_NOT_FOUND_CODE: i32 = 113;
 const LAUNCHCTL_NOT_FOUND_TEXT: &str = "Could not find specified service";
-const LAUNCHCTL_ALREADY_LOADED_TEXT: &str = "already loaded";
-const LAUNCHCTL_ALREADY_LOADED_CODE: i32 = 5;
+/// The launchd text for a missing job on `launchctl kickstart`.
+const LAUNCHCTL_SERVICE_NOT_FOUND_TEXT: &str = "Could not find service";
+/// The launchd error code that macOS 27 prints for a missing service.
+const LAUNCHCTL_NO_SUCH_PROCESS_CODE: i32 = 3;
+/// The macOS 27 text for a missing service on `launchctl bootout`.
+const LAUNCHCTL_NO_SUCH_PROCESS_TEXT: &str = "No such process";
 const STOP_WAIT_ATTEMPTS: usize = 25;
 const WAIT_ATTEMPTS: usize = 150;
 const WAIT_INTERVAL: Duration = Duration::from_millis(200);
@@ -870,14 +913,34 @@ impl CommandRunner for SystemCommandRunner {
     }
 }
 
+#[cfg_attr(test, mockall::automock)]
+trait LaunchAgentRunner: Send + Sync {
+    fn status(&self) -> Result<LaunchAgentState, LaunchAgentError>;
+    fn register(&self) -> Result<(), LaunchAgentError>;
+}
+
+struct SystemLaunchAgentRunner;
+
+impl LaunchAgentRunner for SystemLaunchAgentRunner {
+    fn status(&self) -> Result<LaunchAgentState, LaunchAgentError> {
+        LaunchAgent::system().status()
+    }
+
+    fn register(&self) -> Result<(), LaunchAgentError> {
+        LaunchAgent::system().register()
+    }
+}
+
 fn launchctl_target(uid: &str, label: &str) -> String {
     format!("gui/{uid}/{label}")
 }
 
-fn bootstrap_already_loaded(output: &CommandOutput) -> bool {
-    let text = format!("{} {}", output.stdout, output.stderr).to_ascii_lowercase();
-    text.contains(LAUNCHCTL_ALREADY_LOADED_TEXT)
-        || output.code == Some(LAUNCHCTL_ALREADY_LOADED_CODE)
+fn launchctl_service_not_found(output: &CommandOutput) -> bool {
+    output.code == Some(LAUNCHCTL_NOT_FOUND_CODE)
+        || output.code == Some(LAUNCHCTL_NO_SUCH_PROCESS_CODE)
+        || output.stderr.contains(LAUNCHCTL_NOT_FOUND_TEXT)
+        || output.stderr.contains(LAUNCHCTL_SERVICE_NOT_FOUND_TEXT)
+        || output.stderr.contains(LAUNCHCTL_NO_SUCH_PROCESS_TEXT)
 }
 
 fn remove_path(path: &Path) -> Result<(), UpdateError> {
@@ -1001,9 +1064,7 @@ impl UpdatePlatform for MacUpdatePlatform {
             args: vec!["bootout".to_owned(), target.clone()],
         })?;
         if !output.success {
-            if output.code == Some(LAUNCHCTL_NOT_FOUND_CODE)
-                || output.stderr.contains(LAUNCHCTL_NOT_FOUND_TEXT)
-            {
+            if launchctl_service_not_found(&output) {
                 return Ok(());
             }
             return Err(UpdateError::ApplyFailed);
@@ -1030,27 +1091,15 @@ impl UpdatePlatform for MacUpdatePlatform {
     }
 
     fn start_agent(&self) -> Result<(), UpdateError> {
-        let uid = self.uid()?;
         let destination = self.destination()?;
         let state_dir = self.state_dir()?;
-        let target = launchctl_target(&uid, cu_macos::launchd::LAUNCH_AGENT_LABEL);
         let plist = destination
             .join("Contents/Library/LaunchAgents")
             .join(LAUNCH_AGENT_PLIST_FILE);
-        let output = self.runner.run(&CommandRequest {
-            program: PathBuf::from(LAUNCHCTL_PATH),
-            args: vec![
-                "bootstrap".to_owned(),
-                format!("gui/{uid}"),
-                plist.to_string_lossy().into_owned(),
-            ],
-        })?;
-        if !output.success {
-            if !bootstrap_already_loaded(&output) {
-                return Err(UpdateError::ApplyFailed);
-            }
-            self.kickstart(&target)?;
+        if !plist.is_file() {
+            return Err(UpdateError::ApplyFailed);
         }
+        self.ensure_agent_started()?;
         self.wait_for_socket(&InstallPaths::new(state_dir).runtime_socket())
     }
 

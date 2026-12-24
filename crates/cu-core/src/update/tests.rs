@@ -1239,6 +1239,57 @@ fn test_apply_forced_failure_restores_previous_bundle_content()
 }
 
 #[test]
+fn test_apply_healthy_failure_rolls_back_and_restarts_restored_agent()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let (platform, state_dir, destination, _backup, _staging) = setup_staged_apply(root.path())?;
+    let platform = platform.with_failure(UpdateEvent::Healthy);
+    let result = apply_prepared_update(&platform, &state_dir, "0.2.0");
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    assert_eq!(
+        platform.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Healthy,
+            UpdateEvent::Restore,
+            UpdateEvent::Restart,
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("Contents/marker.txt"))?,
+        "old"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_apply_restart_failure_rolls_back_and_restarts_restored_agent()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    let (platform, state_dir, _destination, _backup, _staging) = setup_staged_apply(root.path())?;
+    let platform = platform.with_failure(UpdateEvent::Restart);
+    let result = apply_prepared_update(&platform, &state_dir, "0.2.0");
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    assert_eq!(
+        platform.events(),
+        vec![
+            UpdateEvent::Stop,
+            UpdateEvent::Backup,
+            UpdateEvent::Journal,
+            UpdateEvent::Swap,
+            UpdateEvent::Restart,
+            UpdateEvent::Restore,
+            UpdateEvent::Restart,
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn test_apply_journal_reports_updated_phases_on_failure() -> Result<(), Box<dyn std::error::Error>>
 {
     let root = tempfile::TempDir::new()?;

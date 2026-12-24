@@ -8,7 +8,8 @@ use super::{
     LaunchAgentError, LaunchAgentState, MockLaunchAgentBackend, SM_ERROR_AUTHORIZATION_FAILURE,
     SM_ERROR_INVALID_PLIST, SM_ERROR_INVALID_SIGNATURE, SM_ERROR_JOB_PLIST_NOT_FOUND,
     SM_ERROR_LAUNCH_DENIED_BY_USER, SM_ERROR_TOOL_NOT_VALID, SM_STATUS_ENABLED,
-    SM_STATUS_NOT_REGISTERED, SM_STATUS_REQUIRES_APPROVAL, map_error_code, map_outcome, map_status,
+    SM_STATUS_NOT_FOUND, SM_STATUS_NOT_REGISTERED, SM_STATUS_REQUIRES_APPROVAL, map_error_code,
+    map_outcome, map_status,
 };
 use crate::ffi::SmAgentOutcome;
 
@@ -103,15 +104,40 @@ fn test_launchd_map_status_requires_approval_returns_registered() {
 }
 
 #[test]
-fn test_launchd_map_status_not_found_code_returns_launchd_failure() {
-    // Arrange: raw SMAppServiceStatusNotFound is 3.
-    let raw = 3_isize;
+fn test_launchd_map_status_not_found_returns_not_registered() {
+    // Arrange: macOS 27.4 reports SMAppServiceStatusNotFound (3) for a never-registered agent.
+    let raw = SM_STATUS_NOT_FOUND;
 
     // Act
     let state = map_status(raw);
 
     // Assert
-    assert_eq!(state, Err(LaunchAgentError::LaunchdFailure));
+    assert_eq!(SM_STATUS_NOT_FOUND, 3);
+    assert_eq!(state, Ok(LaunchAgentState::NotRegistered));
+}
+
+#[test]
+fn test_launchd_map_status_macos27_sequence_returns_registerable_states() {
+    // Arrange: the probe sequence is 3 (fresh) -> register -> 1 (enabled) -> unregister -> 0.
+    let raw_statuses = [
+        SM_STATUS_NOT_FOUND,
+        SM_STATUS_ENABLED,
+        SM_STATUS_NOT_REGISTERED,
+    ];
+
+    // Act
+    let states: Vec<Result<LaunchAgentState, LaunchAgentError>> =
+        raw_statuses.into_iter().map(map_status).collect();
+
+    // Assert
+    assert_eq!(
+        states,
+        vec![
+            Ok(LaunchAgentState::NotRegistered),
+            Ok(LaunchAgentState::Registered),
+            Ok(LaunchAgentState::NotRegistered),
+        ]
+    );
 }
 
 #[test]

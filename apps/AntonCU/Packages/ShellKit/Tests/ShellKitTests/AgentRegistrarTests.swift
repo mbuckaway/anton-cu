@@ -58,24 +58,28 @@ private final class FakeAgentRegistrar: AgentRegistrar, @unchecked Sendable {
 }
 
 struct AgentRegistrarTests {
-    @Test("registers and kickstarts when the agent is not registered")
-    func registersWhenNotRegistered() {
-        let registrar = FakeAgentRegistrar(status: .notRegistered)
+    @Test(
+        "registers and kickstarts when the agent is unregistered, including macOS 27 notFound",
+        arguments: [AgentRegistrationStatus.notRegistered, .notFound]
+    )
+    func registersWhenUnregistered(status: AgentRegistrationStatus) {
+        let registrar = FakeAgentRegistrar(status: status)
         let bootstrap = AgentLaunchRegistrar(registrar: registrar)
 
-        let status = bootstrap.registerOnLaunch()
+        let outcome = bootstrap.registerOnLaunch()
 
-        #expect(status == .registered)
+        #expect(outcome == .registered)
         #expect(registrar.registeredCount == 1)
         #expect(registrar.kickstartCount == 1)
     }
 
     @Test(
-        "surfaces a non-registered status without registering or kickstarting",
+        "surfaces enabled, registered, approval and failed statuses without registering or kickstarting",
         arguments: [
             (AgentRegistrationStatus.enabled, AgentRegistrationStatus.registered),
+            (.registered, .registered),
             (.requiresApproval, .requiresApproval),
-            (.notFound, .notFound),
+            (.failed, .failed),
         ]
     )
     func surfacesNonRegisteredStatus(status: AgentRegistrationStatus, expected: AgentRegistrationStatus) {
@@ -89,9 +93,12 @@ struct AgentRegistrarTests {
         #expect(registrar.kickstartCount == 0)
     }
 
-    @Test("returns failed without kickstarting when registration fails")
-    func registrationFailureSkipsKickstart() {
-        let registrar = FakeAgentRegistrar(status: .notRegistered, registerError: .registrationFailed)
+    @Test(
+        "returns failed and surfaces the notice without kickstarting when registration throws",
+        arguments: [AgentRegistrationStatus.notRegistered, .notFound]
+    )
+    func registrationFailureSkipsKickstart(status: AgentRegistrationStatus) throws {
+        let registrar = FakeAgentRegistrar(status: status, registerError: .registrationFailed)
         let bootstrap = AgentLaunchRegistrar(registrar: registrar)
 
         let outcome = bootstrap.registerOnLaunch()
@@ -99,6 +106,9 @@ struct AgentRegistrarTests {
         #expect(outcome == .failed)
         #expect(registrar.registeredCount == 1)
         #expect(registrar.kickstartCount == 0)
+        #expect(AgentLaunchNotice.copyKey(for: outcome) == AgentLaunchNotice.unregisteredKey)
+        let message = try #require(AgentLaunchNotice.message(for: outcome))
+        #expect(message == LocalizedCopy.rawValue(for: AgentLaunchNotice.unregisteredKey))
     }
 
     @Test("returns no launch-agent notice when registration succeeded")

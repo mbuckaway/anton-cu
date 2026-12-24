@@ -268,6 +268,8 @@ The live macOS platform layer (`cu-macos::ffi`) binds AX, `CGWindowListCopyWindo
 
 There are no default features. The release profile forbids `dev-allow-unsigned`; the gate asserts the binary does not contain the override string. Swift has no feature flags beyond `DEBUG` for mock data.
 
+**`debug_tap` / OPEN-3 resolved (RE10, 2026-12-23).** The `debug-tap` Cargo feature is the only gate: no environment variable enables the feature or the tool in a release build (an earlier "unless `ANTON_CU_ENABLE_DEBUG_TAP=1`" sentence is withdrawn under change control). The release method list omits `debug_tap`; debug builds expose it only through the feature. `ANTON_CU_TAP_MOUSE_ONLY=1` does not enable the tool — it only selects the mouse-only event-tap mask when the `debug-tap` feature is already on. Recorded as `RD-19` / `D-22` (`docs/ARCHITECTURE.md` §1.1; `docs/PARITY.md` §Blocking B-5); the tap body is RE10 `RT97`.
+
 The MCP front-end's observation-state tracker is bounded at 128 entries keyed by observation `Surface`, with oldest-revision eviction and session scoping (RD-18; `docs/ARCHITECTURE.md` §1.1).
 
 ## 4. Design review and consolidation

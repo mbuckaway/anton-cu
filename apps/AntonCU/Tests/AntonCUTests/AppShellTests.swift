@@ -2,7 +2,37 @@
 // Copyright (c) 2026. All rights reserved.
 //
 import Foundation
+import ShellKit
 import Testing
+
+private final class ProbeAgentRegistrar: AgentRegistrar, @unchecked Sendable {
+    private let lock = NSLock()
+    private var registrationStatus: AgentRegistrationStatus
+    private var registerCalls = 0
+
+    init(status: AgentRegistrationStatus) {
+        registrationStatus = status
+    }
+
+    var registeredCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return registerCalls
+    }
+
+    func status() -> AgentRegistrationStatus {
+        lock.lock()
+        defer { lock.unlock() }
+        return registrationStatus
+    }
+
+    func register() throws {
+        lock.lock()
+        registerCalls += 1
+        registrationStatus = .enabled
+        lock.unlock()
+    }
+}
 
 private enum Repo {
     static func root(file: String = #filePath) -> URL {
@@ -86,6 +116,31 @@ struct AppShellTests {
         #expect(source.contains("if let message = AgentLaunchNotice.message(for: launchStatus)"))
         #expect(source.contains("logger.error("))
         #expect(source.contains("AccessibilityAnnouncement.post(message)"))
+    }
+
+    @Test("fresh install reaches SMAppService enabled and returns no launch-agent notice")
+    func freshInstallLaunchRegistersAgent() {
+        let registrar = ProbeAgentRegistrar(status: .notFound)
+        let bootstrap = AgentLaunchRegistrar(registrar: registrar)
+
+        let outcome = bootstrap.registerOnLaunch()
+
+        #expect(outcome == .registered)
+        #expect(registrar.registeredCount == 1)
+        #expect(registrar.status() == .enabled)
+        #expect(AgentLaunchNotice.message(for: outcome) == nil)
+    }
+
+    @Test("approval-required launch agent never registers and is surfaced")
+    func approvalRequiredLaunchAgentSurfaced() {
+        let registrar = ProbeAgentRegistrar(status: .requiresApproval)
+        let bootstrap = AgentLaunchRegistrar(registrar: registrar)
+
+        let outcome = bootstrap.registerOnLaunch()
+
+        #expect(outcome == .requiresApproval)
+        #expect(registrar.registeredCount == 0)
+        #expect(AgentLaunchNotice.copyKey(for: outcome) == AgentLaunchNotice.unregisteredKey)
     }
 
     @Test("XcodeGen manifest declares the O-14 layout facts")

@@ -29,16 +29,17 @@ use cu_core::update::state::{
     UPDATE_STATE_FILE, UpdateRecoveryJournal, UpdateState, ensure_state_dir,
     read_auto_upgrade_status, read_recovery_journal, write_recovery_journal, write_update_state,
 };
+use cu_macos::launchd::{LaunchAgentError, LaunchAgentState};
 use mockall::Sequence;
 use serde_json::json;
 
 use super::{
     CheckOutcome, CommandOutput, CommandRequest, EMBEDDED_PUBLIC_KEY, GitHubReleases,
-    MacLeasePlatform, MacUpdatePlatform, MockCommandRunner, PrepareRequest, UpdateManager,
-    UpdateOutcome, UpdateService, app_bundle_from_exe, bundle_version, ensure_parent,
-    find_app_in_mount, lease_error_to_update, lease_process_alive, parse_latest_version,
-    plist_string_value, remove_path, request_headers, run_update_guarded, run_update_with,
-    run_update_with_platform, update_result_json, update_state_dir, user_agent,
+    MacLeasePlatform, MacUpdatePlatform, MockCommandRunner, MockLaunchAgentRunner, PrepareRequest,
+    UpdateManager, UpdateOutcome, UpdateService, app_bundle_from_exe, bundle_version,
+    ensure_parent, find_app_in_mount, lease_error_to_update, lease_process_alive,
+    parse_latest_version, plist_string_value, remove_path, request_headers, run_update_guarded,
+    run_update_with, run_update_with_platform, update_result_json, update_state_dir, user_agent,
     validate_inherited_maintenance, validate_inherited_maintenance_lease, write_update_result,
 };
 
@@ -609,6 +610,15 @@ fn test_platform(
     )
 }
 
+fn test_platform_with_agent(
+    root: &Path,
+    runner: MockCommandRunner,
+    agent: MockLaunchAgentRunner,
+    sleeper: impl Fn(Duration) + Send + Sync + 'static,
+) -> MacUpdatePlatform {
+    test_platform(root, runner, sleeper).with_launch_agent(Box::new(agent))
+}
+
 fn invalid_path() -> PathBuf {
     PathBuf::from(OsString::from_vec(b"bad\0path".to_vec()))
 }
@@ -632,19 +642,16 @@ fn target_args(verb: &str) -> Vec<String> {
     vec![verb.to_owned(), TEST_TARGET.to_owned()]
 }
 
-fn bootstrap_request(root: &Path) -> CommandRequest {
-    let plist = root
+fn create_agent_plist(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let directory = root
         .join("Applications/AntonCU.app")
-        .join("Contents/Library/LaunchAgents")
-        .join("io.github.mbuckaway.anton-cu.service.plist");
-    command_owned(
-        "/bin/launchctl",
-        vec![
-            "bootstrap".to_owned(),
-            format!("gui/{TEST_UID}"),
-            plist.to_string_lossy().into_owned(),
-        ],
-    )
+        .join("Contents/Library/LaunchAgents");
+    fs::create_dir_all(&directory)?;
+    fs::write(
+        directory.join("io.github.mbuckaway.anton-cu.service.plist"),
+        b"plist",
+    )?;
+    Ok(())
 }
 
 fn version_request(root: &Path) -> CommandRequest {
@@ -1586,6 +1593,56 @@ fn test_update_mac_stop_agent_not_loaded_text_is_ok() -> Result<(), Box<dyn std:
 }
 
 #[test]
+fn test_update_mac_stop_agent_no_such_process_code_is_ok() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("bootout"),
+        )))
+        .times(1)
+        .returning(|_| Ok(failure_output(3, "")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_stop_agent_no_such_process_text_is_ok() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::TempDir::new()?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_owned_request(
+            target_args("bootout"),
+        )))
+        .times(1)
+        .returning(|_| Ok(failure_output(1, "Boot-out failed: 3: No such process")));
+    let platform = test_platform(root.path(), runner, |_| {});
+
+    let result = platform.stop_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
 fn test_update_mac_stop_agent_other_bootout_failure_is_typed()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
@@ -1758,25 +1815,20 @@ fn test_update_mac_stop_agent_wait_timeout_is_typed() -> Result<(), Box<dyn std:
 }
 
 #[test]
-fn test_update_mac_start_agent_bootstrap_success_waits_for_socket()
+fn test_update_mac_start_agent_not_registered_registers_and_waits_for_socket()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
     create_socket(root.path())?;
-    let mut runner = MockCommandRunner::new();
-    let mut sequence = Sequence::new();
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(id_request()))
+    let runner = MockCommandRunner::new();
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
         .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(bootstrap_request(root.path())))
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(success_output("")));
-    let platform = test_platform(root.path(), runner, |_| {});
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    agent.expect_register().with().times(1).returning(|| Ok(()));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
 
     let result = platform.start_agent();
 
@@ -1785,25 +1837,23 @@ fn test_update_mac_start_agent_bootstrap_success_waits_for_socket()
 }
 
 #[test]
-fn test_update_mac_start_agent_socket_appears_after_sleep() -> Result<(), Box<dyn std::error::Error>>
-{
+fn test_update_mac_start_agent_not_registered_socket_appears_after_sleep()
+-> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
     let state_dir = root.path().join("state");
     fs::create_dir_all(&state_dir)?;
     let socket = state_dir.join("runtime.sock");
     let socket_for_sleep = socket.clone();
-    let mut runner = MockCommandRunner::new();
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(id_request()))
+    let runner = MockCommandRunner::new();
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
         .times(1)
-        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(bootstrap_request(root.path())))
-        .times(1)
-        .returning(|_| Ok(success_output("")));
-    let platform = test_platform(root.path(), runner, move |_| {
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    agent.expect_register().with().times(1).returning(|| Ok(()));
+    let platform = test_platform_with_agent(root.path(), runner, agent, move |_| {
         let _ = fs::write(&socket_for_sleep, b"");
     });
 
@@ -1815,21 +1865,19 @@ fn test_update_mac_start_agent_socket_appears_after_sleep() -> Result<(), Box<dy
 }
 
 #[test]
-fn test_update_mac_start_agent_socket_wait_timeout_is_typed()
+fn test_update_mac_start_agent_not_registered_socket_wait_timeout_is_typed()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
-    let mut runner = MockCommandRunner::new();
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(id_request()))
+    create_agent_plist(root.path())?;
+    let runner = MockCommandRunner::new();
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
         .times(1)
-        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(bootstrap_request(root.path())))
-        .times(1)
-        .returning(|_| Ok(success_output("")));
-    let platform = test_platform(root.path(), runner, |_| {});
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    agent.expect_register().with().times(1).returning(|| Ok(()));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
 
     let result = platform.start_agent();
 
@@ -1838,99 +1886,19 @@ fn test_update_mac_start_agent_socket_wait_timeout_is_typed()
 }
 
 #[test]
-fn test_update_mac_start_agent_already_loaded_text_kickstarts()
--> Result<(), Box<dyn std::error::Error>> {
+fn test_update_mac_start_agent_status_failure_is_typed() -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
     create_socket(root.path())?;
-    let mut runner = MockCommandRunner::new();
-    let mut sequence = Sequence::new();
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(id_request()))
+    let runner = MockCommandRunner::new();
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
         .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(bootstrap_request(root.path())))
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(failure_output(1, "service already loaded")));
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(launchctl_request(&[
-            "kickstart",
-            "-k",
-            TEST_TARGET,
-        ])))
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(success_output("")));
-    let platform = test_platform(root.path(), runner, |_| {});
-
-    let result = platform.start_agent();
-
-    assert_eq!(result, Ok(()));
-    Ok(())
-}
-
-#[test]
-fn test_update_mac_start_agent_bootstrap_code_five_kickstarts()
--> Result<(), Box<dyn std::error::Error>> {
-    let root = tempfile::TempDir::new()?;
-    create_socket(root.path())?;
-    let mut runner = MockCommandRunner::new();
-    let mut sequence = Sequence::new();
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(id_request()))
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(bootstrap_request(root.path())))
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(failure_output(5, "Bootstrap failed: 5: Input/output error")));
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(launchctl_request(&[
-            "kickstart",
-            "-k",
-            TEST_TARGET,
-        ])))
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(success_output("")));
-    let platform = test_platform(root.path(), runner, |_| {});
-
-    let result = platform.start_agent();
-
-    assert_eq!(result, Ok(()));
-    Ok(())
-}
-
-#[test]
-fn test_update_mac_start_agent_other_bootstrap_failure_is_typed()
--> Result<(), Box<dyn std::error::Error>> {
-    let root = tempfile::TempDir::new()?;
-    create_socket(root.path())?;
-    let mut runner = MockCommandRunner::new();
-    let mut sequence = Sequence::new();
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(id_request()))
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
-    runner
-        .expect_run()
-        .with(mockall::predicate::eq(bootstrap_request(root.path())))
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Ok(failure_output(1, "bad plist")));
-    let platform = test_platform(root.path(), runner, |_| {});
+        .returning(|| Err(LaunchAgentError::LaunchdFailure));
+    agent.expect_register().with().times(0).returning(|| Ok(()));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
 
     let result = platform.start_agent();
 
@@ -1939,9 +1907,83 @@ fn test_update_mac_start_agent_other_bootstrap_failure_is_typed()
 }
 
 #[test]
-fn test_update_mac_start_agent_kickstart_failure_is_typed() -> Result<(), Box<dyn std::error::Error>>
+fn test_update_mac_start_agent_register_refused_is_typed() -> Result<(), Box<dyn std::error::Error>>
 {
     let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
+    create_socket(root.path())?;
+    let runner = MockCommandRunner::new();
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    agent
+        .expect_register()
+        .with()
+        .times(1)
+        .returning(|| Err(LaunchAgentError::NotAllowed));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_register_launchd_failure_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
+    create_socket(root.path())?;
+    let runner = MockCommandRunner::new();
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::NotRegistered));
+    agent
+        .expect_register()
+        .with()
+        .times(1)
+        .returning(|| Err(LaunchAgentError::LaunchdFailure));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_missing_bundle_plist_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_socket(root.path())?;
+    let runner = MockCommandRunner::new();
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(0)
+        .returning(|| Ok(LaunchAgentState::Registered));
+    agent.expect_register().with().times(0).returning(|| Ok(()));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_registered_kickstarts_and_waits_for_socket()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
     create_socket(root.path())?;
     let mut runner = MockCommandRunner::new();
     let mut sequence = Sequence::new();
@@ -1953,10 +1995,43 @@ fn test_update_mac_start_agent_kickstart_failure_is_typed() -> Result<(), Box<dy
         .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
     runner
         .expect_run()
-        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .with(mockall::predicate::eq(launchctl_request(&[
+            "kickstart",
+            "-k",
+            TEST_TARGET,
+        ])))
         .times(1)
         .in_sequence(&mut sequence)
-        .returning(|_| Ok(failure_output(1, "service already loaded")));
+        .returning(|_| Ok(success_output("")));
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::Registered));
+    agent.expect_register().with().times(0).returning(|| Ok(()));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_registered_kickstart_failure_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
     runner
         .expect_run()
         .with(mockall::predicate::eq(launchctl_request(&[
@@ -1967,7 +2042,14 @@ fn test_update_mac_start_agent_kickstart_failure_is_typed() -> Result<(), Box<dy
         .times(1)
         .in_sequence(&mut sequence)
         .returning(|_| Ok(failure_output(1, "kickstart failed")));
-    let platform = test_platform(root.path(), runner, |_| {});
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::Registered));
+    agent.expect_register().with().times(0).returning(|| Ok(()));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
 
     let result = platform.start_agent();
 
@@ -1976,33 +2058,55 @@ fn test_update_mac_start_agent_kickstart_failure_is_typed() -> Result<(), Box<dy
 }
 
 #[test]
-fn test_update_mac_start_agent_bootstrap_runner_error_is_typed()
+fn test_update_mac_start_agent_registered_kickstart_not_loaded_resubmits_and_waits()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
-    create_socket(root.path())?;
+    create_agent_plist(root.path())?;
+    let state_dir = root.path().join("state");
+    fs::create_dir_all(&state_dir)?;
+    let socket = state_dir.join("runtime.sock");
+    let socket_for_sleep = socket.clone();
     let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
     runner
         .expect_run()
         .with(mockall::predicate::eq(id_request()))
         .times(1)
+        .in_sequence(&mut sequence)
         .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
     runner
         .expect_run()
-        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .with(mockall::predicate::eq(launchctl_request(&[
+            "kickstart",
+            "-k",
+            TEST_TARGET,
+        ])))
         .times(1)
-        .returning(|_| Err(UpdateError::ApplyFailed));
-    let platform = test_platform(root.path(), runner, |_| {});
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(113, "")));
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::Registered));
+    agent.expect_register().with().times(1).returning(|| Ok(()));
+    let platform = test_platform_with_agent(root.path(), runner, agent, move |_| {
+        let _ = fs::write(&socket_for_sleep, b"");
+    });
 
     let result = platform.start_agent();
 
-    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    assert_eq!(result, Ok(()));
+    assert!(socket.is_file());
     Ok(())
 }
 
 #[test]
-fn test_update_mac_start_agent_kickstart_runner_error_is_typed()
+fn test_update_mac_start_agent_registered_kickstart_not_loaded_text_resubmits()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
     create_socket(root.path())?;
     let mut runner = MockCommandRunner::new();
     let mut sequence = Sequence::new();
@@ -2014,10 +2118,91 @@ fn test_update_mac_start_agent_kickstart_runner_error_is_typed()
         .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
     runner
         .expect_run()
-        .with(mockall::predicate::eq(bootstrap_request(root.path())))
+        .with(mockall::predicate::eq(launchctl_request(&[
+            "kickstart",
+            "-k",
+            TEST_TARGET,
+        ])))
         .times(1)
         .in_sequence(&mut sequence)
-        .returning(|_| Ok(failure_output(1, "already loaded")));
+        .returning(|_| {
+            Ok(failure_output(
+                1,
+                "Could not find service \"io.github.mbuckaway.anton-cu.service\" in domain for user gui: 501",
+            ))
+        });
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::Registered));
+    agent.expect_register().with().times(1).returning(|| Ok(()));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Ok(()));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_registered_resubmit_refused_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_request(&[
+            "kickstart",
+            "-k",
+            TEST_TARGET,
+        ])))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(failure_output(113, "")));
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::Registered));
+    agent
+        .expect_register()
+        .with()
+        .times(1)
+        .returning(|| Err(LaunchAgentError::NotAllowed));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_registered_kickstart_runner_error_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
     runner
         .expect_run()
         .with(mockall::predicate::eq(launchctl_request(&[
@@ -2028,7 +2213,76 @@ fn test_update_mac_start_agent_kickstart_runner_error_is_typed()
         .times(1)
         .in_sequence(&mut sequence)
         .returning(|_| Err(UpdateError::ApplyFailed));
-    let platform = test_platform(root.path(), runner, |_| {});
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::Registered));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_registered_id_failure_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
+    create_socket(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .returning(|_| Ok(failure_output(1, "id failed")));
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::Registered));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
+
+    let result = platform.start_agent();
+
+    assert_eq!(result, Err(UpdateError::ApplyFailed));
+    Ok(())
+}
+
+#[test]
+fn test_update_mac_start_agent_registered_socket_wait_timeout_is_typed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::TempDir::new()?;
+    create_agent_plist(root.path())?;
+    let mut runner = MockCommandRunner::new();
+    let mut sequence = Sequence::new();
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(id_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output(&format!("{TEST_UID}\n"))));
+    runner
+        .expect_run()
+        .with(mockall::predicate::eq(launchctl_request(&[
+            "kickstart",
+            "-k",
+            TEST_TARGET,
+        ])))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(success_output("")));
+    let mut agent = MockLaunchAgentRunner::new();
+    agent
+        .expect_status()
+        .with()
+        .times(1)
+        .returning(|| Ok(LaunchAgentState::Registered));
+    let platform = test_platform_with_agent(root.path(), runner, agent, |_| {});
 
     let result = platform.start_agent();
 

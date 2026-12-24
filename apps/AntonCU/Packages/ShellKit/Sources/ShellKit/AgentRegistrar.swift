@@ -82,7 +82,8 @@ public struct AgentLaunchRegistrar {
     public func registerOnLaunch() -> AgentRegistrationStatus {
         let current = registrar.status()
         switch current {
-        case .notRegistered:
+        case .notRegistered, .notFound:
+            // macOS 27 reports .notFound for a never-registered agent, so both states need register().
             do {
                 try registrar.register()
             } catch {
@@ -92,7 +93,7 @@ public struct AgentLaunchRegistrar {
             return .registered
         case .enabled, .registered:
             return .registered
-        case .requiresApproval, .notFound, .failed:
+        case .requiresApproval, .failed:
             return current
         }
     }

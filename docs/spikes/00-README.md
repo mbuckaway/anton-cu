@@ -5,7 +5,7 @@ that a later phase would otherwise discover the hard way: does the pinned toolch
 SwiftUI shell API exist, can the peer-validation and input symbols be linked, is the machine already
 trusted for Accessibility and Screen Recording, and can a signed artifact be produced at all.
 
-**Run date:** 2026-12-11 (records 01–07); 2026-12-13/14 for records 10–18.
+**Run date:** 2026-12-11 (records 01–07); 2026-12-13/14 for records 10–18; 2026-12-23 for the RE10 records 19–23 and 25–26; 2026-12-24 for the record 24 rollback rehearsal (RE10 `RT105`, PASS after the three fixes — see its row).
 **Probe host:** macOS 27.2.1 (build 26B131), arm64, Xcode 27.2 toolchain (Swift 6.4.2, SDK
 MacOSX27.2) for records 01–07. This is the development host; records 01–07 runtime results are host
 facts on this earlier OS, while the plan's golden host is the adopted macOS 27.3 (build 26C60)
@@ -46,6 +46,14 @@ named deliverable cannot be produced on this host and needs an external input.
 | 16 fixture verifier — offline manifest/hash verifier and negative cases | `16-fixture-verifier.md` §Three runs | PASS (recorded 2026-12-13) |
 | 17 observation plane — RE2 Phase-2 conformance record (`ax01`–`ax19`, `U-20`–`U-25`, `U-50A`–`U-50F`) | `17-observation-plane.md` §Default-gate conformance | PASS for the default gate (seam/fake + committed fixtures; recorded 2026-12-14); real-AX conformance and image-mode/system-state runtime probes are ENTRY-limited (see record); permission review resolved by `RD-21`/`RD-22` (2026-12-15) |
 | 18 control surfaces — observation-state bound (`B-1`) and `debug_tap` availability (`B-5`) | `18-control-surfaces.md` §Observation-state tracker / §`debug_tap` availability | PASS (recorded 2026-12-14); `DESIGN.md` cross-reference for `RD-18` and `RD-19`/`D-22` recorded 2026-12-15 |
+| 19 parity audit — UDS/result (`U-01`–`U-19`, matrices 1–4; RT99) | `19-parity-audit-uds-result.md` §Commands and results / §Restated matrices 1–4 | PASS (2026-12-23) — 20/20 audit tests; `U-12`/`U-13`/`U-14`/`U-16`/`U-18`/`U-19` closed to `match`; matrices 1–4 total 79 rows · 64 match · 15 fixed · 0 mismatch · 0 unverified |
+| 20 parity audit — observation/screenshot (`U-20`–`U-28`, matrices 5–6, RT146 closures; RT100) | `20-parity-audit-observation-screenshot.md` §Commands and results / §RT146 | PASS (2026-12-23) — 32 matrix-5/6 gate tests plus 2 scaling tests; four `match`-row limitation closures (list_apps filter/sort, `ERROR_ENCODE`, cache wiring, `BoundedScreenshot` layout); matrices 5–6 total 32 rows · 29 match · 3 fixed · 0 mismatch · 0 unverified |
+| 21 parity audit — input and five seam wirings (`U-31`/`U-33`/`U-51`/`U-52`/`U-53`, matrix 7; RT101) | `21-parity-audit-input.md` §Commands and results / §Five seam implementations | PASS (2026-12-23) — 13/13 audit tests; five seams wired; matrix 7 reads 24 rows · 18 match · 6 fixed · 0 mismatch · 0 unverified (`fixed` RD-29…RD-33 / D-32…D-36) |
+| 22 parity audit — recording (`U-37`–`U-42`, matrix 8, privacy negatives; RT102) | `22-parity-audit-recording.md` §Commands and results / §Privacy end-to-end evidence | PASS (2026-12-23) — 22 tests (17 matrix rows + 5 production privacy-pipeline tests); disposition map read as raw bytes; synthetic-data scan 0 matches; matrix 8 reads 18 rows · 14 match · 4 fixed · 0 mismatch · 0 unverified |
+| 23 parity audit — UI/update (`U-46`, `U-48`, matrices 9–10; RT103, RT134 validation) | `23-parity-audit-ui-update.md` §Commands and results / §Matrix totals | PASS (2026-12-23) — Swift 23 app + 229 ShellKit tests, `up04`/`up10`/`ui12` green; `status.get` placeholder update binding fixed to design; matrices 9–10 total 24 rows · 19 match · 5 fixed · 0 mismatch · 0 unverified |
+| 24 rollback rehearsal — golden-host updater end-to-end/rollback (RT105) | `24-rollback-rehearsal.md` §Observed steps / §Defects found and fixed (run 2026-12-24, fixed tree) | PASS (2026-12-24) — signed N 0.1.0/N+1 0.1.1 built from the fixed tree; fresh LaunchServices install registers/starts the agent (job running, socket live); `N → N+1` apply via real admin UDS + `anton-cu update` returns `{"ok":true}`, bundle 0.1.1 live, agent restarted from new bundle (parent bundle 41), runtime_version 0.1.1; forced-failure rollback of broken 0.1.2 from 0.1.1 and broken 0.1.1 from 0.1.0 restores the previous bundle, re-submits/runs the restored agent, reports typed `update_apply_failed`, keeps state intact and finalises the interrupted session `interrupted` (never complete); uninstall removes the agent and reinstall re-bootstraps it; KimiCU side-by-side shares no bundle/label/socket/token/state dir/recordings root and is untouched. Three defects found and fixed in the history (fresh-install notFound registration, BundleProgram/launchctl and modern bootout code, post-bootout kickstart fallback to SMAppService register). Tag-driven publish/round-trip/four-asset path remains unexercised until the 1.0 tag (`docs/CI-AND-RELEASE.md` §11 O-18) |
+| 25 golden-host drift — macOS 27.4 / 26D5036g vs RD-20's 27.3 / 26C60 (RT143) | `25-golden-host-drift.md` §Drift / §Decision and closing | PASS (2026-12-23) — same arm64 host/binary pin; structural goldens green; no fixture re-capture; macOS 14 floor and TCC path unchanged; registered as `RD-27` |
+| 26 input-seam recovery — five outlined production input seams (RT101) | `26-input-seam-recovery.md` §Disposition summary / §Unrecovered register | PASS (2026-12-23) — no seam qualifies for `match`; `U-31`/`U-33`/`U-51`/`U-52`/`U-53` `fixed` under RD-29…RD-33 / D-32…D-36; unrecovered bodies registered, not guessed |
 
 ## Host facts established once
 
@@ -65,10 +73,15 @@ named deliverable cannot be produced on this host and needs an external input.
 
 - Records 01–07 are the **host/toolchain de-risk set**; records 10–18 are the Phase-0/RE2 evidence
   and conformance set (AX depth, snapshot layout, recording privacy, state schema, UDS probe, golden
-  host, fixture verifier, control surfaces, and the RE2 observation-plane conformance record). All
-  are present with their committed fixtures; the original host-probe host was macOS 27.2.1 and later
-  records ran on macOS 27.3 (26C60, `15-golden-host.md`). Real-AX conformance stays an
-  additional golden-host check, not a default-gate step (`17-observation-plane.md`).
+  host, fixture verifier, control surfaces, and the RE2 observation-plane conformance record); records
+  19–23 and 25–26 are the RE10 parity-audit and seam-recovery records (2026-12-23, branch
+  `topic/re10-parity-hardening`); record 24 (rollback rehearsal, RE10 `RT105`) is present and
+  records the 2026-12-24 host run, which passes after the three defects found and fixed in the
+  history (see its row). The
+  original host-probe host was macOS 27.2.1 and later records ran on macOS 27.3 (26C60,
+  `15-golden-host.md`) then macOS 27.4 / 26D5036g (`25-golden-host-drift.md`, `RD-27`). Real-AX
+  conformance stays an additional golden-host check, not a default-gate step
+  (`17-observation-plane.md`).
 - **Reconciled (2026-12-11):** `docs/PROJECTPLAN.md` now cites `docs/spikes/NN-<slug>.md` everywhere;
   no bare `spikes/` reference remains in the plan. These records are at the plan's canonical path, so
   no move is needed and the Phase 0 exit check cites them as-is.
