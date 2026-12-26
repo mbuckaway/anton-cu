@@ -230,8 +230,9 @@ are portable ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
 - **Size:** 430 wide (`styles.css:953`), 367 tall for the card and 246 for the System Settings guide;
   both content-height, neither scrolls.
 - **Dock beside System Settings.** Placed against the leading or trailing edge of the System Settings
-  window for the pane it names — whichever side has room — clamped to the visible frame and never
-  covering that window **(design)**; `R-72`, `../REQUIREMENTS.md:135`. The mockup's side-by-side layout
+  window for the service-returned pane it opens (on macOS 27.3+ the Privacy & Security root) —
+  whichever side has room — clamped to the visible frame and never covering that window **(design)**;
+  `R-72`, `../REQUIREMENTS.md:135`. The mockup's side-by-side layout
   (x = 198 → 628, 24 px gap, then 652) is a gallery arrangement, not an app position: the screen
   overrides the card's CSS `top: 96px` with `position: relative; top: 0; left: 0`, so the measured
   y = 70 comes from the container's `paddingTop: 70` (`03-permissions-onboarding.tsx:24-36`).

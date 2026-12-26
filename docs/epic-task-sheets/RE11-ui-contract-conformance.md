@@ -523,15 +523,17 @@ parallel.
 RE11 deploys nothing; it changes documents only, and no release artifact. The ordering of repo
 artifacts against the 1.0 release is fixed:
 
-1. RT117's matrix corrections land first in the epic PR; the manual review walk against the canonical
-   ten-doc list is clean. From that commit, the reference graph is verified by manual walk on each task
-   and at the 1.0 lock.
-2. RT119's audit round and RT120's index rows land in the same PR before RE10 exits.
-3. RE10 exits; the 1.0 version bump merges through its own PR (`docs/CI-AND-RELEASE.md` §4.4).
-4. RT121 runs on that state in the same PR (OPEN-4 resolved by owner decision 2026-12-26: one PR
-   carries RT117–RT121): the three gates are re-run, the manual review walk is repeated, the matrix
-   is dated and frozen, and `README.md`/`STATUS.md`/`TODO.md` carry no stale current-state count.
-5. Tag `v1.0.0` after the lock commit is on `main`; the release notes quote the dated matrix. No
+1. RT117's reference-graph corrections land first in the RE11 PR; the manual review walk against the
+   canonical ten-doc list is clean. From that commit, the reference graph is verified by manual walk
+   on each task and at the 1.0 lock.
+2. RT119's audit round and RT120's index rows land in the same PR.
+3. RT121's dated freeze line lands in the same PR (OPEN-4 one-PR disposition, owner decision
+   2026-12-26; RE10 has already exited and merged as PR #33 `e6e56aa`): the three gates are re-run,
+   the manual review walk is repeated, the matrix is dated and frozen, and
+   `README.md`/`STATUS.md`/`TODO.md` carry no stale current-state count.
+4. The RE11 PR merges (squash-merge); the 1.0 version bump follows as its own separate PR
+   (`docs/CI-AND-RELEASE.md` §4.4; root `Cargo.toml` is still `0.1.0` at the RE10 merge).
+5. Tag `v1.0.0` after the bump merge on `main`; the release notes quote the dated matrix. No
    workflow, job or asset changes because of this epic.
 
 A reference walk that is clean on a branch but stale on `main` is not merged; the walk is recorded in

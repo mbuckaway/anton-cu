@@ -392,7 +392,7 @@ for it, and the separator between version and state is the middle dot from §2.
 | `onboarding.guide.status.on` | Accessibility is on. / Anton-CU is enabled in System & App Protection Override. | Guide status line, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.guide.status.waiting` | Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be enabled in System & App Protection Override. | Guide status line while polling, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.caption.card` | Card — the onboarding prompt explains the benefit and advances through two steps. | (annotation) gallery caption, not shipped |
-| `onboarding.caption.guide` | Guiding — Anton-CU opens the exact System Settings pane and polls until the switch is on. | (annotation) gallery caption, not shipped |
+| `onboarding.caption.guide` | Guiding — Anton-CU opens the service-returned System Settings pane (on macOS 27.3+ the Privacy & Security root; the copy names System & App Protection Override) and polls until the switch is on. | (annotation) gallery caption, not shipped |
 
 **macOS 27.3+ guide variants.** The ` / ` order in the onboarding rows above is **below macOS 27.3 /
 macOS 27.3 and later**. The service selects the guide variant and pane with the additive
