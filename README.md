@@ -105,11 +105,14 @@ advertises **21 tools** and 14 capabilities. Captures are pinned under
 [`fixtures/kimicu-0.7.10/`](fixtures/kimicu-0.7.10/) (`manifest.json` carries the per-fixture
 hashes, 57 fixtures at RE10).
 
-**RE1–RE9 are DONE and merged to `main`**: RE1 walking skeleton (PR #14), RE2 observation plane
+**RE1–RE10 are DONE and merged to `main`**: RE1 walking skeleton (PR #14), RE2 observation plane
 (PR #15), RE3 screenshots and attachments (PR #18, `1be4b58`; golden-host real-SCK conformance
 green 2026-12-17), RE4 input plane (PR #21), RE5 control surfaces (PR #24, `30b2c6d`), RE6 menu-bar
 app and onboarding (PR #25, `9649e73`), RE7 lifecycle and install (PR #27, `3cb17a8`), RE8
-record/replay (PR #29, `b6ffa50`), and RE9 distribution and update (PR #31, `68391f9`). The
+record/replay (PR #29, `b6ffa50`), RE9 distribution and update (PR #31, `68391f9`), and RE10
+parity closure and 1.0 hardening (PR #33,
+[mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33), squash-merged to `main` on
+2026-12-24, squash commit `e6e56aa`; branch `topic/re10-parity-hardening` deleted). The
 distribution is GitHub-only: four release assets
 (`anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS`,
 `SHA256SUMS.minisig`; no `.zip`), the Homebrew cask [`Casks/anton-cu.rb`](Casks/anton-cu.rb), and
@@ -117,14 +120,27 @@ the `## Install` section above. The tag-driven release round-trip is unexercised
 (`docs/CI-AND-RELEASE.md` §11 O-18); the `tcc-integration` lane on `anton-tcc-arm64` is planned and
 release-blocking, not a merge gate (`OPEN-7`).
 
-**RE10 — Parity closure and 1.0 hardening is IN PROGRESS on `topic/re10-parity-hardening` —
-implemented in code; PR pending; not merged.** `docs/PARITY.md` §Gate summary reads 177 rows —
-144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified` (57 fixtures); 110/110 active
-requirements are cited by green tests; the RT105 rollback/coexistence rehearsal is recorded PASS in
-[`docs/spikes/24-rollback-rehearsal.md`](docs/spikes/24-rollback-rehearsal.md). The product-level
-cutover record is [`STATUS.md`](STATUS.md) `## Cutover record (1.0)`. See
-[`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md) for the current state; the 1.0 version bump is
-its own PR (`docs/CI-AND-RELEASE.md` §4.4).
+**RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33, squash
+`e6e56aa`, 2026-12-24; PR head commit `41398ce` with PR-head CI run 51523835574 `Gate success`
+green; branch `topic/re10-parity-hardening` deleted). RT97–RT106 and appended RT134–RT147 landed.
+`docs/PARITY.md` §Gate summary reads 177 rows — 144 `match` · 33 `fixed` · 0 `mismatch` · 0
+`unverified` (57 fixtures); 110/110 active requirements are cited by green tests; the RT105
+rollback/coexistence rehearsal is recorded PASS in
+[`docs/spikes/24-rollback-rehearsal.md`](docs/spikes/24-rollback-rehearsal.md). Verification:
+4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on,
+`--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches
+(4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; D-01…D-37;
+RD-1…RD-33. The post-merge `main` CI run
+[51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780) has
+`Lint and static checks`, `Swift shell` and `UI registry` green, `Tests and coverage` still
+running at the time of writing, and `Core on Linux arm64` failing by design (optional/informational
+job, never a merge gate). Honest residuals: the tag-driven GitHub release round-trip is unexercised
+until the 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and
+release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains
+its own PR (`docs/CI-AND-RELEASE.md` §4.4). The product-level cutover record is
+[`STATUS.md`](STATUS.md) `## Cutover record (1.0)`. Next: **RE11 — UI contract conformance**
+(`topic/re11-ui-contract-conformance`, not started). See
+[`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md) for the current state.
 
 ## Documents
 

@@ -7,7 +7,7 @@
 | Milestone | `M10` (`docs/PROJECTPLAN.md` §7.1) |
 | Size | L (24 tasks: `RT97`–`RT106` plus appended `RT134`–`RT147`; epic register §2.1; `M10` is sized M in §7.1 — the epic carries the schedule buffer) |
 | Owner role(s) | `tech-lead-program` (phase owner); with `tech-lead-security` (RT98, RT102), `tech-lead-release` (RT104, RT105), `tech-lead-core` (RT99–RT103) |
-| Status | **IN PROGRESS (2026-12-24) — implemented in code; PR pending; not merged.** RT97–RT106 and appended RT134–RT147 (14 tasks) are implemented on `topic/re10-parity-hardening`; RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105 rehearsal `docs/spikes/24-rollback-rehearsal.md` is **PASS**; `docs/PARITY.md` §Gate summary is 177 rows — **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**; 57 fixtures; local gate on 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; `Gate success` has not run on the branch yet; PR pending; not merged. |
+| Status | **DONE (2026-12-24) — merged via PR #33 (squash `e6e56aa`; branch `topic/re10-parity-hardening` deleted).** RT97–RT106 and appended RT134–RT147 (14 tasks) are implemented and landed; RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105 rehearsal `docs/spikes/24-rollback-rehearsal.md` is **PASS**; `docs/PARITY.md` §Gate summary is 177 rows — **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**; 57 fixtures; local gate on 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; PR head `41398ce`, PR-head CI run `51523835574` `Gate success` green. |
 | Topic branch | `topic/re10-parity-hardening` |
 | Plan refs | `docs/PROJECTPLAN.md` §1.1, §2.1–§2.2, §3 Phase 10, §4 RE10 (RT97–RT106, RT134–RT147), §5.1–§5.9, §6, §7.1, §7.3, §7.4; `docs/ARCHITECTURE.md` §1.1; `docs/DESIGN.md` §3.5, §9; `docs/PARITY.md` §Gate summary, §Divergences, §Unverified register, §Blocking, §Capture and promotion, §ID integrity; `docs/CI-AND-RELEASE.md` §1, §4, §5.8–§5.10, §8–§11; `docs/REVIEW-FINDINGS.md` |
 
@@ -1079,7 +1079,8 @@ Phase 10 exits when, on the release commit:
 
 - [x] `docs/PARITY.md` §Gate summary reads **144 `match` · 33 `fixed` · 0 `mismatch` · 0
   `unverified`** over 177 rows (57 fixtures); every `fixed` row has an RD, a `D-nn` entry and a
-  regression test in the gate. *(Verified in the branch docs on 2026-12-24; PR pending.)*
+  regression test in the gate. *(Verified in the branch docs on 2026-12-24; merged via PR #33,
+  squash `e6e56aa`.)*
 - [x] Every active requirement (`R-01`…`R-121` plus `R-108A`; **110** active) maps to at least one
   green test; `R-47` and `R-76` are excluded by design. *(110/110; `docs/PROJECTPLAN.md` §5.7;
   `docs/REQUIREMENTS.md:205`.)*
@@ -1094,24 +1095,32 @@ Phase 10 exits when, on the release commit:
 - [x] The no-TCP, no-telemetry, no-unsigned-peer and 90/90 coverage gates pass locally on
   2026-12-24 (coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only
   `src/main.rs` excluded; `cargo deny`, `cargo machete`, `cargo hack`, `cargo doc` pass;
-  unsigned-override `strings`/`nm` = 0); `Gate success` is the only required context. **CI has not
-  run on the branch yet.**
+  unsigned-override `strings`/`nm` = 0); `Gate success` is the only required context. **PR-head CI
+  run `51523835574` is green (`Gate success`, on `41398ce`).**
 - [x] RT105's rollback/coexistence rehearsal passes on the golden host (now macOS 27.4 / 26D5036g
   per RD-27) and its record is committed (`docs/spikes/24-rollback-rehearsal.md`, PASS
   2026-12-24); the previous bundle is retired only after one healthy session.
 - [x] RT106's cutover record is published in `STATUS.md`; `README.md`, `STATUS.md` and the runbooks
-  describe the shipped state, and no doc claims a not-yet-built fact. *(On the branch; PR pending.)*
-- [ ] **PR/merge:** open the PR for `topic/re10-parity-hardening`, `Gate success` green on the PR
-  head, squash-merge and delete the branch; then mark RE10 DONE. **PR pending; not merged.**
+  describe the shipped state, and no doc claims a not-yet-built fact. *(Merged via PR #33, squash
+  `e6e56aa`.)*
+- [x] **PR/merge:** open the PR for `topic/re10-parity-hardening`, `Gate success` green on the PR
+  head, squash-merge and delete the branch; then mark RE10 DONE. **Done: merged via PR #33 (squash
+  `e6e56aa`; branch `topic/re10-parity-hardening` deleted); PR head `41398ce`, PR-head CI run
+  `51523835574` `Gate success` green.**
 
-**Status at 2026-12-24: IN PROGRESS — implemented in code; PR pending; not merged.** RT97–RT106 +
-appended RT134–RT147 (14 tasks) are implemented on `topic/re10-parity-hardening`; RT99–RT103 audit
-reports `docs/spikes/19`–`23` are committed; RT105 rehearsal `docs/spikes/24-rollback-rehearsal.md`
-is PASS; `docs/PARITY.md` §Gate summary is 177 rows — 144 match · 33 fixed · 0 mismatch · 0
-unverified; 57 fixtures; local gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage
-92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app
-/ 236 ShellKit tests; `Gate success` has not run on the branch yet. Every exit box above is verified
-except the PR/merge; nothing is claimed merged.
+**Status at 2026-12-24: DONE — merged via PR #33 (squash `e6e56aa`; branch
+`topic/re10-parity-hardening` deleted).** RT97–RT106 + appended RT134–RT147 (14 tasks) are
+implemented and landed; RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105
+rehearsal `docs/spikes/24-rollback-rehearsal.md` is PASS; `docs/PARITY.md` §Gate summary is 177
+rows — 144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; local gate 2026-12-24: 4,769
+Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features
+cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only
+`src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; PR head `41398ce`, PR-head CI run
+`51523835574` `Gate success` green. All exit boxes above are verified. Residuals remain: the
+tag-driven GitHub release round-trip is unexercised until the 1.0 tag; `OPEN-7`
+(`anton-tcc-arm64` `tcc-integration` lane planned/absent, release-blocking per
+`docs/CI-AND-RELEASE.md` §8, not a merge gate); the 1.0 version bump remains its own PR
+(`docs/CI-AND-RELEASE.md` §4.4).
 
 **Status at 2026-12-11: Not started.** RE10 is a plan-stage epic; no task in it has run, and every
 acceptance above is an obligation, not a present result.

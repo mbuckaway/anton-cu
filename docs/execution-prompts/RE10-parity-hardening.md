@@ -4,18 +4,20 @@
 
 # RE10 — Parity closure and 1.0 hardening (Phase 10)
 
-> **Status (2026-12-24): IN PROGRESS — implemented in code; PR pending; not merged.** On branch
-> `topic/re10-parity-hardening`, RT97–RT106 and appended RT134–RT147 (14 tasks) are implemented;
-> RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105 rehearsal
-> `docs/spikes/24-rollback-rehearsal.md` is PASS; `docs/PARITY.md` §Gate summary is 177 rows —
-> **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**; 57 fixtures; local gate 2026-12-24:
-> 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches
+> **Status (2026-12-24): DONE — merged via PR #33 (squash `e6e56aa`; branch
+> `topic/re10-parity-hardening` deleted).** On the branch, RT97–RT106 and appended RT134–RT147
+> (14 tasks) were implemented; RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105
+> rehearsal `docs/spikes/24-rollback-rehearsal.md` is PASS; `docs/PARITY.md` §Gate summary is 177
+> rows — **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**; 57 fixtures; local gate
+> 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on,
+> `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches
 > (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests;
 > `swiftformat --lint` 0/87; `swiftlint --strict` 0 violations; `cargo deny check`,
 > `cargo machete`, `cargo hack check --rust-version --workspace`, `cargo doc` pass; 57 fixtures
 > verify; UI registry/copy keys OK; release-binary unsigned-override `strings`/`nm` = 0; no
 > `debug_tap` tap/feature markers in the default release binary; `todo!`/`unimplemented!`/`#[ignore]`
-> scans clean. **`Gate success` has not run on the branch yet; PR pending; not merged.**
+> scans clean. **PR head `41398ce`, PR-head CI run `51523835574` `Gate success` green; merged via
+> PR #33 (squash `e6e56aa`; branch deleted).**
 
 You own **RE10** as `tech-lead-program`, with `tech-lead-security` (RT98, RT102),
 `tech-lead-release` (RT104, RT105) and `tech-lead-core` (RT99–RT103). RE10 is the product-level
@@ -473,13 +475,14 @@ non-zero. In E the expected `grep -c` value is `0` for both symbols.
 
 ## Definition of done
 
-**Status (2026-12-24): IN PROGRESS — implemented in code; PR pending; not merged.** RT97–RT106 plus
-appended RT134–RT147 are implemented on `topic/re10-parity-hardening`; `docs/PARITY.md` §Gate
+**Status (2026-12-24): DONE — merged via PR #33 (squash `e6e56aa`; branch `topic/re10-parity-hardening` deleted).** RT97–RT106 plus
+appended RT134–RT147 are implemented and landed; `docs/PARITY.md` §Gate
 summary is 177 rows — 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`; 57 fixtures; local
 gate 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58%
 branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; RT105
-rehearsal PASS (`docs/spikes/24-rollback-rehearsal.md`). **`Gate success` has not run on the branch
-yet; PR pending; not merged.** The boxes below are met locally except the PR/merge step.
+rehearsal PASS (`docs/spikes/24-rollback-rehearsal.md`). **PR head `41398ce`, PR-head CI run
+`51523835574` `Gate success` green; merged via PR #33 (squash `e6e56aa`; branch deleted).** All
+boxes below are met.
 
 - `RT97`–`RT106` and appended `RT134`–`RT147` are all done, each through its named writer, each with
   its named test or check red first and green.
