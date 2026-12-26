@@ -18,9 +18,9 @@ its id.
 | Gap | Gap as observed | Observed id(s) | Decision | Closure | Evidence | Gate |
 |---|---|---|---|---|---|---|
 | `G-01` | The dashboard's agent-connections entry is rendered but unregistered. | `open-agent-connections` | Promote. It is a real navigation control, not copy. | Registered on `01` (row 19), `nav:agent-connections`, copy `panel.open-agent-connections`. | `01-panel-dashboard.tsx`; §6 row 1. | A, C |
-| `G-02` | The dashboard renders agent rows but registers only their switches. | `agent-claude`, `agent-codex`, `agent-gemini`, `agent-kimi` | Promote the four containers on `01`, reusing the ids already frozen on `05`. The row is the snapshot-asserted container; the switch is its child. | Registered on `01` rows 11, 13, 15, 17, interleaved with their `toggle-agent-*` switches. | `01-panel-dashboard.tsx:189,198,207,216`; `components/ui.tsx:244` (`agent-<name>`); §6 row 2. | A, C |
+| `G-02` | The dashboard renders agent rows but registers only their switches. | `agent-claude`, `agent-codex`, `agent-gemini`, `agent-kimi` | Promote the four containers on `01`, reusing the ids already frozen on `05`. The row is the snapshot-asserted container; the switch is its child. | Registered on `01` rows 11, 13, 15, 17, interleaved with their `toggle-agent-*` switches. | `01-panel-dashboard.tsx:182,190,198,206`; `components/ui.tsx:252` (`agent-<name>`); §6 row 2. | A, C |
 | `G-03` | The Computer apps Screen Recording row is rendered but unregistered; only its button is. | `permission-screen-recording` | Promote the row, as Accessiblity and Input Monitoring already are. | Registered on `02` (row 5), display-only, states `Granted` / `Missing`. | `02-computer-apps.tsx:96`; §6 row 3. | A, C |
-| `G-04` | The shared local-only line is a registered id on `01` and an unregistered one on `02` and `04`. | `security-line` | Promote per screen. One shared component, three screen-scoped ids; never chrome. | Registered on `02` (row 10) and `04` (row 18); `01` row 2 unchanged. Copy differs per route. | `components/ui.tsx:263-276`; `02-computer-apps.tsx:167`; `04-browser-bridge.tsx`; §6 rows 4 and 9. | A, B, C |
+| `G-04` | The shared local-only line is a registered id on `01` and an unregistered one on `02` and `04`. | `security-line` | Promote per screen. One shared component, three screen-scoped ids; never chrome. | Registered on `02` (row 10) and `04` (row 18); `01` row 2 unchanged. Copy differs per route. | `components/ui.tsx:275-288`; `02-computer-apps.tsx:167`; `04-browser-bridge.tsx`; §6 rows 4 and 9. | A, B, C |
 | `G-05` | The onboarding card's permission rows are unregistered. | `onboarding-permission-accessibility`, `onboarding-permission-screen-recording` | Promote both. The third row, `onboarding-permission-full-disk-access`, was already registered and stays guide-only. | Registered on `03` rows 4 and 5; the card reports two promptable TCC permissions plus the optional FDA row. | `03-permissions-onboarding.tsx:60,67`; §6 rows 5–6; flow 5.2 step 3. | A, C |
 | `G-06` | Each route footer invented its own update id. | `check-updates-browser` (04), `check-updates-agents` (05) | One id everywhere: `check-updates`. The ghost ids are deleted from the markup, not aliased. Net +2 registrations of an existing name. | Registered on `04` (row 19) and `05` (row 16); `01` row 26 and `02` row 11 already had it. | `04-browser-bridge.tsx:51`; `05-agent-connections.tsx:52`; §6 rows 7 and 10. | A, C |
 | `G-07` | The paused secondary preview's container is unregistered, and §5.4 told the shell to reuse the live window's ids. | `preview-paused` | Register the container. Aliasing two surfaces to one id makes the paused card indistinguishable from the live preview in a snapshot. | Registered on `07` (row 8), after `preview-retry-paused`; supersedes §5.4 item 4. | `07-operation-preview.tsx:173`; §6 row 11. | A, C |
@@ -28,7 +28,7 @@ its id.
 | `G-09` | The Computer apps route has no registered root control, unlike every other route. | `computer-apps` | Register the route root. | Registered on `02` row 1, copy `computer-apps.title`. | `02-computer-apps.tsx:21`; §4.2 table omitted it. | A, C |
 | `G-10` | No registered control opens `02` or `04` from the dashboard; the shell was told to invent row activation. | `open-computer-apps`, `open-browser-bridge` | Two trailing icon buttons on the rows they open; no hidden gesture, no invented activation. | Registered on `01` rows 4 and 6, `nav:computer-apps` and `nav:browser-bridge`. | `01-panel-dashboard.tsx`; §5.1 step 3; §6 "Other route-entry gaps". | A, C |
 | `G-11` | `09` has no navigation control at all, so the route was reachable only from tests. | `open-security` | One row inside the `08` Privacy card. Not a tenth screen, not a tab, not a menu-bar item. | Registered on `08` row 11, `nav:security`, copy `settings.open-security`. | `08-settings-updates.tsx:155`; §5.5 item 1; §6 "Security & privacy (09)". | A, B, C |
-| `G-12` | Shared chrome (menu bar, back, theme toggle, status item, recording start, floating HUD and preview hosting) was described only in prose. | `menu-bar`, `panel-back`, `toggle-theme`, `status-item` | Declare host-owned chrome in the spec, so the shell has one written answer for each surface it must not register per screen. | `control-spec.json` → `chrome[]`: `chrome.menu-bar`, `chrome.panel-back`, `chrome.toggle-theme`, `chrome.status-item`, `chrome.recording-start`, `chrome.hud-host`, `chrome.preview-host`. | `control-spec.json` chrome section; `components/ui.tsx`; `App.tsx`; §4.6 (no start control); §5.1 items 4–5. | A, B |
+| `G-12` | Shared chrome (menu bar, back, theme toggle, status item, recording start, floating HUD and preview hosting) was described only in prose. | `menu-bar`, `panel-back`, `toggle-theme`, `status-item` | Declare host-owned chrome in the spec, so the shell has one written answer for each surface it must not register per screen. | `control-spec.json` → `chrome[]`: `chrome.menu-bar`, `chrome.panel-back`, `chrome.toggle-theme`, `chrome.status-item`, `chrome.recording-start`, `chrome.hud-host`, `chrome.preview-host`. | `control-spec.json` chrome section; `components/ui.tsx`; `App.tsx`; §5.3 item 1 (no start control); §5.1 items 4–5. | A, B |
 | `G-13` | Whether the onboarding card opens by itself on first launch was an explicitly open design question. | none (behaviour, no control) | Auto-open **once per install**, after first launch, when a required permission is missing. The completion flag is `onboarding.completed` in `UserDefaults` (bundle domain), written when the card is applied **or** dismissed. Manual entry stays `grant-permissions`. | Declared host-owned behaviour: flow 5.2 step 0 and the behaviour document; no control, no id, no `onboarding-open`. | §5.2 entry-points paragraph; flow 5.2; `OnboardingRouteTests` injects the flag. | E, F |
 
 `chrome.panel-back` covers the shared back affordance on every pushed route; `chrome.toggle-theme` is
@@ -140,13 +140,14 @@ class: they are decisions or cross-links, not unresolved values.
 
 | Item | What stays open | Why it is not a gap here | Tracked by |
 |---|---|---|---|
-| `D-13` | The synthetic cursor overlay and a second detail window are **v1 non-goals**. | There is no cursor warp (RD-6), so the shell draws no cursor at all; the preview is one floating window and the paused surface is a card inside it (`preview-paused`). Neither is a control to register. | `D-13`; [`../DESIGN.md`](../DESIGN.md) §1 non-goals; RD-6. |
+| `UI-D-13` | The synthetic cursor overlay and a second detail window are **v1 non-goals**. | There is no cursor warp (RD-6), so the shell draws no cursor at all; the preview is one floating window and the paused surface is a card inside it (`preview-paused`). Neither is a control to register. | `UI-D-13`; [`../DESIGN.md`](../DESIGN.md) §1 non-goals; RD-6. |
 | `OPEN-1` | Safari's Developer-features prerequisite — Settings ▸ Advanced ▸ Show features for web developers must be on before automation can be enabled. Anton-CU cannot detect it. | It stays copy in `safari-setup-steps`; no probe, no control, no state. A failed or timed-out probe renders `Unknown`, never `Disabled`. | Safari automation runbook; RT65 acceptance. |
 | `PR-16` | Full Disk Access may not reach the launch-agent child that performs the Safari write, and an update may lose it. | The UI is already honest: `permission-full-disk-access` reports `Granted` / `Needs action` from a real `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` probe, and a denial renders `webdriver_plist_denied` plus the pane guide. The ids do not change with the answer. | `PR-16`; RT115/RT116; the implementation spike must prove the grant before the write ships. |
 | `RE6-O4` | The shape of the preview frame on the wire (`preview.get`). | `07` freezes the surface, not the payload: `preview-state-waiting` / `-live` / `-unavailable` hold whatever the frame shape resolves to, and a missing frame renders `unavailable`, never a stale image. | RE6 §12 `RE6-O4`. |
 
-`D-13` is the decision identifier recorded in this register (the plan uses D-13 for the same
-non-goal); it is not an R or RD identifier.
+`UI-D-13` is the UI decision identifier recorded in this register (the plan uses UI-D-13 for the same
+non-goal); bare `D-13` is the PARITY divergence id owned by [`../PARITY.md`](../PARITY.md) (the UDS
+peer-gate divergence, RD-2, row `uds21`), so the two never collide. It is not an R or RD identifier.
 
 The difference is what each item blocks. A gap left an *id* ambiguous, so an implementer could not
 write the view. These four leave a *value* or a *behaviour* undecided while the ids, states and copy
@@ -174,16 +175,18 @@ resolved inside ids that already exist.
 ### macOS 27.3 permission flow — resolved by RD-21 and RD-22
 
 The macOS 27.3 permission-flow follow-up is closed by RD-21 and RD-22. Below macOS 27.3 the guide opens
-Privacy & Security → Accessibility; on macOS 27.3 and later it opens Privacy & Security → System & App
-Protection Override and directs the user through `+` → **Choose App**, select Anton-CU, and enable it.
+Privacy & Security → Accessibility; on macOS 27.3 and later it opens the Privacy & Security root
+(`privacy_and_security_root`, Q15) and directs the user to System & App Protection Override via `+` →
+**Choose App**, select Anton-CU, and enable it.
 The per-app Choose App scope is the supported grant path; the broad machine-wide override is never
 instructed or relied on as a product path. The onboarding copy and guide now carry OS variants selected
 by the service and rendered by the shell (`UI-COPY-DECK.md` §5.3; `UI-BEHAVIOUR.md` §3.3), and the
 shell decides no permission. No control id or registry entry changes, so the frozen 120-control registry
 is unchanged; no new admin op is added and `admin_version` stays 1. Implementation is tracked in RE6
-`RT63` and RE7 `RT71`. `Q15` in `docs/DESIGN.md` is the golden-host verification item for the override
-pane deep link and whether a public probe exposes grant scope, with the Privacy & Security root
-fallback if no deep link exists.
+`RT63` and RE7 `RT71`. `Q15` in `docs/DESIGN.md` was resolved in RE7 `RT71` (2026-12-20): the
+golden-host check found no verified deep link for the override pane, so the service returns `pane`
+`privacy_and_security_root` on macOS 27.3 and later and no URL is invented; the public trust probe
+does not report grant scope, so no scope-probe API is invented.
 
 ## 5. How each closure is gated
 

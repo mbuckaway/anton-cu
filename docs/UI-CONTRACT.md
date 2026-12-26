@@ -271,7 +271,7 @@ All thirteen previously unfrozen points are closed. The decision record is
 
 Deliberately absent, and not to be invented: `start-recording`, `onboarding-open`, a tenth screen,
 and any mutating control on `09`. Residual open items that do not leave an id ambiguous are
-`D-13` (cursor overlay / second detail window are v1 non-goals), `OPEN-1` (Safari Developer
+`UI-D-13` (cursor overlay / second detail window are v1 non-goals), `OPEN-1` (Safari Developer
 features), `PR-16` (Full Disk Access reaching the launch-agent child) and `RE6-O4` (preview frame
 shape). They are recorded in the gap register.
 

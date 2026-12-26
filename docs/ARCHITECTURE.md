@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Repo | `mbuckaway/anton-cu` |
-| Status | Target architecture. The original application's source is not in this workspace; the fact base is behaviour-level (`docs/source-inventory.md:718`). The target sources live in `crates/` and `apps/AntonCU/`. |
+| Status | Target architecture. The original application's source is not in this workspace; the fact base is behaviour-level (`docs/source-inventory.md:733`). The target sources live in `crates/` and `apps/AntonCU/`. |
 | Ports | macOS-only for this plan: macOS 14+ arm64 first. Windows and Linux follow later behind the same `cu-core` traits; their platform crates are owned by other agents. |
 | Region | One local machine. No region, no cloud, no server. |
 
@@ -13,10 +13,10 @@
 
 > **Review corrections**
 > - The original trusted channel was XPC. This port removes NSXPC entirely and keeps one authenticated UDS control plane (RD-2). Every XPC parity row is `fixed`, never `match`.
-> - `RD-7` and `RD-10` are cited by the fact base but were previously undefined (`docs/source-inventory.md:717`); both are defined here.
-> - The depth-bound conflict (`docs/source-inventory.md:653`) is resolved to 63 (RD-5).
-> - The wire-key casing gap (`docs/source-inventory.md:661`) is resolved to snake_case (RD-5A).
-> - The token-comparison contradiction (`docs/source-inventory.md:656`) is resolved to constant-time compare (RD-2).
+> - `RD-7` and `RD-10` are cited by the fact base but were previously undefined (`docs/source-inventory.md:730`); both are defined here.
+> - The depth-bound conflict (`docs/source-inventory.md:666`) is resolved to 63 (RD-5).
+> - The wire-key casing gap (`docs/source-inventory.md:674`) is resolved to snake_case (RD-5A).
+> - The token-comparison contradiction (`docs/source-inventory.md:669`) is resolved to constant-time compare (RD-2).
 
 ## 1. Purpose and scope
 
@@ -24,7 +24,7 @@ Anton-CU is a local-only desktop-control service for AI agents on macOS. An agen
 
 **In scope now**
 
-- The 21 tools: observation (`list_apps`, `list_windows`, `get_window`, `get_app_state`, `get_window_state`), system state (`subscribe_system_state`, `get_system_state`, `unsubscribe_system_state`), activation (`launch_app`, `activate_window`), input (`click`, `type_text`, `press_key`, `scroll`, `set_value`, `select_text`, `perform_secondary_action`, `paste`, `drag`, `drag_paths`) and diagnostic (`debug_tap`) (`docs/source-inventory.md:165-185`; the three system-state tools are the 0.7.10 addition, `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json`).
+- The 21 tools: observation (`list_apps`, `list_windows`, `get_window`, `get_app_state`, `get_window_state`), system state (`subscribe_system_state`, `get_system_state`, `unsubscribe_system_state`), activation (`launch_app`, `activate_window`), input (`click`, `type_text`, `press_key`, `scroll`, `set_value`, `select_text`, `perform_secondary_action`, `paste`, `drag`, `drag_paths`) and diagnostic (`debug_tap`) (`docs/source-inventory.md:173-193`; the three system-state tools are the 0.7.10 addition, `fixtures/kimicu-0.7.10/uds/hello-0.7.10.json`).
 - `ANTON-CU-UDS-1` over a 0600 Unix socket with a 0600 runtime token (RD-2).
 - An MCP stdio front-end as a separate invocation and a UDS client (RD-4).
 - Bounded accessibility observation, screenshot attachments and background input (RD-5, RD-6).
@@ -38,7 +38,7 @@ Anton-CU is a local-only desktop-control service for AI agents on macOS. An agen
 - Telemetry, analytics, crash reporting, remote configuration, background update polls and every cloud dependency (RD-7).
 - TCP, loopback listeners, LAN discovery, wildcard binds and remote clients.
 - Windows and Linux implementations. Their crates must be able to implement the same core traits; no platform type may leak into `cu-core`.
-- A vendor agent kernel and a deterministic playback engine. The source has no playback engine (`docs/source-inventory.md:712`).
+- A vendor agent kernel and a deterministic playback engine. The source has no playback engine (`docs/source-inventory.md:725`).
 
 ### 1.1 Architecturally-significant decisions
 
@@ -58,16 +58,16 @@ Anton-CU is a local-only desktop-control service for AI agents on macOS. An agen
 | RD-9 | **Distribution.** GitHub Releases; Developer ID Application and Developer ID Installer certificates, no privileged helper; notarized and stapled `.app` in a `.dmg` and a signed, notarized, stapled `.pkg` installing `AntonCU.app` to `/Applications` (**PKG is now a required release asset per owner direction 2026-12-17**); the repository also carries the Homebrew tap cask `Casks/anton-cu.rb` (tap `mbuckaway/anton-cu`) installing the same `.pkg` from its GitHub Releases URL (`brew install --cask mbuckaway/anton-cu/anton-cu`, R-108A); no distribution `.zip` (ZIP removed per owner decision 2026-12-17); hardened runtime; `SHA256SUMS` (two lines: DMG + PKG) plus minisign; arm64; macOS-only distribution for this plan; user-initiated update. |
 | RD-10 | **Browser bridge excluded.** No extension, daemon, installer or relay. The `Browser bridge` panel route and its four states are a presentation seam only. |
 | RD-11 | **Identifiers.** Bundle `io.github.mbuckaway.anton-cu`; launch label `io.github.mbuckaway.anton-cu.service`; protocol `ANTON-CU-UDS-1`; environment prefix `ANTON_CU_`. |
-| RD-12 | **Attachment integrity.** Anton-CU populates `sha256` on every attachment; the source declares the key but never populates it (`docs/source-inventory.md:356-358,684`). Deliberate target divergence; the attachment parity rows are `fixed`. |
-| RD-13 | **`drag_paths` result envelope.** The target result adds a top-level `ok`; the source result struct omits it although its schema promises it (`docs/source-inventory.md:668`). Deliberate target divergence; the row is `fixed`. |
-| RD-14 | **Desktop-access file envelope.** `desktop-access.json` uses a versioned envelope; the source schema is unrecovered (`docs/source-inventory.md:700`; Q6). Deliberate target divergence, already required by R-73; the row is `fixed`. |
+| RD-12 | **Attachment integrity.** Anton-CU populates `sha256` on every attachment; the source declares the key but never populates it (`docs/source-inventory.md:364-366,697`). Deliberate target divergence; the attachment parity rows are `fixed`. |
+| RD-13 | **`drag_paths` result envelope.** The target result adds a top-level `ok`; the source result struct omits it although its schema promises it (`docs/source-inventory.md:681`). Deliberate target divergence; the row is `fixed`. |
+| RD-14 | **Desktop-access file envelope.** `desktop-access.json` uses a versioned envelope; the source schema is unrecovered (`docs/source-inventory.md:713`; Q6). Deliberate target divergence, already required by R-73; the row is `fixed`. |
 | RD-15 | **Agent MCP configuration writer — local, opt-in.** The Dashboard's `Use Safari MCP` toggle writes a `safari-mcp` stdio entry (`command = /usr/bin/safaridriver`, `args = ["--mcp"]`) into the user-scope config of detected agents through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC, Kimi Code plain-JSON merge). Ownership is classified absent/equivalent/conflict; a user entry is never overwritten and a conflict shows a diff and is refused. Every write is journalled at `~/Library/Application Support/AntonCU/agent-setup.json` with backup, atomic write, read-back verification and rollback; removal touches only an entry that still matches what Anton-CU wrote. Anton-CU never wraps, spawns, proxies or bundles Apple's Safari MCP server and never runs `safaridriver --enable`. **Safari automation detection (extension).** There is no read-only API for Safari's Allow remote automation state: `safaridriver --diagnose` is a logging flag, not a status probe; `--enable` mutates and asks for a password (never run); the private `WebDriver.framework` exposes no public state API; and Safari's container preferences are TCC-gated. Detection is a two-step ladder. The **hint** is the boolean `AllowRemoteAutomation` in `~/Library/WebDriver/com.apple.Safari.plist`; `true` is a positive hint, while missing or `false` is never rendered as "off" (that file is also `--enable`'s authorisation cache, and the Safari 27 checkbox may not write it; writing it *does* enable the setting — verified 2026-12-12 on Safari 27.2.1 / macOS 27.2.1: write the key, quit Safari fully (Cmd+Q), reopen it, then the probe returns a session id, with `safaridriver --enable` not needed; `docs/runbooks/safari-automation.md`). The **authoritative** answer comes only from the user-initiated `mcp.safari.check` op: spawn `/usr/bin/safaridriver -p 0`, poll `GET /status` for about 3 s, then `POST /session` with `{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}`. A non-2xx `value.error == "session not created"` with a message matching `/Allow remote automation/i` is `Disabled`; a session id is `Enabled`; a timeout (a running Safari can accept the request and then time out after ~30 s) or any other answer is `Unknown`, never `Disabled`. Amends Q12. |
 | RD-16 | **Safari automation write and Full Disk Access.** The service, not the shell (RD-3, R-90), performs the write: `mcp.safari.enable` checks Full Disk Access, backs up `~/Library/WebDriver/com.apple.Safari.plist`, writes `AllowRemoteAutomation = true` atomically, reads the value back, rolls back on mismatch and journals the outcome in the same file as RD-15. `~/Library/WebDriver` is gated by TCC `kTCCServiceSystemPolicyAllFiles`: `stat` succeeds without the grant, so the probe is `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` — `EPERM` is a denial (`webdriver_plist_denied`), `ENOENT` means the directory does not exist yet. The grant cannot be prompted; the panel opens `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` and the user adds the app. After a successful write a running Safari still holds the old value, so the panel shows a **Restart Safari** dialog (instruct + Check Again; Anton-CU does not quit another app, which would need the Automation grant) and does not probe until Safari has restarted. Banned in both the app and the helper: `safaridriver --enable`, `sudo`, and reading or writing Safari's container preferences. |
 | RD-17 | **Recording privacy (recovered).** `RecordFilter.disposition(for:)@0x1001f0308` / `disposition(pid:app:window:)@0x1001f0660` returns the constants `0x00@0x1001f06f8`, `0x80@0x1001f08ac/0x1001f08ec/0x1001f09cc`, `0x43@0x1001f09a4`, `0x02@0x1001f09bc`, `0x01@0x1001f09e4`; `RecordDisposition.reason.getter@0x1001efe4c` decodes bits 6–7 (`ubfx w8,w0,#6,#2`; class 0/1 → `w0 & 0x3f`, any other class → 4); reflection case names are `record`/`suppressed`/`dropped`, and the five `SuppressionReason` raw strings are `application_excluded`, `private_browsing_excluded`, `url_excluded`, `url_policy_blocked`, `browser_capture_private_page_excluded`. `Redactor.redactLines@0x10020bd48` / `@0x10020c334` applies 14 ordered rules in the source; the target adopts the 13 English-script rules (bearer; AWS `AKIA`/`ASIA`; `sk-`; `gh*`/`github_pat`/`xox`/`AIza`/Stripe/`eyJ`; English `key=value` password/secret/token, which preserves the key/separator and replaces the value; national-ID validated by `isValidChineseID`; phone; credit card validated by `passesLuhn`) and excludes the source's one CJK key=value rule by the English-only product decision with the seven replacement tokens `" [REDACTED_BEARER_TOKEN]"`, `[REDACTED_AWS_ACCESS_KEY]`, `[REDACTED_API_KEY]`, `[REDACTED_SECRET]`, `[REDACTED_ID_NUMBER]`, `[REDACTED_PHONE]`, `[REDACTED_CREDIT_CARD]`. Secure input uses `MacCapture.SecureInputProbing` / `SystemSecureInputProbe.ownerPID()@0x100125d68` / `RecordingCoordinator.pollSecureInput@0x10011ad90` with probe key `kCGSSessionSecureInputPID` and `RecordedEvent.secureInput: Bool?`; a `text_input` with `secureInput: true` carries no text. The target implements the recovered rules; fixtures `fixtures/kimicu-0.7.10/recording/{disposition-map,redactor,secure-input}.json` capture them, and RE8 `RT79`/`RT80` pin them (RE10 `RT102` audits them). |
 | RD-18 | **MCP observation-state tracker (recovered).** `ServiceIPC.ObservationStateTracker.init(maxEntries:)@0x10029da6c` defaults `maxEntries` to 128 (caller `0x1000d58dc`: `mov w0,#0x80`). State is `entries: [Surface: Entry]`, `nextRevision: UInt64`, an `NSLock` and a `sessionID`, so the tracker is session-scoped. After an insert, when the entry count exceeds `maxEntries`, the tracker removes the minimum-revision entry (`min(by:)@0x10029e990`, `removeValue(forKey:)@0x10029ea28`). Methods include `decorate@0x10029dc18` and `reset@0x1002a6a04`. The target reproduces this tracker; fixture `fixtures/kimicu-0.7.10/mcp/observation-state-bound.json` pins it; RE5 `RT55` pins the target test. |
 | RD-19 | **`debug_tap` is release-disabled.** The shipped 0.7.10 build lists `debug_tap` in `hello.methods` and the 21-tool `tools/list` with no observed runtime guard (`fixtures/kimicu-0.7.10/input/debug-tap-availability.json`). Anton-CU release-disables the tap behind the `debug-tap` Cargo feature, with no environment override; the tool is absent from the release method list. Registered as D-22; the availability gate is implemented in RT08 (feature `debug-tap`, release method list omits `debug_tap`; core predicate `cu-core::tools::debug_tap::available`); the tap body is implemented in RE10 `RT97`. |
-| RD-20 | **Golden-host adoption.** The macOS 27.3 (build 26C60) arm64 host is adopted as the plan's golden host with the recorded accepted deviations from the macOS 14 recipe: macOS 27.3 (26C60) instead of macOS 14, network on, and the daily-use user (`docs/spikes/17-observation-plane.md:94-98`, `docs/spikes/15-golden-host.md:5-8,49-57`). Fixed display scaling and synthetic-app provisioning were not accepted as deviations; they remain host-preparation/RT06 items. macOS 14 remains the deployment floor. Host OS drift (recorded 2026-12-18, confirmed 2026-12-20): the adopted host now runs macOS 27.4 (26D5036g) arm64; the drift is recorded and does not change the host model. The default `macos-15` gate uses the platform seam, the `test-platform` fake and committed fixtures. The golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`; real-AX conformance remains ENTRY for the `tcc-integration` lane (planned self-hosted lane target `anton-tcc-arm64`), not a GitHub CI job. Host facts: G2 identity `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only, no key material or secrets recorded), signed harness `ca.buckaway.anton-cu.harness` at `~/Applications/Anton-CU Harness.app` with hardened runtime, and grants that follow the LaunchServices-launched signed bundle rather than a shell child attributed to its responsible parent. No `TCC.db` access, no `tccutil` grant path and no `sudo`. |
-| RD-21 | **macOS 27.3 app-control grant path.** Below macOS 27.3 the guide opens Privacy and Security → Accessibility (`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`). On macOS 27.3 and later the guide opens Privacy and Security → System and App Protection Override and instructs `+` → **Choose App** for the signed Anton-CU app. The service produces the guide variant and the shell renders it; `probe` and `ensure` keep their no-prompt and timeout semantics. The override pane deep link was verified on the golden host in RE7 `RT71` (macOS 27.4): no verified deep link exists, so the guide uses the Privacy and Security root fallback (`docs/DESIGN.md` Q15 resolved). The public trust probe does not report whether a grant came from Choose App or the broad override, so no scope-probe API is invented. |
+| RD-20 | **Golden-host adoption.** The macOS 27.3 (build 26C60) arm64 host is adopted as the plan's golden host with the recorded accepted deviations from the macOS 14 recipe: macOS 27.3 (26C60) instead of macOS 14, network on, and the daily-use user (`docs/spikes/17-observation-plane.md:99-103`, `docs/spikes/15-golden-host.md:5-8,49-57`). Fixed display scaling and synthetic-app provisioning were not accepted as deviations; they remain host-preparation/RT06 items. macOS 14 remains the deployment floor. Host OS drift (recorded 2026-12-18, confirmed 2026-12-20): the adopted host now runs macOS 27.4 (26D5036g) arm64; the drift is recorded and does not change the host model. The default `macos-15` gate uses the platform seam, the `test-platform` fake and committed fixtures. The golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`; real-AX conformance remains ENTRY for the `tcc-integration` lane (planned self-hosted lane target `anton-tcc-arm64`), not a GitHub CI job. Host facts: G2 identity `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only, no key material or secrets recorded), signed harness `ca.buckaway.anton-cu.harness` at `~/Applications/Anton-CU Harness.app` with hardened runtime, and grants that follow the LaunchServices-launched signed bundle rather than a shell child attributed to its responsible parent. No `TCC.db` access, no `tccutil` grant path and no `sudo`. |
+| RD-21 | **macOS 27.3 app-control grant path.** Below macOS 27.3 the guide opens Privacy and Security → Accessibility (`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`). On macOS 27.3 and later the guide opens Privacy and Security → System and App Protection Override and instructs `+` → **Choose App** for the signed Anton-CU app. The service produces the guide variant and the shell renders it; `probe` and `ensure` keep their no-prompt and timeout semantics. The override pane deep link was investigated on the golden host in RE7 `RT71` (macOS 27.4): no verified deep link exists, so the guide uses the Privacy and Security root fallback (`docs/DESIGN.md` Q15 resolved). The public trust probe does not report whether a grant came from Choose App or the broad override, so no scope-probe API is invented. |
 | RD-22 | **Fine-grained permission posture.** The supported grant path on macOS 27.3 and later is per-app **Choose App** scoping for the signed Anton-CU app. **Bypass System Protections** is never instructed, requested, required or relied on. The development host's broad override is a recorded test-host fact only, never a product path. |
 | RD-23 | **Typed render errors.** The renderer returns typed `RenderError::NegativeOffset` and `RenderError::NegativeLimit` for a negative node-page `offset` or `limit` instead of the 0.7.10 Swift `Collection.dropFirst`/`prefix` precondition trap (`fixtures/kimicu-0.7.10/ax/render-node-page.json`). The target follows the no-panic policy and aligns with the RE3 typed-trap policy (source arithmetic traps become typed errors). Registered as D-23; parity rows `ax09_render_node_page` and `ax16_page_limit_validation` are `fixed`. |
 | RD-24 | **Strict invoke deadline.** The service requires a positive `deadline_ms` on `invoke` and supplies no default; an absent or non-positive `deadline_ms` is refused with `invalid_request` (`deadline_ms must be a positive integer`). The 180 s default is MCP-front-end-only. The source accepted an absent deadline per `fixtures/kimicu-0.7.10/uds/invoke-deadline-default.json`; registered as D-24; parity row `uds16_deadline_gate_and_default` is `fixed`. |
@@ -97,7 +97,7 @@ The three letter-suffixed ids are additions; no id was renumbered. RD-12 to RD-1
 
 ## 2. System context
 
-Anton-CU runs on one Mac for one logged-in user. The trust boundary is the machine plus the user's TCC grants (`docs/ANTON-CU-DESIGN-AND-FLOW.md:122`). No remote actor exists.
+Anton-CU runs on one Mac for one logged-in user. The trust boundary is the machine plus the user's TCC grants (`docs/ANTON-CU-DESIGN-AND-FLOW.md:142`). No remote actor exists.
 
 | Actor or system | Role | Trust |
 |---|---|---|
@@ -113,7 +113,7 @@ Three context rules are absolute:
 2. Every observation, input and recording path is local. No event, screenshot, tree, keystroke or recording leaves the machine (RD-7).
 3. The only egress is a user-initiated HTTPS download of release assets, verified before use (RD-9).
 
-The source's process model was one binary in two roles — accessory app and per-user daemon — with XPC and UDS entry points converging on one handler (`docs/source-inventory.md:439,443,446`; `docs/ANTON-CU-DESIGN-AND-FLOW.md:100-116`). Anton-CU keeps that shape: one binary, the roles `service` and `mcp`, one UDS entry point.
+The source's process model was one binary in two roles — accessory app and per-user daemon — with XPC and UDS entry points converging on one handler (`docs/source-inventory.md:447,451,454`; `docs/ANTON-CU-DESIGN-AND-FLOW.md:110-136`). Anton-CU keeps that shape: one binary, the roles `service` and `mcp`, one UDS entry point.
 
 Figure: `docs/diagrams/01-context.mmd`.
 
@@ -128,14 +128,14 @@ Figure: `docs/diagrams/01-context.mmd`.
 
 The browser bridge is not a container. It is a route seam in the shell (RD-10).
 
-**Why one plane.** The original ran XPC for trusted clients and UDS for agents, with the same handler behind both (`docs/source-inventory.md:191-192`). Two transports meant two peer models, two lifecycle models and two test surfaces. RD-2 collapses them: shell, MCP front-end and local agents all use `ANTON-CU-UDS-1`. The trusted-client distinction survives as signature policy and as the admin tier (RD-4A), not as a second transport.
+**Why one plane.** The original ran XPC for trusted clients and UDS for agents, with the same handler behind both (`docs/source-inventory.md:199-200`). Two transports meant two peer models, two lifecycle models and two test surfaces. RD-2 collapses them: shell, MCP front-end and local agents all use `ANTON-CU-UDS-1`. The trusted-client distinction survives as signature policy and as the admin tier (RD-4A), not as a second transport.
 
 **Container lifecycle.**
 
-- The app registers the per-user launch agent; the agent starts the service at load and restarts it after an abnormal exit (RD-2A). The service binds `~/Library/Application Support/AntonCU/runtime.sock` with mode 0600 and creates or reads `runtime.token` with mode 0600 (`docs/source-inventory.md:454`).
+- The app registers the per-user launch agent; the agent starts the service at load and restarts it after an abnormal exit (RD-2A). The service binds `~/Library/Application Support/AntonCU/runtime.sock` with mode 0600 and creates or reads `runtime.token` with mode 0600 (`docs/source-inventory.md:462`).
 - The service runs a 15 s watchdog: it checks the listen fd and the socket path and rebinds when the fd is invalid or the path is missing or replaced. Rebind backoff is `min(0.5 * 2^retry, 30) s` (`docs/source-inventory.md:51-52`). Status is `stopped`, `rebinding` or `listening` (`docs/source-inventory.md:53`).
 - The shell connects lazily on panel open, HUD action or preview; it reconnects with bounded backoff. It runs no background poll while the panel is closed.
-- The MCP front-end connects on the first tool call, keeps one session for the process lifetime, and exits on stdin EOF (`docs/ANTON-CU-DESIGN-AND-FLOW.md:261-267`).
+- The MCP front-end connects on the first tool call, keeps one session for the process lifetime, and exits on stdin EOF (`docs/ANTON-CU-DESIGN-AND-FLOW.md:272-277`).
 - No container binds a TCP or loopback port; the only listener is the AF_UNIX socket. The only workspace `TcpStream` is the user-initiated probe to the service's own `safaridriver` child (§7.2); the only other network client is the user-initiated GitHub Releases HTTPS download via `ureq` in `cu-service::update` (RD-9). This is a review rule and a static gate, not a runtime option (RD-7).
 
 **Why the service owns the bind.** XPC's on-demand start disappears with XPC. The alternatives were launchd socket activation or a service that binds itself. RD-2A chooses the latter: the bind, chmod, watchdog and rebind logic stay one code path in Rust, are testable on all three platforms, and do not depend on launchd-specific socket semantics. The cost is a resident per-user daemon started at login, which is the same trust and footprint class as the original.
@@ -166,14 +166,14 @@ apps/AntonCU  --ANTON-CU-UDS-1-->  crates/cu-service
 
 ### 4.2 Engine pipeline
 
-Every surface converges on one engine (`docs/ANTON-CU-DESIGN-AND-FLOW.md:327-342`):
+Every surface converges on one engine (`docs/ANTON-CU-DESIGN-AND-FLOW.md:359-374`):
 
 1. **Context entry** — parse arguments and caller context, build the cancellation token and deadline.
 2. **Router entry** — cancellation check, desktop-access gate, recording and activity wrapper.
 3. **Admission gate** — one execution at a time; drain maintenance at depth zero; cancellation checked before dispatch (`docs/source-inventory.md:92-96`).
-4. **Dispatch** — per-tool handler selected by the frozen tag order, not the catalog order (`docs/source-inventory.md:187-192`).
+4. **Dispatch** — per-tool handler selected by the frozen tag order, not the catalog order (`docs/source-inventory.md:195-200`).
 5. **Handler** — observation, activation or input through `cu-core` contracts and `cu-macos` traits.
-6. **Result** — `ok`, `verified`, `effect`, `verification_required`, `error_code` (`docs/source-inventory.md:250-254`).
+6. **Result** — `ok`, `verified`, `effect`, `verification_required`, `error_code` (`docs/source-inventory.md:258-262`).
 
 The pipeline is identical for UDS `invoke` and for the MCP front-end; both are UDS clients after RD-2/RD-4. There is no second engine and no direct engine call from Swift.
 
@@ -193,7 +193,7 @@ The shell has six drawing components and one transport component:
 
 | Component | Responsibility |
 |---|---|
-| `StatusItem` | `MenuBarExtra`-backed status item; a click opens the panel, there is no dropdown menu (`docs/ANTON-CU-DESIGN-AND-FLOW.md:271-274`) |
+| `StatusItem` | `MenuBarExtra`-backed status item; a click opens the panel, there is no dropdown menu (`docs/ANTON-CU-DESIGN-AND-FLOW.md:286`) |
 | `Panel` | Compact self-sizing `NSPanel` with a route stack, back button and per-route height |
 | `Routes` | The nine surfaces below; no route holds business state beyond presentation |
 | `Onboarding` | Floating permission card docked beside System Settings; two-step finish |
@@ -201,7 +201,7 @@ The shell has six drawing components and one transport component:
 | `Preview` | Floating operation preview: waiting, live, unavailable |
 | `UDSClient` | One actor: connect, handshake, request correlation, response decode, reconnect with backoff |
 
-The nine UI surfaces (six panel routes and three floating surfaces) and their frozen route identity (`mockups/README.md:52-62`, `docs/source-inventory.md:482-497`):
+The nine UI surfaces (six panel routes and three floating surfaces) and their frozen route identity (`mockups/README.md:63-71`, `docs/source-inventory.md:490-500`):
 
 | # | Route | Purpose | Backend |
 |---|---|---|---|
@@ -215,12 +215,13 @@ The nine UI surfaces (six panel routes and three floating surfaces) and their fr
 | 08 | `08-settings-updates` | General settings, launch at login, menu-bar icon, conditional language picker (visible when more than one localization is available), user-initiated three-press update (check, download/prepare, apply), About | `status.get`, `settings.get`, `settings.set`, `update.check`, `update.prepare`, and the local `anton-cu update` helper on the third press |
 | 09 | `09-security-local-only` | Read-only local-only posture: permissions, no telemetry, no TCP or loopback listener, bridge excluded (RD-10) | `status.get` |
 
-Routes 08 and 09 are Anton-CU additions, not recovered UI (`mockups/README.md:61-66`). Route case names and heights are not recovered (`docs/source-inventory.md:698`); the shell owns layout and Q7 records the resolution, with the measured heights frozen in [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md). The onboarding card, HUD and preview are floating surfaces, not entries in the route stack. The presentation contract is `mockups/src/screens/control-spec.json` (schema 2), generated into `docs/ui-control-registry.json` and [`docs/ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md); its test ids become accessibility identifiers. A Swift line-budget design goal tracks RD-3 (RD-26).
+Routes 08 and 09 are Anton-CU additions, not recovered UI (`mockups/README.md:73-75`). Route case names and heights are not recovered (`docs/source-inventory.md:711`); the shell owns layout and Q7 records the resolution, with the measured heights frozen in [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md). The onboarding card, HUD and preview are floating surfaces, not entries in the route stack. The presentation contract is `mockups/src/screens/control-spec.json` (schema 2), generated into `docs/ui-control-registry.json` and [`docs/ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md); its test ids become accessibility identifiers. A Swift line-budget design goal tracks RD-3 (RD-26).
 
 The shell renders from the UI build contract, one document per concern:
 
 | Concern | Document |
 |---|---|
+| Index and change process | [`docs/ui/README.md`](ui/README.md) |
 | Control inventory, roles, states, ids | [`docs/ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) |
 | Service op / shell-state bindings | [`docs/ui/UI-DATA-MAP.md`](ui/UI-DATA-MAP.md) |
 | Focus, keyboard, VoiceOver | [`docs/ui/UI-BEHAVIOUR.md`](ui/UI-BEHAVIOUR.md) |
@@ -230,7 +231,6 @@ The shell renders from the UI build contract, one document per concern:
 | String catalog (English ships; additional languages by resource) | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
 | Closed UI decisions and residuals | [`docs/ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) |
 | Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
-| Index and change process | [`docs/ui/README.md`](ui/README.md) |
 
 `docs/ui/README.md` lists the same set; the cross-doc conformance epic RE11 keeps the references current and verifies them by review (no automated docs gate; the docs gate was removed 2026-12-21).
 
@@ -242,12 +242,12 @@ Figure: `docs/diagrams/08-panel-routes.mmd`.
 
 | Trait | macOS implementation | Facts the implementation must keep |
 |---|---|---|
-| Observation | AXUIElement multi-attribute reads, 0.2 s messaging timeout, traversal budget | One multi-copy per node; 4000 nodes, depth 63, 2 MiB text, 5 s monotonic deadline; cancellation polled per node and wins over the deadline (`docs/source-inventory.md:283-298`) |
-| Capture | ScreenCaptureKit single-shot, ImageIO JPEG, crop and mask | Screen-recording preflight throws immediately without prompting; `showsCursor` off; auth dialog windows masked (`docs/source-inventory.md:336-348`) |
-| Input | `CGEventPostToPid`, SkyLight via `dlopen`/`dlsym`, optional signed keyboard; `cu-macos::input` owns the delivery seams (type_text, scroll, set_value, select_text, secondary_action, paste, drag, drag_paths, key batch, click) | No global post, no IOHID, no cursor warp; missing SkyLight symbols degrade, never fall back to global post; `in10`/`in12`/`in13`/`in16`/`in17` rows were resolved as `fixed` under RD-29…RD-33 / D-32…D-36 (RE10 `RT101`), with the unrecovered source bodies registered as target-contract divergences (`docs/source-inventory.md:372-376`) |
-| Permissions | TCC probes and the polling waiter | Probe without prompting; timeout returns current values, not an error (`docs/source-inventory.md:462-467`) |
-| Process and windows | Workspace launch, pid resolution, window list, app classification | Launch never activates; window identity is pid plus window id; Chromium flags are load-bearing (`docs/source-inventory.md:198-204,315-317`) |
-| Security and installation | Peer audit token, SecCode checks, launch agent registration; `cu-macos::codesign` is a safe wrapper over the single `ffi.rs` module (RS-7) | 32-byte `LOCAL_PEERTOKEN` (zeroed); every configured team/bundle/designated-requirement criterion must match; `SecStaticCodeCheckValidity` + `kSecCSRequirementInformation`; per-user agent, no privileged helper (`docs/source-inventory.md:81-86,443-446`) |
+| Observation | AXUIElement multi-attribute reads, 0.2 s messaging timeout, traversal budget | One multi-copy per node; 4000 nodes, depth 63, 2 MiB text, 5 s monotonic deadline; cancellation polled per node and wins over the deadline (`docs/source-inventory.md:291-306`) |
+| Capture | ScreenCaptureKit single-shot, ImageIO JPEG, crop and mask | Screen-recording preflight throws immediately without prompting; `showsCursor` off; auth dialog windows masked (`docs/source-inventory.md:344-356`) |
+| Input | `CGEventPostToPid`, SkyLight via `dlopen`/`dlsym`, optional signed keyboard; `cu-macos::input` owns the delivery seams (type_text, scroll, set_value, select_text, secondary_action, paste, drag, drag_paths, key batch, click) | No global post, no IOHID, no cursor warp; missing SkyLight symbols degrade, never fall back to global post; `in10`/`in12`/`in13`/`in16`/`in17` rows were resolved as `fixed` under RD-29…RD-33 / D-32…D-36 (RE10 `RT101`), with the unrecovered source bodies registered as target-contract divergences (`docs/source-inventory.md:380-384`) |
+| Permissions | TCC probes and the polling waiter | Probe without prompting; timeout returns current values, not an error (`docs/source-inventory.md:470-475`) |
+| Process and windows | Workspace launch, pid resolution, window list, app classification | Launch never activates; window identity is pid plus window id; Chromium flags are load-bearing (`docs/source-inventory.md:206-212,323-325`) |
+| Security and installation | Peer audit token, SecCode checks, launch agent registration; `cu-macos::codesign` is a safe wrapper over the single `ffi.rs` module (RS-7) | 32-byte `LOCAL_PEERTOKEN` (zeroed); every configured team/bundle/designated-requirement criterion must match; `SecStaticCodeCheckValidity` + `kSecCSRequirementInformation`; per-user agent, no privileged helper (`docs/source-inventory.md:81-86,447-454`) |
 
 The AX observation seam is `ObservationProvider` in `cu-core::platform` (per-node attribute reads, messaging timeout, Chromium classification/priming, snapshot capture and readback); `cu-macos::ax` implements it, and app listing is folded into the Process and windows trait rather than a seventh trait (`AppLister` was folded into `ProcessAndWindows`).
 
@@ -273,8 +273,8 @@ The wire and on-disk contracts are frozen here. `docs/DESIGN.md` §6 carries the
 | `invoke` | `type`, `id`, `request_id`, `session_id`, `method`, `arguments`, `deadline_ms`, `approval_token?` | Gate order: non-empty request id, session match, method, duplicate id, approval when policy requires, positive deadline, args re-encode (`docs/source-inventory.md:66`) |
 | `cancel` | `type`, `request_id`, `session_id` | Unknown or mismatched request is `request_not_found`; a hit cancels input and replies `cancelled` (`docs/source-inventory.md:65`) |
 | `finish_cell` | `type`, optional `preserve_context_menu` | Requires a live menu owner and no in-flight request (`docs/source-inventory.md:64`) |
-| Result | `id`, `ok`, `request_id`, `session_id`, `value`, `attachments[]`, optional `error`, `error_code` | `id` is echoed as received; nil optionals are omitted (`docs/source-inventory.md:42,248`) |
-| Attachment | `id`, `screenshot_id`, `window_id?`, `mime_type`, `byte_length`, `data_base64`, `sha256` | Five keys observed in the source; Anton-CU populates `sha256` on every attachment (RD-12; `docs/DESIGN.md` §2.3) (`docs/source-inventory.md:356-358`) |
+| Result | `id`, `ok`, `request_id`, `session_id`, `value`, `attachments[]`, optional `error`, `error_code` | `id` is echoed as received; nil optionals are omitted (`docs/source-inventory.md:42,256`) |
+| Attachment | `id`, `screenshot_id`, `window_id?`, `mime_type`, `byte_length`, `data_base64`, `sha256` | Five keys observed in the source; Anton-CU populates `sha256` on every attachment (RD-12; `docs/DESIGN.md` §2.3) (`docs/source-inventory.md:364-366`) |
 | Admin | `type: "admin"`, `admin_version`, `op`, `id`, `session_id`, `args` | Frozen op set in §4.2; app-identity peers only (RD-4A) |
 
 Wire keys are snake_case verbatim (RD-5A). Tool names, result keys, error codes and recorded filenames are never renamed. The capability map is the 14 observed keys, including `moves_real_pointer:false`, `supports_audio_recording:false` and `requires_approval_token` from policy (`docs/source-inventory.md:73`).
@@ -287,9 +287,9 @@ Wire keys are snake_case verbatim (RD-5A). Tool names, result keys, error codes 
 | Binding | An action references `snapshot_id` plus `index` plus `screenshot_id`, optionally `window_id`; a stale or foreign binding is refused before input |
 | Page lease | Saved accessibility page lives 60 s from start; expiry yields the byte-exact stale-page error and requires a new page (`docs/source-inventory.md:127,129`) |
 | Pinning | An action target per pid pins the observed id so the next action resolves the same element even if the tree shifted (`docs/source-inventory.md:124`) |
-| Paging | `offset` 0..4000, `limit` 1..1000 default 120; `offset > 0` requires a snapshot id; paging requires `mode=ax` and an explicit app or pid (`docs/source-inventory.md:298`) |
-| Capture bounds | 4000 nodes, depth 63, 2,097,152 UTF-8 bytes of attribute text, 5 s monotonic traversal deadline, 0.2 s AX messaging timeout (`docs/source-inventory.md:132,284-288,295`) |
-| Screenshot | JPEG attachment, window or region capture, auth-dialog masking, blank flag; at most 3 extra windows per `get_app_state`, 10 s capture cap (`docs/source-inventory.md:336-348`) |
+| Paging | `offset` 0..4000, `limit` 1..1000 default 120; `offset > 0` requires a snapshot id; paging requires `mode=ax` and an explicit app or pid (`docs/source-inventory.md:306`) |
+| Capture bounds | 4000 nodes, depth 63, 2,097,152 UTF-8 bytes of attribute text, 5 s monotonic traversal deadline, 0.2 s AX messaging timeout (`docs/source-inventory.md:132,292-296,303`) |
+| Screenshot | JPEG attachment, window or region capture, auth-dialog masking, blank flag; at most 3 extra windows per `get_app_state`, 10 s capture cap (`docs/source-inventory.md:344-356`) |
 | Burst context | Optional reuse of the front window for rapid steps: default 2000 ms, frame epsilon 2.0, invalidated by key, anchor, frame or window change (`docs/source-inventory.md:138-141`) |
 
 Snapshots, anchors, leases and burst contexts are memory only. They do not survive a service restart, and no snapshot is written to disk.
@@ -300,14 +300,14 @@ Snapshots, anchors, leases and burst contexts are memory only. They do not survi
 |---|---|---|---|
 | `~/Library/Application Support/AntonCU/` | 0700 | Service | State root |
 | `…/runtime.sock` | 0600 | Service | AF_UNIX stream listener |
-| `…/runtime.token` | 0600 | Service | 36-byte UUID token, no trailing data (`docs/source-inventory.md:454`) |
+| `…/runtime.token` | 0600 | Service | 36-byte UUID token, no trailing data (`docs/source-inventory.md:462`) |
 | `…/runtime.approval` | 0600 | Service | 36-byte UUID approval secret, distinct from `runtime.token`, mirroring the source `approvalTokenPath` (RD-25); never logged, echoed or fixtured |
 | `…/runtime.sock.lock` | 0600 | Service | Single-instance bind lock |
 | `…/settings.json` | 0600 | Service | Launch-at-login, UI preferences, recording limit |
 | `…/desktop-access.json` | 0600 | Service | Desktop-access toggle, versioned envelope (RD-14; Q6) |
-| `…/recordings/<session>/events.jsonl` | 0700 dir, 0600 file | Service | One JSON object per line, `schemaVersion: 2` (`docs/source-inventory.md:551`) |
-| `…/recordings/<session>/session.json` | 0600 | Service | Session id, start and end, end reason, paths, suppressed counts, task-only flag (`docs/source-inventory.md:574`) |
-| `…/recordings/<session>/actions.jsonl` | 0600 | Service | Agent action journal sidecar; filename is port-defined because the source name is unknown (`docs/source-inventory.md:583,716`) |
+| `…/recordings/<session>/events.jsonl` | 0700 dir, 0600 file | Service | One JSON object per line, `schemaVersion: 2` (`docs/source-inventory.md:564`) |
+| `…/recordings/<session>/session.json` | 0600 | Service | Session id, start and end, end reason, paths, suppressed counts, task-only flag (`docs/source-inventory.md:587`) |
+| `…/recordings/<session>/actions.jsonl` | 0600 | Service | Agent action journal sidecar; filename is port-defined because the source name is unknown (`docs/source-inventory.md:596,729`) |
 | `…/agent-setup.json` | 0600 | Service | Agent MCP configuration journal: agent, scope, path, hash of what Anton-CU wrote, outcome (RD-15) |
 | `…/backups/<name>.<timestamp>.bak` | 0700 dir, 0600 file | Service | Pre-write backups of agent config and of the Safari plist |
 | `~/Library/WebDriver/com.apple.Safari.plist` | file mode | **Safari / TCC** | External, TCC-protected (`kTCCServiceSystemPolicyAllFiles`). Anton-CU writes only `AllowRemoteAutomation`; a missing or `false` value is never read as "off" (RD-16) |
@@ -318,7 +318,7 @@ Settings and desktop-access writes take an exclusive file lock and use write-to-
 
 - Snapshots, anchors and leases are dropped on service exit and invalidated on a new publish.
 - The runtime token lives until the app is reinstalled or the user rotates it (Q3). It is never logged.
-- Recordings live until the user discards or deletes them. A stopped session is finalised; a discarded session directory is removed; an interrupted session is marked interrupted at next start, never silently presented as complete (`docs/source-inventory.md:576`).
+- Recordings live until the user discards or deletes them. A stopped session is finalised; a discarded session directory is removed; an interrupted session is marked interrupted at next start, never silently presented as complete (`docs/source-inventory.md:589`).
 - Settings and desktop access are small JSON documents; there is no migration machinery beyond a version field.
 - No telemetry buffer, event queue or upload spool exists to retain anything.
 
@@ -343,7 +343,7 @@ Failure paths: `unauthorized`, `invalid_request`, `duplicate_request`, `approval
 2. The front-end parses it, resolves the tool and arguments, and ensures a UDS session and handshake.
 3. It sends `invoke` with a fresh request id and a positive deadline; when the agent omits a deadline, the front-end supplies the 180 s default that the source applied at its context entry (`docs/source-inventory.md:103`; Q5).
 4. The service runs the same engine as Flow 1 and returns the result and attachments.
-5. The front-end writes one JSON-RPC response line to stdout. Malformed input becomes a JSON-RPC error; EOF exits the process (`docs/source-inventory.md:269`).
+5. The front-end writes one JSON-RPC response line to stdout. Malformed input becomes a JSON-RPC error; EOF exits the process (`docs/source-inventory.md:277`).
 
 The front-end never links the engine (RD-4). A crashed or exited front-end loses only its own session; the service and other clients continue. Figure: `docs/diagrams/05-mcp-tool-call.mmd`.
 
@@ -353,17 +353,17 @@ The front-end never links the engine (RD-4). A crashed or exited front-end loses
 2. The reply carries rendered text, the snapshot id, the screenshot id and pagination state.
 3. An action references the snapshot id, an element index and a screenshot id.
 4. Before any input, the service validates the binding, the lease age and the pinned target; a stale or foreign reference is refused (`docs/source-inventory.md:126,131`).
-5. Input posts to the target pid only; the handler verifies the effect by readback, movement, menu observation or screenshot (`docs/source-inventory.md:391-403`).
-6. The result reports `ok`, `verified`, `effect` and `verification_required`; unconfirmed delivery is `unverifiable`, never a silent success (`docs/source-inventory.md:250-254`).
+5. Input posts to the target pid only; the handler verifies the effect by readback, movement, menu observation or screenshot (`docs/source-inventory.md:399-411`).
+6. The result reports `ok`, `verified`, `effect` and `verification_required`; unconfirmed delivery is `unverifiable`, never a silent success (`docs/source-inventory.md:258-262`).
 
 Failure paths: expired page lease, stale window, stale screenshot, desktop access off, permission missing, deadline, cancellation. Figure: `docs/diagrams/06-observe-act-verify.mmd`.
 
 ### Flow 4 — Recording
 
 1. Recording starts from a consented MCP request: an agent calls `event_stream_start` or `event_stream_start_task`, the MCP front-end prompts with `elicitation/create`, and only an accepted answer forwards `recording.start{consent:true}` to the service (RD-8; Q8). The shell has no start control (UI-GAP-REGISTER G-12) and only renders the HUD from `recording.status`.
-2. The service acquires the single-session lock, creates the session directory, arms the event tap and the AX observer, and replies with the session id and start time (`docs/source-inventory.md:570-584`).
+2. The service acquires the single-session lock, creates the session directory, arms the event tap and the AX observer, and replies with the session id and start time (`docs/source-inventory.md:583-597`).
 3. The shell shows the HUD with a local elapsed timer; the HUD is non-activating and draggable.
-4. Events are enriched with resolved app/window/target context (frontmost app, window info and focused target for tap events; selection context for AX notifications, with the AX observer following the frontmost pid), normalised, filtered and redacted; while a secure-input owner is live the pipeline stamps `secureInput:true` and writes no keyboard text; only record decisions reach `events.jsonl`; the action journal records agent tool calls (`docs/source-inventory.md:541-566`).
+4. Events are enriched with resolved app/window/target context (frontmost app, window info and focused target for tap events; selection context for AX notifications, with the AX observer following the frontmost pid), normalised, filtered and redacted; while a secure-input owner is live the pipeline stamps `secureInput:true` and writes no keyboard text; only record decisions reach `events.jsonl`; the action journal records agent tool calls (`docs/source-inventory.md:554-579`).
 5. Stop finalises `session.json`; Discard confirms and removes the directory. The 1800 s default limit finalises the session and tells the user (Q9).
 6. No event is uploaded; the recordings path is local only.
 
@@ -373,7 +373,7 @@ Figure: `docs/diagrams/07-recording.mmd`.
 
 1. A status-item click opens the panel at Dashboard.
 2. Dashboard opens Computer apps and Browser bridge through their trailing chevrons, Agent connections through its link, and Settings through the gear; Settings opens Security; each pushed route returns with Back.
-3. Dashboard or Computer apps can raise the permissions onboarding card; finishing returns to the route that raised it (`docs/source-inventory.md:494-497`).
+3. Dashboard or Computer apps can raise the permissions onboarding card; finishing returns to the route that raised it (`docs/source-inventory.md:507-510`).
 4. Recording and operation preview are floating surfaces over the desktop, not route entries; they appear and disappear without changing the route stack.
 5. The panel requests `status.get` on open and after an action; it does not poll while hidden.
 
@@ -399,7 +399,7 @@ Two authorization tiers share one plane:
 - **Tool tier** — any peer admitted by the peer gate may send `hello`, `invoke`, `cancel` and `finish_cell`.
 - **Admin tier** — `admin` messages require a peer whose code signature matches the Anton-CU app identity (RD-4A). The shell and the MCP front-end qualify because they are the same signed binary; an arbitrary agent client does not.
 
-The runtime token is a shared secret readable by any same-user process with filesystem access. It is necessary but not sufficient: the peer audit token plus SecCode policy is what keeps an unrelated same-user process out unless the explicit developer override is enabled (Q4). This is the source's practical gate (`docs/source-inventory.md:81-86`; `docs/ANTON-CU-DESIGN-AND-FLOW.md:219-226`).
+The runtime token is a shared secret readable by any same-user process with filesystem access. It is necessary but not sufficient: the peer audit token plus SecCode policy is what keeps an unrelated same-user process out unless the explicit developer override is enabled (Q4). This is the source's practical gate (`docs/source-inventory.md:81-86`; `docs/ANTON-CU-DESIGN-AND-FLOW.md:236-240`).
 
 ### 7.2 No public inbound, one egress
 
@@ -425,15 +425,15 @@ The runtime token is a shared secret readable by any same-user process with file
 | Envelope | Object with a string `type`; before `hello`, an unknown type is `unauthorized`; after `hello` it is `invalid_request` |
 | Handshake | Protocol name, version 1, token; invalid optional fields are `invalid_request` |
 | Invoke | Non-empty request id, matching session, known tool, not duplicate, approval when required, positive deadline (`docs/source-inventory.md:66`) |
-| Arguments | Re-encode through the schema; decode failure is a typed `bad args` result for input tools (`docs/source-inventory.md:383`) |
+| Arguments | Re-encode through the schema; decode failure is a typed `bad args` result for input tools (`docs/source-inventory.md:391`) |
 | Observation | Binding, lease age, pid, window and app selector validated before use (`docs/source-inventory.md:126`) |
 | Response | Over 8 MiB re-encodes as `response_too_large`; still oversize closes (`docs/source-inventory.md:41`) |
 
 ### 7.5 Operator gate
 
-- **TCC** — Accessibility and Screen Recording are probed without prompting; the app guides but never bypasses TCC. Below macOS 27.3 the guide opens Privacy & Security → Accessibility; on macOS 27.3 and later it opens Privacy & Security → System & App Protection Override and instructs `+` → **Choose App** for the signed Anton-CU app, with a Privacy and Security root fallback until the pane deep link is verified (RD-21; Q15). **Bypass System Protections** is never instructed, requested, required or relied on (RD-22). There is no `TCC.db` access, no `tccutil` grant path and no `sudo`. Input Monitoring is advisory unless a feature needs it (`docs/ANTON-CU-DESIGN-AND-FLOW.md:301-321`).
+- **TCC** — Accessibility and Screen Recording are probed without prompting; the app guides but never bypasses TCC. Below macOS 27.3 the guide opens Privacy & Security → Accessibility; on macOS 27.3 and later it opens Privacy & Security → System & App Protection Override and instructs `+` → **Choose App** for the signed Anton-CU app; no verified deep link exists for that pane, so the guide returns the Privacy and Security root fallback (RD-21; Q15 resolved). **Bypass System Protections** is never instructed, requested, required or relied on (RD-22). There is no `TCC.db` access, no `tccutil` grant path and no `sudo`. Input Monitoring is advisory unless a feature needs it (`docs/ANTON-CU-DESIGN-AND-FLOW.md:318-353`).
 - **Full Disk Access** — there is no prompt API. The app probes `~/Library/WebDriver` with `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` and, when it gets `EPERM`, opens System Settings ▸ Privacy & Security ▸ Full Disk Access and refuses the Safari write with `webdriver_plist_denied`. `stat` is not a probe: it succeeds without the grant. The grant is all-or-nothing on macOS 27.2 (RD-16; PR-16).
-- **Desktop access** — a separate persisted toggle; desktop-driving tools are refused with `desktop_access_denied` when off. Turning it off blocks new requests and lets an in-progress operation finish (`docs/source-inventory.md:473-475`).
+- **Desktop access** — a separate persisted toggle; desktop-driving tools are refused with `desktop_access_denied` when off. Turning it off blocks new requests and lets an in-progress operation finish (`docs/source-inventory.md:481-483`).
 - **Recording** — start requires an admin request carrying explicit consent; the HUD is visible for the whole session; stop and discard are always available (RD-8; Q8).
 - **Update** — check, download and apply are user actions; a live recording or in-flight operation blocks apply (RD-9; Q13).
 
@@ -452,7 +452,7 @@ The runtime token is a shared secret readable by any same-user process with file
 
 The service runs as the user, not root. The launch agent is per-user; no privileged helper or system extension exists (RD-9). The `.pkg` is a Developer ID Installer-signed container that installs `AntonCU.app` to `/Applications`; it contains no scripts and no privileged helper, and it does not change how the service runs. A compromised service can do what the user can do through TCC, which is why the input surface is pid-scoped, observation is bounded, references are validated, and recording is opt-in.
 
-When a permission, token, signature or verification check fails, the operation is refused with a typed error. There is no fallback to a less safe path — in particular, a missing SkyLight symbol never causes a global event post (`docs/ANTON-CU-DESIGN-AND-FLOW.md:623-624`).
+When a permission, token, signature or verification check fails, the operation is refused with a typed error. There is no fallback to a less safe path — in particular, a missing SkyLight symbol never causes a global event post (`docs/ANTON-CU-DESIGN-AND-FLOW.md:662-663`).
 
 | Threat | Mitigation |
 |---|---|
@@ -488,7 +488,7 @@ A release publishes four assets: the `.dmg`, the `.pkg`, `SHA256SUMS` and `SHA25
 1. Install is one of three channels for the same release: (a) Homebrew — `brew install --cask mbuckaway/anton-cu/anton-cu` installs the GitHub Releases `.pkg` through the tap cask in `Casks/anton-cu.rb` (R-108A); the cask declares arm64 and macOS 14 (Sonoma) or newer; `brew upgrade --cask anton-cu` upgrades it and `brew uninstall --cask anton-cu` removes the app and its `pkgutil` receipt `io.github.mbuckaway.anton-cu`; (b) the `.pkg` — installs `AntonCU.app` to `/Applications`; or (c) the `.dmg` — mount and drag `AntonCU.app` to `/Applications`.
 2. First launch registers the per-user launch agent via `SMAppService` and writes the bundled plist reference. The service starts at load (RD-2A).
 3. The service creates the state directory with mode 0700 and the token if absent; the app opens the panel at Dashboard.
-4. TCC grants are requested through the onboarding guide, which follows the service-returned OS variant: the legacy Accessibility pane below macOS 27.3 and Privacy & Security → System & App Protection Override with `+` → **Choose App** on macOS 27.3 and later (RD-21; RD-22). Grants follow the LaunchServices-launched signed bundle identity, not a shell child attributed to its responsible parent (RD-20). A Developer ID signature change re-prompts; grants are never inherited from another app (`docs/source-inventory.md:467`).
+4. TCC grants are requested through the onboarding guide, which follows the service-returned OS variant: the legacy Accessibility pane below macOS 27.3 and Privacy & Security → System & App Protection Override with `+` → **Choose App** on macOS 27.3 and later (RD-21; RD-22). Grants follow the LaunchServices-launched signed bundle identity, not a shell child attributed to its responsible parent (RD-20). A Developer ID signature change re-prompts; grants are never inherited from another app (`docs/source-inventory.md:475`).
 5. Uninstall removes the launch agent; no state migration from the original application occurs and no original recording is imported (R-108; §8.4).
 
 ### 8.3 Update procedure (user-initiated)
@@ -496,7 +496,7 @@ A release publishes four assets: the `.dmg`, the `.pkg`, `SHA256SUMS` and `SHA25
 1. **Check** — the user presses `Check for updates` on route 08 (`settings-check-updates`), which sends `update.check`. The service queries the GitHub Releases latest-release API (`https://api.github.com/repos/mbuckaway/anton-cu/releases/latest`) with only `User-Agent: anton-cu/<current_version>` — no machine, user or usage data — verifies the minisign signature over `SHA256SUMS` with the embedded `packaging/minisign.pub` (in-process `minisign-verify`) before reading any per-asset digest, and persists `update-state.json`. `ANTON_CU_NO_UPDATE_CHECK` returns up to date without network; `ANTON_CU_UPDATE_MANIFEST` serves a fixture release tree. There is no background poll and no scheduled check.
 2. **Prepare (second press)** — the shell sends `update.prepare` with the cached `{version, asset_url, sha256, signature_url}`. The service re-verifies the signature and argued digest, downloads the DMG only from the GitHub Releases download URL, verifies its SHA-256, stages it under `$TMPDIR/kimi-cu-upgrade-<UUID>` (mode 0700), mounts the DMG read-only with `hdiutil`, copies the app with `ditto`, verifies its signature, bundle id and version, and writes the 0600 `update-recovery.json` journal in `beforeSwap` (with `ownerPID` of the preparing process and the monotonic clock reading in `ownerStartedAt`). `update.prepare` is not fenced; the activity fence is checked at apply. A signature or checksum mismatch aborts with a typed error before any state or staging write, and any failed prepare removes its staging directory. Success returns `{"ok":true,"state":"available","staged":true}` and the shell label moves to `Apply update`.
 3. **Apply (third press)** — the shell spawns the short-lived `anton-cu update` helper (`Contents/MacOS/anton-cu update`, bounded timeout). The helper reads the recovery journal, refuses an unreadable stored update-state or journal schema (including a downgrade) with `update_schema_unreadable` before any platform call, and validates the activity fence: if `ANTON_CU_RECORDING_MAINTENANCE_FD` names an inherited maintenance descriptor it must match `upgrade-activity/maintenance.lease` by device/inode and owner uid, otherwise the helper requires and acquires `maintenance.lease`. A live recording or another maintenance lease refuses with `update_blocked_recording` / `update_blocked_operation` without changing the bundle; the shell shows the blocked copy and keeps the prepared update staged. (`update.prepare` is not fenced; the fence guards apply.) Otherwise the helper stops the launch agent, backs up the bundle (`<name>.update-backup`), updates the journal phase, swaps the staged app, restarts the agent with `launchctl bootstrap` (and a `kickstart` fallback when already loaded), verifies one healthy session (socket present, `anton-cu --version` matches, agent loaded), and only then removes the backup, the journal and the staging directory and writes `auto-upgrade-status.json`. It prints one JSON line `{"ok":true}` or `{"ok":false,"error_code":"..."}` and exits.
-4. **Rollback** — any apply failure restores the backup, restarts the agent and records a failed status and `rollbackPending` journal; a downgrade or unreadable schema refuses rather than guessing. A failed prepare removes its staging directory; rollback keeps the backup and journal safe rather than deleting them. The failure is typed; there is no unattended retry and no background poll (`docs/ANTON-CU-DESIGN-AND-FLOW.md:556-573`; Q13).
+4. **Rollback** — any apply failure restores the backup, restarts the agent and records a failed status and `rollbackPending` journal; a downgrade or unreadable schema refuses rather than guessing. A failed prepare removes its staging directory; rollback keeps the backup and journal safe rather than deleting them. The failure is typed; there is no unattended retry and no background poll (`docs/ANTON-CU-DESIGN-AND-FLOW.md:561-593`; Q13).
 5. **UI states** — the frozen six states are `checking`, `available`, `verifying`, `applying`, `failed` and `up-to-date` at `settings-updates.update-state`; the one `settings-check-updates` control carries the three labels `Check for updates` → `Download update` → `Apply update` and the additive `staged` field from `update.prepare` drives the `Apply update` label.
 
 ### 8.4 Coexistence with the original application
@@ -524,11 +524,11 @@ There is no telemetry, no analytics and no crash reporting (RD-7). Local diagnos
 ### 9.2 Error and result taxonomy
 
 - Transport and admission errors use the eight frozen codes plus `response_too_large` (`docs/source-inventory.md:74-75`).
-- Tool failures use stable `error_code` values such as `stale_window`, `native_sheet_guard`, `ax_window_move` and `desktop_access_denied` (`docs/source-inventory.md:382,671`).
-- Permission failures carry a recovery record naming the permission, entry point and retry-after (`docs/source-inventory.md:384`).
+- Tool failures use stable `error_code` values such as `stale_window`, `native_sheet_guard`, `ax_window_move` and `desktop_access_denied` (`docs/source-inventory.md:390,684`).
+- Permission failures carry a recovery record naming the permission, entry point and retry-after (`docs/source-inventory.md:392`).
 - Design-addition failures are typed too: `webdriver_plist_denied` when Full Disk Access is missing (no retry, guide only) and `safari_restart_required` when Safari has not been restarted since the write (`docs/DESIGN.md` §7.1).
 - Update failures use the documented codes `update_signature_mismatch`, `update_checksum_mismatch`, `update_download_failed`, `update_staging_failed`, `update_apply_failed`, `update_schema_unreadable`, `update_blocked_recording`, `update_blocked_operation` and `update_not_prepared`; they abort or roll back and never retry unattended (`docs/DESIGN.md` §6.4, §7.1).
-- `ok` means the call executed; `verified` means a postcondition was positively observed; `effect` is the qualitative outcome; `unverifiable` means delivered but not confirmed (`docs/source-inventory.md:250-254`).
+- `ok` means the call executed; `verified` means a postcondition was positively observed; `effect` is the qualitative outcome; `unverifiable` means delivered but not confirmed (`docs/source-inventory.md:258-262`).
 
 `docs/DESIGN.md` §7 owns the full taxonomy and retry policy.
 
@@ -567,7 +567,7 @@ The service is idle when no client is connected: the only periodic work is the 1
 
 ### 9.5 Portability and change
 
-- New OS support means implementing the six core platform traits and the `ObservationProvider` seam in a new crate, not forking the core (RD-1; `docs/ANTON-CU-DESIGN-AND-FLOW.md:595-596`).
+- New OS support means implementing the six core platform traits and the `ObservationProvider` seam in a new crate, not forking the core (RD-1; `docs/ANTON-CU-DESIGN-AND-FLOW.md:622-623`).
 - Protocol changes are additive: new capability keys and new admin ops are allowed; existing names, framing and semantics are frozen. A breaking change requires a new protocol name.
 - The shell can be replaced without touching the service, because its only contract is the protocol (RD-3).
 - The browser bridge can return later as a separate component with its own doc set, provided it stays authenticated and local. A future bridge is the only component allowed to open a loopback listener, and only with its own security review; today no TCP or loopback listener exists and the panel route seam is presentation only (RD-10).

@@ -342,12 +342,21 @@ epic.
   allowed only across disjoint units — here, a Rust crate while the Swift writer works; never two
   writers in the same Swift file.
 - **`OPEN:` handling.** The sheet's §12 lists `RE6-O1`–`RE6-O6`. `RE6-O1` (route heights and case
-  names), `RE6-O3` (the `open-security` entry) and `RE6-O6` (no service push channel) are **resolved**:
-  heights come from the measured mockups and `docs/ui/UI-GEOMETRY.md`, `open-security` is registered on
-  `08-settings-updates` so no control id is minted here, and the panel opens only from the status item
-  and the shell's own actions. For `RE6-O2`, `RE6-O4` and `RE6-O5`, pick the option the source
-  behaviour and repo constraints imply, record the choice and its evidence in the PR body, and update
-  the changed contract in the same PR. An OPEN is never closed by silence.
+  names), `RE6-O2` (PARITY §9 paths and the `ui13` split), `RE6-O3` (the `open-security` entry),
+  `RE6-O5` (the MCP JSON block shape) and `RE6-O6` (no service push channel) are **resolved**:
+  heights come from the measured mockups and `docs/ui/UI-GEOMETRY.md`; `RE6-O2` is resolved by option
+  (a) as recorded in the sheet §12 (2026-12-26): every `RFR-11` Swift shell parity row (`ui01`–`ui13`,
+  with `ui12`'s toggle integrated across `ComputerAppsView.swift` and `cu-core/src/access.rs`) cites its
+  Swift file under `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/`, while the Rust-only `ui14` row
+  cites `cu-core/src/access.rs::DesktopAccessFile`; tests live in
+  `apps/AntonCU/Packages/ShellKit/Tests/ShellKitTests/`, and `ui13` keeps its integration half with
+  `RT71`; `open-security` is registered on `08-settings-updates` so no control id is minted here;
+  `RE6-O5` is resolved by option (a) as recorded in the sheet §12 (2026-12-26): one generic block
+  built from `Bundle.main.bundleURL`, landed as `AgentConnectionsModel.mcpBlock` in `AgentsView.swift`;
+  and the panel opens only from the status item and the shell's own actions. Only `RE6-O4` remains
+  open: pick the option the source behaviour and repo constraints imply, record the choice and its
+  evidence in the PR body, and update the changed contract in the same PR. An OPEN is never closed by
+  silence.
 - **`BLOCKING:` handling.** If a decision or dependency cannot be resolved from the repo (for example
   `scripts/fixtures-verify.sh` is absent, so Phase 0 Exit is not proved), stop, leave the branch green at
   the last completed task, and report the exact line — never guess, stub or park it.
@@ -399,7 +408,7 @@ epic.
   promoted on first use, and an RD recorded in `ARCHITECTURE.md` in the same PR. Rejected here: a
   snapshot/pixel-testing library (pixels are host-specific, `DESIGN.md` §8.3), any networking library
   or framework, an in-process engine, a second protocol, a webview.
-- **TDD placement and naming.** Tests live in `apps/AntonCU/Tests/AntonCUTests/`; a parity row's
+- **TDD placement and naming.** Tests live in `apps/AntonCU/Packages/ShellKit/Tests/ShellKitTests/`; a parity row's
   `target_tests` name (`ui01_panel_dashboard`, …) is the exact Swift test function name; `swift test`
   runs the whole target unfiltered, so the name is visible in the gate output. The PARITY selector
   `-P <tier>: ui::<name>` is a Rust nextest filter; for Swift the binding is the function name plus the
@@ -476,9 +485,6 @@ node scripts/gen-ui-registry.mjs --check
 # The nine-route snapshot suite must run by name (O-14 ShellKit package; a skipped test is a failure).
 swift test --package-path apps/AntonCU/Packages/ShellKit --filter RouteSnapshotTests
 
-# The ShellKit package run is part of gate step 9 (route snapshot suite + package tests, O-14).
-swift test --package-path apps/AntonCU/Packages/ShellKit
-
 # The shell carries no tool, observation, TCC or network surface (RD-3, RD-7, R-90, R-115).
 if grep -RInE --include='*.swift' \
   'AXUIElement|AXIsProcessTrusted|CGEventPost|CGDirectDisplay|SCStream|NSXPCConnection|URLSession|NWListener|NWConnection' \
@@ -554,8 +560,8 @@ Hand back, in this order:
 5. **Coverage:** the line and branch percentages with their raw counts from
    `target/coverage-summary.json`; a percentage without its counts is not evidence, and a non-zero test
    count for the Swift suite.
-6. **OPEN decisions:** `RE6-O1`, `RE6-O3` and `RE6-O6` as resolved with their decided option; `RE6-O2`,
-   `RE6-O4` and `RE6-O5` with the option taken, the evidence, and the contract/file updated in the same
-   PR.
+6. **OPEN decisions:** `RE6-O1`, `RE6-O2`, `RE6-O3`, `RE6-O5` and `RE6-O6` as resolved with their
+   decided option (the `RE6-O2` and `RE6-O5` dispositions are recorded in sheet §12); `RE6-O4` with the
+   option taken, the evidence, and the contract/file updated in the same PR.
 7. **Or,** if you had to stop: the exact `BLOCKING:` line, the last green commit, and what remains
    untouched. Nothing is parked.

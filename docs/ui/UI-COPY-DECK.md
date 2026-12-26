@@ -470,7 +470,7 @@ behind them.
 | `recording.discard-confirm.body` | You can't recover this recording after discarding it. | Confirmation body |
 
 There is no start control and no start copy. Recording begins from an explicit user action or a
-consented MCP request; the HUD is a consequence (contract §4.6).
+consented MCP request; the HUD is a consequence (contract §5.3).
 
 ### 5.7 `07-operation-preview`
 

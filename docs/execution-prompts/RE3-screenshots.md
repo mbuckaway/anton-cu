@@ -144,8 +144,9 @@ fork it.
 | `docs/ui/UI-BEHAVIOUR.md` | the preview surface's focus, key and VoiceOver contract: non-activating, no focus steal, `preview-close` / `preview-retry`, the announced `preview-state-*` values (§3.7, §3.10, §6.2) |
 | `docs/ui/UI-GEOMETRY.md` | the preview's measured geometry: 320 × 278 primary, 280 × 210 paused, 16 : 10 canvas, content-sized and clamped to the visible frame (§3.2, §6.2, §8) |
 
-RE11 owns these documents and verifies these references by review; there is no automated docs gate
-(removed 2026-12-21). No UI document changes in this epic.
+The ten `docs/ui/` documents are owned by the epics that authored them; RE11 owns the **references**
+only and verifies these references by review; there is no automated docs gate (removed 2026-12-21).
+No UI document changes in this epic.
 
 ## Mission
 

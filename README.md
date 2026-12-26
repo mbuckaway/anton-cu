@@ -138,8 +138,9 @@ job, never a merge gate). Honest residuals: the tag-driven GitHub release round-
 until the 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and
 release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains
 its own PR (`docs/CI-AND-RELEASE.md` §4.4). The product-level cutover record is
-[`STATUS.md`](STATUS.md) `## Cutover record (1.0)`. Next: **RE11 — UI contract conformance**
-(`topic/re11-ui-contract-conformance`, not started). See
+[`STATUS.md`](STATUS.md) `## Cutover record (1.0)`. **RE11 — UI contract conformance is IN
+PROGRESS** on `topic/re11-ui-contract-conformance` (RT117, RT119, RT120, RT121 landed 2026-12-26;
+PR pending). See
 [`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md) for the current state.
 
 ## Documents
@@ -182,9 +183,11 @@ The plan deliverables — the specification this port is executed from:
   pipeline, and rollback.
 - [`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md) — epics, phases, tasks (`RTnn`), and milestones.
 - [`docs/UI-CONTRACT.md`](docs/UI-CONTRACT.md) — routes, states, and the frozen UI test ids.
-- [`docs/ui/README.md`](docs/ui/README.md) — the Mac-app UI build contract: the 120-control
-  inventory, data map, design system, behaviour, copy deck, geometry, localisation, and gap register,
-  all derived from [`mockups/src/screens/control-spec.json`](mockups/src/screens/control-spec.json).
+- [`docs/ui/README.md`](docs/ui/README.md) — the Mac-app UI build contract: the ten-document set
+  (README, UI-INVENTORY, UI-DATA-MAP, UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY,
+  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 120-control inventory over nine
+  screens, all derived from
+  [`mockups/src/screens/control-spec.json`](mockups/src/screens/control-spec.json).
 - [`docs/source-inventory.md`](docs/source-inventory.md) — the reverse-engineering inventory the
   design cites.
 - [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) — the review findings and their dispositions.

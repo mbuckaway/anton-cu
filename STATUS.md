@@ -5,15 +5,15 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-24
+Updated: 2026-12-26
 
 ## Phase
 **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
 ([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33)), squash `e6e56aa`,
 2026-12-24; branch `topic/re10-parity-hardening` deleted; PR head `41398ce` with CI run 51523835574
 `Gate success` green). See `## Cutover record (1.0)` below and the dated 2026-12-24 entry in
-`docs/PROJECTPLAN.md` §7.4. Next: **RE11 — UI contract conformance**
-(`topic/re11-ui-contract-conformance`, not started).
+`docs/PROJECTPLAN.md` §7.4. **RE11 — UI contract conformance is IN PROGRESS** on
+`topic/re11-ui-contract-conformance` (RT117, RT119, RT120, RT121 landed 2026-12-26; PR pending).
 
 Building **Anton-CU**: a Rust service (`cu-core`, `cu-macos`, `cu-service`) with a SwiftUI macOS
 shell (`apps/AntonCU`). Architecture recovery and function-level decompilation are complete; the
@@ -146,8 +146,8 @@ gate).
   gate). Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0
   tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
   `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
-  (`docs/CI-AND-RELEASE.md` §4.4). Next: **RE11 — UI contract conformance**
-  (`topic/re11-ui-contract-conformance`, not started).
+  (`docs/CI-AND-RELEASE.md` §4.4). **RE11 — UI contract conformance is IN PROGRESS** on
+  `topic/re11-ui-contract-conformance` (RT117, RT119, RT120, RT121 landed 2026-12-26; PR pending).
 
 - **RE5 — Control surfaces is DONE**: merged to `main` via PR #24 (squash `30b2c6d`; branch
   `topic/re5-control-surfaces` deleted).
@@ -229,8 +229,9 @@ gate).
   PR #21, branch `topic/re4-input-plane` deleted; RE3 — Screenshots and attachments merged via
   PR #18, squash `1be4b58`, branch `topic/re3-screenshots` deleted; RE2 merged via PR #15, squash;
   RE1/RE2 remediation merged via PR #17, squash; branch `topic/re2-observation-plane` deleted; RE1
-  merged via PR #14). Working branch: `main` (next: **RE11 — UI contract conformance** on
-  `topic/re11-ui-contract-conformance`, not started).
+  merged via PR #14). Working branch: `topic/re11-ui-contract-conformance` — **RE11 — UI contract
+  conformance is IN PROGRESS** on `topic/re11-ui-contract-conformance` (RT117, RT119, RT120, RT121
+  landed 2026-12-26; PR pending).
 - Current work: **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
   ([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33)), squash `e6e56aa`,
   merged 2026-12-24 (2026-12-24T19:00:57Z); branch `topic/re10-parity-hardening` deleted):
@@ -252,8 +253,8 @@ gate).
   gate). Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0
   tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
   `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
-  (`docs/CI-AND-RELEASE.md` §4.4). Next: **RE11 — UI contract conformance**
-  (`topic/re11-ui-contract-conformance`, not started).
+  (`docs/CI-AND-RELEASE.md` §4.4). **RE11 — UI contract conformance is IN PROGRESS** on
+  `topic/re11-ui-contract-conformance` (RT117, RT119, RT120, RT121 landed 2026-12-26; PR pending).
 - Prior: RE9 DONE (PR #31, squash `68391f9`; `topic/re9-distribution-update` deleted; 4,622 Rust
   tests, 92.20% lines / 90.75% branches, 49 fixtures; Swift 23 app / 227 ShellKit; CI run
   `51187486466` green on `c21283c` including `Gate success`; `Update/**Total**` 7 match · 3 fixed ·
@@ -315,8 +316,9 @@ gate).
 ## Done (UI contract)
 - [x] Control spec frozen at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19,
       05=16, 06=7, 07=8, 08=11, 09=13 (`mockups/src/screens/control-spec.json`).
-- [x] `docs/ui/` build contract written: inventory, data map, design system, behaviour, copy deck,
-      geometry, localisation, and gap register.
+- [x] `docs/ui/` build contract written: the ten-document set (README, UI-INVENTORY, UI-DATA-MAP,
+      UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY, UI-LOCALISATION, UI-GAP-REGISTER,
+      UI-PLATFORM-SEAM).
 - [x] Mockup geometry recorded (`docs/ui/ui-measurements.json`, `docs/ui/UI-GEOMETRY.md`) with a
       `scripts/measure-mockups.mjs --check` gate.
 - [x] Runbook written: `docs/runbooks/mockups-to-mac-app.md` (frozen mockups → signed Mac app).
@@ -572,7 +574,9 @@ gate).
       `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
       `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
       (`docs/CI-AND-RELEASE.md` §4.4). Next: RE11 — UI contract conformance
-      (`topic/re11-ui-contract-conformance`, not started).
+      (`topic/re11-ui-contract-conformance`, not started) — superseded 2026-12-26: RE11 — UI
+      contract conformance is IN PROGRESS on `topic/re11-ui-contract-conformance` (RT117, RT119,
+      RT120, RT121 landed 2026-12-26; PR pending).
 - [x] RT97 `debug_tap` release-gated: tap body behind the `debug-tap` feature (RD-19/D-22), new
       cu-service `test_dispatch_invoke_debug_tap_feature_off_returns_unknown_tool`, cu-macos
       `MacDebugTap` tests, `in18_debug_tap_availability` green at
@@ -714,8 +718,8 @@ gate).
       static checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still
       running at the time of writing; `Core on Linux arm64` fails by design (optional/informational
       job, never a merge gate).
-- [ ] RE11 — UI contract conformance: next epic (not started; branch
-      `topic/re11-ui-contract-conformance`).
+- [ ] RE11 — UI contract conformance: IN PROGRESS on `topic/re11-ui-contract-conformance`
+      (RT117, RT119, RT120, RT121 landed 2026-12-26; PR pending).
 
 ## Key facts (historical 0.7.6)
 

@@ -5,10 +5,10 @@ mockups render, what the shell must build from it, and which numbers are design 
 measurements.
 
 Authority follows [`README.md`](README.md#authority-order). `DESIGN.md` Q7 freezes the nine route ids
-and asks for fixed heights in SwiftUI plus one snapshot golden per route (`../DESIGN.md:666`);
+and asks for fixed heights in SwiftUI plus one snapshot golden per route (`../DESIGN.md` §11 Q7);
 [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §3 is the nine-screen inventory, and §1 gives the shell the
 layout, heights and the route enum. The numbers are re-derived from the mockups, not from the
-original binary: route heights and case names were not recovered (`U-46`, `../PARITY.md:620`).
+original binary: route heights and case names were not recovered (`U-46`, `../PARITY.md` §Unverified register).
 
 Evidence and document are separate on purpose. [`ui-measurements.json`](ui-measurements.json) is the
 machine-checked record (`node scripts/measure-mockups.mjs --check` fails on drift); this file is the
@@ -154,7 +154,7 @@ stand.
 | Right inset, mockup canvas | 24 | `.panel { right: 24px }` (`styles.css:133`); 1280 − 24 − width = x 836 / 696 (measured). Canvas only: the app anchors on the status item (§8) |
 | Corner radius | `--radius-lg` | `.panel { border-radius: var(--radius-lg) }` |
 | Material | translucent, blurred | `--glass`, `--glass-border`, `backdrop-filter: blur(30px) saturate(1.3)`; the SwiftUI equivalent is `.background(.regularMaterial)` clipped to the radius |
-| Anchor | `x = min(statusItemTrailingEdge − width, visibleFrame.maxX − 8)`, floored at `visibleFrame.minX + 8`; `top = visibleFrame.maxY` | §8; `../ARCHITECTURE.md:172`; `../ANTON-CU-DESIGN-AND-FLOW.md:290` |
+| Anchor | `x = min(statusItemTrailingEdge − width, visibleFrame.maxX − 8)`, floored at `visibleFrame.minX + 8`; `top = visibleFrame.maxY` | §8; `UI-BEHAVIOUR.md` §8 (`:562`); `../ANTON-CU-DESIGN-AND-FLOW.md:290` |
 
 **Panel sizing in AppKit.** `NSPanel`, `styleMask = [.borderless, .nonactivatingPanel]`,
 `isFloatingPanel = true`, `level = .statusBar`, `collectionBehavior = [.moveToActiveSpace,
@@ -178,7 +178,7 @@ on the status item's trailing edge — the panel is not centred under the item �
 
 **Non-activating.** The panel takes key without activating the app: `canBecomeKey = true`,
 `canBecomeMain = false`, `becomesKeyOnlyIfNeeded = true`, process stays `LSUIElement` with no Dock icon
-(`../epic-task-sheets/RE6-menu-bar-app.md:108`; `../PARITY.md:435`). Clicking outside dismisses it, and
+(`../epic-task-sheets/RE6-menu-bar-app.md:137`; `../PARITY.md:522`). Clicking outside dismisses it, and
 losing key is host behaviour, not a route change ([`../UI-CONTRACT.md`](../UI-CONTRACT.md) §5.1).
 
 **No scrollbar on 02 or 08.** Both fit exactly (590 / 590, 634 / 634). An indicator on either route is
@@ -202,7 +202,7 @@ are portable ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
   moves the pill and never resizes it. Persisting the dragged position across launches is **(design)**;
   session-only view state satisfies RD-3 and is the safer default.
 - **30-minute limit:** the timer counts up as `mm:ss` from a local start time; the service finalises at
-  1800 s on the monotonic clock (`../DESIGN.md` Q9; `U-43`, `../PARITY.md:617`). The HUD never enforces the
+  1800 s on the monotonic clock (`../DESIGN.md` Q9; `U-43`, `../PARITY.md:749`). The HUD never enforces the
   limit and never polls per tick; it hides at finalisation.
 - **Controls:** Stop and Discard exist for the whole recording; the discard confirmation is a separate
   floating card, not part of the 319 × 42 pill (`06-recording-hud.tsx:72-105`).
@@ -235,12 +235,14 @@ are portable ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
   (x = 198 → 628, 24 px gap, then 652) is a gallery arrangement, not an app position: the screen
   overrides the card's CSS `top: 96px` with `position: relative; top: 0; left: 0`, so the measured
   y = 70 comes from the container's `paddingTop: 70` (`03-permissions-onboarding.tsx:24-36`).
-- **Behaviour:** the guide mirrors the service-returned pane — Accessibility below macOS 27.3, System &
-  App Protection Override on macOS 27.3 and later — and its variant-matched hint (drag-the-app below
-  macOS 27.3; `+` → Choose App on macOS 27.3 and later). The **service** polls (0.5 s / 240 s waiter)
+- **Behaviour:** the guide opens the service-returned pane — `accessibility` below macOS 27.3 and
+  `privacy_and_security_root` on macOS 27.3 and later (Q15: no verified override deep link exists) —
+  while its copy names Accessibility below macOS 27.3 and System & App Protection Override on macOS
+  27.3 and later, alongside its variant-matched hint (drag-the-app below macOS 27.3; `+` → Choose App
+  on macOS 27.3 and later). The **service** polls (0.5 s / 240 s waiter)
   and the guide renders the result; Swift runs no `Timer`, sleep loop or probe. The two-step card
   advances "I've turned it on" → "Finish & apply" ([`../UI-CONTRACT.md`](../UI-CONTRACT.md) §5.2). On
-  completion the shell returns to the route that raised it (`../PARITY.md:435`).
+  completion the shell returns to the route that raised it (`../PARITY.md:522`).
 
 ## 7. Settings and Security
 
@@ -320,8 +322,8 @@ values derived from them.
 - Measurements: [`ui-measurements.json`](ui-measurements.json) via
   [`../../scripts/measure-mockups.mjs`](../../scripts/measure-mockups.mjs); visual source
   [`../../mockups/src/styles.css`](../../mockups/src/styles.css) and `../../mockups/src/screens/0*.tsx`.
-- Decisions: `../DESIGN.md` Q7 (`:666`), `../REQUIREMENTS.md` R-72/R-82, `../UI-CONTRACT.md` §3/§5.1,
-  `../PARITY.md` `U-46` (`:620`).
+- Decisions: `../DESIGN.md` §11 Q7 (`:779`), `../REQUIREMENTS.md` R-72/R-82, `../UI-CONTRACT.md` §3/§5.1,
+  `../PARITY.md` §Unverified register `U-46` (`:752`).
 - Platform seam: [`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md) separates the portable sizes and rules
   from the Mac-only window, display and permission behaviour marked in §5, §6 and §8.
 - Gate: `node scripts/measure-mockups.mjs --check` must pass before any geometry edit lands.

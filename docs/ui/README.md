@@ -37,16 +37,23 @@ generated [`UI-INVENTORY.md`](UI-INVENTORY.md) and the JSON both come from it. E
 
 | Document | Answers |
 |---|---|
+| [`README.md`](README.md) | This index: authority order, document map, naming rules, security posture, evidence labels, change process. |
 | [`UI-INVENTORY.md`](UI-INVENTORY.md) | What every screen and control is: id, role, kind, owner, origin, default, states, visibility, enablement, action, copy key. **Generated.** |
 | [`UI-DATA-MAP.md`](UI-DATA-MAP.md) | Which service op feeds each control, what the shell stores, what it must never write, and how typed errors become copy. |
-| [`UI-DESIGN-SYSTEM.md`](UI-DESIGN-SYSTEM.md) | Colour, typography, spacing, radii, materials, the 34-icon SF Symbols map, and motion. |
 | [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) | Focus order, key equivalents, panel behaviour, VoiceOver labels/values/hints, and announcements. |
+| [`UI-DESIGN-SYSTEM.md`](UI-DESIGN-SYSTEM.md) | Colour, typography, spacing, radii, materials, the 34-icon SF Symbols map, and motion. |
 | [`UI-COPY-DECK.md`](UI-COPY-DECK.md) | Every user-visible string with a stable key, context and plural rules. |
 | [`UI-GEOMETRY.md`](UI-GEOMETRY.md) | Measured panel/HUD/preview/card geometry, per-route height and scroll policy, display clamping. |
 | [`UI-LOCALISATION.md`](UI-LOCALISATION.md) | String catalog layout, key rules, English plurals/formatting, and how additional languages are added (picker appears when >1 localization). |
 | [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md) | The 13 previously unfrozen points, their decisions, and the residual open items. |
 | [`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md) | The portable seam row by row: what a Windows/Linux shell copies verbatim (ids, copy keys, state tokens, action verbs, admin ops, error codes, tokens) and what only the macOS shell implements. |
-| [`../runbooks/mockups-to-mac-app.md`](../runbooks/mockups-to-mac-app.md) | The process for taking a frozen mockup set to a signed Mac app. |
+
+[`../runbooks/mockups-to-mac-app.md`](../runbooks/mockups-to-mac-app.md) is the process companion for taking a frozen mockup set to a signed Mac app; it sits outside the frozen ten and is not counted in the review walk.
+
+**Freeze (2026-12-26).** The ten documents above and the control registry are frozen at **9 screens,
+120 controls** (`node scripts/gen-ui-registry.mjs --check`); the dated trace-matrix freeze line lives
+in [`../PROJECTPLAN.md`](../PROJECTPLAN.md) §2.3 (the authoritative count), and the squash-merge SHA
+on `main` is recorded in the post-merge board-close PR.
 
 ## Referenced by
 

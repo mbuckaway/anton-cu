@@ -43,15 +43,15 @@ nudge the HUD 8 pt, 1 pt with Shift — because a drag has no keyboard path.
 ### 2.1 One accessory, one status item
 
 `AntonCU.app` ships `LSUIElement=true`: no Dock icon, no app-switcher entry, one `NSStatusItem`
-(`docs/REQUIREMENTS.md` R-80, `docs/ARCHITECTURE.md:107`). The status item is host chrome outside the
-registry (`mockups/src/screens/control-spec.json:1897-1901`) with no screen-scoped id.
+(`docs/REQUIREMENTS.md` R-80, `docs/ARCHITECTURE.md:124`). The status item is host chrome outside the
+registry (`mockups/src/screens/control-spec.json:1922-1925`) with no screen-scoped id.
 `choose-menu-bar-icon` (`mockups/src/screens/08-settings-updates.tsx:65-77`) swaps the template image on
 that one item and never creates a second.
 
 ### 2.2 Open: a panel, not a dropdown
 
 Clicking the status item toggles a `NSPanel` anchored under it. **There is no `NSMenu` and no dropdown** —
-the panel is the menu (`docs/UI-CONTRACT.md:266-270`, `docs/ANTON-CU-DESIGN-AND-FLOW.md:285`). Right-click
+the panel is the menu (`docs/UI-CONTRACT.md:133-134`, `docs/ANTON-CU-DESIGN-AND-FLOW.md:285`). Right-click
 does nothing; no context menu, no hidden "Quit" item. The window is configured so this works: `NSPanel`
 subclass with `canBecomeKey = true` and `canBecomeMain = false`; `styleMask` including
 `.nonactivatingPanel`; `level = .statusBar`, `isFloatingPanel = true`, `hidesOnDeactivate = false`,
@@ -92,7 +92,7 @@ quit the app they are looking at. The app menu mirrors the same items; local han
 
 ### 2.6 Route entry, back, and the remembered destination
 
-Navigation is explicit (`docs/UI-CONTRACT.md:275-285`); the presenter owns one panel and one stack.
+Navigation is explicit (`docs/UI-CONTRACT.md:141-149`); the presenter owns one panel and one stack.
 
 | Route | Entered by | On entry | Back |
 |---|---|---|---|
@@ -108,7 +108,7 @@ that pushed it (`open-computer-apps`, `open-browser-bridge`, `open-agent-connect
 `open-security`); a route opened by a shell action lands on the dashboard root. It is the first tab stop
 on every pushed route, and the only pointer-free exit other than `Escape`, which closes the whole panel
 rather than popping. The presenter remembers the route that opened the onboarding guide and returns there
-(`docs/PARITY.md:435`), so `grant-permissions` from `01` returns to `01`; `⌘,` from a pushed route pushes
+(`docs/PARITY.md:522`), so `grant-permissions` from `01` returns to `01`; `⌘,` from a pushed route pushes
 `08` on top and keeps the back path intact.
 
 ## 3. Focus order per screen
@@ -117,7 +117,7 @@ rather than popping. The presenter remembers the route that opened the onboardin
 
 The spec order from `control-spec.json`, minus non-focusable rows: every `status` row (`status`+`text`,
 `status`+`status-row`, `status`+`badge`, `status`+`segment` state views), `status`+`card` and `group`
-containers. `panel-back` (host chrome, `control-spec.json:1887-1891`) precedes the spec order on pushed
+containers. `panel-back` (host chrome, `control-spec.json:1912-1915`) precedes the spec order on pushed
 routes. A `display-only` control renders disabled: announced, never a tab stop — which is why route `04`
 has a short ring despite its ten buttons. State-gated controls enter and leave the ring with their state;
 the ring never holds an invisible or disabled stop, wraps at the end, and never crosses surfaces.
@@ -133,11 +133,11 @@ footer do not.
 | 2 | `open-computer-apps` | Link | Return follows the link to `02`. |
 | 3 | `open-browser-bridge` | Link | Return follows the link to `04`. |
 | 4 | `toggle-safari-mcp` | Switch | Disabled while a check runs; turning it on may present the Restart-Safari dialog (§5.1). The only third-party config writer (RD-15). |
-| 5 | `check-safari-automation` | Button | Disabled at `Checking…` (`:177`); Return starts a check. |
+| 5 | `check-safari-automation` | Button | Disabled at `Checking…` (`:170`); Return starts a check. |
 | 6-9 | `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `toggle-agent-kimi` | Button | In that order; each copies that agent's MCP setup — announced `Copied`, or `Could not copy` — and writes nothing. |
-| 10 | `open-agent-connections` | Link | Return pushes `05` (`:230-237`). |
+| 10 | `open-agent-connections` | Link | Return pushes `05` (`:219-226`). |
 | 11 | `grant-permissions` | Button | Opens floating `03`; the panel stays open behind it. |
-| 12 | `open-settings` | Icon button | Drawn in the header (`:61`), tabs here after the body; `⌘,` is the fast path. |
+| 12 | `open-settings` | Icon button | Drawn in the header (`:60`), tabs here after the body; `⌘,` is the fast path. |
 | 13 | `check-updates` | Button | Footer; disabled while an update is applying. |
 
 `toggle-browser-connection` is a status badge, not a control: read, never tabbed, and Space does nothing.
@@ -162,7 +162,7 @@ The four `permission-*` rows are status rows and `security-line` is text: read, 
 | # | testid | Focus behaviour |
 |---|---|---|
 | 1 | `close-onboarding` | Dismisses the card without changing permissions. |
-| 2 | `settings-accessibility-toggle` | Return opens the service-returned guide pane in System Settings (`host:system-settings`); below macOS 27.3 it is Privacy & Security ▸ Accessibility, and on macOS 27.3 and later it is Privacy & Security ▸ System & App Protection Override. The shell decides no permission and never writes the TCC value; the real grant is System Settings' own. |
+| 2 | `settings-accessibility-toggle` | Return opens the service-returned guide pane in System Settings (`host:system-settings`); below macOS 27.3 it is Privacy & Security ▸ Accessibility, and on macOS 27.3 and later the service returns `pane` `privacy_and_security_root` (the Privacy & Security root, since `Q15` found no verified override deep link; the guide copy names System & App Protection Override). The shell decides no permission and never writes the TCC value; the real grant is System Settings' own. |
 | 3 | `permissions-turned-on` | Enabled at step `idle`; Return advances to `checked`. |
 | 4 | `permissions-finish` | Enabled at step `checked`; Return applies and completes onboarding. |
 
@@ -339,11 +339,11 @@ scrim that blocks only the pointer is not modal for VoiceOver.
 ### 5.1 Restart Safari — `restart-safari-dialog`
 
 Presented inside the panel when `toggle-safari-mcp` turns on while Safari is running
-(`mockups/src/screens/01-panel-dashboard.tsx:142-155`, `264-304`).
+(`mockups/src/screens/01-panel-dashboard.tsx:135-146`, `253-295`).
 
 | Item | Behaviour |
 |---|---|
-| Initial focus | `check-safari-restart`, the dialog's primary (`:274-285`) and non-destructive: it re-runs the check and closes. |
+| Initial focus | `check-safari-restart`, the dialog's primary (`:263-273`) and non-destructive: it re-runs the check and closes. |
 | Ring | `check-safari-restart` → `dismiss-restart-safari` → `open-safari`, wrapping; nothing outside is reachable. |
 | `Return` | Activates the focused button; on the dialog root, `check-safari-restart`. |
 | `Escape` | `dismiss-restart-safari` (Later); focus returns to `toggle-safari-mcp`. |
@@ -351,7 +351,7 @@ Presented inside the panel when `toggle-safari-mcp` turns on while Safari is run
 | `check-safari-restart` | Closes, resets the badge to `Not verified`, re-checks. |
 | `open-safari` | Closes and opens Safari — the only action here that reaches another app, so never the default. |
 | Focus restore | Always `toggle-safari-mcp`, the control that presented the dialog. |
-| Close X | The mockup's `Dialog` renders an unfrozen close button (`mockups/src/components/ui.tsx:315`). The shell ships **no** extra close affordance; a fourth control with no id would duplicate `dismiss-restart-safari`. |
+| Close X | The mockup's `Dialog` renders an unfrozen close button (`mockups/src/components/ui.tsx:327`). The shell ships **no** extra close affordance; a fourth control with no id would duplicate `dismiss-restart-safari`. |
 
 ### 5.2 Discard recording — `cancel-discard` / `confirm-discard`
 
@@ -389,7 +389,7 @@ convenience, not the product default).
   (`mockups/src/components/ui.tsx:88-98`).
 - **Value carries state, not identity.** A switch's value is On/Off, a status row's value is its state
   text, a copy button's value is its copy state; no id gains a suffix, index or state name
-  (`docs/UI-CONTRACT.md:59-68`).
+  (`docs/UI-CONTRACT.md:79-80`).
 - **Hints only where the action is not obvious** — one clause, never a restatement of the label, never a
   warning that belongs in visible copy.
 - **Decorative icons are hidden.** Glyphs inside `row__icon`, `status-row__icon`, the agent monograms, the
@@ -452,7 +452,7 @@ in Swift.
 | 02 | `permission-screen-recording` | Group (combine) | Screen Recording | Granted / Missing | Read the screen to identify where to act |
 | 02 | `permission-input-monitoring` | Group (combine) | Input Monitoring | Not required / Granted / Missing | Only needed by listeners that observe global input |
 | 02 | `permission-full-disk-access` | Group (combine) | Full Disk Access | Granted / Missing / Needs action | Only for Safari automation; cannot be prompted |
-| 02 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | Button | Open Settings | — | Opens Accessibility / Screen Recording / Full Disk Access in System Settings, in id order; on macOS 27.3 and later `open-accessibility-settings` enters the guide flow and opens the service-returned System & App Protection Override pane (`permissions.guide`), while `open-screen-recording-settings` and `open-full-disk-access-settings` open their panes directly |
+| 02 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | Button | Open Settings | — | Opens Accessibility / Screen Recording / Full Disk Access in System Settings, in id order; on macOS 27.3 and later `open-accessibility-settings` enters the guide flow and opens the service-returned pane (`permissions.guide`: `privacy_and_security_root`, since `Q15` found no verified override deep link; the guide copy names System & App Protection Override), while `open-screen-recording-settings` and `open-full-disk-access-settings` open their panes directly |
 | 02 | `security-line` | Static text | Screens and app content stay on this Mac | — | — |
 | 02 | `check-updates` | Button | Check for updates | Idle / Checking… / Update available / Up to date / Failed | Checks GitHub Releases; never in the background |
 | 03 | `onboarding-card` | Group | Enable Anton-CU Computer Use | — | — |
@@ -624,10 +624,12 @@ For `UI-GAP-REGISTER.md`; none may be resolved by inventing a control.
 3. **Accessibility mirror.** `settings-accessibility-toggle` is a button (role `button`, action
    `host:system-settings`), not a second switch: it opens the pane the service returns for the guide
    variant. Below macOS 27.3 that is System Settings ▸ Privacy & Security ▸ Accessibility; on macOS 27.3
-   and later it is System Settings ▸ Privacy & Security ▸ System & App Protection Override. The service
+   and later the service returns `pane` `privacy_and_security_root` (the Privacy & Security root) because
+   `Q15` found no verified override deep link, while the guide copy names System & App Protection
+   Override (`system_app_protection_override` only if a verified deep link is ever recorded). The service
    selects the variant and pane, the shell renders them and decides no permission, and the broad
    machine-wide override is never presented as a user path.
-4. **Unregistered close affordance.** The restart dialog's close X (`mockups/src/components/ui.tsx:315`)
+4. **Unregistered close affordance.** The restart dialog's close X (`mockups/src/components/ui.tsx:327`)
    has no frozen id; the shell must not add a silent fourth control beside the dialog's three buttons.
    The paused preview container is not a gap any more: `preview-paused` is registered on `07` (G-07) and
    stays a container, so it takes no focus and needs no close control of its own.
