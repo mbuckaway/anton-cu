@@ -79,7 +79,7 @@ list; O-8 and O-13 are resolved here.
 |---|---|---|
 | Gate: Rust clippy/test/coverage, Swift, UI registry, the `Gate success` aggregator, release `guard`/`build-sign`/`publish`/`round-trip`/`success` | `macos-15` | GitHub-hosted, **arm64**, so the product arch is the host arch and no cross-build lies about it. `macos-14` was retired 2026-11-02 and must not appear. |
 | Optional/informational: pure-Rust core (`cu-core`) | `ubuntu-24.04-arm` | The only Linux lane. Cheap, arm64, and it still proves the RD-1 core/platform seam really is OS-independent when it runs. Optional and non-blocking: `continue-on-error: true`, not a `needs:` of `gate`, not checked by the aggregator, and its failure does not block a merge. `ubuntu-latest` is banned (it floats). |
-| `tcc-integration` (planned lane, not in `ci.yml`; not a merge gate; release-blocking) | `anton-tcc-arm64` — planned self-hosted lane target, arm64 macOS, TCC grants pre-seeded (the RD-20 golden-host facts are recorded separately below) | **The one self-hosted exception.** A GitHub-hosted runner has no pre-granted TCC and cannot be prompted, and editing `TCC.db` is banned (`docs/runbooks/permissions-and-tcc.md`). See "The TCC lane" below. |
+| `tcc-integration` (planned lane, being built under RE12 `RT155`–`RT163`; not in `ci.yml` until `RT155` lands; not a merge gate; release-blocking) | `anton-tcc-arm64` — planned self-hosted lane target, arm64 macOS, TCC grants pre-seeded; the self-hosted runner is to be registered on the arm64 Mac (`RT163`) (the RD-20 golden-host facts are recorded separately below) | **The one self-hosted exception.** A GitHub-hosted runner has no pre-granted TCC and cannot be prompted, and editing `TCC.db` is banned (`docs/runbooks/permissions-and-tcc.md`). See "The TCC lane" below. |
 
 **Golden host (RD-20).** The macOS 27.3 (build 26C60) arm64 host is adopted as the plan's golden host
 with the recorded accepted deviations from the macOS 14 recipe: macOS 27.3 (26C60) instead of macOS
@@ -142,11 +142,22 @@ the tests**:
 `anton-tcc-arm64` — it is a macOS host, and only a grant-holding host can run those tests. The RD-20
 golden-host facts are recorded separately above.
 
+**Lane build status (2026-12-27, owner decision).** The lane is being built under RE12 `RT155`–`RT163`:
+`RT155` adds the `tcc-integration` job to `.github/workflows/ci.yml` (recorded as RD-34 in
+`ARCHITECTURE.md`), `RT156`–`RT159` add the live proofs it runs, and `RT163` registers the self-hosted
+`anton-tcc-arm64` runner on the arm64 Mac and records the first green lane run. Until `RT155` lands
+there is still no `tcc-integration` job in `ci.yml` and no runner registered. The lane is
+release-blocking through §8 and is never a merge gate: when it lands it runs only on non-PR events
+(`if: github.event_name != 'pull_request'`), is not a `needs:` of `gate`, is not a required context,
+has no `continue-on-error`, and adds no `paths:` filter.
+
 **`OPEN-7` (recorded, not resolved).** No `anton-tcc-arm64` runner is registered and there is no
 `tcc-integration` job in `.github/workflows/ci.yml`; `up09_tcc_reidentity` runs grant-free in the
 default integration profile on `macos-15` (ad-hoc-signed probe bundle through LaunchServices), and
-the real-permission tests are release-blocking per §8, not a merge gate. The lane's host
-requirement and fixed test filter remain as specified in §2.1/§3.1.
+the real-permission tests are release-blocking per §8, not a merge gate. The lane is being built
+under RE12 `RT155`–`RT163` with the self-hosted runner to be registered on the arm64 Mac (`RT163`);
+it stays absent from `ci.yml` until `RT155` lands, is release-blocking, and is not a merge gate. The
+lane's host requirement and fixed test filter remain as specified in §2.1/§3.1.
 
 ### 2.2 Toolchain and tool pins
 
@@ -236,7 +247,7 @@ required check).
 
 | Path | Trigger | Jobs, in order | Runner | Required context |
 |---|---|---|---|---|
-| `.github/workflows/ci.yml` | `pull_request` (any base), `push: branches: [main]`, `workflow_dispatch` | `lint` → `test` → `core-linux` (optional) → `swift` → `ui-registry` → `gate` (`tcc-integration` is a planned lane, not in this workflow — O-13) | `macos-15` (lint, test, swift, ui-registry, gate); `ubuntu-24.04-arm` (optional core-linux); `anton-tcc-arm64` (planned `tcc-integration` lane — the §2.1 self-hosted exception) | **`Gate success`** (job `gate`) |
+| `.github/workflows/ci.yml` | `pull_request` (any base), `push: branches: [main]`, `workflow_dispatch` | `lint` → `test` → `core-linux` (optional) → `swift` → `ui-registry` → `gate` (`tcc-integration` is a planned lane, being built under RE12 `RT155`–`RT163`, not in this workflow until `RT155` — O-13) | `macos-15` (lint, test, swift, ui-registry, gate); `ubuntu-24.04-arm` (optional core-linux); `anton-tcc-arm64` (planned `tcc-integration` lane, being built under RE12 `RT155`–`RT163`; runner to be registered on the arm64 Mac in `RT163` — the §2.1 self-hosted exception) | **`Gate success`** (job `gate`) |
 | `.github/workflows/release.yml` | `push: tags: ["v*"]`, `workflow_dispatch` (`version`, `publish`) | `guard` → `build-sign` → `publish` → `round-trip` → `success` | `macos-15` (all five) | none (`Release success` is terminal, not required) |
 
 ### 3.1 `.github/workflows/ci.yml`
@@ -264,7 +275,10 @@ That is the complete trigger. No `paths:`, no `paths-ignore:`, no `branches-igno
 (continue-on-error; not a `needs:` of `gate`; its result is not checked; failure does not block a merge).
 
 **Planned lane — not in `ci.yml` (O-13): `tcc-integration`.** `TCC integration` is a planned lane on
-`anton-tcc-arm64` (the §2.1 self-hosted exception), not a job in `.github/workflows/ci.yml` today. Its
+`anton-tcc-arm64` (the §2.1 self-hosted exception), not a job in `.github/workflows/ci.yml` today. It
+is being built under RE12 `RT155`–`RT163`: the job lands with `RT155` (recorded as RD-34 in
+`ARCHITECTURE.md`) and the self-hosted `anton-tcc-arm64` runner is to be registered on the arm64 Mac
+in `RT163`; until `RT155` lands there is still no `tcc-integration` job and no runner registered. Its
 test filter is fixed at RE4: `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 grant-dependent rows
 (`in01`, `in04`–`in17`, `in19`, `in21`; `in18` excluded — it already exists at
 `crates/cu-core/tests/integration/in.rs:67` and is RT08's availability-gate test; RT97/RE10 is only the
@@ -276,8 +290,9 @@ and gate tests present). No `anton-tcc-arm64` runner is
 registered and no `tcc-integration` job exists in `ci.yml` (`OPEN-7` in §2.1); real-permission tests
 are release-blocking per §8, not a merge gate. When the lane lands it runs only on non-PR events
 (`if: github.event_name != 'pull_request'`), is deliberately not an input to `gate`, is not a
-`needs:` of the aggregator, and is not a required context (§2.1, §4.3). It is release-blocking through
-§8's checklist. The RE2 observation plane makes no workflow edit: its default `Gate success` tests are
+`needs:` of the aggregator, and is not a required context (§2.1, §4.3); it has no `continue-on-error`
+and adds no `paths:` filter. It is release-blocking through §8's checklist and is never a merge gate.
+The RE2 observation plane makes no workflow edit: its default `Gate success` tests are
 TCC-independent (`cu-core` seam + `test-platform` fake + committed fixtures), and its golden-host
 ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded
 in `docs/spikes/17-observation-plane.md`, while real-AX conformance remains ENTRY for the
@@ -545,7 +560,10 @@ context — but no release ships while its run on the tagged commit is red (§8)
 - The required heavy work is in `lint`, `test`, `swift`, `ui-registry` — never in `gate`. `core-linux`
   is optional/informational and is not read by `gate`. `gate` does no build; it only reads
   `needs.*.result`. `tcc-integration` is deliberately outside this set: it is not an input to `gate`
-  (§2.1), so its absence on a PR is not a skipped required job.
+  (§2.1), so its absence on a PR is not a skipped required job. Its non-PR `if:
+  github.event_name != 'pull_request'` sits on a job the aggregator does not read, which is why it is
+  sanctioned here; the lane is being built under RE12 `RT155`–`RT163` and is still not a job in
+  `ci.yml` until `RT155` lands (`OPEN-7`).
 - Every job the aggregator reads is unconditional. No job-level `if:` may skip one on a normal PR; if
   one is added, the aggregator turns the skip into a red.
 - **No step-level `if:` on a gate step.** A job whose steps are conditionally skipped still reports
@@ -565,6 +583,13 @@ context — but no release ships while its run on the tagged commit is red (§8)
 - The gate green on the PR head, and the branch up to date with `main` (strict required check).
 - A version bump (root `Cargo.toml`, `[workspace.package] version`) only via its own merged PR, never
   as part of another change and never at tag time.
+- Release rehearsal (owner decision 2026-12-27): the first tag-driven release is a real pre-1.0
+  release, **v0.9.0** — its own version-bump PR (`0.1.0` → `0.9.0`), its tag, and a full release run
+  through `guard` → `build-sign` → `publish` → `round-trip` → `success` with the four-asset
+  assertion, the `chore/cask-0.9.0` cask PR and the clean-host Homebrew smoke — before the own-PR
+  `0.9.0` → `1.0.0` bump and the `v1.0.0` tag (RE13 `RT172`–`RT175`; §5.11, §8). A published tag is
+  immutable and is never re-tagged: a failed release is fixed forward with a new version-bump PR
+  (`0.9.1` / `1.0.1`) and a new tag.
 - No change to `.github/workflows/`, `deny.toml`, the coverage floor, or the exclusion regex without
   an RD recorded in `ARCHITECTURE.md` and a reviewer note in the PR.
 
@@ -1266,6 +1291,35 @@ signed build: within `scripts/release-macos.sh --sign` it runs before `assemble(
 `build-sign` it runs after the keychain import and the unsigned `--assemble-only --version 0.0.0`
 smoke (`--assemble-only` never calls `check-signing.sh`; it dies early when `xcodegen` is missing).
 
+### 5.11 Release rehearsal path — v0.9.0 before v1.0.0
+
+Owner decision 2026-12-27 (O-18; RE13 `RT172`–`RT175`): the v0.9.0 release is a **real pre-1.0
+release**, not a `publish:false` rehearsal dispatch, and it is the rehearsal of the full tag-driven
+path before 1.0.0. In order:
+
+1. **`0.1.0` → `0.9.0` bump PR** (`RT172`): its own merged PR per §4.4 — root `Cargo.toml`
+   `[workspace.package] version`, the member path-dep pins, the regenerated `Cargo.lock` (only the
+   three `cu-*` versions) and `MARKETING_VERSION` in `apps/AntonCU/project.yml`; the cask is not
+   touched; post-merge `main` `Gate success` (and, once it exists, the `tcc-integration` lane) is
+   green on the merge commit.
+2. **Tag `v0.9.0` and the release run** (`RT173`): annotated tag on `origin/main`; the `Release`
+   workflow runs `guard` → `build-sign` → `publish` → `round-trip` → `success` with nothing skipped;
+   `publish` asserts exactly four assets (`anton-cu-0.9.0-arm64.dmg`, `anton-cu-0.9.0-arm64.pkg`,
+   `SHA256SUMS`, `SHA256SUMS.minisig`); `round-trip` passes the minisign-before-shasum order, both
+   tamper negatives and both the DMG and PKG legs; the local `minisign -Vm`, `shasum -a 256 -c`,
+   `spctl --assess` and `pkgutil --check-signature` checks pass.
+3. **Cask PR and smoke** (`RT173`): review and squash-merge the `chore/cask-0.9.0` PR opened by
+   `publish` (§5.7.1) so `Casks/anton-cu.rb` matches `SHA256SUMS`; run the clean-host Homebrew smoke
+   from the explicit-URL tap (§8); record the run id, the four asset names, the cask PR and the
+   round-trip lines in §8/§11, `STATUS.md` and `TODO.md`.
+4. **`0.9.0` → `1.0.0` bump PR and tag `v1.0.0`** (`RT174`–`RT175`): the same own-PR bump and
+   tag-driven release run, then the 1.0 clean-host smoke (`chore/cask-1.0.0`).
+
+A published tag is immutable. If the v0.9.0 (or v1.0.0) `publish`/`round-trip` run fails, fix forward
+with a new version-bump PR (`0.9.1` / `1.0.1`) and a new tag; never delete, move or re-push a tag, and
+never rebuild a spent version (§5.1 guard, §3.3). Version bumps remain their own PRs; no bump rides a
+feature or fix PR.
+
 ---
 
 ## 6. Deliberately not in the release
@@ -1328,6 +1382,14 @@ therefore not an exclusion; the combined `.p12` already carries both Developer I
 The release workflow job order is **`guard` → `build-sign` → `publish` → `round-trip` → `success`**;
 each box below maps to one of those steps.
 
+**Rehearsal path (owner decision 2026-12-27).** The first run of this checklist is the real pre-1.0
+release **v0.9.0**: the `0.1.0` → `0.9.0` bump PR, tag `v0.9.0`, the full `guard` → `build-sign` →
+`publish` → `round-trip` → `success` run with the four-asset assertion, the `chore/cask-0.9.0` cask PR
+and the clean-host Homebrew smoke (§5.11; RE13 `RT172`–`RT173`). Only after v0.9.0 passes does the
+`0.9.0` → `1.0.0` bump PR and tag `v1.0.0` repeat this same checklist (`RT174`–`RT175`). Version bumps
+stay their own PRs, and a published tag is never re-tagged — a failed release is fixed forward with a
+`0.9.1` / `1.0.1` bump PR and a new tag.
+
 **Preconditions**
 
 - [ ] The change is merged to `main` through a PR; `main` equals `origin/main` (`git fetch origin main`).
@@ -1365,7 +1427,7 @@ each box below maps to one of those steps.
 
 **Release-blocking lane (not a merge gate)**
 
-- [ ] The real-permission `tcc-integration` suite is green on the tagged commit on the self-hosted `anton-tcc-arm64` runner (filter `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`). It is not a job in `.github/workflows/ci.yml` today (`OPEN-7`) and is not a merge gate; while no `anton-tcc-arm64` runner is registered the lane is not green and the release does not ship. The RD-20 golden-host facts are recorded separately.
+- [ ] The real-permission `tcc-integration` suite is green on the tagged commit on the self-hosted `anton-tcc-arm64` runner (filter `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`). It is not a job in `.github/workflows/ci.yml` today (`OPEN-7`; being built under RE12 `RT155`–`RT163`, with the self-hosted `anton-tcc-arm64` runner to be registered on the arm64 Mac in `RT163`, and still not a job in `ci.yml` until `RT155` lands) and is not a merge gate. The lane is **not yet green** on any commit — no runner is registered and no job exists — so the release does not ship until the lane is green on the tagged commit. The RD-20 golden-host facts are recorded separately.
 
 **Post-release smoke**
 
@@ -1530,12 +1592,12 @@ first signed release; plan work continues. The `B-` id namespace belongs to `PAR
 | O-10 | **Swift line budget — design goal (no longer a gate, 2026-12-20).** The ~3,000-line target over production Swift sources only (`apps/AntonCU/Sources/**/*.swift` + `apps/AntonCU/Packages/ShellKit/Sources/**/*.swift`; tests excluded) is a design goal (RD-3/RD-26) tracked in review; it is not asserted by tests, CI or the local gate. | — | Closed — design goal, not a gate |
 | O-11 | **Artifact filenames — resolved.** The four release assets are `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; the app bundle inside both containers is `AntonCU.app`. `ARCHITECTURE.md` §8.1, §5 here, `docs/runbooks/release-signing.md`, `SHA256SUMS`, and the updater's asset pattern use the `anton-cu-<version>-arm64.<ext>` naming scheme. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity, notarized and stapled, and installs `AntonCU.app` to `/Applications`. The distribution `.zip` was removed per owner decision 2026-12-17. | `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg` | Resolved; no further action. |
 | O-12 | **Static enforcement of RD-7 (no TCP/telemetry) — resolved as policy; three mechanical checks, type-scoped.** The rule: no TCP listener and no loopback listener; the one TCP path is a user-initiated `TcpStream` client to the service's own `safaridriver` child (R-120), which binds nothing. (1) `clippy.toml` `disallowed-types` bans `std::net::{TcpListener, TcpStream, UdpSocket}` (gate step 2). The only exemption is `TcpStream` — and `NWConnection`, where the probe reaches Network.framework — inside `crates/cu-macos/src/safari_automation/`, carried by one module-level `#[allow(clippy::disallowed_types)]` whose comment cites RD-15. No other allow ships. That allow covers the whole module, so listeners there are held by a planted-`TcpListener` negative case in RT113: it runs the scan over the probe module and must fail on a listener, `NWListener` included — which is what keeps the allow from becoming a module exemption. (2) Gate step 9 greps `apps/AntonCU` for `NWListener`/`NWConnection`; any hit fails — the shell has no exemption. (3) `deny.toml` `[bans]` rejects HTTP-server and telemetry crates (gate step 6). | listeners denied everywhere; `TcpStream`/`NWConnection` denied outside the probe module; no other allow | RE1 lands `clippy.toml` and the `deny.toml` `[bans]` list; RE6/RT113 landed the probe module allow and the planted-listener test (superseding the earlier RT104 citation here; RT104 in RE10 re-runs the scan at 1.0); the Swift scan and `cargo deny` already run in steps 9 and 6. |
-| O-13 | **Integration-tier host — resolved in §2.1 (split lane), golden host adopted in RD-20.** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half is planned for the `tcc-integration` lane on the named self-hosted `anton-tcc-arm64` host and is **not a job in `.github/workflows/ci.yml` today**. Not a required context; release-blocking through §8 once the lane lands. No test is `#[ignore]`d. The golden host is the macOS 27.3 (build 26C60) arm64 host adopted in RD-20 with the recorded accepted deviations (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job, and the default `macos-15` gate uses the seam, `test-platform` fake and committed fixtures. | the `tcc-integration` lane as specified in §2.1 | Resolved (O-13) with the lane absent (`OPEN-7`): no `anton-tcc-arm64` runner is registered and no `tcc-integration` job exists in `ci.yml`; `up09_tcc_reidentity` runs grant-free in the default integration profile; real-permission tests are release-blocking per §8, not a merge gate. The lane's test filter is fixed at RE4 — `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` selects 17 grant-dependent rows (`in01`, `in04`–`in17`, `in19`, `in21`; `in18` excluded — RT08's availability-gate test at `crates/cu-core/tests/integration/in.rs:67`) and is recorded in §2.1/§3.1/§11; no `ci.yml` edit and no job (O-13). `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the planned self-hosted lane target `anton-tcc-arm64` — it is a macOS host, and only a grant-holding host can run those tests. |
+| O-13 | **Integration-tier host — resolved in §2.1 (split lane), golden host adopted in RD-20.** TCC-independent integration stays in `test` on `macos-15` inside `Gate success`; the TCC-dependent half is planned for the `tcc-integration` lane on the named self-hosted `anton-tcc-arm64` host and is **not a job in `.github/workflows/ci.yml` today**. Not a required context; release-blocking through §8 once the lane lands. No test is `#[ignore]`d. The golden host is the macOS 27.3 (build 26C60) arm64 host adopted in RD-20 with the recorded accepted deviations (macOS 27.3/26C60 vs macOS 14, network on, daily-use user; fixed display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06 items); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job, and the default `macos-15` gate uses the seam, `test-platform` fake and committed fixtures. | the `tcc-integration` lane as specified in §2.1 | Resolved (O-13) with the lane absent (`OPEN-7`): no `anton-tcc-arm64` runner is registered and no `tcc-integration` job exists in `ci.yml`; `up09_tcc_reidentity` runs grant-free in the default integration profile; real-permission tests are release-blocking per §8, not a merge gate. The lane's test filter is fixed at RE4 — `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` selects 17 grant-dependent rows (`in01`, `in04`–`in17`, `in19`, `in21`; `in18` excluded — RT08's availability-gate test at `crates/cu-core/tests/integration/in.rs:67`) and is recorded in §2.1/§3.1/§11; no `ci.yml` edit and no job (O-13). `DESIGN.md` §8.1's "on the macOS runner" is satisfied by the planned self-hosted lane target `anton-tcc-arm64` — it is a macOS host, and only a grant-holding host can run those tests. **2026-12-27 owner decision:** the lane is being built under RE12 `RT155`–`RT163` (the `tcc-integration` job lands in `ci.yml` with `RT155`, recorded as RD-34; the self-hosted `anton-tcc-arm64` runner is to be registered on the arm64 Mac in `RT163`); it remains release-blocking and is never a merge gate, and is still not a job in `ci.yml` until `RT155` lands. |
 | O-14 | **XcodeGen archive path and the Xcode pin — resolved (RE9).** `apps/AntonCU/project.yml` is the single source of the generated `AntonCU.xcodeproj` (layout `Sources/AntonCU` + `Resources/` + `Tests/AntonCUTests`, local package `apps/AntonCU/Packages/ShellKit`, process in `docs/runbooks/mockups-to-mac-app.md`). `scripts/release-macos.sh` generates the project, builds an unsigned archive with `xcodebuild archive … CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUNDLE_VERSION"`, copies it with `ditto` to `dist/AntonCU.app`, and runs the §5.2 asserts; `release.yml` `build-sign` installs **XcodeGen 2.49.1** (`xcodegen.zip` sha256 `85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b`), checksum-verified, and verifies `xcodegen` on `PATH` with the exact version assert (`xcodegen --version` = `Version: 2.49.1`). `ci.yml` is unchanged: step 9 runs `swift build -c release --package-path apps/AntonCU --arch arm64`, `swift test --package-path apps/AntonCU` and `swift test --package-path apps/AntonCU/Packages/ShellKit`; there is no XcodeGen or `xcodebuild` step in the PR gate. `macos-15` ships no XcodeGen and its newest Xcode is below 27.2; the archive uses the image's Xcode 16.4 (O-4). | — | Closed — archive path live in `build-sign` (§5.2.1); gate stays SwiftPM. |
 | O-15 | **`node scripts/measure-mockups.mjs --check` is a local/epic gate, not a merge-gate step.** Geometry (gate D) and the markup ↔ registry review (gate E) are graded on the UI epics and cited in the PR; §4.1 stops at step 10 and no workflow job runs either check. This is deliberate, and it is not a silent omission: a step must never be documented before a job runs it. | local/epic gate only — `docs/ui/UI-GAP-REGISTER.md` §5 gates D and E | Resolved as policy. Revisit only with a job that actually runs the check, added to §3, §4.1, §4.2 and §9 in one PR. |
 | O-16 | **Docs gate removed (2026-12-21).** The CI `docs` job (`Docs gate`) and `scripts/check-docs.sh` were removed by owner decision and must never run again; doc conformance is verified by review (RE11). `ci.yml` therefore has no docs job and no docs gate: its jobs are `lint`, `test`, `core-linux` (optional: `continue-on-error: true`, not in `gate.needs`), `swift`, `ui-registry` (`macos-15`) and `gate` (`macos-15`). | no automated docs check | Closed — owner decision 2026-12-21. |
 | O-17 | **Homebrew cask install channel — landed.** `Casks/anton-cu.rb` is the cask in tap `mbuckaway/anton-cu`; it installs the GitHub release `.pkg`, declares `depends_on arch: :arm64` / `macos: :sonoma`, and uninstalls with `pkgutil: "io.github.mbuckaway.anton-cu"`. The `publish` job's `Update the Homebrew cask` step rewrites `version`/`sha256` from the `.pkg` line in `SHA256SUMS`, runs `brew style` and an offline `brew audit --cask` from a temporary trusted tap, and opens/updates the `chore/cask-<version>` PR (§5.7.1). Clean-host install/version/uninstall smoke is a §8 checklist gate. | cask updated by the release workflow; PR reviewed and merged per release | Closed — §5.7.1; README documents `brew tap` / `brew trust` / `brew install --cask`. |
-| O-18 | **RE9/RE10 carried release exit items — recorded, not resolved at the 1.0 tag (2026-12-23).** (1) The tag-driven release path — `publish`, `round-trip` and the four-asset `anton-cu-<version>-arm64.dmg` + `.pkg` + `SHA256SUMS` + `SHA256SUMS.minisig` — is unexercised until the 1.0 tag; the RT124 `publish:false` rehearsal proved only `guard`/`build-sign`, with `publish`/`round-trip` skipped. (2) The golden-host updater end-to-end and forced-rollback rehearsal is RE10 `RT105` (`docs/spikes/24-rollback-rehearsal.md`), pending/absent at this revision — superseded 2026-12-24: recorded PASS in `docs/spikes/24-rollback-rehearsal.md`. (3) `OPEN-7` — the `anton-tcc-arm64` `tcc-integration` lane is planned/absent (no runner registered, no job in `ci.yml`); real-permission tests are release-blocking per §8, not a merge gate, and `up09_tcc_reidentity` continues to run grant-free in the default integration profile. | tag-driven path unverified until the 1.0 tag; `OPEN-7` absent | Recorded (RE10). RE10 `RT139`/`RT147` harden the release pipeline; the required CI context remains exactly `Gate success`, with no new CI job and no docs gate (`O-16`). The merge gate is unchanged by these exit items. |
+| O-18 | **RE9/RE10 carried release exit items — recorded, not resolved at the 1.0 tag (2026-12-23).** (1) The tag-driven release path — `publish`, `round-trip` and the four-asset `anton-cu-<version>-arm64.dmg` + `.pkg` + `SHA256SUMS` + `SHA256SUMS.minisig` — is unexercised until the 1.0 tag; the RT124 `publish:false` rehearsal proved only `guard`/`build-sign`, with `publish`/`round-trip` skipped. (2) The golden-host updater end-to-end and forced-rollback rehearsal is RE10 `RT105` (`docs/spikes/24-rollback-rehearsal.md`), pending/absent at this revision — superseded 2026-12-24: recorded PASS in `docs/spikes/24-rollback-rehearsal.md`. (3) `OPEN-7` — the `anton-tcc-arm64` `tcc-integration` lane is planned/absent (no runner registered, no job in `ci.yml`); real-permission tests are release-blocking per §8, not a merge gate, and `up09_tcc_reidentity` continues to run grant-free in the default integration profile. | tag-driven path unverified until the 1.0 tag; `OPEN-7` absent | Recorded (RE10). RE10 `RT139`/`RT147` harden the release pipeline; the required CI context remains exactly `Gate success`, with no new CI job and no docs gate (`O-16`). The merge gate is unchanged by these exit items. **2026-12-27 owner decision:** the tag-driven path is exercised by a real pre-1.0 `v0.9.0` release (own bump PR `0.1.0` → `0.9.0`, tag, full `guard` → `build-sign` → `publish` → `round-trip` → `success`, four-asset assertion, `chore/cask-0.9.0` cask PR and clean-host smoke) before the `0.9.0` → `1.0.0` bump and `v1.0.0` tag (RE13 `RT172`–`RT175`; §5.11, §8); the `OPEN-7` lane is being built under RE12 `RT155`–`RT163` (release-blocking, not a merge gate). The tag-driven path remains unexercised today. |
 | SIGN-1 | **Resolved (2026-12-17; extended for the required PKG asset).** The six signing secrets and both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) are provisioned in the `mbuckaway/anton-cu` GitHub repo from the owner's `~/traillens-signing` store (names only; no value is recorded here). The combined `DEVELOPER_ID_APPLICATION_P12` secret already carries both the Developer ID Application and Developer ID Installer certificate+key; the G2 Application identity, notarization key and minisign key were exercised in a local signed/notarized/stapled rehearsal on 2026-12-17. **PKG is now a required release asset per owner direction 2026-12-17**, signed with the Developer ID Installer identity (`Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)`). | repo secret/variable names verified with `gh secret list` / `gh variable list`; `security find-identity -v -p codesigning` and `-p basic` list both identities | Closed; rotate if compromised or when either certificate expires (re-check with `asc certificates developer-id-check`). |
 
 ---

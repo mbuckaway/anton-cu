@@ -16,6 +16,8 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
+| 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | IN PROGRESS — `RT148` plan registration on `topic/re12-plan-registration` (PR pending); `RT149` in review (PR #36) | `topic/re12-shellkit-fake-server-race` (PR #36) |
+| 13 | [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) | RE13 0.9.0 → 1.0.0 releases | 9–10 (completion plan Phases 6–7) | M10 | PENDING — after RE12 | — |
 
 ## ID namespace (frozen)
 
@@ -23,7 +25,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 |---|---|
 | `RD-1`..`RD-33` (+`2A`/`4A`/`5A`) | `docs/ARCHITECTURE.md` §1.1 |
 | `R-01`..`R-121` (+`R-108A`), `RFR-1`..`RFR-13`, `U-01`..`U-54` (+`U-50A`..`U-50F`), `D-01`..`D-37`, `B-1`..`B-11`, `F-1`..`F-10` | `docs/REQUIREMENTS.md`, `docs/PARITY.md` |
-| `RE1`..`RE11`, `RT01`..`RT147`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` |
+| `RE1`..`RE13`, `RT01`..`RT176`, `M0`..`M10`, `PR-1`..`PR-n` | `docs/PROJECTPLAN.md` (`RE12`–`RE13` and `RT148`–`RT176` appended 2026-12-27 by the completion plan, no renumbering; `RE12-conformance-closure.md`, `RE13-release-0-9-0-1-0-0.md`) |
 | `Q1`..`Q15` | `docs/DESIGN.md` |
 | `O-1`..`O-18`, `SIGN-1` | `docs/CI-AND-RELEASE.md` |
 | `G-n` | **Scoped per document**, not global: each runbook and task sheet numbers its own gotchas, so `G-1` differs by file. Cite doc-qualified (`docs/runbooks/local-development.md` G-1). |
@@ -46,6 +48,8 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE9 | `RE7`, `RE8` | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | RE10 | `RE1`–`RE9` | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | RE11 | `RE6`, `RE10` | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
+| RE12 | `RE1`–`RE11` | IN PROGRESS — `RT148` plan registration on `topic/re12-plan-registration` (PR pending); `RT149` in review ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)) | `topic/re12-shellkit-fake-server-race` (PR #36); `topic/re12-plan-registration` |
+| RE13 | `RE12` | PENDING — after RE12 | — |
 
 Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
 lands the RE1–RE4 audit remediation (RT51 peer gate landed, binding enforcement, delivery seams,
@@ -204,7 +208,33 @@ merge gate). Residuals remain: the tag-driven GitHub release round-trip is unexe
 `topic/re11-ui-contract-conformance` (not started) — superseded 2026-12-26: RE11 is DONE, merged via
 PR #35 (squash; branch deleted).
 
-Status 2026-12-26: **RE11 — UI contract conformance is DONE**, merged via PR #35 (squash; branch
-`topic/re11-ui-contract-conformance` deleted; RT117, RT119, RT120, RT121 landed; RT118 removed). The
-epic register is exhausted — no PENDING epic remains. Next is the separate 1.0 version-bump PR and
-the `v1.0.0` tag.
+Status 2026-12-26: **RE11 — UI contract conformance is DONE**, merged via PR #35 (squash `240b4ab`;
+branch `topic/re11-ui-contract-conformance` deleted; RT117, RT119, RT120, RT121 landed; RT118
+removed; PR-head run `52054322360`). The epic register is exhausted — no PENDING epic remains. Next
+is the separate 1.0 version-bump PR and the `v1.0.0` tag. Superseded 2026-12-27: the completion plan
+extends the register with RE12 (Conformance closure, IN PROGRESS) and RE13 (0.9.0 → 1.0.0 releases,
+PENDING) — the register is no longer exhausted and the release path is the v0.9.0 rehearsal release
+then v1.0.0; see the 2026-12-27 entry below.
+
+Status 2026-12-27: **the register is extended — RE12 Conformance closure is IN PROGRESS and RE13
+0.9.0 → 1.0.0 releases is PENDING.** The approved completion plan registers 29 appended tasks,
+`RT148`–`RT176`: RE12 owns `RT148`–`RT171` (24 tasks; depends on `RE1`–`RE11`) and RE13 owns
+`RT172`–`RT176` (5 tasks; depends on `RE12`). No existing id was renumbered, renamed or reused; the
+ID-namespace row above now carries `RE1`..`RE13` and `RT01`..`RT176`. Context: post-merge `main` CI
+run `52055812800` on `240b4ab` is red (ShellKit `FakeRuntimeServer` fd-reuse race, `RT149`), and the
+2026-12-27 audit found a dropped RE3 → RE8 preview-frame hand-off (`RT150`), dropped/documented gaps
+(`RT151`–`RT154`), never-run live proofs and the release-blocking `OPEN-7`/`O-13` TCC lane
+(`RT155`–`RT160`, `RT163`), open UI decisions (`RC-05`, `RC-06`, `RE6-O4`, `PR-16`, `OPEN-1`;
+`RT161`, `RT162`, `RT164`–`RT166`), stale docs and repo hygiene (`RT167`–`RT171`), and the
+unexercised tag-driven release path `O-18` (RE13 `RT172`–`RT176`). Owner decisions (2026-12-27):
+build the `tcc-integration` lane on `anton-tcc-arm64` (not a waiver); cut a real `v0.9.0` rehearsal
+release first, then `v1.0.0`; fix every gap (RD only when the source bytes are unrecoverable);
+register a Quit entry point (`RC-05`, the 121st control after the 1.0 UI lock at `240b4ab`);
+keep the HUD arrow-key nudge and persist its origin (`RC-06`); accept fallback (a) for `RE6-O4`
+(browser route always renders `not-installed`, no file read, no poll); add an MIT `LICENSE`; fix the
+Homebrew docs to the explicit-URL tap form only. Status at writing: `RT148` (plan registration) is
+on `topic/re12-plan-registration` (PR pending); `RT149` (ShellKit fake-server race and HUD timer
+flake) is **IN REVIEW** in [PR #36](https://github.com/mbuckaway/anton-cu/pull/36) on
+`topic/re12-shellkit-fake-server-race`; RE12 is **IN PROGRESS** and RE13 is **PENDING** (needs
+RE12). Details: `docs/PROJECTPLAN.md` §2.1/§2.2/§7.3/§7.4, [RE12-conformance-closure.md](RE12-conformance-closure.md),
+[RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) and their paired prompts.

@@ -1,0 +1,878 @@
+# RE12 — Conformance closure (Phases 0–5)
+
+<!-- Copyright (c) 2026. All rights reserved. -->
+
+| Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
+|---|---|---|---|---|---|---|---|
+| `RE12` — Conformance closure | `0–5` (completion-plan Phases 0–5; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes the residual open items and lands the live `tcc-integration` lane before `RE13` | L (24 tasks: `RT148`–`RT171`) | `main session` (Phase 0 de-risk, Phase 4 lane/PR coordination, PRs) and `owner` (host commands, grants, runner registration); writers: `tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`, `config-writer`, direct edit | **IN PROGRESS** — `RT148` registration artifact set on `topic/re12-plan-registration`; `RT149` **IN REVIEW — PR #36** (`topic/re12-shellkit-fake-server-race`; fix implemented, PR open); `RT150`–`RT171` **PENDING** | `topic/re12-plan-registration` (registration); `RT149`: `topic/re12-shellkit-fake-server-race` | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §1–§5, §7.3–§7.4 (RE12/RE13 rows added by `RT148`); `docs/ARCHITECTURE.md` §1.1 (`RD-34`–`RD-40`); `docs/CI-AND-RELEASE.md` §2.1, §3.1, §4.1, §4.3–§4.4, §5.1, §8–§9, §11; `docs/DESIGN.md` §6.5; `docs/PARITY.md`; `docs/ui/UI-GAP-REGISTER.md` §4; `docs/REVIEW-FINDINGS.md` |
+
+**Shared defaults (restated in full; the executing agent applies these without reading the plan).**
+
+- **Method:** strict TDD, tests first. Every code task is Red → Green → Refactor → validate; the named
+  failing test is committed before the implementation. A docs task's "test" is the failing reference
+  walk or stale-fact list, recorded before the correction that makes it pass.
+- **Writer:** `tdd-rust-writer` for `.rs`; `tdd-swift-writer` for `.swift`; `tdd-typescript-writer`
+  for `.ts`/`.tsx`; `shell-code-writer` for `.sh`; `config-writer` for `.toml`/`.yml`/`.json`; direct
+  direct edit for documentation. PR review fixes land through the matching `pr-fix-*`
+  writer or the same owner role for Markdown; no new writer is invented.
+- **Coverage:** 90% line **and** 90% branch for the Rust workspace, with non-zero raw counts, never
+  excluded beyond `src/main.rs`, never lowered, never satisfied by a filtered or feature-off suite.
+  Swift line coverage is **≥ 90% on every touched ShellKit/app file** (`swift test
+  --enable-code-coverage` + `xcrun xccov view --report`); the route snapshot suite is the shell's
+  measure and the ~3,000-line budget stays a design goal tracked in review, not a gate.
+- **Oracle:** the pinned KimiCU 0.7.10 binary (SHA-256
+  `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`), the four committed artifacts
+  under `artifacts/`, `fixtures/kimicu-0.7.10/`, and the frozen UI contract
+  (`mockups/src/screens/control-spec.json`, schema 2, generated into `docs/ui-control-registry.json`
+  and `docs/ui/UI-INVENTORY.md`). Never `main`, a branch, a date, or "latest".
+- **Fixtures:** captured from the pin, committed under `fixtures/kimicu-0.7.10/<area>/`, hashed in
+  `fixtures/kimicu-0.7.10/manifest.json`, compared with snapshots or exact asserts; conformance
+  vectors under `fixtures/conformance/` (`RT170`). No source byte is invented; an unrecoverable
+  source detail is an `RD` with a rationale.
+- **Toolchain:** Rust stable `1.100.0`, edition 2024, MSRV = `[workspace.package] rust-version`
+  (1.85); branch coverage on the pinned dated nightly `nightly-2026-12-01`; Swift/Xcode per
+  `docs/CI-AND-RELEASE.md` §2.2 (Xcode 16.4, Swift 6.1.2); Node at the exact major/minor pinned in
+  `ci.yml`. A floating channel is not a pin.
+- **Panics:** `#![forbid(unsafe_code)]` in `cu-core` and `cu-service`; no `unwrap`/`expect`/`panic`
+  in library code; typed errors only.
+- **Dependencies:** library first, exact pins, promote on first use. Rejected crates, repeated in
+  full: any HTTP server crate, any telemetry/analytics/event-upload crate, any crate that opens a
+  TCP or UDP listener, any async runtime, and any crate that would resolve to a browser-bridge relay
+  or a playback engine (`RD-7`, `RD-10`).
+- **Branch / PR / merge:** `topic/re12-*` branch per task group, cut from `main`; `RT148` on
+  `topic/re12-plan-registration`; `RT149` on `topic/re12-shellkit-fake-server-race` (PR #36). One PR
+  per task (or a paired PR for `RT151`+`RT152`); squash-merge; delete the branch (local and remote);
+  the required context is exactly `Gate success`; no commit to `main`.
+- **Deferral:** not allowed; `BLOCKING:` instead.
+- **Change control:** a scope change updates `docs/PROJECTPLAN.md` and the design decision list in
+  the same PR; ids append at the next free number and are never renumbered. Version bumps happen only
+  in their own `RE13` PRs; no version bump occurs in `RE12`.
+
+**Owner decisions taken 2026-12-27 (with the owner, via AskUserQuestion; restated in full).**
+
+1. **OPEN-7 / TCC lane:** register the self-hosted runner on the arm64 Mac and build the lane (not a
+   waiver).
+2. **Release rehearsal:** cut a real **v0.9.0** release first (`0.1.0` → `0.9.0` via its own PR, tag,
+   full release path), then bump `0.9.0` → `1.0.0` via its own PR and tag **v1.0.0** (the release
+   tasks are `RE13`, `RT172`–`RT176`).
+3. **Gap scope:** fix every gap; mint an `RD` only where the source bytes are genuinely
+   unrecoverable.
+4. **RC-05:** register a Quit entry point (new control + copy key + a11y label + docs + mockups +
+   snapshots) — the 121st control.
+5. **RC-06:** keep the arrow-key nudge **and** persist the HUD origin across launches.
+6. **RE6-O4:** accept fallback (a) (browser route always renders `not-installed`, no file read, no
+   poll) and close it; fix the three mislabelled descriptions.
+7. **LICENSE:** add an MIT `LICENSE` and set `Cargo.toml` `license = "MIT"`.
+8. **Homebrew:** fix the docs (explicit-URL tap form only; drop the three-part shorthand claim).
+
+**Recorded host-readiness blocker (Phase 0.2).** The signing keychain
+`~/traillens-signing/.work/build.keychain-db` is **locked** (`codesign` fails with
+`errSecInternalComponent`) and was added to the user search list. The **owner must unlock it before
+the Phase 4 live proofs** (`RT155`–`RT159`) and before local pre-tag signing checks in `RE13`. This
+is a `BLOCKING:` for Phase 4 only: Phases 1–3 and 5 proceed.
+
+---
+
+## 1 Objective & outcome
+
+**Outcome.** The completion plan's Phases 0–5 land: `main` is green again (the post-RE11 `main` CI
+run **52055812800** at `240b4ab` is red from a ShellKit test-harness race; the `RT149` PR is PR #36);
+the dropped functional gaps are fixed (`preview` frame producer never wired; `screenshots_for`
+swallowing capture errors; `list_apps` advertising usage flags it ignores; AX Electron/CEF
+heuristic); the release-blocking `OPEN-7`/`O-13` TCC lane (`tcc-integration` on `anton-tcc-arm64`)
+is built and green on an arm64 Mac with live grant-dependent proofs; every open UI decision is
+resolved and implemented (RC-05 Quit control, RC-06 HUD nudge + persisted origin, RE6-O4
+disposition, PR-16, OPEN-1); and the documentation is honest (every contradiction/stale statement
+fixed, MIT licence, working Homebrew docs). `RE13` then cuts the v0.9.0 rehearsal and v1.0.0
+releases.
+
+**What this epic owns (exact paths).**
+
+| Path | What RE12 changes | Owner |
+|---|---|---|
+| `docs/epic-task-sheets/RE12-conformance-closure.md`, `docs/execution-prompts/RE12-conformance-closure.md` | this pair (registration, `RT148`) | direct edit |
+| `docs/epic-task-sheets/RE13-release-0-9-0-1-0-0.md`, `docs/execution-prompts/RE13-release-0-9-0-1-0-0.md` | the paired RE13 artifacts (`RT148`) | direct edit |
+| `docs/PROJECTPLAN.md` | §1–§4, §7.3, §7.4 registration of `RE12`/`RE13` (`RT148`); truth sweep (`RT169`) | direct edit |
+| `docs/epic-task-sheets/00-README.md`, `docs/execution-prompts/00-README.md` | RE12/RE13 rows, `Depends on`, `RT148`–`RT176` namespace, status board | direct edit |
+| `.github/workflows/ci.yml` | the `tcc-integration` lane (`RT155`; `RD-34`) — the only new CI job | `config-writer` |
+| `apps/AntonCU/Packages/ShellKit/Tests/ShellKitTests/FakeRuntimeServer.swift`, `FakeRuntimeServerLifecycleTests.swift`, `TestEnvironment.swift`, `RecordingHudControlsTests.swift` | fake-server lifecycle race and HUD tick scheduler (`RT149`) | `tdd-swift-writer` |
+| `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/HUD/RecordingHudModel.swift` | injectable tick scheduler (`RT149`) | `tdd-swift-writer` |
+| `crates/cu-service/src/recording.rs`, `crates/cu-service/src/admin.rs` | preview frame producer wiring (`RT150`) | `tdd-rust-writer` |
+| `crates/cu-core/src/tools/get_app_state.rs`, `list_apps.rs`, `descriptions.rs`, `crates/cu-core/src/attachment.rs` | capture-error propagation, usage flags, clipboard restore (`RT151`, `RT152`, `RT154`) | `tdd-rust-writer` |
+| `crates/cu-macos/src/ax/chromium.rs` | framework-based Electron/CEF classification (`RT153`) | `tdd-rust-writer` |
+| `crates/cu-macos/examples/tcc_reidentity_probe.rs`, `examples/ax_conformance.rs` | live probe examples (`RT156`, `RT157`) | `tdd-rust-writer` |
+| `scripts/tcc-reidentity-conformance.sh`, `scripts/ax-conformance.sh`, `scripts/signed-peer-conformance.sh`, `scripts/capture-conformance.sh` or `scripts/auth-mask-conformance.sh` | live conformance scripts (`RT156`–`RT159`) | `shell-code-writer` |
+| `fixtures/conformance/` | client conformance vectors (`RT170`) | `config-writer` + `tdd-rust-writer` |
+| `mockups/src/screens/control-spec.json`, `mockups/src/screens/01-panel-dashboard.tsx` | RC-05 Quit control (`RT164`) | `config-writer` / `tdd-typescript-writer` |
+| `docs/ui-control-registry.json`, `docs/ui/UI-INVENTORY.md`, `docs/UI-CONTRACT.md`, `docs/ui/UI-BEHAVIOUR.md`, `docs/ui/UI-COPY-DECK.md`, `docs/ui/UI-DATA-MAP.md`, `docs/ui/UI-GAP-REGISTER.md`, `docs/ui/UI-GEOMETRY.md`, `docs/ui/ui-measurements.json` | UI decisions and counts (`RT164`–`RT166`) | direct edit / `config-writer` |
+| `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/CopyKeys.swift`, `Panel/DashboardView.swift`, `apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings`, `apps/AntonCU/Sources/AntonCU/RecordingHudWindow.swift`, `apps/AntonCU/Packages/ShellKit/Tests/ShellKitTests/RouteRegistryTests.swift`, `RegistryDriftTests.swift`, `SnapshotSupport.swift`, `RouteSnapshotTests` goldens, `apps/AntonCU/Tests/AntonCUTests/AppShellTests.swift`, `LocalisationTests.swift` | RC-05 and RC-06 shell work (`RT164`, `RT165`) | `tdd-swift-writer` |
+| `LICENSE` | MIT licence (`RT167`) | direct edit |
+| `Cargo.toml` | `license = "MIT"` (`RT167`) | `config-writer` |
+| `README.md`, `STATUS.md`, `TODO.md`, `docs/runbooks/*.md`, `docs/spikes/*.md`, `docs/spikes/00-README.md`, `docs/REVIEW-FINDINGS.md`, `docs/REQUIREMENTS.md`, `docs/CI-AND-RELEASE.md`, `docs/ARCHITECTURE.md` | docs truth sweep and decisions (`RT148`, `RT160`–`RT162`, `RT166`, `RT168`, `RT169`) | direct edit |
+| `.gitignore` | defense-in-depth secret patterns (`RT171`) | `config-writer` |
+
+**Verified starting state (2026-12-27).** `RE1`–`RE11` are DONE on
+`docs/epic-task-sheets/00-README.md` (`:8-18`); PR #35 merged as `240b4ab` with PR #35 run
+**52054322360**; no git tags and no GitHub releases exist (`git tag -l` empty, `gh release list`
+empty). Post-merge `main` CI run **52055812800** at `240b4ab` is red: `Swift shell` failed on
+`UDSClientInvokeTests.swift:92` "maps a reply with no value to a malformed-frame error" (got
+`ServiceStatus(runtimeVersion: "0.7.10", appCount: 1)` from a stale `FakeRuntimeServer`). Root cause
+is an fd-reuse race in `FakeRuntimeServer.swift:140-150,152-154` (the thief is
+`UDSClientTransportTests.missingToken` at `UDSClientTransportTests.swift:87-100`); local
+reproduction during the 2026-12-27 audit showed two cross-server contamination failures in 260
+full-suite `swift test --skip-build` runs. The secondary flake is
+`RecordingHudControlsTests.swift:196-197` (the `now:` seam already exists at
+`HUD/RecordingHudModel.swift:57,80-92`; the flake is the real `Task.sleep` display-timer loop at
+`:123-137`). Versions are `0.1.0` (`Cargo.toml:13`; member pins `crates/cu-macos/Cargo.toml:23,37`,
+`crates/cu-service/Cargo.toml:26,27,35`; `Cargo.lock:100,113,131`; `project.yml:38`). There is no
+`LICENSE`; `Cargo.toml:18` is `LicenseRef-Proprietary`; `deny.toml:12-13` already allows `MIT`. The
+control count is 120 (`docs/ui/UI-INVENTORY.md:12`); `RT164` makes it 121. `asc` v7.12.0 is at
+`/opt/homebrew/bin/asc`; `minisign` 2.0.1 is at `/opt/homebrew/bin/minisign`; `~/traillens-signing/`
+exists, with the keychain locked (see the recorded blocker above). Every acceptance below is an
+obligation to verify, not a present result.
+
+**Non-goals.**
+
+- Do not add an automated docs gate (never), add any CI job beyond the `tcc-integration` lane, add
+  `paths:` filters, make `core-linux` blocking (it stays optional/informational), or add
+  telemetry/analytics/cloud upload (the Anton-CU service and shell ship none, `RD-7`; the tracked
+  `telemetry/` reference docs and decompiled pseudocode are analysis material for the original
+  KimiCU and are never compiled or linked).
+- Do not add CJK/Chinese to docs or code; do not re-tag a published release; do not bump the
+  version in a non-bump PR; do not commit `docs/re/`/`dist/`/signing material.
+- Do not edit `TCC.db`, use `tccutil`, Bypass System Protections, or print signing key material.
+- Do not invent source bytes: an unrecoverable source detail is an `RD` naming its target
+  behaviour, never a guess.
+- Do not rename, alias or renumber any `RT`/`RD`/`D`/`R`/`U`/`RC`/`OPEN`/`PR-`/`O-` id; additions
+  append at the next free number.
+- The Mac app is the scope; Windows/Linux stay out of scope (records kept platform-portable).
+- `RE13` release tasks (`RT172`–`RT176`) are not part of this sheet; they live in
+  `docs/epic-task-sheets/RE13-release-0-9-0-1-0-0.md`.
+
+**Addendum.** None. `RT148`–`RT171` are the completion plan's `RE12` task set; no letter-suffixed
+task was added and no existing id was renumbered.
+
+---
+
+## 2 Prerequisites & entry criteria
+
+**Entry conditions (all must be true before the task that needs them starts).**
+
+1. **`RE1`–`RE11` are DONE** on `main` at `240b4ab`; PR #35 merged with run `52054322360`; no git tag
+   and no GitHub release exists.
+2. **`RT148` registration merged** (Phase 1) before any other `RE12` task lands: the four plan files
+   exist, both `00-README.md` boards carry `RE12`/`RE13` with `Depends on`, and `docs/PROJECTPLAN.md`
+   §7.3 lists zero `OPEN` questions. `RT149` is already in review as PR #36 on its own branch.
+3. **Phase 0 exit (de-risk):** the red `FakeRuntimeServerLifecycleTests` test fails with the
+   predicted cross-server reply and its failing log is recorded; both conformance probes
+   (`capture-conformance.sh`, `input-conformance.sh`) report ok on this arm64 Mac (or the host
+   blocker is recorded and Phase 4 is held while Phases 1–3 proceed).
+4. **Phase 4 entry (host readiness):** the owner has unlocked
+   `~/traillens-signing/.work/build.keychain-db` (currently locked; `codesign`
+   `errSecInternalComponent`), `security find-identity -v -p codesigning` shows
+   `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)`, the harness grant is present
+   (`~/Applications/Anton CU Harness.app`; System & App Protection Override -> Choose App), and the
+   self-hosted runner `anton-tcc-arm64` is registered (`RT163`) before the lane run is expected
+   green. This is a `BLOCKING:` for Phase 4 only.
+5. **`RT164` (RC-05) entry:** the 1.0 UI-lock commit (`240b4ab`, PR #35) remains named in the freeze
+   note; RC-05 adds the 121st control after the lock through the dated freeze-note addendum recorded
+   by `RT148`, with the registry, inventory, copy deck, geometry measurement, mockups and snapshots
+   all moved together.
+6. **`RT167` entry:** `deny.toml:12-13` already allows `MIT`; `Cargo.toml:18` is
+   `LicenseRef-Proprietary` with the RE1-LICENCE note to replace.
+7. **`RT155` entry:** `docs/CI-AND-RELEASE.md` §2.1/§3.1 already sanction the non-PR `if:` on the
+   non-gate lane (`CI-AND-RELEASE.md:277-278`); `RD-34` is registered in `ARCHITECTURE.md` in the
+   same PR (the workflow-change RD required by §4.4).
+8. **No other PR is editing the shared docs tables** (`docs/PROJECTPLAN.md` §4/§7.3, both
+   `00-README.md` boards) while `RT148`/`RT169` lands.
+9. **`RE13` starts only after `RE12` exits:** every `RT148`–`RT171` merged with `Gate success`, the
+   `tcc-integration` lane green on `main`, and the owner's go-ahead obtained before any `v*` tag.
+
+**Scope guards (what this epic must not touch).**
+
+- Do not add an automated docs check, the CI `docs` job (`Docs gate`) or `scripts/check-docs.sh`.
+- Do not add a workflow job beyond `tcc-integration`; no new required context, no trigger-level
+  `paths:`/`paths-ignore:` filter, no `continue-on-error` on a required job, `core-linux` stays
+  optional/informational.
+- Do not change `deny.toml`'s bans, the coverage floor, the `src/main.rs` exclusion or the
+  required-context list.
+- Do not rename a control id, route slug or title, copy key, test id, or frozen `D`/`RD`/`R`/`U` id;
+  no source id is aliased.
+- Do not edit the pinned binary or `artifacts/`; do not invent a source byte or a conformance pass.
+- Do not commit `docs/re/`, `dist/`, `.p12`/`.p8`/`.pem` or any signing material or secret.
+- Do not make `list_apps`, `screenshots_for`, AX inspection or preview framing call a new network /
+  telemetry surface; `RD-7` and `RD-10` stay binding.
+
+### 2.1 UI contract references
+
+`RE12` changes the UI contract in `RT164`–`RT166` (RC-05, RC-06, RE6-O4 label fixes). Each document
+below is the authority for the clause named; registration in `docs/PROJECTPLAN.md` §2.3 and the
+matching reference blocks are completed by `RT148`.
+
+| Document | What it governs |
+|---|---|
+| `docs/ui/README.md` | index, authority order, naming rules, the non-negotiable security posture |
+| `docs/ui/UI-INVENTORY.md` | every control: id, role, kind, action, copy key (generated; 120 -> 121 at `RT164`) |
+| `docs/ui/UI-DATA-MAP.md` | service operation / shell-state bindings, including `host:quit` and the HUD persistence table (`:178` unchanged) |
+| `docs/ui/UI-BEHAVIOUR.md` | focus order, key equivalents, VoiceOver labels and announcements (`§10` items 1–2) |
+| `docs/ui/UI-COPY-DECK.md` | every user-visible string with a stable key, including `panel.quit` and the Safari setup copy |
+| `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview geometry; the panel height check after the Quit control |
+| `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting |
+| `docs/ui/UI-GAP-REGISTER.md` | closed gaps and the §4 residual items (`RC-05`, `RC-06`, `RE6-O4`, `OPEN-1`, `PR-16`) |
+
+`docs/UI-CONTRACT.md` carries the route/control counts (§3 row 01 = 27, §5.1, §6) and the
+description fixed at `:275`. RE11 owns the references; RE12 edits the content in the task that owns
+each decision.
+
+---
+
+## 3 Task breakdown
+
+### 3.1 Task table
+
+| RT | Phase | Title | Kind | Owner writer | Proof / test name | Files |
+|---|---|---|---|---|---|---|
+| `RT148` | 1 | Register `RE12`/`RE13` in the plan document set | DOC | direct edit (docs; no code writer) | Four plan files exist; both boards carry `RE12`/`RE13`; `PROJECTPLAN.md` §7.3 zero `OPEN`; docs-only PR green on `Gate success` | `docs/PROJECTPLAN.md`, both `RE12`/`RE13` sheet+prompt pairs, both `00-README.md`, `docs/UI-CONTRACT.md`, `docs/ui/UI-BEHAVIOUR.md`, `docs/ui/UI-GAP-REGISTER.md`, `docs/CI-AND-RELEASE.md`, `docs/ARCHITECTURE.md` |
+| `RT149` | 0, 2 | ShellKit fake-server lifecycle race + HUD display-timer flake (restore green `main`) | PORT | `tdd-swift-writer` | `FakeRuntimeServerLifecycleTests.swift` `a stopped server never accepts another server's connection`; injected HUD tick-scheduler test (`RecordingHudControlsTests.swift`); 100 consecutive local ShellKit full-suite runs; Swift line coverage ≥ 90% on touched files | `apps/AntonCU/Packages/ShellKit/Tests/ShellKitTests/FakeRuntimeServer.swift`, `FakeRuntimeServerLifecycleTests.swift`, `TestEnvironment.swift`, `RecordingHudControlsTests.swift`, `Sources/ShellKit/HUD/RecordingHudModel.swift` |
+| `RT150` | 3 | Preview frame producer wiring | PORT | `tdd-rust-writer` | Functional test through real `RecordingCoordinator` + real `PreviewStore` + `test-platform` `Capture` fake (`preview.get` `live` + decodable JPEG; stop `unavailable`; clear paths; failure mapping; no capture on `preview.get`; cap); `rt34_preview_frame_store` | `crates/cu-service/src/recording.rs`, `crates/cu-service/src/admin.rs`, `docs/DESIGN.md` §6.5, `docs/ARCHITECTURE.md`, `docs/PARITY.md`, RE3/RE8 sheet addenda |
+| `RT151` | 3 | `screenshots_for` `CaptureError` propagation | PORT | `tdd-rust-writer` | Functional tests: primary capture failure and extra-window failure each produce the typed outcome; no silent swallow; 10 s cap and ≤ 3 extras unchanged | `crates/cu-core/src/tools/get_app_state.rs:741,768`, `docs/ARCHITECTURE.md` (`RD-35`), `docs/PARITY.md:415,420` |
+| `RT152` | 3 | `list_apps` `include_usage`/`sort_by_usage` | PORT | `tdd-rust-writer` | Functional seam-backed tests: omitted/`false` never reads usage; `true` adds `last_used_date`/`use_count` when available; sort order; requires `include_usage=true`; description byte-for-byte | `crates/cu-core/src/tools/list_apps.rs`, `crates/cu-core/src/tools/descriptions.rs`, `crates/cu-macos` seam, `docs/ARCHITECTURE.md` (`RD-36`), `docs/PARITY.md` |
+| `RT153` | 3 | AX framework inspection (Electron/CEF) | PORT | `tdd-rust-writer` | Functional seam-backed fixture tests: `Contents/Frameworks` inspection; existing `is_electron`/`has_cef`/`has_chromium_input_surface` unchanged for fixture apps | `crates/cu-macos/src/ax/chromium.rs`, `docs/ARCHITECTURE.md` (`RD-37`), `docs/PARITY.md:381-383` |
+| `RT154` | 3 | Documented-limitations disposition sweep | PORT | `tdd-rust-writer` | Per item: red test + implementation or `RD` (`RD-38` clipboard; `U-25` live probe; `RD-39` route 07 timings; `RD-40` `permissions.guide`; `U-29`/`U-32` re-capture or confirm; `RD-29`–`RD-33` frozen) | `crates/cu-core/src/attachment.rs`, `docs/DESIGN.md:349,448,787`, `docs/PARITY.md:393,435,445,519,731`, `docs/ARCHITECTURE.md` §1.1 |
+| `RT155` | 4 | `tcc-integration` lane in `ci.yml` | INFRA | `config-writer` | Job `tcc-integration` (`TCC integration`): `runs-on: anton-tcc-arm64`, non-PR `if:`, frozen selector with non-zero count assert, live capture + input steps, `RT156`–`RT159` steps; `RD-34` recorded | `.github/workflows/ci.yml`, `docs/CI-AND-RELEASE.md` §2.1/§3.1/§4.3, `docs/runbooks/permissions-and-tcc.md`, `docs/ARCHITECTURE.md` |
+| `RT156` | 4 | Real-TCC re-identity proof | TEST | `tdd-rust-writer` + `shell-code-writer` | Red-first Rust test for the pure assertion; `tcc_reidentity_probe` example + `scripts/tcc-reidentity-conformance.sh` exit 0 only on the exact granted/re-signed JSON relation; `HOST GRANT MISSING` pre-flight | `crates/cu-macos/examples/tcc_reidentity_probe.rs`, `scripts/tcc-reidentity-conformance.sh`, `docs/runbooks/permissions-and-tcc.md`, RE7 sheet |
+| `RT157` | 4 | Real-AX conformance | TEST | `tdd-rust-writer` + `shell-code-writer` | Red-first Rust test for the pure bounds check; `ax_conformance` example + `scripts/ax-conformance.sh` exit 0 only when every bound passes; ENTRY -> PASS run id in `docs/spikes/17-observation-plane.md` | `crates/cu-macos/examples/ax_conformance.rs`, `scripts/ax-conformance.sh`, `docs/spikes/17-observation-plane.md`, `docs/PARITY.md` AX rows |
+| `RT158` | 4 | Live masked-auth-dialog proof | TEST | `shell-code-writer` | `scripts/capture-conformance.sh` extension or `scripts/auth-mask-conformance.sh` exit 0 only on `{"auth_dialog_masked": true}` with non-blank control capture | `scripts/capture-conformance.sh` or `scripts/auth-mask-conformance.sh`, `docs/spikes/05-screencapturekit.md`, `docs/PARITY.md` shot rows |
+| `RT159` | 4 | Real signed-peer positive proof | TEST | `shell-code-writer` + `tdd-rust-writer` | `scripts/signed-peer-conformance.sh` exit 0 only on `{"signedPeer":"accepted","unsignedPeer":"rejected"}`; wired into the lane unconditionally | `scripts/signed-peer-conformance.sh` (+ companion client if needed), `docs/PROJECTPLAN.md:745`, `docs/REVIEW-FINDINGS.md` |
+| `RT160` | 4 | Golden-host RT06 closeout | DOC | direct edit + `main session`/`owner` | Host-preparation items (fixed display scaling, synthetic-app provisioning) resolved or dispositioned on the adopted host; RE1 box ticked/clarified | `docs/spikes/15-golden-host.md`, `docs/spikes/00-README.md`, `docs/epic-task-sheets/RE1-walking-skeleton.md:1164-1166` |
+| `RT161` | 4 | `PR-16` spike (Full Disk Access reaches the launch-agent child) | TEST | `owner`-run; `tdd-rust-writer`/`tdd-swift-writer` if the product path changes; direct edit | Owner-run result recorded; `PR-16` closed in the four docs; user-run helper route if denied | `docs/ui/UI-GAP-REGISTER.md`, `docs/PROJECTPLAN.md:753`, `docs/REVIEW-FINDINGS.md:86`, `docs/runbooks/safari-automation.md` |
+| `RT162` | 4 | `OPEN-1` spike (Safari Developer-features toggle) | TEST | `owner`-run; `config-writer` for copy deck / control-spec; direct edit | Owner-run result recorded; `safari-setup-steps` copy, `UI-COPY-DECK.md`, Safari runbook and `PROJECTPLAN.md:752` updated; `OPEN-1` closed | `mockups/src/screens/control-spec.json`, `docs/ui/UI-COPY-DECK.md`, `docs/runbooks/safari-automation.md`, `docs/PROJECTPLAN.md:752` |
+| `RT163` | 4 | Runner registration + first green lane run | INFRA | `main session` + `owner` | `gh api repos/mbuckaway/anton-cu/actions/runners` shows the runner online; lane triggered on `main`, green, run id recorded | `docs/CI-AND-RELEASE.md` §2.1/§3.1/§7/§8/§11, `STATUS.md`, `TODO.md`, `README.md`, `PROJECTPLAN.md`, spikes 05/06/17/25 |
+| `RT164` | 5 | RC-05 Quit entry point (121st control) | PORT | `tdd-typescript-writer` (TSX), `tdd-swift-writer` (Swift), `config-writer` (JSON), direct edit | `RouteRegistryTests` 121 controls + a11y id `anton-cu.panel-dashboard.quit` + VoiceOver label `Quit Anton-CU` + `CopyKeys.all.count == 313`; `RegistryDriftTests` 121; `AppShellTests`/`LocalisationTests` 313; snapshot goldens; `gen-ui-registry --check` reports 121 | `mockups/src/screens/control-spec.json`, `mockups/src/screens/01-panel-dashboard.tsx`, `CopyKeys.swift`, `Localizable.xcstrings`, `DashboardView.swift`, `RouteRegistryTests.swift`, `RegistryDriftTests.swift`, `SnapshotSupport.swift`, `RouteSnapshotTests` goldens, `AppShellTests.swift`, `LocalisationTests.swift`, UI docs, `docs/ui-control-registry.json`, `docs/ui/UI-INVENTORY.md` |
+| `RT165` | 5 | RC-06 HUD origin persistence + arrow nudge | PORT | `tdd-swift-writer` | Red tests: origin persists to `UserDefaults` and restores clamped to visible frame on relaunch; arrow nudge works and updates persisted origin | `apps/AntonCU/Sources/AntonCU/RecordingHudWindow.swift`, `docs/ui/UI-BEHAVIOUR.md` §10 item 2, `docs/ui/UI-DATA-MAP.md`, `docs/ui/UI-GAP-REGISTER.md` |
+| `RT166` | 5 | RE6-O4 disposition + label fixes | DOC | direct edit | Fallback (a) recorded closed in RE6 sheet §12 and prompt; three mislabels fixed; `UI-DATA-MAP.md:178` unchanged | `docs/epic-task-sheets/RE6-menu-bar-app.md`, `docs/execution-prompts/RE6-menu-bar-app.md`, `docs/ui/UI-GAP-REGISTER.md:146`, `docs/UI-CONTRACT.md:275`, `docs/epic-task-sheets/RE11-ui-contract-conformance.md:615` |
+| `RT167` | 5 | MIT `LICENSE` | INFRA | `config-writer` + direct edit | `LICENSE` (MIT, © 2026 Mark Buckaway); `Cargo.toml` `license = "MIT"`; `cargo deny check licenses` green; README licence section; recorded in `REQUIREMENTS.md`/`REVIEW-FINDINGS.md` | `LICENSE`, `Cargo.toml:18`, `README.md`, `docs/REQUIREMENTS.md`, `docs/REVIEW-FINDINGS.md` |
+| `RT168` | 5 | Homebrew docs fix | DOC | direct edit | README §Install -> Homebrew and release runbook document only the explicit-URL form; three-part shorthand claim removed; explains the missing `homebrew-anton-cu` repo | `README.md`, `docs/runbooks/release-signing.md:590-598` |
+| `RT169` | 5 | Docs truth sweep | DOC | direct edit (+ `tdd-rust-writer` comment-only for two `.rs` files) | Every listed stale/contradictory statement corrected; failed run 52055812800, RT149 green run, PR #35 squash `240b4ab` and run `52054322360` recorded; stale comments fixed; Swift/Rust tests stay green | `docs/PARITY.md`, `docs/runbooks/protocol-compatibility.md`, `docs/runbooks/local-development.md`, `docs/PROJECTPLAN.md`, `STATUS.md`, `TODO.md`, `docs/epic-task-sheets/00-README.md`, `docs/REVIEW-FINDINGS.md`, `docs/spikes/00-README.md`, `docs/epic-task-sheets/RE3-screenshots.md`, `RE8-record-replay.md`, `RE11` exit evidence, `crates/cu-core/src/lifecycle.rs:6-7,27`, `dispatch.rs:70,369` |
+| `RT170` | 5 | Client conformance vectors | TEST | `tdd-rust-writer` + `config-writer` | Codec round-trip functional test over `fixtures/conformance/` vectors for `hello`, `invoke`, `cancel` and reply shapes; cited from `protocol-compatibility.md`; `TODO.md:241-242` closed | `fixtures/conformance/`, codec test, `docs/runbooks/protocol-compatibility.md`, `TODO.md` |
+| `RT171` | 5 | Repo hygiene | INFRA | `main session` + `config-writer` | `git fetch --prune` drops both stale refs; `.gitignore` carries `*.p12`, `*.p8`, `*.pem`, `.env`, `.env.*` after confirming no tracked file matches; note in release runbook | `.gitignore`, `docs/runbooks/release-signing.md` |
+
+### 3.2 Phase / owner / exit mapping
+
+| Phase | Tasks | Owner | Measurable Exit (completion plan) |
+|---|---|---|---|
+| 0 — De-risk: prove the ShellKit race and confirm the arm64 lane host | 0.1 (`RT149` red half); 0.2 host readiness | `main session` + `owner` (host commands) + `tdd-swift-writer` | **0.3:** the red lifecycle test fails with the predicted cross-server reply and its failing log is recorded; both conformance probes report ok on this host (or the host blocker is recorded and Phase 4 is held). |
+| 1 — Register `RE12` and `RE13` in the plan document set | `RT148` | direct edit (docs; no code writer) | **1.2:** the four new plan files exist, both boards carry `RE12`/`RE13` with `Depends on`, `PROJECTPLAN.md` §7.3 lists zero `OPEN` questions, and the docs-only PR is merged with `Gate success` green. |
+| 2 — Restore a green `main`: fix the ShellKit fake-server race | `RT149` | `tdd-swift-writer` (PR by `main session`) | **2.4:** post-merge `main` CI run on the merge commit is green (`Gate success` = success, `Swift shell` = success); the ShellKit full suite passes 100 consecutive local runs; Swift line coverage ≥ 90% on every touched ShellKit file (`swift test --enable-code-coverage` + `xcrun xccov view --report`). |
+| 3 — Close the dropped and documented functional gaps | `RT150`–`RT154` | `tdd-rust-writer` (tests first; `mockall` `#[automock]` doubles; unit + functional categories) | **3.7:** `preview.get` serves a live decodable frame from a real recording session (functional test green; `rt34_preview_frame_store` and the new coordinator test green); `screenshots_for` no longer swallows errors (typed test green + `PARITY.md` row updated); `list_apps` honours both flags (tests green + row updated); Electron/CEF classification is framework-based (tests green + rows updated); every `RT154` item is implemented or `RD`-frozen with a citation; Rust coverage ≥ 90% line AND ≥ 90% branch, default and feature-on suites green. |
+| 4 — Live conformance on Mac ARM: the TCC lane | `RT155`–`RT163` | `config-writer` (`ci.yml`), `tdd-rust-writer` (examples), `shell-code-writer` (scripts), `main session` + `owner` (runner, host proofs, docs) | **4.11:** a `tcc-integration` run on `main` is green with a recorded run id and all six live-proof steps pass (capture, input, TCC re-identity, real AX, masked auth dialog, signed peer); `O-13`/`OPEN-7` are closed in every doc; `PR-16` and `OPEN-1` are closed with recorded evidence/decisions; RT06 is closed or precisely frozen. |
+| 5 — UI decisions, licence, repository and documentation truth | `RT164`–`RT171` | `tdd-typescript-writer` (mockups), `tdd-swift-writer` (shell), `tdd-rust-writer` (vectors test), `config-writer` (JSON/manifests), direct edit (docs) | **5.10:** `node scripts/gen-ui-registry.mjs --check` reports 121 controls with `panel-dashboard.quit` present; `RouteRegistryTests` asserts 121 + the a11y id + VoiceOver label + `CopyKeys.all.count == 313` green; `RegistryDriftTests` 121 green; the other 312 -> 313 assertions green; `measure-mockups.mjs --check` and the mockup build green; `UI-GAP-REGISTER.md` §4 has zero open rows (`RC-05`, `RC-06`, `RE6-O4`, `OPEN-1`, `PR-16` closed); `LICENSE` is MIT and `cargo deny check licenses` green; README Homebrew section carries only commands that work; the truth sweep is merged; the conformance-vector test is green; no stale `topic/*` remote refs remain. |
+
+### 3.3 Task detail (from the completion plan)
+
+**`RT148` — Register `RE12` and `RE13` in the plan document set [DOC] — PENDING.**
+Extend `docs/PROJECTPLAN.md`: §1 status; §2.1 rows `RE12`/`RE13`; §2.2 deliverables and `Depends on`;
+§2.3 dated freeze-note addendum (RC-05 adds a control after the 1.0 UI lock; the lock commit stays
+`240b4ab`); §4 task breakdown `RT148`–`RT176`; §7.3 decisions (`Q9` → RESOLVED D-17/RD-8, `Q11` →
+RESOLVED fallback (a) with `RE6-O4` closed, `Q15` already resolved, Safari-toggle → `RT162`, FDA →
+`RT161`); §7.4 dated 2026-12-27 entry with the audit outcome and owner decisions 1–8. Write the two
+epic sheets and two prompts (12-section template). Update both `00-README.md` boards (rows,
+`Depends on`, `RT148`–`RT176` namespace row). Record decisions in `docs/UI-CONTRACT.md`,
+`docs/ui/UI-BEHAVIOUR.md`, `docs/ui/UI-GAP-REGISTER.md` (`RC-05`/`RC-06`/`RE6-O4`),
+`docs/CI-AND-RELEASE.md` (0.9.0 rehearsal in §4.4/§5/§8; `OPEN-7` lane plan), and
+`docs/ARCHITECTURE.md` (`RD-34` workflow change for the lane per `CI-AND-RELEASE.md` §4.4). No
+code, no UI count changed here.
+
+**`RT149` — ShellKit fake-server lifecycle race + HUD display-timer flake [PORT] — IN REVIEW — PR #36
+(branch `topic/re12-shellkit-fake-server-race`; fix implemented, PR open).**
+Red half (Phase 0.1): add an internal `serveGate: DispatchSemaphore?` seam and
+`FakeRuntimeServerLifecycleTests.swift` test `a stopped server never accepts another server's
+connection`: park `serve()` before `accept()`; call `stop()`; create a second `FakeRuntimeServer` on
+a fresh `TestEnvironment` (Darwin allocates the lowest free fd, so it takes the closed fd number);
+release the first gate; connect a client to the second server and assert the reply is the second
+server's `.missingValue` -> `.malformedFrame`. Against unmodified `FakeRuntimeServer` the test must
+FAIL with `ServiceStatus(runtimeVersion: "0.7.10", appCount: 1)` from the stale server; record the
+failing output. Green half (Phase 2.1): `serve()` owns closing `listenFD` (`defer`); `stop()` only
+sets a lock-protected `isStopped` flag and signals (no `shutdown`/`close`); `serve()` waits for a
+pending connection with `poll(listenFD, POLLIN, 20)` while checking the flag, calls the blocking
+`accept()` only after `poll` reports a real connection, and returns without accepting when stopped;
+keep `.hang` (`stopSignal`) working. Correct the misleading comment at `TestEnvironment.swift:15-16`
+(keep the full UUID). Keep the existing `UDSClientInvokeTests`, `UDSClientTransportTests` and
+`UDSClientHandshakeTests` suites green. Phase 2.2: red test first, inject the tick scheduler into
+`HUD/RecordingHudModel.swift` `startDisplayTimer` (replace the un-injected `Task.sleep(for:
+interval)` with an injectable sleeper/tick driver; the `now:` seam already exists) and assert
+`displayTickCount` advances via the injected ticks with no real sleep; keep
+`RecordingHudControlsTests.swift:196-197` deterministic. Phase 2.3: run the gates, wait for `Gate
+success`, squash-merge, delete the branch, record the post-merge `main` CI run id.
+
+**`RT150` — Preview frame producer wiring [PORT] — PENDING.**
+Red tests first (functional, through the real `RecordingCoordinator` + real `PreviewStore` with the
+repo's `test-platform` `Capture` fake): session start -> `preview.get` returns `live` + a decodable
+JPEG frame; stop -> `unavailable`; limit expiry/shutdown/recovery clear the frame; a capture failure
+leaves the prior frame or `unavailable` per the frozen state mapping; `preview.get` never captures;
+cap respected. Implement: thread the shared `PreviewStore` + the capture seam into
+`crates/cu-service/src/recording.rs` (`start_session` on live start, bounded 1 Hz frame capture
+while live, `end_session` on every stop path), replace `admin.rs:1651`'s stale comment. The
+live-proof disposition is two halves: the capture half of the chain is the production
+ScreenCaptureKit path proven live by `scripts/capture-conformance.sh` in the lane; the
+coordinator -> store -> `preview.get` half is proven by the functional test above; record the
+disposition in `docs/DESIGN.md` §6.5. Update `docs/DESIGN.md` §6.5, `docs/ARCHITECTURE.md`,
+`docs/PARITY.md` notes, and the RE3/RE8 sheet addenda (the dropped RE3 -> RE8 hand-off).
+
+**`RT151` — `screenshots_for` `CaptureError` propagation [PORT] — PENDING.**
+Red tests first (functional): a primary capture failure and an extra-window failure each produce
+the typed outcome chosen from the source notes; no silent swallow; the 10 s cap and ≤ 3 extras stay
+unchanged. Then implement; mint `RD-35` + the matching `PARITY.md` shot rows (`:415,420`); update
+`crates/cu-core/src/tools/get_app_state.rs:741,768`.
+
+**`RT152` — `list_apps` `include_usage`/`sort_by_usage` [PORT] — PENDING.**
+Red tests first (functional, seam-backed): omitted/`false` never reads usage metadata;
+`include_usage=true` adds `last_used_date`/`use_count` "when available"; `sort_by_usage=true` sorts
+`use_count` desc, then `last_used_date` desc, missing last, and requires `include_usage=true` —
+matching the live description (`descriptions.rs:13`) byte-for-byte. Implement the read-only
+Spotlight metadata path behind a `cu-macos` seam (mockall `#[automock]` for core tests); mint
+`RD-36`; update the `PARITY.md` `list_apps` row; if a source detail is unrecoverable, mint the
+divergence and correct the description instead.
+
+**`RT153` — AX framework inspection [PORT] — PENDING.**
+Red tests first (functional, seam-backed fixtures): Electron/CEF classification comes from
+inspecting the app bundle's `Contents/Frameworks` (an injectable host seam) rather than
+bundle-id/display-name markers; existing `is_electron`/`has_cef`/`has_chromium_input_surface`
+results unchanged for the fixture apps. Implement in `crates/cu-macos/src/ax/chromium.rs`, remove
+the "Target heuristic OPEN" comments, mint `RD-37`, update `PARITY.md:381-383`. If
+`describe_node`'s exact format is unrecoverable, mint its RD and keep the documented heuristic.
+
+**`RT154` — Documented-limitations disposition sweep [PORT] — PENDING.**
+Each item is either a red test + implementation, or an RD with a rationale — never invented bytes:
+clipboard non-text refusal + pending clipboard restore (`DESIGN.md:349`) -> implement or `RD-38`;
+`U-25` prior-snapshot/index usability -> run the live probe on the granted host, record the result,
+close or RD (`PARITY.md:393,731`); preview route 07 stack limit / first-frame / idle timings ->
+`RD-39` with recorded target values (`PARITY.md:519`); `permissions.guide` scope visibility ->
+`RD-40` accepted public-API constraint (`DESIGN.md:448,787`); `U-29`/`U-32` fixture caveats ->
+re-capture with the missing evidence where the host allows, else confirm the caveat; confirm
+`RD-29`…`RD-33` remain frozen (no change).
+
+**`RT155` — `tcc-integration` job in `.github/workflows/ci.yml` [INFRA] — PENDING.**
+`config-writer` edits the workflow; direct edit records `RD-34` in `ARCHITECTURE.md` + the reviewer
+note per `CI-AND-RELEASE.md` §4.4. Job `tcc-integration` (`TCC integration`): `runs-on:
+anton-tcc-arm64`, `if: github.event_name != 'pull_request'` (sanctioned at
+`CI-AND-RELEASE.md:277-278`; the lane is not a `needs:` of `gate`, not a required context, no
+`continue-on-error`, no `paths:` filter). Steps: pinned checkout + pinned `cargo-nextest`; the frozen
+selector exactly as recorded — `cargo nextest run --locked -E
+'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` — with a non-zero count assert; the live ScreenCaptureKit
+step `DEVELOPER_ID_APPLICATION_IDENTITY=… scripts/capture-conformance.sh --output …` asserting
+`status: ok`; the live input step `DEVELOPER_ID_APPLICATION_IDENTITY=… bash
+scripts/input-conformance.sh --timeout-ms 2000` asserting `overall: ok`, `accessibility: true`,
+`screen_recording: true`; then the `RT156`, `RT157`, `RT158`, `RT159` steps. Docs:
+`CI-AND-RELEASE.md` §2.1/§3.1/§4.3, `docs/runbooks/permissions-and-tcc.md` §1b + a new lane-host
+setup section (keychain unlock, LaunchServices launch, Choose App grant, relaunch, verify
+commands; never edit `TCC.db`); correct the docs' "17 grant-dependent rows" wording to what the
+lane actually proves (the `in::` rows are TCC-free; the lane's live proofs are the conformance
+scripts/examples).
+
+**`RT156` — Real-TCC re-identity proof [TEST] — PENDING.**
+Red-first Rust test for the probe's pure assertion, then the example
+`crates/cu-macos/examples/tcc_reidentity_probe.rs` + `scripts/tcc-reidentity-conformance.sh`: the
+script creates a freshly re-signed copy of the harness bundle (same bundle id, new CDHash) and
+launches both via LaunchServices, printing JSON with the public trust probes
+(`AXIsProcessTrusted`, `screen_recording_granted`). Pass criterion (exit 0 only on it):
+`{"grantedHarness":{"accessibility":true,"screen_recording":true},"resignedCopy":{"accessibility":false,"screen_recording":false}}`.
+Pre-flight: if the granted harness reports `false` for either grant, the script exits non-zero with
+`HOST GRANT MISSING` (never masquerades as the expected relation). Mechanism is an example binary +
+lane script, never a new nextest selector in the default `test` job, never `#[ignore]`. Record in
+`permissions-and-tcc.md` + the RE7 sheet; the manual re-prompt re-grant is an owner-run
+golden-host record.
+
+**`RT157` — Real-AX conformance [TEST] — PENDING.**
+Red-first Rust test for the example's pure bounds check, then
+`crates/cu-macos/examples/ax_conformance.rs` + `scripts/ax-conformance.sh` (`shell-code-writer`):
+capture one live app AX tree through the production path and assert — depth ≤ 63, pagination
+`offset` 0…4000 / `limit` 1…1000 with `offset>0` requiring `snapshot_id`, serialized `nodes` count
+≤ 4000 (the page limit) and payload ≤ 8 MiB (the response cap), `nodes` +0x50 layout per the
+fixture. Lane command: `scripts/ax-conformance.sh --output /tmp/ax-conformance.json` and exit 0 only
+when every bound passes. Record ENTRY -> PASS with run id in `docs/spikes/17-observation-plane.md`
+and the `PARITY.md` AX rows.
+
+**`RT158` — Live masked-auth-dialog proof [TEST] — PENDING.**
+`shell-code-writer` extends `scripts/capture-conformance.sh` or adds
+`scripts/auth-mask-conformance.sh`: with a real SecurityAgent/LocalAuthentication dialog on screen
+(owner triggers the dialog when prompted), capture the dialog's window; pass criterion (exit 0
+only): JSON `{"auth_dialog_masked": true}` — the masked region is a constant blank block (pixel
+variance 0) while a control capture of the same screen is non-blank, and `is_blank` is true for
+the dialog-only window. Record in `docs/spikes/05-screencapturekit.md` and the shot rows.
+
+**`RT159` — Real signed-peer positive proof [TEST] — PENDING.**
+`shell-code-writer` + `tdd-rust-writer` if a companion client is needed:
+`scripts/signed-peer-conformance.sh` runs a client from inside the signed harness bundle against
+the signed service socket and asserts an accepted `hello` reply (peer tier reported), while an
+unsigned client is rejected; exit 0 only on `{"signedPeer":"accepted","unsignedPeer":"rejected"}`.
+No conditional "if stable" — wired into the lane unconditionally. Record in
+`docs/PROJECTPLAN.md:745` and `docs/REVIEW-FINDINGS.md`.
+
+**`RT160` — Golden-host RT06 closeout [DOC] — PENDING.**
+Resolve or disposition the host-preparation items (fixed display scaling, synthetic-app
+provisioning) on the adopted host; update `docs/spikes/15-golden-host.md`, `docs/spikes/00-README.md`
+and tick/clarify the RE1 box (`docs/epic-task-sheets/RE1-walking-skeleton.md:1164-1166`).
+
+**`RT161` — `PR-16` spike [TEST] — PENDING.**
+Owner-run on the granted host: whether Full Disk Access reaches the launch-agent child that writes
+Safari's plist, and whether it survives update; if denied, switch the product path to the documented
+user-run helper route (`tdd-rust-writer` for the code path, `tdd-swift-writer` for the copy/UI
+change) or record the decision; close `PR-16` in `docs/ui/UI-GAP-REGISTER.md`,
+`docs/PROJECTPLAN.md:753`, `docs/REVIEW-FINDINGS.md:86`, `docs/runbooks/safari-automation.md`.
+
+**`RT162` — `OPEN-1` spike [TEST] — PENDING.**
+Owner-run: does writing the plist key alone enable Safari automation without Settings ▸ Advanced ▸
+Show features for web developers; update `safari-setup-steps` copy (`config-writer` for the copy
+deck / control-spec), `docs/ui/UI-COPY-DECK.md`, the Safari runbook, `docs/PROJECTPLAN.md:752`;
+close `OPEN-1`.
+
+**`RT163` — Runner registration + first green lane run [INFRA] — PENDING.**
+Owner installs the self-hosted runner on this arm64 Mac (see §10 owner-only steps); `main session`
+verifies `gh api repos/mbuckaway/anton-cu/actions/runners` shows it online, triggers the lane on
+`main`, confirms green, records the run id. Closeout PR flips `O-13`/`OPEN-7` in `CI-AND-RELEASE.md`
+(§2.1, §3.1, §7, §8, §11), `permissions-and-tcc.md`, `STATUS.md`, `TODO.md`, `README.md`,
+`PROJECTPLAN.md`, spikes 05/06/17/25, with the run ids.
+
+**`RT164` — RC-05 Quit entry point (the 121st control) [PORT] — PENDING.**
+Red tests first: update `apps/AntonCU/Packages/ShellKit/Tests/ShellKitTests/RouteRegistryTests.swift`
+to assert total controls == 121, the new a11y id `anton-cu.panel-dashboard.quit`, and
+`CopyKeys.all.count == 313` (`RouteRegistryTests.swift:121`), and add a functional test that the
+control's role/action/copy key match and the VoiceOver label is `Quit Anton-CU` (no identifier
+spoken); update `RegistryDriftTests.swift:27` to `total == 121` and add the Quit control to the
+dashboard's `SnapshotSupport.swift` `RouteControls` surface (built from `DashboardModel.controls`),
+regenerating the route snapshot goldens; update the other 312 -> 313 assertions
+(`AppShellTests.swift:100`, `LocalisationTests.swift:44,162`). Then add the control to
+`mockups/src/screens/control-spec.json` + `01-panel-dashboard.tsx` (`config-writer` for the JSON,
+`tdd-typescript-writer` for the TSX) with `role: button`, `action: host:quit`, `copyKey:
+panel.quit`; add the `panel.quit` key to `CopyKeys.swift` and the `en` catalog
+`apps/AntonCU/Sources/AntonCU/Resources/Localizable.xcstrings`; implement the shell button in
+`DashboardView.swift` (`tdd-swift-writer`); regenerate `docs/ui-control-registry.json` and
+`docs/ui/UI-INVENTORY.md` (`node scripts/gen-ui-registry.mjs`); update `docs/UI-CONTRACT.md` (§3
+row 01 = 27, §5.1, §6), `docs/ui/UI-BEHAVIOUR.md` (§10 item 1 resolved; keyboard table),
+`docs/ui/UI-COPY-DECK.md`, `docs/ui/UI-DATA-MAP.md` (`host:quit`), `docs/ui/UI-GAP-REGISTER.md`
+(`RC-05` resolved), `README.md`/boards counts (120 -> 121), the freeze-note addendum; build mockups
++ `measure-mockups.mjs --check` (panel height check). The 1.0 UI-lock commit stays `240b4ab`.
+
+**`RT165` — RC-06 HUD [PORT] — PENDING.**
+Red tests first (`tdd-swift-writer`): HUD origin persists to the shell's `UserDefaults` and restores
+clamped to the visible frame on relaunch; arrow nudge still works and updates the persisted origin.
+Implement in `apps/AntonCU/Sources/AntonCU/RecordingHudWindow.swift`; update
+`docs/ui/UI-BEHAVIOUR.md` §10 item 2, `docs/ui/UI-DATA-MAP.md` persistence table,
+`docs/ui/UI-GAP-REGISTER.md` `RC-06` resolved.
+
+**`RT166` — RE6-O4 disposition + label fixes [DOC] — PENDING.**
+Direct edit: record fallback (a) as closed in `RE6-menu-bar-app.md` §12 and the RE6 prompt; fix the
+"preview frame shape" mislabels at `docs/ui/UI-GAP-REGISTER.md:146`, `docs/UI-CONTRACT.md:275`,
+`docs/epic-task-sheets/RE11-ui-contract-conformance.md:615`; `docs/ui/UI-DATA-MAP.md:178`
+unchanged.
+
+**`RT167` — MIT `LICENSE` [INFRA] — PENDING.**
+`config-writer` for `Cargo.toml`, direct edit for `LICENSE`/README: add `LICENSE` (MIT, © 2026 Mark
+Buckaway), set `Cargo.toml` `license = "MIT"` (replace the RE1-LICENCE note); confirm `cargo deny
+check licenses` green (`deny.toml` already allows MIT); README licence section; record resolved in
+`REQUIREMENTS.md`/`REVIEW-FINDINGS.md`.
+
+**`RT168` — Homebrew docs fix [DOC] — PENDING.**
+Direct edit: remove the three-part shorthand claim from `README.md` §Install -> Homebrew and
+`docs/runbooks/release-signing.md:590-598`; document only the explicit-URL form (`brew tap
+mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu`, `brew trust`, `brew install --cask
+anton-cu`, upgrade/uninstall); state why the shorthand needs a `homebrew-anton-cu` repo that does
+not exist.
+
+**`RT169` — Docs truth sweep [DOC] — PENDING.**
+Direct edit: fix every contradiction/stale statement listed in the plan's "Verified state" —
+`PARITY.md:175,179,183,231`; `protocol-compatibility.md:215-217` and `:7`;
+`local-development.md:8`; `PARITY.md:581`; `PROJECTPLAN.md:9,281,723,750-753,765`; stale "Tests and
+coverage still running" text; record the failed run **52055812800** and the `RT149` green run; RE11
+squash `240b4ab`, merge date, PR #35 run **52054322360**; `STATUS.md:603` (26 -> 28), `TODO.md:106`
+(229 -> 236), `:232`, `:91,355`; `STATUS.md:585`, `00-README.md:204`, `REVIEW-FINDINGS.md:221`;
+`docs/spikes/00-README.md` rows 03/06/07 + record 17; `TODO.md:241,249-251,373` dispositions;
+stale code comments `lifecycle.rs:6-7,27`, `dispatch.rs:70,369` (a `tdd-rust-writer` comment-only
+change for those two files — tests stay green); RE3/RE8 sheet addenda; RE11 exit-criterion-6
+evidence.
+
+**`RT170` — Conformance vectors [TEST] — PENDING.**
+Red test first (`tdd-rust-writer`): a codec round-trip functional test over `fixtures/conformance/`
+vectors for `hello`, `invoke`, `cancel` and reply shapes (derived from
+`artifacts/kimicu-uds-protocol.json` and `fixtures/kimicu-0.7.10/uds/`; `config-writer` authors the
+fixture JSON); cite them from `docs/runbooks/protocol-compatibility.md` (direct edit); close
+`TODO.md:242` and `:241` (cite `KIMICU-HOW-IT-WORKS.md:158-163` + `protocol-compatibility.md:157-159`).
+
+**`RT171` — Repo hygiene [INFRA] — PENDING.**
+`main session` + `config-writer`: `git fetch --prune` (drops the two stale remote-tracking refs
+`origin/topic/re10-mark-done` and `origin/topic/re11-ui-contract-conformance`); add
+defense-in-depth `.gitignore` entries (`*.p12`, `*.p8`, `*.pem`, `.env`, `.env.*`) after confirming
+no tracked file matches; note in `docs/runbooks/release-signing.md`. `core-linux` stays optional.
+
+---
+
+## 4 TDD protocol
+
+**Order.** Execute the completion plan's Phases 0–5 in order; each phase's Exit gates the next.
+Within each phase: `RT148` (registration) → `RT149` (green `main`) → `RT150`–`RT154` (gaps) →
+`RT155`–`RT163` (TCC lane) → `RT164`–`RT171` (UI decisions, licence, docs truth). `RT151`+`RT152`
+may share one paired PR; every other task lands its own PR (or the small groups named in §9).
+Phase 4's live proofs wait for the host-readiness blocker to clear; Phases 1–3 and 5 proceed
+while it is open.
+
+**Red first.** Every code task commits its named failing test before the implementation; a phase
+never claims a result from prose. `RT149`'s red test is the `serveGate` sequence in Phase 0.1; the
+test fails against unmodified `FakeRuntimeServer` with the predicted cross-server reply. `RT150`–
+`RT154` use functional tests through the real seams (`RecordingCoordinator` + `PreviewStore` +
+`test-platform` `Capture` fake; `mockall` `#[automock]` doubles for the core seams); the unit and
+functional categories named in the plan are part of the proof. `RT156`, `RT157` and `RT170` carry
+red-first Rust tests for their pure assertions/round trips before the example or fixture lands.
+
+**Live proofs are exact.** Each live proof exits 0 only on its stated relation:
+`RT156` on `{"grantedHarness":{"accessibility":true,"screen_recording":true},"resignedCopy":{"accessibility":false,"screen_recording":false}}`
+with a non-zero `HOST GRANT MISSING` when the host grant is absent; `RT157` on every AX bound; `RT158`
+on `{"auth_dialog_masked": true}` with a non-blank control capture; `RT159` on
+`{"signedPeer":"accepted","unsignedPeer":"rejected"}` and wired into the lane unconditionally. A
+missing grant is a red proof, never a skip; no proof test is `#[ignore]`d or filtered out.
+
+**Coverage.** Rust stays **90% line and 90% branch** with non-zero raw counts, `src/main.rs` the
+only exclusion, measured by `docs/CI-AND-RELEASE.md` §9 (default and `cu-service/debug-tap`
+feature-on suites). Swift line coverage is **≥ 90% on every touched ShellKit/app file** measured by
+`swift test --enable-code-coverage` + `xcrun xccov view --report`. `RT164` updates the route
+registry and drift assertions to **121 controls** and **313 copy keys**; the registry check is the
+oracle, never a hand-kept count.
+
+**Audit independence.** No self-asserting round trip; a live proof quotes the run id and output
+relation; docs tasks record the files inspected and the command or diff used.
+
+---
+
+## 5 CI updates
+
+| Workflow | Job | Change this epic makes | Required context |
+|---|---|---|---|
+| `.github/workflows/ci.yml` | `tcc-integration` (job name `TCC integration`) | **new** (`RT155`, `RD-34`); `runs-on: anton-tcc-arm64`; `if: github.event_name != 'pull_request'`; not a `needs:` of `gate`, not a required context, no `continue-on-error`, no `paths:` filter; frozen selector `cargo nextest run --locked -E 'test(/in(01\|0[4-9]\|1[0-7]\|19\|21)_/)'` with a non-zero count assert; live capture, input, TCC re-identity, real-AX, masked-auth-dialog and signed-peer steps | not a required context; release-blocking through `CI-AND-RELEASE.md` §8 once the lane exists |
+| `.github/workflows/ci.yml` | `gate` (job name `Gate success`) | unchanged; remains the only required context and the only aggregator | the required context |
+| `.github/workflows/ci.yml` | `core-linux` | unchanged; optional/informational (`continue-on-error`, not a `needs:` of `gate`; failure does not block) | not a required context |
+| `.github/workflows/release.yml` | `guard` / `build-sign` / `publish` / `round-trip` / `success` | unchanged in `RE12`; exercised as-is by `RE13` | release path only |
+
+No docs job, no docs gate, no `scripts/check-docs.sh`, no trigger-level `paths:`/`paths-ignore:`,
+no new workflow. `tcc-integration` is the only new job in this epic; `RD-34` is recorded in
+`docs/ARCHITECTURE.md` and a reviewer note in the PR per `CI-AND-RELEASE.md` §4.4.
+
+---
+
+## 6 Coding standards
+
+**Files to read (before code).** Always-list from `~/.agents/standards/`:
+`CODINGSTANDARDS-COPYRIGHT.md`, `CODINGSTANDARDS-SIMPLECODE.md`, `CODINGSTANDARDS-SIMPLELANG.md`;
+plus per-extension `CODINGSTANDARDS-RUST.md` (`.rs`), `CODINGSTANDARDS-SWIFT.md` (`.swift`),
+`CODINGSTANDARDS-SHELL.md` (`.sh`), `CODINGSTANDARDS-TYPESCRIPT.md` (`.ts`/`.tsx`). The repo's own
+`docs/CI-AND-RELEASE.md` §9 gate and `docs/PROJECTPLAN.md` §5 apply.
+
+**Lint and unsafe.** rustfmt, clippy `-D warnings` (default and `cu-service/debug-tap`), rustdoc
+`-D warnings`; `#![forbid(unsafe_code)]` in `cu-core` and `cu-service`, no `unwrap`/`expect`/`panic`
+in library code; `swiftformat --lint`, `swiftlint --strict`; `bash -n` for shell scripts; no
+`todo!()`/`unimplemented!()`.
+
+**Async boundary.** No async runtime; the service is synchronous; the Swift HUD display timer is
+injected as a tick scheduler (`RT149`), never a real sleep in tests.
+
+**Dependencies.** None added by this epic's code tasks except a read-only Spotlight metadata path
+behind a `cu-macos` seam (`RT152`), which uses existing platform APIs; no HTTP server, telemetry /
+analytics / upload, TCP/UDP listener, async runtime, browser-bridge relay or playback-engine crate
+(`RD-7`, `RD-10`). `deny.toml` `[bans]` and `clippy.toml` disallowed types stay unchanged.
+
+**Clocks and crypto.** No new listener; the only egress is the user-initiated verified GitHub
+Releases download; recording stays local-only; the 1800 s limit stays on the monotonic clock
+(`Q9` → RESOLVED D-17/RD-8, recorded by `RT148`); the debug-tap and token rules are unchanged.
+
+**Docs.** Relative links resolve; every cited id is defined once and cited elsewhere; tables are in
+ascending order; no id is invented or renumbered; no CJK/Chinese. Every path, flag and command
+traces to the plan or the repo; an unverified detail is an `OPEN:` in §12, never a guess.
+
+**Copyright.** Every new file carries the line required by `CODINGSTANDARDS-COPYRIGHT.md`; the
+RE12 pair carries `<!-- Copyright (c) 2026. All rights reserved. -->`.
+
+---
+
+## 7 Validation required
+
+Run from the repository root. Every command must exit 0 — the full `docs/CI-AND-RELEASE.md` §9
+local gate, summarised here:
+
+```sh
+#!/bin/sh
+set -eu
+
+# 1-3: lint surface
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+# 4-5: tests + coverage (uses the pinned dated nightly)
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked
+cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked --workspace --features cu-service/debug-tap
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+# 6-8: supply chain + MSRV
+cargo deny check
+cargo machete
+cargo hack check --rust-version --workspace
+
+# 9: Swift shell (two SwiftPM test runs, both required: app package + ShellKit/route snapshots)
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU
+swift test --package-path apps/AntonCU/Packages/ShellKit
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
+
+# 10: generated registry
+node scripts/gen-ui-registry.mjs --check
+```
+
+**Swift coverage per task.** For every task touching Swift (`RT149`, `RT164`, `RT165`):
+
+```sh
+swift test --package-path apps/AntonCU/Packages/ShellKit --enable-code-coverage
+xcrun xccov view --report <the produced .xcresult or profdata report>
+```
+
+Every touched ShellKit/app file must show **≥ 90% line coverage**. `RT149` additionally runs the
+ShellKit full suite **100 consecutive local runs** with zero failures.
+
+**UI gates.** `node scripts/gen-ui-registry.mjs --check` must exit 0 and, from `RT164`, report
+**121 controls** with `panel-dashboard.quit` present; `RouteRegistryTests` asserts 121 controls, the
+a11y id `anton-cu.panel-dashboard.quit`, the VoiceOver label `Quit Anton-CU` and
+`CopyKeys.all.count == 313`; `RegistryDriftTests` asserts 121; `AppShellTests.swift:100` and
+`LocalisationTests.swift:44,162` assert 313 keys; the route snapshot goldens are regenerated. Then:
+
+```sh
+(cd mockups && npm run typecheck && npm run build)
+node scripts/measure-mockups.mjs --check
+```
+
+**Local-only fixtures/PARITY checks** (when the fixture tree or manifest changes):
+
+```sh
+bash scripts/fixtures-verify.sh
+bash scripts/fixtures-verify-selftest.sh
+```
+
+**Live proof assertions (Phase 4, on the arm64 lane host).** Each exits 0 only on its relation:
+
+```sh
+DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" \
+  scripts/capture-conformance.sh --output /tmp/re3-capture-conformance.json
+DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" \
+  bash scripts/input-conformance.sh --timeout-ms 2000
+scripts/tcc-reidentity-conformance.sh
+scripts/ax-conformance.sh --output /tmp/ax-conformance.json
+scripts/signed-peer-conformance.sh
+```
+
+`capture-conformance.sh` asserts `status: ok`; `input-conformance.sh` asserts `overall: ok`,
+`accessibility: true`, `screen_recording: true`; the masked-auth-dialog proof asserts
+`{"auth_dialog_masked": true}`. The host-readiness prerequisite is the unlocked
+`~/traillens-signing/.work/build.keychain-db`; until the owner unlocks it, Phase 4 is held with the
+recorded `BLOCKING:` and no live proof is claimed green.
+
+**PR and post-merge.** Every PR is green on `Gate success` on its head commit with the branch up to
+date with `main`; after squash-merge the post-merge `main` `Gate success` (and, from Phase 4, the
+`tcc-integration` lane) is green on the merge commit. Rules never violated: no docs gate, no new CI
+job beyond `tcc-integration`, no `paths:` filters, `core-linux` optional, version bumps only in
+their own `RE13` PRs, no CJK, no telemetry, no AI attribution.
+
+All commands in this section must exit 0.
+
+---
+
+## 8 Agents used
+
+| Agent | Tasks |
+|---|---|
+| `tdd-swift-writer` | `RT149`, `RT164` (shell), `RT165`; `RT161` copy/UI change if denied |
+| `tdd-rust-writer` | `RT150`–`RT154`, `RT156`, `RT157`, `RT159` companion client if needed, `RT169` comment-only (`lifecycle.rs`, `dispatch.rs`), `RT170` |
+| `tdd-typescript-writer` | `RT164` (`01-panel-dashboard.tsx`) |
+| `shell-code-writer` | `RT156`–`RT159` scripts |
+| `config-writer` | `RT155` (`ci.yml`), `RT164` JSON, `RT167` `Cargo.toml`, `RT170` fixture JSON, `RT171` `.gitignore`, `RT162` copy deck/control-spec |
+| direct edit | `RT148`, `RT148`-owned UI decisions and docs updates, `RT160`–`RT162` docs, `RT163` closeout, `RT164`–`RT166` UI docs, `RT167` `LICENSE`/README, `RT168`, `RT169` |
+| `main session` + `owner` | Phase 0 host de-risk, `RT155`/`RT163` lane setup and runner registration, `RT161`/`RT162` owner-run spikes, PR merge and status board |
+
+**Owner split.** `.rs` → `tdd-rust-writer`; `.swift` → `tdd-swift-writer`; `.ts`/`.tsx` →
+`tdd-typescript-writer`; `.sh` → `shell-code-writer`; `.toml`/`.yml`/`.json` → `config-writer`;
+docs → direct edit/direct edit. PR fixes land through the matching `pr-fix-*` writer or the same
+owner role. One writer per file at a time; no two tasks write the same file in parallel.
+
+**Sequential-writer rule.** Phase order is strict: `RT148` before other tasks land; `RT149` merges
+to restore green `main` before Phase 3 PRs depend on it; Phase 4 live proofs depend on Phase 0 and
+the unlocked keychain; `RT164` updates the registry, shell and docs in one PR; `RT169`/`RT171` land
+last once the measured results exist.
+
+---
+
+## 9 PR & merge
+
+- **Branches:** `topic/re12-plan-registration` (`RT148`); `topic/re12-shellkit-fake-server-race`
+  (`RT149`, PR #36); further `topic/re12-*` branches per task group, cut from `origin/main`.
+- **One PR per task** (or a paired PR for `RT151`+`RT152`), except `RT148`'s registration PR which
+  carries the four plan files and the decision records. `RT155` and each Phase 4 task land on their
+  own PRs or the lane PR named in the PR body; no PR mixes a version bump (none in `RE12`).
+- **PR body:** task checklist with each `RTnn`; the named red test or live proof; the gates run and
+  their results; `Gate success` run URL; `OPEN:`/`BLOCKING:` decisions with evidence; for `RT155`,
+  the `RD-34` reference and reviewer note (workflow change per `CI-AND-RELEASE.md` §4.4); for
+  `RT164`, the 121-control registry count and the updated assertions; for docs tasks, files
+  inspected and command/diff used.
+- **Green policy:** the required context is exactly `Gate success`, green on the PR head with the
+  branch up to date with `main`. No bypass, no admin merge, no skipped job.
+- **Merge:** squash-merge; delete the branch after the PR (local and remote). No commit is pushed to
+  `main`; no tag is created by any `RE12` PR. `Cargo.toml:13` stays `0.1.0` until `RE13` `RT172`.
+
+---
+
+## 10 Deployment steps
+
+`RE12` deploys nothing; it changes code, CI, docs and a tcc-integration lane. Ordering:
+
+1. **Phase 0 de-risk** on the arm64 Mac: record the red `RT149` lifecycle test; run the two host
+   probes; record the host-readiness blocker until the owner unlocks the signing keychain.
+2. **Phase 1** `RT148` registration PR merges (docs-only, `Gate success` green); both boards carry
+   `RE12`/`RE13`.
+3. **Phase 2** `RT149` PR #36 merges; verify the post-merge `main` CI run is green and record the
+   run id (replaces the red run `52055812800`).
+4. **Phase 3** `RT150`–`RT154` merge per task (or the paired `RT151`+`RT152` PR), each with the
+   regression tests and docs/RD rows; `main` stays green.
+5. **Phase 4** after the owner unlocks `~/traillens-signing/.work/build.keychain-db` and grants the
+   harness: `RT155` lands the `tcc-integration` lane; `RT156`–`RT159` live proofs are wired; the
+   owner installs the `anton-tcc-arm64` runner (`RT163`), the lane is triggered on `main` and green
+   with a recorded run id; `RT160`–`RT162` owner-run spikes are recorded; `O-13`/`OPEN-7`, `PR-16`
+   and `OPEN-1` close in every doc.
+6. **Phase 5** `RT164`–`RT171` merge; registry reports 121 controls; UI-GAP-REGISTER §4 has zero
+   open rows; `LICENSE` is MIT; README/Homebrew docs are true; the truth sweep and conformance
+   vectors land; repo hygiene done.
+7. **Hand-off to `RE13`:** `RE12` exits; `RE13` `RT172` bumps `0.1.0` -> `0.9.0` in its own PR and
+   `RT173` tags `v0.9.0` with the owner's go-ahead.
+
+**Owner-only steps (main session gives exact commands when each is reached).**
+
+1. **Unlock the signing keychain (before Phase 4 live proofs):**
+   `~/traillens-signing/.work/build.keychain-db` is currently locked (`codesign`
+   `errSecInternalComponent`) and was added to the user search list; unlock it and confirm
+   `security find-identity -v -p codesigning` shows
+   `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)`. Never print key material.
+2. **Harness grant (`RT155`–`RT159`):** launch `~/Applications/Anton CU Harness.app` via `open -n`
+   (LaunchServices); System Settings -> Privacy & Security -> System & App Protection Override ->
+   `+` -> Choose App -> select the harness -> enable; grant Screen Recording; relaunch. Never
+   Bypass System Protections; never edit `TCC.db`.
+3. **Self-hosted runner (`RT163`):** on this arm64 Mac (logged-in GUI session, daily-use user):
+   download the GitHub Actions runner tarball; `./config.sh --url
+   https://github.com/mbuckaway/anton-cu --token <registration-token> --labels anton-tcc-arm64
+   --name <host>`; `./svc.sh install <user> && ./svc.sh start` (user LaunchAgent, no sudo); confirm
+   `gh api repos/mbuckaway/anton-cu/actions/runners` shows it online. The short-lived
+   registration token is generated with `gh api -X POST …/actions/runners/registration-token` and
+   handed only to the config step.
+4. **Safari / FDA / auth-dialog spikes (`RT158`, `RT161`, `RT162`):** follow the steps provided
+   when each runs (enable Safari automation, restart Safari, grant Full Disk Access where tested,
+   trigger the auth dialog when asked) and paste back the observed results.
+
+---
+
+## 11 Exit criteria
+
+`RE12` exits when:
+
+1. `RT148`–`RT171` are all merged on `main` with `Gate success`; `RT149` restored a green post-merge
+   `main` (failed run `52055812800` superseded by the recorded green run).
+2. `preview.get` serves a live decodable frame from a real recording session and the functional
+   test is green; `screenshots_for` propagates typed capture errors (`RD-35` and rows updated);
+   `list_apps` honours `include_usage`/`sort_by_usage` exactly as its description states (`RD-36`);
+   Electron/CEF classification is framework-based (`RD-37`); every `RT154` item is implemented or
+   RD-frozen with a citation (`RD-38`–`RD-40`); Rust coverage ≥ 90% line AND ≥ 90% branch, default
+   and feature-on suites green.
+3. A `tcc-integration` run on `main` is green with a recorded run id and all six live-proof steps
+   pass (capture, input, TCC re-identity, real AX, masked auth dialog, signed peer);
+   `O-13`/`OPEN-7` are closed in every doc; `PR-16` and `OPEN-1` are closed with recorded
+   evidence/decisions; RT06 is closed or precisely frozen.
+4. `node scripts/gen-ui-registry.mjs --check` reports 121 controls with `panel-dashboard.quit`
+   present; `RouteRegistryTests` asserts 121 + the a11y id + the VoiceOver label `Quit Anton-CU` +
+   `CopyKeys.all.count == 313`; `RegistryDriftTests` 121 green; the other 312 -> 313 assertions
+   green; `measure-mockups.mjs --check` and the mockup build green; Swift line coverage ≥ 90% on
+   every touched ShellKit/app file; `UI-GAP-REGISTER.md` §4 has zero open rows (`RC-05`, `RC-06`,
+   `RE6-O4`, `OPEN-1`, `PR-16` closed).
+5. `LICENSE` is MIT and `cargo deny check licenses` green; README Homebrew section carries only
+   commands that work; the truth sweep is merged; the conformance-vector test is green; no stale
+   `topic/*` remote refs remain; `PROJECTPLAN.md` §7.3 lists zero `OPEN` questions.
+6. Both `00-README.md` boards mark `RE12` with its final status and the `RE13` row/dependency; no
+   `BLOCKING:` line is open; no forbidden change exists (no docs gate, no CI job beyond
+   `tcc-integration`, no `paths:` filters, `core-linux` optional, no CJK, no telemetry, no version
+   bump in `RE12`, no re-tag).
+
+**Status at 2026-12-27: IN PROGRESS.** `RT148` registration artifact set on
+`topic/re12-plan-registration`; `RT149` is IN REVIEW — PR #36 on
+`topic/re12-shellkit-fake-server-race` (fix implemented, PR open); `RT150`–`RT171` are PENDING.
+`main` at `240b4ab` is red from post-merge CI run `52055812800` until `RT149` merges. The
+host-readiness blocker (`~/traillens-signing/.work/build.keychain-db` locked) gates Phase 4's live
+proofs. Every acceptance above is an obligation to verify, not a present result.
+
+---
+
+## 12 Open questions & risks
+
+### Open questions
+
+- **OPEN: none.** The eight owner decisions dated 2026-12-27 settle every open question this epic
+  faced: the TCC lane is built (not waived); the gap scope is to fix every gap with an RD only
+  where source bytes are unrecoverable; RC-05 adds the Quit entry point; RC-06 keeps the nudge and
+  persists the HUD origin; RE6-O4 accepts fallback (a) and closes; LICENSE is MIT; Homebrew docs
+  are fixed; release rehearsal is v0.9.0 then v1.0.0 (`RE13`).
+- **OPEN item dispositions carried into `RT148` (not questions for execution):** `Q9` → RESOLVED
+  D-17/RD-8 (1800 s on the monotonic clock); `Q11` → RESOLVED fallback (a) with `RE6-O4` closed;
+  `Q15` is already resolved (RE7 `RT71`, `privacy_and_security_root` fallback); Safari
+  Developer-features toggle → `RT162`; Full Disk Access reach → `RT161`. `RT148` records these in
+  `docs/PROJECTPLAN.md` §7.3 so it lists zero `OPEN` questions.
+
+### Blocking
+
+- **Host-readiness blocker (recorded Phase 0.2; Phase 4 only).** The signing keychain
+  `~/traillens-signing/.work/build.keychain-db` is locked (`codesign` `errSecInternalComponent`)
+  and was added to the user search list. The owner must unlock it before the Phase 4 live proofs
+  (`RT155`–`RT159`) and before any local pre-tag signing check. Phases 1–3 and 5 proceed; no live
+  proof is claimed green until it clears. No other `BLOCKING:` is open at plan time: owner-only
+  steps (runner registration, harness grant, tag pushes) are scheduled, not blockers to starting.
+  If a prerequisite in §2 is false at execution, stop at the last completed task, leave the branch
+  green, and report the exact missing state — do not fabricate a pass.
+
+### Risks
+
+- **The lane needs an Aqua GUI session.** A headless daemon cannot run LaunchServices/TCC; a host
+  update may reset grants. Mitigation: the lane runs only on a logged-in GUI host, and a red/absent
+  lane on the tagged commit blocks release (`CI-AND-RELEASE.md` §8); restore grants and re-run.
+- **A host grant is absent at proof time.** Mitigation: `RT156` pre-flight exits non-zero with
+  `HOST GRANT MISSING`; the proof never masquerades as the expected relation.
+- **Unrecoverable source detail** (`list_apps` usage metadata, AX framework inspection, clipboard
+  restore, `describe_node` format). Mitigation: mint the RD named in the task and freeze the target
+  behaviour; never invent bytes.
+- **RC-05 changes the frozen UI contract after the 1.0 lock.** Mitigation: the registry, inventory,
+  copy deck, geometry measurement, mockups and snapshots move together in one PR; the registry
+  check enforces it; the freeze-note addendum keeps the lock commit named.
+- **The red lifecycle test depends on Darwin's lowest-free-fd reuse.** Mitigation: the gated
+  `serveGate` sequence (park -> stop -> second server -> release -> assert `.malformedFrame`); the
+  fix itself (serve owns close, stop only signals) is independent of fd reuse.
+- **A flake rate is mistaken for a committed artifact.** Mitigation: the 2026-12-27 audit's local
+  loop (two failures in 260 runs) is context; the committed reproduction is Phase 0.1/2.1 and the
+  100-run loop is Phase 2.4.
+- **`Core on Linux arm64` stays red and is mistaken for a blocker.** Mitigation: it is
+  optional/informational per owner direction; its failure does not gate anything.
+- **A live proof is skipped and reported as green.** Mitigation: exact exit-0-only assertions, no
+  `#[ignore]`, no filter, run id and output relation recorded.

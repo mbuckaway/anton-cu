@@ -1,0 +1,407 @@
+> Paste everything below the rule into the executing agent.
+
+---
+
+# RE13 — 0.9.0 rehearsal and 1.0.0 release (Phases 6–7)
+
+You own **RE13** as the `main session` coordinator with `config-writer` for the version-bump
+manifests and the `owner` for tag go-ahead, signing-keychain unlock, cask PR merge and the
+clean-host Homebrew smoke. RE13 executes the 2026-12-27 completion plan's Phases 6–7: exercise the
+tag-driven release pipeline end-to-end for the first time with a real **v0.9.0** rehearsal release
+(`0.1.0` → `0.9.0` via its own PR, tag, full release path), then bump `0.9.0` → `1.0.0` via its own
+PR and tag **v1.0.0**; merge the cask PRs, record the clean-host smoke, and close the register.
+It matters because `O-18` records that `publish`, the four-asset assertion, the cask PR and
+`round-trip` have never been exercised, and 1.0 is a claim the repo must be able to prove.
+
+This prompt and `docs/epic-task-sheets/RE13-release-0-9-0-1-0-0.md` are a 1:1 pair: same epic, same
+tasks `RT172`–`RT176`, same phase/owner/exit mapping, same gate. If they ever differ, the sheet is
+the authority for scope and this prompt for execution order.
+
+**Status (2026-12-27): PENDING.** Blocked on `RE12` exit (`RT148`–`RT171` merged,
+`tcc-integration` green on `main`) and on the owner unlocking
+`~/traillens-signing/.work/build.keychain-db` before the local pre-tag signing checks. No tag and
+no release exists; `Cargo.toml:13` is `0.1.0`; `Casks/anton-cu.rb:5-6` is the `0.0.0` / zero-sha
+placeholder.
+
+**Writer and coverage mandates.** `config-writer` for the version-bump manifests; docs through
+direct edit/direct edit; the release workflow's `publish` job is the only writer of
+`Casks/anton-cu.rb` — never hand-edit the cask. No source test is invented for a manifest bump:
+each bump PR is verified by the `cargo metadata` unique-version assert, the full
+`docs/CI-AND-RELEASE.md` §9 local gate, PR `Gate success`, and the post-merge `main` `Gate success`
+plus `tcc-integration` green on the merge commit. Rust coverage stays **90% line and 90% branch**,
+non-zero raw counts, never excluded beyond `src/main.rs`, never lowered, never satisfied by a
+filtered or feature-off suite; Swift ≥ 90% line on touched files; this epic adds no `.rs`/`.swift`
+file and changes no exclusion. A release is green only when `Release success` is green with the
+four assets and the round-trip proof — `publish` alone is not the proof.
+
+**Owner split.** `.toml`/`.yml` → `config-writer`; docs → direct edit/direct edit; tag pushes,
+cask PR merge, clean-host smoke and release records → `main session` + `owner`. One writer per
+file at a time.
+
+## Read first (in order)
+
+1. `README.md` — repository orientation. `AGENTS.md` does not exist at this revision; if it lands
+   before execution it is read first and wins over this list.
+2. **The approved 2026-12-27 completion plan** — single source of truth for `RT172`–`RT176`,
+   Phases 6–7, the "Owner-only steps", "Risks and honest limitations" and "Completion criteria".
+3. `docs/PROJECTPLAN.md` — §2.1–§2.2 (`RE13` row and dependency), §3 Phases 6–7, §4 `RE13`
+   (`RT172`–`RT176`), §5.1, §7.1 (`M10`), §7.3, §7.4 (registered by `RT148`).
+4. `docs/CI-AND-RELEASE.md` — §1 invariants, §2.1–§2.3 (runner labels, tool pins, credential names
+   only), §3.2–§3.3 (`release.yml`, the rehearsal path), §4.4 (version bump only via its own PR),
+   §4.5 branch protection, §5.1 (trigger and guard), §5.2–§5.8 (build/sign/notarize/checksums/
+   publish/cask/round-trip), §5.7.1 (the cask PR `chore/cask-<version>`), §8 (release checklist),
+   §9 (local gate), §10 (rollback), §11 (`O-13`, `O-18`, `SIGN-1`).
+5. `Casks/anton-cu.rb` — placeholder `0.0.0` / zero sha; rewritten only by the `publish` job.
+6. `docs/runbooks/release-signing.md` — the manual fallback (same script, owner approval first,
+   never a precedent) and the explicit-URL tap form.
+7. `apps/AntonCU/project.yml` (`:38` `MARKETING_VERSION`), `Cargo.toml` (`:13`),
+   `crates/cu-macos/Cargo.toml` (`:23,37`), `crates/cu-service/Cargo.toml` (`:26,27,35`),
+   `Cargo.lock` (`:99-131`).
+8. `docs/PARITY.md` §Gate summary (the 1.0 shipped-state facts the closeout may cite).
+9. `STATUS.md`, `TODO.md`, `README.md`, `docs/epic-task-sheets/00-README.md`,
+   `docs/execution-prompts/00-README.md`.
+10. **Standards:** `CODINGSTANDARDS-COPYRIGHT.md`, `CODINGSTANDARDS-SIMPLELANG.md`,
+    `CODINGSTANDARDS-SIMPLECODE.md` (from `~/.agents/standards/`); `docs/PROJECTPLAN.md` §5.
+11. **Rules:** `~/.agents/rules/global-hard-rules.md`, `~/.agents/rules/coding-guidelines.md`,
+    `~/.agents/rules/secrets.md` (never ask for or emit a credential).
+12. This pair: `docs/epic-task-sheets/RE13-release-0-9-0-1-0-0.md` (scope authority) and this
+    prompt.
+
+### UI contract (read first)
+
+RE13 changes no control or UI copy; the closeout cites the frozen counts.
+
+| Document | What it governs |
+|---|---|
+| `docs/ui/UI-INVENTORY.md` | the generated 121-control inventory (with `panel-dashboard.quit`) the closeout cites |
+| `docs/ui/UI-GEOMETRY.md` | the measured panel/HUD/preview geometry (panel height check after RC-05) |
+| `docs/ui/UI-GAP-REGISTER.md` | §4 must have zero open rows (`RC-05`, `RC-06`, `RE6-O4`, `OPEN-1`, `PR-16` closed) at closeout |
+| `docs/ui/README.md` | index, authority order, security posture; no stale count in the closeout |
+
+## Mission
+
+**Outcome.** The tag-driven release path is rehearsed with a real **v0.9.0** release, then shipped
+as **v1.0.0**. Both GitHub releases exist with exactly four assets
+(`anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS`,
+`SHA256SUMS.minisig`), both `Release` runs are fully green through `guard` → `build-sign` →
+`publish` → `round-trip` → `success`, the cask PRs `chore/cask-0.9.0` and `chore/cask-1.0.0` are
+merged so `main:Casks/anton-cu.rb` reads `version "1.0.0"` with the published `.pkg` sha256, the
+clean-host Homebrew smoke is recorded, `O-18` is resolved, `O-13`/`OPEN-7` are closed and the
+register is exhausted.
+
+**Release-bump file list (exact; `RT172` sets `0.9.0`, `RT174` sets `1.0.0`).**
+
+| File | Line(s) | Change |
+|---|---|---|
+| `Cargo.toml` | `:13` | `[workspace.package] version` -> target |
+| `crates/cu-macos/Cargo.toml` | `:23,37` | `cu-core` path-dep pins -> target |
+| `crates/cu-service/Cargo.toml` | `:26,27,35` | `cu-core`/`cu-macos` path-dep pins -> target |
+| `Cargo.lock` | `:100,113,131` (names at `:99,112,130`) | the three `cu-*` version lines only -> target |
+| `apps/AntonCU/project.yml` | `:38` | `MARKETING_VERSION` -> target; leave `CURRENT_PROJECT_VERSION` |
+
+The diff is version lines only. Verify `cargo metadata --no-deps --format-version 1 --locked`
+reports a unique `version` equal to the target and `git diff -- Cargo.lock` touches only the three
+`cu-*` lines. The cask is not touched by a bump PR.
+
+**Ordered deliverables.**
+
+1. **`RT172` — 0.9.0 version bump (its own PR, `CI-AND-RELEASE.md` §4.4)** (`config-writer`):
+   apply the release-bump file list at `0.9.0`; regenerate `Cargo.lock`; direct edit updates
+   current-state docs ("Next: v0.9.0 tag"); run the full local gate + `cargo metadata` assert; PR
+   `Gate success`; squash-merge; wait for post-merge `main` `Gate success` and `tcc-integration`
+   green on the merge commit. Do not touch the cask.
+2. **`RT173` — tag `v0.9.0`, release run, cask PR, smoke, records** (`main session` + `owner`):
+   owner go-ahead first; pre-tag checks (`main == origin/main`; `Gate success` + `tcc-integration`
+   green on the commit; no existing `v0.9.0` tag/release; six secrets + two variables present,
+   names only; `asc certificates developer-id-check` clean; keychain unlocked); `git tag -a v0.9.0
+   -m "Anton-CU 0.9.0" origin/main && git push origin v0.9.0`; watch `Release` through `guard ->
+   build-sign -> publish -> round-trip -> success`; verify exactly four assets, minisign-before-
+   shasum, both negative cases, DMG + PKG legs; verify locally with `minisign -Vm`,
+   `shasum -a 256 -c`, `spctl --assess --type open` on the DMG, `pkgutil --check-signature` +
+   `spctl --assess --type install` on the PKG; review and squash-merge `chore/cask-0.9.0`; run the
+   Homebrew smoke from the explicit-URL tap (owner on a clean host or fresh user, or local install
+   -> `--version` = 0.9.0 -> uninstall); record the run id, asset names, cask PR and round-trip
+   lines in `docs/CI-AND-RELEASE.md` §8/§11, `STATUS.md`, `TODO.md`. **If the workflow fails, fix
+   forward with a new version bump PR (`0.9.1`) and new tag — never re-tag.**
+3. **`RT174` — 1.0.0 version bump (its own PR)** (`config-writer`): apply the release-bump file
+   list at `1.0.0`; docs "Next: the v1.0.0 tag"; merge and wait for green `main` + lane on the
+   merge commit.
+4. **`RT175` — tag `v1.0.0`, release run, cask PR, clean-host smoke** (`main session` + `owner`):
+   same pre-tag checks and verification as `RT173` for `v1.0.0`, including the clean-host Homebrew
+   smoke on 1.0.0 and merging `chore/cask-1.0.0`.
+5. **`RT176` — closeout** (`main session`, direct edit): tick every `CI-AND-RELEASE.md` §8 item
+   with its evidence; mark `O-18` resolved (tag path exercised by v0.9.0 and v1.0.0);
+   `O-13`/`OPEN-7` closed; final dated entry in `docs/PROJECTPLAN.md` §7.4, `STATUS.md`, `TODO.md`,
+   `README.md`, both `00-README.md` boards (`RE12`/`RE13` DONE, register exhausted); delete/prune
+   topic branches; final epic status report.
+
+**Fix-forward rule (never re-tag).** A published tag/release is immutable. Any failure in the
+`v0.9.0` (or `v1.0.0`) `publish`/`round-trip`, or a release found dangerous after publication, is
+fixed forward with a new version bump PR (`0.9.1` / `1.0.1`) and a new tag
+(`docs/CI-AND-RELEASE.md` §10); the guard refuses a re-pointed tag. The only permitted edit to a
+published release is `gh release edit vX.Y.Z --prerelease` to take a bad release out of the update
+path.
+
+**Epic exit.** Both releases exist with exactly four assets and green `Release` runs; both cask PRs
+merged and `main:Casks/anton-cu.rb` reads `version "1.0.0"` with the published `.pkg` sha256;
+clean-host smoke recorded; workspace version and `MARKETING_VERSION` are `1.0.0`; `LICENSE` MIT;
+README only working install commands; `O-18` resolved; `O-13`/`OPEN-7` closed; both boards show
+`RE1`–`RE13` DONE; no stale `topic/*` branches or refs; no docs gate; no new CI job; no CJK.
+
+**Entry condition.** `RE12` has exited (`RT148`–`RT171` merged with `Gate success`; `main` green;
+`tcc-integration` green on `main`; runner `anton-tcc-arm64` registered; `UI-GAP-REGISTER.md` §4
+zero open rows; `LICENSE` MIT; 121 controls; `O-13`/`OPEN-7`, `PR-16`, `OPEN-1` closed); the owner
+has unlocked `~/traillens-signing/.work/build.keychain-db`; a clean macOS 14+ arm64 host (or fresh
+user) is available for the Homebrew smoke; the owner gives the go-ahead before each `v*` tag push.
+If a condition is false, stop with a `BLOCKING:` line naming the exact missing state — do not
+fabricate a pass.
+
+## Rules of engagement
+
+**Plan mode first.** Before editing, produce a plan that contains: (a) the read set above,
+confirmed line by line; (b) the task order `RT172` → `RT173` → `RT174` → `RT175` → `RT176`; (c)
+for `RT172`/`RT174` the exact version file list and the target version; (d) the pre-tag checks and
+the tag command; (e) the release verification and cask/smoke steps; (f) the owner prerequisites
+(keychain unlock, tag go-ahead, clean host); (g) the gate commands from the Validation gate. Do not
+push or tag before the plan is recorded and the owner's go-ahead is received.
+
+- **Branch:** per-task `topic/re13-*` branches cut from `origin/main` for the bump PRs; the cask
+  branches are `chore/cask-0.9.0` and `chore/cask-1.0.0` (created by the release workflow). Never
+  commit to `main`; squash-merge and delete the branch after the PR.
+- **Own-PR rule (`docs/CI-AND-RELEASE.md` §4.4).** A version bump lands **only via its own merged
+  PR**, never as part of another change and never at tag time. `RT172` and `RT174` are separate
+  PRs; neither carries any other source change; the guard never rewrites `Cargo.toml` or
+  `Cargo.lock`. The cask PR is its own PR opened by the release workflow — never hand-edited.
+- **Per-task agent tag and serial writes.** `RT172`/`RT174` `config-writer` (+ direct edit for
+  docs); `RT173`/`RT175` `main session` + `owner`; `RT176` `main session` direct edit. `RT172`
+  merges and `main` + lane are green before `RT173` tags; `RT173` exits before `RT174` bumps;
+  `RT175` tags only after its own bump PR is green on `main` + lane; `RT176` closes out last. One
+  writer per file at a time; no version bump overlaps another PR.
+- **Tag procedure.** Create the annotated tag on `origin/main` and push it only after the owner's
+  go-ahead and all pre-tag checks pass: `git tag -a vX.Y.Z -m "Anton-CU X.Y.Z" origin/main && git
+  push origin vX.Y.Z`. Never create or move a tag by any other route (`workflow_dispatch` never
+  mints a release). A published tag is immutable: never move, delete, re-push or re-point it.
+- **No docs gate, no new CI job.** Never add an automated docs check, the CI `docs` job, or
+  `scripts/check-docs.sh`; never add or edit a CI job in `ci.yml`/`release.yml`; `Gate success`
+  stays the only required context; no `paths:` filters; no `continue-on-error` on a required job;
+  `core-linux` stays optional/informational. `tcc-integration` must be green on the tagged commit
+  (release-blocking through §8, not a merge gate).
+- **`OPEN:` handling.** No `OPEN` is open for this epic: the owner decisions dated 2026-12-27 are
+  binding — v0.9.0 rehearsal first, then v1.0.0, each via its own bump PR and tag; the TCC lane is
+  built and green on the tagged commit; MIT licence; Homebrew docs fixed. An `OPEN` is never closed
+  by silence.
+- **`BLOCKING:` handling.** The recorded host-readiness blocker is
+  `~/traillens-signing/.work/build.keychain-db` locked (`codesign` `errSecInternalComponent`), added
+  to the user search list: the owner must unlock it before the `asc certificates developer-id-check`
+  pre-tag gate and local verification. If any other entry condition is false, stop at the last
+  completed task, leave `main` green, and report the exact missing state. Never guess, stub, defer,
+  or convert missing evidence to prose.
+- **Do not invent runs, SHAs, asset names or evidence.** Record only the actual run id, the actual
+  four asset names, the actual cask PR and the actual `round-trip` log lines; never invent a PR
+  number, run id or SHA. Never hand-edit or `gh release upload` an asset, never run `notarytool` by
+  hand, never re-sign locally, never replace an asset in the web UI. Never print a secret or key;
+  never commit `docs/re/`, `dist/` or signing material; never add CJK/Chinese.
+- **Change control.** A scope change updates `docs/PROJECTPLAN.md` and the design decision list in
+  the same PR; ids append at the next free number and are never renumbered. A failed release is
+  fixed forward (see the fix-forward rule), never by re-tagging.
+
+## Development standards
+
+- **Toolchain and pins.** Rust stable `1.100.0`, edition 2024, MSRV `1.85`, nightly
+  `nightly-2026-12-01`; Swift/Xcode per `CI-AND-RELEASE.md` §2.2 (Xcode 16.4, Swift 6.1.2); release
+  tool pins per §2.2 (XcodeGen 2.49.1, minisign 2.0.1, SwiftLint 0.65.1, SwiftFormat 0.64.7,
+  pinned cargo tools, full-SHA actions). Never a floating channel.
+- **Coverage.** Rust 90/90 floor unchanged (non-zero, `src/main.rs` only exclusion); Swift ≥ 90%
+  line on touched files; no `.rs`/`.swift` file is added by this epic.
+- **Unsafe, panics, dependencies.** No source change; `#![forbid(unsafe_code)]` and the workspace
+  lints are untouched; no crate added or third-party version moved; `Cargo.lock` diff touches only
+  the three `cu-*` version lines.
+- **Version bumps.** Only via their own PR (`§4.4`); only the exact files/lines in the bump list;
+  current-state docs updated with each bump; the cask is never touched by a bump PR.
+- **Release and rollback.** The release pipeline is tag-driven and guarded; a release is green only
+  when `Release success` is green with four assets and the round-trip proof; minisign is verified
+  before `shasum`; both negative cases fail closed (byte-appended artifact rejected by `shasum`;
+  tampered `SHA256SUMS` rejected by `minisign -Vm … -x SHA256SUMS.minisig`); a bad release is fixed
+  forward with a new patch version and tag, never re-tagged.
+- **Secrets and containment.** Credentials are names only; the signing key is never printed; no
+  telemetry, no new listener, no manual deploy; no secrets in docs or logs.
+- **Docs.** Relative links resolve; ids defined once and cited elsewhere; tables ascending; no
+  invented facts; no CJK; `LICENSE` is MIT (© 2026 Mark Buckaway).
+
+## Validation gate
+
+Run from the repository root. Every command must exit 0.
+
+**Bump PRs (`RT172`, `RT174`) — the full `docs/CI-AND-RELEASE.md` §9 local gate + the
+unique-version assert:**
+
+```sh
+#!/bin/sh
+set -eu
+
+# unique workspace version equals the target (0.9.0 for RT172; 1.0.0 for RT174)
+cargo metadata --no-deps --format-version 1 --locked \
+  | jq -er '[.packages[].version] | unique
+             | if length == 1 then .[0]
+               else error("workspace member versions disagree; fix the manifest") end'
+git diff -- Cargo.lock   # only the three cu-* version lines
+
+# 1-3: lint surface
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+
+# 4-5: tests + coverage (pinned dated nightly)
+cargo nextest list --locked --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked
+cargo nextest list --locked --workspace --features cu-service/debug-tap --message-format json \
+  | jq -e '[."rust-suites"[].testcases | length] | add > 0'
+cargo nextest run --locked --workspace --features cu-service/debug-tap
+RUSTUP_TOOLCHAIN="nightly-2026-12-01" \
+  cargo llvm-cov --branch --locked --workspace --all-targets \
+    --ignore-filename-regex '(^|/)src/main\.rs$' \
+    --fail-under-lines 90 \
+    --json --summary-only --output-path target/coverage-summary.json
+jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
+  target/coverage-summary.json
+
+# 6-8: supply chain + MSRV
+cargo deny check
+cargo machete
+cargo hack check --rust-version --workspace
+
+# 9: Swift shell (both SwiftPM runs required)
+swift build -c release --package-path apps/AntonCU --arch arm64
+swift test --package-path apps/AntonCU
+swift test --package-path apps/AntonCU/Packages/ShellKit
+swiftformat --lint apps/AntonCU
+swiftlint lint --strict --config apps/AntonCU/.swiftlint.yml apps/AntonCU
+if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
+  echo "FAIL: apps/AntonCU references NWListener/NWConnection (RD-7: one UDS control plane)"; exit 1
+fi
+[ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
+
+# 10: generated registry (121 controls with panel-dashboard.quit)
+node scripts/gen-ui-registry.mjs --check
+
+# local-only gates
+bash scripts/fixtures-verify.sh
+(cd mockups && npm run typecheck && npm run build)
+node scripts/measure-mockups.mjs --check
+```
+
+**Pre-tag checks (`RT173`, `RT175`; `docs/CI-AND-RELEASE.md` §5.1, §8).** For `vX.Y.Z` on the
+merge commit:
+
+```sh
+git fetch origin main && test "$(git rev-parse main)" = "$(git rev-parse origin/main)"
+gh api "repos/mbuckaway/anton-cu/commits/$(git rev-parse HEAD)/check-runs"   # Gate success green
+# tcc-integration run green on the tagged commit
+gh release view "vX.Y.Z" 2>/dev/null && { echo "FAIL: release already exists"; exit 1; }
+git tag -l "vX.Y.Z"                                                          # must be empty
+gh secret list && gh variable list                                          # names only
+asc certificates developer-id-check                                         # clean for both Developer ID certs
+```
+
+The owner unlocks `~/traillens-signing/.work/build.keychain-db` before the `asc` check and local
+verification.
+
+**Tag push (owner go-ahead first):**
+
+```sh
+git tag -a v0.9.0 -m "Anton-CU 0.9.0" origin/main && git push origin v0.9.0
+# then, after RT174:
+git tag -a v1.0.0 -m "Anton-CU 1.0.0" origin/main && git push origin v1.0.0
+```
+
+**Release verification (`docs/CI-AND-RELEASE.md` §8).** Watch the `Release` run through
+`guard` → `build-sign` → `publish` → `round-trip` → `success`; `Release success` must be green.
+Then:
+
+```sh
+gh release view vX.Y.Z --json assets   # exactly four: anton-cu-X.Y.Z-arm64.dmg,
+                                       # anton-cu-X.Y.Z-arm64.pkg, SHA256SUMS, SHA256SUMS.minisig
+# local spot-check on the downloaded assets:
+minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub
+shasum -a 256 -c SHA256SUMS
+spctl --assess --type open anton-cu-X.Y.Z-arm64.dmg
+pkgutil --check-signature anton-cu-X.Y.Z-arm64.pkg
+spctl --assess --type install anton-cu-X.Y.Z-arm64.pkg
+```
+
+**Cask PR merge (`chore/cask-0.9.0`, `chore/cask-1.0.0`).** Review and squash-merge the PR the
+`publish` job opened/updated (`chore(release): update the Homebrew cask to X.Y.Z`); confirm on
+`main` that `Casks/anton-cu.rb` records `version "X.Y.Z"` and the published `.pkg` sha256 from
+`SHA256SUMS`. The cask is never hand-edited.
+
+**Clean-host Homebrew smoke (`RT173`, `RT175`; §8).** On a clean macOS 14+ arm64 host (or fresh
+user):
+
+```sh
+brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu
+brew trust mbuckaway/anton-cu
+brew install --cask anton-cu
+/Applications/AntonCU.app/Contents/MacOS/anton-cu --version   # X.Y.Z
+brew uninstall --cask anton-cu                                # /Applications/AntonCU.app removed
+pkgutil --pkgs | grep -qx 'io.github.mbuckaway.anton-cu' && echo "FAIL: receipt remains" || true
+```
+
+**Merge and post-merge.** Each bump PR is green on `Gate success` on its head commit with the
+branch up to date with `main`; after squash-merge, the post-merge `main` `Gate success` and the
+`tcc-integration` lane are green on the merge commit before the tag is pushed.
+
+**Fix-forward.** If the `v0.9.0` (or `v1.0.0`) `Release` run fails, bump the patch version in a new
+own PR (`0.9.1` / `1.0.1`), merge it, and tag the new version — never delete, move or re-push the
+failed tag if a release exists under it.
+
+All commands in this section must exit 0.
+
+## Definition of done
+
+- `RT172`–`RT176` are all complete: `RT172` and `RT174` merged on `main` as their own version-bump
+  PRs with `Gate success` and post-merge `main` `Gate success` + `tcc-integration` green on the
+  merge commits; `RT173` and `RT175` releases green with the recorded evidence; `RT176` closeout
+  merged.
+- `v0.9.0` and `v1.0.0` GitHub releases exist, each with exactly four assets
+  (`anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS`,
+  `SHA256SUMS.minisig`) and a fully green `Release` run (`guard` → `build-sign` → `publish` →
+  `round-trip` → `success`); minisign-before-shasum, both negative cases fail closed, both DMG and
+  PKG legs pass.
+- `Casks/anton-cu.rb` on `main` reads `version "1.0.0"` with the published `.pkg` sha256; both cask
+  PRs (`chore/cask-0.9.0`, `chore/cask-1.0.0`) are merged; the clean-host Homebrew smoke is
+  recorded and `brew install --cask anton-cu` works from the explicit-URL tap.
+- `Cargo.toml` workspace version and `MARKETING_VERSION` are `1.0.0`; the member pins and the
+  three `Cargo.lock` `cu-*` versions are `1.0.0`; `LICENSE` is MIT; `README.md` documents only
+  working install commands; the service and shell ship no telemetry/analytics/cloud upload code.
+- `docs/CI-AND-RELEASE.md` §8 is fully ticked with evidence; `O-18` is resolved; `O-13`/`OPEN-7`
+  are closed; both `00-README.md` boards show `RE1`–`RE13` DONE (register exhausted); no stale
+  `topic/*` branches or remote-tracking refs remain; no docs CI gate was added; no CJK in docs or
+  code.
+- No `BLOCKING:` is open; no forbidden change exists (no re-tag, no hand-edited cask, no manual
+  deploy, no new CI job, no version bump outside its own PR); no `TODO`/placeholder left in the
+  closeout; no `todo!()`/`unimplemented!()` introduced.
+
+## Finish
+
+Hand back:
+
+1. The bump PR links and branches (`topic/re13-*` for `RT172`/`RT174`), the two cask PR links
+   (`chore/cask-0.9.0`, `chore/cask-1.0.0`), and the closeout commit/branch, each with its PR body
+   carrying the task (`RTnn`), the exact version diff, the `cargo metadata` line, the local-gate
+   result, the `Gate success` run URL, and the post-merge `main` run URL.
+2. The release evidence for both versions: the annotated tag, the `Release` run id, the five job
+   results (`guard`, `build-sign`, `publish`, `round-trip`, `Release success`), the four asset
+   names, the `round-trip` log lines, the local `minisign`/`shasum`/`spctl`/`pkgutil` results, the
+   cask PR numbers, and the clean-host Homebrew smoke output.
+3. The pinned toolchain, stated once: Rust `1.100.0` (edition 2024), MSRV `1.85`, nightly
+   `nightly-2026-12-01`, Swift/Xcode per `docs/CI-AND-RELEASE.md` §2.2, and the release tool pins
+   from §2.2.
+4. The final state: `Cargo.toml:13` and `project.yml:38` at `1.0.0`; `Casks/anton-cu.rb` at
+   `version "1.0.0"` with the published `.pkg` sha256; `O-18` resolved; `O-13`/`OPEN-7` closed;
+   both boards RE12/RE13 DONE; register exhausted.
+5. Any `BLOCKING:` still open: the exact prerequisite that is false (e.g. the locked signing
+   keychain, the lane not green on the tagged commit, the clean host unavailable), the last green
+   commit, the branch left green at the last completed task, and the precise state needed to
+   continue. Never describe unfinished work as done.
