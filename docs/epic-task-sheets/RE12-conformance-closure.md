@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE12` — Conformance closure | `0–5` (completion-plan Phases 0–5; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes the residual open items and lands the live `tcc-integration` lane before `RE13` | L (24 tasks: `RT148`–`RT171`) | `main session` (Phase 0 de-risk, Phase 4 lane/PR coordination, PRs) and `owner` (host commands, grants, runner registration); writers: `tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`, `config-writer`, direct edit | **IN PROGRESS** — `RT148` **DONE — merged with PR #37** (registration artifact set on `topic/re12-plan-registration`); `RT149` **DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`, `RT151`, `RT152`, `RT153`, `RT154` **DONE — merged with PR #37**; `RT155`–`RT171` **PENDING** | `topic/re12-plan-registration` (registration, PR #37 — `RT148` and `RT150`–`RT154`); `RT149`: merged via PR #36, branch `topic/re12-shellkit-fake-server-race` deleted | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §1–§5, §7.3–§7.4 (RE12/RE13 rows added by `RT148`); `docs/ARCHITECTURE.md` §1.1 (`RD-34`–`RD-42`); `docs/CI-AND-RELEASE.md` §2.1, §3.1, §4.1, §4.3–§4.4, §5.1, §8–§9, §11; `docs/DESIGN.md` §6.5; `docs/PARITY.md`; `docs/ui/UI-GAP-REGISTER.md` §4; `docs/REVIEW-FINDINGS.md` |
+| `RE12` — Conformance closure | `0–5` (completion-plan Phases 0–5; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes the residual open items and lands the live `tcc-integration` lane before `RE13` | L (24 tasks: `RT148`–`RT171`) | `main session` (Phase 0 de-risk, Phase 4 lane/PR coordination, PRs) and `owner` (host commands, grants, runner registration); writers: `tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`, `config-writer`, direct edit | **IN PROGRESS** — `RT148` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)** (registration artifact set on `topic/re12-plan-registration`); `RT149` **DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`, `RT151`, `RT152`, `RT153`, `RT154` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)**; `RT156` **DONE — merged with PR #38** (branch `topic/re12-tcc-lane`); `RT157` **DONE — merged with PR #38** (branch `topic/re12-tcc-lane`); `RT158` **DONE — merged with PR #38** (branch `topic/re12-tcc-lane`); `RT159` **DONE — merged with PR #38** (branch `topic/re12-tcc-lane`); `RT155`, `RT160`–`RT171` **PENDING** | `topic/re12-plan-registration` (registration, PR #37 — `RT148` and `RT150`–`RT154`); `topic/re12-tcc-lane` (`RT156`, `RT157`, `RT158`, `RT159`, RE12 TCC-lane PR #38); `RT149`: merged via PR #36, branch `topic/re12-shellkit-fake-server-race` deleted | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §1–§5, §7.3–§7.4 (RE12/RE13 rows added by `RT148`); `docs/ARCHITECTURE.md` §1.1 (`RD-34`–`RD-42`); `docs/CI-AND-RELEASE.md` §2.1, §3.1, §4.1, §4.3–§4.4, §5.1, §8–§9, §11; `docs/DESIGN.md` §6.5; `docs/PARITY.md`; `docs/ui/UI-GAP-REGISTER.md` §4; `docs/REVIEW-FINDINGS.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -40,9 +40,9 @@
   TCP or UDP listener, any async runtime, and any crate that would resolve to a browser-bridge relay
   or a playback engine (`RD-7`, `RD-10`).
 - **Branch / PR / merge:** `topic/re12-*` branch per task group, cut from `main`; `RT148` DONE —
-  merged with PR #37 (`topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash
-  `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT150`–`RT154`
-  DONE — merged with PR #37. One PR
+  merged with PR #37 (squash `90be0fc`, 2026-12-27, `topic/re12-plan-registration`); `RT149` DONE —
+  merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race`
+  deleted); `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27). One PR
   per task (or a paired PR for `RT151`+`RT152`); squash-merge; delete the branch (local and remote);
   the required context is exactly `Gate success`; no commit to `main`.
 - **Deferral:** not allowed; `BLOCKING:` instead.
@@ -80,8 +80,8 @@ is a `BLOCKING:` for Phase 4 only: Phases 1–3 and 5 proceed.
 **Outcome.** The completion plan's Phases 0–5 land: `main` is green again (the post-RE11 `main` CI
 run **52055812800** at `240b4ab` was red from a ShellKit test-harness race; `RT149` is DONE — merged
 via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted);
-post-merge `main` CI run `52124309141` was queued at the time of writing — verify green and record
-its conclusion); the dropped functional gaps are fixed (`preview` frame producer never wired;
+post-merge `main` CI run `52124309141` is green and the post-merge `main` CI run `52168596690` on
+the PR #37 squash `90be0fc` is green); the dropped functional gaps are fixed (`preview` frame producer never wired;
 `screenshots_for` swallowing capture errors; `list_apps` advertising usage flags it ignores; AX
 Electron/CEF heuristic); the release-blocking `OPEN-7`/`O-13` TCC lane (`tcc-integration` on `anton-tcc-arm64`)
 is built and green on an arm64 Mac with live grant-dependent proofs; every open UI decision is
@@ -278,7 +278,7 @@ each decision.
 
 ### 3.3 Task detail (from the completion plan)
 
-**`RT148` — Register `RE12` and `RE13` in the plan document set [DOC] — DONE — merged with PR #37.**
+**`RT148` — Register `RE12` and `RE13` in the plan document set [DOC] — DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27).**
 Extend `docs/PROJECTPLAN.md`: §1 status; §2.1 rows `RE12`/`RE13`; §2.2 deliverables and `Depends on`;
 §2.3 dated freeze-note addendum (RC-05 adds a control after the 1.0 UI lock; the lock commit stays
 `240b4ab`); §4 task breakdown `RT148`–`RT176`; §7.3 decisions (`Q9` → RESOLVED D-17/RD-8, `Q11` →
@@ -324,7 +324,7 @@ not reproduced in 350 later runs. Swift line coverage of the touched `HUD/Record
 `52124309141` was queued/in progress at the time of writing (not claimed green; record its
 conclusion when it completes).
 
-**`RT150` — Preview frame producer wiring [PORT] — DONE — merged with PR #37.**
+**`RT150` — Preview frame producer wiring [PORT] — DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27).**
 Red tests first (functional, through the real `RecordingCoordinator` + real `PreviewStore` with the
 repo's `test-platform` `Capture` fake): session start -> `preview.get` returns `live` + a decodable
 JPEG frame; stop -> `unavailable`; limit expiry/shutdown/recovery clear the frame; a capture failure
@@ -338,7 +338,7 @@ coordinator -> store -> `preview.get` half is proven by the functional test abov
 disposition in `docs/DESIGN.md` §6.5. Update `docs/DESIGN.md` §6.5, `docs/ARCHITECTURE.md`,
 `docs/PARITY.md` notes, and the RE3/RE8 sheet addenda (the dropped RE3 -> RE8 hand-off).
 
-**`RT151` — `screenshots_for` `CaptureError` propagation [PORT] — DONE — merged with PR #37.**
+**`RT151` — `screenshots_for` `CaptureError` propagation [PORT] — DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27).**
 Red tests first (unit, `crates/cu-core/src/tools/get_app_state/tests.rs`): a primary capture failure
 and an extra-window failure each produce the typed outcome chosen from the source notes; no silent
 swallow; the 10 s cap and ≤ 3 extras stay unchanged. Implemented: `screenshots_for` returns
@@ -358,7 +358,7 @@ invented; `Mode::Ax` is unchanged. Minted `RD-35` and `PARITY.md` `D-38`; the `S
 `test_get_app_state_full_mode_extra_capture_failure_returns_failure_without_publish`,
 `test_get_app_state_image_mode_capture_failure_returns_failure`.
 
-**`RT152` — `list_apps` `include_usage`/`sort_by_usage` [PORT] — DONE — merged with PR #37.**
+**`RT152` — `list_apps` `include_usage`/`sort_by_usage` [PORT] — DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27).**
 Red tests first (unit, seam-backed): omitted/`false` never reads usage metadata;
 `include_usage=true` adds `last_used_date`/`use_count` "when available" and omits absent keys;
 `sort_by_usage=true` sorts `use_count` descending, then `last_used_date` descending, missing
@@ -413,7 +413,7 @@ platform tests `test_platform_app_usage_default_returns_none`,
 `test_apps_running_bundle_path_from_skips_match_without_path`,
 `test_apps_running_bundle_path_from_returns_none_for_missing_bundle`.
 
-**`RT153` — AX framework inspection [PORT] — DONE — merged with PR #37.**
+**`RT153` — AX framework inspection [PORT] — DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27).**
 Red tests first (functional, seam-backed fixtures): Electron/CEF classification comes from
 inspecting the app bundle's `Contents/Frameworks` (an injectable host seam) rather than
 bundle-id/display-name markers; existing `is_electron`/`has_cef`/`has_chromium_input_surface`
@@ -422,7 +422,7 @@ the "Target heuristic OPEN" comments, mint `RD-37`, update `PARITY.md:381-383`. 
 `describe_node`'s exact format is unrecoverable, mint its RD and keep the documented heuristic.
 **Landed:** `inspect_bundle_frameworks` and the `BundleInfoSource` host seam in `crates/cu-macos/src/ax/chromium.rs`, wired through `classify_app_pid` into `LiveObservation`, `input/set_value`, `input/type_text` and `input/scroll`; fixture `fixtures/kimicu-0.7.10/ax/bundle-frameworks.json` (manifest row `ax10`, tests `-P functional: ax::ax10_bundle_frameworks` and the `ax::chromium::tests` unit set); **RD-37** minted and **RD-42** mints the frozen `describe_node` heuristic; `PARITY.md:381-383` updated.
 
-**`RT154` — Documented-limitations disposition sweep [PORT] — DONE — merged with PR #37.**
+**`RT154` — Documented-limitations disposition sweep [PORT] — DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27).**
 Each item is either a red test + implementation, or an RD with a rationale — never invented bytes:
 clipboard non-text refusal + pending clipboard restore (`DESIGN.md:349`) -> implement or `RD-38`;
 `U-25` prior-snapshot/index usability -> run the live probe on the granted host, record the result,
@@ -452,44 +452,98 @@ commands; never edit `TCC.db`); correct the docs' "17 grant-dependent rows" word
 lane actually proves (the `in::` rows are TCC-free; the lane's live proofs are the conformance
 scripts/examples).
 
-**`RT156` — Real-TCC re-identity proof [TEST] — PENDING.**
-Red-first Rust test for the probe's pure assertion, then the example
-`crates/cu-macos/examples/tcc_reidentity_probe.rs` + `scripts/tcc-reidentity-conformance.sh`: the
-script creates a freshly re-signed copy of the harness bundle (same bundle id, new CDHash) and
-launches both via LaunchServices, printing JSON with the public trust probes
-(`AXIsProcessTrusted`, `screen_recording_granted`). Pass criterion (exit 0 only on it):
-`{"grantedHarness":{"accessibility":true,"screen_recording":true},"resignedCopy":{"accessibility":false,"screen_recording":false}}`.
-Pre-flight: if the granted harness reports `false` for either grant, the script exits non-zero with
-`HOST GRANT MISSING` (never masquerades as the expected relation). Mechanism is an example binary +
-lane script, never a new nextest selector in the default `test` job, never `#[ignore]`. Record in
-`permissions-and-tcc.md` + the RE7 sheet; the manual re-prompt re-grant is an owner-run
-golden-host record.
+**`RT156` — Real-TCC re-identity proof [TEST] — DONE — merged with PR #38 (branch `topic/re12-tcc-lane`).**
+Red-first unit tests for the pure verdict landed first and failed to compile; then the helper and
+runner landed. `crates/cu-macos/src/permissions/reidentity.rs`
+(`cu_macos::permissions::reidentity`; unit tests `permissions::reidentity::tests::test_reidentity_*`,
+8 tests) classifies the granted-harness and resigned-copy probe results: `PASS` only when the
+granted harness reports `{accessibility:true,screen_recording:true}` and the resigned copy reports
+`{false,false}`; `HOST_GRANT_MISSING` whenever the granted harness reports false for either probe
+(never a silent pass); `FAIL` for any other relation such as an inherited grant.
+`crates/cu-macos/examples/tcc_reidentity_probe.rs` runs the two non-prompting probes
+(`PermissionRuntime::system().probe()`) and prints one JSON object with `accessibility`,
+`screen_recording`, its own `bundle_id` and `cdhash` when it runs inside a bundle (absent values are
+null and never fail the probe), and `status`. `scripts/tcc-reidentity-conformance.sh` builds the
+example, signs bundle A `ca.buckaway.anton-cu.harness` with the Developer ID identity and hardened
+runtime, launches it via LaunchServices, copies it to bundle B with the same bundle id re-signed ad
+hoc (`codesign --force --sign -`) so the CDHash and designated requirement differ, launches B via
+LaunchServices, and writes the combined JSON to `--output`; it exits 0 only on `PASS` and exits
+non-zero with `HOST GRANT MISSING` when the granted harness lacks either grant. Golden-host run
+2026-12-27: `scripts/tcc-reidentity-conformance.sh --output /tmp/tcc-reidentity-conformance.json`
+exited 0 with granted harness `{accessibility:true,screen_recording:true}` (CDHash
+`2644c69f803c89b682ac013cca88b7fe7b710900`) and resigned copy
+`{accessibility:false,screen_recording:false}` (CDHash `39f87fb88898c76a1cd82060efd8e9072cc67bcf`),
+`verdict: PASS`, `status: ok`; recorded in `docs/runbooks/permissions-and-tcc.md` §1c and the RE7
+sheet `OPEN-7` note. No TCC prompt, `TCC.db` edit or `sudo` was used; the mechanism is an example
+binary plus script, never a nextest selector or `#[ignore]` test. The result is a host-run record,
+not a CI run id (`RT155` lane pending).
 
-**`RT157` — Real-AX conformance [TEST] — PENDING.**
-Red-first Rust test for the example's pure bounds check, then
-`crates/cu-macos/examples/ax_conformance.rs` + `scripts/ax-conformance.sh` (`shell-code-writer`):
-capture one live app AX tree through the production path and assert — depth ≤ 63, pagination
-`offset` 0…4000 / `limit` 1…1000 with `offset>0` requiring `snapshot_id`, serialized `nodes` count
-≤ 4000 (the page limit) and payload ≤ 8 MiB (the response cap), `nodes` +0x50 layout per the
-fixture. Lane command: `scripts/ax-conformance.sh --output /tmp/ax-conformance.json` and exit 0 only
-when every bound passes. Record ENTRY -> PASS with run id in `docs/spikes/17-observation-plane.md`
-and the `PARITY.md` AX rows.
+**`RT157` — Real-AX conformance [TEST] — DONE — merged with PR #38 (branch `topic/re12-tcc-lane`).**
+Red-first unit tests for the pure bounds check landed first and failed to compile; then the bounds
+module and runner landed. `crates/cu-macos/src/ax/conformance.rs` (`cu_macos::ax::conformance`; unit
+tests `ax::conformance::tests::test_ax_conformance_*`, 28 tests) checks depth ≤ 63 (`MAX_DEPTH`),
+pagination `offset` 0…4000 / `limit` 1…1000 with a non-empty `snapshot_id` required when
+`offset > 0`, serialized `nodes` count ≤ 4000 (`MAX_NODES`), serialized payload ≤ 8 MiB
+(`cu_core::uds::frame::MAX_BODY`) and the `nodes` shape per
+`fixtures/kimicu-0.7.10/ax/snapshot-payload-layout.json` (`NODES_OFFSET` 0x50, 0x78 / 0xa0), each
+returning a typed `BoundCheck`. `crates/cu-macos/examples/ax_conformance.rs` +
+`scripts/ax-conformance.sh` build and launch the synthetic AppKit target `scripts/ax-target.m`,
+sign the temporary bundle `ca.buckaway.anton-cu.harness` and capture one live AX tree through
+`MacApps` (`LiveObservation::system` / `ObservationProvider::capture_snapshot`); the runner prints
+only counts, depths, sizes, per-bound results and a status. Golden-host run 2026-12-27:
+`scripts/ax-conformance.sh --output /tmp/ax-conformance.json` exited 0 with `status: ok`,
+`node_count: 60`, `max_depth: 6`, `payload_bytes: 4438` and all seven bounds passed; ENTRY -> PASS
+recorded in `docs/spikes/17-observation-plane.md` (Real-AX conformance record) and the `PARITY.md`
+AX rows. The result is a host-run record, not a CI run id (`RT155` lane pending).
 
-**`RT158` — Live masked-auth-dialog proof [TEST] — PENDING.**
-`shell-code-writer` extends `scripts/capture-conformance.sh` or adds
-`scripts/auth-mask-conformance.sh`: with a real SecurityAgent/LocalAuthentication dialog on screen
-(owner triggers the dialog when prompted), capture the dialog's window; pass criterion (exit 0
-only): JSON `{"auth_dialog_masked": true}` — the masked region is a constant blank block (pixel
-variance 0) while a control capture of the same screen is non-blank, and `is_blank` is true for
-the dialog-only window. Record in `docs/spikes/05-screencapturekit.md` and the shot rows.
+**`RT158` — Live masked-auth-dialog proof [TEST] — DONE — merged with PR #38 (branch `topic/re12-tcc-lane`).**
+`scripts/auth-mask-conformance.sh` signs a temporary bundle `ca.buckaway.anton-cu.harness`
+(`DEVELOPER_ID_APPLICATION_IDENTITY`, `--options runtime`, `open -n -W`, `--output PATH`) and
+launches `crates/cu-macos/examples/auth_mask_conformance.rs`. The example checks the non-prompting
+Screen Recording preflight, spawns `osascript -e 'do shell script "true" with administrator
+privileges'`, locates the new `com.apple.SecurityAgent` / `com.apple.LocalAuthentication.UIAgent`
+window from the Quartz window list
+(`cu_macos::capture::conformance::auth_dialog_windows_on_screen`), captures the dialog-only window
+and a control display capture through `cu_macos::capture::capture`, decodes the dialog JPEG through
+the ImageIO helper `ffi::decode_jpeg_rgba` and evaluates the pure checks `auth_dialog_masked` /
+`max_channel_variance` in `crates/cu-macos/src/capture/conformance.rs` (unit tests
+`capture::conformance::tests::test_conformance_*` and
+`ffi::tests::test_ffi_decode_jpeg_rgba_*`). The trigger `osascript` child is killed on drop before
+exit; the JSON carries counts, flags, variance and `fnv1a64` only and never prints or stores image
+bytes. Exit 0 only on `{"auth_dialog_masked": true}` with the masked region constant (variance
+0.0), the control capture non-blank and the dialog-only window `is_blank: true`. Golden-host run
+2026-12-27: `DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY
+(XYXZZT45G4)" scripts/auth-mask-conformance.sh --output /tmp/auth-mask-conformance.json` exited 0
+with dialog bundle `com.apple.SecurityAgent`, dialog capture `260x400`, `byte_length` 2553,
+`is_blank: true`, `masked_region_variance: 0.0`, `fnv1a64=96fda60f1ac45afa`; control display
+capture `2048x857`, `byte_length` 31386, `is_blank: false`, `fnv1a64=2b6dd746dbb1f8cd`; recorded in
+`docs/spikes/05-screencapturekit.md` and the `PARITY.md` shot rows (`Shot/mask`, `Shot/**Total**`).
+No TCC prompt, `TCC.db` edit or `sudo` was used. The result is a host-run record, not a CI run id
+(`RT155` lane pending).
 
-**`RT159` — Real signed-peer positive proof [TEST] — PENDING.**
-`shell-code-writer` + `tdd-rust-writer` if a companion client is needed:
-`scripts/signed-peer-conformance.sh` runs a client from inside the signed harness bundle against
-the signed service socket and asserts an accepted `hello` reply (peer tier reported), while an
-unsigned client is rejected; exit 0 only on `{"signedPeer":"accepted","unsignedPeer":"rejected"}`.
-No conditional "if stable" — wired into the lane unconditionally. Record in
-`docs/PROJECTPLAN.md:745` and `docs/REVIEW-FINDINGS.md`.
+**`RT159` — Real signed-peer positive proof [TEST] — DONE — merged with PR #38 (branch `topic/re12-tcc-lane`).**
+`scripts/signed-peer-conformance.sh` builds the release `anton-cu` service binary (release binary
+carries no `ANTON_CU_ALLOW_UNSIGNED_PEERS` string), signs a temp service copy and signs a temp
+client bundle `io.github.mbuckaway.anton-cu` with `DEVELOPER_ID_APPLICATION_IDENTITY` and the
+hardened runtime, serves a temp `ANTON_CU_DATA_DIR`, launches the signed client
+(`crates/cu-macos/examples/signed_peer_client.rs`) via LaunchServices to perform the
+`ANTON-CU-UDS-1` `hello` handshake and a `preview.get` admin-tier check, and runs an ad-hoc no-team
+unsigned client copy directly. The service copy is signed standalone (outside any `.app`) so the
+temp run never triggers the bundled-app `BootstrapHook` launch-agent registration; arm64 refuses
+to execute a fully unsigned Mach-O, so the unsigned client carries only an ad-hoc signature with no
+Developer ID team and the peer gate treats it as an unsigned same-user peer. Exit 0 only on
+`{"signedPeer":"accepted","unsignedPeer":"rejected"}`;
+the script never prints the runtime token or key material and cleans up the temp service process,
+bundles and data directory. Golden-host run 2026-12-27:
+`DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"
+scripts/signed-peer-conformance.sh --output /tmp/signed-peer-conformance.json` exited 0 with
+`signedPeer: accepted`, `unsignedPeer: rejected`, `signedPeerTier: admin`,
+`signedPeerBundleId: io.github.mbuckaway.anton-cu`,
+`signedPeerCdhash: 28e8866bd4e9c6661ea37f65ad01036f1db4d53c`, `unsignedRejectLogCount: 1` (server
+logged `rejected peer identity` and closed the unsigned client with no hello reply); recorded in
+`docs/PROJECTPLAN.md` (§3 Phase 5 Entry/Exit, RT51 state, §7.3 peer-policy entry), the `PARITY.md`
+`UDS/peer` rows and `docs/REVIEW-FINDINGS.md`. Wired into the lane unconditionally; the result is
+a host-run record, not a CI run id (`RT155` lane pending).
 
 **`RT160` — Golden-host RT06 closeout [DOC] — PENDING.**
 Resolve or disposition the host-preparation items (fixed display scaling, synthetic-app
@@ -913,11 +967,15 @@ last once the measured results exist.
    version bump in `RE12`, no re-tag).
 
 **Status at 2026-12-27: IN PROGRESS.** `RT148` registration artifact set and `RT150`–`RT154` are
-DONE — merged with PR #37 (`topic/re12-plan-registration`); `RT149` is DONE — merged via PR #36
-(squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted);
-`RT155`–`RT171` are PENDING. `main` at `240b4ab` was red from post-merge CI run `52055812800`; the failed run is
-superseded by `86cb91e`, and the post-merge `main` CI run `52124309141` was queued/in progress at
-the time of writing (record its conclusion when it completes). The
+DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27, `topic/re12-plan-registration`; post-merge
+`main` CI run `52168596690` green); `RT149` is DONE — merged via PR #36
+(squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted; post-merge
+`main` CI run `52124309141` green); `RT156`,
+`RT157`, `RT158` and `RT159` are DONE — merged with PR #38 (branch
+`topic/re12-tcc-lane`, the RE12 TCC-lane PR #38; golden-host real-TCC re-identity run PASS 2026-12-27,
+real-AX run PASS 2026-12-27, masked-auth-dialog run PASS 2026-12-27 and signed-peer run PASS
+2026-12-27); `RT155`, `RT160`–`RT171` are PENDING. `main` at `240b4ab` was red from post-merge CI run `52055812800`; the failed run is
+superseded by `86cb91e` (run `52124309141` green) and `90be0fc` (run `52168596690` green). The
 host-readiness blocker (`~/traillens-signing/.work/build.keychain-db` locked) gates Phase 4's live
 proofs. Every acceptance above is an obligation to verify, not a present result.
 

@@ -4,6 +4,7 @@
 
 pub mod attrs;
 pub mod chromium;
+pub mod conformance;
 pub(crate) mod live;
 pub mod read;
 pub(crate) mod traverse;

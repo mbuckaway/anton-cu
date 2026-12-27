@@ -640,7 +640,10 @@ admin-gate/preview/admin error contract have landed in PR #23; the other RE5 tas
   is a real assertion and the log regex gap is closed.
 - **Masked-auth-dialog live proof absent (High).** Documented limitation: live auth-dialog and
   TCC proof is owned by RE7 `tcc-integration` (`RT71`); the TCC-free seam test
-  `shot06_auth_dialog_masking` remains the gate proof.
+  `shot06_auth_dialog_masking` remains the gate proof. (Superseded 2026-12-27 by `RT158`
+  golden-host PASS: `scripts/auth-mask-conformance.sh` exited 0 with
+  `{"auth_dialog_masked": true}`; `shot06_auth_dialog_masking` remains the TCC-free seam proof;
+  see the 2026-12-27 RE12 live-proof round below.)
 - **`get_window_state` screenshot attachment wiring untested (Med).** Fixed in Phase 5:
   `test_handlers_get_window_state_attaches_screenshot_through_capture_seam` proves the handler
   attaches the screenshot through the capture seam.
@@ -701,7 +704,9 @@ non-text refusal; dead code; test leaks; rustdoc links; cgimage zero-dimension g
 return typed `PlatformError::Unavailable`; fixtures and core-seam gate tests exist; owner: RE4
 follow-up / RE10 parity audit); signed-peer positive proof remains golden-host ENTRY
 (`uds21`/`uds23` use injected `PeerProbe` identities plus real unsigned rejection/override on the
-socket); lock poison recovery is an owner-approved deviation from `CODINGSTANDARDS-RUST.md:278`
+socket) (superseded 2026-12-27 by `RT159` golden-host PASS: `scripts/signed-peer-conformance.sh`
+exited 0 with `{"signedPeer":"accepted","unsignedPeer":"rejected"}`; see the 2026-12-27 RE12
+live-proof round below); lock poison recovery is an owner-approved deviation from `CODINGSTANDARDS-RUST.md:278`
 (`PoisonError::into_inner` with tests at every site); non-text clipboard refusal and pending
 clipboard restore are documented limitations. Final verification: 2685 tests, 44 fixtures,
 coverage 91.52% lines / 92.13% branches, CI run `50438886783` green including `Gate success`,
@@ -729,3 +734,48 @@ merges.
 **Verification.** All three §7 gates exit 0 on the branch head: `node scripts/gen-ui-registry.mjs --check` → `UI registry OK: 9 screens, 120 controls — docs/ui-control-registry.json and docs/ui/UI-INVENTORY.md match mockups/src/screens/control-spec.json` and `UI copy keys OK`; `(cd mockups && npm run typecheck && npm run build)` exit 0; `node scripts/measure-mockups.mjs --check` → `OK (22 route/theme measurements match)`. `bash scripts/fixtures-verify.sh` → `OK (57 fixtures)`. Registry unchanged (`git log -1 docs/ui-control-registry.json` = `2365467`, 2026-12-14); 120 control ids intact. The manual review walk (four tables + 22 blocks; files inspected, command/diff and result) is recorded in the RE11 PR body. No workflow, job, required context or docs check was added; `scripts/check-docs.sh` remains absent. The 1.0 version bump and the `v1.0.0` tag remain a separate post-RE11 step (`docs/CI-AND-RELEASE.md` §4.4, §5.1); root `Cargo.toml` is still `0.1.0`.
 
 **Closing note (2026-12-26):** PR #35 squash-merged to `main` (squash SHA not recorded here); branch `topic/re11-ui-contract-conformance` deleted; **RE11 — UI contract conformance is DONE** (marked DONE inside PR #35). The epic register is exhausted (all RE1..RE11 DONE); the separate 1.0 version-bump PR and the `v1.0.0` tag are the next step.
+
+## Round — 2026-12-27 RE12 live conformance proofs (topic/re12-tcc-lane)
+
+**RT158 — live masked-auth-dialog proof (PASS, golden host 2026-12-27).** Landed
+`scripts/auth-mask-conformance.sh`, `crates/cu-macos/examples/auth_mask_conformance.rs`,
+`crates/cu-macos/src/capture/conformance.rs` (pure `auth_dialog_masked`,
+`max_channel_variance`, `auth_dialog_windows`; tests
+`-P unit: capture::conformance::tests::test_conformance_*`) and the ImageIO decode helper
+`ffi::decode_jpeg_rgba` (tests `-P unit: ffi::tests::test_ffi_decode_jpeg_rgba_*`). The signed
+harness bundle `ca.buckaway.anton-cu.harness` triggered a real `com.apple.SecurityAgent`
+authorization dialog with `osascript`, located the SecurityAgent window via the Quartz window
+list, captured the dialog-only window and the control display through `cu_macos::capture`,
+decoded the dialog JPEG and verified the masked region is a constant blank block
+(`masked_region_variance: 0.0`), the dialog-only capture reports `is_blank: true`, and the
+control display is `is_blank: false`. The host run exited 0 with
+`{"auth_dialog_masked": true}` (dialog `260x400`, `byte_length` 2553, `fnv1a64`
+`96fda60f1ac45afa`; control `2048x857`, `byte_length` 31386, `fnv1a64` `2b6dd746dbb1f8cd`);
+no image bytes were printed or stored, no TCC prompt / `TCC.db` edit / `sudo` was used; the
+trigger `osascript` child was killed and the dialog dismissed. Recorded in
+`docs/spikes/05-screencapturekit.md` and `docs/PARITY.md` (`Shot/mask`, `Shot/**Total**`). The
+`tcc-integration` lane job remains pending (`RT155`/`RT163`).
+
+**RT159 — real signed-peer positive proof (PASS, golden host 2026-12-27).** Landed
+`scripts/signed-peer-conformance.sh` and the companion client
+`crates/cu-macos/examples/signed_peer_client.rs`. The script builds the release `anton-cu`
+service binary (no `ANTON_CU_ALLOW_UNSIGNED_PEERS` string in the release binary), signs a temp
+copy and a temp client bundle `io.github.mbuckaway.anton-cu` with Developer ID Application:
+MARK BUCKAWAY (XYXZZT45G4) + hardened runtime, runs the service with a temp
+`ANTON_CU_DATA_DIR`, launches the signed client via LaunchServices to `hello` (and a
+`preview.get` admin tier check) against the temp socket, and runs an ad-hoc no-team unsigned
+client copy directly. The service copy is signed standalone (outside any `.app`) so the temp run
+never triggers the bundled-app `BootstrapHook` launch-agent registration; its signature carries
+team `XYXZZT45G4` and the peer policy validates the client bundle identity
+`io.github.mbuckaway.anton-cu`. The unsigned client is ad-hoc signed with no Developer ID team
+because arm64 refuses to execute a fully unsigned Mach-O; the peer gate treats it as an unsigned
+same-user peer. The host run exited 0 with
+`{"signedPeer":"accepted","unsignedPeer":"rejected"}` (`signedPeerTier: "admin"`, signed
+client hello + admin reply ok; unsigned client got no hello reply and the server logged
+`rejected peer identity`, count 1; `signedPeerBundleId: "io.github.mbuckaway.anton-cu"`,
+`signedPeerCdhash: 28e8866bd4e9c6661ea37f65ad01036f1db4d53c`). The script never printed the
+runtime token or key material and cleaned up the temp service process, bundles and data
+directory. Recorded in `docs/PROJECTPLAN.md` (§3 Phase 5 Entry/Exit, RT51 state, §7.3
+peer-policy entry, 2026-12-27 live-proofs bullet), `docs/PARITY.md` (`UDS/peer` rows,
+`UDS/**Total**`) and `docs/runbooks/permissions-and-tcc.md` §1c. The `tcc-integration` lane job
+remains pending (`RT155`/`RT163`).

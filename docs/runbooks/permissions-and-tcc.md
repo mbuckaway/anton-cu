@@ -9,8 +9,9 @@ panel guides (`apps/AntonCU/Packages/ShellKit`), and the bundled per-user launch
 are landed (RE6/RE7 merged to `main`). §1a records the macOS 27.3 app-control grant split (Privacy &
 Security → System & App Protection Override), the RD-21/RD-22 grant-path decisions and the resolved
 fine-grained permission review. §1b records `OPEN-7`: the planned self-hosted `tcc-integration` lane
-on `anton-tcc-arm64` is release-blocking and not a merge gate. Apple's TCC behaviour described here
-is stable platform behaviour, not a project fact.
+on `anton-tcc-arm64` is release-blocking and not a merge gate. §1c records the golden-host lane
+setup and the RT156 real-TCC re-identity, RT158 live masked-auth-dialog and RT159 real signed-peer
+records. Apple's TCC behaviour described here is stable platform behaviour, not a project fact.
 
 **Decides:** `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 (permissions and desktop access), RD-6
 (background input; no global event post), RD-7 (local only), RD-11 (bundle identifier, launch-agent
@@ -114,6 +115,7 @@ io.github.mbuckaway.anton-cu`; verify a build with `codesign -dvvv dist/AntonCU.
 | Diagnose "it's on in Settings but the app can't use it" | §4 gotchas |
 | Install/start the launch agent | §5 |
 | Ship a build and keep grants stable | §6, and `release-signing.md` |
+| Set up the golden host and run the live lane proofs | §1c |
 
 ## 1. The permissions
 
@@ -214,6 +216,108 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
 - **Failure handling.** A red or absent `tcc-integration` run on the tagged commit is release-blocking
   (`CI-AND-RELEASE.md` §7, §8). Restore the grants and re-run on `anton-tcc-arm64`, or record `OPEN-7`
   with the exact host requirement; a `Gate success` URL is not evidence for the lane.
+
+### 1c. Golden-host lane setup and live-proof records (RT156, RT157, RT158, RT159)
+
+- **Keychain and identity.** The Developer ID identity lives in
+  `~/traillens-signing/.work/build.keychain-db`. Unlock it and confirm it is in the user search list
+  before any signing conformance step (identity name only; never record key material or passphrases):
+  ```console
+  $ security unlock-keychain "$HOME/traillens-signing/.work/build.keychain-db"
+  $ security list-keychains -d user -s "$HOME/traillens-signing/.work/build.keychain-db" $(security list-keychains -d user | tr -d '"')
+  $ security find-identity -v -p codesigning
+  ```
+  Set `DEVELOPER_ID_APPLICATION_IDENTITY` to the identity name (on the golden host,
+  `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)`).
+- **LaunchServices launch.** TCC attributes a shell child to its responsible terminal/parent
+  process, not to the binary's own bundle. Launch every harness bundle
+  (`ca.buckaway.anton-cu.harness`) through LaunchServices with `open -n -W <bundle>`.
+- **Grant path (RD-21/RD-22).** On macOS 27.3 and later, grant the signed harness under
+  System Settings -> Privacy & Security -> System & App Protection Override -> `+` -> **Choose App**
+  -> select the signed bundle -> enable it; below macOS 27.3 use the Accessibility and Screen
+  Recording panes. Full Disk Access grants under its own pane. The grant follows the signed code
+  identity (bundle id plus designated requirement). Never use **Bypass System Protections**, never
+  edit `TCC.db`, never disable SIP, and never use `sudo`; `tccutil` resets only.
+- **Relaunch.** After a grant (especially Screen Recording), quit and relaunch the bundle before
+  probing; the running process keeps its old denied state.
+- **Verify commands.** Run each from the repo root with the identity name set:
+  ```console
+  $ DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: ..." scripts/capture-conformance.sh --output /tmp/capture-conformance.json
+  $ DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: ..." scripts/input-conformance.sh --output /tmp/input-conformance.json
+  $ DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: ..." scripts/ax-conformance.sh --output /tmp/ax-conformance.json
+  $ DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: ..." scripts/tcc-reidentity-conformance.sh --output /tmp/tcc-reidentity-conformance.json
+  $ DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: ..." scripts/auth-mask-conformance.sh --output /tmp/auth-mask-conformance.json
+  $ DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: ..." scripts/signed-peer-conformance.sh --output /tmp/signed-peer-conformance.json
+  ```
+  Each script refuses when the identity is unset or not in the keychain search list.
+- **RT156 real-TCC re-identity record (2026-12-27).** The pure verdict helper is
+  `cu_macos::permissions::reidentity::{classify, ReidentityVerdict}` in
+  `crates/cu-macos/src/permissions/reidentity.rs` (unit tests
+  `permissions::reidentity::tests::test_reidentity_*` in the default gate): `PASS` only when the
+  granted harness reports `{accessibility: true, screen_recording: true}` and the resigned copy
+  reports `{accessibility: false, screen_recording: false}`; `HOST_GRANT_MISSING` whenever the
+  granted harness reports false for either probe; `FAIL` for any other relation.
+  `crates/cu-macos/examples/tcc_reidentity_probe.rs` runs the two non-prompting probes
+  (`PermissionRuntime::system().probe()`) and prints one JSON object with `accessibility`,
+  `screen_recording`, its own `bundle_id` and `cdhash` when it runs inside a bundle (absent values
+  are null and the probe never fails for them), and `status`; it never prints secrets or user data
+  and exits 0 once it wrote the JSON. `scripts/tcc-reidentity-conformance.sh` builds the example,
+  signs bundle A with the Developer ID identity and hardened runtime
+  (`ca.buckaway.anton-cu.harness`), launches it via LaunchServices, copies it to bundle B with the
+  same bundle id re-signed ad hoc (`codesign --force --sign -`) so the CDHash and designated
+  requirement differ, launches B via LaunchServices, classifies the pair, and writes the combined
+  JSON to `--output`. It exits 0 only on `PASS`, exits non-zero with `HOST GRANT MISSING` when the
+  granted harness lacks either grant, and is never a nextest selector or `#[ignore]` test.
+- **Golden-host run executed 2026-12-27 and PASS.** The TCC re-identity verify command above
+  exited 0 with granted-harness CDHash `2644c69f803c89b682ac013cca88b7fe7b710900` and resigned-copy
+  CDHash `39f87fb88898c76a1cd82060efd8e9072cc67bcf`, and wrote this combined JSON:
+  ```json
+  {
+    "tool": "tcc_reidentity_conformance",
+    "grantedHarness": {
+      "accessibility": true,
+      "screen_recording": true
+    },
+    "resignedCopy": {
+      "accessibility": false,
+      "screen_recording": false
+    },
+    "verdict": "PASS",
+    "status": "ok"
+  }
+  ```
+  The run used no TCC prompt, no `TCC.db` edit and no `sudo`. The result is a host-run record, not
+  a CI run id: the `tcc-integration` lane job is still pending (`RT155`/`RT163`).
+- **RT158 live masked-auth-dialog record (2026-12-27).** `scripts/auth-mask-conformance.sh`
+  builds and signs the temporary `ca.buckaway.anton-cu.harness` bundle and runs
+  `crates/cu-macos/examples/auth_mask_conformance.rs` over `cu_macos::capture::conformance`
+  (pure checks `capture::conformance::tests::test_conformance_*` and
+  `ffi::tests::test_ffi_decode_jpeg_rgba_*` in the default unit profile). The signed harness
+  triggers a real `com.apple.SecurityAgent` authorization dialog with `osascript`, captures the
+  dialog-only window and the control display through `cu_macos::capture::capture`, decodes the
+  dialog JPEG and exits 0 only on `{"auth_dialog_masked": true}`. Golden-host run 2026-12-27:
+  exited 0 with dialog capture `260x400` `is_blank: true`, `masked_region_variance: 0.0`,
+  `fnv1a64=96fda60f1ac45afa` and control display `2048x857` `is_blank: false`,
+  `fnv1a64=2b6dd746dbb1f8cd`; no image bytes were printed or stored and no TCC prompt,
+  `TCC.db` edit or `sudo` was used. Full JSON in `docs/spikes/05-screencapturekit.md`.
+- **RT159 real signed-peer record (2026-12-27).** `scripts/signed-peer-conformance.sh` builds
+  the release `anton-cu` service binary (no `ANTON_CU_ALLOW_UNSIGNED_PEERS` string), signs a
+  temp service copy and a temp client bundle `io.github.mbuckaway.anton-cu` with the Developer
+  ID identity + hardened runtime, serves a temp `ANTON_CU_DATA_DIR`, launches the signed client
+  (`crates/cu-macos/examples/signed_peer_client.rs`) via LaunchServices for the `hello` and
+  `preview.get` admin tier check, and runs an ad-hoc no-team unsigned client copy, which the
+  accept gate closes with no reply and logs as `rejected peer identity`. The service copy is
+  signed standalone (outside any `.app`) so the temp run never triggers the bundled-app
+  `BootstrapHook` launch-agent registration; its signature carries team `XYXZZT45G4`, and the
+  peer policy validates the client bundle identity `io.github.mbuckaway.anton-cu`. The unsigned
+  client is ad-hoc signed with no Developer ID team because arm64 refuses to execute a fully
+  unsigned Mach-O; the peer gate treats it as an unsigned same-user peer. Golden-host run
+  2026-12-27: exited 0 with `{"signedPeer":"accepted","unsignedPeer":"rejected"}`,
+  `signedPeerTier: "admin"`, `signedPeerBundleId: "io.github.mbuckaway.anton-cu"`,
+  `signedPeerCdhash: 28e8866bd4e9c6661ea37f65ad01036f1db4d53c`; the script never printed the
+  token or key material and removed its temp process, bundles and data directory. The result is
+  a host-run record, not a CI run id: the `tcc-integration` lane job is still pending
+  (`RT155`/`RT163`).
 
 ## 2. The permission flow (what the code implements)
 

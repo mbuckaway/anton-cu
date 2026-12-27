@@ -5,8 +5,9 @@ RT17A `U-50A`–`U-50F`).
 **Status:** PASS for the default gate — every `ax01`–`ax19`, `uds34`–`uds36` and `sch26`–`sch28` row
 is `match` or `fixed` in `docs/PARITY.md` (`ax09`/`ax16` are `fixed` by D-23/RD-23), backed by
 committed fixtures and default-run tests. The golden-host
-ENTRY/bootstrap record is below; real-AX conformance remains ENTRY for the `tcc-integration` lane
-and is not a GitHub CI job, not a CI gate pass; the
+ENTRY/bootstrap record is below; real-AX conformance is **PASS** on the golden host (`RT157`,
+2026-12-27; see the real-AX conformance record at the end of this file), while the
+`tcc-integration` lane job is still pending and is not a GitHub CI job, not a CI gate pass; the
 `ax18`/`U-25` and system-state live probes returned `feature_disabled` from the 0.7.10 service, so
 their fixtures record static evidence plus the unresolved fields.
 **Run:** 2026-12-14 on the golden host (macOS 27.3, build 26C60, arm64).
@@ -215,3 +216,32 @@ above are unchanged.
   `tcc-integration` GitHub job remains planned/not present (`O-13`). Full commands, results and
   scope are recorded in [`05-screencapturekit.md`](05-screencapturekit.md) (Phase 7 conformance
   record).
+
+## Real-AX conformance record (RT157, 2026-12-27)
+
+- **What landed.** Pure bounds checks in `crates/cu-macos/src/ax/conformance.rs`
+  (`cu_macos::ax::conformance`; unit tests `ax::conformance::tests::test_ax_conformance_*` in the
+  default gate) check a captured `AxSnapshot` and its serialized payload: tree depth <= 63
+  (`MAX_DEPTH`), pagination `offset` 0..=4000 and `limit` 1..=1000 with `offset > 0` requiring a
+  non-empty `snapshot_id`, serialized `nodes` count <= 4000 (`MAX_NODES`), serialized payload
+  <= 8 MiB (`cu_core::uds::frame::MAX_BODY`), and the `nodes` shape per
+  `fixtures/kimicu-0.7.10/ax/snapshot-payload-layout.json` (`AxSnapshot` 0x78 bytes, `nodes` at
+  +0x50, `NodeAttrs` 0xa0 bytes). Each bound returns a typed `BoundCheck` record. The runner
+  `crates/cu-macos/examples/ax_conformance.rs`, driven by `scripts/ax-conformance.sh`, builds and
+  launches the synthetic AppKit target `scripts/ax-target.m`, signs the temporary bundle
+  `ca.buckaway.anton-cu.harness` with the G2 Developer ID Application identity and launches it
+  through LaunchServices, captures one live AX tree through `MacApps` (`LiveObservation::system`
+  / `ObservationProvider::capture_snapshot`), and prints only counts, depths, sizes, per-bound
+  results and a status.
+- **Golden-host run executed 2026-12-27 and PASS.** Command:
+  `DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" scripts/ax-conformance.sh --output /tmp/ax-conformance.json`
+  exited 0 with `status: ok`, `node_count: 60`, `max_depth: 6`, `payload_bytes: 4438` and every
+  bound passed: `tree_depth` observed 6 (limit 63), `pagination_offset` observed 0 (0..=4000),
+  `pagination_limit` observed 120 (1..=1000), `pagination_snapshot_id` observed 0 (offset 0 needs
+  no snapshot id), `serialized_nodes` observed 60 (limit 4000), `payload_bytes` observed 4438
+  (limit 8388608), `nodes_shape` observed 0 violations. The run printed no tree text or app data
+  and used no TCC prompt, no `TCC.db` edit and no `sudo`.
+- **ENTRY -> PASS.** Real-AX conformance is PASS on the golden host as of 2026-12-27. The result
+  is a host-run record, not a CI run id: the `tcc-integration` GitHub job is still pending
+  (`RT155`, `O-13`), and the default gate stays TCC-free, where the bounds are proven by the
+  `ax::conformance::tests` unit tests.

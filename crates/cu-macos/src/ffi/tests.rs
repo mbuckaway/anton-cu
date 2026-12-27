@@ -32,11 +32,11 @@ use super::{
     copy_attribute_with, copy_attributes_raw, copy_attributes_with, copy_children,
     copy_children_with, copy_on_screen_windows, create_application, create_application_with,
     create_scroll_event_with_env, current_uid, decode_cf_array, decode_cf_range, decode_cf_value,
-    decode_elements_list, element_pid, element_window_id, elements_equal, encode_jpeg_rgba,
-    flock_exclusive_nonblocking, framework_string_key, get_pid_with, image_to_rgba, is_ax_value,
-    is_tap_disabled_event_type, no_prompt_options, nsstring_to_string, number_description,
-    open_directory, pasteboard_is_plain_text_only, peer_audit_token_raw, peer_euid,
-    prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
+    decode_elements_list, decode_jpeg_rgba, element_pid, element_window_id, elements_equal,
+    encode_jpeg_rgba, flock_exclusive_nonblocking, framework_string_key, get_pid_with,
+    image_to_rgba, is_ax_value, is_tap_disabled_event_type, no_prompt_options, nsstring_to_string,
+    number_description, open_directory, pasteboard_is_plain_text_only, peer_audit_token_raw,
+    peer_euid, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
     read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
     resolve_element_with, retain_cgimage, screen_recording_granted, scroll_event_fields,
     scroll_event_integer_field, scroll_event_location, sec_code_identity,
@@ -996,6 +996,37 @@ fn test_ffi_encode_jpeg_rgba_rejects_mismatched_pixels() {
             "captured image bytes do not match its size".to_owned()
         ))
     );
+}
+
+#[test]
+fn test_ffi_decode_jpeg_rgba_roundtrips_a_blank_block_and_varied_pixels() {
+    let blank = vec![0_u8; 4 * 4 * 4];
+    let blank_jpeg = encode_jpeg_rgba(&blank, 4, 4, 4, 4, 0.8).expect("blank jpeg");
+    let decoded = decode_jpeg_rgba(&blank_jpeg).expect("decoded blank");
+    assert_eq!((decoded.width, decoded.height), (4, 4));
+    assert_eq!(decoded.pixels.len(), blank.len());
+    // ImageIO flattens the masked alpha-zero pixels into one constant block.
+    let first = decoded.pixels[0];
+    assert!(decoded.pixels.iter().all(|channel| *channel == first));
+
+    let varied: Vec<u8> = (0..16).flat_map(|i| [i * 16, i * 8, i * 4, 255]).collect();
+    let varied_jpeg = encode_jpeg_rgba(&varied, 4, 4, 4, 4, 0.8).expect("varied jpeg");
+    let decoded = decode_jpeg_rgba(&varied_jpeg).expect("decoded varied");
+    assert_eq!((decoded.width, decoded.height), (4, 4));
+    let first = decoded.pixels[0];
+    assert!(decoded.pixels.iter().any(|channel| *channel != first));
+}
+
+#[test]
+fn test_ffi_decode_jpeg_rgba_rejects_empty_and_garbage_bytes() {
+    assert!(matches!(
+        decode_jpeg_rgba(&[]),
+        Err(cu_core::screenshot::CaptureError::Message(_))
+    ));
+    assert!(matches!(
+        decode_jpeg_rgba(b"not a jpeg"),
+        Err(cu_core::screenshot::CaptureError::Message(_))
+    ));
 }
 
 use crate::input::post::{EventSpec, PostError};
