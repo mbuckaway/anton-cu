@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE12` — Conformance closure | `0–5` (completion-plan Phases 0–5; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes the residual open items and lands the live `tcc-integration` lane before `RE13` | L (24 tasks: `RT148`–`RT171`) | `main session` (Phase 0 de-risk, Phase 4 lane/PR coordination, PRs) and `owner` (host commands, grants, runner registration); writers: `tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`, `config-writer`, direct edit | **IN PROGRESS** — `RT148` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)** (registration artifact set on `topic/re12-plan-registration`); `RT149` **DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`, `RT151`, `RT152`, `RT153`, `RT154` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)**; `RT156` **DONE — merged with PR #<lane PR> (pending)** (branch `topic/re12-tcc-lane`); `RT157` **DONE — merged with PR #<lane PR> (pending)** (branch `topic/re12-tcc-lane`); `RT158` **DONE — merged with PR #<lane PR> (pending)** (branch `topic/re12-tcc-lane`); `RT159` **DONE — merged with PR #<lane PR> (pending)** (branch `topic/re12-tcc-lane`); `RT155`, `RT160`–`RT171` **PENDING** | `topic/re12-plan-registration` (registration, PR #37 — `RT148` and `RT150`–`RT154`); `topic/re12-tcc-lane` (`RT156`, `RT157`, `RT158`, `RT159`, RE12 TCC-lane PR pending); `RT149`: merged via PR #36, branch `topic/re12-shellkit-fake-server-race` deleted | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §1–§5, §7.3–§7.4 (RE12/RE13 rows added by `RT148`); `docs/ARCHITECTURE.md` §1.1 (`RD-34`–`RD-42`); `docs/CI-AND-RELEASE.md` §2.1, §3.1, §4.1, §4.3–§4.4, §5.1, §8–§9, §11; `docs/DESIGN.md` §6.5; `docs/PARITY.md`; `docs/ui/UI-GAP-REGISTER.md` §4; `docs/REVIEW-FINDINGS.md` |
+| `RE12` — Conformance closure | `0–5` (completion-plan Phases 0–5; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes the residual open items and lands the live `tcc-integration` lane before `RE13` | L (24 tasks: `RT148`–`RT171`) | `main session` (Phase 0 de-risk, Phase 4 lane/PR coordination, PRs) and `owner` (host commands, grants, runner registration); writers: `tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`, `config-writer`, direct edit | **IN PROGRESS** — `RT148` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)** (registration artifact set on `topic/re12-plan-registration`); `RT149` **DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`, `RT151`, `RT152`, `RT153`, `RT154` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)**; `RT156` **DONE — merged with PR #38** (branch `topic/re12-tcc-lane`); `RT157` **DONE — merged with PR #38** (branch `topic/re12-tcc-lane`); `RT158` **DONE — merged with PR #38** (branch `topic/re12-tcc-lane`); `RT159` **DONE — merged with PR #38** (branch `topic/re12-tcc-lane`); `RT155`, `RT160`–`RT171` **PENDING** | `topic/re12-plan-registration` (registration, PR #37 — `RT148` and `RT150`–`RT154`); `topic/re12-tcc-lane` (`RT156`, `RT157`, `RT158`, `RT159`, RE12 TCC-lane PR #38); `RT149`: merged via PR #36, branch `topic/re12-shellkit-fake-server-race` deleted | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §1–§5, §7.3–§7.4 (RE12/RE13 rows added by `RT148`); `docs/ARCHITECTURE.md` §1.1 (`RD-34`–`RD-42`); `docs/CI-AND-RELEASE.md` §2.1, §3.1, §4.1, §4.3–§4.4, §5.1, §8–§9, §11; `docs/DESIGN.md` §6.5; `docs/PARITY.md`; `docs/ui/UI-GAP-REGISTER.md` §4; `docs/REVIEW-FINDINGS.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -452,7 +452,7 @@ commands; never edit `TCC.db`); correct the docs' "17 grant-dependent rows" word
 lane actually proves (the `in::` rows are TCC-free; the lane's live proofs are the conformance
 scripts/examples).
 
-**`RT156` — Real-TCC re-identity proof [TEST] — DONE — merged with PR #<lane PR> (pending) (branch `topic/re12-tcc-lane`).**
+**`RT156` — Real-TCC re-identity proof [TEST] — DONE — merged with PR #38 (branch `topic/re12-tcc-lane`).**
 Red-first unit tests for the pure verdict landed first and failed to compile; then the helper and
 runner landed. `crates/cu-macos/src/permissions/reidentity.rs`
 (`cu_macos::permissions::reidentity`; unit tests `permissions::reidentity::tests::test_reidentity_*`,
@@ -478,7 +478,7 @@ sheet `OPEN-7` note. No TCC prompt, `TCC.db` edit or `sudo` was used; the mechan
 binary plus script, never a nextest selector or `#[ignore]` test. The result is a host-run record,
 not a CI run id (`RT155` lane pending).
 
-**`RT157` — Real-AX conformance [TEST] — DONE — merged with PR #<lane PR> (pending) (branch `topic/re12-tcc-lane`).**
+**`RT157` — Real-AX conformance [TEST] — DONE — merged with PR #38 (branch `topic/re12-tcc-lane`).**
 Red-first unit tests for the pure bounds check landed first and failed to compile; then the bounds
 module and runner landed. `crates/cu-macos/src/ax/conformance.rs` (`cu_macos::ax::conformance`; unit
 tests `ax::conformance::tests::test_ax_conformance_*`, 28 tests) checks depth ≤ 63 (`MAX_DEPTH`),
@@ -496,7 +496,7 @@ only counts, depths, sizes, per-bound results and a status. Golden-host run 2026
 recorded in `docs/spikes/17-observation-plane.md` (Real-AX conformance record) and the `PARITY.md`
 AX rows. The result is a host-run record, not a CI run id (`RT155` lane pending).
 
-**`RT158` — Live masked-auth-dialog proof [TEST] — DONE — merged with PR #<lane PR> (pending) (branch `topic/re12-tcc-lane`).**
+**`RT158` — Live masked-auth-dialog proof [TEST] — DONE — merged with PR #38 (branch `topic/re12-tcc-lane`).**
 `scripts/auth-mask-conformance.sh` signs a temporary bundle `ca.buckaway.anton-cu.harness`
 (`DEVELOPER_ID_APPLICATION_IDENTITY`, `--options runtime`, `open -n -W`, `--output PATH`) and
 launches `crates/cu-macos/examples/auth_mask_conformance.rs`. The example checks the non-prompting
@@ -521,7 +521,7 @@ capture `2048x857`, `byte_length` 31386, `is_blank: false`, `fnv1a64=2b6dd746dbb
 No TCC prompt, `TCC.db` edit or `sudo` was used. The result is a host-run record, not a CI run id
 (`RT155` lane pending).
 
-**`RT159` — Real signed-peer positive proof [TEST] — DONE — merged with PR #<lane PR> (pending) (branch `topic/re12-tcc-lane`).**
+**`RT159` — Real signed-peer positive proof [TEST] — DONE — merged with PR #38 (branch `topic/re12-tcc-lane`).**
 `scripts/signed-peer-conformance.sh` builds the release `anton-cu` service binary (release binary
 carries no `ANTON_CU_ALLOW_UNSIGNED_PEERS` string), signs a temp service copy and signs a temp
 client bundle `io.github.mbuckaway.anton-cu` with `DEVELOPER_ID_APPLICATION_IDENTITY` and the
@@ -971,8 +971,8 @@ DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27, `topic/re12-plan-regi
 `main` CI run `52168596690` green); `RT149` is DONE — merged via PR #36
 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted; post-merge
 `main` CI run `52124309141` green); `RT156`,
-`RT157`, `RT158` and `RT159` are DONE — merged with PR #<lane PR> (pending) (branch
-`topic/re12-tcc-lane`, the RE12 TCC-lane PR; golden-host real-TCC re-identity run PASS 2026-12-27,
+`RT157`, `RT158` and `RT159` are DONE — merged with PR #38 (branch
+`topic/re12-tcc-lane`, the RE12 TCC-lane PR #38; golden-host real-TCC re-identity run PASS 2026-12-27,
 real-AX run PASS 2026-12-27, masked-auth-dialog run PASS 2026-12-27 and signed-peer run PASS
 2026-12-27); `RT155`, `RT160`–`RT171` are PENDING. `main` at `240b4ab` was red from post-merge CI run `52055812800`; the failed run is
 superseded by `86cb91e` (run `52124309141` green) and `90be0fc` (run `52168596690` green). The
