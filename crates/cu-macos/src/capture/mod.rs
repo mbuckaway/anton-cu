@@ -2,6 +2,7 @@
 
 //! ScreenCaptureKit capture pipeline (RE3 RT29–RT31).
 
+pub mod conformance;
 pub mod encode;
 pub mod geometry;
 pub mod mask;

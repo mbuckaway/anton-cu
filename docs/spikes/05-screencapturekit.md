@@ -3,9 +3,10 @@
 **Probe:** whether the Screen Recording preflight API is callable and what this host currently
 reports, before any ScreenCaptureKit capture is attempted.
 **Status:** PASS for the preflight check; golden-host real-SCK conformance GREEN (2026-12-17);
-grant transition observed 2026-12-16.
+grant transition observed 2026-12-16; live masked-auth-dialog proof PASS on the golden host
+(2026-12-27, `RT158`).
 **Run:** 2026-12-11 on the probe host; transition record appended 2026-12-16; golden-host
-conformance record appended 2026-12-17.
+conformance record appended 2026-12-17; live masked-auth-dialog record appended 2026-12-27.
 
 ## What was run
 
@@ -117,6 +118,9 @@ signed test harness identity:
     Auth-dialog masking is not claimed live: it remains proven by the TCC-free seam/fixture test
     `shot06_auth_dialog_masking` (no live auth dialog was used). The `tcc-integration` GitHub job
     remains planned/not present (`O-13`); this is a recorded golden-host run, not a CI-lane pass.
+    (Superseded 2026-12-27 by the `RT158` live masked-auth-dialog record below: the live proof
+    passed on the golden host with `{"auth_dialog_masked": true}`; `shot06_auth_dialog_masking`
+    remains the TCC-free seam proof.)
 - **Reusable procedure (kept for re-runs).**
   1. Build and launch the std-only runner on the golden host with the signed harness identity
      (name only, never a secret):
@@ -163,3 +167,63 @@ signed test harness identity:
   coordinator; the admin app-identity gate landed at the dispatcher boundary in PR #23
   (`peer_tier == Admin`; refusal `error_code:"unauthorized"`) and RE5 `RT53` re-proves the 11-op
   admin table.
+
+## Live masked-auth-dialog conformance record (RT158, 2026-12-27)
+
+- **What landed.** `scripts/auth-mask-conformance.sh` builds and signs a temporary bundle
+  `ca.buckaway.anton-cu.harness` (Developer ID Application: MARK BUCKAWAY (XYXZZT45G4), hardened
+  runtime `flags=0x10000(runtime)`, `open -n -W`, `--output PATH`) and launches
+  `crates/cu-macos/examples/auth_mask_conformance.rs`. The example checks the non-prompting
+  Screen Recording preflight, spawns `osascript -e 'do shell script "true" with administrator
+  privileges'`, locates the new `com.apple.SecurityAgent` / `com.apple.LocalAuthentication.UIAgent`
+  window from the Quartz window list
+  (`cu_macos::capture::conformance::auth_dialog_windows_on_screen`), captures that dialog-only
+  window and a control display capture through the production `cu_macos::capture::capture` path,
+  decodes the dialog JPEG through ImageIO (`ffi::decode_jpeg_rgba`) and evaluates the pure checks
+  `auth_dialog_masked` / `max_channel_variance`. The trigger process is killed on drop before
+  exit. The JSON reports counts, flags, variance and `fnv1a64` only; no image bytes are printed or
+  stored. Pure checks `capture::conformance::tests::test_conformance_*` and
+  `ffi::tests::test_ffi_decode_jpeg_rgba_*` run in the default unit profile (TCC-free).
+- **Pass criterion.** Exit 0 only on JSON `{"auth_dialog_masked": true}`: the decoded dialog-only
+  window capture is a constant blank block (maximum RGBA channel population variance 0.0, computed
+  with integer-exact numerators), the control display capture of the same screen reports
+  `is_blank: false`, and the dialog-only window capture reports `is_blank: true`.
+- **Golden-host run executed 2026-12-27 and PASS.** Command:
+  ```sh
+  DEVELOPER_ID_APPLICATION_IDENTITY="Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)" \
+    scripts/auth-mask-conformance.sh --output /tmp/auth-mask-conformance.json
+  ```
+  The run exited 0 with dialog bundle `com.apple.SecurityAgent`, layer 1000, dialog capture
+  `260x400`, `byte_length` 2553, `is_blank: true`, `masked_region_variance: 0.0`,
+  `fnv1a64=96fda60f1ac45afa`; control display capture `2048x857`, `byte_length` 31386,
+  `is_blank: false`, `fnv1a64=2b6dd746dbb1f8cd`. Combined JSON:
+  ```json
+  {
+    "tool": "auth_mask_conformance",
+    "status": "ok",
+    "auth_dialog_masked": true,
+    "dialog_found": true,
+    "dialog_bundle_id": "com.apple.SecurityAgent",
+    "dialog_window_layer": 1000,
+    "dialog_is_blank": true,
+    "dialog_masked_region_variance": 0.0,
+    "dialog_pixel_width": 260,
+    "dialog_pixel_height": 400,
+    "dialog_byte_length": 2553,
+    "dialog_fnv1a64": "96fda60f1ac45afa",
+    "control_is_blank": false,
+    "control_pixel_width": 2048,
+    "control_pixel_height": 857,
+    "control_byte_length": 31386,
+    "control_fnv1a64": "2b6dd746dbb1f8cd",
+    "error": null
+  }
+  ```
+  No TCC prompt, `TCC.db` edit or `sudo` was used; the authorization dialog appeared and was
+  dismissed by terminating the trigger `osascript` child. The result is a host-run record, not a
+  CI run id: the `tcc-integration` lane job is still pending (`RT155`/`RT163`).
+- **Honest scope.** The dialog was triggered with `osascript` from the signed harness; the
+  SecurityAgent window frame covered the whole captured window, so the masked region is the whole
+  dialog-only capture. The `osascript` authorization dialog is owned by `com.apple.SecurityAgent`;
+  `com.apple.LocalAuthentication.UIAgent` remains covered by the same pure filter and the
+  TCC-free `shot06_auth_dialog_masking` seam test. No image bytes were printed or stored.

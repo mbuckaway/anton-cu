@@ -3241,6 +3241,30 @@ pub(crate) fn encode_jpeg_rgba(
     encode_cgimage(&scaled, quality)
 }
 
+/// Decode JPEG bytes into row-major RGBA pixels through ImageIO.
+pub(crate) fn decode_jpeg_rgba(bytes: &[u8]) -> Result<CapturedPixels, CaptureError> {
+    if bytes.is_empty() {
+        return Err(capture_message("failed to decode an empty JPEG image"));
+    }
+    let data = CFData::from_bytes(bytes);
+    // SAFETY: `data` is a live CFData holding the JPEG bytes, options is null, and the Create call returns a +1 CGImageSource or null.
+    let source_ptr = unsafe {
+        CGImageSourceCreateWithData(
+            CFRetained::as_ptr(&data).as_ptr().cast::<c_void>(),
+            ptr::null(),
+        )
+    };
+    let source = NonNull::new(source_ptr)
+        .ok_or_else(|| capture_message("failed to create the JPEG source"))?;
+    // SAFETY: `source` is a live CGImageSource, the image index is 0, options is null, and the call returns a +1 CGImage or null.
+    let image_ptr = unsafe { CGImageSourceCreateImageAtIndex(source.as_ptr(), 0, ptr::null()) };
+    // SAFETY: `source` owns one +1 retain from CGImageSourceCreateWithData; CFRelease balances it exactly once here after the image was created.
+    unsafe { CFRelease(source.as_ptr()) };
+    let image = CgImage::from_owned(image_ptr)
+        .ok_or_else(|| capture_message("failed to decode the JPEG image"))?;
+    image_to_rgba(&image)
+}
+
 #[link(name = "ScreenCaptureKit", kind = "framework")]
 // SAFETY: The framework link loads the ScreenCaptureKit ObjC classes resolved at runtime by name.
 unsafe extern "C" {}
@@ -3372,6 +3396,12 @@ unsafe extern "C" {
     );
     fn CGImageDestinationFinalize(destination: *mut c_void) -> u8;
     static kCGImageDestinationLossyCompressionQuality: *const c_void;
+    fn CGImageSourceCreateWithData(data: *const c_void, options: *const c_void) -> *mut c_void;
+    fn CGImageSourceCreateImageAtIndex(
+        source: *const c_void,
+        index: usize,
+        options: *const c_void,
+    ) -> *mut c_void;
 }
 
 // --- Peer audit token and SecCode identity (RE5 RT51 / Phase 3) ----------

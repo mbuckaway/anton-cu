@@ -9,6 +9,8 @@
 //! every 0.5 s, clamps the timeout to 240 s and returns the current values on
 //! timeout, never an error.
 
+pub mod reidentity;
+
 use std::fmt;
 use std::path::Path;
 use std::process::Command;
