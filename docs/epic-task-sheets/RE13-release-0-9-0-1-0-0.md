@@ -111,8 +111,10 @@ acceptance below is an obligation to verify, not a present result.
   never rewrites `Cargo.toml`/`Cargo.lock`).
 - Do not hand-edit `Casks/anton-cu.rb`; do not `gh release upload` by hand, run `notarytool` by
   hand, re-sign locally, or replace an asset in the web UI; no manual deploy.
-- Do not add a CI job or workflow, a docs gate, a `paths:` filter, or make `core-linux` blocking;
-  do not change `deny.toml`, the coverage floor or branch protection.
+- Do not add a CI job or workflow, a docs gate, or a `paths:` filter; do not change `deny.toml`,
+  the coverage floor or branch protection. The optional `core-linux` job was removed by the
+  2026-12-27 CI trim (`RD-41`); `ci.yml` now has `lint`, `test`, `swift`, `ui-registry` and `gate`
+  only, with no `continue-on-error` anywhere.
 - Do not add telemetry/analytics/cloud upload (the service and shell ship none, `RD-7`; the tracked
   `telemetry/` reference docs are analysis material only); do not add CJK/Chinese; do not commit
   `docs/re/`, `dist/` or signing material/secrets; never print key material.
@@ -154,8 +156,9 @@ task was added and no existing id was renumbered.
 **Scope guards (what this epic must not touch).**
 
 - Do not edit `.github/workflows/ci.yml` or `.github/workflows/release.yml`; no new CI job, no
-  docs gate, no `paths:` filter; `core-linux` stays optional/informational; `Gate success` is the
-  only required context.
+  docs gate, no `paths:` filter; `ci.yml` stays `lint`, `test`, `swift`, `ui-registry` and `gate`
+  only (`RD-41`: the 2026-12-27 CI trim removed the optional `core-linux` job and the `cargo doc`
+  step); `Gate success` is the only required context.
 - Do not change `deny.toml`, the coverage floor, the `src/main.rs` exclusion or the required-context
   list; do not add a crate or bump a third-party dependency.
 - Do not rename a control id, route slug or title, copy key, test id, or frozen id; do not edit
@@ -302,13 +305,13 @@ Never cite a release run as coverage evidence.
 |---|---|---|---|
 | `.github/workflows/ci.yml` | `gate` (`Gate success`) | **none**; remains the only required context and the only aggregator; every bump PR is gated by it | the required context |
 | `.github/workflows/ci.yml` | `tcc-integration` (`TCC integration`) | **none** (landed in `RE12` `RT155`); must be green on the tagged commit, release-blocking through `CI-AND-RELEASE.md` §8 | not a required context |
-| `.github/workflows/ci.yml` | `core-linux` | **none**; stays optional/informational (`continue-on-error`, not a `needs:` of `gate`) | not a required context |
+| `.github/workflows/ci.yml` | `core-linux` | **none** in this epic; removed by the 2026-12-27 CI trim (`RD-41`); `ci.yml` now has `lint`, `test`, `swift`, `ui-registry` and `gate` only, with no `continue-on-error` anywhere | not a required context |
 | `.github/workflows/release.yml` | `guard`, `build-sign`, `publish`, `round-trip`, `success` | **none**; exercised as-is by the `v0.9.0` and `v1.0.0` tag pushes; the `publish` job updates and opens/edits the cask PR | release path only |
 | — | docs gate | **none**; no docs job and no `scripts/check-docs.sh` (removed 2026-12-21, never to return) | not a required context |
 
 `RE13` changes no workflow and adds no job. No trigger-level `paths:`/`paths-ignore:`, no
-`continue-on-error` on a required job, no new required context. `RD-34` (recorded in `RE12`)
-remains the only workflow-change RD.
+`continue-on-error` anywhere, no new required context. `RD-34` (recorded in `RE12`) and `RD-41`
+(the 2026-12-27 CI trim) are the workflow-change RDs.
 
 ---
 
@@ -365,7 +368,6 @@ git diff -- Cargo.lock   # only the three cu-* version lines
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (pinned dated nightly)
 cargo nextest list --locked --message-format json \
@@ -466,7 +468,8 @@ pkgutil --pkgs | grep -qx 'io.github.mbuckaway.anton-cu' && echo "FAIL: receipt 
 **Merge and post-merge.** Each bump PR is green on `Gate success` on its head commit with the
 branch up to date with `main`; after squash-merge, the post-merge `main` `Gate success` and the
 `tcc-integration` lane are green on the merge commit before the tag is pushed. Rules never
-violated: no docs gate, no new CI job, no `paths:` filters, `core-linux` optional, version bumps
+violated: no docs gate, no new CI job, no `paths:` filters, `ci.yml` trimmed to `lint`, `test`,
+`swift`, `ui-registry`, `gate` only (`RD-41`; no `continue-on-error` anywhere), version bumps
 only in their own PRs, no re-tag, no CJK, no telemetry, no AI attribution.
 
 All commands in this section must exit 0.
@@ -631,5 +634,6 @@ not a present result.
 - **A published release is found dangerous after publication.** Mitigation: the only permitted
   edit is `gh release edit vX.Y.Z --prerelease` to take it out of the update path; the fix is a
   new patch tag.
-- **`Core on Linux arm64` stays red and is mistaken for a blocker.** Mitigation: it is
-  optional/informational per owner direction; its failure does not gate the release.
+- **`Core on Linux arm64` is assumed to still be a CI job.** Mitigation: the optional job was
+  removed by the 2026-12-27 CI trim (`RD-41`); `ci.yml` has `lint`, `test`, `swift`, `ui-registry`
+  and `gate` only, with no `continue-on-error` anywhere.

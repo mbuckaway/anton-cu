@@ -137,10 +137,11 @@ obligation to verify, not a present result.
 **Non-goals.**
 
 - Do not add an automated docs gate (never), add any CI job beyond the `tcc-integration` lane, add
-  `paths:` filters, make `core-linux` blocking (it stays optional/informational), or add
-  telemetry/analytics/cloud upload (the Anton-CU service and shell ship none, `RD-7`; the tracked
-  `telemetry/` reference docs and decompiled pseudocode are analysis material for the original
-  KimiCU and are never compiled or linked).
+  `paths:` filters, or add telemetry/analytics/cloud upload (the Anton-CU service and shell ship
+  none, `RD-7`; the tracked `telemetry/` reference docs and decompiled pseudocode are analysis
+  material for the original KimiCU and are never compiled or linked). The optional `core-linux` job
+  was removed by the 2026-12-27 CI trim (`RD-41`); `ci.yml` now has `lint`, `test`, `swift`,
+  `ui-registry` and `gate` only, with no `continue-on-error` anywhere.
 - Do not add CJK/Chinese to docs or code; do not re-tag a published release; do not bump the
   version in a non-bump PR; do not commit `docs/re/`/`dist/`/signing material.
 - Do not edit `TCC.db`, use `tccutil`, Bypass System Protections, or print signing key material.
@@ -197,8 +198,9 @@ task was added and no existing id was renumbered.
 
 - Do not add an automated docs check, the CI `docs` job (`Docs gate`) or `scripts/check-docs.sh`.
 - Do not add a workflow job beyond `tcc-integration`; no new required context, no trigger-level
-  `paths:`/`paths-ignore:` filter, no `continue-on-error` on a required job, `core-linux` stays
-  optional/informational.
+  `paths:`/`paths-ignore:` filter, no `continue-on-error`. `ci.yml` stays `lint`, `test`, `swift`,
+  `ui-registry` and `gate` only (`RD-41`: the 2026-12-27 CI trim removed the optional `core-linux`
+  job and the `cargo doc` step).
 - Do not change `deny.toml`'s bans, the coverage floor, the `src/main.rs` exclusion or the
   required-context list.
 - Do not rename a control id, route slug or title, copy key, test id, or frozen `D`/`RD`/`R`/`U` id;
@@ -519,7 +521,9 @@ fixture JSON); cite them from `docs/runbooks/protocol-compatibility.md` (direct 
 `main session` + `config-writer`: `git fetch --prune` (drops the two stale remote-tracking refs
 `origin/topic/re10-mark-done` and `origin/topic/re11-ui-contract-conformance`); add
 defense-in-depth `.gitignore` entries (`*.p12`, `*.p8`, `*.pem`, `.env`, `.env.*`) after confirming
-no tracked file matches; note in `docs/runbooks/release-signing.md`. `core-linux` stays optional.
+no tracked file matches; note in `docs/runbooks/release-signing.md`. The optional `core-linux` job
+was removed by the 2026-12-27 CI trim (`RD-41`); `ci.yml` now has `lint`, `test`, `swift`,
+`ui-registry` and `gate` only, with no `continue-on-error` anywhere.
 
 ---
 
@@ -565,7 +569,7 @@ relation; docs tasks record the files inspected and the command or diff used.
 |---|---|---|---|
 | `.github/workflows/ci.yml` | `tcc-integration` (job name `TCC integration`) | **new** (`RT155`, `RD-34`); `runs-on: anton-tcc-arm64`; `if: github.event_name != 'pull_request'`; not a `needs:` of `gate`, not a required context, no `continue-on-error`, no `paths:` filter; frozen selector `cargo nextest run --locked -E 'test(/in(01\|0[4-9]\|1[0-7]\|19\|21)_/)'` with a non-zero count assert; live capture, input, TCC re-identity, real-AX, masked-auth-dialog and signed-peer steps | not a required context; release-blocking through `CI-AND-RELEASE.md` §8 once the lane exists |
 | `.github/workflows/ci.yml` | `gate` (job name `Gate success`) | unchanged; remains the only required context and the only aggregator | the required context |
-| `.github/workflows/ci.yml` | `core-linux` | unchanged; optional/informational (`continue-on-error`, not a `needs:` of `gate`; failure does not block) | not a required context |
+| `.github/workflows/ci.yml` | `core-linux` | **removed** by the 2026-12-27 CI trim (`RD-41`); `ci.yml` now has `lint`, `test`, `swift`, `ui-registry` and `gate` only, with no `continue-on-error` anywhere | not a required context |
 | `.github/workflows/release.yml` | `guard` / `build-sign` / `publish` / `round-trip` / `success` | unchanged in `RE12`; exercised as-is by `RE13` | release path only |
 
 No docs job, no docs gate, no `scripts/check-docs.sh`, no trigger-level `paths:`/`paths-ignore:`,
@@ -621,7 +625,6 @@ set -eu
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
@@ -710,8 +713,9 @@ recorded `BLOCKING:` and no live proof is claimed green.
 **PR and post-merge.** Every PR is green on `Gate success` on its head commit with the branch up to
 date with `main`; after squash-merge the post-merge `main` `Gate success` (and, from Phase 4, the
 `tcc-integration` lane) is green on the merge commit. Rules never violated: no docs gate, no new CI
-job beyond `tcc-integration`, no `paths:` filters, `core-linux` optional, version bumps only in
-their own `RE13` PRs, no CJK, no telemetry, no AI attribution.
+job beyond `tcc-integration`, no `paths:` filters, `ci.yml` trimmed to `lint`, `test`, `swift`,
+`ui-registry`, `gate` only (`RD-41`; no `continue-on-error` anywhere), version bumps only in their
+own `RE13` PRs, no CJK, no telemetry, no AI attribution.
 
 All commands in this section must exit 0.
 
@@ -839,8 +843,9 @@ last once the measured results exist.
    `topic/*` remote refs remain; `PROJECTPLAN.md` §7.3 lists zero `OPEN` questions.
 6. Both `00-README.md` boards mark `RE12` with its final status and the `RE13` row/dependency; no
    `BLOCKING:` line is open; no forbidden change exists (no docs gate, no CI job beyond
-   `tcc-integration`, no `paths:` filters, `core-linux` optional, no CJK, no telemetry, no version
-   bump in `RE12`, no re-tag).
+   `tcc-integration`, no `paths:` filters, `ci.yml` trimmed to `lint`, `test`, `swift`,
+   `ui-registry`, `gate` only (`RD-41`; no `continue-on-error` anywhere), no CJK, no telemetry, no
+   version bump in `RE12`, no re-tag).
 
 **Status at 2026-12-27: IN PROGRESS.** `RT148` registration artifact set on
 `topic/re12-plan-registration` (PR #37 open); `RT149` is DONE — merged via PR #36 (squash
@@ -899,7 +904,8 @@ proofs. Every acceptance above is an obligation to verify, not a present result.
   loop (two failures in 260 runs) is context; the committed reproduction is Phase 0.1/2.1. `RT149`'s
   record states the first 100-run loop had one failure at run 81 (log truncated; overlapped a
   branch checkout and concurrent doc edits), not reproduced in 350 later clean runs (150 + 200).
-- **`Core on Linux arm64` stays red and is mistaken for a blocker.** Mitigation: it is
-  optional/informational per owner direction; its failure does not gate anything.
+- **`Core on Linux arm64` is assumed to still be a CI job.** Mitigation: the optional job was
+  removed by the 2026-12-27 CI trim (`RD-41`); `ci.yml` has `lint`, `test`, `swift`, `ui-registry`
+  and `gate` only, with no `continue-on-error` anywhere.
 - **A live proof is skipped and reported as green.** Mitigation: exact exit-0-only assertions, no
   `#[ignore]`, no filter, run id and output relation recorded.

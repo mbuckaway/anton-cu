@@ -183,9 +183,10 @@ push or tag before the plan is recorded and the owner's go-ahead is received.
   mints a release). A published tag is immutable: never move, delete, re-push or re-point it.
 - **No docs gate, no new CI job.** Never add an automated docs check, the CI `docs` job, or
   `scripts/check-docs.sh`; never add or edit a CI job in `ci.yml`/`release.yml`; `Gate success`
-  stays the only required context; no `paths:` filters; no `continue-on-error` on a required job;
-  `core-linux` stays optional/informational. `tcc-integration` must be green on the tagged commit
-  (release-blocking through §8, not a merge gate).
+  stays the only required context; no `paths:` filters; no `continue-on-error` anywhere. The
+  optional `core-linux` job was removed by the 2026-12-27 CI trim (`RD-41`); `ci.yml` now has
+  `lint`, `test`, `swift`, `ui-registry` and `gate` only. `tcc-integration` must be green on the
+  tagged commit (release-blocking through §8, not a merge gate).
 - **`OPEN:` handling.** No `OPEN` is open for this epic: the owner decisions dated 2026-12-27 are
   binding — v0.9.0 rehearsal first, then v1.0.0, each via its own bump PR and tag; the TCC lane is
   built and green on the tagged commit; MIT licence; Homebrew docs fixed. An `OPEN` is never closed
@@ -250,7 +251,6 @@ git diff -- Cargo.lock   # only the three cu-* version lines
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (pinned dated nightly)
 cargo nextest list --locked --message-format json \

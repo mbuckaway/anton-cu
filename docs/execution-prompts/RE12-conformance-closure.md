@@ -232,7 +232,8 @@ plan is recorded.
 - **No docs gate, no new CI job.** Never add an automated docs check, the CI `docs` job, or
   `scripts/check-docs.sh`. The only new CI job the completion plan permits is the `tcc-integration`
   lane (`RT155`, `RD-34`); `Gate success` stays the only required context; no `paths:` filters; no
-  `continue-on-error` on a required job; `core-linux` stays optional/informational.
+  `continue-on-error` anywhere. The optional `core-linux` job was removed by the 2026-12-27 CI trim
+  (`RD-41`); `ci.yml` now has `lint`, `test`, `swift`, `ui-registry` and `gate` only.
 - **`OPEN:` handling.** No `OPEN` is open for this epic: the eight owner decisions dated 2026-12-27
   are binding (TCC lane built; v0.9.0 then v1.0.0; fix every gap; RC-05 Quit control; RC-06 nudge +
   persisted origin; RE6-O4 fallback (a) closed; MIT licence; Homebrew docs fix). The `RT148`
@@ -297,7 +298,6 @@ set -eu
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 # 4-5: tests + coverage (uses the pinned dated nightly)
 cargo nextest list --locked --message-format json \
@@ -411,8 +411,9 @@ All commands in this section must exit 0.
 - Both `00-README.md` boards mark `RE12` with its final status and the `RE13` row/dependency;
   `PROJECTPLAN.md` §7.3 lists zero `OPEN` questions; no `BLOCKING:` line is open.
 - No forbidden change exists: no docs gate/`scripts/check-docs.sh`, no CI job beyond
-  `tcc-integration`, no `paths:` filters, `core-linux` optional, no CJK, no telemetry, no version
-  bump in `RE12`, no re-tag, no committed `docs/re/`/`dist/`/signing material; no
+  `tcc-integration`, no `paths:` filters, `ci.yml` trimmed to `lint`, `test`, `swift`,
+  `ui-registry`, `gate` only (`RD-41`; no `continue-on-error` anywhere), no CJK, no telemetry, no
+  version bump in `RE12`, no re-tag, no committed `docs/re/`/`dist/`/signing material; no
   `todo!()`/`unimplemented!()` or placeholder marker.
 
 ## Finish

@@ -129,7 +129,9 @@ green including `Gate success`; `Rec/**Total**` 14 match · 4 fixed · 0 mismatc
 `OPEN-7` remains — the `anton-tcc-arm64` `tcc-integration` lane is planned/not present and
 release-blocking per `CI-AND-RELEASE.md` §8, not a merge blocker; the same PR removed the CI docs
 gate and `scripts/check-docs.sh`, moved `ui-registry`/`gate` to `macos-15`, and made `core-linux`
-optional).
+optional). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+`core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only
+(no docs/rustdoc step).
 
 Status 2026-12-22: **RE9 — Distribution & update is IN PROGRESS on `topic/re9-distribution-update`
 (not DONE; PR pending; not merged).** RT87–RT96 and appended RT122–RT133 are implemented in code.
@@ -147,7 +149,9 @@ and green, so `Rec/**`/`MCP/recording` stay `match`. `U-54` is closed by
 release-blocking, not a merge gate. There is no docs gate: `ci.yml` has no docs job;
 `ui-registry`/`gate` run on `macos-15`; `core-linux` is optional/informational. Superseded
 2026-12-23: RE9 merged to `main` via PR #31 (squash `68391f9`; branch deleted); see the 2026-12-23
-entry below.
+entry below. The 2026-12-27 CI trim (RD-41) removed the `cargo doc` step from `lint` and the
+optional `core-linux` job; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no
+docs/rustdoc step).
 
 Status 2026-12-23: **RE9 — Distribution & update is DONE**, merged to main via
 [PR #31](https://github.com/mbuckaway/anton-cu/pull/31) (squash `68391f9`; branch
@@ -163,6 +167,9 @@ the `anton-tcc-arm64` `tcc-integration` lane is planned/not present and release-
 `CI-AND-RELEASE.md` §8, not a merge gate; distribution is GitHub-only with four release assets
 (`.dmg`, required `.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), `Casks/anton-cu.rb` and README
 `## Install`; no docs gate, `ui-registry`/`gate` on `macos-15`, `core-linux` optional/informational).
+Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional `core-linux` job are
+removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no docs/rustdoc
+step).
 The next epic is RE10 — Parity closure and 1.0 hardening (the 11 residual unverified rows are RE10's
 audit scope). Superseded: RE10 merged via PR #33 (squash `e6e56aa`; branch deleted); see the
 2026-12-24 entries below.
@@ -186,7 +193,9 @@ release binary; `todo!`/`unimplemented!`/`#[ignore]` scans clean. The cutover re
 (four assets, no ZIP, GitHub-only, Homebrew cask); the 1.0 version bump is its own PR per
 `CI-AND-RELEASE.md` §4.4. `Gate success` has not run on the branch yet. Next after merge: the
 RE9/RE10 mark-done flow; RE11 remains. Superseded 2026-12-24: RE10 merged via PR #33 (squash
-`e6e56aa`; branch deleted); see the 2026-12-24 merged entry below.
+`e6e56aa`; branch deleted); see the 2026-12-24 merged entry below. The 2026-12-27 CI trim (RD-41)
+removed the `cargo doc` step from `lint` and the optional `core-linux` job; `ci.yml` jobs are
+`lint`, `test`, `swift`, `ui-registry`, `gate` only (no docs/rustdoc step).
 
 Status 2026-12-24: **RE10 — Parity closure and 1.0 hardening is DONE**, merged to `main` via
 [PR #33](https://github.com/mbuckaway/anton-cu/pull/33) "RE10: parity closure and 1.0 hardening
@@ -201,9 +210,12 @@ ShellKit tests; 57 fixtures; `docs/PARITY.md` §Gate summary 177 rows — 144 ma
 [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): at the time of
 writing `Lint and static checks`, `Swift shell` and `UI registry` are green, `Tests and coverage`
 was still running, and `Core on Linux arm64` fails by design (optional/informational job, never a
-merge gate). Residuals remain: the tag-driven GitHub release round-trip is unexercised until the
-1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane planned/absent, release-blocking per
-`docs/CI-AND-RELEASE.md` §8, not a merge gate); the 1.0 version bump remains its own PR
+merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+`core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only
+(no docs/rustdoc step). Residuals remain: the tag-driven GitHub release round-trip is unexercised
+until the 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane planned/absent;
+release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate); the 1.0 version bump remains
+its own PR
 (`docs/CI-AND-RELEASE.md` §4.4). The remaining epic is RE11 — UI contract conformance on
 `topic/re11-ui-contract-conformance` (not started) — superseded 2026-12-26: RE11 is DONE, merged via
 PR #35 (squash; branch deleted).
@@ -237,7 +249,12 @@ on `topic/re12-plan-registration` (PR #37 open); `RT149` (ShellKit fake-server r
 flake) was awaiting merge in [PR #36](https://github.com/mbuckaway/anton-cu/pull/36) on
 `topic/re12-shellkit-fake-server-race`; superseded later on 2026-12-27: `RT149` is DONE — merged via
 PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted;
-post-merge `main` CI run `52124309141` queued at the time of writing). RE12 is **IN PROGRESS**
-(`RT148` is this PR, PR #37 open; `RT150`–`RT171` pending) and RE13 is **PENDING** (needs
-RE12). Details: `docs/PROJECTPLAN.md` §2.1/§2.2/§7.3/§7.4, [RE12-conformance-closure.md](RE12-conformance-closure.md),
+post-merge `main` CI run `52124309141` green). RE12 is **IN PROGRESS** (`RT148` is this PR, PR #37
+open; `RT150`–`RT171` pending) and RE13 is **PENDING** (needs RE12). On 2026-12-27 the CI trim
+(RD-41) rides in PR #37: the `cargo doc` step is removed from `lint` and the optional `core-linux`
+job is removed, so `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no
+docs/rustdoc step, no `core-linux` job) and the required check remains exactly `Gate success`; the
+host readiness probe passed (`capture-conformance` `status: ok`; `input-conformance` `overall: ok`,
+`accessibility` + `screen_recording` true; signing keychain unlocked). Details:
+`docs/PROJECTPLAN.md` §2.1/§2.2/§7.3/§7.4, [RE12-conformance-closure.md](RE12-conformance-closure.md),
 [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) and their paired prompts.

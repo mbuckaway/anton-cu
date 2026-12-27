@@ -39,9 +39,15 @@ prompts (`RE1-walking-skeleton.md`, `RE2-observation-plane.md`). Their paired sh
 Dated supersession note (2026-12-27): the prompt index is extended with RE12 Conformance closure
 (`RE12-conformance-closure.md`, RT148–RT171, depends on `RE1`–`RE11`, IN PROGRESS — `RT149` DONE,
 merged via PR #36, squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race`
-deleted; `RT148` registration on `topic/re12-plan-registration`, PR #37 open) and RE13 0.9.0 → 1.0.0
-releases (`RE13-release-0-9-0-1-0-0.md`, RT172–RT176, depends on `RE12`, PENDING). The rows'
-`Depends on` mirror `docs/PROJECTPLAN.md` §2.2; the earlier
+deleted, post-merge `main` CI run `52124309141` green; `RT148` registration on
+`topic/re12-plan-registration`, PR #37 open) and RE13 0.9.0 → 1.0.0
+releases (`RE13-release-0-9-0-1-0-0.md`, RT172–RT176, depends on `RE12`, PENDING). The 2026-12-27
+CI trim (RD-41) rides in PR #37: the `cargo doc` step is removed from `lint` and the optional
+`core-linux` job is removed, so `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate`
+only (no docs/rustdoc step, no `core-linux` job) and the required check remains exactly
+`Gate success`. Host readiness probe passed (`capture-conformance` `status: ok`;
+`input-conformance` `overall: ok`, `accessibility` + `screen_recording` true; signing keychain
+unlocked). The rows' `Depends on` mirror `docs/PROJECTPLAN.md` §2.2; the earlier
 prompts and their DONE statuses are untouched. The dated completion-plan register is in
 `docs/PROJECTPLAN.md` §7.4 (2026-12-27) and the paired board is
 `docs/epic-task-sheets/00-README.md`.
