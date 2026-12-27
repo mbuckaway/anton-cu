@@ -87,7 +87,8 @@ Homebrew smoke result is recorded, `O-18` is marked resolved and the register is
 | `docs/epic-task-sheets/00-README.md`, `docs/execution-prompts/00-README.md` | `RT172`–`RT176` status and closeout | direct edit |
 
 **Verified starting state (2026-12-27).** `RE1`–`RE11` are DONE; `RE12` is IN PROGRESS (`RT149`
-IN REVIEW — PR #36; runtime fix pending merge) and `RE13` has not started. The workspace version is
+DONE — merged via PR #36, squash `86cb91e`, branch deleted; `RT148` registration in PR #37;
+`RT150`–`RT171` pending) and `RE13` has not started. The workspace version is
 `0.1.0` (`Cargo.toml:13`); member pins are `crates/cu-macos/Cargo.toml:23,37` and
 `crates/cu-service/Cargo.toml:26,27,35`; the three `cu-*` `version` lines are
 `Cargo.lock:100,113,131` (names at `:99,112,130`); `apps/AntonCU/project.yml:38`
@@ -98,8 +99,9 @@ exercised; `.github/workflows/release.yml` jobs are `guard` → `build-sign` →
 `round-trip` → `success` (`release.yml:34,160,333,449,551`). `asc` v7.12.0 is at
 `/opt/homebrew/bin/asc` (local-keychain check, no App Store Connect auth) and `minisign` 2.0.1 is
 at `/opt/homebrew/bin/minisign`; `~/traillens-signing/` exists. Post-RE11 `main` CI run
-**52055812800** at `240b4ab` is red until `RT149` merges; PR #35 merged as `240b4ab` with run
-**52054322360**. Every acceptance below is an obligation to verify, not a present result.
+**52055812800** at `240b4ab` was red on the ShellKit race, superseded by `RT149` merged as `86cb91e`
+(post-merge run **52124309141**); PR #35 merged as `240b4ab` with run **52054322360**. Every
+acceptance below is an obligation to verify, not a present result.
 
 **Non-goals.**
 

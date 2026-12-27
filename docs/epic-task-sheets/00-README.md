@@ -16,7 +16,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
-| 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | IN PROGRESS — `RT148` plan registration on `topic/re12-plan-registration` (PR pending); `RT149` in review (PR #36) | `topic/re12-shellkit-fake-server-race` (PR #36) |
+| 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | IN PROGRESS — `RT148` plan registration on `topic/re12-plan-registration` (PR #37 open); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) | `topic/re12-plan-registration` (PR #37); `topic/re12-shellkit-fake-server-race` (merged via PR #36, branch deleted) |
 | 13 | [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) | RE13 0.9.0 → 1.0.0 releases | 9–10 (completion plan Phases 6–7) | M10 | PENDING — after RE12 | — |
 
 ## ID namespace (frozen)
@@ -48,7 +48,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE9 | `RE7`, `RE8` | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | RE10 | `RE1`–`RE9` | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | RE11 | `RE6`, `RE10` | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
-| RE12 | `RE1`–`RE11` | IN PROGRESS — `RT148` plan registration on `topic/re12-plan-registration` (PR pending); `RT149` in review ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)) | `topic/re12-shellkit-fake-server-race` (PR #36); `topic/re12-plan-registration` |
+| RE12 | `RE1`–`RE11` | IN PROGRESS — `RT148` plan registration on `topic/re12-plan-registration` (PR #37 open); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)) | `topic/re12-plan-registration` (PR #37); `topic/re12-shellkit-fake-server-race` merged via PR #36 (branch deleted) |
 | RE13 | `RE12` | PENDING — after RE12 | — |
 
 Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
@@ -233,8 +233,11 @@ register a Quit entry point (`RC-05`, the 121st control after the 1.0 UI lock at
 keep the HUD arrow-key nudge and persist its origin (`RC-06`); accept fallback (a) for `RE6-O4`
 (browser route always renders `not-installed`, no file read, no poll); add an MIT `LICENSE`; fix the
 Homebrew docs to the explicit-URL tap form only. Status at writing: `RT148` (plan registration) is
-on `topic/re12-plan-registration` (PR pending); `RT149` (ShellKit fake-server race and HUD timer
-flake) is **IN REVIEW** in [PR #36](https://github.com/mbuckaway/anton-cu/pull/36) on
-`topic/re12-shellkit-fake-server-race`; RE12 is **IN PROGRESS** and RE13 is **PENDING** (needs
+on `topic/re12-plan-registration` (PR #37 open); `RT149` (ShellKit fake-server race and HUD timer
+flake) was awaiting merge in [PR #36](https://github.com/mbuckaway/anton-cu/pull/36) on
+`topic/re12-shellkit-fake-server-race`; superseded later on 2026-12-27: `RT149` is DONE — merged via
+PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted;
+post-merge `main` CI run `52124309141` queued at the time of writing). RE12 is **IN PROGRESS**
+(`RT148` is this PR, PR #37 open; `RT150`–`RT171` pending) and RE13 is **PENDING** (needs
 RE12). Details: `docs/PROJECTPLAN.md` §2.1/§2.2/§7.3/§7.4, [RE12-conformance-closure.md](RE12-conformance-closure.md),
 [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) and their paired prompts.

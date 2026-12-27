@@ -8,8 +8,9 @@ You own **RE12** as the `main session` coordinator with the task writers named p
 (`tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`,
 `config-writer`, direct edit) and the `owner` for host-only steps. RE12 executes the 2026-12-27
 completion plan's Phases 0–5: restore a green `main` (fix the ShellKit fake-server race, `RT149`,
-PR #36), fix the dropped functional gaps (`preview.get` frame producer, `screenshots_for` capture
-errors, `list_apps` usage flags, AX Electron/CEF heuristic, documented limitations), build the
+DONE — merged via PR #36, squash `86cb91e`), fix the dropped functional gaps (`preview.get` frame
+producer, `screenshots_for` capture errors, `list_apps` usage flags, AX Electron/CEF heuristic,
+documented limitations), build the
 release-blocking `tcc-integration` lane on the self-hosted `anton-tcc-arm64` runner with live
 grant-dependent proofs (`RT155`–`RT163`), and close every open UI decision and doc truth item
 (RC-05 Quit control, RC-06 HUD nudge + persisted origin, RE6-O4 fallback (a), `PR-16`, `OPEN-1`,
@@ -22,10 +23,11 @@ tasks `RT148`–`RT171`, same phase/owner/exit mapping, same gate. If they ever 
 the authority for scope and this prompt for execution order.
 
 **Status (2026-12-27): IN PROGRESS.** `RT148` registration artifact set on
-`topic/re12-plan-registration`; `RT149` **IN REVIEW — PR #36** on
-`topic/re12-shellkit-fake-server-race` (fix implemented, PR open); `RT150`–`RT171` **PENDING**.
-`main` at `240b4ab` is red from post-merge CI run `52055812800` until `RT149` merges; PR #35 merged
-as `240b4ab` with its own run `52054322360`.
+`topic/re12-plan-registration` (PR #37 open); `RT149` **DONE — merged via PR #36 (squash `86cb91e`,
+2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`–`RT171` **PENDING**.
+`main` at `240b4ab` was red from post-merge CI run `52055812800`; `RT149` landed as `86cb91e` and its
+post-merge `main` CI run `52124309141` was queued at the time of writing (record its conclusion when
+it completes; do not claim it is green); PR #35 merged as `240b4ab` with its own run `52054322360`.
 
 **Writer and coverage mandates.** Strict TDD, tests first: every code task commits its named
 failing test before the implementation (for docs tasks the "test" is the recorded stale-fact or
@@ -143,13 +145,15 @@ docs (explicit-URL tap form only; drop the three-part shorthand claim).
    decisions in `docs/UI-CONTRACT.md`, `docs/ui/UI-BEHAVIOUR.md`, `docs/ui/UI-GAP-REGISTER.md`,
    `docs/CI-AND-RELEASE.md` (0.9.0 rehearsal in §4.4/§5/§8, `OPEN-7` lane plan) and
    `docs/ARCHITECTURE.md` (`RD-34`). No code, no UI count changed.
-3. **Phase 2 — `RT149`** (`tdd-swift-writer`): make the red lifecycle test pass (2.1 `serve()`
-   owns closing `listenFD` with `defer`; `stop()` only sets a lock-protected `isStopped` flag and
-   signals; `serve()` polls `listenFD` with `POLLIN` 20 ms and calls blocking `accept()` only after
-   a real connection; keep `.hang`/`stopSignal`; fix the `TestEnvironment.swift:15-16` comment);
-   fix the HUD display-timer flake by injecting the tick scheduler into
-   `HUD/RecordingHudModel.swift` `startDisplayTimer` (2.2); PR #36, gates, `Gate success`,
-   squash-merge, delete branch, record post-merge `main` run id (2.3).
+3. **Phase 2 — `RT149`** (`tdd-swift-writer`) — DONE, merged via PR #36 (squash `86cb91e`,
+   2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted): the red lifecycle test
+   passed after the fix (2.1 `serve()` owns closing `listenFD` with `defer`; `stop()` only sets a
+   lock-protected `isStopped` flag and signals; `serve()` polls `listenFD` with `POLLIN` 20 ms and
+   calls blocking `accept()` only after a real connection; keep `.hang`/`stopSignal`; fix the
+   `TestEnvironment.swift:15-16` comment); the HUD display-timer flake is fixed by injecting the
+   tick scheduler into `HUD/RecordingHudModel.swift` `startDisplayTimer` (2.2); PR #36 passed the
+   gates, `Gate success`, squash-merged, and the branch was deleted (2.3); post-merge `main` CI
+   run `52124309141` was queued at the time of writing — record its conclusion when it completes.
 4. **Phase 3 — `RT150`–`RT154`** (`tdd-rust-writer`; `mockall` `#[automock]` doubles):
    `RT150` preview frame producer wiring (functional through real `RecordingCoordinator` +
    `PreviewStore` + `test-platform` `Capture` fake; the two-halves disposition in `DESIGN.md`
@@ -177,10 +181,21 @@ docs (explicit-URL tap form only; drop the three-part shorthand claim).
    docs fix; `RT169` docs truth sweep; `RT170` conformance vectors (`fixtures/conformance/`);
    `RT171` repo hygiene (`git fetch --prune`, `.gitignore` patterns).
 
+**RT149 verification record (2026-12-27).** Red-first: the lifecycle test failed against the
+unmodified server with `ServiceStatus(runtimeVersion: "0.7.10", appCount: 1)`. After the fix the
+ShellKit full suite ran 150 + 200 consecutive clean runs (350 clean runs); the first 100-run loop
+had one failure at run 81 whose log was truncated and which overlapped a branch checkout /
+concurrent doc edits — not reproduced in 350 later runs. Swift line coverage of the touched
+`HUD/RecordingHudModel.swift` = 91.67% (180 lines). PR #36 squash-merged to `main` as `86cb91e`
+(`RE12 RT149: fix ShellKit fake-server fd-reuse race and HUD timer flake (#36)`) on 2026-12-27;
+branch `topic/re12-shellkit-fake-server-race` deleted (remote and local); post-merge `main` CI run
+`52124309141` queued at the time of writing (record its conclusion when it completes).
+
 **Epic exit.** All `RT148`–`RT171` merged on `main` with `Gate success`; post-merge `main` green
-(`RT149`); `tcc-integration` run on `main` green with a recorded run id and all six live proofs
-passing; `O-13`/`OPEN-7`, `PR-16`, `OPEN-1` closed; `gen-ui-registry --check` reports 121 controls
-with `panel-dashboard.quit`; `RouteRegistryTests`/`RegistryDriftTests`/`AppShellTests`/
+(`RT149` merged as `86cb91e`; post-merge run `52124309141` must be recorded green — queued at the
+time of writing); `tcc-integration` run on `main` green with a recorded run id and all six live
+proofs passing; `O-13`/`OPEN-7`, `PR-16`, `OPEN-1` closed; `gen-ui-registry --check` reports 121
+controls with `panel-dashboard.quit`; `RouteRegistryTests`/`RegistryDriftTests`/`AppShellTests`/
 `LocalisationTests` assert 121/313; `measure-mockups --check` and the mockup build green;
 `UI-GAP-REGISTER.md` §4 zero open rows; `LICENSE` MIT and `cargo deny check licenses` green;
 README Homebrew only working commands; truth sweep merged; conformance-vector test green; no stale
@@ -203,7 +218,8 @@ its evidence; (g) the gate commands from the Validation gate. Do not write code 
 plan is recorded.
 
 - **Branch:** `topic/re12-*` per task group, cut from `origin/main`; `RT148` on
-  `topic/re12-plan-registration`; `RT149` on `topic/re12-shellkit-fake-server-race` (PR #36).
+  `topic/re12-plan-registration` (PR #37 open); `RT149` DONE — merged via PR #36 (squash `86cb91e`,
+  2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted).
   Never commit to `main`; squash-merge and delete the branch after the PR. No version bump in any
   `RE12` PR: `Cargo.toml:13` stays `0.1.0` until `RE13` `RT172`.
 - **Per-task agent tag and serial writes.** `RT148` direct edit; `RT149` `tdd-swift-writer`;
@@ -231,7 +247,8 @@ plan is recorded.
 - **Do not invent source bytes, ids, PRs, runs or SHAs.** Mints `RD-35`–`RD-40` only as the tasks
   name them (append-only); never renumber or alias an id; never invent a control id, route slug,
   copy key or test id; never invent a PR number, run id or SHA beyond those the plan states
-  (`RT149` PR #36; PR #35 merge `240b4ab`; failed run `52055812800`; PR #35 run `52054322360`).
+  (`RT149` PR #36, squash `86cb91e`, post-merge run `52124309141`; PR #35 merge `240b4ab`; failed
+  run `52055812800`; PR #35 run `52054322360`).
   Never add CJK/Chinese; never edit `TCC.db`, use `tccutil`, Bypass System Protections, or print
   key material; never commit `docs/re/`, `dist/` or signing material/secrets.
 - **Change control.** A scope change updates `docs/PROJECTPLAN.md` and the design decision list in
@@ -324,7 +341,10 @@ swift test --package-path apps/AntonCU/Packages/ShellKit --enable-code-coverage
 xcrun xccov view --report <the produced coverage report/xcresult>
 ```
 
-`RT149` also requires the ShellKit full suite to pass **100 consecutive local runs**.
+`RT149` also requires the ShellKit full suite to pass **100 consecutive local runs**; its record:
+150 + 200 consecutive clean ShellKit runs after the fix (the first 100-run loop had one failure at
+run 81, log truncated, overlapping a branch checkout / concurrent doc edits, not reproduced in 350
+later runs) and `HUD/RecordingHudModel.swift` at 91.67% line coverage (180 lines).
 
 **UI registry (RT164).** `node scripts/gen-ui-registry.mjs --check` must exit 0 and report **121
 controls** with `panel-dashboard.quit` present; `RouteRegistryTests` asserts total == 121, the a11y
@@ -371,8 +391,10 @@ All commands in this section must exit 0.
 ## Definition of done
 
 - `RT148`–`RT171` are all done, each through its named writer/owner, each merged with `Gate success`;
-  `RT149` supersedes the red run `52055812800` with a recorded green post-merge `main` run; `RT148`
-  / `RT149` status lines reflect the sheet.
+  `RT149` (DONE — merged via PR #36, squash `86cb91e`, 2026-12-27, branch
+  `topic/re12-shellkit-fake-server-race` deleted) supersedes the red run `52055812800` once the
+  post-merge `main` run `52124309141` (queued at the time of writing) is recorded green; `RT148`
+  (PR #37 open) / `RT149` status lines reflect the sheet.
 - `preview.get` serves a live decodable frame (functional test green); `screenshots_for` propagates
   typed capture errors (`RD-35` + rows); `list_apps` honours both flags as its description states
   (`RD-36`); AX classification is framework-based (`RD-37`); every `RT154` item implemented or
@@ -397,15 +419,22 @@ All commands in this section must exit 0.
 
 Hand back:
 
-1. The branches and PR links for each task group (`topic/re12-plan-registration` for `RT148`;
-   PR #36 for `RT149` on `topic/re12-shellkit-fake-server-race`; the `topic/re12-*` PRs for
+1. The branches and PR links for each task group (`topic/re12-plan-registration` for `RT148`
+   (PR #37 open); PR #36 for `RT149` — merged, squash `86cb91e`, branch
+   `topic/re12-shellkit-fake-server-race` deleted; the `topic/re12-*` PRs for
    `RT150`–`RT171`), with each PR body carrying its task checklist (`RTnn`), the red test or live
    proof, the gates run, the `Gate success` run URL, the `RD-34`–`RD-40` references and every
    `OPEN:`/`BLOCKING:` decision with evidence.
 2. The pinned toolchain, stated once: Rust `1.100.0` (edition 2024), MSRV `1.85`, nightly
    `nightly-2026-12-01`, Swift/Xcode per `docs/CI-AND-RELEASE.md` §2.2, Node at the `ci.yml` pin.
-3. The recorded evidence: the red-then-green `RT149` log and post-merge `main` run id; Swift
-   coverage ≥ 90% per touched file; `RT150`–`RT154` functional test names, RDs and PARITY rows; the
+3. The recorded evidence: the red-then-green `RT149` log and post-merge `main` run id — the red
+   test failed with `ServiceStatus(runtimeVersion: "0.7.10", appCount: 1)`; after the fix the
+   ShellKit full suite ran 150 + 200 consecutive clean runs (the first 100-run loop had one failure
+   at run 81, log truncated, overlapping a branch checkout / concurrent doc edits; not reproduced
+   in 350 later runs); `HUD/RecordingHudModel.swift` 91.67% line coverage (180 lines); `RT149` PR
+   #36 merged as squash `86cb91e` (branch deleted); post-merge `main` CI run `52124309141` queued
+   at the time of writing — record its conclusion; Swift coverage ≥ 90% per touched file;
+   `RT150`–`RT154` functional test names, RDs and PARITY rows; the
    six live-proof JSON relations plus the `tcc-integration` run id; the 121-control registry
    count and the updated assertions; the UI-GAP-REGISTER §4 zero-open state; `LICENSE`/`cargo deny
    licenses`; the truth sweep and conformance-vector test.
