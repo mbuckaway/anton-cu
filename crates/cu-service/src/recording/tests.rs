@@ -14,6 +14,7 @@ use cu_core::access::{SETTINGS_FILE, SETTINGS_VERSION};
 use cu_core::clock::MockClock;
 use cu_core::error::RecordingError;
 use cu_core::paths::{FILE_MODE, ROOT_MODE};
+use cu_core::platform::{Capture, MockCapture};
 use cu_core::record::attribution::RecordedActionClient;
 use cu_core::record::event::{
     EventApp, EventKind, EventSource, EventWindow, RecordedEvent, RecordingEndReason,
@@ -29,15 +30,19 @@ use cu_core::record::session::{
 use cu_core::record::source::{EventSink, MockRecordingSource, SourceError};
 use cu_core::record::store::JSONLStore;
 use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
+use cu_core::screenshot::{CaptureError, CaptureMode, CaptureResult, ScreenshotRequest};
+use cu_core::uds::frame::MAX_BODY;
 use cu_core::update::fake::FakeLeasePlatform;
 use cu_core::update::fence::{ACTIVITY_LEASE_FILE, LEASE_DIR, LeaseError, RecordingActivityLease};
 use serde_json::{Value, json};
 
 use super::{
-    DiscardReply, RecordingCoordinator, RecordingHook, RecordingPipelineOptions, RecordingState,
-    StartReply, StatusReply, StopReply, clock_ms, populate_session, recording_lease_error,
+    DiscardReply, PREVIEW_MAX_FRAME_BYTES, PreviewTimer, RecordingCoordinator, RecordingHook,
+    RecordingPipelineOptions, RecordingState, StartReply, StatusReply, StopReply,
+    bounded_preview_frame, clock_ms, populate_session, preview_request, recording_lease_error,
     recording_limit, state_settings_path,
 };
+use crate::admin::{PreviewReply, PreviewState, PreviewStore};
 use crate::lifecycle::LifecycleHook;
 
 type PendingExpire = Box<dyn FnOnce() + Send>;
@@ -83,6 +88,60 @@ fn shared_clock(now_ms: &Arc<AtomicU64>, times: usize) -> MockClock {
         .times(times)
         .returning(move || Duration::from_millis(now.load(Ordering::SeqCst)));
     clock
+}
+
+fn capture_result(image_data: Vec<u8>) -> CaptureResult {
+    CaptureResult {
+        image_data,
+        pixel_width: 1,
+        pixel_height: 1,
+        sampled_rect_in_window: None,
+        is_blank: false,
+        frame_readiness_failure: None,
+    }
+}
+
+fn display_request() -> ScreenshotRequest {
+    ScreenshotRequest {
+        mode: CaptureMode::Display,
+        ..ScreenshotRequest::default()
+    }
+}
+
+fn pending_preview_timer() -> (PreviewTimer, Arc<Mutex<Option<PendingExpire>>>) {
+    let pending: Arc<Mutex<Option<PendingExpire>>> = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&pending);
+    let timer: PreviewTimer = Arc::new(move |_duration, fire| {
+        *slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(fire);
+        Box::new(())
+    });
+    (timer, pending)
+}
+
+fn take_pending(
+    pending: &Arc<Mutex<Option<PendingExpire>>>,
+) -> Result<PendingExpire, Box<dyn std::error::Error>> {
+    pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .ok_or_else(|| std::io::Error::other("the timer was not armed").into())
+}
+
+fn preview_coordinator(
+    root: &Path,
+    clock: MockClock,
+    preview: &PreviewStore,
+    capture: Arc<dyn Capture + Send + Sync>,
+    timer: PreviewTimer,
+) -> RecordingCoordinator {
+    let options = RecordingPipelineOptions::new()
+        .with_preview(preview.clone())
+        .with_capture(capture);
+    RecordingCoordinator::with_pipeline(root.to_path_buf(), Arc::new(clock), options)
+        .with_preview_timer(timer)
 }
 
 fn write_settings(
@@ -1964,7 +2023,7 @@ fn test_recording_pipeline_options_debug_reports_fields() {
     // Assert
     assert_eq!(
         debug,
-        "RecordingPipelineOptions { has_source: false, redactor: Redactor, has_secure_input_probe: false }"
+        "RecordingPipelineOptions { has_source: false, redactor: Redactor, has_secure_input_probe: false, has_capture: false }"
     );
 }
 
@@ -2338,4 +2397,636 @@ fn test_recording_wait_for_limit_timer_disconnected_skips_expire() {
 
     // Assert
     assert_eq!(called.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_recording_preview_request_uses_display_mode() {
+    // Act
+    let request = preview_request();
+
+    // Assert
+    assert_eq!(
+        request,
+        ScreenshotRequest {
+            mode: CaptureMode::Display,
+            ..ScreenshotRequest::default()
+        }
+    );
+}
+
+#[test]
+fn test_recording_preview_bounded_frame_checks_magic_and_cap() {
+    // Arrange
+    let mut at_cap = vec![0xFF, 0xD8];
+    at_cap.resize(PREVIEW_MAX_FRAME_BYTES, 0);
+    let mut over_cap = vec![0xFF, 0xD8];
+    over_cap.resize(PREVIEW_MAX_FRAME_BYTES + 1, 0);
+
+    // Act
+    let accepted = bounded_preview_frame(at_cap);
+    let rejected_over = bounded_preview_frame(over_cap);
+    let rejected_empty = bounded_preview_frame(Vec::new());
+    let rejected_one = bounded_preview_frame(vec![0xFF]);
+    let rejected_magic = bounded_preview_frame(vec![0x00, 0xD8]);
+
+    // Assert
+    assert_eq!(
+        accepted.as_ref().map(Vec::len),
+        Some(PREVIEW_MAX_FRAME_BYTES)
+    );
+    assert_eq!(rejected_over.map(|frame| frame.len()), None);
+    assert_eq!(rejected_empty.map(|frame| frame.len()), None);
+    assert_eq!(rejected_one.map(|frame| frame.len()), None);
+    assert_eq!(rejected_magic.map(|frame| frame.len()), None);
+}
+
+#[test]
+fn test_recording_preview_cap_keeps_preview_envelope_under_max_body() {
+    // Arrange: base64 expands 3 bytes to 4 and the reply envelope adds 88
+    // bytes plus the request id; the cap reserves 1_024 bytes for both.
+    let base64_len = PREVIEW_MAX_FRAME_BYTES.div_ceil(3) * 4;
+    let base64_over = (PREVIEW_MAX_FRAME_BYTES + 1).div_ceil(3) * 4;
+
+    // Assert
+    assert_eq!(PREVIEW_MAX_FRAME_BYTES, (MAX_BODY - 1_024) / 4 * 3);
+    assert_eq!(base64_len, 8_387_584);
+    assert!(base64_len + 88 + 36 <= MAX_BODY);
+    assert!(base64_len + 1_024 <= MAX_BODY);
+    assert!(base64_over + 1_024 > MAX_BODY);
+}
+
+#[test]
+fn test_recording_preview_store_accessor_returns_coordinator_store()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let options = RecordingPipelineOptions::new().with_preview(preview.clone());
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root_path(&temp), Arc::new(mock_clock(0, 0)), options);
+
+    // Act
+    let store = coordinator.preview_store();
+    store.start_session("s1");
+
+    // Assert
+    assert_eq!(preview.live_session_count(), 1);
+    assert_eq!(
+        preview.preview_get(Some("s1"), &|| true),
+        Ok(PreviewReply {
+            state: PreviewState::Waiting,
+            frame_jpeg: None,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_start_captures_display_frame_and_stop_clears()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, _pending) = pending_preview_timer();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 1])));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(2, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+
+    // Act
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let live = preview.preview_get(Some(&started.session_id), &|| true);
+    coordinator.stop(&started.session_id)?;
+    let ended = preview.preview_get(Some(&started.session_id), &|| true);
+
+    // Assert
+    assert_eq!(
+        live,
+        Ok(PreviewReply {
+            state: PreviewState::Live,
+            frame_jpeg: Some(vec![0xFF, 0xD8, 1]),
+        })
+    );
+    assert_eq!(
+        ended,
+        Ok(PreviewReply {
+            state: PreviewState::Unavailable,
+            frame_jpeg: None,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_tick_recaptures_and_rearms_while_live()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, pending) = pending_preview_timer();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(3)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 2])));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(2, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act: fire the 1 Hz wakeup twice.
+    take_pending(&pending)?();
+    take_pending(&pending)?();
+    let live = preview.preview_get(Some(&started.session_id), &|| true);
+    coordinator.stop(&started.session_id)?;
+
+    // Assert
+    assert_eq!(
+        live,
+        Ok(PreviewReply {
+            state: PreviewState::Live,
+            frame_jpeg: Some(vec![0xFF, 0xD8, 2]),
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_tick_after_stop_does_not_capture()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, pending) = pending_preview_timer();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 1])));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(2, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let stale = take_pending(&pending)?;
+    coordinator.stop(&started.session_id)?;
+
+    // Act
+    stale();
+    let ended = preview.preview_get(Some(&started.session_id), &|| true);
+
+    // Assert
+    assert_eq!(
+        ended,
+        Ok(PreviewReply {
+            state: PreviewState::Unavailable,
+            frame_jpeg: None,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_stale_tick_ignores_newer_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, pending) = pending_preview_timer();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(2)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 3])));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(4, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let first = coordinator.start(ConsentDecision::Granted, false)?;
+    let stale = take_pending(&pending)?;
+    coordinator.stop(&first.session_id)?;
+    let second = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    stale();
+    let second_live = preview.preview_get(Some(&second.session_id), &|| true);
+    coordinator.stop(&second.session_id)?;
+
+    // Assert
+    assert_eq!(
+        second_live,
+        Ok(PreviewReply {
+            state: PreviewState::Live,
+            frame_jpeg: Some(vec![0xFF, 0xD8, 3]),
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_capture_error_without_frame_stays_waiting()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, _pending) = pending_preview_timer();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(|_| Err(CaptureError::PermissionDenied));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(2, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+
+    // Act
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let reply = preview.preview_get(Some(&started.session_id), &|| true);
+    coordinator.stop(&started.session_id)?;
+
+    // Assert
+    assert_eq!(
+        reply,
+        Ok(PreviewReply {
+            state: PreviewState::Waiting,
+            frame_jpeg: None,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_capture_error_keeps_prior_frame() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, pending) = pending_preview_timer();
+    let mut capture = MockCapture::new();
+    let mut sequence = mockall::Sequence::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 1])));
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Err(CaptureError::PermissionDenied));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(2, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    take_pending(&pending)?();
+    let reply = preview.preview_get(Some(&started.session_id), &|| true);
+    coordinator.stop(&started.session_id)?;
+
+    // Assert
+    assert_eq!(
+        reply,
+        Ok(PreviewReply {
+            state: PreviewState::Live,
+            frame_jpeg: Some(vec![0xFF, 0xD8, 1]),
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_non_jpeg_frame_is_dropped() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, _pending) = pending_preview_timer();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(|_| Ok(capture_result(vec![0x00, 0xD8])));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(2, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+
+    // Act
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let reply = preview.preview_get(Some(&started.session_id), &|| true);
+    coordinator.stop(&started.session_id)?;
+
+    // Assert
+    assert_eq!(
+        reply,
+        Ok(PreviewReply {
+            state: PreviewState::Waiting,
+            frame_jpeg: None,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_over_cap_frame_is_dropped() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, _pending) = pending_preview_timer();
+    let mut frame = vec![0xFF, 0xD8];
+    frame.resize(PREVIEW_MAX_FRAME_BYTES + 1, 0);
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(move |_| Ok(capture_result(frame.clone())));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(2, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+
+    // Act
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let reply = preview.preview_get(Some(&started.session_id), &|| true);
+    coordinator.stop(&started.session_id)?;
+
+    // Assert
+    assert_eq!(
+        reply,
+        Ok(PreviewReply {
+            state: PreviewState::Waiting,
+            frame_jpeg: None,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_tick_stopped_during_capture_does_not_rearm()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, pending) = pending_preview_timer();
+    let stop_target: Arc<Mutex<Option<(RecordingCoordinator, String)>>> =
+        Arc::new(Mutex::new(None));
+    let target = Arc::clone(&stop_target);
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(2)
+        .returning(move |_| {
+            let _ = target
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take()
+                .map(|(coordinator, session_id)| {
+                    let _ = coordinator.stop(&session_id);
+                });
+            Ok(capture_result(vec![0xFF, 0xD8, 2]))
+        });
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(2, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    *stop_target
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+        Some((coordinator.clone(), started.session_id.clone()));
+    let tick = take_pending(&pending)?;
+
+    // Act
+    tick();
+    let reply = preview.preview_get(Some(&started.session_id), &|| true);
+    let rearmed = pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .is_some();
+
+    // Assert
+    assert_eq!(
+        reply,
+        Ok(PreviewReply {
+            state: PreviewState::Unavailable,
+            frame_jpeg: None,
+        })
+    );
+    assert_eq!(preview.live_session_count(), 0);
+    assert!(!rearmed);
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_discard_clears_session() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, _pending) = pending_preview_timer();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 1])));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(1, 100),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    coordinator.discard(&started.session_id, true)?;
+    let reply = preview.preview_get(Some(&started.session_id), &|| true);
+
+    // Assert
+    assert_eq!(
+        reply,
+        Ok(PreviewReply {
+            state: PreviewState::Unavailable,
+            frame_jpeg: None,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_limit_expiry_clears_session() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    let preview = PreviewStore::new();
+    let (preview_timer, _pending_preview) = pending_preview_timer();
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let pending_limit: Arc<Mutex<Option<PendingExpire>>> = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&pending_limit);
+    let limit_timer: super::LimitTimer = Arc::new(move |_duration, expire| {
+        *slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(expire);
+        Box::new(())
+    });
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 1])));
+    let coordinator = preview_coordinator(
+        &root,
+        shared_clock(&now_ms, 2),
+        &preview,
+        Arc::new(capture),
+        preview_timer,
+    )
+    .with_limit_timer(limit_timer);
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let live = preview.preview_get(Some(&started.session_id), &|| true);
+
+    // Act
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let expire = pending_limit
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .ok_or_else(|| std::io::Error::other("the limit timer was not armed"))?;
+    expire();
+    let ended = preview.preview_get(Some(&started.session_id), &|| true);
+
+    // Assert
+    assert_eq!(
+        live,
+        Ok(PreviewReply {
+            state: PreviewState::Live,
+            frame_jpeg: Some(vec![0xFF, 0xD8, 1]),
+        })
+    );
+    assert_eq!(
+        ended,
+        Ok(PreviewReply {
+            state: PreviewState::Unavailable,
+            frame_jpeg: None,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_shutdown_finalise_clears_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let preview = PreviewStore::new();
+    let (timer, _pending) = pending_preview_timer();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 1])));
+    let coordinator = preview_coordinator(
+        &root_path(&temp),
+        mock_clock(2, 50),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let mut hook = RecordingHook::new(coordinator.clone());
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+
+    // Act
+    hook.on_shutdown();
+    let ended = preview.preview_get(Some(&started.session_id), &|| true);
+
+    // Assert
+    assert_eq!(
+        ended,
+        Ok(PreviewReply {
+            state: PreviewState::Unavailable,
+            frame_jpeg: None,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_recording_preview_recovery_clears_recovered_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = root_path(&temp);
+    seed_unfinished(&root, "recovered")?;
+    let preview = PreviewStore::new();
+    preview.start_session("recovered");
+    assert!(preview.put_frame("recovered", vec![0xFF, 0xD8, 1]));
+    let options = RecordingPipelineOptions::new().with_preview(preview.clone());
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(0, 0)), options);
+
+    // Act
+    let recovered = coordinator.recover_interrupted_sessions(false)?;
+    let reply = preview.preview_get(Some("recovered"), &|| true);
+
+    // Assert
+    assert_eq!(
+        recovered.first().map(|meta| meta.id.as_str()),
+        Some("recovered")
+    );
+    assert_eq!(
+        reply,
+        Ok(PreviewReply {
+            state: PreviewState::Unavailable,
+            frame_jpeg: None,
+        })
+    );
+    assert_eq!(preview.live_session_count(), 0);
+    Ok(())
 }

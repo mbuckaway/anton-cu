@@ -18,13 +18,18 @@ use cu_core::clock::Clock;
 use cu_core::input::pending_writes::PendingEditorWrites;
 use cu_core::observation::snapshot::AxSnapshot;
 use cu_core::platform::{
-    AppClassification, AppEntry, AppId, AppLabel, AxError, CaptureRequest, NodeAttrs, NodeRef,
-    ObservationProvider, PermissionStatus, Permissions, PlatformError, PlatformWindow,
+    AppClassification, AppEntry, AppId, AppLabel, AppUsage, AxError, CaptureRequest, NodeAttrs,
+    NodeRef, ObservationProvider, PermissionStatus, Permissions, PlatformError, PlatformWindow,
     ProcessAndWindows, SupplementalWindow, WindowBounds,
 };
+use objc2::AnyThread;
 use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
-use objc2_foundation::{NSBundle, NSString};
+use objc2_foundation::{
+    NSBundle, NSDate, NSISO8601DateFormatOptions, NSISO8601DateFormatter, NSMetadataItem, NSNumber,
+    NSString, NSURL,
+};
 
+use crate::ax::chromium::{BundleInfoSource, SystemBundleInfo};
 use crate::ax::live::LiveObservation;
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 use crate::input::secondary_action::MacSecondaryActionHost;
@@ -58,6 +63,7 @@ type RunningPidsFn = dyn Fn() -> Vec<i32> + Send + Sync;
 type ActivateFn = dyn Fn(i32, Option<u32>) -> bool + Send + Sync;
 type CgWindowsFn = dyn Fn() -> Result<Vec<RawCgWindowInfo>, PlatformError> + Send + Sync;
 type SupplementalFn = dyn Fn(i32, f32) -> Result<Vec<RawAxWindow>, PlatformError> + Send + Sync;
+type BundlePathFn = dyn Fn(&str) -> Option<PathBuf> + Send + Sync;
 
 /// The permission probes used by [`MacApps`].
 #[derive(Clone)]
@@ -99,10 +105,11 @@ struct WorkspaceOps {
     activate: Arc<ActivateFn>,
     cg_windows: Arc<CgWindowsFn>,
     supplemental: Arc<SupplementalFn>,
+    usage: Arc<dyn UsageMetadataSource>,
 }
 
 impl WorkspaceOps {
-    fn system() -> Self {
+    fn system(home: &Path) -> Self {
         Self {
             running: Arc::new(running_apps),
             installed: Arc::new(installed_apps),
@@ -139,7 +146,50 @@ impl WorkspaceOps {
                 crate::ffi::copy_application_windows(pid, timeout_seconds)
                     .map_err(PlatformError::from)
             }),
+            usage: Arc::new(SpotlightUsageMetadata::system(home.to_path_buf())),
         }
+    }
+}
+
+/// Read read-only usage metadata for one application bundle.
+#[cfg_attr(test, mockall::automock)]
+pub(crate) trait UsageMetadataSource: Send + Sync {
+    /// Return the usage metadata for `bundle_id`, when available.
+    fn usage_metadata(&self, bundle_id: &str) -> Option<AppUsage>;
+}
+
+/// The Spotlight attribute that stores the last-used timestamp.
+const SPOTLIGHT_LAST_USED_ATTRIBUTE: &str = "kMDItemLastUsedDate";
+
+/// The Spotlight attribute that stores the use count.
+const SPOTLIGHT_USE_COUNT_ATTRIBUTE: &str = "kMDItemUseCount";
+
+/// Spotlight usage source that resolves bundle paths and reads metadata.
+struct SpotlightUsageMetadata {
+    bundle_path: Arc<BundlePathFn>,
+}
+
+impl SpotlightUsageMetadata {
+    fn system(home: PathBuf) -> Self {
+        Self {
+            bundle_path: Arc::new(move |bundle_id| bundle_path_for(bundle_id, &home)),
+        }
+    }
+
+    #[cfg(test)]
+    fn with_bundle_path(
+        bundle_path: impl Fn(&str) -> Option<PathBuf> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            bundle_path: Arc::new(bundle_path),
+        }
+    }
+}
+
+impl UsageMetadataSource for SpotlightUsageMetadata {
+    fn usage_metadata(&self, bundle_id: &str) -> Option<AppUsage> {
+        let path = (self.bundle_path)(bundle_id)?;
+        spotlight_usage(&path)
     }
 }
 
@@ -194,18 +244,20 @@ impl MacApps {
     /// Create the lister for `home`.
     #[must_use]
     pub fn new(home: impl Into<PathBuf>) -> Self {
-        let ops = WorkspaceOps::system();
+        let home = home.into();
+        let ops = WorkspaceOps::system(&home);
         let label_ops = ops.clone();
         let app_label = Arc::new(move |pid| app_label_for(&(label_ops.running)(), pid));
+        let bundle_info: Arc<dyn BundleInfoSource> = Arc::new(SystemBundleInfo);
         let pending_writes = Arc::new(Mutex::new(PendingEditorWrites::new()));
         let secondary_action =
             MacSecondaryActionHost::system_with_pending(Arc::clone(&pending_writes));
         Self {
-            home: home.into(),
+            home,
             ops,
             probes: ProbeSeam::system(),
             permission_runtime: PermissionRuntime::system(),
-            observation: Arc::new(LiveObservation::system(app_label)),
+            observation: Arc::new(LiveObservation::system(app_label, bundle_info)),
             launch_date: Arc::new(SystemLaunchDate),
             pending_writes,
             secondary_action,
@@ -266,6 +318,10 @@ impl ProcessAndWindows for MacApps {
         Ok(list_apps_with(running_only, running, || {
             (self.ops.installed)(&self.home)
         }))
+    }
+
+    fn app_usage(&self, bundle_id: &str) -> Option<AppUsage> {
+        self.ops.usage.usage_metadata(bundle_id)
     }
 
     fn windows(&self) -> Result<Vec<PlatformWindow>, PlatformError> {
@@ -614,6 +670,98 @@ fn info_string(bundle: &NSBundle, key: &str) -> Option<String> {
     let value = bundle.objectForInfoDictionaryKey(&NSString::from_str(key))?;
     let text = value.downcast::<NSString>().ok()?;
     Some(text.to_string())
+}
+
+/// Resolve the bundle path for `bundle_id` from running apps, then installed roots.
+fn bundle_path_for(bundle_id: &str, home: &Path) -> Option<PathBuf> {
+    running_bundle_path(bundle_id).or_else(|| installed_bundle_path(bundle_id, &scan_roots(home)))
+}
+
+/// Find the bundle path of a running app with `bundle_id`.
+fn running_bundle_path(bundle_id: &str) -> Option<PathBuf> {
+    let applications = NSWorkspace::sharedWorkspace().runningApplications();
+    let views = applications.iter().map(|application| {
+        let path = application
+            .bundleURL()
+            .and_then(|url| url.path())
+            .map(|path| PathBuf::from(path.to_string()));
+        (
+            application.bundleIdentifier().map(|id| id.to_string()),
+            path,
+        )
+    });
+    running_bundle_path_from(bundle_id, views)
+}
+
+/// Find the first running app view whose bundle id matches and has a path.
+fn running_bundle_path_from(
+    bundle_id: &str,
+    applications: impl IntoIterator<Item = (Option<String>, Option<PathBuf>)>,
+) -> Option<PathBuf> {
+    applications.into_iter().find_map(|(app_id, path)| {
+        if app_id.as_deref() == Some(bundle_id) {
+            path
+        } else {
+            None
+        }
+    })
+}
+
+/// Return the installed bundle path with `bundle_id` under `roots`.
+fn installed_bundle_path(bundle_id: &str, roots: &[PathBuf]) -> Option<PathBuf> {
+    roots
+        .iter()
+        .find_map(|root| installed_bundle_in_root(bundle_id, root))
+}
+
+/// Scan one root for an `.app` bundle with `bundle_id`.
+fn installed_bundle_in_root(bundle_id: &str, root: &Path) -> Option<PathBuf> {
+    let children = std::fs::read_dir(root).ok()?;
+    children
+        .flatten()
+        .map(|child| child.path())
+        .find(|path| is_app_bundle(path) && bundle_identifier(path).as_deref() == Some(bundle_id))
+}
+
+/// Read the bundle identifier of one bundle path.
+fn bundle_identifier(path: &Path) -> Option<String> {
+    let text = path.to_str()?;
+    let bundle = NSBundle::bundleWithPath(&NSString::from_str(text))?;
+    Some(bundle.bundleIdentifier()?.to_string())
+}
+
+/// Read Spotlight usage metadata for the bundle at `path`.
+fn spotlight_usage(path: &Path) -> Option<AppUsage> {
+    let text = path.to_str()?;
+    let url = NSURL::fileURLWithPath(&NSString::from_str(text));
+    let item = NSMetadataItem::initWithURL(NSMetadataItem::alloc(), &url)?;
+    let last_used_date = item
+        .valueForAttribute(&NSString::from_str(SPOTLIGHT_LAST_USED_ATTRIBUTE))
+        .and_then(|value| value.downcast::<NSDate>().ok())
+        .map(|date| format_last_used_date(&date));
+    let use_count = item
+        .valueForAttribute(&NSString::from_str(SPOTLIGHT_USE_COUNT_ATTRIBUTE))
+        .and_then(|value| value.downcast::<NSNumber>().ok())
+        .map(|count| count.longLongValue());
+    usage_from_parts(last_used_date, use_count)
+}
+
+/// Format `date` as an ISO 8601 UTC timestamp with seconds precision.
+fn format_last_used_date(date: &NSDate) -> String {
+    let formatter = NSISO8601DateFormatter::new();
+    formatter.setFormatOptions(NSISO8601DateFormatOptions::WithInternetDateTime);
+    formatter.stringFromDate(date).to_string()
+}
+
+/// Combine the present Spotlight attribute values into usage metadata.
+fn usage_from_parts(last_used_date: Option<String>, use_count: Option<i64>) -> Option<AppUsage> {
+    if last_used_date.is_none() && use_count.is_none() {
+        return None;
+    }
+    Some(AppUsage {
+        last_used_date,
+        use_count,
+    })
 }
 
 /// Return the pids of the on-screen windows that the source filters against.

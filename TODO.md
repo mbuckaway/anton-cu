@@ -1,6 +1,17 @@
 # TODO — Anton-CU
 
 ## Delivery
+- Current work (2026-12-27): **RE12 Conformance closure is IN PROGRESS** — `RT149` (ShellKit
+  fake-server fd-reuse race and HUD timer flake) is DONE, merged via PR #36 (squash `86cb91e`,
+  2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); post-merge `main` CI run
+  `52124309141` green. `RT148` (plan registration) is on `topic/re12-plan-registration` (PR #37
+  open), with the 2026-12-27 CI trim (RD-41) riding in the same PR: the `cargo doc` step is removed
+  from `lint` and the optional `core-linux` job is removed, so `ci.yml` jobs are `lint`, `test`,
+  `swift`, `ui-registry`, `gate` only (no docs/rustdoc step, no `core-linux` job) and the required
+  check remains exactly `Gate success`. Host readiness probe passed: `capture-conformance`
+  `status: ok`; `input-conformance` `overall: ok`, `accessibility` + `screen_recording` true;
+  signing keychain unlocked. RE12 is IN PROGRESS (`RT150`–`RT171` pending); RE13 0.9.0 → 1.0.0
+  releases is PENDING (`docs/PROJECTPLAN.md` §7.4).
 - Branch: `main` (RE11 — UI contract conformance merged via PR #35, squash; branch
   `topic/re11-ui-contract-conformance` deleted; RE10 — Parity closure and 1.0 hardening merged via
   PR #33, squash `e6e56aa`,
@@ -30,6 +41,9 @@
   [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and static
   checks`, `Swift shell`, `UI registry` green; `Tests and coverage` still running at the time of
   writing; `Core on Linux arm64` fails by design (optional/informational job, never a merge gate).
+  Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional `core-linux` job
+  are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no
+  docs/rustdoc step).
   Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0 tag;
   `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
   `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
@@ -65,7 +79,9 @@
 - [x] `U-54` is closed by `up10_update_ui_states` (present and green in `cu-service::functional`);
       RT128's named Rec/MCP tests are verified green; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is release-blocking, not a merge
       gate; there is no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`;
-      `core-linux` optional/informational); distribution is GitHub-only.
+      `core-linux` optional/informational); distribution is GitHub-only. Superseded 2026-12-27
+      (RD-41): the `cargo doc` step in `lint` and the optional `core-linux` job are removed;
+      `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no docs/rustdoc step).
 
 ## Done — RE10 parity closure and 1.0 hardening (PR #33 squash `e6e56aa`)
 - [x] **RE10 is DONE** — merged to `main` via PR #33
@@ -83,7 +99,9 @@
       [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
       static checks`, `Swift shell`, `UI registry` green; `Tests and coverage` still running at the
       time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a
-      merge gate).
+      merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+      `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`,
+      `gate` only (no docs/rustdoc step).
 - [x] Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0 tag;
       `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
       `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
@@ -138,7 +156,9 @@
       [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
       static checks`, `Swift shell`, `UI registry` green; `Tests and coverage` still running at the
       time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a
-      merge gate).
+      merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+      `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`,
+      `gate` only (no docs/rustdoc step).
 - [x] RE10 — Parity closure and 1.0 hardening: DONE — merged to `main` via PR #33 (squash `e6e56aa`,
       2026-12-24; branch deleted; RT97–RT106 + appended RT134–RT147 landed; PARITY §Gate summary 144
       match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; RT105 rehearsal PASS; 4,769 default
@@ -317,8 +337,10 @@
       in `ci.yml`, `Cargo.toml`, `rust-toolchain.toml`, tests or the local gate.
 - [x] CI: O-9 and O-14 are closed by RE9 (`O-9` guard commit-count `CFBundleVersion`; `O-14` pinned
       XcodeGen 2.49.1 archive path in `release.yml`/`scripts/release-macos.sh`), and `O-16` records
-      the removed docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` run on `macos-15`;
-      `core-linux` is optional/informational). `SIGN-1` is resolved (2026-12-17) with the six signing
+      the removed docs gate; the 2026-12-27 CI trim (RD-41) removed the `cargo doc` step from
+      `lint` and the optional `core-linux` job, so `ci.yml` jobs are `lint`, `test`, `swift`,
+      `ui-registry`, `gate` only (no docs/rustdoc step; `ui-registry`/`gate` run on `macos-15`).
+      `SIGN-1` is resolved (2026-12-17) with the six signing
       secrets, both identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`,
       `DEVELOPER_ID_INSTALLER_IDENTITY`) and the combined `.p12`, and the `minisign` pin (`O-5`) is
       closed at CLI 2.0.1 (`sha256
@@ -348,8 +370,11 @@
       [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
       static checks`, `Swift shell`, `UI registry` green; `Tests and coverage` still running at the
       time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a
-      merge gate). Honest residuals: `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/
-      absent and release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate; the tag-driven
+      merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+      `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`,
+      `gate` only (no docs/rustdoc step). Honest residuals: `OPEN-7` (`anton-tcc-arm64`
+      `tcc-integration` lane) is planned/absent and release-blocking per
+      `docs/CI-AND-RELEASE.md` §8, not a merge gate; the tag-driven
       release round-trip is unexercised until the 1.0 tag (`O-18`); the 1.0 version bump remains its
       own PR (`docs/CI-AND-RELEASE.md` §4.4). Next: RE11 — UI contract conformance
       (`topic/re11-ui-contract-conformance`, not started) — superseded 2026-12-26: **RE11 — UI

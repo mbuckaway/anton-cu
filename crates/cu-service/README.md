@@ -27,7 +27,12 @@ the per-connection loop, the `hello`/`invoke` dispatch and the tool handlers.
 - `admin`: the RE3 RT34 memory-only `PreviewStore` and the `preview.get` admin op — one bounded
   frame per live session, cleared at session end, never persisted, and mapped to `live` (frame),
   `waiting` (no live session) or `unavailable` (absent/ended session or undecodable frame);
-  `preview.get` never captures. RE5 RT53 adds the 11-op frozen admin table (`ADMIN_OPS`: the 11
+  `preview.get` never captures. RE12 RT150 binds the fake-session seam to the real producer: the
+  recording coordinator marks the session live at start, captures one display frame immediately
+  and at 1 Hz while live through `HandlerPlatform::recording_capture()`, caps stored JPEG frames at
+  `PREVIEW_MAX_FRAME_BYTES` (6,290,688 bytes so the base64 reply fits the 8 MiB body cap), clears
+  the session on stop, discard, limit expiry, shutdown and recovery, and the server shares the
+  coordinator's store (`preview_store()`) across connections. RE5 RT53 adds the 11-op frozen admin table (`ADMIN_OPS`: the 11
   XPC-replacement ops of the 17-op frozen set), `AdminOp` parsing/routing, and `status.get` with
   honest fields — runtime version, watchdog status, permissions, desktop access, detected agents
   and recording state from the existing platform and service seams, while update reports typed
@@ -36,9 +41,10 @@ the per-connection loop, the `hello`/`invoke` dispatch and the tool handlers.
 - `recording` (`crates/cu-service/src/recording.rs`): the RE8 recording coordinator —
   `RecordingState`, `StartReply`/`StatusReply`, consent-gated start, stop, discard and status over
   the single-session lock and session store,
-  the 1800 s setting-driven time limit, the action journal and task attribution, and the
-  `RecordingHook` that recovers interrupted sessions on startup and finalises a live session once
-  on shutdown.
+  the 1800 s setting-driven time limit, the action journal and task attribution, the preview
+  frame producer (`RecordingPipelineOptions::with_preview`/`with_capture`, `with_preview_timer`,
+  `preview_store()`), and the `RecordingHook` that recovers interrupted sessions on startup and
+  finalises a live session once on shutdown.
 - `mcp`: the RE5 MCP stdio front-end modules — `server` (line-delimited JSON-RPC 2.0 stdio loop),
   `tools` (the 21-tool surface), `result` (tool-vs-transport error mapping), `observe` (the
   128-entry Surface-keyed `ObservationStateTracker`, RD-18), `recording` (the four recording tool
@@ -78,8 +84,9 @@ Unit tests live beside their modules in `tests.rs` files (`admin`, `cli`, `serve
 `recording`, `mcp/client`, `mcp/observe`, `mcp/recording`, `mcp/result`, `mcp/server`, `mcp/tools`,
 `dispatch`, `handlers`, `main`). Functional tests live under `tests/functional` (`uds.rs`,
 `uds09.rs`, `uds12.rs`, `mcp.rs` — the RE5 `uds::` and `mcp::` selectors over a real local socket,
-including `mcp05_recording_tools_and_consent`; `rec.rs` holds `rec16_service_consent` and
-`rec17_action_journal_filename`) and integration tests under `tests/integration` (`ws01.rs`,
-`uds26.rs`, `uds.rs`, `mcp.rs`, and `rec.rs` with `rec11_session_lock_and_recovery`,
-`rec14_time_limit_1800` and `rec18_task_attribution`).
-`cu_service::admin::rt34_preview_frame_store` runs in the default profile.
+including `mcp05_recording_tools_and_consent`; `rec.rs` holds `rec16_service_consent`,
+`rec17_action_journal_filename` and `rec19_preview_frame_producer`) and integration tests under
+`tests/integration` (`ws01.rs`, `uds26.rs`, `uds.rs`, `mcp.rs`, and `rec.rs` with
+`rec11_session_lock_and_recovery`, `rec14_time_limit_1800` and `rec18_task_attribution`).
+`cu_service::admin::rt34_preview_frame_store` and the recording preview cases in
+`recording::tests` run in the default profile.

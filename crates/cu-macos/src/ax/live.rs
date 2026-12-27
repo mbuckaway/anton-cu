@@ -24,7 +24,7 @@ use cu_core::platform::{
 
 use super::TraversalBudget;
 use super::attrs::{AttributeMap, BULK_ATTRIBUTE_NAMES, RawValue, build_node_attrs};
-use super::chromium::classify_app_label;
+use super::chromium::{BundleInfoSource, classify_app_pid};
 use super::read::SystemAXReader;
 use super::traverse::walk_tree;
 use crate::ffi::{AxElement, FfiError};
@@ -76,6 +76,8 @@ pub(crate) struct AxSeams<H> {
     pub(crate) same_element: Arc<SameElementFn<H>>,
     /// Running-application label lookup.
     pub(crate) app_label: Arc<AppLabelFn>,
+    /// Running-application bundle URL, framework listing and bundle-id lookup.
+    pub(crate) bundle_info: Arc<dyn BundleInfoSource>,
     /// Conditional Chromium accessibility priming.
     pub(crate) prime: Arc<PrimeFn>,
     /// Monitor availability probe.
@@ -93,7 +95,10 @@ pub(crate) struct AxSeams<H> {
 impl AxSeams<AxElement> {
     /// Build the real macOS seams over [`crate::ffi`].
     #[must_use]
-    pub(crate) fn system(app_label: Arc<dyn Fn(i32) -> Option<AppLabel> + Send + Sync>) -> Self {
+    pub(crate) fn system(
+        app_label: Arc<dyn Fn(i32) -> Option<AppLabel> + Send + Sync>,
+        bundle_info: Arc<dyn BundleInfoSource>,
+    ) -> Self {
         Self {
             create_application: Arc::new(crate::ffi::create_application),
             set_messaging_timeout: Arc::new(crate::ffi::set_messaging_timeout),
@@ -107,6 +112,7 @@ impl AxSeams<AxElement> {
             window_id: Arc::new(|element: &AxElement| crate::ffi::element_window_id(element).ok()),
             same_element: Arc::new(crate::ffi::elements_equal),
             app_label,
+            bundle_info,
             prime: Arc::new(crate::ffi::prime_chromium_ax),
             monitor: Arc::new(crate::ffi::acquire_monitor),
             readback: Arc::new(crate::ffi::readback_capture),
@@ -194,8 +200,11 @@ impl<H> LiveObservation<H> {
 impl LiveObservation<AxElement> {
     /// Build the real macOS observation delegate over [`crate::ffi`].
     #[must_use]
-    pub(crate) fn system(app_label: Arc<dyn Fn(i32) -> Option<AppLabel> + Send + Sync>) -> Self {
-        Self::new(AxSeams::system(app_label))
+    pub(crate) fn system(
+        app_label: Arc<dyn Fn(i32) -> Option<AppLabel> + Send + Sync>,
+        bundle_info: Arc<dyn BundleInfoSource>,
+    ) -> Self {
+        Self::new(AxSeams::system(app_label, bundle_info))
     }
 }
 
@@ -240,7 +249,7 @@ where
 
     fn classify_app(&self, pid: i32) -> AppClassification {
         let label = (self.seams.app_label)(pid);
-        classify_app_label(label.as_ref())
+        classify_app_pid(pid, label.as_ref(), self.seams.bundle_info.as_ref())
     }
 
     fn prime_chromium_ax(&self, pid: i32) {
@@ -267,7 +276,8 @@ where
             .map_err(PlatformError::from)?;
         let window_elements = (self.seams.copy_windows)(&app).unwrap_or_default();
         let label = (self.seams.app_label)(request.pid);
-        let classification = classify_app_label(label.as_ref());
+        let classification =
+            classify_app_pid(request.pid, label.as_ref(), self.seams.bundle_info.as_ref());
         let app_name = label
             .as_ref()
             .and_then(|label| label.preferred_name().map(str::to_owned))

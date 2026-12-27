@@ -258,4 +258,18 @@ audit).
 reads 18 `match` · 6 `fixed` · 0 `mismatch` · 0 `unverified`. The 2026-12-18 capture status above
 is the historical RE4 snapshot.
 
+**Supersession note (2026-12-27):** RE12 `RT154` confirmed both fixture-evidence caveats remain:
+`click-delivery.json` (U-29) has no hover-delay-before-first-down or request-dispatch timestamp, and
+`paste-delivery.json` (U-32) has pre/post clipboard fingerprints identical and equal to the payload
+hash, so retention vs restore is indistinguishable. The live re-capture was not run —
+`/Applications/KimiCU.app` 0.7.10 is installed, but no KimiCU service is listening
+(`~/Library/Application Support/KimiCU/runtime.sock` is a stale socket) and Computer app access is
+off (`~/.kimi-cu/cua-settings.json` is `{"enabled_domains":[]}`). Re-capture is an owner-run
+golden-host action: start the KimiCU 0.7.10 service (launchd `ai.kimi.cu.service`), temporarily
+enable Computer app access (`{"enabled_domains":["computer-use"]}`, restore `[]` afterwards), and
+extend `scripts/capture-re4-fixtures.py` to persist the click request-dispatch/first-down delta and
+to seed a distinct pre-paste clipboard sentinel (restoring the user's clipboard afterwards), then
+run `--write-fixtures` and `scripts/fixtures-verify.sh`. The gate tests still cover the production
+seams via `mockall`/injected seams; `in04`/`in14` stay `match` and U-29/U-32 stay closed.
+
 `scripts/fixtures-verify.sh` now verifies 44 fixtures.

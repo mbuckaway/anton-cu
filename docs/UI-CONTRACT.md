@@ -150,7 +150,8 @@ item opens the control panel; there is no separate dropdown menu.** The panel *i
 4. Sub-routes render the shared back affordance (`chrome.panel-back`). It is shared chrome, not a
    per-screen frozen control; the shell may use one implementation for every pushed route.
 5. Dismissing the panel (clicking the status item again or losing key) is host behavior. No panel
-   open/close control is frozen; the status item is outside the registry.
+   open/close control is frozen; the status item is outside the registry. (A registered Quit entry
+   point is decided for `RT164` and lands as the 121st control; see §6.)
 6. Snapshot assertion: `anton-cu.panel-dashboard.panel-dashboard` exists, and the first focusable
    control is reachable. The HUD (`06`) and preview (`07`) are separate floating surfaces and are
    not part of this route stack.
@@ -270,10 +271,21 @@ All thirteen previously unfrozen points are closed. The decision record is
 - First-run onboarding is a decided behaviour (G-13), not an open question.
 
 Deliberately absent, and not to be invented: `start-recording`, `onboarding-open`, a tenth screen,
-and any mutating control on `09`. Residual open items that do not leave an id ambiguous are
+and any mutating control on `09`. Residual items that do not leave an id ambiguous are
 `UI-D-13` (cursor overlay / second detail window are v1 non-goals), `OPEN-1` (Safari Developer
-features), `PR-16` (Full Disk Access reaching the launch-agent child) and `RE6-O4` (preview frame
-shape). They are recorded in the gap register.
+features), `PR-16` (Full Disk Access reaching the launch-agent child) and `RE6-O4` (what feeds the
+browser route, Q11 — closed 2026-12-27 by accepting fallback (a): render `not-installed`
+unconditionally, read no file, no poll; `docs/epic-task-sheets/RE6-menu-bar-app.md:1191`; the
+earlier "preview frame shape" wording was a mislabel, and RE12 `RT166` records the closure in the
+RE6 sheet/prompt). They are recorded in the gap register.
+
+**Residual control decision (`RC-05`, 2026-12-27).** A registered Quit entry point is decided:
+`panel-dashboard.quit` on `01`, additively the 121st control (role `button`, action `host:quit`,
+copy key `panel.quit`), implemented in RE12 `RT164`. It is not yet in the frozen registry — the
+counts above stay at 120 controls until `RT164` lands, and until then no registered Quit control
+exists (the app-menu **Quit Anton-CU** item remains host chrome, §1). `RC-06` is likewise decided
+(keep the arrow nudge and persist the HUD origin; RE12 `RT165`). Recorded in
+[`ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) §4.
 
 ## 7. Change process
 

@@ -5,7 +5,7 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 
 ## Phase
 **RE11 — UI contract conformance is DONE** (merged via PR #35, squash; branch
@@ -128,9 +128,23 @@ squash-merged to `main` on 2026-12-24 (2026-12-24T19:00:57Z; squash commit `e6e5
 [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and static
 checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still running at the
 time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a merge
-gate).
+gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step was removed from `lint` and the optional
+`core-linux` job was removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only
+(no docs/rustdoc step, no `core-linux` job); the required check remains exactly `Gate success`.
 
-## Current status (2026-12-24)
+## Current status (updated 2026-12-27)
+
+- **2026-12-27 — RE12 Conformance closure is IN PROGRESS; `RT149` merged and the CI trim (RD-41)
+  rides in PR #37.** `RT149` (ShellKit fake-server fd-reuse race and HUD timer flake) is DONE —
+  merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race`
+  deleted); post-merge `main` CI run `52124309141` green. `RT148` (plan registration) is on
+  `topic/re12-plan-registration` (PR #37 open), with the 2026-12-27 CI trim (RD-41) riding in the
+  same PR: the `cargo doc` step is removed from `lint` and the optional `core-linux` job is removed,
+  so `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no docs/rustdoc step,
+  no `core-linux` job) and the required check remains exactly `Gate success`. Host readiness probe
+  passed: `capture-conformance` `status: ok`; `input-conformance` `overall: ok`, `accessibility` +
+  `screen_recording` true; signing keychain unlocked. RE12 is IN PROGRESS (`RT150`–`RT171`
+  pending); RE13 0.9.0 → 1.0.0 releases is PENDING (`docs/PROJECTPLAN.md` §7.4).
 
 - **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
   ([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33)), squash `e6e56aa`,
@@ -146,9 +160,12 @@ gate).
   [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and static
   checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still running at the
   time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a merge
-  gate). Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0
-  tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
-  `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
+  gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+  `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate`
+  only (no docs/rustdoc step). Honest residuals: the tag-driven GitHub release round-trip is
+  unexercised until the 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is
+  planned/absent and release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0
+  version bump remains its own PR
   (`docs/CI-AND-RELEASE.md` §4.4). **RE11 — UI contract conformance is DONE** (merged via PR #35,
   squash; branch `topic/re11-ui-contract-conformance` deleted); working branch `main`; the epic
   register is exhausted (all RE1..RE11 DONE); next: the separate 1.0 version-bump PR and the
@@ -200,8 +217,10 @@ gate).
   `## Install`. `OPEN-7` remains: the `anton-tcc-arm64` `tcc-integration` lane is planned/not
   present (real-permission tests are release-blocking per `CI-AND-RELEASE.md` §8, not a merge
   gate). There is no docs gate: `ci.yml` has no docs job; `ui-registry`/`gate` run on `macos-15`;
-  `core-linux` is optional/informational. Next: RE10 — Parity closure and 1.0 hardening (now DONE —
-  merged via PR #33, squash `e6e56aa`; see Current status).
+  `core-linux` is optional/informational. Superseded 2026-12-27 (RD-41): the `cargo doc` step in
+  `lint` and the optional `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`,
+  `ui-registry`, `gate` only (no docs/rustdoc step). Next: RE10 — Parity closure and 1.0 hardening
+  (now DONE — merged via PR #33, squash `e6e56aa`; see Current status).
 - **RE8 — Record/replay is DONE** (merged to `main` via PR #29, squash `b6ffa50`; branch
   `topic/re8-record-replay` deleted): all 12 tasks (`RT75`–`RT86`) landed — the `cu-core::record`
   modules, `cu-service::recording`, `cu-macos::record`, the recording MCP tools and the ShellKit HUD.
@@ -213,7 +232,9 @@ gate).
   integration tests), `rec15_hud_controls` and `ui06_recording_hud_route` Swift, and
   `mcp05_recording_tools_and_consent`. The same PR removed the CI docs gate and
   `scripts/check-docs.sh`, moved `ui-registry` and `gate` to `macos-15`, and made `core-linux`
-  optional/informational. OPEN-7 is carried from RE7: no `anton-tcc-arm64` runner and no
+  optional/informational. Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the
+  optional `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`,
+  `gate` only (no docs/rustdoc step). OPEN-7 is carried from RE7: no `anton-tcc-arm64` runner and no
   `tcc-integration` job in `ci.yml`; real-permission tests are release-blocking per
   `CI-AND-RELEASE.md` §8, not a merge gate. Next: RE9 — Distribution & update (now DONE — merged
   via PR #31, squash `68391f9`; see Current status).
@@ -256,9 +277,12 @@ gate).
   [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and static
   checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still running at the
   time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a merge
-  gate). Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0
-  tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
-  `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
+  gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+  `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate`
+  only (no docs/rustdoc step). Honest residuals: the tag-driven GitHub release round-trip is
+  unexercised until the 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is
+  planned/absent and release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0
+  version bump remains its own PR
   (`docs/CI-AND-RELEASE.md` §4.4). **RE11 — UI contract conformance is DONE** (merged via PR #35,
   squash; branch `topic/re11-ui-contract-conformance` deleted); working branch `main`; the epic
   register is exhausted (all RE1..RE11 DONE); next: the separate 1.0 version-bump PR and the
@@ -552,7 +576,9 @@ gate).
       RT128's named Rec/MCP tests are green (`Rec/**`/`MCP/recording` stay `match`); `OPEN-7`
       (`anton-tcc-arm64` `tcc-integration` lane) remains release-blocking, not a merge gate;
       distribution is GitHub-only; no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on
-      `macos-15`; `core-linux` optional/informational).
+      `macos-15`; `core-linux` optional/informational). Superseded 2026-12-27 (RD-41): the
+      `cargo doc` step in `lint` and the optional `core-linux` job are removed; `ci.yml` jobs are
+      `lint`, `test`, `swift`, `ui-registry`, `gate` only (no docs/rustdoc step).
 - [x] Verification at merge: 4,622 Rust tests passed, 0 skipped; coverage 92.20% lines
       (29751/32268) / 90.75% branches (4209/4638), only `src/main.rs` excluded; 49 fixtures; Swift 23
       app / 227 ShellKit tests; CI run `51187486466` green on `c21283c` including `Gate success`;
@@ -577,7 +603,9 @@ gate).
       [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
       static checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still
       running at the time of writing; `Core on Linux arm64` fails by design (optional/informational
-      job, never a merge gate).
+      job, never a merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and
+      the optional `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`,
+      `ui-registry`, `gate` only (no docs/rustdoc step).
 - [x] Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0 tag;
       `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
       `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
@@ -654,9 +682,11 @@ gate).
       gate.
 - [x] CI: O-9 and O-14 are closed by RE9 (O-9: the release guard sets `CFBundleVersion` from the
       commit count and `build-sign` asserts the equality; O-14: the pinned XcodeGen 2.49.1 archive
-      path is live in `release.yml`/`scripts/release-macos.sh`); O-16 records the removed docs gate
-      (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`; `core-linux` optional/
-      informational). `SIGN-1` is resolved (2026-12-17) with the six signing secrets, both identity
+      path is live in `release.yml`/`scripts/release-macos.sh`); O-16 records the removed docs
+      gate; the 2026-12-27 CI trim (RD-41) removed the `cargo doc` step from `lint` and the optional
+      `core-linux` job, so `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no
+      docs/rustdoc step; `ui-registry`/`gate` on `macos-15`). `SIGN-1` is resolved (2026-12-17)
+      with the six signing secrets, both identity
       variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`) and the
       combined `.p12`; the `minisign` pin (O-5) is closed at CLI 2.0.1 (sha256
       `ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`). **PKG is now a required
@@ -697,7 +727,9 @@ gate).
       ShellKit / 22 app tests; `OPEN-7`: `anton-tcc-arm64` `tcc-integration` lane planned and
       release-blocking per `CI-AND-RELEASE.md` §8; the same PR removed the docs gate and
       `scripts/check-docs.sh`, moved `ui-registry`/`gate` to `macos-15`, made `core-linux`
-      optional).
+      optional). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+      `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate`
+      only (no docs/rustdoc step).
 - [x] RE9 — Distribution & update: DONE — merged to `main` via PR #31 (squash `68391f9`; branch
       deleted; all 22 tasks `RT87`–`RT96` and appended `RT122`–`RT133` landed; 4,622 Rust tests,
       0 skipped, 92.20%/90.75%, 49 fixtures; Swift 23 app / 227 ShellKit tests; CI run `51187486466`
@@ -707,7 +739,10 @@ gate).
       rows owned by RE10; RT124 rehearsal run 51185494085 recorded green with publish/round-trip
       skipped; `OPEN-7`: `anton-tcc-arm64` `tcc-integration` lane planned and release-blocking per
       `CI-AND-RELEASE.md` §8; distribution is GitHub-only; no docs gate (`ci.yml` has no docs job;
-      `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational)).
+      `ui-registry`/`gate` on `macos-15`; `core-linux` optional/informational); superseded
+      2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional `core-linux` job are
+      removed, `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no
+      docs/rustdoc step)).
 - [x] RE10 — Parity closure and 1.0 hardening: DONE — merged to `main` via PR #33
       (https://github.com/mbuckaway/anton-cu/pull/33; squash-merged 2026-12-24
       (2026-12-24T19:00:57Z), squash commit `e6e56aa`; branch `topic/re10-parity-hardening`
@@ -725,7 +760,9 @@ gate).
       [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
       static checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` was still
       running at the time of writing; `Core on Linux arm64` fails by design (optional/informational
-      job, never a merge gate).
+      job, never a merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and
+      the optional `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`,
+      `ui-registry`, `gate` only (no docs/rustdoc step).
 - [x] RE11 — UI contract conformance: DONE — merged via PR #35 (squash; branch
       `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all
       RE1..RE11 DONE).

@@ -91,6 +91,15 @@ struct Lifecycle<'a> {
     hook: &'a mut dyn LifecycleHook,
 }
 
+/// Return the preview store shared by every connection.
+///
+/// Use the recording coordinator's store when a coordinator exists, so the
+/// preview producer and `preview.get` share one instance; otherwise return an
+/// empty shared store.
+fn connection_preview_store(recording: Option<&RecordingCoordinator>) -> PreviewStore {
+    recording.map_or_else(PreviewStore::shared, RecordingCoordinator::preview_store)
+}
+
 /// Bind the runtime socket, write the start line and serve connections.
 ///
 /// Each accepted connection runs on its own thread. SIGTERM and SIGINT request
@@ -198,10 +207,10 @@ fn run_connections_with_gate(
     let approval_ref = &approval;
     let info_ref = info;
     let system_state = SharedSystemStateRegistry::new();
-    let preview = PreviewStore::shared();
     let recording = hook.recording_coordinator().or_else(|| {
         apps.recording_coordinator(paths.state_root().join(cu_core::record::RECORDINGS_DIR))
     });
+    let preview = connection_preview_store(recording.as_ref());
     let input = SharedInputState::from_platform(apps);
     let menu_owners = SharedMenuOwners::new();
     let state_root = paths.state_root().to_path_buf();

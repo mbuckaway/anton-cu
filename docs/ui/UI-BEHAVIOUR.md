@@ -619,8 +619,16 @@ For `UI-GAP-REGISTER.md`; none may be resolved by inventing a control.
 
 1. **Quit reachability.** `⌘Q` is menu-only and the app is almost never active, so a keyboard-only user
    cannot quit without a pointer; a fix needs a registered entry point, not an interception of `⌘Q`.
-2. **`hud-grip` keyboard move.** The arrow nudge is this document's decision, not recovered behaviour; if
-   rejected, the HUD position must instead persist so the user drags it once.
+   **Owner decision (2026-12-27):** a registered Quit entry point will be added — `panel-dashboard.quit`
+   on `01`, additively as the 121st control (role `button`, action `host:quit`, copy key `panel.quit`,
+   VoiceOver label `Quit Anton-CU`) — implemented in RE12 `RT164`. It is not yet in the frozen
+   registry: until `RT164` lands the registry stays at 120 controls and the behaviour above stands
+   (`⌘Q` is the only quit path; no registered Quit control exists).
+2. **`hud-grip` keyboard move.** The arrow nudge is this document's decision, not recovered behaviour.
+   **Owner decision (2026-12-27):** keep the arrow nudge **and** persist the HUD origin across
+   launches, restored clamped to the visible frame; the nudge still works and updates the persisted
+   origin. Implemented in RE12 `RT165`. Until `RT165` lands only the arrow nudge exists and the HUD
+   origin does not persist.
 3. **Accessibility mirror.** `settings-accessibility-toggle` is a button (role `button`, action
    `host:system-settings`), not a second switch: it opens the pane the service returns for the guide
    variant. Below macOS 27.3 that is System Settings ▸ Privacy & Security ▸ Accessibility; on macOS 27.3

@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::observation::snapshot::AxSnapshot;
 
 use super::{
-    AppClassification, AppEntry, AppId, AppLabel, AxError, CaptureRequest, InputEvent,
+    AppClassification, AppEntry, AppId, AppLabel, AppUsage, AxError, CaptureRequest, InputEvent,
     MockEventBoundary, MockObservation, MockObservationProvider, MockProcessAndWindows,
     MockSecurityAndInstallation, NodeAttrs, NodeRef, Observation, ObservationProvider,
     PlatformError, PlatformWindow, ProcessAndWindows, SecurityAndInstallation, Snapshot,
@@ -122,6 +122,122 @@ fn test_app_entry_serializes_the_wire_keys() -> Result<(), Box<dyn std::error::E
         })
     );
     Ok(())
+}
+
+#[test]
+fn test_platform_app_usage_default_returns_none() {
+    // Arrange
+    let platform = crate::test_platform::TestPlatform::new();
+
+    // Act
+    let usage = platform.app_usage("com.example.app");
+
+    // Assert
+    assert_eq!(usage, None);
+}
+
+#[test]
+fn test_platform_app_entry_new_leaves_usage_none() {
+    // Act
+    let entry = AppEntry::new("Ada", "com.example.ada", 42);
+
+    // Assert
+    assert_eq!((entry.last_used_date, entry.use_count), (None, None));
+}
+
+#[test]
+fn test_platform_app_entry_with_usage_serializes_six_keys() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let entry = AppEntry::new("Ada", "com.example.ada", 42).with_usage(AppUsage {
+        last_used_date: Some("2026-12-27T12:34:56Z".to_owned()),
+        use_count: Some(7),
+    });
+
+    // Act
+    let value = serde_json::to_value(&entry)?;
+
+    // Assert
+    assert_eq!(
+        value,
+        serde_json::json!({
+            "name": "Ada",
+            "bundle_id": "com.example.ada",
+            "pid": 42,
+            "is_running": true,
+            "last_used_date": "2026-12-27T12:34:56Z",
+            "use_count": 7,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_platform_app_entry_with_usage_omits_absent_keys() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let entry = AppEntry::new("Ada", "com.example.ada", 42).with_usage(AppUsage {
+        last_used_date: None,
+        use_count: Some(3),
+    });
+
+    // Act
+    let value = serde_json::to_value(&entry)?;
+
+    // Assert
+    assert_eq!(
+        value,
+        serde_json::json!({
+            "name": "Ada",
+            "bundle_id": "com.example.ada",
+            "pid": 42,
+            "is_running": true,
+            "use_count": 3,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn test_platform_app_entry_deserializes_old_payload_without_usage()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let payload = serde_json::json!({
+        "name": "Ada",
+        "bundle_id": "com.example.ada",
+        "pid": 42,
+        "is_running": true,
+    });
+
+    // Act
+    let entry: AppEntry = serde_json::from_value(payload)?;
+
+    // Assert
+    assert_eq!(entry, AppEntry::new("Ada", "com.example.ada", 42));
+    Ok(())
+}
+
+#[test]
+fn test_platform_app_usage_mock_returns_configured_usage() {
+    // Arrange
+    let expected = AppUsage {
+        last_used_date: Some("2026-12-27T12:34:56Z".to_owned()),
+        use_count: Some(7),
+    };
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_app_usage()
+        .with(mockall::predicate::eq("com.example.ada"))
+        .times(1)
+        .returning({
+            let expected = expected.clone();
+            move |_| Some(expected.clone())
+        });
+
+    // Act
+    let usage = apps.app_usage("com.example.ada");
+
+    // Assert
+    assert_eq!(usage, Some(expected));
 }
 
 #[test]

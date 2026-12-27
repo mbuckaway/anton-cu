@@ -9,17 +9,27 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use cu_core::clock::MockClock;
+use cu_core::attachment::encode_base64;
+use cu_core::clock::{Clock, MockClock};
 use cu_core::paths::FILE_MODE;
+use cu_core::platform::{Capture, MockCapture};
 use cu_core::record::ConsentDecision;
 use cu_core::record::attribution::RecordedActionClient;
 use cu_core::record::journal::{ActionJournal, ActionOutcome, DropReason, FILENAME, JournalCaps};
+use cu_core::record::session::{CONSENT_SOURCE_ADMIN, SESSION_META_FILE, SessionMeta};
+use cu_core::screenshot::{CaptureError, CaptureMode, CaptureResult, ScreenshotRequest};
+use cu_core::test_platform::TestPlatform;
 use cu_service::admin::{AdminContext, PreviewStore, route_op};
-use cu_service::recording::{RecordingCoordinator, RecordingState};
+use cu_service::lifecycle::LifecycleHook;
+use cu_service::recording::{
+    PREVIEW_MAX_FRAME_BYTES, PreviewTimer, RecordingCoordinator, RecordingHook,
+    RecordingPipelineOptions, RecordingState,
+};
 use serde_json::{Map, Value, json};
 
 use crate::support::{Service, hello_request, read_value, send_value};
@@ -534,5 +544,494 @@ fn rec17_action_journal_filename() -> Result<(), Box<dyn std::error::Error>> {
     assert_action_journal_queued_bytes_cap()?;
     assert_action_journal_pending_actions_cap()?;
     assert_coordinator_journal_cap_does_not_block()?;
+    Ok(())
+}
+
+type PendingPreview = Box<dyn FnOnce() + Send>;
+
+fn preview_timer_slot() -> (PreviewTimer, Arc<Mutex<Option<PendingPreview>>>) {
+    let pending: Arc<Mutex<Option<PendingPreview>>> = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&pending);
+    let timer: PreviewTimer = Arc::new(move |_duration, fire| {
+        *slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(fire);
+        Box::new(())
+    });
+    (timer, pending)
+}
+
+fn take_pending_preview(
+    pending: &Arc<Mutex<Option<PendingPreview>>>,
+) -> Result<PendingPreview, Box<dyn std::error::Error>> {
+    pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .ok_or_else(|| io::Error::other("the preview timer was not armed").into())
+}
+
+fn shared_clock(now_ms: &Arc<AtomicU64>, times: usize) -> MockClock {
+    let now = Arc::clone(now_ms);
+    let mut clock = MockClock::new();
+    clock
+        .expect_now()
+        .times(times)
+        .returning(move || Duration::from_millis(now.load(Ordering::SeqCst)));
+    clock
+}
+
+fn capture_result(image_data: Vec<u8>) -> CaptureResult {
+    CaptureResult {
+        image_data,
+        pixel_width: 1,
+        pixel_height: 1,
+        sampled_rect_in_window: None,
+        is_blank: false,
+        frame_readiness_failure: None,
+    }
+}
+
+fn display_request() -> ScreenshotRequest {
+    ScreenshotRequest {
+        mode: CaptureMode::Display,
+        ..ScreenshotRequest::default()
+    }
+}
+
+fn preview_context<'a>(
+    preview: &'a PreviewStore,
+    coordinator: &RecordingCoordinator,
+) -> AdminContext<'a> {
+    AdminContext {
+        runtime_version: "0.1.0",
+        permissions: None,
+        permission_runtime: None,
+        preview,
+        watchdog_status: None,
+        state_root: None,
+        safari: None,
+        recording: Some(coordinator.clone()),
+        update: None,
+    }
+}
+
+fn preview_coordinator(
+    root: PathBuf,
+    clock: Arc<dyn Clock + Send + Sync>,
+    preview: &PreviewStore,
+    capture: Arc<dyn Capture + Send + Sync>,
+    timer: PreviewTimer,
+) -> RecordingCoordinator {
+    let options = RecordingPipelineOptions::new()
+        .with_preview(preview.clone())
+        .with_capture(capture);
+    RecordingCoordinator::with_pipeline(root, clock, options).with_preview_timer(timer)
+}
+
+fn assert_start_serves_live_jpeg_and_stop_clears() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let preview = PreviewStore::new();
+    let (timer, _pending) = preview_timer_slot();
+    let coordinator = preview_coordinator(
+        root,
+        Arc::new(mock_clock(2, 1_700_000_000_000)),
+        &preview,
+        Arc::new(TestPlatform::new()),
+        timer,
+    );
+    let context = preview_context(&preview, &coordinator);
+
+    // Act
+    let started = route_ok("recording.start", json!({"consent": true}), &context)?;
+    let session_id = started_session_id(&started)?;
+    let live = route_ok("preview.get", json!({}), &context)?;
+    let stopped = route_ok(
+        "recording.stop",
+        json!({"session_id": session_id}),
+        &context,
+    )?;
+    let ended = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+    let idle = route_ok("preview.get", json!({}), &context)?;
+
+    // Assert: the TestPlatform frame bytes FF D8 encode to the base64 "/9g=".
+    assert_eq!(live["ok"], json!(true));
+    assert_eq!(live["state"], json!("live"));
+    assert_eq!(live["frame_base64"], json!("/9g="));
+    assert_eq!(stopped["ok"], json!(true));
+    assert_eq!(ended, json!({"ok": true, "state": "unavailable"}));
+    assert_eq!(idle, json!({"ok": true, "state": "waiting"}));
+    Ok(())
+}
+
+fn assert_periodic_tick_recaptures() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let preview = PreviewStore::new();
+    let (timer, pending) = preview_timer_slot();
+    let mut capture = MockCapture::new();
+    let mut sequence = mockall::Sequence::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 1])));
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 2])));
+    let coordinator = preview_coordinator(
+        root,
+        Arc::new(mock_clock(2, 100)),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let context = preview_context(&preview, &coordinator);
+    let started = route_ok("recording.start", json!({"consent": true}), &context)?;
+    let session_id = started_session_id(&started)?;
+
+    // Act: fire one 1 Hz preview wakeup.
+    let live_before = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+    take_pending_preview(&pending)?();
+    let live_after = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+    let stopped = route_ok(
+        "recording.stop",
+        json!({"session_id": session_id}),
+        &context,
+    )?;
+
+    // Assert
+    assert_eq!(
+        live_before["frame_base64"],
+        json!(encode_base64(&[0xFF, 0xD8, 1]))
+    );
+    assert_eq!(
+        live_after["frame_base64"],
+        json!(encode_base64(&[0xFF, 0xD8, 2]))
+    );
+    assert_eq!(stopped["ok"], json!(true));
+    Ok(())
+}
+
+fn assert_limit_expiry_clears_frame() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let preview = PreviewStore::new();
+    let (preview_timer, _pending_preview) = preview_timer_slot();
+    let now_ms = Arc::new(AtomicU64::new(0));
+    let pending_limit: Arc<Mutex<Option<PendingPreview>>> = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&pending_limit);
+    let limit_timer: cu_service::recording::LimitTimer = Arc::new(move |_duration, expire| {
+        *slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(expire);
+        Box::new(())
+    });
+    let coordinator = preview_coordinator(
+        root,
+        Arc::new(shared_clock(&now_ms, 2)),
+        &preview,
+        Arc::new(TestPlatform::new()),
+        preview_timer,
+    )
+    .with_limit_timer(limit_timer);
+    let context = preview_context(&preview, &coordinator);
+    let started = route_ok("recording.start", json!({"consent": true}), &context)?;
+    let session_id = started_session_id(&started)?;
+    let live = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+
+    // Act: advance to the default 1800 s limit and fire the armed wakeup.
+    now_ms.store(1_800_000, Ordering::SeqCst);
+    let expire = pending_limit
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .ok_or_else(|| io::Error::other("the limit timer was not armed"))?;
+    expire();
+    let ended = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+
+    // Assert
+    assert_eq!(live["state"], json!("live"));
+    assert_eq!(ended, json!({"ok": true, "state": "unavailable"}));
+    Ok(())
+}
+
+fn assert_shutdown_finalise_clears_frame() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let preview = PreviewStore::new();
+    let (timer, _pending) = preview_timer_slot();
+    let coordinator = preview_coordinator(
+        root,
+        Arc::new(mock_clock(2, 100)),
+        &preview,
+        Arc::new(TestPlatform::new()),
+        timer,
+    );
+    let context = preview_context(&preview, &coordinator);
+    let started = route_ok("recording.start", json!({"consent": true}), &context)?;
+    let session_id = started_session_id(&started)?;
+    let mut hook = RecordingHook::new(coordinator.clone());
+
+    // Act
+    hook.on_shutdown();
+    let ended = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+
+    // Assert
+    assert_eq!(ended, json!({"ok": true, "state": "unavailable"}));
+    Ok(())
+}
+
+fn assert_recovery_clears_frame() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let session_id = "11111111-1111-4111-8111-111111111111";
+    let directory = root.join(session_id);
+    fs::create_dir_all(&directory)?;
+    SessionMeta::started(session_id, 10, false, CONSENT_SOURCE_ADMIN)
+        .write_to(&directory.join(SESSION_META_FILE))?;
+    let preview = PreviewStore::new();
+    preview.start_session(session_id);
+    assert!(preview.put_frame(session_id, vec![0xFF, 0xD8, 1]));
+    let options = RecordingPipelineOptions::new().with_preview(preview.clone());
+    let coordinator =
+        RecordingCoordinator::with_pipeline(root.clone(), Arc::new(mock_clock(0, 0)), options);
+    let context = preview_context(&preview, &coordinator);
+    let live = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+
+    // Act
+    let recovered = coordinator.recover_interrupted_sessions(false)?;
+    let ended = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+
+    // Assert
+    assert_eq!(live["frame_base64"], json!(encode_base64(&[0xFF, 0xD8, 1])));
+    assert_eq!(
+        recovered.first().map(|meta| meta.id.as_str()),
+        Some(session_id)
+    );
+    assert_eq!(ended, json!({"ok": true, "state": "unavailable"}));
+    Ok(())
+}
+
+fn assert_capture_error_without_frame_stays_waiting() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let preview = PreviewStore::new();
+    let (timer, _pending) = preview_timer_slot();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(|_| Err(CaptureError::PermissionDenied));
+    let coordinator = preview_coordinator(
+        root,
+        Arc::new(mock_clock(2, 100)),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let context = preview_context(&preview, &coordinator);
+
+    // Act
+    let started = route_ok("recording.start", json!({"consent": true}), &context)?;
+    let session_id = started_session_id(&started)?;
+    let waiting = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+    let stopped = route_ok(
+        "recording.stop",
+        json!({"session_id": session_id}),
+        &context,
+    )?;
+
+    // Assert
+    assert_eq!(waiting, json!({"ok": true, "state": "waiting"}));
+    assert_eq!(stopped["ok"], json!(true));
+    Ok(())
+}
+
+fn assert_capture_error_keeps_prior_frame() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let preview = PreviewStore::new();
+    let (timer, pending) = preview_timer_slot();
+    let mut capture = MockCapture::new();
+    let mut sequence = mockall::Sequence::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 5])));
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Err(CaptureError::PermissionDenied));
+    let coordinator = preview_coordinator(
+        root,
+        Arc::new(mock_clock(2, 100)),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let context = preview_context(&preview, &coordinator);
+    let started = route_ok("recording.start", json!({"consent": true}), &context)?;
+    let session_id = started_session_id(&started)?;
+
+    // Act: the tick capture fails with PermissionDenied.
+    take_pending_preview(&pending)?();
+    let live = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+    let stopped = route_ok(
+        "recording.stop",
+        json!({"session_id": session_id}),
+        &context,
+    )?;
+
+    // Assert
+    assert_eq!(live["state"], json!("live"));
+    assert_eq!(live["frame_base64"], json!(encode_base64(&[0xFF, 0xD8, 5])));
+    assert_eq!(stopped["ok"], json!(true));
+    Ok(())
+}
+
+fn assert_preview_get_never_captures_without_start() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let preview = PreviewStore::new();
+    let (timer, _pending) = preview_timer_slot();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(0);
+    let coordinator = preview_coordinator(
+        root,
+        Arc::new(mock_clock(0, 0)),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let context = preview_context(&preview, &coordinator);
+
+    // Act
+    let waiting = route_ok("preview.get", json!({}), &context)?;
+    let missing = route_ok("preview.get", json!({"session_id": "missing"}), &context)?;
+
+    // Assert: MockCapture times(0) verifies both calls issue no capture.
+    assert_eq!(waiting, json!({"ok": true, "state": "waiting"}));
+    assert_eq!(missing, json!({"ok": true, "state": "unavailable"}));
+    Ok(())
+}
+
+fn assert_preview_get_never_captures_while_live() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let preview = PreviewStore::new();
+    let (timer, _pending) = preview_timer_slot();
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(|_| Ok(capture_result(vec![0xFF, 0xD8, 7])));
+    let coordinator = preview_coordinator(
+        root,
+        Arc::new(mock_clock(2, 100)),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let context = preview_context(&preview, &coordinator);
+    let started = route_ok("recording.start", json!({"consent": true}), &context)?;
+    let session_id = started_session_id(&started)?;
+
+    // Act: read preview.get several times; MockCapture allows only the one start capture.
+    let first = route_ok("preview.get", json!({}), &context)?;
+    let second = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+    let stopped = route_ok(
+        "recording.stop",
+        json!({"session_id": session_id}),
+        &context,
+    )?;
+
+    // Assert
+    assert_eq!(
+        first["frame_base64"],
+        json!(encode_base64(&[0xFF, 0xD8, 7]))
+    );
+    assert_eq!(
+        second["frame_base64"],
+        json!(encode_base64(&[0xFF, 0xD8, 7]))
+    );
+    assert_eq!(stopped["ok"], json!(true));
+    Ok(())
+}
+
+fn assert_over_cap_frame_not_stored() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let root = temp.path().join("recordings");
+    let preview = PreviewStore::new();
+    let (timer, _pending) = preview_timer_slot();
+    let mut frame = vec![0xFF, 0xD8];
+    frame.resize(PREVIEW_MAX_FRAME_BYTES + 1, 0);
+    let mut capture = MockCapture::new();
+    capture
+        .expect_capture()
+        .with(mockall::predicate::eq(display_request()))
+        .times(1)
+        .returning(move |_| Ok(capture_result(frame.clone())));
+    let coordinator = preview_coordinator(
+        root,
+        Arc::new(mock_clock(2, 100)),
+        &preview,
+        Arc::new(capture),
+        timer,
+    );
+    let context = preview_context(&preview, &coordinator);
+
+    // Act
+    let started = route_ok("recording.start", json!({"consent": true}), &context)?;
+    let session_id = started_session_id(&started)?;
+    let waiting = route_ok("preview.get", json!({"session_id": session_id}), &context)?;
+    let stopped = route_ok(
+        "recording.stop",
+        json!({"session_id": session_id}),
+        &context,
+    )?;
+
+    // Assert
+    assert_eq!(waiting, json!({"ok": true, "state": "waiting"}));
+    assert_eq!(stopped["ok"], json!(true));
+    Ok(())
+}
+
+#[test]
+fn rec19_preview_frame_producer() -> Result<(), Box<dyn std::error::Error>> {
+    assert_start_serves_live_jpeg_and_stop_clears()?;
+    assert_periodic_tick_recaptures()?;
+    assert_limit_expiry_clears_frame()?;
+    assert_shutdown_finalise_clears_frame()?;
+    assert_recovery_clears_frame()?;
+    assert_capture_error_without_frame_stays_waiting()?;
+    assert_capture_error_keeps_prior_frame()?;
+    assert_preview_get_never_captures_without_start()?;
+    assert_preview_get_never_captures_while_live()?;
+    assert_over_cap_frame_not_stored()?;
     Ok(())
 }

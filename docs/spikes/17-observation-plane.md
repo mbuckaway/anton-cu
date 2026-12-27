@@ -85,7 +85,16 @@ guess is encoded.
   access is off...`); `handler_observed` is `false`, and
   `mode_image_leaves_prior_snapshot_or_index_usable` is `null`. The fixture records the static
   note/0.7.10 binary evidence for the skip/no-publish contract and lists the unresolved fields; the
-  test asserts the proven part only.
+  test asserts the proven part only. **RT154 note (2026-12-27):** the live prior-snapshot/index probe
+  could not run: `/Applications/KimiCU.app` 0.7.10 is installed, but no KimiCU service is listening
+  (`~/Library/Application Support/KimiCU/runtime.sock` is a stale socket) and Computer app access is
+  off (`~/.kimi-cu/cua-settings.json` is `{"enabled_domains":[]}`). The prerequisite is an owner-run
+  KimiCU 0.7.10 service with Computer app access temporarily enabled
+  (`{"enabled_domains":["computer-use"]}`, restored to `[]` afterwards) plus an extended probe that
+  chains `get_app_state` `mode=ax` → `mode=image` → prior `snapshot_id` pagination and an indexed
+  action bound to the prior snapshot/index. `mode_image_leaves_prior_snapshot_or_index_usable`
+  remains `null` by design and no value is guessed; the proven skip/no-publish contract is
+  unchanged.
 - `fixtures/kimicu-0.7.10/tools/subscribe-system-state.json`, `get-system-state.json` and
   `unsubscribe-system-state.json` — the live service refused tool invocations with
   `feature_disabled` before reaching the handler (`handler_reached: false`); `hello` succeeded and

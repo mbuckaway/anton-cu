@@ -26,6 +26,7 @@ use std::time::Duration;
 use cu_core::access::{SETTINGS_FILE, read_settings};
 use cu_core::clock::Clock;
 use cu_core::error::RecordingError;
+use cu_core::platform::Capture;
 use cu_core::record::attribution::RecordedActionClient;
 use cu_core::record::event::{EventKind, EventProjector, RecordedEvent};
 use cu_core::record::filter::RecordFilter;
@@ -46,8 +47,10 @@ use cu_core::record::session::{
 use cu_core::record::source::{EventSink, RecordingSource};
 use cu_core::record::store::JSONLStore;
 use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
+use cu_core::screenshot::{CaptureMode, ScreenshotRequest};
 use cu_core::update::fence::{LeaseError, RecordingActivityLease};
 
+use crate::admin::{PreviewStore, decodable_jpeg};
 use crate::lifecycle::LifecycleHook;
 use crate::update::MacLeasePlatform;
 
@@ -211,6 +214,46 @@ fn wait_for_limit_timer(receiver: Receiver<()>, duration: Duration, expire: impl
     }
 }
 
+/// The preview frame capture interval while a session is live.
+const PREVIEW_INTERVAL: Duration = Duration::from_secs(1);
+
+/// The largest preview JPEG frame the producer stores, in bytes.
+///
+/// `preview.get` embeds the frame as base64 in one JSON envelope under the
+/// 8 MiB `cu_core::uds::frame::MAX_BODY` cap (8_388_608 bytes). The envelope
+/// adds 88 bytes around the base64 string
+/// (`{"id":0,"ok":true,"value":{"ok":true,"state":"live","frame_base64":""},"attachments":[]}`)
+/// plus the echoed request id, so 1_024 bytes are reserved for the envelope
+/// and the id: `(8_388_608 - 1_024) / 4 * 3 = 6_290_688` bytes. Base64
+/// expands 3 frame bytes to 4 characters, so at this cap the base64 string
+/// is 8_387_584 bytes and the envelope with a 36-byte id is 8_387_708 bytes,
+/// which fits; the next frame byte raises the base64 length by 4 bytes past
+/// the reserved envelope budget. An over-cap frame is dropped and the prior
+/// frame stays.
+pub const PREVIEW_MAX_FRAME_BYTES: usize = 6_290_688;
+
+/// Schedule one preview frame capture after `duration`.
+///
+/// The returned guard cancels the pending capture when dropped.
+pub type PreviewTimer = LimitTimer;
+
+/// Build the display screenshot request for one preview frame.
+fn preview_request() -> ScreenshotRequest {
+    ScreenshotRequest {
+        mode: CaptureMode::Display,
+        ..ScreenshotRequest::default()
+    }
+}
+
+/// Return `data` when it is a JPEG frame within the preview byte cap.
+fn bounded_preview_frame(data: Vec<u8>) -> Option<Vec<u8>> {
+    if decodable_jpeg(&data) && data.len() <= PREVIEW_MAX_FRAME_BYTES {
+        Some(data)
+    } else {
+        None
+    }
+}
+
 /// The fallback suppression reason for a disposition without a typed reason.
 const UNCATEGORISED_SUPPRESSION: &str = "suppressed";
 
@@ -254,6 +297,8 @@ pub struct RecordingPipelineOptions {
     source: Option<Box<dyn RecordingSource + Send>>,
     redactor: Redactor,
     secure_input_probe: Option<Arc<dyn SecureInputProbe>>,
+    preview: PreviewStore,
+    capture: Option<Arc<dyn Capture + Send + Sync>>,
 }
 
 impl fmt::Debug for RecordingPipelineOptions {
@@ -263,6 +308,7 @@ impl fmt::Debug for RecordingPipelineOptions {
             .field("has_source", &self.source.is_some())
             .field("redactor", &self.redactor)
             .field("has_secure_input_probe", &self.secure_input_probe.is_some())
+            .field("has_capture", &self.capture.is_some())
             .finish()
     }
 }
@@ -273,6 +319,8 @@ impl Default for RecordingPipelineOptions {
             source: None,
             redactor: Redactor::new(),
             secure_input_probe: None,
+            preview: PreviewStore::new(),
+            capture: None,
         }
     }
 }
@@ -304,6 +352,20 @@ impl RecordingPipelineOptions {
         self.secure_input_probe = Some(probe);
         self
     }
+
+    /// Use `preview` as the shared preview frame store.
+    #[must_use]
+    pub fn with_preview(mut self, preview: PreviewStore) -> Self {
+        self.preview = preview;
+        self
+    }
+
+    /// Attach the capture seam that produces preview frames.
+    #[must_use]
+    pub fn with_capture(mut self, capture: Arc<dyn Capture + Send + Sync>) -> Self {
+        self.capture = Some(capture);
+        self
+    }
 }
 
 struct LiveSession {
@@ -318,6 +380,7 @@ struct LiveSession {
     pipeline: Option<JoinHandle<()>>,
     stats: Arc<Mutex<PipelineStats>>,
     _limit_guard: Arc<Mutex<Option<LimitTimerGuard>>>,
+    _preview_guard: Arc<Mutex<Option<LimitTimerGuard>>>,
 }
 
 #[derive(Default)]
@@ -337,7 +400,10 @@ pub struct RecordingCoordinator {
     journal_caps: JournalCaps,
     redactor: Redactor,
     secure_input_probe: Option<Arc<dyn SecureInputProbe>>,
+    preview: PreviewStore,
+    capture: Option<Arc<dyn Capture + Send + Sync>>,
     limit_timer: LimitTimer,
+    preview_timer: PreviewTimer,
 }
 
 impl fmt::Debug for RecordingCoordinator {
@@ -403,6 +469,7 @@ fn create_live_session(
             pipeline: None,
             stats: Arc::new(Mutex::new(PipelineStats::default())),
             _limit_guard: Arc::new(Mutex::new(None)),
+            _preview_guard: Arc::new(Mutex::new(None)),
         }),
         Err(error) => {
             drop(lock);
@@ -456,6 +523,8 @@ impl RecordingCoordinator {
             source,
             redactor,
             secure_input_probe,
+            preview,
+            capture,
         } = options;
         let state = CoordinatorState {
             source,
@@ -469,7 +538,10 @@ impl RecordingCoordinator {
             journal_caps,
             redactor,
             secure_input_probe,
+            preview,
+            capture,
             limit_timer: default_limit_timer(),
+            preview_timer: default_limit_timer(),
         }
     }
 
@@ -478,6 +550,19 @@ impl RecordingCoordinator {
     pub fn with_limit_timer(mut self, limit_timer: LimitTimer) -> Self {
         self.limit_timer = limit_timer;
         self
+    }
+
+    /// Replace the preview frame wakeup scheduler.
+    #[must_use]
+    pub fn with_preview_timer(mut self, preview_timer: PreviewTimer) -> Self {
+        self.preview_timer = preview_timer;
+        self
+    }
+
+    /// Return the shared preview frame store that the producer writes.
+    #[must_use]
+    pub fn preview_store(&self) -> PreviewStore {
+        self.preview.clone()
     }
 
     fn lock(&self) -> MutexGuard<'_, CoordinatorState> {
@@ -568,8 +653,12 @@ impl RecordingCoordinator {
             started_at_ms: live.started_at_ms,
         };
         let guard_slot = Arc::clone(&live._limit_guard);
+        let preview_guard_slot = Arc::clone(&live._preview_guard);
         state.live = Some(live);
         drop(state);
+        self.preview.start_session(&reply.session_id);
+        self.capture_preview_frame(&reply.session_id);
+        self.arm_preview_timer(&reply.session_id, &preview_guard_slot);
         let coordinator = self.clone();
         let timer_session = reply.session_id.clone();
         let guard = (self.limit_timer)(
@@ -616,6 +705,7 @@ impl RecordingCoordinator {
             state.live = Some(live);
             return Err(error);
         }
+        self.preview.end_session(&session_id);
         let journal_result = live.journal.end_session(&session_id, false);
         drop(live);
         journal_result?;
@@ -651,6 +741,7 @@ impl RecordingCoordinator {
             None => return Err(RecordingError::InvalidSession),
         };
         stop_pipeline(&mut state, &mut live);
+        self.preview.end_session(session_id);
         let journal_result = live.journal.end_session(session_id, true);
         drop(live);
         drop(state);
@@ -671,7 +762,11 @@ impl RecordingCoordinator {
         &self,
         task_only: bool,
     ) -> Result<Vec<SessionMeta>, RecordingError> {
-        recover_sessions(task_only, &self.root)
+        let recovered = recover_sessions(task_only, &self.root)?;
+        for meta in &recovered {
+            self.preview.end_session(&meta.id);
+        }
+        Ok(recovered)
     }
 
     /// Finalise the live session as interrupted and release its lock.
@@ -685,6 +780,7 @@ impl RecordingCoordinator {
         let session_id = live.session_id.clone();
         let started_at_ms = live.started_at_ms;
         stop_pipeline(&mut state, &mut live);
+        self.preview.end_session(&session_id);
         let ended_at_ms = clock_ms(self.clock.as_ref());
         let counts = suppression_counts(&live.stats);
         let result = finalise_session_with_suppression(
@@ -747,6 +843,7 @@ impl RecordingCoordinator {
             state.live = Some(live);
             return None;
         }
+        self.preview.end_session(&session_id);
         drop(live);
         Some(reason.as_str().to_owned())
     }
@@ -858,6 +955,56 @@ impl RecordingCoordinator {
                 end_reason: expired_end_reason,
             },
         }
+    }
+
+    /// Return the preview guard slot of the named live session, when live.
+    fn preview_guard_slot(&self, session_id: &str) -> Option<Arc<Mutex<Option<LimitTimerGuard>>>> {
+        let state = self.lock();
+        state
+            .live
+            .as_ref()
+            .filter(|live| live.session_id == session_id)
+            .map(|live| Arc::clone(&live._preview_guard))
+    }
+
+    /// Arm one preview wakeup when a capture seam is wired.
+    fn arm_preview_timer(&self, session_id: &str, slot: &Arc<Mutex<Option<LimitTimerGuard>>>) {
+        if self.capture.is_none() {
+            return;
+        }
+        let coordinator = self.clone();
+        let timer_session = session_id.to_owned();
+        let guard = (self.preview_timer)(
+            PREVIEW_INTERVAL,
+            Box::new(move || coordinator.run_preview_tick(&timer_session)),
+        );
+        *lock_limit_guard(slot) = Some(guard);
+    }
+
+    /// Capture one preview frame and re-arm the next tick while live.
+    fn run_preview_tick(&self, session_id: &str) {
+        if self.preview_guard_slot(session_id).is_none() {
+            return;
+        }
+        self.capture_preview_frame(session_id);
+        let Some(slot) = self.preview_guard_slot(session_id) else {
+            return;
+        };
+        self.arm_preview_timer(session_id, &slot);
+    }
+
+    /// Capture one display frame and store it when it is a bounded JPEG.
+    fn capture_preview_frame(&self, session_id: &str) {
+        let Some(capture) = self.capture.as_ref() else {
+            return;
+        };
+        let Ok(result) = capture.capture(&preview_request()) else {
+            return;
+        };
+        let Some(frame) = bounded_preview_frame(result.image_data) else {
+            return;
+        };
+        let _ = self.preview.put_frame(session_id, frame);
     }
 }
 

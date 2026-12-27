@@ -66,6 +66,18 @@ else: module names, frozen test ids and row statuses do not change.
 no addendum block applies at this revision. WBS-100%: `RT75`–`RT86` are exactly the 12 tasks the
 plan assigns to `RE8` (`PROJECTPLAN.md` §5.7); none is added, dropped, merged, split or re-scoped.
 
+**Addendum (RE12 RT150, 2026-12-27).** The RE3 preview-frame producer hand-off dropped when RT34
+landed is closed. The `RecordingCoordinator` feeds the shared `PreviewStore` through the
+`RecordingPipelineOptions::with_preview` and `with_capture` seams (the production `MacApps` and
+the `test-platform` fake implement `HandlerPlatform::recording_capture`): a live session is marked
+at start, one display frame is captured immediately and at 1 Hz while live, stored frames are
+capped at `PREVIEW_MAX_FRAME_BYTES` (6,290,688 bytes so the base64 reply fits the 8 MiB body cap),
+a capture error or over-cap/non-JPEG frame keeps the prior frame, and stop, discard, limit expiry,
+shutdown finalise and startup recovery clear the preview session. `preview.get` never captures.
+The coordinator-to-store-to-`preview.get` half is proven by `rec19_preview_frame_producer`; no
+`RE8` task id was renumbered or re-scoped. The capture half is the production ScreenCaptureKit
+path proven live by `scripts/capture-conformance.sh` in the lane.
+
 ---
 
 ## 2 Prerequisites & entry criteria

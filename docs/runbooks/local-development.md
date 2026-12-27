@@ -208,7 +208,7 @@ CI document wins and this block is corrected in the same PR.
 ```sh
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+# (the former rustdoc step `cargo doc` was removed from CI 2026-12-27, RD-41)
 cargo nextest list --locked --message-format json \
   | jq -e '[."rust-suites"[].testcases | length] | add > 0'
 cargo nextest run --locked

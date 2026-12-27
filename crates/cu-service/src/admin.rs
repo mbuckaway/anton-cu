@@ -1648,7 +1648,10 @@ impl PreviewStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Mark a session live (fake-session seam; RE8 binds the real coordinator).
+    /// Mark a session live.
+    ///
+    /// The recording coordinator's preview producer calls this when a session
+    /// starts and [`Self::end_session`] on every stop path (RT150).
     pub fn start_session(&self, session_id: &str) {
         let mut data = self.lock();
         let order = data.next_order;
@@ -1744,7 +1747,7 @@ impl PreviewStore {
     }
 }
 
-fn decodable_jpeg(frame: &[u8]) -> bool {
+pub(crate) fn decodable_jpeg(frame: &[u8]) -> bool {
     frame.len() >= 2 && frame[0] == 0xFF && frame[1] == 0xD8
 }
 

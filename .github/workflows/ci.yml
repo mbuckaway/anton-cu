@@ -2,8 +2,7 @@
 # if: always(), needs every required heavy job, and fails when any of them reports
 # skipped, cancelled or failure, naming the job. No trigger-level path filter
 # exists, because a required context that never runs would leave a pull request
-# waiting. `core-linux` is optional and informational: it is not a `needs:` of
-# `gate`, is not checked by it, and its failure does not block a merge.
+# waiting.
 name: CI
 
 on:
@@ -35,8 +34,9 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: 2b. Feature-on lints (debug-tap; warnings are errors)
         run: cargo clippy --all-targets --locked --features cu-service/debug-tap -- -D warnings
-      - name: 3. Docs (warnings are errors, dependency warnings are not ours to fix)
-        run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
+      # Step 3 (rustdoc, `cargo doc`) was removed by owner decision on 2026-12-27
+      # (RD-41); the numbering gap is intentional and the numbers are referenced
+      # across the docs.
       - name: 6. Advisories, licenses, bans, sources
         run: cargo deny check
       - name: 7. Unused dependencies
@@ -74,24 +74,6 @@ jobs:
               --json --summary-only --output-path target/coverage-summary.json
           jq -e '(.data[0].totals.lines.percent >= 90) and (.data[0].totals.branches.percent >= 90) and (.data[0].totals.lines.count > 0) and (.data[0].totals.branches.count > 0)' \
             target/coverage-summary.json
-
-  core-linux:
-    name: Core on Linux arm64
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
-        with:
-          tool: cargo-nextest@0.9.152
-      - name: 2. Lints for cu-core (warnings are errors)
-        run: cargo clippy -p cu-core --all-targets --locked -- -D warnings
-      - name: 4. cu-core tests, and a non-zero test count
-        run: |
-          cargo nextest list -p cu-core --locked --message-format json \
-            | jq -e '[."rust-suites"[].testcases | length] | add > 0'
-          cargo nextest run -p cu-core --locked
 
   swift:
     name: Swift shell

@@ -92,6 +92,11 @@ pub trait HandlerPlatform: ProcessAndWindows {
         None
     }
 
+    /// Return the send-capable capture seam for the preview producer, when wired.
+    fn recording_capture(&self) -> Option<Arc<dyn Capture + Send + Sync>> {
+        None
+    }
+
     /// Return the secure-input probe, when wired.
     fn secure_input_probe(&self) -> Option<Arc<dyn SecureInputProbe>> {
         None
@@ -106,6 +111,9 @@ pub trait HandlerPlatform: ProcessAndWindows {
         let mut options = cu_service::recording::RecordingPipelineOptions::new();
         if let Some(source) = self.recording_source() {
             options = options.with_source(source);
+        }
+        if let Some(capture) = self.recording_capture() {
+            options = options.with_capture(capture);
         }
         if let Some(probe) = self.secure_input_probe() {
             options = options.with_secure_input_probe(probe);
@@ -236,6 +244,10 @@ impl HandlerPlatform for cu_macos::apps::MacApps {
         ))
     }
 
+    fn recording_capture(&self) -> Option<Arc<dyn Capture + Send + Sync>> {
+        Some(Arc::new(self.clone()))
+    }
+
     fn secure_input_probe(&self) -> Option<Arc<dyn SecureInputProbe>> {
         Some(Arc::new(cu_macos::skylight::SystemSecureInputProbe::new()))
     }
@@ -344,6 +356,10 @@ impl HandlerPlatform for cu_core::test_platform::TestPlatform {
     }
 
     fn recording_clock(&self) -> Option<Arc<dyn Clock + Send + Sync>> {
+        Some(Arc::new(*self))
+    }
+
+    fn recording_capture(&self) -> Option<Arc<dyn Capture + Send + Sync>> {
         Some(Arc::new(*self))
     }
 

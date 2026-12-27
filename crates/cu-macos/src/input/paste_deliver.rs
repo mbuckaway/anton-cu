@@ -145,6 +145,20 @@ impl PendingClipboardRestoration {
     }
 }
 
+/// Restore pending saved clipboards through injected generation and restore callbacks.
+///
+/// Restore each registered snapshot only when the current board generation
+/// still equals its expected generation; count a changed board as skipped.
+#[must_use]
+pub fn restore_pending_clipboard_with(
+    registry: &mut PendingClipboardRestoration,
+    current_generation: impl FnOnce() -> Option<i64>,
+    restore: impl FnMut(&ClipboardState),
+) -> ShutdownSummary {
+    let generation = current_generation();
+    registry.restore_all_if_unchanged(generation, restore)
+}
+
 type ExplicitWindowFn = dyn Fn(i32, u32) -> Option<WindowInfo> + Send + Sync;
 type KeyboardWindowFn = dyn Fn(i32) -> Option<WindowInfo> + Send + Sync;
 type PreferredWindowFn = dyn Fn(i32) -> Option<WindowInfo> + Send + Sync;
@@ -976,6 +990,25 @@ fn system_register_pending_restore(saved: &ClipboardState, expected_generation: 
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .register(saved.clone(), expected_generation);
+}
+
+/// Restore every pending saved clipboard that is still unchanged at shutdown.
+///
+/// Return the restored and skipped-change counts. The `cu-service` lifecycle
+/// shutdown hook calls this before the runtime socket is removed.
+#[must_use]
+pub fn restore_pending_clipboard_on_shutdown() -> ShutdownSummary {
+    let current_generation = crate::ffi::clipboard_generation();
+    let mut registry = pending_restoration()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    restore_pending_clipboard_with(
+        &mut registry,
+        || current_generation,
+        |state| {
+            let _ = system_restore_clipboard(state);
+        },
+    )
 }
 
 fn system_pending_writes() -> &'static Mutex<PendingEditorWrites> {

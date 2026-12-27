@@ -11,23 +11,35 @@ enum PreviewState: String, Equatable, Sendable {
 @Observable
 final class PreviewModel {
     private let client: UDSClient
+    let refreshInterval: Duration
+    let refreshSleep: @Sendable (Duration) async throws -> Void
+    var refreshTask: Task<Void, Never>?
     private(set) var isVisible = false
     private(set) var state: PreviewState = .waiting
     private(set) var frameData: Data?
     private(set) var pausedFrameData: Data?
     var isPausedVisible = true
 
-    init(client: UDSClient) {
+    init(
+        client: UDSClient,
+        refreshInterval: Duration = .seconds(1),
+        refreshSleep: @escaping @Sendable (Duration) async throws -> Void = defaultRefreshSleep
+    ) {
         self.client = client
+        self.refreshInterval = refreshInterval
+        self.refreshSleep = refreshSleep
     }
 
     func panelDidOpen() async {
         isVisible = true
+        cancelRefreshLoop()
         await fetchPrimary()
+        restartRefreshIfNeeded()
     }
 
     func panelDidHide() {
         isVisible = false
+        cancelRefreshLoop()
         frameData = nil
         pausedFrameData = nil
         state = .waiting
@@ -35,7 +47,9 @@ final class PreviewModel {
 
     func retry() async {
         guard isVisible else { return }
+        cancelRefreshLoop()
         await fetchPrimary()
+        restartRefreshIfNeeded()
     }
 
     func retryPaused() async {
@@ -52,7 +66,13 @@ final class PreviewModel {
         }
     }
 
-    private func fetchPrimary() async {
+    private func restartRefreshIfNeeded() {
+        if isVisible, state != .unavailable {
+            startRefreshLoop()
+        }
+    }
+
+    func fetchPrimary() async {
         do {
             let reply = try await client.admin(op: "preview.get", args: nil)
             applyPrimary(reply.value)

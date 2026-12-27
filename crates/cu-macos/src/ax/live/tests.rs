@@ -2,6 +2,7 @@
 
 //! Unit tests for the live accessibility observation delegate over injected seams.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,9 +12,11 @@ use cu_core::platform::{
     AppClassification, AppLabel, AxError, CaptureRequest, NodeRef, ObservationProvider,
     PlatformError,
 };
+use mockall::predicate::eq;
 
 use super::{AxSeams, LiveObservation, bounds_from_attrs};
 use crate::ax::attrs::{AttributeMap, RawValue};
+use crate::ax::chromium::{BundleInfoSource, MockBundleInfoSource};
 
 fn label(bundle_id: Option<&str>, name: Option<&str>) -> AppLabel {
     AppLabel {
@@ -57,7 +60,48 @@ fn values_for(names: &[String], element: u32) -> Vec<RawValue> {
         .collect()
 }
 
-fn test_seams() -> AxSeams<u32> {
+fn bundle_info_without_frameworks(calls: usize) -> Arc<dyn BundleInfoSource> {
+    let mut source = MockBundleInfoSource::new();
+    source
+        .expect_bundle_url()
+        .with(eq(42))
+        .times(calls)
+        .return_const(None);
+    Arc::new(source)
+}
+
+fn framework_bundle_info(
+    bundle: &str,
+    entries: Vec<&str>,
+    identifier: Option<&str>,
+) -> Arc<dyn BundleInfoSource> {
+    let bundle_path = PathBuf::from(bundle);
+    let frameworks = bundle_path.join("Contents").join("Frameworks");
+    let mut source = MockBundleInfoSource::new();
+    source
+        .expect_bundle_url()
+        .with(eq(42))
+        .times(1)
+        .return_const(Some(bundle_path.clone()));
+    source
+        .expect_directory_entries()
+        .with(eq(frameworks))
+        .times(1)
+        .return_const(Some(
+            entries
+                .iter()
+                .map(|entry| (*entry).to_owned())
+                .collect::<Vec<_>>(),
+        ));
+    source
+        .expect_bundle_identifier()
+        .with(eq(bundle_path))
+        .times(1)
+        .return_const(identifier.map(str::to_owned));
+    Arc::new(source)
+}
+
+fn test_seams_with_bundle_calls(calls: usize) -> AxSeams<u32> {
     AxSeams {
         create_application: Arc::new(|_| Ok(1)),
         set_messaging_timeout: Arc::new(|_, _| Ok(())),
@@ -80,6 +124,7 @@ fn test_seams() -> AxSeams<u32> {
         window_id: Arc::new(|element| (*element == 10).then_some(7)),
         same_element: Arc::new(|left, right| left == right),
         app_label: Arc::new(|_| Some(label(Some("com.example.ada"), Some("Ada")))),
+        bundle_info: bundle_info_without_frameworks(calls),
         prime: Arc::new(|_| Ok(())),
         monitor: Arc::new(|_| Ok(())),
         readback: Arc::new(|_, _| Ok(())),
@@ -89,13 +134,21 @@ fn test_seams() -> AxSeams<u32> {
     }
 }
 
+fn test_seams() -> AxSeams<u32> {
+    test_seams_with_bundle_calls(1)
+}
+
+fn test_seams_without_bundle_lookup() -> AxSeams<u32> {
+    test_seams_with_bundle_calls(0)
+}
+
 fn request(window_id: Option<u32>) -> CaptureRequest {
     CaptureRequest { pid: 42, window_id }
 }
 
 #[test]
 fn test_live_read_node_attrs_unknown_index_returns_multi_attribute_error() {
-    let live: LiveObservation<u32> = LiveObservation::new(test_seams());
+    let live: LiveObservation<u32> = LiveObservation::new(test_seams_without_bundle_lookup());
 
     let result = live.read_node_attrs(&NodeRef::new(0));
 
@@ -195,7 +248,7 @@ fn test_live_capture_requested_window_missing_returns_unavailable() {
 
 #[test]
 fn test_live_capture_create_error_returns_unavailable() {
-    let mut seams = test_seams();
+    let mut seams = test_seams_without_bundle_lookup();
     seams.create_application = Arc::new(|_| Err(crate::ffi::FfiError::InvalidHandle));
     let live: LiveObservation<u32> = LiveObservation::new(seams);
 
@@ -206,7 +259,7 @@ fn test_live_capture_create_error_returns_unavailable() {
 
 #[test]
 fn test_live_capture_timeout_error_returns_unavailable() {
-    let mut seams = test_seams();
+    let mut seams = test_seams_without_bundle_lookup();
     seams.set_messaging_timeout = Arc::new(|_, _| Err(crate::ffi::FfiError::AxError(-25205)));
     let live: LiveObservation<u32> = LiveObservation::new(seams);
 
@@ -240,7 +293,7 @@ fn test_live_read_node_attrs_timeout_error_returns_multi_attribute_error() {
 fn test_live_capture_uses_stored_messaging_timeout_and_defaults_to_point_two() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&seen);
-    let mut seams = test_seams();
+    let mut seams = test_seams_with_bundle_calls(2);
     seams.set_messaging_timeout = Arc::new(move |_, seconds| {
         if let Ok(mut values) = record.lock() {
             values.push(seconds);
@@ -415,7 +468,7 @@ fn test_live_prime_chromium_ax_handles_seam_error_as_best_effort() {
 fn test_live_acquire_monitor_and_readback_use_injected_seams() {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&requests);
-    let mut seams = test_seams();
+    let mut seams = test_seams_without_bundle_lookup();
     seams.monitor = Arc::new(|pid| (pid == 42).then_some(()).ok_or(PlatformError::TimedOut));
     seams.readback = Arc::new(move |pid, window_id| {
         let _ = record
@@ -483,7 +536,7 @@ fn test_live_bounds_from_attrs_requires_position_and_size() {
 
 #[test]
 fn test_live_debug_omits_seams() {
-    let live: LiveObservation<u32> = LiveObservation::new(test_seams());
+    let live: LiveObservation<u32> = LiveObservation::new(test_seams_without_bundle_lookup());
 
     let rendered = format!("{live:?}");
 
@@ -519,4 +572,58 @@ fn test_live_read_node_attrs_recovers_after_poisoned_elements_lock() {
             ..cu_core::platform::NodeAttrs::default()
         })
     );
+}
+
+#[test]
+fn test_live_classify_app_prefers_bundle_frameworks_over_label_markers() {
+    let mut seams = test_seams_with_bundle_calls(0);
+    seams.app_label = Arc::new(|_| Some(label(Some("com.github.Electron"), Some("Ada"))));
+    seams.bundle_info =
+        framework_bundle_info("/Applications/Ada.app", Vec::new(), Some("com.example.ada"));
+    let live: LiveObservation<u32> = LiveObservation::new(seams);
+
+    let result = live.classify_app(42);
+
+    assert_eq!(result, AppClassification::default());
+}
+
+#[test]
+fn test_live_classify_app_uses_electron_framework_entry() {
+    let mut seams = test_seams_with_bundle_calls(0);
+    seams.app_label = Arc::new(|_| Some(label(Some("com.example.ada"), Some("Ada"))));
+    seams.bundle_info = framework_bundle_info(
+        "/Applications/Ada.app",
+        vec!["Electron Framework.framework"],
+        Some("com.example.ada"),
+    );
+    let live: LiveObservation<u32> = LiveObservation::new(seams);
+
+    let result = live.classify_app(42);
+
+    assert_eq!(
+        result,
+        AppClassification {
+            is_electron: true,
+            has_cef: false,
+            has_chromium_input_surface: true,
+        }
+    );
+}
+
+#[test]
+fn test_live_capture_snapshot_writes_framework_flags() {
+    let mut seams = test_seams_with_bundle_calls(0);
+    seams.app_label = Arc::new(|_| Some(label(Some("com.example.ada"), Some("Ada"))));
+    seams.bundle_info = framework_bundle_info(
+        "/Applications/Ada.app",
+        vec!["Chromium Embedded Framework.framework"],
+        Some("com.example.ada"),
+    );
+    let live: LiveObservation<u32> = LiveObservation::new(seams);
+
+    let snapshot = live
+        .capture_snapshot(&request(Some(7)))
+        .unwrap_or_else(|error| panic!("capture failed: {error}"));
+
+    assert_eq!((snapshot.is_electron, snapshot.has_cef), (false, true));
 }

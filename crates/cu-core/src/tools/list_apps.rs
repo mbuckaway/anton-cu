@@ -144,12 +144,72 @@ impl Result {
 }
 
 /// Run the argument-bounded app listing over the platform seam.
+///
+/// When `include_usage` is set, stamp read-only usage metadata on each entry
+/// and omit absent fields. When `sort_by_usage` is also set, sort by usage. A
+/// `sort_by_usage` without `include_usage` keeps the default order (RD-36).
 #[must_use]
 pub fn run(apps: &impl ProcessAndWindows, args: &Args) -> Result {
-    match apps.list_apps(args.running_only) {
-        Ok(entries) => Result::success(entries),
-        Err(error) => Result::failure(error.to_string()),
+    let entries = match apps.list_apps(args.running_only) {
+        Ok(entries) => entries,
+        Err(error) => return Result::failure(error.to_string()),
+    };
+    if !args.include_usage {
+        return Result::success(entries);
     }
+    let mut stamped = stamp_usage(apps, entries);
+    if args.sort_by_usage {
+        stamped.sort_by(compare_usage);
+    }
+    Result::success(stamped)
+}
+
+/// Stamp the usage metadata that `apps.app_usage` returns for each entry.
+fn stamp_usage(apps: &impl ProcessAndWindows, entries: Vec<AppEntry>) -> Vec<AppEntry> {
+    entries
+        .into_iter()
+        .map(|entry| match apps.app_usage(&entry.bundle_id) {
+            Some(usage) => entry.with_usage(usage),
+            None => entry,
+        })
+        .collect()
+}
+
+/// Return true when the entry carries at least one usage field.
+fn has_usage(entry: &AppEntry) -> bool {
+    entry.use_count.is_some() || entry.last_used_date.is_some()
+}
+
+/// Order two optional values descending, with `Some` before `None`.
+fn compare_present<T: Ord>(left: Option<T>, right: Option<T>) -> std::cmp::Ordering {
+    match (left, right) {
+        (Some(left), Some(right)) => right.cmp(&left),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    }
+}
+
+/// Compare two entries by usage metadata.
+///
+/// An entry with any usage field sorts before an entry with none. Then
+/// `use_count` sorts descending, with `Some` before `None`. A tie sorts
+/// `last_used_date` descending, with `Some` before `None`. A full tie returns
+/// `Ordering::Equal`, so a stable sort keeps the platform order.
+#[must_use]
+pub fn compare_usage(left: &AppEntry, right: &AppEntry) -> std::cmp::Ordering {
+    match (has_usage(left), has_usage(right)) {
+        (true, false) => return std::cmp::Ordering::Less,
+        (false, true) => return std::cmp::Ordering::Greater,
+        (false, false) => return std::cmp::Ordering::Equal,
+        (true, true) => {}
+    }
+    compare_present(left.use_count, right.use_count).then_with(|| {
+        compare_present(
+            left.last_used_date.as_deref(),
+            right.last_used_date.as_deref(),
+        )
+    })
 }
 
 /// Return the `list_apps` input schema without description prose.

@@ -22,7 +22,7 @@ use objc2_app_kit::NSWorkspace;
 use super::key_batch::FLAG_CMD;
 use super::post::MacInput;
 use crate::ax::attrs::RawValue;
-use crate::ax::chromium::classify_app_label;
+use crate::ax::chromium::{SystemBundleInfo, classify_app_pid};
 use crate::ffi::{AxElement, create_application, set_messaging_timeout};
 
 /// The macOS virtual key code for Return.
@@ -158,16 +158,7 @@ fn system_app_label(pid: i32) -> Option<AppLabel> {
 
 fn system_renderer(pid: i32) -> bool {
     let label = system_app_label(pid);
-    renderer_from_label(label.as_ref())
-}
-
-/// Return true when the app label names a renderer editing family.
-#[must_use]
-pub(crate) fn renderer_from_label(label: Option<&AppLabel>) -> bool {
-    let classification = classify_app_label(label);
-    classification.is_electron
-        || classification.has_cef
-        || classification.has_chromium_input_surface
+    classify_app_pid(pid, label.as_ref(), &SystemBundleInfo).needs_chromium_prime()
 }
 
 /// Return the focused element of `pid`, when the AX read succeeds.

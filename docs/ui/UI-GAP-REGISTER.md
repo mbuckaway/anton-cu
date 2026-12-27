@@ -138,21 +138,27 @@ These four are open on purpose. None of them leaves a control unregistered, so n
 freeze. The control-shaped residuals in the subsection at the end of this section are a separate
 class: they are decisions or cross-links, not unresolved values.
 
+**2026-12-27 owner decisions.** All four rows moved on 2026-12-27: `RE6-O4` is closed by accepting
+fallback (a); `OPEN-1` and `PR-16` each carry a recorded owner-run test-and-decide spike (RE12
+`RT162` and `RT161`); the two control-shaped residuals `RC-05` and `RC-06` are decided and scheduled
+for implementation (`RT164`, `RT165`). Each row keeps the earlier wording where it still explains
+the item.
+
 | Item | What stays open | Why it is not a gap here | Tracked by |
 |---|---|---|---|
 | `UI-D-13` | The synthetic cursor overlay and a second detail window are **v1 non-goals**. | There is no cursor warp (RD-6), so the shell draws no cursor at all; the preview is one floating window and the paused surface is a card inside it (`preview-paused`). Neither is a control to register. | `UI-D-13`; [`../DESIGN.md`](../DESIGN.md) §1 non-goals; RD-6. |
-| `OPEN-1` | Safari's Developer-features prerequisite — Settings ▸ Advanced ▸ Show features for web developers must be on before automation can be enabled. Anton-CU cannot detect it. | It stays copy in `safari-setup-steps`; no probe, no control, no state. A failed or timed-out probe renders `Unknown`, never `Disabled`. | Safari automation runbook; RT65 acceptance. |
-| `PR-16` | Full Disk Access may not reach the launch-agent child that performs the Safari write, and an update may lose it. | The UI is already honest: `permission-full-disk-access` reports `Granted` / `Needs action` from a real `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` probe, and a denial renders `webdriver_plist_denied` plus the pane guide. The ids do not change with the answer. | `PR-16`; RT115/RT116; the implementation spike must prove the grant before the write ships. |
-| `RE6-O4` | The shape of the preview frame on the wire (`preview.get`). | `07` freezes the surface, not the payload: `preview-state-waiting` / `-live` / `-unavailable` hold whatever the frame shape resolves to, and a missing frame renders `unavailable`, never a stale image. | RE6 §12 `RE6-O4`. |
+| `OPEN-1` | Safari's Developer-features prerequisite — Settings ▸ Advanced ▸ Show features for web developers must be on before automation can be enabled. Anton-CU cannot detect it. | It stays copy in `safari-setup-steps`; no probe, no control, no state. A failed or timed-out probe renders `Unknown`, never `Disabled`. | Safari automation runbook; RT65 acceptance. **Decision pending the RE12 `RT162` spike (2026-12-27):** the owner-run spike tests whether writing the plist key alone enables Safari automation without Settings ▸ Advanced ▸ Show features for web developers, and the `safari-setup-steps` copy follows the recorded result. |
+| `PR-16` | Full Disk Access may not reach the launch-agent child that performs the Safari write, and an update may lose it. | The UI is already honest: `permission-full-disk-access` reports `Granted` / `Needs action` from a real `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` probe, and a denial renders `webdriver_plist_denied` plus the pane guide. The ids do not change with the answer. | `PR-16`; RT115/RT116; the implementation spike must prove the grant before the write ships. **Decision pending the RE12 `RT161` spike (2026-12-27):** the owner-run spike on the granted host tests whether Full Disk Access reaches the launch-agent child that writes Safari's plist and survives an update; if denied, the product path switches to the documented user-run helper route, and the row closes with the recorded decision. |
+| `RE6-O4` | What feeds the browser route (Q11): the bridge-status source while the bridge is excluded (`docs/epic-task-sheets/RE6-menu-bar-app.md:1191`). | The bridge is excluded (RD-10): no path for a status file exists, and the route needs no new control — the four connection states render from the resolver. | **Closed (2026-12-27): fallback (a) accepted** — render `not-installed` unconditionally, read no file, no poll; the resolver stays one function so a future RD can supply a path without touching the view. The earlier "preview frame shape" description here was a mislabel (the preview frame producer is RE12 `RT150`); this row and `docs/UI-CONTRACT.md` §6 are corrected here, and RE12 `RT166` records the closure in the RE6 sheet §12/prompt and fixes the remaining mislabel in the RE11 sheet. |
 
 `UI-D-13` is the UI decision identifier recorded in this register (the plan uses UI-D-13 for the same
 non-goal); bare `D-13` is the PARITY divergence id owned by [`../PARITY.md`](../PARITY.md) (the UDS
 peer-gate divergence, RD-2, row `uds21`), so the two never collide. It is not an R or RD identifier.
 
 The difference is what each item blocks. A gap left an *id* ambiguous, so an implementer could not
-write the view. These four leave a *value* or a *behaviour* undecided while the ids, states and copy
-stay fixed: `07` ships without knowing the frame shape, and `02` ships without knowing whether
-`PR-16` resolves in the app's favour, because both answers render inside controls that already exist.
+write the view. These items leave a *value* or a *behaviour* to a recorded decision while the ids,
+states and copy stay fixed: `RE6-O4` closes without a new control (fallback (a)), and `OPEN-1`/`PR-16`
+stay inside controls that already exist until their owner-run spikes record the answer.
 
 ### Residual control gaps
 
@@ -167,8 +173,8 @@ resolved inside ids that already exist.
 | `RC-02` | Safari ownership conflict diff | **Decision:** no control. The diff renders inside `panel-dashboard.safari-mcp-status`, which already carries each agent's `absent` / `equivalent` / `conflict` state. | Cross-link: [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §6 and §6.2 item 2. |
 | `RC-03` | Update download/apply | **Resolved:** `settings-updates.settings-check-updates` is the single three-press multi-state action (Check for updates → Download update → Apply update): press 1 sends `update.check`, press 2 (`update.prepare`) is the download press, and press 3 (the local `anton-cu update` helper) is the apply press, so no separate download or apply control exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §4.1; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §2.1 and §3.8. |
 | `RC-04` | Restart-Safari dialog close X | **Decision:** not a frozen control. The dialog's three buttons are the contract; the shell must not add a silent fourth control. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 4. |
-| `RC-05` | Quit reachability | **Open decision:** `⌘Q` is menu-only and the accessory app is almost never active, so a keyboard-only user cannot quit; a fix needs a registered entry point, not an interception of `⌘Q`. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 1. |
-| `RC-06` | `hud-grip` keyboard move | **Open decision:** the arrow nudge is this document set's choice, not recovered behaviour; if rejected, the HUD position must persist instead. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 2. |
+| `RC-05` | Quit reachability | **Decided — implementation RT164 (2026-12-27):** register a Quit entry point — the additive control `panel-dashboard.quit` on `01` (the 121st control), role `button`, action `host:quit`, copy key `panel.quit`, VoiceOver label `Quit Anton-CU`; not an interception of `⌘Q`. Not yet added: the frozen registry stays at 120 controls until RT164 lands. Earlier wording (kept as history): open decision because `⌘Q` is menu-only and the accessory app is almost never active, so a keyboard-only user cannot quit. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 1; [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §6; RE12 `RT164`. |
+| `RC-06` | `hud-grip` keyboard move | **Decided — implementation RT165 (2026-12-27):** keep the arrow nudge **and** persist the HUD origin across launches (restored clamped to the visible frame); the nudge still works and updates the persisted origin. Not yet implemented. Earlier wording (kept as history): open decision because the arrow nudge is this document set's choice, not recovered behaviour; if rejected, the HUD position must persist instead. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 2; RE12 `RT165`. |
 | `RC-07` | Accessibility mirror | **Resolved:** `settings-accessibility-toggle` is a button (role `button`, action `host:system-settings`) that opens Settings rather than flipping a grant, so no second switch exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 3; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §3.3. |
 | `RC-08` | App-menu copy keys (**Settings…**, **Close Window**, **Quit Anton-CU**) | **Decision:** host chrome, not per-screen controls. If a menu item needs a copy key it is recorded here, never as a control. | Cross-link: [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §1. |
 
