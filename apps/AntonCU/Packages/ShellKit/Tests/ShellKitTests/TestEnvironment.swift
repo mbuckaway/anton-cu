@@ -12,8 +12,9 @@ struct TestEnvironment: Sendable {
 
     init(token: String = "test-token-0123456789") throws {
         // AF_UNIX paths are 104 bytes, so the fixture root stays short under /tmp.
-        // Use the full UUID: an 8-character prefix can collide across parallel test suites
-        // and make a client connect to another test's fake server.
+        // Each environment gets its own full-UUID directory so parallel suites never share a
+        // socket path. (The cross-suite flake was an fd-reuse race in FakeRuntimeServer, not a
+        // path collision; see FakeRuntimeServerLifecycleTests.)
         directory = URL(fileURLWithPath: "/tmp/antoncu-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         socketPath = directory.appendingPathComponent("runtime.sock").path
