@@ -16,6 +16,55 @@ final class HUDTestClock {
     }
 }
 
+/// Deterministic replacement for the display timer's `Task.sleep`, so a tick happens only when
+/// the test drives it (no wall-clock dependency).
+@MainActor
+final class HUDTickDriver {
+    private var pending: CheckedContinuation<Void, Error>?
+    private(set) var isWaiting = false
+
+    func sleep(_ interval: Duration) async throws {
+        _ = interval
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                pending = continuation
+                isWaiting = true
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancel() }
+        }
+    }
+
+    func tick() {
+        let continuation = pending
+        pending = nil
+        isWaiting = false
+        continuation?.resume()
+    }
+
+    func cancel() {
+        let continuation = pending
+        pending = nil
+        isWaiting = false
+        continuation?.resume(throwing: CancellationError())
+    }
+}
+
+/// Poll a main-actor predicate with short hops; never asserts on the sleep duration itself.
+@MainActor
+private func waitUntil(
+    _ condition: () -> Bool,
+    attempts: Int = 400,
+    step: Duration = .milliseconds(5)
+) async throws {
+    for _ in 0 ..< attempts {
+        if condition() {
+            return
+        }
+        try await Task.sleep(for: step)
+    }
+}
+
 @MainActor
 private func hostedSize(of view: some View) -> CGSize {
     _ = NSApplication.shared
@@ -63,12 +112,20 @@ enum HUDFixture {
     static func makeModel(
         _ environment: TestEnvironment,
         clock: HUDTestClock,
-        tickInterval: Duration = .seconds(1)
+        tickInterval: Duration = .seconds(1),
+        tickDriver: HUDTickDriver? = nil
     ) -> RecordingHudModel {
-        RecordingHudModel(
+        let sleep: @Sendable (Duration) async throws -> Void
+        if let tickDriver {
+            sleep = { _ in try await tickDriver.sleep(.zero) }
+        } else {
+            sleep = { try await Task.sleep(for: $0) }
+        }
+        return RecordingHudModel(
             client: environment.client(),
             now: { clock.value },
-            tickInterval: tickInterval
+            tickInterval: tickInterval,
+            displaySleep: sleep
         )
     }
 }
@@ -187,14 +244,17 @@ enum HUDFixture {
         ])
         defer { server.stop() }
         let clock = HUDTestClock(HUDFixture.startedAtMs)
-        let model = HUDFixture.makeModel(environment, clock: clock, tickInterval: .milliseconds(5))
+        let driver = HUDTickDriver()
+        let model = HUDFixture.makeModel(environment, clock: clock, tickDriver: driver)
         defer { model.stopDisplayTimer() }
 
         await model.refreshStatus()
         #expect(server.adminRequestCount(op: "recording.status") == 1)
+        try await waitUntil { driver.isWaiting }
         clock.value = HUDFixture.startedAtMs + 3000
-        try await Task.sleep(for: .milliseconds(40))
-        #expect(model.displayTickCount >= 1)
+        driver.tick()
+        try await waitUntil { model.displayTickCount == 1 }
+        #expect(model.displayTickCount == 1)
         #expect(model.elapsedText == "00:03")
         #expect(server.adminRequestCount(op: "recording.status") == 1)
     }
